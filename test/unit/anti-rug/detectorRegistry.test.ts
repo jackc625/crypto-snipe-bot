@@ -231,13 +231,13 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
                 '0xToken0000000000000000000000000000000000a1',
                 pairA,
-                1,
+                { kind: 'trade', tradeId: 1 },
                 null
             );
 
             const positions = getRegisteredPositions('eth');
             expect(positions).toHaveLength(1);
-            expect(positions[0].tradeId).toBe(1);
+            expect(positions[0].ref).toEqual({ kind: 'trade', tradeId: 1 });
             expect(positions[0].pairOrPoolAddress).toBe(pairA.toLowerCase());
             expect(positions[0].baseline).toBeTruthy();
             expect(positions[0].baseline.poolType).toBe('v2');
@@ -250,7 +250,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
                 '0xToken0000000000000000000000000000000000a2',
                 '0xBBBbbb00000000000000000000000000000000bb',
-                2,
+                { kind: 'trade', tradeId: 2 },
                 null
             );
 
@@ -278,16 +278,16 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
                 '0xTokenC0000000000000000000000000000000000',
                 pair,
-                10,
+                { kind: 'trade', tradeId: 10 },
                 null
             );
             expect(getRegisteredPositions('eth')).toHaveLength(1);
 
-            unregisterAntiRugPosition('eth', 10);
+            unregisterAntiRugPosition('eth', { kind: 'trade', tradeId: 10 });
             expect(getRegisteredPositions('eth')).toHaveLength(0);
 
             // Unregister of a non-existent tradeId is a no-op (does not throw).
-            expect(() => unregisterAntiRugPosition('eth', 999)).not.toThrow();
+            expect(() => unregisterAntiRugPosition('eth', { kind: 'trade', tradeId: 999 })).not.toThrow();
         });
 
         it('Test 20: multiple positions on the same pair address are stored in the array; both dispatch when an event fires', async () => {
@@ -309,7 +309,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
                 '0xTokenD1000000000000000000000000000000000',
                 pair,
-                100,
+                { kind: 'trade', tradeId: 100 },
                 null
             );
             await registerAntiRugPosition(
@@ -317,13 +317,13 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
                 '0xTokenD2000000000000000000000000000000000',
                 pair,
-                101,
+                { kind: 'trade', tradeId: 101 },
                 null
             );
 
             const positions = getRegisteredPositions('eth');
             expect(positions).toHaveLength(2);
-            expect(positions.map((p) => p.tradeId).sort()).toEqual([100, 101]);
+            expect(positions.map((p) => (p.ref as { tradeId: number }).tradeId).sort()).toEqual([100, 101]);
 
             const evalSpy = vi.fn().mockResolvedValue({
                 verdict: 'safe',
@@ -351,7 +351,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
             // Both positions dispatched.
             expect(evalSpy).toHaveBeenCalledTimes(2);
             const tradeIdsDispatched = evalSpy.mock.calls
-                .map((c) => (c[1] as { tradeId: number }).tradeId)
+                .map((c) => (c[1] as { ref: { tradeId: number } }).ref.tradeId)
                 .sort();
             expect(tradeIdsDispatched).toEqual([100, 101]);
         });
@@ -377,7 +377,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
                 '0xTokenE1000000000000000000000000000000000',
                 pair,
-                1,
+                { kind: 'trade', tradeId: 1 },
                 null
             );
 
@@ -412,7 +412,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 V3_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
                 '0xTokenF1000000000000000000000000000000000',
                 pool,
-                2,
+                { kind: 'trade', tradeId: 2 },
                 3000
             );
 
@@ -451,7 +451,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
                 '0xTokenAA00000000000000000000000000000000a',
                 v2Pair,
-                3,
+                { kind: 'trade', tradeId: 3 },
                 null
             );
             await registerAntiRugPosition(
@@ -459,7 +459,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 V3_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
                 '0xTokenBB00000000000000000000000000000000b',
                 v3Pool,
-                4,
+                { kind: 'trade', tradeId: 4 },
                 3000
             );
 
@@ -495,7 +495,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
                 '0xTokenCAFE0000000000000000000000000000000',
                 pairUpper,
-                5,
+                { kind: 'trade', tradeId: 5 },
                 null
             );
             await registerAntiRugPosition(
@@ -503,7 +503,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 V3_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
                 '0xTokenDEAD0000000000000000000000000000000',
                 poolUpper,
-                6,
+                { kind: 'trade', tradeId: 6 },
                 500
             );
 
@@ -549,7 +549,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
                 '0xTokenAA00000000000000000000000000000000a',
                 ourPair,
-                50,
+                { kind: 'trade', tradeId: 50 },
                 null
             );
             await registerAntiRugPosition(
@@ -557,7 +557,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
                 '0xTokenBB00000000000000000000000000000000b',
                 otherPair,
-                51,
+                { kind: 'trade', tradeId: 51 },
                 null
             );
 
@@ -587,7 +587,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
             const dispatchedPosition = evalSpy.mock.calls[0][1] as {
                 tradeId: number;
             };
-            expect(dispatchedPosition.tradeId).toBe(50);
+            expect(dispatchedPosition.ref).toEqual({ kind: 'trade', tradeId: 50 });
 
             // 2. Event from otherPair → only the otherPair position dispatched.
             await dispatchCb({
@@ -597,7 +597,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 blockNumber: 18_000_201,
             });
             expect(evalSpy).toHaveBeenCalledTimes(2);
-            expect((evalSpy.mock.calls[1][1] as { tradeId: number }).tradeId).toBe(
+            expect((evalSpy.mock.calls[1][1] as { ref: { tradeId: number } }).ref.tradeId).toBe(
                 51
             );
 

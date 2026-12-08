@@ -20,12 +20,20 @@
 // leaves the unspent ETH in SwapRouter02 and that refundETH pays it to any caller. That is the
 // router and pool contracts' own behavior, which the simulated node does not execute.
 //
+// The fork half ran in plan 24-04 (UFV-08, verdict agrees): a 0.05 ETH bot-shape buy into a thin
+// fork-built pool left 39797478160678014 wei in the router, a stranger's refundETH took all of it, and
+// the multicall ending with refundETH left none.
+//
+// Fixed by plan 24-11 Task 5 (D-52; UFV-08, D-49): the V3 snipe sends multicall(deadline,
+// [exactInputSingle(...), refundETH()]) with value = amountIn. The claim is a fixedBug call (correct
+// unchanged); the decoded batch must be exactly [exactInputSingle, refundETH], refundETH last.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, it, expect } from 'vitest';
 import { Interface, Transaction, getAddress, parseEther } from 'ethers';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 
 /** SwapRouter02's published functions the bot could put in its batch (Uniswap swap-router-contracts). */
@@ -66,16 +74,17 @@ describe('AUD-BUY-033: a V3 snipe sends the whole amount as ETH value and never 
         expect(outer?.name).toBe('multicall');
         const inner = (outer!.args[1] as string[]).map((d) => SWAP_ROUTER_02.parseTransaction({ data: d, value: tx.value })?.name ?? `unknown ${d.slice(0, 10)}`);
 
-        knownBug(ctx, 'AUD-BUY-033', {
+        // closes-finding: AUD-BUY-033
+        fixedBug(ctx, 'AUD-BUY-033', {
             claim: 'v3-multicall-has-no-refund',
             correct: { refundsUnspentEth: true },
-            observed: { refundsUnspentEth: false },
             actual: { refundsUnspentEth: inner.includes('refundETH') },
-            expectedPlain: 'The V3 snipe batch ends with refundETH, so any ETH the swap does not use comes back to the wallet.',
-            actualPlain: 'The V3 snipe sends the whole snipe amount as ETH and the batch holds only the swap, with no refundETH, so ETH a thin pool does not use stays in the router.',
         });
-        // The batch as decoded: one exactInputSingle with no price limit, paid with the whole amount.
-        expect(inner).toEqual(['exactInputSingle']);
+        // Counterpart (old -> new, plan 24-11 Task 5): the batch "[exactInputSingle]" -> exactly
+        // [exactInputSingle, refundETH], refundETH last and with no arguments; the swap still has no
+        // price limit and is paid with the whole amount.
+        expect(inner).toEqual(['exactInputSingle', 'refundETH']);
+        expect((outer!.args[1] as string[])[1]).toBe(SWAP_ROUTER_02.encodeFunctionData('refundETH', []));
         const swap = SWAP_ROUTER_02.parseTransaction({ data: (outer!.args[1] as string[])[0], value: tx.value })!;
         const p = swap.args[0] as unknown as { amountIn: bigint; sqrtPriceLimitX96: bigint; recipient: string };
         expect(tx.value).toBe(parseEther(sc.ctx.chain.snipeAmount));

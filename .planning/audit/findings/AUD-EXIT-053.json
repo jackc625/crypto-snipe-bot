@@ -1,0 +1,65 @@
+{
+  "id": "AUD-EXIT-053",
+  "title": "recordAttemptFromChain skips the live path's close rules: a partial that sold the whole remainder leaves the position pending and monitored, and a full sale not yet final is not marked pending-close",
+  "kind": "finding",
+  "area": "src",
+  "slice": "EXIT",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [
+    "C13"
+  ],
+  "files": [
+    "src/exitEngine.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:4038-4066@176c371eebf035804d00629a959017f92ad546c9",
+      "note": "the partial branch writes the partial_sell row and the tiers and returns without re-reading the balance (24-REVIEW.md WR-71); the live path closes at dust (executePartialSell, AUD-EXIT-040)"
+    },
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:4067-4112@176c371eebf035804d00629a959017f92ad546c9",
+      "note": "the full branch sets the buy row sold and starts the finality re-check without beginPendingClose, so a poll in that window can run executeFullSell"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-EXIT-053.test.ts (24-31 slice 3, Node 22.16.0, the realpath harness)",
+      "note": "ETH: a 2x:50 partial clamped to the whole 40 percent held lands; the bot is replaced at its first receipt read; the boot pass records it from chain truth and leaves the buy row pending; the next poll closes it through the empty-wallet branch with a second sale row that has no hash (knownBug recovered-whole-partial-leaves-position-open)"
+    }
+  ],
+  "sibling_sites_checked": "The live partial (AUD-EXIT-040) and live full (beginPendingClose before the re-check) paths have the close rules; only the chain-truth recorder lacked them.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital none, graded by the 24-31 slice 3 executor under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"; ordered fixed in plan 24-31 by D-623. Effect: a closed position stays pending and monitored after a restart; its next poll writes a second, hashless sale row for the empty wallet and deletes its exit state before the sale is final. Condition: a partial that sold the remainder, or a full sale not yet at depth, recorded from chain truth (a restart, an inconclusive run).",
+  "duplicate_of": null,
+  "related": [
+    "AUD-EXIT-040",
+    "AUD-EXIT-043",
+    "AUD-EXIT-017"
+  ],
+  "tags": [
+    "phase-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-42",
+  "recommendation": "Fix in plan 24-31 Task 4 under D-120 (D-36): partial branch re-reads the balance after the row and at or below dust calls beginPendingClose, its exit_state deleted at the re-check's final; full branch, not yet final, calls beginPendingClose before startInclusionRecheck",
+  "reported_by": [
+    "claude (Phase 24 code review round 2, 24-REVIEW.md WR-71)",
+    "claude (24-31 executor, slice 3)"
+  ],
+  "found_date": "2026-12-07",
+  "audited_sha": "176c371eebf035804d00629a959017f92ad546c9",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "the chain-truth recorder re-reads the balance after a partial sale and at or below dust closes the position (pending close, exit_state deleted at depth); its full branch marks the pending close before the finality re-check",
+    "test_id": "AUD-EXIT-053",
+    "fix_commit": "84fd641d92d19febfcb22bd848b036754802b367"
+  }
+}

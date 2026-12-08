@@ -15,6 +15,29 @@ import {
 vi.mock('../../src/utils/db', () => ({
     db: {},
     insertTrade: { run: vi.fn() },
+    // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+    insertExitAttempt: vi.fn(() => 1),
+    appendExitAttemptHash: vi.fn(),
+    resolveExitAttempt: vi.fn(() => true),
+    markExitAttemptReorgedOut: vi.fn(() => true),
+    getExitAttempt: vi.fn(() => undefined),
+    selectUnresolvedExitAttempts: vi.fn(() => []),
+    hasUnresolvedExitAttempt: vi.fn(() => false),
+    // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): the anti-rug circuit breaker state (schema 16).
+    recordBreakerTrip: vi.fn(),
+    updateBreakerTripEvents: vi.fn(),
+    recordBreakerReset: vi.fn(() => true),
+    selectTrippedBreakers: vi.fn(() => []),
+    getBreakerRow: vi.fn(() => undefined),
+    selectOtherExitAttemptsOnChain: vi.fn(() => []),
+    parseExitAttemptHashes: vi.fn(() => []),
+    runInTransaction: vi.fn((fn: () => unknown) => fn()),
+    recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+        const r = undefined as { lastInsertRowid?: number | bigint } | undefined;
+        const rowId = Number(r?.lastInsertRowid ?? 1);
+        also?.(rowId, true);
+        return { rowId, inserted: true };
+    }),
     updateTradeStatus: { run: vi.fn() },
     upsertExitState: { run: vi.fn() },
     getExitState: { get: vi.fn() },
@@ -49,6 +72,9 @@ vi.mock('../../src/config', () => ({
 }));
 
 vi.mock('../../src/utils/exitManager', () => ({
+    // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
+    requestAntiRugUpgrade: () => null,
+    markAntiRugAttempt: () => {},
     tryAcquireSellLock: vi.fn(),
     releaseSellLock: vi.fn(),
     registerExitMonitor: vi.fn(),
@@ -72,6 +98,7 @@ let calculatePartialSellAmount: typeof import('../../src/exitEngine')['calculate
 let VolatilityTracker: typeof import('../../src/exitEngine')['VolatilityTracker'];
 let serializeExitState: typeof import('../../src/exitEngine')['serializeExitState'];
 let deserializeExitState: typeof import('../../src/exitEngine')['deserializeExitState'];
+let exitConfig: typeof import('../../src/exitEngine')['exitConfig'];
 
 beforeEach(async () => {
     const mod = await import('../../src/exitEngine');
@@ -83,6 +110,7 @@ beforeEach(async () => {
     VolatilityTracker = mod.VolatilityTracker;
     serializeExitState = mod.serializeExitState;
     deserializeExitState = mod.deserializeExitState;
+    exitConfig = mod.exitConfig;
 });
 
 // ============================================================
@@ -113,6 +141,20 @@ describe('parsePartialSellTargets', () => {
         const result = parsePartialSellTargets('5x:25,2x:50');
         expect(result[0].multiple).toBe(2);
         expect(result[1].multiple).toBe(5);
+    });
+
+    // Phase 24 plan 24-09 Task 4 (AUD-EXIT-016, OD-46, D-22): strict entries.
+    it('refuses a tier multiple of 1 or below (it would sell at the first tick)', () => {
+        expect(() => parsePartialSellTargets('0.5x:50')).toThrow(/Invalid PARTIAL_SELL_TARGETS entry: "0.5x:50"/);
+        expect(() => parsePartialSellTargets('1x:50')).toThrow(/Invalid PARTIAL_SELL_TARGETS entry/);
+    });
+
+    it('refuses a malformed entry instead of reading its numeric prefix', () => {
+        expect(() => parsePartialSellTargets('2abc:50')).toThrow(/Invalid PARTIAL_SELL_TARGETS entry/);
+        expect(() => parsePartialSellTargets('2x:50pct')).toThrow(/Invalid PARTIAL_SELL_TARGETS entry/);
+        expect(() => parsePartialSellTargets('2x:12.5')).toThrow(/Invalid PARTIAL_SELL_TARGETS entry/);
+        expect(parsePartialSellTargets('2.5x:30')).toEqual([{ multiple: 2.5, percent: 30 }]);
+        expect(parsePartialSellTargets('3:20')).toEqual([{ multiple: 3, percent: 20 }]);
     });
 });
 
@@ -316,10 +358,17 @@ describe('State persistence', () => {
             volatilityTracker: tracker,
         };
 
+        // Plan 24-17 Task 9 (AUD-EXIT-025, D-36): completed tiers are stored by target value against the
+        // targets in force, so this test runs with one tier configured (2x) and restores the list after.
+        const savedTiers = exitConfig.partialSellTiers;
+        exitConfig.partialSellTiers = [{ multiple: 2, percent: 50 }];
+        try {
         const serialized = serializeExitState(state);
         expect(serialized.tradeId).toBe(42);
         expect(serialized.trailingActivated).toBe(1);
-        expect(serialized.partialTiersCompleted).toBe('[0]');
+        expect(serialized.partialTiersCompleted).toBe('[]');
+        expect(serialized.partialTiersCompletedTargets).toBe('["2"]');
+        expect(serialized.tiersLegacy).toBe(0);
         expect(serialized.originalTokenAmount).toBe('1000000000000000000');
 
         // Deserialize as if from DB
@@ -329,6 +378,8 @@ describe('State persistence', () => {
             high_water_mark: serialized.highWaterMark,
             trailing_activated: serialized.trailingActivated,
             partial_tiers_completed: serialized.partialTiersCompleted,
+            partial_tiers_completed_targets: serialized.partialTiersCompletedTargets,
+            tiers_legacy: serialized.tiersLegacy,
             original_token_amount: serialized.originalTokenAmount,
             urgency_start_ts: serialized.urgencyStartTs,
             volatility_samples: serialized.volatilitySamples,
@@ -341,12 +392,17 @@ describe('State persistence', () => {
         expect(deserialized.trailingActivated).toBe(true);
         expect(deserialized.completedTierIndices.has(0)).toBe(true);
         expect(deserialized.completedTierIndices.size).toBe(1);
+        expect(deserialized.tiersLegacy).toBe(false);
         expect(deserialized.originalTokenAmount).toBe(1000000000000000000n);
+        } finally {
+            exitConfig.partialSellTiers = savedTiers;
+        }
     });
 
     it('handles empty completedTierIndices', () => {
         const row = createMockExitStateRow();
         row.partial_tiers_completed = '[]';
+        row.partial_tiers_completed_targets = '[]'; // plan 24-17 Task 9 (D-36): completed tiers are read by target value
         const deserialized = deserializeExitState(row);
         expect(deserialized.completedTierIndices.size).toBe(0);
     });
@@ -359,10 +415,19 @@ describe('State persistence', () => {
     });
 
     it('handles corrupt JSON gracefully in partial_tiers_completed', () => {
+        // Plan 24-17 Task 9 (D-36): completed tiers are read from the target list; a corrupt one reads as
+        // none. A corrupt legacy list on a row with no target list (pre-upgrade) is never read as indices:
+        // the row's partial tiers are suspended.
         const row = createMockExitStateRow();
-        row.partial_tiers_completed = 'not-json';
+        row.partial_tiers_completed_targets = 'not-json';
         const deserialized = deserializeExitState(row);
         expect(deserialized.completedTierIndices.size).toBe(0);
+        const legacy = createMockExitStateRow();
+        legacy.partial_tiers_completed = 'not-json';
+        legacy.partial_tiers_completed_targets = null;
+        const fromLegacy = deserializeExitState(legacy);
+        expect(fromLegacy.completedTierIndices.size).toBe(0);
+        expect(fromLegacy.tiersLegacy).toBe(true);
     });
 });
 

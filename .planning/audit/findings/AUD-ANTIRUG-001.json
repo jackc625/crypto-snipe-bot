@@ -107,7 +107,7 @@
     }
   ],
   "sibling_sites_checked": "Every writer of ctx.wsProvider at the base (detector.ts:925, bot.ts:1562, :1604, :1816), every provider constructor (detector.ts:921, bot.ts:1561, :1603, provider.ts:37), every remover (chains.ts:141 removeAllListeners; bot.ts:2333-2336 shutdown removeAllListeners plus destroy) and every removeWsProvider caller (detector.ts:920, bot.ts:1555, :1596, :1814). Subscribers that live on ctx.wsProvider: the anti-rug log filter (detector.ts:655), the V3 and V2 factory listeners (bot.ts:1545, :1586 and the reconnect copies :1564, :1606) and the V3 Mint wait (bot.ts:163-172). The DEX-listener consequences (double buys, no PairCreated backfill, leaked providers, stop not stopping buys) are AUD-BUY-008 and AUD-BUY-011 and are not repeated here; this entry is the anti-rug consumer of the same shared handle. The process exit on a failed reconnect attempt is AUD-ANTIRUG-002. Card OD-11 (single WebSocket owner) is owned by the API slice (22-22).",
-  "status": "confirmed",
+  "status": "verified",
   "severity_rationale": "S1, as the research suggested. The vanish case (sub-claim 1) needs only an operator stop and start from the dashboard and leaves every open position on that chain without rug protection while the health badge keeps saying connected. The duplicate and orphan cases need a socket drop, which is routine. Not S0: each case needs an operator stop or a socket drop, and the routine exit monitor still runs.",
   "sub_claims": [
     {
@@ -182,9 +182,10 @@
   ],
   "recommendation": "One owner for each chain WebSocket (card OD-11): a single reconnect loop that rebuilds the provider, re-attaches every consumer (factory listeners and the anti-rug filter) on that same provider, destroys the old provider, honours shutdown and the stopped state, and makes dashboard Stop remove only the factory listeners and never the anti-rug filter (what Stop should do to anti-rug is card ANTIRUG-05). Phase 24, after a Phase 23 real-path test of stop/start and a socket drop with an open position (no mocked provider).",
   "triage": {
-    "outcome": "confirmed",
-    "phase": "23",
-    "note": "Reproduced on the real path with a real socket drop and fake time (plan 23-10, AC-12): a real ETH V2 snipe through every DEX listener of the chain (as boot starts them), bought and armed; the fake node closes the socket (dropSocket, 1006) and the anti-rug loop and the three DEX loops each build their own provider. The rug-log subscription exists once but on the anti-rug loop's socket while ctx.wsProvider ends on a DEX loop provider (claim reconnect-leaves-subscription-off-ctx-provider); the next buy on the chain (token B on sushiswap-v2) adds a second subscription covering pair A on ctx.wsProvider, so one LP transfer on pair A is evaluated twice (claim second-registration-duplicates-dispatch); the three providers ctx.wsProvider no longer points at are never destroyed and their sockets stay open with live subscriptions (claim replaced-providers-left-alive). A single cached provider for every reconnect loop (the OD-11 shape) reads looks fixed on all three. The stop/start vanish case is AUD-API-002's test; sub-claims 4-6 stay code-read.",
-    "test_id": "AUD-ANTIRUG-001"
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "one WebSocket owner per chain reconnects and re-attaches the DEX and anti-rug subscribers on one provider, destroying the one it replaces; ctx.wsProvider is its getter (four claims incl. five-reconnects-one-live-provider)",
+    "test_id": "AUD-ANTIRUG-001",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-A/AUD-ANTIRUG-001.json"
   }
 }

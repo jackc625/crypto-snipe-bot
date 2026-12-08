@@ -1,6 +1,7 @@
 // src/config.ts
 import * as dotenv from "dotenv";
 import { logger } from './utils/logger';
+import { readEnvNumber } from './utils/envNumber';
 // SAFE-02 / D-01 (src layer): skip the .env file under Vitest. The setup layer blocks the read independently.
 if (!process.env.VITEST) dotenv.config();
 
@@ -56,7 +57,7 @@ const REQUIRED_ENV_VARS: EnvVarSpec[] = [
     { name: 'NETWORK', required: false, description: 'Target network: sepolia (default), mainnet (legacy)' },
     // --- Risk Management ---
     { name: 'MAX_OPEN_POSITIONS', required: false, description: 'Max concurrent open positions across all chains (default: 10)' },
-    { name: 'MAX_TOTAL_EXPOSURE', required: false, description: 'Max total native currency deployed across all chains (default: 10.0)' },
+    { name: 'MAX_TOTAL_EXPOSURE', required: false, description: 'Max native currency held in open positions, compared per native currency: ETH chains (eth, base, arb) share one total, BNB (bsc) has its own (default: 10.0)' },
     { name: 'DAILY_LOSS_PCT', required: false, description: 'Daily loss limit as percentage of per-chain maxCapital (default: 10)' },
     { name: 'SNIPE_COOLDOWN_MS', required: false, description: 'Cooldown between snipes per chain in milliseconds (default: 30000)' },
     { name: 'MAX_POSITION_SIZE', required: false, description: 'Hard cap on native currency per snipe trade (default: uses chain snipeAmount)' },
@@ -169,17 +170,15 @@ const REQUIRED_ENV_VARS: EnvVarSpec[] = [
     // (src/utils/mevStrategies/reconciliation.ts); strategies build cfg from these in 21.1-04.
     { name: 'MEV_CONFIRM_WINDOW_MS', required: false, description: 'Bounded confirm-window (ms) to poll receipt+nonce before declaring a bundle genuinely not-landed (~3-4 ETH blocks; generous per D-QUALITY-FIRST) (default: 45000)' },
     { name: 'MEV_CONFIRM_POLL_MS', required: false, description: 'Poll interval (ms) within the confirm-window (default: 4000)' },
-    { name: 'MEV_MAX_PRIORITY_FEE_GWEI', required: false, description: 'Hard absolute ceiling on escalated maxPriorityFeePerGas (gwei); load-bearing safety cap (default: 5)' },
-    { name: 'MEV_PRIORITY_FEE_STEP_GWEI', required: false, description: 'Per-retry priority-fee escalation step (gwei), clamped to the ceiling + affordability bound (default: 1)' },
-    { name: 'MEV_RESERVE_SELL_GAS', required: false, description: 'When true, the affordability bound always reserves sellGasLimit x fee so the exit leg can submit (default: true)' },
+    { name: 'MEV_RESERVE_SELL_GAS', required: false, description: "When true, a buy's affordability bound reserves the eventual sell (maxGasLimit x (buffered base fee + the sell tip ceiling), + the L1 data fee on Base) so the exit can submit; sells reserve nothing (default: true)" },
 
     // --- Exit-engine robustness (Phase 21.2, Finding B layer 3 — STOP-THE-LINE-04-B) ---
     // GLOBAL (non-chain-prefixed) liveness knobs. CODE-read config, NOT secrets —
     // never log their values as secrets. Read via the never-NaN/never-negative
     // parsePositiveInt discipline (reconciliation.ts:564). Registered here so plan
     // 21.2-09 (watchdog + two-stage SIGINT) consumes them without re-touching config.ts.
-    { name: 'RPC_TIMEOUT_MS', required: false, description: 'Per-provider/RPC-call wall-clock timeout (ms); Promise.race frees a hung call. Finding B. (default: 15000)' },
-    { name: 'WATCHDOG_BUDGET_MS', required: false, description: 'Watchdog wall-clock budget per submit/cycle (ms); must exceed one 45s confirm-window + margin. Finding B. (default: 60000)' },
+    { name: 'RPC_TIMEOUT_MS', required: false, description: 'Wall-clock bound (ms) on every RPC and relay call and every WebSocket opening handshake; a timed-out call is reconciled from chain truth, it never releases the nonce lock early, and a WebSocket that has not opened in time is terminated and retried by the chain WebSocket owner (AUD-ANTIRUG-008, D-38). Read through src/utils/envNumber.ts by src/utils/provider.ts (AUD-TX-008). (default: 15000)' },
+    { name: 'WATCHDOG_BUDGET_MS', required: false, description: 'Floor (ms) under each exit watchdog: an exit is given up at the longer of this and its own ladder bound (AUD-EXIT-032). Finding B. (default: 60000)' },
     { name: 'SIGINT_GRACE_MS', required: false, description: 'Two-stage SIGINT grace period (ms) before force-exit. Finding B. (default: 8000)' },
 
     // --- Calm-gas sell inclusion (Phase 21.2, Finding A — STOP-THE-LINE-04-A) ---
@@ -192,7 +191,7 @@ const REQUIRED_ENV_VARS: EnvVarSpec[] = [
     { name: 'MEV_SELL_COINBASE_BRIBE_ENABLED', required: false, description: 'RESERVED / NOT-YET-WIRED (IN-01, 21.2-13): a coinbase-bribe exit bundle is not implemented — this knob is read NOWHERE in src/ and has NO effect today. The public-mempool fallback is the guaranteed inclusion lever (Finding A). Left registered for a future plan; do not rely on it. (default: false)' },
     { name: 'EXIT_GATE_SELL_GAS_BUFFER', required: false, description: 'Multiplier on base fee when reserving worst-case public-exit gas for the buy-time affordability gate. Finding A. (default: 2.0)' },
     { name: 'MEV_SELL_FALLBACK_ATTEMPTS', required: false, description: 'Routine (non-anti-rug) private sell attempts before the public-mempool fallback; anti-rug uses 0-1. Finding A. (default: 2)' },
-    { name: 'MEV_SELL_ANTIRUG_SLIPPAGE_PCT', required: false, description: 'WIDER public-fallback slippage (%) for anti-rug exits to maximize landing while liquidity drains; routine fallbacks reuse the configured exit slippage. Finding A. (default: 15)' },
+    { name: 'MEV_SELL_ANTIRUG_SLIPPAGE_PCT', required: false, description: 'WIDER public-fallback slippage (%) for anti-rug exits to maximize landing while liquidity drains (never below 10 for anti-rug); routine fallbacks reuse the configured exit slippage; Emergency Sell All uses it as set on both legs (AUD-EXIT-045, D-48); at least 0.01. Finding A. (default: 15)' },
 
     // --- Failed-exit position protection (Phase 21.2, Finding D — STOP-THE-LINE-04-D) ---
     // GLOBAL (non-chain-prefixed) balance-truth teardown knobs. CODE-read config,
@@ -222,7 +221,7 @@ const REQUIRED_ENV_VARS: EnvVarSpec[] = [
     // invoked deliberate/capture path falls back private-first → public.
     { name: 'MEV_BUILDERS', required: false, description: 'Per D-PRIVATE-INCLUSION-HARDEN multi-builder fanout: comma-separated registered builder name-tags for the raw eth_sendBundle `builders` field (private builder-to-builder routing, NOT public-mempool exposure). beaverbuild.org + Titan must always be present. (default: flashbots,f1b.io,rsync,beaverbuild.org,builder0x69,Titan,EigenPhi,Gambit Labs,payload,Loki,JetBuilder,tbuilder,bobthebuilder,BTCS,bloXroute,Blockbeelder,Quasar,Eureka,Bombora)' },
     { name: 'MEV_BUY_TARGET_BLOCKS', required: false, description: 'Per D-PRIVATE-INCLUSION-HARDEN multi-block targeting: number of consecutive blocks (block+1 .. block+N) the SAME signed-once bundle is targeted at, to widen builder coverage. (default: 3)' },
-    { name: 'MEV_BUY_MAX_PRIORITY_FEE_GWEI', required: false, description: 'Per D-PRIVATE-INCLUSION-HARDEN higher BUY-leg priority-fee ceiling (gwei), INDEPENDENT of MEV_MAX_PRIORITY_FEE_GWEI (the default-5 backward-compat floor) and of MEV_SELL_MAX_PRIORITY_FEE_GWEI; still affordability-clamped (try harder, never overspend). (default: 25)' },
+    { name: 'MEV_BUY_MAX_PRIORITY_FEE_GWEI', required: false, description: 'Per D-PRIVATE-INCLUSION-HARDEN BUY-leg priority-fee ceiling (gwei), independent of MEV_SELL_MAX_PRIORITY_FEE_GWEI (the sell legs\' ceiling); still affordability-clamped (try harder, never overspend). (default: 25)' },
     { name: 'DELIBERATE_BUY_PRIVATE_ATTEMPTS', required: false, description: 'Per D-DELIBERATE-PRIVATE-FIRST: private submission budget for the explicit deliberate/capture buy before the public fallback (maps to maxRetries = budget - 1). (default: 2)' },
     { name: 'DELIBERATE_BUY_SLIPPAGE_PCT', required: false, description: 'Per D-DELIBERATE-PRIVATE-FIRST public leg: slippage (%) for the deliberate public buy; reuses the configured buy slippage (CONFIG.slippagePercent). (default: 5)' },
     { name: 'DELIBERATE_BUY_GAS_BUFFER', required: false, description: 'Per D-BUY-AFFORDABILITY-EXTEND mode-aware reserve: multiplier on base fee when reserving worst-case deliberate-buy gas for the entry-affordability gate. (default: 2.0)' },
@@ -264,6 +263,21 @@ if (!validNetworks.includes(networkInput)) {
 }
 // --- End Network Validation ---
 
+/**
+ * Phase 24 plan 24-09 Task 4 (AUD-EXIT-016, OD-46, D-22): TRAILING_MAX_PCT through the parser, and the
+ * one cross-key rule of the trailing trio: the minimum may not exceed the maximum (the effective
+ * percentage is clamped into [min, max], which has no meaning when min is above max). Throws an
+ * Error naming both keys, so the load, and the boot, refuses.
+ */
+function trailingMaxChecked(): number {
+    const min = readEnvNumber('TRAILING_MIN_PCT');
+    const max = readEnvNumber('TRAILING_MAX_PCT');
+    if (min > max) {
+        throw new Error(`TRAILING_MIN_PCT (${min}) must not exceed TRAILING_MAX_PCT (${max}): the effective trailing stop is clamped into [min, max]`);
+    }
+    return max;
+}
+
 // Legacy single-chain CONFIG -- being replaced by ChainConfig in chainRegistry.ts.
 // Kept intact for backward compatibility during incremental migration.
 export const CONFIG = {
@@ -288,19 +302,19 @@ export const CONFIG = {
     honeypotCheckURL: "https://api.honeypot.is/v1/TokenInfo/",
 
     // @deprecated Phase 7 replaces these with exit engine
-    stopLossPercent: (() => {
-        const val = parseFloat(process.env.STOP_LOSS_PCT || '25');
-        return isNaN(val) ? 25 : val;
-    })(),
+    // Phase 24 plan 24-09 Task 4 (AUD-EXIT-016, OD-46, D-22): the exit settings through the one
+    // strict parser (src/utils/envNumber.ts), read once here when this module loads, so a malformed
+    // or meaningless value (abc, 0, 100) refuses the load, and the boot, naming the key.
+    stopLossPercent: readEnvNumber('STOP_LOSS_PCT'),
     stopLossCheckInterval: 15000,
     autoSellAfterMs: 5 * 60 * 1000,
     takeProfitPercent: 50,
     takeProfitCheckInterval: 15000,
 
     // --- Exit Strategy (Phase 7) ---
-    trailingStopPct: parseFloat(process.env.TRAILING_STOP_PCT || '15'),
-    trailingMinPct: parseFloat(process.env.TRAILING_MIN_PCT || '5'),
-    trailingMaxPct: parseFloat(process.env.TRAILING_MAX_PCT || '40'),
+    trailingStopPct: readEnvNumber('TRAILING_STOP_PCT'),
+    trailingMinPct: readEnvNumber('TRAILING_MIN_PCT'),
+    trailingMaxPct: trailingMaxChecked(),
     partialSellTargets: process.env.PARTIAL_SELL_TARGETS || '',
     exitPollIntervalMs: 5000,       // D-04: hardcoded 5s
     urgencyWindowMs: 30 * 60 * 1000, // D-17: hardcoded 30 min

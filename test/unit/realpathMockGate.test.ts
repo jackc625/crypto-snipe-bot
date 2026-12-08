@@ -15,13 +15,14 @@ import * as os from 'os';
 import * as path from 'path';
 import {
     ALLOWED_MODULES,
+    REALPATH_CONFIG,
     REALPATH_ROOT,
     checkRealpathMocks,
-    checkVitestConfig,
-    collectReachedFiles,
     collectRealpathFiles,
     loadAllowList,
+    reportTreeScan,
     run,
+    scanRealpathTree,
     selfTestCases,
     type RealpathViolation,
 } from '../../scripts/check-realpath-mocks';
@@ -83,6 +84,9 @@ describe('AC-02 real-path mock-list gate', () => {
     // Measured on Node 22 (plan 23-12, 84 files): 1.3 to 1.5 s alone, 5.5 s under the full
     // parallel npm test (over the unit project's 5 s default once 23-12's crash fixtures joined
     // the folder and its child processes loaded the run). The explicit limit is headroom.
+    // Re-measured 2026-11-14 (Phase 24 baseline, 214 files): 1.7 s alone, 10.5 s under the full
+    // parallel run, over half the old 20 s limit; raised to 60 s for the same reason as the WR-26
+    // scan test below.
     it(
         'passes the real test/realpath folder, and the scan saw the harness mocks in setup.ts',
         () => {
@@ -94,7 +98,7 @@ describe('AC-02 real-path mock-list gate', () => {
             expect(result.mockCalls).toBeGreaterThanOrEqual(7);
             expect(result.viUses).toBeGreaterThan(result.mockCalls);
         },
-        20_000,
+        60_000,
     );
 
     // Phase 23 review WR-26: real-path tests run code from outside test/realpath (helpers, rails,
@@ -148,15 +152,27 @@ describe('AC-02 real-path mock-list gate', () => {
             }
         });
 
-        it('the real config passes with exactly the ethers alias, and the scan reaches the rails, the setup files and the shared helpers', { timeout: 20_000 }, () => {
-            const cfg = checkVitestConfig(path.join(REPO_ROOT, 'vitest.config.ts'));
-            expect(cfg.problems).toEqual([]);
-            expect(cfg.setupFiles.map((f) => posix(path.relative(REPO_ROOT, f)))).toEqual(['test/rails/setup.cjs', 'test/realpath/harness/setup.ts']);
-            const reached = collectReachedFiles([...collectRealpathFiles(REALPATH_ROOT), ...cfg.setupFiles], loadAllowList().options).map((f) => posix(path.relative(REPO_ROOT, f)));
+        // One scan of everything a real-path test reaches (scanRealpathTree, each file parsed once), the same scan the
+        // CLI makes with no arguments (run([]) is reportTreeScan(scanRealpathTree(REALPATH_ROOT, REALPATH_CONFIG))),
+        // so its time grows with test/realpath. Plan 24-28 slice 2 (AUD-TESTI-040): the case made two full scans
+        // (collectReachedFiles, then the CLI), 10.1 s alone at 331 files and 64.2 s under the full parallel
+        // unit+integration run, over its old 60 s limit. Now one scan, each file parsed once and each folder's import
+        // specifiers resolved once (the same 338 files reached): measured on Node 22 (2026-11-23, 338 files) 6.0 to
+        // 6.4 s alone. 180 s keeps the recorded full-run time of one scan of the old case (32.1 s) under a fifth of
+        // the limit while Phase 24 adds real-path tests.
+        it('the real config passes with exactly the ethers alias, and the scan reaches the rails, the setup files and the shared helpers', { timeout: 180_000 }, () => {
+            // The CLI's defaults are this repository's test/realpath and vitest.config.ts.
+            expect([posix(path.relative(REPO_ROOT, REALPATH_ROOT)), posix(path.relative(REPO_ROOT, REALPATH_CONFIG))]).toEqual(['test/realpath', 'vitest.config.ts']);
+            const scan = scanRealpathTree(REALPATH_ROOT, REALPATH_CONFIG);
+            expect(scan.cfg.problems).toEqual([]);
+            expect(scan.cfg.setupFiles.map((f) => posix(path.relative(REPO_ROOT, f)))).toEqual(['test/rails/setup.cjs', 'test/realpath/harness/setup.ts']);
+            const reached = scan.files.map((f) => posix(path.relative(REPO_ROOT, f)));
             for (const f of ['test/rails/setup.cjs', 'test/rails/spawnRailedChild.ts', 'test/helpers/sourceGraph.ts']) expect(reached, f).toContain(f);
             expect(reached.some((f) => f.startsWith('src/') || f.includes('node_modules/')), 'src/ and packages are not scanned').toBe(false);
-            const { code, lines } = quietRun([]);
+            const lines: string[] = [];
+            const code = reportTreeScan(scan, { out: (l) => lines.push(l), err: (l) => lines.push(l) });
             expect(code, lines.join('\n')).toBe(0);
+            expect(lines.at(-1)).toMatch(/ checked in \d+ files .*realpath config vitest\.config\.ts checked \(2 setup files\), 0 violations$/);
         });
     });
 

@@ -10,6 +10,8 @@
 //     task meta; a fixed bug and a changed failure both fail. Every knownBug call in this file
 //     cites the reserved literal HARNESS-SELFTEST, never a finding ID (plan 23-04 accepts that
 //     literal outside test/realpath/triage/ and reads it for no finding rule).
+//   - The fixed-bug assertion (plan 24-02, AC-68): one labelled toStrictEqual per test, recorded on
+//     task meta when it holds; also HARNESS-SELFTEST only, and one fixedBug call per test.
 // Only the logger, notifier, broadcaster, axios and the Telegram library are mocked
 // (harness/setup.ts); the chain is a transport seam (harness/chain.ts).
 //
@@ -31,7 +33,9 @@ import {
     type TimelineEntry,
 } from './harness/capture';
 import { knownBug } from './harness/knownBug';
+import { fixedBug } from './harness/fixedBug';
 import { FIXED_EPOCH_MS, createScenario, loadGraph, stepFor, stepUntilTrue, type Scenario } from './harness/world';
+import { settleApproveAtBuy } from './triage/fixtures/AUD-EXIT-002-position';
 import { logger } from '../../src/utils/logger';
 import { sendTelegramAlert } from '../../src/utils/notifier';
 
@@ -133,13 +137,21 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
         expect(insertIdx).toBeGreaterThan(submitIdx);
         expect(insertIdx).toBeGreaterThan(sendBundleIdx);
         expect(inserts[0].row).toMatchObject({ token: sc.token.toLowerCase(), chain: 'eth', action: 'buy', tx_hash: buyHash, status: 'pending', pool_type: 'v2' });
-        expect(inserts[0].inTransaction).toBe(false);
+        // Plan 24-10 (AUD-DB-004, D-12): the trades row and its intent link are written in one
+        // transaction (insertTradeAndLinkIntent), and the intent row was inserted before the relay bodies.
+        expect(inserts[0].inTransaction).toBe(true);
+        const intentInsertIdx = entries.indexOf(dbEntries(entries, 'buy_intents', 'insert')[0]);
+        expect(intentInsertIdx).toBeGreaterThanOrEqual(0);
+        expect(intentInsertIdx).toBeLessThan(callBundleIdx);
         // Today the insert follows every relay body of the buy: the bundle fan-out and the stats
         // query all come first (CAP-14 depends on where this write sits).
         const lastRelayIdx = entries.reduce((last, e, i) => (e.kind === 'relay' ? i : last), -1);
         expect(lastRelayIdx).toBeGreaterThan(sendBundleIdx);
         expect(insertIdx).toBeGreaterThan(lastRelayIdx);
         expect(entries.slice(0, insertIdx).some((e) => e.kind === 'op' && e.op === 'flashbots.bundle.included')).toBe(true);
+        // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): the bot starts approve-at-buy once the position
+        // is armed; land it before the test ends, so it does not run on into the next test.
+        await settleApproveAtBuy(sc);
     });
 
     it('timeline time: the submit entry carries the fake clock at the moment the node accepted it', async () => {
@@ -154,6 +166,9 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
         // The trades insert came later on the same fake clock.
         const insert = dbEntries(sc.timeline.entries, 'trades', 'insert')[0];
         expect(insert.at).toBeGreaterThan(submit.at);
+        // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): the bot starts approve-at-buy once the position
+        // is armed; land it before the test ends, so it does not run on into the next test.
+        await settleApproveAtBuy(sc);
     });
 
     it('D-05: a trades.timestamp filled by DEFAULT (unixepoch()) is the fake clock second, in the capture and in the table', async () => {
@@ -241,19 +256,21 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
         expect(Number(info.lastInsertRowid)).toBe(stored.id);
         expect(info.changes).toBe(1);
         const added = sc.timeline.entries.slice(before);
-        expect(added.map((e) => (e.kind === 'db' ? `db ${e.op} ${e.table}` : e.kind === 'op' ? `op ${e.op}` : e.kind))).toEqual(['db insert trades', 'op harness.inside-transaction', 'db insert exit_state']);
+        // Plan 24-09 Task 9 (AUD-DB-013, D-21): the exit_state upsert also writes the buy row's
+        // position_token_units in its own (nested) transaction, so a trades update follows the seed.
+        expect(added.map((e) => (e.kind === 'db' ? `db ${e.op} ${e.table}` : e.kind === 'op' ? `op ${e.op}` : e.kind))).toEqual(['db insert trades', 'op harness.inside-transaction', 'db insert exit_state', 'db update trades']);
         const [tradeInsert, , exitInsert] = added as [DbEntry, TimelineEntry, DbEntry];
         expect(tradeInsert.inTransaction).toBe(true);
         expect(tradeInsert.row).toMatchObject({ id: BigInt(stored.id), token, status: 'pending' });
         expect(exitInsert.inTransaction).toBe(true);
         expect(exitInsert.row.trade_id).toBe(BigInt(stored.id));
         // Read again: settled once, never duplicated.
-        expect(sc.timeline.entries.slice(before)).toHaveLength(3);
+        expect(sc.timeline.entries.slice(before)).toHaveLength(4);
         expect(harnessState().violations).toEqual([]);
         expect(() => assertNoViolations()).not.toThrow();
         // A later autocommit write still lands after them, as before.
         dbModule.updateTradeStatus.run('failed', token, 'eth');
-        expect(dbEntries(sc.timeline.entries, 'trades').map((e) => [e.op, e.inTransaction])).toEqual([['insert', true], ['update', false]]);
+        expect(dbEntries(sc.timeline.entries, 'trades').map((e) => [e.op, e.inTransaction])).toEqual([['insert', true], ['update', true], ['update', false]]);
     });
 
     it('WR-05: a db.transaction that rolls back, even under a catch that swallows everything, leaves no entry and no violation', async () => {
@@ -385,6 +402,9 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
         const timelineText = textOf(sc.timeline.entries);
         for (const a of recordedAlerts()) expect(timelineText).not.toContain(String(a.message));
         expect(new Set(sc.timeline.entries.map((e) => e.kind))).toEqual(new Set(['op', 'submit', 'relay', 'db']));
+        // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): the bot starts approve-at-buy once the position
+        // is armed; land it before the test ends, so it does not run on into the next test.
+        await settleApproveAtBuy(sc);
     });
 
     it('a new scenario starts with empty alert and log lists and a fresh timeline', async () => {
@@ -456,5 +476,34 @@ describe('realpath harness: the known-bug marker (plan 23-02 Task 2, D-07, D-08)
         expect(e).toBeInstanceOf(TypeError);
         expect(e.message).toBe('a broken value, not the bug');
         expect(ctx.task.meta.knownBugs).toBeUndefined();
+    });
+});
+
+describe('realpath harness: the fixed-bug assertion (plan 24-02 Task 3, AC-68, AC-09)', () => {
+    it('AC-68: equal values pass and record the claim on task meta', (ctx) => {
+        fixedBug(ctx, 'HARNESS-SELFTEST', { claim: 'selftest-fixed-equal', correct: { owed: 5, to: ['a', 'b'] }, actual: { owed: 5, to: ['a', 'b'] } });
+        expect(ctx.task.meta.fixedClaims).toEqual([{ id: 'HARNESS-SELFTEST', claim: 'selftest-fixed-equal' }]);
+        // What the JSON reporter writes: the record survives JSON as is.
+        expect(JSON.parse(JSON.stringify(ctx.task.meta)).fixedClaims).toEqual([{ id: 'HARNESS-SELFTEST', claim: 'selftest-fixed-equal' }]);
+    });
+
+    it('AC-09: unequal values fail on the labelled assertion "<id> <claim>: correct behavior" and record nothing', (ctx) => {
+        const e = thrown(() => fixedBug(ctx, 'HARNESS-SELFTEST', { claim: 'selftest-fixed-unequal', correct: { owed: 5 }, actual: { owed: 4 } }));
+        expect(e.message).toContain('HARNESS-SELFTEST selftest-fixed-unequal: correct behavior');
+        expect(ctx.task.meta.fixedClaims).toBeUndefined();
+    });
+
+    it('BigInt correct and actual compare by value', (ctx) => {
+        fixedBug(ctx, 'HARNESS-SELFTEST', { claim: 'selftest-bigint-by-value', correct: { wei: 10n ** 18n, parts: [1n, 2n] }, actual: { wei: 1000000000000000000n, parts: [BigInt(1), BigInt('2')] } });
+        expect(ctx.task.meta.fixedClaims).toEqual([{ id: 'HARNESS-SELFTEST', claim: 'selftest-bigint-by-value' }]);
+    });
+
+    it('a claim already asserted in this test is refused as a usage error before any assertion', (ctx) => {
+        // The meta already holds the claim (as if an earlier call in this test asserted it): the call
+        // is refused even though its values are equal, so the same claim can never count twice.
+        ctx.task.meta.fixedClaims = [{ id: 'HARNESS-SELFTEST', claim: 'selftest-once' }];
+        const e = thrown(() => fixedBug(ctx, 'HARNESS-SELFTEST', { claim: 'selftest-once', correct: 1, actual: 1 }));
+        expect(e.message).toBe('fixedBug(HARNESS-SELFTEST): claim selftest-once is already asserted in this test');
+        expect(ctx.task.meta.fixedClaims).toEqual([{ id: 'HARNESS-SELFTEST', claim: 'selftest-once' }]);
     });
 });

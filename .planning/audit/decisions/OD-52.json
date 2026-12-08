@@ -1,8 +1,19 @@
 {
   "area": "ANTIRUG",
-  "status": "open",
+  "status": "decided",
   "keep_current_option_id": "keep-current",
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-44 (OD-52): monitor-all-alert.** When the boot allowlist check fails because of an RPC failure (a genuinely bad entry with no code already exits the process, `src/anti-rug/allowlist.ts:135-148`), every resumed and new position on that chain is monitored with the merged list, a Telegram alert fires, and the check is retried in the background. The rest of AUD-ANTIRUG-008 is fixed under this card: \"connected\" is shown only when a rug-log subscription actually exists, the reconnect-failure and >60 s alerts can fire, and skipped registrations alert.",
+    "ruling_ids": [
+      "D-44"
+    ],
+    "ruling_sha256": "917d19a01304fc372eb01d6ce98f140e2f9010aba5dd3a9b31fb855103be0ff4",
+    "option_ids": [
+      "monitor-all-alert"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "id": "OD-52",
   "title": "A chain whose anti-rug allowlist verification failed at boot",
   "capital": true,

@@ -1,0 +1,81 @@
+{
+  "id": "AUD-EXIT-028",
+  "title": "With two open trades of one token (a state only a database from an older build can hold), a full sell triggered for one trade sells the token's whole balance and records it all against that trade: the other trade is marked sold with no sell row, so its cost is never charged to the daily realized loss or the P&L and its proceeds are counted as the first trade's",
+  "kind": "finding",
+  "area": "src",
+  "slice": "EXIT",
+  "severity": "S2",
+  "capital_impact": "EXPOSURE",
+  "classes": [
+    "C14"
+  ],
+  "files": [
+    "src/exitEngine.ts",
+    "src/utils/db.ts",
+    "src/riskManager.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:2704@910f0e6582ad901f9f64c44a09dd6b826012de18",
+      "note": "fullSellLocked reads the token's whole wallet balance (balanceOf(wallet)) and sells that amount (the floors at :2745/:2795 and the builders at :2780/:2788 all take `balance`), whichever trade's monitor triggered it; the anti-rug and dashboard whole-balance exits come through the same body"
+    },
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:3053-3062@910f0e6582ad901f9f64c44a09dd6b826012de18",
+      "note": "the ONE sell row records amountIn = the whole sold balance (soldAmountIn, :2828) and buyTradeId = asTradeId(ref), the triggering trade only"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/db.ts:139-141@910f0e6582ad901f9f64c44a09dd6b826012de18",
+      "note": "updateTradeStatus is `UPDATE trades SET status = ? WHERE token = ? AND chain = ? AND status = 'pending'`: the close (exitEngine.ts:1828 teardownGenuineClose, :3104 the close pending at depth) marks EVERY pending buy row of the token sold, while only the triggering trade's exit_state is deleted (:1830) and every monitor of the token is cleared (:1829 clearAllTimersForToken)"
+    },
+    {
+      "type": "code",
+      "ref": "src/riskManager.ts:82-106@910f0e6582ad901f9f64c44a09dd6b826012de18",
+      "note": "positionCostShares charges the closing row (the last sell row once the buy row is sold) the position's whole remaining cost: trade A (the trigger) is charged A's cost against the proceeds of A's and B's tokens together"
+    },
+    {
+      "type": "code",
+      "ref": "src/riskManager.ts:124@910f0e6582ad901f9f64c44a09dd6b826012de18",
+      "note": "dailyRealizedLossWei skips a position with no sell rows (`sells.length === 0`); trade B (sold, no row linked by buy_trade_id, db.ts:269 positionsForRisk groups by it) is never charged; pnlEvents (:210) skips it the same way. Worked example: A and B each cost 0.01 ETH, the token halves, the full sell returns 0.01 ETH for both: A's P&L is 0.01 - 0.01 - gas (about 0), B has none, so the day's realized loss shows about 0 where 0.01 ETH was lost; the daily-loss cap (RISK-02) is reached later than it should be"
+    },
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:3143@910f0e6582ad901f9f64c44a09dd6b826012de18",
+      "note": "the confirmation alert is one `*<reason> confirmed*` for the token; nothing tells the operator that a second trade was closed with it; the routine pause is keyed chain:token (pauseKey, :1775), not per trade"
+    },
+    {
+      "type": "command",
+      "ref": "read of the cited lines at 910f0e6 (24-17 slice 4, the carry item from 24-10 deviation 11); .planning/phases/24-capital-safety-fixes/r9/dex-name-check.json (the real-DB copy of 2026-11-14 migrated on a copy: exit_state rows 0, held positions 0)",
+      "note": "Not reproduced in a test: the state cannot be created by the current build (operator ruling D-70, plan 24-13: an open buy row of a token refuses a deliberate buy of it; the snipe path refuses an already-sniped token), and the operator's real database copy holds no open position at all"
+    }
+  ],
+  "sibling_sites_checked": "executePartialSell (exitEngine.ts:4070, :4214 at 910f0e6) sells the triggering trade's tier amount (clamped to the balance) and links its row to that trade: the amount is per trade, so a partial sell of A takes only A's share unless the balance is short. resumeExitMonitor's pre-Phase-7 path (:4722) takes the whole balance as original_token_amount for a trade with no exit_state row, the same token-wide balance reading. The zero-balance resume close (db.ts closeZeroBalancePosition) is per trade. Exposure (openPositionExposures) is right: B's row is sold and its tokens were sold. B's exit_state row is left behind (only A's is deleted), read by nothing but a join on pending trades (db.ts:948/:963), so it is inert. Since AUD-EXIT-018 (24-10 Task 8) each trade has its own monitor; the fix of AUD-EXIT-023 (24-17 Task 11) marks only the closing trade's monitor closed, so a queued exit of B runs, reads a zero balance and tears B down (no sale).",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital EXPOSURE (the daily-loss limit is undercounted), graded by the 24-17 slice-4 executor under the operator's standing instruction of 2026-11-11 (\"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"), without a stop. Not S1: the condition is not plausible on any install the current build runs, because no bot path creates two open trades of one token since D-70 and the operator's real database copy holds no open position; the effect is bounded to one close (the second trade's cost missing from that day's realized loss and P&L, its proceeds shown under the first trade). Selling the other trade's tokens on one trade's trigger is a trading-behavior question (whether a token's exits are per trade or per token), which is the operator's decision; this finding does not change it.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-EXIT-018",
+    "AUD-EXIT-023",
+    "AUD-DB-013"
+  ],
+  "tags": [
+    "capital",
+    "legacy-data-only",
+    "phase-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Phase 29 (S2). Record side, no selling change: when a full sell closes more than one open trade of a token, write one sell-side row per closed trade (each trade's share of the sold amount and proceeds by its position_token_units, the remainder to the last) linked by buy_trade_id, or one row per trade with the closing share computed the same way positionCostShares does, in the same transaction as the close; name every closed trade in the confirmation alert. Selling side (operator decision, not taken here): whether a trigger on one trade should sell only that trade's units (and leave the other trade's monitor running) or the token's whole balance. A real-path test needs a database seeded with two open trades of one token (the state an older build wrote).",
+  "reported_by": [
+    "claude (24-17 executor, slice 4, carry item from 24-10 deviation 11)"
+  ],
+  "found_date": "2026-11-20",
+  "audited_sha": "910f0e6582ad901f9f64c44a09dd6b826012de18",
+  "owner_phase": "29",
+  "found_phase": "24"
+}

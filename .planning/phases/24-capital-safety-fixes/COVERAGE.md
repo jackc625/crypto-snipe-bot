@@ -1,0 +1,1 @@
+No external API integration: Capital-safety fixes to existing code only; the existing GoPlus, Unicrypt, Telegram and Flashbots calls are corrected (targets, timeouts, redaction); no new service, SDK or endpoint.

@@ -1,0 +1,23 @@
+{
+  "id": "ESC-BUY-07",
+  "date": "2026-12-08",
+  "tier": "area-batch",
+  "tags": [
+    "phase-24",
+    "capital",
+    "code-review-24",
+    "24-31-slice-5"
+  ],
+  "items": [
+    "AUD-BUY-061"
+  ],
+  "resolved_items": [],
+  "summary": "S1 registered by the 24-31 slice 5 executor for the round-2 review critical CR-21 (24-REVIEW.md): AUD-BUY-061, a resumed position whose anti-rug registration is retried while the chain resume arm is still backfilling is registered deferred and never added to the live rug-log subscription, so a liquidity pull on it is not read. Graded S1 LOSS by the executor under the standing instruction. Not a new finding: plan 24-31 Task 9 names it and the operator ordered it fixed in 24-31 (D-623, kept by D-669); registered with its RED test (test/realpath/triage/AUD-BUY-061.test.ts) and fixed in the same slice (D-01).",
+  "presented_at": "2026-12-07: the round-2 criticals list put to the operator by the execute-phase orchestrator after 24-31 slice 3 (D-669, 24-CONTEXT.md)",
+  "operator_response": "\"ONLY FIX THE 8 CRITICALS\" (CR-21 is one of the eight)",
+  "operator_response_recorded_at": "2026-12-07",
+  "operator_response_channel": "the operator's own words as recorded in 24-CONTEXT.md D-669 by the execute-phase orchestrator; relayed to the 24-31 slice 5 executor in its slice notes",
+  "acknowledgement_evidence": "not required (operator_response holds the operator's own words, kept exactly as recorded). Recorded as operator decision D-669 (24-CONTEXT.md), refining D-623.",
+  "ruling": "fix-in-plan-24-31",
+  "phase_continued": true
+}

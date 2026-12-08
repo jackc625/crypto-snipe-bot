@@ -1636,7 +1636,7 @@
   },
   {
     "path": "test/.env.test",
-    "audited_sha": "6a254a123cc90e945939e2e2dd0b33f7ac6c826e",
+    "audited_sha": "881fb95323c292700cbaab5da7da0602e8c87352",
     "findings": "none",
     "fixture_provenance": "synthetic",
     "re_audit": [
@@ -1645,6 +1645,78 @@
         "to_sha": "6a254a123cc90e945939e2e2dd0b33f7ac6c826e",
         "findings": "none",
         "note": "Reviewed in full. Sentinel values only: RPC and WS URLs on 127.0.0.1:1, a TEST-SENTINEL Telegram token, small-integer private keys that are not Hardhat #0. Key set enforced equal to .env.example by envExampleSync.test.ts."
+      },
+      {
+        "from_sha": "6a254a123cc90e945939e2e2dd0b33f7ac6c826e",
+        "to_sha": "351967f5080a15c0af66a08c21f13aee850eeda5",
+        "findings": "none",
+        "note": "Plan 24-05 (351967f, AUD-TX-012, OD-54, D-04), reviewed in full by its author: four lines added, ETH_CONFIRM_DEPTH=3, BSC_CONFIRM_DEPTH=3, BASE_CONFIRM_DEPTH=3 and ARB_CONFIRM_DEPTH=3, the documented defaults of the new per-chain key, mirrored in .env.example (envExampleSync.test.ts keeps the key sets equal). No secret, no sentinel changed; no new finding."
+      },
+      {
+        "from_sha": "351967f5080a15c0af66a08c21f13aee850eeda5",
+        "to_sha": "32973b04838e7a96971ba6211a4ba89270f7db3a",
+        "findings": "none",
+        "note": "Plan 24-05 (32973b0, AUD-TX-003 commit A, OD-17, D-06), reviewed in full by its author: two lines added, NONCE_LOCK_WAIT_MS=450000 and NONCE_LOCK_PRIORITY_WAIT_MS=150000, the documented defaults of the two new wallet nonce-lock wait bounds, mirrored in .env.example (envExampleSync.test.ts keeps the key sets equal). No secret, no sentinel changed; no new finding."
+      },
+      {
+        "from_sha": "32973b04838e7a96971ba6211a4ba89270f7db3a",
+        "to_sha": "3fea111abf8164b86aa9851d1cced556d706422d",
+        "findings": "none",
+        "note": "Plan 24-07 (3fea111, the WebSocket owner commit, OD-11, D-38), reviewed in full by its author: one comment line added directly above RPC_TIMEOUT_MS=15000 (Wall-clock bound on every RPC and relay call and every WebSocket opening handshake (ms).), mirroring the .env.example description; no key or value changed, sentinel values only."
+      },
+      {
+        "from_sha": "3fea111abf8164b86aa9851d1cced556d706422d",
+        "to_sha": "8eca3c83a5efac54bc6fa02f907dbfc861404762",
+        "findings": "none",
+        "note": "Plan 24-09 (8eca3c8, AUD-DB-001, OD-25, D-19, D-20), reviewed in full by its author: four lines added, ETH_MIN_LIQUIDITY=0.5, BSC_MIN_LIQUIDITY=1.0, BASE_MIN_LIQUIDITY=0.1 and ARB_MIN_LIQUIDITY=0.1, the template defaults of a key the chain registry already read and .env.example now documents (envExampleSync.test.ts keeps the key sets equal). No secret, no sentinel changed; no new finding."
+      },
+      {
+        "from_sha": "8eca3c83a5efac54bc6fa02f907dbfc861404762",
+        "to_sha": "c8661f0f31beca03cdb4019b99eba6bc9360c3dc",
+        "findings": "none",
+        "note": "Plan 24-11 (c8661f0, AUD-BUY-006, OD-16, D-10), reviewed in full by the 24-11 continuation executor: two lines added, the comment '# [REQUIRED when the Telegram listener is configured] sender, channel, both or either; the empty lists below allow no one' and TELEGRAM_ALLOW_MODE=either, the new required mode key the real-path Telegram tests run under, mirrored in .env.example (envExampleSync.test.ts keeps the key sets equal). No secret, no sentinel changed; no new finding."
+      },
+      {
+        "from_sha": "c8661f0f31beca03cdb4019b99eba6bc9360c3dc",
+        "to_sha": "13cafb383656575274426e7cd6702e25c2cdbe4a",
+        "findings": "none",
+        "note": "Plan 24-11 (13cafb3, AUD-BUY-019, OD-33, D-16), reviewed in full by the 24-11 continuation executor: four lines added, ETH_FACTORY_RESCAN_BLOCKS=3, BSC_FACTORY_RESCAN_BLOCKS=12, BASE_FACTORY_RESCAN_BLOCKS=18 and ARB_FACTORY_RESCAN_BLOCKS=144, the documented defaults of the new per-chain factory rescan key, mirrored in .env.example (envExampleSync.test.ts keeps the key sets equal). No secret, no sentinel changed; no new finding."
+      },
+      {
+        "from_sha": "13cafb383656575274426e7cd6702e25c2cdbe4a",
+        "to_sha": "0214732dde894bfee5c3f8bb0430e3e4895d7c64",
+        "findings": "none",
+        "note": "Plan 24-11 (0214732, AUD-BUY-028, OD-30, D-14, D-15), reviewed in full by the 24-11 continuation executor: one line added, LP_LOCK_MIN_PCT=80, the documented default of the new V2 lock-gate minimum locked share, mirrored in .env.example (envExampleSync.test.ts keeps the key sets equal). No secret, no sentinel changed; no new finding."
+      },
+      {
+        "from_sha": "0214732dde894bfee5c3f8bb0430e3e4895d7c64",
+        "to_sha": "52241b8c66bc0a18d795371e858bf9fff93d9dcd",
+        "findings": "none",
+        "note": "Plan 24-12 (52241b8, AUD-TX-010, OD-55, D-17), reviewed in full by the 24-12 executor 3: one line removed, MEV_MAX_PRIORITY_FEE_GWEI=5, the dead shared tip knob the fix deletes everywhere (no alias, AC-69), also removed from .env.example (envExampleSync.test.ts keeps the key sets equal). No secret, no sentinel changed; no new finding."
+      },
+      {
+        "from_sha": "52241b8c66bc0a18d795371e858bf9fff93d9dcd",
+        "to_sha": "5eb04cf4277513c360fec6be88cfc081af0e9ed2",
+        "findings": "none",
+        "note": "Plan 24-12 (5eb04cf, AUD-TX-019, OD-55, D-17), reviewed in full by the 24-12 executor 3: eight lines added, ETH_MAX_GAS_PRICE_GWEI=100, ETH_ANTIRUG_MAX_GAS_PRICE_GWEI=300, BSC_MAX_GAS_PRICE_GWEI=20, BSC_ANTIRUG_MAX_GAS_PRICE_GWEI=60, BASE_MAX_GAS_PRICE_GWEI=5, BASE_ANTIRUG_MAX_GAS_PRICE_GWEI=15, ARB_MAX_GAS_PRICE_GWEI=5 and ARB_ANTIRUG_MAX_GAS_PRICE_GWEI=15, the documented defaults of the new per-chain routine and anti-rug total gas-price ceilings, mirrored in .env.example (envExampleSync.test.ts keeps the key sets equal). No secret, no sentinel changed; no new finding."
+      },
+      {
+        "from_sha": "5eb04cf4277513c360fec6be88cfc081af0e9ed2",
+        "to_sha": "9ba6384e7a01fd68bc6aadb05068a09ee0751cde",
+        "findings": "none",
+        "note": "Plan 24-12 (9ba6384, AUD-TX-016, OD-55, D-17), reviewed in full by the 24-12 executor 3: eight lines added, ETH/BSC/BASE/ARB _PRIORITY_FEE_FLOOR_GWEI and _PRIORITY_FEE_STEP_GWEI at 1/1, 0.1/0.1, 0.01/0.01 and 0.01/0.01, the documented defaults of the new per-chain tip floor and step, and one line removed, MEV_PRIORITY_FEE_STEP_GWEI=1, the global step the per-chain keys replace (no alias, AC-69); mirrored in .env.example (envExampleSync.test.ts keeps the key sets equal). No secret, no sentinel changed; no new finding."
+      },
+      {
+        "from_sha": "9ba6384e7a01fd68bc6aadb05068a09ee0751cde",
+        "to_sha": "ebb802edeca38dcd555fe2389c033e6ed6f9e884",
+        "findings": "none",
+        "note": "Plan 24-12 (ebb802e, the settle-helper refactor, D-04, D-05, OD-54), reviewed in full by the 24-12 executor 3: one line added, PUBLIC_TX_WAIT_MS=60000, the documented default of the new public-transaction settle bound, mirrored in .env.example (envExampleSync.test.ts keeps the key sets equal). No secret, no sentinel changed; no new finding."
+      },
+      {
+        "from_sha": "ebb802edeca38dcd555fe2389c033e6ed6f9e884",
+        "to_sha": "881fb95323c292700cbaab5da7da0602e8c87352",
+        "findings": "none",
+        "note": "Plan 24-16 (881fb95, AUD-EXIT-001, OD-14, D-28), reviewed in full by the second 24-16 executor: one line added, EXIT_NULL_QUOTE_ALERT_COUNT=6, the documented default of the new no-floor streak alert count (consecutive exit polls without a usable quote before one alert), mirrored in .env.example (envExampleSync.test.ts keeps the key sets equal). No secret, no sentinel changed; no new finding."
       }
     ]
   },
@@ -1811,6 +1883,12 @@
           "AUD-TESTQ-034"
         ],
         "note": "Reviewed: The ETH HoneypotChecker has real bytecode on mainnet (not 0x, longer than 100 characters)."
+      },
+      {
+        "from_sha": "d66d8d061cd0760af9269b5e48cf8e5ef6cfca7b",
+        "to_sha": "8fdf32ba71687c7ce2561a9919116d65004d32b6",
+        "findings": "none",
+        "note": "Plan 24-04 Task 9 (2db8aae, 8fdf32b), reviewed in full by its author: the file now reads the HoneypotChecker code through the local Hardhat fork on 127.0.0.1:8545 (hardhat_metadata forkedNetwork present with chainId 1, getCode at forkedNetwork.forkBlockNumber) instead of a JsonRpcProvider on the archive URL in the worker, which the fork rails would have counted as nonLoopbackAllowed and verify-prod-untouched would have failed (AC-73; ESC-RAILS-01 option b, the real bytecode check against forked mainnet). Both original assertions are byte-identical, two are added (forked network present, chain id 1), titles unchanged, the resolveForkRpcUrl import removed; 8fdf32b is a comment-only follow-up. No new finding; AUD-TESTQ-003 and AUD-TESTQ-034 are unchanged by this delta (AUD-TESTQ-034, UFV-05 never run on a real fork, closes from the operator run in 24-04 Task 11)."
       }
     ]
   },
@@ -1876,7 +1954,7 @@
   },
   {
     "path": "test/integration/dbGuards.test.ts",
-    "audited_sha": "53784789e2bd2b678afd124a20e2986c51eaee8b",
+    "audited_sha": "cb8c8921a0e5ee05863ddfef58c7d2d13891f975",
     "findings": "none",
     "quality_label": {
       "claims": "Real file databases: the version guard, refuse-to-create, write-boundary races, repo-root anchoring and the no-trace probe, through the production path.",
@@ -1899,12 +1977,42 @@
         "to_sha": "29c13f9cbb343d4645e593a3271758dd1713bd87",
         "findings": "none",
         "note": "Reviewed by plan 23-11 (git diff 5378478 29c13f9 -- test/integration/dbGuards.test.ts): one comment line added, the closes-finding marker for AUD-DB-007 next to the AC-26 rail test \"a missing path refuses, names the absolute path and creates nothing\"; no test behavior, assertion or mock changed."
+      },
+      {
+        "from_sha": "53784789e2bd2b678afd124a20e2986c51eaee8b",
+        "to_sha": "c3b48014e72626e1e770d67098de46999b939664",
+        "findings": "none",
+        "note": "Reviewed by plan 24-06 (c3b4801): the WR-04 case (a failed probe cleanup) now asserts the leftover probe folder is beside the database (one .csb-db-probe-<pid>-* folder) and that the OS temp folder gained no csb-db-probe-* entry, then removes its temp folder (stricter, AC-68; it used to leave one copy in the OS temp folder per run). No other case changed."
+      },
+      {
+        "from_sha": "c3b48014e72626e1e770d67098de46999b939664",
+        "to_sha": "c0fb39e98cf027fee1819f39759fb42f4e7d2e29",
+        "findings": "none",
+        "note": "Reviewed by plan 24-06 (c0fb39e): the CURRENT+1 refusal case now names version 9 (title v8 -> v9, regex '9 ... up to 8'), because the schema moved to 8; same strictness. No other change."
+      },
+      {
+        "from_sha": "c0fb39e98cf027fee1819f39759fb42f4e7d2e29",
+        "to_sha": "4355e1b291ceb0ed521d091efcabae988690fdd0",
+        "findings": "none",
+        "note": "Plan 24-09 Task 6 (AUD-DB-003, D-23): diff reviewed (git diff c0fb39e 4355e1b). CURRENT_SCHEMA_VERSION is 9, so the newer-schema case seeds v10 (title 'a v9 database' -> 'a v10 database (CURRENT+1)') and its refusal line reads 'schema version 10 ... up to 9'; same assertion, same refusal, version numbers moved by one. No finding."
+      },
+      {
+        "from_sha": "4355e1b291ceb0ed521d091efcabae988690fdd0",
+        "to_sha": "1120ee35364f715409f748e576902e55164c89de",
+        "findings": "none",
+        "note": "Plan 24-09 Task 8 (D-21): diff reviewed (git diff 4355e1b 1120ee3). The newer-schema case's title and refusal pattern are derived from CURRENT_SCHEMA_VERSION ('a CURRENT+1 database refuses ...', 'schema version CURRENT+1 ... up to CURRENT') instead of written per version; same seeded database, same refusal, same unchanged-bytes check. No finding."
+      },
+      {
+        "from_sha": "1120ee35364f715409f748e576902e55164c89de",
+        "to_sha": "cb8c8921a0e5ee05863ddfef58c7d2d13891f975",
+        "findings": "none",
+        "note": "Plan 24-14 Task 5 (cb8c892, AUD-DB-006, OD-74, D-54): diff reviewed (git diff 1120ee3 cb8c892 -- test/integration/dbGuards.test.ts). Additive only: one describe of five cases, each on temp files through the real src/utils/db in a railed child (VITEST unset; the creation case with VITEST set), measuring a committed write where it lands (PRAGMA data_version on a connection the test holds across the child, and SHA-256 over the main file then the -wal): an older (frozen version 4) database refused with the exact DB_REFUSED_OLDER_SCHEMA text and bytes unchanged; a current database with a 'mainnet' row refused (DB_REFUSED_PENDING_UPGRADE), bytes unchanged, the row still 'mainnet'; an empty trades table with a legacy .bot-state.json in the child's working folder refused, the JSON neither imported nor renamed; a clean current database opened with no committed write; the Vitest creation path still creates and migrates. Existing cases untouched. No mocks; cannot reach real state (temp folders only). No finding."
       }
     ]
   },
   {
     "path": "test/integration/dbInit.test.ts",
-    "audited_sha": "fe4649ecde03140e4385a6e25d82bb88670aa239",
+    "audited_sha": "1120ee35364f715409f748e576902e55164c89de",
     "findings": "none",
     "quality_label": {
       "claims": "db:init creates the database atomically and refuses every unsafe target, with the exact-path confirmation.",
@@ -1921,6 +2029,24 @@
         "to_sha": "fe4649ecde03140e4385a6e25d82bb88670aa239",
         "findings": "none",
         "note": "Reviewed: db:init creates the database atomically and refuses every unsafe target, with the exact-path confirmation."
+      },
+      {
+        "from_sha": "fe4649ecde03140e4385a6e25d82bb88670aa239",
+        "to_sha": "c0fb39e98cf027fee1819f39759fb42f4e7d2e29",
+        "findings": "none",
+        "note": "Reviewed by plan 24-06 (c0fb39e): the existing-database refusal text expects 'schema version 8' (was 7), because the schema moved to 8; same strictness. No other change."
+      },
+      {
+        "from_sha": "c0fb39e98cf027fee1819f39759fb42f4e7d2e29",
+        "to_sha": "4355e1b291ceb0ed521d091efcabae988690fdd0",
+        "findings": "none",
+        "note": "Plan 24-09 Task 6 (AUD-DB-003, D-23): diff reviewed (git diff c0fb39e 4355e1b). buildV7 migrates to the current version, now 9, so the expected text reads 'already holds a database at schema version 9' (was 8); one comment line. No finding."
+      },
+      {
+        "from_sha": "4355e1b291ceb0ed521d091efcabae988690fdd0",
+        "to_sha": "1120ee35364f715409f748e576902e55164c89de",
+        "findings": "none",
+        "note": "Plan 24-09 Task 8 (D-21): diff reviewed (git diff 4355e1b 1120ee3). The expected 'already holds a database at schema version N' text uses CURRENT_SCHEMA_VERSION (10) instead of a literal. No finding."
       }
     ]
   },
@@ -2032,7 +2158,7 @@
   },
   {
     "path": "test/integration/fixtures/lockHolder.ts",
-    "audited_sha": "569f08c2afa47decd0131958fcc5384ed915ac30",
+    "audited_sha": "3599c0b9074a0784fafb88ececb73ebcdf659cee",
     "findings": "none",
     "fixture_provenance": "synthetic",
     "re_audit": [
@@ -2041,12 +2167,18 @@
         "to_sha": "569f08c2afa47decd0131958fcc5384ed915ac30",
         "findings": "none",
         "note": "Real lock holder process for processLock.test.ts, reviewed."
+      },
+      {
+        "from_sha": "569f08c2afa47decd0131958fcc5384ed915ac30",
+        "to_sha": "3599c0b9074a0784fafb88ececb73ebcdf659cee",
+        "findings": "none",
+        "note": "Reviewed by plan 24-06: one header comment line, the 'default' mode now names the machine-wide folder (D-07). No code change."
       }
     ]
   },
   {
     "path": "test/integration/processLock.test.ts",
-    "audited_sha": "a93fd988e1c86f065e71409c085ad834ecf3c380",
+    "audited_sha": "3599c0b9074a0784fafb88ececb73ebcdf659cee",
     "findings": "none",
     "quality_label": {
       "claims": "A second process is refused while the real lock is held; a killed holder releases it; GC does not release it; the simultaneous-start race gives one winner; a lock-file error fails closed.",
@@ -2075,6 +2207,12 @@
         "to_sha": "fd154bd6488583331c02c80da51cfb4f9fd84dec",
         "findings": "none",
         "note": "Reviewed by plan 23-31 (git diff 3ee5205 fd154bd -- test/integration/processLock.test.ts): the AC-23d test's last block, a regex over the text of four named files, moved into a new test that builds ts.createProgram over a directory walk of src/ and scripts/ (test/helpers/sourceGraph.ts) and checks that nothing the preflight, pause and resume commands reach through their imports exports acquireProcessLock or runMain. Every existing it() title, assertion and the AUD-TX-005 closes-finding marker are unchanged; 7 it() before, 8 after. RED proof: group cli-lock (5 in-memory mutants)."
+      },
+      {
+        "from_sha": "a93fd988e1c86f065e71409c085ad834ecf3c380",
+        "to_sha": "3599c0b9074a0784fafb88ececb73ebcdf659cee",
+        "findings": "none",
+        "note": "Reviewed by plan 24-06 (git diff fd154bd 3599c0b -- test/integration/processLock.test.ts): AC-23d moved to the machine-wide lock (D-07, AC-68 stricter): expectedDir is defaultLockDir(), a new assertion finds no lock file for the wallet anywhere under the child's home, the holder/before/after children use a per-run random address instead of the sentinel wallet, and afterAll deletes that lock file. Every other case, title and mock unchanged."
       }
     ]
   },
@@ -2135,7 +2273,8 @@
     "path": "test/rails/core.cjs",
     "audited_sha": "6a254a123cc90e945939e2e2dd0b33f7ac6c826e",
     "findings": [
-      "AUD-TESTQ-004"
+      "AUD-TESTQ-004",
+      "AUD-TESTI-030"
     ],
     "re_audit": [
       {
@@ -2145,6 +2284,12 @@
           "AUD-TESTQ-004"
         ],
         "note": "Reviewed in full against the 20 classes and rail correctness. Fail closed: a failed install is sticky and thrown. Pipe test mirrors Node (!!options.path) so an http agent's path: null is not a pipe. DNS results are re-checked after lookup, so a hostname cannot resolve past the deny. Env scrub deletes every app key before the sentinels load; the fork shell keys are captured once and only in fork-first mode; values are not put on the global state object. The data block and DB tripwire use canonical forms including win32 short names, stream names and trailing dots; ATTACH and VACUUM INTO are checked, a non-literal target is refused. Recorded residuals are honest: a native addon, worker_threads, a module that captured fs before install, and a pre-existing link whose spelled path holds neither 'data' nor '.env'. One gap registered: process.loadEnvFile (AUD-TESTQ-004). Vitest main process is not railed by design; AUD-REAUDIT-001 is the one place that bit."
+      },
+      {
+        "from_sha": "6a254a123cc90e945939e2e2dd0b33f7ac6c826e",
+        "to_sha": "55483aa3faef30c18da27e1828e5e03511b389a5",
+        "findings": "none",
+        "note": "Reviewed by the Phase 24 orchestrator-assigned fix (git diff 6a254a1 55483aa -- test/rails/core.cjs). This diff is the fix of AUD-TESTI-030 (present since 6a254a1, so the row now lists it) and adds no finding: crypto randomBytes imported; LEDGER_NONCE_RE and ledgerFileName(pid, nonce) added; createState takes an 8-byte hex nonce once and names the file <pid>-<nonce>.jsonl, and the nonce lives on the rails state, which installRails creates only at the first install (a non-configurable global), so a re-install keeps the file; readLedger refuses any pid other than process.pid with a TypeError, returns [] with no rails state, reads st.ledgerFile for the captured run id and <runId>/<pid>-<own nonce>.jsonl for another valid run id; header comment updated. Every fs, DB, net, DNS and UDP wrapper, the env scrub, the fork shell keys, RUN_ID_RE validation, fail-closed install and the key-only ledger entries are unchanged; ledgerAppend is unchanged apart from writing to the new file name. AUD-TESTQ-004 (process.loadEnvFile) is untouched and still open."
       }
     ]
   },
@@ -2158,6 +2303,12 @@
         "to_sha": "31b7854d0c1c049166bfc9e43457be115f50d94c",
         "findings": "none",
         "note": "Reviewed in full. Writes only under the temp ledger folder, never reads the real env file, and decides no enforcement. Its second-opinion loopback check is independent of core.cjs. triggeringTestFiles is informational (stack frames are capped at 8)."
+      },
+      {
+        "from_sha": "31b7854d0c1c049166bfc9e43457be115f50d94c",
+        "to_sha": "55483aa3faef30c18da27e1828e5e03511b389a5",
+        "findings": "none",
+        "note": "Reviewed by the Phase 24 orchestrator-assigned fix (git diff 31b7854 55483aa -- test/rails/ledgerRun.ts): one header comment line replaced by two; it now says the summary is rebuilt from every *.jsonl in the run folder and that core.cjs names each file <pid>-<nonce>.jsonl (AUD-TESTI-030). No code changed: readEntries already lists every *.jsonl."
       }
     ]
   },
@@ -2262,6 +2413,12 @@
         "to_sha": "6a254a123cc90e945939e2e2dd0b33f7ac6c826e",
         "findings": "none",
         "note": "Reviewed. Plain Node proof of every rail against a fake root; run by hand, not by Vitest. Its only unrailed child hashes and deletes the temp fake root with a minimal env; the code passed to it is a literal in this file and the argument is the fixture or the fake root."
+      },
+      {
+        "from_sha": "6a254a123cc90e945939e2e2dd0b33f7ac6c826e",
+        "to_sha": "55483aa3faef30c18da27e1828e5e03511b389a5",
+        "findings": "none",
+        "note": "Reviewed by the Phase 24 orchestrator-assigned fix (git diff 6a254a1 55483aa -- test/rails/selfcheck.cjs): check 9's ledger path pin now requires the run folder <tmp>/crypto-snipe-bot-rail-ledger/<runId> and a file name ^<pid>-[0-9a-f]{16}\\.jsonl$ instead of <pid>.jsonl (AUD-TESTI-030), with one comment line; no other check, assertion or child changed. Run on Node 22.16.0 (VITEST and CSB_RAIL_RUN_ID unset, planted TELEGRAM_BOT_TOKEN): 12 of 12 PASS."
       }
     ]
   },

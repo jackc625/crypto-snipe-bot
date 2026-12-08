@@ -1,0 +1,66 @@
+{
+  "id": "AUD-DB-040",
+  "title": "db:upgrade rewrites 'mainnet' to 'eth' after the schema steps, so the version 11 backfill leaves a 'mainnet' buy unlinked from its 'eth' sell",
+  "kind": "finding",
+  "area": "src",
+  "slice": "DB",
+  "severity": "S3",
+  "capital_impact": "EXPOSURE",
+  "classes": [
+    "C13"
+  ],
+  "files": [
+    "src/utils/dbUpgrade.ts",
+    "src/utils/dbSchema.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/utils/dbUpgrade.ts:59-60@2f58dab3fe229b828fb774917c225774ba95f36b",
+      "note": "runUpgradeTransaction runs migrateSchema first and runLegacyDataUpgrade (the 'mainnet' -> 'eth' rewrite) only after it"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/dbSchema.ts:375-383@2f58dab3fe229b828fb774917c225774ba95f36b",
+      "note": "the version 11 backfill links a sell-side row to a landed buy of the same token AND the same chain, so a 'mainnet' buy never matches an 'eth' sell"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/dbSchema.ts:782@2f58dab3fe229b828fb774917c225774ba95f36b",
+      "note": "the rewrite itself, inside runLegacyDataUpgrade"
+    }
+  ],
+  "sibling_sites_checked": "Searched the schema steps for every statement keyed on trades.chain: only the version 11 backfill (buy_trade_id, and position_token_units through it) compares chain; steps 9, 10 and 13 key on action, status and trade_id. runR9 (scripts/check-real-db-migration.ts) runs the same runUpgradeTransaction, so the fix there covers R9 too. db.ts migrates only a fresh Vitest database and db-init.ts only a new one (no rows), so neither can hold the pair.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital EXPOSURE, graded by the 24-23 executor (slice 1) under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\". Effect: on an upgrade from below version 11, a sell-side row stamped 'eth' whose buy row is still stamped 'mainnet' keeps buy_trade_id NULL and its buy keeps position_token_units NULL, so the cost-basis risk formulas (exposure, realized loss) read that position without its link. Condition: a database holding such a mixed pair; the 24-22 executor (D-279) found it unreachable today (since Phase 4 the rewrite ran at every import before any trading, the JSON import adds only buys into an empty table, and the real baseline copy has 0 'mainnet' rows). Observed by the 24-22 executor as D-279 and not registered then; registered here by the orchestrator's 24-23 slice 1 instruction.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-SCRIPTS-014",
+    "AUD-DB-006"
+  ],
+  "tags": [
+    "phase-24",
+    "capital"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-74",
+  "recommendation": "In Phase 24 scope (orchestrator's 24-23 slice 1 instruction, under D-254); fixed in plan 24-23 under D-120",
+  "reported_by": [
+    "claude (24-22 executor, D-279, observed)",
+    "claude (24-23 executor)"
+  ],
+  "found_date": "2026-11-20",
+  "audited_sha": "2f58dab3fe229b828fb774917c225774ba95f36b",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "runUpgradeTransaction rewrites stored 'mainnet' rows before migrateSchema and adds the count to legacy.mainnetNormalized",
+    "test_id": "AUD-DB-040",
+    "fix_commit": "87a40d1bc5a2acb8e8cdb56590e053167a85f1d6"
+  }
+}

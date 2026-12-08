@@ -1,0 +1,1447 @@
+{
+  "status": "recorded",
+  "plan": "24-04",
+  "note": "First real fork run (R8) under the Phase 22 rails. rails.json from the first run (2026-11-15, ledger vpu-20261115T033724-22212-a6af00); phase22-files.json from the second run (ledger vpu-20261115T064959-3316-7d2a83, ledger gate ok after the Unicrypt fence of 5b4c006); phase24-run1.json and phase24-run2.json from the fourth run, on the code after repair round 3 (2201e23). Every report was read through a filtering script (titles, states, counts, meta.forkResults; failure text only after redactForkSecret and the extractor refusal patterns). results come from scripts/fork-results-extract.ts over rails.json (run 0), phase24-run1.json (run 1) and phase24-run2.json (run 2): 21 rows per phase24 run, identical forkBlock and result row by row (AC-53).",
+  "baselineManifest": "C:/Users/jackc/crypto-snipe-bot-backups/2026-11-14/MANIFEST.json",
+  "reports": [
+    "$HOME/csb-fork-run/rails.json",
+    "$HOME/csb-fork-run/phase24-run1.json",
+    "$HOME/csb-fork-run/phase24-run2.json",
+    "$HOME/csb-fork-run/phase22-files.json"
+  ],
+  "commands": [
+    "cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && export ETH_FORK_RPC_URL=\"$(grep -E '^ETH_RPC_URL=' .env | head -1 | cut -d= -f2- | tr -d '\\r\"' | tr -d \"'\" | sed -E 's/[[:space:]]+#.*$//; s/[[:space:]]+$//')\" && { [ -n \"$ETH_FORK_RPC_URL\" ] || { echo \"no ETH_RPC_URL value found in .env\"; false; }; } && echo \"using host: $(echo \"$ETH_FORK_RPC_URL\" | sed -E 's#^[a-z]+://([^/]+).*#\\1#')\" && echo \"starting ...\" && export PATH=\"/c/Users/jackc/AppData/Local/nvm/v22.16.0:$PATH\" && mkdir -p \"$HOME/csb-fork-run\" && test -f \"$HOME/csb-fork-run/rails.json\" && test -f \"$HOME/csb-fork-run/phase22-files.json\" && rm -f \"$HOME/csb-fork-run/phase24-run1.json\" \"$HOME/csb-fork-run/phase24-run2.json\" && { node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --manifest \"C:/Users/jackc/crypto-snipe-bot-backups/2026-11-14/MANIFEST.json\" --require-ledger --expect-projects fork --redact-fork-url -- node node_modules/vitest/vitest.mjs run --project fork test/fork/phase24 --reporter=verbose --reporter=json --outputFile.json=\"$HOME/csb-fork-run/phase24-run1.json\"; node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --manifest \"C:/Users/jackc/crypto-snipe-bot-backups/2026-11-14/MANIFEST.json\" --require-ledger --expect-projects fork --redact-fork-url -- node node_modules/vitest/vitest.mjs run --project fork test/fork/phase24 --reporter=json --outputFile.json=\"$HOME/csb-fork-run/phase24-run2.json\"; }; node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --check-secrets \"$HOME/csb-fork-run/rails.json\" \"$HOME/csb-fork-run/phase24-run1.json\" \"$HOME/csb-fork-run/phase24-run2.json\" \"$HOME/csb-fork-run/phase22-files.json\"; unset ETH_FORK_RPC_URL"
+  ],
+  "previousCommands": [
+    "cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && export ETH_FORK_RPC_URL=\"$(grep -E '^ETH_RPC_URL=' .env | head -1 | cut -d= -f2- | tr -d '\\r\"' | tr -d \"'\" | sed -E 's/[[:space:]]+#.*$//; s/[[:space:]]+$//')\" && { [ -n \"$ETH_FORK_RPC_URL\" ] || { echo \"no ETH_RPC_URL value found in .env\"; false; }; } && echo \"using host: $(echo \"$ETH_FORK_RPC_URL\" | sed -E 's#^[a-z]+://([^/]+).*#\\1#')\" && echo \"starting ...\" && export PATH=\"/c/Users/jackc/AppData/Local/nvm/v22.16.0:$PATH\" && mkdir -p \"$HOME/csb-fork-run\" && test -f \"$HOME/csb-fork-run/rails.json\" && rm -f \"$HOME/csb-fork-run/phase24-run1.json\" \"$HOME/csb-fork-run/phase24-run2.json\" \"$HOME/csb-fork-run/phase22-files.json\" && { node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --manifest \"C:/Users/jackc/crypto-snipe-bot-backups/2026-11-14/MANIFEST.json\" --require-ledger --expect-projects fork --redact-fork-url -- node node_modules/vitest/vitest.mjs run --project fork test/fork/phase24 --reporter=verbose --reporter=json --outputFile.json=\"$HOME/csb-fork-run/phase24-run1.json\"; node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --manifest \"C:/Users/jackc/crypto-snipe-bot-backups/2026-11-14/MANIFEST.json\" --require-ledger --expect-projects fork --redact-fork-url -- node node_modules/vitest/vitest.mjs run --project fork test/fork/phase24 --reporter=json --outputFile.json=\"$HOME/csb-fork-run/phase24-run2.json\"; node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --manifest \"C:/Users/jackc/crypto-snipe-bot-backups/2026-11-14/MANIFEST.json\" --require-ledger --expect-projects fork --redact-fork-url -- node node_modules/vitest/vitest.mjs run --project fork test/fork/antiRugDetector.fork.test.ts test/fork/captureRehearsal.fork.test.ts test/fork/deliberateBuyReplay.fork.test.ts test/fork/exitStatePersistence.fork.test.ts test/fork/honeypotChecker.fork.test.ts test/fork/realLaunchReplay.fork.test.ts --reporter=verbose --reporter=json --outputFile.json=\"$HOME/csb-fork-run/phase22-files.json\"; }; node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --check-secrets \"$HOME/csb-fork-run/rails.json\" \"$HOME/csb-fork-run/phase24-run1.json\" \"$HOME/csb-fork-run/phase24-run2.json\" \"$HOME/csb-fork-run/phase22-files.json\"; unset ETH_FORK_RPC_URL",
+    "cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && export ETH_FORK_RPC_URL=\"$(grep -E '^ETH_RPC_URL=' .env | head -1 | cut -d= -f2- | tr -d '\\r\"' | tr -d \"'\" | sed -E 's/[[:space:]]+#.*$//; s/[[:space:]]+$//')\" && { [ -n \"$ETH_FORK_RPC_URL\" ] || { echo \"no ETH_RPC_URL value found in .env\"; false; }; } && echo \"using host: $(echo \"$ETH_FORK_RPC_URL\" | sed -E 's#^[a-z]+://([^/]+).*#\\1#')\" && echo \"starting ...\" && export PATH=\"/c/Users/jackc/AppData/Local/nvm/v22.16.0:$PATH\" && mkdir -p \"$HOME/csb-fork-run\" && rm -f \"$HOME/csb-fork-run/rails.json\" \"$HOME/csb-fork-run/phase24-run1.json\" \"$HOME/csb-fork-run/phase24-run2.json\" \"$HOME/csb-fork-run/phase22-files.json\" && node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --manifest \"C:/Users/jackc/crypto-snipe-bot-backups/2026-11-14/MANIFEST.json\" --require-ledger --expect-projects fork --redact-fork-url -- node node_modules/vitest/vitest.mjs run --project fork test/fork/rails/forkRails.fork.test.ts test/fork/honeypotDeploy.eth.fork.test.ts --reporter=verbose --reporter=json --outputFile.json=\"$HOME/csb-fork-run/rails.json\" && { node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --manifest \"C:/Users/jackc/crypto-snipe-bot-backups/2026-11-14/MANIFEST.json\" --require-ledger --expect-projects fork --redact-fork-url -- node node_modules/vitest/vitest.mjs run --project fork test/fork/phase24 --reporter=verbose --reporter=json --outputFile.json=\"$HOME/csb-fork-run/phase24-run1.json\"; node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --manifest \"C:/Users/jackc/crypto-snipe-bot-backups/2026-11-14/MANIFEST.json\" --require-ledger --expect-projects fork --redact-fork-url -- node node_modules/vitest/vitest.mjs run --project fork test/fork/phase24 --reporter=verbose --reporter=json --outputFile.json=\"$HOME/csb-fork-run/phase24-run2.json\"; node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --manifest \"C:/Users/jackc/crypto-snipe-bot-backups/2026-11-14/MANIFEST.json\" --require-ledger --expect-projects fork --redact-fork-url -- node node_modules/vitest/vitest.mjs run --project fork test/fork/antiRugDetector.fork.test.ts test/fork/captureRehearsal.fork.test.ts test/fork/deliberateBuyReplay.fork.test.ts test/fork/exitStatePersistence.fork.test.ts test/fork/honeypotChecker.fork.test.ts test/fork/realLaunchReplay.fork.test.ts --reporter=verbose --reporter=json --outputFile.json=\"$HOME/csb-fork-run/phase22-files.json\"; }; node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --check-secrets \"$HOME/csb-fork-run/rails.json\" \"$HOME/csb-fork-run/phase24-run1.json\" \"$HOME/csb-fork-run/phase24-run2.json\" \"$HOME/csb-fork-run/phase22-files.json\"; unset ETH_FORK_RPC_URL"
+  ],
+  "firstRun": {
+    "date": "2026-11-15",
+    "ledgerRuns": {
+      "rails": "vpu-20261115T033724-22212-a6af00",
+      "phase24Run1": "vpu-20261115T033737-18148-b007c4",
+      "phase24Run2": "vpu-20261115T033952-10124-3325f6",
+      "phase22Files": "vpu-20261115T034029-13992-77b84a"
+    },
+    "outcome": "rails.json 7/7 passed (kept; UFV-01..05 and the UFV-04 no-run ledger facts hold). phase24 runs 1 and 2: 13 tests, 8 passed, 5 failed with the same setup error (invalid account at JsonRpcProvider.getSigner, a test defect repaired in 583e966; 12043f2 and 9d827cd repair two further setup hazards read after it); none of the five is a fork answer and none is recorded. Phase-22 files: 25/25 passed, data untouched, but the ledger gate FAILED (nonLoopbackAllowed 16: the real V2 handler Unicrypt lock call reached the live API; repaired test-side in 5b4c006; AUD-BUY-040 registered for the production retry schedule it exposed)."
+  },
+  "secondRun": {
+    "date": "2026-11-15",
+    "ledgerRuns": {
+      "phase24Run1": "vpu-20261115T064830-8588-22ad5e",
+      "phase24Run2": "vpu-20261115T064918-10100-305c31",
+      "phase22Files": "vpu-20261115T064959-3316-7d2a83"
+    },
+    "ledger": "all three: nonLoopbackAllowed 0, telegramAllowed 0; data/ untouched (manifest equal); --check-secrets clean on all four reports",
+    "outcome": "phase22-files.json 25/25 passed with the ledger gate ok (the Unicrypt fence of 5b4c006 held); KEPT. phase24 runs 1 and 2: 13 tests, 9 passed, 4 failed, the same four in both. Every recorded revert reason read \"could not coalesce error\" (ethers' fallback text; repaired in b5b232a). UFV-06 (the HORSE removal replay reverted exact and with zero minimums) and the UFV-09 PEPE V3 case (both impersonated token sources reverted) stopped in setup: test defects, repaired in 7c3cbbf (block-prefix replay) and 351ddbb (storage-seed source). OD-14 horse-antirug and OD-14 v3-rug reached their asserted anti-rug sells and recorded answers (HORSE: WETH reserve 1 wei after the real removal, sell quote 0; the three V3 rugs: in-range pool liquidity 0 after the real removal); they run again on the repaired code so their revert reasons are recorded."
+  },
+  "thirdRun": {
+    "date": "2026-11-15",
+    "ledgerRuns": {
+      "phase24Run1": "vpu-20261115T080152-19256-9e1012",
+      "phase24Run2": "vpu-20261115T080238-1808-0e0b04"
+    },
+    "ledger": "both: nonLoopbackAllowed 0, telegramAllowed 0, entries 28; data/ untouched (manifest equal); child exit 1 passed through; --check-secrets clean on all four reports",
+    "outcome": "phase24 runs 1 and 2: 13 tests, 10 passed, 3 failed, the same three in both; the node's own revert reasons recorded (b5b232a held). UFV-06 stopped in setup again: every replay mode, and all 16 block-prefix transactions, were refused by the node before they ran (\"Transaction maxFeePerGas (...) is too low for the next block, which has a baseFeePerGas of 9070071007\"; 0.31/0.33 gwei in run 1, 0.25 gwei in run 2): the impersonated sends left their fee for the node to fill in, below the pinned base fee right after a pin. A test defect, repaired in 2201e23 (the same refusal had hit UFV-09's PEPE token sources; 351ddbb's storage-seed source then ran). OD-14 horse-antirug and OD-14 v3-rug reached their asserted anti-rug sells, which reverted at the rug state: HORSE (WETH reserve 1 wei after the real removal, quote 0) 'TransferHelper: TRANSFER_FROM_FAILED' for the zero-floor, floored and plain sells; the three V3 rugs (in-range liquidity 0) 'Transaction reverted without a reason string'. Fork answers, brought to the operator under AC-54 / D-28 before any D-28 fix; they run again on the repaired fee path so both runs record them on the code that is committed."
+  },
+  "fourthRun": {
+    "date": "2026-11-15",
+    "ledgerRuns": {
+      "phase24Run1": "vpu-20261115T175121-20044-ce1727",
+      "phase24Run2": "vpu-20261115T175205-9920-54c239"
+    },
+    "ledger": "both: nonLoopbackAllowed 0, telegramAllowed 0, entries 28; data/ untouched (manifest equal); child exit 1 passed through (the two OD-14 answers); --check-secrets clean on all four reports",
+    "outcome": "phase24 runs 1 and 2: 13 tests, 11 passed, 2 failed, the same two in both: od14-sell-floor-replay horse-antirug and v3-rug, both fork answers (each reached its asserted outcome: the anti-rug sell at minimum 0 was sent at the rug state and reverted). UFV-06 passes after 2201e23 (impersonated sends carry an explicit fee at or above the pinned base fee)."
+  },
+  "runs": [
+    {
+      "report_sha256": "88f79b1da851c7222d76e5a874d8df669a1526ee4fa386fe5137c37519f8440e",
+      "startedAt": "2026-11-15T03:37:25.445Z"
+    },
+    {
+      "report_sha256": "d9dece0da13c5a7abaf5ef85db48e1035d763761dbe75419cc30273aa3564897",
+      "startedAt": "2026-11-15T17:51:21.753Z"
+    },
+    {
+      "report_sha256": "a83952d20dd3707ffc309a2d5303f1c42884641ce5c6b1ffe7096a2020d29019",
+      "startedAt": "2026-11-15T17:52:05.992Z"
+    }
+  ],
+  "results": [
+    {
+      "id": "D-34",
+      "forkBlock": 26417187,
+      "result": {
+        "token": "0xfAd45E47083e4607302aa43c65fB3106F1cd7607",
+        "pair": "0x7FD1de95FC975fbBD8be260525758549eC477960",
+        "held": "49798684253525755",
+        "quotedBuy": "50814932288969781",
+        "taxBps": "199",
+        "sellTaxBpsMeasured": "196",
+        "plainReverted": true,
+        "plainRevertReason": "VM Exception while processing transaction: reverted with reason string 'UniswapV2: K'",
+        "supportingReverted": false,
+        "supportingProceedsWei": "47753835352365432",
+        "grossQuote": "48710989733335930",
+        "grossFloor": "46275440246669133",
+        "grossFloorReverted": false,
+        "netQuote": "47744982103581700",
+        "netFloor": "45357732998402615",
+        "netFloorReverted": false,
+        "netFloorProceedsWei": "47753835352365432",
+        "netFloorProceedsAboveFloor": true
+      },
+      "detail": "bought 0.05 ETH (supporting variant); every sell variant from the same post-buy state",
+      "test": "test/fork/phase24/d34-taxed-token.fork.test.ts > D-34: taxed V2 tokens under the plain and the fee-on-transfer-safe sell, with the routine floor every captured taxed candidate: taxBps, plain vs supporting, gross vs net-of-tax floor",
+      "run": 1
+    },
+    {
+      "id": "D-34",
+      "forkBlock": 26417187,
+      "result": {
+        "token": "0xA2b4C0Af19cC16a6CfAcCe81F192B024d625817D",
+        "pair": "0xF82d8Ec196Fb0D56c6B82a8B1870F09502A49F88",
+        "held": "2057011726649761310347",
+        "quotedBuy": "2098990669197312772671",
+        "taxBps": "199",
+        "sellTaxBpsMeasured": "187",
+        "plainReverted": true,
+        "plainRevertReason": "VM Exception while processing transaction: reverted with reason string 'UniswapV2: K'",
+        "supportingReverted": false,
+        "supportingProceedsWei": "47794159683952488",
+        "grossQuote": "48706867293868728",
+        "grossFloor": "46271523929175291",
+        "grossFloorReverted": false,
+        "netQuote": "47737913703208810",
+        "netFloor": "45351018018048369",
+        "netFloorReverted": false,
+        "netFloorProceedsWei": "47794159683952488",
+        "netFloorProceedsAboveFloor": true
+      },
+      "detail": "bought 0.05 ETH (supporting variant); every sell variant from the same post-buy state",
+      "test": "test/fork/phase24/d34-taxed-token.fork.test.ts > D-34: taxed V2 tokens under the plain and the fee-on-transfer-safe sell, with the routine floor every captured taxed candidate: taxBps, plain vs supporting, gross vs net-of-tax floor",
+      "run": 1
+    },
+    {
+      "id": "D-34",
+      "forkBlock": 26417187,
+      "result": {
+        "token": "0x45804880De22913dAFE09f4980848ECE6EcbAf78",
+        "pair": "0x9C4Fe5FFD9A9fC5678cFBd93Aa2D4FD684b67C4C",
+        "held": "22561299583980195",
+        "quotedBuy": "22561299583980195",
+        "taxBps": "0",
+        "sellTaxBpsMeasured": "0",
+        "plainReverted": false,
+        "plainRevertReason": null,
+        "supportingReverted": false,
+        "supportingProceedsWei": "49700454150074269",
+        "grossQuote": "49700454150074269",
+        "grossFloor": "47215431442570555",
+        "grossFloorReverted": false,
+        "netQuote": "49700454150074269",
+        "netFloor": "47215431442570555",
+        "netFloorReverted": false,
+        "netFloorProceedsWei": "49700454150074269",
+        "netFloorProceedsAboveFloor": true
+      },
+      "detail": "bought 0.05 ETH (supporting variant); every sell variant from the same post-buy state",
+      "test": "test/fork/phase24/d34-taxed-token.fork.test.ts > D-34: taxed V2 tokens under the plain and the fee-on-transfer-safe sell, with the routine floor every captured taxed candidate: taxBps, plain vs supporting, gross vs net-of-tax floor",
+      "run": 1
+    },
+    {
+      "id": "D-34",
+      "forkBlock": 25867187,
+      "result": {
+        "token": "0xa7DE087329BFcda5639247F96140f9DAbe3DeED1",
+        "pair": "0x59F96b8571E3B11f859A09Eaf5a790A138FC64D0",
+        "held": "132459234384113990118538",
+        "quotedBuy": "133797206448599990018726",
+        "taxBps": "100",
+        "sellTaxBpsMeasured": "98",
+        "plainReverted": true,
+        "plainRevertReason": "VM Exception while processing transaction: reverted with reason string 'UniswapV2: K'",
+        "supportingReverted": false,
+        "supportingProceedsWei": "48732664510472359",
+        "grossQuote": "49216714045005024",
+        "grossFloor": "46755878342754772",
+        "grossFloorReverted": false,
+        "netQuote": "48732664510472359",
+        "netFloor": "46296031284948741",
+        "netFloorReverted": false,
+        "netFloorProceedsWei": "48732664510472359",
+        "netFloorProceedsAboveFloor": true
+      },
+      "detail": "bought 0.05 ETH (supporting variant); every sell variant from the same post-buy state",
+      "test": "test/fork/phase24/d34-taxed-token.fork.test.ts > D-34: taxed V2 tokens under the plain and the fee-on-transfer-safe sell, with the routine floor every captured taxed candidate: taxBps, plain vs supporting, gross vs net-of-tax floor",
+      "run": 1
+    },
+    {
+      "id": "D-34",
+      "forkBlock": 26417187,
+      "result": {
+        "case": "v3",
+        "token": "0x45804880De22913dAFE09f4980848ECE6EcbAf78",
+        "pool": "0x8A7e585048bdA875e64024118c506B14f78166dd",
+        "fee": 3000,
+        "checkerDeployed": true,
+        "checkerProbes": [
+          {
+            "amountWei": "100000000000000",
+            "outcome": "RoundtripResultV3",
+            "buyTaxBps": "0",
+            "sellTaxBps": "0",
+            "status": "7"
+          },
+          {
+            "amountWei": "5000000000000000",
+            "outcome": "RoundtripResultV3",
+            "buyTaxBps": "0",
+            "sellTaxBps": "0",
+            "status": "7"
+          },
+          {
+            "amountWei": "10000000000000000",
+            "outcome": "RoundtripResultV3",
+            "buyTaxBps": "0",
+            "sellTaxBps": "0",
+            "status": "7"
+          }
+        ],
+        "held": "22587282967687000",
+        "quotedBuy": "22587282967687000",
+        "taxBps": "0",
+        "zeroFloorReverted": false,
+        "zeroFloorRevertReason": null,
+        "zeroFloorProceedsWethWei": "49700512580399690",
+        "grossQuote": "49700512580399690",
+        "grossFloor": "47215486951379705",
+        "grossFloorReverted": false,
+        "netQuote": "49700512580399690",
+        "netFloor": "47215486951379705",
+        "netFloorReverted": false,
+        "netFloorProceedsWethWei": "49700512580399690",
+        "netFloorProceedsAboveFloor": true
+      },
+      "detail": "checker checkV3 at the bot probe amounts; bought 0.05 ETH through SwapRouter02; every V3 sell from the same post-buy state",
+      "test": "test/fork/phase24/d34-taxed-token.fork.test.ts > D-34: taxed V2 tokens under the plain and the fee-on-transfer-safe sell, with the routine floor every captured taxed V3 pool: the deployed checker's V3 round trip, and the V3 sell with no floor, the gross and the net-of-tax floor",
+      "run": 1
+    },
+    {
+      "id": "D-42",
+      "forkBlock": 17065792,
+      "result": {
+        "fixture": "realLaunches/eth-v3-trailing.json",
+        "pool": "0xF239009A101B6B930A527DEaaB6961b6E7deC8a6",
+        "window": {
+          "from": 17063792,
+          "to": 17065792
+        },
+        "mints": 39,
+        "lockerHeld": 0,
+        "notLocker": 39,
+        "burned": 0,
+        "unmatched": 0,
+        "lockerHolders": []
+      },
+      "detail": "positions from the pool Mint logs in the fixture window; holder read at the pinned block",
+      "test": "test/fork/phase24/d42-v3-lock-prevalence.fork.test.ts > D-42: locker-held V3 positions among the bot fixture pools each V3 fixture pool: positions opened in its window, held by a V3 locker or not",
+      "run": 1
+    },
+    {
+      "id": "D-42",
+      "forkBlock": 25905048,
+      "result": {
+        "fixture": "rugs/eth-v3-agi.json",
+        "pool": "0x90eCC41CA6e4e1c6B2863968295cD800BD62d729",
+        "window": {
+          "from": 25905021,
+          "to": 25905048
+        },
+        "mints": 1,
+        "lockerHeld": 0,
+        "notLocker": 1,
+        "burned": 0,
+        "unmatched": 0,
+        "lockerHolders": []
+      },
+      "detail": "positions from the pool Mint logs in the fixture window; holder read at the pinned block",
+      "test": "test/fork/phase24/d42-v3-lock-prevalence.fork.test.ts > D-42: locker-held V3 positions among the bot fixture pools each V3 fixture pool: positions opened in its window, held by a V3 locker or not",
+      "run": 1
+    },
+    {
+      "id": "D-42",
+      "forkBlock": 25905450,
+      "result": {
+        "fixture": "rugs/eth-v3-decist.json",
+        "pool": "0x2a62F1dBaf6D841320458e3e069c0ee4eF1C7958",
+        "window": {
+          "from": 25905416,
+          "to": 25905450
+        },
+        "mints": 1,
+        "lockerHeld": 0,
+        "notLocker": 1,
+        "burned": 0,
+        "unmatched": 0,
+        "lockerHolders": []
+      },
+      "detail": "positions from the pool Mint logs in the fixture window; holder read at the pinned block",
+      "test": "test/fork/phase24/d42-v3-lock-prevalence.fork.test.ts > D-42: locker-held V3 positions among the bot fixture pools each V3 fixture pool: positions opened in its window, held by a V3 locker or not",
+      "run": 1
+    },
+    {
+      "id": "D-42",
+      "forkBlock": 25902449,
+      "result": {
+        "fixture": "rugs/eth-v3-kek.json",
+        "pool": "0xD2667B9eDd196D58c9B0CCF3C612ae82c292b4b9",
+        "window": {
+          "from": 25902417,
+          "to": 25902449
+        },
+        "mints": 1,
+        "lockerHeld": 0,
+        "notLocker": 1,
+        "burned": 0,
+        "unmatched": 0,
+        "lockerHolders": []
+      },
+      "detail": "positions from the pool Mint logs in the fixture window; holder read at the pinned block",
+      "test": "test/fork/phase24/d42-v3-lock-prevalence.fork.test.ts > D-42: locker-held V3 positions among the bot fixture pools each V3 fixture pool: positions opened in its window, held by a V3 locker or not",
+      "run": 1
+    },
+    {
+      "id": "OD-14",
+      "forkBlock": 17216118,
+      "result": {
+        "case": "ladys-routine",
+        "held": "29225606718314671451453665298",
+        "quote": "9940122798949119",
+        "floor": "9443116659001663",
+        "slippageBps": "500",
+        "supportingReverted": false,
+        "supportingProceedsWei": "9940122798949119",
+        "supportingRevertReason": null,
+        "plainReverted": false,
+        "plainProceedsWei": "9940122798949119",
+        "plainRevertReason": null
+      },
+      "detail": "LADYS position bought at settledForkBlock; routine floor = fresh quote x 9500 / 10000, rounded down",
+      "test": "test/fork/phase24/od14-sell-floor-replay.fork.test.ts > OD-14 sell-floor replay (D-28, D-55) ladys-routine: the routine sell floored from a fresh quote (500 bps, rounded down) executes",
+      "run": 1
+    },
+    {
+      "id": "OD-14",
+      "forkBlock": 18401608,
+      "result": {
+        "case": "horse-antirug",
+        "held": "5798953481879435977597257225",
+        "removalReplay": "mins-zeroed",
+        "removalReplayFailedAttempts": [
+          {
+            "mode": "exact",
+            "reason": "VM Exception while processing transaction: reverted with reason string 'UniswapV2Router: INSUFFICIENT_A_AMOUNT'"
+          }
+        ],
+        "removalReplayBlockPrefix": null,
+        "removalReplayFeeSource": "original",
+        "reservesBefore": [
+          "635543787927214959826751057978",
+          "1102675012040400162"
+        ],
+        "reservesAfter": [
+          "759620118",
+          "1"
+        ],
+        "antirugZeroFloorReverted": true,
+        "antirugProceedsWei": null,
+        "antirugRevertReason": "VM Exception while processing transaction: reverted with reason string 'TransferHelper: TRANSFER_FROM_FAILED'",
+        "rugQuote": "0",
+        "rugFloor": "0",
+        "flooredReverted": true,
+        "flooredRevertReason": "VM Exception while processing transaction: reverted with reason string 'TransferHelper: TRANSFER_FROM_FAILED'",
+        "plainZeroFloorReverted": true,
+        "plainZeroFloorRevertReason": "VM Exception while processing transaction: reverted with reason string 'TransferHelper: TRANSFER_FROM_FAILED'"
+      },
+      "detail": "HORSE bought at forkBlockNumber, real removal replayed from its sender, then the sells at the rug state",
+      "test": "test/fork/phase24/od14-sell-floor-replay.fork.test.ts > OD-14 sell-floor replay (D-28, D-55) horse-antirug: after the real removal, the anti-rug sell with amountOutMin 0 executes",
+      "run": 1
+    },
+    {
+      "id": "OD-14",
+      "forkBlock": 25905048,
+      "result": {
+        "case": "v3-rug",
+        "fixture": "eth-v3-agi.json",
+        "held": "117578274142978184631439893",
+        "removalReplay": "exact",
+        "removalReplayFailedAttempts": [],
+        "removalReplayBlockPrefix": null,
+        "removalReplayFeeSource": "original",
+        "poolLiquidityAfterRemoval": "0",
+        "antirugZeroFloorReverted": true,
+        "antirugProceedsWethWei": null,
+        "antirugRevertReason": "Transaction reverted without a reason string"
+      },
+      "detail": "V3 position bought at forkBlockNumber, real removal replayed from its sender, anti-rug exactInputSingle with amountOutMinimum 0",
+      "test": "test/fork/phase24/od14-sell-floor-replay.fork.test.ts > OD-14 sell-floor replay (D-28, D-55) v3-rug: a captured V3 rug, or the operator-acknowledged D-55 gap (never a silent skip)",
+      "run": 1
+    },
+    {
+      "id": "OD-14",
+      "forkBlock": 25905450,
+      "result": {
+        "case": "v3-rug",
+        "fixture": "eth-v3-decist.json",
+        "held": "114044482421407141642128",
+        "removalReplay": "exact",
+        "removalReplayFailedAttempts": [],
+        "removalReplayBlockPrefix": null,
+        "removalReplayFeeSource": "original",
+        "poolLiquidityAfterRemoval": "0",
+        "antirugZeroFloorReverted": true,
+        "antirugProceedsWethWei": null,
+        "antirugRevertReason": "Transaction reverted without a reason string"
+      },
+      "detail": "V3 position bought at forkBlockNumber, real removal replayed from its sender, anti-rug exactInputSingle with amountOutMinimum 0",
+      "test": "test/fork/phase24/od14-sell-floor-replay.fork.test.ts > OD-14 sell-floor replay (D-28, D-55) v3-rug: a captured V3 rug, or the operator-acknowledged D-55 gap (never a silent skip)",
+      "run": 1
+    },
+    {
+      "id": "OD-14",
+      "forkBlock": 25902449,
+      "result": {
+        "case": "v3-rug",
+        "fixture": "eth-v3-kek.json",
+        "held": "519405559327863",
+        "removalReplay": "mins-zeroed",
+        "removalReplayFailedAttempts": [
+          {
+            "mode": "exact",
+            "reason": "VM Exception while processing transaction: reverted with reason string 'Price slippage check'"
+          }
+        ],
+        "removalReplayBlockPrefix": null,
+        "removalReplayFeeSource": "original",
+        "poolLiquidityAfterRemoval": "0",
+        "antirugZeroFloorReverted": true,
+        "antirugProceedsWethWei": null,
+        "antirugRevertReason": "Transaction reverted without a reason string"
+      },
+      "detail": "V3 position bought at forkBlockNumber, real removal replayed from its sender, anti-rug exactInputSingle with amountOutMinimum 0",
+      "test": "test/fork/phase24/od14-sell-floor-replay.fork.test.ts > OD-14 sell-floor replay (D-28, D-55) v3-rug: a captured V3 rug, or the operator-acknowledged D-55 gap (never a silent skip)",
+      "run": 1
+    },
+    {
+      "id": "UFV-06",
+      "forkBlock": 18401608,
+      "result": {
+        "removalSelector": "0x2195995c",
+        "removalTo": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+        "replayMode": "exact",
+        "replayFailedAttempts": [],
+        "replayBlockPrefix": null,
+        "replayFeeSource": "original",
+        "removalIndexInBlock": 16,
+        "matchedCount": 3,
+        "matchedOrder": [
+          "V2 Transfer",
+          "V2 Transfer",
+          "V2 Burn"
+        ],
+        "matched": [
+          {
+            "index": 1,
+            "event": "V2 Transfer",
+            "from": "0xDE18179809dfe4FD50Bc550daF125296dB33b03A",
+            "to": "0x77A838d43Aa717b5C0eEd82E3A3078560e9429b3"
+          },
+          {
+            "index": 2,
+            "event": "V2 Transfer",
+            "from": "0x77A838d43Aa717b5C0eEd82E3A3078560e9429b3",
+            "to": "0x0000000000000000000000000000000000000000"
+          },
+          {
+            "index": 6,
+            "event": "V2 Burn",
+            "from": null,
+            "to": "0xDE18179809dfe4FD50Bc550daF125296dB33b03A"
+          }
+        ],
+        "originalMatchedCount": 3,
+        "originalMatchedOrder": [
+          "V2 Transfer",
+          "V2 Transfer",
+          "V2 Burn"
+        ],
+        "totalLogsInReceipt": 7
+      },
+      "detail": "HORSE removal replayed at forkBlockNumber from its sender with the same calldata; matched = pair logs with an anti-rug filter topic",
+      "test": "test/fork/phase24/ufv06-antirug-log-count.fork.test.ts > UFV-06: matched anti-rug logs of one real V2 liquidity removal (AUD-ANTIRUG-003, D-40) HORSE removal: count and order of the logs the anti-rug filter matches",
+      "run": 1
+    },
+    {
+      "id": "UFV-07",
+      "forkBlock": 17065792,
+      "result": {
+        "case": "thin-pool",
+        "reverted": false,
+        "amountOut": "9999999999999999",
+        "sqrtPriceX96After": "1461446703485210103287273052203988822378723970341",
+        "ticksCrossed": 1,
+        "revertReason": null,
+        "amountInAsked": "500000000000000000",
+        "amountInConsumedHint": "10202521839321986",
+        "poolWethWei": "10000000000000000",
+        "poolTokenWei": "10000000000000000",
+        "inRangeLiquidity": "1005058332069516000",
+        "fee": 10000
+      },
+      "detail": "real V3 pool created on the fork (one 0.01 WETH + 0.01 token position, ticks -200..200); amountInConsumedHint = WETH a real 0.5 WETH exactInputSingle took",
+      "test": "test/fork/phase24/ufv07-v3-thin-quote.fork.test.ts > UFV-07: QuoterV2 on a V3 pool far thinner than the 0.5 ETH quote (AUD-BUY-015, D-14) thin-pool: a real V3 pool holding 0.01 WETH in range, quoted for 0.5 ETH",
+      "run": 1
+    },
+    {
+      "id": "UFV-07",
+      "forkBlock": 17063792,
+      "result": {
+        "case": "launch-pool",
+        "reverted": false,
+        "amountOut": "20501099615590647289856837480",
+        "sqrtPriceX96After": "1461446703485210103287273052203988822378723970341",
+        "ticksCrossed": 1,
+        "revertReason": null,
+        "amountInAsked": "500000000000000000",
+        "poolWethWei": "263818286694604404",
+        "poolTokenWei": "20501099615590647289856837481",
+        "inRangeLiquidity": "173850123063887432324779",
+        "fee": 10000
+      },
+      "detail": "eth-v3-trailing.json pool at its mint block; depth recorded beside the quote",
+      "test": "test/fork/phase24/ufv07-v3-thin-quote.fork.test.ts > UFV-07: QuoterV2 on a V3 pool far thinner than the 0.5 ETH quote (AUD-BUY-015, D-14) launch-pool: the PEPE 1 % pool at its mint block, quoted for 0.5 ETH (data only)",
+      "run": 1
+    },
+    {
+      "id": "UFV-08",
+      "forkBlock": 17065792,
+      "result": {
+        "amountIn": "50000000000000000",
+        "pool": "0xc28C10F71Dc3a2c57b79e0449A00417E4dfCc5F2",
+        "routerEthBefore": "0",
+        "walletSpentBotShape": "50000000000000000",
+        "routerEthAfterBotShape": "39797478160678014",
+        "strangerRefundReverted": false,
+        "strangerReceivedWei": "39797478160678014",
+        "routerEthAfterStrangerRefund": "0",
+        "fixShapeReverted": false,
+        "fixShapeRevertReason": null,
+        "walletSpentFixShape": "10202521839321986",
+        "routerEthAfterFixShape": "0"
+      },
+      "detail": "real V3 pool built on the fork (0.01 WETH + 0.01 token in range); 0.05 ETH buy; bot shape vs multicall with refundETH",
+      "test": "test/fork/phase24/ufv08-v3-refund.fork.test.ts > UFV-08: SwapRouter02 keeps unspent ETH on a partial V3 fill (AUD-BUY-033, D-52) partial fill: router ETH after the bot-shaped multicall, a stranger refundETH, and the multicall with refundETH",
+      "run": 1
+    },
+    {
+      "id": "UFV-09",
+      "forkBlock": 17216118,
+      "result": {
+        "token": "LADYS",
+        "dex": "v2",
+        "decimals": 18,
+        "probeRaw": "10000000000000000",
+        "held": "17705460036292154486962400383181",
+        "priceBeforeWethPerRaw": 7.663745690957644e-13,
+        "drops": [
+          {
+            "targetRatio": 0.75,
+            "probeBefore": "7640",
+            "probeAfter": "5728",
+            "probeRatio": 0.749738,
+            "realRatio": 0.749698,
+            "drift": 0.00004,
+            "soldAll": false
+          },
+          {
+            "targetRatio": 0.5,
+            "probeBefore": "7640",
+            "probeAfter": "3817",
+            "probeRatio": 0.499607,
+            "realRatio": 0.49956,
+            "drift": 0.000048,
+            "soldAll": false
+          }
+        ]
+      },
+      "detail": "V2: baseline after a buy of half the WETH reserve; scripted drops by selling into the pair",
+      "test": "test/fork/phase24/ufv09-price-probe.fork.test.ts > UFV-09: fixed-probe ratio vs real price ratio on real tokens (AUD-EXIT-003, D-30) V2 eth-v2-tp.json: probe drift after scripted 25 % and 50 % drops",
+      "run": 1
+    },
+    {
+      "id": "UFV-09",
+      "forkBlock": 17242594,
+      "result": {
+        "token": "BOBO",
+        "dex": "v2",
+        "decimals": 18,
+        "probeRaw": "10000000000000000",
+        "held": "443625489137734041067490874273",
+        "priceBeforeWethPerRaw": 1.3610356440325196e-10,
+        "drops": [
+          {
+            "targetRatio": 0.75,
+            "probeBefore": "1356952",
+            "probeAfter": "1017304",
+            "probeRatio": 0.749698,
+            "realRatio": 0.749698,
+            "drift": 0,
+            "soldAll": false
+          },
+          {
+            "targetRatio": 0.5,
+            "probeBefore": "1356952",
+            "probeAfter": "677878",
+            "probeRatio": 0.499559,
+            "realRatio": 0.49956,
+            "drift": 0,
+            "soldAll": false
+          }
+        ]
+      },
+      "detail": "V2: baseline after a buy of half the WETH reserve; scripted drops by selling into the pair",
+      "test": "test/fork/phase24/ufv09-price-probe.fork.test.ts > UFV-09: fixed-probe ratio vs real price ratio on real tokens (AUD-EXIT-003, D-30) V2 eth-v2-partial.json: probe drift after scripted 25 % and 50 % drops",
+      "run": 1
+    },
+    {
+      "id": "UFV-09",
+      "forkBlock": 17065792,
+      "result": {
+        "token": "PEPE",
+        "dex": "v3",
+        "fee": 10000,
+        "decimals": 18,
+        "probeRaw": "10000000000000000",
+        "tokenSource": "v2-pair",
+        "tokenSourceFailures": [],
+        "priceBeforeWethPerRaw": 3.2023360087583483e-11,
+        "drops": [
+          {
+            "targetRatio": 0.75,
+            "probeBefore": "317031",
+            "probeAfter": "237773",
+            "probeRatio": 0.749999,
+            "realRatio": 0.75,
+            "drift": -0.000001,
+            "reachedLimit": true
+          },
+          {
+            "targetRatio": 0.5,
+            "probeBefore": "317031",
+            "probeAfter": "158515",
+            "probeRatio": 0.499998,
+            "realRatio": 0.5,
+            "drift": -0.000002,
+            "reachedLimit": true
+          }
+        ]
+      },
+      "detail": "V3: tokens taken by impersonation (tokenSource: the V2 pair, else the V3 pool balance); scripted drops by selling into the pool to a sqrtPriceLimitX96",
+      "test": "test/fork/phase24/ufv09-price-probe.fork.test.ts > UFV-09: fixed-probe ratio vs real price ratio on real tokens (AUD-EXIT-003, D-30) V3 eth-v3-trailing.json: probe drift after scripted 25 % and 50 % drops",
+      "run": 1
+    },
+    {
+      "id": "D-34",
+      "forkBlock": 26417187,
+      "result": {
+        "token": "0xfAd45E47083e4607302aa43c65fB3106F1cd7607",
+        "pair": "0x7FD1de95FC975fbBD8be260525758549eC477960",
+        "held": "49798684253525755",
+        "quotedBuy": "50814932288969781",
+        "taxBps": "199",
+        "sellTaxBpsMeasured": "196",
+        "plainReverted": true,
+        "plainRevertReason": "VM Exception while processing transaction: reverted with reason string 'UniswapV2: K'",
+        "supportingReverted": false,
+        "supportingProceedsWei": "47753835352365432",
+        "grossQuote": "48710989733335930",
+        "grossFloor": "46275440246669133",
+        "grossFloorReverted": false,
+        "netQuote": "47744982103581700",
+        "netFloor": "45357732998402615",
+        "netFloorReverted": false,
+        "netFloorProceedsWei": "47753835352365432",
+        "netFloorProceedsAboveFloor": true
+      },
+      "detail": "bought 0.05 ETH (supporting variant); every sell variant from the same post-buy state",
+      "test": "test/fork/phase24/d34-taxed-token.fork.test.ts > D-34: taxed V2 tokens under the plain and the fee-on-transfer-safe sell, with the routine floor every captured taxed candidate: taxBps, plain vs supporting, gross vs net-of-tax floor",
+      "run": 2
+    },
+    {
+      "id": "D-34",
+      "forkBlock": 26417187,
+      "result": {
+        "token": "0xA2b4C0Af19cC16a6CfAcCe81F192B024d625817D",
+        "pair": "0xF82d8Ec196Fb0D56c6B82a8B1870F09502A49F88",
+        "held": "2057011726649761310347",
+        "quotedBuy": "2098990669197312772671",
+        "taxBps": "199",
+        "sellTaxBpsMeasured": "187",
+        "plainReverted": true,
+        "plainRevertReason": "VM Exception while processing transaction: reverted with reason string 'UniswapV2: K'",
+        "supportingReverted": false,
+        "supportingProceedsWei": "47794159683952488",
+        "grossQuote": "48706867293868728",
+        "grossFloor": "46271523929175291",
+        "grossFloorReverted": false,
+        "netQuote": "47737913703208810",
+        "netFloor": "45351018018048369",
+        "netFloorReverted": false,
+        "netFloorProceedsWei": "47794159683952488",
+        "netFloorProceedsAboveFloor": true
+      },
+      "detail": "bought 0.05 ETH (supporting variant); every sell variant from the same post-buy state",
+      "test": "test/fork/phase24/d34-taxed-token.fork.test.ts > D-34: taxed V2 tokens under the plain and the fee-on-transfer-safe sell, with the routine floor every captured taxed candidate: taxBps, plain vs supporting, gross vs net-of-tax floor",
+      "run": 2
+    },
+    {
+      "id": "D-34",
+      "forkBlock": 26417187,
+      "result": {
+        "token": "0x45804880De22913dAFE09f4980848ECE6EcbAf78",
+        "pair": "0x9C4Fe5FFD9A9fC5678cFBd93Aa2D4FD684b67C4C",
+        "held": "22561299583980195",
+        "quotedBuy": "22561299583980195",
+        "taxBps": "0",
+        "sellTaxBpsMeasured": "0",
+        "plainReverted": false,
+        "plainRevertReason": null,
+        "supportingReverted": false,
+        "supportingProceedsWei": "49700454150074269",
+        "grossQuote": "49700454150074269",
+        "grossFloor": "47215431442570555",
+        "grossFloorReverted": false,
+        "netQuote": "49700454150074269",
+        "netFloor": "47215431442570555",
+        "netFloorReverted": false,
+        "netFloorProceedsWei": "49700454150074269",
+        "netFloorProceedsAboveFloor": true
+      },
+      "detail": "bought 0.05 ETH (supporting variant); every sell variant from the same post-buy state",
+      "test": "test/fork/phase24/d34-taxed-token.fork.test.ts > D-34: taxed V2 tokens under the plain and the fee-on-transfer-safe sell, with the routine floor every captured taxed candidate: taxBps, plain vs supporting, gross vs net-of-tax floor",
+      "run": 2
+    },
+    {
+      "id": "D-34",
+      "forkBlock": 25867187,
+      "result": {
+        "token": "0xa7DE087329BFcda5639247F96140f9DAbe3DeED1",
+        "pair": "0x59F96b8571E3B11f859A09Eaf5a790A138FC64D0",
+        "held": "132459234384113990118538",
+        "quotedBuy": "133797206448599990018726",
+        "taxBps": "100",
+        "sellTaxBpsMeasured": "98",
+        "plainReverted": true,
+        "plainRevertReason": "VM Exception while processing transaction: reverted with reason string 'UniswapV2: K'",
+        "supportingReverted": false,
+        "supportingProceedsWei": "48732664510472359",
+        "grossQuote": "49216714045005024",
+        "grossFloor": "46755878342754772",
+        "grossFloorReverted": false,
+        "netQuote": "48732664510472359",
+        "netFloor": "46296031284948741",
+        "netFloorReverted": false,
+        "netFloorProceedsWei": "48732664510472359",
+        "netFloorProceedsAboveFloor": true
+      },
+      "detail": "bought 0.05 ETH (supporting variant); every sell variant from the same post-buy state",
+      "test": "test/fork/phase24/d34-taxed-token.fork.test.ts > D-34: taxed V2 tokens under the plain and the fee-on-transfer-safe sell, with the routine floor every captured taxed candidate: taxBps, plain vs supporting, gross vs net-of-tax floor",
+      "run": 2
+    },
+    {
+      "id": "D-34",
+      "forkBlock": 26417187,
+      "result": {
+        "case": "v3",
+        "token": "0x45804880De22913dAFE09f4980848ECE6EcbAf78",
+        "pool": "0x8A7e585048bdA875e64024118c506B14f78166dd",
+        "fee": 3000,
+        "checkerDeployed": true,
+        "checkerProbes": [
+          {
+            "amountWei": "100000000000000",
+            "outcome": "RoundtripResultV3",
+            "buyTaxBps": "0",
+            "sellTaxBps": "0",
+            "status": "7"
+          },
+          {
+            "amountWei": "5000000000000000",
+            "outcome": "RoundtripResultV3",
+            "buyTaxBps": "0",
+            "sellTaxBps": "0",
+            "status": "7"
+          },
+          {
+            "amountWei": "10000000000000000",
+            "outcome": "RoundtripResultV3",
+            "buyTaxBps": "0",
+            "sellTaxBps": "0",
+            "status": "7"
+          }
+        ],
+        "held": "22587282967687000",
+        "quotedBuy": "22587282967687000",
+        "taxBps": "0",
+        "zeroFloorReverted": false,
+        "zeroFloorRevertReason": null,
+        "zeroFloorProceedsWethWei": "49700512580399690",
+        "grossQuote": "49700512580399690",
+        "grossFloor": "47215486951379705",
+        "grossFloorReverted": false,
+        "netQuote": "49700512580399690",
+        "netFloor": "47215486951379705",
+        "netFloorReverted": false,
+        "netFloorProceedsWethWei": "49700512580399690",
+        "netFloorProceedsAboveFloor": true
+      },
+      "detail": "checker checkV3 at the bot probe amounts; bought 0.05 ETH through SwapRouter02; every V3 sell from the same post-buy state",
+      "test": "test/fork/phase24/d34-taxed-token.fork.test.ts > D-34: taxed V2 tokens under the plain and the fee-on-transfer-safe sell, with the routine floor every captured taxed V3 pool: the deployed checker's V3 round trip, and the V3 sell with no floor, the gross and the net-of-tax floor",
+      "run": 2
+    },
+    {
+      "id": "D-42",
+      "forkBlock": 17065792,
+      "result": {
+        "fixture": "realLaunches/eth-v3-trailing.json",
+        "pool": "0xF239009A101B6B930A527DEaaB6961b6E7deC8a6",
+        "window": {
+          "from": 17063792,
+          "to": 17065792
+        },
+        "mints": 39,
+        "lockerHeld": 0,
+        "notLocker": 39,
+        "burned": 0,
+        "unmatched": 0,
+        "lockerHolders": []
+      },
+      "detail": "positions from the pool Mint logs in the fixture window; holder read at the pinned block",
+      "test": "test/fork/phase24/d42-v3-lock-prevalence.fork.test.ts > D-42: locker-held V3 positions among the bot fixture pools each V3 fixture pool: positions opened in its window, held by a V3 locker or not",
+      "run": 2
+    },
+    {
+      "id": "D-42",
+      "forkBlock": 25905048,
+      "result": {
+        "fixture": "rugs/eth-v3-agi.json",
+        "pool": "0x90eCC41CA6e4e1c6B2863968295cD800BD62d729",
+        "window": {
+          "from": 25905021,
+          "to": 25905048
+        },
+        "mints": 1,
+        "lockerHeld": 0,
+        "notLocker": 1,
+        "burned": 0,
+        "unmatched": 0,
+        "lockerHolders": []
+      },
+      "detail": "positions from the pool Mint logs in the fixture window; holder read at the pinned block",
+      "test": "test/fork/phase24/d42-v3-lock-prevalence.fork.test.ts > D-42: locker-held V3 positions among the bot fixture pools each V3 fixture pool: positions opened in its window, held by a V3 locker or not",
+      "run": 2
+    },
+    {
+      "id": "D-42",
+      "forkBlock": 25905450,
+      "result": {
+        "fixture": "rugs/eth-v3-decist.json",
+        "pool": "0x2a62F1dBaf6D841320458e3e069c0ee4eF1C7958",
+        "window": {
+          "from": 25905416,
+          "to": 25905450
+        },
+        "mints": 1,
+        "lockerHeld": 0,
+        "notLocker": 1,
+        "burned": 0,
+        "unmatched": 0,
+        "lockerHolders": []
+      },
+      "detail": "positions from the pool Mint logs in the fixture window; holder read at the pinned block",
+      "test": "test/fork/phase24/d42-v3-lock-prevalence.fork.test.ts > D-42: locker-held V3 positions among the bot fixture pools each V3 fixture pool: positions opened in its window, held by a V3 locker or not",
+      "run": 2
+    },
+    {
+      "id": "D-42",
+      "forkBlock": 25902449,
+      "result": {
+        "fixture": "rugs/eth-v3-kek.json",
+        "pool": "0xD2667B9eDd196D58c9B0CCF3C612ae82c292b4b9",
+        "window": {
+          "from": 25902417,
+          "to": 25902449
+        },
+        "mints": 1,
+        "lockerHeld": 0,
+        "notLocker": 1,
+        "burned": 0,
+        "unmatched": 0,
+        "lockerHolders": []
+      },
+      "detail": "positions from the pool Mint logs in the fixture window; holder read at the pinned block",
+      "test": "test/fork/phase24/d42-v3-lock-prevalence.fork.test.ts > D-42: locker-held V3 positions among the bot fixture pools each V3 fixture pool: positions opened in its window, held by a V3 locker or not",
+      "run": 2
+    },
+    {
+      "id": "OD-14",
+      "forkBlock": 17216118,
+      "result": {
+        "case": "ladys-routine",
+        "held": "29225606718314671451453665298",
+        "quote": "9940122798949119",
+        "floor": "9443116659001663",
+        "slippageBps": "500",
+        "supportingReverted": false,
+        "supportingProceedsWei": "9940122798949119",
+        "supportingRevertReason": null,
+        "plainReverted": false,
+        "plainProceedsWei": "9940122798949119",
+        "plainRevertReason": null
+      },
+      "detail": "LADYS position bought at settledForkBlock; routine floor = fresh quote x 9500 / 10000, rounded down",
+      "test": "test/fork/phase24/od14-sell-floor-replay.fork.test.ts > OD-14 sell-floor replay (D-28, D-55) ladys-routine: the routine sell floored from a fresh quote (500 bps, rounded down) executes",
+      "run": 2
+    },
+    {
+      "id": "OD-14",
+      "forkBlock": 18401608,
+      "result": {
+        "case": "horse-antirug",
+        "held": "5798953481879435977597257225",
+        "removalReplay": "mins-zeroed",
+        "removalReplayFailedAttempts": [
+          {
+            "mode": "exact",
+            "reason": "VM Exception while processing transaction: reverted with reason string 'UniswapV2Router: INSUFFICIENT_A_AMOUNT'"
+          }
+        ],
+        "removalReplayBlockPrefix": null,
+        "removalReplayFeeSource": "original",
+        "reservesBefore": [
+          "635543787927214959826751057978",
+          "1102675012040400162"
+        ],
+        "reservesAfter": [
+          "759620118",
+          "1"
+        ],
+        "antirugZeroFloorReverted": true,
+        "antirugProceedsWei": null,
+        "antirugRevertReason": "VM Exception while processing transaction: reverted with reason string 'TransferHelper: TRANSFER_FROM_FAILED'",
+        "rugQuote": "0",
+        "rugFloor": "0",
+        "flooredReverted": true,
+        "flooredRevertReason": "VM Exception while processing transaction: reverted with reason string 'TransferHelper: TRANSFER_FROM_FAILED'",
+        "plainZeroFloorReverted": true,
+        "plainZeroFloorRevertReason": "VM Exception while processing transaction: reverted with reason string 'TransferHelper: TRANSFER_FROM_FAILED'"
+      },
+      "detail": "HORSE bought at forkBlockNumber, real removal replayed from its sender, then the sells at the rug state",
+      "test": "test/fork/phase24/od14-sell-floor-replay.fork.test.ts > OD-14 sell-floor replay (D-28, D-55) horse-antirug: after the real removal, the anti-rug sell with amountOutMin 0 executes",
+      "run": 2
+    },
+    {
+      "id": "OD-14",
+      "forkBlock": 25905048,
+      "result": {
+        "case": "v3-rug",
+        "fixture": "eth-v3-agi.json",
+        "held": "117578274142978184631439893",
+        "removalReplay": "exact",
+        "removalReplayFailedAttempts": [],
+        "removalReplayBlockPrefix": null,
+        "removalReplayFeeSource": "original",
+        "poolLiquidityAfterRemoval": "0",
+        "antirugZeroFloorReverted": true,
+        "antirugProceedsWethWei": null,
+        "antirugRevertReason": "Transaction reverted without a reason string"
+      },
+      "detail": "V3 position bought at forkBlockNumber, real removal replayed from its sender, anti-rug exactInputSingle with amountOutMinimum 0",
+      "test": "test/fork/phase24/od14-sell-floor-replay.fork.test.ts > OD-14 sell-floor replay (D-28, D-55) v3-rug: a captured V3 rug, or the operator-acknowledged D-55 gap (never a silent skip)",
+      "run": 2
+    },
+    {
+      "id": "OD-14",
+      "forkBlock": 25905450,
+      "result": {
+        "case": "v3-rug",
+        "fixture": "eth-v3-decist.json",
+        "held": "114044482421407141642128",
+        "removalReplay": "exact",
+        "removalReplayFailedAttempts": [],
+        "removalReplayBlockPrefix": null,
+        "removalReplayFeeSource": "original",
+        "poolLiquidityAfterRemoval": "0",
+        "antirugZeroFloorReverted": true,
+        "antirugProceedsWethWei": null,
+        "antirugRevertReason": "Transaction reverted without a reason string"
+      },
+      "detail": "V3 position bought at forkBlockNumber, real removal replayed from its sender, anti-rug exactInputSingle with amountOutMinimum 0",
+      "test": "test/fork/phase24/od14-sell-floor-replay.fork.test.ts > OD-14 sell-floor replay (D-28, D-55) v3-rug: a captured V3 rug, or the operator-acknowledged D-55 gap (never a silent skip)",
+      "run": 2
+    },
+    {
+      "id": "OD-14",
+      "forkBlock": 25902449,
+      "result": {
+        "case": "v3-rug",
+        "fixture": "eth-v3-kek.json",
+        "held": "519405559327863",
+        "removalReplay": "mins-zeroed",
+        "removalReplayFailedAttempts": [
+          {
+            "mode": "exact",
+            "reason": "VM Exception while processing transaction: reverted with reason string 'Price slippage check'"
+          }
+        ],
+        "removalReplayBlockPrefix": null,
+        "removalReplayFeeSource": "original",
+        "poolLiquidityAfterRemoval": "0",
+        "antirugZeroFloorReverted": true,
+        "antirugProceedsWethWei": null,
+        "antirugRevertReason": "Transaction reverted without a reason string"
+      },
+      "detail": "V3 position bought at forkBlockNumber, real removal replayed from its sender, anti-rug exactInputSingle with amountOutMinimum 0",
+      "test": "test/fork/phase24/od14-sell-floor-replay.fork.test.ts > OD-14 sell-floor replay (D-28, D-55) v3-rug: a captured V3 rug, or the operator-acknowledged D-55 gap (never a silent skip)",
+      "run": 2
+    },
+    {
+      "id": "UFV-06",
+      "forkBlock": 18401608,
+      "result": {
+        "removalSelector": "0x2195995c",
+        "removalTo": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+        "replayMode": "exact",
+        "replayFailedAttempts": [],
+        "replayBlockPrefix": null,
+        "replayFeeSource": "original",
+        "removalIndexInBlock": 16,
+        "matchedCount": 3,
+        "matchedOrder": [
+          "V2 Transfer",
+          "V2 Transfer",
+          "V2 Burn"
+        ],
+        "matched": [
+          {
+            "index": 1,
+            "event": "V2 Transfer",
+            "from": "0xDE18179809dfe4FD50Bc550daF125296dB33b03A",
+            "to": "0x77A838d43Aa717b5C0eEd82E3A3078560e9429b3"
+          },
+          {
+            "index": 2,
+            "event": "V2 Transfer",
+            "from": "0x77A838d43Aa717b5C0eEd82E3A3078560e9429b3",
+            "to": "0x0000000000000000000000000000000000000000"
+          },
+          {
+            "index": 6,
+            "event": "V2 Burn",
+            "from": null,
+            "to": "0xDE18179809dfe4FD50Bc550daF125296dB33b03A"
+          }
+        ],
+        "originalMatchedCount": 3,
+        "originalMatchedOrder": [
+          "V2 Transfer",
+          "V2 Transfer",
+          "V2 Burn"
+        ],
+        "totalLogsInReceipt": 7
+      },
+      "detail": "HORSE removal replayed at forkBlockNumber from its sender with the same calldata; matched = pair logs with an anti-rug filter topic",
+      "test": "test/fork/phase24/ufv06-antirug-log-count.fork.test.ts > UFV-06: matched anti-rug logs of one real V2 liquidity removal (AUD-ANTIRUG-003, D-40) HORSE removal: count and order of the logs the anti-rug filter matches",
+      "run": 2
+    },
+    {
+      "id": "UFV-07",
+      "forkBlock": 17065792,
+      "result": {
+        "case": "thin-pool",
+        "reverted": false,
+        "amountOut": "9999999999999999",
+        "sqrtPriceX96After": "1461446703485210103287273052203988822378723970341",
+        "ticksCrossed": 1,
+        "revertReason": null,
+        "amountInAsked": "500000000000000000",
+        "amountInConsumedHint": "10202521839321986",
+        "poolWethWei": "10000000000000000",
+        "poolTokenWei": "10000000000000000",
+        "inRangeLiquidity": "1005058332069516000",
+        "fee": 10000
+      },
+      "detail": "real V3 pool created on the fork (one 0.01 WETH + 0.01 token position, ticks -200..200); amountInConsumedHint = WETH a real 0.5 WETH exactInputSingle took",
+      "test": "test/fork/phase24/ufv07-v3-thin-quote.fork.test.ts > UFV-07: QuoterV2 on a V3 pool far thinner than the 0.5 ETH quote (AUD-BUY-015, D-14) thin-pool: a real V3 pool holding 0.01 WETH in range, quoted for 0.5 ETH",
+      "run": 2
+    },
+    {
+      "id": "UFV-07",
+      "forkBlock": 17063792,
+      "result": {
+        "case": "launch-pool",
+        "reverted": false,
+        "amountOut": "20501099615590647289856837480",
+        "sqrtPriceX96After": "1461446703485210103287273052203988822378723970341",
+        "ticksCrossed": 1,
+        "revertReason": null,
+        "amountInAsked": "500000000000000000",
+        "poolWethWei": "263818286694604404",
+        "poolTokenWei": "20501099615590647289856837481",
+        "inRangeLiquidity": "173850123063887432324779",
+        "fee": 10000
+      },
+      "detail": "eth-v3-trailing.json pool at its mint block; depth recorded beside the quote",
+      "test": "test/fork/phase24/ufv07-v3-thin-quote.fork.test.ts > UFV-07: QuoterV2 on a V3 pool far thinner than the 0.5 ETH quote (AUD-BUY-015, D-14) launch-pool: the PEPE 1 % pool at its mint block, quoted for 0.5 ETH (data only)",
+      "run": 2
+    },
+    {
+      "id": "UFV-08",
+      "forkBlock": 17065792,
+      "result": {
+        "amountIn": "50000000000000000",
+        "pool": "0xc28C10F71Dc3a2c57b79e0449A00417E4dfCc5F2",
+        "routerEthBefore": "0",
+        "walletSpentBotShape": "50000000000000000",
+        "routerEthAfterBotShape": "39797478160678014",
+        "strangerRefundReverted": false,
+        "strangerReceivedWei": "39797478160678014",
+        "routerEthAfterStrangerRefund": "0",
+        "fixShapeReverted": false,
+        "fixShapeRevertReason": null,
+        "walletSpentFixShape": "10202521839321986",
+        "routerEthAfterFixShape": "0"
+      },
+      "detail": "real V3 pool built on the fork (0.01 WETH + 0.01 token in range); 0.05 ETH buy; bot shape vs multicall with refundETH",
+      "test": "test/fork/phase24/ufv08-v3-refund.fork.test.ts > UFV-08: SwapRouter02 keeps unspent ETH on a partial V3 fill (AUD-BUY-033, D-52) partial fill: router ETH after the bot-shaped multicall, a stranger refundETH, and the multicall with refundETH",
+      "run": 2
+    },
+    {
+      "id": "UFV-09",
+      "forkBlock": 17216118,
+      "result": {
+        "token": "LADYS",
+        "dex": "v2",
+        "decimals": 18,
+        "probeRaw": "10000000000000000",
+        "held": "17705460036292154486962400383181",
+        "priceBeforeWethPerRaw": 7.663745690957644e-13,
+        "drops": [
+          {
+            "targetRatio": 0.75,
+            "probeBefore": "7640",
+            "probeAfter": "5728",
+            "probeRatio": 0.749738,
+            "realRatio": 0.749698,
+            "drift": 0.00004,
+            "soldAll": false
+          },
+          {
+            "targetRatio": 0.5,
+            "probeBefore": "7640",
+            "probeAfter": "3817",
+            "probeRatio": 0.499607,
+            "realRatio": 0.49956,
+            "drift": 0.000048,
+            "soldAll": false
+          }
+        ]
+      },
+      "detail": "V2: baseline after a buy of half the WETH reserve; scripted drops by selling into the pair",
+      "test": "test/fork/phase24/ufv09-price-probe.fork.test.ts > UFV-09: fixed-probe ratio vs real price ratio on real tokens (AUD-EXIT-003, D-30) V2 eth-v2-tp.json: probe drift after scripted 25 % and 50 % drops",
+      "run": 2
+    },
+    {
+      "id": "UFV-09",
+      "forkBlock": 17242594,
+      "result": {
+        "token": "BOBO",
+        "dex": "v2",
+        "decimals": 18,
+        "probeRaw": "10000000000000000",
+        "held": "443625489137734041067490874273",
+        "priceBeforeWethPerRaw": 1.3610356440325196e-10,
+        "drops": [
+          {
+            "targetRatio": 0.75,
+            "probeBefore": "1356952",
+            "probeAfter": "1017304",
+            "probeRatio": 0.749698,
+            "realRatio": 0.749698,
+            "drift": 0,
+            "soldAll": false
+          },
+          {
+            "targetRatio": 0.5,
+            "probeBefore": "1356952",
+            "probeAfter": "677878",
+            "probeRatio": 0.499559,
+            "realRatio": 0.49956,
+            "drift": 0,
+            "soldAll": false
+          }
+        ]
+      },
+      "detail": "V2: baseline after a buy of half the WETH reserve; scripted drops by selling into the pair",
+      "test": "test/fork/phase24/ufv09-price-probe.fork.test.ts > UFV-09: fixed-probe ratio vs real price ratio on real tokens (AUD-EXIT-003, D-30) V2 eth-v2-partial.json: probe drift after scripted 25 % and 50 % drops",
+      "run": 2
+    },
+    {
+      "id": "UFV-09",
+      "forkBlock": 17065792,
+      "result": {
+        "token": "PEPE",
+        "dex": "v3",
+        "fee": 10000,
+        "decimals": 18,
+        "probeRaw": "10000000000000000",
+        "tokenSource": "v2-pair",
+        "tokenSourceFailures": [],
+        "priceBeforeWethPerRaw": 3.2023360087583483e-11,
+        "drops": [
+          {
+            "targetRatio": 0.75,
+            "probeBefore": "317031",
+            "probeAfter": "237773",
+            "probeRatio": 0.749999,
+            "realRatio": 0.75,
+            "drift": -0.000001,
+            "reachedLimit": true
+          },
+          {
+            "targetRatio": 0.5,
+            "probeBefore": "317031",
+            "probeAfter": "158515",
+            "probeRatio": 0.499998,
+            "realRatio": 0.5,
+            "drift": -0.000002,
+            "reachedLimit": true
+          }
+        ]
+      },
+      "detail": "V3: tokens taken by impersonation (tokenSource: the V2 pair, else the V3 pool balance); scripted drops by selling into the pool to a sqrtPriceLimitX96",
+      "test": "test/fork/phase24/ufv09-price-probe.fork.test.ts > UFV-09: fixed-probe ratio vs real price ratio on real tokens (AUD-EXIT-003, D-30) V3 eth-v3-trailing.json: probe drift after scripted 25 % and 50 % drops",
+      "run": 2
+    }
+  ],
+  "rails": [
+    {
+      "id": "UFV-01",
+      "tests": [
+        "fork project rails (SPEC R4) module scope: the Telegram token and every test/.env.test key except the fork shell keys equal their sentinels (AC-13)"
+      ],
+      "status": "passed"
+    },
+    {
+      "id": "UFV-02",
+      "tests": [
+        "fork project rails (SPEC R4) in-worker fork shell key: ETH_FORK_RPC_URL is present, non-empty, not the sentinel, and preserved (AC-17)"
+      ],
+      "status": "passed"
+    },
+    {
+      "id": "UFV-03",
+      "tests": [
+        "fork project rails (SPEC R4) a Telegram send through the notifier is a recorded refusal, not a network call, and the broadcast runs (AC-16)"
+      ],
+      "status": "passed"
+    },
+    {
+      "id": "UFV-04",
+      "tests": [],
+      "evidence": {
+        "source": "no-run-ledger",
+        "window": {
+          "from": "2026-11-15T03:27:25.445Z",
+          "to": "2026-11-15T03:37:34.128Z"
+        },
+        "ledgerFile": "18796-fd07d96e649c4c6f.jsonl",
+        "alsoIn": [
+          "15648-9ef108d6d7fd785f.jsonl"
+        ],
+        "workerStartMode": "fork",
+        "runId": "no-run",
+        "forkShellKey": "preserved",
+        "envReadBlocked": ".env",
+        "stackThrough": "hardhat.config",
+        "forkWorked": "UFV-05 passed",
+        "note": "the two Hardhat children of the rails run (the compile step, then the node) each hold a worker-start (mode fork, run id no-run), a fork-shell-key record ETH_FORK_RPC_URL preserved and an env-read-blocked record for .env whose stack passes through hardhat.config; read with a filtering script that prints kinds, states, file names, timestamps and the .env basename only"
+      },
+      "status": "passed"
+    },
+    {
+      "id": "UFV-05",
+      "tests": [
+        "HONEY-03: HoneypotChecker deployed on ETH has bytecode at deployedAddress (not 0x)"
+      ],
+      "status": "passed"
+    }
+  ],
+  "premises": [
+    {
+      "ruling": "D-14",
+      "card": "OD-30",
+      "fork_id": "UFV-07",
+      "premise": "QuoterV2 quoteExactInputSingle for the 0.5 ETH threshold answers without reverting on a V3 pool holding far less than 0.5 ETH in range, so the gate as built cannot see thin pools and the real depth check is justified",
+      "observed": "no revert in both cases: a fork-built pool with 0.01 WETH in range (block 17065792) quoted 9999999999999999 token wei for 0.5 ETH while a real 0.5 ETH swap took only 10202521839321986 wei; the eth-v3-trailing launch pool with 263818286694604404 wei WETH (block 17063792) quoted nearly its whole token side",
+      "verdict": "agrees"
+    },
+    {
+      "ruling": "D-28",
+      "card": "OD-14",
+      "fork_id": "OD-14",
+      "premise": "the LADYS routine sell with a floor from a fresh sell quote (integer bps, rounded down, never above the quote) executes, and the HORSE (and captured V3) anti-rug sell with amountOutMin 0 executes",
+      "observed": "LADYS routine floored sell executed at block 17216118 (quote 9940122798949119 wei, floor 9443116659001663 wei, proceeds equal to the quote). After the real HORSE removal replayed at block 18401608 the pair held 1 wei ETH (reserves 759620118 token wei, 1 wei ETH; sell quote 0) and the anti-rug sell at amountOutMin 0 reverted (TransferHelper: TRANSFER_FROM_FAILED), as did the floored and the plain sells. After each captured V3 rug removal (AGI block 25905048, DECIST 25905450, KEK 25902449) the pool held zero liquidity and the anti-rug exactInputSingle at amountOutMinimum 0 reverted with no reason string",
+      "verdict": "contradicts",
+      "operator_ruling": "D-59"
+    },
+    {
+      "ruling": "D-28+D-34",
+      "card": "OD-14",
+      "fork_id": "D-34",
+      "premise": "the routine fee-on-transfer-safe sell of a taxed token executes with the floor 24-16 builds from the net-of-tax quote (case ii)",
+      "observed": "on all three taxed V2 candidates (blocks 26417187 and 25867187; buy tax 199, 199 and 100 bps, measured sell tax 196, 187 and 98 bps) the supporting sell with the net-of-tax floor executed with proceeds above the floor; the gross floor also executed; the untaxed control (0 bps) executed under every variant",
+      "verdict": "agrees"
+    },
+    {
+      "ruling": "D-30",
+      "card": "OD-36",
+      "fork_id": "UFV-09",
+      "premise": "today's fixed probe (the snipe amount's wei, 10^16, used as raw token units) drifts from the real price on real tokens (decimals matter), which the decimals-aware probe fixes",
+      "observed": "no drift on the three real tokens the fork could test, all 18-decimal: LADYS (V2, block 17216118) probe ratio 0.749738 vs real 0.749698 at a 25 % drop and 0.499607 vs 0.49956 at 50 %; BOBO (V2, block 17242594) drift 0 at both; PEPE (V3, block 17065792) drift -0.000001 and -0.000002; no saturation (the ratio tracks the price, not its square root) and no coarse quotes (probe outputs 3817 to 1356952 wei); no captured fixture is a low-decimal token, so the decimals case was not tested",
+      "verdict": "contradicts",
+      "operator_ruling": "D-60"
+    },
+    {
+      "ruling": "D-34",
+      "card": "OD-39",
+      "fork_id": "D-34",
+      "premise": "a taxed token reverts under swapExactTokensForETH and succeeds under the fee-on-transfer-safe variant",
+      "observed": "all three taxed V2 candidates: the plain sell reverted with 'UniswapV2: K', the supporting sell executed; the untaxed control executed under both. V3: the one captured taxed V3 pool (PAXG 0x8A7e585048bdA875e64024118c506B14f78166dd, fee 3000, block 26417187) showed 0 tax (checker sellTaxBps 0 at the three probe amounts, measured 0), so the V3 half is not exercised by this fork run",
+      "verdict": "agrees"
+    },
+    {
+      "ruling": "D-40",
+      "card": "OD-47",
+      "fork_id": "UFV-06",
+      "premise": "one real LP removal produces several logs the anti-rug filter matches",
+      "observed": "the real HORSE removeLiquidityETH (selector 0x2195995c, replayed exactly at block 18401608, index 16 in its block) emitted 7 logs of which 3 match the anti-rug filter, in the order V2 Transfer (remover to pair), V2 Transfer (pair to 0x0), V2 Burn; the original mainnet receipt gives the same 3 in the same order",
+      "verdict": "agrees"
+    },
+    {
+      "ruling": "D-42",
+      "card": "OD-49",
+      "fork_id": "D-42",
+      "premise": "escalate if locker-held V3 positions are common among the bot's V3 fixture pools",
+      "observed": "42 positions opened in the four V3 fixture pools (eth-v3-trailing 39 at block 17065792; AGI, DECIST and KEK 1 each); 0 held by a V3 locker",
+      "verdict": "agrees"
+    },
+    {
+      "ruling": "AUD-BUY-033",
+      "card": null,
+      "fork_id": "UFV-08",
+      "premise": "on a partial fill SwapRouter02 keeps the unspent ETH, an unrelated address can take it with refundETH, and the multicall that ends with refundETH leaves none",
+      "observed": "a 0.05 ETH bot-shape buy into a fork-built pool (0.01 WETH in range, block 17065792) left 39797478160678014 wei in the router; a stranger calling refundETH received all of it (router 0 after); the multicall with refundETH spent 10202521839321986 wei and left 0 in the router",
+      "verdict": "agrees"
+    }
+  ],
+  "phase22Files": [
+    {
+      "file": "test/fork/antiRugDetector.fork.test.ts",
+      "report": "phase22-files.json",
+      "tests": 7,
+      "passed": 7,
+      "failed": 0,
+      "skipped": 0,
+      "status": "passed"
+    },
+    {
+      "file": "test/fork/captureRehearsal.fork.test.ts",
+      "report": "phase22-files.json",
+      "tests": 2,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "status": "passed"
+    },
+    {
+      "file": "test/fork/deliberateBuyReplay.fork.test.ts",
+      "report": "phase22-files.json",
+      "tests": 2,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "status": "passed"
+    },
+    {
+      "file": "test/fork/exitStatePersistence.fork.test.ts",
+      "report": "phase22-files.json",
+      "tests": 3,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0,
+      "status": "passed"
+    },
+    {
+      "file": "test/fork/honeypotChecker.fork.test.ts",
+      "report": "phase22-files.json",
+      "tests": 7,
+      "passed": 7,
+      "failed": 0,
+      "skipped": 0,
+      "status": "passed",
+      "note": "the case 'V3 honeypot fixture: forkBlockNumber resolved -> verdict === unsafe; null -> skip' passed in 2 ms because eth-v3-honeypot.json has forkBlockNumber null and the case warns and returns; this is the already-registered AUD-TESTI-021 (S2: fork guard paths report a pass when they did not run), not a new finding"
+    },
+    {
+      "file": "test/fork/realLaunchReplay.fork.test.ts",
+      "report": "phase22-files.json",
+      "tests": 4,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0,
+      "status": "passed"
+    },
+    {
+      "file": "test/fork/rails/forkRails.fork.test.ts",
+      "report": "rails.json",
+      "tests": 6,
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0,
+      "status": "passed"
+    },
+    {
+      "file": "test/fork/honeypotDeploy.eth.fork.test.ts",
+      "report": "rails.json",
+      "tests": 1,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "status": "passed"
+    },
+    {
+      "file": "test/fork/helpers/forkRpcUrl.ts",
+      "status": "exercised by every run"
+    },
+    {
+      "file": "test/fork/helpers/hardhatChildEnv.ts",
+      "status": "exercised by every run"
+    },
+    {
+      "file": "test/fork/setup.ts",
+      "status": "exercised by every run"
+    }
+  ]
+}

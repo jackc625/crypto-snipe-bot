@@ -1,0 +1,91 @@
+{
+  "id": "AUD-EXIT-032",
+  "title": "With default settings, the 60 s exit watchdog makes the public fallback unreachable after a missed private sell",
+  "kind": "finding",
+  "area": "src",
+  "slice": "EXIT",
+  "severity": "S1",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C05",
+    "C14"
+  ],
+  "files": [
+    "src/exitEngine.ts",
+    "src/utils/exitWatchdog.ts",
+    "src/anti-rug/exitTrigger.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:2572@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "signal to every acquisition; 24-REVIEW.md CR-07"
+    },
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:3079-3083@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "guard reconcile; 24-REVIEW.md CR-07"
+    },
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:1287@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md CR-07"
+    },
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:1336@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md CR-07"
+    },
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:1460@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md CR-07"
+    },
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:1505@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "fallback acquisitions; 24-REVIEW.md CR-07"
+    },
+    {
+      "type": "code",
+      "ref": "src/anti-rug/exitTrigger.ts:330-337@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "caller: slice of another reviewer; 24-REVIEW.md CR-07"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/exitWatchdog.ts:59-67@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "the budget timer aborts the submit's signal at budgetMs (WATCHDOG_BUDGET_MS) (24-REVIEW.md cites :163-168, which does not match this file at 1fc79b69; the site is located by its code); 24-REVIEW.md CR-07"
+    }
+  ],
+  "sibling_sites_checked": "Not searched again at registration: plan 24-22 Task 2 registers the review's finding as written (24-REVIEW.md CR-07, its File: line at 1fc79b69; none of its files has changed since). The reviewer's sibling reading is in that entry; the fix plan 24-27 checks sibling sites with its fix.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S1, capital STRAND, graded by the 24-22 executor (slice 1) under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\". Effect: with default settings the 60 s exit watchdog makes the public fallback unreachable after a missed private sell, so the exit ends unsold. Condition: every anti-rug and worker exit whose Flashbots bundle misses (24-REVIEW-VERIFY: yes); a later dispatch can still sell, so not S0. Registered from 24-REVIEW.md CR-07 (24-VERIFICATION.md Code Review Gaps).",
+  "duplicate_of": null,
+  "related": [],
+  "tags": [
+    "phase-24",
+    "code-review-24",
+    "capital"
+  ],
+  "escalation_ref": "ESC-EXIT-02",
+  "od_ref": "OD-38",
+  "recommendation": "In Phase 24 scope by D-254; fixed in plan 24-27 under D-120",
+  "reported_by": [
+    "claude (Phase 24 code review, slice R2, reviewer ID CR-03; 24-REVIEW.md CR-07)",
+    "claude (24-22 executor)"
+  ],
+  "found_date": "2026-11-20",
+  "audited_sha": "1fc79b69810783bcdacc319d4094e87588445f47",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "each exit's watchdog gives up at its own ladder bound (exitGiveUpMs), WATCHDOG_BUDGET_MS the floor; the missed private attempt reaches the public fallback",
+    "test_id": "AUD-EXIT-032",
+    "fix_commit": "4af8da9fab0e847eca29aacf69e1cf40140c4437"
+  }
+}

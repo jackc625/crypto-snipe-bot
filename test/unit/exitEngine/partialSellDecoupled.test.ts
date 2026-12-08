@@ -25,11 +25,44 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const upsertExitStateRun = vi.fn();
 const getExitStateGet = vi.fn();
 
+// Plan 24-12 Task 12 (AUD-EXIT-009, OD-54, D-04, D-05): the exit approvals and the public fallback sell settle
+// through the bounded settle helper; this file's stub sends are modelled by their stub wait(), exactly what
+// the old `await tx.wait()` read (test/helpers/exitSettleStub.ts). Every other settle is the real helper.
+vi.mock('../../../src/utils/txSettle', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle')>('../../../src/utils/txSettle');
+    const { exitSettleStub } = await import('../../helpers/exitSettleStub');
+    return { ...actual, settleUnderLock: exitSettleStub(actual.settleUnderLock as unknown as (...a: unknown[]) => Promise<unknown>) };
+});
+
 vi.mock('../../../src/utils/db', () => ({
     db: {},
     insertTrade: { run: vi.fn() },
+    // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+    insertExitAttempt: vi.fn(() => 1),
+    appendExitAttemptHash: vi.fn(),
+    resolveExitAttempt: vi.fn(() => true),
+    markExitAttemptReorgedOut: vi.fn(() => true),
+    getExitAttempt: vi.fn(() => undefined),
+    selectUnresolvedExitAttempts: vi.fn(() => []),
+    hasUnresolvedExitAttempt: vi.fn(() => false),
+    // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): the anti-rug circuit breaker state (schema 16).
+    recordBreakerTrip: vi.fn(),
+    updateBreakerTripEvents: vi.fn(),
+    recordBreakerReset: vi.fn(() => true),
+    selectTrippedBreakers: vi.fn(() => []),
+    getBreakerRow: vi.fn(() => undefined),
+    selectOtherExitAttemptsOnChain: vi.fn(() => []),
+    parseExitAttemptHashes: vi.fn(() => []),
+    runInTransaction: vi.fn((fn: () => unknown) => fn()),
+    recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+        const r = undefined as { lastInsertRowid?: number | bigint } | undefined;
+        const rowId = Number(r?.lastInsertRowid ?? 1);
+        also?.(rowId, true);
+        return { rowId, inserted: true };
+    }),
     updateTradeStatus: { run: vi.fn() },
     upsertExitState: { run: upsertExitStateRun },
+    rebaselineExitState: { run: vi.fn() }, // plan 24-17 Task 3 (D-30): the legacy-row re-baseline statement
     getExitState: { get: getExitStateGet },
     deleteExitState: { run: vi.fn() },
     getTradeIdForPendingToken: { get: vi.fn() },
@@ -57,6 +90,9 @@ vi.mock('../../../src/config', () => ({
 }));
 
 vi.mock('../../../src/utils/exitManager', () => ({
+    // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
+    requestAntiRugUpgrade: () => null,
+    markAntiRugAttempt: () => {},
     tryAcquireSellLock: vi.fn().mockReturnValue(true),
     releaseSellLock: vi.fn(),
     clearAllTimersForToken: vi.fn(),
@@ -91,8 +127,14 @@ vi.mock('ethers', async () => {
     const actual = await vi.importActual<typeof import('ethers')>('ethers');
     function MockContract(this: Record<string, unknown>) {
         this.balanceOf = () => Promise.resolve(1_000_000_000_000_000_000n);
-        this.allowance = () => Promise.resolve(0n);
+        // Plan 24-16 Task 4 (AUD-EXIT-004): a sufficient allowance, so no exit-time approval is sent (these
+        // cases are not about approvals; a short allowance now goes through the private approval path).
+        this.allowance = () => Promise.resolve(2n ** 256n - 1n);
         this.approve = () => Promise.resolve({ wait: () => Promise.resolve(null) });
+// Plan 24-17 Task 2 (AUD-EXIT-003, D-30): the exit price is WETH wei per whole token from the probe quote and
+        // the token's decimals; a resumed position probes with the buy amount (1e16), so 16 decimals keep this mock's
+        // price equal to its quote, as before.
+        (this as unknown as { decimals: () => Promise<bigint> }).decimals = () => Promise.resolve(16n);
         this.getAmountsOut = () => Promise.resolve([0n, priceState.amountOut]);
         this.interface = { encodeFunctionData: () => '0xdeadbeef' };
     }
@@ -110,6 +152,8 @@ function buildCtx(): { ctx: unknown; log: CtxLog } {
             displayName: '[ETH]',
             wethAddress: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
             gas: { multiplier: 1.2, maxGasLimit: 500_000n },
+            // Plan 24-16 (AUD-EXIT-001, D-28): the buy gate's maximum sell tax, which a routine V2 sell floor assumes for a position with no measured tax.
+            honeypotChecker: { maxSellTaxBps: 1000 },
             antiRug: { liveExecute: true, gasMultiplier: 2.0 },
         },
         wallet: { address: '0x1111111111111111111111111111111111111111' },
@@ -130,6 +174,8 @@ const V2_DEX = {
 const STATE_ROW = {
     trade_id: 500,
     entry_price: 500,
+    probe_amount_raw: '10000000000000000', // plan 24-17 Task 3 (D-30): the stored probe (1e16) and decimals (16) price as the mocked quote
+    token_decimals: 16,
     high_water_mark: 1000,
     trailing_activated: 0,
     partial_tiers_completed: '[]',
@@ -192,7 +238,7 @@ describe('Phase 21.2 / WR-06 — partial sell is decoupled from the poll tick (o
             '0xToken00000000000000000000000000000000T50',
             null,
             '0.01',
-            500,
+            { kind: 'trade', tradeId: 500 },
         );
 
         await vi.advanceTimersByTimeAsync(5000);
@@ -226,7 +272,7 @@ describe('Phase 21.2 / WR-06 — partial sell is decoupled from the poll tick (o
             '0xToken00000000000000000000000000000000T51',
             null,
             '0.01',
-            501,
+            { kind: 'trade', tradeId: 501 },
         );
 
         await vi.advanceTimersByTimeAsync(5000);

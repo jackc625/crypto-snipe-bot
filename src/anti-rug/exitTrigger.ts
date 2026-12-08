@@ -13,6 +13,9 @@
 //      WITHOUT calling executeFullSell. This is the 7-day dry-run mode per
 //      D-LIVE-GATE — operator graduates per chain to live by flipping the
 //      <CHAIN>_ANTIRUG_LIVE_EXECUTE env + restart.
+//      Plan 24-19 Task 10 (AUD-DASH-003, D-45): the detection is also recorded
+//      on the server (src/anti-rug/dryRunOutcomes.ts), and its outcome an hour
+//      later, for the dashboard's dry-run review.
 //
 //   2. Circuit-breaker gate (ANTIRUG-09): if isCircuitBreakerTripped(chain)
 //      is true, log the suppression + return false WITHOUT calling
@@ -53,31 +56,34 @@
 
 import type { ChainContext, DexConfig } from '../chainRegistry';
 import type { RugEvaluation, TriggerEvent } from './types';
-import { executeFullSell } from '../exitEngine';
+import { executeFullSell, exitGiveUpMs } from '../exitEngine';
+import { positionKey, positionLogFields, type PositionRef } from '../utils/positionRef';
 import { clearAllTimersForToken } from '../utils/exitManager';
 import { sendCtxAlert } from '../utils/notifier';
 import { broadcast } from '../api/ws/broadcaster';
 import { logger } from '../utils/logger';
 import { isCircuitBreakerTripped, incrementCircuitBreaker } from './circuitBreaker';
 import { withTimeout } from '../utils/withTimeout';
+import { recordDryRunDetection } from './dryRunOutcomes';
 
 const log = logger.child({ module: 'antiRug:exitTrigger' });
 
 /**
  * WR-02 (21.2-13): wall-clock budget that bounds the DIRECT anti-rug
  * executeFullSell call so a stalled bundle.wait()/RPC can never wedge the single
- * Node event loop (T-21.2-HANGSUBMIT, Finding B). Reads the same WATCHDOG_BUDGET_MS
- * knob the serial-worker watchdog uses (default 60000ms — must exceed one 45s
- * confirm-window + margin), parsed defensively so a bad value falls back, not to
- * zero. The anti-rug exit deliberately stays on the DIRECT path (immediacy: a rug
+ * Node event loop (T-21.2-HANGSUBMIT, Finding B). Plan 24-27 (AUD-EXIT-032): the same
+ * bound the serial-worker watchdog uses, the exit's own ladder bound with WATCHDOG_BUDGET_MS
+ * as its floor. Phase 24 plan 24-09 Task 3 (AUD-ANTIRUG-017, OD-53, D-19,
+ * D-22): read through the one strict parser, so `60s` is refused (the boot already
+ * refused it, src/bot.ts assertEnvNumbers) instead of being read as 60 ms. The anti-rug exit deliberately stays on the DIRECT path (immediacy: a rug
  * is happening NOW; routing it behind possibly-queued routine exits would delay
  * the most time-critical exit), so the worker watchdog does not cover it — this
  * bound does.
  */
-function antiRugBudgetMs(): number {
-    const raw = process.env.WATCHDOG_BUDGET_MS;
-    const parsed = raw === undefined || raw === '' ? NaN : Number.parseInt(raw, 10);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : 60000;
+function antiRugBudgetMs(ctx: ChainContext): number {
+    // Plan 24-27 Task 1 (AUD-EXIT-032, 24-REVIEW.md CR-07): the anti-rug exit's own ladder bound, never below
+    // WATCHDOG_BUDGET_MS (exitGiveUpMs), so its public fallback is reached after a missed private attempt.
+    return exitGiveUpMs(ctx, 'anti-rug');
 }
 
 // ---------------------------------------------------------------------------
@@ -119,6 +125,7 @@ function makeTriggerEvent(
     pairAddress: string,
     evaluation: RugEvaluation,
     outcome: string,
+    rugEventId?: string,
 ): TriggerEvent {
     const signals = 'signals' in evaluation
         ? evaluation.signals
@@ -135,10 +142,12 @@ function makeTriggerEvent(
     return {
         token: tokenAddress,
         pair: pairAddress,
+        destination: signals.destination,
         signals,
         outcome,
         timestamp: Date.now(),
         chain,
+        ...(rugEventId !== undefined ? { rugEventId } : {}),
     };
 }
 
@@ -155,7 +164,8 @@ function makeTriggerEvent(
  * @param dex          DexConfig the position was opened against.
  * @param tokenAddress Token being exited.
  * @param feeTier      V3 fee tier (null for V2).
- * @param tradeId      trades.id of the position to exit.
+ * @param position     The position to exit: its trades row, or its buy intent while that row
+ *                     cannot be written (plan 24-10, AUD-BUY-002).
  * @param evaluation   RugEvaluation that triggered (carries the signals
  *                     surfaced into reasonDetail + the dashboard broadcast).
  * @returns true if a live exit was fired and executeFullSell returned true;
@@ -166,11 +176,51 @@ export async function triggerAntiRugExit(
     dex: DexConfig,
     tokenAddress: string,
     feeTier: number | null,
-    tradeId: number,
+    position: PositionRef,
     evaluation: RugEvaluation,
+    opts: AntiRugDispatchOptions = {},
 ): Promise<boolean> {
+    return (await dispatchAntiRugExit(ctx, dex, tokenAddress, feeTier, position, evaluation, opts)) === 'sold';
+}
+
+/**
+ * Plan 24-19 Task 2 (AUD-ANTIRUG-004, D-40): how one anti-rug dispatch ended. 'failed' (the sell
+ * returned false, threw or overran its budget, the position still held) is the one outcome the
+ * detector retries on a later block; 'dry-run' and 'breaker-tripped' are deliberate non-sells.
+ */
+export type AntiRugDispatchOutcome = 'sold' | 'failed' | 'dry-run' | 'breaker-tripped';
+
+/**
+ * What the detector passes with a dispatch. Plan 24-19 Task 10 (AUD-DASH-003, D-45): `pool` and `eventBlock`
+ * (the pool and the block of the rug event) go into the dry-run evidence row.
+ */
+export interface AntiRugDispatchOptions {
+    baselineSource?: 'stored' | 'memory';
+    rugEventId?: string;
+    pool?: string;
+    eventBlock?: number;
+}
+
+/** triggerAntiRugExit with the outcome told apart (see AntiRugDispatchOutcome). */
+export async function dispatchAntiRugExit(
+    ctx: ChainContext,
+    dex: DexConfig,
+    tokenAddress: string,
+    feeTier: number | null,
+    position: PositionRef,
+    evaluation: RugEvaluation,
+    opts: AntiRugDispatchOptions = {},
+): Promise<AntiRugDispatchOutcome> {
+    // Phase 24 plan 24-10 Task 4 (AUD-BUY-002, OD-27, D-12): a trade position logs and broadcasts its
+    // tradeId as before; an intent position (no trades row yet) logs tradeId null with its intentId
+    // and position key, and its dispatch line names the in-memory baseline it was judged against.
+    const ids = positionLogFields(position);
+    const intentFields = position.kind === 'intent' ? { position: positionKey(position), baselineSource: opts.baselineSource ?? 'memory' } : {};
     const chain = ctx.chain.name;
-    const pairAddress = 'signals' in evaluation ? evaluation.signals.destination : '0x';
+    // Plan 24-24 Task 6 (AUD-ANTIRUG-036, IN-15): the trigger's pair is the registered pair or pool the
+    // detector passes (was: signals.destination, where the removed liquidity went); '0x' when a caller
+    // passes none. The destination goes into the trigger as its own field (makeTriggerEvent).
+    const pairAddress = opts.pool ?? '0x';
     const liveExecute = ctx.chain.antiRug.liveExecute;
 
     // -------------------------------------------------------------------
@@ -180,7 +230,7 @@ export async function triggerAntiRugExit(
         log.info(
             {
                 chain,
-                tradeId,
+                ...ids,
                 token: tokenAddress,
                 feeTier,
                 verdict: evaluation.verdict,
@@ -192,7 +242,8 @@ export async function triggerAntiRugExit(
 
         // [DRY-RUN] Telegram alert per D-DRY-TELEMETRY phrasing.
         const reasonDetail = formatReasonDetail(evaluation);
-        await sendCtxAlert(
+        // Plan 24-17 Task 4 (AUD-EXIT-021, D-33): not awaited (contained by its catch).
+        void sendCtxAlert(
             ctx,
             `*[DRY-RUN] Anti-rug would-have-sold:* \`${tokenAddress}\`\nChain: ${ctx.chain.displayName}\nSignals: ${reasonDetail}`,
         ).catch((err: unknown) => {
@@ -205,14 +256,28 @@ export async function triggerAntiRugExit(
         // omitting is cleaner — `useWebSocket` normalises either to
         // undefined before storing on Position.
         broadcast('antirug_state_update', {
-            tradeId,
+            ...ids,
             chain,
             state: 'would-have-sold',
             lastEventTs: Date.now(),
             lastSignals: 'signals' in evaluation ? evaluation.signals : undefined,
         });
 
-        return false;
+        // Plan 24-19 Task 10 (AUD-DASH-003, OD-67, D-45): the detection is recorded on the server (one row per
+        // rug event, with its signals, verdict and the probe price now), so the dashboard's dry-run review survives
+        // restarts and closed tabs, and the outcome job later measures what happened. Never throws.
+        await recordDryRunDetection(ctx, {
+            dex,
+            tokenAddress,
+            feeTier,
+            position,
+            pool: opts.pool ?? null,
+            block: opts.eventBlock ?? null,
+            rugEventId: opts.rugEventId ?? null,
+            evaluation,
+        });
+
+        return 'dry-run';
     }
 
     // -------------------------------------------------------------------
@@ -222,13 +287,13 @@ export async function triggerAntiRugExit(
         log.fatal(
             {
                 chain,
-                tradeId,
+                ...ids,
                 token: tokenAddress,
                 op: 'antirug.cb-tripped.exit-suppressed',
             },
             'Anti-rug exit suppressed — circuit breaker tripped',
         );
-        return false;
+        return 'breaker-tripped';
     }
 
     // -------------------------------------------------------------------
@@ -243,10 +308,12 @@ export async function triggerAntiRugExit(
     log.info(
         {
             chain,
-            tradeId,
+            ...ids,
             token: tokenAddress,
             feeTier,
             verdict: evaluation.verdict,
+            ...intentFields,
+            rugEventId: opts.rugEventId,
             op: 'antirug.exit.dispatch',
         },
         'Anti-rug exit dispatched to executeFullSell',
@@ -260,12 +327,20 @@ export async function triggerAntiRugExit(
     // freeing the loop is the lever we need) and treat it as a FAILED exit:
     // returns false, the position stays held + monitored (21.2-07
     // D-FAILED-EXIT-KEEP-MONITORING) and retries on a later poll/anti-rug cycle.
+    // Phase 24 plan 24-05 (AUD-TX-003, OD-17, D-06): one AbortController per dispatched exit. The
+    // budget timer aborts it at the instant it fires, and the exit passes its signal to every wallet
+    // nonce-lock acquire it makes, so an exit abandoned by this watchdog is removed from the lock
+    // queue at once and never signs later (before this, the abandoned executeFullSell stayed queued
+    // and sold whenever the lock came free).
+    const abort = new AbortController();
+    const budgetMs = antiRugBudgetMs(ctx);
     let success: boolean;
     try {
         success = await withTimeout(
-            () => executeFullSell(ctx, dex, tokenAddress, feeTier, 'anti-rug', tradeId, reasonDetail),
-            antiRugBudgetMs(),
+            () => executeFullSell(ctx, dex, tokenAddress, feeTier, 'anti-rug', position, reasonDetail, { signal: abort.signal }),
+            budgetMs,
             `anti-rug executeFullSell ${tokenAddress}`,
+            { abort },
         );
     } catch (err) {
         // withTimeout rejects with a real Error on overrun (NEVER a bare string).
@@ -276,18 +351,19 @@ export async function triggerAntiRugExit(
         log.error(
             {
                 chain,
-                tradeId,
+                ...ids,
                 token: tokenAddress,
-                budgetMs: antiRugBudgetMs(),
+                budgetMs: budgetMs,
                 err: err instanceof Error ? err.message : String(err),
                 op: 'antirug.exit.bounded-abort',
             },
             'Anti-rug exit exceeded the wall-clock budget (or threw) — freeing the loop; ' +
                 'position stays held + monitored and will retry (anti-rug always still fires)',
         );
-        await sendCtxAlert(
+        // Plan 24-17 Task 4 (AUD-EXIT-021, D-33): the watchdog never awaits its alert (contained by its catch).
+        void sendCtxAlert(
             ctx,
-            `*[ANTI-RUG EXIT] Watchdog abort:* exit for \`${tokenAddress}\` exceeded ${antiRugBudgetMs()}ms ` +
+            `*[ANTI-RUG EXIT] Watchdog abort:* exit for \`${tokenAddress}\` exceeded ${budgetMs}ms ` +
                 '(or failed). Bot stays alive; the position is still held + monitored and will retry. ' +
                 'Check RPC/relay health.',
         ).catch((alertErr: unknown) => {
@@ -301,7 +377,7 @@ export async function triggerAntiRugExit(
     // `lastSignals: undefined` (omitted) for the unknown-verdict path
     // instead of literal `null`.
     broadcast('antirug_state_update', {
-        tradeId,
+        ...ids,
         chain,
         state: 'exit-fired',
         lastEventTs: Date.now(),
@@ -315,8 +391,8 @@ export async function triggerAntiRugExit(
     const outcome = success ? 'exit-fired-success' : 'exit-fired-failure';
     incrementCircuitBreaker(
         ctx,
-        makeTriggerEvent(chain, tokenAddress, pairAddress, evaluation, outcome),
+        makeTriggerEvent(chain, tokenAddress, pairAddress, evaluation, outcome, opts.rugEventId),
     );
 
-    return success;
+    return success ? 'sold' : 'failed';
 }

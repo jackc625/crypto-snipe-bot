@@ -38,7 +38,7 @@ import { afterExitPoll, liveGates, liveOverrides } from '../triage/fixtures/AUD-
 import { pullLiquidity } from '../triage/fixtures/AUD-EXIT-014-rug';
 import { driveSlots, runScenario } from './driver';
 
-/** A breaker threshold the one rug's dispatches cannot reach (AUD-ANTIRUG-003 counts each one). */
+/** A breaker threshold the rug cannot reach (one rug counts once since plan 24-19, AUD-ANTIRUG-003). */
 const ANTIRUG_BREAKER_TRIGGERS = 10;
 
 const WETH_EVENTS = new Interface(['event Withdrawal(address indexed src, uint256 wad)']);
@@ -118,7 +118,7 @@ function assertMinedPrivateSell(sc: Scenario<'v2'>, sell: DecodedSell, amountIn:
     expect(sell.route).toBe('bundle');
     expect(sc.node.statusOf(sell.hash)).toBe('mined');
     expect(sc.node.history.some((h) => h.event === 'mined' && h.hash === sell.hash)).toBe(true);
-    expect(sell.call).toBe('swapExactTokensForETH');
+    expect(sell.call).toBe('swapExactTokensForETHSupportingFeeOnTransferTokens');
     expect(sell.tokenOut).toBe(getAddress(sc.weth));
     expect(sell.amountIn).toBe(amountIn);
 }
@@ -145,7 +145,7 @@ describe('golden master: Flashbots V2 buys with each exit type (CHAR-02)', () =>
         let sell!: DecodedSell;
         await runScenario({
             name: 'flashbots-v2-trailing',
-            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-DB-002,AUD-DB-004,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-TX-012)',
+            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024)',
             chain: 'eth',
             dexType: 'v2',
             async steps(sc) {
@@ -176,7 +176,7 @@ describe('golden master: Flashbots V2 buys with each exit type (CHAR-02)', () =>
         let sell!: DecodedSell;
         await runScenario({
             name: 'flashbots-v2-partial',
-            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-DB-002,AUD-DB-004,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-EXIT-025,AUD-TX-012)',
+            tag: 'SUSPECT(AUD-ANTIRUG-024)',
             chain: 'eth',
             dexType: 'v2',
             overrides: { PARTIAL_SELL_TARGETS: '2x:25' },
@@ -202,8 +202,9 @@ describe('golden master: Flashbots V2 buys with each exit type (CHAR-02)', () =>
                 expect(partial).toEqual([expect.objectContaining({ tx_hash: sell.hash, amount_in: quarter.toString(), amount_out: out.toString(), status: 'sold' })]);
                 // The position stays open with its tier recorded; no full exit fired.
                 expect(rowsOf(sc, 'buy')[0].status).toBe('pending');
-                const st = sc.graph.db.prepare('SELECT partial_tiers_completed FROM exit_state WHERE trade_id = ?').get(held.tradeId) as { partial_tiers_completed: string } | undefined;
-                expect(st?.partial_tiers_completed).toBe('[0]');
+                // Plan 24-17 Task 9 (AUD-EXIT-025, D-36): the completed tier is stored by target value (was the index '[0]').
+                const st = sc.graph.db.prepare('SELECT partial_tiers_completed, partial_tiers_completed_targets FROM exit_state WHERE trade_id = ?').get(held.tradeId) as { partial_tiers_completed: string; partial_tiers_completed_targets: string } | undefined;
+                expect(st).toEqual({ partial_tiers_completed: '[]', partial_tiers_completed_targets: '["2"]' });
                 expect(rowsOf(sc, 'sell')).toEqual([]);
                 for (const op of ['exit.trigger.trailing-stop', 'exit.trigger.stop-loss', 'exit.trigger.urgency']) expect(opLogged(op)).toBe(false);
             },
@@ -215,7 +216,7 @@ describe('golden master: Flashbots V2 buys with each exit type (CHAR-02)', () =>
         let sell!: DecodedSell;
         await runScenario({
             name: 'flashbots-v2-stop-loss',
-            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-DB-002,AUD-DB-004,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-TX-012)',
+            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024)',
             chain: 'eth',
             dexType: 'v2',
             async steps(sc) {
@@ -240,7 +241,7 @@ describe('golden master: Flashbots V2 buys with each exit type (CHAR-02)', () =>
         let sell!: DecodedSell;
         await runScenario({
             name: 'flashbots-v2-urgency',
-            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-DB-002,AUD-DB-004,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-TX-012)',
+            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024)',
             chain: 'eth',
             dexType: 'v2',
             async steps(sc) {
@@ -269,7 +270,7 @@ describe('golden master: Flashbots V2 buys with each exit type (CHAR-02)', () =>
         let sell!: DecodedSell;
         await runScenario({
             name: 'flashbots-v2-anti-rug',
-            tag: 'SUSPECT(AUD-ANTIRUG-003,AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-DB-002,AUD-DB-004,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-EXIT-014,AUD-TX-012)',
+            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024)',
             chain: 'eth',
             dexType: 'v2',
             // Live execution, one confirm block, and a breaker threshold the rug cannot reach,

@@ -1,0 +1,114 @@
+{
+  "id": "AUD-BUY-004",
+  "kind": "finding",
+  "head": "b5905254752127d76ac1686932586263297f5478",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "b5905254752127d76ac1686932586263297f5478"
+  ],
+  "codeCommits": [],
+  "provedAt": "b5905254752127d76ac1686932586263297f5478",
+  "revertedPaths": [
+    "src/bot.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-BUY-004.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-BUY-004.test.ts": "6fed7d198847c0e338f6833ed492d06585ca39dc5c8ce108d8e1ac2495bf1ce7"
+  },
+  "tests": [
+    "double-buy-same-token: a second handler for the same PairCreated passes the check while the first buy is inside the lock, and both buys land"
+  ],
+  "claims": [
+    "double-buy-same-token"
+  ],
+  "assertions": [
+    {
+      "claim": "double-buy-same-token",
+      "file": "test/realpath/triage/AUD-BUY-004.test.ts",
+      "testTitle": "double-buy-same-token: a second handler for the same PairCreated passes the check while the first buy is inside the lock, and both buys land",
+      "correctSha256": "c62762771b0a669f27b236f198ac5e07ecb842794296630aaeeb5293656343c9",
+      "actualSha256": "8932ef1b0060e241067e7984aa393da10952973048afb3f86f163a5451824f95"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T064845-20196-34c9c7"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "double-buy-same-token"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T064849-22656-5b59fa"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "double-buy-same-token"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T064853-14740-055814"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T064857-17660-11c42d"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T06:48:27.699Z",
+  "finishedAt": "2026-11-17T06:48:59.985Z"
+}

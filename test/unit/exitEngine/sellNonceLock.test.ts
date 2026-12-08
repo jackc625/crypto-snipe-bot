@@ -39,11 +39,37 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('../../../src/utils/db', () => ({
     db: {},
     insertTrade: { run: vi.fn() },
+    // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+    insertExitAttempt: vi.fn(() => 1),
+    appendExitAttemptHash: vi.fn(),
+    resolveExitAttempt: vi.fn(() => true),
+    markExitAttemptReorgedOut: vi.fn(() => true),
+    getExitAttempt: vi.fn(() => undefined),
+    selectUnresolvedExitAttempts: vi.fn(() => []),
+    hasUnresolvedExitAttempt: vi.fn(() => false),
+    // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): the anti-rug circuit breaker state (schema 16).
+    recordBreakerTrip: vi.fn(),
+    updateBreakerTripEvents: vi.fn(),
+    recordBreakerReset: vi.fn(() => true),
+    selectTrippedBreakers: vi.fn(() => []),
+    getBreakerRow: vi.fn(() => undefined),
+    selectOtherExitAttemptsOnChain: vi.fn(() => []),
+    parseExitAttemptHashes: vi.fn(() => []),
+    runInTransaction: vi.fn((fn: () => unknown) => fn()),
+    recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+        const r = undefined as { lastInsertRowid?: number | bigint } | undefined;
+        const rowId = Number(r?.lastInsertRowid ?? 1);
+        also?.(rowId, true);
+        return { rowId, inserted: true };
+    }),
     updateTradeStatus: { run: vi.fn() },
     upsertExitState: { run: vi.fn() },
     getExitState: { get: vi.fn() },
     deleteExitState: { run: vi.fn() },
     markExitFailedHeld: { run: vi.fn() },
+    // Plan 24-27 (AUD-EXIT-036, AUD-EXIT-043): the db statements the exit engine added.
+    resetExitFailures: { run: vi.fn() },
+    deleteClosedTradeExitStates: vi.fn(() => []),
 }));
 vi.mock('../../../src/utils/logger', () => ({
     logger: { child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }) },
@@ -118,7 +144,7 @@ describe('v6.17 INT-NONCE-SELL — the private sell submit routes through the RE
 
         // A concurrent SAME-WALLET buy submit through the REAL withNonceLock. Its
         // body must NOT run until the sell body has finished (serialized).
-        const buyP = nonceMod.withNonceLock(WALLET, async () => {
+        const buyP = nonceMod.withNonceLock('eth', WALLET, async () => {
             order.push('buy:start');
             order.push('buy:end');
             return 'bought';

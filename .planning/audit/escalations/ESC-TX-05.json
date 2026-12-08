@@ -1,0 +1,24 @@
+{
+  "id": "ESC-TX-05",
+  "date": "2026-11-21",
+  "tier": "area-batch",
+  "tags": [
+    "phase-24",
+    "new-finding",
+    "d-stop-the-line",
+    "capital",
+    "24-26-slice-3"
+  ],
+  "items": [
+    "AUD-TX-051"
+  ],
+  "resolved_items": [],
+  "summary": "New S1 found by the 24-26 slice 3 executor while fixing AUD-TX-050: after an anti-rug takeover attempt ends with the grant unsettled, the exit's no-double-sell guard (src/exitEngine.ts executeFullSell, both relays) and the Flashbots taker's attempt that ended past its bundle's last target block (src/utils/mevStrategies/flashbots.ts submit, whose helper reconcile window follows) do not know the lender's hashes, so a lender that mines there is read as landed-not-ours, the public fallback is skipped and the anti-rug sell is not made until the next dispatch. Graded S1 STRAND by the executor under the standing instruction. Not fixed in flight (D-STOP-THE-LINE): the executor stopped for the operator's ruling; registered in 24-26 slice 4 with its RED tests (test/realpath/triage/AUD-TX-051.test.ts).",
+  "presented_at": "2026-11-21: in the 24-26 slice 3 executor's STOP (orchestrator/handoffs/24-26/slice-3.md), put to the operator by the execute-phase orchestrator before 24-26 slice 4",
+  "operator_response": "option \"Fix in 24-26 + same-family rule (Recommended)\" (\"Write a failing test for each window, then fix both in 24-26 so the anti-rug sell goes out in the same dispatch. From here to the end of Phase 24, any further 'late lender read as not ours' sibling gets registered and fixed in place without stopping to ask. A new S1 of any other kind still stops.\")",
+  "operator_response_recorded_at": "2026-11-21",
+  "operator_response_channel": "selected by the operator from the execute-phase orchestrator's question and options (the option label and its description are the orchestrator's words, quoted verbatim here; the \"(Recommended)\" label is the orchestrator's recommendation, not the operator's); relayed verbatim by the orchestrator to the 24-26 slice 4 executor",
+  "acknowledgement_evidence": "not required (operator_response holds the operator's own selection, kept exactly as relayed). Recorded as operator decision D-411 (24-CONTEXT.md).",
+  "ruling": "fix-in-plan-24-26",
+  "phase_continued": true
+}

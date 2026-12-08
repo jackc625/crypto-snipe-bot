@@ -67,12 +67,18 @@ export const V3_POOL_ABI = [
 // -- V3 SwapRouter02 (no deadline in struct -- deadline via multicall wrapper) --
 export const V3_SWAP_ROUTER_ABI = [
     "function exactInputSingle(tuple(address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96) params) external payable returns (uint256 amountOut)",
-    "function multicall(uint256 deadline, bytes[] data) external payable returns (bytes[] memory)"
+    "function multicall(uint256 deadline, bytes[] data) external payable returns (bytes[] memory)",
+    // Plan 24-11 Task 5 (AUD-BUY-033, D-52; UFV-08): PeripheryPayments.refundETH, the last call of a
+    // V3 buy's multicall, returns the ETH the swap did not spend to the sender.
+    "function refundETH() external payable"
 ];
 
 // -- V3 QuoterV2 --
 export const V3_QUOTER_V2_ABI = [
-    "function quoteExactInputSingle(tuple(address tokenIn, address tokenOut, uint256 amountIn, uint24 fee, uint160 sqrtPriceLimitX96) params) external returns (uint256 amountOut, uint160 sqrtPriceX96After, uint32 initializedTicksCrossed, uint256 gasEstimate)"
+    "function quoteExactInputSingle(tuple(address tokenIn, address tokenOut, uint256 amountIn, uint24 fee, uint160 sqrtPriceLimitX96) params) external returns (uint256 amountOut, uint160 sqrtPriceX96After, uint32 initializedTicksCrossed, uint256 gasEstimate)",
+    // Plan 24-11 Task 6 (AUD-BUY-015): the V3 depth gate's exact-output quote (QuoterV2 reverts when
+    // the pool cannot pay the whole output and no price limit is set).
+    "function quoteExactOutputSingle(tuple(address tokenIn, address tokenOut, uint256 amount, uint24 fee, uint160 sqrtPriceLimitX96) params) external returns (uint256 amountIn, uint160 sqrtPriceX96After, uint32 initializedTicksCrossed, uint256 gasEstimate)"
 ];
 
 // -- WETH (Withdrawal for V2 sells, Transfer for V3 sells) --

@@ -1,0 +1,4226 @@
+{
+  "runs": [
+    {
+      "report_sha256": "d38ae910e59d24c339a1d3d2a9c5c60dac0cdc55d14232fb2e85122d951aff00",
+      "startedAt": "2026-11-20T00:37:28.018Z"
+    },
+    {
+      "report_sha256": "e1ef5307a2dc62e5b17a145320b834632e0cf7f748e98fa4e20931e15fe77c29",
+      "startedAt": "2026-11-20T00:49:33.253Z"
+    }
+  ],
+  "comparison": {
+    "rule": "Each row's transaction hashes (every key named hash, txHash or lastSignedHash holding a 32-byte hex value) were moved out of `result` into the row's `txHashes` map (JSON path within the extracted row -> hash) after scripts/fork-results-extract.ts wrote the file; nothing else was changed, and the two report sha256 values in `runs` identify the raw reports. A transaction hash identifies the signed bytes, not an outcome (executor decision D-100, plan 24-16 Task 9).",
+    "sameAcrossRuns": "With the hashes moved, all 11 case items (6 case ids; the V3 rug case has 3 items and the taxed case 4) have the same forkBlock and a byte-identical result in run 0 and run 1.",
+    "hashDifferences": "68 hash fields per run: the 30 on approvals (exit-time and approve-at-buy) are identical in both runs; the 38 on swaps differ, because src/exitEngine.ts buildV2SellTx and buildV3SellTx sign a swap deadline from the wall clock (Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC, lines 414 and 455 at 687485a), and the runs started 12 minutes apart (2026-11-20T00:37:28Z, 00:49:33Z); the amounts, floors, fees, nonces, blocks, statuses, gas and proceeds of those swaps are identical. Re-running cannot remove this difference, so no re-run was asked for.",
+    "knownTestDefect": "AUD-TESTI-038 (S4, Phase 29): the test's capture relay forwards identical signed bytes only once per file, so POSTFIX-APPROVAL's approve-at-buy and every chain-max-tax exit approval in POSTFIX-TAXED-routine (bytes equal to an earlier case's or exit's) landed on a second attempt at the stepped tip (22 gwei max fee, 2 gwei tip, inside the routine leg's 100 gwei and 25 gwei ceilings); identical in both runs, every case reached its recorded outcome."
+  },
+  "results": [
+    {
+      "id": "POSTFIX-LADYS-routine",
+      "forkBlock": 17216118,
+      "result": {
+        "case": "ladys-routine",
+        "token": "0x12970E6868f88f6557B76120662c1B3E50A646bf",
+        "held": "29225606718314671451453665298",
+        "fork": {
+          "pinnedBaseFeeWei": "88204637849",
+          "setBaseFeeWei": "10000000000"
+        },
+        "exit": {
+          "reason": "trailing-stop",
+          "leg": "sell",
+          "amountIn": "29225606718314671451453665298",
+          "sellTaxBpsGiven": null,
+          "floor": {
+            "quote": "8946600318901727",
+            "floor": "8499270302956640",
+            "slippageBps": 500
+          },
+          "exitApproval": {
+            "allowanceBefore": "0",
+            "approvedAtExit": true,
+            "allowanceAfter": "29225606718314671451453665298",
+            "txs": [
+              {
+                "call": {
+                  "fn": "approve",
+                  "spender": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+                  "amount": "29225606718314671451453665298",
+                  "selector": "0x095ea7b3",
+                  "nonce": 458,
+                  "gasLimit": "300000",
+                  "maxFeePerGas": "21000000000",
+                  "maxPriorityFeePerGas": "1000000000",
+                  "to": "0x12970E6868f88f6557B76120662c1B3E50A646bf"
+                },
+                "mined": {
+                  "status": 1,
+                  "block": 17216120,
+                  "gasUsed": "46356",
+                  "effectiveGasPriceWei": "9760524500",
+                  "maxFeePerGas": "21000000000",
+                  "maxPriorityFeePerGas": "1000000000",
+                  "leg": "sell",
+                  "legTotalCeilingWei": "100000000000",
+                  "legTipCeilingWei": "25000000000",
+                  "withinLegTotalCeiling": true,
+                  "withinLegTipCeiling": true
+                }
+              }
+            ]
+          },
+          "requote": {
+            "quote": "8946600318901727",
+            "floor": "8499270302956640",
+            "slippageBps": 500
+          },
+          "privateSell": {
+            "landed": true,
+            "lastSignedHash": null,
+            "attemptsSigned": 1
+          },
+          "signedSell": {
+            "fn": "v2-sell-fee-on-transfer-safe",
+            "amountIn": "29225606718314671451453665298",
+            "amountOutMin": "8499270302956640",
+            "selector": "0x791ac947",
+            "nonce": 459,
+            "gasLimit": "300000",
+            "maxFeePerGas": "18521049000",
+            "maxPriorityFeePerGas": "1000000000",
+            "to": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D"
+          },
+          "sellReceipt": {
+            "status": 1,
+            "block": 17216121,
+            "gasUsed": "117437",
+            "effectiveGasPriceWei": "8668843129",
+            "maxFeePerGas": "18521049000",
+            "maxPriorityFeePerGas": "1000000000",
+            "leg": "sell",
+            "legTotalCeilingWei": "100000000000",
+            "legTipCeilingWei": "25000000000",
+            "withinLegTotalCeiling": true,
+            "withinLegTipCeiling": true
+          },
+          "accounting": {
+            "decoderAmountOut": "9940122798949119",
+            "decoderGasCost": "1018042930540373",
+            "decoderBlock": 17216121,
+            "proceedsAsset": "ETH",
+            "nativeDeltaPlusGasWei": "9940122798949119",
+            "wethDeltaWei": "0",
+            "gasPaidWei": "1018042930540373",
+            "decoderMatchesBalanceChange": true,
+            "decoderGasMatchesReceipt": true,
+            "proceedsAtLeastFloor": true,
+            "floorBelowProceeds": true
+          },
+          "relay": {
+            "callBundle": 2,
+            "sendBundle": 8,
+            "bundleStats": 2,
+            "everyRequestSigned": true,
+            "txs": [
+              {
+                "kind": "approve",
+                "simulations": [
+                  {
+                    "reverted": false,
+                    "reason": null
+                  }
+                ],
+                "forwarded": true,
+                "forwardError": null
+              },
+              {
+                "kind": "v2-sell-fee-on-transfer-safe",
+                "simulations": [
+                  {
+                    "reverted": false,
+                    "reason": null
+                  }
+                ],
+                "forwarded": true,
+                "forwardError": null
+              }
+            ]
+          },
+          "ops": [
+            "warn:exit.sell-tax.assumed-max",
+            "info:approval.private.landed"
+          ],
+          "sellFinality": "final"
+        }
+      },
+      "detail": "LADYS bought at settledForkBlock; trailing-stop exit through routineSellFloor, ensureApproval, buildV2SellTx, submitPrivateSell (Flashbots strategy, capture relay) and decodeReceipt",
+      "test": "test/fork/phase24/production-sell-replay.fork.test.ts > Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34, D-31, D-32, D-17) POSTFIX-LADYS-routine: the V2 routine sell with the fresh-quote floor (production floor, approval, builder, strategy, decoder)",
+      "run": 0,
+      "txHashes": {
+        "result.exit.exitApproval.txs[0].mined.hash": "0xde57f74d8d0d0ff5bcfc71504de103fdbf029c754287db716a954df2ff88ac37",
+        "result.exit.privateSell.txHash": "0xe54fe6aa34b1bee5bdaffea524d46e5d36dd71e22f998dfed57a79031e952715",
+        "result.exit.sellReceipt.hash": "0xe54fe6aa34b1bee5bdaffea524d46e5d36dd71e22f998dfed57a79031e952715",
+        "result.exit.relay.txs[0].hash": "0xde57f74d8d0d0ff5bcfc71504de103fdbf029c754287db716a954df2ff88ac37",
+        "result.exit.relay.txs[1].hash": "0xe54fe6aa34b1bee5bdaffea524d46e5d36dd71e22f998dfed57a79031e952715"
+      }
+    },
+    {
+      "id": "POSTFIX-V3-routine",
+      "forkBlock": 17065792,
+      "result": {
+        "case": "v3-routine",
+        "token": "0x6982508145454Ce325dDbE47a25d4ec3d2311933",
+        "pool": "0xF239009A101B6B930A527DEaaB6961b6E7deC8a6",
+        "feeTier": 10000,
+        "held": "309004694602375122237383508",
+        "fork": {
+          "pinnedBaseFeeWei": "27969005273",
+          "setBaseFeeWei": "10000000000"
+        },
+        "exit": {
+          "reason": "trailing-stop",
+          "leg": "sell",
+          "amountIn": "309004694602375122237383508",
+          "sellTaxBpsGiven": null,
+          "floor": {
+            "quote": "9801045851034843",
+            "floor": "9310993558483100",
+            "slippageBps": 500
+          },
+          "exitApproval": {
+            "allowanceBefore": "0",
+            "approvedAtExit": true,
+            "allowanceAfter": "309004694602375122237383508",
+            "txs": [
+              {
+                "call": {
+                  "fn": "approve",
+                  "spender": "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45",
+                  "amount": "309004694602375122237383508",
+                  "selector": "0x095ea7b3",
+                  "nonce": 454,
+                  "gasLimit": "300000",
+                  "maxFeePerGas": "16325785090",
+                  "maxPriorityFeePerGas": "1000000000",
+                  "to": "0x6982508145454Ce325dDbE47a25d4ec3d2311933"
+                },
+                "mined": {
+                  "status": 1,
+                  "block": 17065796,
+                  "gasUsed": "46421",
+                  "effectiveGasPriceWei": "7713135508",
+                  "maxFeePerGas": "16325785090",
+                  "maxPriorityFeePerGas": "1000000000",
+                  "leg": "sell",
+                  "legTotalCeilingWei": "100000000000",
+                  "legTipCeilingWei": "25000000000",
+                  "withinLegTotalCeiling": true,
+                  "withinLegTipCeiling": true
+                }
+              }
+            ]
+          },
+          "requote": {
+            "quote": "9801045851034843",
+            "floor": "9310993558483100",
+            "slippageBps": 500
+          },
+          "privateSell": {
+            "landed": true,
+            "lastSignedHash": null,
+            "attemptsSigned": 1
+          },
+          "signedSell": {
+            "fn": "v3-multicall-exact-input-single",
+            "amountIn": "309004694602375122237383508",
+            "amountOutMin": "9310993558483100",
+            "fee": "10000",
+            "tokenOut": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+            "recipient": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+            "selector": "0x5ae401dc",
+            "nonce": 455,
+            "gasLimit": "300000",
+            "maxFeePerGas": "14426271016",
+            "maxPriorityFeePerGas": "1000000000",
+            "to": "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45"
+          },
+          "sellReceipt": {
+            "status": 1,
+            "block": 17065797,
+            "gasUsed": "132592",
+            "effectiveGasPriceWei": "6876590491",
+            "maxFeePerGas": "14426271016",
+            "maxPriorityFeePerGas": "1000000000",
+            "leg": "sell",
+            "legTotalCeilingWei": "100000000000",
+            "legTipCeilingWei": "25000000000",
+            "withinLegTotalCeiling": true,
+            "withinLegTipCeiling": true
+          },
+          "accounting": {
+            "decoderAmountOut": "9801045851034843",
+            "decoderGasCost": "911780886382672",
+            "decoderBlock": 17065797,
+            "proceedsAsset": "WETH",
+            "nativeDeltaPlusGasWei": "0",
+            "wethDeltaWei": "9801045851034843",
+            "gasPaidWei": "911780886382672",
+            "decoderMatchesBalanceChange": true,
+            "decoderGasMatchesReceipt": true,
+            "proceedsAtLeastFloor": true,
+            "floorBelowProceeds": true
+          },
+          "relay": {
+            "callBundle": 2,
+            "sendBundle": 8,
+            "bundleStats": 2,
+            "everyRequestSigned": true,
+            "txs": [
+              {
+                "kind": "approve",
+                "simulations": [
+                  {
+                    "reverted": false,
+                    "reason": null
+                  }
+                ],
+                "forwarded": true,
+                "forwardError": null
+              },
+              {
+                "kind": "v3-multicall-exact-input-single",
+                "simulations": [
+                  {
+                    "reverted": false,
+                    "reason": null
+                  }
+                ],
+                "forwarded": true,
+                "forwardError": null
+              }
+            ]
+          },
+          "ops": [
+            "info:approval.private.landed"
+          ],
+          "sellFinality": "final"
+        }
+      },
+      "detail": "PEPE V3 bought at settledForkBlock through SwapRouter02; trailing-stop exit through routineSellFloor (QuoterV2), ensureApproval, buildV3SellTx, submitPrivateSell and decodeReceipt",
+      "test": "test/fork/phase24/production-sell-replay.fork.test.ts > Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34, D-31, D-32, D-17) POSTFIX-V3-routine: the V3 routine sell with the fresh-quote floor (eth-v3-trailing.json)",
+      "run": 0,
+      "txHashes": {
+        "result.exit.exitApproval.txs[0].mined.hash": "0x186af68e2eb97a80b2dbbc85c35eeb0700c6bae7f1882c55ee53db358e91c3a4",
+        "result.exit.privateSell.txHash": "0x07c5d1c1419b1de3a19401ce7641fa9fa8f815bd1849695f4727eeef69abc3a0",
+        "result.exit.sellReceipt.hash": "0x07c5d1c1419b1de3a19401ce7641fa9fa8f815bd1849695f4727eeef69abc3a0",
+        "result.exit.relay.txs[0].hash": "0x186af68e2eb97a80b2dbbc85c35eeb0700c6bae7f1882c55ee53db358e91c3a4",
+        "result.exit.relay.txs[1].hash": "0x07c5d1c1419b1de3a19401ce7641fa9fa8f815bd1849695f4727eeef69abc3a0"
+      }
+    },
+    {
+      "id": "POSTFIX-HORSE-antirug",
+      "forkBlock": 18401608,
+      "result": {
+        "case": "horse-antirug",
+        "token": "0x88ee6CEBfeFe54A33504e7256aDFa5846aD22405",
+        "held": "5798953481879435977597257225",
+        "fork": {
+          "pinnedBaseFeeWei": "8422073513",
+          "setBaseFeeWei": "10000000000"
+        },
+        "approveAtBuy": {
+          "entry": "approvePrivately (approve-at-buy)",
+          "kind": "approved",
+          "spender": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+          "amount": "5798953481879435977597257225",
+          "allowanceBefore": "0",
+          "allowanceAfter": "5798953481879435977597257225",
+          "mined": {
+            "status": 1,
+            "block": 18401610,
+            "gasUsed": "46971",
+            "effectiveGasPriceWei": "9765130917",
+            "maxFeePerGas": "21000000000",
+            "maxPriorityFeePerGas": "1000000000",
+            "leg": "sell",
+            "legTotalCeilingWei": "100000000000",
+            "legTipCeilingWei": "25000000000",
+            "withinLegTotalCeiling": true,
+            "withinLegTipCeiling": true
+          },
+          "relay": {
+            "callBundle": 1,
+            "sendBundle": 4,
+            "bundleStats": 1,
+            "everyRequestSigned": true,
+            "txs": [
+              {
+                "kind": "approve",
+                "simulations": [
+                  {
+                    "reverted": false,
+                    "reason": null
+                  }
+                ],
+                "forwarded": true,
+                "forwardError": null
+              }
+            ]
+          },
+          "ops": [
+            "info:approval.private.landed"
+          ]
+        },
+        "removalReplay": "mins-zeroed",
+        "removalReplayFailedAttempts": [
+          {
+            "mode": "exact",
+            "reason": "VM Exception while processing transaction: reverted with reason string 'UniswapV2Router: INSUFFICIENT_A_AMOUNT'"
+          }
+        ],
+        "removalReplayBlockPrefix": null,
+        "removalReplayFeeSource": "original",
+        "exit": {
+          "reason": "anti-rug",
+          "leg": "antirug-sell",
+          "amountIn": "5798953481879435977597257225",
+          "sellTaxBpsGiven": null,
+          "exitApproval": {
+            "allowanceBefore": "5798953481879435977597257225",
+            "approvedAtExit": false,
+            "allowanceAfter": "5798953481879435977597257225",
+            "txs": []
+          },
+          "privateSell": {
+            "landed": false,
+            "txHash": null,
+            "lastSignedHash": null,
+            "attemptsSigned": 1
+          },
+          "signedSell": {
+            "fn": "v2-sell-fee-on-transfer-safe",
+            "amountIn": "5798953481879435977597257225",
+            "amountOutMin": "0",
+            "selector": "0x791ac947",
+            "nonce": 552,
+            "gasLimit": "300000",
+            "maxFeePerGas": "15458122530",
+            "maxPriorityFeePerGas": "2000000000",
+            "to": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D"
+          },
+          "directNodeSend": {
+            "mined": true,
+            "status": 0,
+            "nodeError": "VM Exception while processing transaction: reverted with reason string 'TransferHelper: TRANSFER_FROM_FAILED'"
+          },
+          "relay": {
+            "callBundle": 1,
+            "sendBundle": 0,
+            "bundleStats": 0,
+            "everyRequestSigned": true,
+            "txs": [
+              {
+                "kind": "v2-sell-fee-on-transfer-safe",
+                "simulations": [
+                  {
+                    "reverted": true,
+                    "reason": "TransferHelper: TRANSFER_FROM_FAILED"
+                  }
+                ],
+                "forwarded": false,
+                "forwardError": null
+              }
+            ]
+          },
+          "ops": [
+            "warn:exit.private.not-landed"
+          ],
+          "sellFinality": "not reported"
+        }
+      },
+      "detail": "HORSE bought at forkBlockNumber, approve-at-buy (approvePrivately), real removal replayed, then the anti-rug exit through ensureApproval, buildV2SellTx with ANTIRUG_PRIVATE_MIN_OUT and submitPrivateSell",
+      "test": "test/fork/phase24/production-sell-replay.fork.test.ts > Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34, D-31, D-32, D-17) POSTFIX-HORSE-antirug: after the replayed removal, the anti-rug private sell with amountOutMin 0",
+      "run": 0,
+      "txHashes": {
+        "result.approveAtBuy.mined.hash": "0x9a4c215437dae2fdf95704fc518690811732aa1b54c13cbc789234d680b3cb08",
+        "result.approveAtBuy.relay.txs[0].hash": "0x9a4c215437dae2fdf95704fc518690811732aa1b54c13cbc789234d680b3cb08",
+        "result.exit.directNodeSend.hash": "0x94b65f5e7fbcb0ef3eb461c99629d15cc371eb29f56ce444d87b3acdc541f384",
+        "result.exit.relay.txs[0].hash": "0x94b65f5e7fbcb0ef3eb461c99629d15cc371eb29f56ce444d87b3acdc541f384"
+      }
+    },
+    {
+      "id": "POSTFIX-V3RUG-antirug",
+      "forkBlock": 25905048,
+      "result": {
+        "case": "v3-rug",
+        "fixture": "eth-v3-agi.json",
+        "token": "0x5b3eBe84f52Ac0D2Cc531246F09cd156560115b5",
+        "pool": "0x90eCC41CA6e4e1c6B2863968295cD800BD62d729",
+        "feeTier": 10000,
+        "held": "117578274142978184631439893",
+        "fork": {
+          "pinnedBaseFeeWei": "164141715",
+          "setBaseFeeWei": "10000000000"
+        },
+        "approveAtBuy": {
+          "entry": "approvePrivately (approve-at-buy)",
+          "kind": "approved",
+          "spender": "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45",
+          "amount": "117578274142978184631439893",
+          "allowanceBefore": "0",
+          "allowanceAfter": "117578274142978184631439893",
+          "mined": {
+            "status": 1,
+            "block": 25905052,
+            "gasUsed": "46307",
+            "effectiveGasPriceWei": "7712543166",
+            "maxFeePerGas": "16325785090",
+            "maxPriorityFeePerGas": "1000000000",
+            "leg": "sell",
+            "legTotalCeilingWei": "100000000000",
+            "legTipCeilingWei": "25000000000",
+            "withinLegTotalCeiling": true,
+            "withinLegTipCeiling": true
+          },
+          "relay": {
+            "callBundle": 1,
+            "sendBundle": 4,
+            "bundleStats": 1,
+            "everyRequestSigned": true,
+            "txs": [
+              {
+                "kind": "approve",
+                "simulations": [
+                  {
+                    "reverted": false,
+                    "reason": null
+                  }
+                ],
+                "forwarded": true,
+                "forwardError": null
+              }
+            ]
+          },
+          "ops": [
+            "info:approval.private.landed"
+          ]
+        },
+        "removalReplay": "exact",
+        "removalReplayFailedAttempts": [],
+        "removalReplayBlockPrefix": null,
+        "removalReplayFeeSource": "raised",
+        "poolLiquidityAfterRemoval": "0",
+        "exit": {
+          "reason": "anti-rug",
+          "leg": "antirug-sell",
+          "amountIn": "117578274142978184631439893",
+          "sellTaxBpsGiven": null,
+          "exitApproval": {
+            "allowanceBefore": "117578274142978184631439893",
+            "approvedAtExit": false,
+            "allowanceAfter": "117578274142978184631439893",
+            "txs": []
+          },
+          "privateSell": {
+            "landed": false,
+            "txHash": null,
+            "lastSignedHash": null,
+            "attemptsSigned": 1
+          },
+          "signedSell": {
+            "fn": "v3-multicall-exact-input-single",
+            "amountIn": "117578274142978184631439893",
+            "amountOutMin": "0",
+            "fee": "10000",
+            "tokenOut": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+            "recipient": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+            "selector": "0x5ae401dc",
+            "nonce": 7717,
+            "gasLimit": "300000",
+            "maxFeePerGas": "13752131170",
+            "maxPriorityFeePerGas": "2000000000",
+            "to": "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45"
+          },
+          "directNodeSend": {
+            "mined": true,
+            "status": 0,
+            "nodeError": "Transaction reverted without a reason string"
+          },
+          "relay": {
+            "callBundle": 1,
+            "sendBundle": 0,
+            "bundleStats": 0,
+            "everyRequestSigned": true,
+            "txs": [
+              {
+                "kind": "v3-multicall-exact-input-single",
+                "simulations": [
+                  {
+                    "reverted": true,
+                    "reason": "require(false)"
+                  }
+                ],
+                "forwarded": false,
+                "forwardError": null
+              }
+            ]
+          },
+          "ops": [
+            "warn:exit.private.not-landed"
+          ],
+          "sellFinality": "not reported"
+        }
+      },
+      "detail": "V3 position bought at forkBlockNumber, approve-at-buy, real removal replayed, then the anti-rug exit through buildV3SellTx with ANTIRUG_PRIVATE_MIN_OUT and submitPrivateSell",
+      "test": "test/fork/phase24/production-sell-replay.fork.test.ts > Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34, D-31, D-32, D-17) POSTFIX-V3RUG-antirug: every captured V3 rug, the anti-rug private V3 sell after the replayed removal (or the acknowledged D-55 gap)",
+      "run": 0,
+      "txHashes": {
+        "result.approveAtBuy.mined.hash": "0xf8267230c77207c8fefe6314eed6afaa371d325d4ee69a1b850dc67be723f38d",
+        "result.approveAtBuy.relay.txs[0].hash": "0xf8267230c77207c8fefe6314eed6afaa371d325d4ee69a1b850dc67be723f38d",
+        "result.exit.directNodeSend.hash": "0x38c7c23867211d913dbf136955f8cfd4a10f3831965309f27716dab97fabe99b",
+        "result.exit.relay.txs[0].hash": "0x38c7c23867211d913dbf136955f8cfd4a10f3831965309f27716dab97fabe99b"
+      }
+    },
+    {
+      "id": "POSTFIX-V3RUG-antirug",
+      "forkBlock": 25905450,
+      "result": {
+        "case": "v3-rug",
+        "fixture": "eth-v3-decist.json",
+        "token": "0x69Ad632AB1C81E1563e9Fe1Ada2Dabf971aa54B8",
+        "pool": "0x2a62F1dBaf6D841320458e3e069c0ee4eF1C7958",
+        "feeTier": 10000,
+        "held": "114044482421407141642128",
+        "fork": {
+          "pinnedBaseFeeWei": "136013420",
+          "setBaseFeeWei": "10000000000"
+        },
+        "approveAtBuy": {
+          "entry": "approvePrivately (approve-at-buy)",
+          "kind": "approved",
+          "spender": "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45",
+          "amount": "114044482421407141642128",
+          "allowanceBefore": "0",
+          "allowanceAfter": "114044482421407141642128",
+          "mined": {
+            "status": 1,
+            "block": 25905454,
+            "gasUsed": "49152",
+            "effectiveGasPriceWei": "7714569107",
+            "maxFeePerGas": "16325785090",
+            "maxPriorityFeePerGas": "1000000000",
+            "leg": "sell",
+            "legTotalCeilingWei": "100000000000",
+            "legTipCeilingWei": "25000000000",
+            "withinLegTotalCeiling": true,
+            "withinLegTipCeiling": true
+          },
+          "relay": {
+            "callBundle": 1,
+            "sendBundle": 4,
+            "bundleStats": 1,
+            "everyRequestSigned": true,
+            "txs": [
+              {
+                "kind": "approve",
+                "simulations": [
+                  {
+                    "reverted": false,
+                    "reason": null
+                  }
+                ],
+                "forwarded": true,
+                "forwardError": null
+              }
+            ]
+          },
+          "ops": [
+            "info:approval.private.landed"
+          ]
+        },
+        "removalReplay": "exact",
+        "removalReplayFailedAttempts": [],
+        "removalReplayBlockPrefix": null,
+        "removalReplayFeeSource": "raised",
+        "poolLiquidityAfterRemoval": "0",
+        "exit": {
+          "reason": "anti-rug",
+          "leg": "antirug-sell",
+          "amountIn": "114044482421407141642128",
+          "sellTaxBpsGiven": null,
+          "exitApproval": {
+            "allowanceBefore": "114044482421407141642128",
+            "approvedAtExit": false,
+            "allowanceAfter": "114044482421407141642128",
+            "txs": []
+          },
+          "privateSell": {
+            "landed": false,
+            "txHash": null,
+            "lastSignedHash": null,
+            "attemptsSigned": 1
+          },
+          "signedSell": {
+            "fn": "v3-multicall-exact-input-single",
+            "amountIn": "114044482421407141642128",
+            "amountOutMin": "0",
+            "fee": "10000",
+            "tokenOut": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+            "recipient": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+            "selector": "0x5ae401dc",
+            "nonce": 7717,
+            "gasLimit": "300000",
+            "maxFeePerGas": "13755996514",
+            "maxPriorityFeePerGas": "2000000000",
+            "to": "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45"
+          },
+          "directNodeSend": {
+            "mined": true,
+            "status": 0,
+            "nodeError": "Transaction reverted without a reason string"
+          },
+          "relay": {
+            "callBundle": 1,
+            "sendBundle": 0,
+            "bundleStats": 0,
+            "everyRequestSigned": true,
+            "txs": [
+              {
+                "kind": "v3-multicall-exact-input-single",
+                "simulations": [
+                  {
+                    "reverted": true,
+                    "reason": "require(false)"
+                  }
+                ],
+                "forwarded": false,
+                "forwardError": null
+              }
+            ]
+          },
+          "ops": [
+            "warn:exit.private.not-landed"
+          ],
+          "sellFinality": "not reported"
+        }
+      },
+      "detail": "V3 position bought at forkBlockNumber, approve-at-buy, real removal replayed, then the anti-rug exit through buildV3SellTx with ANTIRUG_PRIVATE_MIN_OUT and submitPrivateSell",
+      "test": "test/fork/phase24/production-sell-replay.fork.test.ts > Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34, D-31, D-32, D-17) POSTFIX-V3RUG-antirug: every captured V3 rug, the anti-rug private V3 sell after the replayed removal (or the acknowledged D-55 gap)",
+      "run": 0,
+      "txHashes": {
+        "result.approveAtBuy.mined.hash": "0x570804a25bcb62557d765c0710f14de18f675ebd1c7591b30b48e92f98cbe6fa",
+        "result.approveAtBuy.relay.txs[0].hash": "0x570804a25bcb62557d765c0710f14de18f675ebd1c7591b30b48e92f98cbe6fa",
+        "result.exit.directNodeSend.hash": "0x62dca5eec70894f228be27f06515f0456dbe9be6738f8c2ab93534a7e5fa3b39",
+        "result.exit.relay.txs[0].hash": "0x62dca5eec70894f228be27f06515f0456dbe9be6738f8c2ab93534a7e5fa3b39"
+      }
+    },
+    {
+      "id": "POSTFIX-V3RUG-antirug",
+      "forkBlock": 25902449,
+      "result": {
+        "case": "v3-rug",
+        "fixture": "eth-v3-kek.json",
+        "token": "0x7777717b75815Db52cd382A3cb46D8af0930f0CD",
+        "pool": "0xD2667B9eDd196D58c9B0CCF3C612ae82c292b4b9",
+        "feeTier": 10000,
+        "held": "519405559327863",
+        "fork": {
+          "pinnedBaseFeeWei": "85192000",
+          "setBaseFeeWei": "10000000000"
+        },
+        "approveAtBuy": {
+          "entry": "approvePrivately (approve-at-buy)",
+          "kind": "approved",
+          "spender": "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45",
+          "amount": "519405559327863",
+          "allowanceBefore": "0",
+          "allowanceAfter": "519405559327863",
+          "mined": {
+            "status": 1,
+            "block": 25902453,
+            "gasUsed": "46277",
+            "effectiveGasPriceWei": "7713494770",
+            "maxFeePerGas": "16325785090",
+            "maxPriorityFeePerGas": "1000000000",
+            "leg": "sell",
+            "legTotalCeilingWei": "100000000000",
+            "legTipCeilingWei": "25000000000",
+            "withinLegTotalCeiling": true,
+            "withinLegTipCeiling": true
+          },
+          "relay": {
+            "callBundle": 1,
+            "sendBundle": 4,
+            "bundleStats": 1,
+            "everyRequestSigned": true,
+            "txs": [
+              {
+                "kind": "approve",
+                "simulations": [
+                  {
+                    "reverted": false,
+                    "reason": null
+                  }
+                ],
+                "forwarded": true,
+                "forwardError": null
+              }
+            ]
+          },
+          "ops": [
+            "info:approval.private.landed"
+          ]
+        },
+        "removalReplay": "mins-zeroed",
+        "removalReplayFailedAttempts": [
+          {
+            "mode": "exact",
+            "reason": "VM Exception while processing transaction: reverted with reason string 'Price slippage check'"
+          }
+        ],
+        "removalReplayBlockPrefix": null,
+        "removalReplayFeeSource": "raised",
+        "poolLiquidityAfterRemoval": "0",
+        "exit": {
+          "reason": "anti-rug",
+          "leg": "antirug-sell",
+          "amountIn": "519405559327863",
+          "sellTaxBpsGiven": null,
+          "exitApproval": {
+            "allowanceBefore": "519405559327863",
+            "approvedAtExit": false,
+            "allowanceAfter": "519405559327863",
+            "txs": []
+          },
+          "privateSell": {
+            "landed": false,
+            "txHash": null,
+            "lastSignedHash": null,
+            "attemptsSigned": 1
+          },
+          "signedSell": {
+            "fn": "v3-multicall-exact-input-single",
+            "amountIn": "519405559327863",
+            "amountOutMin": "0",
+            "fee": "10000",
+            "tokenOut": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+            "recipient": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+            "selector": "0x5ae401dc",
+            "nonce": 7717,
+            "gasLimit": "300000",
+            "maxFeePerGas": "12303758770",
+            "maxPriorityFeePerGas": "2000000000",
+            "to": "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45"
+          },
+          "directNodeSend": {
+            "mined": true,
+            "status": 0,
+            "nodeError": "Transaction reverted without a reason string"
+          },
+          "relay": {
+            "callBundle": 1,
+            "sendBundle": 0,
+            "bundleStats": 0,
+            "everyRequestSigned": true,
+            "txs": [
+              {
+                "kind": "v3-multicall-exact-input-single",
+                "simulations": [
+                  {
+                    "reverted": true,
+                    "reason": "require(false)"
+                  }
+                ],
+                "forwarded": false,
+                "forwardError": null
+              }
+            ]
+          },
+          "ops": [
+            "warn:exit.private.not-landed"
+          ],
+          "sellFinality": "not reported"
+        }
+      },
+      "detail": "V3 position bought at forkBlockNumber, approve-at-buy, real removal replayed, then the anti-rug exit through buildV3SellTx with ANTIRUG_PRIVATE_MIN_OUT and submitPrivateSell",
+      "test": "test/fork/phase24/production-sell-replay.fork.test.ts > Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34, D-31, D-32, D-17) POSTFIX-V3RUG-antirug: every captured V3 rug, the anti-rug private V3 sell after the replayed removal (or the acknowledged D-55 gap)",
+      "run": 0,
+      "txHashes": {
+        "result.approveAtBuy.mined.hash": "0xdffec664d509443f2c3afb25103a9f603e548e056c67a4c58a7c30ef6d48ea7d",
+        "result.approveAtBuy.relay.txs[0].hash": "0xdffec664d509443f2c3afb25103a9f603e548e056c67a4c58a7c30ef6d48ea7d",
+        "result.exit.directNodeSend.hash": "0x8374a712605dd0f655e896d37284d836238b5c2315b03127ac00ef4019dec9dd",
+        "result.exit.relay.txs[0].hash": "0x8374a712605dd0f655e896d37284d836238b5c2315b03127ac00ef4019dec9dd"
+      }
+    },
+    {
+      "id": "POSTFIX-TAXED-routine",
+      "forkBlock": 26417187,
+      "result": {
+        "token": "0xfAd45E47083e4607302aa43c65fB3106F1cd7607",
+        "pair": "0x7FD1de95FC975fbBD8be260525758549eC477960",
+        "held": "49798684253525755",
+        "quotedBuy": "50814932288969781",
+        "buyTaxBps": 199,
+        "fork": {
+          "pinnedBaseFeeWei": "574888389",
+          "setBaseFeeWei": "10000000000"
+        },
+        "exits": [
+          {
+            "variant": "measured-tax",
+            "chainMaxSellTaxBps": 1000,
+            "exit": {
+              "reason": "trailing-stop",
+              "leg": "sell",
+              "amountIn": "49798684253525755",
+              "sellTaxBpsGiven": 199,
+              "floor": {
+                "quote": "47744982103581700",
+                "floor": "45357732998402615",
+                "slippageBps": 500
+              },
+              "exitApproval": {
+                "allowanceBefore": "0",
+                "approvedAtExit": true,
+                "allowanceAfter": "49798684253525755",
+                "txs": [
+                  {
+                    "call": {
+                      "fn": "approve",
+                      "spender": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+                      "amount": "49798684253525755",
+                      "selector": "0x095ea7b3",
+                      "nonce": 11652,
+                      "gasLimit": "300000",
+                      "maxFeePerGas": "21000000000",
+                      "maxPriorityFeePerGas": "1000000000",
+                      "to": "0xfAd45E47083e4607302aa43c65fB3106F1cd7607"
+                    },
+                    "mined": {
+                      "status": 1,
+                      "block": 26417189,
+                      "gasUsed": "46325",
+                      "effectiveGasPriceWei": "9762081417",
+                      "maxFeePerGas": "21000000000",
+                      "maxPriorityFeePerGas": "1000000000",
+                      "leg": "sell",
+                      "legTotalCeilingWei": "100000000000",
+                      "legTipCeilingWei": "25000000000",
+                      "withinLegTotalCeiling": true,
+                      "withinLegTipCeiling": true
+                    }
+                  }
+                ]
+              },
+              "requote": {
+                "quote": "47744982103581700",
+                "floor": "45357732998402615",
+                "slippageBps": 500
+              },
+              "privateSell": {
+                "landed": true,
+                "lastSignedHash": null,
+                "attemptsSigned": 1
+              },
+              "signedSell": {
+                "fn": "v2-sell-fee-on-transfer-safe",
+                "amountIn": "49798684253525755",
+                "amountOutMin": "45357732998402615",
+                "selector": "0x791ac947",
+                "nonce": 11653,
+                "gasLimit": "300000",
+                "maxFeePerGas": "18524162834",
+                "maxPriorityFeePerGas": "1000000000",
+                "to": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D"
+              },
+              "sellReceipt": {
+                "status": 1,
+                "block": 26417190,
+                "gasUsed": "136565",
+                "effectiveGasPriceWei": "8670203769",
+                "maxFeePerGas": "18524162834",
+                "maxPriorityFeePerGas": "1000000000",
+                "leg": "sell",
+                "legTotalCeilingWei": "100000000000",
+                "legTipCeilingWei": "25000000000",
+                "withinLegTotalCeiling": true,
+                "withinLegTipCeiling": true
+              },
+              "accounting": {
+                "decoderAmountOut": "47753835352365432",
+                "decoderGasCost": "1184046377713485",
+                "decoderBlock": 26417190,
+                "proceedsAsset": "ETH",
+                "nativeDeltaPlusGasWei": "47753835352365432",
+                "wethDeltaWei": "0",
+                "gasPaidWei": "1184046377713485",
+                "decoderMatchesBalanceChange": true,
+                "decoderGasMatchesReceipt": true,
+                "proceedsAtLeastFloor": true,
+                "floorBelowProceeds": true
+              },
+              "relay": {
+                "callBundle": 2,
+                "sendBundle": 8,
+                "bundleStats": 2,
+                "everyRequestSigned": true,
+                "txs": [
+                  {
+                    "kind": "approve",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      },
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  },
+                  {
+                    "kind": "v2-sell-fee-on-transfer-safe",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  }
+                ]
+              },
+              "ops": [
+                "info:approval.private.landed"
+              ],
+              "sellFinality": "final"
+            }
+          },
+          {
+            "variant": "chain-max-tax",
+            "chainMaxSellTaxBps": 1000,
+            "exit": {
+              "reason": "trailing-stop",
+              "leg": "sell",
+              "amountIn": "49798684253525755",
+              "sellTaxBpsGiven": null,
+              "floor": {
+                "quote": "43855312253788583",
+                "floor": "41662546641099153",
+                "slippageBps": 500
+              },
+              "exitApproval": {
+                "allowanceBefore": "0",
+                "approvedAtExit": true,
+                "allowanceAfter": "49798684253525755",
+                "txs": [
+                  {
+                    "call": {
+                      "fn": "approve",
+                      "spender": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+                      "amount": "49798684253525755",
+                      "selector": "0x095ea7b3",
+                      "nonce": 11652,
+                      "gasLimit": "300000",
+                      "maxFeePerGas": "22000000000",
+                      "maxPriorityFeePerGas": "2000000000",
+                      "to": "0xfAd45E47083e4607302aa43c65fB3106F1cd7607"
+                    },
+                    "mined": {
+                      "status": 1,
+                      "block": 26417189,
+                      "gasUsed": "46325",
+                      "effectiveGasPriceWei": "10762081417",
+                      "maxFeePerGas": "22000000000",
+                      "maxPriorityFeePerGas": "2000000000",
+                      "leg": "sell",
+                      "legTotalCeilingWei": "100000000000",
+                      "legTipCeilingWei": "25000000000",
+                      "withinLegTotalCeiling": true,
+                      "withinLegTipCeiling": true
+                    }
+                  }
+                ]
+              },
+              "requote": {
+                "quote": "43855312253788583",
+                "floor": "41662546641099153",
+                "slippageBps": 500
+              },
+              "privateSell": {
+                "landed": true,
+                "lastSignedHash": null,
+                "attemptsSigned": 1
+              },
+              "signedSell": {
+                "fn": "v2-sell-fee-on-transfer-safe",
+                "amountIn": "49798684253525755",
+                "amountOutMin": "41662546641099153",
+                "selector": "0x791ac947",
+                "nonce": 11653,
+                "gasLimit": "300000",
+                "maxFeePerGas": "18524162834",
+                "maxPriorityFeePerGas": "1000000000",
+                "to": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D"
+              },
+              "sellReceipt": {
+                "status": 1,
+                "block": 26417190,
+                "gasUsed": "136565",
+                "effectiveGasPriceWei": "8670203769",
+                "maxFeePerGas": "18524162834",
+                "maxPriorityFeePerGas": "1000000000",
+                "leg": "sell",
+                "legTotalCeilingWei": "100000000000",
+                "legTipCeilingWei": "25000000000",
+                "withinLegTotalCeiling": true,
+                "withinLegTipCeiling": true
+              },
+              "accounting": {
+                "decoderAmountOut": "47753835352365432",
+                "decoderGasCost": "1184046377713485",
+                "decoderBlock": 26417190,
+                "proceedsAsset": "ETH",
+                "nativeDeltaPlusGasWei": "47753835352365432",
+                "wethDeltaWei": "0",
+                "gasPaidWei": "1184046377713485",
+                "decoderMatchesBalanceChange": true,
+                "decoderGasMatchesReceipt": true,
+                "proceedsAtLeastFloor": true,
+                "floorBelowProceeds": true
+              },
+              "relay": {
+                "callBundle": 3,
+                "sendBundle": 12,
+                "bundleStats": 3,
+                "everyRequestSigned": true,
+                "txs": [
+                  {
+                    "kind": "approve",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  },
+                  {
+                    "kind": "v2-sell-fee-on-transfer-safe",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  }
+                ]
+              },
+              "ops": [
+                "warn:exit.sell-tax.assumed-max",
+                "info:approval.private.landed"
+              ],
+              "sellFinality": "final"
+            }
+          }
+        ]
+      },
+      "detail": "bought 0.05 ETH; two trailing-stop exits from the same post-buy state (measured tax, chain maximum tax) through routineSellFloor (net of tax), ensureApproval, buildV2SellTx, submitPrivateSell and decodeReceipt",
+      "test": "test/fork/phase24/production-sell-replay.fork.test.ts > Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34, D-31, D-32, D-17) POSTFIX-TAXED-routine: every taxed candidate, the production V2 builder (fee-on-transfer-safe) with the net-of-tax routine floor",
+      "run": 0,
+      "txHashes": {
+        "result.exits[0].exit.exitApproval.txs[0].mined.hash": "0xd93a0eedd7862ada3ab37c9010cd9e5327aba68534e41b11df9a5fd6604e49bb",
+        "result.exits[0].exit.privateSell.txHash": "0x891c0ca134bccde488d6d1eeecce7c32b8c41d43d469f559ec19eadc7a1fe45d",
+        "result.exits[0].exit.sellReceipt.hash": "0x891c0ca134bccde488d6d1eeecce7c32b8c41d43d469f559ec19eadc7a1fe45d",
+        "result.exits[0].exit.relay.txs[0].hash": "0xd93a0eedd7862ada3ab37c9010cd9e5327aba68534e41b11df9a5fd6604e49bb",
+        "result.exits[0].exit.relay.txs[1].hash": "0x891c0ca134bccde488d6d1eeecce7c32b8c41d43d469f559ec19eadc7a1fe45d",
+        "result.exits[1].exit.exitApproval.txs[0].mined.hash": "0xef9d6749c63046a047d9b79e0a7641d882b17f3f23e4056f734e9fec4e24fc92",
+        "result.exits[1].exit.privateSell.txHash": "0x275e4535bd2bf51595869fa493ffe776e44d2a643862d1848cff6ad92748157c",
+        "result.exits[1].exit.sellReceipt.hash": "0x275e4535bd2bf51595869fa493ffe776e44d2a643862d1848cff6ad92748157c",
+        "result.exits[1].exit.relay.txs[0].hash": "0xef9d6749c63046a047d9b79e0a7641d882b17f3f23e4056f734e9fec4e24fc92",
+        "result.exits[1].exit.relay.txs[1].hash": "0x275e4535bd2bf51595869fa493ffe776e44d2a643862d1848cff6ad92748157c"
+      }
+    },
+    {
+      "id": "POSTFIX-TAXED-routine",
+      "forkBlock": 26417187,
+      "result": {
+        "token": "0xA2b4C0Af19cC16a6CfAcCe81F192B024d625817D",
+        "pair": "0xF82d8Ec196Fb0D56c6B82a8B1870F09502A49F88",
+        "held": "2057011726649761310347",
+        "quotedBuy": "2098990669197312772671",
+        "buyTaxBps": 199,
+        "fork": {
+          "pinnedBaseFeeWei": "574888389",
+          "setBaseFeeWei": "10000000000"
+        },
+        "exits": [
+          {
+            "variant": "measured-tax",
+            "chainMaxSellTaxBps": 1000,
+            "exit": {
+              "reason": "trailing-stop",
+              "leg": "sell",
+              "amountIn": "2057011726649761310347",
+              "sellTaxBpsGiven": 199,
+              "floor": {
+                "quote": "47737913703208810",
+                "floor": "45351018018048369",
+                "slippageBps": 500
+              },
+              "exitApproval": {
+                "allowanceBefore": "0",
+                "approvedAtExit": true,
+                "allowanceAfter": "2057011726649761310347",
+                "txs": [
+                  {
+                    "call": {
+                      "fn": "approve",
+                      "spender": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+                      "amount": "2057011726649761310347",
+                      "selector": "0x095ea7b3",
+                      "nonce": 11652,
+                      "gasLimit": "300000",
+                      "maxFeePerGas": "21000000000",
+                      "maxPriorityFeePerGas": "1000000000",
+                      "to": "0xA2b4C0Af19cC16a6CfAcCe81F192B024d625817D"
+                    },
+                    "mined": {
+                      "status": 1,
+                      "block": 26417189,
+                      "gasUsed": "46349",
+                      "effectiveGasPriceWei": "9772306500",
+                      "maxFeePerGas": "21000000000",
+                      "maxPriorityFeePerGas": "1000000000",
+                      "leg": "sell",
+                      "legTotalCeilingWei": "100000000000",
+                      "legTipCeilingWei": "25000000000",
+                      "withinLegTotalCeiling": true,
+                      "withinLegTipCeiling": true
+                    }
+                  }
+                ]
+              },
+              "requote": {
+                "quote": "47737913703208810",
+                "floor": "45351018018048369",
+                "slippageBps": 500
+              },
+              "privateSell": {
+                "landed": true,
+                "lastSignedHash": null,
+                "attemptsSigned": 1
+              },
+              "signedSell": {
+                "fn": "v2-sell-fee-on-transfer-safe",
+                "amountIn": "2057011726649761310347",
+                "amountOutMin": "45351018018048369",
+                "selector": "0x791ac947",
+                "nonce": 11653,
+                "gasLimit": "300000",
+                "maxFeePerGas": "18544613000",
+                "maxPriorityFeePerGas": "1000000000",
+                "to": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D"
+              },
+              "sellReceipt": {
+                "status": 1,
+                "block": 26417190,
+                "gasUsed": "240064",
+                "effectiveGasPriceWei": "8679156418",
+                "maxFeePerGas": "18544613000",
+                "maxPriorityFeePerGas": "1000000000",
+                "leg": "sell",
+                "legTotalCeilingWei": "100000000000",
+                "legTipCeilingWei": "25000000000",
+                "withinLegTotalCeiling": true,
+                "withinLegTipCeiling": true
+              },
+              "accounting": {
+                "decoderAmountOut": "47794159683952488",
+                "decoderGasCost": "2083553006330752",
+                "decoderBlock": 26417190,
+                "proceedsAsset": "ETH",
+                "nativeDeltaPlusGasWei": "47794159683952488",
+                "wethDeltaWei": "0",
+                "gasPaidWei": "2083553006330752",
+                "decoderMatchesBalanceChange": true,
+                "decoderGasMatchesReceipt": true,
+                "proceedsAtLeastFloor": true,
+                "floorBelowProceeds": true
+              },
+              "relay": {
+                "callBundle": 2,
+                "sendBundle": 8,
+                "bundleStats": 2,
+                "everyRequestSigned": true,
+                "txs": [
+                  {
+                    "kind": "approve",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      },
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  },
+                  {
+                    "kind": "v2-sell-fee-on-transfer-safe",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  }
+                ]
+              },
+              "ops": [
+                "info:approval.private.landed"
+              ],
+              "sellFinality": "final"
+            }
+          },
+          {
+            "variant": "chain-max-tax",
+            "chainMaxSellTaxBps": 1000,
+            "exit": {
+              "reason": "trailing-stop",
+              "leg": "sell",
+              "amountIn": "2057011726649761310347",
+              "sellTaxBpsGiven": null,
+              "floor": {
+                "quote": "43837625238505907",
+                "floor": "41645743976580611",
+                "slippageBps": 500
+              },
+              "exitApproval": {
+                "allowanceBefore": "0",
+                "approvedAtExit": true,
+                "allowanceAfter": "2057011726649761310347",
+                "txs": [
+                  {
+                    "call": {
+                      "fn": "approve",
+                      "spender": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+                      "amount": "2057011726649761310347",
+                      "selector": "0x095ea7b3",
+                      "nonce": 11652,
+                      "gasLimit": "300000",
+                      "maxFeePerGas": "22000000000",
+                      "maxPriorityFeePerGas": "2000000000",
+                      "to": "0xA2b4C0Af19cC16a6CfAcCe81F192B024d625817D"
+                    },
+                    "mined": {
+                      "status": 1,
+                      "block": 26417189,
+                      "gasUsed": "46349",
+                      "effectiveGasPriceWei": "10772306500",
+                      "maxFeePerGas": "22000000000",
+                      "maxPriorityFeePerGas": "2000000000",
+                      "leg": "sell",
+                      "legTotalCeilingWei": "100000000000",
+                      "legTipCeilingWei": "25000000000",
+                      "withinLegTotalCeiling": true,
+                      "withinLegTipCeiling": true
+                    }
+                  }
+                ]
+              },
+              "requote": {
+                "quote": "43837625238505907",
+                "floor": "41645743976580611",
+                "slippageBps": 500
+              },
+              "privateSell": {
+                "landed": true,
+                "lastSignedHash": null,
+                "attemptsSigned": 1
+              },
+              "signedSell": {
+                "fn": "v2-sell-fee-on-transfer-safe",
+                "amountIn": "2057011726649761310347",
+                "amountOutMin": "41645743976580611",
+                "selector": "0x791ac947",
+                "nonce": 11653,
+                "gasLimit": "300000",
+                "maxFeePerGas": "18544613000",
+                "maxPriorityFeePerGas": "1000000000",
+                "to": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D"
+              },
+              "sellReceipt": {
+                "status": 1,
+                "block": 26417190,
+                "gasUsed": "240064",
+                "effectiveGasPriceWei": "8679156418",
+                "maxFeePerGas": "18544613000",
+                "maxPriorityFeePerGas": "1000000000",
+                "leg": "sell",
+                "legTotalCeilingWei": "100000000000",
+                "legTipCeilingWei": "25000000000",
+                "withinLegTotalCeiling": true,
+                "withinLegTipCeiling": true
+              },
+              "accounting": {
+                "decoderAmountOut": "47794159683952488",
+                "decoderGasCost": "2083553006330752",
+                "decoderBlock": 26417190,
+                "proceedsAsset": "ETH",
+                "nativeDeltaPlusGasWei": "47794159683952488",
+                "wethDeltaWei": "0",
+                "gasPaidWei": "2083553006330752",
+                "decoderMatchesBalanceChange": true,
+                "decoderGasMatchesReceipt": true,
+                "proceedsAtLeastFloor": true,
+                "floorBelowProceeds": true
+              },
+              "relay": {
+                "callBundle": 3,
+                "sendBundle": 12,
+                "bundleStats": 3,
+                "everyRequestSigned": true,
+                "txs": [
+                  {
+                    "kind": "approve",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  },
+                  {
+                    "kind": "v2-sell-fee-on-transfer-safe",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  }
+                ]
+              },
+              "ops": [
+                "warn:exit.sell-tax.assumed-max",
+                "info:approval.private.landed"
+              ],
+              "sellFinality": "final"
+            }
+          }
+        ]
+      },
+      "detail": "bought 0.05 ETH; two trailing-stop exits from the same post-buy state (measured tax, chain maximum tax) through routineSellFloor (net of tax), ensureApproval, buildV2SellTx, submitPrivateSell and decodeReceipt",
+      "test": "test/fork/phase24/production-sell-replay.fork.test.ts > Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34, D-31, D-32, D-17) POSTFIX-TAXED-routine: every taxed candidate, the production V2 builder (fee-on-transfer-safe) with the net-of-tax routine floor",
+      "run": 0,
+      "txHashes": {
+        "result.exits[0].exit.exitApproval.txs[0].mined.hash": "0x13392420d723a2b7d0838210a39d3fcfa9e1b9e80764f5c38c6e6f035c3e8ffe",
+        "result.exits[0].exit.privateSell.txHash": "0xe9f8037042932132215eafef24db12001f5dfbd11c36b37dd6eeb311ea17745b",
+        "result.exits[0].exit.sellReceipt.hash": "0xe9f8037042932132215eafef24db12001f5dfbd11c36b37dd6eeb311ea17745b",
+        "result.exits[0].exit.relay.txs[0].hash": "0x13392420d723a2b7d0838210a39d3fcfa9e1b9e80764f5c38c6e6f035c3e8ffe",
+        "result.exits[0].exit.relay.txs[1].hash": "0xe9f8037042932132215eafef24db12001f5dfbd11c36b37dd6eeb311ea17745b",
+        "result.exits[1].exit.exitApproval.txs[0].mined.hash": "0xe0d34c3e5c8a90c8e35ceb3a9c805e4a307fd06253ebcf088e6a2dbfaa8d1720",
+        "result.exits[1].exit.privateSell.txHash": "0x391d06a254a8cf76a27f87b6de8d3f5e9a16f3f9a165d7352b35f3dff95364c1",
+        "result.exits[1].exit.sellReceipt.hash": "0x391d06a254a8cf76a27f87b6de8d3f5e9a16f3f9a165d7352b35f3dff95364c1",
+        "result.exits[1].exit.relay.txs[0].hash": "0xe0d34c3e5c8a90c8e35ceb3a9c805e4a307fd06253ebcf088e6a2dbfaa8d1720",
+        "result.exits[1].exit.relay.txs[1].hash": "0x391d06a254a8cf76a27f87b6de8d3f5e9a16f3f9a165d7352b35f3dff95364c1"
+      }
+    },
+    {
+      "id": "POSTFIX-TAXED-routine",
+      "forkBlock": 26417187,
+      "result": {
+        "token": "0x45804880De22913dAFE09f4980848ECE6EcbAf78",
+        "pair": "0x9C4Fe5FFD9A9fC5678cFBd93Aa2D4FD684b67C4C",
+        "held": "22561299583980195",
+        "quotedBuy": "22561299583980195",
+        "buyTaxBps": 0,
+        "fork": {
+          "pinnedBaseFeeWei": "574888389",
+          "setBaseFeeWei": "10000000000"
+        },
+        "exits": [
+          {
+            "variant": "measured-tax",
+            "chainMaxSellTaxBps": 1000,
+            "exit": {
+              "reason": "trailing-stop",
+              "leg": "sell",
+              "amountIn": "22561299583980195",
+              "sellTaxBpsGiven": 0,
+              "floor": {
+                "quote": "49700454150074269",
+                "floor": "47215431442570555",
+                "slippageBps": 500
+              },
+              "exitApproval": {
+                "allowanceBefore": "0",
+                "approvedAtExit": true,
+                "allowanceAfter": "22561299583980195",
+                "txs": [
+                  {
+                    "call": {
+                      "fn": "approve",
+                      "spender": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+                      "amount": "22561299583980195",
+                      "selector": "0x095ea7b3",
+                      "nonce": 11652,
+                      "gasLimit": "300000",
+                      "maxFeePerGas": "21000000000",
+                      "maxPriorityFeePerGas": "1000000000",
+                      "to": "0x45804880De22913dAFE09f4980848ECE6EcbAf78"
+                    },
+                    "mined": {
+                      "status": 1,
+                      "block": 26417189,
+                      "gasUsed": "60374",
+                      "effectiveGasPriceWei": "9761391250",
+                      "maxFeePerGas": "21000000000",
+                      "maxPriorityFeePerGas": "1000000000",
+                      "leg": "sell",
+                      "legTotalCeilingWei": "100000000000",
+                      "legTipCeilingWei": "25000000000",
+                      "withinLegTotalCeiling": true,
+                      "withinLegTipCeiling": true
+                    }
+                  }
+                ]
+              },
+              "requote": {
+                "quote": "49700454150074269",
+                "floor": "47215431442570555",
+                "slippageBps": 500
+              },
+              "privateSell": {
+                "landed": true,
+                "lastSignedHash": null,
+                "attemptsSigned": 1
+              },
+              "signedSell": {
+                "fn": "v2-sell-fee-on-transfer-safe",
+                "amountIn": "22561299583980195",
+                "amountOutMin": "47215431442570555",
+                "selector": "0x791ac947",
+                "nonce": 11653,
+                "gasLimit": "300000",
+                "maxFeePerGas": "18522782500",
+                "maxPriorityFeePerGas": "1000000000",
+                "to": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D"
+              },
+              "sellReceipt": {
+                "status": 1,
+                "block": 26417190,
+                "gasUsed": "125472",
+                "effectiveGasPriceWei": "8670625346",
+                "maxFeePerGas": "18522782500",
+                "maxPriorityFeePerGas": "1000000000",
+                "leg": "sell",
+                "legTotalCeilingWei": "100000000000",
+                "legTipCeilingWei": "25000000000",
+                "withinLegTotalCeiling": true,
+                "withinLegTipCeiling": true
+              },
+              "accounting": {
+                "decoderAmountOut": "49700454150074269",
+                "decoderGasCost": "1087920703413312",
+                "decoderBlock": 26417190,
+                "proceedsAsset": "ETH",
+                "nativeDeltaPlusGasWei": "49700454150074269",
+                "wethDeltaWei": "0",
+                "gasPaidWei": "1087920703413312",
+                "decoderMatchesBalanceChange": true,
+                "decoderGasMatchesReceipt": true,
+                "proceedsAtLeastFloor": true,
+                "floorBelowProceeds": true
+              },
+              "relay": {
+                "callBundle": 2,
+                "sendBundle": 8,
+                "bundleStats": 2,
+                "everyRequestSigned": true,
+                "txs": [
+                  {
+                    "kind": "approve",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      },
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  },
+                  {
+                    "kind": "v2-sell-fee-on-transfer-safe",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  }
+                ]
+              },
+              "ops": [
+                "info:approval.private.landed"
+              ],
+              "sellFinality": "final"
+            }
+          },
+          {
+            "variant": "chain-max-tax",
+            "chainMaxSellTaxBps": 1000,
+            "exit": {
+              "reason": "trailing-stop",
+              "leg": "sell",
+              "amountIn": "22561299583980195",
+              "sellTaxBpsGiven": null,
+              "floor": {
+                "quote": "44730470706282203",
+                "floor": "42493947170968092",
+                "slippageBps": 500
+              },
+              "exitApproval": {
+                "allowanceBefore": "0",
+                "approvedAtExit": true,
+                "allowanceAfter": "22561299583980195",
+                "txs": [
+                  {
+                    "call": {
+                      "fn": "approve",
+                      "spender": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+                      "amount": "22561299583980195",
+                      "selector": "0x095ea7b3",
+                      "nonce": 11652,
+                      "gasLimit": "300000",
+                      "maxFeePerGas": "22000000000",
+                      "maxPriorityFeePerGas": "2000000000",
+                      "to": "0x45804880De22913dAFE09f4980848ECE6EcbAf78"
+                    },
+                    "mined": {
+                      "status": 1,
+                      "block": 26417189,
+                      "gasUsed": "60374",
+                      "effectiveGasPriceWei": "10761391250",
+                      "maxFeePerGas": "22000000000",
+                      "maxPriorityFeePerGas": "2000000000",
+                      "leg": "sell",
+                      "legTotalCeilingWei": "100000000000",
+                      "legTipCeilingWei": "25000000000",
+                      "withinLegTotalCeiling": true,
+                      "withinLegTipCeiling": true
+                    }
+                  }
+                ]
+              },
+              "requote": {
+                "quote": "44730470706282203",
+                "floor": "42493947170968092",
+                "slippageBps": 500
+              },
+              "privateSell": {
+                "landed": true,
+                "lastSignedHash": null,
+                "attemptsSigned": 1
+              },
+              "signedSell": {
+                "fn": "v2-sell-fee-on-transfer-safe",
+                "amountIn": "22561299583980195",
+                "amountOutMin": "42493947170968092",
+                "selector": "0x791ac947",
+                "nonce": 11653,
+                "gasLimit": "300000",
+                "maxFeePerGas": "18522782500",
+                "maxPriorityFeePerGas": "1000000000",
+                "to": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D"
+              },
+              "sellReceipt": {
+                "status": 1,
+                "block": 26417190,
+                "gasUsed": "125472",
+                "effectiveGasPriceWei": "8670625346",
+                "maxFeePerGas": "18522782500",
+                "maxPriorityFeePerGas": "1000000000",
+                "leg": "sell",
+                "legTotalCeilingWei": "100000000000",
+                "legTipCeilingWei": "25000000000",
+                "withinLegTotalCeiling": true,
+                "withinLegTipCeiling": true
+              },
+              "accounting": {
+                "decoderAmountOut": "49700454150074269",
+                "decoderGasCost": "1087920703413312",
+                "decoderBlock": 26417190,
+                "proceedsAsset": "ETH",
+                "nativeDeltaPlusGasWei": "49700454150074269",
+                "wethDeltaWei": "0",
+                "gasPaidWei": "1087920703413312",
+                "decoderMatchesBalanceChange": true,
+                "decoderGasMatchesReceipt": true,
+                "proceedsAtLeastFloor": true,
+                "floorBelowProceeds": true
+              },
+              "relay": {
+                "callBundle": 3,
+                "sendBundle": 12,
+                "bundleStats": 3,
+                "everyRequestSigned": true,
+                "txs": [
+                  {
+                    "kind": "approve",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  },
+                  {
+                    "kind": "v2-sell-fee-on-transfer-safe",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  }
+                ]
+              },
+              "ops": [
+                "warn:exit.sell-tax.assumed-max",
+                "info:approval.private.landed"
+              ],
+              "sellFinality": "final"
+            }
+          }
+        ]
+      },
+      "detail": "bought 0.05 ETH; two trailing-stop exits from the same post-buy state (measured tax, chain maximum tax) through routineSellFloor (net of tax), ensureApproval, buildV2SellTx, submitPrivateSell and decodeReceipt",
+      "test": "test/fork/phase24/production-sell-replay.fork.test.ts > Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34, D-31, D-32, D-17) POSTFIX-TAXED-routine: every taxed candidate, the production V2 builder (fee-on-transfer-safe) with the net-of-tax routine floor",
+      "run": 0,
+      "txHashes": {
+        "result.exits[0].exit.exitApproval.txs[0].mined.hash": "0x1c813564941fb7ab15ed618b23aaa908af97ce3f67d1c4e732cb50d1e30698a1",
+        "result.exits[0].exit.privateSell.txHash": "0x69483034a73e14c72728adf486dbc195944e19b23bcd42070f145cf9c1199ec1",
+        "result.exits[0].exit.sellReceipt.hash": "0x69483034a73e14c72728adf486dbc195944e19b23bcd42070f145cf9c1199ec1",
+        "result.exits[0].exit.relay.txs[0].hash": "0x1c813564941fb7ab15ed618b23aaa908af97ce3f67d1c4e732cb50d1e30698a1",
+        "result.exits[0].exit.relay.txs[1].hash": "0x69483034a73e14c72728adf486dbc195944e19b23bcd42070f145cf9c1199ec1",
+        "result.exits[1].exit.exitApproval.txs[0].mined.hash": "0x16e891b2c05ffdb61abf13c0ba96831a492b1084c3b0eda04b17df3ce33c93a0",
+        "result.exits[1].exit.privateSell.txHash": "0xf6c93ddca4a7400a372a4e5e1e16292a6a7a9c0d98c8ef069c6ed816af5f83ed",
+        "result.exits[1].exit.sellReceipt.hash": "0xf6c93ddca4a7400a372a4e5e1e16292a6a7a9c0d98c8ef069c6ed816af5f83ed",
+        "result.exits[1].exit.relay.txs[0].hash": "0x16e891b2c05ffdb61abf13c0ba96831a492b1084c3b0eda04b17df3ce33c93a0",
+        "result.exits[1].exit.relay.txs[1].hash": "0xf6c93ddca4a7400a372a4e5e1e16292a6a7a9c0d98c8ef069c6ed816af5f83ed"
+      }
+    },
+    {
+      "id": "POSTFIX-TAXED-routine",
+      "forkBlock": 25867187,
+      "result": {
+        "token": "0xa7DE087329BFcda5639247F96140f9DAbe3DeED1",
+        "pair": "0x59F96b8571E3B11f859A09Eaf5a790A138FC64D0",
+        "held": "132459234384113990118538",
+        "quotedBuy": "133797206448599990018726",
+        "buyTaxBps": 100,
+        "fork": {
+          "pinnedBaseFeeWei": "45154251",
+          "setBaseFeeWei": "10000000000"
+        },
+        "exits": [
+          {
+            "variant": "measured-tax",
+            "chainMaxSellTaxBps": 1000,
+            "exit": {
+              "reason": "trailing-stop",
+              "leg": "sell",
+              "amountIn": "132459234384113990118538",
+              "sellTaxBpsGiven": 100,
+              "floor": {
+                "quote": "48732664510472359",
+                "floor": "46296031284948741",
+                "slippageBps": 500
+              },
+              "exitApproval": {
+                "allowanceBefore": "0",
+                "approvedAtExit": true,
+                "allowanceAfter": "132459234384113990118538",
+                "txs": [
+                  {
+                    "call": {
+                      "fn": "approve",
+                      "spender": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+                      "amount": "132459234384113990118538",
+                      "selector": "0x095ea7b3",
+                      "nonce": 7700,
+                      "gasLimit": "300000",
+                      "maxFeePerGas": "21000000000",
+                      "maxPriorityFeePerGas": "1000000000",
+                      "to": "0xa7DE087329BFcda5639247F96140f9DAbe3DeED1"
+                    },
+                    "mined": {
+                      "status": 1,
+                      "block": 25867189,
+                      "gasUsed": "46306",
+                      "effectiveGasPriceWei": "9760882584",
+                      "maxFeePerGas": "21000000000",
+                      "maxPriorityFeePerGas": "1000000000",
+                      "leg": "sell",
+                      "legTotalCeilingWei": "100000000000",
+                      "legTipCeilingWei": "25000000000",
+                      "withinLegTotalCeiling": true,
+                      "withinLegTipCeiling": true
+                    }
+                  }
+                ]
+              },
+              "requote": {
+                "quote": "48732664510472359",
+                "floor": "46296031284948741",
+                "slippageBps": 500
+              },
+              "privateSell": {
+                "landed": true,
+                "lastSignedHash": null,
+                "attemptsSigned": 1
+              },
+              "signedSell": {
+                "fn": "v2-sell-fee-on-transfer-safe",
+                "amountIn": "132459234384113990118538",
+                "amountOutMin": "46296031284948741",
+                "selector": "0x791ac947",
+                "nonce": 7701,
+                "gasLimit": "300000",
+                "maxFeePerGas": "18521765168",
+                "maxPriorityFeePerGas": "1000000000",
+                "to": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D"
+              },
+              "sellReceipt": {
+                "status": 1,
+                "block": 25867190,
+                "gasUsed": "119627",
+                "effectiveGasPriceWei": "8669152940",
+                "maxFeePerGas": "18521765168",
+                "maxPriorityFeePerGas": "1000000000",
+                "leg": "sell",
+                "legTotalCeilingWei": "100000000000",
+                "legTipCeilingWei": "25000000000",
+                "withinLegTotalCeiling": true,
+                "withinLegTipCeiling": true
+              },
+              "accounting": {
+                "decoderAmountOut": "48732664510472359",
+                "decoderGasCost": "1037064758753380",
+                "decoderBlock": 25867190,
+                "proceedsAsset": "ETH",
+                "nativeDeltaPlusGasWei": "48732664510472359",
+                "wethDeltaWei": "0",
+                "gasPaidWei": "1037064758753380",
+                "decoderMatchesBalanceChange": true,
+                "decoderGasMatchesReceipt": true,
+                "proceedsAtLeastFloor": true,
+                "floorBelowProceeds": true
+              },
+              "relay": {
+                "callBundle": 2,
+                "sendBundle": 8,
+                "bundleStats": 2,
+                "everyRequestSigned": true,
+                "txs": [
+                  {
+                    "kind": "approve",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      },
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  },
+                  {
+                    "kind": "v2-sell-fee-on-transfer-safe",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  }
+                ]
+              },
+              "ops": [
+                "info:approval.private.landed"
+              ],
+              "sellFinality": "final"
+            }
+          },
+          {
+            "variant": "chain-max-tax",
+            "chainMaxSellTaxBps": 1000,
+            "exit": {
+              "reason": "trailing-stop",
+              "leg": "sell",
+              "amountIn": "132459234384113990118538",
+              "sellTaxBpsGiven": null,
+              "floor": {
+                "quote": "44368949875759889",
+                "floor": "42150502381971894",
+                "slippageBps": 500
+              },
+              "exitApproval": {
+                "allowanceBefore": "0",
+                "approvedAtExit": true,
+                "allowanceAfter": "132459234384113990118538",
+                "txs": [
+                  {
+                    "call": {
+                      "fn": "approve",
+                      "spender": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+                      "amount": "132459234384113990118538",
+                      "selector": "0x095ea7b3",
+                      "nonce": 7700,
+                      "gasLimit": "300000",
+                      "maxFeePerGas": "22000000000",
+                      "maxPriorityFeePerGas": "2000000000",
+                      "to": "0xa7DE087329BFcda5639247F96140f9DAbe3DeED1"
+                    },
+                    "mined": {
+                      "status": 1,
+                      "block": 25867189,
+                      "gasUsed": "46306",
+                      "effectiveGasPriceWei": "10760882584",
+                      "maxFeePerGas": "22000000000",
+                      "maxPriorityFeePerGas": "2000000000",
+                      "leg": "sell",
+                      "legTotalCeilingWei": "100000000000",
+                      "legTipCeilingWei": "25000000000",
+                      "withinLegTotalCeiling": true,
+                      "withinLegTipCeiling": true
+                    }
+                  }
+                ]
+              },
+              "requote": {
+                "quote": "44368949875759889",
+                "floor": "42150502381971894",
+                "slippageBps": 500
+              },
+              "privateSell": {
+                "landed": true,
+                "lastSignedHash": null,
+                "attemptsSigned": 1
+              },
+              "signedSell": {
+                "fn": "v2-sell-fee-on-transfer-safe",
+                "amountIn": "132459234384113990118538",
+                "amountOutMin": "42150502381971894",
+                "selector": "0x791ac947",
+                "nonce": 7701,
+                "gasLimit": "300000",
+                "maxFeePerGas": "18521765168",
+                "maxPriorityFeePerGas": "1000000000",
+                "to": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D"
+              },
+              "sellReceipt": {
+                "status": 1,
+                "block": 25867190,
+                "gasUsed": "119627",
+                "effectiveGasPriceWei": "8669152940",
+                "maxFeePerGas": "18521765168",
+                "maxPriorityFeePerGas": "1000000000",
+                "leg": "sell",
+                "legTotalCeilingWei": "100000000000",
+                "legTipCeilingWei": "25000000000",
+                "withinLegTotalCeiling": true,
+                "withinLegTipCeiling": true
+              },
+              "accounting": {
+                "decoderAmountOut": "48732664510472359",
+                "decoderGasCost": "1037064758753380",
+                "decoderBlock": 25867190,
+                "proceedsAsset": "ETH",
+                "nativeDeltaPlusGasWei": "48732664510472359",
+                "wethDeltaWei": "0",
+                "gasPaidWei": "1037064758753380",
+                "decoderMatchesBalanceChange": true,
+                "decoderGasMatchesReceipt": true,
+                "proceedsAtLeastFloor": true,
+                "floorBelowProceeds": true
+              },
+              "relay": {
+                "callBundle": 3,
+                "sendBundle": 12,
+                "bundleStats": 3,
+                "everyRequestSigned": true,
+                "txs": [
+                  {
+                    "kind": "approve",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  },
+                  {
+                    "kind": "v2-sell-fee-on-transfer-safe",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  }
+                ]
+              },
+              "ops": [
+                "warn:exit.sell-tax.assumed-max",
+                "info:approval.private.landed"
+              ],
+              "sellFinality": "final"
+            }
+          }
+        ]
+      },
+      "detail": "bought 0.05 ETH; two trailing-stop exits from the same post-buy state (measured tax, chain maximum tax) through routineSellFloor (net of tax), ensureApproval, buildV2SellTx, submitPrivateSell and decodeReceipt",
+      "test": "test/fork/phase24/production-sell-replay.fork.test.ts > Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34, D-31, D-32, D-17) POSTFIX-TAXED-routine: every taxed candidate, the production V2 builder (fee-on-transfer-safe) with the net-of-tax routine floor",
+      "run": 0,
+      "txHashes": {
+        "result.exits[0].exit.exitApproval.txs[0].mined.hash": "0x46cf3bcfddf291f90249f7b26ddeb9f5757d2b84cbb5a9f479ed7c9341dbfb41",
+        "result.exits[0].exit.privateSell.txHash": "0x2a34198b8bef410c35271cd8d5bbc8a487db3933431c5fda37a64f11a4f5829d",
+        "result.exits[0].exit.sellReceipt.hash": "0x2a34198b8bef410c35271cd8d5bbc8a487db3933431c5fda37a64f11a4f5829d",
+        "result.exits[0].exit.relay.txs[0].hash": "0x46cf3bcfddf291f90249f7b26ddeb9f5757d2b84cbb5a9f479ed7c9341dbfb41",
+        "result.exits[0].exit.relay.txs[1].hash": "0x2a34198b8bef410c35271cd8d5bbc8a487db3933431c5fda37a64f11a4f5829d",
+        "result.exits[1].exit.exitApproval.txs[0].mined.hash": "0x1fd3870a43ca953305b51a5e231c1e61c69d357e250ee8be29810f1f0bceb0fe",
+        "result.exits[1].exit.privateSell.txHash": "0x0f9b1987c75b122112a6e46728233788b13c00368d30a8663d66963163e7c556",
+        "result.exits[1].exit.sellReceipt.hash": "0x0f9b1987c75b122112a6e46728233788b13c00368d30a8663d66963163e7c556",
+        "result.exits[1].exit.relay.txs[0].hash": "0x1fd3870a43ca953305b51a5e231c1e61c69d357e250ee8be29810f1f0bceb0fe",
+        "result.exits[1].exit.relay.txs[1].hash": "0x0f9b1987c75b122112a6e46728233788b13c00368d30a8663d66963163e7c556"
+      }
+    },
+    {
+      "id": "POSTFIX-APPROVAL",
+      "forkBlock": 17216118,
+      "result": {
+        "case": "approve-at-buy",
+        "token": "0x12970E6868f88f6557B76120662c1B3E50A646bf",
+        "held": "29225606718314671451453665298",
+        "fork": {
+          "pinnedBaseFeeWei": "88204637849",
+          "setBaseFeeWei": "10000000000"
+        },
+        "allowanceEqualsHeld": true,
+        "approval": {
+          "entry": "approvePrivately (approve-at-buy)",
+          "kind": "approved",
+          "spender": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+          "amount": "29225606718314671451453665298",
+          "allowanceBefore": "0",
+          "allowanceAfter": "29225606718314671451453665298",
+          "mined": {
+            "status": 1,
+            "block": 17216120,
+            "gasUsed": "46356",
+            "effectiveGasPriceWei": "10760524500",
+            "maxFeePerGas": "22000000000",
+            "maxPriorityFeePerGas": "2000000000",
+            "leg": "sell",
+            "legTotalCeilingWei": "100000000000",
+            "legTipCeilingWei": "25000000000",
+            "withinLegTotalCeiling": true,
+            "withinLegTipCeiling": true
+          },
+          "relay": {
+            "callBundle": 2,
+            "sendBundle": 8,
+            "bundleStats": 2,
+            "everyRequestSigned": true,
+            "txs": [
+              {
+                "kind": "approve",
+                "simulations": [
+                  {
+                    "reverted": false,
+                    "reason": null
+                  }
+                ],
+                "forwarded": true,
+                "forwardError": null
+              }
+            ]
+          },
+          "ops": [
+            "info:approval.private.landed"
+          ]
+        }
+      },
+      "detail": "LADYS bought at settledForkBlock; approvePrivately(token, V2 router, held, sell) as bot.approveAtBuy calls it, sent through the Flashbots strategy and the capture relay",
+      "test": "test/fork/phase24/production-sell-replay.fork.test.ts > Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34, D-31, D-32, D-17) POSTFIX-APPROVAL: approve-at-buy for a fresh position (approvePrivately, the routine leg)",
+      "run": 0,
+      "txHashes": {
+        "result.approval.mined.hash": "0xc658fe9f8e97340d905397e91ab1e90d31b800cffd853d4df0b8ece04c35ca52",
+        "result.approval.relay.txs[0].hash": "0xc658fe9f8e97340d905397e91ab1e90d31b800cffd853d4df0b8ece04c35ca52"
+      }
+    },
+    {
+      "id": "POSTFIX-LADYS-routine",
+      "forkBlock": 17216118,
+      "result": {
+        "case": "ladys-routine",
+        "token": "0x12970E6868f88f6557B76120662c1B3E50A646bf",
+        "held": "29225606718314671451453665298",
+        "fork": {
+          "pinnedBaseFeeWei": "88204637849",
+          "setBaseFeeWei": "10000000000"
+        },
+        "exit": {
+          "reason": "trailing-stop",
+          "leg": "sell",
+          "amountIn": "29225606718314671451453665298",
+          "sellTaxBpsGiven": null,
+          "floor": {
+            "quote": "8946600318901727",
+            "floor": "8499270302956640",
+            "slippageBps": 500
+          },
+          "exitApproval": {
+            "allowanceBefore": "0",
+            "approvedAtExit": true,
+            "allowanceAfter": "29225606718314671451453665298",
+            "txs": [
+              {
+                "call": {
+                  "fn": "approve",
+                  "spender": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+                  "amount": "29225606718314671451453665298",
+                  "selector": "0x095ea7b3",
+                  "nonce": 458,
+                  "gasLimit": "300000",
+                  "maxFeePerGas": "21000000000",
+                  "maxPriorityFeePerGas": "1000000000",
+                  "to": "0x12970E6868f88f6557B76120662c1B3E50A646bf"
+                },
+                "mined": {
+                  "status": 1,
+                  "block": 17216120,
+                  "gasUsed": "46356",
+                  "effectiveGasPriceWei": "9760524500",
+                  "maxFeePerGas": "21000000000",
+                  "maxPriorityFeePerGas": "1000000000",
+                  "leg": "sell",
+                  "legTotalCeilingWei": "100000000000",
+                  "legTipCeilingWei": "25000000000",
+                  "withinLegTotalCeiling": true,
+                  "withinLegTipCeiling": true
+                }
+              }
+            ]
+          },
+          "requote": {
+            "quote": "8946600318901727",
+            "floor": "8499270302956640",
+            "slippageBps": 500
+          },
+          "privateSell": {
+            "landed": true,
+            "lastSignedHash": null,
+            "attemptsSigned": 1
+          },
+          "signedSell": {
+            "fn": "v2-sell-fee-on-transfer-safe",
+            "amountIn": "29225606718314671451453665298",
+            "amountOutMin": "8499270302956640",
+            "selector": "0x791ac947",
+            "nonce": 459,
+            "gasLimit": "300000",
+            "maxFeePerGas": "18521049000",
+            "maxPriorityFeePerGas": "1000000000",
+            "to": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D"
+          },
+          "sellReceipt": {
+            "status": 1,
+            "block": 17216121,
+            "gasUsed": "117437",
+            "effectiveGasPriceWei": "8668843129",
+            "maxFeePerGas": "18521049000",
+            "maxPriorityFeePerGas": "1000000000",
+            "leg": "sell",
+            "legTotalCeilingWei": "100000000000",
+            "legTipCeilingWei": "25000000000",
+            "withinLegTotalCeiling": true,
+            "withinLegTipCeiling": true
+          },
+          "accounting": {
+            "decoderAmountOut": "9940122798949119",
+            "decoderGasCost": "1018042930540373",
+            "decoderBlock": 17216121,
+            "proceedsAsset": "ETH",
+            "nativeDeltaPlusGasWei": "9940122798949119",
+            "wethDeltaWei": "0",
+            "gasPaidWei": "1018042930540373",
+            "decoderMatchesBalanceChange": true,
+            "decoderGasMatchesReceipt": true,
+            "proceedsAtLeastFloor": true,
+            "floorBelowProceeds": true
+          },
+          "relay": {
+            "callBundle": 2,
+            "sendBundle": 8,
+            "bundleStats": 2,
+            "everyRequestSigned": true,
+            "txs": [
+              {
+                "kind": "approve",
+                "simulations": [
+                  {
+                    "reverted": false,
+                    "reason": null
+                  }
+                ],
+                "forwarded": true,
+                "forwardError": null
+              },
+              {
+                "kind": "v2-sell-fee-on-transfer-safe",
+                "simulations": [
+                  {
+                    "reverted": false,
+                    "reason": null
+                  }
+                ],
+                "forwarded": true,
+                "forwardError": null
+              }
+            ]
+          },
+          "ops": [
+            "warn:exit.sell-tax.assumed-max",
+            "info:approval.private.landed"
+          ],
+          "sellFinality": "final"
+        }
+      },
+      "detail": "LADYS bought at settledForkBlock; trailing-stop exit through routineSellFloor, ensureApproval, buildV2SellTx, submitPrivateSell (Flashbots strategy, capture relay) and decodeReceipt",
+      "test": "test/fork/phase24/production-sell-replay.fork.test.ts > Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34, D-31, D-32, D-17) POSTFIX-LADYS-routine: the V2 routine sell with the fresh-quote floor (production floor, approval, builder, strategy, decoder)",
+      "run": 1,
+      "txHashes": {
+        "result.exit.exitApproval.txs[0].mined.hash": "0xde57f74d8d0d0ff5bcfc71504de103fdbf029c754287db716a954df2ff88ac37",
+        "result.exit.privateSell.txHash": "0xddced5929ea133d2633d26c53edad7f22815b3b443f15f78e6a6e7357922c4be",
+        "result.exit.sellReceipt.hash": "0xddced5929ea133d2633d26c53edad7f22815b3b443f15f78e6a6e7357922c4be",
+        "result.exit.relay.txs[0].hash": "0xde57f74d8d0d0ff5bcfc71504de103fdbf029c754287db716a954df2ff88ac37",
+        "result.exit.relay.txs[1].hash": "0xddced5929ea133d2633d26c53edad7f22815b3b443f15f78e6a6e7357922c4be"
+      }
+    },
+    {
+      "id": "POSTFIX-V3-routine",
+      "forkBlock": 17065792,
+      "result": {
+        "case": "v3-routine",
+        "token": "0x6982508145454Ce325dDbE47a25d4ec3d2311933",
+        "pool": "0xF239009A101B6B930A527DEaaB6961b6E7deC8a6",
+        "feeTier": 10000,
+        "held": "309004694602375122237383508",
+        "fork": {
+          "pinnedBaseFeeWei": "27969005273",
+          "setBaseFeeWei": "10000000000"
+        },
+        "exit": {
+          "reason": "trailing-stop",
+          "leg": "sell",
+          "amountIn": "309004694602375122237383508",
+          "sellTaxBpsGiven": null,
+          "floor": {
+            "quote": "9801045851034843",
+            "floor": "9310993558483100",
+            "slippageBps": 500
+          },
+          "exitApproval": {
+            "allowanceBefore": "0",
+            "approvedAtExit": true,
+            "allowanceAfter": "309004694602375122237383508",
+            "txs": [
+              {
+                "call": {
+                  "fn": "approve",
+                  "spender": "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45",
+                  "amount": "309004694602375122237383508",
+                  "selector": "0x095ea7b3",
+                  "nonce": 454,
+                  "gasLimit": "300000",
+                  "maxFeePerGas": "16325785090",
+                  "maxPriorityFeePerGas": "1000000000",
+                  "to": "0x6982508145454Ce325dDbE47a25d4ec3d2311933"
+                },
+                "mined": {
+                  "status": 1,
+                  "block": 17065796,
+                  "gasUsed": "46421",
+                  "effectiveGasPriceWei": "7713135508",
+                  "maxFeePerGas": "16325785090",
+                  "maxPriorityFeePerGas": "1000000000",
+                  "leg": "sell",
+                  "legTotalCeilingWei": "100000000000",
+                  "legTipCeilingWei": "25000000000",
+                  "withinLegTotalCeiling": true,
+                  "withinLegTipCeiling": true
+                }
+              }
+            ]
+          },
+          "requote": {
+            "quote": "9801045851034843",
+            "floor": "9310993558483100",
+            "slippageBps": 500
+          },
+          "privateSell": {
+            "landed": true,
+            "lastSignedHash": null,
+            "attemptsSigned": 1
+          },
+          "signedSell": {
+            "fn": "v3-multicall-exact-input-single",
+            "amountIn": "309004694602375122237383508",
+            "amountOutMin": "9310993558483100",
+            "fee": "10000",
+            "tokenOut": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+            "recipient": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+            "selector": "0x5ae401dc",
+            "nonce": 455,
+            "gasLimit": "300000",
+            "maxFeePerGas": "14426271016",
+            "maxPriorityFeePerGas": "1000000000",
+            "to": "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45"
+          },
+          "sellReceipt": {
+            "status": 1,
+            "block": 17065797,
+            "gasUsed": "132592",
+            "effectiveGasPriceWei": "6876590491",
+            "maxFeePerGas": "14426271016",
+            "maxPriorityFeePerGas": "1000000000",
+            "leg": "sell",
+            "legTotalCeilingWei": "100000000000",
+            "legTipCeilingWei": "25000000000",
+            "withinLegTotalCeiling": true,
+            "withinLegTipCeiling": true
+          },
+          "accounting": {
+            "decoderAmountOut": "9801045851034843",
+            "decoderGasCost": "911780886382672",
+            "decoderBlock": 17065797,
+            "proceedsAsset": "WETH",
+            "nativeDeltaPlusGasWei": "0",
+            "wethDeltaWei": "9801045851034843",
+            "gasPaidWei": "911780886382672",
+            "decoderMatchesBalanceChange": true,
+            "decoderGasMatchesReceipt": true,
+            "proceedsAtLeastFloor": true,
+            "floorBelowProceeds": true
+          },
+          "relay": {
+            "callBundle": 2,
+            "sendBundle": 8,
+            "bundleStats": 2,
+            "everyRequestSigned": true,
+            "txs": [
+              {
+                "kind": "approve",
+                "simulations": [
+                  {
+                    "reverted": false,
+                    "reason": null
+                  }
+                ],
+                "forwarded": true,
+                "forwardError": null
+              },
+              {
+                "kind": "v3-multicall-exact-input-single",
+                "simulations": [
+                  {
+                    "reverted": false,
+                    "reason": null
+                  }
+                ],
+                "forwarded": true,
+                "forwardError": null
+              }
+            ]
+          },
+          "ops": [
+            "info:approval.private.landed"
+          ],
+          "sellFinality": "final"
+        }
+      },
+      "detail": "PEPE V3 bought at settledForkBlock through SwapRouter02; trailing-stop exit through routineSellFloor (QuoterV2), ensureApproval, buildV3SellTx, submitPrivateSell and decodeReceipt",
+      "test": "test/fork/phase24/production-sell-replay.fork.test.ts > Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34, D-31, D-32, D-17) POSTFIX-V3-routine: the V3 routine sell with the fresh-quote floor (eth-v3-trailing.json)",
+      "run": 1,
+      "txHashes": {
+        "result.exit.exitApproval.txs[0].mined.hash": "0x186af68e2eb97a80b2dbbc85c35eeb0700c6bae7f1882c55ee53db358e91c3a4",
+        "result.exit.privateSell.txHash": "0x167356cf643376ab90ad795dac58b48c1f19a5c818749b72eb9951ee45c38667",
+        "result.exit.sellReceipt.hash": "0x167356cf643376ab90ad795dac58b48c1f19a5c818749b72eb9951ee45c38667",
+        "result.exit.relay.txs[0].hash": "0x186af68e2eb97a80b2dbbc85c35eeb0700c6bae7f1882c55ee53db358e91c3a4",
+        "result.exit.relay.txs[1].hash": "0x167356cf643376ab90ad795dac58b48c1f19a5c818749b72eb9951ee45c38667"
+      }
+    },
+    {
+      "id": "POSTFIX-HORSE-antirug",
+      "forkBlock": 18401608,
+      "result": {
+        "case": "horse-antirug",
+        "token": "0x88ee6CEBfeFe54A33504e7256aDFa5846aD22405",
+        "held": "5798953481879435977597257225",
+        "fork": {
+          "pinnedBaseFeeWei": "8422073513",
+          "setBaseFeeWei": "10000000000"
+        },
+        "approveAtBuy": {
+          "entry": "approvePrivately (approve-at-buy)",
+          "kind": "approved",
+          "spender": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+          "amount": "5798953481879435977597257225",
+          "allowanceBefore": "0",
+          "allowanceAfter": "5798953481879435977597257225",
+          "mined": {
+            "status": 1,
+            "block": 18401610,
+            "gasUsed": "46971",
+            "effectiveGasPriceWei": "9765130917",
+            "maxFeePerGas": "21000000000",
+            "maxPriorityFeePerGas": "1000000000",
+            "leg": "sell",
+            "legTotalCeilingWei": "100000000000",
+            "legTipCeilingWei": "25000000000",
+            "withinLegTotalCeiling": true,
+            "withinLegTipCeiling": true
+          },
+          "relay": {
+            "callBundle": 1,
+            "sendBundle": 4,
+            "bundleStats": 1,
+            "everyRequestSigned": true,
+            "txs": [
+              {
+                "kind": "approve",
+                "simulations": [
+                  {
+                    "reverted": false,
+                    "reason": null
+                  }
+                ],
+                "forwarded": true,
+                "forwardError": null
+              }
+            ]
+          },
+          "ops": [
+            "info:approval.private.landed"
+          ]
+        },
+        "removalReplay": "mins-zeroed",
+        "removalReplayFailedAttempts": [
+          {
+            "mode": "exact",
+            "reason": "VM Exception while processing transaction: reverted with reason string 'UniswapV2Router: INSUFFICIENT_A_AMOUNT'"
+          }
+        ],
+        "removalReplayBlockPrefix": null,
+        "removalReplayFeeSource": "original",
+        "exit": {
+          "reason": "anti-rug",
+          "leg": "antirug-sell",
+          "amountIn": "5798953481879435977597257225",
+          "sellTaxBpsGiven": null,
+          "exitApproval": {
+            "allowanceBefore": "5798953481879435977597257225",
+            "approvedAtExit": false,
+            "allowanceAfter": "5798953481879435977597257225",
+            "txs": []
+          },
+          "privateSell": {
+            "landed": false,
+            "txHash": null,
+            "lastSignedHash": null,
+            "attemptsSigned": 1
+          },
+          "signedSell": {
+            "fn": "v2-sell-fee-on-transfer-safe",
+            "amountIn": "5798953481879435977597257225",
+            "amountOutMin": "0",
+            "selector": "0x791ac947",
+            "nonce": 552,
+            "gasLimit": "300000",
+            "maxFeePerGas": "15458122530",
+            "maxPriorityFeePerGas": "2000000000",
+            "to": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D"
+          },
+          "directNodeSend": {
+            "mined": true,
+            "status": 0,
+            "nodeError": "VM Exception while processing transaction: reverted with reason string 'TransferHelper: TRANSFER_FROM_FAILED'"
+          },
+          "relay": {
+            "callBundle": 1,
+            "sendBundle": 0,
+            "bundleStats": 0,
+            "everyRequestSigned": true,
+            "txs": [
+              {
+                "kind": "v2-sell-fee-on-transfer-safe",
+                "simulations": [
+                  {
+                    "reverted": true,
+                    "reason": "TransferHelper: TRANSFER_FROM_FAILED"
+                  }
+                ],
+                "forwarded": false,
+                "forwardError": null
+              }
+            ]
+          },
+          "ops": [
+            "warn:exit.private.not-landed"
+          ],
+          "sellFinality": "not reported"
+        }
+      },
+      "detail": "HORSE bought at forkBlockNumber, approve-at-buy (approvePrivately), real removal replayed, then the anti-rug exit through ensureApproval, buildV2SellTx with ANTIRUG_PRIVATE_MIN_OUT and submitPrivateSell",
+      "test": "test/fork/phase24/production-sell-replay.fork.test.ts > Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34, D-31, D-32, D-17) POSTFIX-HORSE-antirug: after the replayed removal, the anti-rug private sell with amountOutMin 0",
+      "run": 1,
+      "txHashes": {
+        "result.approveAtBuy.mined.hash": "0x9a4c215437dae2fdf95704fc518690811732aa1b54c13cbc789234d680b3cb08",
+        "result.approveAtBuy.relay.txs[0].hash": "0x9a4c215437dae2fdf95704fc518690811732aa1b54c13cbc789234d680b3cb08",
+        "result.exit.directNodeSend.hash": "0x405ad7536c74d8b4fce351f28cdcc60356c7d66d72c4b9517b166aa0d752f380",
+        "result.exit.relay.txs[0].hash": "0x405ad7536c74d8b4fce351f28cdcc60356c7d66d72c4b9517b166aa0d752f380"
+      }
+    },
+    {
+      "id": "POSTFIX-V3RUG-antirug",
+      "forkBlock": 25905048,
+      "result": {
+        "case": "v3-rug",
+        "fixture": "eth-v3-agi.json",
+        "token": "0x5b3eBe84f52Ac0D2Cc531246F09cd156560115b5",
+        "pool": "0x90eCC41CA6e4e1c6B2863968295cD800BD62d729",
+        "feeTier": 10000,
+        "held": "117578274142978184631439893",
+        "fork": {
+          "pinnedBaseFeeWei": "164141715",
+          "setBaseFeeWei": "10000000000"
+        },
+        "approveAtBuy": {
+          "entry": "approvePrivately (approve-at-buy)",
+          "kind": "approved",
+          "spender": "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45",
+          "amount": "117578274142978184631439893",
+          "allowanceBefore": "0",
+          "allowanceAfter": "117578274142978184631439893",
+          "mined": {
+            "status": 1,
+            "block": 25905052,
+            "gasUsed": "46307",
+            "effectiveGasPriceWei": "7712543166",
+            "maxFeePerGas": "16325785090",
+            "maxPriorityFeePerGas": "1000000000",
+            "leg": "sell",
+            "legTotalCeilingWei": "100000000000",
+            "legTipCeilingWei": "25000000000",
+            "withinLegTotalCeiling": true,
+            "withinLegTipCeiling": true
+          },
+          "relay": {
+            "callBundle": 1,
+            "sendBundle": 4,
+            "bundleStats": 1,
+            "everyRequestSigned": true,
+            "txs": [
+              {
+                "kind": "approve",
+                "simulations": [
+                  {
+                    "reverted": false,
+                    "reason": null
+                  }
+                ],
+                "forwarded": true,
+                "forwardError": null
+              }
+            ]
+          },
+          "ops": [
+            "info:approval.private.landed"
+          ]
+        },
+        "removalReplay": "exact",
+        "removalReplayFailedAttempts": [],
+        "removalReplayBlockPrefix": null,
+        "removalReplayFeeSource": "raised",
+        "poolLiquidityAfterRemoval": "0",
+        "exit": {
+          "reason": "anti-rug",
+          "leg": "antirug-sell",
+          "amountIn": "117578274142978184631439893",
+          "sellTaxBpsGiven": null,
+          "exitApproval": {
+            "allowanceBefore": "117578274142978184631439893",
+            "approvedAtExit": false,
+            "allowanceAfter": "117578274142978184631439893",
+            "txs": []
+          },
+          "privateSell": {
+            "landed": false,
+            "txHash": null,
+            "lastSignedHash": null,
+            "attemptsSigned": 1
+          },
+          "signedSell": {
+            "fn": "v3-multicall-exact-input-single",
+            "amountIn": "117578274142978184631439893",
+            "amountOutMin": "0",
+            "fee": "10000",
+            "tokenOut": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+            "recipient": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+            "selector": "0x5ae401dc",
+            "nonce": 7717,
+            "gasLimit": "300000",
+            "maxFeePerGas": "13752131170",
+            "maxPriorityFeePerGas": "2000000000",
+            "to": "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45"
+          },
+          "directNodeSend": {
+            "mined": true,
+            "status": 0,
+            "nodeError": "Transaction reverted without a reason string"
+          },
+          "relay": {
+            "callBundle": 1,
+            "sendBundle": 0,
+            "bundleStats": 0,
+            "everyRequestSigned": true,
+            "txs": [
+              {
+                "kind": "v3-multicall-exact-input-single",
+                "simulations": [
+                  {
+                    "reverted": true,
+                    "reason": "require(false)"
+                  }
+                ],
+                "forwarded": false,
+                "forwardError": null
+              }
+            ]
+          },
+          "ops": [
+            "warn:exit.private.not-landed"
+          ],
+          "sellFinality": "not reported"
+        }
+      },
+      "detail": "V3 position bought at forkBlockNumber, approve-at-buy, real removal replayed, then the anti-rug exit through buildV3SellTx with ANTIRUG_PRIVATE_MIN_OUT and submitPrivateSell",
+      "test": "test/fork/phase24/production-sell-replay.fork.test.ts > Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34, D-31, D-32, D-17) POSTFIX-V3RUG-antirug: every captured V3 rug, the anti-rug private V3 sell after the replayed removal (or the acknowledged D-55 gap)",
+      "run": 1,
+      "txHashes": {
+        "result.approveAtBuy.mined.hash": "0xf8267230c77207c8fefe6314eed6afaa371d325d4ee69a1b850dc67be723f38d",
+        "result.approveAtBuy.relay.txs[0].hash": "0xf8267230c77207c8fefe6314eed6afaa371d325d4ee69a1b850dc67be723f38d",
+        "result.exit.directNodeSend.hash": "0x614e6c0594b19a1d3d34612283f7f63a357673f64fc710e9616db94b2a355877",
+        "result.exit.relay.txs[0].hash": "0x614e6c0594b19a1d3d34612283f7f63a357673f64fc710e9616db94b2a355877"
+      }
+    },
+    {
+      "id": "POSTFIX-V3RUG-antirug",
+      "forkBlock": 25905450,
+      "result": {
+        "case": "v3-rug",
+        "fixture": "eth-v3-decist.json",
+        "token": "0x69Ad632AB1C81E1563e9Fe1Ada2Dabf971aa54B8",
+        "pool": "0x2a62F1dBaf6D841320458e3e069c0ee4eF1C7958",
+        "feeTier": 10000,
+        "held": "114044482421407141642128",
+        "fork": {
+          "pinnedBaseFeeWei": "136013420",
+          "setBaseFeeWei": "10000000000"
+        },
+        "approveAtBuy": {
+          "entry": "approvePrivately (approve-at-buy)",
+          "kind": "approved",
+          "spender": "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45",
+          "amount": "114044482421407141642128",
+          "allowanceBefore": "0",
+          "allowanceAfter": "114044482421407141642128",
+          "mined": {
+            "status": 1,
+            "block": 25905454,
+            "gasUsed": "49152",
+            "effectiveGasPriceWei": "7714569107",
+            "maxFeePerGas": "16325785090",
+            "maxPriorityFeePerGas": "1000000000",
+            "leg": "sell",
+            "legTotalCeilingWei": "100000000000",
+            "legTipCeilingWei": "25000000000",
+            "withinLegTotalCeiling": true,
+            "withinLegTipCeiling": true
+          },
+          "relay": {
+            "callBundle": 1,
+            "sendBundle": 4,
+            "bundleStats": 1,
+            "everyRequestSigned": true,
+            "txs": [
+              {
+                "kind": "approve",
+                "simulations": [
+                  {
+                    "reverted": false,
+                    "reason": null
+                  }
+                ],
+                "forwarded": true,
+                "forwardError": null
+              }
+            ]
+          },
+          "ops": [
+            "info:approval.private.landed"
+          ]
+        },
+        "removalReplay": "exact",
+        "removalReplayFailedAttempts": [],
+        "removalReplayBlockPrefix": null,
+        "removalReplayFeeSource": "raised",
+        "poolLiquidityAfterRemoval": "0",
+        "exit": {
+          "reason": "anti-rug",
+          "leg": "antirug-sell",
+          "amountIn": "114044482421407141642128",
+          "sellTaxBpsGiven": null,
+          "exitApproval": {
+            "allowanceBefore": "114044482421407141642128",
+            "approvedAtExit": false,
+            "allowanceAfter": "114044482421407141642128",
+            "txs": []
+          },
+          "privateSell": {
+            "landed": false,
+            "txHash": null,
+            "lastSignedHash": null,
+            "attemptsSigned": 1
+          },
+          "signedSell": {
+            "fn": "v3-multicall-exact-input-single",
+            "amountIn": "114044482421407141642128",
+            "amountOutMin": "0",
+            "fee": "10000",
+            "tokenOut": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+            "recipient": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+            "selector": "0x5ae401dc",
+            "nonce": 7717,
+            "gasLimit": "300000",
+            "maxFeePerGas": "13755996514",
+            "maxPriorityFeePerGas": "2000000000",
+            "to": "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45"
+          },
+          "directNodeSend": {
+            "mined": true,
+            "status": 0,
+            "nodeError": "Transaction reverted without a reason string"
+          },
+          "relay": {
+            "callBundle": 1,
+            "sendBundle": 0,
+            "bundleStats": 0,
+            "everyRequestSigned": true,
+            "txs": [
+              {
+                "kind": "v3-multicall-exact-input-single",
+                "simulations": [
+                  {
+                    "reverted": true,
+                    "reason": "require(false)"
+                  }
+                ],
+                "forwarded": false,
+                "forwardError": null
+              }
+            ]
+          },
+          "ops": [
+            "warn:exit.private.not-landed"
+          ],
+          "sellFinality": "not reported"
+        }
+      },
+      "detail": "V3 position bought at forkBlockNumber, approve-at-buy, real removal replayed, then the anti-rug exit through buildV3SellTx with ANTIRUG_PRIVATE_MIN_OUT and submitPrivateSell",
+      "test": "test/fork/phase24/production-sell-replay.fork.test.ts > Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34, D-31, D-32, D-17) POSTFIX-V3RUG-antirug: every captured V3 rug, the anti-rug private V3 sell after the replayed removal (or the acknowledged D-55 gap)",
+      "run": 1,
+      "txHashes": {
+        "result.approveAtBuy.mined.hash": "0x570804a25bcb62557d765c0710f14de18f675ebd1c7591b30b48e92f98cbe6fa",
+        "result.approveAtBuy.relay.txs[0].hash": "0x570804a25bcb62557d765c0710f14de18f675ebd1c7591b30b48e92f98cbe6fa",
+        "result.exit.directNodeSend.hash": "0x1594e14775074dbebb927128235f23913aabd8b1336cca030fb45e397a058318",
+        "result.exit.relay.txs[0].hash": "0x1594e14775074dbebb927128235f23913aabd8b1336cca030fb45e397a058318"
+      }
+    },
+    {
+      "id": "POSTFIX-V3RUG-antirug",
+      "forkBlock": 25902449,
+      "result": {
+        "case": "v3-rug",
+        "fixture": "eth-v3-kek.json",
+        "token": "0x7777717b75815Db52cd382A3cb46D8af0930f0CD",
+        "pool": "0xD2667B9eDd196D58c9B0CCF3C612ae82c292b4b9",
+        "feeTier": 10000,
+        "held": "519405559327863",
+        "fork": {
+          "pinnedBaseFeeWei": "85192000",
+          "setBaseFeeWei": "10000000000"
+        },
+        "approveAtBuy": {
+          "entry": "approvePrivately (approve-at-buy)",
+          "kind": "approved",
+          "spender": "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45",
+          "amount": "519405559327863",
+          "allowanceBefore": "0",
+          "allowanceAfter": "519405559327863",
+          "mined": {
+            "status": 1,
+            "block": 25902453,
+            "gasUsed": "46277",
+            "effectiveGasPriceWei": "7713494770",
+            "maxFeePerGas": "16325785090",
+            "maxPriorityFeePerGas": "1000000000",
+            "leg": "sell",
+            "legTotalCeilingWei": "100000000000",
+            "legTipCeilingWei": "25000000000",
+            "withinLegTotalCeiling": true,
+            "withinLegTipCeiling": true
+          },
+          "relay": {
+            "callBundle": 1,
+            "sendBundle": 4,
+            "bundleStats": 1,
+            "everyRequestSigned": true,
+            "txs": [
+              {
+                "kind": "approve",
+                "simulations": [
+                  {
+                    "reverted": false,
+                    "reason": null
+                  }
+                ],
+                "forwarded": true,
+                "forwardError": null
+              }
+            ]
+          },
+          "ops": [
+            "info:approval.private.landed"
+          ]
+        },
+        "removalReplay": "mins-zeroed",
+        "removalReplayFailedAttempts": [
+          {
+            "mode": "exact",
+            "reason": "VM Exception while processing transaction: reverted with reason string 'Price slippage check'"
+          }
+        ],
+        "removalReplayBlockPrefix": null,
+        "removalReplayFeeSource": "raised",
+        "poolLiquidityAfterRemoval": "0",
+        "exit": {
+          "reason": "anti-rug",
+          "leg": "antirug-sell",
+          "amountIn": "519405559327863",
+          "sellTaxBpsGiven": null,
+          "exitApproval": {
+            "allowanceBefore": "519405559327863",
+            "approvedAtExit": false,
+            "allowanceAfter": "519405559327863",
+            "txs": []
+          },
+          "privateSell": {
+            "landed": false,
+            "txHash": null,
+            "lastSignedHash": null,
+            "attemptsSigned": 1
+          },
+          "signedSell": {
+            "fn": "v3-multicall-exact-input-single",
+            "amountIn": "519405559327863",
+            "amountOutMin": "0",
+            "fee": "10000",
+            "tokenOut": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+            "recipient": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+            "selector": "0x5ae401dc",
+            "nonce": 7717,
+            "gasLimit": "300000",
+            "maxFeePerGas": "12303758770",
+            "maxPriorityFeePerGas": "2000000000",
+            "to": "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45"
+          },
+          "directNodeSend": {
+            "mined": true,
+            "status": 0,
+            "nodeError": "Transaction reverted without a reason string"
+          },
+          "relay": {
+            "callBundle": 1,
+            "sendBundle": 0,
+            "bundleStats": 0,
+            "everyRequestSigned": true,
+            "txs": [
+              {
+                "kind": "v3-multicall-exact-input-single",
+                "simulations": [
+                  {
+                    "reverted": true,
+                    "reason": "require(false)"
+                  }
+                ],
+                "forwarded": false,
+                "forwardError": null
+              }
+            ]
+          },
+          "ops": [
+            "warn:exit.private.not-landed"
+          ],
+          "sellFinality": "not reported"
+        }
+      },
+      "detail": "V3 position bought at forkBlockNumber, approve-at-buy, real removal replayed, then the anti-rug exit through buildV3SellTx with ANTIRUG_PRIVATE_MIN_OUT and submitPrivateSell",
+      "test": "test/fork/phase24/production-sell-replay.fork.test.ts > Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34, D-31, D-32, D-17) POSTFIX-V3RUG-antirug: every captured V3 rug, the anti-rug private V3 sell after the replayed removal (or the acknowledged D-55 gap)",
+      "run": 1,
+      "txHashes": {
+        "result.approveAtBuy.mined.hash": "0xdffec664d509443f2c3afb25103a9f603e548e056c67a4c58a7c30ef6d48ea7d",
+        "result.approveAtBuy.relay.txs[0].hash": "0xdffec664d509443f2c3afb25103a9f603e548e056c67a4c58a7c30ef6d48ea7d",
+        "result.exit.directNodeSend.hash": "0xfcc218939ca3f9c68ffccf2977e20ccbd1dda26f75ce4836831b4e193b735a70",
+        "result.exit.relay.txs[0].hash": "0xfcc218939ca3f9c68ffccf2977e20ccbd1dda26f75ce4836831b4e193b735a70"
+      }
+    },
+    {
+      "id": "POSTFIX-TAXED-routine",
+      "forkBlock": 26417187,
+      "result": {
+        "token": "0xfAd45E47083e4607302aa43c65fB3106F1cd7607",
+        "pair": "0x7FD1de95FC975fbBD8be260525758549eC477960",
+        "held": "49798684253525755",
+        "quotedBuy": "50814932288969781",
+        "buyTaxBps": 199,
+        "fork": {
+          "pinnedBaseFeeWei": "574888389",
+          "setBaseFeeWei": "10000000000"
+        },
+        "exits": [
+          {
+            "variant": "measured-tax",
+            "chainMaxSellTaxBps": 1000,
+            "exit": {
+              "reason": "trailing-stop",
+              "leg": "sell",
+              "amountIn": "49798684253525755",
+              "sellTaxBpsGiven": 199,
+              "floor": {
+                "quote": "47744982103581700",
+                "floor": "45357732998402615",
+                "slippageBps": 500
+              },
+              "exitApproval": {
+                "allowanceBefore": "0",
+                "approvedAtExit": true,
+                "allowanceAfter": "49798684253525755",
+                "txs": [
+                  {
+                    "call": {
+                      "fn": "approve",
+                      "spender": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+                      "amount": "49798684253525755",
+                      "selector": "0x095ea7b3",
+                      "nonce": 11652,
+                      "gasLimit": "300000",
+                      "maxFeePerGas": "21000000000",
+                      "maxPriorityFeePerGas": "1000000000",
+                      "to": "0xfAd45E47083e4607302aa43c65fB3106F1cd7607"
+                    },
+                    "mined": {
+                      "status": 1,
+                      "block": 26417189,
+                      "gasUsed": "46325",
+                      "effectiveGasPriceWei": "9762081417",
+                      "maxFeePerGas": "21000000000",
+                      "maxPriorityFeePerGas": "1000000000",
+                      "leg": "sell",
+                      "legTotalCeilingWei": "100000000000",
+                      "legTipCeilingWei": "25000000000",
+                      "withinLegTotalCeiling": true,
+                      "withinLegTipCeiling": true
+                    }
+                  }
+                ]
+              },
+              "requote": {
+                "quote": "47744982103581700",
+                "floor": "45357732998402615",
+                "slippageBps": 500
+              },
+              "privateSell": {
+                "landed": true,
+                "lastSignedHash": null,
+                "attemptsSigned": 1
+              },
+              "signedSell": {
+                "fn": "v2-sell-fee-on-transfer-safe",
+                "amountIn": "49798684253525755",
+                "amountOutMin": "45357732998402615",
+                "selector": "0x791ac947",
+                "nonce": 11653,
+                "gasLimit": "300000",
+                "maxFeePerGas": "18524162834",
+                "maxPriorityFeePerGas": "1000000000",
+                "to": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D"
+              },
+              "sellReceipt": {
+                "status": 1,
+                "block": 26417190,
+                "gasUsed": "136565",
+                "effectiveGasPriceWei": "8670203769",
+                "maxFeePerGas": "18524162834",
+                "maxPriorityFeePerGas": "1000000000",
+                "leg": "sell",
+                "legTotalCeilingWei": "100000000000",
+                "legTipCeilingWei": "25000000000",
+                "withinLegTotalCeiling": true,
+                "withinLegTipCeiling": true
+              },
+              "accounting": {
+                "decoderAmountOut": "47753835352365432",
+                "decoderGasCost": "1184046377713485",
+                "decoderBlock": 26417190,
+                "proceedsAsset": "ETH",
+                "nativeDeltaPlusGasWei": "47753835352365432",
+                "wethDeltaWei": "0",
+                "gasPaidWei": "1184046377713485",
+                "decoderMatchesBalanceChange": true,
+                "decoderGasMatchesReceipt": true,
+                "proceedsAtLeastFloor": true,
+                "floorBelowProceeds": true
+              },
+              "relay": {
+                "callBundle": 2,
+                "sendBundle": 8,
+                "bundleStats": 2,
+                "everyRequestSigned": true,
+                "txs": [
+                  {
+                    "kind": "approve",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      },
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  },
+                  {
+                    "kind": "v2-sell-fee-on-transfer-safe",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  }
+                ]
+              },
+              "ops": [
+                "info:approval.private.landed"
+              ],
+              "sellFinality": "final"
+            }
+          },
+          {
+            "variant": "chain-max-tax",
+            "chainMaxSellTaxBps": 1000,
+            "exit": {
+              "reason": "trailing-stop",
+              "leg": "sell",
+              "amountIn": "49798684253525755",
+              "sellTaxBpsGiven": null,
+              "floor": {
+                "quote": "43855312253788583",
+                "floor": "41662546641099153",
+                "slippageBps": 500
+              },
+              "exitApproval": {
+                "allowanceBefore": "0",
+                "approvedAtExit": true,
+                "allowanceAfter": "49798684253525755",
+                "txs": [
+                  {
+                    "call": {
+                      "fn": "approve",
+                      "spender": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+                      "amount": "49798684253525755",
+                      "selector": "0x095ea7b3",
+                      "nonce": 11652,
+                      "gasLimit": "300000",
+                      "maxFeePerGas": "22000000000",
+                      "maxPriorityFeePerGas": "2000000000",
+                      "to": "0xfAd45E47083e4607302aa43c65fB3106F1cd7607"
+                    },
+                    "mined": {
+                      "status": 1,
+                      "block": 26417189,
+                      "gasUsed": "46325",
+                      "effectiveGasPriceWei": "10762081417",
+                      "maxFeePerGas": "22000000000",
+                      "maxPriorityFeePerGas": "2000000000",
+                      "leg": "sell",
+                      "legTotalCeilingWei": "100000000000",
+                      "legTipCeilingWei": "25000000000",
+                      "withinLegTotalCeiling": true,
+                      "withinLegTipCeiling": true
+                    }
+                  }
+                ]
+              },
+              "requote": {
+                "quote": "43855312253788583",
+                "floor": "41662546641099153",
+                "slippageBps": 500
+              },
+              "privateSell": {
+                "landed": true,
+                "lastSignedHash": null,
+                "attemptsSigned": 1
+              },
+              "signedSell": {
+                "fn": "v2-sell-fee-on-transfer-safe",
+                "amountIn": "49798684253525755",
+                "amountOutMin": "41662546641099153",
+                "selector": "0x791ac947",
+                "nonce": 11653,
+                "gasLimit": "300000",
+                "maxFeePerGas": "18524162834",
+                "maxPriorityFeePerGas": "1000000000",
+                "to": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D"
+              },
+              "sellReceipt": {
+                "status": 1,
+                "block": 26417190,
+                "gasUsed": "136565",
+                "effectiveGasPriceWei": "8670203769",
+                "maxFeePerGas": "18524162834",
+                "maxPriorityFeePerGas": "1000000000",
+                "leg": "sell",
+                "legTotalCeilingWei": "100000000000",
+                "legTipCeilingWei": "25000000000",
+                "withinLegTotalCeiling": true,
+                "withinLegTipCeiling": true
+              },
+              "accounting": {
+                "decoderAmountOut": "47753835352365432",
+                "decoderGasCost": "1184046377713485",
+                "decoderBlock": 26417190,
+                "proceedsAsset": "ETH",
+                "nativeDeltaPlusGasWei": "47753835352365432",
+                "wethDeltaWei": "0",
+                "gasPaidWei": "1184046377713485",
+                "decoderMatchesBalanceChange": true,
+                "decoderGasMatchesReceipt": true,
+                "proceedsAtLeastFloor": true,
+                "floorBelowProceeds": true
+              },
+              "relay": {
+                "callBundle": 3,
+                "sendBundle": 12,
+                "bundleStats": 3,
+                "everyRequestSigned": true,
+                "txs": [
+                  {
+                    "kind": "approve",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  },
+                  {
+                    "kind": "v2-sell-fee-on-transfer-safe",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  }
+                ]
+              },
+              "ops": [
+                "warn:exit.sell-tax.assumed-max",
+                "info:approval.private.landed"
+              ],
+              "sellFinality": "final"
+            }
+          }
+        ]
+      },
+      "detail": "bought 0.05 ETH; two trailing-stop exits from the same post-buy state (measured tax, chain maximum tax) through routineSellFloor (net of tax), ensureApproval, buildV2SellTx, submitPrivateSell and decodeReceipt",
+      "test": "test/fork/phase24/production-sell-replay.fork.test.ts > Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34, D-31, D-32, D-17) POSTFIX-TAXED-routine: every taxed candidate, the production V2 builder (fee-on-transfer-safe) with the net-of-tax routine floor",
+      "run": 1,
+      "txHashes": {
+        "result.exits[0].exit.exitApproval.txs[0].mined.hash": "0xd93a0eedd7862ada3ab37c9010cd9e5327aba68534e41b11df9a5fd6604e49bb",
+        "result.exits[0].exit.privateSell.txHash": "0xff26b7c2a660932406940548e3b3e5e2e0e2c05b53ce05173a824cbc5c80837f",
+        "result.exits[0].exit.sellReceipt.hash": "0xff26b7c2a660932406940548e3b3e5e2e0e2c05b53ce05173a824cbc5c80837f",
+        "result.exits[0].exit.relay.txs[0].hash": "0xd93a0eedd7862ada3ab37c9010cd9e5327aba68534e41b11df9a5fd6604e49bb",
+        "result.exits[0].exit.relay.txs[1].hash": "0xff26b7c2a660932406940548e3b3e5e2e0e2c05b53ce05173a824cbc5c80837f",
+        "result.exits[1].exit.exitApproval.txs[0].mined.hash": "0xef9d6749c63046a047d9b79e0a7641d882b17f3f23e4056f734e9fec4e24fc92",
+        "result.exits[1].exit.privateSell.txHash": "0x9ef7647c55d6d5c4fcc132e42e7bd415cdc0e4a26647ab70cb6c8c77e3f64ec4",
+        "result.exits[1].exit.sellReceipt.hash": "0x9ef7647c55d6d5c4fcc132e42e7bd415cdc0e4a26647ab70cb6c8c77e3f64ec4",
+        "result.exits[1].exit.relay.txs[0].hash": "0xef9d6749c63046a047d9b79e0a7641d882b17f3f23e4056f734e9fec4e24fc92",
+        "result.exits[1].exit.relay.txs[1].hash": "0x9ef7647c55d6d5c4fcc132e42e7bd415cdc0e4a26647ab70cb6c8c77e3f64ec4"
+      }
+    },
+    {
+      "id": "POSTFIX-TAXED-routine",
+      "forkBlock": 26417187,
+      "result": {
+        "token": "0xA2b4C0Af19cC16a6CfAcCe81F192B024d625817D",
+        "pair": "0xF82d8Ec196Fb0D56c6B82a8B1870F09502A49F88",
+        "held": "2057011726649761310347",
+        "quotedBuy": "2098990669197312772671",
+        "buyTaxBps": 199,
+        "fork": {
+          "pinnedBaseFeeWei": "574888389",
+          "setBaseFeeWei": "10000000000"
+        },
+        "exits": [
+          {
+            "variant": "measured-tax",
+            "chainMaxSellTaxBps": 1000,
+            "exit": {
+              "reason": "trailing-stop",
+              "leg": "sell",
+              "amountIn": "2057011726649761310347",
+              "sellTaxBpsGiven": 199,
+              "floor": {
+                "quote": "47737913703208810",
+                "floor": "45351018018048369",
+                "slippageBps": 500
+              },
+              "exitApproval": {
+                "allowanceBefore": "0",
+                "approvedAtExit": true,
+                "allowanceAfter": "2057011726649761310347",
+                "txs": [
+                  {
+                    "call": {
+                      "fn": "approve",
+                      "spender": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+                      "amount": "2057011726649761310347",
+                      "selector": "0x095ea7b3",
+                      "nonce": 11652,
+                      "gasLimit": "300000",
+                      "maxFeePerGas": "21000000000",
+                      "maxPriorityFeePerGas": "1000000000",
+                      "to": "0xA2b4C0Af19cC16a6CfAcCe81F192B024d625817D"
+                    },
+                    "mined": {
+                      "status": 1,
+                      "block": 26417189,
+                      "gasUsed": "46349",
+                      "effectiveGasPriceWei": "9772306500",
+                      "maxFeePerGas": "21000000000",
+                      "maxPriorityFeePerGas": "1000000000",
+                      "leg": "sell",
+                      "legTotalCeilingWei": "100000000000",
+                      "legTipCeilingWei": "25000000000",
+                      "withinLegTotalCeiling": true,
+                      "withinLegTipCeiling": true
+                    }
+                  }
+                ]
+              },
+              "requote": {
+                "quote": "47737913703208810",
+                "floor": "45351018018048369",
+                "slippageBps": 500
+              },
+              "privateSell": {
+                "landed": true,
+                "lastSignedHash": null,
+                "attemptsSigned": 1
+              },
+              "signedSell": {
+                "fn": "v2-sell-fee-on-transfer-safe",
+                "amountIn": "2057011726649761310347",
+                "amountOutMin": "45351018018048369",
+                "selector": "0x791ac947",
+                "nonce": 11653,
+                "gasLimit": "300000",
+                "maxFeePerGas": "18544613000",
+                "maxPriorityFeePerGas": "1000000000",
+                "to": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D"
+              },
+              "sellReceipt": {
+                "status": 1,
+                "block": 26417190,
+                "gasUsed": "240064",
+                "effectiveGasPriceWei": "8679156418",
+                "maxFeePerGas": "18544613000",
+                "maxPriorityFeePerGas": "1000000000",
+                "leg": "sell",
+                "legTotalCeilingWei": "100000000000",
+                "legTipCeilingWei": "25000000000",
+                "withinLegTotalCeiling": true,
+                "withinLegTipCeiling": true
+              },
+              "accounting": {
+                "decoderAmountOut": "47794159683952488",
+                "decoderGasCost": "2083553006330752",
+                "decoderBlock": 26417190,
+                "proceedsAsset": "ETH",
+                "nativeDeltaPlusGasWei": "47794159683952488",
+                "wethDeltaWei": "0",
+                "gasPaidWei": "2083553006330752",
+                "decoderMatchesBalanceChange": true,
+                "decoderGasMatchesReceipt": true,
+                "proceedsAtLeastFloor": true,
+                "floorBelowProceeds": true
+              },
+              "relay": {
+                "callBundle": 2,
+                "sendBundle": 8,
+                "bundleStats": 2,
+                "everyRequestSigned": true,
+                "txs": [
+                  {
+                    "kind": "approve",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      },
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  },
+                  {
+                    "kind": "v2-sell-fee-on-transfer-safe",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  }
+                ]
+              },
+              "ops": [
+                "info:approval.private.landed"
+              ],
+              "sellFinality": "final"
+            }
+          },
+          {
+            "variant": "chain-max-tax",
+            "chainMaxSellTaxBps": 1000,
+            "exit": {
+              "reason": "trailing-stop",
+              "leg": "sell",
+              "amountIn": "2057011726649761310347",
+              "sellTaxBpsGiven": null,
+              "floor": {
+                "quote": "43837625238505907",
+                "floor": "41645743976580611",
+                "slippageBps": 500
+              },
+              "exitApproval": {
+                "allowanceBefore": "0",
+                "approvedAtExit": true,
+                "allowanceAfter": "2057011726649761310347",
+                "txs": [
+                  {
+                    "call": {
+                      "fn": "approve",
+                      "spender": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+                      "amount": "2057011726649761310347",
+                      "selector": "0x095ea7b3",
+                      "nonce": 11652,
+                      "gasLimit": "300000",
+                      "maxFeePerGas": "22000000000",
+                      "maxPriorityFeePerGas": "2000000000",
+                      "to": "0xA2b4C0Af19cC16a6CfAcCe81F192B024d625817D"
+                    },
+                    "mined": {
+                      "status": 1,
+                      "block": 26417189,
+                      "gasUsed": "46349",
+                      "effectiveGasPriceWei": "10772306500",
+                      "maxFeePerGas": "22000000000",
+                      "maxPriorityFeePerGas": "2000000000",
+                      "leg": "sell",
+                      "legTotalCeilingWei": "100000000000",
+                      "legTipCeilingWei": "25000000000",
+                      "withinLegTotalCeiling": true,
+                      "withinLegTipCeiling": true
+                    }
+                  }
+                ]
+              },
+              "requote": {
+                "quote": "43837625238505907",
+                "floor": "41645743976580611",
+                "slippageBps": 500
+              },
+              "privateSell": {
+                "landed": true,
+                "lastSignedHash": null,
+                "attemptsSigned": 1
+              },
+              "signedSell": {
+                "fn": "v2-sell-fee-on-transfer-safe",
+                "amountIn": "2057011726649761310347",
+                "amountOutMin": "41645743976580611",
+                "selector": "0x791ac947",
+                "nonce": 11653,
+                "gasLimit": "300000",
+                "maxFeePerGas": "18544613000",
+                "maxPriorityFeePerGas": "1000000000",
+                "to": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D"
+              },
+              "sellReceipt": {
+                "status": 1,
+                "block": 26417190,
+                "gasUsed": "240064",
+                "effectiveGasPriceWei": "8679156418",
+                "maxFeePerGas": "18544613000",
+                "maxPriorityFeePerGas": "1000000000",
+                "leg": "sell",
+                "legTotalCeilingWei": "100000000000",
+                "legTipCeilingWei": "25000000000",
+                "withinLegTotalCeiling": true,
+                "withinLegTipCeiling": true
+              },
+              "accounting": {
+                "decoderAmountOut": "47794159683952488",
+                "decoderGasCost": "2083553006330752",
+                "decoderBlock": 26417190,
+                "proceedsAsset": "ETH",
+                "nativeDeltaPlusGasWei": "47794159683952488",
+                "wethDeltaWei": "0",
+                "gasPaidWei": "2083553006330752",
+                "decoderMatchesBalanceChange": true,
+                "decoderGasMatchesReceipt": true,
+                "proceedsAtLeastFloor": true,
+                "floorBelowProceeds": true
+              },
+              "relay": {
+                "callBundle": 3,
+                "sendBundle": 12,
+                "bundleStats": 3,
+                "everyRequestSigned": true,
+                "txs": [
+                  {
+                    "kind": "approve",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  },
+                  {
+                    "kind": "v2-sell-fee-on-transfer-safe",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  }
+                ]
+              },
+              "ops": [
+                "warn:exit.sell-tax.assumed-max",
+                "info:approval.private.landed"
+              ],
+              "sellFinality": "final"
+            }
+          }
+        ]
+      },
+      "detail": "bought 0.05 ETH; two trailing-stop exits from the same post-buy state (measured tax, chain maximum tax) through routineSellFloor (net of tax), ensureApproval, buildV2SellTx, submitPrivateSell and decodeReceipt",
+      "test": "test/fork/phase24/production-sell-replay.fork.test.ts > Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34, D-31, D-32, D-17) POSTFIX-TAXED-routine: every taxed candidate, the production V2 builder (fee-on-transfer-safe) with the net-of-tax routine floor",
+      "run": 1,
+      "txHashes": {
+        "result.exits[0].exit.exitApproval.txs[0].mined.hash": "0x13392420d723a2b7d0838210a39d3fcfa9e1b9e80764f5c38c6e6f035c3e8ffe",
+        "result.exits[0].exit.privateSell.txHash": "0x85b4b2b4b8703db3562fc7c88e0a458eeec9105df0807f30ab476673b0aefd5b",
+        "result.exits[0].exit.sellReceipt.hash": "0x85b4b2b4b8703db3562fc7c88e0a458eeec9105df0807f30ab476673b0aefd5b",
+        "result.exits[0].exit.relay.txs[0].hash": "0x13392420d723a2b7d0838210a39d3fcfa9e1b9e80764f5c38c6e6f035c3e8ffe",
+        "result.exits[0].exit.relay.txs[1].hash": "0x85b4b2b4b8703db3562fc7c88e0a458eeec9105df0807f30ab476673b0aefd5b",
+        "result.exits[1].exit.exitApproval.txs[0].mined.hash": "0xe0d34c3e5c8a90c8e35ceb3a9c805e4a307fd06253ebcf088e6a2dbfaa8d1720",
+        "result.exits[1].exit.privateSell.txHash": "0x50b9217715481da583fe69de4b823d6028c8fe8cbe3540162bc731a99b659ba8",
+        "result.exits[1].exit.sellReceipt.hash": "0x50b9217715481da583fe69de4b823d6028c8fe8cbe3540162bc731a99b659ba8",
+        "result.exits[1].exit.relay.txs[0].hash": "0xe0d34c3e5c8a90c8e35ceb3a9c805e4a307fd06253ebcf088e6a2dbfaa8d1720",
+        "result.exits[1].exit.relay.txs[1].hash": "0x50b9217715481da583fe69de4b823d6028c8fe8cbe3540162bc731a99b659ba8"
+      }
+    },
+    {
+      "id": "POSTFIX-TAXED-routine",
+      "forkBlock": 26417187,
+      "result": {
+        "token": "0x45804880De22913dAFE09f4980848ECE6EcbAf78",
+        "pair": "0x9C4Fe5FFD9A9fC5678cFBd93Aa2D4FD684b67C4C",
+        "held": "22561299583980195",
+        "quotedBuy": "22561299583980195",
+        "buyTaxBps": 0,
+        "fork": {
+          "pinnedBaseFeeWei": "574888389",
+          "setBaseFeeWei": "10000000000"
+        },
+        "exits": [
+          {
+            "variant": "measured-tax",
+            "chainMaxSellTaxBps": 1000,
+            "exit": {
+              "reason": "trailing-stop",
+              "leg": "sell",
+              "amountIn": "22561299583980195",
+              "sellTaxBpsGiven": 0,
+              "floor": {
+                "quote": "49700454150074269",
+                "floor": "47215431442570555",
+                "slippageBps": 500
+              },
+              "exitApproval": {
+                "allowanceBefore": "0",
+                "approvedAtExit": true,
+                "allowanceAfter": "22561299583980195",
+                "txs": [
+                  {
+                    "call": {
+                      "fn": "approve",
+                      "spender": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+                      "amount": "22561299583980195",
+                      "selector": "0x095ea7b3",
+                      "nonce": 11652,
+                      "gasLimit": "300000",
+                      "maxFeePerGas": "21000000000",
+                      "maxPriorityFeePerGas": "1000000000",
+                      "to": "0x45804880De22913dAFE09f4980848ECE6EcbAf78"
+                    },
+                    "mined": {
+                      "status": 1,
+                      "block": 26417189,
+                      "gasUsed": "60374",
+                      "effectiveGasPriceWei": "9761391250",
+                      "maxFeePerGas": "21000000000",
+                      "maxPriorityFeePerGas": "1000000000",
+                      "leg": "sell",
+                      "legTotalCeilingWei": "100000000000",
+                      "legTipCeilingWei": "25000000000",
+                      "withinLegTotalCeiling": true,
+                      "withinLegTipCeiling": true
+                    }
+                  }
+                ]
+              },
+              "requote": {
+                "quote": "49700454150074269",
+                "floor": "47215431442570555",
+                "slippageBps": 500
+              },
+              "privateSell": {
+                "landed": true,
+                "lastSignedHash": null,
+                "attemptsSigned": 1
+              },
+              "signedSell": {
+                "fn": "v2-sell-fee-on-transfer-safe",
+                "amountIn": "22561299583980195",
+                "amountOutMin": "47215431442570555",
+                "selector": "0x791ac947",
+                "nonce": 11653,
+                "gasLimit": "300000",
+                "maxFeePerGas": "18522782500",
+                "maxPriorityFeePerGas": "1000000000",
+                "to": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D"
+              },
+              "sellReceipt": {
+                "status": 1,
+                "block": 26417190,
+                "gasUsed": "125472",
+                "effectiveGasPriceWei": "8670625346",
+                "maxFeePerGas": "18522782500",
+                "maxPriorityFeePerGas": "1000000000",
+                "leg": "sell",
+                "legTotalCeilingWei": "100000000000",
+                "legTipCeilingWei": "25000000000",
+                "withinLegTotalCeiling": true,
+                "withinLegTipCeiling": true
+              },
+              "accounting": {
+                "decoderAmountOut": "49700454150074269",
+                "decoderGasCost": "1087920703413312",
+                "decoderBlock": 26417190,
+                "proceedsAsset": "ETH",
+                "nativeDeltaPlusGasWei": "49700454150074269",
+                "wethDeltaWei": "0",
+                "gasPaidWei": "1087920703413312",
+                "decoderMatchesBalanceChange": true,
+                "decoderGasMatchesReceipt": true,
+                "proceedsAtLeastFloor": true,
+                "floorBelowProceeds": true
+              },
+              "relay": {
+                "callBundle": 2,
+                "sendBundle": 8,
+                "bundleStats": 2,
+                "everyRequestSigned": true,
+                "txs": [
+                  {
+                    "kind": "approve",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      },
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  },
+                  {
+                    "kind": "v2-sell-fee-on-transfer-safe",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  }
+                ]
+              },
+              "ops": [
+                "info:approval.private.landed"
+              ],
+              "sellFinality": "final"
+            }
+          },
+          {
+            "variant": "chain-max-tax",
+            "chainMaxSellTaxBps": 1000,
+            "exit": {
+              "reason": "trailing-stop",
+              "leg": "sell",
+              "amountIn": "22561299583980195",
+              "sellTaxBpsGiven": null,
+              "floor": {
+                "quote": "44730470706282203",
+                "floor": "42493947170968092",
+                "slippageBps": 500
+              },
+              "exitApproval": {
+                "allowanceBefore": "0",
+                "approvedAtExit": true,
+                "allowanceAfter": "22561299583980195",
+                "txs": [
+                  {
+                    "call": {
+                      "fn": "approve",
+                      "spender": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+                      "amount": "22561299583980195",
+                      "selector": "0x095ea7b3",
+                      "nonce": 11652,
+                      "gasLimit": "300000",
+                      "maxFeePerGas": "22000000000",
+                      "maxPriorityFeePerGas": "2000000000",
+                      "to": "0x45804880De22913dAFE09f4980848ECE6EcbAf78"
+                    },
+                    "mined": {
+                      "status": 1,
+                      "block": 26417189,
+                      "gasUsed": "60374",
+                      "effectiveGasPriceWei": "10761391250",
+                      "maxFeePerGas": "22000000000",
+                      "maxPriorityFeePerGas": "2000000000",
+                      "leg": "sell",
+                      "legTotalCeilingWei": "100000000000",
+                      "legTipCeilingWei": "25000000000",
+                      "withinLegTotalCeiling": true,
+                      "withinLegTipCeiling": true
+                    }
+                  }
+                ]
+              },
+              "requote": {
+                "quote": "44730470706282203",
+                "floor": "42493947170968092",
+                "slippageBps": 500
+              },
+              "privateSell": {
+                "landed": true,
+                "lastSignedHash": null,
+                "attemptsSigned": 1
+              },
+              "signedSell": {
+                "fn": "v2-sell-fee-on-transfer-safe",
+                "amountIn": "22561299583980195",
+                "amountOutMin": "42493947170968092",
+                "selector": "0x791ac947",
+                "nonce": 11653,
+                "gasLimit": "300000",
+                "maxFeePerGas": "18522782500",
+                "maxPriorityFeePerGas": "1000000000",
+                "to": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D"
+              },
+              "sellReceipt": {
+                "status": 1,
+                "block": 26417190,
+                "gasUsed": "125472",
+                "effectiveGasPriceWei": "8670625346",
+                "maxFeePerGas": "18522782500",
+                "maxPriorityFeePerGas": "1000000000",
+                "leg": "sell",
+                "legTotalCeilingWei": "100000000000",
+                "legTipCeilingWei": "25000000000",
+                "withinLegTotalCeiling": true,
+                "withinLegTipCeiling": true
+              },
+              "accounting": {
+                "decoderAmountOut": "49700454150074269",
+                "decoderGasCost": "1087920703413312",
+                "decoderBlock": 26417190,
+                "proceedsAsset": "ETH",
+                "nativeDeltaPlusGasWei": "49700454150074269",
+                "wethDeltaWei": "0",
+                "gasPaidWei": "1087920703413312",
+                "decoderMatchesBalanceChange": true,
+                "decoderGasMatchesReceipt": true,
+                "proceedsAtLeastFloor": true,
+                "floorBelowProceeds": true
+              },
+              "relay": {
+                "callBundle": 3,
+                "sendBundle": 12,
+                "bundleStats": 3,
+                "everyRequestSigned": true,
+                "txs": [
+                  {
+                    "kind": "approve",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  },
+                  {
+                    "kind": "v2-sell-fee-on-transfer-safe",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  }
+                ]
+              },
+              "ops": [
+                "warn:exit.sell-tax.assumed-max",
+                "info:approval.private.landed"
+              ],
+              "sellFinality": "final"
+            }
+          }
+        ]
+      },
+      "detail": "bought 0.05 ETH; two trailing-stop exits from the same post-buy state (measured tax, chain maximum tax) through routineSellFloor (net of tax), ensureApproval, buildV2SellTx, submitPrivateSell and decodeReceipt",
+      "test": "test/fork/phase24/production-sell-replay.fork.test.ts > Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34, D-31, D-32, D-17) POSTFIX-TAXED-routine: every taxed candidate, the production V2 builder (fee-on-transfer-safe) with the net-of-tax routine floor",
+      "run": 1,
+      "txHashes": {
+        "result.exits[0].exit.exitApproval.txs[0].mined.hash": "0x1c813564941fb7ab15ed618b23aaa908af97ce3f67d1c4e732cb50d1e30698a1",
+        "result.exits[0].exit.privateSell.txHash": "0x7f31305da99e26ffd3bba3cc0ab0662b4a2490d87ef7305873c041bcc0eac514",
+        "result.exits[0].exit.sellReceipt.hash": "0x7f31305da99e26ffd3bba3cc0ab0662b4a2490d87ef7305873c041bcc0eac514",
+        "result.exits[0].exit.relay.txs[0].hash": "0x1c813564941fb7ab15ed618b23aaa908af97ce3f67d1c4e732cb50d1e30698a1",
+        "result.exits[0].exit.relay.txs[1].hash": "0x7f31305da99e26ffd3bba3cc0ab0662b4a2490d87ef7305873c041bcc0eac514",
+        "result.exits[1].exit.exitApproval.txs[0].mined.hash": "0x16e891b2c05ffdb61abf13c0ba96831a492b1084c3b0eda04b17df3ce33c93a0",
+        "result.exits[1].exit.privateSell.txHash": "0x218496ab627e3661c015a2324310964fef4462547be0dfd537bf08d496bc659d",
+        "result.exits[1].exit.sellReceipt.hash": "0x218496ab627e3661c015a2324310964fef4462547be0dfd537bf08d496bc659d",
+        "result.exits[1].exit.relay.txs[0].hash": "0x16e891b2c05ffdb61abf13c0ba96831a492b1084c3b0eda04b17df3ce33c93a0",
+        "result.exits[1].exit.relay.txs[1].hash": "0x218496ab627e3661c015a2324310964fef4462547be0dfd537bf08d496bc659d"
+      }
+    },
+    {
+      "id": "POSTFIX-TAXED-routine",
+      "forkBlock": 25867187,
+      "result": {
+        "token": "0xa7DE087329BFcda5639247F96140f9DAbe3DeED1",
+        "pair": "0x59F96b8571E3B11f859A09Eaf5a790A138FC64D0",
+        "held": "132459234384113990118538",
+        "quotedBuy": "133797206448599990018726",
+        "buyTaxBps": 100,
+        "fork": {
+          "pinnedBaseFeeWei": "45154251",
+          "setBaseFeeWei": "10000000000"
+        },
+        "exits": [
+          {
+            "variant": "measured-tax",
+            "chainMaxSellTaxBps": 1000,
+            "exit": {
+              "reason": "trailing-stop",
+              "leg": "sell",
+              "amountIn": "132459234384113990118538",
+              "sellTaxBpsGiven": 100,
+              "floor": {
+                "quote": "48732664510472359",
+                "floor": "46296031284948741",
+                "slippageBps": 500
+              },
+              "exitApproval": {
+                "allowanceBefore": "0",
+                "approvedAtExit": true,
+                "allowanceAfter": "132459234384113990118538",
+                "txs": [
+                  {
+                    "call": {
+                      "fn": "approve",
+                      "spender": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+                      "amount": "132459234384113990118538",
+                      "selector": "0x095ea7b3",
+                      "nonce": 7700,
+                      "gasLimit": "300000",
+                      "maxFeePerGas": "21000000000",
+                      "maxPriorityFeePerGas": "1000000000",
+                      "to": "0xa7DE087329BFcda5639247F96140f9DAbe3DeED1"
+                    },
+                    "mined": {
+                      "status": 1,
+                      "block": 25867189,
+                      "gasUsed": "46306",
+                      "effectiveGasPriceWei": "9760882584",
+                      "maxFeePerGas": "21000000000",
+                      "maxPriorityFeePerGas": "1000000000",
+                      "leg": "sell",
+                      "legTotalCeilingWei": "100000000000",
+                      "legTipCeilingWei": "25000000000",
+                      "withinLegTotalCeiling": true,
+                      "withinLegTipCeiling": true
+                    }
+                  }
+                ]
+              },
+              "requote": {
+                "quote": "48732664510472359",
+                "floor": "46296031284948741",
+                "slippageBps": 500
+              },
+              "privateSell": {
+                "landed": true,
+                "lastSignedHash": null,
+                "attemptsSigned": 1
+              },
+              "signedSell": {
+                "fn": "v2-sell-fee-on-transfer-safe",
+                "amountIn": "132459234384113990118538",
+                "amountOutMin": "46296031284948741",
+                "selector": "0x791ac947",
+                "nonce": 7701,
+                "gasLimit": "300000",
+                "maxFeePerGas": "18521765168",
+                "maxPriorityFeePerGas": "1000000000",
+                "to": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D"
+              },
+              "sellReceipt": {
+                "status": 1,
+                "block": 25867190,
+                "gasUsed": "119627",
+                "effectiveGasPriceWei": "8669152940",
+                "maxFeePerGas": "18521765168",
+                "maxPriorityFeePerGas": "1000000000",
+                "leg": "sell",
+                "legTotalCeilingWei": "100000000000",
+                "legTipCeilingWei": "25000000000",
+                "withinLegTotalCeiling": true,
+                "withinLegTipCeiling": true
+              },
+              "accounting": {
+                "decoderAmountOut": "48732664510472359",
+                "decoderGasCost": "1037064758753380",
+                "decoderBlock": 25867190,
+                "proceedsAsset": "ETH",
+                "nativeDeltaPlusGasWei": "48732664510472359",
+                "wethDeltaWei": "0",
+                "gasPaidWei": "1037064758753380",
+                "decoderMatchesBalanceChange": true,
+                "decoderGasMatchesReceipt": true,
+                "proceedsAtLeastFloor": true,
+                "floorBelowProceeds": true
+              },
+              "relay": {
+                "callBundle": 2,
+                "sendBundle": 8,
+                "bundleStats": 2,
+                "everyRequestSigned": true,
+                "txs": [
+                  {
+                    "kind": "approve",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      },
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  },
+                  {
+                    "kind": "v2-sell-fee-on-transfer-safe",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  }
+                ]
+              },
+              "ops": [
+                "info:approval.private.landed"
+              ],
+              "sellFinality": "final"
+            }
+          },
+          {
+            "variant": "chain-max-tax",
+            "chainMaxSellTaxBps": 1000,
+            "exit": {
+              "reason": "trailing-stop",
+              "leg": "sell",
+              "amountIn": "132459234384113990118538",
+              "sellTaxBpsGiven": null,
+              "floor": {
+                "quote": "44368949875759889",
+                "floor": "42150502381971894",
+                "slippageBps": 500
+              },
+              "exitApproval": {
+                "allowanceBefore": "0",
+                "approvedAtExit": true,
+                "allowanceAfter": "132459234384113990118538",
+                "txs": [
+                  {
+                    "call": {
+                      "fn": "approve",
+                      "spender": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+                      "amount": "132459234384113990118538",
+                      "selector": "0x095ea7b3",
+                      "nonce": 7700,
+                      "gasLimit": "300000",
+                      "maxFeePerGas": "22000000000",
+                      "maxPriorityFeePerGas": "2000000000",
+                      "to": "0xa7DE087329BFcda5639247F96140f9DAbe3DeED1"
+                    },
+                    "mined": {
+                      "status": 1,
+                      "block": 25867189,
+                      "gasUsed": "46306",
+                      "effectiveGasPriceWei": "10760882584",
+                      "maxFeePerGas": "22000000000",
+                      "maxPriorityFeePerGas": "2000000000",
+                      "leg": "sell",
+                      "legTotalCeilingWei": "100000000000",
+                      "legTipCeilingWei": "25000000000",
+                      "withinLegTotalCeiling": true,
+                      "withinLegTipCeiling": true
+                    }
+                  }
+                ]
+              },
+              "requote": {
+                "quote": "44368949875759889",
+                "floor": "42150502381971894",
+                "slippageBps": 500
+              },
+              "privateSell": {
+                "landed": true,
+                "lastSignedHash": null,
+                "attemptsSigned": 1
+              },
+              "signedSell": {
+                "fn": "v2-sell-fee-on-transfer-safe",
+                "amountIn": "132459234384113990118538",
+                "amountOutMin": "42150502381971894",
+                "selector": "0x791ac947",
+                "nonce": 7701,
+                "gasLimit": "300000",
+                "maxFeePerGas": "18521765168",
+                "maxPriorityFeePerGas": "1000000000",
+                "to": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D"
+              },
+              "sellReceipt": {
+                "status": 1,
+                "block": 25867190,
+                "gasUsed": "119627",
+                "effectiveGasPriceWei": "8669152940",
+                "maxFeePerGas": "18521765168",
+                "maxPriorityFeePerGas": "1000000000",
+                "leg": "sell",
+                "legTotalCeilingWei": "100000000000",
+                "legTipCeilingWei": "25000000000",
+                "withinLegTotalCeiling": true,
+                "withinLegTipCeiling": true
+              },
+              "accounting": {
+                "decoderAmountOut": "48732664510472359",
+                "decoderGasCost": "1037064758753380",
+                "decoderBlock": 25867190,
+                "proceedsAsset": "ETH",
+                "nativeDeltaPlusGasWei": "48732664510472359",
+                "wethDeltaWei": "0",
+                "gasPaidWei": "1037064758753380",
+                "decoderMatchesBalanceChange": true,
+                "decoderGasMatchesReceipt": true,
+                "proceedsAtLeastFloor": true,
+                "floorBelowProceeds": true
+              },
+              "relay": {
+                "callBundle": 3,
+                "sendBundle": 12,
+                "bundleStats": 3,
+                "everyRequestSigned": true,
+                "txs": [
+                  {
+                    "kind": "approve",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  },
+                  {
+                    "kind": "v2-sell-fee-on-transfer-safe",
+                    "simulations": [
+                      {
+                        "reverted": false,
+                        "reason": null
+                      }
+                    ],
+                    "forwarded": true,
+                    "forwardError": null
+                  }
+                ]
+              },
+              "ops": [
+                "warn:exit.sell-tax.assumed-max",
+                "info:approval.private.landed"
+              ],
+              "sellFinality": "final"
+            }
+          }
+        ]
+      },
+      "detail": "bought 0.05 ETH; two trailing-stop exits from the same post-buy state (measured tax, chain maximum tax) through routineSellFloor (net of tax), ensureApproval, buildV2SellTx, submitPrivateSell and decodeReceipt",
+      "test": "test/fork/phase24/production-sell-replay.fork.test.ts > Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34, D-31, D-32, D-17) POSTFIX-TAXED-routine: every taxed candidate, the production V2 builder (fee-on-transfer-safe) with the net-of-tax routine floor",
+      "run": 1,
+      "txHashes": {
+        "result.exits[0].exit.exitApproval.txs[0].mined.hash": "0x46cf3bcfddf291f90249f7b26ddeb9f5757d2b84cbb5a9f479ed7c9341dbfb41",
+        "result.exits[0].exit.privateSell.txHash": "0x23e992e512733b0832c9b2d46aa2b13dc3b062ed96f3fb0490f7115ddef89c5a",
+        "result.exits[0].exit.sellReceipt.hash": "0x23e992e512733b0832c9b2d46aa2b13dc3b062ed96f3fb0490f7115ddef89c5a",
+        "result.exits[0].exit.relay.txs[0].hash": "0x46cf3bcfddf291f90249f7b26ddeb9f5757d2b84cbb5a9f479ed7c9341dbfb41",
+        "result.exits[0].exit.relay.txs[1].hash": "0x23e992e512733b0832c9b2d46aa2b13dc3b062ed96f3fb0490f7115ddef89c5a",
+        "result.exits[1].exit.exitApproval.txs[0].mined.hash": "0x1fd3870a43ca953305b51a5e231c1e61c69d357e250ee8be29810f1f0bceb0fe",
+        "result.exits[1].exit.privateSell.txHash": "0x98842cea9ddbcc6b32125c9cb3003ec9dfb6c8d56eb516999f52aa145fffb99a",
+        "result.exits[1].exit.sellReceipt.hash": "0x98842cea9ddbcc6b32125c9cb3003ec9dfb6c8d56eb516999f52aa145fffb99a",
+        "result.exits[1].exit.relay.txs[0].hash": "0x1fd3870a43ca953305b51a5e231c1e61c69d357e250ee8be29810f1f0bceb0fe",
+        "result.exits[1].exit.relay.txs[1].hash": "0x98842cea9ddbcc6b32125c9cb3003ec9dfb6c8d56eb516999f52aa145fffb99a"
+      }
+    },
+    {
+      "id": "POSTFIX-APPROVAL",
+      "forkBlock": 17216118,
+      "result": {
+        "case": "approve-at-buy",
+        "token": "0x12970E6868f88f6557B76120662c1B3E50A646bf",
+        "held": "29225606718314671451453665298",
+        "fork": {
+          "pinnedBaseFeeWei": "88204637849",
+          "setBaseFeeWei": "10000000000"
+        },
+        "allowanceEqualsHeld": true,
+        "approval": {
+          "entry": "approvePrivately (approve-at-buy)",
+          "kind": "approved",
+          "spender": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+          "amount": "29225606718314671451453665298",
+          "allowanceBefore": "0",
+          "allowanceAfter": "29225606718314671451453665298",
+          "mined": {
+            "status": 1,
+            "block": 17216120,
+            "gasUsed": "46356",
+            "effectiveGasPriceWei": "10760524500",
+            "maxFeePerGas": "22000000000",
+            "maxPriorityFeePerGas": "2000000000",
+            "leg": "sell",
+            "legTotalCeilingWei": "100000000000",
+            "legTipCeilingWei": "25000000000",
+            "withinLegTotalCeiling": true,
+            "withinLegTipCeiling": true
+          },
+          "relay": {
+            "callBundle": 2,
+            "sendBundle": 8,
+            "bundleStats": 2,
+            "everyRequestSigned": true,
+            "txs": [
+              {
+                "kind": "approve",
+                "simulations": [
+                  {
+                    "reverted": false,
+                    "reason": null
+                  }
+                ],
+                "forwarded": true,
+                "forwardError": null
+              }
+            ]
+          },
+          "ops": [
+            "info:approval.private.landed"
+          ]
+        }
+      },
+      "detail": "LADYS bought at settledForkBlock; approvePrivately(token, V2 router, held, sell) as bot.approveAtBuy calls it, sent through the Flashbots strategy and the capture relay",
+      "test": "test/fork/phase24/production-sell-replay.fork.test.ts > Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34, D-31, D-32, D-17) POSTFIX-APPROVAL: approve-at-buy for a fresh position (approvePrivately, the routine leg)",
+      "run": 1,
+      "txHashes": {
+        "result.approval.mined.hash": "0xc658fe9f8e97340d905397e91ab1e90d31b800cffd853d4df0b8ece04c35ca52",
+        "result.approval.relay.txs[0].hash": "0xc658fe9f8e97340d905397e91ab1e90d31b800cffd853d4df0b8ece04c35ca52"
+      }
+    }
+  ],
+  "premises": [
+    {
+      "case": "POSTFIX-LADYS-routine",
+      "premise_row": "OD-14 (D-28): the 24-04 OD-14 row, its LADYS routine half",
+      "premise": "a routine private sell built by the production code carries a floor from a fresh sell quote of the held amount (integer bps, rounded down, never above the quote) and executes on the real LADYS pool",
+      "observed": "at block 17216118 the production trailing-stop exit (routineSellFloor -> ensureApproval in withNonceLock -> requote -> buildV2SellTx -> submitPrivateSell through the bot's own Flashbots strategy -> decodeReceipt) took the V2 quote net of the chain maximum sell tax (no measured tax on the position; 1000 bps, logged exit.sell-tax.assumed-max): quote 8946600318901727 wei, floor 8499270302956640 wei (500 bps); the exit approval went private through the relay and landed at 21 gwei max fee / 1 gwei tip (sell leg ceilings 100 gwei total, 25 gwei tip); the signed sell was swapExactTokensForETHSupportingFeeOnTransferTokens with amountOutMin equal to the floor; it landed on its first attempt, status 1, block 17216121, proceeds 9940122798949119 wei (the same as 24-04's quote and proceeds) above the floor; the decoder's amountOut equals the wallet's ETH change plus gas; finality final",
+      "verdict": "agrees"
+    },
+    {
+      "case": "POSTFIX-V3-routine",
+      "premise_row": "OD-14 (D-28) on V3; 24-04 has no V3 routine row (its OD-14 row is V2 LADYS plus the anti-rug cases)",
+      "premise": "a routine private V3 sell built by the production code carries a floor from a fresh QuoterV2 quote of the held amount and executes",
+      "observed": "PEPE (eth-v3-trailing.json, fee tier 10000) at block 17065792: QuoterV2 quote 9801045851034843 wei, floor 9310993558483100 wei (500 bps); the exit approval to SwapRouter02 went private and landed inside the sell leg ceilings; the signed sell was multicall(exactInputSingle) with amountOutMinimum equal to the floor; first attempt, status 1, block 17065797, proceeds 9801045851034843 WETH wei (equal to the quote) above the floor; the decoder's amountOut equals the wallet's WETH change; finality final",
+      "verdict": "agrees"
+    },
+    {
+      "case": "POSTFIX-HORSE-antirug",
+      "premise_row": "OD-14 as re-ruled by D-59 (the 24-04 OD-14 row, verdict contradicts, operator ruling D-59: keep D-28 as written; the drained-pool revert is recorded, not handled)",
+      "premise": "the anti-rug private sell built by the production code signs amountOutMin 0 (the only zero floor D-28 allows), and after a full drain it reverts at any floor, as 24-04 recorded and D-59 accepted",
+      "observed": "HORSE at block 18401608: approve-at-buy (approvePrivately) went private and landed (21 gwei / 1 gwei, inside the sell leg ceilings), so the exit needed no approval; the real removal replayed with its minimums zeroed (the exact replay reverted 'UniswapV2Router: INSUFFICIENT_A_AMOUNT' after the test's buy moved the reserves, as in 24-04); the production anti-rug exit signed swapExactTokensForETHSupportingFeeOnTransferTokens with amountOutMin 0 on the antirug-sell leg; the relay simulation reverted 'TransferHelper: TRANSFER_FROM_FAILED', so the strategy sent nothing (exit.private.not-landed); the same production-signed bytes sent straight to the node mined with status 0 and the same reason: the 24-04 fact D-59 ruled on, unchanged",
+      "verdict": "agrees"
+    },
+    {
+      "case": "POSTFIX-V3RUG-antirug",
+      "premise_row": "OD-14 as re-ruled by D-59 (as above); D-55 (a usable V3 rug exists)",
+      "premise": "on every captured V3 rug the production anti-rug private V3 sell signs amountOutMinimum 0, and after the removal it reverts, as 24-04 recorded and D-59 accepted",
+      "observed": "all three captured V3 rugs ran (no D-55 gap): AGI block 25905048 (exact removal replay), DECIST 25905450 (exact), KEK 25902449 (minimums zeroed, as in 24-04); each pool held 0 liquidity after the removal; approve-at-buy to SwapRouter02 went private and landed for each; each production anti-rug exit signed multicall(exactInputSingle) with amountOutMinimum 0 on the antirug-sell leg; each relay simulation reverted (require(false)) and the strategy sent nothing; the same bytes sent straight to the node mined with status 0, 'Transaction reverted without a reason string': the 24-04 fact D-59 ruled on, unchanged",
+      "verdict": "agrees"
+    },
+    {
+      "case": "POSTFIX-TAXED-routine",
+      "premise_row": "D-28+D-34 (OD-14, case ii) and D-34 (OD-39): the two 24-04 rows on taxed tokens",
+      "premise": "the routine fee-on-transfer-safe sell of a taxed token, built by the production code with the net-of-tax floor, executes (and every V2 sell uses swapExactTokensForETHSupportingFeeOnTransferTokens)",
+      "observed": "the three taxed V2 candidates (buy tax 199, 199 and 100 bps, measured from the test's buy at blocks 26417187 and 25867187) and the untaxed control (0 bps), each sold twice from the same post-buy state: with the measured tax as the position's sellTaxBps and with no measured tax (the chain maximum, 1000 bps, logged exit.sell-tax.assumed-max). All 8 production sells signed swapExactTokensForETHSupportingFeeOnTransferTokens (selector 0x791ac947) with amountOutMin equal to the net-of-tax floor (500 bps below the net quote), went private, landed on their first attempt with status 1 inside the sell leg ceilings, paid proceeds above the floor (for example 0xfAd45E47: floor 45357732998402615 wei at 199 bps and 41662546641099153 wei at 1000 bps, proceeds 47753835352365432 wei in both), and the decoder's amountOut equals the wallet's ETH change plus gas; the exit approvals all went private (the chain-max-tax exits' landed on a second attempt because of the test relay defect AUD-TESTI-038, at 22 gwei / 2 gwei, inside the ceilings)",
+      "verdict": "agrees"
+    },
+    {
+      "case": "POSTFIX-APPROVAL",
+      "premise_row": "D-31 (OD-37); 24-04 has no approval row (the approval path did not exist before 24-16), so this row records the first fork evidence for it",
+      "premise": "right after a buy, approve-at-buy sends one approval for the received balance, only to the router the position sells through, privately and inside the routine sell leg ceilings",
+      "observed": "LADYS at block 17216118: approvePrivately(token, V2 router, held, 'sell') as src/bot.ts approveAtBuy calls it went through the bot's Flashbots strategy (every relay request signed), allowance 0 -> 29225606718314671451453665298 (equal to the held amount), status 1; it landed on a second attempt at 22 gwei max fee / 2 gwei tip (inside 100 gwei / 25 gwei) because the test relay did not forward the first attempt's bytes, which equalled the LADYS case's exit approval (AUD-TESTI-038); the same production path landed on its first attempt wherever its bytes were new (the HORSE and three V3 rug approve-at-buy sends, every first exit approval)",
+      "verdict": "agrees"
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "id": "AUD-DASH-016",
+  "title": "The Anti-Rug Monitor's empty state always says \"Anti-rug monitoring is active\"",
+  "kind": "finding",
+  "area": "dashboard",
+  "slice": "DASH",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [],
+  "files": [
+    "dashboard/src/components/anti-rug/AntiRugMonitorTile.tsx"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "dashboard/src/components/anti-rug/AntiRugMonitorTile.tsx:97-102@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "the unconditional no-events copy \"Anti-rug monitoring is active\" (24-REVIEW.md cites :254-259, which does not match this file at 1fc79b69; the site is located by its code); 24-REVIEW.md WR-49"
+    }
+  ],
+  "sibling_sites_checked": "Not searched again at registration: plan 24-22 Task 2 registers the review's finding as written (24-REVIEW.md WR-49, its File: line at 1fc79b69; none of its files has changed since). The reviewer's sibling reading is in that entry; the fix plan 24-28 checks sibling sites with its fix.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital none, graded by the 24-22 executor (slice 1) under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\". Effect: the Anti-Rug Monitor's empty state always says anti-rug monitoring is active. A false statement on screen. Registered from 24-REVIEW.md WR-49 (24-VERIFICATION.md Code Review Gaps).",
+  "duplicate_of": null,
+  "related": [],
+  "tags": [
+    "phase-24",
+    "code-review-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-51",
+  "recommendation": "In Phase 24 scope by D-254; fixed in plan 24-28 under D-120",
+  "reported_by": [
+    "claude (Phase 24 code review, slice R6, reviewer ID WR-14; 24-REVIEW.md WR-49)",
+    "claude (24-22 executor)"
+  ],
+  "found_date": "2026-11-20",
+  "audited_sha": "1fc79b69810783bcdacc319d4094e87588445f47",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "The empty state's sentence follows the chain's anti-rug state (lib/antiRugSurfaces.ts monitorStatusSentence): active only when connected, not received yet with no state",
+    "test_id": "AUD-DASH-016",
+    "fix_commit": "1a19c6f1cdc8cac90f4261621b40b30e7aeeb870"
+  }
+}

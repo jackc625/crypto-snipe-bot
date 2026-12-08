@@ -76,12 +76,46 @@ vi.doMock('../../../src/utils/tokenSafety', () => ({
 vi.doMock('../../../src/utils/honeypot', () => ({ simulateHoneypotRoundtrip: simulateHoneypotRoundtripMock }));
 vi.doMock('../../../src/utils/honeypot/bytecodeScan', () => ({ isMutableTokenForChain: isMutableTokenForChainMock }));
 vi.doMock('../../../src/utils/honeypot/sanitize', () => ({ sanitizeReason: (r: string) => r }));
-vi.doMock('../../../src/utils/blocklist', () => ({ BLOCKLIST: { tokens: new Set(), pairs: new Set() } }));
 vi.doMock('../../../src/utils/notifier', () => ({ sendTelegramAlert: vi.fn(), sendCtxAlert: sendCtxAlertMock }));
 
 vi.doMock('../../../src/utils/db', () => ({
+    listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
     db: { prepare: vi.fn(), pragma: vi.fn(), exec: vi.fn(), transaction: vi.fn() },
     insertTrade: { run: insertTradeRunMock },
+    // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+    insertExitAttempt: vi.fn(() => 1),
+    appendExitAttemptHash: vi.fn(),
+    resolveExitAttempt: vi.fn(() => true),
+    markExitAttemptReorgedOut: vi.fn(() => true),
+    getExitAttempt: vi.fn(() => undefined),
+    selectUnresolvedExitAttempts: vi.fn(() => []),
+    hasUnresolvedExitAttempt: vi.fn(() => false),
+    // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): the anti-rug circuit breaker state (schema 16).
+    recordBreakerTrip: vi.fn(),
+    updateBreakerTripEvents: vi.fn(),
+    recordBreakerReset: vi.fn(() => true),
+    selectTrippedBreakers: vi.fn(() => []),
+    getBreakerRow: vi.fn(() => undefined),
+    selectOtherExitAttemptsOnChain: vi.fn(() => []),
+    parseExitAttemptHashes: vi.fn(() => []),
+    runInTransaction: vi.fn((fn: () => unknown) => fn()),
+    recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+        const r = (insertTradeRunMock as (r: unknown) => unknown)(row) as { lastInsertRowid?: number | bigint } | undefined;
+        const rowId = Number(r?.lastInsertRowid ?? 1);
+        also?.(rowId, true);
+        return { rowId, inserted: true };
+    }),
+    // Plan 24-10 (AUD-DB-004, D-12): the buy writes its write-ahead intent row and links its trades row
+    // to it in one transaction (insertTradeAndLinkIntent); the link calls the same insertTrade spy.
+    insertBuyIntent: { run: () => ({ lastInsertRowid: 1 }) },
+    // Plan 24-10 Task 6 (AUD-BUY-004, D-13): the in-lock re-check reads the unresolved intents (none here).
+    selectUnresolvedIntents: { all: () => [] },
+    // Plan 24-13 (operator ruling D-70): the deliberate buy's open-position check (no open buy row here; inert stub).
+    selectOpenBuyOfToken: { get: () => undefined },
+    appendIntentHash: { run: () => undefined },
+    resolveBuyIntent: { run: () => undefined },
+    getBuyIntent: { get: () => undefined },
+    insertTradeAndLinkIntent: (_id: number, p: unknown) => { insertTradeRunMock(p); return 1; },
     updateTradeStatus: { run: updateTradeStatusRunMock },
     isTokenSniped: { get: isTokenSnipedGetMock },
     getTradeIdForPendingToken: { get: getTradeIdForPendingTokenGetMock },
@@ -116,14 +150,24 @@ vi.doMock('../../../src/exitEngine', () => ({
     startExitMonitor: startExitMonitorMock,
     resumeExitMonitor: vi.fn(),
     setExitWorkerWatchdog: vi.fn(),
-    computePublicMinOut: vi.fn(),
 }));
 
-vi.doMock('../../../src/anti-rug/lpBaseline', () => ({ snapshotLpBaseline: vi.fn() }));
+// Plan 24-10 Task 5 (AUD-BUY-020, D-12, D-66): the snipe reads the LP baseline before its trades row and stores it in the row's transaction.
+vi.doMock('../../../src/anti-rug/lpBaseline', () => ({ snapshotLpBaseline: vi.fn(), readLpBaseline: async () => ({ poolType: 'v2', pairOrPoolAddress: 'pair', snapshotBlock: 1 }), persistLpBaseline: () => undefined }));
 vi.doMock('../../../src/anti-rug/detector', () => ({ registerAntiRugPosition: vi.fn(), startChainAntiRugListener: vi.fn() }));
 vi.doMock('../../../src/anti-rug/allowlist', () => ({ verifyAllowlistAtStartup: vi.fn() }));
 vi.doMock('../../../src/api/ws/broadcaster', () => ({ broadcast: vi.fn(), addClient: vi.fn(), removeClient: vi.fn(), getClientCount: vi.fn().mockReturnValue(0) }));
-vi.doMock('../../../src/riskManager', () => ({ canSnipe: canSnipeMock, recordSnipe: recordSnipeMock }));
+vi.doMock('../../../src/riskManager', () => ({
+    canSnipe: canSnipeMock,
+    recordSnipe: recordSnipeMock,
+    // Plan 24-10 Task 7 (AUD-BUY-010, D-13): the handlers reserve the risk budget before their first await;
+    // the reservation forwards to this file's canSnipe stub, so its answers decide the gate as before.
+    reserveRiskBudget: (chain: string, amount: string, cap: string) => {
+        const result = (canSnipeMock)(chain, amount, cap);
+        return { result, reservation: result.allowed ? { id: 1, chain, wei: 0n, released: false } : null };
+    },
+    releaseRiskBudget: () => undefined,
+}));
 
 // The mode-aware affordability gate PASSES so the snipe reaches the buy submit.
 vi.doMock('../../../src/preflight', () => ({
@@ -163,12 +207,18 @@ function makeCtx() {
             antiRug: {}, allowlist: [], explorerUrl: 'https://etherscan.io', minLiquidityThreshold: '0.1',
         },
         httpProvider: {
+            // Plan 24-10 (AUD-DB-004, D-12): the buy reads the head for its intent row's created_block.
+            getBlockNumber: async () => 100,
             getBalance: vi.fn().mockResolvedValue(BigInt('1000000000000000000')),
             getFeeData: vi.fn().mockResolvedValue({
                 maxFeePerGas: BigInt('30000000000'),
                 maxPriorityFeePerGas: BigInt('10000000000'),
                 gasPrice: BigInt('30000000000'),
             }),
+            // Plan 24-12 (AUD-TX-007, OD-55, D-17): the entry gate and the strategies read the REAL base
+            // fee from the latest block; it is the base fee this fee data implies (maxFeePerGas = 2 x base
+            // + priority), so every priced and submitted number is unchanged.
+            getBlock: vi.fn().mockResolvedValue({ number: 100, baseFeePerGas: 10_000_000_000n }),
         },
         wsProvider: null,
         wallet: { address: '0xWallet', populateTransaction: vi.fn().mockResolvedValue({}) },
@@ -266,7 +316,10 @@ describe('Phase 21.3 — snipe fail-clean (STOP-THE-LINE-05-D) [REAL-PATH]', () 
         expect(fields.token).toBe(targetToken);
         expect(fields.chain).toBe('eth');
         expect(fields.poolType).toBe('v2');
-        expect(fields.attempts).toBe(4);
+        // Plan 24-25 Task 4 (AUD-BUY-057, IN-08): the attempts the escalation signed (the buy intent's
+        // recorded hashes); this test's mocked sendTxWithRetry throws before any attempt is signed (was:
+        // the constant 4 whatever ran).
+        expect(fields.attempts).toBe(0);
         // The per-builder telemetry pointer (the stats live in the strategy's
         // op:flashbots.bundle.stats logs).
         expect(fields.statsRef).toBe('op:flashbots.bundle.stats');

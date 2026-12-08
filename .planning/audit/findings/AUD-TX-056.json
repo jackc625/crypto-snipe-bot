@@ -1,0 +1,73 @@
+{
+  "id": "AUD-TX-056",
+  "title": "A Flashbots takeover attempt whose fan-out throws leaves the exit's broadcast handle with the takeover hash and no lender hashes, so the no-double-sell guard reads a lender that mines as landed-not-ours and skips the anti-rug public fallback",
+  "kind": "finding",
+  "area": "src",
+  "slice": "TX",
+  "severity": "S1",
+  "capital_impact": "LOSS",
+  "classes": [
+    "C07",
+    "C13"
+  ],
+  "files": [
+    "src/utils/mevStrategies/flashbots.ts",
+    "src/utils/txManager.ts",
+    "src/exitEngine.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/utils/mevStrategies/flashbots.ts:570-579@36bb011cb941df56ab260bc370157b45f4a5ea1c",
+      "note": "signAndSubmit writes broadcast.signedTxHash and submittedNonce (the takeover hash at the lent nonce) before the raw fan-out, but not the lender's hashes, which reach the handle only through SubmitResult.lenderHashes after submit returns (24-REVIEW.md CR-24)"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/mevStrategies/flashbots.ts:592-610@36bb011cb941df56ab260bc370157b45f4a5ea1c",
+      "note": "a non-timeout fan-out error (res.error, or a thrown non-TIMEOUT error) throws out of signAndSubmit before any SubmitResult; the relay-timeout branch at :536-545 writes the handle the same way"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/txManager.ts:283-291@36bb011cb941df56ab260bc370157b45f4a5ea1c",
+      "note": "escalatePrivateSell returns lastLenderHashes from the handle: stale or unset after the throw, so the guard (exitEngine.ts afterMiss) reconciles the takeover hash with no lender hashes"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-TX-056.test.ts (24-31 slice 4, Node 22.16.0, the realpath harness)",
+      "note": "ETH takeover world: T's anti-rug sell takes over a settling deliberate public buy with a Flashbots bundle, sendBundle succeeds, the fan-out for the next target block answers a JSON-RPC error, the lender mines one block later: no exit.fallback.lost-race, exit.fallback.failsafe.inconclusive once, no public fallback sell (knownBug fanout-throw-lender-read-landed-not-ours)"
+    }
+  ],
+  "sibling_sites_checked": "bloXroute (bloxroute.ts signAndRelay) and passthrough (passthrough.ts) takers never write the handle's signedTxHash themselves during a takeover attempt: the shared helper writes it from the SubmitResult together with lenderHashes (reconciliation.ts:1528-1533), and bloXroute's settleOpenNonce skips a takeover nonce; no other site leaves the takeover hash on the handle without its lender hashes.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S1, capital LOSS, graded by the 24-31 slice 4 executor under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"; ordered fixed in plan 24-31 by D-623 and kept by D-669 (round-2 critical CR-24). Effect: the anti-rug public fallback is skipped mid-rug and a failure is counted; the sell waits for the next dispatch while liquidity is pulled. Condition: on ETH, an anti-rug sell taking over a settling public transaction, a relay error on any fan-out call after sendBundle succeeded, and the lender mining before the guard's reconcile.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TX-036",
+    "AUD-TX-051"
+  ],
+  "tags": [
+    "phase-24",
+    "capital"
+  ],
+  "escalation_ref": "ESC-TX-06",
+  "od_ref": "OD-54",
+  "recommendation": "Fix in plan 24-31 Task 6 under D-120 (D-57, D-411): wherever signAndSubmit writes broadcast.signedTxHash and submittedNonce, also write broadcast.lenderHashes = tk !== null ? tk.priorHashes : undefined; the bloXroute and passthrough takers keep the same rule",
+  "reported_by": [
+    "claude (Phase 24 code review round 2, 24-REVIEW.md CR-24)",
+    "claude (24-31 executor, slice 4)"
+  ],
+  "found_date": "2026-12-08",
+  "audited_sha": "36bb011cb941df56ab260bc370157b45f4a5ea1c",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "a Flashbots takeover attempt writes its lender hashes to the handle with its hash and nonce before the fan-out; the guard reads the lender mining as a lost race and the public fallback sells on the next nonce",
+    "test_id": "AUD-TX-056",
+    "fix_commit": "5288c95f784fcf17736299e89f6a4cd3ffa4bece"
+  }
+}

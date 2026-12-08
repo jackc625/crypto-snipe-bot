@@ -1,0 +1,148 @@
+{
+  "id": "AUD-EXIT-003",
+  "kind": "finding",
+  "head": "a7623c1b2669ab9c84f7422c045a77025b05acf9",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "1459f2765e6d3f4cf687b075ec7422f23da5edff"
+  ],
+  "codeCommits": [],
+  "provedAt": "1459f2765e6d3f4cf687b075ec7422f23da5edff",
+  "revertedPaths": [
+    "src/exitEngine.ts",
+    "src/utils/db.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-EXIT-003.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-EXIT-003.test.ts": "4a79c85fdc495e080d670026464182a19ce83b2450f0db3ff7e0d4f2b6bad3ce"
+  },
+  "tests": [
+    "null-quote-suppresses-urgency-exit: with every exit quote failing for 31 minutes after the buy, the 30-minute urgency exit never fires",
+    "probe-is-eth-buy-wei-as-token-amount: for a 9-decimal token every exit quote sells parseEther(snipe amount) raw token units",
+    "zero-entry-infinite-ratio-fires-every-partial-tier: a 0 first quote is kept as the entry, a 1 percent price rise reads Infinity and both partial tiers sell at once",
+    "zero-entry-nan-ratio-fires-stop-loss: a 0 first quote and an unchanged pool read NaN, and the stop-loss sells the whole position on the first tick"
+  ],
+  "claims": [
+    "null-quote-suppresses-urgency-exit",
+    "probe-is-eth-buy-wei-as-token-amount",
+    "zero-entry-infinite-ratio-fires-every-partial-tier",
+    "zero-entry-nan-ratio-fires-stop-loss"
+  ],
+  "assertions": [
+    {
+      "claim": "null-quote-suppresses-urgency-exit",
+      "file": "test/realpath/triage/AUD-EXIT-003.test.ts",
+      "testTitle": "null-quote-suppresses-urgency-exit: with every exit quote failing for 31 minutes after the buy, the 30-minute urgency exit never fires",
+      "correctSha256": "64f220f1d5f622d13998641a03903bfa2c2c4d38067fafecbc3e7c9fe5aa2c39",
+      "actualSha256": "66fb52007b24808fecc58740e9e74920e21d938afef94c31f6f3847592dae8d3"
+    },
+    {
+      "claim": "probe-is-eth-buy-wei-as-token-amount",
+      "file": "test/realpath/triage/AUD-EXIT-003.test.ts",
+      "testTitle": "probe-is-eth-buy-wei-as-token-amount: for a 9-decimal token every exit quote sells parseEther(snipe amount) raw token units",
+      "correctSha256": "d7f503c1d59333b81c77f4eedcfb621e1e970a9518b9091979a7e2ad3d6b660b",
+      "actualSha256": "e254955d9bb2a6034819c5c0a517fdaf8786c760c2b237c0d8f071c316423778"
+    },
+    {
+      "claim": "zero-entry-infinite-ratio-fires-every-partial-tier",
+      "file": "test/realpath/triage/AUD-EXIT-003.test.ts",
+      "testTitle": "zero-entry-infinite-ratio-fires-every-partial-tier: a 0 first quote is kept as the entry, a 1 percent price rise reads Infinity and both partial tiers sell at once",
+      "correctSha256": "0e50b5ef1b03ad9d4dc2540a3fa73060eb7e61064619284c18eb85408ca3073c",
+      "actualSha256": "e69c5af371d37f6cfdc51cfad2eb172a9624e432027068a154143a9deedad609"
+    },
+    {
+      "claim": "zero-entry-nan-ratio-fires-stop-loss",
+      "file": "test/realpath/triage/AUD-EXIT-003.test.ts",
+      "testTitle": "zero-entry-nan-ratio-fires-stop-loss: a 0 first quote and an unchanged pool read NaN, and the stop-loss sells the whole position on the first tick",
+      "correctSha256": "988d1469ba4598e4f42b4e2ada258e58b01ee92f2663d9402e9e9b0370fe9700",
+      "actualSha256": "9634633ae2f32935843f46786cb490ab35ed44738caab4af2d309e0e1e9e434b"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T025608-14500-18bbd4"
+      },
+      "total": 4,
+      "failed": 4,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "probe-is-eth-buy-wei-as-token-amount",
+        "zero-entry-infinite-ratio-fires-every-partial-tier",
+        "zero-entry-nan-ratio-fires-stop-loss",
+        "null-quote-suppresses-urgency-exit"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T025628-23320-f521e0"
+      },
+      "total": 4,
+      "failed": 4,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "probe-is-eth-buy-wei-as-token-amount",
+        "zero-entry-infinite-ratio-fires-every-partial-tier",
+        "zero-entry-nan-ratio-fires-stop-loss",
+        "null-quote-suppresses-urgency-exit"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T025647-20424-757286"
+      },
+      "total": 4,
+      "failed": 0,
+      "passed": 4,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T025701-10860-33060d"
+      },
+      "total": 4,
+      "failed": 0,
+      "passed": 4,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-20T02:55:33.221Z",
+  "finishedAt": "2026-11-20T02:57:15.342Z"
+}

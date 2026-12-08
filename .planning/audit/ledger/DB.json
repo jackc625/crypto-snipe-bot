@@ -54,7 +54,8 @@
       "AUD-DB-003",
       "AUD-DB-013",
       "AUD-DB-014",
-      "AUD-BUY-010"
+      "AUD-BUY-010",
+      "AUD-TX-031"
     ]
   },
   {
@@ -74,7 +75,8 @@
       "AUD-RAIL-002",
       "AUD-FORENSIC-001",
       "AUD-DB-021",
-      "AUD-DB-022"
+      "AUD-DB-022",
+      "AUD-TX-031"
     ],
     "re_audit": [
       {
@@ -114,7 +116,7 @@
   },
   {
     "path": "src/utils/dbPath.ts",
-    "audited_sha": "53784789e2bd2b678afd124a20e2986c51eaee8b",
+    "audited_sha": "cb8c8921a0e5ee05863ddfef58c7d2d13891f975",
     "findings": [
       "AUD-DB-023",
       "AUD-DB-024"
@@ -128,12 +130,24 @@
           "AUD-DB-024"
         ],
         "note": "Reviewed in full. resolveDbPath anchors to the repo root and gives a per-worker temp file under Vitest (E10). openGuardedDb probes, refuses, then opens with fileMustExist, re-reads dev+ino and user_version through the write handle. Windows path forms normalised. The temp-copy fallback was judged in judgment-reviews.json (question b): a direct read-only open of a live WAL file when the copy failed is acceptable because -wal and -shm exist, it adds no write beyond what SQLite's reader does to -shm, and the write open follows anyway with the identity and version re-checks. A :memory: DB_PATH outside Vitest fails closed at the statSync re-check rather than running on a volatile DB, which is the safe direction. Two defects fixed in 5378478 are registered: AUD-DB-023 (probe cleanup failure) and AUD-DB-024 (linked data folder)."
+      },
+      {
+        "from_sha": "53784789e2bd2b678afd124a20e2986c51eaee8b",
+        "to_sha": "c3b48014e72626e1e770d67098de46999b939664",
+        "findings": "none",
+        "note": "Plan 24-06 (c3b4801, D-51, OD-73), reviewed in full by its author: fixes AUD-DB-025. readSchemaFactsNoTouch now copies a WAL database into mkdtempSync(<database folder>/.csb-db-probe-<pid>-) instead of os.tmpdir(), after sweepLeftoverProbes removes .csb-db-probe-* directories beside the database whose owner pid is not running (process.kill(pid,0) ESRCH; EPERM alive) or whose mtime is over 10 minutes old; this process's own folders and live owners' folders are never swept; lstat directories only; removal errors are left for the next start. The live files are still only read; the fallback and finally cleanup are unchanged; resolveDbPath (E10 Vitest default under os.tmpdir()) is byte-identical. No secret, no new finding."
+      },
+      {
+        "from_sha": "c3b48014e72626e1e770d67098de46999b939664",
+        "to_sha": "cb8c8921a0e5ee05863ddfef58c7d2d13891f975",
+        "findings": "none",
+        "note": "Plan 24-14 (a371008 AUD-DB-026 and cb8c892 AUD-DB-006; OD-74, D-54, D-51), reviewed in full by its author (git diff c3b4801 cb8c892 -- src/utils/dbPath.ts). Additive only; every existing function is byte-identical. readPreflightDbFacts(dbPath, { staleCutoffSec, chains, cwd }) reads what the operator's preflight needs without opening the database: a missing file returns exists false with no SQLite call, a 0-byte file exists true with userVersion null (preflight then refuses it with DB_REFUSED_EMPTY through assertDbOpenable); otherwise it sweeps leftover probe folders (the same sweepLeftoverProbes rule), copies the main file and any -wal and -journal into mkdtempSync(<database folder>/.csb-db-probe-<pid>-), opens only the copy read-only, reads user_version, the sqlite_master count, the stale pending buys (the same SQL as db.ts getStaleTradesQuery), the 'mainnet' row count, the legacy-JSON condition (an empty trades table and a .bot-state.json in cwd) and the chain_state dry-run starts (the same SQL as getAntirugDryRunStarted, guarded by table and column checks for older schemas), and removes the folder in finally (a removal error leaves it for the next sweep). A copy that cannot be read (torn by a live writer, or a hot journal a read-only open cannot roll back) throws, and preflight fails closed. assertCurrentAndNoPendingUpgrade throws DB_REFUSED_OLDER_SCHEMA (version below current) or DB_REFUSED_PENDING_UPGRADE (pending items), each naming the absolute path and npm run db:upgrade; db.ts calls it before any pragma. No secret, no new finding."
       }
     ]
   },
   {
     "path": "src/utils/dbSchema.ts",
-    "audited_sha": "1d1991d26c4d906c2fc2a7a48dbb93457b69e04e",
+    "audited_sha": "d56adbba975e59aca3b64178c9f22a36510bb167",
     "findings": "none",
     "re_audit": [
       {
@@ -141,6 +155,48 @@
         "to_sha": "1d1991d26c4d906c2fc2a7a48dbb93457b69e04e",
         "findings": "none",
         "note": "Moved verbatim from db.ts (D-24, operator-accepted). Body hash equals the audit-base body on HEAD; only the signature line differs, plus the CURRENT_SCHEMA_VERSION export (still 7). Migration idempotence and transaction wrapping unchanged from the base; the base-audited issues stay on their base findings."
+      },
+      {
+        "from_sha": "1d1991d26c4d906c2fc2a7a48dbb93457b69e04e",
+        "to_sha": "c0fb39e98cf027fee1819f39759fb42f4e7d2e29",
+        "findings": "none",
+        "note": "Plan 24-06 (c0fb39e, D-08, OD-59), reviewed in full by its author: fixes AUD-DB-015 with schema version 8. CURRENT_SCHEMA_VERSION 7 -> 8; a new if (version < 8) block creates db_meta(id INTEGER PRIMARY KEY CHECK(id = 1), owner_wallet TEXT COLLATE NOCASE) and inserts one unclaimed row (INSERT OR IGNORE) inside one transaction, then logs. Additive: blocks 1-7 and the final unconditional user_version write (AUD-DB-006, 24-14) are byte-identical; a re-run is a no-op and never resets a claimed owner. R9 schema v8 passed on a baseline copy (a0145ba). No secret, no new finding."
+      },
+      {
+        "from_sha": "c0fb39e98cf027fee1819f39759fb42f4e7d2e29",
+        "to_sha": "4355e1b291ceb0ed521d091efcabae988690fdd0",
+        "findings": "none",
+        "note": "Plan 24-09 Task 6 (AUD-DB-003, OD-64, D-23): diff reviewed (git diff c0fb39e 4355e1b). CURRENT_SCHEMA_VERSION 9; the version 9 step, in one transaction, adds trades.close_kind TEXT CHECK(close_kind IS NULL OR close_kind IN ('zero-balance')) when absent and sets status 'pending' on buy rows that are 'failed' and have an exit_state row (the stored landed evidence); a failed buy with no exit_state row stays failed. Proven by migrations.golden.test.ts (schema-v9.json) and R9 (r9/schema-v9.json). No finding."
+      },
+      {
+        "from_sha": "4355e1b291ceb0ed521d091efcabae988690fdd0",
+        "to_sha": "1120ee35364f715409f748e576902e55164c89de",
+        "findings": "none",
+        "note": "Plan 24-09 Task 8 (AUD-DB-002, OD-58, D-21): diff reviewed (git diff 4355e1b 1120ee3). CURRENT_SCHEMA_VERSION 10; the version 10 step, in one transaction, converts every 'buy' row's amount_in (and a 'fail' row's when present) with parseEther, keyed on version, action and column; sell-side rows untouched; an unreadable or negative amount throws naming the row so nothing is converted. Proven by migrations.golden.test.ts (schema-v10.json, the version 10 cases) and R9 (r9/schema-v10.json). No finding."
+      },
+      {
+        "from_sha": "1120ee35364f715409f748e576902e55164c89de",
+        "to_sha": "d72b2dcd87ced120154be03093fad30731c67374",
+        "findings": "none",
+        "note": "plan 24-09 Task 9 (AUD-DB-013, D-21): schema version 11 adds trades.buy_gas_wei, position_token_units and buy_trade_id and backfills the links and totals (latest landed buy with a lower id at or before the sell; exit_state total, else the linked sells' sum); proven by migrations.golden.test.ts (fixtures/v11-backfill.ts, two named-mutation REDs), R9_ASSERTIONS[11] and r9/schema-v11.json"
+      },
+      {
+        "from_sha": "d72b2dcd87ced120154be03093fad30731c67374",
+        "to_sha": "2727fdede10f4e4c32cf46091790ad8afa9c23b7",
+        "findings": "none",
+        "note": "plan 24-10 Task 2 (D-12, OD-18): diff reviewed (git diff d72b2dc 2727fde -- src/utils/dbSchema.ts). CURRENT_SCHEMA_VERSION 12; the version 12 step, in one transaction, creates buy_intents (token, wallet and pair COLLATE NOCASE; pool_type v2|v3; state CHECK over the seven states claimed, signed, held-receipt-pending, landed, not-landed, reverted, landed-not-ours; signed_hashes JSON default []; trade_id REFERENCES trades(id); created_block NOT NULL; valid_until_block and valid_until_ts) with indexes on state and (chain, token); no existing table touched. Proven by migrations.golden.test.ts (schema-v12.json) and R9 (r9/schema-v12.json, 21b4cf7). No finding."
+      },
+      {
+        "from_sha": "2727fdede10f4e4c32cf46091790ad8afa9c23b7",
+        "to_sha": "a57eb948fbe4a598f7f9f1999984721156358e38",
+        "findings": "none",
+        "note": "Plan 24-14 (cb8c892 AUD-DB-006, a57eb94 db:upgrade; OD-74, D-54), reviewed in full by its author (git diff 2727fde a57eb94 -- src/utils/dbSchema.ts). migrateSchema's steps are byte-identical; its final user_version write now runs only when the value differs (a run on a current database commits nothing). New, opening no database: pendingLegacyItems (read-only: trades rows stamped 'mainnet', and a .bot-state.json in cwd while the trades table is empty); runLegacyDataUpgrade (the JSON import, only into an empty trades table as before, then the 'mainnet' -> 'eth' UPDATE, in one transaction on the given connection; the file renamed to .bak after the commit, or, inside a caller's open transaction, left to the caller through jsonRenamePending and finishLegacyJsonRename; an unparseable JSON throws DB_UPGRADE_LEGACY_JSON_UNREADABLE before any write, where the old import-time code warned and skipped); normalizeLegacyMainnetRowsOn (the same UPDATE db.ts ran). The rename overwrites an existing .bot-state.json.bak, as the import-time code did; db:upgrade takes its verified backup first, so the old .bak is in that backup. No secret, no new finding."
+      },
+      {
+        "from_sha": "a57eb948fbe4a598f7f9f1999984721156358e38",
+        "to_sha": "d56adbba975e59aca3b64178c9f22a36510bb167",
+        "findings": "none",
+        "note": "Plan 24-17 Tasks 1 and 9 (7618dba schema 13, d56adbb schema 14 fixing AUD-EXIT-025; D-29, D-30, D-36, OD-42): diff reviewed in full (git diff a57eb94 d56adbb -- src/utils/dbSchema.ts). CURRENT_SCHEMA_VERSION 12 -> 14. The version 13 step, in one transaction behind a column guard (a re-run is a no-op), rebuilds exit_state with every column of the old table in the same order and definition except entry_price and high_water_mark now nullable REAL, adds probe_amount_raw TEXT, token_decimals INTEGER and sell_tax_bps INTEGER (all NULL on copied rows), copies every row with every value unchanged, and re-creates idx_exit_state_trade; no table references exit_state, so the drop and rename break no key. The version 14 step, in one transaction behind a column guard, adds exit_state.partial_tiers_completed_targets TEXT (NULL) and tiers_legacy INTEGER NOT NULL DEFAULT 0, set to 1 where TRIM(partial_tiers_completed) <> '[]'; the legacy list is kept byte for byte and never converted. Blocks 1-12 and the change-only user_version write are byte-identical. Proven by migrations.golden.test.ts (schema-v13.json, schema-v14.json), R9_ASSERTIONS[13] and [14] and r9/schema-v13.json, r9/schema-v14.json. No secret, no new finding."
       }
     ]
   },

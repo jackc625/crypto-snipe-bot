@@ -84,7 +84,7 @@
     }
   ],
   "sibling_sites_checked": "All module-local anti-rug state: circuitBreaker.ts:73-83 and detector.ts:192 (positionRegistry), :197 (chainState), :247 (pendingV3Burn). The registry and pending maps are rebuilt at boot by resumeAntiRugMonitoring (bot.ts:1989-2145); the breaker is not. A duplicate module load would split all of these maps (RC-17, owned by the TX slice, noted here only). _resetRegistryForTesting (detector.ts:301) and _resetForTesting (circuitBreaker.ts:228) have no production caller (git grep at the base).",
-  "status": "confirmed",
+  "status": "verified",
   "severity_rationale": "S2. The breaker exists to stop a misfiring detector from selling one position after another (exitTrigger.ts:32-35). After a restart the same code and config run with an empty history, so up to `threshold` more emergency sells at minOut 0 can go out before it trips again. Bounded per position; live mode only. The opposite effect (a restart re-enables anti-rug after a trip caused by AUD-ANTIRUG-003) is today the only reset besides the dashboard.",
   "traces": [
     {
@@ -99,5 +99,12 @@
       "outcome": "Judgment: the restart reset loses a protection the design relies on; it is not an intended reset. Evidence: the header promises the trip lasts \"until the operator resets\" it (circuitBreaker.ts:5-7); the acknowledgement trail is built for that reset (ring buffer :30-36, reset log and broadcast :183-203, reset route and modal data antiRug.ts:59-67, :88); and the codebase persists gate state it means to survive restarts (db.ts:691-696). A restart is not an acknowledgement: it can follow a crash, and nothing tells the operator after boot that a chain had tripped."
     }
   ],
-  "recommendation": "Persist the trip (chain_state or its own table), restore it at boot, require the dashboard reset to clear it, and alert at boot when a chain starts tripped; either build the CLI reset the header promises or remove the claim. Card ANTIRUG-04. Phase 24."
+  "recommendation": "Persist the trip (chain_state or its own table), restore it at boot, require the dashboard reset to clear it, and alert at boot when a chain starts tripped; either build the CLI reset the header promises or remove the claim. Card ANTIRUG-04. Phase 24.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "A breaker trip and its trigger events are persisted (antirug_breaker, schema 16), restored at the next start with one boot alert per tripped chain, and cleared only by the dashboard reset (recorded with its time)",
+    "test_id": "AUD-ANTIRUG-010",
+    "fix_commit": "67a5b066be47979f2c753a536e16a448cd1bf929"
+  }
 }

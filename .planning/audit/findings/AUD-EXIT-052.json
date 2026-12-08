@@ -1,0 +1,67 @@
+{
+  "id": "AUD-EXIT-052",
+  "title": "An exit attempt recorded with created_block 0 (a failed head read at recording) scans for its nonce's transaction from genesis and never resolves; with no historical state nothing bounds the search",
+  "kind": "finding",
+  "area": "src",
+  "slice": "EXIT",
+  "severity": "S3",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C07",
+    "C16"
+  ],
+  "files": [
+    "src/exitEngine.ts",
+    "src/utils/walletNonceScan.ts",
+    "src/utils/txSettle.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:3838-3844@176c371eebf035804d00629a959017f92ad546c9",
+      "note": "attemptCreatedBlock answers 0 when the head read fails (24-REVIEW.md WR-68)"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/walletNonceScan.ts:29-30@176c371eebf035804d00629a959017f92ad546c9",
+      "note": "the scan starts at max(0, fromBlock), 64 blocks per re-check, cursor in memory (restarts at 0)"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-EXIT-052.test.ts (24-31 slice 3, Node 22.16.0, the realpath harness with the blockTag narrowing of 176c371e)",
+      "note": "BSC: T's routine exit recorded with created_block 0, its nonce used by the operator's own transaction: (a) three minutes of re-checks never resolve it (knownBug scan-from-genesis-never-resolves); (b) after a restart on a node refusing historical state, the consumer 300 blocks back, the scan reads from block 0 (knownBug historical-refused-scan-from-genesis)"
+    }
+  ],
+  "sibling_sites_checked": "The partial take-profit's recorder uses the same attemptCreatedBlock; the buy intent's created_block is written from a head read that refuses the buy when it fails (bot.ts), so the buy side has no 0 row.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital STRAND, graded by the 24-31 slice 3 executor under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"; ordered fixed in plan 24-31 by D-623. Effect: the attempt stays open for good: every partial take-profit of the position is held back (hasUnresolvedExitAttempt) and the operator gets a by-hand alert for an attempt the chain decided. Condition: one failed head read at the attempt's recording, then its nonce used by a transaction that is none of its hashes.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-EXIT-048",
+    "AUD-EXIT-051"
+  ],
+  "tags": [
+    "phase-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-54",
+  "recommendation": "Fix in plan 24-31 Task 4 under D-120 (D-599, D-04): with created_block 0, locate the block where the wallet's nonce passed N by binary search on getTransactionCount(wallet, blockTag); if a historical read fails, start that attempt's scan at max(0, head - MAX_SCAN_BLOCKS) (txSettle's exported bound) and never retry the search; the [EXIT UNRESOLVED] alert covers a consumer further back",
+  "reported_by": [
+    "claude (Phase 24 code review round 2, 24-REVIEW.md WR-68)",
+    "claude (24-31 executor, slice 3)"
+  ],
+  "found_date": "2026-12-07",
+  "audited_sha": "176c371eebf035804d00629a959017f92ad546c9",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "with created_block 0 the scan start is located by binary search on the wallet nonce at a block; with no historical state the scan reads the last MAX_SCAN_BLOCKS (256) only, the row stays open and EXIT UNRESOLVED is sent once",
+    "test_id": "AUD-EXIT-052",
+    "fix_commit": "84fd641d92d19febfcb22bd848b036754802b367"
+  }
+}

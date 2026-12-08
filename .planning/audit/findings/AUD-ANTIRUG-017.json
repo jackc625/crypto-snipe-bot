@@ -60,7 +60,14 @@
     }
   ],
   "sibling_sites_checked": "Every anti-rug env read: chainRegistry.ts:721-861 (LIVE_EXECUTE, LP_REMOVAL_PCT, CONFIRM_BLOCKS, CIRCUIT_BREAKER_TRIGGERS, CIRCUIT_BREAKER_WINDOW_HOURS, GAS_MULTIPLIER, BACKFILL_CAP_BLOCKS, MAX_BACKFILL_BLOCKS), :881-932 (ALLOWLIST_EXTRA, _V2, _V3), exitTrigger.ts:78 (WATCHDOG_BUDGET_MS, also read by the worker watchdog in bot.ts, BUY row TH-BUY-14). Empty TRIGGERS, WINDOW, GAS_MULTIPLIER, BACKFILL_CAP and MAX_BACKFILL become 0 and fail loud (exit 1), which is correct.",
-  "status": "confirmed",
+  "status": "verified",
   "severity_rationale": "S2: needs an operator configuration mistake, but the mistakes are ordinary (an empty line in .env, a unit suffix) and the effects are silent: emergency sells on any LP movement, no confirmation, an unbounded gas bid, or every exit reported failed. Bounded per position.",
-  "recommendation": "Treat an empty value as unset or reject it; reject 0 for LP_REMOVAL_PCT; cap GAS_MULTIPLIER; parse durations strictly (Number and an integer check) and fail loud. How strict is card ANTIRUG-07. Phase 24."
+  "recommendation": "Treat an empty value as unset or reject it; reject 0 for LP_REMOVAL_PCT; cap GAS_MULTIPLIER; parse durations strictly (Number and an integer check) and fail loud. How strict is card ANTIRUG-07. Phase 24.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "Plan 24-09 Task 3 (OD-53, D-19, D-22): every anti-rug number and WATCHDOG_BUDGET_MS through the one strict parser; empty means the documented default, GAS_MULTIPLIER is bounded 1..5, 60s refuses the boot",
+    "test_id": "AUD-ANTIRUG-017",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-ANTIRUG-017.json"
+  }
 }

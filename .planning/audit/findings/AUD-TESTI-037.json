@@ -1,0 +1,80 @@
+{
+  "id": "AUD-TESTI-037",
+  "title": "The tests that take the sentinel wallet's cross-process test mutex (integration dbUpgrade, realpath AUD-BUY-001, AUD-SCRIPTS-004's launcher cases) count the wait for that mutex inside their own Vitest time limits, while the mutex itself waits up to 10 minutes; in the Wave B gate's full run dbUpgrade's 'mainnet' case took 152.0 s of its 240 s limit, most of it waiting, so more mutex users or a slower machine fail a correct case by timeout",
+  "kind": "finding",
+  "area": "test",
+  "slice": "TESTI",
+  "severity": "S4",
+  "capital_impact": "none",
+  "classes": [
+    "C07"
+  ],
+  "files": [
+    "test/realpath/harness/sentinelWalletMutex.ts",
+    "test/integration/dbUpgrade.test.ts",
+    "test/realpath/triage/AUD-BUY-001.test.ts",
+    "test/realpath/triage/fixtures/deliberateLauncher.ts",
+    "test/realpath/triage/AUD-SCRIPTS-004.test.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "test/realpath/harness/sentinelWalletMutex.ts:34-35@d10778bd6d82fcb6afb82de7733614ba9bdd7853",
+      "note": "SENTINEL_MUTEX_RETRY_MS = 500 and SENTINEL_MUTEX_MAX_WAIT_MS = 10 minutes: one holder at a time across every Vitest worker and process"
+    },
+    {
+      "type": "code",
+      "ref": "test/realpath/harness/sentinelWalletMutex.ts:87-90@d10778bd6d82fcb6afb82de7733614ba9bdd7853",
+      "note": "withSentinelWalletMutex retries every 500 ms of real time until that 10-minute deadline, then throws naming the lock file"
+    },
+    {
+      "type": "code",
+      "ref": "test/integration/dbUpgrade.test.ts:99-129@d10778bd6d82fcb6afb82de7733614ba9bdd7853",
+      "note": "upgrade() and bootOpen() run synchronous spawnRailedChild children (CHILD_TIMEOUT_MS 200 s, line 34); withLock wraps a case's body in withSentinelWalletMutex. Each of the nine cases runs inside withLock under its own { timeout: CASE_TIMEOUT_MS } of 240 s (line 33), so the case limit covers the mutex wait plus every child"
+    },
+    {
+      "type": "code",
+      "ref": "test/integration/dbUpgrade.test.ts:246-267@d10778bd6d82fcb6afb82de7733614ba9bdd7853",
+      "note": "the 'mainnet' case runs three children in a row while holding the mutex: a boot (refused, pending upgrade), the upgrade (backup build and verify, then the rewrite), a boot (opens)"
+    },
+    {
+      "type": "code",
+      "ref": "test/realpath/triage/fixtures/deliberateLauncher.ts:136-152@d10778bd6d82fcb6afb82de7733614ba9bdd7853",
+      "note": "withLauncher spawns the bot only after it holds the mutex, so AUD-SCRIPTS-004's inner boot window (BOOT_MS 150 s) starts after the wait; only the test's total (420 s) includes it. AUD-BUY-001.test.ts:191 takes the mutex the same way (420 s test limit)"
+    },
+    {
+      "type": "command",
+      "ref": "plan 24-15 gate run vpu-20261119T042513-11628-d59194 (wave-gate.sh B at 94e7de2), the suite's JSON report",
+      "note": "the three files ran at the same time (dbUpgrade 04:25:15-04:29:06, AUD-SCRIPTS-004 04:25:42-04:28:57, AUD-BUY-001 04:25:43-04:27:24, about 231 s); their 14 mutex-holding tests' durations sum to about 520 s, so more than half of it was waiting (only one can hold the mutex). dbUpgrade 'mainnet' case 152.0 s of 240 s (27.4 s in an AC-10 run of 102 files); AUD-SCRIPTS-004 no-buy-guards 128.7 s (31.1, 132.5 and 83.9 s in the three AC-10 runs; the same launcher path without guards, no-typed-confirmation, 25.3 s). Every test passed in all four runs"
+    }
+  ],
+  "sibling_sites_checked": "grep -rn withSentinelWalletMutex test: the only users are test/integration/dbUpgrade.test.ts (nine cases, 240 s each), test/realpath/triage/AUD-BUY-001.test.ts (two launcher tests, TIMEOUT_MS 420 s) and test/realpath/triage/fixtures/deliberateLauncher.ts (AUD-SCRIPTS-004's three launcher cases, LAUNCHER_TEST_MS 420 s). The 420 s tests have about 2.7x the margin of the 240 s dbUpgrade cases. The inner real-time windows (AUD-SCRIPTS-004 BOOT_MS 150 s, the children's 200 s) start after the mutex is held and are not affected. No src/ code reads the mutex; nothing here changes what the bot does.",
+  "status": "candidate",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S4 (test hygiene), capital none, graded by the plan 24-15 Wave B gate executor under the operator's standing instruction of 2026-11-11 (\"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"), without a stop. No wrong result is shown: every case passed in the gate and in three AC-10 runs. The risk is a false gate failure (a correct case timed out while it waited for another file's child), which costs a gate re-run and a diagnosis but never money. Status candidate: the mechanism is read from the code and measured, the false timeout itself was not seen.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-BUY-001",
+    "AUD-SCRIPTS-004",
+    "AUD-DB-006"
+  ],
+  "tags": [
+    "test-quality",
+    "timing",
+    "test-mutex",
+    "phase-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Phase 29 (S4, on no Phase 24 card): take the mutex wait out of the per-test limit, or size it: for example have withSentinelWalletMutex's callers in dbUpgrade.test.ts acquire it in a hook with its own bound, or give each mutex-using case a limit of its own work plus the mutex's longest wait, with a comment stating the measured full-run times; and re-measure after Wave C adds any new mutex user. Until then, a dbUpgrade case that times out in a gate is diagnosed against this entry first (its own children take about 15 to 40 s).",
+  "reported_by": [
+    "claude (24-15 Wave B gate executor)"
+  ],
+  "found_date": "2026-11-19",
+  "audited_sha": "d10778bd6d82fcb6afb82de7733614ba9bdd7853",
+  "affected_cases": [],
+  "owner_phase": "29",
+  "found_phase": "24"
+}

@@ -1,0 +1,89 @@
+{
+  "kind": "pinned",
+  "commit": "1e786efbea5175afff9ddd6f3521e9eb027fd7e1",
+  "head": "1e786efbea5175afff9ddd6f3521e9eb027fd7e1",
+  "pinnedBy": [
+    "test/realpath/preflightKeys.test.ts"
+  ],
+  "testFiles": [
+    "test/realpath/preflightKeys.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/preflightKeys.test.ts": "dd6c20b2459f1665e884e8e09f1e5ea63075bde003d47db5af8bfb128f8cb0fb"
+  },
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T011645-13416-f12a4e"
+      },
+      "total": 5,
+      "failed": 5,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T011656-15308-d9b499"
+      },
+      "total": 5,
+      "failed": 5,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T011708-21868-a789b9"
+      },
+      "total": 5,
+      "failed": 0,
+      "passed": 5,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T011717-21744-1d7b1d"
+      },
+      "total": 5,
+      "failed": 0,
+      "passed": 5,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-19T01:16:13.422Z",
+  "finishedAt": "2026-11-19T01:17:24.929Z"
+}

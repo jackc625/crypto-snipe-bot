@@ -22,7 +22,8 @@
 //
 // V3 path multi-signal AND chain (Collect arrival — synchronous evaluation):
 //   Test 7:  V3 Collect with all-three trip → unsafe / 'three-signal-trigger'.
-//   Test 8:  V3 Collect with owner in V3 allowlist → allowlisted.
+//   Test 8:  V3 Collect with owner in V3 allowlist → NOT suppressed (plan 24-19
+//            Task 7, D-42: V3 has no lock suppression) → unsafe.
 //   Test 9:  V3 QuoterV2 reverts → signal-3 trips (fail-closed); combined with
 //            signal-1 + signal-2 trip → unsafe.
 //
@@ -30,7 +31,7 @@
 //   Test 10:  V3 Burn at block X; no Collect by block X+5 (grace timeout);
 //             evaluator re-evaluates with all-three trip → unsafe / deterministic.
 //   Test 10b: Same as Test 10 but signal-3 does NOT trip at grace timeout
-//             (QuoterV2 returns >50% baseline expected) → safe / partial-signal.
+//             (the held amount still sells for >50% of its value) → safe / partial-signal.
 //   Test 10c: V3 Burn at block X; V3 Collect arrives at block X+2 → pending
 //             Burn entry consumed; AND chain fires synchronously on Collect.
 //   Test 10d: Multiple V3 Burns for the same pool within grace window →
@@ -48,7 +49,7 @@
 //             populated.
 //   Test 15:  V2 Transfer with to=0x...dEaD value>0 → allowlisted.
 //   Test 16:  V3 Burn with owner in V3 allowlist (e.g. UNCX V3 Locker) →
-//             allowlisted.
+//             NOT suppressed (plan 24-19 Task 7, D-42) → the exit is dispatched.
 //
 // Vacuous-pass impossibility (fail-closed discipline):
 //   Test 17:  RPC error during signal evaluation (getReserves rejects OR
@@ -113,6 +114,8 @@ vi.mock('../../../src/anti-rug/lpBaseline', () => ({
 const triggerAntiRugExitMock = vi.fn().mockResolvedValue(true);
 vi.mock('../../../src/anti-rug/exitTrigger', () => ({
     triggerAntiRugExit: triggerAntiRugExitMock,
+    // Plan 24-19 Task 2: the detector dispatches through dispatchAntiRugExit (the outcome told apart).
+    dispatchAntiRugExit: async (...args: unknown[]) => ((await triggerAntiRugExitMock(...args)) ? 'sold' : 'failed'),
 }));
 
 // db mock — Phase 20 / Plan 20-03 added setAntirugDryRunStarted.run() inside
@@ -494,6 +497,24 @@ afterEach(async () => {
     }
 });
 
+/** The held amount the default ERC20.balanceOf mock returns (1e18 raw units). */
+const HELD = BigInt('1000000000000000000');
+
+/**
+ * Plan 24-19 Task 7 (AUD-ANTIRUG-006, D-42): V3 signal 3 compares the quote for the whole held
+ * amount with the quote for a small reference amount, scaled. This QuoterV2 mock quotes any amount
+ * other than the held amount at 1 wei per raw unit (no impact), and the held amount at `keepPct`
+ * percent of that value, so the sale keeps `keepPct` percent of the held amount's value.
+ */
+function mockHeldSellKeeps(keepPct: bigint): void {
+    quoteExactInputSingleMock.mockImplementation(async (p: { amountIn: bigint }) => [
+        p.amountIn === HELD ? (p.amountIn * keepPct) / 100n : p.amountIn,
+        0n,
+        0n,
+        0n,
+    ]);
+}
+
 // ===========================================================================
 // V2 path: multi-signal AND chain (Tests 1-6)
 // ===========================================================================
@@ -533,7 +554,7 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenA1000000000000000000000000000000000',
             pair,
-            1,
+            { kind: 'trade', tradeId: 1 },
             null
         );
         const positions = (await import('../../../src/anti-rug/detector'))
@@ -664,7 +685,7 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenB2000000000000000000000000000000000',
             pair,
-            2,
+            { kind: 'trade', tradeId: 2 },
             null
         );
         const positions = getRegisteredPositions('eth');
@@ -719,7 +740,7 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenC3000000000000000000000000000000000',
             pair,
-            3,
+            { kind: 'trade', tradeId: 3 },
             null
         );
         const positions = getRegisteredPositions('eth');
@@ -764,7 +785,7 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenD4000000000000000000000000000000000',
             pair,
-            4,
+            { kind: 'trade', tradeId: 4 },
             null
         );
         const positions = getRegisteredPositions('eth');
@@ -808,7 +829,7 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenE5000000000000000000000000000000000',
             pair,
-            5,
+            { kind: 'trade', tradeId: 5 },
             null
         );
         const positions = getRegisteredPositions('eth');
@@ -865,7 +886,7 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenF6000000000000000000000000000000000',
             pair,
-            6,
+            { kind: 'trade', tradeId: 6 },
             null
         );
         const positions = getRegisteredPositions('eth');
@@ -914,23 +935,15 @@ describe('Phase 19 — Multi-signal evaluator (V3 path — Collect arrival)', ()
             V3_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenA70000000000000000000000000000000007',
             pool,
-            7,
+            { kind: 'trade', tradeId: 7 },
             3000
         );
         const positions = getRegisteredPositions('eth');
 
         // Signal 1: liquidity dropped 80% (baseline 1e18 → current 0.2e18)
         poolLiquidityMock.mockResolvedValue(BigInt('200000000000000000'));
-        // Signal 3: QuoterV2 returns < 50% of baseline expected
-        //   baseline expected = signed-on-buy quote; for the synthetic test we
-        //   just need the relative percent. Use a small return that's clearly
-        //   below 50% of `v3ActiveLiquidity` baseline.
-        quoteExactInputSingleMock.mockResolvedValue([
-            BigInt('100000000000000000'), // 10% of baseline
-            0n,
-            0n,
-            0n,
-        ]);
+        // Signal 3: selling the held amount keeps only 10% of its value at the pool price.
+        mockHeldSellKeeps(10n);
 
         // Signal 2: owner NOT in allowlist
         const owner = '0x7700000000000000000000000000000000000077';
@@ -947,11 +960,11 @@ describe('Phase 19 — Multi-signal evaluator (V3 path — Collect arrival)', ()
         if (verdict.verdict === 'unsafe') {
             expect(verdict.reason).toBe('three-signal-trigger');
             expect(verdict.signals.allowlistHit).toBe('unsafe');
-            expect(verdict.signals.sellSimSlippagePct).not.toBeNull();
+            expect(verdict.signals.sellSimSlippagePct).toBe(90);
         }
     });
 
-    it('Test 8: V3 Collect with owner in V3 allowlist → allowlisted', async () => {
+    it('Test 8: V3 Collect with owner in V3 allowlist → not suppressed (V3 has no lock suppression) → unsafe', async () => {
         const {
             evaluateRugSignals,
             registerAntiRugPosition,
@@ -975,18 +988,13 @@ describe('Phase 19 — Multi-signal evaluator (V3 path — Collect arrival)', ()
             V3_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenB80000000000000000000000000000000008',
             pool,
-            8,
+            { kind: 'trade', tradeId: 8 },
             3000
         );
         const positions = getRegisteredPositions('eth');
 
         poolLiquidityMock.mockResolvedValue(BigInt('100000000000000000'));
-        quoteExactInputSingleMock.mockResolvedValue([
-            BigInt('10000000000000000'),
-            0n,
-            0n,
-            0n,
-        ]);
+        mockHeldSellKeeps(1n);
 
         // Collect with owner = UNCX V3 Locker (in allowlist)
         const collectLog = makeV3CollectLog(
@@ -1001,10 +1009,17 @@ describe('Phase 19 — Multi-signal evaluator (V3 path — Collect arrival)', ()
             collectLog as unknown as Parameters<typeof evaluateRugSignals>[2]
         );
 
-        expect(verdict.verdict).toBe('allowlisted');
-        if (verdict.verdict === 'allowlisted') {
-            expect(verdict.lockerName).toBe('UNCX V3 Locker ETH');
+        // Plan 24-19 Task 7 (D-42): the owner field of a V3 event is never the locker for a
+        // locker-held position, so the V3 allowlist suppresses nothing.
+        expect(verdict.verdict).toBe('unsafe');
+        if (verdict.verdict === 'unsafe') {
+            expect(verdict.signals.allowlistHit).toBe('unsafe');
         }
+        expect(logInfo).toHaveBeenCalledWith(
+            expect.objectContaining({ op: 'antirug.v3.no-lock-suppression', pool }),
+            expect.any(String),
+        );
+        expect(logInfo).not.toHaveBeenCalledWith(expect.objectContaining({ op: 'antirug.allowlist-hit' }), expect.any(String));
     });
 
     it('Test 9: V3 QuoterV2 reverts → signal-3 trips (fail-closed); combined with 1+2 trip → unsafe', async () => {
@@ -1022,7 +1037,7 @@ describe('Phase 19 — Multi-signal evaluator (V3 path — Collect arrival)', ()
             V3_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenC9000000000000000000000000000000000c',
             pool,
-            9,
+            { kind: 'trade', tradeId: 9 },
             500
         );
         const positions = getRegisteredPositions('eth');
@@ -1076,7 +1091,7 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
             V3_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenD0000000000000000000000000000000000a',
             pool,
-            10,
+            { kind: 'trade', tradeId: 10 },
             3000
         );
         const positions = getRegisteredPositions('eth');
@@ -1103,12 +1118,7 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
 
         // Setup state for grace-timeout re-evaluation: all-three trip.
         poolLiquidityMock.mockResolvedValue(BigInt('200000000000000000')); // 80% drop
-        quoteExactInputSingleMock.mockResolvedValue([
-            BigInt('50000000000000000'), // < 50% baseline
-            0n,
-            0n,
-            0n,
-        ]);
+        mockHeldSellKeeps(5n); // the held amount sells for 5% of its value
 
         // Advance block past the grace window (5 blocks default).
         const timeoutBlock = burnBlock + 5;
@@ -1136,7 +1146,7 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
             V3_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenE0000000000000000000000000000000000b',
             pool,
-            11,
+            { kind: 'trade', tradeId: 11 },
             3000
         );
         const positions = getRegisteredPositions('eth');
@@ -1152,14 +1162,10 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
         );
 
         // For grace-timeout: signal-1 trips, signal-2 trips, but signal-3 does NOT.
-        // Setup: liquidity 80% drop (signal-1 TRIPS), QuoterV2 returns > 50% (signal-3 does NOT trip).
+        // Setup: liquidity 80% drop (signal-1 TRIPS), the held amount still sells for 80% of its
+        // value (signal-3 does NOT trip).
         poolLiquidityMock.mockResolvedValue(BigInt('200000000000000000'));
-        quoteExactInputSingleMock.mockResolvedValue([
-            BigInt('800000000000000000'), // 80% of baseline 1e18 — signal-3 does NOT trip
-            0n,
-            0n,
-            0n,
-        ]);
+        mockHeldSellKeeps(80n);
 
         triggerAntiRugExitMock.mockClear();
         const timeoutBlock = burnBlock + 5;
@@ -1186,7 +1192,7 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
             V3_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenF0000000000000000000000000000000000c',
             pool,
-            12,
+            { kind: 'trade', tradeId: 12 },
             3000
         );
         const positions = getRegisteredPositions('eth');
@@ -1203,12 +1209,7 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
 
         // 2. Collect at block X+2 — within grace window.
         poolLiquidityMock.mockResolvedValue(BigInt('200000000000000000'));
-        quoteExactInputSingleMock.mockResolvedValue([
-            BigInt('50000000000000000'),
-            0n,
-            0n,
-            0n,
-        ]);
+        mockHeldSellKeeps(5n);
         const collectLog = makeV3CollectLog(
             pool,
             owner,
@@ -1245,7 +1246,7 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
             V3_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xTokenA1000000000000000000000000000000000d',
             pool,
-            13,
+            { kind: 'trade', tradeId: 13 },
             3000
         );
         const positions = getRegisteredPositions('eth');
@@ -1279,7 +1280,7 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
             // after grace timeout from burn2's block, expect the AND chain to
             // re-evaluate with current state.
             poolLiquidityMock.mockResolvedValue(BigInt('200000000000000000'));
-            quoteExactInputSingleMock.mockResolvedValue([BigInt('50000000000000000'), 0n, 0n, 0n]);
+            mockHeldSellKeeps(5n);
             for (const h of blockHandlers.slice()) {
                 await h(burnBlock2 + 5);
             }
@@ -1313,7 +1314,7 @@ describe('Phase 19 — Confirm-after-N-blocks gate', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xToken1111000000000000000000000000000011',
             pair,
-            21,
+            { kind: 'trade', tradeId: 21 },
             null
         );
         const positions = getRegisteredPositions('eth');
@@ -1369,7 +1370,7 @@ describe('Phase 19 — Confirm-after-N-blocks gate', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xToken2222000000000000000000000000000022',
             pair,
-            22,
+            { kind: 'trade', tradeId: 22 },
             null
         );
         const positions = getRegisteredPositions('eth');
@@ -1435,7 +1436,7 @@ describe('Phase 19 — Confirm-after-N-blocks gate', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xToken3333000000000000000000000000000023',
             pair,
-            23,
+            { kind: 'trade', tradeId: 23 },
             null
         );
         const positions = getRegisteredPositions('eth');
@@ -1494,7 +1495,7 @@ describe('Phase 19 — Allowlist evaluation', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xToken4444000000000000000000000000000044',
             pair,
-            30,
+            { kind: 'trade', tradeId: 30 },
             null
         );
         const positions = getRegisteredPositions('eth');
@@ -1544,7 +1545,7 @@ describe('Phase 19 — Allowlist evaluation', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xToken5555000000000000000000000000000055',
             pair,
-            31,
+            { kind: 'trade', tradeId: 31 },
             null
         );
         const positions = getRegisteredPositions('eth');
@@ -1575,7 +1576,7 @@ describe('Phase 19 — Allowlist evaluation', () => {
         }
     });
 
-    it('Test 16: V3 Burn event with owner matching UNCX V3 Locker → allowlisted', async () => {
+    it('Test 16: V3 Burn event with owner matching UNCX V3 Locker → not suppressed (V3 has no lock suppression) → exit dispatched', async () => {
         const {
             evaluateRugSignals,
             registerAntiRugPosition,
@@ -1592,6 +1593,7 @@ describe('Phase 19 — Allowlist evaluation', () => {
                     provenance: 'hardcoded',
                 },
             ],
+            confirmBlocks: 0,
         });
         loadLpBaselineMock.mockReturnValueOnce(makeBaselineV3(pool, 32));
         await registerAntiRugPosition(
@@ -1599,21 +1601,19 @@ describe('Phase 19 — Allowlist evaluation', () => {
             V3_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xToken6666000000000000000000000000000066',
             pool,
-            32,
+            { kind: 'trade', tradeId: 32 },
             3000
         );
         const positions = getRegisteredPositions('eth');
 
-        // Burn from UNCX as owner — V3 Burn-arrival sets pendingV3Burn but ALSO
-        // performs the allowlist check immediately (the owner is the destination
-        // for signal-2). Verify the held verdict properly identifies the locker.
+        // Burn with UNCX as owner. Plan 24-19 Task 7 (D-42): V3 has no lock suppression (a
+        // locker-held position's events name the position manager, never the locker), so the owner
+        // does not suppress the verdict.
         const burnLog = makeV3BurnLog(pool, UNCX, 18_004_000);
 
-        // For grace-timeout re-evaluation: set up state so signal-1 + signal-3
-        // both trip; this verifies that the allowlist short-circuits BEFORE
-        // those signals matter.
+        // For grace-timeout re-evaluation: signal-1 and signal-3 both trip.
         poolLiquidityMock.mockResolvedValue(BigInt('100000000000000000'));
-        quoteExactInputSingleMock.mockResolvedValue([BigInt('50000000000000000'), 0n, 0n, 0n]);
+        mockHeldSellKeeps(5n);
 
         await evaluateRugSignals(
             ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
@@ -1627,8 +1627,8 @@ describe('Phase 19 — Allowlist evaluation', () => {
             await h(18_004_000 + 5);
         }
 
-        // Should NOT have fired triggerAntiRugExit — UNCX owner is allowlisted.
-        expect(triggerAntiRugExitMock).not.toHaveBeenCalled();
+        // The exit is dispatched: the V3 allowlist no longer suppresses a V3 event.
+        expect(triggerAntiRugExitMock).toHaveBeenCalled();
     });
 });
 
@@ -1652,7 +1652,7 @@ describe('Phase 19 — Vacuous-pass guard (fail-closed)', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xToken7777000000000000000000000000000077',
             pair,
-            40,
+            { kind: 'trade', tradeId: 40 },
             null
         );
         const positions = getRegisteredPositions('eth');

@@ -1,0 +1,115 @@
+{
+  "id": "AUD-BUY-010",
+  "kind": "finding",
+  "head": "db0cb853929b1121501c107e3aa45ab6fc9347be",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "db0cb853929b1121501c107e3aa45ab6fc9347be"
+  ],
+  "codeCommits": [],
+  "provedAt": "db0cb853929b1121501c107e3aa45ab6fc9347be",
+  "revertedPaths": [
+    "src/bot.ts",
+    "src/riskManager.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-BUY-010.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-BUY-010.test.ts": "42291e075626d5483a4abd8ad4185d03b34a5d5fd8f127c453baa8a444e86a74"
+  },
+  "tests": [
+    "max-open-positions-overspent: with room for exactly one more position, handlers for two different tokens both pass canSnipe and both buys land"
+  ],
+  "claims": [
+    "max-open-positions-overspent"
+  ],
+  "assertions": [
+    {
+      "claim": "max-open-positions-overspent",
+      "file": "test/realpath/triage/AUD-BUY-010.test.ts",
+      "testTitle": "max-open-positions-overspent: with room for exactly one more position, handlers for two different tokens both pass canSnipe and both buys land",
+      "correctSha256": "9b0de20243018cb806cdd94338ebb976c337625f1b79a00139b19b8159d2ac82",
+      "actualSha256": "b0683dbfc663d05356d4c9b0ba68fe937aaad979fdec64bb718c2d04b733f65a"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T072047-14804-8f235b"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "max-open-positions-overspent"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T072051-8784-8f0142"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "max-open-positions-overspent"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T072056-12360-9d319e"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T072100-19804-fbeb96"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T07:20:29.279Z",
+  "finishedAt": "2026-11-17T07:21:03.045Z"
+}

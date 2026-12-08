@@ -1,0 +1,114 @@
+{
+  "id": "AUD-TX-030",
+  "kind": "finding",
+  "head": "018740ab211b75f8567925c3ce87f7355d772715",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "018740ab211b75f8567925c3ce87f7355d772715"
+  ],
+  "codeCommits": [],
+  "provedAt": "018740ab211b75f8567925c3ce87f7355d772715",
+  "revertedPaths": [
+    "src/utils/mevStrategies/flashbots.ts"
+  ],
+  "testFiles": [
+    "test/realpath/scenarios/riskAndFees.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/scenarios/riskAndFees.test.ts": "3bfc47b62dfad604741def4f6ff6c8db123aaadd0960b2cd9622f41cda82ece4"
+  },
+  "tests": [
+    "fee-gas-eth-v2-legacy: on a legacy-fee node the ETH V2 Flashbots buy is a type-0 transaction priced by gasPrice, with no EIP-1559 fee field"
+  ],
+  "claims": [
+    "legacy-branch-raw-gasprice"
+  ],
+  "assertions": [
+    {
+      "claim": "legacy-branch-raw-gasprice",
+      "file": "test/realpath/scenarios/riskAndFees.test.ts",
+      "testTitle": "fee-gas-eth-v2-legacy: on a legacy-fee node the ETH V2 Flashbots buy is a type-0 transaction priced by gasPrice, with no EIP-1559 fee field",
+      "correctSha256": "9c0d27b583bbb045a352025f45f68bc0e524287f5a743e92be88bd3cfdef025d",
+      "actualSha256": "ed75224d5261f18d201a736a4a3c63a2d28fd7090bb6da39f7f2a64a7fb96928"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T015757-12280-f9a24b"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "legacy-branch-raw-gasprice"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T015801-3884-87cee6"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "legacy-branch-raw-gasprice"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T015805-11860-c54f74"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T015809-22920-45009a"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-18T01:57:33.703Z",
+  "finishedAt": "2026-11-18T01:58:11.781Z"
+}

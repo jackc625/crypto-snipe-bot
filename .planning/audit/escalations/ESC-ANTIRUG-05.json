@@ -1,0 +1,26 @@
+{
+  "id": "ESC-ANTIRUG-05",
+  "date": "2026-11-16",
+  "tier": "area-batch",
+  "tags": [
+    "phase-24",
+    "new-finding",
+    "d-stop-the-line",
+    "capital",
+    "24-07-task-3"
+  ],
+  "items": [
+    "AUD-ANTIRUG-026"
+  ],
+  "resolved_items": [],
+  "summary": "New S1 found by the 24-07 executor while designing the AUD-ANTIRUG-008 reconnect-alert claim: when a WebSocket reconnect's opening handshake has not completed 30 s after the anti-rug listener armed on it (an endpoint that accepts TCP but stalls the upgrade, or on Linux a blackholed endpoint), the anti-rug heartbeat (src/anti-rug/detector.ts setupHeartbeat) pings the still-connecting socket; the ws library throws synchronously from the heartbeat's timer, which in the bot process is an uncaught exception (the D-01 backstop handles only unhandledRejection), so the process exits and every position on every chain loses its exit monitor and anti-rug protection. Proven by test/realpath/triage/AUD-ANTIRUG-026.test.ts (one knownBug claim, heartbeat-pings-connecting-socket; a fix-shaped mutation that pings only an open socket reads looks fixed, restored byte for byte). Graded S1 STRAND by the executor under the standing instruction. Not fixed in flight (D-STOP-THE-LINE): the 24-07 executor stopped at a clean boundary for the operator's ruling on its owner.",
+  "presented_at": "2026-11-16: in the 24-07 executor's checkpoint return to the execute-phase orchestrator (D-STOP-THE-LINE notice), to be put to the operator before 24-07 Task 3 continues",
+  "operator_response": "Q \"New S1 AUD-ANTIRUG-026 (the anti-rug heartbeat pings a WebSocket that hasn't finished opening; the throw kills the bot and strands every open position). Who fixes it?\": option \"Own fix now in 24-07 (Recommended)\": Registers it in Phase 24 (card OD-11, ruling D-38, wave A) and fixes it in its own commit before Task 3: the heartbeat never pings a socket that isn't open. It gets its own proof, and its failing test is already committed. The rest of the WebSocket owner work keeps that rule. Money: the crash is closed before any other reconnect work lands; trading behavior doesn't change.",
+  "operator_response_recorded_at": "2026-11-16T11:57:00Z",
+  "operator_response_channel": "selected by the operator from the execute-phase orchestrator's question and options (the question, the option labels \"Own fix now in 24-07 (Recommended)\" and \"Yes, cover them too (Recommended)\" and their descriptions are all the orchestrator's words, quoted verbatim here; the \"(Recommended)\" labels are the orchestrator's recommendation, not the operator's); relayed verbatim by the orchestrator to the 24-07 continuation executor (CONTINUATION 1 of the dispatch notes), recorded at operator_response_recorded_at",
+  "acknowledgement_evidence": "not required (operator_response holds the operator's own selection, kept exactly as relayed). Presented at presented_at through the 24-07 executor's D-STOP-THE-LINE checkpoint, put to the operator by the execute-phase orchestrator.",
+  "ruling": "own-fix-now-in-24-07",
+  "phase_continued": true,
+  "ruling_option_text": "Own fix now in 24-07 (Recommended): Registers it in Phase 24 (card OD-11, ruling D-38, wave A) and fixes it in its own commit before Task 3: the heartbeat never pings a socket that isn't open. It gets its own proof, and its failing test is already committed. The rest of the WebSocket owner work keeps that rule. Money: the crash is closed before any other reconnect work lands; trading behavior doesn't change. (option meaning as relayed by the execute-phase orchestrator)",
+  "ruling_note": "Recorded by the 24-07 continuation executor as ruling D-62 (24-CONTEXT.md, Rulings mid-phase) and in reviews/HEARTBEAT-REVIEW-01.json. AUD-ANTIRUG-026 stays S1 (the executor's grade under the standing instruction; the operator was not asked to grade it) and joins the Phase 24 population as an addition (wave A, card OD-11, ruling D-38). It is fixed by 24-07 in its own behavior commit before Task 3, with its own R2 proof; Task 4's WebSocket owner keeps the rule that the heartbeat pings only an open socket. The \"(Recommended)\" label was part of the option as presented and is the orchestrator's recommendation, NOT the operator's own. The operator answered a second question in the same exchange (the D-01 net widened to uncaught exceptions, ruling D-63), recorded in HEARTBEAT-REVIEW-01; it is not a ruling on this item's owner."
+}

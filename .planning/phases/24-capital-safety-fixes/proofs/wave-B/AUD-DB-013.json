@@ -1,0 +1,202 @@
+{
+  "id": "AUD-DB-013",
+  "kind": "finding",
+  "head": "4ff0e968c509c76c40770aca49bdc8a7b3eb7641",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "d72b2dcd87ced120154be03093fad30731c67374",
+    "e0b56c64ac2f1606580f8882d1107f03f78806e0",
+    "4ff0e968c509c76c40770aca49bdc8a7b3eb7641"
+  ],
+  "codeCommits": [],
+  "provedAt": "4ff0e968c509c76c40770aca49bdc8a7b3eb7641",
+  "revertedPaths": [
+    "scripts/check-real-db-migration.ts",
+    "src/api/routes/risk.ts",
+    "src/bot.ts",
+    "src/chainRegistry.ts",
+    "src/exitEngine.ts",
+    "src/riskManager.ts",
+    "src/utils/amounts.ts",
+    "src/utils/db.ts",
+    "src/utils/dbSchema.ts",
+    "src/utils/nativeCurrency.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-DB-013.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-DB-013.test.ts": "6852a67ff63bbe1274756b756b15350849952ea94f48a50347624b710b303dbb"
+  },
+  "tests": [
+    "buy-gas-not-counted: one buy and one stop-loss full sell; the daily loss leaves out the buy gas",
+    "currencies-summed: an open ETH position and an open BNB position count against one exposure cap, so the next ETH snipe is refused",
+    "exposure-subtracts-proceeds: after a profitable 2x partial sell of 90%, the position exposure is cost minus proceeds, which is negative",
+    "full-sell-after-partial-charged-after-close: a 40% partial, then a stop-loss full sell that closes the position and deletes exit_state; read after the close, the daily loss charges the cost once per row",
+    "partial-sell-charged-full-cost: one buy and two partial sells at a small loss each; the daily loss charges each partial the full buy cost",
+    "repeat-token-sells-matched-to-every-buy: a token bought, sold and closed, then bought again and partially sold; the second position's sell is charged against both buys",
+    "zero-balance-close-after-partial-charged-wrong: a 40% partial at a small loss, then a resume that closes the position at zero balance; the cost is charged once per row and no buy gas",
+    "zero-balance-close-without-exit-state-charged-wrong: a position with no exit_state row closed at zero balance by the resume; the daily loss leaves out the buy gas"
+  ],
+  "claims": [
+    "buy-gas-not-counted",
+    "currencies-summed",
+    "exposure-subtracts-proceeds",
+    "full-sell-after-partial-charged-after-close",
+    "partial-sell-charged-full-cost",
+    "repeat-token-sells-matched-to-every-buy",
+    "zero-balance-close-after-partial-charged-wrong",
+    "zero-balance-close-without-exit-state-charged-wrong"
+  ],
+  "assertions": [
+    {
+      "claim": "buy-gas-not-counted",
+      "file": "test/realpath/triage/AUD-DB-013.test.ts",
+      "testTitle": "buy-gas-not-counted: one buy and one stop-loss full sell; the daily loss leaves out the buy gas",
+      "correctSha256": "4f6f6c9a2084b58036b9ae9dcd8917252c8a6021581719ab9097848b75a5c2d3",
+      "actualSha256": "d77836a6b3cd498417ad2f429f10ea3ed7997428eb92e46d754fc65d3a6e924b"
+    },
+    {
+      "claim": "currencies-summed",
+      "file": "test/realpath/triage/AUD-DB-013.test.ts",
+      "testTitle": "currencies-summed: an open ETH position and an open BNB position count against one exposure cap, so the next ETH snipe is refused",
+      "correctSha256": "510af59f1a80fbbbeec1c42f02a81f86c83dad1ddc17ea431abcffaec4565fda",
+      "actualSha256": "a461c9f4f3d6c69b1da9726bffb5fef176e2db0e36d13b6fb4dfe0b06d70f5ab"
+    },
+    {
+      "claim": "exposure-subtracts-proceeds",
+      "file": "test/realpath/triage/AUD-DB-013.test.ts",
+      "testTitle": "exposure-subtracts-proceeds: after a profitable 2x partial sell of 90%, the position exposure is cost minus proceeds, which is negative",
+      "correctSha256": "1240ae923f0d038b59356cb2e37b76e8e360c2f0ec34802aff38dc7774f4aef1",
+      "actualSha256": "54f20444ca41a5c85c48050ca8ff4290665f79ea2f4fee331d8306dcd60b8cc0"
+    },
+    {
+      "claim": "full-sell-after-partial-charged-after-close",
+      "file": "test/realpath/triage/AUD-DB-013.test.ts",
+      "testTitle": "full-sell-after-partial-charged-after-close: a 40% partial, then a stop-loss full sell that closes the position and deletes exit_state; read after the close, the daily loss charges the cost once per row",
+      "correctSha256": "3d1f1fb98c5ff4a547ffeff2c7293aa730205fbda6ac55a295d4a4d3aad9557c",
+      "actualSha256": "852cfa3e9b321a6b77fd84e27bdf434f1811038cbce9987fda6c87e1fc013192"
+    },
+    {
+      "claim": "partial-sell-charged-full-cost",
+      "file": "test/realpath/triage/AUD-DB-013.test.ts",
+      "testTitle": "partial-sell-charged-full-cost: one buy and two partial sells at a small loss each; the daily loss charges each partial the full buy cost",
+      "correctSha256": "3c220c2a2c438ebd7fc6127cfdf406e5723154298970abe0a6448b5052e83d93",
+      "actualSha256": "30a17c27f5dd1909bbfa39cffcb27ff7376dd1301cf33ea4935f06bdda1b64f7"
+    },
+    {
+      "claim": "repeat-token-sells-matched-to-every-buy",
+      "file": "test/realpath/triage/AUD-DB-013.test.ts",
+      "testTitle": "repeat-token-sells-matched-to-every-buy: a token bought, sold and closed, then bought again and partially sold; the second position's sell is charged against both buys",
+      "correctSha256": "73a479eea73c1fb58e1fd84063d5029b6362cd1098968092778ab951ba64a986",
+      "actualSha256": "9fada8db771057b0a0b4973c9b2ed9692239b15ba0ca4791bce2bf283e22c115"
+    },
+    {
+      "claim": "zero-balance-close-after-partial-charged-wrong",
+      "file": "test/realpath/triage/AUD-DB-013.test.ts",
+      "testTitle": "zero-balance-close-after-partial-charged-wrong: a 40% partial at a small loss, then a resume that closes the position at zero balance; the cost is charged once per row and no buy gas",
+      "correctSha256": "3d1f1fb98c5ff4a547ffeff2c7293aa730205fbda6ac55a295d4a4d3aad9557c",
+      "actualSha256": "852cfa3e9b321a6b77fd84e27bdf434f1811038cbce9987fda6c87e1fc013192"
+    },
+    {
+      "claim": "zero-balance-close-without-exit-state-charged-wrong",
+      "file": "test/realpath/triage/AUD-DB-013.test.ts",
+      "testTitle": "zero-balance-close-without-exit-state-charged-wrong: a position with no exit_state row closed at zero balance by the resume; the daily loss leaves out the buy gas",
+      "correctSha256": "a5868468f134270fd943725c042439e4adc7d8a14f83993b9aa3abc180c30683",
+      "actualSha256": "98268012236e59a745936922d7a963c65be468b6200dd36e78849f8abd7564fe"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T002859-21828-92e6c5"
+      },
+      "total": 8,
+      "failed": 8,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "partial-sell-charged-full-cost",
+        "exposure-subtracts-proceeds",
+        "buy-gas-not-counted",
+        "currencies-summed",
+        "zero-balance-close-after-partial-charged-wrong",
+        "zero-balance-close-without-exit-state-charged-wrong",
+        "full-sell-after-partial-charged-after-close",
+        "repeat-token-sells-matched-to-every-buy"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T002906-22436-8a679b"
+      },
+      "total": 8,
+      "failed": 8,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "partial-sell-charged-full-cost",
+        "exposure-subtracts-proceeds",
+        "buy-gas-not-counted",
+        "currencies-summed",
+        "zero-balance-close-after-partial-charged-wrong",
+        "zero-balance-close-without-exit-state-charged-wrong",
+        "full-sell-after-partial-charged-after-close",
+        "repeat-token-sells-matched-to-every-buy"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T002913-23384-992484"
+      },
+      "total": 8,
+      "failed": 0,
+      "passed": 8,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T002920-8680-1467ce"
+      },
+      "total": 8,
+      "failed": 0,
+      "passed": 8,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T00:28:43.823Z",
+  "finishedAt": "2026-11-17T00:29:25.656Z"
+}

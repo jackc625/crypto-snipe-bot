@@ -66,14 +66,50 @@ const markExitFailedHeldRun = vi.fn();
 let exitStateRow: Record<string, unknown> | undefined = undefined;
 function setExitStateRow(row: Record<string, unknown> | undefined) { exitStateRow = row; }
 
+// Plan 24-12 Task 12 (AUD-EXIT-009, OD-54, D-04, D-05): the exit approvals and the public fallback sell settle
+// through the bounded settle helper; this file's stub sends are modelled by their stub wait(), exactly what
+// the old `await tx.wait()` read (test/helpers/exitSettleStub.ts). Every other settle is the real helper.
+vi.mock('../../../src/utils/txSettle', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle')>('../../../src/utils/txSettle');
+    const { exitSettleStub } = await import('../../helpers/exitSettleStub');
+    return { ...actual, settleUnderLock: exitSettleStub(actual.settleUnderLock as unknown as (...a: unknown[]) => Promise<unknown>) };
+});
+
 vi.mock('../../../src/utils/db', () => ({
     db: {},
     insertTrade: { run: insertTradeRun },
+    // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+    insertExitAttempt: vi.fn(() => 1),
+    appendExitAttemptHash: vi.fn(),
+    resolveExitAttempt: vi.fn(() => true),
+    markExitAttemptReorgedOut: vi.fn(() => true),
+    getExitAttempt: vi.fn(() => undefined),
+    selectUnresolvedExitAttempts: vi.fn(() => []),
+    hasUnresolvedExitAttempt: vi.fn(() => false),
+    // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): the anti-rug circuit breaker state (schema 16).
+    recordBreakerTrip: vi.fn(),
+    updateBreakerTripEvents: vi.fn(),
+    recordBreakerReset: vi.fn(() => true),
+    selectTrippedBreakers: vi.fn(() => []),
+    getBreakerRow: vi.fn(() => undefined),
+    selectOtherExitAttemptsOnChain: vi.fn(() => []),
+    parseExitAttemptHashes: vi.fn(() => []),
+    runInTransaction: vi.fn((fn: () => unknown) => fn()),
+    recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+        const r = (insertTradeRun as (r: unknown) => unknown)(row) as { lastInsertRowid?: number | bigint } | undefined;
+        const rowId = Number(r?.lastInsertRowid ?? 1);
+        also?.(rowId, true);
+        return { rowId, inserted: true };
+    }),
     updateTradeStatus: { run: updateTradeStatusRun },
     upsertExitState: { run: vi.fn() },
+    rebaselineExitState: { run: vi.fn() }, // plan 24-17 Task 3 (D-30): the legacy-row re-baseline statement
     getExitState: { get: () => exitStateRow },
     deleteExitState: { run: deleteExitStateRun },
     markExitFailedHeld: { run: markExitFailedHeldRun },
+    // Plan 24-27 (AUD-EXIT-036, AUD-EXIT-043): the db statements the exit engine added.
+    resetExitFailures: { run: vi.fn() },
+    deleteClosedTradeExitStates: vi.fn(() => []),
     getTradeIdForPendingToken: { get: vi.fn() },
 }));
 
@@ -112,6 +148,9 @@ const releaseSellLockMock = vi.fn();
 const hasExitMonitorTimerMock = vi.fn();
 const registerExitMonitorMock = vi.fn();
 vi.mock('../../../src/utils/exitManager', () => ({
+    // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
+    requestAntiRugUpgrade: () => null,
+    markAntiRugAttempt: () => {},
     tryAcquireSellLock: tryAcquireSellLockMock,
     releaseSellLock: releaseSellLockMock,
     clearAllTimersForToken: clearAllTimersForTokenMock,
@@ -124,8 +163,13 @@ vi.mock('../../../src/utils/exitManager', () => ({
 // Phase 21.2-07: the still-held keep-monitoring path re-arms via resumeExitMonitor,
 // which (for a row present) only re-creates the interval; the nonce authority +
 // reconciliation are mocked so any code path that touches them stays in-process.
-const withNonceLockMock = vi.fn(async (_addr: string, op: () => Promise<unknown>) => op());
+const withNonceLockMock = vi.fn(async (_chain: string, _addr: string, op: () => Promise<unknown>) => op());
 vi.mock('../../../src/utils/nonceAuthority', () => ({
+    // Phase 24 plan 24-05 (AUD-EXIT-014): every exit run creates a nonce-lock ticket.
+    createNonceLockTicket: () => ({ promoted: false, promote: () => {}, finish: () => {} }),
+    // Plan 24-12 Task 10 (D-57): every exit acquisition body reads its takeover grant through the lock
+    // scope first; this mocked lock has no scope, so there is no grant (the path these cases test).
+    currentNonceLockScope: () => null,
     withNonceLock: withNonceLockMock,
 }));
 vi.mock('../../../src/utils/mevStrategies/reconciliation', () => ({
@@ -174,9 +218,17 @@ function setMockBalance(b: bigint) {
 }
 vi.mock('ethers', async () => {
     const actual = await vi.importActual<typeof import('ethers')>('ethers');
-    function MockContract(this: { balanceOf: () => Promise<bigint>; allowance: () => Promise<bigint>; approve: () => Promise<{ wait: () => Promise<null> }>; interface: { encodeFunctionData: () => string } }) {
+    function MockContract(this: { balanceOf: () => Promise<bigint>; decimals: () => Promise<bigint>; allowance: () => Promise<bigint>; approve: () => Promise<{ wait: () => Promise<null> }>; getAmountsOut: (amountIn: bigint) => Promise<bigint[]>; interface: { encodeFunctionData: () => string } }) {
         this.balanceOf = () => Promise.resolve(mockBalance);
-        this.allowance = () => Promise.resolve(0n);
+        // Plan 24-16 (AUD-EXIT-001, D-28): the router's quote of the amount sold, which a routine sell's floor needs.
+        this.getAmountsOut = (amountIn: bigint) => Promise.resolve([amountIn, 1_000_000_000_000_000n]);
+        // Phase 24 plan 24-09 Task 5 (AUD-EXIT-022, OD-46, D-22): the dust check reads the token's
+        // decimals; a real 18-decimal token answers 18 (its floor, 1e14 raw units, is below every
+        // threshold this file relies on).
+        this.decimals = () => Promise.resolve(18n);
+        // Plan 24-16 Task 4 (AUD-EXIT-004): a sufficient allowance, so no exit-time approval is sent (these
+        // cases are not about approvals; a short allowance now goes through the private approval path).
+        this.allowance = () => Promise.resolve(2n ** 256n - 1n);
         this.approve = () => Promise.resolve({ wait: () => Promise.resolve(null) });
         this.interface = {
             encodeFunctionData: () => '0xdeadbeef',
@@ -206,6 +258,8 @@ function buildCtx(opts: { liveExecute?: boolean; gasMultiplier?: number } = {}) 
                 multiplier: 1.2,
                 maxGasLimit: 500_000n,
             },
+            // Plan 24-16 (AUD-EXIT-001, D-28): the buy gate's maximum sell tax, which a routine V2 sell floor assumes for a position with no measured tax.
+            honeypotChecker: { maxSellTaxBps: 1000 },
             antiRug: {
                 liveExecute: opts.liveExecute ?? true,
                 gasMultiplier: opts.gasMultiplier ?? 2.0,
@@ -333,7 +387,7 @@ async function escalationMultipliers(runs: { reason: ExitReason; gasMultiplier: 
             `0xToken0000000000000000000000000000000G${String(i).padStart(2, '0')}`,
             null,
             run.reason,
-            70 + i,
+            { kind: 'trade', tradeId: 70 + i },
             `gas multiplier run ${run.reason}`,
         );
         expect(result).toBe(true);
@@ -412,22 +466,34 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
                 '0xToken000000000000000000000000000000003B',
                 null,
                 'anti-rug',
-                79,
+                { kind: 'trade', tradeId: 79 },
                 'gas multiplier threading',
             );
             expect(result).toBe(true);
             expect(escalatePrivateSellMock).toHaveBeenCalledTimes(1);
             const call = escalatePrivateSellMock.mock.calls[0];
-            expect(call).toHaveLength(4);
+            // Phase 24 plan 24-05 (AUD-TX-012, D-04): a fifth argument, the sell's reorg repair
+            // (onFinality), follows the multiplier. AUD-EXIT-014 (OD-45, D-03): a sixth, the upgrade
+            // hook, which an anti-rug exit never gets (it cannot be upgraded). Plan 24-12 (AUD-TX-010,
+            // OD-55, D-17): a seventh, the sell's leg, 'antirug-sell' for an anti-rug exit. Plan 24-12
+            // Task 10 (D-57): an eighth, the takeover input, unset with no takeover grant (this exit was
+            // not lent a settling nonce). Plan 24-17 Task 5 (AUD-EXIT-007, OD-40, D-35): a ninth, the
+            // exit's onSigned hook (its per-attempt signedAny flag), always passed.
+            expect(call).toHaveLength(9);
+            expect(call[5]).toBeUndefined();
+            expect(call[6]).toBe('antirug-sell');
+            expect(call[7]).toBeUndefined();
+            expect(typeof call[8]).toBe('function');
             expect(typeof call[0]).toBe('function');
             expect(call[1]).toBe(ctx);
             expect(typeof call[2]).toBe('number');
             expect(call[3]).toBe(3.5);
+            expect(typeof call[4]).toBe('function');
         });
     });
 
     describe('unsubscribeAntiRug call sites (Tests 4-7)', () => {
-        it('Test 4: full-close success path calls unsubscribeAntiRug after deleteExitState.run', async () => {
+        it('Test 4: full-close success path calls unsubscribeAntiRug at once and deletes exit_state only when the sell is final', async () => {
             const { executeFullSell } = await import('../../../src/exitEngine');
 
             const ctx = buildCtx();
@@ -437,17 +503,23 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
                 '0xToken00000000000000000000000000000000T01',
                 null,
                 'anti-rug',
-                42,
+                { kind: 'trade', tradeId: 42 },
                 'LP removed 80% by 0xdEaD; 90% sell-sim slippage',
             );
 
             expect(result).toBe(true);
+            expect(unregisterAntiRugPositionMock).toHaveBeenCalledWith('eth', { kind: 'trade', tradeId: 42 });
+            // Phase 24 plan 24-05 (AUD-EXIT-020, OD-42, D-36): the exit_state row is deleted only once
+            // the sell is final at the confirmation depth. The private leg's finality handler is the
+            // fifth argument of escalatePrivateSell; until it reports 'final', nothing is deleted.
+            expect(deleteExitStateRun).not.toHaveBeenCalled();
+            const onFinality = escalatePrivateSellMock.mock.calls[0][4] as (o: { kind: 'final' }, info: unknown) => Promise<void>;
+            await onFinality({ kind: 'final' }, { hash: '0xtxhash', submittedNonce: 7, blockNumber: 1, blockHash: '0x01', lastTargetBlock: null });
             expect(deleteExitStateRun).toHaveBeenCalledWith(42);
-            expect(unregisterAntiRugPositionMock).toHaveBeenCalledWith('eth', 42);
-            // unsubscribe is called AFTER deleteExitState — assert call order
+            // unsubscribe is called BEFORE the final deleteExitState — assert call order
             const deleteOrder = deleteExitStateRun.mock.invocationCallOrder[0];
             const unsubscribeOrder = unregisterAntiRugPositionMock.mock.invocationCallOrder[0];
-            expect(unsubscribeOrder).toBeGreaterThan(deleteOrder);
+            expect(unsubscribeOrder).toBeLessThan(deleteOrder);
         });
 
         it('Test 5: zero-balance branch ALSO calls unsubscribeAntiRug', async () => {
@@ -464,7 +536,7 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
                 '0xToken00000000000000000000000000000000T02',
                 null,
                 'anti-rug',
-                43,
+                { kind: 'trade', tradeId: 43 },
                 'Zero balance test',
             );
 
@@ -474,7 +546,7 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
             // The zero-balance branch returns true and cleans up
             expect(result).toBe(true);
             expect(deleteExitStateRun).toHaveBeenCalledWith(43);
-            expect(unregisterAntiRugPositionMock).toHaveBeenCalledWith('eth', 43);
+            expect(unregisterAntiRugPositionMock).toHaveBeenCalledWith('eth', { kind: 'trade', tradeId: 43 });
         });
 
         it('Test 6 (INVERTED — Finding D): a failed exit on a STILL-HELD position KEEPS anti-rug + the poll timer + persists exit_failed_held (does NOT unsubscribe / deleteExitState)', async () => {
@@ -490,6 +562,8 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
             setExitStateRow({
                 trade_id: 44,
                 entry_price: 1,
+                probe_amount_raw: '10000000000000000', // plan 24-17 Task 3 (D-30): the stored probe (1e16) and decimals (16) price as the mocked quote
+                token_decimals: 16,
                 high_water_mark: 1,
                 trailing_activated: 0,
                 partial_tiers_completed: '[]',
@@ -513,7 +587,7 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
                 '0xToken00000000000000000000000000000000T03',
                 null,
                 'anti-rug',
-                44,
+                { kind: 'trade', tradeId: 44 },
                 'Still-held failed exit (keep monitoring)',
             );
 
@@ -539,13 +613,17 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
             // failure path).
             const { executePartialSell, VolatilityTracker } = await import('../../../src/exitEngine');
             const ctx = buildCtx();
+            // Plan 24-27 (AUD-EXIT-040): a partial sell that leaves the wallet at or below dust closes the position,
+            // so the wallet here holds a whole-token amount (this file's 1000 raw units of an 18-decimal token are
+            // dust: its floor is 10^14 raw units).
+            setMockBalance(10n ** 21n);
             const state = {
                 tradeId: 70,
                 entryPrice: 1,
                 highWaterMark: 2,
                 trailingActivated: true,
                 completedTierIndices: new Set<number>(),
-                originalTokenAmount: 1_000n,
+                originalTokenAmount: 10n ** 21n,
                 urgencyStartTs: Date.now(),
                 volatilityTracker: new VolatilityTracker(),
             };
@@ -625,14 +703,15 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
                 '0xToken00000000000000000000000000000000T09',
                 null,
                 'anti-rug',
-                61,
+                { kind: 'trade', tradeId: 61 },
                 'nonce-wrapped anti-rug exit',
             );
 
             expect(result).toBe(true);
             // The approval submit (V2 path) routes through the per-wallet nonce lock.
             expect(withNonceLockMock).toHaveBeenCalled();
-            expect(withNonceLockMock.mock.calls[0][0]).toBe(ctx.wallet.address);
+            expect(withNonceLockMock.mock.calls[0][0]).toBe(ctx.chain.name);
+            expect(withNonceLockMock.mock.calls[0][1]).toBe(ctx.wallet.address);
         });
     });
 });

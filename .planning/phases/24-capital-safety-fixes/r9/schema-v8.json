@@ -1,0 +1,72 @@
+{
+  "tool": "scripts/check-real-db-migration.ts",
+  "backup_folder": "2026-11-14",
+  "expect_version": 8,
+  "pre_user_version": 7,
+  "user_version": 8,
+  "tables": {
+    "chain_state": {
+      "pre_rows": 1,
+      "post_rows": 1,
+      "pre_sha256": "00ebd9d6017d784d86e29aed98c6b096df7cee1ab7ae6bfff81f06a00287ac20",
+      "post_sha256": "00ebd9d6017d784d86e29aed98c6b096df7cee1ab7ae6bfff81f06a00287ac20"
+    },
+    "db_meta": {
+      "pre_rows": -1,
+      "post_rows": 1,
+      "pre_sha256": "",
+      "post_sha256": "c38da015e04283fb722b36f9cf36b5d0809c1bdc02fb21db910187deaf0d9b64"
+    },
+    "exit_state": {
+      "pre_rows": 0,
+      "post_rows": 0,
+      "pre_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "post_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "lp_baseline": {
+      "pre_rows": 1,
+      "post_rows": 1,
+      "pre_sha256": "2168dd427606100586f08c56c29268fa2e83575d57a536da7f3fa263fd8fb346",
+      "post_sha256": "2168dd427606100586f08c56c29268fa2e83575d57a536da7f3fa263fd8fb346"
+    },
+    "pause_state": {
+      "pre_rows": 1,
+      "post_rows": 1,
+      "pre_sha256": "a4b8bfec318c114d5e7847f456cbfd909b12223a8bdfe29970fd437415814814",
+      "post_sha256": "a4b8bfec318c114d5e7847f456cbfd909b12223a8bdfe29970fd437415814814"
+    },
+    "sqlite_sequence": {
+      "pre_rows": 1,
+      "post_rows": 1,
+      "pre_sha256": "6b8698d50817ea9a2a30424c908439cca50ec7ea6e3158a0529c3b6a8cf7d737",
+      "post_sha256": "6b8698d50817ea9a2a30424c908439cca50ec7ea6e3158a0529c3b6a8cf7d737"
+    },
+    "trades": {
+      "pre_rows": 2,
+      "post_rows": 2,
+      "pre_sha256": "fc27927a5810198eeec45ce92ea071bda7aad27d65bdabd46b8da1583ce3848c",
+      "post_sha256": "fc27927a5810198eeec45ce92ea071bda7aad27d65bdabd46b8da1583ce3848c"
+    }
+  },
+  "row_counts_equal": true,
+  "risk_facts": {
+    "pre_sha256": "cb723edc2754775265991b07d11164fecd6a279602c17c3dcbfa1a3ebebc057f",
+    "post_sha256": "cb723edc2754775265991b07d11164fecd6a279602c17c3dcbfa1a3ebebc057f",
+    "equal": true,
+    "changed_on_purpose_by": []
+  },
+  "kill_switch_unchanged": true,
+  "missing_dex_name": 0,
+  "missing_dex_name_held": 0,
+  "open_positions": 0,
+  "exit_state_rows": 0,
+  "versions_asserted": [
+    8
+  ],
+  "second_migration_unchanged": true,
+  "work_folder_removed": true,
+  "failures": [],
+  "result": "pass",
+  "older_build_refusal_code": "DB_REFUSED_NEWER_SCHEMA",
+  "older_build_refused": true
+}

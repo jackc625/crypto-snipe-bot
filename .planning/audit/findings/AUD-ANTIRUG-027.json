@@ -1,0 +1,73 @@
+{
+  "id": "AUD-ANTIRUG-027",
+  "title": "After a restart, an open position with no lp_baseline row (the bot was killed between the buy's trades row and its LP-baseline snapshot) is not re-registered with anti-rug and nothing alerts: the anti-rug resume selects positions through an INNER JOIN on lp_baseline, and only failed-held positions get a log line",
+  "kind": "finding",
+  "area": "src",
+  "slice": "ANTIRUG",
+  "severity": "S2",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C13"
+  ],
+  "files": [
+    "src/utils/db.ts",
+    "src/bot.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/utils/db.ts:852-859@04ac4ab6e813dfe43325ae0c788b28e8db9a1efb",
+      "note": "getResumeAntiRugTrades selects pending buys FROM trades INNER JOIN lp_baseline: a pending buy with no baseline row is not in the resume set at all"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:2944-2960@04ac4ab6e813dfe43325ae0c788b28e8db9a1efb",
+      "note": "resumeAntiRugMonitoring logs antirug.resume.failed-held-no-baseline only for exit_failed_held positions missing from the joined set; a healthy pending position missing from it gets neither a log line nor an alert, and registerAntiRugPosition (which since 24-07 alerts [ANTI-RUG NOT ARMED] on a missing baseline) is never called for it"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:1466-1510@04ac4ab6e813dfe43325ae0c788b28e8db9a1efb",
+      "note": "the V2 snipe writes its trades row, then awaits the Telegram alert, the balanceOf read and startExitMonitor before armPositionMonitoring snapshots the LP baseline (the V3 path the same at 1818-1850): a window of several RPC and HTTP calls after the row in which a hard kill leaves a pending row with no baseline"
+    },
+    {
+      "type": "command",
+      "ref": "node node_modules/vitest/vitest.mjs run --project realpath test/realpath/buyIntentKillPoints.test.ts -t KP4 (Node 22.16.0, plan 24-10 Task 3, before the case was relaxed)",
+      "note": "KP4: the railed child is killed at the arming step's first getReserves read after its trades row; after the restart through the real startMultiChainBot the position is tracked and its exit monitor armed, but the detector has no registration for its pair (antiRugRegistered false) and no [ANTI-RUG NOT ARMED] alert was recorded (0 alerts)"
+    }
+  ],
+  "sibling_sites_checked": "Every reader of lp_baseline at 04ac4ab6e813dfe43325ae0c788b28e8db9a1efb (git grep -n lp_baseline src): the live buy paths alert [ANTI-RUG NOT ARMED] when their own snapshot throws (alertAntiRugNotArmed, src/bot.ts armPositionMonitoring and the V3 block), registerAntiRugPosition alerts on a missing row (src/anti-rug/detector.ts:376-409), and plan 24-10's buy-intent recovery snapshots a baseline for a recovered position at boot (snapshotRecoveredBaseline). Only the resume's INNER JOIN drops a missing baseline silently. A graceful stop no longer reaches the window since plan 24-10 (the shutdown drain waits until the buy is recorded and armed, test/realpath/buyShutdownDrain.test.ts); a hard kill, a crash or a power loss still can.",
+  "status": "verified",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, STRAND, graded by the 24-10 executor under the operator's standing instruction of 2026-11-11 (\"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"), without a stop. A position that restarts without anti-rug cannot sell on a rug before it drains the pool, and the operator is not told. Bounded, so not S1: it needs a hard kill, crash or power loss in the few seconds between a buy's trades row and its baseline write (a Ctrl+C no longer does it, since the 24-10 drain waits for the arming), the position is still tracked with its exit monitor armed, and an anti-rug arming failure in the live run is alerted.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-DB-004",
+    "AUD-ANTIRUG-008",
+    "AUD-ANTIRUG-025"
+  ],
+  "tags": [
+    "crash-consistency",
+    "found-by-realpath-harness",
+    "phase-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-27",
+  "recommendation": "Ruled into Phase 24 by D-66 (card OD-27, ruling D-12, wave B; .planning/audit/reviews/ANTIRUG027-REVIEW-01.json): plan 24-10 Task 5 writes the trades row and the LP-baseline snapshot in one database transaction on every snipe path, so the window disappears; as a backstop the restart re-baselines an open position that has no lp_baseline row from the chain, re-registers it with anti-rug and alerts once naming it, or alerts loudly and keeps it monitored when no fresh baseline can be read (never skipped silently). RED test first, its own proof (proofs/wave-B/AUD-ANTIRUG-027.json).",
+  "reported_by": [
+    "claude (24-10 executor)"
+  ],
+  "found_date": "2026-11-17",
+  "audited_sha": "04ac4ab6e813dfe43325ae0c788b28e8db9a1efb",
+  "affected_cases": [],
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "Fixed in 24-10 Task 5 (D-66): the trades row and its LP baseline are written in one transaction on every snipe path and the chain-truth recovery (a6baa0e), and the anti-rug resume re-baselines an open position with no lp_baseline row from the chain, registers it and alerts once, or alerts loudly and retries each block when the read fails",
+    "test_id": "AUD-ANTIRUG-027",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-ANTIRUG-027.json"
+  }
+}

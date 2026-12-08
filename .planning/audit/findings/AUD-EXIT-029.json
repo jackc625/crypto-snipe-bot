@@ -1,0 +1,52 @@
+{
+  "id": "AUD-EXIT-029",
+  "title": "whenAntiRugUpgradeRequested waiters are never removed",
+  "kind": "finding",
+  "area": "src",
+  "slice": "EXIT",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [
+    "C12"
+  ],
+  "files": [
+    "src/utils/exitManager.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/utils/exitManager.ts:163-182@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md IN-12"
+    }
+  ],
+  "sibling_sites_checked": "Not searched again at registration: plan 24-22 Task 2 registers the review's finding as written (24-REVIEW.md IN-12, its File: line at 1fc79b69; none of its files has changed since). The reviewer's sibling reading is in that entry; the fix plan 24-26 checks sibling sites with its fix.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital none, graded by the 24-22 executor (slice 1) under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\". Effect: whenAntiRugUpgradeRequested waiters are never removed. A memory leak. Registered from 24-REVIEW.md IN-12 (24-VERIFICATION.md Code Review Gaps).",
+  "duplicate_of": null,
+  "related": [],
+  "tags": [
+    "phase-24",
+    "code-review-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-45",
+  "recommendation": "In Phase 24 scope by D-254; fixed in plan 24-26 under D-120",
+  "reported_by": [
+    "claude (Phase 24 code review, slice R2, reviewer ID IN-04; 24-REVIEW.md IN-12)",
+    "claude (24-22 executor)"
+  ],
+  "found_date": "2026-11-20",
+  "audited_sha": "1fc79b69810783bcdacc319d4094e87588445f47",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "whenAntiRugUpgradeRequested returns a disposer; the settle disposes its waits when it ends",
+    "test_id": "AUD-EXIT-029",
+    "fix_commit": "e7865c54a09816c00e0a8f033bb48dbc317a9ce2"
+  }
+}

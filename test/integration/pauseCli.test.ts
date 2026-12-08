@@ -29,7 +29,8 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vites
 import * as http from 'node:http';
 import * as net from 'node:net';
 import axios from 'axios';
-import { spawnRailedChild, spawnRailedChildAsync } from '../rails/spawnRailedChild';
+import { spawnRailedChild } from '../rails/spawnRailedChild';
+import { CLI_TEST_TIMEOUT_MS, closedPort, dialed, runCliScript, runDefaultUrlCase, type CliScript } from './fixtures/cliDefaultUrl';
 
 // Hoisted module-scope spies. vitest.config.ts has mockReset:true which wipes
 // vi.fn() impls between tests — Plan 20-04 cascade-fix precedent.
@@ -56,10 +57,14 @@ vi.mock('../../src/api/ws/broadcaster', () => ({
 }));
 
 vi.mock('../../src/utils/exitManager', () => ({
+    // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
+    requestAntiRugUpgrade: () => null,
+    markAntiRugAttempt: () => {},
     clearAllTimersForToken: vi.fn(),
 }));
 
 vi.mock('../../src/exitEngine', () => ({
+    reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     executeFullSell: vi.fn(),
     exitConfig: {
         trailingStopPct: 15,
@@ -287,43 +292,8 @@ describe('npm run pause CLI subprocess invariants (OPS-LIVE-11)', () => {
 // still runs in Test 4 above and in processLock.test.ts (AC-23d).
 // ---------------------------------------------------------------------------
 
-type CliScript = 'pause.ts' | 'resume.ts';
-
 // A unique key value: if any part of it reaches either output stream, the test sees it.
 const PLANTED_KEY = 'csb-23-31-dashboard-key-5f0c2e9a';
-// Each child is one cold transpile-only ts-node start (0.4 to 1.0 s alone); the limits leave room
-// for the full parallel run.
-const CLI_CHILD_LIMIT_MS = 110_000;
-const CLI_TEST_TIMEOUT_MS = 120_000;
-
-interface CliRun {
-    status: number | null;
-    output: string;
-}
-
-function runCliScript(script: CliScript, envOverrides: Record<string, string>, extraArgs: string[] = []): Promise<CliRun> {
-    const child = spawnRailedChildAsync(process.execPath, ['-r', 'ts-node/register/transpile-only', `scripts/${script}`, ...extraArgs], {
-        envOverrides,
-        timeoutMs: CLI_CHILD_LIMIT_MS,
-    });
-    let output = '';
-    child.stdout?.on('data', (c: Buffer) => {
-        output += c.toString('utf8');
-    });
-    child.stderr?.on('data', (c: Buffer) => {
-        output += c.toString('utf8');
-    });
-    return new Promise((resolve) => child.once('close', (status) => resolve({ status, output })));
-}
-
-/** A loopback port with nothing listening on it (bound, read, closed). */
-async function closedPort(): Promise<number> {
-    const srv = net.createServer();
-    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', () => resolve()));
-    const { port } = srv.address() as net.AddressInfo;
-    await new Promise<void>((resolve) => srv.close(() => resolve()));
-    return port;
-}
 
 interface LoginRefuser {
     url: string;
@@ -428,23 +398,22 @@ describe('T-20-05 mitigation: apiKey never logged in CLI scripts', () => {
 // 20-09: CLI default URL derived from DASHBOARD_HOST/DASHBOARD_PORT (the server bind), NOT the old
 // hardcoded http://localhost:3000. Each test runs the script against a closed loopback port and
 // reads the address it reports from its connection-error message, which names the URL it dialed.
-// (127.0.0.1:8080 itself must have nothing listening for the default case; the assertion message
-// shows the output if it does.)
+// The default case (all three empty) runs the script through the dial probe (fixtures/cliDefaultUrl.ts
+// runDefaultUrlCase, AUD-TESTI-039): its HTTP stack's connection is recorded as the host:port it asked
+// for and sent to a closed loopback port, so whatever listens on the host's 127.0.0.1:8080 (Docker
+// Desktop on the operator's machine) cannot answer it and the verdict does not depend on the host.
 // ---------------------------------------------------------------------------
-
-function dialed(output: string): string | null {
-    const m = /Could not reach the dashboard API at (\S+) \(/.exec(output);
-    return m ? m[1] : null;
-}
 
 describe('20-09: CLI default URL derives from DASHBOARD_HOST/DASHBOARD_PORT', () => {
     for (const script of ['pause.ts', 'resume.ts'] as const) {
         it(
             `scripts/${script} no longer hardcodes the 'http://localhost:3000' default`,
             async () => {
-                const r = await runCliScript(script, { DASHBOARD_URL: '', DASHBOARD_HOST: '', DASHBOARD_PORT: '' });
+                const r = await runDefaultUrlCase(script);
                 expect(r.status, r.output).toBe(2);
-                expect(dialed(r.output), r.output).toBe('http://127.0.0.1:8080');
+                expect(r.dialed, r.output).toBe('http://127.0.0.1:8080');
+                // The one connection the script opened (its login) asked for 127.0.0.1:8080.
+                expect(r.sockets, r.output).toEqual(['127.0.0.1:8080']);
                 expect(r.output).not.toContain(':3000');
             },
             CLI_TEST_TIMEOUT_MS,

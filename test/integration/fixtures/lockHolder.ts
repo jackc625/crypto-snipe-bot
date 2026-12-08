@@ -5,7 +5,8 @@
 // `-r ts-node/register/transpile-only`.
 //
 // Args: <lockDir> <address> [--hold-ms N] [--gc] [--ready] [--barrier <file>] [--hold-until <file>]
-//       <lockDir> may be the literal "default", meaning defaultLockDir() under the child's home.
+//       <lockDir> may be the literal "default", meaning defaultLockDir(), the machine-wide folder
+//       (Phase 24 plan 24-06, D-07); the child's home no longer matters.
 //
 // Lines on stdout: READY <pid>, ATTEMPT <ms>, ACQUIRED <ms>, GC_DONE, RELEASED <ms>,
 // REFUSED <code> <ms>. With no hold option the holder stays until it is killed.

@@ -49,7 +49,14 @@
     }
   ],
   "sibling_sites_checked": "Every teardown decision (:841-846, :984-992, :1099-1105, :1143-1157) reads balanceOf once at the node head. No confirmation depth or later re-check exists in the slice.",
-  "status": "candidate",
+  "status": "verified",
   "severity_rationale": "S3: reorgs deep enough to drop a mined sell are rare on the four chains; if one happens the position is held with no monitor or anti-rug.",
-  "recommendation": "Re-check the balance after a few blocks before the irreversible teardown, or keep a cheap watcher until finality. Card EXIT-08. Phase 29."
+  "recommendation": "Re-check the balance after a few blocks before the irreversible teardown, or keep a cheap watcher until finality. Card EXIT-08. Phase 29.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "Fixed in 24-05 by the AUD-TX-012 contingency: a full sell's inclusion is re-checked at <PREFIX>_CONFIRM_DEPTH (a reorged-out sell restores the still-held position), and a landed sell that closes the position deletes its exit_state only once the sell is final at that depth and a re-read balance is still at or below dust (D-36)",
+    "test_id": "AUD-EXIT-020",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-A/AUD-EXIT-020.json"
+  }
 }

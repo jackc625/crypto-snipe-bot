@@ -14,7 +14,7 @@
 //   AntiRugMonitorTile (Tests 34-37)
 //   WsHealthIndicator (Tests 38-40)
 //   GapDetectedBanner (Tests 49-51)
-//   FrontrunDistributionPanel (Tests 46-48)
+//   FrontrunDistributionPanel (the dry-run review, plan 24-19 Task 10)
 
 import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
@@ -106,7 +106,9 @@ describe('Phase 19 — AntiRugMonitorTile', () => {
     });
 
     it('Test 36b: empty state body verbatim per UI-SPEC', () => {
-        expect(src).toContain('Anti-rug monitoring is active on');
+        // Plan 24-28 (AUD-DASH-016): the protection sentence comes from dashboard/src/lib/antiRugSurfaces.ts, by state.
+        expect(src).toContain('monitorStatusSentence(chain, wsHealth)');
+        expect(readDashboardSrc('lib/antiRugSurfaces.ts')).toContain('Anti-rug monitoring is active on');
         expect(src).toContain(
             'Confirmed rug signals and allowlist suppressions will appear here as the bot operates.',
         );
@@ -190,43 +192,34 @@ describe('Phase 19 — GapDetectedBanner', () => {
 // FrontrunDistributionPanel
 // ---------------------------------------------------------------------------
 
-describe('Phase 19 — FrontrunDistributionPanel', () => {
+describe('Phase 19 — FrontrunDistributionPanel (the dry-run review, plan 24-19 Task 10, AUD-DASH-003)', () => {
     const src = readDashboardSrc('components/anti-rug/FrontrunDistributionPanel.tsx');
 
     it('exists at the expected location', () => {
         expect(src.length).toBeGreaterThan(0);
     });
 
-    it('Test 46: panel title is the verbatim UI-SPEC string', () => {
-        expect(src).toContain('Frontrun Outcome Distribution');
+    it('loads the server record of dry-run detections and refetches on each anti-rug push and reconnect', () => {
+        expect(src).toContain('/api/anti-rug/dry-run-events/');
+        expect(src).toMatch(/antiRugActivity/);
+        expect(src).toMatch(/refetch\(\)/);
     });
 
-    it('Test 46b: 3 chart sections present', () => {
-        // UI-SPEC §"Frontrun outcome distribution panel"
-        expect(src).toContain('Detection latency');
-        expect(src).toContain('Flashbots simulate verdict');
-        expect(src).toContain('Post-hoc reality');
+    it('shows the seven columns and the five counts', () => {
+        for (const col of ['Detected', 'Token', 'Pool', 'Block', 'Signals', 'Verdict', 'Outcome after 1 h']) expect(src).toContain(`>${col}</th>`);
+        for (const count of ['Total:', 'Pending:', 'Held:', 'Sold:', 'Price unavailable:']) expect(src).toContain(count);
+        // Plan 24-28 (AUD-DASH-022): the outcome text comes from dashboard/src/lib/dryRunRows.ts.
+        expect(src).toContain('outcomeCellText(e.outcome, LATE_SHOWN_MS)');
+        expect(readDashboardSrc('lib/dryRunRows.ts')).toContain('late by ');
+        expect(readDashboardSrc('lib/dryRunRows.ts')).toContain('price unavailable');
     });
 
-    it('Test 46c: non-ETH chains collapse Flashbots section with verbatim copy', () => {
-        expect(src).toContain('Not applicable on');
-    });
-
-    it('Test 47: reuses FilterChips component', () => {
-        expect(src).toMatch(/FilterChips/);
-    });
-
-    it('Test 47b: filter chip labels per UI-SPEC verbatim', () => {
-        expect(src).toContain('V2 Pair.Burn');
-        expect(src).toContain('V2 LP transfer to dead');
-        expect(src).toContain('V3 Pool.Burn');
-        expect(src).toContain('V3 Pool.Collect');
-    });
-
-    it('Test 48: empty state heading + body verbatim', () => {
-        expect(src).toContain('No dry-run events yet on');
-        expect(src).toContain(
-            'Anti-rug events will appear here as the bot detects them during the 7-day dry-run window',
-        );
+    it('no placeholder charts, no inert signal-source filter, no live-switch advice; the empty state says no detection is recorded', () => {
+        expect(src).not.toMatch(/data: \[0, 0, 0\]/);
+        expect(src).not.toContain('Detection latency');
+        expect(src).not.toMatch(/FilterChips/);
+        expect(src).not.toContain('ANTIRUG_LIVE_EXECUTE');
+        expect(src).not.toContain('7-day');
+        expect(src).toContain('No dry-run detections recorded yet.');
     });
 });

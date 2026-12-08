@@ -1,0 +1,83 @@
+{
+  "id": "AUD-ANTIRUG-026",
+  "title": "A WebSocket reconnect whose opening handshake has not completed 30 s later kills the bot: the anti-rug heartbeat pings the still-connecting socket, the ws library throws synchronously from the heartbeat's timer, and no handler catches an uncaught exception",
+  "kind": "finding",
+  "area": "src",
+  "slice": "ANTIRUG",
+  "severity": "S1",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C10",
+    "C11"
+  ],
+  "files": [
+    "src/anti-rug/detector.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/anti-rug/detector.ts:924-947@12f2569f6ed84e3c71cac43cfc8f7457b650a0c4",
+      "note": "handleWsClose builds the next provider (its socket is CONNECTING) and at once awaits startChainAntiRugListener on it, before any 'open'"
+    },
+    {
+      "type": "code",
+      "ref": "src/anti-rug/detector.ts:706-713@12f2569f6ed84e3c71cac43cfc8f7457b650a0c4",
+      "note": "startChainAntiRugListener calls setupHeartbeat whenever the provider has a socket, whatever its readyState"
+    },
+    {
+      "type": "code",
+      "ref": "src/anti-rug/detector.ts:765-810@12f2569f6ed84e3c71cac43cfc8f7457b650a0c4",
+      "note": "setupHeartbeat sets isAlive true and starts a 30 s setInterval; the first tick finds isAlive true, sets it false and calls rawWs.ping() with no readyState check, inside a synchronous timer callback with no try/catch"
+    },
+    {
+      "type": "command",
+      "ref": "node_modules/ethers/node_modules/ws/lib/websocket.js:359-362 (ws@8.17.1, the copy ethers loads)",
+      "note": "ping() throws new Error('WebSocket is not open: readyState 0 (CONNECTING)') while the socket is CONNECTING"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:2876-2884@12f2569f6ed84e3c71cac43cfc8f7457b650a0c4",
+      "note": "the D-01 backstop handles only unhandledRejection; its comment states an uncaughtException is not handled, so a throw from a timer callback ends the process (Node's default)"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-ANTIRUG-026.test.ts (24-07, Node 22.16.0, the realpath harness: FakeNode.hangSocketOpens stalls every opening handshake, the node drops the live socket)",
+      "note": "the bot's own reconnect builds the next provider 1 s after the close; within the 45 s window a fake-timer callback throws 'WebSocket is not open: readyState 0 (CONNECTING)' (the heartbeat's ping); a fix-shaped mutation (ping only an OPEN socket) reads 'looks fixed', restored byte for byte"
+    }
+  ],
+  "sibling_sites_checked": "Every ping/send on a raw socket in src at 12f2569f6ed84e3c71cac43cfc8f7457b650a0c4 (git grep -n -e \"\\.ping(\" -e \"websocket.send\" -- src): only detector.ts setupHeartbeat pings; ethers' own _write (provider-websocket.js) sends only after its onopen started the provider. The boot socket reaches the same heartbeat when startChainAntiRugListener runs before it opened (resumeAntiRugMonitoring step 4 right after createChainContext). The DEX reconnect loops (src/bot.ts startDexListener) start no heartbeat. Related but separate mechanisms: AUD-ANTIRUG-002 (a socket 'error' event with no listener, fixed in 24-07 001958b) and AUD-ANTIRUG-016 (every re-arm stacks another close and pong handler).",
+  "status": "verified",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S1, graded by the 24-07 executor under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\". Effect: the process exits, so every open position on every chain loses its exit monitor and anti-rug protection until the operator restarts the bot (no supervisor), the same effect as AUD-ANTIRUG-002 (S1). Condition: a reconnect (or the boot connect) whose WebSocket opening handshake is still pending 30 s after the anti-rug listener armed on it: an endpoint or proxy that accepts the TCP connection but stalls the upgrade (overload, a half-open load balancer), or on Linux a blackholed endpoint (SYN never answered; the OS connect timeout is about two minutes; on Windows it is about 21 s, so a blackhole fails first there). Plausible during the provider trouble that causes reconnects. Not S0: a reconnect whose handshake completes or fails within 30 s does not crash.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-ANTIRUG-002",
+    "AUD-ANTIRUG-016",
+    "AUD-ANTIRUG-001",
+    "AUD-ANTIRUG-008"
+  ],
+  "tags": [
+    "capital",
+    "found-by-realpath-harness",
+    "phase-24"
+  ],
+  "escalation_ref": "ESC-ANTIRUG-05",
+  "od_ref": "OD-11",
+  "recommendation": "Ping only an open socket and judge a connection by its 'open' (the single WebSocket owner, card OD-11, D-38: the owner keeps the 30 s ping/pong/terminate heartbeat on its current socket, started after 'open'; a socket that has not opened within RPC_TIMEOUT_MS is a failed attempt, plan 24-07 Task 4). D-STOP-THE-LINE: registered mid-phase, not fixed in flight; the operator rules on its owner.",
+  "reported_by": [
+    "claude (24-07 executor)"
+  ],
+  "found_date": "2026-11-16",
+  "audited_sha": "12f2569f6ed84e3c71cac43cfc8f7457b650a0c4",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "24-07 (OD-11, D-38, D-62): the anti-rug heartbeat pings, and judges liveness, only an OPEN socket and its timer callback catches its own body; a reconnect whose handshake stalls no longer throws out of the timer",
+    "test_id": "AUD-ANTIRUG-026",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-A/AUD-ANTIRUG-026.json"
+  }
+}

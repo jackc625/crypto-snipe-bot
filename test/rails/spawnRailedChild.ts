@@ -420,16 +420,71 @@ export function spawnRailedChildAsync(cmd: string, args: string[], opts: SpawnRa
     return child;
 }
 
-/** The only sanctioned force-kill of a child (whole tree on win32). */
+/** pid -> its direct children, from one `ps` snapshot (Linux and macOS); null when ps cannot be read. */
+function posixChildrenTable(): Map<number, number[]> | null {
+    const r = spawnSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8', maxBuffer: 16 << 20 });
+    if (r.error || r.status !== 0) return null;
+    const table = new Map<number, number[]>();
+    for (const line of r.stdout.split('\n')) {
+        const m = /^\s*(\d+)\s+(\d+)\s*$/.exec(line);
+        if (!m) continue;
+        const child = Number(m[1]);
+        const parent = Number(m[2]);
+        const kids = table.get(parent);
+        if (kids) kids.push(child);
+        else table.set(parent, [child]);
+    }
+    return table;
+}
+
+function signalQuietly(pid: number, sig: NodeJS.Signals): void {
+    if (pid === process.pid || pid <= 1) return;
+    try {
+        process.kill(pid, sig);
+    } catch {
+        /* already gone */
+    }
+}
+
+/**
+ * The only sanctioned force-kill of a child: the child and every process under it, on every platform.
+ *
+ * win32: taskkill /F /T. Linux and macOS (CI run 48146835710): SIGKILL reaches only the process it
+ * names, so a grandchild (the main bot that scripts/deliberate-buy.ts starts with its stdio inherited)
+ * was orphaned and kept running: it held the sentinel wallet's machine-wide lock and the temp
+ * database, and it kept the child's inherited stdout and stderr pipes open, so the child's 'close'
+ * never fired and every `await ended` after a kill hung (with the sentinel wallet mutex held, which
+ * timed out every other test waiting for it). As taskkill /T does, the tree is found from the process
+ * table by parent pid (`ps -A -o pid=,ppid=`). Each member is stopped (SIGSTOP) as it is found, so it
+ * cannot start another process while the tree is collected; the table is read again until no new
+ * member appears (at most 5 reads); then every member is killed. A process table that cannot be read
+ * kills the named child and throws, so a partial kill is never silent.
+ */
 export function killProcessTree(pid: number): void {
     if (!Number.isInteger(pid) || pid <= 0) throw new Error(`killProcessTree: invalid pid ${pid}`);
     if (IS_WIN) {
         spawnSync('taskkill', ['/F', '/T', '/PID', String(pid)], { stdio: 'ignore', windowsHide: true });
         return;
     }
-    try {
-        process.kill(pid, 'SIGKILL');
-    } catch {
-        /* already gone */
+    const members = new Set<number>([pid]);
+    signalQuietly(pid, 'SIGSTOP');
+    for (let read = 0; read < 5; read++) {
+        const table = posixChildrenTable();
+        if (table === null) {
+            for (const p of members) signalQuietly(p, 'SIGKILL');
+            throw new Error(`killProcessTree: the process table could not be read (ps -A -o pid=,ppid=), so only ${[...members].join(', ')} was killed and a grandchild of ${pid} may still run`);
+        }
+        const before = members.size;
+        const queue = [...members];
+        while (queue.length > 0) {
+            for (const c of table.get(queue.shift() as number) ?? []) {
+                if (members.has(c)) continue;
+                members.add(c);
+                signalQuietly(c, 'SIGSTOP');
+                queue.push(c);
+            }
+        }
+        if (members.size === before) break;
     }
+    for (const p of members) signalQuietly(p, 'SIGKILL');
 }

@@ -181,7 +181,7 @@
     }
   ],
   "sibling_sites_checked": "V2 handleNewPairForChain (bot.ts:1087-1191) and V3 handleNewV3PoolForChain (bot.ts:1379-1516) both checked: same single try/catch, same catch body; V3 arms monitoring inline (:1481-1507), V2 via armPositionMonitoring (:413-452). The deliberate path (executeDeliberateBuy, :485-761) records and arms outside any catch (its own defect is AUD-BUY-001). Every submit strategy reachable from submitBuyTx was traced for \"throws after a broadcast\": flashbots fanout (flashbots.ts:303-309), shared reconcile loop (reconciliation.ts:476-497, :576-628), passthrough send (passthrough.ts:130); bloxroute.ts was traced by the TX slice (sweep/TX.json cell C07): a relay transport failure defers to reconciliation (bloxroute.ts:179-190), and after a not-landed attempt the next attempt re-signs the same nonce and only the latest hash is reconciled (reconciliation.ts:476-497, :576-603), so an earlier accepted attempt that mines reads as landed-not-ours, the same mechanism as sub_claim 3. Recorded at 22-28. Both resume queries were read (db.ts:597-604 and the lp_baseline INNER JOIN used at bot.ts:2043). The pause read, recordSnipe, insertTrade, alert, balanceOf, trade-id lookup and both arming helpers were each checked as separate throw points.",
-  "status": "confirmed",
+  "status": "verified",
   "origin": "research-candidate",
   "rc": [
     "RC-01"
@@ -317,9 +317,10 @@
     }
   ],
   "triage": {
-    "outcome": "confirmed",
-    "phase": "23",
-    "note": "Reproduced on the real path (plan 23-05): one post-mine balanceOf error flips the landed buy's row to failed, starts no exit monitor, alerts TX failed, and a restart does not resume it; an earlier same-nonce attempt landing (attempt 1 reconciled only) and a fanout refusal after the first send each leave a landed buy with no trades row. Sub-claims 3 and 4 moved candidate -> confirmed; sub-claims 2, 5 and 6 not tested here.",
-    "test_id": "AUD-BUY-002"
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "Outcome from chain truth after any post-submit error (D-12): landed buys recorded and armed, under their intent identity (PositionRef) while the trades table refuses the write, rebound in one step; closed-before-row records; twelve claims fixedBug",
+    "test_id": "AUD-BUY-002",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-BUY-002.json"
   }
 }

@@ -103,9 +103,6 @@ vi.doMock('../../src/utils/honeypot/sanitize', () => ({
     sanitizeReason: (r: string) => r,
 }));
 
-vi.doMock('../../src/utils/blocklist', () => ({
-    BLOCKLIST: { tokens: new Set(), pairs: new Set() },
-}));
 
 vi.doMock('../../src/utils/notifier', () => ({
     sendTelegramAlert: vi.fn().mockResolvedValue(undefined),
@@ -115,6 +112,7 @@ vi.doMock('../../src/utils/notifier', () => ({
 vi.doMock('../../src/utils/db', () => {
     const stmt = { run: vi.fn(), get: vi.fn(), all: vi.fn().mockReturnValue([]) };
     return {
+        listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
         db: {
             prepare: vi.fn().mockReturnValue(stmt),
             pragma: vi.fn(),
@@ -122,6 +120,38 @@ vi.doMock('../../src/utils/db', () => {
             transaction: vi.fn().mockImplementation((fn: any) => fn),
         },
         insertTrade: { run: insertTradeRunMock },
+        // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+        insertExitAttempt: vi.fn(() => 1),
+        appendExitAttemptHash: vi.fn(),
+        resolveExitAttempt: vi.fn(() => true),
+        markExitAttemptReorgedOut: vi.fn(() => true),
+        getExitAttempt: vi.fn(() => undefined),
+        selectUnresolvedExitAttempts: vi.fn(() => []),
+        hasUnresolvedExitAttempt: vi.fn(() => false),
+        // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): the anti-rug circuit breaker state (schema 16).
+        recordBreakerTrip: vi.fn(),
+        updateBreakerTripEvents: vi.fn(),
+        recordBreakerReset: vi.fn(() => true),
+        selectTrippedBreakers: vi.fn(() => []),
+        getBreakerRow: vi.fn(() => undefined),
+        selectOtherExitAttemptsOnChain: vi.fn(() => []),
+        parseExitAttemptHashes: vi.fn(() => []),
+        runInTransaction: vi.fn((fn: () => unknown) => fn()),
+        recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+            const r = (insertTradeRunMock as (r: unknown) => unknown)(row) as { lastInsertRowid?: number | bigint } | undefined;
+            const rowId = Number(r?.lastInsertRowid ?? 1);
+            also?.(rowId, true);
+            return { rowId, inserted: true };
+        }),
+        // Plan 24-10 (AUD-DB-004, D-12): the buy writes its write-ahead intent row and links its trades row
+        // to it in one transaction (insertTradeAndLinkIntent); the link calls the same insertTrade spy.
+        insertBuyIntent: { run: () => ({ lastInsertRowid: 1 }) },
+        // Plan 24-10 Task 6 (AUD-BUY-004, D-13): the in-lock re-check reads the unresolved intents (none here).
+        selectUnresolvedIntents: { all: () => [] },
+        appendIntentHash: { run: () => undefined },
+        resolveBuyIntent: { run: () => undefined },
+        getBuyIntent: { get: () => undefined },
+        insertTradeAndLinkIntent: (_id: number, p: unknown) => { insertTradeRunMock(p); return 1; },
         updateTradeStatus: { run: updateTradeStatusRunMock },
         isTokenSniped: { get: isTokenSnipedGetMock },
         getTradeIdForPendingToken: { get: getTradeIdForPendingTokenGetMock },
@@ -170,6 +200,9 @@ vi.doMock('../../src/exitEngine', () => ({
 
 vi.doMock('../../src/anti-rug/lpBaseline', () => ({
     snapshotLpBaseline: snapshotLpBaselineMock,
+    // Plan 24-10 Task 5 (AUD-BUY-020, D-12, D-66): the snipe reads the LP baseline before its trades row and stores it in the row's transaction.
+    readLpBaseline: async () => ({ poolType: 'v2', pairOrPoolAddress: 'pair', snapshotBlock: 1 }),
+    persistLpBaseline: () => undefined,
 }));
 
 vi.doMock('../../src/anti-rug/detector', () => ({
@@ -191,6 +224,13 @@ vi.doMock('../../src/api/ws/broadcaster', () => ({
 vi.doMock('../../src/riskManager', () => ({
     canSnipe: canSnipeMock,
     recordSnipe: recordSnipeMock,
+    // Plan 24-10 Task 7 (AUD-BUY-010, D-13): the handlers reserve the risk budget before their first await;
+    // the reservation forwards to this file's canSnipe stub, so its answers decide the gate as before.
+    reserveRiskBudget: (chain: string, amount: string, cap: string) => {
+        const result = (canSnipeMock)(chain, amount, cap);
+        return { result, reservation: result.allowed ? { id: 1, chain, wei: 0n, released: false } : null };
+    },
+    releaseRiskBudget: () => undefined,
 }));
 
 // Mock ethers.Contract so the dexRouter / token / pair / quoter / V3 pool
@@ -215,7 +255,10 @@ class MockContract {
     token0 = pairToken0Mock;
     getReserves = pairGetReservesMock;
     // V3 quoter methods
-    quoteExactInputSingle = { staticCall: v3QuoterStaticCallMock };
+    // Plan 24-11 Task 6 (AUD-BUY-015): the V3 depth gate asks quoteExactOutputSingle (token -> WETH, the
+    // threshold) and re-checks that input with quoteExactInputSingle; this mock answers a deep pool for it.
+    quoteExactOutputSingle = { staticCall: async () => [123_456_789n] };
+    quoteExactInputSingle = { staticCall: (p?: { amountIn?: bigint }) => (p?.amountIn === 123_456_789n ? Promise.resolve([10n ** 30n]) : v3QuoterStaticCallMock(p)) };
     // V3 pool methods (for waitForLiquidity same-block check)
     filters = { Mint: poolFiltersMintMock };
     queryFilter = poolQueryFilterMock;
@@ -266,12 +309,18 @@ function makeCtx() {
         // (snipe 0.01 + worst-case buy/sell gas + 0.005 cushion ≈ 0.03 ETH);
         // 30 gwei maxFee / 10 gwei priority → 20 gwei base fee for the exit math.
         httpProvider: {
+            // Plan 24-10 (AUD-DB-004, D-12): the buy reads the head for its intent row's created_block.
+            getBlockNumber: async () => 100,
             getBalance: vi.fn().mockResolvedValue(BigInt('1000000000000000000')),
             getFeeData: vi.fn().mockResolvedValue({
                 maxFeePerGas: BigInt('30000000000'),
                 maxPriorityFeePerGas: BigInt('10000000000'),
                 gasPrice: BigInt('30000000000'),
             }),
+            // Plan 24-12 (AUD-TX-007, OD-55, D-17): the entry gate and the strategies read the REAL base
+            // fee from the latest block; it is the base fee this fee data implies (maxFeePerGas = 2 x base
+            // + priority), so every priced and submitted number is unchanged.
+            getBlock: vi.fn().mockResolvedValue({ number: 100, baseFeePerGas: 10_000_000_000n }),
         } as unknown,
         wsProvider: null,
         wallet: {
@@ -433,11 +482,12 @@ describe('killswitch CP3 (V2 path)', () => {
     });
 
     it('paused=1 ONLY at CP3 (post-submit) → pino info { op: killswitch.cp3 } + insertTrade STILL called + startExitMonitor STILL called', async () => {
-        // CP1 and CP2 see paused=0; CP3 sees paused=1. Three sequential reads.
+        // CP1, CP2 and the re-check inside the nonce lock before signing (plan 24-18 Task 2, D-46)
+        // see paused=0; CP3 sees paused=1. Four sequential reads.
         let getCallCount = 0;
         getPauseStateGetMock.mockImplementation(() => {
             getCallCount += 1;
-            if (getCallCount <= 2) return { paused: 0 };
+            if (getCallCount <= 3) return { paused: 0 };
             return { paused: 1, paused_at: 123, paused_by: 'manual', reason: 'post-submit' };
         });
 
@@ -579,10 +629,12 @@ describe('killswitch CP3 (V3 path)', () => {
     });
 
     it('paused=1 ONLY at V3 CP3 (post-submit) → pino info { op: killswitch.cp3, feeTier } + insertTrade STILL called', async () => {
+        // CP1, CP2 and the re-check inside the nonce lock before signing (plan 24-18 Task 2, D-46)
+        // see paused=0; CP3 sees paused=1.
         let getCallCount = 0;
         getPauseStateGetMock.mockImplementation(() => {
             getCallCount += 1;
-            if (getCallCount <= 2) return { paused: 0 };
+            if (getCallCount <= 3) return { paused: 0 };
             return { paused: 1, paused_at: 123, paused_by: 'manual', reason: 'post-submit' };
         });
 

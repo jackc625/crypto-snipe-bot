@@ -1,0 +1,53 @@
+{
+  "id": "AUD-TX-035",
+  "title": "The owner's backfill moves `lastLiveBlock` to the head even when a subscriber's backfill failed or was cut short",
+  "kind": "finding",
+  "area": "src",
+  "slice": "TX",
+  "severity": "S2",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C10"
+  ],
+  "files": [
+    "src/utils/provider.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/utils/provider.ts:566-590@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md IN-17"
+    }
+  ],
+  "sibling_sites_checked": "Not searched again at registration: plan 24-22 Task 2 registers the review's finding as written (24-REVIEW.md IN-17, its File: line at 1fc79b69; none of its files has changed since). The reviewer's sibling reading is in that entry; the fix plan 24-24 checks sibling sites with its fix.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital STRAND, graded by the 24-22 executor (slice 1) under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\". Effect: the owner's backfill moves lastLiveBlock to the head even when a subscriber's backfill failed or was cut short, so that subscriber's missed blocks are never read again. Condition: a failed subscriber backfill. Registered from 24-REVIEW.md IN-17 (24-VERIFICATION.md Code Review Gaps).",
+  "duplicate_of": null,
+  "related": [],
+  "tags": [
+    "phase-24",
+    "code-review-24",
+    "capital"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-11",
+  "recommendation": "In Phase 24 scope by D-254; fixed in plan 24-24 under D-120",
+  "reported_by": [
+    "claude (Phase 24 code review, slice R3, reviewer ID IN-03; 24-REVIEW.md IN-17)",
+    "claude (24-22 executor)"
+  ],
+  "found_date": "2026-11-20",
+  "audited_sha": "1fc79b69810783bcdacc319d4094e87588445f47",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "a failed, head-less or cut-short reconnect backfill window is owed per subscriber and read again on the next heartbeat",
+    "test_id": "AUD-TX-035",
+    "fix_commit": "57894629243319223b11c502f8539687b49b4eea"
+  }
+}

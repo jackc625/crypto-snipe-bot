@@ -40,7 +40,7 @@
     }
   ],
   "sibling_sites_checked": "The whole handler (telegramListener.ts:71-128) read. Allowlist semantics are AUD-BUY-006; V3 alpha block 0 is AUD-BUY-017.",
-  "status": "confirmed",
+  "status": "verified",
   "origin": "research-candidate",
   "rc": [],
   "research_suggested_severity": null,
@@ -60,5 +60,12 @@
     "claude (22-17 executor)"
   ],
   "found_date": "2026-11-06",
-  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820"
+  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "Per-address cooldown, processed per chain only on a routed outcome, in-flight claim, bounded LRU (10 000)",
+    "test_id": "AUD-BUY-021",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-BUY-021.json"
+  }
 }

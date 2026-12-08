@@ -14,7 +14,8 @@
 // labels CSB_RAIL_RUN_ID / CSB_RAIL_PROJECT, which choose a ledger location or label only
 // and are captured once at the first install. Re-installing can only ADD protection.
 //
-// Rails installed (each block is appended to the per-process rail ledger):
+// Rails installed (each block is appended to the per-process rail ledger,
+// <os.tmpdir()>/crypto-snipe-bot-rail-ledger/<runId>/<pid>-<nonce>.jsonl; see ledgerFileName):
 //   (1) env scrub + sentinel load (D-02): delete every app key, then load the committed
 //       test/.env.test (inert sentinels). Fork mode re-applies exactly FORK_SHELL_KEYS from
 //       the first capture of the inherited (shell) env (SPEC R4 / AC-17).
@@ -48,6 +49,7 @@ const os = require('os');
 const net = require('net');
 const dns = require('dns');
 const dgram = require('dgram');
+const { randomBytes } = require('crypto');
 const Module = require('module');
 const { fileURLToPath } = require('url');
 
@@ -108,6 +110,16 @@ const CSB_RAIL_PREFIX_RE = new RegExp('^CSB_RAIL_', IS_WIN ? 'i' : '');
 
 const RUN_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const LEDGER_KIND_RE = /^[a-z][a-z0-9-]{0,47}$/;
+const LEDGER_NONCE_RE = /^[0-9a-f]{16}$/;
+
+// The per-process ledger file name: <pid>-<nonce>.jsonl (AUD-TESTI-030). Windows reuses
+// process ids, so a pid alone does not name one process: before this, a later process with a
+// dead process's pid appended to and read that process's <pid>.jsonl. The nonce is 8 random
+// bytes taken once, when the state is created at the first install, and kept on the state for
+// the process lifetime (a re-install never changes it).
+function ledgerFileName(pid, nonce) {
+    return pid + '-' + nonce + '.jsonl';
+}
 
 // Telegram (fork mode keeps this deny; SPEC R4). Hostname suffixes plus Telegram's
 // published address ranges (gramjs connects to data-centre IPs directly).
@@ -181,7 +193,8 @@ function createState(firstMode) {
     const rawProject = process.env.CSB_RAIL_PROJECT;
     const project = typeof rawProject === 'string' && rawProject !== '' ? rawProject.slice(0, 64) : 'none';
     const ledgerDir = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger', runId);
-    const ledgerFile = path.join(ledgerDir, process.pid + '.jsonl');
+    const ledgerNonce = randomBytes(8).toString('hex');
+    const ledgerFile = path.join(ledgerDir, ledgerFileName(process.pid, ledgerNonce));
 
     const st = {
         version: 1,
@@ -194,6 +207,7 @@ function createState(firstMode) {
         runId,
         project,
         ledgerDir,
+        ledgerNonce,
         ledgerFile,
         ledgerErrors: 0,
         envInstalled: false,
@@ -462,6 +476,18 @@ function ledgerAppend(entry) {
     return rec;
 }
 
+// readLedger(opts?) returns THIS process's own ledger lines, and only those (AUD-TESTI-030).
+//   - The file is <run>/<pid>-<nonce>.jsonl with this process's own nonce, so a file left by
+//     another process that had the same pid (the old <pid>.jsonl name, or <pid>-<its nonce>)
+//     is never read.
+//   - opts.runId (default: the run id captured at the first install) reads this process's own
+//     file under that run folder (selfcheck reads its entries under the original run id after
+//     a later CSB_RAIL_RUN_ID change); the nonce is the same for every run id.
+//   - opts.pid may only be this process's pid. Any other pid is refused with a TypeError,
+//     because another process's nonce is unknowable: reading by pid alone is exactly what let
+//     two processes' lines mix. A whole run is read from its folder (every *.jsonl), as
+//     test/rails/ledgerRun.ts does for the run summary.
+//   - With the rails not installed in this process there is no own ledger: it returns [].
 function readLedger(opts) {
     const st = getState();
     const o = opts || {};
@@ -469,8 +495,15 @@ function readLedger(opts) {
     const pid = o.pid !== undefined ? o.pid : process.pid;
     if (typeof runId !== 'string' || !RUN_ID_RE.test(runId)) throw new TypeError('readLedger: invalid runId');
     if (!Number.isInteger(pid) || pid <= 0) throw new TypeError('readLedger: invalid pid');
-    const file = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger', runId, pid + '.jsonl');
-    const finalFile = st && st.runId === runId && pid === process.pid ? st.ledgerFile : file;
+    if (pid !== process.pid) {
+        throw new TypeError(
+            "readLedger: refusing pid " + pid + ": only this process's own ledger can be read (another process's file name holds a nonce only that process knows); read the run folder instead",
+        );
+    }
+    if (!st) return [];
+    if (typeof st.ledgerNonce !== 'string' || !LEDGER_NONCE_RE.test(st.ledgerNonce)) throw new Error('readLedger: rails state holds no valid ledger nonce');
+    const finalFile =
+        st.runId === runId ? st.ledgerFile : path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger', runId, ledgerFileName(process.pid, st.ledgerNonce));
     let text;
     try {
         text = ORIG.readFileSync(finalFile, 'utf8');

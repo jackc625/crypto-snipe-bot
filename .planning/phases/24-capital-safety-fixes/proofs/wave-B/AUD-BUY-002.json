@@ -1,0 +1,250 @@
+{
+  "id": "AUD-BUY-002",
+  "kind": "finding",
+  "head": "5bcfc9b71a1fe83eb7ad7eacf1c119d0ac5bcada",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "9a212ca715d013017dfd1768e1a9af8e529c1fa8",
+    "9405f46f079986b6484b686955ca07514bcb1bef",
+    "5bcfc9b71a1fe83eb7ad7eacf1c119d0ac5bcada"
+  ],
+  "codeCommits": [],
+  "provedAt": "5bcfc9b71a1fe83eb7ad7eacf1c119d0ac5bcada",
+  "revertedPaths": [
+    "scripts/red-proof-conversions.ts",
+    "src/anti-rug/detector.ts",
+    "src/anti-rug/exitTrigger.ts",
+    "src/anti-rug/lpBaseline.ts",
+    "src/api/routes/controls.ts",
+    "src/bot.ts",
+    "src/exitEngine.ts",
+    "src/utils/db.ts",
+    "src/utils/exitWatchdog.ts",
+    "src/utils/mevStrategies/bloxroute.ts",
+    "src/utils/mevStrategies/flashbots.ts",
+    "src/utils/mevStrategies/passthrough.ts",
+    "src/utils/mevStrategies/types.ts",
+    "src/utils/positionRef.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-BUY-002.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-BUY-002.test.ts": "29fb0804511147196e4471f78fa1615b44564d6fc444f6db209205cc058a6d83"
+  },
+  "tests": [
+    "balanceof-error-flips-landed-buy-to-failed: balanceOf errors after the buy mined (a lagging node, 30 s) flip the row to failed, start no exit monitor and alert \"TX failed\"",
+    "earlier-attempt-lands-no-trade-row: attempt 0 is not included at its first target block, attempt 1 signs the same nonce, attempt 0 then lands and the bot records no trade",
+    "failed-row-not-resumed-after-restart: after the balanceOf fault marked the landed buy failed, a restart does not resume the held position",
+    "fanout-error-after-send-no-trade-row: the relay refuses a later block of the fanout after the bundle for the first block was sent; the bot records nothing and that bundle lands",
+    "late-landing-after-throw-resolved-failed: the relay refuses the fanout send for the third target block after the bundle was sent for the first two; the strategy throws, the bundle misses its first target block and lands at its second",
+    "v2-db-write-error-after-landing: the buy lands, its trades insert meets a real SQLite write error (dropped once logged), and the landed buy is never recorded or armed",
+    "v2-db-write-error-persistent-rug-sells: with every trades insert failing and live anti-rug, an LP removal on the pair fires no anti-rug sell for the landed position",
+    "v2-db-write-error-persistent-sold-before-row: with every trades insert failing, a landed position that would be sold before its row exists leaves no closed records once the fault is gone",
+    "v2-db-write-error-persistent-stoploss-sells: with every trades insert failing, a price fall past the stop-loss fires no routine sell for the landed position",
+    "v2-db-write-error-persistent: every trades insert fails for the whole window; the landed position is not monitored while the fault lasts, and nothing is recorded once it is gone",
+    "v3-balanceof-error-flips-landed-buy-to-failed: through the V3 handler, balanceOf errors after the buy mined flip the row to failed, start no exit monitor and alert \"V3 TX failed\"",
+    "v3-db-write-error-after-landing: through the V3 handler, the buy lands, its trades insert meets a real SQLite write error (dropped once logged), and the landed buy is never recorded or armed"
+  ],
+  "claims": [
+    "balanceof-error-flips-landed-buy-to-failed",
+    "earlier-attempt-lands-no-trade-row",
+    "failed-row-not-resumed-after-restart",
+    "fanout-error-after-send-no-trade-row",
+    "late-landing-after-throw-resolved-failed",
+    "v2-db-write-error-after-landing",
+    "v2-db-write-error-persistent",
+    "v2-db-write-error-persistent-rug-sells",
+    "v2-db-write-error-persistent-sold-before-row",
+    "v2-db-write-error-persistent-stoploss-sells",
+    "v3-balanceof-error-flips-landed-buy-to-failed",
+    "v3-db-write-error-after-landing"
+  ],
+  "assertions": [
+    {
+      "claim": "balanceof-error-flips-landed-buy-to-failed",
+      "file": "test/realpath/triage/AUD-BUY-002.test.ts",
+      "testTitle": "balanceof-error-flips-landed-buy-to-failed: balanceOf errors after the buy mined (a lagging node, 30 s) flip the row to failed, start no exit monitor and alert \"TX failed\"",
+      "correctSha256": "940f6547db810fc134a30f76e4f8f72ed61a98759eca19a157e2309a271c566b",
+      "actualSha256": "e5c6fde86910ded72db5cc7afc32f850440d4ef7caa5dbb69f5bdc0d3e39cb3b"
+    },
+    {
+      "claim": "earlier-attempt-lands-no-trade-row",
+      "file": "test/realpath/triage/AUD-BUY-002.test.ts",
+      "testTitle": "earlier-attempt-lands-no-trade-row: attempt 0 is not included at its first target block, attempt 1 signs the same nonce, attempt 0 then lands and the bot records no trade",
+      "correctSha256": "64346f5800221708b42587533711012e3a4e008e43490f9dd98412ef16eb15ab",
+      "actualSha256": "ea4946cbf7253bf8cbb8e437d52f3b6da2cae9448fedcf1965fc93333a6108e6"
+    },
+    {
+      "claim": "failed-row-not-resumed-after-restart",
+      "file": "test/realpath/triage/AUD-BUY-002.test.ts",
+      "testTitle": "failed-row-not-resumed-after-restart: after the balanceOf fault marked the landed buy failed, a restart does not resume the held position",
+      "correctSha256": "ebee6babb837fa7ba6ad5595624101666d83f2ace7d4ee89999db5e211a0ee05",
+      "actualSha256": "e5f255b6f201a05515917286ac134e6279b73be9591df2d48cd1e2d9c9e8e6cc"
+    },
+    {
+      "claim": "fanout-error-after-send-no-trade-row",
+      "file": "test/realpath/triage/AUD-BUY-002.test.ts",
+      "testTitle": "fanout-error-after-send-no-trade-row: the relay refuses a later block of the fanout after the bundle for the first block was sent; the bot records nothing and that bundle lands",
+      "correctSha256": "df68bfc1aae248fd07392e36726f4ef2a78b1a68e6629f76a6532622a8dcca55",
+      "actualSha256": "ea4946cbf7253bf8cbb8e437d52f3b6da2cae9448fedcf1965fc93333a6108e6"
+    },
+    {
+      "claim": "late-landing-after-throw-resolved-failed",
+      "file": "test/realpath/triage/AUD-BUY-002.test.ts",
+      "testTitle": "late-landing-after-throw-resolved-failed: the relay refuses the fanout send for the third target block after the bundle was sent for the first two; the strategy throws, the bundle misses its first target block and lands at its second",
+      "correctSha256": "9dcc6b79aa1188a013ec730e25390f7cd43fdc1e310f27639dfa4bbb41d594e7",
+      "actualSha256": "81496ba45260e5d85820dfa99f8f9bb23f00844c5c846af869131d1abbe6b801"
+    },
+    {
+      "claim": "v2-db-write-error-after-landing",
+      "file": "test/realpath/triage/AUD-BUY-002.test.ts",
+      "testTitle": "v2-db-write-error-after-landing: the buy lands, its trades insert meets a real SQLite write error (dropped once logged), and the landed buy is never recorded or armed",
+      "correctSha256": "8b2121f6c2b7545f03f3c1bb3560f84c1f48305e403ec8b3523ad820e768ed74",
+      "actualSha256": "e5c6fde86910ded72db5cc7afc32f850440d4ef7caa5dbb69f5bdc0d3e39cb3b"
+    },
+    {
+      "claim": "v2-db-write-error-persistent",
+      "file": "test/realpath/triage/AUD-BUY-002.test.ts",
+      "testTitle": "v2-db-write-error-persistent: every trades insert fails for the whole window; the landed position is not monitored while the fault lasts, and nothing is recorded once it is gone",
+      "correctSha256": "892379b05e351c044d8476c42d162949e4a9ad794bd191e3a02af4f0c8d09b6c",
+      "actualSha256": "827b2c26c21fc55977b7d4af26ecc116f5d38cf1ab50e8604c4a8efc03592e93"
+    },
+    {
+      "claim": "v2-db-write-error-persistent-rug-sells",
+      "file": "test/realpath/triage/AUD-BUY-002.test.ts",
+      "testTitle": "v2-db-write-error-persistent-rug-sells: with every trades insert failing and live anti-rug, an LP removal on the pair fires no anti-rug sell for the landed position",
+      "correctSha256": "7bd7a23bc208480727cec0669b5af7b00088cde5539691b3f2ee5d62e8894c29",
+      "actualSha256": "93e7ceb000539975b83154b6a31ad61a2b8b70d0df3698af9bab63ca5660791e"
+    },
+    {
+      "claim": "v2-db-write-error-persistent-sold-before-row",
+      "file": "test/realpath/triage/AUD-BUY-002.test.ts",
+      "testTitle": "v2-db-write-error-persistent-sold-before-row: with every trades insert failing, a landed position that would be sold before its row exists leaves no closed records once the fault is gone",
+      "correctSha256": "e190f994ab043b2a72167c91f9eefbb5b7334861c82f8e0f790bb72e13ca6ce8",
+      "actualSha256": "7d92bd1ce5185388ec861ca9dd0ba3448c5dd64a2b3a69db6b74475b3d70c8ef"
+    },
+    {
+      "claim": "v2-db-write-error-persistent-stoploss-sells",
+      "file": "test/realpath/triage/AUD-BUY-002.test.ts",
+      "testTitle": "v2-db-write-error-persistent-stoploss-sells: with every trades insert failing, a price fall past the stop-loss fires no routine sell for the landed position",
+      "correctSha256": "dec751e404770636e851c2df43b96d7d882d8c31950d38c09862cdc6982961b2",
+      "actualSha256": "f4ff190133f055fdf33a4764bc9405513a4cdae1aaa78353b9758aec31364c37"
+    },
+    {
+      "claim": "v3-balanceof-error-flips-landed-buy-to-failed",
+      "file": "test/realpath/triage/AUD-BUY-002.test.ts",
+      "testTitle": "v3-balanceof-error-flips-landed-buy-to-failed: through the V3 handler, balanceOf errors after the buy mined flip the row to failed, start no exit monitor and alert \"V3 TX failed\"",
+      "correctSha256": "940f6547db810fc134a30f76e4f8f72ed61a98759eca19a157e2309a271c566b",
+      "actualSha256": "e5c6fde86910ded72db5cc7afc32f850440d4ef7caa5dbb69f5bdc0d3e39cb3b"
+    },
+    {
+      "claim": "v3-db-write-error-after-landing",
+      "file": "test/realpath/triage/AUD-BUY-002.test.ts",
+      "testTitle": "v3-db-write-error-after-landing: through the V3 handler, the buy lands, its trades insert meets a real SQLite write error (dropped once logged), and the landed buy is never recorded or armed",
+      "correctSha256": "8b2121f6c2b7545f03f3c1bb3560f84c1f48305e403ec8b3523ad820e768ed74",
+      "actualSha256": "e5c6fde86910ded72db5cc7afc32f850440d4ef7caa5dbb69f5bdc0d3e39cb3b"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T051538-21268-2b9bb2"
+      },
+      "total": 12,
+      "failed": 12,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "balanceof-error-flips-landed-buy-to-failed",
+        "failed-row-not-resumed-after-restart",
+        "v3-balanceof-error-flips-landed-buy-to-failed",
+        "earlier-attempt-lands-no-trade-row",
+        "fanout-error-after-send-no-trade-row",
+        "late-landing-after-throw-resolved-failed",
+        "v2-db-write-error-after-landing",
+        "v3-db-write-error-after-landing",
+        "v2-db-write-error-persistent",
+        "v2-db-write-error-persistent-rug-sells",
+        "v2-db-write-error-persistent-stoploss-sells",
+        "v2-db-write-error-persistent-sold-before-row"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T051606-17004-a11e8b"
+      },
+      "total": 12,
+      "failed": 12,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "balanceof-error-flips-landed-buy-to-failed",
+        "failed-row-not-resumed-after-restart",
+        "v3-balanceof-error-flips-landed-buy-to-failed",
+        "earlier-attempt-lands-no-trade-row",
+        "fanout-error-after-send-no-trade-row",
+        "late-landing-after-throw-resolved-failed",
+        "v2-db-write-error-after-landing",
+        "v3-db-write-error-after-landing",
+        "v2-db-write-error-persistent",
+        "v2-db-write-error-persistent-rug-sells",
+        "v2-db-write-error-persistent-stoploss-sells",
+        "v2-db-write-error-persistent-sold-before-row"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T051634-3120-6eee27"
+      },
+      "total": 12,
+      "failed": 0,
+      "passed": 12,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T051647-8660-de2ee3"
+      },
+      "total": 12,
+      "failed": 0,
+      "passed": 12,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T05:15:21.322Z",
+  "finishedAt": "2026-11-17T05:16:58.041Z"
+}

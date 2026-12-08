@@ -3,7 +3,7 @@
   "title": "What dashboard \"stop chain\" means for buying",
   "area": "BUY",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "options": [
     {
       "id": "keep-current",
@@ -29,9 +29,25 @@
   "default": "Keep current behaviour until the owning phase decides (milestone contract). This card covers S0/S1 capital findings, which cannot rest on the default: until it is decided and fixed it blocks the live re-entry gate.",
   "behavior_impact": "Decides whether the per-chain stop control actually stops buying.",
   "findings": [
-    "AUD-BUY-011"
+    "AUD-BUY-011",
+    "AUD-BUY-042",
+    "AUD-BUY-047",
+    "AUD-BUY-048",
+    "AUD-API-028",
+    "AUD-DASH-020"
   ],
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-46 (OD-29): stop-means-no-new-buys.** Every buy entry point (WS listeners, HTTP pollers, Telegram alpha routing for that chain) checks the chain's stopped state; Stop clears the pollers; Start can be pressed twice safely. Anti-rug is unaffected (D-39).",
+    "ruling_ids": [
+      "D-46"
+    ],
+    "ruling_sha256": "82dee49befda16ee54a13ddd4f401d535d551768d63747dfa4d9b8b801044c58",
+    "option_ids": [
+      "stop-means-no-new-buys"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)",
   "proposed_from": "BUY-04"
 }

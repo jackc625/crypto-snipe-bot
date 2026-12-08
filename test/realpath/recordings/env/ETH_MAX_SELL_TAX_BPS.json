@@ -19,22 +19,15 @@
     "abc": {
       "changes": {
         "registry": {
-          "code": 1,
-          "kind": "exit",
-          "logs": [
-            {
-              "bindings": {
-                "module": "chainRegistry"
-              },
-              "fields": {
-                "chain": "eth",
-                "key": "ETH_MAX_SELL_TAX_BPS",
-                "value": "abc"
-              },
-              "level": "fatal",
-              "msg": "Tax threshold env var must be a valid bps integer in [0, 10000]"
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "ETH_MAX_SELL_TAX_BPS (set to abc) is not valid: expected integer from 0 to 10000 (bps); leave it empty to use the default 1000",
+              "name": "EnvNumberError"
             }
-          ],
+          },
+          "kind": "threw",
+          "logs": [],
           "value": {
             "$absent": true
           }

@@ -64,7 +64,14 @@
     }
   ],
   "sibling_sites_checked": "Every awaited sendCtxAlert in the slice: before the money action (:533, :893, :1521) and after it (:744, :751, :950, :966, :1010, :1031, :1104, :1155, :1166, :1583, exitWatchdog.ts:75). Errors are caught in notifier, so only a hang matters. The worker watchdog does bound the whole submit, so a hang there is capped at the budget; the anti-rug path is capped by its withTimeout, which then counts the exit as failed.",
-  "status": "confirmed",
+  "status": "verified",
   "severity_rationale": "S2: proven by the code; the condition is a stalled Telegram API connection. Delaying an exit is a bounded loss, and the watchdog and anti-rug budgets cap the delay (while turning it into a failed exit).",
-  "recommendation": "Never await an alert before a money action (fire and forget with a short timeout), and give the notifier a request timeout. Card EXIT-04. Phase 24 for the pre-sell awaits."
+  "recommendation": "Never await an alert before a money action (fire and forget with a short timeout), and give the notifier a request timeout. Card EXIT-04. Phase 24 for the pre-sell awaits.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "24-17 (D-33): exit-path alerts are sent without being awaited (failures contained), the watchdogs never await their overrun alerts, and the notifier's axios.post is bounded by RPC_TIMEOUT_MS",
+    "test_id": "AUD-EXIT-021",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-C/AUD-EXIT-021.json"
+  }
 }

@@ -1,0 +1,127 @@
+{
+  "id": "AUD-DB-026",
+  "kind": "finding",
+  "head": "a3710084348d35d84a61ae1b4d96bf7e07bec2d1",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "a3710084348d35d84a61ae1b4d96bf7e07bec2d1"
+  ],
+  "codeCommits": [],
+  "provedAt": "a3710084348d35d84a61ae1b4d96bf7e07bec2d1",
+  "revertedPaths": [
+    "scripts/preflight.ts",
+    "src/preflight.ts",
+    "src/utils/dbPath.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-DB-026.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-DB-026.test.ts": "d6f7f6a4da85578d240410a61db4291dc2f1c57cd1aa6305f33da819c96a800e"
+  },
+  "tests": [
+    "preflight-would-migrate: on an older database preflight reports the pending upgrade and changes nothing",
+    "preflight-writes-live-db: the preflight database step on an up-to-date WAL database commits nothing"
+  ],
+  "claims": [
+    "preflight-would-migrate",
+    "preflight-writes-live-db"
+  ],
+  "assertions": [
+    {
+      "claim": "preflight-would-migrate",
+      "file": "test/realpath/triage/AUD-DB-026.test.ts",
+      "testTitle": "preflight-would-migrate: on an older database preflight reports the pending upgrade and changes nothing",
+      "correctSha256": "5b80a90b567fc7e1b298e8f07315e80859583f6a05811c2996976b1408c2c8d9",
+      "actualSha256": "a28d15af8f879758dd0a6ab3827ab32f7ff3da7f0d986a3daa1dfd66f7e9a110"
+    },
+    {
+      "claim": "preflight-writes-live-db",
+      "file": "test/realpath/triage/AUD-DB-026.test.ts",
+      "testTitle": "preflight-writes-live-db: the preflight database step on an up-to-date WAL database commits nothing",
+      "correctSha256": "37668d11f4baa00ba28002a2909173188fc29e4d64be928a5255759d9323818a",
+      "actualSha256": "7208794c984ea1c75d13877c7427336fe98722c41a056eeee4f37360ec367123"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T013142-416-3c4393"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "preflight-writes-live-db",
+        "preflight-would-migrate"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T013148-12788-a0c2cd"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "preflight-writes-live-db",
+        "preflight-would-migrate"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T013154-2588-7ab549"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T013200-17256-475201"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-19T01:31:09.779Z",
+  "finishedAt": "2026-11-19T01:32:04.972Z"
+}

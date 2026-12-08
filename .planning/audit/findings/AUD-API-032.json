@@ -1,0 +1,64 @@
+{
+  "id": "AUD-API-032",
+  "title": "The public fallback sell of a dashboard (Emergency Sell All) exit checks its budget only when its locked body starts: its own reads before the signature (the fee overrides and the populate, nonce and gas, each bounded by RPC_TIMEOUT_MS) can outlast the budget, so the fallback sell is still signed and broadcast after the job marked the row failed-held budget-expired; the same window WR-39 (AUD-API-022) closed on the private sell",
+  "kind": "finding",
+  "area": "src",
+  "slice": "API",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [
+    "C06"
+  ],
+  "files": [
+    "src/exitEngine.ts",
+    "src/api/emergencyJob.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:2740-2750@2104dcf6fd3e6bc06f53267f4c108790f4d4a3ef",
+      "note": "executeFullSell atBody: a dashboard sell budget is checked when each locked body starts (the fallback sell body included), not again before that body signs"
+    },
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:1423-1434@2104dcf6fd3e6bc06f53267f4c108790f4d4a3ef",
+      "note": "executePublicFallbackSell (V2): after the body started, publicFeeOverrides and wallet.populateTransaction read the node, then the sell is signed, recorded (rec.onSigned) and broadcast with no budget check in between; the V3 fallback is the same at 1597-1606"
+    },
+    {
+      "type": "code",
+      "ref": "src/api/emergencyJob.ts:228-233@2104dcf6fd3e6bc06f53267f4c108790f4d4a3ef",
+      "note": "the job marks a row failed-held budget-expired when the budget expires with no sell signed; since AUD-API-022 the late writer records the exit final outcome, so a fallback sell that still goes out flips the row to sold late"
+    }
+  ],
+  "sibling_sites_checked": "The private sell (submitPrivateSell via the strategies onSigned hook) checks the budget before any send since AUD-API-022 (abfb6fa2). The exit-time approval checks it right before its signature (ensureApproval beforeSign). The fallback takeover path (sendAsTakeover with rec.onSigned) has the same gap as the plain fallback. Found by the 24-28 slice 1 executor while fixing WR-39; not reproduced on the real path yet.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital none, graded by the 24-28 slice 1 executor under the operator standing instruction of 2026-11-11 (all bugs get fixed; no severity interrupts), without a stop. No double sell follows (the sell lock and the wallet lock still hold), and since AUD-API-022 the row ends with the true outcome; what is wrong is that a position the dashboard said was given up at its budget can still be sold by a fallback signature made after the budget ended, the same display-truth class as WR-39.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-API-022"
+  ],
+  "tags": [
+    "phase-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-65",
+  "recommendation": "Check the budget right after the fallback sell is signed and before it is broadcast (a beforeSend hook passed to executePublicFallbackSell and executePublicFallbackSellV3, called before rec.onSigned in both the plain and the takeover path), as the private sell does since AUD-API-022; a real-path test parks the fallback eth_getTransactionCount (populate) across the budget end, as test/realpath/triage/AUD-API-022.test.ts does for the private sell.",
+  "reported_by": [
+    "claude (24-28 slice 1 executor)"
+  ],
+  "found_date": "2026-11-23",
+  "audited_sha": "2104dcf6fd3e6bc06f53267f4c108790f4d4a3ef",
+  "affected_cases": [],
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "executeFullSell passes the public fallbacks a hook run right after the fallback sell is signed and before any send (V2, V3, plain and takeover path): budget check (ExitAbort budget-expired, nothing broadcast), then the sell marked signed in the same step",
+    "test_id": "AUD-API-032",
+    "fix_commit": "82c7e43e5deb83b665bc83d3636c89c1c157ef98"
+  }
+}

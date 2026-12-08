@@ -1,0 +1,116 @@
+{
+  "id": "AUD-EXIT-018",
+  "kind": "finding",
+  "head": "0c73b9834ccb34db9ad2ae0e823cf4afc09bb82d",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "0c73b9834ccb34db9ad2ae0e823cf4afc09bb82d"
+  ],
+  "codeCommits": [],
+  "provedAt": "0c73b9834ccb34db9ad2ae0e823cf4afc09bb82d",
+  "revertedPaths": [
+    "src/bot.ts",
+    "src/exitEngine.ts",
+    "src/utils/exitManager.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-EXIT-018.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-EXIT-018.test.ts": "84987c5e53225baa2151a702dab934ce1ff27d7039bda6ce8684663ff1877b9c"
+  },
+  "tests": [
+    "second-trade-replaces-first-monitor: a deliberate buy of a token already held replaces the first trade's exit monitor, which is then never polled"
+  ],
+  "claims": [
+    "second-trade-replaces-first-monitor"
+  ],
+  "assertions": [
+    {
+      "claim": "second-trade-replaces-first-monitor",
+      "file": "test/realpath/triage/AUD-EXIT-018.test.ts",
+      "testTitle": "second-trade-replaces-first-monitor: a deliberate buy of a token already held replaces the first trade's exit monitor, which is then never polled",
+      "correctSha256": "30bc330f869c3cf9d1f8b3028ac0b9bc1c1088e9a2c55b7623bcbc07a3954f70",
+      "actualSha256": "8c3a52415c78aa32d84bee16dc55a1786f50afb86d08b6780c719acd5003cfa6"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T073302-17988-18105d"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "second-trade-replaces-first-monitor"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T073306-15520-f1ce78"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "second-trade-replaces-first-monitor"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T073311-18552-a6bdcd"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T073315-5564-e4a85e"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T07:32:44.642Z",
+  "finishedAt": "2026-11-17T07:33:17.449Z"
+}

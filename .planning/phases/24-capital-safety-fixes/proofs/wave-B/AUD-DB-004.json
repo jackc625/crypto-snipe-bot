@@ -1,0 +1,161 @@
+{
+  "id": "AUD-DB-004",
+  "kind": "finding",
+  "head": "04ac4ab6e813dfe43325ae0c788b28e8db9a1efb",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "04ac4ab6e813dfe43325ae0c788b28e8db9a1efb"
+  ],
+  "codeCommits": [],
+  "provedAt": "04ac4ab6e813dfe43325ae0c788b28e8db9a1efb",
+  "revertedPaths": [
+    "src/bot.ts",
+    "src/utils/db.ts"
+  ],
+  "testFiles": [
+    "test/realpath/buyIntentKillPoints.test.ts",
+    "test/realpath/triage/AUD-DB-004.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/buyIntentKillPoints.test.ts": "8dcf124117480af69534104216d9b9483f38a1bcaec76a3b61537c4a0db72bbe",
+    "test/realpath/triage/AUD-DB-004.test.ts": "d7b273e114a3e7bc7337d1c75b28631fef2655b3109187ecc8ff5418df538ae5"
+  },
+  "tests": [
+    "kp3-landed-buy-untracked: a V2 buy killed after it landed and before its trades row restarts as exactly one tracked, armed position with one recovery alert",
+    "kp3-late-landing-untracked: a buy whose bundle is mined only after the restart, inside its window, is left open at the boot and then tracked and armed once, with one recovery alert",
+    "kp3-receipt-lag-buy-dropped: a landed buy whose receipt the node does not serve yet at the boot (nonce consumed, token held) is tracked and armed at the boot, then confirmed by its receipt, never resolved as someone else's",
+    "row-written-after-submit: a buy that lands in its third target block had no database record at its first submission or when it was mined",
+    "v3-kp3-landed-buy-untracked: a V3 buy killed after it landed and before its trades row restarts as exactly one tracked, armed position with one recovery alert"
+  ],
+  "claims": [
+    "kp3-landed-buy-untracked",
+    "kp3-late-landing-untracked",
+    "kp3-receipt-lag-buy-dropped",
+    "row-written-after-submit",
+    "v3-kp3-landed-buy-untracked"
+  ],
+  "assertions": [
+    {
+      "claim": "kp3-landed-buy-untracked",
+      "file": "test/realpath/buyIntentKillPoints.test.ts",
+      "testTitle": "kp3-landed-buy-untracked: a V2 buy killed after it landed and before its trades row restarts as exactly one tracked, armed position with one recovery alert",
+      "correctSha256": "b6333dbe368b695324ab61ccad50782abdeea58b9a25856701e3d78e006f4582",
+      "actualSha256": "d4315675ba41bac219b5b1a4b40410932b4203419d8d04a40436e937d8623b2e"
+    },
+    {
+      "claim": "kp3-late-landing-untracked",
+      "file": "test/realpath/buyIntentKillPoints.test.ts",
+      "testTitle": "kp3-late-landing-untracked: a buy whose bundle is mined only after the restart, inside its window, is left open at the boot and then tracked and armed once, with one recovery alert",
+      "correctSha256": "b6333dbe368b695324ab61ccad50782abdeea58b9a25856701e3d78e006f4582",
+      "actualSha256": "d4315675ba41bac219b5b1a4b40410932b4203419d8d04a40436e937d8623b2e"
+    },
+    {
+      "claim": "kp3-receipt-lag-buy-dropped",
+      "file": "test/realpath/buyIntentKillPoints.test.ts",
+      "testTitle": "kp3-receipt-lag-buy-dropped: a landed buy whose receipt the node does not serve yet at the boot (nonce consumed, token held) is tracked and armed at the boot, then confirmed by its receipt, never resolved as someone else's",
+      "correctSha256": "b6333dbe368b695324ab61ccad50782abdeea58b9a25856701e3d78e006f4582",
+      "actualSha256": "d4315675ba41bac219b5b1a4b40410932b4203419d8d04a40436e937d8623b2e"
+    },
+    {
+      "claim": "row-written-after-submit",
+      "file": "test/realpath/triage/AUD-DB-004.test.ts",
+      "testTitle": "row-written-after-submit: a buy that lands in its third target block had no database record at its first submission or when it was mined",
+      "correctSha256": "8d0fab609893c84f704e3b53e5c1d0da803d158e4c81ac6e1718436537eec835",
+      "actualSha256": "4907c7fa19ae1178bdd2128623dcb12be044bf10d207f78f45a121bfa3383efe"
+    },
+    {
+      "claim": "v3-kp3-landed-buy-untracked",
+      "file": "test/realpath/buyIntentKillPoints.test.ts",
+      "testTitle": "v3-kp3-landed-buy-untracked: a V3 buy killed after it landed and before its trades row restarts as exactly one tracked, armed position with one recovery alert",
+      "correctSha256": "b6333dbe368b695324ab61ccad50782abdeea58b9a25856701e3d78e006f4582",
+      "actualSha256": "d4315675ba41bac219b5b1a4b40410932b4203419d8d04a40436e937d8623b2e"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T032830-11644-8a79ea"
+      },
+      "total": 5,
+      "failed": 5,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "kp3-landed-buy-untracked",
+        "v3-kp3-landed-buy-untracked",
+        "kp3-late-landing-untracked",
+        "kp3-receipt-lag-buy-dropped",
+        "row-written-after-submit"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T032900-10312-7fee02"
+      },
+      "total": 5,
+      "failed": 5,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "kp3-landed-buy-untracked",
+        "v3-kp3-landed-buy-untracked",
+        "kp3-late-landing-untracked",
+        "kp3-receipt-lag-buy-dropped",
+        "row-written-after-submit"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T032931-4856-d89d85"
+      },
+      "total": 5,
+      "failed": 0,
+      "passed": 5,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T033001-6808-3c8030"
+      },
+      "total": 5,
+      "failed": 0,
+      "passed": 5,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T03:28:13.477Z",
+  "finishedAt": "2026-11-17T03:30:30.191Z"
+}

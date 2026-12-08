@@ -1,0 +1,181 @@
+{
+  "name": "PHASE24",
+  "contributions": [
+    {
+      "class": "C13",
+      "area": "src",
+      "ids": [
+        "AUD-DB-025"
+      ],
+      "search": "24-01 read of readSchemaFactsNoTouch and isWalMode in src/utils/dbPath.ts (the temp-copy probe, its finally-block cleanup and the swallowed rmSync failure) and of every os.tmpdir() and probeExistingDb site in src and scripts (git grep -n tmpdir -- src; git grep -n probeExistingDb -- src scripts) at 5336d3e, from the 22-SECURITY.md threat flag routed to Phase 24"
+    },
+    {
+      "class": "C13",
+      "area": "src",
+      "ids": [
+        "AUD-DB-026"
+      ],
+      "search": "24-01 read of the preflight import chain (scripts/preflight.ts -> src/preflight.ts:49 -> src/utils/db.ts:30-42 -> migrateSchema in src/utils/dbSchema.ts) and of every importer of src/utils/db in src and scripts (git grep -l \"utils/db'\" -- src scripts) at 5336d3e, with the Phase 23 UAT test 1 live -wal measurement recorded in 24-CONTEXT.md D-54 and 24-RESEARCH.md C3"
+    },
+    {
+      "class": "C15",
+      "area": "test",
+      "ids": [
+        "AUD-TESTI-030"
+      ],
+      "search": "Phase 24 orchestrator-assigned fix (between 24-01 and 24-02): read of createState and readLedger in test/rails/core.cjs at 337aa0b (the ledger file named by pid alone) and git grep for ledgerFile, ledgerPath, readLedger, rail-ledger, ledgerDir and .jsonl over test, scripts, src, .github, the vitest configs and .planning/audit/tools (every name builder, parser and run-folder reader), with the orchestrator gate's run folder run-20261114T163224-11952-a213e3 (10284.jsonl holding two processes with pid 10284)"
+    },
+    {
+      "class": "C05",
+      "area": "src",
+      "ids": [
+        "AUD-BUY-040"
+      ],
+      "search": "24-04 Task 11: the operator's first fork run's Phase-22-files rail ledger (16 non-loopback net-allow records, read with no host printed) traced to the real V2 handler's lock check; read of src/bot.ts:977-985 (the V2 safety bank), src/utils/tokenSafety.ts isLiquidityLockedForChain, src/utils/safetyProviders/unicrypt.ts, goplus.ts, mudra.ts, honeypotIs.ts and src/utils/retry.ts, and git grep -n 'retry(' -- src/utils/safetyProviders, at 5b4c006"
+    },
+    {
+      "class": "C18",
+      "area": "test",
+      "ids": [
+        "AUD-TESTI-031"
+      ],
+      "search": "24-05 continuation executor (orchestrator finding B): read of test/realpath/harnessRestart.test.ts:126-140 and of assertTempDbFile in test/realpath/harness/world.ts:279-295, and git grep -n 'refused-' and 'REPO_ROOT' over test/realpath and test/unit, at a004e3a, with the failing run of the retroactive 351967f gate from a worktree inside the OS temp folder"
+    },
+    {
+      "class": "C13",
+      "area": "src",
+      "ids": [
+        "AUD-TX-031"
+      ],
+      "search": "24-05 continuation executors (orchestrator finding A and the reorged-sell-row checkpoint): read of every caller that reports a landed transaction and then writes durable state (git grep -n \"sendTxWithRetry|escalatePrivate|.wait()\" -- src), of the AUD-TX-012 repair (src/bot.ts buyFinalityWatch, src/exitEngine.ts onSellFinality and restoreHeldAfterReorg), and of every SELECT over trades in src/utils/db.ts and src/riskManager.ts, at dc4cfac"
+    },
+    {
+      "class": "C15",
+      "area": "src",
+      "ids": [
+        "AUD-TX-031"
+      ],
+      "search": "24-05 continuation executors (orchestrator finding A and the reorged-sell-row checkpoint): read of every caller that reports a landed transaction and then writes durable state (git grep -n \"sendTxWithRetry|escalatePrivate|.wait()\" -- src), of the AUD-TX-012 repair (src/bot.ts buyFinalityWatch, src/exitEngine.ts onSellFinality and restoreHeldAfterReorg), and of every SELECT over trades in src/utils/db.ts and src/riskManager.ts, at dc4cfac"
+    },
+    {
+      "class": "C10",
+      "area": "src",
+      "ids": [
+        "AUD-ANTIRUG-026"
+      ],
+      "search": "24-07 executor while designing the AUD-ANTIRUG-008 reconnect-alert claim: read of every raw-socket ping or send in src (git grep -n -e \".ping(\" -e \"websocket.send\" -- src), of detector.ts setupHeartbeat, handleWsClose and startChainAntiRugListener, and of the D-01 process handlers in src/bot.ts, at 12f2569"
+    },
+    {
+      "class": "C11",
+      "area": "src",
+      "ids": [
+        "AUD-ANTIRUG-026"
+      ],
+      "search": "24-07 executor while designing the AUD-ANTIRUG-008 reconnect-alert claim: read of every raw-socket ping or send in src (git grep -n -e \".ping(\" -e \"websocket.send\" -- src), of detector.ts setupHeartbeat, handleWsClose and startChainAntiRugListener, and of the D-01 process handlers in src/bot.ts, at 12f2569"
+    },
+    {
+      "class": "C18",
+      "area": "test",
+      "ids": [
+        "AUD-TESTI-032"
+      ],
+      "search": "24-07 continuation executor 3: read of FakeNode #subscribe and detachConnection in test/realpath/harness/chain.ts (2118-2130, 1656-1660) and git grep -n 'subscriptions' over chain.ts and \"hold('eth_subscribe'\" over test/realpath, at d7e304d, with the wsOwner.test.ts case (4) run that printed four subscriptions on CLOSED sockets"
+    },
+    {
+      "class": "C07",
+      "area": "test",
+      "ids": [
+        "AUD-TESTI-033"
+      ],
+      "search": "24-08 Wave A gate executor during the lending-mutation sweep: read of every case of the D-57 lending describe of test/realpath/nonceLock.test.ts (731-1043) and its settle() helper (737-740) at 8515b73, and of the promotion cases and AUD-EXIT-014.test.ts drivers, with the case (ii) run at 5f5fedf whose plain-release mutation timed out after 17.6 s instead of failing an assertion"
+    },
+    {
+      "class": "C07",
+      "area": "test",
+      "ids": [
+        "AUD-TESTI-034"
+      ],
+      "search": "24-09 executor during Task 9: read of restartGraph and stopGraphParts in test/realpath/harness/world.ts (690-705, 1148-1230) and of vitest 4.1.1 FakeTimers.clearAllTimers at 4deac5ca7ec5d570658224aadd40ef805846522b, with the AUD-DB-013 run that printed Date.now() 1767225612250 before restartGraph and 1767225600000 after it, and git grep -n restartGraph over test/realpath"
+    },
+    {
+      "class": "C13",
+      "area": "src",
+      "ids": [
+        "AUD-ANTIRUG-027"
+      ],
+      "search": "24-10 executor during Task 3 (AC-33 KP4): read of getResumeAntiRugTrades (src/utils/db.ts 852-859) and resumeAntiRugMonitoring steps 2-3 (src/bot.ts 2920-2975) at 04ac4ab6e813dfe43325ae0c788b28e8db9a1efb, git grep -n lp_baseline src for every other reader, and the KP4 run of test/realpath/buyIntentKillPoints.test.ts (a railed child killed after its trades row and before its LP baseline; after the restart no anti-rug registration and no alert)"
+    },
+    {
+      "class": "C08",
+      "area": "src",
+      "ids": [
+        "AUD-BUY-041"
+      ],
+      "search": "24-11 continuation executor: read of src/bot.ts startDexListener, dexWsSubscriber (attach and the reconnect backfill), rescanFactoryLogs and both HTTP pollers at 53572d6 (git grep -n 'rescanFactoryLogs\\|factory.on(eventName' -- src/bot.ts), and of the register for an existing entry (AUD-BUY-019, AUD-BUY-008, AUD-ANTIRUG-001)"
+    },
+    {
+      "class": "C10",
+      "area": "src",
+      "ids": [
+        "AUD-BUY-041"
+      ],
+      "search": "24-11 continuation executor: read of src/bot.ts startDexListener, dexWsSubscriber (attach and the reconnect backfill), rescanFactoryLogs and both HTTP pollers at 53572d6 (git grep -n 'rescanFactoryLogs\\|factory.on(eventName' -- src/bot.ts), and of the register for an existing entry (AUD-BUY-019, AUD-BUY-008, AUD-ANTIRUG-001)"
+    },
+    {
+      "class": "C07",
+      "area": "test",
+      "ids": [
+        "AUD-TESTI-035"
+      ],
+      "search": "24-12 executor 3 (orchestrator item (a)): read of test/unit/rails/dotenvSrcSkip.test.ts case (f) (209-241) and test/rails/probes/notifierProdPathProbe.ts (40-104) and grep setTimeout|retry|rate|queue over src/utils/notifier.ts at 2c733da, with 60 runs of case (f) (30 alone, 30 five at a time), all passed, and the failing run's ledger run-20261118T013503-13096-928e1f"
+    },
+    {
+      "class": "C07",
+      "area": "test",
+      "ids": [
+        "AUD-TESTI-036"
+      ],
+      "search": "24-12 executor 7: read of src/exitEngine.ts 1456-1491 and ensureApproval 441-447 at 58264ff and git diff 58264ff ff0bd35 -- src/utils/nonceAuthority.ts, with executor 4's AUD-BUY-001.test.ts runs at 58264ff and with the bounded passthrough settle (p12/c3-b001*.log)"
+    },
+    {
+      "class": "C07",
+      "area": "test",
+      "ids": [
+        "AUD-TESTI-037"
+      ],
+      "search": "24-15 Wave B gate executor: grep -rn withSentinelWalletMutex test at d10778b (three users: test/integration/dbUpgrade.test.ts, test/realpath/triage/AUD-BUY-001.test.ts, test/realpath/triage/fixtures/deliberateLauncher.ts), read of test/realpath/harness/sentinelWalletMutex.ts 34-35 and 87-90, dbUpgrade.test.ts 33-34, 99-129 and 246-267, deliberateLauncher.ts 136-152, and the per-test durations of the three files in the gate run vpu-20261119T042513-11628-d59194 and in three AC-10 runs"
+    },
+    {
+      "class": "C07",
+      "area": "src",
+      "ids": [
+        "AUD-TX-032"
+      ],
+      "search": "24-16 executor (continuation 1) while proving approve-at-buy's step-aside (plan 24-16 Task 4): read of every stepAside caller and of the lock's release and re-queue order (git grep -n \"stepAside\" -- src; src/utils/nonceAuthority.ts stepAsideFor and release; src/utils/mevStrategies/reconciliation.ts sellBoundary and preemptIfCannotLand) and of the exit engine's approval and sell acquisitions (src/exitEngine.ts nonceLockOptsForExit call sites), at be9ea85"
+    },
+    {
+      "class": "C14",
+      "area": "src",
+      "ids": [
+        "AUD-TX-032"
+      ],
+      "search": "24-16 executor (continuation 1) while proving approve-at-buy's step-aside (plan 24-16 Task 4): read of every stepAside caller and of the lock's release and re-queue order (git grep -n \"stepAside\" -- src; src/utils/nonceAuthority.ts stepAsideFor and release; src/utils/mevStrategies/reconciliation.ts sellBoundary and preemptIfCannotLand) and of the exit engine's approval and sell acquisitions (src/exitEngine.ts nonceLockOptsForExit call sites), at be9ea85"
+    },
+    {
+      "class": "C06",
+      "area": "test",
+      "ids": [
+        "AUD-TESTI-038"
+      ],
+      "search": "24-16 executor (continuation 5, Task 9): grep -rn ForkCaptureRelay test at 687485a (users: test/fork/phase24/production-sell-replay.fork.test.ts, test/unit/forkCaptureRelay.test.ts), read of test/fork/phase24/forkCaptureRelay.ts 100-108 and 151-160 and of the replay's beforeAll (502-516), pinFork calls and the taxed exits' evm_revert (706-724), and the attempt count (callBundle, sendBundle, forwarded transactions) and fees of every relay-routed send in both operator reports (24-FORK-POSTFIX.json)"
+    },
+    {
+      "class": "C19",
+      "area": "test",
+      "ids": [
+        "AUD-TESTI-039"
+      ],
+      "search": "24-28 slice 0 executor: grep -rln 8080 test/unit test/integration at 5d8be6e (only test/integration/pauseCli.test.ts), read of its 20-09 default-URL cases (432-455), closedPort (324-330) and the other cases' addresses, scripts/pause.ts and scripts/resume.ts resolveDashboardUrl, and netstat -ano for 127.0.0.1:8080 (com.docker.backend.exe)"
+    }
+  ]
+}

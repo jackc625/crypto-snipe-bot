@@ -83,7 +83,7 @@
     }
   ],
   "sibling_sites_checked": "Every caller of startChainAntiRugListener at the base: registerAntiRugPosition (detector.ts:447), the reconnect path (:943) and boot step 4 (bot.ts:2144). Reconnect: the new provider has no subscriber under the old tag, so off() is a no-op on it and on() subscribes (not affected; the old provider is AUD-ANTIRUG-001). registerAntiRugPosition for a position on a pair that is NOT yet watched changes the address set, so the tag differs and on() creates a new subscriber (not affected). registerAntiRugPosition for a second position on a pair that IS already watched (bucket.push, :416-421) keeps the address set unchanged and takes the same off()/on() path: by code reading the same race drops the subscription for every watched pair (not run). After a drop, the next registration of a new pair restores the subscription with the full set, so the blind window is from boot to the next new-pair buy. The HTTP-polling fallback (no WS URL) does not use the filter subscription. bot.ts DEX listeners call on() once per start (not affected). Interaction: the interim operator rule on AUD-BUY-001 (ESC-BUY-01, restart the main bot after any deliberate buy) re-arms the exit monitor but, through this finding, not the anti-rug subscription.",
-  "status": "confirmed",
+  "status": "verified",
   "severity_rationale": "S1 (capital can be stranded under a plausible condition), STRAND, graded by the 23-06 executor under the operator's standing instruction of 2026-11-11 (\"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"), without a stop. Condition: any boot with an open position on a chain that has a WebSocket URL, which is the ordinary restart. Effect: the position is registered, the dashboard shows it monitored and the log says the subscription was installed, but no rug log reaches the evaluator until a later buy on a new pair re-subscribes, so liquidity removal is not seen for as long as that takes. The exit monitor is not affected. Graded like AUD-ANTIRUG-001 (S1, STRAND: the rug-log subscription can vanish after a dashboard stop); anti-rug live execution defaults to dry-run, which limits what a delivered log would do today but not the grade, as for AUD-ANTIRUG-001.",
   "traces": [
     {
@@ -100,9 +100,10 @@
   ],
   "recommendation": "Phase 24 (capital fix, with card OD-11's single WebSocket owner if that lands first): await the off() before the on(), or skip the re-subscribe when the watched address set is unchanged, and assert the node-side subscription after boot (test/realpath/triage/AUD-ANTIRUG-025.test.ts reads looks fixed for both shapes). Until fixed, after any restart with open positions on a WebSocket chain the anti-rug subscription is not live; this weakens the interim rule on AUD-BUY-001 (restart the main bot after a deliberate buy). Nothing is fixed in Phase 23.",
   "triage": {
-    "outcome": "confirmed",
-    "phase": "23",
-    "note": "Found by 23-06 while proving AUD-BUY-001; real ETH V2 snipe armed on a temp file, restartGraph, real resumeMultiChainMonitoring + resumeAntiRugMonitoring: the node holds no subscription for the pair and an LP transfer to an allowlisted locker is never evaluated (claim resume-drops-ws-subscription); before the restart the same transfer is evaluated; awaiting off() and skipping an unchanged re-subscribe each read looks fixed",
-    "test_id": "AUD-ANTIRUG-025"
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "the anti-rug re-arm runs in the WebSocket owner's queue: a filter already live on the same provider is not re-armed and any re-subscribe awaits off() before on(), so a resume boot keeps the rug-log subscription",
+    "test_id": "AUD-ANTIRUG-025",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-A/AUD-ANTIRUG-025.json"
   }
 }

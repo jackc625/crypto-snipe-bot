@@ -7,6 +7,7 @@ import { Overview } from './pages/Overview';
 import { TradeHistory } from './pages/TradeHistory';
 import { RiskExposure } from './pages/RiskExposure';
 import { ChainControls } from './pages/ChainControls';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 function AuthGuard({ children }: { children: React.ReactNode }) {
   const [checking, setChecking] = useState(true);
@@ -43,6 +44,8 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
 export function App() {
   return (
     <BrowserRouter>
+      {/* Plan 24-28 Task 7 (AUD-DASH-022): the top-level boundary, so a render error shows a message, not a blank page. */}
+      <ErrorBoundary label="This page">
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route
@@ -86,6 +89,7 @@ export function App() {
           }
         />
       </Routes>
+      </ErrorBoundary>
     </BrowserRouter>
   );
 }

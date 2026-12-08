@@ -1,0 +1,70 @@
+{
+  "id": "AUD-BUY-061",
+  "title": "A resumed position whose anti-rug registration is retried while the chain resume arm is still backfilling is registered deferred and never added to the live rug-log subscription, so a liquidity pull on it is not read",
+  "kind": "finding",
+  "area": "src",
+  "slice": "BUY",
+  "severity": "S1",
+  "capital_impact": "LOSS",
+  "classes": [],
+  "files": [
+    "src/bot.ts",
+    "src/anti-rug/detector.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/bot.ts:5467-5490@103c831db778ef6191f46f71bf168f2b9494cd36",
+      "note": "retryResumedRegistration registers with deferArm: !resumeArmedChains.has(chain) and never refreshes the subscription after a deferred registration (24-REVIEW.md CR-21)"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:5444-5447@103c831db778ef6191f46f71bf168f2b9494cd36",
+      "note": "armResumedChain adds the chain to resumeArmedChains only after startChainAntiRugListener, which subscribes the registered addresses and then awaits the downtime backfill, returns"
+    },
+    {
+      "type": "code",
+      "ref": "src/anti-rug/detector.ts:1043-1046@103c831db778ef6191f46f71bf168f2b9494cd36",
+      "note": "a deferred registration notes the boot checkpoint and returns: no subscription refresh"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-BUY-061.test.ts (24-31 slice 5, Node 22.16.0, the realpath harness)",
+      "note": "two ETH positions across a restart: P1 first registration throws, P2 registers and the arm backfill for it is held at eth_getLogs; P1 retry registers during the backfill; after the arm completes a 95 percent pull on P1 schedules no confirm gate (knownBug retry-during-resume-backfill-not-subscribed)"
+    }
+  ],
+  "sibling_sites_checked": "The other deferred registrations are the resume Step 3 and the Step 3b re-baselines (src/bot.ts resumeAntiRugPosition, rebaselineAtRestart), which run before armResumedChain subscribes; the chain-arm retry (alertAndRetryResumedChainArm) re-subscribes the whole registry. Only the per-position retry can register deferred after the arm took its address snapshot.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S1, capital LOSS, graded by the 24-31 slice 5 executor under the operator standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"; the same class as AUD-BUY-043 (S1). Effect: a held position the operator was told is protected has no live anti-rug subscription, so a liquidity pull on it is not read and no anti-rug exit runs. Condition: a restart whose resume registration of the position fails once and whose retry lands while the arm is still backfilling the downtime. Ordered fixed in plan 24-31 by D-623 and kept by D-669 (round-2 critical CR-21).",
+  "duplicate_of": null,
+  "related": [
+    "AUD-BUY-043",
+    "AUD-ANTIRUG-028"
+  ],
+  "tags": [
+    "phase-24",
+    "code-review-24",
+    "capital"
+  ],
+  "escalation_ref": "ESC-BUY-07",
+  "od_ref": "OD-6",
+  "recommendation": "Fix in plan 24-31 Task 9 under D-120 (D-01): keep the chain in-progress resume arm promise; after a deferred registration in retryResumedRegistration, await it and, if the chain is armed by then, refresh the live subscription with startChainAntiRugListener(ctx)",
+  "reported_by": [
+    "claude (Phase 24 code review round 2, 24-REVIEW.md CR-21)",
+    "claude (24-31 executor, slice 5)"
+  ],
+  "found_date": "2026-12-08",
+  "audited_sha": "103c831db778ef6191f46f71bf168f2b9494cd36",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "a deferred retry registration waits for the chain's running resume arm and then refreshes the live rug-log subscription, reported armed late with its alert",
+    "test_id": "AUD-BUY-061",
+    "fix_commit": "97ed73a4ed2460bdf565cfdd76e8cbbe5fc4c03f"
+  }
+}

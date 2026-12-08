@@ -25,6 +25,28 @@
 // pre-signed throwaway tx (NOT H) → the equality assertion FAILS (the RED proof).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { withL1FeeOracle, NON_BINDING_GAS_CEILINGS, ETH_TIP_SCHEDULE } from '../../helpers/strategyChain';
+
+// Plan 24-12 (AUD-TX-002, OD-54, D-04, D-05): the passthrough strategy no longer reads tx.wait(3); it settles
+// the send through the bounded settle helper (src/utils/txSettle.ts), which returns only once the nonce is
+// settled (a receipt of one of its hashes, or the nonce consumed) and otherwise keeps the wallet lock and
+// replaces the send at the bound. This file's stub chain never mines its send and never advances the nonce
+// for it, the state in which the real helper (correctly) keeps waiting, so the old "wait() rejected, defer to
+// the reconcile" step is modelled here by the helper's one outcome that defers to the reconcile: the nonce
+// settled with no receipt for our hash ('nonce-consumed', hash null), which the passthrough reports
+// nativeConfirmed false, exactly what the rejected wait() reported before. What this file tests (the decision
+// after the reconcile, and the hash and nonce it reconciles) is unchanged; the helper itself is proven on the
+// real path in test/realpath/txSettle.test.ts and test/realpath/triage/AUD-TX-002.test.ts.
+vi.mock('../../../src/utils/txSettle', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle')>('../../../src/utils/txSettle');
+    const { exitSettleStub } = await import('../../helpers/exitSettleStub');
+    return {
+        ...actual,
+        // Plan 24-12 Task 12 (AUD-EXIT-009): the exit approvals and the public fallback sell settle through the
+        // helper too; they are modelled by their stub wait() (test/helpers/exitSettleStub.ts).
+        settleUnderLock: exitSettleStub(async (sent) => ({ kind: 'nonce-consumed' as const, nonce: (sent as { nonce: number }).nonce, hash: null, receipt: null })),
+    };
+});
 
 // -----------------------------------------------------------------------------
 // External-boundary mocks ONLY. We do NOT mock txManager (escalatePrivateSell /
@@ -42,8 +64,32 @@ const markExitFailedHeldRun = vi.fn();
 vi.mock('../../../src/utils/db', () => ({
     db: {},
     insertTrade: { run: insertTradeRun },
+    // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+    insertExitAttempt: vi.fn(() => 1),
+    appendExitAttemptHash: vi.fn(),
+    resolveExitAttempt: vi.fn(() => true),
+    markExitAttemptReorgedOut: vi.fn(() => true),
+    getExitAttempt: vi.fn(() => undefined),
+    selectUnresolvedExitAttempts: vi.fn(() => []),
+    hasUnresolvedExitAttempt: vi.fn(() => false),
+    // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): the anti-rug circuit breaker state (schema 16).
+    recordBreakerTrip: vi.fn(),
+    updateBreakerTripEvents: vi.fn(),
+    recordBreakerReset: vi.fn(() => true),
+    selectTrippedBreakers: vi.fn(() => []),
+    getBreakerRow: vi.fn(() => undefined),
+    selectOtherExitAttemptsOnChain: vi.fn(() => []),
+    parseExitAttemptHashes: vi.fn(() => []),
+    runInTransaction: vi.fn((fn: () => unknown) => fn()),
+    recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+        const r = (insertTradeRun as (r: unknown) => unknown)(row) as { lastInsertRowid?: number | bigint } | undefined;
+        const rowId = Number(r?.lastInsertRowid ?? 1);
+        also?.(rowId, true);
+        return { rowId, inserted: true };
+    }),
     updateTradeStatus: { run: updateTradeStatusRun },
     upsertExitState: { run: vi.fn() },
+    rebaselineExitState: { run: vi.fn() }, // plan 24-17 Task 3 (D-30): the legacy-row re-baseline statement
     getExitState: { get: () => ({
         trade_id: 1, entry_price: 1, high_water_mark: 1, trailing_activated: 0,
         partial_tiers_completed: '[]', original_token_amount: '1000000',
@@ -52,6 +98,9 @@ vi.mock('../../../src/utils/db', () => ({
     }) },
     deleteExitState: { run: deleteExitStateRun },
     markExitFailedHeld: { run: markExitFailedHeldRun },
+    // Plan 24-27 (AUD-EXIT-036, AUD-EXIT-043): the db statements the exit engine added.
+    resetExitFailures: { run: vi.fn() },
+    deleteClosedTradeExitStates: vi.fn(() => []),
     getTradeIdForPendingToken: { get: vi.fn() },
 }));
 
@@ -81,6 +130,9 @@ const clearAllTimersForTokenMock = vi.fn();
 const tryAcquireSellLockMock = vi.fn();
 const releaseSellLockMock = vi.fn();
 vi.mock('../../../src/utils/exitManager', () => ({
+    // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
+    requestAntiRugUpgrade: () => null,
+    markAntiRugAttempt: () => {},
     tryAcquireSellLock: tryAcquireSellLockMock,
     releaseSellLock: releaseSellLockMock,
     clearAllTimersForToken: clearAllTimersForTokenMock,
@@ -196,6 +248,16 @@ function makeWallet() {
         signTransaction: vi.fn().mockResolvedValue(
             '0xf86b808504a817c80082520894deadbeefdeadbeefdeadbeefdeadbeefdeadbeef880de0b6b3a764000080',
         ),
+        // Plan 24-17 Task 5 (AUD-EXIT-007, D-35): an exit passes the strategy an onSigned hook (its
+        // signedAny flag), so the passthrough strategy signs, reports the hash, then broadcasts through
+        // the wallet's provider (the path buys already take). The broadcast answers the REAL broadcast
+        // hash H, which the guard must reconcile, as wallet.sendTransaction did.
+        provider: {
+            broadcastTransaction: vi.fn().mockResolvedValue({
+                hash: BROADCAST_HASH_H,
+                wait: vi.fn().mockRejectedValue(new Error('wait timeout — defer to reconcile')),
+            }),
+        },
     };
 }
 
@@ -208,7 +270,9 @@ function buildCtx() {
             mevConfig: {},
             wethAddress: '0x4200000000000000000000000000000000000006',
             snipeAmount: '0.01', // baseline for resumeExitMonitor (re-arm path)
-            gas: { multiplier: 1.2, maxGasLimit: 500_000n },
+            gas: { multiplier: 1.2, maxGasLimit: 500_000n, /* AUD-TX-019: mock fees are not this chain's real ones; the ceiling is not under test here */ ...NON_BINDING_GAS_CEILINGS, /* AUD-TX-016: ETH-sized mock fees, ETH tip schedule */ ...ETH_TIP_SCHEDULE },
+            // Plan 24-16 (AUD-EXIT-001, D-28): the buy gate's maximum sell tax, which a routine V2 sell floor assumes for a position with no measured tax.
+            honeypotChecker: { maxSellTaxBps: 1000 },
             antiRug: { liveExecute: true, gasMultiplier: 2.0 },
         },
         wallet: makeWallet(),
@@ -219,9 +283,13 @@ function buildCtx() {
                 maxPriorityFeePerGas: 1_000_000_000n,
                 gasPrice: 50_000_000_000n,
             }),
+            // Plan 24-12 (AUD-TX-007, OD-55, D-17): the entry gate and the strategies read the REAL base
+            // fee from the latest block; it is the base fee this fee data implies (maxFeePerGas = 2 x base
+            // + priority), so every priced and submitted number is unchanged.
+            getBlock: vi.fn().mockResolvedValue({ number: 100, baseFeePerGas: 24_500_000_000n }),
             getNetwork: vi.fn().mockResolvedValue({ chainId: 8453n }),
             getBalance: vi.fn().mockResolvedValue(10_000_000_000_000_000_000n), // 10 ETH
-            call: vi.fn().mockResolvedValue('0x'), // simulate-before-submit passes
+            call: withL1FeeOracle(async () => '0x'), // simulate-before-submit passes; plan 24-12 (AUD-TX-021): the Base L1-fee read answers 0
             getTransactionReceipt: vi.fn().mockResolvedValue(null),
             getBlockNumber: vi.fn().mockResolvedValue(18_000_000),
         },
@@ -300,7 +368,7 @@ describe('Phase 21.2 / CR-02 — the no-double-sell guard reconciles the BROADCA
         await executeFullSell(
             buildCtx(),
             V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
-            TOKEN, null, 'trailing-stop', 300, 'trailing stop',
+            TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: 300 }, 'trailing stop',
         );
 
         // reconcileInclusion was invoked (the strategy's internal probe and/or the
@@ -349,7 +417,7 @@ describe('Phase 21.2 / CR-02 — the no-double-sell guard reconciles the BROADCA
         const result = await executeFullSell(
             buildCtx(),
             V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
-            TOKEN, null, 'trailing-stop', 301, 'trailing stop',
+            TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: 301 }, 'trailing stop',
         );
 
         // The guard reconciled H and found it included → the public fallback swap
@@ -380,7 +448,7 @@ describe('Phase 21.2 / CR-02 — the no-double-sell guard reconciles the BROADCA
         const result = await executeFullSell(
             buildCtx(),
             V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
-            TOKEN, null, 'trailing-stop', 302, 'trailing stop',
+            TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: 302 }, 'trailing stop',
         );
 
         // FAIL SAFE: the public-mempool swap must NOT have fired on an inconclusive
@@ -413,7 +481,7 @@ describe('Phase 21.2 / CR-02 — the no-double-sell guard reconciles the BROADCA
         const result = await executeFullSell(
             buildCtx(),
             V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
-            TOKEN, null, 'anti-rug', 302, 'anti-rug exit',
+            TOKEN, null, 'anti-rug', { kind: 'trade', tradeId: 302 }, 'anti-rug exit',
         );
 
         // No public fallback on an inconclusive result (no double-sell).

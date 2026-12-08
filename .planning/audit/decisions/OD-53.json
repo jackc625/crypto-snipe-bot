@@ -1,8 +1,20 @@
 {
   "area": "ANTIRUG",
-  "status": "open",
+  "status": "decided",
   "keep_current_option_id": "keep-current",
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-19 (empty-value rule, AC-31): empty = unset = documented default.** For every numeric risk, config, dashboard, exit and anti-rug key, `KEY=` with nothing after it behaves exactly like a missing key. The default applies and is shown in the preflight summary. Values like `abc`, `ten`, `10abc`, `NaN`, `Infinity` and out-of-range values fail boot through the one shared parser. This replaces anti-rug's \"empty becomes 0\" (AUD-ANTIRUG-017) and matches the existing `MAX_POSITION_SIZE` documentation. It is recorded in the env snapshot (`behavior:` commit).\n\n- **D-22 (OD-46 + OD-53): fail-loud range checks.** Every exit and anti-rug numeric setting is range-checked at boot and the bot refuses to start on a bad value. 0 is rejected where it is meaningless, `GAS_MULTIPLIER` gets a ceiling, and durations are parsed strictly (no `60s` read as 60). Empty still means default (D-19). The dust threshold scales to the token's decimals, not a fixed 1000 raw units (AUD-EXIT-022).",
+    "ruling_ids": [
+      "D-19",
+      "D-22"
+    ],
+    "ruling_sha256": "d7d005b928e84ab2519c34a619156bca6885f852c1af8817ed923827a91de120",
+    "option_ids": [
+      "empty-means-default"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "id": "OD-53",
   "title": "Validation of anti-rug numeric settings",
   "capital": true,
@@ -30,7 +42,10 @@
   "default": "Keep current behaviour until the owning phase decides (milestone contract).",
   "behavior_impact": "Decides how a malformed anti-rug setting is handled.",
   "findings": [
-    "AUD-ANTIRUG-017"
+    "AUD-ANTIRUG-017",
+    "AUD-DB-029",
+    "AUD-DB-033",
+    "AUD-DB-037"
   ],
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)",
   "proposed_from": "ANTIRUG-07"

@@ -1,0 +1,58 @@
+{
+  "id": "AUD-TX-041",
+  "title": "A failed replacement broadcast is retried silently every poll: the bid never rises, duplicate hashes pile up, and the write-ahead record grows",
+  "kind": "finding",
+  "area": "src",
+  "slice": "TX",
+  "severity": "S2",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C16"
+  ],
+  "files": [
+    "src/utils/txSettle.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/utils/txSettle.ts:351-392@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "lines 377-379; 24-REVIEW.md WR-26"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/txSettle.ts:537-541@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md WR-26"
+    }
+  ],
+  "sibling_sites_checked": "Not searched again at registration: plan 24-22 Task 2 registers the review's finding as written (24-REVIEW.md WR-26, its File: line at 1fc79b69; none of its files has changed since). The reviewer's sibling reading is in that entry; the fix plan 24-26 checks sibling sites with its fix.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital STRAND, graded by the 24-22 executor (slice 1) under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\". Effect: a failed replacement broadcast is retried silently every poll: the bid never rises, duplicate hashes pile up and the write-ahead record grows, so a stuck transaction is not replaced. Condition: a broadcast error. Registered from 24-REVIEW.md WR-26 (24-VERIFICATION.md Code Review Gaps).",
+  "duplicate_of": null,
+  "related": [],
+  "tags": [
+    "phase-24",
+    "code-review-24",
+    "capital"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-54",
+  "recommendation": "In Phase 24 scope by D-254; fixed in plan 24-26 under D-120",
+  "reported_by": [
+    "claude (Phase 24 code review, slice R4, reviewer ID WR-03; 24-REVIEW.md WR-26)",
+    "claude (24-22 executor)"
+  ],
+  "found_date": "2026-11-20",
+  "audited_sha": "1fc79b69810783bcdacc319d4094e87588445f47",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "hashes deduplicated; a refused replacement broadcast raises the bid, re-tries every check, marks the wallet stuck and alerts under tx.replace.broadcast-failed",
+    "test_id": "AUD-TX-041",
+    "fix_commit": "e604ea6ac4d6fd25141477c3335008a5f48c9d79"
+  }
+}

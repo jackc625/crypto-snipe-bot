@@ -1,0 +1,114 @@
+{
+  "id": "AUD-TX-011",
+  "kind": "finding",
+  "head": "d6f323de4aae0736c1956aa7f31c15caf49f8c9a",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "7ec5f4ceee7e8fc110430ee8aef522fee3dc74d1"
+  ],
+  "provedAt": "7ec5f4ceee7e8fc110430ee8aef522fee3dc74d1",
+  "revertedPaths": [
+    "src/utils/mevStrategies/passthrough.ts",
+    "src/utils/mevStrategies/reconciliation.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-TX-011.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-TX-011.test.ts": "a2c7adf0b6bbf30222f5f75d8540769a3d5925bcdf34fa8483cdba24142231de"
+  },
+  "tests": [
+    "repriced-replacement-read-as-not-ours: a base V3 public buy sped up at the same nonce and mined is reported as a failed snipe instead of a landed buy"
+  ],
+  "claims": [
+    "repriced-replacement-read-as-not-ours"
+  ],
+  "assertions": [
+    {
+      "claim": "repriced-replacement-read-as-not-ours",
+      "file": "test/realpath/triage/AUD-TX-011.test.ts",
+      "testTitle": "repriced-replacement-read-as-not-ours: a base V3 public buy sped up at the same nonce and mined is reported as a failed snipe instead of a landed buy",
+      "correctSha256": "f4e6fe59bf96939e5912aa07a8a46d08649fb25022fd552170f2e32748650bcf",
+      "actualSha256": "2f67e972a63a9ad31b7b3b592b5ab4d4e6e8f255c1857547fa6483b0aff60777"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T005638-13712-e4578b"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "repriced-replacement-read-as-not-ours"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T005642-22768-b315e2"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "repriced-replacement-read-as-not-ours"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T005646-7260-f2f118"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T005650-19988-861cf8"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T00:56:29.853Z",
+  "finishedAt": "2026-11-16T00:56:52.818Z"
+}

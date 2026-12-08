@@ -3,7 +3,7 @@
   "title": "Floating-promise and unhandled-rejection policy",
   "area": "BUY",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "options": [
     {
       "id": "keep-current",
@@ -44,8 +44,28 @@
     "AUD-BUY-005",
     "AUD-BUY-002",
     "AUD-BUY-008",
-    "AUD-TX-009"
+    "AUD-TX-009",
+    "AUD-ANTIRUG-037",
+    "AUD-BUY-043",
+    "AUD-DB-027",
+    "AUD-BUY-054",
+    "AUD-EXIT-046",
+    "AUD-API-023",
+    "AUD-BUY-058",
+    "AUD-BUY-061",
+    "AUD-DB-042"
   ],
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-01 (OD-6, fixed by CAP-05): contain-plus-global.** Every un-awaited entry point gets its own fail-closed containment (startup, listener and arming paths escalate, not just log), plus a process-level `unhandledRejection` handler that alerts (D-ALERTS) and starts the existing controlled shutdown once. Each crash finding (AUD-ANTIRUG-002, AUD-API-008, AUD-TX-009, AUD-BUY-005) is fixed at its source and passes with the global handler removed (AC-19). The shutdown alert says positions are now unmonitored and gives the restart command. Automatic restart is deferred (see Deferred Ideas).",
+    "ruling_ids": [
+      "D-01"
+    ],
+    "ruling_sha256": "cb02188e7bea70c7328fc2b3978b6805b5cf456612e330f101b806dd05b1c718",
+    "option_ids": [
+      "contain-plus-global"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)"
 }

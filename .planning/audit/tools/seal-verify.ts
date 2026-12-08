@@ -56,7 +56,8 @@
 //     whose ruling record is committed at sealed_sha, and the counts must match the hits
 // SEAL.json itself is only ever read; no code path in this tool writes it.
 //
-// Reviewed hits (Phase 23 plan 23-26, operator ruling ESC-SECRET-03). --phase-scan labels a
+// Reviewed hits (Phase 23 plan 23-26, operator ruling ESC-SECRET-03; Phase 24 plan 24-21,
+// operator ruling ESC-SECRET-04). --phase-scan labels a
 // non-public hit reviewed-inert only when its rule id, file, commit, line and column equal one
 // REVIEWED_HITS entry and that entry's ruling record, read at --sealed, has the operator's answer
 // and lists the same location. Anything else stays non-public. --scan applies the same list, with
@@ -371,7 +372,8 @@ function classify(p1: Finding[], p2: Finding[], p3: Finding[]): { hits: { findin
 }
 
 // ---------------------------------------------------------------------------
-// Reviewed hits (Phase 23 plan 23-26, operator ruling ESC-SECRET-03)
+// Reviewed hits (Phase 23 plan 23-26, operator ruling ESC-SECRET-03; Phase 24 plan 24-21,
+// operator ruling ESC-SECRET-04)
 // ---------------------------------------------------------------------------
 //
 // One rule, and only for --phase-scan: a hit the three passes call non-public is labelled
@@ -417,6 +419,305 @@ export const REVIEWED_HITS: ReviewedHit[] = [
         column: 80,
         ruling: 'ESC-SECRET-03',
         why: 'the planted placeholder URL the recordings guard test uses to prove a URL with a user name and password is refused (AUD-SECRET-007)',
+    },
+    // Phase 24 plan 24-21, operator ruling ESC-SECRET-04: the 32 inert hits of the Phase 24 scan, each an exact location.
+    {
+        rule_id: 'generic-api-key',
+        file: '.planning/intel/.last-refresh.json',
+        commit: '3b7f30c1eb865cfc94a358807a9661ea201d962f',
+        line: 4,
+        column: 6,
+        ruling: 'ESC-SECRET-04',
+        why: 'a sha256 file digest, the value beside the file name api-map.json in the intel refresh record',
+    },
+    {
+        rule_id: 'generic-api-key',
+        file: '.planning/intel/.last-refresh.json',
+        commit: '4c48789931b1c8a3d99e4576125b9cfcbddd7451',
+        line: 4,
+        column: 6,
+        ruling: 'ESC-SECRET-04',
+        why: 'a sha256 file digest, the value beside the file name api-map.json in the intel refresh record',
+    },
+    {
+        rule_id: 'generic-api-key',
+        file: '.planning/phases/24-capital-safety-fixes/proofs/wave-A/AUD-API-008.json',
+        commit: '4d19de6d7fb2fe13492171f4cd6b76cdbb8ac3d7',
+        line: 17,
+        column: 31,
+        ruling: 'ESC-SECRET-04',
+        why: 'the sha256 digest of a test file, the value beside that file name in a revert-proof record',
+    },
+    {
+        rule_id: 'generic-api-key',
+        file: '.planning/phases/24-capital-safety-fixes/proofs/wave-A/RERUN.md',
+        commit: 'e8cc1a7ec95e131036f78ecceb07137404377746',
+        line: 30,
+        column: 32,
+        ruling: 'ESC-SECRET-04',
+        why: 'a 40-hex git commit id after provedAt in a proof re-run line (the commit exists in this repository)',
+    },
+    {
+        rule_id: 'generic-api-key',
+        file: '.planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-API-001.json',
+        commit: '7ab569e2f977d79c4d1281389b9c8ea93ef60b9a',
+        line: 26,
+        column: 31,
+        ruling: 'ESC-SECRET-04',
+        why: 'the sha256 digest of a test file, the value beside that file name in a revert-proof record',
+    },
+    {
+        rule_id: 'generic-api-key',
+        file: '.planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-API-003.json',
+        commit: '8f701e21f7d30867b2716667532d3db70dddc274',
+        line: 20,
+        column: 31,
+        ruling: 'ESC-SECRET-04',
+        why: 'the sha256 digest of a test file, the value beside that file name in a revert-proof record',
+    },
+    {
+        rule_id: 'generic-api-key',
+        file: '.planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-API-016.json',
+        commit: '23f6b79776069cb0a9423cf43a98a1ddcd5144fa',
+        line: 21,
+        column: 31,
+        ruling: 'ESC-SECRET-04',
+        why: 'the sha256 digest of a test file, the value beside that file name in a revert-proof record',
+    },
+    {
+        rule_id: 'generic-api-key',
+        file: '.planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-API-017.json',
+        commit: '6ced5d113a940f03bbd8acfcf646390915eccb1f',
+        line: 23,
+        column: 31,
+        ruling: 'ESC-SECRET-04',
+        why: 'the sha256 digest of a test file, the value beside that file name in a revert-proof record',
+    },
+    {
+        rule_id: 'generic-api-key',
+        file: '.planning/phases/24-capital-safety-fixes/proofs/wave-B/RERUN.md',
+        commit: '94e7de2b316b5c7d6a917afeb75ddc02125c5cb8',
+        line: 15,
+        column: 32,
+        ruling: 'ESC-SECRET-04',
+        why: 'a 40-hex git commit id after provedAt in a proof re-run line (the commit exists in this repository)',
+    },
+    {
+        rule_id: 'generic-api-key',
+        file: '.planning/phases/24-capital-safety-fixes/proofs/wave-B/RERUN.md',
+        commit: '94e7de2b316b5c7d6a917afeb75ddc02125c5cb8',
+        line: 17,
+        column: 32,
+        ruling: 'ESC-SECRET-04',
+        why: 'a 40-hex git commit id after provedAt in a proof re-run line (the commit exists in this repository)',
+    },
+    {
+        rule_id: 'generic-api-key',
+        file: '.planning/phases/24-capital-safety-fixes/proofs/wave-B/RERUN.md',
+        commit: '94e7de2b316b5c7d6a917afeb75ddc02125c5cb8',
+        line: 18,
+        column: 32,
+        ruling: 'ESC-SECRET-04',
+        why: 'a 40-hex git commit id after provedAt in a proof re-run line (the commit exists in this repository)',
+    },
+    {
+        rule_id: 'generic-api-key',
+        file: '.planning/phases/24-capital-safety-fixes/proofs/wave-B/pinned-1e786ef.json',
+        commit: 'da43916bfb9b787b11d2b913b7a3f18444f8ca7a',
+        line: 12,
+        column: 29,
+        ruling: 'ESC-SECRET-04',
+        why: 'the sha256 digest of a test file, the value beside that file name in a revert-proof record',
+    },
+    {
+        rule_id: 'generic-api-key',
+        file: 'test/realpath/triage/fixtures/hostHeaderCrash.ts',
+        commit: 'dc5b264e9839ad36e47fbd26b38457dd20069694',
+        line: 58,
+        column: 110,
+        ruling: 'ESC-SECRET-04',
+        why: 'the RFC 6455 section 1.3 sample handshake nonce on a raw WebSocket upgrade request, the value ESC-SECRET-03 ruled inert at 3a449f5 line 99, here at another commit or line',
+    },
+    {
+        rule_id: 'generic-api-key',
+        file: 'test/realpath/triage/fixtures/hostHeaderCrash.ts',
+        commit: '4c48789931b1c8a3d99e4576125b9cfcbddd7451',
+        line: 99,
+        column: 28,
+        ruling: 'ESC-SECRET-04',
+        why: 'the RFC 6455 section 1.3 sample handshake nonce on a raw WebSocket upgrade request, the value ESC-SECRET-03 ruled inert at 3a449f5 line 99, here at another commit or line',
+    },
+    {
+        rule_id: 'generic-api-key',
+        file: 'test/unit/forkResultsExtract.test.ts',
+        commit: '63fdf84e108fb2b44619aba139844f0d3f7662e9',
+        line: 24,
+        column: 7,
+        ruling: 'ESC-SECRET-04',
+        why: 'a made-up test value (a letter run with digits mixed in) used by the fork-results output scan test',
+    },
+    {
+        rule_id: 'generic-api-key',
+        file: 'test/unit/forkResultsExtract.test.ts',
+        commit: '63fdf84e108fb2b44619aba139844f0d3f7662e9',
+        line: 59,
+        column: 15,
+        ruling: 'ESC-SECRET-04',
+        why: 'a made-up test value (a letter run with digits mixed in) used by the fork-results output scan test',
+    },
+    {
+        rule_id: 'generic-credential-uri',
+        file: '.planning/phases/24-capital-safety-fixes/24-04-PLAN.md',
+        commit: '34dd5f86c60ec5d3d7aebb5bc064c4559e07b0d3',
+        line: 173,
+        column: 45,
+        ruling: 'ESC-SECRET-04',
+        why: 'a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused',
+    },
+    {
+        rule_id: 'generic-credential-uri',
+        file: '.planning/phases/24-capital-safety-fixes/24-04-PLAN.md',
+        commit: '34dd5f86c60ec5d3d7aebb5bc064c4559e07b0d3',
+        line: 206,
+        column: 159,
+        ruling: 'ESC-SECRET-04',
+        why: 'a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused',
+    },
+    {
+        rule_id: 'generic-credential-uri',
+        file: '.planning/phases/24-capital-safety-fixes/24-04-PLAN.md',
+        commit: '34dd5f86c60ec5d3d7aebb5bc064c4559e07b0d3',
+        line: 209,
+        column: 324,
+        ruling: 'ESC-SECRET-04',
+        why: 'a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused',
+    },
+    {
+        rule_id: 'generic-credential-uri',
+        file: '.planning/phases/24-capital-safety-fixes/24-04-PLAN.md',
+        commit: '2139b680313c7e35a923aa9f0364c516e082380a',
+        line: 260,
+        column: 388,
+        ruling: 'ESC-SECRET-04',
+        why: 'a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused',
+    },
+    {
+        rule_id: 'generic-credential-uri',
+        file: '.planning/phases/24-capital-safety-fixes/24-11-PLAN.md',
+        commit: 'e934146dd49f0ebe4dce6ed6a4982de7c7f225fb',
+        line: 130,
+        column: 45,
+        ruling: 'ESC-SECRET-04',
+        why: 'a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused',
+    },
+    {
+        rule_id: 'generic-credential-uri',
+        file: '.planning/phases/24-capital-safety-fixes/24-11-PLAN.md',
+        commit: 'e934146dd49f0ebe4dce6ed6a4982de7c7f225fb',
+        line: 163,
+        column: 203,
+        ruling: 'ESC-SECRET-04',
+        why: 'a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused',
+    },
+    {
+        rule_id: 'generic-credential-uri',
+        file: '.planning/phases/24-capital-safety-fixes/24-11-PLAN.md',
+        commit: 'e934146dd49f0ebe4dce6ed6a4982de7c7f225fb',
+        line: 166,
+        column: 324,
+        ruling: 'ESC-SECRET-04',
+        why: 'a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused',
+    },
+    {
+        rule_id: 'generic-credential-uri',
+        file: '.planning/phases/24-capital-safety-fixes/24-14-PLAN.md',
+        commit: '34dd5f86c60ec5d3d7aebb5bc064c4559e07b0d3',
+        line: 119,
+        column: 443,
+        ruling: 'ESC-SECRET-04',
+        why: 'a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused',
+    },
+    {
+        rule_id: 'generic-credential-uri',
+        file: '.planning/phases/24-capital-safety-fixes/24-42-PLAN.md',
+        commit: '51f0dd17d8e632d2e5036b8762a9a998867eade8',
+        line: 85,
+        column: 367,
+        ruling: 'ESC-SECRET-04',
+        why: 'a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused',
+    },
+    {
+        rule_id: 'generic-credential-uri',
+        file: '.planning/phases/24-capital-safety-fixes/24-42-PLAN.md',
+        commit: 'e934146dd49f0ebe4dce6ed6a4982de7c7f225fb',
+        line: 85,
+        column: 367,
+        ruling: 'ESC-SECRET-04',
+        why: 'a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused',
+    },
+    {
+        rule_id: 'generic-credential-uri',
+        file: 'scripts/fork-results-extract.ts',
+        commit: 'a698d6c0911f01e61c16034e34d623e645374f87',
+        line: 174,
+        column: 22,
+        ruling: 'ESC-SECRET-04',
+        why: 'a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused',
+    },
+    {
+        rule_id: 'generic-credential-uri',
+        file: 'test/realpath/recordingsGuard.test.ts',
+        commit: '4c48789931b1c8a3d99e4576125b9cfcbddd7451',
+        line: 212,
+        column: 80,
+        ruling: 'ESC-SECRET-04',
+        why: 'the planted placeholder URL (user name user and the word pass) that ESC-SECRET-03 ruled inert at babd7e4 line 421, here at another commit and line',
+    },
+    {
+        rule_id: 'generic-credential-uri',
+        file: 'test/unit/forkResultsExtract.test.ts',
+        commit: '63fdf84e108fb2b44619aba139844f0d3f7662e9',
+        line: 65,
+        column: 22,
+        ruling: 'ESC-SECRET-04',
+        why: 'a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused',
+    },
+    {
+        rule_id: 'generic-credential-uri',
+        file: 'test/unit/rails/fixtures/verifyProdRedactChild.ts',
+        commit: 'c3c66e5b09cdf174a096618e8c944bf88cc7a4cc',
+        line: 29,
+        column: 23,
+        ruling: 'ESC-SECRET-04',
+        why: 'a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused',
+    },
+    {
+        rule_id: 'generic-credential-uri',
+        file: 'test/unit/rails/verifyProdRedact.test.ts',
+        commit: 'c3c66e5b09cdf174a096618e8c944bf88cc7a4cc',
+        line: 21,
+        column: 23,
+        ruling: 'ESC-SECRET-04',
+        why: 'a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused',
+    },
+    {
+        rule_id: 'generic-credential-uri',
+        file: 'test/unit/redactForkUrl.test.ts',
+        commit: 'c3c66e5b09cdf174a096618e8c944bf88cc7a4cc',
+        line: 10,
+        column: 15,
+        ruling: 'ESC-SECRET-04',
+        why: 'a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused',
+    },
+    // Phase 24 plan 24-29, operator ruling ESC-SECRET-05: the one inert hit of the Phase 24 gap-round scan, an exact location.
+    {
+        rule_id: 'generic-api-key',
+        file: '.planning/intel/.last-refresh.json',
+        commit: '0b9a0d80e82e1475b99e9ea0753ab1ab870e150f',
+        line: 4,
+        column: 6,
+        ruling: 'ESC-SECRET-05',
+        why: 'a sha256 file digest, the value beside the file name api-map.json in the intel refresh record',
     },
 ];
 
@@ -1032,16 +1333,24 @@ function selfTest(repoRoot: string): number {
     ok(draws.every((h) => shannon(h) >= 3.65 && shannon(`0x${h}`) >= 3.65), 'planted fixture values clear the scanner entropy floor (500 draws, bare and 0x forms at least 3.65)');
     ok(draws.every((h) => !/[a-f]{4}/.test(h)), 'planted fixture values hold no run of four letters a-f that could spell a scanner stop word (500 draws)');
 
-    // Reviewed hits (ESC-SECRET-03): the label holds at an exact listed location only.
+    // Reviewed hits (ESC-SECRET-03, ESC-SECRET-04): the label holds at an exact listed location only.
     const asHit = (e: HitLocation, classification = NON_PUBLIC): Hit => ({ rule_id: e.rule_id, file: e.file, commit: e.commit, line: e.line, column: e.column, type: e.rule_id, classification });
     const label = (h: Hit) => applyReviewed([h], REVIEWED_HITS)[0].classification;
-    ok(REVIEWED_HITS.length === 2 && REVIEWED_HITS.every((e) => e.ruling === 'ESC-SECRET-03'), `reviewed: the list holds the two ESC-SECRET-03 locations and nothing else (${REVIEWED_HITS.length} entries)`);
+    const isListed = (h: HitLocation) => REVIEWED_HITS.some((o) => sameLocation(o, h));
+    // R03: the two Phase 23 locations the fixture repos below are built on; R04: the 32 Phase 24 locations.
+    const R03 = REVIEWED_HITS.filter((e) => e.ruling === 'ESC-SECRET-03');
+    const R04 = REVIEWED_HITS.filter((e) => e.ruling === 'ESC-SECRET-04');
+    const R05 = REVIEWED_HITS.filter((e) => e.ruling === 'ESC-SECRET-05');
+    ok(
+        R03.length === 2 && R04.length === 32 && R05.length === 1 && R03.length + R04.length + R05.length === REVIEWED_HITS.length,
+        `reviewed: the list holds the two ESC-SECRET-03, the 32 ESC-SECRET-04 and the one ESC-SECRET-05 locations and nothing else (${REVIEWED_HITS.length} entries: ${R03.length}, ${R04.length} and ${R05.length})`,
+    );
     for (const e of REVIEWED_HITS) {
         ok(label(asHit(e)) === REVIEWED_INERT, `reviewed: the listed hit ${where(e)} is reviewed-inert`);
         const otherRule = e.rule_id === 'generic-api-key' ? 'generic-credential-uri' : 'generic-api-key';
         const variants: [string, Partial<HitLocation>][] = [
             ['another rule', { rule_id: otherRule }],
-            ['another file', { file: e.file.replace(/\.ts$/, '.copy.ts') }],
+            ['another file', { file: e.file.replace(/(\.[A-Za-z]+)$/, '.copy$1') }],
             ['a letter-case variant of the file', { file: e.file.toUpperCase() }],
             ['another commit', { commit: (e.commit[0] === '0' ? '1' : '0') + e.commit.slice(1) }],
             ['another line', { line: e.line + 1 }],
@@ -1049,13 +1358,18 @@ function selfTest(repoRoot: string): number {
         ];
         for (const [what, d] of variants) {
             const h = asHit({ ...e, ...d });
-            ok(label(h) === NON_PUBLIC, `reviewed: the same hit at ${what} (${where(h)}) is still non-public`);
+            // A variant can land on another listed location (wave-B RERUN.md lines 17 and 18 at one commit): that one is its own entry.
+            if (sameLocation(h, e)) ok(false, `reviewed: the ${what} variant of ${where(e)} did not change the location`);
+            else if (isListed(h)) ok(label(h) === REVIEWED_INERT, `reviewed: the hit at ${what} (${where(h)}) is itself a listed location, so it is reviewed-inert`);
+            else ok(label(h) === NON_PUBLIC, `reviewed: the same hit at ${what} (${where(h)}) is still non-public`);
         }
         ok(label(asHit(e, PUBLIC_ADDRESS)) === PUBLIC_ADDRESS, `reviewed: a public-address hit at ${where(e)} keeps its own label`);
     }
     const locs = (list: HitLocation[]) => list.map(({ rule_id, file, commit, line, column }) => ({ rule_id, file, commit, line, column }));
-    const rulingRec = (o: Record<string, unknown> = {}, hits: HitLocation[] = locs(REVIEWED_HITS)) => ({ id: 'ESC-SECRET-03', operator_response: 'fixture operator words', resolution: { status: 'closed', reviewed_hits: hits }, ...o });
+    const rulingRec = (o: Record<string, unknown> = {}, hits: HitLocation[] = locs(R03)) => ({ id: 'ESC-SECRET-03', operator_response: 'fixture operator words', resolution: { status: 'closed', reviewed_hits: hits }, ...o });
     const reader = (rec: unknown) => (id: string) => (id === 'ESC-SECRET-03' ? rec : null);
+    const readerOf = (recs: Record<string, unknown>) => (id: string) => recs[id] ?? null;
+    const rec04 = (hits: HitLocation[] = locs(R04)) => rulingRec({ id: 'ESC-SECRET-04' }, hits);
     const refusedWith = (f: () => void, what: string): string => {
         try {
             f();
@@ -1064,9 +1378,15 @@ function selfTest(repoRoot: string): number {
             return err instanceof Refusal && (err as Error).message.includes(what) ? 'refused' : `wrong error: ${(err as Error).message}`;
         }
     };
-    let rr = refusedWith(() => checkReviewedList(REVIEWED_HITS, reader(rulingRec())), '');
+    let rr = refusedWith(() => checkReviewedList(R03, reader(rulingRec())), '');
     ok(rr === 'not refused', `reviewed: the list is accepted when its ruling record has the operator's answer and lists each location (${rr})`);
-    const e0 = REVIEWED_HITS[0];
+    rr = refusedWith(() => checkReviewedList(REVIEWED_HITS, readerOf({ 'ESC-SECRET-03': rulingRec(), 'ESC-SECRET-04': rec04(), 'ESC-SECRET-05': rulingRec({ id: 'ESC-SECRET-05' }, locs(R05)) })), '');
+    ok(rr === 'not refused', `reviewed: the whole list is accepted when each entry's own ruling record lists it (${rr})`);
+    rr = refusedWith(() => checkReviewedList(REVIEWED_HITS, readerOf({ 'ESC-SECRET-03': rulingRec() })), 'ruling ESC-SECRET-04 is missing');
+    ok(rr === 'refused', `reviewed: an ESC-SECRET-04 entry is refused when that record is missing (${rr})`);
+    rr = refusedWith(() => checkReviewedList([R04[0]], readerOf({ 'ESC-SECRET-03': rulingRec({}, locs(REVIEWED_HITS)), 'ESC-SECRET-04': rec04(locs(R04.slice(1))) })), 'does not list this exact location');
+    ok(rr === 'refused', `reviewed: an entry is refused when its own record does not list it, even if another record does (${rr})`);
+    const e0 = R03[0];
     const noRuling: Record<string, unknown> = { ...e0 };
     delete noRuling.ruling;
     rr = refusedWith(() => checkReviewedList([noRuling as unknown as ReviewedHit], reader(rulingRec())), 'cites no ruling record');
@@ -1079,7 +1399,7 @@ function selfTest(repoRoot: string): number {
     ok(rr === 'refused', `reviewed: an entry whose ruling record is missing is refused (${rr})`);
     rr = refusedWith(() => checkReviewedList([e0], reader(rulingRec({ operator_response: null }))), 'has no operator response');
     ok(rr === 'refused', `reviewed: an entry whose ruling record has no operator response is refused (${rr})`);
-    rr = refusedWith(() => checkReviewedList([e0], reader(rulingRec({}, locs([{ ...e0, column: e0.column + 1 }, REVIEWED_HITS[1]])))), 'does not list this exact location');
+    rr = refusedWith(() => checkReviewedList([e0], reader(rulingRec({}, locs([{ ...e0, column: e0.column + 1 }, R03[1]])))), 'does not list this exact location');
     ok(rr === 'refused', `reviewed: an entry whose ruling record lists another location is refused (${rr})`);
     rr = refusedWith(() => checkReviewedList([{ ...e0, commit: e0.commit.slice(0, 8) }], reader(rulingRec())), 'not a full location');
     ok(rr === 'refused', `reviewed: an entry with a short commit is refused (${rr})`);
@@ -1439,7 +1759,7 @@ function selfTest(repoRoot: string): number {
 
         // --- Reviewed hits in a successor's scan record (ESC-SECRET-03) ------------------------
         // At sealed2 there is no ruling record, so a scan record labelling a listed hit reviewed-inert is INVALID there.
-        const reviewedHits = REVIEWED_HITS.map((e) => asHit(e, REVIEWED_INERT));
+        const reviewedHits = R03.map((e) => asHit(e, REVIEWED_INERT));
         const withHits = (hits: Hit[], counts: Record<string, number> = {}) => ({ hits, hit_counts: { 'non-public': 0, [REVIEWED_INERT]: hits.filter((h) => h.classification === REVIEWED_INERT).length, ...counts } });
         runS1('successor: reviewed hits whose ruling record is not committed at sealed_sha are INVALID (as first committed)', () => {
             writeSucc(scan23(withHits(reviewedHits)));
@@ -1458,7 +1778,7 @@ function selfTest(repoRoot: string): number {
             put(SCAN23_REL, t);
             put(SUCC_REL, JSON.stringify(succ(t, { sealed_sha: sealed4, changed_since_previous: CHANGED4, scan: { ...succ(t).scan, range: `${base}..${sealed4}` } }), null, 2) + '\n');
         };
-        writeSucc4(scan4(withHits([...reviewedHits, asHit({ ...REVIEWED_HITS[0], line: 7 }, PUBLIC_ADDRESS)], { 'public-address': 1 })));
+        writeSucc4(scan4(withHits([...reviewedHits, asHit({ ...R03[0], line: 7 }, PUBLIC_ADDRESS)], { 'public-address': 1 })));
         commit('successor with reviewed hits');
         const base4 = g('rev-parse', 'HEAD');
         const R4 = { seal_rel: SUCC_REL, from: () => g('checkout', '-q', '-f', '-B', 'case4', base4) };
@@ -1466,11 +1786,11 @@ function selfTest(repoRoot: string): number {
         // The bad scan records below are each the record's first committed copy (built on sealed4).
         const R4first = { seal_rel: SUCC_REL, from: () => g('checkout', '-q', '-f', '-B', 'case4', sealed4) };
         run('successor: a scan record labelling an unlisted location reviewed-inert (another line) is INVALID', () => {
-            writeSucc4(scan4(withHits([reviewedHits[0], asHit({ ...REVIEWED_HITS[1], line: REVIEWED_HITS[1].line + 1 }, REVIEWED_INERT)])));
+            writeSucc4(scan4(withHits([reviewedHits[0], asHit({ ...R03[1], line: R03[1].line + 1 }, REVIEWED_INERT)])));
             commit('c');
         }, false, 'no reviewed entry names', R4first);
         run('successor: a scan record labelling the listed text in another file reviewed-inert is INVALID', () => {
-            writeSucc4(scan4(withHits([reviewedHits[0], asHit({ ...REVIEWED_HITS[0], file: 'test/other.ts' }, REVIEWED_INERT)])));
+            writeSucc4(scan4(withHits([reviewedHits[0], asHit({ ...R03[0], file: 'test/other.ts' }, REVIEWED_INERT)])));
             commit('c');
         }, false, 'no reviewed entry names', R4first);
         run('successor: a scan record whose reviewed-inert count differs from its hits is INVALID', () => {
@@ -1478,7 +1798,7 @@ function selfTest(repoRoot: string): number {
             commit('c');
         }, false, `hit_counts ${REVIEWED_INERT} is not the number`, R4first);
         run('successor: a scan record holding a non-public hit while its counts say 0 is INVALID', () => {
-            writeSucc4(scan4(withHits([...reviewedHits, asHit({ ...REVIEWED_HITS[0], line: 5 })])));
+            writeSucc4(scan4(withHits([...reviewedHits, asHit({ ...R03[0], line: 5 })])));
             commit('c');
         }, false, 'holds a non-public hit', R4first);
         // --- WR-32: --scan applies the reviewed list, with each ruling read at sealed_sha ----------
@@ -1487,10 +1807,10 @@ function selfTest(repoRoot: string): number {
             const r = verifySeal(dir, { scan: true, scan_fn: () => hits, seal_rel: SUCC_REL });
             ok(r.valid === expectValid && (!reason || r.reasons.join(' ').includes(reason)), `${name}: ${r.valid ? 'VALID' : `INVALID (${r.reasons.join('; ')})`}`);
         };
-        scanCase('scan (WR-32): hits at the two listed locations, with the ruling committed at sealed_sha, are not counted', R4.from, REVIEWED_HITS.map((e) => asHit(e)), true);
-        scanCase('scan (WR-32): a hit at a listed location whose ruling is not committed at sealed_sha still blocks', reset2, [asHit(REVIEWED_HITS[0])], false, 'ruling ESC-SECRET-03 is missing');
-        scanCase('scan (WR-32): the listed text on another line is still non-public', R4.from, [asHit({ ...REVIEWED_HITS[0], line: REVIEWED_HITS[0].line + 1 })], false, 'non-public hit');
-        scanCase('scan (WR-32): a listed location next to an unlisted hit: only the unlisted one is reported', R4.from, [asHit(REVIEWED_HITS[0]), asHit({ ...REVIEWED_HITS[1], column: 1 })], false, `found 1 non-public hit(s): ${REVIEWED_HITS[1].file}:${REVIEWED_HITS[1].line}@`);
+        scanCase('scan (WR-32): hits at the two listed locations, with the ruling committed at sealed_sha, are not counted', R4.from, R03.map((e) => asHit(e)), true);
+        scanCase('scan (WR-32): a hit at a listed location whose ruling is not committed at sealed_sha still blocks', reset2, [asHit(R03[0])], false, 'ruling ESC-SECRET-03 is missing');
+        scanCase('scan (WR-32): the listed text on another line is still non-public', R4.from, [asHit({ ...R03[0], line: R03[0].line + 1 })], false, 'non-public hit');
+        scanCase('scan (WR-32): a listed location next to an unlisted hit: only the unlisted one is reported', R4.from, [asHit(R03[0]), asHit({ ...R03[1], column: 1 })], false, `found 1 non-public hit(s): ${R03[1].file}:${R03[1].line}@`);
         {
             reset2();
             const r = verifySeal(dir, { scan: false, seal_rel: '../SEAL-23.json' });

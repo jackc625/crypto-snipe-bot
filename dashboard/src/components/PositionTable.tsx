@@ -2,7 +2,9 @@ import { useState } from 'react';
 import type { Position } from '../types/api';
 import { ChainBadge } from './ChainBadge';
 import { AntiRugStateBadge } from './anti-rug/AntiRugStateBadge';
-import { formatAddress, formatPnL, formatEth, formatDuration, pnlColor } from '../utils/formatters';
+import { formatAddress, formatEth, formatDuration, pnlColor } from '../utils/formatters';
+import { comparePositionsByPnl, failedHeldBadge, pnlCellText, positionRowKey } from '../lib/positionRows';
+import { haltedBadgeTooltip } from '../lib/antiRugSurfaces';
 
 interface PositionTableProps {
   positions: Position[];
@@ -14,12 +16,9 @@ interface PositionTableProps {
 export function PositionTable({ positions, onForceSell, onAntiRugBadgeClick }: PositionTableProps) {
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
 
-  // Sort by unrealized P&L by default (descending), fall back to realized pnl
-  const sorted = [...positions].sort((a, b) => {
-    const aPnl = a.unrealizedPnl ?? a.pnl ?? 0;
-    const bPnl = b.unrealizedPnl ?? b.pnl ?? 0;
-    return bPnl - aPnl;
-  });
+  // Sort by unrealized P&L (descending). Plan 24-28 (AUD-DASH-015): a position with no live value sorts last; its
+  // realized P&L (for an unsold position, the whole cost as a loss) is never used in its place.
+  const sorted = [...positions].sort(comparePositionsByPnl);
 
   if (sorted.length === 0) {
     return (
@@ -32,7 +31,8 @@ export function PositionTable({ positions, onForceSell, onAntiRugBadgeClick }: P
     );
   }
 
-  const rowKey = (pos: Position) => `${pos.token}-${pos.chain}`;
+  // Plan 24-28 (AUD-DASH-025): one key per position (its trade id), so two positions in one token are two rows.
+  const rowKey = (pos: Position, index: number) => positionRowKey(pos, index);
 
   const toggleRow = (key: string) => {
     setExpandedRow((prev) => (prev === key ? null : key));
@@ -67,22 +67,25 @@ export function PositionTable({ positions, onForceSell, onAntiRugBadgeClick }: P
           </tr>
         </thead>
         <tbody>
-          {sorted.map((pos) => (
+          {sorted.map((pos, index) => {
+            const tradeId = pos.tradeId;
+            return (
             <PositionRow
-              key={rowKey(pos)}
+              key={rowKey(pos, index)}
               position={pos}
-              expanded={expandedRow === rowKey(pos)}
-              onToggle={() => toggleRow(rowKey(pos))}
-              onForceSell={() => onForceSell(pos.tradeId, pos.token, pos.chain)}
+              expanded={expandedRow === rowKey(pos, index)}
+              onToggle={() => toggleRow(rowKey(pos, index))}
+              onForceSell={tradeId !== null ? () => onForceSell(tradeId, pos.token, pos.chain) : undefined}
               onAntiRugBadgeClick={
-                onAntiRugBadgeClick
-                  ? () => onAntiRugBadgeClick(pos.tradeId, pos.token, pos.chain)
+                onAntiRugBadgeClick && tradeId !== null
+                  ? () => onAntiRugBadgeClick(tradeId, pos.token, pos.chain)
                   : undefined
               }
               exitMode={getExitMode(pos)}
               timeHeld={getTimeHeld(pos)}
             />
-          ))}
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -93,7 +96,8 @@ interface PositionRowProps {
   position: Position;
   expanded: boolean;
   onToggle: () => void;
-  onForceSell: () => void;
+  /** Undefined for a position with no trade id (nothing to send). */
+  onForceSell?: () => void;
   onAntiRugBadgeClick?: () => void;
   exitMode: string;
   timeHeld: string;
@@ -108,8 +112,9 @@ const antiRugTooltips: Record<string, (chain: string) => string> = {
     `Dry-run detected a confirmed rug signal. Click for evidence.`,
   'exit-fired': () =>
     `Anti-rug exit fired. Click for tx artifacts.`,
-  'halted': (chain) =>
-    `Circuit breaker tripped on ${chain.toUpperCase()}. Anti-rug monitoring is paused until manual reset.`,
+  // Plan 24-28 (AUD-DASH-028): a trip halts only the anti-rug exits (src/anti-rug/exitTrigger.ts gate 2); detection
+  // keeps running. Said in the breaker banner's words.
+  'halted': (chain) => haltedBadgeTooltip(chain),
   'unmonitored': () =>
     `No LP baseline recorded for this position. Anti-rug monitoring is not active.`,
 };
@@ -161,18 +166,32 @@ function PositionRow({
         <td className="px-4 py-3"><ChainBadge chain={pos.chain} /></td>
         <td className="px-4 py-3 text-sm text-right font-mono">{formatEth(pos.entryPrice)}</td>
         <td
-          className={`px-4 py-3 text-sm text-right font-mono ${pos.priceStale ? 'text-warning' : ''}`}
-          title={pos.priceStale ? 'Live price unavailable. Showing last known value.' : undefined}
+          className={`px-4 py-3 text-sm text-right font-mono ${pos.currentPrice === null ? 'text-warning' : ''}`}
+          title={pos.currentPrice === null ? 'No live value: the bot shows no made-up number when it cannot quote the amount still held.' : undefined}
         >
-          {formatEth(pos.currentPrice)}
-          {pos.priceStale && (
-            <span className="text-xs text-text-muted ml-1">(stale)</span>
+          {/* Plan 24-09 Task 11 (AUD-API-016, D-21): no fallback value; say why there is none. */}
+          {pos.currentPrice === null
+            ? (pos.valueReason === 'position-amount-unknown' ? 'value unavailable (amount unknown)' : 'value unavailable (quote failed)')
+            : formatEth(pos.currentPrice)}
+        </td>
+        <td
+          className={`px-4 py-3 text-sm text-right font-mono ${pos.unrealizedPnl === null ? 'text-warning' : pnlColor(pos.unrealizedPnl)}`}
+          title={pos.unrealizedPnl === null ? 'No live value, so no P&L: the bot shows no made-up number.' : undefined}
+        >
+          {pnlCellText(pos)}
+        </td>
+        <td className="px-4 py-3 text-sm">
+          {exitMode}
+          {pos.exitStatus === 'exit_failed_held' && (
+            // Plan 24-09 (AUD-API-001, D-23): a held position whose exit failed is still OPEN.
+            <span
+              className="ml-2 inline-block rounded px-2 py-0.5 text-xs font-medium bg-warning/20 text-warning"
+              title="The last sell failed and the wallet still holds this token. The bot keeps monitoring it; Force Sell and Emergency Sell include it."
+            >
+              {failedHeldBadge(pos.exitFailureCount)}
+            </span>
           )}
         </td>
-        <td className={`px-4 py-3 text-sm text-right font-mono ${pnlColor(pos.unrealizedPnl ?? pos.pnl)}`}>
-          {formatPnL(pos.unrealizedPnl ?? pos.pnl)}
-        </td>
-        <td className="px-4 py-3 text-sm">{exitMode}</td>
         <td className="px-4 py-3">
           <AntiRugStateBadge
             state={pos.antiRugState ?? 'unmonitored'}
@@ -256,15 +275,19 @@ function PositionRow({
                 <p className="mt-0.5">{pos.poolType.toUpperCase()}{pos.feeTier ? ` (${pos.feeTier / 10000}%)` : ''}</p>
               </div>
               <div className="flex items-end">
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onForceSell();
-                  }}
-                  className="bg-loss text-white px-4 py-2 rounded text-sm hover:opacity-90 transition-colors"
-                >
-                  Force Sell
-                </button>
+                {onForceSell ? (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onForceSell();
+                    }}
+                    className="bg-loss text-white px-4 py-2 rounded text-sm hover:opacity-90 transition-colors"
+                  >
+                    Force Sell
+                  </button>
+                ) : (
+                  <span className="text-xs text-warning">No trade id: use Emergency Sell on Chain Controls.</span>
+                )}
               </div>
             </div>
           </td>

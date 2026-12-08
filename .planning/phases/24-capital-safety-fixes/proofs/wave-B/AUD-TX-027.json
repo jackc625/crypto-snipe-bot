@@ -1,0 +1,141 @@
+{
+  "id": "AUD-TX-027",
+  "kind": "finding",
+  "head": "c48b7aa24418ee8cf122599914a5dbca7b7c111c",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "c48b7aa24418ee8cf122599914a5dbca7b7c111c"
+  ],
+  "codeCommits": [],
+  "provedAt": "c48b7aa24418ee8cf122599914a5dbca7b7c111c",
+  "revertedPaths": [
+    "src/bot.ts",
+    "src/utils/mevStrategies/bloxroute.ts",
+    "src/utils/mevStrategies/flashbots.ts",
+    "src/utils/mevStrategies/passthrough.ts",
+    "src/utils/mevStrategies/types.ts",
+    "src/utils/txManager.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-TX-027.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-TX-027.test.ts": "4fc4ad1a92d5a4e25a6f50e8142bc6b0613f6be2fcd8970d7b21932ab2c1ba32"
+  },
+  "tests": [
+    "buy-gas-limit-uncapped: a V2 snipe whose node estimate (1 000 000 gas) exceeds the ETH maxGasLimit is sent with that gas limit, not skipped",
+    "deliberate-buy-gas-limit-uncapped: a deliberate buy whose estimate (1 000 000 gas) exceeds the ETH maxGasLimit sends its private bundle with that gas limit",
+    "sell-reserve-at-buy-estimate: the Flashbots strategy reserves sell gas at the buy estimate (200 000), not the chain maxGasLimit (300 000)"
+  ],
+  "claims": [
+    "buy-gas-limit-uncapped",
+    "deliberate-buy-gas-limit-uncapped",
+    "sell-reserve-at-buy-estimate"
+  ],
+  "assertions": [
+    {
+      "claim": "buy-gas-limit-uncapped",
+      "file": "test/realpath/triage/AUD-TX-027.test.ts",
+      "testTitle": "buy-gas-limit-uncapped: a V2 snipe whose node estimate (1 000 000 gas) exceeds the ETH maxGasLimit is sent with that gas limit, not skipped",
+      "correctSha256": "8341f9aad2d2d7602185725f0e05abb66e936a9cb71f426af508c4cabd51dc11",
+      "actualSha256": "2fc75526a998e77608aea13470e831a05c4390e886c9741492a47889aad0924e"
+    },
+    {
+      "claim": "deliberate-buy-gas-limit-uncapped",
+      "file": "test/realpath/triage/AUD-TX-027.test.ts",
+      "testTitle": "deliberate-buy-gas-limit-uncapped: a deliberate buy whose estimate (1 000 000 gas) exceeds the ETH maxGasLimit sends its private bundle with that gas limit",
+      "correctSha256": "8341f9aad2d2d7602185725f0e05abb66e936a9cb71f426af508c4cabd51dc11",
+      "actualSha256": "2fc75526a998e77608aea13470e831a05c4390e886c9741492a47889aad0924e"
+    },
+    {
+      "claim": "sell-reserve-at-buy-estimate",
+      "file": "test/realpath/triage/AUD-TX-027.test.ts",
+      "testTitle": "sell-reserve-at-buy-estimate: the Flashbots strategy reserves sell gas at the buy estimate (200 000), not the chain maxGasLimit (300 000)",
+      "correctSha256": "b6c773d6d2b950cc4dd2e23a6f6f0ef77cf1ae84db45f69f96f29da018aeab23",
+      "actualSha256": "1372cc4392bb6227a73b1ebda759b6d53ca962aff549c22e10d904943bc2ed4f"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T132227-16756-5cf01d"
+      },
+      "total": 3,
+      "failed": 3,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "sell-reserve-at-buy-estimate",
+        "buy-gas-limit-uncapped",
+        "deliberate-buy-gas-limit-uncapped"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T132230-12788-fccbfa"
+      },
+      "total": 3,
+      "failed": 3,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "sell-reserve-at-buy-estimate",
+        "buy-gas-limit-uncapped",
+        "deliberate-buy-gas-limit-uncapped"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T132235-1204-acadc0"
+      },
+      "total": 3,
+      "failed": 0,
+      "passed": 3,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T132239-22840-51843f"
+      },
+      "total": 3,
+      "failed": 0,
+      "passed": 3,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T13:22:04.904Z",
+  "finishedAt": "2026-11-17T13:22:41.670Z"
+}

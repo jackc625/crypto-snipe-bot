@@ -48,7 +48,7 @@
     }
   ],
   "sibling_sites_checked": "Every preflight check that wraps an RPC error: checkWalletBalance (:220-232), checkEntryExitAffordability (:462-477, reason returned to bot.ts and logged), checkRpcChainId (:498-506), checkRpcBlockAge (:538-545), checkMevHealth (:575-582), checkHoneypotCheckerCode (:613-620). Only preflight() forwards reasons to Telegram (:986-990); the mid-run wallet check reuses checkWalletBalance (bot.ts, BUY slice). Hosted RPC URLs carry the key in the path (.env.example:13, :54).",
-  "status": "confirmed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -61,5 +61,12 @@
     "credential-exposure"
   ],
   "od_ref": "OD-57",
-  "recommendation": "Build preflight reasons from error.code and a masked host only (api/routes/chains.ts already has maskUrl), never err.message; with card TX-04, check the Telegram chat history and rotate the RPC key if a FATAL reason ever contained it."
+  "recommendation": "Build preflight reasons from error.code and a masked host only (api/routes/chains.ts already has maskUrl), never err.message; with card TX-04, check the Telegram chat history and rotate the RPC key if a FATAL reason ever contained it.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "every preflight reason and detail built from an error passes through redactText (URLs keep scheme and host, configured secrets removed in every encoding), so neither the CLI, the boot path's fatal log nor its Telegram alerts carry the RPC key",
+    "test_id": "AUD-DB-010",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-DB-010.json"
+  }
 }

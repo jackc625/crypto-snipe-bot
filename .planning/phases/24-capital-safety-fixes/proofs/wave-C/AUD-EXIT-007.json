@@ -1,0 +1,160 @@
+{
+  "id": "AUD-EXIT-007",
+  "kind": "finding",
+  "head": "e896e5f24d5733588ba82671ec7612b349c57e72",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "e896e5f24d5733588ba82671ec7612b349c57e72"
+  ],
+  "codeCommits": [],
+  "provedAt": "e896e5f24d5733588ba82671ec7612b349c57e72",
+  "revertedPaths": [
+    "scripts/red-proof-conversions.ts",
+    "src/exitEngine.ts",
+    "src/utils/txManager.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-EXIT-007.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-EXIT-007.test.ts": "712a8a57c05710354cb5df2635b3cd35234b1687572bcd8fccd6bf87aa2da470"
+  },
+  "tests": [
+    "antirug-v3-not-landed-leaves-no-poll: a live anti-rug exit of a rugged V3 position whose private sell does not land and whose public fallback has no floor keeps the position polled",
+    "emergency-sell-v3-not-landed-leaves-no-poll: a dashboard emergency-sell of a V3 position whose private sell does not land and whose public fallback has no floor keeps the position polled",
+    "unknown-dex-leaves-no-poll: a dashboard force-sell that reaches the unknown-dex return (a V3 row with no fee tier) keeps the position polled and records the failed exit",
+    "v3-private-not-landed-leaves-no-poll: a dashboard force-sell of a V3 position whose private sell does not land and whose public fallback has no floor keeps the position polled",
+    "v3-public-fallback-sells-with-floor: a V3 force-sell whose private attempts miss falls back to one public exactInputSingle floored at its fresh quote, within the leg ceiling, and closes the position"
+  ],
+  "claims": [
+    "antirug-v3-not-landed-leaves-no-poll",
+    "emergency-sell-v3-not-landed-leaves-no-poll",
+    "unknown-dex-leaves-no-poll",
+    "v3-private-not-landed-leaves-no-poll",
+    "v3-public-fallback-sells-with-floor"
+  ],
+  "assertions": [
+    {
+      "claim": "antirug-v3-not-landed-leaves-no-poll",
+      "file": "test/realpath/triage/AUD-EXIT-007.test.ts",
+      "testTitle": "antirug-v3-not-landed-leaves-no-poll: a live anti-rug exit of a rugged V3 position whose private sell does not land and whose public fallback has no floor keeps the position polled",
+      "correctSha256": "954b0e121b0ce0c7253e5824519cd15133e11b24ee6c08ccde6bd2d3c1c49fff",
+      "actualSha256": "9c69d2757036babaeb263b048e1753ba518108d000a7894063bc33dbfdb61d72"
+    },
+    {
+      "claim": "emergency-sell-v3-not-landed-leaves-no-poll",
+      "file": "test/realpath/triage/AUD-EXIT-007.test.ts",
+      "testTitle": "emergency-sell-v3-not-landed-leaves-no-poll: a dashboard emergency-sell of a V3 position whose private sell does not land and whose public fallback has no floor keeps the position polled",
+      "correctSha256": "954b0e121b0ce0c7253e5824519cd15133e11b24ee6c08ccde6bd2d3c1c49fff",
+      "actualSha256": "9c69d2757036babaeb263b048e1753ba518108d000a7894063bc33dbfdb61d72"
+    },
+    {
+      "claim": "unknown-dex-leaves-no-poll",
+      "file": "test/realpath/triage/AUD-EXIT-007.test.ts",
+      "testTitle": "unknown-dex-leaves-no-poll: a dashboard force-sell that reaches the unknown-dex return (a V3 row with no fee tier) keeps the position polled and records the failed exit",
+      "correctSha256": "954b0e121b0ce0c7253e5824519cd15133e11b24ee6c08ccde6bd2d3c1c49fff",
+      "actualSha256": "9c69d2757036babaeb263b048e1753ba518108d000a7894063bc33dbfdb61d72"
+    },
+    {
+      "claim": "v3-private-not-landed-leaves-no-poll",
+      "file": "test/realpath/triage/AUD-EXIT-007.test.ts",
+      "testTitle": "v3-private-not-landed-leaves-no-poll: a dashboard force-sell of a V3 position whose private sell does not land and whose public fallback has no floor keeps the position polled",
+      "correctSha256": "954b0e121b0ce0c7253e5824519cd15133e11b24ee6c08ccde6bd2d3c1c49fff",
+      "actualSha256": "9c69d2757036babaeb263b048e1753ba518108d000a7894063bc33dbfdb61d72"
+    },
+    {
+      "claim": "v3-public-fallback-sells-with-floor",
+      "file": "test/realpath/triage/AUD-EXIT-007.test.ts",
+      "testTitle": "v3-public-fallback-sells-with-floor: a V3 force-sell whose private attempts miss falls back to one public exactInputSingle floored at its fresh quote, within the leg ceiling, and closes the position",
+      "correctSha256": "6a64d82d9c05cb582f5bca1e870aa70f2b657480584e14d36e94d6bfd9f1ff95",
+      "actualSha256": "742f2989e13f0bd10023e6bacfc096555f024731cb09d458e9ab367afe389750"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T041538-22384-112751"
+      },
+      "total": 5,
+      "failed": 5,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "v3-private-not-landed-leaves-no-poll",
+        "unknown-dex-leaves-no-poll",
+        "emergency-sell-v3-not-landed-leaves-no-poll",
+        "antirug-v3-not-landed-leaves-no-poll",
+        "v3-public-fallback-sells-with-floor"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T041550-22888-da12f0"
+      },
+      "total": 5,
+      "failed": 5,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "v3-private-not-landed-leaves-no-poll",
+        "unknown-dex-leaves-no-poll",
+        "emergency-sell-v3-not-landed-leaves-no-poll",
+        "antirug-v3-not-landed-leaves-no-poll",
+        "v3-public-fallback-sells-with-floor"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T041601-7860-db270e"
+      },
+      "total": 5,
+      "failed": 0,
+      "passed": 5,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T041614-6468-85781a"
+      },
+      "total": 5,
+      "failed": 0,
+      "passed": 5,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-20T04:15:01.998Z",
+  "finishedAt": "2026-11-20T04:16:24.646Z"
+}

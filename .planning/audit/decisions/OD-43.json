@@ -1,9 +1,20 @@
 {
   "area": "EXIT",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "keep_current_option_id": "keep-current",
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-32 (OD-43): requote-after-approve,** for any exit-time approval that remains after D-31. The floor is computed from a fresh quote right before the swap.",
+    "ruling_ids": [
+      "D-32"
+    ],
+    "ruling_sha256": "975b4a392a60bc66657c58eb3f2d2876b42f48714308fb53c16f8c2fac8c771c",
+    "option_ids": [
+      "requote-after-approve"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "id": "OD-43",
   "title": "Freshness of the public-fallback floor",
   "options": [

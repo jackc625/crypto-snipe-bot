@@ -1,0 +1,64 @@
+{
+  "id": "AUD-TESTI-039",
+  "title": "The 20-09 default-URL tests in test/integration/pauseCli.test.ts need nothing listening on the host's 127.0.0.1:8080, but they never check or reserve that port; with another program there (Docker Desktop's com.docker.backend.exe on the operator's machine) the pause and resume CLIs reach it, its login answers HTTP 400, the scripts exit 1 instead of 2, and both 'no longer hardcodes the http://localhost:3000 default' tests fail, so the unit+integration gate fails on a host where port 8080 is taken",
+  "kind": "finding",
+  "area": "test",
+  "slice": "TESTI",
+  "severity": "S4",
+  "capital_impact": "none",
+  "classes": [
+    "C19"
+  ],
+  "files": [
+    "test/integration/pauseCli.test.ts",
+    "scripts/pause.ts",
+    "scripts/resume.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "test/integration/pauseCli.test.ts:432-455@5d8be6e97dbd33f1460de2976eba5e8d3dec1056",
+      "note": "the default case runs each script with DASHBOARD_URL, DASHBOARD_HOST and DASHBOARD_PORT empty and expects exit 2 (could not reach) dialing http://127.0.0.1:8080; the comment says 127.0.0.1:8080 must have nothing listening, but no code checks or reserves it (the other cases use closedPort(), lines 324-330)"
+    },
+    {
+      "type": "code",
+      "ref": "scripts/pause.ts:50-54@5d8be6e97dbd33f1460de2976eba5e8d3dec1056",
+      "note": "resolveDashboardUrl defaults to http://127.0.0.1:8080; the script then POSTs /api/auth/login with DASHBOARD_API_KEY in the body to whatever answers there (scripts/resume.ts is the same)"
+    },
+    {
+      "type": "command",
+      "ref": "npx vitest run --project unit --project integration at 5d8be6e9 (2026-11-23, 24-28 slice 0 executor), then npx vitest run --project integration test/integration/pauseCli.test.ts alone",
+      "note": "both runs: the two 'no longer hardcodes' tests fail with exit 1, output {\"module\":\"pause-cli\",\"status\":400,\"body\":\"\",\"msg\":\"Login failed\"} (and resume-cli the same); 15 of 17 pass; whole run 1513 passed, 2 failed, 0 unhandled. netstat -ano: TCP 127.0.0.1:8080 LISTENING, PID 9744 = com.docker.backend.exe. The slice changed only scripts/check-commit-taxonomy.ts and test/unit/commitTaxonomyGate.test.ts, neither used by this test"
+    }
+  ],
+  "sibling_sites_checked": "grep -rln 8080 test/unit test/integration: only test/integration/pauseCli.test.ts names the port. Its other cases dial a closedPort() (bound, read and closed by the test), a LoginRefuser server the test starts, or an explicit DASHBOARD_URL, so only the two default-URL cases (pause.ts and resume.ts) depend on the host. No src/ code is involved; nothing here changes what the bot buys or sells.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S4 (test hygiene), capital none, graded by the 24-28 slice 0 executor under the operator's standing instruction of 2026-11-11 (\"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"), without a stop. The scripts behave as designed (they dial the configured default address); the defect is that the test's precondition lives on the host, so the gate's result depends on which programs the machine runs. Confirmed: reproduced twice on the operator's machine with Docker Desktop running. Side note for the operator, not a separate finding: on a machine where another program holds 127.0.0.1:8080, the bot's API server cannot bind its default port and the CLIs send their login, with DASHBOARD_API_KEY in the body, to that program; setting DASHBOARD_PORT (or DASHBOARD_URL) to a free port avoids both. Moved into Phase 24 by plan 24-28 slice 1 (the orchestrator's slice notes), still S4, capital none: every unit+integration gate of the remaining Phase 24 plans runs on this machine with Docker Desktop on 127.0.0.1:8080.",
+  "duplicate_of": null,
+  "related": [],
+  "tags": [
+    "test-quality",
+    "phase-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-75",
+  "recommendation": "Make the default case not depend on the host: run the script with a DASHBOARD_HOST the test can prove closed while leaving DASHBOARD_PORT empty (for example a loopback address such as 127.0.0.3, checked first by binding and closing a listener on 127.0.0.3:8080), so the 8080 fallback is still what is asserted; or, if 127.0.0.1:8080 is kept, probe it first and fail with a plain 'port 8080 is in use by another program' message instead of a misleading exit-code mismatch.",
+  "reported_by": [
+    "claude (24-28 slice 0 executor)"
+  ],
+  "found_date": "2026-11-23",
+  "audited_sha": "5d8be6e97dbd33f1460de2976eba5e8d3dec1056",
+  "affected_cases": [],
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "The default-URL case (test/integration/fixtures/cliDefaultUrl.ts, used by test/integration/pauseCli.test.ts) runs each unchanged CLI through a dial probe that records its socket target and sends it to a closed loopback port, so it proves the 127.0.0.1:8080 default whatever listens on 8080",
+    "test_id": "AUD-TESTI-039",
+    "fix_commit": "a9e89a2aeadbe2ee54fbf9ca61ab1e6b41b991dd"
+  }
+}

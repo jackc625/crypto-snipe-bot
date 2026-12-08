@@ -56,6 +56,25 @@ interface PauseRow {
 // ---------------------------------------------------------------------------
 
 // closes-finding: AUD-TESTI-001 (pauseFlow half: Tests 1-4 run the real pause statements on the real migrations; RED proof 23-14-7-pauseflow-real-statements.txt)
+// Phase 24 plan 24-06 (D-01): every in-process startMultiChainBot below installs the bot's
+// process-level unhandledRejection handler. A handler left in this worker would turn a later test's
+// stray rejection into a bot shutdown, so each test removes the listeners it added (an identity
+// diff against a snapshot taken first) and the list must equal the snapshot again.
+// Plan 24-07 (D-63): the boot installs the bot's uncaughtException handler with it; the same
+// snapshot, removal and check cover that list.
+let unhandledRejectionBefore: NodeJS.UnhandledRejectionListener[] = [];
+let uncaughtExceptionBefore: NodeJS.UncaughtExceptionListener[] = [];
+beforeEach(() => {
+    unhandledRejectionBefore = process.listeners('unhandledRejection');
+    uncaughtExceptionBefore = process.listeners('uncaughtException');
+});
+afterEach(() => {
+    for (const l of process.listeners('unhandledRejection')) if (!unhandledRejectionBefore.includes(l)) process.removeListener('unhandledRejection', l);
+    for (const l of process.listeners('uncaughtException')) if (!uncaughtExceptionBefore.includes(l)) process.removeListener('uncaughtException', l);
+    expect(process.listeners('unhandledRejection')).toEqual(unhandledRejectionBefore);
+    expect(process.listeners('uncaughtException')).toEqual(uncaughtExceptionBefore);
+});
+
 describe('pause state restart survival (OPS-LIVE-09 / D-PAUSED-RESTART)', () => {
     let tmpDir: string;
     let tmpDbPath: string;
@@ -178,6 +197,11 @@ const clearPauseStateRunSpy = vi.fn();
 const broadcastSpy = vi.fn();
 
 vi.mock('../../src/utils/db', () => ({
+    // Plan 24-28 Task 4 (AUD-API-028, D-259): the saved chain stops src/chainStop.ts reads (none saved; plain
+    // functions, which mockReset leaves alone). Without them every chain reads as stopped (fail closed).
+    listChainStops: { all: () => [] },
+    insertChainStop: { run: () => ({ changes: 1 }) },
+    deleteChainStop: { run: () => ({ changes: 1 }) },
     db: {
         prepare: vi.fn().mockReturnValue({ get: vi.fn(), all: vi.fn(), run: vi.fn() }),
     },
@@ -190,6 +214,8 @@ vi.mock('../../src/utils/db', () => ({
     // positions in this pause-restart test → empty resume set.
     getResumeExitMonitorTrades: { all: vi.fn().mockReturnValue([]) },
     getResumeAntiRugTrades: { all: vi.fn().mockReturnValue([]) },
+    // Phase 24 plan 24-06 (D-08): the boot's database-owner step (startMultiChainBot) passes, claiming nothing.
+    claimOrCheckDbOwner: () => ({ owner: '0xwallet', claimed: false }),
 }));
 
 vi.mock('../../src/api/ws/broadcaster', () => ({
@@ -200,10 +226,14 @@ vi.mock('../../src/api/ws/broadcaster', () => ({
 }));
 
 vi.mock('../../src/utils/exitManager', () => ({
+    // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
+    requestAntiRugUpgrade: () => null,
+    markAntiRugAttempt: () => {},
     clearAllTimersForToken: vi.fn(),
 }));
 
 vi.mock('../../src/exitEngine', () => ({
+    reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     executeFullSell: vi.fn(),
     // Phase 21.2-09: bot.ts now imports setExitWorkerWatchdog from ./exitEngine
     // (alongside startExitMonitor/resumeExitMonitor). Mocked here so importing
@@ -448,7 +478,8 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
             httpRpcUrl: 'http://test',
             wsRpcUrl: null,
             dexes: [],
-            mevStrategy: 'passthrough',
+            // eth's real strategy: since AUD-EXIT-044 the boot refuses a passthrough chain (assertNoPassthroughChains).
+            mevStrategy: 'flashbots',
             mevConfig: {},
             safetyApis: { honeypot: 'honeypot.is', liquidityLock: 'unicrypt', tokenSecurity: 'goplus' },
             snipeAmount: '0.01',
@@ -491,8 +522,32 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
         vi.doMock('../../src/utils/db', () => {
             const stmt = { run: vi.fn(), get: vi.fn(), all: vi.fn().mockReturnValue([]) };
             return {
+                listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
                 db: { prepare: vi.fn().mockReturnValue(stmt), pragma: vi.fn(), exec: vi.fn(), transaction: vi.fn().mockImplementation((fn: any) => fn) },
                 insertTrade: { run: vi.fn() },
+                // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+                insertExitAttempt: vi.fn(() => 1),
+                appendExitAttemptHash: vi.fn(),
+                resolveExitAttempt: vi.fn(() => true),
+                markExitAttemptReorgedOut: vi.fn(() => true),
+                getExitAttempt: vi.fn(() => undefined),
+                selectUnresolvedExitAttempts: vi.fn(() => []),
+                hasUnresolvedExitAttempt: vi.fn(() => false),
+                // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): the anti-rug circuit breaker state (schema 16).
+                recordBreakerTrip: vi.fn(),
+                updateBreakerTripEvents: vi.fn(),
+                recordBreakerReset: vi.fn(() => true),
+                selectTrippedBreakers: vi.fn(() => []),
+                getBreakerRow: vi.fn(() => undefined),
+                selectOtherExitAttemptsOnChain: vi.fn(() => []),
+                parseExitAttemptHashes: vi.fn(() => []),
+                runInTransaction: vi.fn((fn: () => unknown) => fn()),
+                recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+                    const r = undefined as { lastInsertRowid?: number | bigint } | undefined;
+                    const rowId = Number(r?.lastInsertRowid ?? 1);
+                    also?.(rowId, true);
+                    return { rowId, inserted: true };
+                }),
                 updateTradeStatus: { run: vi.fn() },
                 isTokenSniped: { get: vi.fn().mockReturnValue(undefined) },
                 getTradeIdForPendingToken: { get: vi.fn() },
@@ -516,6 +571,8 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
                 // exported statements (no seeded positions → empty resume set).
                 getResumeExitMonitorTrades: { all: vi.fn().mockReturnValue([]) },
                 getResumeAntiRugTrades: { all: vi.fn().mockReturnValue([]) },
+                // Phase 24 plan 24-06 (D-08): the boot's database-owner step (startMultiChainBot) passes, claiming nothing.
+                claimOrCheckDbOwner: () => ({ owner: '0xwallet', claimed: false }),
             };
         });
         vi.doMock('../../src/anti-rug/detector', () => ({
@@ -527,6 +584,9 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
         }));
         vi.doMock('../../src/anti-rug/lpBaseline', () => ({
             snapshotLpBaseline: vi.fn().mockResolvedValue(undefined),
+            // Plan 24-10 Task 5 (AUD-BUY-020, D-12, D-66): the snipe reads the LP baseline before its trades row and stores it in the row's transaction.
+            readLpBaseline: async () => ({ poolType: 'v2', pairOrPoolAddress: 'pair', snapshotBlock: 1 }),
+            persistLpBaseline: () => undefined,
         }));
         vi.doMock('../../src/api/server', () => ({
             startApiServer: startApiServerSpy,
@@ -601,12 +661,16 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
         vi.doMock('../../src/utils/honeypot/sanitize', () => ({
             sanitizeReason: (r: string) => r,
         }));
-        vi.doMock('../../src/utils/blocklist', () => ({
-            BLOCKLIST: { tokens: new Set(), pairs: new Set() },
-        }));
         vi.doMock('../../src/riskManager', () => ({
             canSnipe: vi.fn().mockReturnValue({ allowed: true, reason: null, details: '' }),
             recordSnipe: vi.fn(),
+            // Plan 24-10 Task 7 (AUD-BUY-010, D-13): the handlers reserve the risk budget before their first await;
+            // the reservation forwards to this file's canSnipe stub, so its answers decide the gate as before.
+            reserveRiskBudget: (chain: string, amount: string, cap: string) => {
+                const result = (() => ({ allowed: true, reason: null, details: '' }))(chain, amount, cap);
+                return { result, reservation: result.allowed ? { id: 1, chain, wei: 0n, released: false } : null };
+            },
+            releaseRiskBudget: () => undefined,
         }));
         // Mock ethers.Contract for the V2 pair / token reads invoked by the
         // handleNewPairForChain CP1 happy path before the CP1 check.

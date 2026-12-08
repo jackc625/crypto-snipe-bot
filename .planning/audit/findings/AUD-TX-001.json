@@ -42,7 +42,7 @@
     }
   ],
   "sibling_sites_checked": "Every withNonceLock call at the base SHA (git grep): bot.ts:225 (maybeApproveForChain, no caller), :267 (submitBuyTx -> sendTxWithRetry), :558 (escalatePrivateBuy), :746 (public deliberate buy); exitEngine.ts:543, :552 (public fallback approve and swap), :788 (submitPrivateSell -> escalatePrivateSell), :871, :874, :1509, :1512 (ensureApproval), :1531 (partial sell -> sendTxWithRetry). For each op body I followed every call it makes (sendTxWithRetry, the three strategy sendTransaction paths, submitWithReconciliation, reconcileInclusion, escalatePrivateSell/Buy, ensureApproval, the router contract sends and the txBuilder closures): none takes withNonceLock again. Callers that hold no lock: the ExitWorker drain (exitEngine.ts:1370-1397), the anti-rug exitTrigger (exitTrigger.ts:265-269), the dashboard sells (no withNonceLock under src/api). So no re-entrant path exists at the base SHA; the defect is the missing guard. The never-settling-operation mechanism is a separate sub-finding (AUD-TX-002).",
-  "status": "confirmed",
+  "status": "verified",
   "origin": "research-candidate",
   "rc": [
     "RC-10"
@@ -94,9 +94,10 @@
     }
   ],
   "triage": {
-    "outcome": "confirmed",
-    "phase": "23",
-    "note": "Reproduced on the real module (plan 23-09): with the graph's own withNonceLock, an op for the scenario wallet that calls withNonceLock again for the same wallet (checksummed spelling) inside its body never settles, the nested op never runs, and a third op queued for the wallet does not start, watched with expectStillPending over a 30-minute fake-time window (bounded observation), with no warning, error or alert (claim nested-acquire-never-settles). Control: the same nesting across two different wallets completes at once. A throw-on-nested-acquire guard (AsyncLocalStorage holder tracking) reads looks fixed and flips no other test of the plan, consistent with the confirmed sub-claim that no production path nests today.",
-    "test_id": "AUD-TX-001"
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "24-05: withNonceLock throws NonceLockError NONCE_LOCK_REENTRANT on a nested same-wallet acquire (AsyncLocalStorage holder check before the first await), logs nonce.lock.reentrant; a detached acquire during the hold is refused, after the release it runs (OD-17, D-02)",
+    "test_id": "AUD-TX-001",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-A/AUD-TX-001.json"
   }
 }

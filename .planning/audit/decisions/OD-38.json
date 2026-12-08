@@ -1,9 +1,20 @@
 {
   "area": "EXIT",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "keep_current_option_id": "keep-current",
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-33 (OD-38): harden.** Skip a poll tick while one is in flight; bound the quote with `withTimeout`; never `await` an alert before a money action; give the notifier (`axios.post`) a timeout; install the watchdog before any monitor.",
+    "ruling_ids": [
+      "D-33"
+    ],
+    "ruling_sha256": "1a523303440186cd970829c9a11a9ed6a29c891adc06df84a89d9e9328a46b63",
+    "option_ids": [
+      "harden"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "id": "OD-38",
   "title": "Exit-path liveness: overlapping polls, quote timeout, awaited alerts, watchdog order",
   "options": [
@@ -26,7 +37,9 @@
   "findings": [
     "AUD-EXIT-005",
     "AUD-EXIT-019",
-    "AUD-EXIT-021"
+    "AUD-EXIT-021",
+    "AUD-TX-043",
+    "AUD-EXIT-032"
   ],
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)",
   "proposed_from": "EXIT-04"

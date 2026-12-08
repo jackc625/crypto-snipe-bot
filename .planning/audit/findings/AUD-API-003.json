@@ -55,7 +55,7 @@
     }
   ],
   "sibling_sites_checked": "All env reads of risk limits in src/api (grep process.env over the snapshot): risk.ts:80-82 and chains.ts:88-90 only; the other dashboard numbers come from engine objects (chains.ts:83-85 ctx.chain, :93-96 exitConfig). The DB slice already records these two sites as RC-06 sub_claim 15 of AUD-DB-001 (the enforcement-side entry, card OD-25); MAX_POSITION_SIZE, SNIPE_COOLDOWN_MS and the per-chain max capital limits are enforced but not shown on the risk page. Threshold rows TH-API-04..06 (this slice) point at TH-DB-01..03.",
-  "status": "confirmed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -73,5 +73,12 @@
     "claude (22-22 executor)"
   ],
   "found_date": "2026-11-07",
-  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820"
+  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "Plan 24-09 Task 2 (OD-25, D-20): GET /api/risk/limits and GET /api/chains ask the risk manager (getRiskLimits) for the limits canSnipe enforces, with no environment read",
+    "test_id": "AUD-API-003",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-API-003.json"
+  }
 }

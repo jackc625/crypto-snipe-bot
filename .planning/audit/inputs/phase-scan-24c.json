@@ -1,0 +1,488 @@
+{
+  "tool": "betterleaks",
+  "version": "1.10.0",
+  "binary_sha256": "16600f87ef27eed53f7bcb80d56bd7c9e5730c9088c8d30ef57867b6a1fec6cf",
+  "config_sha256": {
+    "extended": "109020a5bfdc2fd1e0375f794409786b092a671e4e4fbe0761e2850268a649a6",
+    "known_public": "14e53bda7d285b867758963d6e25490ed32ed3aef358693632efbca94196e493",
+    "public_address": "72063e891bd369a77d5340c49d71230eb3833758bc7e20564f0049c581ee9edf"
+  },
+  "fixtures_sha256": "d24e9f3db3d46caf6db1a02358f1dc4969a16acde540f71c154290194d8100e0",
+  "engine": ".planning/audit/tools/seal-verify.ts --phase-scan (three-pass classification, operator ruling classify-addresses)",
+  "mode": "git",
+  "range": "5725fe5065d41d0d73c8509bc494b8eee8cf2a42..6ec834d31f21c3c4c44ec04026e6ccfadca7c623",
+  "log_opts": "--full-history --diff-filter=tuxdb --diff-merges=first-parent 5725fe5065d41d0d73c8509bc494b8eee8cf2a42..6ec834d31f21c3c4c44ec04026e6ccfadca7c623",
+  "scanner_args": [
+    "git",
+    "<repo root>",
+    "--log-opts=<log_opts>",
+    "--config",
+    "<extended.toml|known-public.toml|public-address.toml>",
+    "--max-archive-depth",
+    "2",
+    "--redact",
+    "--no-banner",
+    "--no-color",
+    "--report-format",
+    "json",
+    "--report-path",
+    "<report.json>",
+    "--exit-code",
+    "9",
+    "--ignore-gitleaks-allow",
+    "--gitleaks-ignore-path",
+    "<empty temp dir>"
+  ],
+  "env_belt": "HTTPS_PROXY=HTTP_PROXY=ALL_PROXY=http://127.0.0.1:1 (belt only, not an enforced network boundary)",
+  "network_boundary": {
+    "kind": "firewall-rule",
+    "rule": "csb-betterleaks-outbound-block",
+    "enabled": "Yes",
+    "direction": "Out",
+    "action": "Block",
+    "profiles": "Domain,Private,Public",
+    "program": "C:\\Users\\jackc\\tools\\betterleaks-1.10.0\\betterleaks.exe",
+    "program_matches_exe_path": true,
+    "read_with": "netsh advfirewall firewall show rule name=<rule> verbose, by this tool, before the scanner ran"
+  },
+  "scanned_at": "2026-12-06T05:59:43.442Z",
+  "node": "v22.16.0",
+  "git_version": "git version 2.56.0.windows.3",
+  "range_fixture": {
+    "pass": true,
+    "cases": [
+      {
+        "id": "range-excludes-earlier-commit",
+        "pass": true,
+        "observed": "a.ts hits 0"
+      },
+      {
+        "id": "range-includes-inner-commit",
+        "pass": true,
+        "observed": "c.ts non-public,non-public"
+      },
+      {
+        "id": "range-known-public",
+        "pass": true,
+        "observed": "h.ts known-public:hardhat-0,known-public:hardhat-0"
+      },
+      {
+        "id": "range-public-address",
+        "pass": true,
+        "observed": "m.log public-address"
+      },
+      {
+        "id": "range-pass-subset",
+        "pass": true,
+        "observed": "{\"pass1\":5,\"pass2\":3,\"pass3\":2,\"pass2_only\":0,\"pass3_only\":0}"
+      },
+      {
+        "id": "range-redaction",
+        "pass": true,
+        "observed": "planted values in raw reports: 0"
+      }
+    ]
+  },
+  "phase_start_sha": "5725fe5065d41d0d73c8509bc494b8eee8cf2a42",
+  "phase_start_source": "--start",
+  "sealed_sha": "6ec834d31f21c3c4c44ec04026e6ccfadca7c623",
+  "phase_start_is_ancestor_of_head": true,
+  "history_rewritten": false,
+  "commits_in_range": 26,
+  "bytes_scanned": {
+    "pass1": 512196,
+    "pass2": 512196,
+    "pass3": 512196
+  },
+  "pass_counts": {
+    "pass1": 0,
+    "pass2": 0,
+    "pass3": 0,
+    "pass2_only": 0,
+    "pass3_only": 0
+  },
+  "raw_report_dir": "C:/Users/jackc/AppData/Local/Temp/claude/s/648985752346/scratchpad/raw-scan-24c",
+  "raw_reports": [
+    "C:/Users/jackc/AppData/Local/Temp/claude/s/648985752346/scratchpad/raw-scan-24c/range-2026-12-06T05-59-42-139Z.pass1.json",
+    "C:/Users/jackc/AppData/Local/Temp/claude/s/648985752346/scratchpad/raw-scan-24c/range-2026-12-06T05-59-42-139Z.pass2.json",
+    "C:/Users/jackc/AppData/Local/Temp/claude/s/648985752346/scratchpad/raw-scan-24c/range-2026-12-06T05-59-42-139Z.pass3.json"
+  ],
+  "classification_labels": {
+    "non-public": "reported by all three passes",
+    "known-public:hardhat-0": "reported by pass 1, removed by the pass-2 Hardhat #0 allowlist",
+    "public-address": "reported by passes 1 and 2, removed by the pass-3 allowlist: the flagged secret is exactly 0x + 40 hex (operator ruling \"classify-addresses\", ESC-SECRET-01)",
+    "reviewed-inert": "reported by all three passes at a location the operator ruled not a secret: rule id, file, commit, line and column equal one entry of seal-verify.ts REVIEWED_HITS, whose ruling record (committed at sealed_sha) lists the same location"
+  },
+  "classification_key": [
+    "rule id",
+    "file",
+    "commit",
+    "line",
+    "start column",
+    "end column"
+  ],
+  "hit_counts": {
+    "total": 0,
+    "non-public": 0,
+    "known-public:hardhat-0": 0,
+    "public-address": 0,
+    "reviewed-inert": 0
+  },
+  "reviewed_hits": [
+    {
+      "rule_id": "generic-api-key",
+      "file": "test/realpath/triage/fixtures/hostHeaderCrash.ts",
+      "commit": "3a449f54f89786b446c0f6e6e15cc2cdeb1e0390",
+      "line": 99,
+      "column": 28,
+      "ruling": "ESC-SECRET-03",
+      "why": "the RFC 6455 handshake sample nonce sent on a WebSocket upgrade request (AUD-SECRET-006)",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-credential-uri",
+      "file": "test/realpath/recordingsGuard.test.ts",
+      "commit": "babd7e40f002f0efa42810ed59990822ddc2f20a",
+      "line": 421,
+      "column": 80,
+      "ruling": "ESC-SECRET-03",
+      "why": "the planted placeholder URL the recordings guard test uses to prove a URL with a user name and password is refused (AUD-SECRET-007)",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-api-key",
+      "file": ".planning/intel/.last-refresh.json",
+      "commit": "3b7f30c1eb865cfc94a358807a9661ea201d962f",
+      "line": 4,
+      "column": 6,
+      "ruling": "ESC-SECRET-04",
+      "why": "a sha256 file digest, the value beside the file name api-map.json in the intel refresh record",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-api-key",
+      "file": ".planning/intel/.last-refresh.json",
+      "commit": "4c48789931b1c8a3d99e4576125b9cfcbddd7451",
+      "line": 4,
+      "column": 6,
+      "ruling": "ESC-SECRET-04",
+      "why": "a sha256 file digest, the value beside the file name api-map.json in the intel refresh record",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-api-key",
+      "file": ".planning/phases/24-capital-safety-fixes/proofs/wave-A/AUD-API-008.json",
+      "commit": "4d19de6d7fb2fe13492171f4cd6b76cdbb8ac3d7",
+      "line": 17,
+      "column": 31,
+      "ruling": "ESC-SECRET-04",
+      "why": "the sha256 digest of a test file, the value beside that file name in a revert-proof record",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-api-key",
+      "file": ".planning/phases/24-capital-safety-fixes/proofs/wave-A/RERUN.md",
+      "commit": "e8cc1a7ec95e131036f78ecceb07137404377746",
+      "line": 30,
+      "column": 32,
+      "ruling": "ESC-SECRET-04",
+      "why": "a 40-hex git commit id after provedAt in a proof re-run line (the commit exists in this repository)",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-api-key",
+      "file": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-API-001.json",
+      "commit": "7ab569e2f977d79c4d1281389b9c8ea93ef60b9a",
+      "line": 26,
+      "column": 31,
+      "ruling": "ESC-SECRET-04",
+      "why": "the sha256 digest of a test file, the value beside that file name in a revert-proof record",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-api-key",
+      "file": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-API-003.json",
+      "commit": "8f701e21f7d30867b2716667532d3db70dddc274",
+      "line": 20,
+      "column": 31,
+      "ruling": "ESC-SECRET-04",
+      "why": "the sha256 digest of a test file, the value beside that file name in a revert-proof record",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-api-key",
+      "file": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-API-016.json",
+      "commit": "23f6b79776069cb0a9423cf43a98a1ddcd5144fa",
+      "line": 21,
+      "column": 31,
+      "ruling": "ESC-SECRET-04",
+      "why": "the sha256 digest of a test file, the value beside that file name in a revert-proof record",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-api-key",
+      "file": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-API-017.json",
+      "commit": "6ced5d113a940f03bbd8acfcf646390915eccb1f",
+      "line": 23,
+      "column": 31,
+      "ruling": "ESC-SECRET-04",
+      "why": "the sha256 digest of a test file, the value beside that file name in a revert-proof record",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-api-key",
+      "file": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/RERUN.md",
+      "commit": "94e7de2b316b5c7d6a917afeb75ddc02125c5cb8",
+      "line": 15,
+      "column": 32,
+      "ruling": "ESC-SECRET-04",
+      "why": "a 40-hex git commit id after provedAt in a proof re-run line (the commit exists in this repository)",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-api-key",
+      "file": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/RERUN.md",
+      "commit": "94e7de2b316b5c7d6a917afeb75ddc02125c5cb8",
+      "line": 17,
+      "column": 32,
+      "ruling": "ESC-SECRET-04",
+      "why": "a 40-hex git commit id after provedAt in a proof re-run line (the commit exists in this repository)",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-api-key",
+      "file": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/RERUN.md",
+      "commit": "94e7de2b316b5c7d6a917afeb75ddc02125c5cb8",
+      "line": 18,
+      "column": 32,
+      "ruling": "ESC-SECRET-04",
+      "why": "a 40-hex git commit id after provedAt in a proof re-run line (the commit exists in this repository)",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-api-key",
+      "file": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/pinned-1e786ef.json",
+      "commit": "da43916bfb9b787b11d2b913b7a3f18444f8ca7a",
+      "line": 12,
+      "column": 29,
+      "ruling": "ESC-SECRET-04",
+      "why": "the sha256 digest of a test file, the value beside that file name in a revert-proof record",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-api-key",
+      "file": "test/realpath/triage/fixtures/hostHeaderCrash.ts",
+      "commit": "dc5b264e9839ad36e47fbd26b38457dd20069694",
+      "line": 58,
+      "column": 110,
+      "ruling": "ESC-SECRET-04",
+      "why": "the RFC 6455 section 1.3 sample handshake nonce on a raw WebSocket upgrade request, the value ESC-SECRET-03 ruled inert at 3a449f5 line 99, here at another commit or line",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-api-key",
+      "file": "test/realpath/triage/fixtures/hostHeaderCrash.ts",
+      "commit": "4c48789931b1c8a3d99e4576125b9cfcbddd7451",
+      "line": 99,
+      "column": 28,
+      "ruling": "ESC-SECRET-04",
+      "why": "the RFC 6455 section 1.3 sample handshake nonce on a raw WebSocket upgrade request, the value ESC-SECRET-03 ruled inert at 3a449f5 line 99, here at another commit or line",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-api-key",
+      "file": "test/unit/forkResultsExtract.test.ts",
+      "commit": "63fdf84e108fb2b44619aba139844f0d3f7662e9",
+      "line": 24,
+      "column": 7,
+      "ruling": "ESC-SECRET-04",
+      "why": "a made-up test value (a letter run with digits mixed in) used by the fork-results output scan test",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-api-key",
+      "file": "test/unit/forkResultsExtract.test.ts",
+      "commit": "63fdf84e108fb2b44619aba139844f0d3f7662e9",
+      "line": 59,
+      "column": 15,
+      "ruling": "ESC-SECRET-04",
+      "why": "a made-up test value (a letter run with digits mixed in) used by the fork-results output scan test",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-credential-uri",
+      "file": ".planning/phases/24-capital-safety-fixes/24-04-PLAN.md",
+      "commit": "34dd5f86c60ec5d3d7aebb5bc064c4559e07b0d3",
+      "line": 173,
+      "column": 45,
+      "ruling": "ESC-SECRET-04",
+      "why": "a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-credential-uri",
+      "file": ".planning/phases/24-capital-safety-fixes/24-04-PLAN.md",
+      "commit": "34dd5f86c60ec5d3d7aebb5bc064c4559e07b0d3",
+      "line": 206,
+      "column": 159,
+      "ruling": "ESC-SECRET-04",
+      "why": "a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-credential-uri",
+      "file": ".planning/phases/24-capital-safety-fixes/24-04-PLAN.md",
+      "commit": "34dd5f86c60ec5d3d7aebb5bc064c4559e07b0d3",
+      "line": 209,
+      "column": 324,
+      "ruling": "ESC-SECRET-04",
+      "why": "a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-credential-uri",
+      "file": ".planning/phases/24-capital-safety-fixes/24-04-PLAN.md",
+      "commit": "2139b680313c7e35a923aa9f0364c516e082380a",
+      "line": 260,
+      "column": 388,
+      "ruling": "ESC-SECRET-04",
+      "why": "a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-credential-uri",
+      "file": ".planning/phases/24-capital-safety-fixes/24-11-PLAN.md",
+      "commit": "e934146dd49f0ebe4dce6ed6a4982de7c7f225fb",
+      "line": 130,
+      "column": 45,
+      "ruling": "ESC-SECRET-04",
+      "why": "a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-credential-uri",
+      "file": ".planning/phases/24-capital-safety-fixes/24-11-PLAN.md",
+      "commit": "e934146dd49f0ebe4dce6ed6a4982de7c7f225fb",
+      "line": 163,
+      "column": 203,
+      "ruling": "ESC-SECRET-04",
+      "why": "a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-credential-uri",
+      "file": ".planning/phases/24-capital-safety-fixes/24-11-PLAN.md",
+      "commit": "e934146dd49f0ebe4dce6ed6a4982de7c7f225fb",
+      "line": 166,
+      "column": 324,
+      "ruling": "ESC-SECRET-04",
+      "why": "a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-credential-uri",
+      "file": ".planning/phases/24-capital-safety-fixes/24-14-PLAN.md",
+      "commit": "34dd5f86c60ec5d3d7aebb5bc064c4559e07b0d3",
+      "line": 119,
+      "column": 443,
+      "ruling": "ESC-SECRET-04",
+      "why": "a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-credential-uri",
+      "file": ".planning/phases/24-capital-safety-fixes/24-42-PLAN.md",
+      "commit": "51f0dd17d8e632d2e5036b8762a9a998867eade8",
+      "line": 85,
+      "column": 367,
+      "ruling": "ESC-SECRET-04",
+      "why": "a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-credential-uri",
+      "file": ".planning/phases/24-capital-safety-fixes/24-42-PLAN.md",
+      "commit": "e934146dd49f0ebe4dce6ed6a4982de7c7f225fb",
+      "line": 85,
+      "column": 367,
+      "ruling": "ESC-SECRET-04",
+      "why": "a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-credential-uri",
+      "file": "scripts/fork-results-extract.ts",
+      "commit": "a698d6c0911f01e61c16034e34d623e645374f87",
+      "line": 174,
+      "column": 22,
+      "ruling": "ESC-SECRET-04",
+      "why": "a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-credential-uri",
+      "file": "test/realpath/recordingsGuard.test.ts",
+      "commit": "4c48789931b1c8a3d99e4576125b9cfcbddd7451",
+      "line": 212,
+      "column": 80,
+      "ruling": "ESC-SECRET-04",
+      "why": "the planted placeholder URL (user name user and the word pass) that ESC-SECRET-03 ruled inert at babd7e4 line 421, here at another commit and line",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-credential-uri",
+      "file": "test/unit/forkResultsExtract.test.ts",
+      "commit": "63fdf84e108fb2b44619aba139844f0d3f7662e9",
+      "line": 65,
+      "column": 22,
+      "ruling": "ESC-SECRET-04",
+      "why": "a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-credential-uri",
+      "file": "test/unit/rails/fixtures/verifyProdRedactChild.ts",
+      "commit": "c3c66e5b09cdf174a096618e8c944bf88cc7a4cc",
+      "line": 29,
+      "column": 23,
+      "ruling": "ESC-SECRET-04",
+      "why": "a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-credential-uri",
+      "file": "test/unit/rails/verifyProdRedact.test.ts",
+      "commit": "c3c66e5b09cdf174a096618e8c944bf88cc7a4cc",
+      "line": 21,
+      "column": 23,
+      "ruling": "ESC-SECRET-04",
+      "why": "a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-credential-uri",
+      "file": "test/unit/redactForkUrl.test.ts",
+      "commit": "c3c66e5b09cdf174a096618e8c944bf88cc7a4cc",
+      "line": 10,
+      "column": 15,
+      "ruling": "ESC-SECRET-04",
+      "why": "a placeholder URL with the user name user and a dummy sentinel word on a test host (rpc.example.test, 127.0.0.1 port 9 or host), used to prove the URL is redacted or refused",
+      "matched": false
+    },
+    {
+      "rule_id": "generic-api-key",
+      "file": ".planning/intel/.last-refresh.json",
+      "commit": "0b9a0d80e82e1475b99e9ea0753ab1ab870e150f",
+      "line": 4,
+      "column": 6,
+      "ruling": "ESC-SECRET-05",
+      "why": "a sha256 file digest, the value beside the file name api-map.json in the intel refresh record",
+      "matched": false
+    }
+  ],
+  "hits": [],
+  "value_policy": "hits and reviewed_hits hold rule id, file, commit, line, column, type, classification and the ruling reference only; raw redacted reports stay in raw_report_dir outside the repo",
+  "phase": "24-capital-safety-fixes",
+  "plan": "24-30",
+  "requirement": "D-19 successor seal at the 24-30 close (CAP-07, CAP-14, CAP-17, R10 re-run AC-60); T-24-11711, T-24-11214"
+}

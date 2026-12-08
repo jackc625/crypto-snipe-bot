@@ -1,0 +1,26 @@
+{
+  "id": "ESC-BUY-06",
+  "date": "2026-11-20",
+  "tier": "area-batch",
+  "tags": [
+    "phase-24",
+    "code-review-24",
+    "capital",
+    "24-22-task-2"
+  ],
+  "items": [
+    "AUD-BUY-043",
+    "AUD-BUY-044",
+    "AUD-BUY-045",
+    "AUD-BUY-049"
+  ],
+  "resolved_items": [],
+  "summary": "4 finding(s) of the Phase 24 code review in slice BUY graded S1 by the 24-22 executor under the operator's standing instruction (2026-11-11): AUD-BUY-043 (CR-01), AUD-BUY-044 (CR-03), AUD-BUY-045 (CR-04), AUD-BUY-049 (WR-04). Each is a code-review gap or carried item in 24-VERIFICATION.md (Code Review Gaps) that the operator's ruling D-254 puts in the Phase 24 gap plans; registered in plan 24-22 Task 2 and fixed in plan 24-25 under D-120 (a failing real-path test first, then the fix).",
+  "presented_at": "2026-11-20: 24-VERIFICATION.md (Code Review Gaps) listed CR-01, CR-03, CR-04, WR-04 as gaps or carried items, and the operator ruled their scope at /gsd-plan-phase 24 --gaps (24-CONTEXT.md D-253 to D-255), before plan 24-22 registered them.",
+  "operator_response": "Q \"Scope of the gap plans\" (D-254, 24-CONTEXT.md): option \"Gaps + carried bugs (Recommended)\"",
+  "operator_response_recorded_at": "2026-11-20",
+  "operator_response_channel": "selected by the operator from the gap-planning orchestrator's question \"Scope of the gap plans\" (the option label and the \"(Recommended)\" mark are the orchestrator's words); recorded as D-254 in 24-CONTEXT.md",
+  "acknowledgement_evidence": "not required (operator_response holds the operator's own selection as recorded in 24-CONTEXT.md D-254). The grade is the 24-22 executor's; the operator's ruling covers every gap and carried behaviour-changing item of the review whatever its grade.",
+  "ruling": "fix-in-the-phase-24-gap-plans-d-254",
+  "phase_continued": true
+}

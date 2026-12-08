@@ -50,9 +50,41 @@ const updateTradeStatusRun = vi.fn();
 const deleteExitStateRun = vi.fn();
 const markExitFailedHeldRun = vi.fn();
 
+// Plan 24-12 Task 12 (AUD-EXIT-009, OD-54, D-04, D-05): the exit approvals and the public fallback sell settle
+// through the bounded settle helper; this file's stub sends are modelled by their stub wait(), exactly what
+// the old `await tx.wait()` read (test/helpers/exitSettleStub.ts). Every other settle is the real helper.
+vi.mock('../../../src/utils/txSettle', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle')>('../../../src/utils/txSettle');
+    const { exitSettleStub } = await import('../../helpers/exitSettleStub');
+    return { ...actual, settleUnderLock: exitSettleStub(actual.settleUnderLock as unknown as (...a: unknown[]) => Promise<unknown>) };
+});
+
 vi.mock('../../../src/utils/db', () => ({
     db: {},
     insertTrade: { run: insertTradeRun },
+    // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+    insertExitAttempt: vi.fn(() => 1),
+    appendExitAttemptHash: vi.fn(),
+    resolveExitAttempt: vi.fn(() => true),
+    markExitAttemptReorgedOut: vi.fn(() => true),
+    getExitAttempt: vi.fn(() => undefined),
+    selectUnresolvedExitAttempts: vi.fn(() => []),
+    hasUnresolvedExitAttempt: vi.fn(() => false),
+    // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): the anti-rug circuit breaker state (schema 16).
+    recordBreakerTrip: vi.fn(),
+    updateBreakerTripEvents: vi.fn(),
+    recordBreakerReset: vi.fn(() => true),
+    selectTrippedBreakers: vi.fn(() => []),
+    getBreakerRow: vi.fn(() => undefined),
+    selectOtherExitAttemptsOnChain: vi.fn(() => []),
+    parseExitAttemptHashes: vi.fn(() => []),
+    runInTransaction: vi.fn((fn: () => unknown) => fn()),
+    recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+        const r = (insertTradeRun as (r: unknown) => unknown)(row) as { lastInsertRowid?: number | bigint } | undefined;
+        const rowId = Number(r?.lastInsertRowid ?? 1);
+        also?.(rowId, true);
+        return { rowId, inserted: true };
+    }),
     updateTradeStatus: { run: updateTradeStatusRun },
     upsertExitState: { run: vi.fn() },
     getExitState: { get: () => ({
@@ -63,6 +95,9 @@ vi.mock('../../../src/utils/db', () => ({
     }) },
     deleteExitState: { run: deleteExitStateRun },
     markExitFailedHeld: { run: markExitFailedHeldRun },
+    // Plan 24-27 (AUD-EXIT-036, AUD-EXIT-043): the db statements the exit engine added.
+    resetExitFailures: { run: vi.fn() },
+    deleteClosedTradeExitStates: vi.fn(() => []),
     getTradeIdForPendingToken: { get: vi.fn() },
 }));
 
@@ -128,7 +163,12 @@ vi.mock('ethers', async () => {
         this.allowance = () => Promise.resolve(0n); // < balance → approval fires
         this.approve = approveMock;
         this.getAmountsOut = getAmountsOutMock;
-        this.swapExactTokensForETHSupportingFeeOnTransferTokens = swapFeeOnTransferMock;
+        // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the public fallback populates its swap, signs it, reports
+        // the hash to its exit attempt and then broadcasts it (the wallet's own sendTransaction steps); the
+        // populated request carries the call's arguments to the wallet stub, whose broadcast calls the mock.
+        this.swapExactTokensForETHSupportingFeeOnTransferTokens = Object.assign((...a: unknown[]) => swapFeeOnTransferMock(...a), {
+            populateTransaction: async (...a: unknown[]) => ({ to: '0x2222222222222222222222222222222222222222', data: '0x', swapArgs: a }),
+        });
         this.interface = { encodeFunctionData: () => '0xdeadbeef' };
     }
     return { ...actual, Contract: MockContract };
@@ -139,6 +179,23 @@ vi.mock('ethers', async () => {
 // -----------------------------------------------------------------------------
 
 const WALLET = '0x1111111111111111111111111111111111111111';
+
+/**
+ * Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the wallet steps of the public fallback's own send (populate,
+ * sign, broadcast). The broadcast calls swapFeeOnTransferMock with the arguments the swap was populated
+ * with, so it is called once per sent fallback sell, exactly where the contract call was before.
+ */
+function fallbackSigner(): { provider: { broadcastTransaction: () => Promise<unknown> }; populateTransaction: (req: { swapArgs?: unknown[] }) => Promise<Record<string, unknown>>; signTransaction: () => Promise<string> } {
+    let last: unknown[] = [];
+    return {
+        provider: { broadcastTransaction: async () => swapFeeOnTransferMock(...last) },
+        populateTransaction: async (req) => {
+            last = req.swapArgs ?? [];
+            return { type: 2, chainId: 1n, nonce: 7, gasLimit: 300_000n, maxFeePerGas: 1n, maxPriorityFeePerGas: 1n, to: '0x2222222222222222222222222222222222222222', data: '0x', value: 0n };
+        },
+        signTransaction: async () => '0x02f8',
+    };
+}
 const TOKEN = '0x12970E6868f88f6557B76120662c1B3E50A646bf'; // LADYS mainnet
 
 function buildCtx() {
@@ -147,12 +204,19 @@ function buildCtx() {
             name: 'eth',
             displayName: '[ETH]',
             wethAddress: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
-            gas: { multiplier: 1.2, maxGasLimit: 500_000n },
+            // AUD-TX-019 (plan 24-12 Task 5): the shipped ETH total gas-price ceilings; the public fallback
+            // prices at the calm market below (10 gwei base, 1 gwei tip), well under them.
+            gas: { type: 'eip1559', multiplier: 1.2, maxGasLimit: 500_000n, maxGasPriceWei: 100_000_000_000n, antiRugMaxGasPriceWei: 300_000_000_000n, /* AUD-TX-016: ETH tip schedule */ priorityFeeStepWei: 1_000_000_000n, priorityFeeFloorWei: 1_000_000_000n },
+            // Plan 24-16 (AUD-EXIT-001, D-28): the buy gate's maximum sell tax, which a routine V2 sell floor assumes for a position with no measured tax.
+            honeypotChecker: { maxSellTaxBps: 1000 },
             antiRug: { liveExecute: true, gasMultiplier: 2.0 },
         },
-        wallet: { address: WALLET },
+        wallet: { address: WALLET, ...fallbackSigner() },
         httpProvider: {
             getTransactionCount: vi.fn().mockResolvedValue(7),
+            // AUD-TX-019: the public fallback reads the fee market before it sends.
+            getBlock: vi.fn().mockResolvedValue({ baseFeePerGas: 10_000_000_000n }),
+            getFeeData: vi.fn().mockResolvedValue({ maxPriorityFeePerGas: 1_000_000_000n, maxFeePerGas: 21_000_000_000n, gasPrice: 11_000_000_000n }),
         },
         log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() },
     };
@@ -168,12 +232,15 @@ const V2_DEX = {
 type EnqueueArg = Parameters<typeof import('../../../src/exitEngine')['enqueueExit']>[0];
 
 function item(overrides: Partial<EnqueueArg> & { tokenAddress: string; reason: EnqueueArg['reason']; tradeId: number }): EnqueueArg {
+    // Plan 24-10 Task 4 (AUD-BUY-002): a work item carries its position reference.
+    const { tradeId, ...rest } = overrides;
     return {
         ctx: buildCtx() as unknown as EnqueueArg['ctx'],
         dex: V2_DEX as unknown as EnqueueArg['dex'],
         feeTier: null,
         reasonDetail: `${overrides.reason} detail`,
-        ...overrides,
+        ref: { kind: 'trade', tradeId },
+        ...rest,
     } as EnqueueArg;
 }
 

@@ -1,0 +1,152 @@
+{
+  "status": "pass",
+  "status_note": "one operator run (2026-11-20, 15:34 UTC); every setting valid, every enabled chain passed, data/ untouched; no failing key, so no re-run",
+  "recorded_by": "plan 24-21 Task 8 (slice 2 executor, an agent that wrote no Phase 24 fix), 2026-11-20",
+  "prepared_by": "plan 24-21 Task 4 (slice 1 executor, an agent that wrote no Phase 24 fix), 2026-11-20",
+  "prepared_at_head": "203e1595",
+  "command": "cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && export PATH=\"/c/Users/jackc/AppData/Local/nvm/v22.16.0:$PATH\" && node node_modules/ts-node/dist/bin.js scripts/backup-state.ts --source . --dest /c/Users/jackc/crypto-snipe-bot-backups && node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --manifest \"C:/Users/jackc/crypto-snipe-bot-backups/2026-11-14/MANIFEST.json\" -- npm run preflight",
+  "baseline_manifest": "C:/Users/jackc/crypto-snipe-bot-backups/2026-11-14/MANIFEST.json",
+  "baseline_manifest_sha256": "27a71676ba06d31eb768ff778aa59dbcd361337e993902999abaf7a4555796d0",
+  "key_line_format": "  SETTING <KEY> = <value> (<default|set>)[ (confirm this value)] -- printed by scripts/preflight.ts printEffectiveSettings as the msg of a pino JSON line, e.g. \"msg\":\"  SETTING NONCE_LOCK_WAIT_MS = 450000 (default)\" and \"msg\":\"  SETTING ETH_MAX_GAS_PRICE_GWEI = 100 (default) (confirm this value)\"; a secret-named key prints only set or unset. Captured from test/realpath/preflightKeys.test.ts case (d), run railed at 203e1595: 5/5 passed, nonLoopbackAllowed 0, telegramAllowed 0 (run-20261120T144335-22576-018137).",
+  "other_line_formats": {
+    "per_chain_header": "--- ETH --- (one per enabled chain)",
+    "check_pass": "  PASS <check>",
+    "check_fail": "a fatal line naming the chain, the check and the reason",
+    "pending_upgrade": "  NOTE db-schema: schema upgrade pending: 7 → 17; run npm run db:upgrade (it takes a fresh backup first) before starting the bot",
+    "setting_fail": "  FAIL setting <KEY>: ... (stage 1; the run stops with 'Preflight stopped before the checks: <n> setting problems' before any chain check)",
+    "setting_warn": "  WARN setting <KEY>: <KEY> is no longer used (deleted in Phase 24, D-17); remove it from .env (replaced by ...)",
+    "wrapper_verdict": "verify-prod-untouched: verdict: untouched | run vpu-... | child exit <n> | manifest: equal | ..."
+  },
+  "frozen_at_sha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "confirm_keys": [
+    "ETH_MAX_GAS_PRICE_GWEI",
+    "ETH_ANTIRUG_MAX_GAS_PRICE_GWEI",
+    "ETH_PRIORITY_FEE_FLOOR_GWEI",
+    "ETH_PRIORITY_FEE_STEP_GWEI",
+    "PUBLIC_TX_WAIT_MS",
+    "NONCE_LOCK_WAIT_MS",
+    "NONCE_LOCK_PRIORITY_WAIT_MS",
+    "ETH_ANTIRUG_RETRY_BLOCKS",
+    "ETH_CONFIRM_DEPTH",
+    "LP_LOCK_MIN_PCT",
+    "ETH_FACTORY_RESCAN_BLOCKS"
+  ],
+  "confirm_keys_basis": {
+    "ETH_MAX_GAS_PRICE_GWEI": "new",
+    "ETH_ANTIRUG_MAX_GAS_PRICE_GWEI": "new",
+    "ETH_PRIORITY_FEE_FLOOR_GWEI": "new",
+    "ETH_PRIORITY_FEE_STEP_GWEI": "new",
+    "PUBLIC_TX_WAIT_MS": "new",
+    "NONCE_LOCK_WAIT_MS": "new",
+    "NONCE_LOCK_PRIORITY_WAIT_MS": "new",
+    "ETH_ANTIRUG_RETRY_BLOCKS": "new",
+    "ETH_CONFIRM_DEPTH": "new",
+    "LP_LOCK_MIN_PCT": "new",
+    "ETH_FACTORY_RESCAN_BLOCKS": "new"
+  },
+  "confirm_keys_defaults": {
+    "ETH_MAX_GAS_PRICE_GWEI": "100 gwei (BSC 20, Base 5, Arbitrum 5): most a buy or routine sell pays per gas, base fee plus tip; above it nothing is sent and an alert fires",
+    "ETH_ANTIRUG_MAX_GAS_PRICE_GWEI": "300 gwei (BSC 60, Base 15, Arbitrum 15): the same ceiling for an anti-rug sell; must be at least 1.125 x the routine ceiling",
+    "ETH_PRIORITY_FEE_FLOOR_GWEI": "1 gwei (BSC 0.1, Base 0.01, Arbitrum 0.01): tip of a send's first attempt, or the market tip if higher",
+    "ETH_PRIORITY_FEE_STEP_GWEI": "1 gwei (BSC 0.1, Base 0.01, Arbitrum 0.01): tip added on each retry",
+    "PUBLIC_TX_WAIT_MS": "60000 ms: how long a public transaction may stay unmined before it is resent on the same nonce at a higher fee (within the ceilings)",
+    "NONCE_LOCK_WAIT_MS": "450000 ms: longest a routine signing op waits for the wallet; at the bound it is dropped and alerted",
+    "NONCE_LOCK_PRIORITY_WAIT_MS": "150000 ms: the same for an anti-rug signing op",
+    "ETH_ANTIRUG_RETRY_BLOCKS": "25 blocks (BSC 100, Base 150, Arbitrum 1000): blocks a failed anti-rug escape is retried for, one attempt per block, then an alert",
+    "ETH_CONFIRM_DEPTH": "3 blocks (all chains): a reported inclusion is re-checked at inclusion + depth - 1; a reorged-out buy or sell is repaired and alerted",
+    "LP_LOCK_MIN_PCT": "80 percent: least share of the LP supply locked or burned for a V2 launch to be bought",
+    "ETH_FACTORY_RESCAN_BLOCKS": "3 blocks (BSC 12, Base 18, Arbitrum 144): blocks each factory poll re-reads behind the head, so a launch the head read missed is still evaluated (and can be bought) once"
+  },
+  "confirm_keys_method": "For every key in ENV_NUMBER_SPECS and (in its ETH_ form) CHAIN_ENV_NUMBER_SPECS at HEAD (29 + 21 keys), `git grep -n -w <KEY> <frozen_at_sha> -- src .env.example`; a chain key was also searched as its suffix after a prefix ((}|ETH|BSC|BASE|ARB)_<SUFFIX>), because the frozen code built chain keys as `${template.envPrefix}_<SUFFIX>`. 12 keys are absent at frozen_at_sha (new): NONCE_LOCK_WAIT_MS, NONCE_LOCK_PRIORITY_WAIT_MS, PUBLIC_TX_WAIT_MS, EXIT_NULL_QUOTE_ALERT_COUNT, LP_LOCK_MIN_PCT, and the ETH_ forms of CONFIRM_DEPTH, FACTORY_RESCAN_BLOCKS, MAX_GAS_PRICE_GWEI, ANTIRUG_MAX_GAS_PRICE_GWEI, PRIORITY_FEE_STEP_GWEI, PRIORITY_FEE_FLOOR_GWEI, ANTIRUG_RETRY_BLOCKS. For each of the other 38 keys, the HEAD default was compared with the fallback in the frozen code (process.env reads in src/ and the chain template defaults in src/chainRegistry.ts at frozen_at_sha). All 38 are equal, so no key is default-changed.",
+  "excluded_new_keys": {
+    "EXIT_NULL_QUOTE_ALERT_COUNT": "new (24-16), but it only sets when one alert fires after consecutive exit polls with no usable quote; the exit itself is retried every poll and nothing is sent without a quote, so the value changes no spend, risk or refusal"
+  },
+  "non_numeric_keys_for_the_operator": {
+    "TELEGRAM_ALLOW_MODE": "required, no default (24-11, D-10): sender, channel, both or either; preflight prints a FAIL setting line and stops if it is missing",
+    "MEV_MAX_PRIORITY_FEE_GWEI": "deleted in 24-12 (D-17); preflight warns while it is still set; remove it",
+    "MEV_PRIORITY_FEE_STEP_GWEI": "deleted in 24-12 (D-17); preflight warns while it is still set; remove it"
+  },
+  "rehearsal": {
+    "report": "r9/final-preflight-rehearsal.json",
+    "wrapper": "verify-prod-untouched --manifest <baseline> run vpu-20261120T144257-13940-9430fd: verdict untouched, manifest equal, child exit 0",
+    "result": "pass",
+    "userVersion": 7,
+    "legacy_mainnet_rows": 0,
+    "copyUnchanged": true,
+    "secretValuesSeen": 0,
+    "preflightExit": 1,
+    "preflightExit_cause": "Expected, not a defect. The rehearsal runs scripts/preflight.ts on the copy in a railed child with sentinel settings, where every outbound connection is refused and no RPC can be reached, so the chain checks that need the network cannot pass (the rehearsal does not keep the child's per-check lines). The settings stage passed: the run did not stop with 'Preflight stopped before the checks'. check-real-db-migration.ts accepts exit 0 or 1 and fails on any other code (a crash or a timeout). On the real .env with network access, the operator's run gives the real per-chain result.",
+    "pending_notes": [
+      "schema upgrade pending: 7 → 17; run npm run db:upgrade (it takes a fresh backup first) before starting the bot"
+    ]
+  },
+  "data_check": {
+    "result": "unchanged",
+    "runs": [
+      "verdict: untouched | run vpu-20261120T153434-13504-790074 | child exit 0 | manifest: equal | ledger: not required"
+    ],
+    "runs_source": "the operator ran the Task 5 command once (2026-11-20, 15:34 UTC) and pasted this wrapper verdict line; no DATA CHANGED or MANIFEST MISMATCH line was printed, and every data/ file was equal to the 2026-11-14 baseline manifest",
+    "pre_run_backup": "C:/Users/jackc/crypto-snipe-bot-backups/2026-11-20 (BACKUP OK, 17 entries, 17 PRESENT; MANIFEST.json sha256 dd9ff4cf1a9c908803b83ff1a6f824f7205382b8529d8a1bc08de598c1158c78; archive crypto-snipe-bot-state-2026-11-20.tar.gz sha256 30d788578d9fb97ca2009366fe3f85a73ee3a4185fd7c46dd9f03387f5bb15fa)",
+    "agent_cross_check": "read-only, by the slice 2 executor: the MANIFEST.json and archive sha256 recomputed from the files equal the pasted values (the archive also equals its .sha256 side file); all 17 entries of the 2026-11-20 MANIFEST equal the 2026-11-14 baseline MANIFEST in sha256, size and mtime (data/bot.db 57344 961aa822, -shm 32768 bed233e3, -wal 168952 e865b967). Only the two MANIFEST.json files were read; data/ was not opened.",
+    "task7": "skipped: data/ unchanged; no recovery decision needed"
+  },
+  "operator_run": {
+    "ran_at": "2026-11-20T15:34Z (wrapper run id vpu-20261120T153434-13504-790074)",
+    "source": "the lines the operator pasted, relayed by the execute-phase orchestrator in the 24-21 slice 2 notes (orchestrator/notes/24-21-s2.md); no secret value was printed or pasted",
+    "env_edits_before_run": "the operator edited the real .env in a guided walk-through with the orchestrator before running the Task 5 line",
+    "backup_line": "BACKUP OK; verified folder C:\\Users\\jackc\\crypto-snipe-bot-backups\\2026-11-20; archive crypto-snipe-bot-state-2026-11-20.tar.gz sha256 30d788578d9fb97ca2009366fe3f85a73ee3a4185fd7c46dd9f03387f5bb15fa; MANIFEST sha256 dd9ff4cf1a9c908803b83ff1a6f824f7205382b8529d8a1bc08de598c1158c78; 17 entries (17 PRESENT)",
+    "new_backup_folder": "C:/Users/jackc/crypto-snipe-bot-backups/2026-11-20",
+    "settings_stage": "--- SETTINGS --- every setting is valid (no WARN setting or FAIL setting line)",
+    "chain_registry": "enabledChains [\"eth\"] of 4",
+    "per_chain": {
+      "GLOBAL": "1 passed 0 failed (NOTE db-schema)",
+      "ETH": "6 passed 0 failed: rpc-chainid, rpc-block-age, wallet-balance, mev-health, honeypot-checker-code, antirug-live-gate"
+    },
+    "flashbots": "health check passed",
+    "summary_line": "Preflight passed: 7 checks across 2 chains (GLOBAL and ETH)",
+    "pending_upgrade_line": "NOTE db-schema: schema upgrade pending: 7 -> 17; run npm run db:upgrade (it takes a fresh backup first) before starting the bot",
+    "wrapper_verdict": "verdict: untouched | run vpu-20261120T153434-13504-790074 | child exit 0 | manifest: equal | ledger: not required",
+    "failing_keys": []
+  },
+  "setting_lines": {
+    "TELEGRAM_ALLOW_MODE": "both (set)",
+    "ETH_MAX_GAS_PRICE_GWEI": "20 (set)",
+    "ETH_ANTIRUG_MAX_GAS_PRICE_GWEI": "50 (set)",
+    "ETH_PRIORITY_FEE_FLOOR_GWEI": "1 (set)",
+    "ETH_PRIORITY_FEE_STEP_GWEI": "1 (set)",
+    "PUBLIC_TX_WAIT_MS": "60000 (default)",
+    "NONCE_LOCK_WAIT_MS": "450000 (default)",
+    "NONCE_LOCK_PRIORITY_WAIT_MS": "150000 (default)",
+    "ETH_ANTIRUG_RETRY_BLOCKS": "25 (default)",
+    "ETH_CONFIRM_DEPTH": "3 (default)",
+    "LP_LOCK_MIN_PCT": "80 (default)",
+    "ETH_FACTORY_RESCAN_BLOCKS": "3 (default)",
+    "ETH_SNIPE_AMOUNT": "0.001 (set)",
+    "ETH_MAX_CAPITAL": "0.009 (set)",
+    "MAX_POSITION_SIZE": "0.003 (set)",
+    "MAX_TOTAL_EXPOSURE": "0.009 (set)",
+    "MAX_OPEN_POSITIONS": "1 (set)",
+    "non_eth_chains": "BSC, Base and Arbitrum gas ceilings and tip floor/step at their defaults (those chains are not enabled)"
+  },
+  "operator_answers": {
+    "source": "the operator answers as relayed verbatim in substance by the execute-phase orchestrator (24-21 slice 2 notes); recorded as given",
+    "ETH_MAX_GAS_PRICE_GWEI": "set to 20 (default 100); reason: with ETH_SNIPE_AMOUNT 0.001 one buy's gas at 100 gwei is 15-20x the position",
+    "ETH_ANTIRUG_MAX_GAS_PRICE_GWEI": "set to 50 (default 300); worst-case emergency sell gas bounded at about 0.01 ETH",
+    "ETH_PRIORITY_FEE_FLOOR_GWEI": "written as 1 (same as default)",
+    "ETH_PRIORITY_FEE_STEP_GWEI": "written as 1 (same as default)",
+    "PUBLIC_TX_WAIT_MS": "keep the default",
+    "NONCE_LOCK_WAIT_MS": "keep the default",
+    "NONCE_LOCK_PRIORITY_WAIT_MS": "keep the default",
+    "ETH_ANTIRUG_RETRY_BLOCKS": "keep the default",
+    "ETH_CONFIRM_DEPTH": "keep the default",
+    "LP_LOCK_MIN_PCT": "keep the default",
+    "ETH_FACTORY_RESCAN_BLOCKS": "keep the default",
+    "TELEGRAM_ALLOW_MODE": "both (both allowlists are empty, so no Telegram message triggers a buy; alerts are unaffected)",
+    "MEV_MAX_PRIORITY_FEE_GWEI": "deleted from .env",
+    "MEV_PRIORITY_FEE_STEP_GWEI": "was not present",
+    "non_eth_chains": "the BSC, Base and Arbitrum gas ceilings and tip floor/step stay to confirm before enabling those chains"
+  },
+  "after_run_change": {
+    "STOP_LOSS_PCT": "after the run the operator changed STOP_LOSS_PCT from 0.3 to 25 in .env: the orchestrator flagged 0.3 as 0.3% below entry, which would sell almost every position right after its buy; 25 is the default and inside the key range 0-99, so the run's \"every setting is valid\" still holds for the edited file. Not re-run (the bot stays off; the next preflight before a real start shows it)"
+  }
+}

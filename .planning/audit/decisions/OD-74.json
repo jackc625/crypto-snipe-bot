@@ -1,0 +1,57 @@
+{
+  "id": "OD-74",
+  "title": "Whether npm run preflight may write the live database: make preflight not write, or keep it and back up first (D-54, AUD-DB-026, AUD-DB-006)",
+  "area": "DB",
+  "capital": true,
+  "status": "decided",
+  "options": [
+    {
+      "id": "keep-current",
+      "name": "Keep current behaviour: preflight imports src/utils/db.ts, which opens data/bot.db read-write, sets the WAL pragmas and runs migrateSchema at import",
+      "behavior_impact": "none",
+      "risk": "A check everyone calls read-only writes the live database (a page-1 frame on every run today) and, once Phase 24 adds schema versions, applies one-way migrations to the live database with no fresh backup first (AUD-DB-026, AUD-DB-006)."
+    },
+    {
+      "id": "preflight-no-write",
+      "name": "Make preflight not write: it opens the live database with no pragma write, no user_version write and no migration, reports a pending schema upgrade instead of applying it, and the live database is upgraded only by a deliberate separate step that takes a fresh backup first",
+      "behavior_impact": "npm run preflight becomes a true read-only check; a new upgrade step joins the runbook, and the bot refuses to start on a database that still needs it.",
+      "risk": "The operator's preflight command changes meaning and a new upgrade step joins the runbook; forgetting the upgrade step leaves the bot refusing to start until it is run."
+    },
+    {
+      "id": "keep-and-back-up-first",
+      "name": "Keep preflight as it is, but take a fresh SAFE-01 backup first, prove the migration on a copy of it, then let the operator's preflight run upgrade the live database",
+      "behavior_impact": "The live database is upgraded during the operator's preflight run, after a fresh backup.",
+      "risk": "A step called read-only still makes a one-way change to the live database, and the database becomes unreadable by the older main build."
+    }
+  ],
+  "keep_current_option_id": "keep-current",
+  "recommendation": "preflight-no-write: the R10 operator step becomes a true read-only check (AC-74), and every live upgrade is a deliberate step after a verified backup. This was one of the two options put to the operator in plain language during /gsd-plan-phase 24 (24-DISCUSSION-LOG.md, Plan-phase follow-up).",
+  "default": "Keep current behaviour until the operator rules (milestone contract).",
+  "behavior_impact": "Decides whether the operator's read-only preflight can change the live database, and how the live database is upgraded to a new schema.",
+  "findings": [
+    "AUD-DB-026",
+    "AUD-DB-006",
+    "AUD-SCRIPTS-014",
+    "AUD-SCRIPTS-016",
+    "AUD-DB-030",
+    "AUD-DB-040",
+    "AUD-SCRIPTS-020",
+    "AUD-DB-043",
+    "AUD-SCRIPTS-024",
+    "AUD-SCRIPTS-025"
+  ],
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-54 (preflight writes the live database; new finding with real alternatives, so a new card records this ruling): make preflight not write.** `npm run preflight` imports `src/preflight.ts`, which imports `src/utils/db.ts`. At import that opens `data/bot.db` read-write, sets the WAL pragmas and runs `migrateSchema`, which writes `user_version` every time (`src/utils/dbSchema.ts:216`). Evidence: the Phase 23 UAT test 1 \"read-only preflight\" (2026-11-13 00:10) added a page-1 frame to the live `data/bot.db-wal`. All six tables were unchanged, checked on file copies against the SAFE-01 backup. Phase 24 registers this as a new finding with a new card recording this ruling, and fixes it before the R10 operator step. Preflight must open the live database without any write (no pragma write, no `user_version` write, no migration). It reports a pending schema upgrade instead of applying it. The live database is upgraded only by a deliberate, separate step that takes a fresh backup first, never as a side effect of a check. R10 is then a true read-only check. — **Reversibility:** costly — the operator's preflight command changes meaning, and a new upgrade step joins the runbook.",
+    "ruling_ids": [
+      "D-54"
+    ],
+    "ruling_sha256": "2ca2fb958f700fcad967a27c4ad44923cec6aa55e67477488f7038314d199117",
+    "option_ids": [
+      "preflight-no-write"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
+  "needed_by": "Phase 24",
+  "proposed_from": "DB-09"
+}

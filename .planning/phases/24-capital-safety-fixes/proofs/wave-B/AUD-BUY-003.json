@@ -1,0 +1,148 @@
+{
+  "id": "AUD-BUY-003",
+  "kind": "finding",
+  "head": "a9a4ccbfc250b4630dab91cafe4bd13f2120d9d2",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "07431e89006ef3f097ce0f057a3339e74989f815",
+    "a9a4ccbfc250b4630dab91cafe4bd13f2120d9d2"
+  ],
+  "codeCommits": [],
+  "provedAt": "a9a4ccbfc250b4630dab91cafe4bd13f2120d9d2",
+  "revertedPaths": [
+    "src/bot.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-BUY-003.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-BUY-003.test.ts": "8ab4345cba3f4f7476045428c30ebca6ce55cf7d27736762c1d94bad6397c3c8"
+  },
+  "tests": [
+    "deliberate-private-leg-minout-zero: a deliberate buy whose private-leg quote fails is sent as a private bundle with amountOutMin 0",
+    "deliberate-public-leg-zero-quote: a deliberate buy whose private leg does not land and whose public quote is [amountIn, 0] sends the public swap with amountOutMin 0",
+    "v2-quote-failure-sends-zero-amount-out-min: a failed getAmountsOut leaves minOut 0 and the V2 swap is still sent with amountOutMin 0",
+    "v3-quote-failure-sends-zero-amount-out-minimum: a failed quoteExactInputSingle leaves minOut 0 and the V3 multicall still carries amountOutMinimum 0"
+  ],
+  "claims": [
+    "deliberate-private-leg-minout-zero",
+    "deliberate-public-leg-zero-quote",
+    "v2-quote-failure-sends-zero-amount-out-min",
+    "v3-quote-failure-sends-zero-amount-out-minimum"
+  ],
+  "assertions": [
+    {
+      "claim": "deliberate-private-leg-minout-zero",
+      "file": "test/realpath/triage/AUD-BUY-003.test.ts",
+      "testTitle": "deliberate-private-leg-minout-zero: a deliberate buy whose private-leg quote fails is sent as a private bundle with amountOutMin 0",
+      "correctSha256": "aecb08d9ccc0cdeb0066e9095f565aafa2f5ec720f27eb58fae534c3af1d597d",
+      "actualSha256": "8a2798d6c6aea54c6b406fa7c7946abbfd5d01fb7bb144d01c41562d5a93f309"
+    },
+    {
+      "claim": "deliberate-public-leg-zero-quote",
+      "file": "test/realpath/triage/AUD-BUY-003.test.ts",
+      "testTitle": "deliberate-public-leg-zero-quote: a deliberate buy whose private leg does not land and whose public quote is [amountIn, 0] sends the public swap with amountOutMin 0",
+      "correctSha256": "a06c324a23c90bf9dbd6ef1cf823330007c58f3655c79387dc69d00cec57d425",
+      "actualSha256": "9f4769958cbcf2655def563a0e4066d47d7530513f3381e0973b428b6dce2d81"
+    },
+    {
+      "claim": "v2-quote-failure-sends-zero-amount-out-min",
+      "file": "test/realpath/triage/AUD-BUY-003.test.ts",
+      "testTitle": "v2-quote-failure-sends-zero-amount-out-min: a failed getAmountsOut leaves minOut 0 and the V2 swap is still sent with amountOutMin 0",
+      "correctSha256": "c162fa8003e704f7da0f279fe24535ba777ad668aa0e8b28057c7596cc7d81f4",
+      "actualSha256": "486e7d39f09f5c6a9e8c74f261196c41ddf3771e7386add74dffd72517891d70"
+    },
+    {
+      "claim": "v3-quote-failure-sends-zero-amount-out-minimum",
+      "file": "test/realpath/triage/AUD-BUY-003.test.ts",
+      "testTitle": "v3-quote-failure-sends-zero-amount-out-minimum: a failed quoteExactInputSingle leaves minOut 0 and the V3 multicall still carries amountOutMinimum 0",
+      "correctSha256": "c162fa8003e704f7da0f279fe24535ba777ad668aa0e8b28057c7596cc7d81f4",
+      "actualSha256": "a1cd72fb32106173941afb03beecafe9bdc2033b17394c166980145b35e68cb1"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T085218-21540-1c7e0c"
+      },
+      "total": 4,
+      "failed": 4,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "v2-quote-failure-sends-zero-amount-out-min",
+        "v3-quote-failure-sends-zero-amount-out-minimum",
+        "deliberate-private-leg-minout-zero",
+        "deliberate-public-leg-zero-quote"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T085222-11980-4f1e45"
+      },
+      "total": 4,
+      "failed": 4,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "v2-quote-failure-sends-zero-amount-out-min",
+        "v3-quote-failure-sends-zero-amount-out-minimum",
+        "deliberate-private-leg-minout-zero",
+        "deliberate-public-leg-zero-quote"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T085227-13228-783acc"
+      },
+      "total": 4,
+      "failed": 0,
+      "passed": 4,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T085231-17208-3205ac"
+      },
+      "total": 4,
+      "failed": 0,
+      "passed": 4,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T08:51:58.834Z",
+  "finishedAt": "2026-11-17T08:52:34.069Z"
+}

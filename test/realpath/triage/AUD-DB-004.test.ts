@@ -36,12 +36,15 @@
 // or an OS crash (the last commits of a WAL database can be rolled back; a process crash alone loses
 // nothing) is documented SQLite behavior that no test can prove; this test proves only the setting.
 // Setting synchronous to FULL in db.ts reads "looks fixed".
+// Plan 24-10 Task 1 (AUD-DB-021, OD-18, D-12): db.ts now sets synchronous FULL; the claim below is a
+// fixedBug and its old pin (synchronous 1) has its counterpart (synchronous 2, FULL).
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import type { DbEntry, SubmitEntry, TimelineEntry } from '../harness/capture';
 import { recordedLogs } from '../harness/capture';
+import { fixedBug } from '../harness/fixedBug';
 import { knownBug } from '../harness/knownBug';
 import { createScenario, createTempDbFile, stepUntilTrue, type Scenario } from '../harness/world';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
@@ -94,7 +97,9 @@ describe('AUD-DB-004 and AUD-DB-021: a landed buy has no durable record until it
             until: () => {
                 const mined = buySubmits().find((s) => node.statusOf(s.hash) === 'mined');
                 if (mined && landedAt < 0) {
-                    landedAt = entries.length;
+                    // Reading timeline.entries settles the rows written inside committed transactions (the
+                    // intent hash appends, harness/capture.ts WR-05), so the position counts every write so far.
+                    landedAt = sc.timeline.entries.length;
                     rowsWhenLanded = tradeRowCount(sc);
                     landedHash = mined.hash;
                 }
@@ -111,6 +116,9 @@ describe('AUD-DB-004 and AUD-DB-021: a landed buy has no durable record until it
         expect(landedHash).toBe(first.hash);
         expect(node.submitted.find((s) => s.hash === landedHash)?.block).toBe(startHead + 3);
 
+        // Settle every row written inside a committed transaction (the intent hash appends and the
+        // trades insert with its intent link) into the timeline before positions are read.
+        expect(sc.timeline.entries).toBe(entries);
         const hashes = new Set(buySubmits().map((s) => s.hash.toLowerCase()));
         const firstSubmitIdx = entries.findIndex((e) => e.kind === 'submit' && e.from.toLowerCase() === wallet && e.nonce === nonce);
         const recordsBuy = (e: TimelineEntry): e is DbEntry => {
@@ -121,19 +129,29 @@ describe('AUD-DB-004 and AUD-DB-021: a landed buy has no durable record until it
         const recordIdx = entries.findIndex(recordsBuy);
         const before = (idx: number): boolean => recordIdx >= 0 && recordIdx < idx;
 
-        knownBug(ctx, 'AUD-DB-004', {
+        // closes-finding: AUD-DB-004
+        fixedBug(ctx, 'AUD-DB-004', {
             claim: 'row-written-after-submit',
             correct: { recordBeforeFirstSubmit: true, recordWhenLanded: true },
-            observed: { recordBeforeFirstSubmit: false, recordWhenLanded: false },
             actual: { recordBeforeFirstSubmit: before(firstSubmitIdx), recordWhenLanded: before(landedAt) },
-            expectedPlain: 'A buy is written to the database before its first submission, so a stop or crash while the bundle is pending can never leave a held token the bot does not know about.',
-            actualPlain: 'The buy bundle was sent, missed two blocks and landed in the third, and through all of it the database held no record of the buy: the trades row was written only after the submission returned, so a stop or crash in that window strands the bought tokens.',
         });
 
-        // Details: the trades insert sits after the submit and after every relay body of the buy, and
-        // the table was empty while the bundle was held and when it was mined.
+        // Details (plan 24-10 Task 3, D-12): the first record of the buy is its write-ahead intent
+        // (buy_intents insert, state 'claimed'), and the signed hash was appended to it before the first
+        // submission; the trades insert still follows the landing, linked to the intent in the same
+        // transaction. Old -> new pin: recordIdx === tradesInsertIdx -> recordIdx is the intent insert,
+        // before the first submit and before the trades insert.
         const tradesInsertIdx = entries.findIndex((e) => e.kind === 'db' && e.table === 'trades' && e.op === 'insert');
-        expect(recordIdx).toBe(tradesInsertIdx);
+        expect(entries[recordIdx]).toMatchObject({ kind: 'db', table: 'buy_intents', op: 'insert', row: { token, state: 'claimed' } });
+        expect(recordIdx).toBeLessThan(firstSubmitIdx);
+        expect(recordIdx).toBeLessThan(tradesInsertIdx);
+        const hashRecordedIdx = entries.findIndex((e) => e.kind === 'db' && e.table === 'buy_intents' && e.op === 'update' && rowText(e.row).includes(first.hash.toLowerCase()));
+        expect(hashRecordedIdx).toBeGreaterThan(recordIdx);
+        expect(hashRecordedIdx).toBeLessThan(firstSubmitIdx);
+        // INTEGER columns arrive as BigInt in the capture (safeIntegers).
+        expect(entries[hashRecordedIdx]).toMatchObject({ row: { state: 'signed', nonce: BigInt(nonce), valid_until_block: BigInt(startHead + 3) } });
+        const intent = sc.graph.db.prepare('SELECT state, trade_id FROM buy_intents WHERE token = ?').get(token) as { state: string; trade_id: number | null };
+        expect(intent).toEqual({ state: 'landed', trade_id: buyRow(sc)?.id });
         expect(tradesInsertIdx).toBeGreaterThan(firstSubmitIdx);
         expect(tradesInsertIdx).toBeGreaterThan(landedAt);
         const rawHex = first.raw.slice(2).toLowerCase();
@@ -162,15 +180,14 @@ describe('AUD-DB-004 and AUD-DB-021: a landed buy has no durable record until it
         expect(sc.graph.dbModule.getDbFilePath()).toBeTruthy();
         const synchronous = sc.graph.db.pragma('synchronous', { simple: true }) as number;
 
-        knownBug(ctx, 'AUD-DB-021', {
+        // closes-finding: AUD-DB-021
+        fixedBug(ctx, 'AUD-DB-021', {
             claim: 'synchronous-normal',
             correct: { atLeastFull: true },
-            observed: { atLeastFull: false },
             actual: { atLeastFull: synchronous >= 2 },
-            expectedPlain: 'The connection that writes position records runs at PRAGMA synchronous FULL (or stricter), so a just-written position survives a power loss or OS crash.',
-            actualPlain: 'The bot\'s database connection runs WAL at PRAGMA synchronous NORMAL (1), so the last committed position rows can be rolled back by a power loss or OS crash (documented SQLite behavior; a process crash alone loses nothing). The test proves the setting, not the power loss.',
         });
-        expect(synchronous).toBe(1);
+        // Counterpart of the old pin (synchronous 1, NORMAL): exactly FULL (2).
+        expect(synchronous).toBe(2);
         expect(sc.graph.db.pragma('journal_mode', { simple: true })).toBe('wal');
     });
 });

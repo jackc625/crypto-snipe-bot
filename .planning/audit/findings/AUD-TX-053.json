@@ -1,0 +1,73 @@
+{
+  "id": "AUD-TX-053",
+  "title": "A D-57 taker hash that never reached the network (a bloXroute simulation revert or relay refusal, a node's outright refusal) stays with the lender as one that can still land, so the lender's D-05 ladder never replaces, marks stuck or alerts",
+  "kind": "finding",
+  "area": "src",
+  "slice": "TX",
+  "severity": "S3",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C07",
+    "C16"
+  ],
+  "files": [
+    "src/utils/mevStrategies/bloxroute.ts",
+    "src/utils/mevStrategies/passthrough.ts",
+    "src/utils/mevStrategies/flashbots.ts",
+    "src/utils/txSettle.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/utils/mevStrategies/bloxroute.ts:293-314@5f58bca1c7dc82c5b3a22a7563f380dc4c70b5b1",
+      "note": "the bloXroute taker records its hash with the lender (tk.recordSigned, :297) before its simulation (:306-314): a revert, or a `bloXroute error:` refusal (:349-366), leaves a hash that never reached the network in the lender's takeoverHashes (24-REVIEW.md WR-73)"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/txSettle.ts:387-393@5f58bca1c7dc82c5b3a22a7563f380dc4c70b5b1",
+      "note": "takerMayStillLand(): a taker hash with no last target block counts as able to land until the nonce settles, so tryReplace never runs: no replacement, no stuck mark, no alert (D-05)"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/mevStrategies/passthrough.ts:232-244@5f58bca1c7dc82c5b3a22a7563f380dc4c70b5b1",
+      "note": "the passthrough taker records before its broadcast; a refusal broadcastMayHaveLanded (:49-53) reads as unambiguous leaves the same dead hash"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-TX-053.test.ts (24-31 slice 1, Node 22.16.0, the realpath harness at 5f58bca1)",
+      "note": "BSC: U's routine public fallback sell settling (the lender), T's anti-rug takeover reverts at its bloXroute simulation, gas then rises to 1.5x the lender's bid for three settle bounds: no replacement and no [WALLET STUCK] alert (knownBug reverted-taker-hash-closes-lender-ladder)"
+    }
+  ],
+  "sibling_sites_checked": "The Flashbots taker records with its last target block (AUD-TX-040), so a dead bundle hash stops closing the ladder past that block; its simulation refusals and explicit 'error' answer are certain non-sends too; a non-timeout sendBundle throw, the missing-hash guard and a fan-out throw are not (the bundle may be live). The passthrough taker's simulation runs before its record.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital STRAND, graded by the 24-31 slice 1 executor under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"; ordered fixed in plan 24-31 by D-623. Effect: the wallet's settling transaction stays unreplaced and unalerted while gas sits above its bid, so the wallet's nonce (every later buy and exit) stays blocked with no operator alert until gas falls. Condition: a D-57 takeover whose transaction is refused before it reaches the network (a simulation revert, an explicit relay refusal, a node refusal), then gas above the lender's bid.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TX-040",
+    "AUD-EXIT-049"
+  ],
+  "tags": [
+    "phase-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-54",
+  "recommendation": "Fixed in plan 24-31 Task 1 under D-120 (D-05, D-57, D-623): the takeover payload gets withdrawSigned(hash), called only where the transaction certainly did not reach the network; bloXroute records after its simulation",
+  "reported_by": [
+    "claude (Phase 24 code review round 2, 24-REVIEW.md WR-73)",
+    "claude (24-31 executor, slice 1)"
+  ],
+  "found_date": "2026-12-07",
+  "audited_sha": "5f58bca1c7dc82c5b3a22a7563f380dc4c70b5b1",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "a takeover hash that never reached the network is withdrawn from its lender (bloXroute records after its simulation, withdraws on a relay refusal; passthrough on a node refusal; Flashbots on simulation refusals and an explicit error): the lender's ladder replaces or marks stuck",
+    "test_id": "AUD-TX-053",
+    "fix_commit": "0911b80740bd8de328043f42b305aaac1f909519"
+  }
+}

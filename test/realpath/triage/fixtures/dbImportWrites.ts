@@ -8,7 +8,7 @@
 //   import        require the real src/utils/db and nothing else, then process.exit(0) without
 //                 closeDb. What the import does at load is exactly what the parent measures.
 //   pragmas-only  the control: open the same file with better-sqlite3 and issue only the three
-//                 pragmas src/utils/db.ts issues (journal_mode = WAL, synchronous = NORMAL,
+//                 pragmas src/utils/db.ts issues (journal_mode = WAL, synchronous = FULL,
 //                 busy_timeout = 5000), with no migration, then process.exit(0) without close.
 //
 // Neither mode reads or writes anything else in the database, and neither closes its connection:
@@ -47,7 +47,7 @@ if (mode === 'import') {
     try {
         const db = new Database(dbPath, { fileMustExist: true });
         db.pragma('journal_mode = WAL');
-        db.pragma('synchronous = NORMAL');
+        db.pragma('synchronous = FULL');
         db.pragma('busy_timeout = 5000');
     } catch (err) {
         setupError(`pragmas-only open failed: ${String((err as Error)?.message ?? err)}`);

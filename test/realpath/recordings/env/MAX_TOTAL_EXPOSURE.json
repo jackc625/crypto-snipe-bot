@@ -19,18 +19,16 @@
     "abc": {
       "changes": {
         "risk": {
-          "value": {
-            "probes": {
-              "MAX_TOTAL_EXPOSURE": {
-                "allowed": true,
-                "details": {
-                  "$absent": true
-                },
-                "reason": {
-                  "$absent": true
-                }
-              }
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "MAX_TOTAL_EXPOSURE (set to abc) is not valid: expected number from 0 to 1000000 (native units); leave it empty to use the default 10",
+              "name": "EnvNumberError"
             }
+          },
+          "kind": "threw",
+          "value": {
+            "$absent": true
           }
         }
       },

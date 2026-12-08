@@ -39,16 +39,31 @@
 // sell runs and the drive lands it. A fix that gives only force-sell an operator reason flips the
 // force-sell claim and leaves the emergency-sell claim recorded (in-memory mutants, review CR-05).
 //
+// Plan 24-27 (AUD-EXIT-036, WR-11) changed the setup only: a landed sale that leaves the position held is
+// no longer a failed exit, so the pause is now reached by a routine stop-loss exit whose private sells miss
+// and whose public fallback swap is refused (a counted exit-error on a position held whole). The claims and
+// their correct values are unchanged.
+//
+// Phase 24 plan 24-18 Task 4 (OD-41, D-47) fixed it: force-sell sends reason 'operator-sell' and
+// emergency-sell 'operator-emergency'; executeFullSell skips neither for the routine pause (both still take
+// the per-token sell lock and the wallet nonce lock, with routine settings at this commit). A sell that does
+// not run reports executeFullSell's real reason (its FullSellReport). Both claims are fixedBug; a plain case
+// pins the reason for a sell lock held by another exit, in both routes.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
-import { exitStatusOf, heldPosition, incomingHolder, openDashboard, postDriven, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
+import { fixedBug } from '../harness/fixedBug';
+import { revertReason } from '../harness/chain';
+import { createScenario, type Scenario } from '../harness/world';
+import { driveChain, exitStatusOf, heldPosition, openDashboard, postDriven, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
+import { emergencyJobDriven } from './fixtures/AUD-API-004-emergency';
 import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
 import { buyRow, opEntries } from './fixtures/AUD-EXIT-002-position';
 import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path';
+
+const PUBLIC_FALLBACK_SWAP = 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)';
 
 /**
  * The shared setup of both claims (see the header): a held position whose routine retries are
@@ -58,31 +73,23 @@ async function pausedPosition(): Promise<{ sc: Scenario; tradeId: number }> {
     const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV, EXIT_ROUTINE_MAX_FAILURES: '1' } });
     const { node } = sc;
     const pos = await heldPosition(sc);
-    const holder = incomingHolder(sc, { bought: pos.bought, holding: pos.bought });
-    const received = pos.bought / 10n;
 
-    // The routine stop-loss exit, landed together with the incoming transfer.
+    // The routine stop-loss exit: its private sells miss and its public fallback swap is refused, a counted
+    // failed exit on a position still held whole (plan 24-27 AUD-EXIT-036: a landed sale that left tokens no
+    // longer counts, so the pause is reached this way).
     const fromSubmit = node.submitted.length;
+    const revert = node.failNext('eth_estimateGas', {
+        selector: PUBLIC_FALLBACK_SWAP,
+        to: sc.dex.routerAddress,
+        error: { code: 3, message: 'execution reverted: TransferHelper: TRANSFER_FROM_FAILED', data: revertReason('TransferHelper: TRANSFER_FROM_FAILED').revert },
+    });
     await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
-    const sellOf = (): (typeof node.submitted)[number] | undefined => sellsSince(sc, fromSubmit)[0];
-    await stepUntilTrue(
-        () => {
-            const approves = node.submitted.slice(fromSubmit).filter((s) => s.route === 'public' && s.status === 'accepted').map((s) => s.hash);
-            if (approves.length > 0) node.mine({ include: approves });
-            return sellOf() !== undefined;
-        },
-        { what: 'the bot sending its stop-loss sell', maxSteps: 20_000 },
-    );
-    const sell = sellOf()!;
-    expect(sell.route).toBe('bundle');
-    const transfer = await holder.send(received);
-    await stepFor(12_000);
-    node.mine({ include: [sell.hash, transfer.hash], logs: [transfer.log] });
-    await stepUntilTrue(() => opEntries('exit.failed.held.routine-paused').length > 0, { what: 'the routine retries pausing', maxSteps: 20_000 });
+    await driveChain(sc, { mode: 'miss', until: () => opEntries('exit.failed.held.routine-paused').length > 0, what: 'the routine retries pausing' });
+    expect(revert.fired).toBe(1);
+    expect(sellsSince(sc, fromSubmit).every((s) => node.statusOf(s.hash) !== 'mined')).toBe(true);
 
     // Preconditions, asserted before the request: the row is still 'pending' and the pause is on.
     expect(opEntries('exit.trigger.stop-loss').length).toBeGreaterThanOrEqual(1);
-    expect(node.statusOf(sell.hash)).toBe('mined');
     expect(buyRow(sc)?.status).toBe('pending');
     expect(sc.graph.exitEngine.isRoutinePaused('eth', sc.token)).toBe(true);
     expect(opEntries('exit.failed.held.routine-paused').map((o) => [o.tradeId, o.reason, o.failureCount])).toEqual([[pos.tradeId, 'stop-loss', 1]]);
@@ -103,22 +110,17 @@ describe('AUD-EXIT-008: dashboard sells are refused once routine retries are pau
         const reply = await postDriven(sc, dash, `/api/controls/force-sell/${tradeId}`, cookie, 'land');
         const newSells = sellsSince(sc, fromRequest);
 
-        knownBug(ctx, 'AUD-EXIT-008', {
+        // closes-finding: AUD-EXIT-008
+        fixedBug(ctx, 'AUD-EXIT-008', {
             claim: 'operator-sell-refused-while-routine-paused',
             correct: { operatorSellRuns: true },
-            observed: { operatorSellRuns: false },
             actual: { operatorSellRuns: newSells.length > 0 },
-            expectedPlain: 'After the bot pauses its routine exit retries and tells the operator to act manually, the dashboard force-sell still sells the position.',
-            actualPlain: 'With routine retries paused on a still-held position, the dashboard force-sell answered 409 "Sell already in progress for this position" and sent no sell.',
         });
-        // The three parts of today's refusal.
-        expect(reply).toEqual({ status: 409, body: { error: 'Sell already in progress for this position' } });
-        const operatorSkips = opEntries('exit.routine.paused-skip', fromLog).filter((o) => o.reason === 'urgency-market-sell');
-        expect(operatorSkips.map((o) => o.tradeId)).toEqual([tradeId]);
-        expect(node.submitted.slice(fromRequest)).toEqual([]);
-        // Nothing else holds the sell: the refusal is the pause, not a lock.
-        expect(recordedLogs().slice(fromLog).some((l) => l.msg === 'Another exit already handling token, skipping')).toBe(false);
-        expect(sc.graph.exitEngine.isRoutinePaused('eth', sc.token)).toBe(true);
+        // The operator sell ran under its own reason, was not skipped by the pause, and landed.
+        expect(reply).toEqual({ status: 200, body: expect.objectContaining({ ok: true, tradeId }) });
+        expect(opEntries('exit.routine.paused-skip', fromLog)).toEqual([]);
+        expect(opEntries('exit.full.submitted', fromLog).map((o) => o.reason)).toContain('operator-sell');
+        expect(buyRow(sc)?.status).toBe('sold');
     });
 
     it('operator-emergency-sell-refused-while-routine-paused: after the routine retries of a still-held position pause, the dashboard emergency-sell reports a failure and sends no sell', async (ctx) => {
@@ -129,24 +131,48 @@ describe('AUD-EXIT-008: dashboard sells are refused once routine retries are pau
         const { dash, cookie } = await openDashboard(sc);
         const fromRequest = node.submitted.length;
         const fromLog = recordedLogs().length;
-        const reply = await postDriven(sc, dash, '/api/controls/emergency-sell', cookie, 'land');
+        // Plan 24-18 Task 6 (AUD-API-004): Emergency Sell All is a background job; its finished record is read.
+        const { post, job } = await emergencyJobDriven(sc, dash, cookie, 'land');
         const newSells = sellsSince(sc, fromRequest);
 
-        knownBug(ctx, 'AUD-EXIT-008', {
+        // closes-finding: AUD-EXIT-008
+        fixedBug(ctx, 'AUD-EXIT-008', {
             claim: 'operator-emergency-sell-refused-while-routine-paused',
             correct: { operatorSellRuns: true },
-            observed: { operatorSellRuns: false },
             actual: { operatorSellRuns: newSells.length > 0 },
-            expectedPlain: 'After the bot pauses its routine exit retries and tells the operator to act manually, the dashboard emergency-sell still sells the position.',
-            actualPlain: 'With routine retries paused on a still-held position, the dashboard emergency-sell reported the position as failed ("Sell lock held by another operation") and sent no sell.',
         });
-        // The parts of today's refusal.
-        expect(reply.status).toBe(200);
-        expect(reply.body).toEqual(expect.objectContaining({ ok: false, sold: 0, failed: 1, errors: [expect.objectContaining({ tradeId, error: 'Sell lock held by another operation' })] }));
-        const operatorSkips = opEntries('exit.routine.paused-skip', fromLog).filter((o) => o.reason === 'urgency-market-sell');
-        expect(operatorSkips.map((o) => o.tradeId)).toEqual([tradeId]);
-        expect(node.submitted.slice(fromRequest)).toEqual([]);
-        expect(recordedLogs().slice(fromLog).some((l) => l.msg === 'Another exit already handling token, skipping')).toBe(false);
-        expect(sc.graph.exitEngine.isRoutinePaused('eth', sc.token)).toBe(true);
+        // The emergency sell ran under its own reason, was not skipped by the pause, and landed.
+        expect(post.status).toBe(200);
+        expect(job.positions.map((p) => [p.tradeId, p.state])).toEqual([[tradeId, 'sold']]);
+        expect(opEntries('exit.routine.paused-skip', fromLog)).toEqual([]);
+        expect(opEntries('exit.full.submitted', fromLog).map((o) => o.reason)).toContain('operator-emergency');
+        expect(buyRow(sc)?.status).toBe('sold');
+    });
+
+    it('a dashboard sell that does not run names the real reason: the sell lock held by another exit', async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
+        const { node } = sc;
+        const pos = await heldPosition(sc);
+        // Another exit of the token holds its sell lock (a stop-loss exit in flight).
+        expect(sc.graph.exitManager.tryAcquireSellLock('eth', sc.token, { holder: 'stop-loss' })).toBe(true);
+        try {
+            const { dash, cookie } = await openDashboard(sc);
+            const fromRequest = node.submitted.length;
+            const fromLog = recordedLogs().length;
+            const reply = await postDriven(sc, dash, `/api/controls/force-sell/${pos.tradeId}`, cookie, 'land');
+            const why = 'sell lock held by the stop-loss exit';
+            expect(reply).toEqual({ status: 409, body: { error: `Force sell did not sell the position: ${why}`, reason: why, closed: false } });
+            expect(opEntries('operator.sell.not-sold', fromLog).map((o) => o.reason)).toEqual([why]);
+            expect(opEntries('exit.sell-lock.held', fromLog).map((o) => [o.reason, o.holder])).toEqual([['operator-sell', 'stop-loss']]);
+            expect(node.submitted.slice(fromRequest)).toEqual([]);
+
+            // Emergency Sell All reports the same reason for the position.
+            const em = await emergencyJobDriven(sc, dash, cookie, 'land');
+            expect(em.post.status).toBe(200);
+            expect(em.job.positions.map((p) => [p.tradeId, p.state, p.reason])).toEqual([[pos.tradeId, 'failed-held', why]]);
+        } finally {
+            sc.graph.exitManager.releaseSellLock('eth', sc.token);
+        }
+        expect(buyRow(sc)?.status).toBe('pending');
     });
 });

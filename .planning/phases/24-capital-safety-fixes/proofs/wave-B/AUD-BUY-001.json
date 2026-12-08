@@ -1,0 +1,128 @@
+{
+  "id": "AUD-BUY-001",
+  "kind": "finding",
+  "head": "a833e59ac8063034f4438cafacdf8188511eff2e",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "a833e59ac8063034f4438cafacdf8188511eff2e"
+  ],
+  "codeCommits": [],
+  "provedAt": "a833e59ac8063034f4438cafacdf8188511eff2e",
+  "revertedPaths": [
+    "scripts/deliberate-buy.ts",
+    "src/bot.ts",
+    "src/main.ts",
+    "src/utils/txManager.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-BUY-001.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-BUY-001.test.ts": "89132768556ce68edc25b35029cf21404470ade2e06d708f450423e7f958f029"
+  },
+  "tests": [
+    "anti-rug-dies-with-script: the launcher starts the main bot, which buys, keeps running and holds the anti-rug registration and the live log subscription of the pair it bought",
+    "monitor-dies-with-script: the launcher starts the main bot, which buys, keeps running and holds the exit monitor of the position it bought"
+  ],
+  "claims": [
+    "anti-rug-dies-with-script",
+    "monitor-dies-with-script"
+  ],
+  "assertions": [
+    {
+      "claim": "anti-rug-dies-with-script",
+      "file": "test/realpath/triage/AUD-BUY-001.test.ts",
+      "testTitle": "anti-rug-dies-with-script: the launcher starts the main bot, which buys, keeps running and holds the anti-rug registration and the live log subscription of the pair it bought",
+      "correctSha256": "18a6a65709625d113eb77f383a1960c1d47e4a78c75db2f90e63cf1afbdac4d0",
+      "actualSha256": "04d6f2b9edb7d381c8073a93bfd4a3ff6a267cfdfe71fd802acde8bdab70ef1d"
+    },
+    {
+      "claim": "monitor-dies-with-script",
+      "file": "test/realpath/triage/AUD-BUY-001.test.ts",
+      "testTitle": "monitor-dies-with-script: the launcher starts the main bot, which buys, keeps running and holds the exit monitor of the position it bought",
+      "correctSha256": "9218c171177e1d7211b05145ce04a4f8f68df84326cf07acaabb8d62b6f05c26",
+      "actualSha256": "509331cb6ef1bfff4f2ccc2872bf7c575078a615a6c79722e5bb9baf5bd2c5b6"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T210737-4112-bfef5e"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "monitor-dies-with-script",
+        "anti-rug-dies-with-script"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T210803-17948-f7da23"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "monitor-dies-with-script",
+        "anti-rug-dies-with-script"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T210826-4708-b02c35"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T210941-20264-1df1da"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-18T21:06:58.509Z",
+  "finishedAt": "2026-11-18T21:10:52.680Z"
+}

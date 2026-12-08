@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ChainStatus } from '../types/api';
 import { ChainStatusCard } from '../components/ChainStatusCard';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmergencyConfirmDialog } from '../components/EmergencyConfirmDialog';
+import { EmergencyJobPanel } from '../components/EmergencyJobPanel';
+import { currentJobView, initialJobView, nextPoll, startOrReuse, type HttpAnswer, type JobView } from '../lib/emergencyJob';
 import { useApi } from '../hooks/useApi';
-import { useWebSocket } from '../hooks/useWebSocket';
+import { useWs } from '../hooks/WebSocketContext';
+import { stopNote } from '../lib/stopNote';
 
 interface ChainsResponse {
   chains: ChainStatus[];
@@ -18,11 +21,72 @@ type DialogState =
 
 export function ChainControls() {
   const { data, error, refetch } = useApi<ChainsResponse>('/api/chains');
-  const { chainStatuses: wsChainStatuses } = useWebSocket();
+  // Plan 24-28 Task 6 (AUD-DASH-020, WR-43): the one shared dashboard socket, not a second one of this page's own.
+  const { chainStatuses: wsChainStatuses, positions, positionsLoaded, chainWsHealth } = useWs();
   const [dialog, setDialog] = useState<DialogState>({ type: 'none' });
   const [actionError, setActionError] = useState<string | null>(null);
   const [emergencyError, setEmergencyError] = useState<string | null>(null);
   const [chainWarnings, setChainWarnings] = useState<Record<string, string[]>>({});
+  // Plan 24-18 Task 6 (AUD-API-004, D-48): the Emergency Sell All job shown (polled every second while it runs).
+  const [jobView, setJobView] = useState<JobView | null>(null);
+  const pollingJobId = useRef<string | null>(null);
+  const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Plan 24-28 Task 6 (AUD-DASH-019, WR-41): on mount, re-attach to the job running now (a reload mid-job keeps its
+  // panel without a new press); on unmount, stop polling for good: the polled id is cleared, so a poll still in
+  // flight schedules nothing.
+  useEffect(() => {
+    let mounted = true;
+    void (async () => {
+      let answer: HttpAnswer;
+      try {
+        const res = await fetch('/api/controls/jobs/current', { credentials: 'include' });
+        answer = { status: res.status, body: await res.json().catch(() => null) };
+      } catch {
+        answer = { status: 0, body: null };
+      }
+      const view = currentJobView(answer);
+      if (!mounted || view === null || view.jobId === null || pollingJobId.current !== null) return;
+      pollingJobId.current = view.jobId;
+      setJobView(view);
+      pollTimer.current = setTimeout(() => pollJob(view.jobId as string, view), 1000);
+    })();
+    return () => {
+      mounted = false;
+      pollingJobId.current = null;
+      if (pollTimer.current) clearTimeout(pollTimer.current);
+      pollTimer.current = null;
+    };
+  }, []);
+
+  const pollJob = (jobId: string, prev: JobView | null) => {
+    void (async () => {
+      let answer: HttpAnswer;
+      try {
+        const res = await fetch(`/api/controls/jobs/${encodeURIComponent(jobId)}`, { credentials: 'include' });
+        answer = { status: res.status, body: await res.json().catch(() => null) };
+      } catch {
+        answer = { status: 0, body: null };
+      }
+      if (pollingJobId.current !== jobId) return;
+      const view = nextPoll(prev ?? initialJobView(jobId), answer);
+      setJobView(view);
+      if (view.keepPolling) {
+        pollTimer.current = setTimeout(() => pollJob(jobId, view), 1000);
+      } else {
+        pollingJobId.current = null;
+        refetch();
+      }
+    })();
+  };
+
+  // Close (or hide, while the job runs): the panel goes and this page stops polling; the job itself is not touched.
+  const closeJobPanel = () => {
+    pollingJobId.current = null;
+    if (pollTimer.current) clearTimeout(pollTimer.current);
+    pollTimer.current = null;
+    setJobView(null);
+  };
 
   const handleStopConfirm = async () => {
     if (dialog.type !== 'stop') return;
@@ -43,6 +107,12 @@ export function ChainControls() {
       if (!res.ok) {
         const body = await res.json().catch(() => ({ error: 'Unknown error' }));
         throw new Error(body.error || 'Unknown error');
+      }
+      // Plan 24-28 Task 4 (AUD-API-028, IN-39): a Stop that holds but whose listener pause or save failed answers
+      // ok with a warning; it is shown on the chain's card.
+      const data = await res.json().catch(() => ({}));
+      if (typeof data.warning === 'string' && data.warning.length > 0) {
+        setChainWarnings(prev => ({ ...prev, [chainName]: [data.warning] }));
       }
       refetch();
     } catch (err) {
@@ -86,33 +156,47 @@ export function ChainControls() {
     setDialog({ type: 'none' });
     setEmergencyError(null);
 
+    // Plan 24-18 Task 6 (AUD-API-004, D-48): the POST answers a job id at once (the same id while a job runs);
+    // the job is polled every second until it reads finished.
+    let answer: HttpAnswer;
     try {
       const res = await fetch('/api/controls/emergency-sell', {
         method: 'POST',
         credentials: 'include',
       });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({ error: 'Unknown error' }));
-        throw new Error(body.error || 'Unknown error');
-      }
-      const result = await res.json();
-      if (result.failed > 0) {
-        setEmergencyError(
-          `Emergency sell encountered errors. ${result.failed} of ${result.sold + result.failed} positions may not have been sold. Check the bot logs immediately.`
-        );
-      }
-      refetch();
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unknown error';
-      setEmergencyError(
-        `Emergency sell encountered errors. ${message}. Check the bot logs immediately.`
-      );
+      answer = { status: res.status, body: await res.json().catch(() => null) };
+    } catch {
+      answer = { status: 0, body: null };
+    }
+    const decision = startOrReuse(pollingJobId.current, answer);
+    // Plan 24-28 Task 5 (AUD-DASH-012, WR-40): the route sells even when its pause failed; buying is then still live,
+    // and the operator is told so.
+    const pauseMessage = decision.pauseFailed
+      ? `Buying was NOT paused (${decision.pauseFailed}). Selling continues. Run npm run pause on the host now.`
+      : null;
+    if (decision.error) {
+      setEmergencyError([pauseMessage, `Emergency sell encountered errors. ${decision.error}. Check the bot logs immediately.`].filter(Boolean).join(' '));
+      return;
+    }
+    if (pauseMessage) setEmergencyError(pauseMessage);
+    if (decision.startPolling && decision.jobId) {
+      pollingJobId.current = decision.jobId;
+      if (pollTimer.current) clearTimeout(pollTimer.current);
+      setJobView(initialJobView(decision.jobId));
+      pollJob(decision.jobId, null);
     }
   };
 
   // D-09: Prefer WS-pushed chain data for real-time updates.
   // D-11: useApi provides initial REST load; WS provides real-time updates after hydration.
   const chains = wsChainStatuses.length > 0 ? wsChainStatuses : (data?.chains || []);
+
+  // Plan 24-18 Task 2 (AUD-BUY-011, D-46): a stopped chain buys nothing from any source, while anti-rug
+  // and the exit engine keep protecting what it holds. N is the chain's open positions from the
+  // positions endpoint (GET /api/positions, kept current by the WebSocket push).
+  // Plan 24-28 Task 6 (AUD-DASH-013, WR-42; D-44): the note claims protection only while the chain's anti-rug state
+  // is 'connected', shows no count before the positions load, and says "1 held position" (dashboard/src/lib/stopNote.ts).
+  const stoppedNote = (chainName: string): string => stopNote(chainName, positions, positionsLoaded, chainWsHealth);
 
   return (
     <div>
@@ -137,6 +221,7 @@ export function ChainControls() {
           <p className="text-sm text-text">{actionError}</p>
         </div>
       )}
+      {jobView && <EmergencyJobPanel view={jobView} onClose={closeJobPanel} />}
       {emergencyError && (
         <div className="p-4 mb-4 border-l-4 border-loss bg-surface-light rounded">
           <p className="text-sm text-text">{emergencyError}</p>
@@ -152,6 +237,7 @@ export function ChainControls() {
             onStop={() => setDialog({ type: 'stop', chain })}
             onStart={() => setDialog({ type: 'start', chain })}
             warnings={chainWarnings[chain.name]}
+            stoppedNote={stoppedNote(chain.name)}
             onDismissWarnings={() => setChainWarnings(prev => {
               const next = { ...prev };
               delete next[chain.name];
@@ -172,7 +258,7 @@ export function ChainControls() {
         <ConfirmDialog
           open={true}
           title={`Stop ${dialog.chain.displayName}?`}
-          body="New pair and pool listeners will stop. Existing positions will continue being monitored by the exit engine."
+          body="No new buys on this chain from any source (pair and pool listeners, HTTP polling, Telegram drops). Anti-rug and the exit engine keep protecting the positions it holds."
           confirmLabel={`Stop ${dialog.chain.displayName}`}
           dismissLabel="Keep Running"
           variant="destructive"

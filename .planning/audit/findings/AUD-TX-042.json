@@ -1,0 +1,58 @@
+{
+  "id": "AUD-TX-042",
+  "title": "The consumed-nonce scan counts failed block reads as empty scans and can report our own mined transaction as `nonce-consumed`",
+  "kind": "finding",
+  "area": "src",
+  "slice": "TX",
+  "severity": "S2",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C07"
+  ],
+  "files": [
+    "src/utils/txSettle.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/utils/txSettle.ts:336-348@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md WR-27"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/txSettle.ts:486-509@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md WR-27"
+    }
+  ],
+  "sibling_sites_checked": "Not searched again at registration: plan 24-22 Task 2 registers the review's finding as written (24-REVIEW.md WR-27, its File: line at 1fc79b69; none of its files has changed since). The reviewer's sibling reading is in that entry; the fix plan 24-26 checks sibling sites with its fix.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital STRAND, graded by the 24-22 executor (slice 1) under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\". Effect: the consumed-nonce scan counts failed block reads as empty and can report our own mined transaction as nonce-consumed, so a landed sale is reported as a failure. Condition: block-read errors during the scan. Registered from 24-REVIEW.md WR-27 (24-VERIFICATION.md Code Review Gaps).",
+  "duplicate_of": null,
+  "related": [],
+  "tags": [
+    "phase-24",
+    "code-review-24",
+    "capital"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-54",
+  "recommendation": "In Phase 24 scope by D-254; fixed in plan 24-26 under D-120",
+  "reported_by": [
+    "claude (Phase 24 code review, slice R4, reviewer ID WR-04; 24-REVIEW.md WR-27)",
+    "claude (24-22 executor)"
+  ],
+  "found_date": "2026-11-20",
+  "audited_sha": "1fc79b69810783bcdacc319d4094e87588445f47",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "a scan with a failed block read is incomplete and never counted as empty; a null start block scans MAX_SCAN_BLOCKS",
+    "test_id": "AUD-TX-042",
+    "fix_commit": "9aa1b52f2283c46f816d5bb79c34c2a1c4822d21"
+  }
+}

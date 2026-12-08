@@ -49,10 +49,17 @@
     }
   ],
   "sibling_sites_checked": "Sell side is AUD-EXIT-004. tokenSafety.ts:277 (dead simulateSell, AUD-BUY-007). Operator scripts are AUD-SCRIPTS-002 and AUD-SCRIPTS-003.",
-  "status": "confirmed",
+  "status": "verified",
   "severity_rationale": "S2: a fee spike raises the cost of one deliberate or approval transaction, bounded by the wallet and the single transaction. Same grade as the sell-side twin AUD-EXIT-004.",
   "recommendation": "Apply the same fee ceiling as the private path to these sends; decide it together with the sell side in card EXIT-03. Phase 29 (S2-S4). Nothing is fixed in Phase 22 (NAC-13).",
   "external_sources": [
     "codex-BUY-06"
-  ]
+  ],
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "The deliberate public leg's priority fee is clamped to the buy leg's tip ceiling (MEV_BUY_MAX_PRIORITY_FEE_GWEI) on top of 24-12's total ceiling",
+    "test_id": "AUD-BUY-029",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-C/AUD-BUY-029.json"
+  }
 }

@@ -1,0 +1,23 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmit": true },
+  "include": [
+    "test/fork/phase24/**/*.ts",
+    "test/fork/helpers/**/*.ts",
+    "test/fork/antiRugDetector.fork.test.ts",
+    "test/fork/honeypotDeploy.eth.fork.test.ts",
+    "test/fork/captureRehearsal.fork.test.ts",
+    "test/fork/exitStatePersistence.fork.test.ts",
+    "test/unit/redactForkUrl.test.ts",
+    "test/unit/forkCapture.test.ts",
+    "test/unit/forkResultsExtract.test.ts",
+    "test/unit/forkKit.test.ts",
+    "test/unit/forkCaptureRelay.test.ts",
+    "test/unit/thirdPartyHttpFence.test.ts",
+    "test/unit/rails/verifyProdRedact.test.ts",
+    "test/unit/rails/fixtures/verifyProdRedactChild.ts",
+    "scripts/fork-results-extract.ts",
+    "scripts/fork-capture.ts",
+    "scripts/verify-prod-untouched.ts"
+  ]
+}

@@ -52,7 +52,14 @@
     }
   ],
   "sibling_sites_checked": "The only watchdog install site (bot.ts:2177-2182) and the boot order around it. Resumed positions older than 30 minutes fire the urgency exit on their first good tick, 5 s after resume, which is likely before :1879 when the anti-rug backfill is slow.",
-  "status": "confirmed",
+  "status": "verified",
   "severity_rationale": "S3: the order is a code fact; the effect is a liveness bound missing for the first boot-time exits only.",
-  "recommendation": "Install the watchdog before any monitor is armed. Card EXIT-04 (no trading-rule change, only ordering). Phase 29."
+  "recommendation": "Install the watchdog before any monitor is armed. Card EXIT-04 (no trading-rule change, only ordering). Phase 29.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "installExitWatchdog runs right after preflight, before the first DEX listener and before the exit-monitor resume; boot.test.ts claim watchdog-after-resume (resume boot)",
+    "test_id": "AUD-EXIT-019",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-A/AUD-EXIT-019.json"
+  }
 }

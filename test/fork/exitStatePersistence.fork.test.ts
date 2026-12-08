@@ -73,6 +73,7 @@ process.env.DAILY_LOSS_PCT = '99';
 process.env.MAX_TOTAL_EXPOSURE = '1000';
 
 import { requireRealMainnetGate, FORK_ONLY_TEST_KEY } from './helpers/realMainnetGate';
+import { fenceThirdPartyHttp, type ThirdPartyHttpFence } from './helpers/thirdPartyHttpFence';
 import { resolveForkRpcUrl } from './helpers/forkRpcUrl';
 
 const PROVIDER_URL = 'http://127.0.0.1:8545';
@@ -104,6 +105,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
     let provider: ethers.JsonRpcProvider;
     let wallet: ethers.Wallet;
     let chainGuardOk = false;
+    let thirdPartyFence: ThirdPartyHttpFence | null = null;
     let checkerArtifact: { abi: unknown[]; bytecode: string } | null = null;
 
     // Imported lazily AFTER DB_PATH is set (so they bind to the temp DB).
@@ -139,6 +141,12 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
             checkerArtifact = JSON.parse(fs.readFileSync(HONEYPOT_CHECKER_ARTIFACT, 'utf-8'));
         }
 
+        // Plan 24-04 repair (AUD-TESTI-017's live third-party API leg): the real V2 handler's safety
+        // bank calls the public Unicrypt lock API through axios; in the operator's first fork run that
+        // was 16 live connections from this suite (ledger gate nonLoopbackAllowed 16). The fence refuses
+        // every non-loopback axios request before any connection; the bot reads the refusal as the API
+        // failing, as every live attempt did in that run, and takes its on-chain burn-check fallback.
+        thirdPartyFence = fenceThirdPartyHttp((await import('axios')).default);
         exitEngine = await import('../../src/exitEngine');
         dbMod = await import('../../src/utils/db');
         exitManager = await import('../../src/utils/exitManager');
@@ -154,6 +162,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
     }, 120000);
 
     afterAll(() => {
+        thirdPartyFence?.remove();
         try {
             readDb?.close();
         } catch {
@@ -286,12 +295,12 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         }
 
         // A real `trades` row so exit_state.trade_id satisfies its FK -> trades(id).
-        // NOTE: amount_in is stored in NATIVE units (ETH), matching the real buy
-        // path (src/bot.ts:432 records ctx.chain.snipeAmount = '0.05', NOT wei).
-        // getTotalExposure / getDailyRealizedLoss CAST amount_in AS REAL and treat
-        // it as native ETH (db.ts:389), so a wei value here would corrupt the
-        // risk-gate exposure sum for the live-buy test that shares this isolated
-        // DB. status='sold' so this synthetic row counts as a CLOSED position
+        // NOTE: since plan 24-09 Task 8 (AUD-DB-002, D-21, schema version 10) a buy's
+        // amount_in is stored in WEI, matching the real buy path (src/bot.ts records
+        // parseEther(ctx.chain.snipeAmount)); the risk readers (src/utils/db.ts
+        // totalExposureWei / dailyRealizedLossWei) read it as wei and refuse decimal
+        // text, so the seed is the wei of 0.05 ETH for the live-buy test that shares
+        // this isolated DB. status='sold' so this synthetic row counts as a CLOSED position
         // (zero open-count, zero exposure) and never perturbs Test 2's risk gate.
         const token = '0x' + 'ab'.repeat(20); // deterministic non-pool token addr
         const info = dbMod.insertTrade.run({
@@ -301,7 +310,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
             txHash: '0x' + 'cd'.repeat(32),
             block: 1,
             timestamp: Math.floor(Date.now() / 1000),
-            amountIn: '0.05', // native ETH units (NOT wei) — see note above
+            amountIn: ethers.parseEther('0.05').toString(), // wei (D-21) — see note above
             amountOut: null,
             gasCost: '0',
             priceAtAction: null,
@@ -359,7 +368,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         // 'Resumed exit monitor from DB state', and starts a fresh interval.
         const { ctx } = buildForkChainContext();
         const dex = getV2Dex(ctx);
-        await exitEngine.resumeExitMonitor(ctx, dex, token, null, '0.05', tradeId);
+        await exitEngine.resumeExitMonitor(ctx, dex, token, null, '0.05', { kind: 'trade', tradeId: tradeId });
         // Immediately stop the freshly-started interval so a later 5s poll tick
         // cannot mutate state (and so the timer does not leak into other files).
         // NB: even if a tick fired first, queryPrice on this non-pool token
@@ -464,7 +473,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
 
         // Start the REAL exit monitor (entry price queried at the current,
         // pre-pump pool price; persists initial state; starts the 5s poll loop).
-        await exitEngine.startExitMonitor(ctx, dex, token, null, '0.05', tradeId, balance);
+        await exitEngine.startExitMonitor(ctx, dex, token, null, '0.05', { kind: 'trade', tradeId: tradeId }, balance);
 
         // Pump the pool >=2x via a funded whale (a DIFFERENT actor than the bot;
         // does NOT replace the bot's REAL buy). swapETHForExactTokens removes most
@@ -527,7 +536,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         exitManager.registerExitMonitor('eth', token, fakeInterval);
         exitManager.clearAllTimersForToken('eth', token);
 
-        await exitEngine.resumeExitMonitor(ctx, dex, token, null, '0.05', tradeId);
+        await exitEngine.resumeExitMonitor(ctx, dex, token, null, '0.05', { kind: 'trade', tradeId: tradeId });
         exitManager.clearAllTimersForToken('eth', token);
 
         // --- ASSERT: columns IDENTICAL pre/post (DB row, not a log) ---------
@@ -609,7 +618,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
             txHash: '0x' + 'ef'.repeat(32),
             block: fixture.settledForkBlock ?? 1,
             timestamp: Math.floor(Date.now() / 1000),
-            amountIn: '0.05',
+            amountIn: ethers.parseEther('0.05').toString(), // wei (plan 24-09 Task 8, D-21)
             amountOut: null,
             gasCost: '0',
             priceAtAction: null,
@@ -668,8 +677,10 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         // 'exit_failed_held' + bumps exit_failure_count; updateTradeStatus flips
         // trades.status pending->failed. We do NOT delete exit_state and do NOT
         // unsubscribe anti-rug (the keep-monitoring invariant).
+        // Phase 24 plan 24-09 (AUD-DB-003, AUD-API-001; OD-64, D-23): the catch path no longer
+        // writes trades.status 'failed' for a still-held position; the row stays 'pending' and
+        // exit_state carries the failure, so this reproduction writes exit_state only.
         dbMod.markExitFailedHeld.run(tradeId);
-        dbMod.updateTradeStatus.run('failed', token.toLowerCase(), 'eth');
 
         // The failed-held marker must be DURABLE on disk (separate read-only
         // connection) before the simulated process death — this is the ground
@@ -726,9 +737,10 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
             dbMod.getResumeAntiRugTrades.all() as Array<{ id: number; is_failed_held: number }>
         ).some((r) => r.id === tradeId && r.is_failed_held === 1);
         // FIXED-BEHAVIOR ASSERTION (S-1 closed): BOTH production reboot scans now
-        // re-enter the failed-held row (flagged is_failed_held=1) despite
-        // trades.status='failed'. This is the 21.2-10 D.1 placeholder flipped from
-        // `false` (documenting the gap) to `true` (proving the fix).
+        // re-enter the failed-held row (flagged is_failed_held=1). This is the 21.2-10
+        // D.1 placeholder flipped from `false` (documenting the gap) to `true` (proving
+        // the fix). Since plan 24-09 (D-23) the row is 'pending' and the scans select
+        // pending buys only (no union); is_failed_held still flags it from exit_state.
         expect(
             prodExitScanHit,
             'STOP-THE-LINE-04-D (S-1 fixed): production resumeMultiChainMonitoring scan MUST re-enter the exit_failed_held row',
@@ -768,9 +780,9 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         for (const r of resumeRows) {
             const rdex = ctx.chain.dexes.find((d: { dexType: string }) => d.dexType === r.pool_type);
             // (a) re-arm the routine poll timer (the REAL reload path).
-            await exitEngine.resumeExitMonitor(ctx, rdex, r.token, r.fee_tier, ctx.chain.snipeAmount, r.id);
+            await exitEngine.resumeExitMonitor(ctx, rdex, r.token, r.fee_tier, ctx.chain.snipeAmount, { kind: 'trade', tradeId: r.id });
             // (b) re-register anti-rug (the REAL register path).
-            await detector.registerAntiRugPosition(ctx, rdex, r.token, r.pair_or_pool_address, r.id, r.fee_tier);
+            await detector.registerAntiRugPosition(ctx, rdex, r.token, r.pair_or_pool_address, { kind: 'trade', tradeId: r.id }, r.fee_tier);
         }
 
         // --- ASSERT (the resume contract, observed from the engine's OWN registries,

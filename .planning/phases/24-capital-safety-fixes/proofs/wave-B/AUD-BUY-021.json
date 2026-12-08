@@ -1,0 +1,137 @@
+{
+  "id": "AUD-BUY-021",
+  "kind": "finding",
+  "head": "df94c02f0bfe03d56c8fafb3f460aeb30d9b9b4a",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "df94c02f0bfe03d56c8fafb3f460aeb30d9b9b4a"
+  ],
+  "codeCommits": [],
+  "provedAt": "df94c02f0bfe03d56c8fafb3f460aeb30d9b9b4a",
+  "revertedPaths": [
+    "src/alphaDrop.ts",
+    "src/telegramListener.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-BUY-021.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-BUY-021.test.ts": "981244a29532845305388031d96af571caf8b43b2f6744f717b4711ea15ad05e"
+  },
+  "tests": [
+    "global-cooldown-drops-other-address: two different addresses 1 s apart are both routed",
+    "processed-before-routing: an address whose routing failed is routed when it is posted again later",
+    "processed-set-unbounded: with the processed set bounded (cap 3 here, 10 000 in production), the oldest routed address leaves it and can be routed again"
+  ],
+  "claims": [
+    "global-cooldown-drops-other-address",
+    "processed-before-routing",
+    "processed-set-unbounded"
+  ],
+  "assertions": [
+    {
+      "claim": "global-cooldown-drops-other-address",
+      "file": "test/realpath/triage/AUD-BUY-021.test.ts",
+      "testTitle": "global-cooldown-drops-other-address: two different addresses 1 s apart are both routed",
+      "correctSha256": "0f8c1eb0a29a44ed7d1369c556e2dc8c97da34206d3b0329a9aa8a3f30b8983c",
+      "actualSha256": "734bb1e0f59247db0c45b5ac647ca536d5debb523cc822fe7a9128fa3acf0b3a"
+    },
+    {
+      "claim": "processed-before-routing",
+      "file": "test/realpath/triage/AUD-BUY-021.test.ts",
+      "testTitle": "processed-before-routing: an address whose routing failed is routed when it is posted again later",
+      "correctSha256": "2a71a8b2f0e0236aebfe6db6e9385fa800edeaedbfa14344747438bff34ece84",
+      "actualSha256": "c3768d518dcf1b692b639b008ac8eadf7f90e669954c0208c5c0585e01d559f8"
+    },
+    {
+      "claim": "processed-set-unbounded",
+      "file": "test/realpath/triage/AUD-BUY-021.test.ts",
+      "testTitle": "processed-set-unbounded: with the processed set bounded (cap 3 here, 10 000 in production), the oldest routed address leaves it and can be routed again",
+      "correctSha256": "16afe3a5e0fddaade894ce4ef39d43695f4beda949d166b8927246b8da6a24c5",
+      "actualSha256": "6b41c92a6ba08607cd8c1868d1b60eca6d259bafea24397a0bf35e09f0551bde"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T082526-9336-95f7aa"
+      },
+      "total": 3,
+      "failed": 3,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "global-cooldown-drops-other-address",
+        "processed-before-routing",
+        "processed-set-unbounded"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T082529-6172-0fbbe2"
+      },
+      "total": 3,
+      "failed": 3,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "global-cooldown-drops-other-address",
+        "processed-before-routing",
+        "processed-set-unbounded"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T082534-2872-6db254"
+      },
+      "total": 3,
+      "failed": 0,
+      "passed": 3,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T082538-6592-bf68ae"
+      },
+      "total": 3,
+      "failed": 0,
+      "passed": 3,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T08:25:07.717Z",
+  "finishedAt": "2026-11-17T08:25:40.690Z"
+}

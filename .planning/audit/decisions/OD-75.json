@@ -1,0 +1,53 @@
+{
+  "id": "OD-75",
+  "title": "Whether the Phase 24 gate and proof tools the code review found passing wrongly are fixed in Phase 24: keep them as they are, or fix each gap with its own failing test first (D-120, 24-REVIEW.md G7 tooling)",
+  "area": "SCRIPTS",
+  "capital": false,
+  "status": "decided",
+  "options": [
+    {
+      "id": "keep-current",
+      "name": "Keep current behaviour: the proof validator, the knownBug flip gate, the commit-taxonomy check, the R9 real-database migration check, db:upgrade and fork capture stay as they are",
+      "behavior_impact": "none",
+      "risk": "Gates that decide whether a capital-safety fix is proven can pass wrongly: a finding proof record with no fix commit and no RED run validates (CR-18), a run with an unhandled error counts as FLIPS OK (WR-54), an undeclared table change passes R9 (WR-55), a malformed Ratifies line is ignored (WR-57), so a broken fix or migration can be recorded as proven."
+    },
+    {
+      "id": "fix-gate-tools",
+      "name": "Fix each tool gap in Phase 24 with the D-120 process: a failing real-path test on the reviewer's case first, then the fix, then the test converted",
+      "behavior_impact": "The gate and proof tools refuse what the review showed they pass; no bot runtime path changes (the tools never buy, sell or sign).",
+      "risk": "Stricter gates can refuse a record or run that passed before, so an earlier proof may need its own fix commit or a re-run."
+    }
+  ],
+  "keep_current_option_id": "keep-current",
+  "recommendation": "fix-gate-tools: the operator ruled the gap plans fix every gap and every carried behaviour-changing item (D-254) under the D-120 process; these tools are the evidence the phase's capital-safety fixes rest on.",
+  "default": "Keep current behaviour until the operator rules (milestone contract).",
+  "behavior_impact": "Decides whether the gate and proof tools the review found passing wrongly are fixed in Phase 24; no bot runtime behaviour changes.",
+  "findings": [
+    "AUD-SCRIPTS-011",
+    "AUD-SCRIPTS-012",
+    "AUD-SCRIPTS-013",
+    "AUD-SCRIPTS-015",
+    "AUD-SCRIPTS-017",
+    "AUD-SCRIPTS-019",
+    "AUD-TESTI-039",
+    "AUD-TESTI-040",
+    "AUD-TESTI-041",
+    "AUD-TESTI-042",
+    "AUD-TESTI-043",
+    "AUD-SCRIPTS-023",
+    "AUD-SCRIPTS-021"
+  ],
+  "decided": {
+    "date": "2026-11-20",
+    "ruling": "- **D-120 (process cuts for the rest of Phase 24; operator, 2026-11-20, during plan 24-17, after Tasks 1-9):** Fact: fix plans were taking 4-6 h of agent time each (24-12 used 8 agents, 24-16 used 6); the operator said the process is far heavier than fixing known bugs needs. The orchestrator asked four multi-select questions listing specific cuts (labels and descriptions were the orchestrator's); the operator selected: \"4-run revert proof\", \"Deliberate-break checks\", \"Per-plan flip gate\"; \"3x repeat at wave gate\", \"Per-plan full run\", \"Pinned tests per fix\"; \"Register records\", \"Commit message rules\", \"STATE.md per plan\", \"76 KB protocol reading\"; \"Wave C gate ceremony\", \"Sliced dispatch\". Not selected (kept): \"Extra test cases\". From 24-17's remaining tasks to the end of the phase this amends SPEC R2 / AC-11..AC-15 / AC-10 / AC-48, D-56, D-61, D-68 and 24-FIX-PROTOCOL.md sections 2, 3, 9 and 10 as follows:\n  - **Per bug:** a real-path test that fails on the bug (committed first, `test(24-NN)`), then the fix (`behavior(24-NN)`, a plain message ending with one `Fixes: <ID>` line per finding in the final trailer block), then that bug's own tests and the extra edge-case tests the plan asks for, green, plus the unit and integration projects. The failing-test commit before the fix is the proof: no `revert-proof.ts` run, no proof record, no deliberate-break (mutation) checks, no flip gate, no hunt for every pinning real-path test. A behavior commit that fixes no finding still names one test with `Pinned-by:`.\n  - **Test runs:** no full suite at the end of each plan; the full suite runs once per wave, at the Wave C gate (24-20), and once at the phase close (24-21). No AC-10 three-times repeat.\n  - **Records:** one status line per finding (the finding's status and its fix commit); no review records for executor decisions, no audit-ledger re-audit rows, no card or ruling citations required in commit messages. Operator rulings are still recorded here in 24-CONTEXT.md. STATE.md and ROADMAP are updated once, at the phase end.\n  - **Agents:** each agent gets a one-page card for a 2-3 task slice (`orchestrator/executor-card-template.md`); no agent reads 24-FIX-PROTOCOL.md, the full plan, or the long orchestrator notes; it reads its slice's task blocks and the files they name.\n  - **Wave C gate (24-20):** one full gate run plus marking the Wave C findings verified; no record validation, census ratchet, renders or AC-10 run.\n  - **Kept:** the failing-test-first rule, the extra edge-case tests plans ask for, the safety rails (bot off, no live network, never `data/` or `.env`), the R9 schema check on a backup copy for each schema step, and the stop rules for a new S0/S1, a rail change, and a change to what is bought or sold, when, at what price or size.\n  - **Tooling:** `.planning/audit/tools/check.ts` accepts a finding fixed after the D-120 commit without a proof record (a fix commit carrying `Fixes:` and a `test(` commit before it that names the finding), skips the AC-48 citation rule and the re-audit-row rule for commits after the D-120 commit, and keeps every earlier record and rule as it was.",
+    "ruling_ids": [
+      "D-120"
+    ],
+    "ruling_sha256": "d50b443e84897f6f7534932a1a283e16693ec74a109f5c56659952eabdcd2381",
+    "option_ids": [
+      "fix-gate-tools"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
+  "needed_by": "Phase 24"
+}

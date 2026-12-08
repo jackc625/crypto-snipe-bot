@@ -1,0 +1,60 @@
+{
+  "id": "AUD-TESTI-043",
+  "title": "test/realpath/exitAttemptKillPoints.test.ts KP-E3 checks the child's stdout for exit.receipt.decoded as soon as the child's post-sell balanceOf read is parked, but that log line and the RPC travel on different channels with no order between them; under load the line had not arrived yet and the case failed with no defect in the code",
+  "kind": "finding",
+  "area": "test",
+  "slice": "TESTI",
+  "severity": "S4",
+  "capital_impact": "none",
+  "classes": [
+    "C19"
+  ],
+  "files": [
+    "test/realpath/exitAttemptKillPoints.test.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "test/realpath/exitAttemptKillPoints.test.ts:255-260@b16950a26a030d0917f7b09e20944b0eba3666a7",
+      "note": "untilReal(() => hold.parkedNow === 1, ...) waits for the parked eth_call (the loopback RPC), then expect(childOp(child, 'exit.receipt.decoded')).toBe(point === 'balance'); childOp reads the child's stdout buffer (line 115), which the child wrote before that RPC but which reaches the parent over its pipe on its own schedule"
+    },
+    {
+      "type": "command",
+      "ref": "vitest run --project realpath (24-28 slice 3 executor, 2026-11-23, the whole project alone)",
+      "note": "KP-E3 'expected false to be true' at line 260 (16 730 ms), while the machine ran critically low on memory (the harness reaped an idle background shell of mine for memory; setup 218 s); the file's other five cases passed. Alone right after: 6/6, KP-E3 10.97 s. Slice 2's whole realpath run (985/985) passed it"
+    }
+  ],
+  "sibling_sites_checked": "The file's KP-E1 and KP-E2 checks (childOp right after untilReal on a parked receipt read, lines 231-234) have the same shape and passed in this run; other child-process realpath files were not surveyed.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S4 (test hygiene), capital none, graded by the 24-28 slice 3 executor under the operator standing instruction of 2026-11-11 (all bugs get fixed; no severity interrupts), without a stop. The kill points and the restart path they prove are right (the case passes alone and in slice 2's whole run); the check can read the child's log before the line arrives, so the whole realpath gate can fail on load alone.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TESTI-042",
+    "AUD-EXIT-017"
+  ],
+  "tags": [
+    "test-quality",
+    "phase-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-75",
+  "recommendation": "Wait for the log line itself (untilReal(() => childOp(child, 'exit.receipt.decoded'), ...) for the balance point) before the expectations that read the child's stdout, the same in KP-E1 and KP-E2.",
+  "reported_by": [
+    "claude (24-28 slice 3 executor)"
+  ],
+  "found_date": "2026-11-23",
+  "audited_sha": "b16950a26a030d0917f7b09e20944b0eba3666a7",
+  "affected_cases": [],
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "Each expected child log line is waited for (bounded 10 s, ends early when the child ends, never throws) before the unchanged expectation reads the log",
+    "test_id": "AUD-TESTI-043",
+    "fix_commit": "5da1c082bbb257e6d6d20a202f91c14add5a717c"
+  }
+}

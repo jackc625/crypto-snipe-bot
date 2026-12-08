@@ -92,12 +92,18 @@ vi.mock('../../../src/api/ws/broadcaster', () => ({
 
 const clearAllTimersForTokenMock = vi.fn();
 vi.mock('../../../src/utils/exitManager', () => ({
+    // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
+    requestAntiRugUpgrade: () => null,
+    markAntiRugAttempt: () => {},
     clearAllTimersForToken: clearAllTimersForTokenMock,
 }));
 
 const executeFullSellMock = vi.fn();
 vi.mock('../../../src/exitEngine', () => ({
+    reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     executeFullSell: executeFullSellMock,
+    // Plan 24-27 Task 1 (AUD-EXIT-032): the dispatch's give-up bound; here the WATCHDOG_BUDGET_MS floor.
+    exitGiveUpMs: () => Number(process.env.WATCHDOG_BUDGET_MS || 60000),
 }));
 
 // db mocks for chain_state / lp_baseline statements pulled by detector.ts
@@ -113,6 +119,12 @@ vi.mock('../../../src/utils/db', () => ({
     // db persistence of the dry-run timestamp.
     setAntirugDryRunStarted: { run: vi.fn() },
     getAntirugDryRunStarted: { get: vi.fn().mockReturnValue(undefined) },
+    // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): the anti-rug circuit breaker state (schema 16).
+    recordBreakerTrip: vi.fn(),
+    updateBreakerTripEvents: vi.fn(),
+    recordBreakerReset: vi.fn(() => true),
+    selectTrippedBreakers: vi.fn(() => []),
+    getBreakerRow: vi.fn(() => undefined),
 }));
 
 vi.mock('../../../src/utils/provider', () => ({
@@ -402,7 +414,7 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xToken15000000000000000000000000000000ccc',
             pair,
-            15,
+            { kind: 'trade', tradeId: 15 },
             null,
         );
         const positions = getRegisteredPositions('eth');
@@ -457,7 +469,7 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xToken16000000000000000000000000000000ccc',
             pair,
-            16,
+            { kind: 'trade', tradeId: 16 },
             null,
         );
         const positions = getRegisteredPositions('eth');
@@ -484,7 +496,7 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
         // executeFullSell args: reason='anti-rug', tradeId=16
         const args = executeFullSellMock.mock.calls[0];
         expect(args[4]).toBe('anti-rug');
-        expect(args[5]).toBe(16);
+        expect(args[5]).toEqual({ kind: 'trade', tradeId: 16 });
 
         // Broadcast state='exit-fired'
         const exitFired = broadcastMock.mock.calls.find(
@@ -522,7 +534,7 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xToken17000000000000000000000000000000ccc',
             pair,
-            17,
+            { kind: 'trade', tradeId: 17 },
             null,
         );
         const positions = getRegisteredPositions('eth');
@@ -572,7 +584,7 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xToken18000000000000000000000000000000ccc',
             pair,
-            18,
+            { kind: 'trade', tradeId: 18 },
             null,
         );
         const positions = getRegisteredPositions('eth');
@@ -617,7 +629,7 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xToken19000000000000000000000000000000ccc',
             pair,
-            19,
+            { kind: 'trade', tradeId: 19 },
             null,
         );
         const positions = getRegisteredPositions('eth');
@@ -669,7 +681,7 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xToken20000000000000000000000000000000ccc',
             pair,
-            20,
+            { kind: 'trade', tradeId: 20 },
             null,
         );
         const positions = getRegisteredPositions('eth');
@@ -726,11 +738,11 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
                 V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
                 `0xToken21${String(i).padStart(2, '0')}00000000000000000000000ccc`,
                 pair,
-                100 + i,
+                { kind: 'trade', tradeId: 100 + i },
                 null,
             );
             const positions = getRegisteredPositions('eth');
-            const pos = positions.find((p) => p.tradeId === 100 + i)!;
+            const pos = positions.find((p) => (p.ref as { tradeId?: number }).tradeId === 100 + i)!;
 
             configureV2AllSignalsTrip();
             const burnLog = makeV2BurnLog(pair, dest);
@@ -757,11 +769,11 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xToken21030000000000000000000000000000ccc',
             pair4,
-            103,
+            { kind: 'trade', tradeId: 103 },
             null,
         );
         const positions4 = getRegisteredPositions('eth');
-        const pos4 = positions4.find((p) => p.tradeId === 103)!;
+        const pos4 = positions4.find((p) => (p.ref as { tradeId?: number }).tradeId === 103)!;
 
         configureV2AllSignalsTrip();
         const burnLog4 = makeV2BurnLog(pair4, dest4);
@@ -806,7 +818,7 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xToken22000000000000000000000000000000ccc',
             pair,
-            22,
+            { kind: 'trade', tradeId: 22 },
             null,
         );
 
@@ -831,7 +843,7 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
         // Subscription still registered (partial sell did NOT unsubscribe).
         positions = getRegisteredPositions('eth');
         expect(positions).toHaveLength(1);
-        expect(positions[0].tradeId).toBe(22);
+        expect(positions[0].ref).toEqual({ kind: 'trade', tradeId: 22 });
 
         // Verify the "negative" form too: unregisterAntiRugPosition was NOT
         // called by the evaluator path (only by the full-close path in
@@ -857,13 +869,13 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
             V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
             '0xToken23000000000000000000000000000000ccc',
             pair,
-            23,
+            { kind: 'trade', tradeId: 23 },
             null,
         );
         expect(getRegisteredPositions('eth')).toHaveLength(1);
 
         // Simulate the full-close cleanup hook at exitEngine.ts:504.
-        unregisterAntiRugPosition('eth', 23);
+        unregisterAntiRugPosition('eth', { kind: 'trade', tradeId: 23 });
         expect(getRegisteredPositions('eth')).toHaveLength(0);
 
         // Subsequent Burn event arrives — no registered position; evaluator

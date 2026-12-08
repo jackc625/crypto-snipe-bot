@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { Fragment, useRef, useState, useMemo } from 'react';
 import { useWs } from '../hooks/WebSocketContext';
 import { useApi } from '../hooks/useApi';
 import { StatCard } from '../components/StatCard';
@@ -12,11 +12,14 @@ import { AntiRugMonitorTile } from '../components/anti-rug/AntiRugMonitorTile';
 import { AntiRugExitDetailModal } from '../components/anti-rug/AntiRugExitDetailModal';
 import { FrontrunDistributionPanel } from '../components/anti-rug/FrontrunDistributionPanel';
 import { GapDetectedBanner } from '../components/anti-rug/GapDetectedBanner';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 import type { RiskExposure, RiskLimits, HealthResponse, AntiRugEvent } from '../types/api';
-import { formatPnL } from '../utils/formatters';
+import { dailyPnLCardText, exposureCardText, totalPnLCardText } from '../lib/currencyFigures';
+import { antiRugTileChains } from '../lib/antiRugSurfaces';
+import { FORCE_SELL_BUSY_LABEL, FORCE_SELL_IDLE, FORCE_SELL_LABEL, forceSellAnswered, forceSellFailureText, forceSellPressed, type ForceSellState } from '../lib/forceSellDialog';
 
 export function Overview() {
-  const { positions, notifications, antiRugEvents, circuitBreakerTrips, chainWsHealth } = useWs();
+  const { positions, notifications, antiRugEvents, circuitBreakerTrips, chainWsHealth, chainStatuses } = useWs();
   const { data: exposure } = useApi<RiskExposure>('/api/risk/exposure');
   const { data: limits } = useApi<RiskLimits>('/api/risk/limits');
   const { data: health } = useApi<HealthResponse>('/health');
@@ -27,7 +30,14 @@ export function Overview() {
     token: string;
     chain: string;
   } | null>(null);
-  const [forceSellError, setForceSellError] = useState<string | null>(null);
+  // Plan 24-28 Task 8 (AUD-DASH-027): the request's state (dashboard/src/lib/forceSellDialog.ts). The ref is read by a
+  // press, so a second press in the same frame sees the first one's request; the state renders the dialog.
+  const [forceSell, setForceSell] = useState<ForceSellState>(FORCE_SELL_IDLE);
+  const forceSellRef = useRef<ForceSellState>(FORCE_SELL_IDLE);
+  const setForceSellState = (s: ForceSellState) => {
+    forceSellRef.current = s;
+    setForceSell(s);
+  };
 
   // Phase 19 / Plan 19-06 — Modal-open state lifted to Overview (single source
   // of truth across PositionTable click + AntiRugMonitorTile row click triggers).
@@ -38,14 +48,12 @@ export function Overview() {
     chain: string;
   } | null>(null);
 
-  // Determine the active chain — for the Anti-Rug Monitor + Frontrun panel.
-  // For v6.17 ETH is the only enabled chain; fall back gracefully.
-  const activeChain = useMemo(() => {
-    const chainSet = new Set<string>();
-    positions.forEach((p) => chainSet.add(p.chain));
-    Object.keys(antiRugEvents).forEach((c) => chainSet.add(c));
-    return Array.from(chainSet)[0] ?? 'eth';
-  }, [positions, antiRugEvents]);
+  // Plan 24-28 Task 7 (AUD-DASH-024, 24-REVIEW.md IN-48): one Anti-Rug Monitor tile and one dry-run panel per enabled
+  // chain (GET /api/chains), then any other chain the page has heard of; before, only the first chain seen was shown.
+  const antiRugChains = useMemo(
+    () => antiRugTileChains(chainStatuses, positions, antiRugEvents, chainWsHealth),
+    [chainStatuses, positions, antiRugEvents, chainWsHealth],
+  );
 
   // Per-chain most-recent gap-detected event (drives GapDetectedBanner).
   const gapEventByChain = useMemo(() => {
@@ -59,23 +67,27 @@ export function Overview() {
 
   // Calculate stat card values from positions data
   const stats = useMemo(() => {
-    const totalPnL = positions.reduce((sum, p) => sum + (p.pnl ?? 0), 0);
     const openCount = positions.length;
-    const totalExposure = exposure?.total ?? 0;
-    const dailyPnL = health?.positions?.dailyPnL ?? 0;
 
+    // Plan 24-28 Task 3 (AUD-API-027 and AUD-API-025, D-21): Total Exposure and 24h P&L show each native currency on
+    // its own (dashboard/src/lib/currencyFigures.ts), never ETH plus BNB; the 24h P&L is what the last 24 h's sells
+    // realized (GET /health dailyPnLByCurrency). Plan 24-28 (AUD-API-033): the Total P&L card too, from each
+    // position's own currency.
     return {
-      totalPnL: formatPnL(totalPnL),
+      totalPnL: totalPnLCardText(positions),
       openPositions: String(openCount),
-      totalExposure: totalExposure.toFixed(4),
-      dailyPnL: formatPnL(dailyPnL),
+      totalExposure: exposureCardText(exposure?.byCurrency),
+      dailyPnL: dailyPnLCardText(health?.positions?.dailyPnLByCurrency),
     };
   }, [positions, exposure, health]);
 
   const handleForceSell = async () => {
     if (!forceSellTarget) return;
-    setForceSellError(null);
+    const pressed = forceSellPressed(forceSellRef.current);
+    if (!pressed.send) return;
+    setForceSellState(pressed.state);
 
+    let next: ForceSellState;
     try {
       const response = await fetch(`/api/controls/force-sell/${forceSellTarget.tradeId}`, {
         method: 'POST',
@@ -84,18 +96,15 @@ export function Overview() {
 
       if (!response.ok) {
         const errData = await response.json().catch(() => ({ error: 'Unknown error' }));
-        setForceSellError(
-          `Force sell failed: ${errData.error || 'Unknown error'}. The position may still be open. Check the bot logs.`
-        );
-        return;
+        next = forceSellAnswered(pressed.state, { ok: false, error: forceSellFailureText(String(errData.error ?? '')) });
+      } else {
+        next = forceSellAnswered(pressed.state, { ok: true });
       }
-
-      setForceSellTarget(null);
     } catch {
-      setForceSellError(
-        'Force sell failed: Network error. The position may still be open. Check the bot logs.'
-      );
+      next = forceSellAnswered(pressed.state, { ok: false, error: forceSellFailureText(null) });
     }
+    setForceSellState(next);
+    if (next.error === null) setForceSellTarget(null);
   };
 
   // Risk gauge helper
@@ -108,9 +117,14 @@ export function Overview() {
   const positionPct = limits
     ? Math.min((limits.positionLimit.used / limits.positionLimit.max) * 100, 100)
     : 0;
-  const dailyLossPct = limits
-    ? Math.min((limits.dailyLoss.used / (limits.dailyLoss.limitPct || 100)) * 100, 100)
-    : 0;
+  // Plan 24-09 Task 12 (AUD-API-017, OD-58, D-21): one daily-loss gauge per enabled chain, the chain's
+  // loss as a percentage of its own breaker threshold (the API's pct); amber from 75%, red from 100%.
+  const dailyLossByChain = limits ? Object.entries(limits.dailyLoss.byChain) : [];
+  const dailyLossColor = (pct: number): string => {
+    if (pct >= 100) return 'bg-loss';
+    if (pct >= 75) return 'bg-warning';
+    return 'bg-accent';
+  };
 
   // Triggers for the CB-reset modal — pulled from circuitBreakerTrips for the
   // currently-targeted chain.
@@ -161,9 +175,10 @@ export function Overview() {
       {/* Positions table */}
       <PositionTable
         positions={positions}
-        onForceSell={(tradeId, token, chain) =>
-          setForceSellTarget({ tradeId, token, chain })
-        }
+        onForceSell={(tradeId, token, chain) => {
+          setForceSellState(FORCE_SELL_IDLE);
+          setForceSellTarget({ tradeId, token, chain });
+        }}
         onAntiRugBadgeClick={(tradeId, token, chain) =>
           setAntiRugDetailTarget({ tradeId, token, chain })
         }
@@ -191,23 +206,26 @@ export function Overview() {
             </div>
           </div>
 
-          {/* Daily Loss Limit gauge */}
-          <div>
+          {/* Daily loss gauges, one per enabled chain */}
+          {dailyLossByChain.length === 0 && (
             <div className="flex justify-between text-xs text-text-muted mb-1">
-              <span>Daily Loss Limit</span>
-              <span>
-                {limits
-                  ? `${limits.dailyLoss.used.toFixed(2)}% / ${limits.dailyLoss.limitPct}%`
-                  : '-- / --'}
-              </span>
+              <span>Daily loss</span>
+              <span>--</span>
             </div>
-            <div className="h-3 bg-surface-lighter rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all ${gaugeColor(dailyLossPct)}`}
-                style={{ width: `${dailyLossPct}%` }}
-              />
+          )}
+          {dailyLossByChain.map(([chain, d]) => (
+            <div key={chain} className="mb-3">
+              <div className="flex justify-between text-xs text-text-muted mb-1">
+                <span>{`${chain} daily loss: ${d.pct}% of breaker`}</span>
+              </div>
+              <div className="h-3 bg-surface-lighter rounded-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all ${dailyLossColor(d.pct)}`}
+                  style={{ width: `${Math.min(d.pct, 100)}%` }}
+                />
+              </div>
             </div>
-          </div>
+          ))}
         </div>
 
         {/* Event feed (spans 2 columns on large screens) */}
@@ -216,18 +234,27 @@ export function Overview() {
         </div>
       </div>
 
-      {/* Phase 19 — Anti-Rug Monitor tile + Frontrun distribution panel */}
+      {/* Phase 19 — Anti-Rug Monitor tile + dry-run panel, one pair per chain (plan 24-28 AUD-DASH-024); each in its
+          own ErrorBoundary (AUD-DASH-022), so a panel that cannot render leaves the positions and Force Sell on screen. */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {antiRugChains.length === 0 && (
+          <div className="bg-surface-light border border-border rounded-lg p-4 text-sm text-text-muted">
+            Anti-rug: waiting for the list of enabled chains.
+          </div>
+        )}
+        {antiRugChains.map((chain) => (
+        <Fragment key={chain}>
+        <ErrorBoundary label={`The ${chain.toUpperCase()} Anti-Rug Monitor`}>
         <AntiRugMonitorTile
-          chain={activeChain}
-          events={antiRugEvents[activeChain] ?? []}
-          wsHealth={chainWsHealth[activeChain]}
+          chain={chain}
+          events={antiRugEvents[chain] ?? []}
+          wsHealth={chainWsHealth[chain]}
           onEventClick={(evt) => {
             // Find the matching position by pair (best-effort — fallback opens modal with empty target)
             const matchPos = positions.find(
               (p) => p.chain === evt.chain && p.token.toLowerCase() === (evt.token ?? '').toLowerCase(),
             );
-            if (matchPos) {
+            if (matchPos && matchPos.tradeId !== null) {
               setAntiRugDetailTarget({
                 tradeId: matchPos.tradeId,
                 token: matchPos.token,
@@ -236,7 +263,12 @@ export function Overview() {
             }
           }}
         />
-        <FrontrunDistributionPanel chain={activeChain} events={antiRugEvents[activeChain] ?? []} />
+        </ErrorBoundary>
+        <ErrorBoundary label={`The ${chain.toUpperCase()} dry-run review`}>
+          <FrontrunDistributionPanel chain={chain} />
+        </ErrorBoundary>
+        </Fragment>
+        ))}
       </div>
 
       {/* Force sell confirmation dialog */}
@@ -246,13 +278,16 @@ export function Overview() {
         body={`This will immediately market sell your entire ${
           forceSellTarget?.token ? forceSellTarget.token.slice(0, 10) + '...' : 'token'
         } position on ${forceSellTarget?.chain?.toUpperCase() || 'unknown chain'}. This action cannot be undone.`}
-        confirmLabel="Force Sell"
+        confirmLabel={FORCE_SELL_LABEL}
         dismissLabel="Keep Position"
         variant="destructive"
+        busy={forceSell.inFlight}
+        busyLabel={FORCE_SELL_BUSY_LABEL}
+        error={forceSell.error}
         onConfirm={handleForceSell}
         onDismiss={() => {
           setForceSellTarget(null);
-          setForceSellError(null);
+          setForceSellState(FORCE_SELL_IDLE);
         }}
       />
 
@@ -280,12 +315,6 @@ export function Overview() {
         onDismiss={() => setAntiRugDetailTarget(null)}
       />
 
-      {/* Force sell error banner */}
-      {forceSellError && (
-        <div className="border-l-2 border-loss bg-surface-light rounded-r-lg px-4 py-3">
-          <p className="text-sm text-loss">{forceSellError}</p>
-        </div>
-      )}
     </div>
   );
 }

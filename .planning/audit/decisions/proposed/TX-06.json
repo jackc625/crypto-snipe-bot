@@ -1,0 +1,43 @@
+{
+  "id": "TX-06",
+  "title": "One gas basis for a buy's gas limit and the sell-gas reserve: the chain maxGasLimit, the estimate with a maxGasLimit reserve, or the estimate plus a buffer everywhere (AUD-TX-027)",
+  "area": "TX",
+  "capital": true,
+  "status": "open",
+  "options": [
+    {
+      "id": "keep-current",
+      "name": "Keep current behaviour: the buy's gas limit is the node's estimate with no cap, the strategies reserve sell gas at that estimate, and the entry gate prices both legs at maxGasLimit",
+      "behavior_impact": "none",
+      "risk": "Two gas bases disagree: a buy whose estimate exceeds maxGasLimit is sent anyway, and the strategies' sell reserve differs from what the entry gate approved, so the affordability decisions of the gate and the strategies can contradict each other (AUD-TX-027, hidden today by the doubled base fee of AUD-TX-007)."
+    },
+    {
+      "id": "one-basis-max-gas-limit",
+      "name": "One basis, the chain maxGasLimit: cap a buy's gas limit at ctx.chain.gas.maxGasLimit (a buy whose estimate exceeds it is skipped with an alert) and reserve sell gas at maxGasLimit, matching the entry gate",
+      "behavior_impact": "The gate and the strategies use one gas basis; a buy that would need more gas than the chain's configured limit is skipped with an alert instead of sent.",
+      "risk": "A token whose buy genuinely needs more than maxGasLimit is skipped; the configured limit must be sized for the routers in use."
+    },
+    {
+      "id": "estimate-buy-max-gas-reserve",
+      "name": "Keep the estimate for the buy's gas limit, but reserve sell gas at the chain maxGasLimit everywhere",
+      "behavior_impact": "The sell reserve matches the entry gate; the buy itself still sends whatever the node estimates.",
+      "risk": "An estimate above maxGasLimit is still sent uncapped, so the buy can spend more gas than the gate priced."
+    },
+    {
+      "id": "estimate-plus-buffer-everywhere",
+      "name": "Price both legs on the node's estimate plus a margin, with a cap, in the gate and the strategies",
+      "behavior_impact": "Reserves follow each token's real gas needs.",
+      "risk": "The gate then depends on an estimate that can be wrong or manipulated by the token contract, and the margin and cap become new settings to size."
+    }
+  ],
+  "keep_current_option_id": "keep-current",
+  "recommendation": "one-basis-max-gas-limit: it settles AUD-TX-007's gas basis as STATE 23-05 required, with one basis shared by the entry gate (preflight.ts checkEntryExitAffordability) and the strategies. This was the recommended option in the Phase 24 discussion (24-DISCUSSION-LOG.md, Buy path).",
+  "default": "Keep current behaviour until the operator rules (milestone contract).",
+  "behavior_impact": "Decides which gas figure a buy is capped at and which figure the sell-gas reserve uses.",
+  "findings": [
+    "AUD-TX-027"
+  ],
+  "decided": null,
+  "needed_by": "Phase 24",
+  "assigned_id": "OD-72"
+}

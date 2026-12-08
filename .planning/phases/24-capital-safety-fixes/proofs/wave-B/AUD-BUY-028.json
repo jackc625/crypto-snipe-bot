@@ -1,0 +1,151 @@
+{
+  "id": "AUD-BUY-028",
+  "kind": "finding",
+  "head": "0214732dde894bfee5c3f8bb0430e3e4895d7c64",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "0214732dde894bfee5c3f8bb0430e3e4895d7c64"
+  ],
+  "codeCommits": [],
+  "provedAt": "0214732dde894bfee5c3f8bb0430e3e4895d7c64",
+  "revertedPaths": [
+    "src/utils/envNumber.ts",
+    "src/utils/safetyProviders/goplus.ts",
+    "src/utils/safetyProviders/mudra.ts",
+    "src/utils/safetyProviders/unicrypt.ts",
+    "src/utils/tokenSafety.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-BUY-028.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-BUY-028.test.ts": "41778fc26fb5be239b27b5f0e304c97ddcc2a7d028c5e4177539e41d2c4d4025"
+  },
+  "tests": [
+    "double-reported-lock-counted-twice: on ETH, GoPlus lists the Unicrypt locker as a locked holder of 45 percent and Unicrypt reports the same 45 percent lock; the share is 45 percent, not 90, and the token is refused",
+    "expired-allocations-counted-as-locked: on ETH, the Unicrypt locker holds 90 percent of the LP but only 60 percent is in an unexpired lock and 30 percent in a lock whose unlock time has passed; the share is 60 percent and the token is refused",
+    "mudra-one-percent-lock-passes: on BSC, a Mudra lock of 1 percent of the LP supply passes the lock gate and the bot buys",
+    "unicrypt-one-percent-lock-passes: on ETH, a Unicrypt lock of 1 percent of the LP supply passes the lock gate and the bot buys"
+  ],
+  "claims": [
+    "double-reported-lock-counted-twice",
+    "expired-allocations-counted-as-locked",
+    "mudra-one-percent-lock-passes",
+    "unicrypt-one-percent-lock-passes"
+  ],
+  "assertions": [
+    {
+      "claim": "double-reported-lock-counted-twice",
+      "file": "test/realpath/triage/AUD-BUY-028.test.ts",
+      "testTitle": "double-reported-lock-counted-twice: on ETH, GoPlus lists the Unicrypt locker as a locked holder of 45 percent and Unicrypt reports the same 45 percent lock; the share is 45 percent, not 90, and the token is refused",
+      "correctSha256": "e16d097ab8bd11da3c8bba07f30b8ab084330028a2f3e094effa3c8c0aa7f3e5",
+      "actualSha256": "62d980044fb768c10fc015fbd4bca74b876a4c564b29e3c545a21b66b17c02e7"
+    },
+    {
+      "claim": "expired-allocations-counted-as-locked",
+      "file": "test/realpath/triage/AUD-BUY-028.test.ts",
+      "testTitle": "expired-allocations-counted-as-locked: on ETH, the Unicrypt locker holds 90 percent of the LP but only 60 percent is in an unexpired lock and 30 percent in a lock whose unlock time has passed; the share is 60 percent and the token is refused",
+      "correctSha256": "370ccac4627af02cd189e0c61c7070a1e30db55997d09b64c9e7d4a4c573dc02",
+      "actualSha256": "62d980044fb768c10fc015fbd4bca74b876a4c564b29e3c545a21b66b17c02e7"
+    },
+    {
+      "claim": "mudra-one-percent-lock-passes",
+      "file": "test/realpath/triage/AUD-BUY-028.test.ts",
+      "testTitle": "mudra-one-percent-lock-passes: on BSC, a Mudra lock of 1 percent of the LP supply passes the lock gate and the bot buys",
+      "correctSha256": "7c5a392d6826f15c498d9720c7ae43f56b3855094f927ac95ee9bb0049812aa9",
+      "actualSha256": "98eba59334cc1a3fbbf10a446f53069b9da0a4fb434ba734f1f2defaacd2e4e6"
+    },
+    {
+      "claim": "unicrypt-one-percent-lock-passes",
+      "file": "test/realpath/triage/AUD-BUY-028.test.ts",
+      "testTitle": "unicrypt-one-percent-lock-passes: on ETH, a Unicrypt lock of 1 percent of the LP supply passes the lock gate and the bot buys",
+      "correctSha256": "7c5a392d6826f15c498d9720c7ae43f56b3855094f927ac95ee9bb0049812aa9",
+      "actualSha256": "98eba59334cc1a3fbbf10a446f53069b9da0a4fb434ba734f1f2defaacd2e4e6"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T105536-20656-739aba"
+      },
+      "total": 4,
+      "failed": 4,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "unicrypt-one-percent-lock-passes",
+        "mudra-one-percent-lock-passes",
+        "double-reported-lock-counted-twice",
+        "expired-allocations-counted-as-locked"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T105541-10948-5265fb"
+      },
+      "total": 4,
+      "failed": 4,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "unicrypt-one-percent-lock-passes",
+        "mudra-one-percent-lock-passes",
+        "double-reported-lock-counted-twice",
+        "expired-allocations-counted-as-locked"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T105546-19628-3b42aa"
+      },
+      "total": 4,
+      "failed": 0,
+      "passed": 4,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T105550-14624-a76087"
+      },
+      "total": 4,
+      "failed": 0,
+      "passed": 4,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T10:55:16.279Z",
+  "finishedAt": "2026-11-17T10:55:52.609Z"
+}

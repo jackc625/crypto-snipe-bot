@@ -3,12 +3,43 @@ import * as dotenv from "dotenv";
 import { logger } from "./logger";
 import { broadcast } from '../api/ws/broadcaster';
 import type { ChainContext } from '../chainRegistry';
+import { redactText } from './redact';
+import { readEnvNumber } from './envNumber';
+
+/**
+ * Plan 24-17 Task 4 (AUD-EXIT-021, OD-38, D-33): every Telegram request is bounded by RPC_TIMEOUT_MS
+ * (axios's default is no timeout), so a hung Telegram endpoint can never hold an alert's caller.
+ */
+function telegramTimeoutMs(): number {
+    return readEnvNumber('RPC_TIMEOUT_MS');
+}
 // SAFE-02 / D-01 (src layer): skip the .env file under Vitest. The setup layer blocks the read independently.
 if (!process.env.VITEST) dotenv.config();
 
 const log = logger.child({ module: 'notifier' });
 
 const TELEGRAM_API = `https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`;
+
+/**
+ * Phase 24 plan 24-14 (AUD-DB-009, OD-57, D-50): what a failed Telegram send logs. The request URL
+ * holds the bot token, and the HTTP error object carries that URL (err.config.url, and the
+ * serialised request), so the error object is never logged. Only the HTTP status, the error code and
+ * the message, redacted (URLs masked, every configured secret value removed in every encoding). The
+ * `err` field is a plain two-field object built from those redacted values (the shape the Phase 22
+ * refusal rail test reads: err.code and err.message), never the error object itself.
+ */
+function telegramFailureFields(error: unknown): {
+    op: string;
+    status: number | null;
+    message: string;
+    err: { code: string | null; message: string };
+} {
+    const e = (error ?? {}) as { message?: unknown; code?: unknown; response?: { status?: unknown } };
+    const status = typeof e.response?.status === 'number' ? e.response.status : null;
+    const code = typeof e.code === 'string' ? redactText(e.code) : null;
+    const message = redactText(typeof e.message === 'string' ? e.message : String(error));
+    return { op: 'notifier.telegram.failed', status, message, err: { code, message } };
+}
 
 // ---------------------------------------------------------------------------
 // Severity and category inference for dashboard notifications
@@ -56,27 +87,67 @@ function refuseUnderVitest(): void {
 // Telegram + WebSocket broadcast alert functions
 // ---------------------------------------------------------------------------
 
+/**
+ * Plan 24-31 Task 10 (AUD-DB-042, CR-20): the most characters of an alert sent. Telegram refuses a
+ * sendMessage text over 4096 characters (HTTP 400 "message is too long"), as Markdown and again as plain
+ * text, so an over-long alert was lost; this leaves room for the ellipsis and the chain prefix.
+ */
+export const MAX_ALERT_TEXT = 4000;
+
+/**
+ * Plan 24-31 Task 10 (AUD-DB-042, CR-20): `text` cut to MAX_ALERT_TEXT characters with an ellipsis, the
+ * notifier's last line of defence after the bot's own bound on error text (alertErrorText). The
+ * dashboard broadcast carries the same bounded text as Telegram.
+ */
+export function boundAlertText(text: string): string {
+    return text.length > MAX_ALERT_TEXT ? `${text.slice(0, MAX_ALERT_TEXT)}…` : text;
+}
+
+/**
+ * One Telegram sendMessage of `text` as legacy Markdown. Plan 24-25 Task 4 (AUD-DB-027, CR-02): Telegram
+ * answers a text it cannot parse as Markdown (an unclosed `_`, `*`, backtick or `[`) with HTTP 400 "can't
+ * parse entities", so that answer is followed by one resend of the same text with no parse_mode (plain
+ * text): the alert always arrives, its formatting marks shown as written (was: only a warning logged and
+ * the alert lost). Any other failure is logged as before; nothing throws.
+ */
+async function postTelegram(message: string): Promise<void> {
+    const text = boundAlertText(message);
+    try {
+        refuseUnderVitest();
+        await axios.post(TELEGRAM_API, {
+            chat_id: process.env.TELEGRAM_CHAT_ID,
+            text,
+            parse_mode: "Markdown",
+        }, { timeout: telegramTimeoutMs() });
+    } catch (error: any) {
+        if (error?.response?.status !== 400) {
+            log.warn(telegramFailureFields(error), 'Telegram alert error');
+            return;
+        }
+        log.warn({ ...telegramFailureFields(error), op: 'notifier.telegram.markdown-refused' }, 'Telegram refused the alert as Markdown (HTTP 400); resending it as plain text');
+        try {
+            await axios.post(TELEGRAM_API, {
+                chat_id: process.env.TELEGRAM_CHAT_ID,
+                text,
+            }, { timeout: telegramTimeoutMs() });
+        } catch (plainError: any) {
+            log.warn(telegramFailureFields(plainError), 'Telegram alert error');
+        }
+    }
+}
+
 export async function sendTelegramAlert(message: string) {
     if (!process.env.TELEGRAM_CHAT_ID || !process.env.TELEGRAM_BOT_TOKEN) {
         log.warn('Telegram alert skipped: missing chat ID or bot token');
         return;
     }
 
-    try {
-        refuseUnderVitest();
-        await axios.post(TELEGRAM_API, {
-            chat_id: process.env.TELEGRAM_CHAT_ID,
-            text: message,
-            parse_mode: "Markdown",
-        });
-    } catch (error: any) {
-        log.warn({ err: error }, 'Telegram alert error');
-    }
+    await postTelegram(message);
 
-    // Broadcast to dashboard WebSocket clients
+    // Broadcast to dashboard WebSocket clients (plan 24-31, AUD-DB-042: the same bounded text).
     broadcast('notification', {
         severity: 'info',
-        message: message,
+        message: boundAlertText(message),
         category: 'system',
         timestamp: Date.now(),
     });
@@ -99,22 +170,13 @@ export async function sendCtxAlert(ctx: ChainContext, message: string) {
     if (!process.env.TELEGRAM_CHAT_ID || !process.env.TELEGRAM_BOT_TOKEN) {
         log.warn('Telegram alert skipped: missing chat ID or bot token');
     } else {
-        try {
-            refuseUnderVitest();
-            await axios.post(TELEGRAM_API, {
-                chat_id: process.env.TELEGRAM_CHAT_ID,
-                text: `${ctx.chain.displayName} ${message}`,
-                parse_mode: "Markdown",
-            });
-        } catch (error: any) {
-            log.warn({ err: error }, 'Telegram alert error');
-        }
+        await postTelegram(`${ctx.chain.displayName} ${message}`);
     }
 
-    // Broadcast to dashboard WebSocket clients
+    // Broadcast to dashboard WebSocket clients (plan 24-31, AUD-DB-042: the same bounded text).
     broadcast('notification', {
         severity: inferSeverity(message),
-        message: message,
+        message: boundAlertText(message),
         chain: ctx.chain.name,
         category: inferCategory(message),
         timestamp: Date.now(),

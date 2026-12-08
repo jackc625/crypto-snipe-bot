@@ -3,7 +3,7 @@
   "title": "Risk defaults (10 ETH exposure cap vs 0.01 ETH snipe size) and the other inventory thresholds, including how risk settings are parsed",
   "area": "DB",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "options": [
     {
       "id": "keep-current",
@@ -50,6 +50,17 @@
     "TH-DB-11",
     "TH-DB-18"
   ],
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-20 (OD-25): align-one-parser, defaults unchanged.** One typed parser and one default per key, used by `riskManager`, config, preflight and the dashboard routes (AUD-DB-001, AUD-API-003). The dashboard asks the enforcing risk manager instead of re-parsing. Default values are not changed.",
+    "ruling_ids": [
+      "D-20"
+    ],
+    "ruling_sha256": "c512d9cb727785a9bbf73d7091175fdd4493b280c5de9fd40a24829b65115429",
+    "option_ids": [
+      "align-one-parser"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "needed_by": "Phase 24 discussion before Wave A (capital fixes), after card OD-58"
 }

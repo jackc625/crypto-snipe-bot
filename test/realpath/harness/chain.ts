@@ -41,6 +41,10 @@
 //     and revert entry). A target and selector with no registered read succeed.
 //     enforceReverts(false) restores the old "every mined transaction succeeds" node; no test in
 //     the suite uses it.
+//   - reorg({ fromBlock, drop }) (plan 24-03 Task 2, additive): a chain reorganization at the RPC
+//     surface. Every block at or above fromBlock gets a new hash (parents chain on), the dropped
+//     transactions lose their receipts and logs, go back to `accepted` and stop counting in
+//     `latest`; nothing changes for a node that never calls it (harnessReorg.test.ts).
 
 import { createRequire } from 'node:module';
 import { EventEmitter } from 'node:events';
@@ -165,6 +169,20 @@ export interface HarnessState {
      * nothing (Phase 23 review WR-06).
      */
     stoppingGraph: boolean;
+    /**
+     * Plan 24-17 Task 4 (AUD-EXIT-021): while set and not released, every notifier call is recorded at
+     * once (recordedAlerts) but its promise stays pending until release(), as a Telegram endpoint that
+     * never answers (capture.ts holdAlerts). Released and cleared at every test's teardown.
+     */
+    alertHold: { parked: Array<() => void>; released: boolean } | null;
+    /**
+     * Plan 24-27 slice 6 (AUD-EXIT-046): while set, every notifier call is recorded at once and its promise
+     * rejects with `error`, as a notifier whose send throws (src/utils/notifier.ts sendCtxAlert calls broadcast()
+     * outside its own try) - lazily: it rejects when a caller first attaches a handler (then, catch, finally, await,
+     * Promise.resolve). A promise no caller ever handles never rejects (so the worker sees no real unhandled
+     * rejection) and is counted in `unobserved` (capture.ts failAlerts). Cleared at every test's teardown.
+     */
+    alertFail: { error: Error; calls: number; observed: number } | null;
 }
 
 export function harnessState(): HarnessState {
@@ -190,6 +208,8 @@ export function harnessState(): HarnessState {
             violations: [],
             tempDbDirs: [],
             stoppingGraph: false,
+            alertHold: null,
+            alertFail: null,
         };
         g[HARNESS_KEY] = st;
     }
@@ -372,6 +392,9 @@ const CLOSED = 3;
  *     (ws abortHandshake). With no 'error' listener and no onerror, that 'error' throws, as an
  *     EventEmitter does in ws: the uncaught exception behind AUD-ANTIRUG-002.
  *   - FakeNode.hangSocketOpens(true) keeps new sockets CONNECTING (a stalled handshake).
+ *   - FakeNode.refuseSocketOpens(true) refuses new sockets as ws does on ECONNREFUSED (plan 24-07):
+ *     CLOSING at once, then 'error' (code ECONNREFUSED) and 'close' 1006 on the next tick; never
+ *     'open'.
  * Timing: the handshake, a reply to send(), every push the node makes (subscription messages
  * from mine() or emitLogs()) and a server close (dropSocket()) arrive on the microtask queue,
  * never inside the call that caused them, as on ws, where they come from socket I/O. Until a
@@ -426,6 +449,11 @@ export class FakeWebSocket extends EventEmitter {
             else st.orphanStrays.push(stray);
             // A refused connection: the socket never opens and closes abnormally.
             this.#closeNow(1006, '');
+            return;
+        }
+        // A refused connection (FakeNode.refuseSocketOpens): ws's ECONNREFUSED path.
+        if (!this.#openHeld && node.refusesSocketOpen()) {
+            this.#refuseConnect();
             return;
         }
         // A stalled handshake (FakeNode.hangSocketOpens): stays CONNECTING until released.
@@ -490,6 +518,29 @@ export class FakeWebSocket extends EventEmitter {
             if (this.#state === OPEN) this.emit('pong', Buffer.alloc(0));
         });
         if (cb) process.nextTick(cb);
+    }
+
+    /**
+     * ws on a refused TCP connect (its request's 'error', emitErrorAndClose): CLOSING, then 'error'
+     * with the socket error (ECONNREFUSED) and 'close' 1006. The fake delivers them on the next tick,
+     * after the connect attempt, as socket I/O arrives.
+     */
+    #refuseConnect(): void {
+        this.#state = CLOSING;
+        let address = '127.0.0.1';
+        let port = 0;
+        try {
+            const u = new URL(this.url);
+            address = u.hostname;
+            port = Number(u.port || (u.protocol === 'wss:' ? 443 : 80));
+        } catch {
+            /* keep the defaults */
+        }
+        const err = Object.assign(new Error(`connect ECONNREFUSED ${address}:${port}`), { errno: -4078, code: 'ECONNREFUSED', syscall: 'connect', address, port });
+        process.nextTick(() => {
+            this.#emitError(err);
+            this.#closeNow(1006, '');
+        });
     }
 
     /** ws abortHandshake: CLOSING now, then 'error' and 'close' 1006 on the next tick. */
@@ -600,8 +651,11 @@ export type TxStatus = 'accepted' | 'queued' | 'replaced' | 'dropped' | 'mined';
 
 export interface HistoryEvent {
     seq: number;
-    /** `queued` and `promoted` belong to the public pool's future-nonce queue. */
-    event: 'accepted' | 'queued' | 'promoted' | 'replaced' | 'dropped' | 'mined';
+    /**
+     * `queued` and `promoted` belong to the public pool's future-nonce queue; `reorged` is a mined
+     * transaction a reorg took out of its block (FakeNode.reorg; `block` is the block it left).
+     */
+    event: 'accepted' | 'queued' | 'promoted' | 'replaced' | 'dropped' | 'mined' | 'reorged';
     hash: string;
     from: string;
     nonce: number;
@@ -733,6 +787,9 @@ export interface RelayHttpReply {
     readonly body: string;
 }
 
+/** Plan 24-31: the http answers of failNext faults (a batch is answered whole by one of them). */
+const FAULT_HTTP_REPLIES = new WeakSet<RelayHttpReply>();
+
 export function isRelayHttpReply(x: unknown): x is RelayHttpReply {
     return typeof x === 'object' && x !== null && (x as Record<symbol, unknown>)[RELAY_HTTP_REPLY] === true;
 }
@@ -774,6 +831,19 @@ function blockHashOf(number: number, parentHash: string, txs: string[]): string 
     return keccak256(concat([toUtf8Bytes(`realpath-block:${number}`), parentHash, ...txs]));
 }
 
+/** The hash of a block a reorg replaced (FakeNode.reorg); `reorg` counts the node's reorgs. */
+function reorgedBlockHashOf(number: number, parentHash: string, txs: string[], reorg: number): string {
+    return keccak256(concat([toUtf8Bytes(`realpath-block:${number}:reorg:${reorg}`), parentHash, ...txs]));
+}
+
+/** A storage slot as decimal bigint text (number, bigint, or hex of any padding); throws otherwise. */
+function storageSlotKey(slot: unknown, who: string): string {
+    if (typeof slot === 'bigint' && slot >= 0n) return slot.toString();
+    if (typeof slot === 'number' && Number.isSafeInteger(slot) && slot >= 0) return String(slot);
+    if (typeof slot === 'string' && /^0x[0-9a-fA-F]{1,64}$/.test(slot)) return BigInt(slot).toString();
+    throw new Error(`${who}: slot must be a non-negative number, bigint or hex string of at most 32 bytes, got ${String(slot)}`);
+}
+
 function asBigInt(v: unknown, fallback = 0n): bigint {
     if (v === undefined || v === null || v === '') return fallback;
     return BigInt(v as string);
@@ -804,6 +874,10 @@ export class FakeNode {
     readonly #endpoints = new Map<string, Endpoint>();
     readonly #balances = new Map<string, bigint>();
     readonly #code = new Map<string, string>();
+    /** setStorage: `<address>|<slot as bigint text>` to a 32-byte word (eth_getStorageAt). */
+    readonly #storage = new Map<string, string>();
+    /** hideReceipt: lowercase hash to the receipt reads still answered null, and those already answered. */
+    readonly #hiddenReceipts = new Map<string, { remaining: number; hidden: number }>();
     readonly #reads = new Map<string, { fragment: FunctionFragment; result: ReadResult | ReadHandler }>();
     readonly #relayOverrides = new Map<string, RelayHandler>();
     readonly #blocks = new Map<number, BlockRecord>();
@@ -827,11 +901,17 @@ export class FakeNode {
     #enforceReverts = true;
     /** hangSocketOpens: new sockets wait in CONNECTING while true (WR-03). */
     #hangOpens = false;
+    /** refuseSocketOpens: new sockets are refused (ECONNREFUSED) while true (plan 24-07). */
+    #refuseOpens = false;
     readonly #heldOpens: FakeWebSocket[] = [];
     /** Waiters of waitForSubscriptions, resolved from the subscribe path (plan 23-27). */
     readonly #subscriptionWaiters: Array<{ n: number; resolve: () => void }> = [];
     /** autoMine: confirmations per accepted public transaction, or null when off (default). */
     #autoMineConfirmations: number | null = null;
+    /** Transactions a reorg took out of their block: mined again only when named (FakeNode.reorg). */
+    readonly #reorgedOut = new Set<string>();
+    /** How many reorgs this node has had (each one's block hashes differ). */
+    #reorgSeq = 0;
 
     constructor(opts: FakeNodeOptions) {
         this.chainId = opts.chainId;
@@ -878,6 +958,18 @@ export class FakeNode {
     }
 
     /**
+     * Set one storage word, answered by eth_getStorageAt (plan 24-03, additive; an RPC-visible
+     * fact such as an EIP-1967 implementation slot). `slot` is a number, a bigint or a hex string
+     * (any padding); `value` is a hex word of at most 32 bytes, left-padded to 32 as a node
+     * answers it. A slot never set answers the zero word, as a real node does for any address and
+     * slot. Storage is not versioned: every block tag reads the value set last.
+     */
+    setStorage(address: string, slot: number | bigint | string, value: string): void {
+        if (typeof value !== 'string' || !/^0x[0-9a-fA-F]{0,64}$/.test(value)) throw new Error(`setStorage: value must be a hex word of at most 32 bytes, got ${String(value)}`);
+        this.#storage.set(`${lc(address)}|${storageSlotKey(slot, 'setStorage')}`, ethers.zeroPadValue(value.length % 2 === 0 ? value : `0x0${value.slice(2)}`, 32).toLowerCase());
+    }
+
+    /**
      * Register a contract read. `signature` is the human ABI form, e.g.
      * `getAmountsOut(uint256,address[])`. The result is ABI-encoded return data (build it with
      * encodeResult), a revert, or a handler that returns either.
@@ -901,13 +993,22 @@ export class FakeNode {
     /**
      * Fail the next matching call(s) of `method` with a JSON-RPC error. `selector` (4-byte hex or
      * a human signature such as `getReserves()`) and `to` narrow an eth_call or eth_estimateGas;
-     * `to` also narrows eth_getBalance, eth_getCode and eth_getTransactionCount by their address.
+     * `to` also narrows eth_getBalance, eth_getCode, eth_getStorageAt and eth_getTransactionCount by their address.
+     * `blockTag: 'numbered'` (plan 24-31) narrows any of those methods to reads at a block number (historical state,
+     * as a non-archive node refuses it), sparing reads at 'latest', 'pending' and the other named tags.
      * `after` arms the fault only while it returns true, so a fault cannot hit an earlier call.
      * Works for relay methods (eth_sendBundle, eth_callBundle, flashbots_getBundleStatsV2) too.
      * A fault that never fires fails the test in afterEach (assertAllFaultsFired).
+     * `http` (plan 24-31, additive) answers the call with a whole HTTP response instead of a JSON-RPC
+     * error, as a gateway in front of an RPC node does in an outage (a 502 with its HTML page): the
+     * client sees that status and body, and ethers throws its own SERVER_ERROR. An HTTP response
+     * carries a whole batch, so a call it takes inside a JSON-RPC batch answers that batch with it (the
+     * batch's other calls still reach the node and their answers are lost, as behind a gateway that
+     * fails on the way back). It cannot answer a WebSocket call (a harness error, a stray).
      */
     failNext(method: string, opts: FaultOptions = {}): FaultHandle {
-        const f = new Fault(method, normaliseMatch(method, opts), opts.times ?? 1, opts.error);
+        if (opts.http !== undefined && opts.error !== undefined) throw new Error(`failNext ${method}: give an http answer or a JSON-RPC error, not both`);
+        const f = new Fault(method, normaliseMatch(method, opts), opts.times ?? 1, opts.error, opts.http === undefined ? undefined : toRelayHttpReply({ http: opts.http }));
         this.faults.push(f);
         return f;
     }
@@ -1049,6 +1150,31 @@ export class FakeNode {
     }
 
     /**
+     * Answer the next `reads` eth_getTransactionReceipt calls for `hash` with a valid null, whether
+     * or not the transaction is mined (plan 24-10, additive): a node whose receipt index lags the
+     * blocks it already serves, so the wallet's nonce and balances show a mined transaction whose
+     * receipt is not visible yet (review L242@0b6e6a0: receipts can lag nonce visibility). Every
+     * other method, eth_getTransactionCount, eth_getBlockByNumber and the token balances included,
+     * answers from the chain as before; after the `reads` null answers the receipt is served
+     * normally. Calling it again for the same hash replaces the count. `hidden` counts the null
+     * answers given so far; `remaining` the ones still to give.
+     */
+    hideReceipt(hash: string, reads: number): { readonly hidden: number; readonly remaining: number } {
+        if (!/^0x[0-9a-fA-F]{64}$/.test(hash)) throw new Error(`hideReceipt: not a transaction hash: ${String(hash)}`);
+        if (!Number.isInteger(reads) || reads < 1) throw new Error(`hideReceipt: reads must be a whole number of at least 1, got ${String(reads)}`);
+        const state = { remaining: reads, hidden: 0 };
+        this.#hiddenReceipts.set(hash.toLowerCase(), state);
+        return {
+            get hidden(): number {
+                return state.hidden;
+            },
+            get remaining(): number {
+                return state.remaining;
+            },
+        };
+    }
+
+    /**
      * The one place a submission from the code under test is stored: on `submitted`, and as a
      * `submit` entry on the harness timeline (plan 23-02, D-13), in arrival order.
      */
@@ -1169,7 +1295,8 @@ export class FakeNode {
     #notIncludable(t: KnownTx, number: number, baseFeePerGas: bigint, expectedNonce: number, spent: bigint, gasUsed: bigint): string | undefined {
         if (t.status !== 'accepted') return `it is ${t.status}`;
         if (t.tx.chainId !== BigInt(this.chainId)) return `it is signed for chain ${t.tx.chainId}, this node is chain ${this.chainId}`;
-        if (t.route === 'bundle') {
+        // A transaction a reorg took out of its block is mined again wherever the test names it.
+        if (t.route === 'bundle' && !this.#reorgedOut.has(t.hash)) {
             const sub = this.submitted.find((s) => s.hash === t.hash);
             if (sub && !sub.targetBlocks.includes(number)) return `the bundle targets blocks ${sub.targetBlocks.join(', ')}, not ${number}`;
         }
@@ -1229,7 +1356,7 @@ export class FakeNode {
             }
         } else {
             const pool = [...this.#txs.values()]
-                .filter((t) => (t.route === 'public' || t.route === 'foreign') && t.status === 'accepted' && !exclude.has(t.hash) && !this.#neverMine.has(t.hash))
+                .filter((t) => (t.route === 'public' || t.route === 'foreign') && t.status === 'accepted' && !exclude.has(t.hash) && !this.#neverMine.has(t.hash) && !this.#reorgedOut.has(t.hash))
                 .sort((a, b) => a.seq - b.seq);
             for (let progress = true; progress; ) {
                 progress = false;
@@ -1258,6 +1385,7 @@ export class FakeNode {
             // so a read that looks at what this block already mined sees it.
             const ok = this.#enforceReverts ? this.#executes(t.tx) : true;
             if (!ok) reverted.add(t.hash);
+            this.#reorgedOut.delete(t.hash);
             this.#setStatus(t, 'mined');
             t.block = number;
             t.index = index;
@@ -1321,6 +1449,105 @@ export class FakeNode {
         }
         this.#deliverLogs(stored);
         return number;
+    }
+
+    /**
+     * A chain reorganization, modelled at the RPC surface, which is all a client ever sees of one
+     * (plan 24-03 Task 2; review L84@0b6e6a0). Blocks fromBlock..head are replaced by blocks of the
+     * same numbers without the `drop` transactions:
+     *   - each such block gets a new hash, and the parent hashes chain on from block fromBlock - 1
+     *     (unchanged); eth_getBlockByHash of an old hash answers null;
+     *   - each dropped transaction loses its receipt (eth_getTransactionReceipt answers null) and
+     *     its logs (eth_getLogs and every receipt stop returning them), goes back to `accepted` on
+     *     its own route (a public one counts in `pending` again), stops counting in `latest`, and
+     *     its sender gets back the gas and value the block had charged;
+     *   - every transaction not dropped keeps its receipt in the same block number, now with the
+     *     new block hash and its new index; its logs carry the new hash and positions.
+     * Contract reads (setRead) stay whatever the scenario table says, so a test re-programs them
+     * for the reorged state (for example a token balance). A dropped transaction is not mined
+     * again unless the test names it in mine({ include }) (a bundle's target blocks no longer
+     * bind it). No subscription is told (no `removed: true` log, no newHeads for the replacement
+     * blocks). Refused, naming the problem: a fromBlock at or below the node's first block or
+     * above the head, a hash this node never accepted or did not mine at or above fromBlock, a hash
+     * named twice, and a drop that would leave a later nonce of the same sender mined.
+     * Returns { fromBlock, head, dropped }.
+     */
+    reorg(opts: { fromBlock: number; drop: string[] }): { fromBlock: number; head: number; dropped: string[] } {
+        const fromBlock = opts?.fromBlock;
+        const drop = opts?.drop;
+        const first = Math.min(...this.#blocks.keys());
+        const head = this.#head.number;
+        if (!Number.isInteger(fromBlock) || fromBlock <= first || fromBlock > head) {
+            throw new Error(`reorg: fromBlock must be an integer above the node's first block ${first} and at most the head ${head}, got ${String(fromBlock)}`);
+        }
+        if (!Array.isArray(drop)) throw new Error('reorg: drop must be an array of transaction hashes');
+        const dropped: string[] = [];
+        for (const h of drop) {
+            if (typeof h !== 'string') throw new Error(`reorg: drop holds ${String(h)}, not a transaction hash`);
+            if (dropped.includes(h)) throw new Error(`reorg: drop names ${h} twice`);
+            const t = this.#txs.get(h);
+            if (!t) throw new Error(`reorg: ${h} was never accepted by this node`);
+            if (t.status !== 'mined' || t.block === null) throw new Error(`reorg: ${h} is not mined (it is ${t.status})`);
+            if (t.block < fromBlock) throw new Error(`reorg: ${h} is mined in block ${t.block}, below fromBlock ${fromBlock}`);
+            dropped.push(h);
+        }
+        const dropSet = new Set(dropped);
+        // A chain no node can have: a mined nonce above a dropped one of the same sender.
+        for (const h of dropped) {
+            const t = this.#txs.get(h)!;
+            for (const other of this.#txs.values()) {
+                if (other.status !== 'mined' || dropSet.has(other.hash) || lc(other.from) !== lc(t.from) || other.tx.nonce <= t.tx.nonce) continue;
+                throw new Error(`reorg: dropping ${h} (nonce ${t.tx.nonce} of ${t.from}) leaves ${other.hash} at nonce ${other.tx.nonce} of the same sender mined; drop it too`);
+            }
+        }
+
+        this.#reorgSeq += 1;
+        const senders = new Set<string>();
+        // 1. The dropped transactions leave their blocks.
+        for (const h of dropped) {
+            const t = this.#txs.get(h)!;
+            const r = this.#receipts.get(h)!;
+            const key = lc(t.from);
+            senders.add(key);
+            this.#balances.set(key, (this.#balances.get(key) ?? 0n) + r.gasUsed * r.effectiveGasPrice + (r.status === 1 ? t.tx.value : 0n));
+            this.#receipts.delete(h);
+            const left = t.block!;
+            this.#setStatus(t, 'accepted');
+            t.block = null;
+            t.index = null;
+            for (const sub of this.submitted) if (sub.hash === h) sub.block = null;
+            this.#reorgedOut.add(h);
+            this.history.push({ seq: nextSeq(), event: 'reorged', hash: h, from: t.from, nonce: t.tx.nonce, route: t.route, block: left });
+        }
+        // 2. The replacement blocks: new hashes, chained parents, the kept transactions and logs.
+        let parentHash = this.#blocks.get(fromBlock - 1)!.hash;
+        for (let n = fromBlock; n <= head; n++) {
+            const old = this.#blocks.get(n)!;
+            const transactions = old.transactions.filter((h) => !dropSet.has(h));
+            const hash = reorgedBlockHashOf(n, parentHash, transactions, this.#reorgSeq);
+            let gasUsed = 0n;
+            transactions.forEach((h, index) => {
+                const r = this.#receipts.get(h)!;
+                r.index = index;
+                gasUsed += r.gasUsed;
+                this.#txs.get(h)!.index = index;
+            });
+            let logIndex = 0;
+            for (let i = 0; i < this.logs.length; i++) {
+                const l = this.logs[i];
+                if (l.blockHash !== old.hash) continue;
+                if (dropSet.has(l.transactionHash)) continue;
+                // A new object: a log a test already holds keeps describing the old block.
+                this.logs[i] = { ...l, blockHash: hash, transactionIndex: toQuantity(transactions.indexOf(l.transactionHash)), logIndex: toQuantity(logIndex) };
+                logIndex += 1;
+            }
+            this.#blocks.set(n, { ...old, hash, parentHash, transactions, gasUsed });
+            parentHash = hash;
+        }
+        for (let i = this.logs.length - 1; i >= 0; i--) if (dropSet.has(this.logs[i].transactionHash)) this.logs.splice(i, 1);
+        this.#head = this.#blocks.get(head)!;
+        for (const s of senders) this.#promote(s);
+        return { fromBlock, head, dropped };
     }
 
     /** Store logs in block `b` with the real positional fields; returns them as stored. */
@@ -1443,6 +1670,23 @@ export class FakeNode {
         for (const ws of this.#heldOpens.splice(0)) queueMicrotask(() => ws.completeHeldOpen());
     }
 
+    /**
+     * A refused WebSocket connect (plan 24-07, for AUD-ANTIRUG-008's reconnect-alert claim): while
+     * on, a new socket to this node is refused as ws refuses one on ECONNREFUSED (CLOSING, then
+     * 'error' with code ECONNREFUSED and 'close' 1006 on the next tick; it never opens). Open sockets
+     * are not touched (dropSocket closes those). Turning it off lets the next socket open; a refused
+     * socket stays closed. Checked before hangSocketOpens, so a refusal wins.
+     */
+    refuseSocketOpens(on: boolean): void {
+        if (typeof on !== 'boolean') throw new Error('refuseSocketOpens: on must be a boolean');
+        this.#refuseOpens = on;
+    }
+
+    /** FakeWebSocket asks before it opens: true while refuseSocketOpens is on. */
+    refusesSocketOpen(): boolean {
+        return this.#refuseOpens;
+    }
+
     /** FakeWebSocket asks before it opens: true (and kept) while hangSocketOpens is on. */
     holdSocketOpen(ws: FakeWebSocket): boolean {
         if (!this.#hangOpens) return false;
@@ -1530,8 +1774,14 @@ export class FakeNode {
         }
         if (Array.isArray(parsed)) {
             const out: unknown[] = [];
+            let faultHttp: RelayHttpReply | undefined;
             for (const r of parsed) {
                 const one = await this.#one(r as JsonRpcRequest, connection, via);
+                if (isRelayHttpReply(one) && FAULT_HTTP_REPLIES.has(one)) {
+                    // A failNext http answer: the whole batch's HTTP response (the first one taken).
+                    faultHttp ??= one;
+                    continue;
+                }
                 if (isRelayHttpReply(one)) {
                     // One HTTP response carries one status: a harness error, never a node answer.
                     const rq = r as JsonRpcRequest;
@@ -1542,7 +1792,7 @@ export class FakeNode {
                 }
                 if (one !== undefined) out.push(one);
             }
-            return out;
+            return faultHttp ?? out;
         }
         return this.#one(parsed as JsonRpcRequest, connection, via);
     }
@@ -1561,12 +1811,16 @@ export class FakeNode {
         let outcome: Outcome;
         let httpReply: RelayHttpReply | undefined;
         try {
-            const op: Operation = { method, params, to: targetOf(method, params), selector: entry.selector };
+            const op: Operation = { method, params, to: targetOf(method, params), selector: entry.selector, blockTag: entry.blockTag };
             // A fault answers at once; a hold parks the call until released (or torn down).
             const fault = this.faults.find((f): f is Fault => f instanceof Fault && f.claims(op));
             const hold = fault ? undefined : this.faults.find((f): f is Hold => f instanceof Hold && f.claims(op));
             const parked = hold ? await hold.park() : undefined;
-            if (fault) outcome = { error: fault.error };
+            if (fault && fault.httpReply && via.endpoint === 'ws') throw new Error('a failNext http answer cannot answer a WebSocket call');
+            if (fault && fault.httpReply) {
+                httpReply = fault.httpReply;
+                outcome = { result: undefined };
+            } else if (fault) outcome = { error: fault.error };
             else if (parked) outcome = { error: parked };
             else {
                 const answered = await this.#dispatch(method, params, connection, via, entry, relayEntry);
@@ -1602,6 +1856,8 @@ export class FakeNode {
             blockTag = p[1];
         } else if (method === 'eth_getBalance' || method === 'eth_getCode' || method === 'eth_getTransactionCount') {
             blockTag = p[1];
+        } else if (method === 'eth_getStorageAt') {
+            blockTag = p[2];
         } else if (method === 'eth_getBlockByNumber') {
             blockTag = p[0];
         }
@@ -1650,6 +1906,16 @@ export class FakeNode {
                 return { result: toQuantity(this.#balances.get(lc(p[0])) ?? 0n) };
             case 'eth_getCode':
                 return { result: this.#code.get(lc(p[0])) ?? '0x' };
+            case 'eth_getStorageAt': {
+                // geth: a 32-byte word for any address and slot, zero when nothing was stored.
+                let key: string;
+                try {
+                    key = storageSlotKey(p[1], 'eth_getStorageAt');
+                } catch {
+                    return { error: { code: -32602, message: `invalid argument 1: hex string without 0x prefix or not a valid storage key` } };
+                }
+                return { result: this.#storage.get(`${lc(p[0])}|${key}`) ?? ZERO_HASH };
+            }
             case 'eth_getTransactionCount':
                 return { result: toQuantity(this.#nonceAt(String(p[0]), p[1])) };
             case 'eth_getBlockByNumber': {
@@ -1669,8 +1935,16 @@ export class FakeNode {
                 }
                 return { result: r.hash };
             }
-            case 'eth_getTransactionReceipt':
+            case 'eth_getTransactionReceipt': {
+                // hideReceipt (plan 24-10): a lagging receipt index answers null for its count.
+                const hidden = this.#hiddenReceipts.get(String(p[0]).toLowerCase());
+                if (hidden && hidden.remaining > 0) {
+                    hidden.remaining -= 1;
+                    hidden.hidden += 1;
+                    return { result: null };
+                }
                 return { result: this.#formatReceipt(String(p[0])) };
+            }
             case 'eth_getTransactionByHash':
                 return { result: this.#formatTxByHash(String(p[0])) };
             case 'eth_call':
@@ -2044,10 +2318,17 @@ export class FakeNode {
 export interface OperationMatch {
     /** 4-byte selector (`0x0902f1ac`) or human signature (`getReserves()`); eth_call / eth_estimateGas only. */
     selector?: string;
-    /** Call target (eth_call, eth_estimateGas) or queried address (eth_getBalance, eth_getCode, eth_getTransactionCount). */
+    /** Call target (eth_call, eth_estimateGas) or queried address (eth_getBalance, eth_getCode, eth_getStorageAt, eth_getTransactionCount). */
     to?: string;
     /** Armed only while this returns true (for example once the scenario reached a stage). */
     after?: () => boolean;
+    /**
+     * Plan 24-31 Task 4 (additive): 'numbered' narrows to calls that read state at a block number (a hex quantity,
+     * or an EIP-1898 block object), never at a named tag ('latest', 'pending', 'safe', 'finalized', 'earliest') or
+     * with no tag: historical state, which a non-archive node refuses ("missing trie node", "header not found").
+     * eth_call, eth_estimateGas, eth_getBalance, eth_getCode, eth_getStorageAt and eth_getTransactionCount only.
+     */
+    blockTag?: 'numbered';
 }
 
 export interface FaultOptions extends OperationMatch {
@@ -2055,6 +2336,11 @@ export interface FaultOptions extends OperationMatch {
     times?: number;
     /** The JSON-RPC error returned (default code -32000 naming the injected fault). */
     error?: JsonRpcError;
+    /**
+     * Plan 24-31 (additive): answer with this whole HTTP response instead of a JSON-RPC error (the
+     * RelayHttpAnswer shape: status 200-599, the raw body text); see FakeNode.failNext.
+     */
+    http?: RelayHttpAnswer['http'];
 }
 
 export interface FaultHandle {
@@ -2088,17 +2374,20 @@ interface Operation {
     params: unknown;
     to: string | undefined;
     selector: string | undefined;
+    /** The call's block tag as received (CallLogEntry.blockTag). */
+    blockTag: unknown;
 }
 
 interface NormalisedMatch {
     selector?: string;
     to?: string;
     after?: () => boolean;
+    blockTag?: 'numbered';
     text: string;
 }
 
 const SELECTOR_METHODS = new Set(['eth_call', 'eth_estimateGas']);
-const ADDRESS_METHODS = new Set(['eth_call', 'eth_estimateGas', 'eth_getBalance', 'eth_getCode', 'eth_getTransactionCount']);
+const ADDRESS_METHODS = new Set(['eth_call', 'eth_estimateGas', 'eth_getBalance', 'eth_getCode', 'eth_getStorageAt', 'eth_getTransactionCount']);
 
 /** Validate a match at arming time, so a fault that could never match fails at once, by name. */
 function normaliseMatch(method: string, m: OperationMatch): NormalisedMatch {
@@ -2114,11 +2403,16 @@ function normaliseMatch(method: string, m: OperationMatch): NormalisedMatch {
         if (!ADDRESS_METHODS.has(method)) throw new Error(`fault/hold on ${method}: to applies only to ${[...ADDRESS_METHODS].join(', ')}`);
         to = getAddress(m.to).toLowerCase();
     }
+    if (m.blockTag !== undefined) {
+        if (!ADDRESS_METHODS.has(method)) throw new Error(`fault/hold on ${method}: blockTag applies only to ${[...ADDRESS_METHODS].join(', ')}`);
+        if (m.blockTag !== 'numbered') throw new Error(`fault/hold on ${method}: blockTag must be 'numbered', got ${String(m.blockTag)}`);
+    }
     const parts = [`"${method}"`];
     if (m.selector !== undefined) parts.push(`selector ${m.selector}${m.selector.includes('(') ? ` (${selector})` : ''}`);
     if (to) parts.push(`to ${to}`);
+    if (m.blockTag) parts.push(`at a ${m.blockTag} block`);
     if (m.after) parts.push('after <predicate>');
-    return { selector, to, after: m.after, text: parts.join(', ') };
+    return { selector, to, after: m.after, blockTag: m.blockTag, text: parts.join(', ') };
 }
 
 /** The address an operation targets, lower-case, for the `to` match. */
@@ -2132,10 +2426,17 @@ function targetOf(method: string, params: unknown): string | undefined {
     return undefined;
 }
 
+/** True for a block number (hex quantity) or an EIP-1898 block object; false for a named tag or no tag. */
+function isNumberedBlockTag(tag: unknown): boolean {
+    if (typeof tag === 'string') return /^0x[0-9a-f]+$/i.test(tag);
+    return typeof tag === 'object' && tag !== null && ('blockNumber' in tag || 'blockHash' in tag);
+}
+
 function matches(m: NormalisedMatch, method: string, op: Operation): boolean {
     if (op.method !== method) return false;
     if (m.selector !== undefined && op.selector !== m.selector) return false;
     if (m.to !== undefined && op.to !== m.to) return false;
+    if (m.blockTag === 'numbered' && !isNumberedBlockTag(op.blockTag)) return false;
     if (m.after && !m.after()) return false;
     return true;
 }
@@ -2145,15 +2446,19 @@ class Fault implements FaultHandle {
     readonly method: string;
     readonly times: number;
     readonly error: JsonRpcError;
+    /** Plan 24-31: the whole HTTP response this fault answers with, or undefined for a JSON-RPC error. */
+    readonly httpReply: RelayHttpReply | undefined;
     readonly #match: NormalisedMatch;
     #fired = 0;
 
-    constructor(method: string, match: NormalisedMatch, times: number, error: JsonRpcError | undefined) {
+    constructor(method: string, match: NormalisedMatch, times: number, error: JsonRpcError | undefined, httpReply?: RelayHttpReply) {
         if (!Number.isInteger(times) || times < 1) throw new Error(`failNext ${match.text}: times must be a positive integer, got ${times}`);
         this.method = method;
         this.times = times;
         this.#match = match;
         this.error = error ?? { code: -32000, message: `realpath harness: injected fault on ${method}` };
+        this.httpReply = httpReply;
+        if (httpReply) FAULT_HTTP_REPLIES.add(httpReply);
     }
 
     get fired(): number {

@@ -39,13 +39,23 @@
 // handler installed only inside runMain or startMultiChainBot is out of reach (they must not run
 // here), so the proof stays failing rather than reporting a false fix.
 //
-// The fault test checks its real-path marker first (AC-09), then its knownBug. Only the harness
+// The fault test checks its real-path marker first (AC-09), then its claim. Only the harness
 // mocks are in use; the child mocks nothing.
+//
+// Phase 24 plan 24-05 (OD-6, D-01, D-04; operator ruling BUNDLE-WAIT-REVIEW-01): converted to
+// fixedBug. The Flashbots strategy no longer calls the library's bundle wait: its own bounded poll
+// (src/utils/mevStrategies/flashbots.ts waitForHead) reads the head with no listener until the
+// attempt's first target block exists, as the library's wait did, and the attempt is then decided
+// from chain truth (the signed hash's receipt and the wallet nonce) with reconcileInclusion. Fixed
+// at the source (AC-19): the fault run survives with no process 'unhandledRejection' listener
+// installed when block 101 is mined (UNHANDLED_LISTENERS 0), the strategy never asks for block 101
+// (so the null answer is never served), and sendTransaction returns the broadcast hash. The
+// contained control now shows the same with process handlers installed: nothing reaches them.
 
 import { describe, expect, it, onTestFailed } from 'vitest';
 import { spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
-import { knownBug } from '../harness/knownBug';
-import { CHILD_TIMEOUT_MS, CORRECT, TEST_TIMEOUT_MS, actualOf, classify, describeRun, exitedWith, expectRailedLoopbackOnly, hasMarker, markerLine, newCaseId } from './fixtures/crashRun';
+import { fixedBug } from '../harness/fixedBug';
+import { CHILD_TIMEOUT_MS, CORRECT, TEST_TIMEOUT_MS, actualOf, classify, describeRun, expectRailedLoopbackOnly, hasMarker, markerLine, newCaseId } from './fixtures/crashRun';
 
 const FIXTURE = 'test/realpath/triage/fixtures/bundleWaitCrash.ts';
 const SIGNAL = 'Error: Unable to get block: 101';
@@ -60,7 +70,7 @@ function runMode(mode: 'fault' | 'healthy' | 'contained'): CliResult {
     return r;
 }
 
-/** The path check: the real strategy sent its raw builders fanout, so it reached bundle.wait(). */
+/** The path check: the real strategy sent its raw builders fanout, so it reached its bundle wait. */
 function expectReached(r: CliResult): void {
     expect(hasMarker(r, 'RELAY_BUILDERS_SEEN'), 'the real strategy reached its own raw builders fanout').toBe(true);
 }
@@ -69,39 +79,43 @@ describe('AUD-TX-009: an RPC hiccup during the Flashbots bundle wait ends the wh
     it('bundle-wait-null-block-exits: the target block answering null once during bundle.wait() ends the process', { timeout: TEST_TIMEOUT_MS }, (ctx) => {
         const r = runMode('fault');
         expectReached(r);
-        knownBug(ctx, 'AUD-TX-009', {
+        // closes-finding: AUD-TX-009
+        fixedBug(ctx, 'AUD-TX-009', {
             claim: 'bundle-wait-null-block-exits',
             correct: CORRECT,
-            observed: exitedWith(SIGNAL),
             actual: actualOf(r, SIGNAL),
-            expectedPlain: 'One null answer for the target block during a bundle wait is survived: the wait goes on or fails, and the bot stays up.',
-            actualPlain: 'One null answer for the target block during a bundle wait ends the whole bot process with code 1 (Error: Unable to get block: 101).',
         });
+        // Correct-behavior detail (AC-19): survived at the source, with no process-level handler at
+        // the trigger; the strategy never asked for block 101, and the attempt was reconciled to the
+        // broadcast hash.
+        expect(markerLine(r, 'UNHANDLED_LISTENERS')).toBe('UNHANDLED_LISTENERS 0');
+        expect(hasMarker(r, 'BLOCK_101_NULL_SERVED')).toBe(false);
+        expect(markerLine(r, 'SEND_RESOLVED')).toBe('SEND_RESOLVED broadcast-hash');
+        expect(r.stderr).not.toContain(SIGNAL);
     });
 
     it('control (healthy): the same send with the target block answered survives and sendTransaction returns the broadcast hash', { timeout: TEST_TIMEOUT_MS }, () => {
         const r = runMode('healthy');
         expectReached(r);
         expect(classify(r)).toBe('survived');
-        // Fix-agnostic: today the wait resolves "included" (flashbots.bundle.included is logged), and a
-        // fix that replaces bundle.wait() with the bot's own reconcile returns the same hash.
+        // Fix-agnostic: before the fix the library's wait resolved "included"; since the fix the bot's
+        // own wait and reconcile find the receipt in block 101; either way the same hash returns.
         expect(markerLine(r, 'SEND_RESOLVED')).toBe('SEND_RESOLVED broadcast-hash');
         expect(hasMarker(r, 'BLOCK_101_NULL_SERVED')).toBe(false);
         expect(r.stderr).not.toContain(SIGNAL);
+        expect(markerLine(r, 'UNHANDLED_LISTENERS')).toBe('UNHANDLED_LISTENERS 0');
     });
 
     it('contained: with process handlers the same null answer does not end the process, and the wait recovers on block 102', { timeout: TEST_TIMEOUT_MS }, () => {
         const r = runMode('contained');
         expectReached(r);
-        if (!hasMarker(r, 'CONTAINED') && classify(r) === 'survived') {
-            throw new Error('AUD-TX-009 now behaves correctly in the contained case too (no process handler reached): it looks fixed; update this control with the fault claim');
-        }
-        // The same fault happened and reached the handler.
-        expect(hasMarker(r, 'BLOCK_101_NULL_SERVED')).toBe(true);
-        expect(markerLine(r, 'CONTAINED unhandledRejection') ?? '').toContain(SIGNAL);
-        // The process lives and the operation finished: the library re-checked on block 102.
+        // Since the AUD-TX-009 fix nothing reaches the process handlers: the strategy registers no
+        // block listener and never asks for block 101, so the null answer is never served; the
+        // process lives and the operation finished on block 101's receipt (no block 102 needed).
+        expect(markerLine(r, 'UNHANDLED_LISTENERS')).toBe('UNHANDLED_LISTENERS 1');
+        expect(hasMarker(r, 'BLOCK_101_NULL_SERVED')).toBe(false);
+        expect(hasMarker(r, 'CONTAINED')).toBe(false);
         expect(classify(r)).toBe('survived');
-        expect(hasMarker(r, 'MINED 102')).toBe(true);
         expect(markerLine(r, 'SEND_RESOLVED')).toBe('SEND_RESOLVED broadcast-hash');
     });
 });

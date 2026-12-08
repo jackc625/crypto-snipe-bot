@@ -7,7 +7,10 @@ import { Router, Request, Response } from 'express';
 import type { ChainContext, DexConfig } from '../../chainRegistry';
 import { db, getPauseState, setPauseState, clearPauseState, forceWalCheckpoint } from '../../utils/db';
 import { clearAllTimersForToken } from '../../utils/exitManager';
-import { executeFullSell } from '../../exitEngine';
+import { executeFullSell, type FullSellReport } from '../../exitEngine';
+import { getEmergencyJob, getRunningEmergencyJob, startEmergencyJob } from '../emergencyJob';
+import { positionDexUnresolved, storedPositionDex } from '../../utils/positionDex';
+import { tradeRef } from '../../utils/positionRef';
 import { logger } from '../../utils/logger';
 // Phase 20 / Plan 20-05 / OPS-LIVE-09 — re-uses the shared sanitizer (already
 // strips control chars + markdown specials + clamps to 120 chars, satisfying
@@ -27,16 +30,52 @@ interface PendingTradeRow {
     chain: string;
     pool_type: string;
     fee_tier: number | null;
+    dex_name: string | null;
 }
 
-/** Find the DexConfig that matches the trade's pool_type (and fee_tier for V3) */
-function findDex(ctx: ChainContext, poolType: string, feeTier: number | null): DexConfig | undefined {
-    if (poolType === 'v3') {
-        // For V3, prefer the first V3 DEX on this chain (fee tier is per-pool, not per-DEX)
-        return ctx.chain.dexes.find((d) => d.dexType === 'v3');
+/**
+ * Plan 24-17 Task 8 (AUD-EXIT-013, OD-44, D-37): the DEX the position was bought on, from its stored
+ * dex_name (storedPositionDex); a missing or unconfigured DEX is reported loudly and the sell is refused
+ * (positionDexUnresolved), never routed through the chain's first DEX of the type.
+ */
+function findDex(ctx: ChainContext, trade: PendingTradeRow, where: string): DexConfig | null {
+    const dex = storedPositionDex(ctx, trade);
+    if (!dex) positionDexUnresolved(ctx, { tradeId: trade.id, token: trade.token, dexName: trade.dex_name, poolType: trade.pool_type, where });
+    return dex;
+}
+
+/** The reply when the position's DEX is missing or not configured (D-37). */
+const DEX_UNRESOLVED_ERROR = 'The position\'s stored DEX is missing or not configured on this chain; it is not sold through any other DEX (see the alert)';
+
+/** The paused_by value Emergency Sell All writes (the banner names it, plan 24-18 Task 5). */
+export const EMERGENCY_PAUSED_BY = 'emergency-sell';
+
+/**
+ * Plan 24-18 Task 5 (AUD-API-015, OD-65, D-48): set the global pause for Emergency Sell All, persisted like
+ * POST /pause (the row, a WAL fsync so it survives a crash and restart) and broadcast with its time so the
+ * banner reads "Paused by Emergency Sell All at <time>; press Resume to buy again". Never throws.
+ */
+function pauseForEmergency(emergencyLog: typeof log): { ok: true } | { ok: false; error: string } {
+    try {
+        // Plan 24-28 Task 2 (AUD-API-031, 24-REVIEW.md IN-42): a press while buying is already paused by Emergency
+        // Sell All keeps that pause as it is, so paused_at (and the banner's time) stays the time buying stopped.
+        const current = getPauseState.get() as { paused: number; paused_at: number | null; paused_by: string | null } | undefined;
+        if (current !== undefined && current.paused === 1 && current.paused_by === EMERGENCY_PAUSED_BY) {
+            emergencyLog.info({ pausedAt: current.paused_at, op: 'operator.emergency.already-paused' }, 'Emergency Sell All: buying is already paused by Emergency Sell All; the pause is kept as it is');
+            return { ok: true };
+        }
+        const ts = Math.floor(Date.now() / 1000);
+        const reason = 'Emergency Sell All pressed on the dashboard';
+        setPauseState.run(ts, EMERGENCY_PAUSED_BY, reason);
+        forceWalCheckpoint();
+        broadcast('pause_state_change', { paused: true, pausedBy: EMERGENCY_PAUSED_BY, reason, pausedAt: ts });
+        emergencyLog.warn({ pausedAt: ts, op: 'operator.emergency.paused' }, 'Emergency Sell All: buying paused before any position is selected');
+        return { ok: true };
+    } catch (err) {
+        const error = err instanceof Error ? err.message : String(err);
+        emergencyLog.error({ err, op: 'operator.emergency.pause-failed' }, 'Emergency Sell All could not set the pause; selling anyway');
+        return { ok: false, error };
     }
-    // For V2, return the first V2 DEX
-    return ctx.chain.dexes.find((d) => d.dexType === 'v2');
 }
 
 /**
@@ -49,10 +88,10 @@ export function controlRoutes(contexts: ChainContext[]): Router {
 
     // Prepared statements for trade queries
     const getPendingTrade = db.prepare(
-        'SELECT id, token, chain, pool_type, fee_tier FROM trades WHERE id = ? AND status = ? AND action = ?',
+        'SELECT id, token, chain, pool_type, fee_tier, dex_name FROM trades WHERE id = ? AND status = ? AND action = ?',
     );
     const getAllPendingTrades = db.prepare(
-        'SELECT id, token, chain, pool_type, fee_tier FROM trades WHERE status = ? AND action = ?',
+        'SELECT id, token, chain, pool_type, fee_tier, dex_name FROM trades WHERE status = ? AND action = ?',
     );
 
     // ── POST /force-sell/:tradeId ── force sell a specific position (D-16) ──
@@ -81,9 +120,9 @@ export function controlRoutes(contexts: ChainContext[]): Router {
             }
 
             // Find appropriate DexConfig
-            const dex = findDex(ctx, trade.pool_type, trade.fee_tier);
+            const dex = findDex(ctx, trade, 'dashboard force-sell');
             if (!dex) {
-                res.status(500).json({ error: 'No DEX configuration found for this trade' });
+                res.status(409).json({ error: DEX_UNRESOLVED_ERROR });
                 return;
             }
 
@@ -92,23 +131,31 @@ export function controlRoutes(contexts: ChainContext[]): Router {
             clearAllTimersForToken(trade.chain, trade.token);
             sellLog.info({ token: trade.token, chain: trade.chain }, 'Cleared exit timers for force sell');
 
-            // 2. Execute the sell (executeFullSell handles its own lock acquisition/release)
+            // 2. Execute the sell (executeFullSell handles its own lock acquisition/release). Plan 24-18 Task 4
+            // (AUD-EXIT-008, OD-41, D-47): an operator sell, never skipped by the routine retry pause; when it does
+            // not sell, the reply and the log name the real reason from executeFullSell's report.
+            // Plan 24-18 Task 6 (AUD-API-004, D-48): force-sell keeps its routine ladder with no job budget: a budget cut
+            // off its public fallback (the guaranteed exit) in the real-path run; every step of it is bounded on its
+            // own (the per-call RPC timeouts, the PUBLIC_TX_WAIT_MS settle, the lock-wait bounds).
+            const report: FullSellReport = { sold: null, reason: null };
             const success = await executeFullSell(
                 ctx,
                 dex,
                 trade.token,
                 trade.fee_tier,
-                'urgency-market-sell',
-                tradeId,
+                'operator-sell',
+                tradeRef(tradeId),
                 'Force sell triggered via dashboard',
+                { report },
             );
 
             if (success) {
                 sellLog.info({ token: trade.token, chain: trade.chain }, 'Force sell completed');
                 res.json({ ok: true, tradeId, token: trade.token, chain: trade.chain });
             } else {
-                // executeFullSell returns false when sell lock is held by another operation
-                res.status(409).json({ error: 'Sell already in progress for this position' });
+                const why = report.reason ?? 'not sold (see the log)';
+                sellLog.warn({ token: trade.token, chain: trade.chain, reason: why, closed: report.sold === true, op: 'operator.sell.not-sold' }, 'Force sell did not sell the position');
+                res.status(409).json({ error: `Force sell did not sell the position: ${why}`, reason: why, closed: report.sold === true });
             }
         } catch (err) {
             sellLog.error({ err }, 'Force sell failed');
@@ -119,110 +166,48 @@ export function controlRoutes(contexts: ChainContext[]): Router {
     });
 
     // ── POST /emergency-sell ── sell ALL open positions (D-15) ───────────
-    router.post('/emergency-sell', async (_req: Request, res: Response) => {
+    // Plan 24-18 Task 6 (AUD-API-004, OD-65, D-48): one bounded, idempotent background job (src/api/emergencyJob.ts).
+    // The answer comes at once with the job id; a press while a job runs answers the same job id. Progress:
+    // GET /jobs/:jobId.
+    router.post('/emergency-sell', (_req: Request, res: Response) => {
         const emergencyLog = log.child({ action: 'emergency-sell' });
 
+        // Plan 24-18 Task 5 (AUD-API-015, OD-65, D-48): Emergency Sell All stops buying first. The global pause is
+        // set (persisted and fsynced like POST /pause, broadcast to the banner) before any position is selected, so
+        // a launch that arrives while the sells run is not bought: every buy path re-reads the pause (the kill-switch
+        // checkpoints and the re-check inside the nonce lock right before signing). A failed pause write never holds
+        // the sells back: selling what is held comes first, and the reply and the log name the failure.
+        const pause = pauseForEmergency(emergencyLog);
+
         try {
-            const trades = getAllPendingTrades.all('pending', 'buy') as PendingTradeRow[];
-
-            if (trades.length === 0) {
-                res.json({ ok: true, sold: 0, failed: 0, message: 'No open positions to sell' });
-                return;
-            }
-
-            emergencyLog.info({ positionCount: trades.length }, 'Emergency sell initiated');
-
-            let successes = 0;
-            let failures = 0;
-            const errorDetails: Array<{ tradeId: number; token: string; chain: string; error: string }> = [];
-
-            // Sequential execution is safer for sell mutex management (avoids lock contention)
-            for (const trade of trades) {
-                try {
-                    const ctx = contexts.find((c) => c.chain.name === trade.chain);
-                    if (!ctx) {
-                        failures++;
-                        errorDetails.push({
-                            tradeId: trade.id,
-                            token: trade.token,
-                            chain: trade.chain,
-                            error: 'Chain not available',
-                        });
-                        continue;
-                    }
-
-                    const dex = findDex(ctx, trade.pool_type, trade.fee_tier);
-                    if (!dex) {
-                        failures++;
-                        errorDetails.push({
-                            tradeId: trade.id,
-                            token: trade.token,
-                            chain: trade.chain,
-                            error: 'No DEX configuration found',
-                        });
-                        continue;
-                    }
-
-                    // Pitfall 3: clear timers first, then sell
-                    clearAllTimersForToken(trade.chain, trade.token);
-
-                    const success = await executeFullSell(
-                        ctx,
-                        dex,
-                        trade.token,
-                        trade.fee_tier,
-                        'urgency-market-sell',
-                        trade.id,
-                        'Emergency sell-all triggered via dashboard',
-                    );
-
-                    if (success) {
-                        successes++;
-                    } else {
-                        failures++;
-                        errorDetails.push({
-                            tradeId: trade.id,
-                            token: trade.token,
-                            chain: trade.chain,
-                            error: 'Sell lock held by another operation',
-                        });
-                    }
-                } catch (err) {
-                    failures++;
-                    errorDetails.push({
-                        tradeId: trade.id,
-                        token: trade.token,
-                        chain: trade.chain,
-                        error: err instanceof Error ? err.message : String(err),
-                    });
-                }
-            }
-
-            emergencyLog.info({ successes, failures }, 'Emergency sell completed');
-
-            if (failures > 0) {
-                // Per UI-SPEC error state copy
-                res.json({
-                    ok: false,
-                    sold: successes,
-                    failed: failures,
-                    errors: errorDetails,
-                    message: `Emergency sell encountered errors. ${failures} of ${trades.length} positions may not have been sold. Check the bot logs immediately.`,
-                });
-            } else {
-                res.json({
-                    ok: true,
-                    sold: successes,
-                    failed: 0,
-                    errors: [],
-                });
-            }
+            // AUD-API-020 (WR-37): a press while a job runs adds the positions opened since to it (addedCount).
+            const { job, reused, addedCount } = startEmergencyJob(contexts, () => getAllPendingTrades.all('pending', 'buy') as PendingTradeRow[]);
+            emergencyLog.info({ jobId: job.jobId, reused, addedCount, positionCount: job.positions.length }, reused ? 'Emergency sell: the running job answers this press' : 'Emergency sell job started');
+            res.json({ jobId: job.jobId, reused, addedCount, positionCount: job.positions.length, paused: pause.ok, ...(pause.ok ? {} : { pauseError: pause.error }) });
         } catch (err) {
-            emergencyLog.error({ err }, 'Emergency sell failed');
+            emergencyLog.error({ err }, 'Emergency sell failed to start');
             res.status(500).json({
-                error: 'Emergency sell failed: ' + (err instanceof Error ? err.message : String(err)),
+                error: 'Emergency sell failed to start: ' + (err instanceof Error ? err.message : String(err)),
+                paused: pause.ok,
             });
         }
+    });
+
+    // ── GET /jobs/current ── the Emergency Sell All job running now, or null (plan 24-28 Task 6, AUD-DASH-019) ──
+    // Read by Chain Controls when it mounts, so a reload re-attaches the job panel without a new press. Registered
+    // before /jobs/:jobId, which would otherwise read "current" as a job id.
+    router.get('/jobs/current', (_req: Request, res: Response) => {
+        res.json({ job: getRunningEmergencyJob() });
+    });
+
+    // ── GET /jobs/:jobId ── the Emergency Sell All job's progress (plan 24-18 Task 6, D-48) ──
+    router.get('/jobs/:jobId', (req: Request, res: Response) => {
+        const job = getEmergencyJob(String(req.params.jobId));
+        if (!job) {
+            res.status(404).json({ error: 'No such job' });
+            return;
+        }
+        res.json(job);
     });
 
     // ── POST /pause ── flip global pause flag (Phase 20 / OPS-LIVE-09) ────

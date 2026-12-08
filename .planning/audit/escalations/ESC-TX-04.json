@@ -1,0 +1,25 @@
+{
+  "id": "ESC-TX-04",
+  "date": "2026-11-21",
+  "tier": "area-batch",
+  "tags": [
+    "phase-24",
+    "new-finding",
+    "d-stop-the-line",
+    "capital",
+    "code-review-24",
+    "24-26-slice-1"
+  ],
+  "items": [
+    "AUD-TX-050"
+  ],
+  "resolved_items": [],
+  "summary": "New S1 found by the 24-26 slice 1 executor while fixing AUD-TX-036 (CR-14): 24-REVIEW.md CR-14 names a bloXroute sibling (\"The bloXroute taker has the same flaw for a lender that mines after decideTakeover's window\"). src/utils/mevStrategies/bloxroute.ts decideTakeover decides the takeover race for one confirm window and then returns with the grant unsettled; the shared helper's reconcile window that follows (src/utils/mevStrategies/reconciliation.ts) does not know the lender's hashes, so a lender that mines in it is reported landed-not-ours, the guard skips the public fallback and the BSC anti-rug sell is not made until the next dispatch. Graded S1 STRAND by the executor under the standing instruction. Not fixed in flight (D-STOP-THE-LINE): the executor stopped for the operator's ruling on its owner; registered in 24-26 slice 3 with its RED test (test/realpath/triage/AUD-TX-050.test.ts).",
+  "presented_at": "2026-11-21: in the 24-26 slice 1 executor's STOP (orchestrator/handoffs/24-26/slice-1.md), put to the operator by the execute-phase orchestrator before 24-26 slice 3",
+  "operator_response": "Q \"A new S1 bug turned up in plan 24-26: on BSC (bloXroute), an anti-rug sell that takes over a pending public transaction's nonce can be wrongly read as 'not ours' and go out late, at the next dispatch. It's the BSC half of CR-14; the Flashbots half is already fixed. BSC isn't enabled today. Where should it be fixed?\": option \"Fix in 24-26 (Recommended)\" (\"The next 24-26 executor writes its failing test, registers it (AUD-TX-050) and fixes it, reusing the Flashbots fix's code and test setup. The BSC anti-rug sell stops going out late before Phase 24 closes.\")",
+  "operator_response_recorded_at": "2026-11-21",
+  "operator_response_channel": "selected by the operator from the execute-phase orchestrator's question and options (the option label and its description are the orchestrator's words, quoted verbatim here; the \"(Recommended)\" label is the orchestrator's recommendation, not the operator's); relayed verbatim by the orchestrator to the 24-26 slice 3 executor",
+  "acknowledgement_evidence": "not required (operator_response holds the operator's own selection, kept exactly as relayed). Recorded as operator decision D-404 (24-CONTEXT.md).",
+  "ruling": "fix-in-plan-24-26",
+  "phase_continued": true
+}

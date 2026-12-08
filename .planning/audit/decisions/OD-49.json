@@ -1,8 +1,20 @@
 {
   "area": "ANTIRUG",
-  "status": "open",
+  "status": "decided",
   "keep_current_option_id": "keep-current",
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-42 (OD-49; candidates AUD-ANTIRUG-006, -019, -020 triaged first): fix-units-drop-signal2-v3.** V3 signal 3 becomes a real sell-impact quote in one unit; V3 signal 2 (lock suppression) is dropped, documented as \"V3 has no lock suppression\"; a Collect is matched to its Burn's owner and range; repeated Burns cannot extend the grace window past a bound from the first Burn. If the fork replay shows locked V3 positions are common among the bot's targets, this returns to the operator (D-49).",
+    "ruling_ids": [
+      "D-42"
+    ],
+    "ruling_sha256": "b1540e82cdc89481874f82188599847f7171b64c6d8de74f28bfd2340e8c12af",
+    "option_ids": [
+      "fix-units-drop-signal2-v3"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md",
+    "provisional": "D-49: stands unless the fork replay shows locked V3 positions are common among the bot's targets; plan 24-04 records the result before the D-42 fix lands"
+  },
   "id": "OD-49",
   "title": "V3 rug signals: sell-impact check and the meaning of a lock",
   "capital": true,

@@ -73,7 +73,14 @@
     }
   ],
   "sibling_sites_checked": "Every env-derived exit number (thresholds/EXIT.json TH-EXIT rows). Guarded: MEV_SELL_FALLBACK_ATTEMPTS and the two slippage knobs (never NaN, never negative, slippage clamped to 99% at :492), PARTIAL_SELL_TARGETS total < 100 and positive entries (throws at load). Unguarded: the trailing trio, the stop-loss range, the dust bps upper bound, the routine-failure floor. CONFIG.slippagePercent is hard-coded 5, so `|| 5` (:470) cannot hide a 0 today.",
-  "status": "confirmed",
+  "status": "verified",
   "severity_rationale": "S2: misconfiguration-only (the defaults are sane), so bounded. The trailing NaN case is silent (no error at load) and leaves a 2x-plus position with only the 30-minute urgency exit; the dust case strips anti-rug from a still-held position after a failed exit.",
-  "recommendation": "Validate every exit setting at load with explicit ranges and fail loud (stop-loss 0-100 exclusive, trailing min <= base <= max, dust bps well below 10000, routine failures >= 1, tier multiples > 1). Card EXIT-12 (it changes what the bot accepts at boot). Phase 24 for the capital ones."
+  "recommendation": "Validate every exit setting at load with explicit ranges and fail loud (stop-loss 0-100 exclusive, trailing min <= base <= max, dust bps well below 10000, routine failures >= 1, tier multiples > 1). Card EXIT-12 (it changes what the bot accepts at boot). Phase 24 for the capital ones.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "Fixed by plan 24-09 Task 4 (OD-46, D-22): every exit setting through the one strict parser with a range; TRAILING_STOP_PCT=abc and STOP_LOSS_PCT=0 refuse the load naming the key (two fixedBug claims)",
+    "test_id": "AUD-EXIT-016",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-EXIT-016.json"
+  }
 }

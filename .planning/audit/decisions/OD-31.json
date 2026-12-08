@@ -3,7 +3,7 @@
   "title": "Telegram alpha intake: cooldown, processed set, V3 pools that already have liquidity",
   "area": "BUY",
   "capital": false,
-  "status": "open",
+  "status": "decided",
   "options": [
     {
       "id": "keep-current",
@@ -30,9 +30,22 @@
   "behavior_impact": "Decides which Telegram signals reach the buy path.",
   "findings": [
     "AUD-BUY-017",
-    "AUD-BUY-021"
+    "AUD-BUY-021",
+    "AUD-BUY-052",
+    "AUD-BUY-056"
   ],
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-11 (OD-31): per-address-robust.** Per-address cooldown instead of one global cooldown; an address is marked processed only after routing succeeds; the processed set is bounded; V3 alpha drops get a current-liquidity check. Applied after D-10.",
+    "ruling_ids": [
+      "D-11"
+    ],
+    "ruling_sha256": "5892cec231205ee77c1145e8d2af21a3b4e96be9945761fece6afe42aa763df4",
+    "option_ids": [
+      "per-address-robust"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "needed_by": "Phase 24 discussion (with OD-16) or Phase 29",
   "proposed_from": "BUY-06"
 }

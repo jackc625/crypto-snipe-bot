@@ -4,7 +4,9 @@
 import { ethers, JsonRpcProvider, WebSocketProvider, Wallet } from 'ethers';
 import type pino from 'pino';
 import { logger } from './utils/logger';
-import { getProvider, getWsProvider } from './utils/provider';
+import { getProvider, getWsOwner, getWsProvider, type ChainWsOwner } from './utils/provider';
+import { CROSS_KEY_RULES, readChainEnvNumber, readChainEnvSetting, readChainGweiWei, type ChainPrefix } from './utils/envNumber';
+import { NATIVE_CURRENCY_BY_CHAIN } from './utils/nativeCurrency';
 import type { HoneypotCheckerConfig } from './utils/honeypot/types';
 import type { AllowlistEntry, AntiRugConfig } from './anti-rug/types';
 
@@ -60,7 +62,24 @@ export interface GasConfig {
     type: 'eip1559' | 'legacy';
     multiplier: number;
     maxGasLimit: bigint;
+    /**
+     * Plan 24-12 Task 5 (AUD-TX-019, OD-55, D-17): the total gas-price ceilings in wei, from
+     * <PREFIX>_MAX_GAS_PRICE_GWEI (a buy, a routine sell) and <PREFIX>_ANTIRUG_MAX_GAS_PRICE_GWEI (an
+     * anti-rug sell). No send's maxFeePerGas (legacy gasPrice) is above its leg's ceiling.
+     */
+    maxGasPriceWei: bigint;
+    antiRugMaxGasPriceWei: bigint;
+    /**
+     * Plan 24-12 Task 6 (AUD-TX-016, OD-55, D-17): the tip schedule of a send through the chain strategy, in
+     * wei, from <PREFIX>_PRIORITY_FEE_FLOOR_GWEI (the first attempt's tip) and
+     * <PREFIX>_PRIORITY_FEE_STEP_GWEI (added per retry): attempt n bids at least floor + n x step.
+     */
+    priorityFeeStepWei: bigint;
+    priorityFeeFloorWei: bigint;
 }
+
+/** A template's gas settings: the ceilings and the tip schedule come from the environment (buildChainRegistry). */
+export type GasTemplate = Omit<GasConfig, 'maxGasPriceWei' | 'antiRugMaxGasPriceWei' | 'priorityFeeStepWei' | 'priorityFeeFloorWei'>;
 
 export interface ChainConfig {
     chainId: number;
@@ -100,6 +119,13 @@ export interface ChainConfig {
     // ~5× chain block-time per RESEARCH Open Question 4; env override via
     // <CHAIN>_BLOCK_AGE_TOLERANCE_SEC.
     blockAgeToleranceSec: number;
+    // Phase 24 plan 24-05 (AUD-TX-012, OD-54, D-04): <PREFIX>_CONFIRM_DEPTH (default 3) and the
+    // template block time; a reported inclusion is re-checked at this depth (src/utils/txManager.ts).
+    confirmDepth: number;
+    // Plan 24-11 Task 8 (AUD-BUY-019, OD-33, D-16): <PREFIX>_FACTORY_RESCAN_BLOCKS, the blocks behind
+    // the head each factory HTTP poll re-reads (ETH 3, BSC 12, Base 18, Arbitrum 144; 0 = off).
+    factoryRescanBlocks: number;
+    blockTimeMs: number;
     maxCapital: string;
     explorerUrl: string;
     minLiquidityThreshold: string;
@@ -108,7 +134,15 @@ export interface ChainConfig {
 export interface ChainContext {
     chain: ChainConfig;
     httpProvider: JsonRpcProvider;
-    wsProvider: WebSocketProvider | null;
+    /**
+     * The chain's current WebSocket provider (null when no WebSocket URL is configured). In a
+     * context from createChainContext it is a getter for the chain WebSocket owner's current
+     * provider (Phase 24 plan 24-07, D-38): only the owner (src/utils/provider.ts ChainWsOwner)
+     * replaces it, on a reconnect, so a reader never caches it.
+     */
+    readonly wsProvider: WebSocketProvider | null;
+    /** The chain's WebSocket owner (createChainContext; absent in hand-built contexts). */
+    readonly wsOwner?: ChainWsOwner | null;
     wallet: Wallet;
     log: pino.Logger;
 }
@@ -127,7 +161,7 @@ interface ChainTemplate {
     mevStrategy: MevStrategyType;
     staticMevConfig: Record<string, string>;
     safetyApis: SafetyApiConfig;
-    gas: GasConfig;
+    gas: GasTemplate;
     explorerUrl: string;
     envPrefix: string;
     defaultSnipeAmount: string;
@@ -156,6 +190,8 @@ interface ChainTemplate {
     defaultAntiRugGasMultiplier: number;
     defaultAntiRugBackfillCapBlocks: number;
     defaultAntiRugMaxBackfillBlocks: number;
+    /** Plan 24-19 Task 2 (AUD-ANTIRUG-004): blocks a failed anti-rug escape is retried for (300 s). */
+    defaultAntiRugRetryBlocks: number;
     // Phase 20 / Plan 20-02 / D-GAS-BUFFER: per-chain native-units default for
     // the preflight wallet-balance floor. Operator override via <CHAIN>_GAS_BUFFER
     // (string, native units). Defaults: ETH 0.005, BSC 0.003, Base 0.0005, Arb 0.0005.
@@ -164,6 +200,9 @@ interface ChainTemplate {
     // in seconds. Operator override via <CHAIN>_BLOCK_AGE_TOLERANCE_SEC. Defaults
     // (~5× chain block-time per RESEARCH Open Question 4): ETH 300, BSC 60, Base 30, Arb 30.
     defaultBlockAgeToleranceSec: number;
+    // Phase 24 plan 24-05 (AUD-TX-012): the chain's block time (ms), a code constant: ETH 12000,
+    // BSC 3000, Base 2000, Arbitrum 250. The inclusion re-check polls the head once per block time.
+    blockTimeMs: number;
 }
 
 // Exported for test/integration/honeypotDeploy.*.test.ts (plan 18-07/18-08) so
@@ -175,7 +214,7 @@ export const CHAIN_TEMPLATES: Record<string, ChainTemplate> = {
         chainId: 1,
         name: 'eth',
         displayName: '[ETH]',
-        nativeCurrency: 'ETH',
+        nativeCurrency: NATIVE_CURRENCY_BY_CHAIN.eth,
         wethAddress: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
         dexes: [
             {
@@ -229,15 +268,17 @@ export const CHAIN_TEMPLATES: Record<string, ChainTemplate> = {
         defaultAntiRugGasMultiplier: 2.0,
         defaultAntiRugBackfillCapBlocks: 10,
         defaultAntiRugMaxBackfillBlocks: 7200,
+        defaultAntiRugRetryBlocks: 25,
         // Phase 20 / Plan 20-02 / D-GAS-BUFFER + OPS-LIVE-03: ETH defaults.
         defaultGasBuffer: '0.005',
         defaultBlockAgeToleranceSec: 300,
+        blockTimeMs: 12_000,
     },
     bsc: {
         chainId: 56,
         name: 'bsc',
         displayName: '[BSC]',
-        nativeCurrency: 'BNB',
+        nativeCurrency: NATIVE_CURRENCY_BY_CHAIN.bsc,
         wethAddress: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',
         dexes: [
             {
@@ -293,15 +334,17 @@ export const CHAIN_TEMPLATES: Record<string, ChainTemplate> = {
         defaultAntiRugGasMultiplier: 2.0,
         defaultAntiRugBackfillCapBlocks: 500,
         defaultAntiRugMaxBackfillBlocks: 7200,
+        defaultAntiRugRetryBlocks: 100,
         // Phase 20 / Plan 20-02 / D-GAS-BUFFER + OPS-LIVE-03: BSC defaults.
         defaultGasBuffer: '0.003',
         defaultBlockAgeToleranceSec: 60,
+        blockTimeMs: 3_000,
     },
     base: {
         chainId: 8453,
         name: 'base',
         displayName: '[BASE]',
-        nativeCurrency: 'ETH',
+        nativeCurrency: NATIVE_CURRENCY_BY_CHAIN.base,
         wethAddress: '0x4200000000000000000000000000000000000006',
         dexes: [
             {
@@ -350,15 +393,17 @@ export const CHAIN_TEMPLATES: Record<string, ChainTemplate> = {
         defaultAntiRugGasMultiplier: 2.0,
         defaultAntiRugBackfillCapBlocks: 500,
         defaultAntiRugMaxBackfillBlocks: 7200,
+        defaultAntiRugRetryBlocks: 150,
         // Phase 20 / Plan 20-02 / D-GAS-BUFFER + OPS-LIVE-03: Base defaults.
         defaultGasBuffer: '0.0005',
         defaultBlockAgeToleranceSec: 30,
+        blockTimeMs: 2_000,
     },
     arb: {
         chainId: 42161,
         name: 'arb',
         displayName: '[ARB]',
-        nativeCurrency: 'ETH',
+        nativeCurrency: NATIVE_CURRENCY_BY_CHAIN.arb,
         wethAddress: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1',
         dexes: [
             {
@@ -407,9 +452,11 @@ export const CHAIN_TEMPLATES: Record<string, ChainTemplate> = {
         defaultAntiRugGasMultiplier: 2.0,
         defaultAntiRugBackfillCapBlocks: 500,
         defaultAntiRugMaxBackfillBlocks: 7200,
+        defaultAntiRugRetryBlocks: 1000,
         // Phase 20 / Plan 20-02 / D-GAS-BUFFER + OPS-LIVE-03: Arb defaults.
         defaultGasBuffer: '0.0005',
         defaultBlockAgeToleranceSec: 30,
+        blockTimeMs: 250,
     },
 };
 
@@ -631,6 +678,32 @@ function mergeAllowlist(
 // Valid chain names for validation
 const VALID_CHAIN_NAMES = Object.keys(CHAIN_TEMPLATES);
 
+/**
+ * Phase 24 plan 24-09 Task 1 (AUD-DB-001, D-20): the spec table's per-chain default must be the
+ * template's own default (one default per key). A mismatch is a programming error, never an
+ * operator value problem, so it throws a plain Error naming both.
+ */
+function assertTemplateDefault(prefix: ChainPrefix, suffix: string, specDefault: number, templateDefault: string | number): void {
+    if (Number(templateDefault) !== specDefault) {
+        throw new Error(`chainRegistry: ${prefix}_${suffix} template default ${String(templateDefault)} differs from the parser's default ${specDefault} (src/utils/envNumber.ts CHAIN_ENV_NUMBER_SPECS)`);
+    }
+}
+
+/** A native amount as text: the operator's accepted text, else the template's default text. */
+function chainText(prefix: ChainPrefix, suffix: string, templateDefault: string): string {
+    const r = readChainEnvSetting(prefix, suffix);
+    if (r.text !== null) return r.text;
+    assertTemplateDefault(prefix, suffix, r.value, templateDefault);
+    return templateDefault;
+}
+
+/** A per-chain number read through the parser, its default checked against the template's. */
+function chainDefaultChecked(prefix: ChainPrefix, suffix: string, templateDefault: number): number {
+    const r = readChainEnvSetting(prefix, suffix);
+    if (r.text === null) assertTemplateDefault(prefix, suffix, r.value, templateDefault);
+    return r.value;
+}
+
 // ---------------------------------------------------------------------------
 // Registry builder
 // ---------------------------------------------------------------------------
@@ -652,6 +725,8 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
     }
 
     const registry = new Map<string, ChainConfig>();
+    // Plan 24-12 Task 5 (AUD-TX-019, D-17): every cross-key rule message of every chain, refused together.
+    const crossKeyMessages: string[] = [];
 
     for (const chainName of VALID_CHAIN_NAMES) {
         const template = CHAIN_TEMPLATES[chainName];
@@ -660,26 +735,25 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
         // Read per-chain env vars
         const httpRpcUrl = process.env[template.httpRpcEnv] || '';
         const wsRpcUrl = process.env[template.wsRpcEnv] || null;
-        const snipeAmount = process.env[`${template.envPrefix}_SNIPE_AMOUNT`] || template.defaultSnipeAmount;
-        const maxCapital = process.env[`${template.envPrefix}_MAX_CAPITAL`] || template.defaultMaxCapital;
-        const minLiquidityThreshold = process.env[`${template.envPrefix}_MIN_LIQUIDITY`] || template.defaultMinLiquidityThreshold;
+        // Phase 24 plan 24-09 Task 1 (AUD-DB-001, OD-25, D-19, D-20): every per-chain risk and config
+        // number goes through the one strict parser (src/utils/envNumber.ts CHAIN_ENV_NUMBER_SPECS).
+        // Unset or empty means the template default (unchanged); a malformed or out-of-range value
+        // throws EnvNumberError naming the key, so the boot refuses (the start's escalation reports
+        // it) instead of running with an amount or a cap no comparison can enforce. The native
+        // amounts stay text (parseEther reads them): the operator's text once the parser accepted it,
+        // else the template's own default text.
+        const prefix = template.envPrefix as ChainPrefix;
+        const snipeAmount = chainText(prefix, 'SNIPE_AMOUNT', template.defaultSnipeAmount);
+        const maxCapital = chainText(prefix, 'MAX_CAPITAL', template.defaultMaxCapital);
+        const minLiquidityThreshold = chainText(prefix, 'MIN_LIQUIDITY', template.defaultMinLiquidityThreshold);
 
         // Phase 20 / Plan 20-02 / D-GAS-BUFFER: env overlay for native-units gas
         // buffer (consumed by preflight + mid-run wallet floor formula).
-        const gasBuffer = process.env[`${template.envPrefix}_GAS_BUFFER`] || template.defaultGasBuffer;
+        const gasBuffer = chainText(prefix, 'GAS_BUFFER', template.defaultGasBuffer);
 
-        // Phase 20 / Plan 20-02 / OPS-LIVE-03: env overlay for RPC block-age
-        // tolerance. Fail-loud on NaN / <=0 mirroring the Phase 18 tax-threshold
-        // FATAL pattern at chainRegistry.ts:654-660 (T-20-W2-02 fail-closed).
-        const blockAgeRaw = process.env[`${template.envPrefix}_BLOCK_AGE_TOLERANCE_SEC`];
-        const blockAgeToleranceSec = blockAgeRaw ? Number(blockAgeRaw) : template.defaultBlockAgeToleranceSec;
-        if (Number.isNaN(blockAgeToleranceSec) || blockAgeToleranceSec <= 0) {
-            log.fatal(
-                { chain: chainName, key: `${template.envPrefix}_BLOCK_AGE_TOLERANCE_SEC`, value: blockAgeRaw },
-                'Block-age tolerance must be a positive number (seconds)'
-            );
-            process.exit(1);
-        }
+        // Phase 20 / Plan 20-02 / OPS-LIVE-03: env overlay for RPC block-age tolerance, positive and
+        // finite (plan 24-09: through the parser, which also refuses Infinity and `300s`).
+        const blockAgeToleranceSec = chainDefaultChecked(prefix, 'BLOCK_AGE_TOLERANCE_SEC', template.defaultBlockAgeToleranceSec);
 
         // Plan 18-06 HONEY-05: per-chain HoneypotChecker overlay.
         //   <PREFIX>_HONEYPOT_CHECKER_ADDRESS — operator OVERRIDE for the
@@ -689,29 +763,12 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
         //   Falls back to template default; null when neither is set
         //     (dispatch layer returns verdict='unknown' per D-UNKNOWN-POLICY).
         //   <PREFIX>_MAX_BUY_TAX_BPS, <PREFIX>_MAX_SELL_TAX_BPS — fail-loud
-        //     validated in [0, 10000] bps. Default 1000 (10%) per
-        //     D-TAX-THRESHOLDS.
+        //     validated as whole bps in [0, 10000] (plan 24-09: through the parser,
+        //     so `10.5` or `500bps` is refused, never read as 10 or 500). Default
+        //     1000 (10%) per D-TAX-THRESHOLDS.
         const honeypotCheckerAddress = process.env[`${template.envPrefix}_HONEYPOT_CHECKER_ADDRESS`] || template.defaultHoneypotCheckerAddress;
-        const maxBuyTaxBpsRaw = process.env[`${template.envPrefix}_MAX_BUY_TAX_BPS`] || String(template.defaultMaxBuyTaxBps);
-        const maxSellTaxBpsRaw = process.env[`${template.envPrefix}_MAX_SELL_TAX_BPS`] || String(template.defaultMaxSellTaxBps);
-        const maxBuyTaxBps = parseInt(maxBuyTaxBpsRaw, 10);
-        const maxSellTaxBps = parseInt(maxSellTaxBpsRaw, 10);
-        // Fail-loud (T-18-21 mitigation): a malformed bps env value silently
-        // parsing as NaN would disable the threshold gate downstream.
-        if (Number.isNaN(maxBuyTaxBps) || maxBuyTaxBps < 0 || maxBuyTaxBps > 10000) {
-            log.fatal(
-                { chain: chainName, key: `${template.envPrefix}_MAX_BUY_TAX_BPS`, value: maxBuyTaxBpsRaw },
-                'Tax threshold env var must be a valid bps integer in [0, 10000]'
-            );
-            process.exit(1);
-        }
-        if (Number.isNaN(maxSellTaxBps) || maxSellTaxBps < 0 || maxSellTaxBps > 10000) {
-            log.fatal(
-                { chain: chainName, key: `${template.envPrefix}_MAX_SELL_TAX_BPS`, value: maxSellTaxBpsRaw },
-                'Tax threshold env var must be a valid bps integer in [0, 10000]'
-            );
-            process.exit(1);
-        }
+        const maxBuyTaxBps = chainDefaultChecked(prefix, 'MAX_BUY_TAX_BPS', template.defaultMaxBuyTaxBps);
+        const maxSellTaxBps = chainDefaultChecked(prefix, 'MAX_SELL_TAX_BPS', template.defaultMaxSellTaxBps);
 
         // -------------------------------------------------------------------
         // Plan 19-02: per-chain anti-rug env overlay + fail-loud validation
@@ -723,145 +780,36 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
         // string (including 'TRUE', '1', undefined) yields false → dry-run.
         const antiRugLiveExecute = antiRugLiveExecuteRaw === 'true';
 
-        const antiRugLpRemovalPctRaw =
-            process.env[`${template.envPrefix}_ANTIRUG_LP_REMOVAL_PCT`] ??
-            String(template.defaultAntiRugLpRemovalPct);
-        const antiRugLpRemovalPct = Number(antiRugLpRemovalPctRaw);
-        if (
-            Number.isNaN(antiRugLpRemovalPct) ||
-            antiRugLpRemovalPct < 0 ||
-            antiRugLpRemovalPct > 100
-        ) {
-            log.fatal(
-                {
-                    chain: chainName,
-                    key: `${template.envPrefix}_ANTIRUG_LP_REMOVAL_PCT`,
-                    value: antiRugLpRemovalPctRaw,
-                },
-                'Anti-rug LP-removal-pct must be a number in [0, 100]'
-            );
-            process.exit(1);
+        // Phase 24 plan 24-09 Task 3 (AUD-ANTIRUG-017, OD-53, D-19, D-22): every anti-rug number through
+        // the one strict parser (src/utils/envNumber.ts CHAIN_ENV_NUMBER_SPECS). Unset or empty means the
+        // template default (was: `??` kept '' and Number('') made it 0); `abc`, `1e3`, a fraction where
+        // a whole number is needed, and an out-of-range value (GAS_MULTIPLIER above 5, LP_REMOVAL_PCT 0,
+        // CONFIRM_BLOCKS 0) throw EnvNumberError naming the key, so the boot refuses (was: FATAL +
+        // process.exit for some values, silent acceptance for others). Live/dry-run is not touched.
+        const antiRugLpRemovalPct = chainDefaultChecked(prefix, 'ANTIRUG_LP_REMOVAL_PCT', template.defaultAntiRugLpRemovalPct);
+        const antiRugConfirmBlocks = chainDefaultChecked(prefix, 'ANTIRUG_CONFIRM_BLOCKS', template.defaultAntiRugConfirmBlocks);
+        const antiRugCBTriggers = chainDefaultChecked(prefix, 'ANTIRUG_CIRCUIT_BREAKER_TRIGGERS', template.defaultAntiRugCircuitBreakerTriggers);
+        const antiRugCBWindowHours = chainDefaultChecked(prefix, 'ANTIRUG_CIRCUIT_BREAKER_WINDOW_HOURS', template.defaultAntiRugCircuitBreakerWindowHours);
+        const antiRugGasMultiplier = chainDefaultChecked(prefix, 'ANTIRUG_GAS_MULTIPLIER', template.defaultAntiRugGasMultiplier);
+        const antiRugBackfillCapBlocks = chainDefaultChecked(prefix, 'ANTIRUG_BACKFILL_CAP_BLOCKS', template.defaultAntiRugBackfillCapBlocks);
+        const antiRugMaxBackfillBlocks = chainDefaultChecked(prefix, 'ANTIRUG_MAX_BACKFILL_BLOCKS', template.defaultAntiRugMaxBackfillBlocks);
+        const antiRugRetryBlocks = chainDefaultChecked(prefix, 'ANTIRUG_RETRY_BLOCKS', template.defaultAntiRugRetryBlocks);
+        // Plan 24-12 Task 5 (AUD-TX-019, OD-55, D-17): the total gas-price ceilings (wei, exact), and the
+        // cross-key rules of this prefix (the anti-rug ceiling at least 1.125 x the routine one).
+        const maxGasPriceWei = readChainGweiWei(prefix, 'MAX_GAS_PRICE_GWEI');
+        const antiRugMaxGasPriceWei = readChainGweiWei(prefix, 'ANTIRUG_MAX_GAS_PRICE_GWEI');
+        // Plan 24-12 Task 6 (AUD-TX-016, OD-55, D-17): this chain's tip floor and per-retry step (wei, exact).
+        const priorityFeeStepWei = readChainGweiWei(prefix, 'PRIORITY_FEE_STEP_GWEI');
+        const priorityFeeFloorWei = readChainGweiWei(prefix, 'PRIORITY_FEE_FLOOR_GWEI');
+        for (const rule of CROSS_KEY_RULES) {
+            const message = rule.check(process.env, prefix);
+            if (message !== null) crossKeyMessages.push(message);
         }
-
-        const antiRugConfirmBlocksRaw =
-            process.env[`${template.envPrefix}_ANTIRUG_CONFIRM_BLOCKS`] ??
-            String(template.defaultAntiRugConfirmBlocks);
-        const antiRugConfirmBlocks = Number(antiRugConfirmBlocksRaw);
-        if (
-            Number.isNaN(antiRugConfirmBlocks) ||
-            !Number.isInteger(antiRugConfirmBlocks) ||
-            antiRugConfirmBlocks < 0
-        ) {
-            log.fatal(
-                {
-                    chain: chainName,
-                    key: `${template.envPrefix}_ANTIRUG_CONFIRM_BLOCKS`,
-                    value: antiRugConfirmBlocksRaw,
-                },
-                'Anti-rug confirm-blocks must be a non-negative integer'
+        // The one cross-key rule the registry enforced, kept: the backfill ceiling is at least one chunk.
+        if (antiRugMaxBackfillBlocks < antiRugBackfillCapBlocks) {
+            throw new Error(
+                `${prefix}_ANTIRUG_MAX_BACKFILL_BLOCKS (${antiRugMaxBackfillBlocks}) must be at least ${prefix}_ANTIRUG_BACKFILL_CAP_BLOCKS (${antiRugBackfillCapBlocks}): the backfill ceiling must hold one getLogs chunk`,
             );
-            process.exit(1);
-        }
-
-        const antiRugCBTriggersRaw =
-            process.env[`${template.envPrefix}_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS`] ??
-            String(template.defaultAntiRugCircuitBreakerTriggers);
-        const antiRugCBTriggers = Number(antiRugCBTriggersRaw);
-        if (
-            Number.isNaN(antiRugCBTriggers) ||
-            !Number.isInteger(antiRugCBTriggers) ||
-            antiRugCBTriggers < 1
-        ) {
-            log.fatal(
-                {
-                    chain: chainName,
-                    key: `${template.envPrefix}_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS`,
-                    value: antiRugCBTriggersRaw,
-                },
-                'Anti-rug circuit-breaker triggers must be an integer >= 1'
-            );
-            process.exit(1);
-        }
-
-        const antiRugCBWindowHoursRaw =
-            process.env[`${template.envPrefix}_ANTIRUG_CIRCUIT_BREAKER_WINDOW_HOURS`] ??
-            String(template.defaultAntiRugCircuitBreakerWindowHours);
-        const antiRugCBWindowHours = Number(antiRugCBWindowHoursRaw);
-        if (
-            Number.isNaN(antiRugCBWindowHours) ||
-            !Number.isInteger(antiRugCBWindowHours) ||
-            antiRugCBWindowHours < 1
-        ) {
-            log.fatal(
-                {
-                    chain: chainName,
-                    key: `${template.envPrefix}_ANTIRUG_CIRCUIT_BREAKER_WINDOW_HOURS`,
-                    value: antiRugCBWindowHoursRaw,
-                },
-                'Anti-rug circuit-breaker window-hours must be an integer >= 1'
-            );
-            process.exit(1);
-        }
-
-        const antiRugGasMultiplierRaw =
-            process.env[`${template.envPrefix}_ANTIRUG_GAS_MULTIPLIER`] ??
-            String(template.defaultAntiRugGasMultiplier);
-        const antiRugGasMultiplier = Number(antiRugGasMultiplierRaw);
-        if (
-            Number.isNaN(antiRugGasMultiplier) ||
-            antiRugGasMultiplier < 1.0
-        ) {
-            log.fatal(
-                {
-                    chain: chainName,
-                    key: `${template.envPrefix}_ANTIRUG_GAS_MULTIPLIER`,
-                    value: antiRugGasMultiplierRaw,
-                },
-                'Anti-rug gas multiplier must be a number >= 1.0 (sub-1 is backward)'
-            );
-            process.exit(1);
-        }
-
-        const antiRugBackfillCapBlocksRaw =
-            process.env[`${template.envPrefix}_ANTIRUG_BACKFILL_CAP_BLOCKS`] ??
-            String(template.defaultAntiRugBackfillCapBlocks);
-        const antiRugBackfillCapBlocks = Number(antiRugBackfillCapBlocksRaw);
-        if (
-            Number.isNaN(antiRugBackfillCapBlocks) ||
-            !Number.isInteger(antiRugBackfillCapBlocks) ||
-            antiRugBackfillCapBlocks < 1 ||
-            antiRugBackfillCapBlocks > 100_000
-        ) {
-            log.fatal(
-                {
-                    chain: chainName,
-                    key: `${template.envPrefix}_ANTIRUG_BACKFILL_CAP_BLOCKS`,
-                    value: antiRugBackfillCapBlocksRaw,
-                },
-                'Anti-rug backfill-cap-blocks must be an integer in [1, 100000]'
-            );
-            process.exit(1);
-        }
-
-        const antiRugMaxBackfillBlocksRaw =
-            process.env[`${template.envPrefix}_ANTIRUG_MAX_BACKFILL_BLOCKS`] ??
-            String(template.defaultAntiRugMaxBackfillBlocks);
-        const antiRugMaxBackfillBlocks = Number(antiRugMaxBackfillBlocksRaw);
-        if (
-            Number.isNaN(antiRugMaxBackfillBlocks) ||
-            !Number.isInteger(antiRugMaxBackfillBlocks) ||
-            antiRugMaxBackfillBlocks < antiRugBackfillCapBlocks
-        ) {
-            log.fatal(
-                {
-                    chain: chainName,
-                    key: `${template.envPrefix}_ANTIRUG_MAX_BACKFILL_BLOCKS`,
-                    value: antiRugMaxBackfillBlocksRaw,
-                    backfillCapBlocks: antiRugBackfillCapBlocks,
-                },
-                'Anti-rug max-backfill-blocks must be an integer >= backfill-cap-blocks'
-            );
-            process.exit(1);
         }
 
         // Operator allowlist overlay: comma-separated checksummed addresses.
@@ -1012,6 +960,7 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
                 gasMultiplier: antiRugGasMultiplier,
                 backfillCapBlocks: antiRugBackfillCapBlocks,
                 maxBackfillBlocks: antiRugMaxBackfillBlocks,
+                retryBlocks: antiRugRetryBlocks,
                 // WR-08: per-pool-type allowlist extras feed only their
                 // matching list. The deprecated unified ALLOWLIST_EXTRA
                 // contributes to BOTH (preserved for backward compat).
@@ -1024,17 +973,26 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
                     antiRugAllowlistExtraV3
                 ),
             },
-            gas: template.gas,
+            gas: { ...template.gas, maxGasPriceWei, antiRugMaxGasPriceWei, priorityFeeStepWei, priorityFeeFloorWei },
             snipeAmount,
             // Phase 20 / Plan 20-02 — wired into ChainConfig for preflight + mid-run.
             gasBuffer,
             blockAgeToleranceSec,
+            confirmDepth: readChainEnvNumber(template.envPrefix as ChainPrefix, 'CONFIRM_DEPTH'),
+            factoryRescanBlocks: readChainEnvNumber(template.envPrefix as ChainPrefix, 'FACTORY_RESCAN_BLOCKS'),
+            blockTimeMs: template.blockTimeMs,
             maxCapital,
             explorerUrl: template.explorerUrl,
             minLiquidityThreshold,
         };
 
         registry.set(chainName, chainConfig);
+    }
+
+    // Plan 24-12 Task 5 (AUD-TX-019, D-17): the boot refuses, before any provider, wallet or listener
+    // exists (startMultiChainBot builds the registry first), on every cross-key message at once.
+    if (crossKeyMessages.length > 0) {
+        throw new Error(`chainRegistry: the gas-price ceilings are inconsistent: ${crossKeyMessages.join('; ')}`);
     }
 
     const enabledChains = [...registry.values()].filter(c => c.enabled);
@@ -1062,18 +1020,26 @@ export function getEnabledChains(registry: Map<string, ChainConfig>): ChainConfi
  * Provides HTTP/WS providers, wallet, and a chain-scoped pino logger.
  */
 export function createChainContext(chain: ChainConfig): ChainContext {
-    const httpProvider = getProvider(chain.name, chain.httpRpcUrl);
-    const wsProvider = getWsProvider(chain.name, chain.wsRpcUrl, chain.chainId);
+    const httpProvider = getProvider(chain.name, chain.httpRpcUrl, chain.chainId);
+    // The chain's WebSocket owner builds the provider (through its one creator) and alone replaces
+    // it; ctx.wsProvider reads the owner's current provider every time (Phase 24 plan 24-07, D-38).
+    getWsProvider(chain.name, chain.wsRpcUrl, chain.chainId);
+    const wsOwner = chain.wsRpcUrl ? getWsOwner(chain.name, chain.wsRpcUrl, chain.chainId) : null;
+    wsOwner?.configure({ blockTimeMs: chain.blockTimeMs, readHead: () => httpProvider.getBlockNumber() });
     const wallet = new ethers.Wallet(process.env.PRIVATE_KEY!, httpProvider);
     const chainLog = logger.child({ chain: chain.name });
 
-    return {
+    const ctx: ChainContext = {
         chain,
         httpProvider,
-        wsProvider,
+        get wsProvider(): WebSocketProvider | null {
+            return wsOwner?.current ?? null;
+        },
         wallet,
         log: chainLog,
     };
+    Object.defineProperty(ctx, 'wsOwner', { value: wsOwner, enumerable: false });
+    return ctx;
 }
 
 // ---------------------------------------------------------------------------

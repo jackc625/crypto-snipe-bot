@@ -116,7 +116,9 @@ describe('Phase 19 — CircuitBreakerBanner', () => {
     });
 
     it('Test 31: banner headline includes "ANTI-RUG HALTED ON"', () => {
-        expect(src).toContain('ANTI-RUG HALTED ON');
+        // Plan 24-28 (AUD-DASH-017): the headline comes from dashboard/src/lib/antiRugSurfaces.ts breakerHeadline.
+        expect(src).toContain('breakerHeadline(trips)');
+        expect(readDashboardSrc('lib/antiRugSurfaces.ts')).toContain('ANTI-RUG HALTED ON');
     });
 
     it('Test 29: uses bg-loss full-bleed strip', () => {

@@ -1,0 +1,64 @@
+{
+  "id": "AUD-TESTI-033",
+  "title": "five of the D-57 lending cases in test/realpath/nonceLock.test.ts wait for the lender with no bound, so a lock change that never gives the lender its lock back fails them by the 15 s test timeout instead of on their own assertion, and the timed-out body then runs on into the next test of the file",
+  "kind": "finding",
+  "area": "test",
+  "slice": "TESTI",
+  "severity": "S4",
+  "capital_impact": "none",
+  "classes": [
+    "C07"
+  ],
+  "files": [
+    "test/realpath/nonceLock.test.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "test/realpath/nonceLock.test.ts:737-740@8515b737e8a77c8111c7435dc7f69b854fde081d",
+      "note": "settle(...ps) is await Promise.allSettled(ps) with no time bound, then stepFor(10, 1); cases (i) :762, (ii) :784, (iii) :813, (vii) :919 and (xi) :1038 call it on the lender's promise before their first assertion, so a lender that never resumes leaves the test awaiting forever"
+    },
+    {
+      "type": "code",
+      "ref": "test/realpath/nonceLock.test.ts:847@8515b737e8a77c8111c7435dc7f69b854fde081d",
+      "note": "the established pattern the five cases do not follow: (iv), (viii) and (ix) step a bounded fake-time window ('A bounded window (the bodies make no RPC call), so a lender that never resumes reads pending') and then assert, so the same fault reads as an assertion failure"
+    },
+    {
+      "type": "command",
+      "ref": "node mutation-sweep.cjs <scratch> lending (plan 24-08 Task 2, Node 22.16.0, scratch worktree at 5f5fedfa4d681c2a57f9545ef70669783d4aa1f3 outside the repo, run vpu-20261116T150412-16740-1547e1 for the unmutated file)",
+      "note": "case (ii) under the mutation 'finishTakerTurn releases an unsettled grant with a plain release and returns' (the lender is never re-queued, so lendToPriority never resolves): the case failed after 17.6 s with Vitest's timeout error (STACK_TRACE_ERROR at the it() line, nonceLock.test.ts:764:5), not on an assertion; under the settled-path form of the named mutation it failed in 3.5 s on its own assertion (expected null to deeply equal { status: 'unused' }, :781). Unmutated, all 32 cases passed."
+    }
+  ],
+  "sibling_sites_checked": "Every case of the lending describe at HEAD 8515b73 (nonceLock.test.ts:731-1043): (i), (ii), (iii), (vii), (xi) await the lender through settle() before asserting; (iv), (viii), (ix) step a bounded window first; (v) and (x) assert the yield wake-up before their settle() and only await the holder afterwards; (vi) awaits a holder that never lends. The promotion cases (p1)-(p5) and the other describes of the file await held promises only after the holder releases (h.release()) and assert on outcome trackers. AUD-EXIT-014.test.ts drives with driveChain/releaseAndDrive, which are bounded (maxVirtualMs).",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S4 (hygiene), capital none, graded by the 24-08 Wave A gate executor under the operator's standing instruction of 2026-11-11 (\"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"), without a stop. The cases still fail (a timeout is a failed test, never a false pass), so no lending regression can pass unseen; what is lost is the diagnosis: the failure names no assertion, costs the full testTimeout, and, because a timed-out realpath body keeps running (AUD-TESTI-029), the next test of the file can be reported failing in its place. No src/ path and no rail is involved. Not S3: the guard keeps its RED; only its failure shape is wrong.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TESTI-029"
+  ],
+  "tags": [
+    "test-quality",
+    "found-by-realpath-harness",
+    "phase-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Phase 29 (S4, on no Phase 24 card), or 24-12 when it extends the lending cases: give settle() a bounded fake-time window (for example stepFor(1_000, 10) and then read lender.outcome()), as (iv), (viii) and (ix) do, so a lender that never resumes reads 'pending' on an assertion.",
+  "reported_by": [
+    "claude (24-08 Wave A gate executor)"
+  ],
+  "found_date": "2026-11-16",
+  "audited_sha": "8515b737e8a77c8111c7435dc7f69b854fde081d",
+  "affected_cases": [
+    "test/realpath/nonceLock.test.ts \"(i) a lend hands the lock to the first eligible priority waiter, which reads the grant, and the lender resumes with its result\"",
+    "test/realpath/nonceLock.test.ts \"(ii) an unsettled grant runs no ineligible priority waiter and no routine waiter: the lender resumes unused before both\"",
+    "test/realpath/nonceLock.test.ts \"(iii) after a taken grant, priority waiters queued meanwhile run before the lender and no routine waiter does\"",
+    "test/realpath/nonceLock.test.ts \"(vii) isActive reads false while the lock is lent and true once the lender resumes\"",
+    "test/realpath/nonceLock.test.ts \"(xi) a promoted taker: lendToPriority grants a routine waiter a ticket promotion renamed antirug.sell, and its op reads the grant\""
+  ],
+  "owner_phase": "29",
+  "found_phase": "24"
+}

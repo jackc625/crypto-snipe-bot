@@ -30,7 +30,7 @@
     }
   ],
   "sibling_sites_checked": "Both pollers and both WS listeners checked; no use of confirmations, removed logs or block hashes anywhere in the slice (C08 search).",
-  "status": "confirmed",
+  "status": "verified",
   "origin": "research-candidate",
   "rc": [],
   "research_suggested_severity": null,
@@ -47,5 +47,12 @@
     "claude (22-17 executor)"
   ],
   "found_date": "2026-11-06",
-  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820"
+  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "Each factory HTTP poll also rescans the last <PREFIX>_FACTORY_RESCAN_BLOCKS blocks (ETH 3) with getLogsChunked, de-duplicated by pair (bounded)",
+    "test_id": "AUD-BUY-019",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-BUY-019.json"
+  }
 }

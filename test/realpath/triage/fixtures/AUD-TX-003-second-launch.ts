@@ -11,7 +11,8 @@
 //   - token B: the plain ERC-20 runtime code, name/symbol/decimals/totalSupply/tradingEnabled, the
 //     limit functions revert as on a token without them, balanceOf (the pair holds B's reserve,
 //     the wallet holds what its mined sushiswap buys bought at B's reserves);
-//   - pair B: token0/token1/getReserves/totalSupply;
+//   - pair B: token0/token1/getReserves/totalSupply, and balanceOf (its whole LP with the scenario's
+//     lock custodian, plan 24-11);
 //   - the sushiswap router: getAmountsOut and swapExactETHForTokens, constant product on B's
 //     reserves (the scenario token has no pair on sushiswap, so a path through it reverts empty);
 //   - the HoneypotChecker: checkV2 is re-served for both tokens with the same clean round trip the
@@ -34,6 +35,8 @@ const V2_ROUTER = new Interface(['function addLiquidityETH(address token, uint25
 const V2_FACTORY = new Interface(['event PairCreated(address indexed token0, address indexed token1, address pair, uint256)']);
 /** CREATE2 pair init code hash of the real SushiSwap V2 factory on Ethereum. */
 const SUSHI_INIT_CODE_HASH = '0xe18a34eb0e04b04f7a0ac29a6e80748dca96319b42c520363afb7d6c5a5f0f1a';
+/** CREATE2 pair init code hash of the real Uniswap V2 factory on Ethereum (B's DEX when the scenario itself runs on sushiswap-v2). */
+const UNISWAP_INIT_CODE_HASH = '0x96e8ac4277198ff8b6f785478aa9a39f403cb768dd02cbee326c3e7da348845f';
 const UNICRYPT_PREFIX = 'https://api.unicrypt.network/api/v2/locker/pair/';
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 const ERC20_SELECTORS = ['06fdde03', '95d89b41', '313ce567', '18160ddd', '70a08231', 'a9059cbb', '095ea7b3', 'dd62ed3e', '23b872dd'];
@@ -57,7 +60,7 @@ function isqrt(n: bigint): bigint {
 }
 
 export interface SecondLaunch {
-    /** The sushiswap-v2 DEX config of the chain (the bot's own registry entry). */
+    /** The DEX B is launched on (the bot's own registry entry): sushiswap-v2, or uniswap-v2 when the scenario runs on sushiswap-v2. */
     dex: Scenario<'v2'>['dex'];
     token: string;
     pair: string;
@@ -66,15 +69,21 @@ export interface SecondLaunch {
     fire(): Promise<{ block: number; log: FakeLog }>;
 }
 
+// Plan 24-13 continuation (operator ruling D-70): a scenario that runs on sushiswap-v2 gets B on uniswap-v2,
+// the chain's FIRST V2 DEX, which the deliberate-buy startup step (src/bot.ts runDeliberateBuy) buys on, so
+// a test can make a deliberate buy of a second token while the scenario token is held. A uniswap-v2
+// scenario gets B on sushiswap-v2, exactly as before (every earlier caller).
 export function secondLaunch(sc: Scenario<'v2'>): SecondLaunch {
-    if (sc.chain !== 'eth' || sc.dex.name !== 'uniswap-v2') throw new Error('secondLaunch: needs an ETH uniswap-v2 scenario');
-    const dex = sc.ctx.chain.dexes.find((d) => d.dexType === 'v2' && d.name === 'sushiswap-v2') as Scenario<'v2'>['dex'] | undefined;
-    if (!dex) throw new Error('secondLaunch: the ETH chain has no sushiswap-v2 DEX');
+    if (sc.chain !== 'eth' || (sc.dex.name !== 'uniswap-v2' && sc.dex.name !== 'sushiswap-v2')) throw new Error('secondLaunch: needs an ETH uniswap-v2 or sushiswap-v2 scenario');
+    const bName = sc.dex.name === 'uniswap-v2' ? 'sushiswap-v2' : 'uniswap-v2';
+    const initCodeHash = bName === 'sushiswap-v2' ? SUSHI_INIT_CODE_HASH : UNISWAP_INIT_CODE_HASH;
+    const dex = sc.ctx.chain.dexes.find((d) => d.dexType === 'v2' && d.name === bName) as Scenario<'v2'>['dex'] | undefined;
+    if (!dex) throw new Error(`secondLaunch: the ETH chain has no ${bName} DEX`);
     const { node, weth } = sc;
     const wallet = sc.wallet.address.toLowerCase();
     const token = labelAddress('eth.v2.token-b');
     const [token0, token1] = token.toLowerCase() < weth.toLowerCase() ? [token, weth] : [weth, token];
-    const pair = getCreate2Address(dex.factoryAddress, solidityPackedKeccak256(['address', 'address'], [token0, token1]), SUSHI_INIT_CODE_HASH);
+    const pair = getCreate2Address(dex.factoryAddress, solidityPackedKeccak256(['address', 'address'], [token0, token1]), initCodeHash);
     const reserves = { weth: parseEther('5'), token: parseEther('1000000') };
     const tokenSupply = parseEther('1000000000');
     const lpSupply = isqrt(reserves.weth * reserves.token);
@@ -112,6 +121,10 @@ export function secondLaunch(sc: Scenario<'v2'>): SecondLaunch {
         return encodeResult(['uint112', 'uint112', 'uint32'], [r0, r1, Math.floor(Date.now() / 1000) - 12]);
     });
     node.setRead(pair, 'totalSupply()', encodeResult(['uint256'], [lpSupply]));
+    // Plan 24-11 (AUD-BUY-028, D-15): the lock gate reads LP balances on chain; pair B's whole LP sits
+    // with the scenario's lock custodian (the registry Unicrypt locker the Unicrypt answer below is
+    // counted against), as the scenario's own pair does (world.ts).
+    node.setRead(pair, 'balanceOf(address)', ({ args }) => encodeResult(['uint256'], [String(args[0]).toLowerCase() === sc.lpLockCustodian.toLowerCase() ? lpSupply : 0n]));
     node.setRead(router, 'getAmountsOut(uint256,address[])', ({ args }) => {
         const p = (args[1] as string[]).map(String);
         if (p.length !== 2) return revertReason('UniswapV2Library: INVALID_PATH');

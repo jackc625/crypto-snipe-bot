@@ -1,0 +1,88 @@
+{
+  "id": "AUD-SCRIPTS-020",
+  "title": "npm run db:upgrade and the new boot cannot see a running bot of the build that wrote the schema-7 database: its lock is in a per-user folder under any home, and BEGIN EXCLUSIVE in WAL mode ignores its idle connection, so the upgrade commits under it and the boot starts a second signer",
+  "kind": "finding",
+  "area": "scripts",
+  "slice": "SCRIPTS",
+  "severity": "S2",
+  "capital_impact": "LOSS",
+  "classes": [
+    "C07",
+    "C13",
+    "C15"
+  ],
+  "files": [
+    "scripts/db-upgrade.ts",
+    "src/utils/processLock.ts",
+    "src/main.ts",
+    "src/utils/dbUpgrade.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "scripts/db-upgrade.ts:17-22@627b697f97acc46924ca1636d54a3154fad144b7",
+      "note": "the header promises that a running bot (lock held) or any other writer (the exclusive lock refused) stops the script before any backup or write (24-REVIEW.md CR-27)"
+    },
+    {
+      "type": "code",
+      "ref": "scripts/db-upgrade.ts:180-188@627b697f97acc46924ca1636d54a3154fad144b7",
+      "note": "the only lock taken is the machine-wide one (acquireProcessLock(defaultLockDir(), wallet)); nothing reads the schema-7 build's per-user lock folder"
+    },
+    {
+      "type": "code",
+      "ref": "scripts/db-upgrade.ts:193-224@627b697f97acc46924ca1636d54a3154fad144b7",
+      "note": "a normal-mode connection and BEGIN EXCLUSIVE: in WAL mode that refuses only a writer caught mid-transaction, never an idle connection; between the released hold and runUpgradeTransaction the connection sits idle while the backup runs"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/processLock.ts:88-110@627b697f97acc46924ca1636d54a3154fad144b7",
+      "note": "the machine-wide folder of D-07; 3b7f30c1:src/utils/processLock.ts:76-87 put the lock under os.homedir() (USERPROFILE or HOME), which a process can point anywhere"
+    },
+    {
+      "type": "code",
+      "ref": "src/main.ts:212-218@627b697f97acc46924ca1636d54a3154fad144b7",
+      "note": "runMain takes only the machine-wide lock, then starts the bot: a schema-7 bot still running beside it is a second signer for the wallet"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-SCRIPTS-020.test.ts (24-31 slice 2, Node 22.16.0, at 627b697f)",
+      "note": "railed children on a temp repo with a schema-7 database, every child under its own temp home: (a) a process holding the database open idle: db:upgrade backs up and upgrades under it and the boot starts; (b) a live legacy per-user lock in the boot's second legacy folder and in db:upgrade's own: neither is refused, and no code computes the legacy folders; (c) with both holders alive the boot starts; (d) a process that opens the database after the backup reads it, and the upgrade commits under it (knownBug claims)"
+    }
+  ],
+  "sibling_sites_checked": "Every process that opens the live database or takes the wallet lock: src/main.ts runMain (the boot), scripts/db-upgrade.ts (the upgrade), src/utils/db.ts (the bot's own open, after the boot's checks; test/integration/dbGuards.test.ts bootHeld holds a connection while it opens, which is why the probe goes in runMain), scripts/preflight.ts and pause/resume (read-only or no database, no lock by design), scripts/backup-state.ts (raw fs reads, no SQLite). Only the boot and db:upgrade must exclude a running bot; both are fixed here.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital LOSS, graded by the 24-31 slice 2 executor under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"; ordered fixed in plan 24-31 by D-623, mechanism ruled by D-636. Effect: an old-build bot left running is upgraded under; it then writes buy amounts in the old units and 'failed' in the old meaning (the new resume skips such a held position: no exit monitor, no anti-rug), and the new boot starts a second signer for the wallet (nonce races, double sells). Condition: the operator runs db:upgrade or the new build while a bot of the schema-7 build is still running, which the operator confirmation of D-636 also guards.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TX-026",
+    "AUD-DB-034",
+    "AUD-SCRIPTS-016"
+  ],
+  "tags": [
+    "phase-24",
+    "code-review-24",
+    "capital"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-74",
+  "recommendation": "Fix in plan 24-31 Task 2 under D-120 (D-54, D-623, D-636): db:upgrade upgrades on a connection opened in SQLite exclusive locking mode before its backup and held to its commit, the boot probes the database the same way before the bot loads, and both read (never create) the schema-7 build's per-user lock in the two home folders the code can work out; the operator confirms no bot of any version runs before db:upgrade",
+  "reported_by": [
+    "claude (Phase 24 code review round 2, slice R5, reviewer ID CR-01; 24-REVIEW.md CR-27)",
+    "codex (24-REVIEWS.md at ccac2712, HIGH 1: the other-home case)",
+    "claude (24-31 executor, slice 2)"
+  ],
+  "found_date": "2026-12-07",
+  "audited_sha": "627b697f97acc46924ca1636d54a3154fad144b7",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "db:upgrade and the boot refuse while another process has the database open (exclusive-mode open) or a schema-7 bot holds its per-user lock in either home folder; db:upgrade holds its exclusive connection from before the backup to the commit",
+    "test_id": "AUD-SCRIPTS-020",
+    "fix_commit": "4c401619be184d17d829fadf137488359f24d605"
+  }
+}

@@ -1,206 +1,173 @@
 // dashboard/src/components/anti-rug/FrontrunDistributionPanel.tsx
-// Phase 19 / Plan 19-06 — Dry-run telemetry chart panel for the operator's
-// 7-day pre-live-flip review window (per D-LIVE-GATE).
+// Phase 24 / Plan 24-19 Task 10 (AUD-DASH-003, OD-67, D-45): the anti-rug dry-run review, read from the
+// server.
 //
-// Three chart sections per UI-SPEC §"Frontrun outcome distribution panel":
-//   1. Detection latency (ms) — histogram
-//   2. Flashbots simulate verdict — bars (ETH only; collapses on non-ETH)
-//   3. Post-hoc reality — 3 outcome bars
+// Before, this panel listed only the anti-rug events one browser tab had received since it opened (a
+// reload showed nothing), drew two charts of hard-coded zeros, offered a signal-source filter that
+// filtered nothing, and advised switching the chain to live selling after a week without false
+// positives, which nothing it showed could support.
 //
-// FilterChips multi-select per signal-source (V2 Pair.Burn / V2 LP transfer to
-// dead / V3 Pool.Burn / V3 Pool.Collect).
-//
-// References:
-//   - .planning/phases/19-anti-rug-runtime-monitoring/19-UI-SPEC.md
-//       §"Frontrun outcome distribution panel" (verbatim copy + filter labels)
-//   - dashboard/src/components/FilterChips.tsx — chip toggle precedent
-//   - dashboard/src/components/EventFeed.tsx — multi-select filter pattern
+// Now it loads GET /api/anti-rug/dry-run-events/:chain (every dry-run detection the bot recorded, with
+// what happened an hour later) on load, on each anti-rug push and each reconnect (useWs().antiRugActivity,
+// a refresh signal only: the list always comes from the server), and once a minute so outcomes written
+// by the server's hourly job appear. One row per detection: when, token, pool, block, the fired signals
+// with their measured values, the verdict, and the outcome after an hour (held or sold with the price
+// change, pending before it is measured, late by how long when measured more than 5 minutes after the
+// hour, or price unavailable). Counts above the table: total, pending, held, sold, price unavailable.
+// The decision to switch a chain to live selling is the operator's (OD-19, Phase 32); this panel only
+// shows the evidence.
 
-import { useState, useMemo } from 'react';
-import { Bar } from 'react-chartjs-2';
-import {
-  Chart as ChartJS,
-  CategoryScale,
-  LinearScale,
-  BarElement,
-  Title,
-  Tooltip,
-  Legend,
-} from 'chart.js';
-import type { AntiRugEvent } from '../../types/api';
-import { FilterChips } from '../FilterChips';
-
-// Register chart.js components once at module load.
-ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
+import { useEffect, useMemo, useState } from 'react';
+import { useApi } from '../../hooks/useApi';
+import { useWs } from '../../hooks/WebSocketContext';
+import { formatAddress } from '../../utils/formatters';
+import { outcomeCellText, outcomeKind, signalLines } from '../../lib/dryRunRows';
+import { copyText, type CopyResult } from '../../lib/copyText';
 
 interface FrontrunDistributionPanelProps {
   chain: string;
-  events: AntiRugEvent[];
 }
 
-const signalSourceOptions = [
-  { id: 'v2-pair-burn', label: 'V2 Pair.Burn' },
-  { id: 'v2-lp-transfer-dead', label: 'V2 LP transfer to dead' },
-  { id: 'v3-pool-burn', label: 'V3 Pool.Burn' },
-  { id: 'v3-pool-collect', label: 'V3 Pool.Collect' },
-];
+interface DryRunEvent {
+  id: number;
+  chain: string;
+  token: string;
+  pool: string | null;
+  block: number | null;
+  detectedAt: number;
+  // Plan 24-28 (AUD-DASH-022): as the route answers it, so possibly { unparsed: <text> }; read by dashboard/src/lib/dryRunRows.ts.
+  signals: unknown;
+  verdict: string;
+  tradeId: number | null;
+  priceAtDetection: string | null;
+  outcome: unknown;
+  outcomeAt: number | null;
+}
 
-export function FrontrunDistributionPanel({ chain, events }: FrontrunDistributionPanelProps) {
-  const [selectedSources, setSelectedSources] = useState<Set<string>>(new Set());
+interface DryRunEventsResponse {
+  chain: string;
+  events: DryRunEvent[];
+}
 
-  const toggleSource = (id: string) => {
-    setSelectedSources((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+/** An outcome measured later than this after the hour is shown as late. */
+const LATE_SHOWN_MS = 5 * 60 * 1000;
+/** How often the panel refetches, so outcomes the server writes later appear. */
+const REFRESH_MS = 60 * 1000;
+
+function OutcomeCell({ e }: { e: DryRunEvent }) {
+  // Plan 24-28 (AUD-DASH-022): the text comes from dashboard/src/lib/dryRunRows.ts, which never trusts the stored shape.
+  const cell = outcomeCellText(e.outcome, LATE_SHOWN_MS);
+  return <span className={cell.text === 'pending' ? 'text-text-muted' : undefined} title={cell.title}>{cell.text}</span>;
+}
+
+function CopyAddress({ address }: { address: string }) {
+  // Plan 24-28 (AUD-DASH-023): the write is awaited (dashboard/src/lib/copyText.ts); "copied" only when it succeeded.
+  const [copyState, setCopyState] = useState<CopyResult | 'idle'>('idle');
+  const copy = async () => {
+    const result = await copyText(navigator.clipboard?.writeText.bind(navigator.clipboard), address);
+    setCopyState(result);
+    setTimeout(() => setCopyState('idle'), 2000);
   };
+  return (
+    <span className="whitespace-nowrap">
+      <span title={address}>{formatAddress(address)}</span>{' '}
+      <button type="button" onClick={copy} className="text-xs text-text-muted hover:text-text underline">
+        {copyState === 'copied' ? 'copied' : copyState === 'failed' ? 'copy failed' : 'copy'}
+      </button>
+    </span>
+  );
+}
 
-  // Filter events by chain + selected signal sources (empty selection = show all).
-  const filtered = useMemo(() => {
-    return events.filter((e) => {
-      if (e.chain !== chain) return false;
-      if (e.kind !== 'trigger') return false;
-      if (selectedSources.size === 0) return true;
-      // Outcomes vs source-tags are loosely coupled — for v6.17 we use the
-      // outcome marker as a proxy; future plan refines per signal-source.
-      return true;
-    });
-  }, [events, chain, selectedSources]);
+export function FrontrunDistributionPanel({ chain }: FrontrunDistributionPanelProps) {
+  const { antiRugActivity } = useWs();
+  const { data, loading, error, refetch } = useApi<DryRunEventsResponse>(`/api/anti-rug/dry-run-events/${encodeURIComponent(chain)}`);
 
-  const isEth = chain.toLowerCase() === 'eth';
+  // Each anti-rug push or reconnect is a refresh signal; the list itself always comes from the server.
+  useEffect(() => {
+    if (antiRugActivity > 0) refetch();
+  }, [antiRugActivity, refetch]);
 
-  // Detection latency histogram (best-effort — events don't currently carry
-  // latency in the AntiRugEvent type; renders empty/placeholder bins).
-  const latencyData = useMemo(() => {
-    const bins = ['<100ms', '100-300ms', '300-500ms', '500-1s', '>1s'];
-    const counts = [0, 0, 0, 0, 0];
-    // Phase 19-06 — telemetry payload to be wired in 19-07 fork test;
-    // currently no latency-bearing field on AntiRugEvent.
-    return { labels: bins, counts };
-  }, [filtered]);
+  // Outcomes are written by the server an hour after each detection, with no push.
+  useEffect(() => {
+    const t = setInterval(refetch, REFRESH_MS);
+    return () => clearInterval(t);
+  }, [refetch]);
 
-  // Post-hoc outcome counts
-  const outcomes = useMemo(() => {
-    let saved = 0;
-    let tooLate = 0;
-    let inconclusive = 0;
-    for (const e of filtered) {
-      if (e.outcome === 'would-have-saved-X-ETH') saved++;
-      else if (e.outcome === 'too-late') tooLate++;
-      else inconclusive++;
+  const events = useMemo(() => (data && data.chain === chain ? data.events : []), [data, chain]);
+  const counts = useMemo(() => {
+    const c = { total: events.length, pending: 0, held: 0, sold: 0, unavailable: 0 };
+    for (const e of events) {
+      const k = outcomeKind(e.outcome);
+      if (k === 'pending') c.pending++;
+      else if (k === 'held') c.held++;
+      else if (k === 'sold') c.sold++;
+      else if (k === 'price-unavailable') c.unavailable++;
     }
-    return { saved, tooLate, inconclusive };
-  }, [filtered]);
+    return c;
+  }, [events]);
 
   const upper = chain.toUpperCase();
 
   return (
     <div className="bg-surface-light border border-border rounded-lg p-4">
       <div className="mb-4">
-        <h3 className="text-xl font-bold leading-[1.2]">Frontrun Outcome Distribution</h3>
-        <p className="text-xs text-text-muted mt-1">7-day dry-run review window for {upper}</p>
+        <h3 className="text-xl font-bold leading-[1.2]">Anti-Rug Dry-Run Review</h3>
+        <p className="text-xs text-text-muted mt-1">
+          Dry-run detections recorded by the bot on {upper} (nothing was sold), and what happened an hour later.
+        </p>
       </div>
 
-      <div className="mb-4">
-        <p className="text-xs text-text-muted mb-2">Filter by signal-source</p>
-        <FilterChips
-          options={signalSourceOptions}
-          selected={selectedSources}
-          onToggle={toggleSource}
-        />
-      </div>
-
-      {filtered.length === 0 ? (
-        <div className="text-sm text-text-muted py-6 text-center">
-          <p className="font-bold mb-1">No dry-run events yet on {upper}</p>
-          <p>
-            Anti-rug events will appear here as the bot detects them during the 7-day dry-run window. After 7 days with zero false positives, you can flip {upper}_ANTIRUG_LIVE_EXECUTE=true in .env and restart.
-          </p>
-        </div>
+      {error && !data ? (
+        <p className="text-sm text-red-400 py-4">{error}</p>
+      ) : loading && !data ? (
+        <p className="text-sm text-text-muted py-4">Loading dry-run detections...</p>
+      ) : events.length === 0 ? (
+        <p className="text-sm text-text-muted py-6 text-center">No dry-run detections recorded yet.</p>
       ) : (
-        <div className="space-y-6">
-          {/* Detection latency histogram */}
-          <div>
-            <h4 className="text-xs text-text-muted font-bold mb-2">Detection latency (ms)</h4>
-            <div style={{ maxHeight: 200 }}>
-              <Bar
-                data={{
-                  labels: latencyData.labels,
-                  datasets: [
-                    {
-                      label: 'Events',
-                      data: latencyData.counts,
-                      backgroundColor: '#3b82f6',
-                    },
-                  ],
-                }}
-                options={{
-                  responsive: true,
-                  maintainAspectRatio: false,
-                  plugins: { legend: { display: false } },
-                }}
-              />
-            </div>
+        <>
+          <div className="flex flex-wrap gap-4 mb-3 text-xs">
+            <span>Total: <strong>{counts.total}</strong></span>
+            <span>Pending: <strong>{counts.pending}</strong></span>
+            <span>Held: <strong>{counts.held}</strong></span>
+            <span>Sold: <strong>{counts.sold}</strong></span>
+            <span>Price unavailable: <strong>{counts.unavailable}</strong></span>
           </div>
-
-          {/* Flashbots verdict — ETH only */}
-          <div>
-            <h4 className="text-xs text-text-muted font-bold mb-2">Flashbots simulate verdict</h4>
-            {isEth ? (
-              <div style={{ maxHeight: 200 }}>
-                <Bar
-                  data={{
-                    labels: ['Win', 'Loss', 'Skip'],
-                    datasets: [
-                      {
-                        label: 'Verdicts',
-                        data: [0, 0, 0],
-                        backgroundColor: ['#22c55e', '#ef4444', '#94a3b8'],
-                      },
-                    ],
-                  }}
-                  options={{
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: { legend: { display: false } },
-                  }}
-                />
-              </div>
-            ) : (
-              <p className="text-sm text-text-muted py-2">Not applicable on {upper}</p>
-            )}
+          {error && <p className="text-xs text-red-400 mb-2">Refresh failed: {error}</p>}
+          <div className="max-h-[400px] overflow-auto">
+            <table className="w-full text-sm">
+              <thead className="text-xs text-text-muted text-left">
+                <tr>
+                  <th className="px-2 py-1">Detected</th>
+                  <th className="px-2 py-1">Token</th>
+                  <th className="px-2 py-1">Pool</th>
+                  <th className="px-2 py-1">Block</th>
+                  <th className="px-2 py-1">Signals</th>
+                  <th className="px-2 py-1">Verdict</th>
+                  <th className="px-2 py-1">Outcome after 1 h</th>
+                </tr>
+              </thead>
+              <tbody>
+                {events.map((e) => (
+                  <tr key={e.id} className="border-t border-border align-top">
+                    <td className="px-2 py-1 whitespace-nowrap">{new Date(e.detectedAt).toLocaleString()}</td>
+                    <td className="px-2 py-1"><CopyAddress address={e.token} /></td>
+                    <td className="px-2 py-1">{e.pool ? <span title={e.pool}>{formatAddress(e.pool)}</span> : '--'}</td>
+                    <td className="px-2 py-1">{e.block ?? '--'}</td>
+                    <td className="px-2 py-1">
+                      {signalLines(e.signals)?.map((line, i) => (
+                        <div key={i} className="whitespace-nowrap">
+                          {line}
+                        </div>
+                      )) ?? '--'}
+                    </td>
+                    <td className="px-2 py-1">{e.verdict}</td>
+                    <td className="px-2 py-1"><OutcomeCell e={e} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-
-          {/* Post-hoc outcomes — 3 bars */}
-          <div>
-            <h4 className="text-xs text-text-muted font-bold mb-2">Post-hoc reality</h4>
-            <div style={{ maxHeight: 200 }}>
-              <Bar
-                data={{
-                  labels: [
-                    'Would have saved ETH',
-                    'Too late — already drained',
-                    'Inconclusive (data missing)',
-                  ],
-                  datasets: [
-                    {
-                      label: 'Outcomes',
-                      data: [outcomes.saved, outcomes.tooLate, outcomes.inconclusive],
-                      backgroundColor: ['#22c55e', '#ef4444', '#94a3b8'],
-                    },
-                  ],
-                }}
-                options={{
-                  responsive: true,
-                  maintainAspectRatio: false,
-                  plugins: { legend: { display: false } },
-                }}
-              />
-            </div>
-          </div>
-        </div>
+        </>
       )}
     </div>
   );

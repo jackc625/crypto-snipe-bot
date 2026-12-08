@@ -57,6 +57,8 @@ let exitStateRow: {
 } = {
     trade_id: 1,
     entry_price: 1,
+    probe_amount_raw: '10000000000000000', // plan 24-17 Task 3 (D-30): the stored probe (1e16) and decimals (16) price as the mocked quote
+    token_decimals: 16,
     high_water_mark: 1,
     trailing_activated: 0,
     partial_tiers_completed: '[]',
@@ -69,14 +71,50 @@ let exitStateRow: {
 function setExitFailureCount(n: number) { exitStateRow.exit_failure_count = n; }
 function setOriginalTokenAmount(s: string) { exitStateRow.original_token_amount = s; }
 
+// Plan 24-12 Task 12 (AUD-EXIT-009, OD-54, D-04, D-05): the exit approvals and the public fallback sell settle
+// through the bounded settle helper; this file's stub sends are modelled by their stub wait(), exactly what
+// the old `await tx.wait()` read (test/helpers/exitSettleStub.ts). Every other settle is the real helper.
+vi.mock('../../../src/utils/txSettle', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle')>('../../../src/utils/txSettle');
+    const { exitSettleStub } = await import('../../helpers/exitSettleStub');
+    return { ...actual, settleUnderLock: exitSettleStub(actual.settleUnderLock as unknown as (...a: unknown[]) => Promise<unknown>) };
+});
+
 vi.mock('../../../src/utils/db', () => ({
     db: {},
     insertTrade: { run: insertTradeRun },
+    // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+    insertExitAttempt: vi.fn(() => 1),
+    appendExitAttemptHash: vi.fn(),
+    resolveExitAttempt: vi.fn(() => true),
+    markExitAttemptReorgedOut: vi.fn(() => true),
+    getExitAttempt: vi.fn(() => undefined),
+    selectUnresolvedExitAttempts: vi.fn(() => []),
+    hasUnresolvedExitAttempt: vi.fn(() => false),
+    // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): the anti-rug circuit breaker state (schema 16).
+    recordBreakerTrip: vi.fn(),
+    updateBreakerTripEvents: vi.fn(),
+    recordBreakerReset: vi.fn(() => true),
+    selectTrippedBreakers: vi.fn(() => []),
+    getBreakerRow: vi.fn(() => undefined),
+    selectOtherExitAttemptsOnChain: vi.fn(() => []),
+    parseExitAttemptHashes: vi.fn(() => []),
+    runInTransaction: vi.fn((fn: () => unknown) => fn()),
+    recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+        const r = (insertTradeRun as (r: unknown) => unknown)(row) as { lastInsertRowid?: number | bigint } | undefined;
+        const rowId = Number(r?.lastInsertRowid ?? 1);
+        also?.(rowId, true);
+        return { rowId, inserted: true };
+    }),
     updateTradeStatus: { run: updateTradeStatusRun },
     upsertExitState: { run: upsertExitStateRun },
+    rebaselineExitState: { run: vi.fn() }, // plan 24-17 Task 3 (D-30): the legacy-row re-baseline statement
     getExitState: { get: () => exitStateRow },
     deleteExitState: { run: deleteExitStateRun },
     markExitFailedHeld: { run: markExitFailedHeldRun },
+    // Plan 24-27 (AUD-EXIT-036, AUD-EXIT-043): the db statements the exit engine added.
+    resetExitFailures: { run: vi.fn() },
+    deleteClosedTradeExitStates: vi.fn(() => []),
     getTradeIdForPendingToken: { get: vi.fn() },
 }));
 
@@ -108,6 +146,9 @@ const releaseSellLockMock = vi.fn();
 const registerExitMonitorMock = vi.fn();
 const hasExitMonitorTimerMock = vi.fn();
 vi.mock('../../../src/utils/exitManager', () => ({
+    // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
+    requestAntiRugUpgrade: () => null,
+    markAntiRugAttempt: () => {},
     tryAcquireSellLock: tryAcquireSellLockMock,
     releaseSellLock: releaseSellLockMock,
     clearAllTimersForToken: clearAllTimersForTokenMock,
@@ -117,8 +158,13 @@ vi.mock('../../../src/utils/exitManager', () => ({
     releasePositionQueue: vi.fn(),
 }));
 
-const withNonceLockMock = vi.fn(async (_addr: string, op: () => Promise<unknown>) => op());
+const withNonceLockMock = vi.fn(async (_chain: string, _addr: string, op: () => Promise<unknown>) => op());
 vi.mock('../../../src/utils/nonceAuthority', () => ({
+    // Phase 24 plan 24-05 (AUD-EXIT-014): every exit run creates a nonce-lock ticket.
+    createNonceLockTicket: () => ({ promoted: false, promote: () => {}, finish: () => {} }),
+    // Plan 24-12 Task 10 (D-57): every exit acquisition body reads its takeover grant through the lock
+    // scope first; this mocked lock has no scope, so there is no grant (the path these cases test).
+    currentNonceLockScope: () => null,
     withNonceLock: withNonceLockMock,
 }));
 
@@ -164,9 +210,17 @@ vi.mock('ethers', async () => {
     const actual = await vi.importActual<typeof import('ethers')>('ethers');
     function MockContract(this: Record<string, unknown>) {
         this.balanceOf = () => Promise.resolve(nextBalance());
-        this.allowance = () => Promise.resolve(0n);
+        // Phase 24 plan 24-09 Task 5 (AUD-EXIT-022, OD-46, D-22): the dust check reads the token's
+        // decimals; a real 18-decimal token answers 18. Its floor (1e14 raw units) is below Test 6's
+        // relative threshold (1e17), so that boundary is unchanged.
+        this.decimals = () => Promise.resolve(18n);
+        // Plan 24-16 Task 4 (AUD-EXIT-004): a sufficient allowance, so no exit-time approval is sent (these
+        // cases are not about approvals; a short allowance now goes through the private approval path).
+        this.allowance = () => Promise.resolve(2n ** 256n - 1n);
         this.approve = () => Promise.resolve({ wait: () => Promise.resolve(null) });
-        this.getAmountsOut = () => Promise.resolve([0n, 0n]);
+        // Plan 24-16 (AUD-EXIT-001, D-28): a router answers a positive quote for the amount sold (a 0 quote
+        // is no floor, so a routine exit would send nothing and never reach the failures this file counts).
+        this.getAmountsOut = (amountIn: bigint) => Promise.resolve([amountIn, 1_000_000_000_000_000n]);
         this.swapExactTokensForETHSupportingFeeOnTransferTokens = () =>
             Promise.resolve({ hash: '0xpublic', wait: () => Promise.resolve({ blockNumber: 1 }) });
         this.interface = { encodeFunctionData: () => '0xdeadbeef' };
@@ -186,6 +240,8 @@ function buildCtx() {
             wethAddress: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
             snipeAmount: '0.01',
             gas: { multiplier: 1.2, maxGasLimit: 500_000n },
+            // Plan 24-16 (AUD-EXIT-001, D-28): the buy gate's maximum sell tax, which a routine V2 sell floor assumes for a position with no measured tax.
+            honeypotChecker: { maxSellTaxBps: 1000 },
             antiRug: { liveExecute: true, gasMultiplier: 2.0 },
         },
         wallet: { address: '0x1111111111111111111111111111111111111111' },
@@ -252,7 +308,7 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
 
         const ctx = buildCtx();
         const result = await executeFullSell(
-            ctx, V2_DEX as never, TOKEN, null, 'anti-rug', 44, 'still-held failure',
+            ctx, V2_DEX as never, TOKEN, null, 'anti-rug', { kind: 'trade', tradeId: 44 }, 'still-held failure',
         );
 
         expect(result).toBe(false);
@@ -274,13 +330,13 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
 
         const ctx = buildCtx();
         const result = await executeFullSell(
-            ctx, V2_DEX as never, TOKEN, null, 'anti-rug', 45, 'closed failure',
+            ctx, V2_DEX as never, TOKEN, null, 'anti-rug', { kind: 'trade', tradeId: 45 }, 'closed failure',
         );
 
         expect(result).toBe(false);
         // Genuine close → FULL teardown.
         expect(deleteExitStateRun).toHaveBeenCalledWith(45);
-        expect(unregisterAntiRugPositionMock).toHaveBeenCalledWith('eth', 45);
+        expect(unregisterAntiRugPositionMock).toHaveBeenCalledWith('eth', { kind: 'trade', tradeId: 45 });
         // NOT persisted as failed-held (it closed).
         expect(markExitFailedHeldRun).not.toHaveBeenCalled();
     });
@@ -295,13 +351,13 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
         setBalanceSequence(HELD, HELD);
 
         const ctx = buildCtx();
-        const r5 = await executeFullSell(ctx, V2_DEX as never, TOKEN, null, 'stop-loss', 46, 'routine failure 5');
+        const r5 = await executeFullSell(ctx, V2_DEX as never, TOKEN, null, 'stop-loss', { kind: 'trade', tradeId: 46 }, 'routine failure 5');
         expect(r5).toBe(false);
         expect(markExitFailedHeldRun).toHaveBeenCalledWith(46);
 
         // 6th ROUTINE trigger while paused → skipped before any submit.
         escalatePrivateSellMock.mockClear();
-        const r6 = await executeFullSell(ctx, V2_DEX as never, TOKEN, null, 'stop-loss', 46, 'routine trigger 6');
+        const r6 = await executeFullSell(ctx, V2_DEX as never, TOKEN, null, 'stop-loss', { kind: 'trade', tradeId: 46 }, 'routine trigger 6');
         expect(r6).toBe(false);
         expect(escalatePrivateSellMock).not.toHaveBeenCalled();
     });
@@ -315,14 +371,14 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
         escalatePrivateSellMock.mockRejectedValueOnce(new Error('tx revert'));
         setBalanceSequence(HELD, HELD);
         const ctx = buildCtx();
-        await executeFullSell(ctx, V2_DEX as never, TOKEN, null, 'stop-loss', 47, 'routine failure 5');
+        await executeFullSell(ctx, V2_DEX as never, TOKEN, null, 'stop-loss', { kind: 'trade', tradeId: 47 }, 'routine failure 5');
         expect(isRoutinePaused('eth', TOKEN)).toBe(true);
 
         // Now an anti-rug exit: it must NOT be skipped — it submits.
         escalatePrivateSellMock.mockReset();
         escalatePrivateSellMock.mockResolvedValue({ landed: true, txHash: '0xanti' });
         setBalanceSequence(HELD, 0n); // sell succeeds + closes
-        const rAnti = await executeFullSell(ctx, V2_DEX as never, TOKEN, null, 'anti-rug', 47, 'anti-rug bypass');
+        const rAnti = await executeFullSell(ctx, V2_DEX as never, TOKEN, null, 'anti-rug', { kind: 'trade', tradeId: 47 }, 'anti-rug bypass');
         expect(escalatePrivateSellMock).toHaveBeenCalled();
         expect(rAnti).toBe(true);
     });
@@ -336,7 +392,7 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
         setBalanceSequence(HELD, HELD);
 
         const ctx = buildCtx();
-        await executeFullSell(ctx, V2_DEX as never, TOKEN, null, 'anti-rug', 48, 'anti-rug failed still-held');
+        await executeFullSell(ctx, V2_DEX as never, TOKEN, null, 'anti-rug', { kind: 'trade', tradeId: 48 }, 'anti-rug failed still-held');
 
         // BOTH: poll timer re-armed AND anti-rug NOT unsubscribed.
         expect(registerExitMonitorMock).toHaveBeenCalled();
@@ -354,9 +410,9 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
         escalatePrivateSellMock.mockRejectedValueOnce(new Error('revert'));
         setBalanceSequence(HELD, dust); // re-fetch returns exactly dust
         const ctxClosed = buildCtx();
-        await executeFullSell(ctxClosed, V2_DEX as never, TOKEN, null, 'anti-rug', 49, 'at-threshold');
+        await executeFullSell(ctxClosed, V2_DEX as never, TOKEN, null, 'anti-rug', { kind: 'trade', tradeId: 49 }, 'at-threshold');
         expect(deleteExitStateRun).toHaveBeenCalledWith(49);
-        expect(unregisterAntiRugPositionMock).toHaveBeenCalledWith('eth', 49);
+        expect(unregisterAntiRugPositionMock).toHaveBeenCalledWith('eth', { kind: 'trade', tradeId: 49 });
 
         // --- JUST ABOVE the dust threshold → treated as HELD ---
         deleteExitStateRun.mockReset();
@@ -365,7 +421,7 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
         escalatePrivateSellMock.mockReset().mockRejectedValueOnce(new Error('revert'));
         setBalanceSequence(HELD, dust + 1n); // one wei above dust
         const ctxHeld = buildCtx();
-        await executeFullSell(ctxHeld, V2_DEX as never, TOKEN, null, 'anti-rug', 50, 'just-above-threshold');
+        await executeFullSell(ctxHeld, V2_DEX as never, TOKEN, null, 'anti-rug', { kind: 'trade', tradeId: 50 }, 'just-above-threshold');
         expect(deleteExitStateRun).not.toHaveBeenCalled();
         expect(unregisterAntiRugPositionMock).not.toHaveBeenCalled();
         expect(markExitFailedHeldRun).toHaveBeenCalledWith(50);

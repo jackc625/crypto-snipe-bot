@@ -2,6 +2,12 @@
 // Phase 23 plan 23-11 Task 2 (AUDIT-02, RC-06): AUD-DB-001, a malformed risk setting switches its
 // risk limit off.
 //
+// Phase 24 plan 24-09 Task 1 (OD-25, D-19, D-20): fixed. src/riskManager.ts reads the five limits
+// through the one strict parser (src/utils/envNumber.ts), so a malformed value makes the risk gate
+// refuse to load, naming the key, and the bot refuses to start. Each claim is a fixedBug call with
+// its knownBug `correct` byte for byte; the pin that the abc run was allowed outright is replaced by
+// its counterpart, the refusal naming the variable and its range.
+//
 // The site. src/riskManager.ts loadRiskConfig parses the five limits once at import with parseInt or
 // parseFloat and `|| default`, with no NaN or range check (MAX_POSITION_SIZE is null only when
 // unset or empty). canSnipe checks five rules in order and returns at the first that fails:
@@ -47,7 +53,7 @@
 // (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile } from '../harness/world';
 import { enforced, limitPair, nearTotalLoss, openPosition, otherRuleRefusal } from './fixtures/AUD-DB-001-limits';
 import { graphRisk, openPositionCount, realizedLoss24h, totalExposure } from './fixtures/AUD-DB-002-risk';
@@ -62,59 +68,60 @@ describe('AUD-DB-001: a non-numeric risk setting switches its limit off (RC-06)'
         expect(otherRuleRefusal(pair.abc, 'max_positions')).toBeNull();
         expect(pair.facts).toEqual({ open: 1 });
 
-        knownBug(ctx, 'AUD-DB-001', {
+        // closes-finding: AUD-DB-001
+        fixedBug(ctx, 'AUD-DB-001', {
             claim: 'max-open-positions-unparsed',
             correct: { limitEnforced: true },
-            observed: { limitEnforced: false },
             actual: { limitEnforced: enforced(pair.abc) },
-            expectedPlain: 'With MAX_OPEN_POSITIONS set to a value that is not a number, the risk gate refuses to load the limit or refuses the snipe.',
-            actualPlain: 'With MAX_OPEN_POSITIONS=abc and one position already open, the risk gate allowed the next snipe that MAX_OPEN_POSITIONS=1 refuses on the same database. (The boot preflight refuses abc for this one variable, so today the running bot does not start with it; the risk gate itself does not refuse.)',
         });
-        expect(pair.abc).toEqual({ loaded: true, result: { allowed: true } });
-        // The boot preflight's own re-parse refuses the value (the system is fail-closed today).
+        // Counterpart of the old pin (the abc run was allowed outright): the graph refuses to load,
+        // naming the variable and its range (src/utils/envNumber.ts EnvNumberError).
+        expect(pair.abc).toEqual({ loaded: false, error: expect.stringContaining('MAX_OPEN_POSITIONS (set to abc) is not valid: expected ') });
+        // The boot preflight reads the same key through the same parser and refuses it with the same
+        // message (counterpart of the old pin, which asserted preflight's own separate re-parse).
         const preflight = await import('../../../src/preflight');
         const check = await preflight.checkWalletBalance({ ...sc.ctx.chain, httpProvider: sc.ctx.httpProvider, wallet: sc.ctx.wallet } as never);
-        expect(check).toMatchObject({ passed: false, reason: 'MAX_OPEN_POSITIONS must be a non-negative integer; got "abc"' });
+        expect(check).toMatchObject({ passed: false, reason: 'MAX_OPEN_POSITIONS (set to abc) is not valid: expected integer from 0 to 1000 (positions); leave it empty to use the default 10' });
     });
 
     it('max-total-exposure-unparsed: with one open 0.01 ETH position, MAX_TOTAL_EXPOSURE 0.015 refuses the next 0.01 ETH snipe and MAX_TOTAL_EXPOSURE=abc allows it', async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() }, overrides: { MAX_TOTAL_EXPOSURE: '0.015' } });
         await openPosition(sc);
-        const pair = await limitPair(sc, { variable: 'MAX_TOTAL_EXPOSURE', valid: '0.015', facts: (s) => ({ exposure: totalExposure(s) }) });
+        const pair = await limitPair(sc, { variable: 'MAX_TOTAL_EXPOSURE', valid: '0.015', facts: async (s) => ({ exposure: await totalExposure(s) }) });
         expect(pair.valid).toEqual({ loaded: true, result: { allowed: false, reason: 'exposure_cap', details: 'Total exposure (0.0100 + 0.01) would exceed cap (0.015)' } });
         expect(otherRuleRefusal(pair.abc, 'exposure_cap')).toBeNull();
         expect(pair.facts).toEqual({ exposure: 0.01 });
 
-        knownBug(ctx, 'AUD-DB-001', {
+        // closes-finding: AUD-DB-001
+        fixedBug(ctx, 'AUD-DB-001', {
             claim: 'max-total-exposure-unparsed',
             correct: { limitEnforced: true },
-            observed: { limitEnforced: false },
             actual: { limitEnforced: enforced(pair.abc) },
-            expectedPlain: 'With MAX_TOTAL_EXPOSURE set to a value that is not a number, the bot refuses to start or the risk gate refuses the snipe.',
-            actualPlain: 'With MAX_TOTAL_EXPOSURE=abc the exposure cap is off: the bot loaded, and on a database where a 0.015 ETH cap refuses the next snipe, the risk gate allowed it.',
         });
-        expect(pair.abc).toEqual({ loaded: true, result: { allowed: true } });
+        // Counterpart of the old pin (the abc run was allowed outright): the graph refuses to load,
+        // naming the variable and its range (src/utils/envNumber.ts EnvNumberError).
+        expect(pair.abc).toEqual({ loaded: false, error: expect.stringContaining('MAX_TOTAL_EXPOSURE (set to abc) is not valid: expected ') });
     });
 
     it('daily-loss-pct-unparsed: after a near-total loss, DAILY_LOSS_PCT 0.5 refuses the next snipe and DAILY_LOSS_PCT=abc allows it', async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() }, overrides: { DAILY_LOSS_PCT: '0.5' } });
         await nearTotalLoss(sc);
-        const pair = await limitPair(sc, { variable: 'DAILY_LOSS_PCT', valid: '0.5', facts: (s) => ({ loss: realizedLoss24h(s), open: openPositionCount(s) }) });
+        const pair = await limitPair(sc, { variable: 'DAILY_LOSS_PCT', valid: '0.5', facts: async (s) => ({ loss: await realizedLoss24h(s), open: openPositionCount(s) }) });
         expect(pair.valid).toMatchObject({ loaded: true, result: { allowed: false, reason: 'daily_loss_limit' } });
         expect(pair.valid.loaded && pair.valid.result.details).toMatch(/^Daily loss on eth: \d+\.\d{4} exceeds 0\.5% of 1\.0$/);
         expect(otherRuleRefusal(pair.abc, 'daily_loss_limit')).toBeNull();
         expect(pair.facts.loss).toBeLessThan(-0.005);
         expect(pair.facts.open).toBe(0);
 
-        knownBug(ctx, 'AUD-DB-001', {
+        // closes-finding: AUD-DB-001
+        fixedBug(ctx, 'AUD-DB-001', {
             claim: 'daily-loss-pct-unparsed',
             correct: { limitEnforced: true },
-            observed: { limitEnforced: false },
             actual: { limitEnforced: enforced(pair.abc) },
-            expectedPlain: 'With DAILY_LOSS_PCT set to a value that is not a number, the bot refuses to start or the risk gate refuses the snipe.',
-            actualPlain: 'With DAILY_LOSS_PCT=abc the daily-loss breaker is off: the bot loaded, and after a sold position lost almost everything (which a 0.5 percent limit refuses on the same database) the risk gate allowed the next snipe.',
         });
-        expect(pair.abc).toEqual({ loaded: true, result: { allowed: true } });
+        // Counterpart of the old pin (the abc run was allowed outright): the graph refuses to load,
+        // naming the variable and its range (src/utils/envNumber.ts EnvNumberError).
+        expect(pair.abc).toEqual({ loaded: false, error: expect.stringContaining('DAILY_LOSS_PCT (set to abc) is not valid: expected ') });
     });
 
     it('snipe-cooldown-unparsed: right after a recorded snipe, SNIPE_COOLDOWN_MS 60000 refuses the next snipe and SNIPE_COOLDOWN_MS=abc allows it', async (ctx) => {
@@ -126,15 +133,15 @@ describe('AUD-DB-001: a non-numeric risk setting switches its limit off (RC-06)'
         expect(pair.valid).toEqual({ loaded: true, result: { allowed: false, reason: 'cooldown', details: 'Cooldown active on eth: 60s remaining' } });
         expect(otherRuleRefusal(pair.abc, 'cooldown')).toBeNull();
 
-        knownBug(ctx, 'AUD-DB-001', {
+        // closes-finding: AUD-DB-001
+        fixedBug(ctx, 'AUD-DB-001', {
             claim: 'snipe-cooldown-unparsed',
             correct: { limitEnforced: true },
-            observed: { limitEnforced: false },
             actual: { limitEnforced: enforced(pair.abc) },
-            expectedPlain: 'With SNIPE_COOLDOWN_MS set to a value that is not a number, the bot refuses to start or the risk gate refuses a snipe inside the cooldown.',
-            actualPlain: 'With SNIPE_COOLDOWN_MS=abc there is no cooldown at all: the bot loaded, and a snipe the moment after the last one, which a 60 s cooldown refuses, was allowed.',
         });
-        expect(pair.abc).toEqual({ loaded: true, result: { allowed: true } });
+        // Counterpart of the old pin (the abc run was allowed outright): the graph refuses to load,
+        // naming the variable and its range (src/utils/envNumber.ts EnvNumberError).
+        expect(pair.abc).toEqual({ loaded: false, error: expect.stringContaining('SNIPE_COOLDOWN_MS (set to abc) is not valid: expected ') });
     });
 
     it('max-position-size-unparsed: for the 0.01 ETH snipe amount, MAX_POSITION_SIZE 0.005 refuses the snipe and MAX_POSITION_SIZE=abc allows it', async (ctx) => {
@@ -144,14 +151,14 @@ describe('AUD-DB-001: a non-numeric risk setting switches its limit off (RC-06)'
         expect(pair.valid).toEqual({ loaded: true, result: { allowed: false, reason: 'position_size', details: 'Position size 0.01 exceeds max 0.005' } });
         expect(otherRuleRefusal(pair.abc, 'position_size')).toBeNull();
 
-        knownBug(ctx, 'AUD-DB-001', {
+        // closes-finding: AUD-DB-001
+        fixedBug(ctx, 'AUD-DB-001', {
             claim: 'max-position-size-unparsed',
             correct: { limitEnforced: true },
-            observed: { limitEnforced: false },
             actual: { limitEnforced: enforced(pair.abc) },
-            expectedPlain: 'With MAX_POSITION_SIZE set to a value that is not a number, the bot refuses to start or the risk gate refuses a snipe above the cap the operator meant to set.',
-            actualPlain: 'With MAX_POSITION_SIZE=abc the per-trade cap the operator set does nothing: the bot loaded, and a 0.01 ETH snipe that a 0.005 cap refuses was allowed.',
         });
-        expect(pair.abc).toEqual({ loaded: true, result: { allowed: true } });
+        // Counterpart of the old pin (the abc run was allowed outright): the graph refuses to load,
+        // naming the variable and its range (src/utils/envNumber.ts EnvNumberError).
+        expect(pair.abc).toEqual({ loaded: false, error: expect.stringContaining('MAX_POSITION_SIZE (set to abc) is not valid: expected ') });
     });
 });

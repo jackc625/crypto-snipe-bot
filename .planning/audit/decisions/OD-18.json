@@ -3,7 +3,7 @@
   "title": "Write-ahead buy intent row and synchronous=FULL (schema 7 to 8), and what the first shutdown signal does with an in-flight buy",
   "area": "DB",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "options": [
     {
       "id": "keep-current",
@@ -42,8 +42,23 @@
   "behavior_impact": "Decides whether a buy can land without the bot knowing about it, how a stop treats an in-flight buy, and the database durability mode.",
   "findings": [
     "AUD-DB-004",
-    "AUD-DB-021"
+    "AUD-DB-021",
+    "AUD-BUY-045",
+    "AUD-BUY-049",
+    "AUD-BUY-050",
+    "AUD-BUY-053"
   ],
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-12 (OD-18 fixed by CAP-14, + OD-27): intent row first + chain-truth reconciliation.** Before the first submission a write-ahead intent row is written (token, chain, nonce, signed hashes). At boot, intents are reconciled against the chain, and a landed one becomes a tracked, armed position with an alert (AC-33). Settings: `synchronous=FULL`. The first shutdown signal waits up to `SIGINT_GRACE_MS` for in-flight buys to write their row. On any throw after submission starts, the outcome is decided from chain truth (token balance change and nonce), never as a clean zero-spend failure. Every later link uses the inserted row id (AUD-BUY-020), and the post-buy writes go in one transaction where possible. The deliberate buy (D-24) uses the same path. — **Reversibility:** one-way — schema 7→8 (or later, see Claude's Discretion); proven on a real-DB copy (R9).",
+    "ruling_ids": [
+      "D-12"
+    ],
+    "ruling_sha256": "a83c1c36ef83515bc8dc6a6a40c91419003537d3d6d19d2c65ef5ee2db40c063",
+    "option_ids": [
+      "intent-row-and-full"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "needed_by": "Phase 24 discussion before Wave A (capital fixes, after the Phase 23 real-path proof)"
 }

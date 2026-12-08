@@ -18,6 +18,7 @@ import type { AntiRugEvent, ChainWsHealthChange } from '../../types/api';
 import { ChainBadge } from '../ChainBadge';
 import { WsHealthIndicator } from './WsHealthIndicator';
 import { formatAddress, formatTimeAgo } from '../../utils/formatters';
+import { antiRugView, monitorStatusSentence } from '../../lib/antiRugSurfaces';
 
 interface AntiRugMonitorTileProps {
   chain: string;
@@ -26,7 +27,10 @@ interface AntiRugMonitorTileProps {
   wsHealth?: ChainWsHealthChange;
 }
 
+// The indicator and the protection sentence: dashboard/src/lib/antiRugSurfaces.ts (plan 24-07 D-44; plan 24-28
+// AUD-DASH-016: the empty state says "active" only when anti-rug is connected).
 export function AntiRugMonitorTile({ chain, events, onEventClick, wsHealth }: AntiRugMonitorTileProps) {
+  const view = wsHealth ? antiRugView(wsHealth.state) : null;
   // Per-chain stats — events from today on this chain only.
   const startOfTodayMs = (() => {
     const d = new Date();
@@ -45,10 +49,18 @@ export function AntiRugMonitorTile({ chain, events, onEventClick, wsHealth }: An
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-xl font-bold leading-[1.2]">Anti-Rug Monitor</h3>
         <div className="flex items-center gap-2">
-          {wsHealth && (
+          {wsHealth && view?.kind === 'armed' && (
+            <span
+              className="text-xs text-text-muted"
+              title={`Anti-rug is armed on ${chain.toUpperCase()} and has no open position to watch.`}
+            >
+              Armed, no positions
+            </span>
+          )}
+          {wsHealth && view?.kind === 'indicator' && (
             <WsHealthIndicator
               chain={chain}
-              state={wsHealth.state}
+              state={view.state}
               lastPongTs={wsHealth.lastPongTs}
               disconnectedDurationSec={wsHealth.disconnectedDurationSec}
             />
@@ -75,7 +87,7 @@ export function AntiRugMonitorTile({ chain, events, onEventClick, wsHealth }: An
         <div className="text-sm text-text-muted py-4">
           <p className="font-bold mb-1">No anti-rug events yet</p>
           <p>
-            Anti-rug monitoring is active on {chain.toUpperCase()}. Confirmed rug signals and allowlist suppressions will appear here as the bot operates.
+            {monitorStatusSentence(chain, wsHealth)} Confirmed rug signals and allowlist suppressions will appear here as the bot operates.
           </p>
         </div>
       ) : (

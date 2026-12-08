@@ -1,9 +1,20 @@
 {
   "area": "EXIT",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "keep_current_option_id": "keep-current",
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-29 (OD-35): arm-unbaselined.** An exit monitor whose first quote fails saves `exit_state` with no entry price and starts its interval. The first good quote sets the baseline, the urgency exit counts from the buy time, and an alert fires after N consecutive null quotes. The monitor is never left absent (AC-38).",
+    "ruling_ids": [
+      "D-29"
+    ],
+    "ruling_sha256": "6c35834b21b0a95db87cb3cd18ea02a4ea5b914feb359fbc82ab7f2a8c553219",
+    "option_ids": [
+      "arm-unbaselined"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "id": "OD-35",
   "title": "What happens when the exit monitor cannot take its first price",
   "options": [
@@ -30,7 +41,8 @@
   "default": "Keep current behaviour until the owning phase decides (milestone contract). This card covers S1 capital findings, which cannot rest on the default: until it is decided and fixed it blocks the live re-entry gate.",
   "behavior_impact": "Decides whether a landed buy can ever be left without an exit monitor.",
   "findings": [
-    "AUD-EXIT-002"
+    "AUD-EXIT-002",
+    "AUD-DB-035"
   ],
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)",
   "proposed_from": "EXIT-01"

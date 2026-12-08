@@ -17,6 +17,25 @@
 //     that commit's own tree as .planning/audit/findings/AUD-<AREA>-<NNN>.json or
 //     .planning/audit/decisions/OD-<n>.json (AC-41). The tree of the judged commit is used,
 //     never HEAD's, so a register entry added later cannot legitimize an older commit.
+//   - ratification (plan 24-20): history is never rewritten, so a commit that changed the
+//     recording under the wrong type stays in it. Its violation is withdrawn only when a later
+//     behavior: commit on the same line of history carries `Ratifies: <its 40-hex SHA>` and cites
+//     an ID that the ratified commit also cites, with that ID's register record in BOTH commits'
+//     own trees (AC-41 still holds at the ratified commit's time). Every other Ratifies line is a
+//     ratification-invalid violation naming the reason: a line that starts `ratifies:` in any case
+//     or spacing but is not exactly `Ratifies: <40 lower-case hex SHA>` (a short SHA, upper-case
+//     hex, extra spaces, a lower-case key, text after the SHA), one on a non-behavior commit, one
+//     on a merge commit of the range, and an exact line that names an unknown, later or
+//     non-ancestor commit, one with nothing to ratify, a repeat, or no shared ID (24-REVIEW.md
+//     WR-57). A rejected ratification never withdraws the original violation. Accepted
+//     ratifications are printed as RATIFIED lines.
+//   - ratification of a behavior: commit that cites no ID (plan 24-28, operator ruling D-499): the
+//     same exact Ratifies line on a later non-merge behavior: commit also withdraws a judged
+//     ancestor's behavior-without-id violation, when the ratifying commit cites at least one ID
+//     whose register record is in BOTH commits' own trees (so an ID registered after the ratified
+//     commit cannot clear it). behavior-unknown-id and ratification-invalid violations cannot be
+//     ratified; every other rule above (unknown, later, non-ancestor, repeat, misplaced, malformed,
+//     a rejected ratification keeps the original) applies unchanged.
 //
 // How git is read (RESEARCH Pattern 8, measured on a throwaway repo with core.autocrlf=true):
 //   - commits to judge: git rev-list --no-merges --reverse --topo-order <first>..HEAD. A merge
@@ -88,7 +107,15 @@ const BEHAVIOR_SUBJECT_RE = /^behavior(?:\([^()\r\n]+\))?:(?:\s|$)/;
  * on both sides so an ID inside a longer token (XAUD-BUY-016, AUD-BUY-0160, AUD-BUY-016-x)
  * is not an ID.
  */
-const CITED_ID_RE = /(?<![A-Za-z0-9_-])(AUD-[A-Z][A-Z0-9]*-\d{3}|OD-[1-9]\d*)(?![A-Za-z0-9_-])/g;
+export const CITED_ID_RE = /(?<![A-Za-z0-9_-])(AUD-[A-Z][A-Z0-9]*-\d{3}|OD-[1-9]\d*)(?![A-Za-z0-9_-])/g;
+/** A ratification trailer line on a behavior: commit: `Ratifies: <40-hex SHA>` (plan 24-20). */
+const RATIFIES_LINE_RE = /^Ratifies: ([0-9a-f]{40})\s*$/;
+/**
+ * Any Ratifies-shaped line, whatever its case, spacing or value (WR-57): every one on a judged
+ * commit or merge is either an exact RATIFIES_LINE_RE line on a non-merge behavior: commit or a
+ * ratification-invalid violation, never silently dropped.
+ */
+const RATIFIES_ANY_RE = /^\s*ratifies\s*:/i;
 
 // ---------------------------------------------------------------------------
 // git access: argument arrays only, plumbing commands only
@@ -204,7 +231,21 @@ function readMessages(root: string, shas: string[], env: NodeJS.ProcessEnv): Map
 // The judgement
 // ---------------------------------------------------------------------------
 
-export type ViolationCode = 'protected-change-not-behavior' | 'behavior-without-id' | 'behavior-unknown-id';
+export type ViolationCode = 'protected-change-not-behavior' | 'behavior-without-id' | 'behavior-unknown-id' | 'ratification-invalid';
+
+/** A non-behavior recording change (plan 24-20) or a behavior: commit citing no ID (plan 24-28) that a later behavior: commit took responsibility for. */
+export interface Ratification {
+    /** The ratified commit (its protected-change-not-behavior or, plan 24-28, behavior-without-id violation is withdrawn). */
+    sha: string;
+    /** The behavior: commit carrying `Ratifies: <sha>`. */
+    by: string;
+    /**
+     * The IDs that justify it, each in both commits' own trees: for protected-change-not-behavior
+     * the IDs both commits cite; for behavior-without-id (plan 24-28, D-499) the IDs the ratifying
+     * commit cites.
+     */
+    ids: string[];
+}
 
 export interface Violation {
     sha: string;
@@ -224,6 +265,8 @@ export interface Judgement {
     added: number;
     changed: number;
     violations: Violation[];
+    /** Accepted ratifications (plan 24-20), in judged order. */
+    ratified: Ratification[];
 }
 
 const short = (sha: string) => sha.slice(0, 12);
@@ -355,6 +398,40 @@ export function judgeHistory(root: string, env: NodeJS.ProcessEnv = readGitEnv()
         if (!BEHAVIOR_SUBJECT_RE.test(subjectOf(msg))) continue;
         for (const m of msg.matchAll(CITED_ID_RE)) want.push(`${c}:${idPath(m[1])}`);
     }
+    // Plan 24-20: each judged non-merge behavior: commit's `Ratifies: <sha>` lines, and the IDs the
+    // ratified commit cites, looked up in the ratified commit's own tree (AC-41 at its own time).
+    // WR-57: every Ratifies-shaped line on a judged commit or on a merge of the range is read. One
+    // that is not exactly `Ratifies: <40 lower-case hex>`, or that sits on a non-behavior commit or
+    // on a merge, is a ratification-invalid violation naming the line and the reason.
+    const ratifies = new Map<string, string[]>();
+    const misplaced: Violation[] = [];
+    const mergeSet = new Set(mergeShas);
+    for (const c of [...judged, ...mergeShas]) {
+        const msg = messages.get(c) ?? '';
+        const subject = subjectOf(msg);
+        const isBehavior = BEHAVIOR_SUBJECT_RE.test(subject);
+        const rs: string[] = [];
+        for (const raw of msg.split('\n')) {
+            const l = raw.replace(/\r$/, '');
+            if (!RATIFIES_ANY_RE.test(l)) continue;
+            const exact = RATIFIES_LINE_RE.exec(l)?.[1];
+            let problem: string | null = null;
+            if (mergeSet.has(c)) problem = `carries ${quote(l)} on a merge commit; only a judged non-merge behavior: commit can ratify, and a merge's own violation cannot be ratified`;
+            else if (!isBehavior) problem = `carries ${quote(l)} on a commit whose subject is not behavior:; only a behavior: commit can ratify`;
+            else if (!exact) problem = `carries the malformed line ${quote(l)}; a ratification is exactly "Ratifies: <the full 40-character lower-case hex SHA>" on its own line, with nothing after the SHA`;
+            if (problem) misplaced.push({ sha: c, subject, code: 'ratification-invalid', message: problem });
+            else rs.push(exact as string);
+        }
+        if (!rs.length) continue;
+        ratifies.set(c, rs);
+        for (const r of rs) {
+            if (!judgedSet.has(r)) continue;
+            for (const m of (messages.get(r) ?? '').matchAll(CITED_ID_RE)) want.push(`${r}:${idPath(m[1])}`);
+            // Plan 24-28 (D-499): the ratifier's own IDs in the ratified commit's tree, for a
+            // ratified commit that cites none.
+            for (const m of msg.matchAll(CITED_ID_RE)) want.push(`${r}:${idPath(m[1])}`);
+        }
+    }
     const uniqueWant = [...new Set(want)];
     if (uniqueWant.length) {
         const r = gitRun(root, ['cat-file', '--batch-check'], env, uniqueWant.join('\n') + '\n');
@@ -436,6 +513,52 @@ export function judgeHistory(root: string, env: NodeJS.ProcessEnv = readGitEnv()
         else judgeIds(m, subject, msg);
     }
 
+    // Plan 24-20: ratification. A non-merge commit whose only fault is its type (it changed the
+    // recording without a behavior: subject) is accepted when a later behavior: commit on the same
+    // line of history names it in a `Ratifies: <40-hex SHA>` line and cites an ID that the ratified
+    // commit also cites, present in both commits' own trees (so AC-41 holds at the ratified
+    // commit's own time: an ID registered later cannot ratify it). History is never rewritten; the
+    // behavior: commit takes the responsibility the original commit's type did not. Anything else
+    // on a Ratifies line fails closed (ratification-invalid) and the original violation stays.
+    // Plan 24-28 (operator ruling D-499): a behavior: commit that cites no ID (behavior-without-id)
+    // is accepted the same way when the ratifying commit cites at least one ID whose register
+    // record is in both commits' own trees. behavior-unknown-id and ratification-invalid cannot be
+    // ratified.
+    const ratified: Ratification[] = [];
+    const withdrawn = new Set<string>();
+    const invalid: Violation[] = [];
+    const citedIn = (sha: string) => [...new Set([...(messages.get(sha) ?? '').matchAll(CITED_ID_RE)].map((m) => m[1]))];
+    for (const [c, rs] of ratifies) {
+        const subject = subjectOf(messages.get(c) ?? '');
+        for (const r of rs) {
+            let problem: string | null = null;
+            let ids: string[] = [];
+            const target = violations.find((v) => v.sha === r && (v.code === 'protected-change-not-behavior' || v.code === 'behavior-without-id'));
+            if (!judgedSet.has(r)) problem = `names ${short(r)}, which is not a judged non-merge commit of this history`;
+            else if (!ancestors(c).has(r)) problem = `names ${short(r)}, which is not an ancestor of this commit (a ratification follows what it ratifies)`;
+            else if (!target) problem = `names ${short(r)}, which has no protected-change-not-behavior or behavior-without-id violation to ratify`;
+            else if (ratified.some((x) => x.sha === r)) problem = `names ${short(r)}, which an earlier Ratifies line already ratified`;
+            else {
+                const mine = new Set(citedIn(c).filter((id) => lookups.get(`${c}:${idPath(id)}`) === true));
+                if (target.code === 'protected-change-not-behavior') {
+                    ids = citedIn(r).filter((id) => mine.has(id) && lookups.get(`${r}:${idPath(id)}`) === true);
+                    if (!ids.length) problem = `names ${short(r)}, but cites no ID that ${short(r)} also cites with the register record in both commits' own trees (AC-41)`;
+                } else {
+                    ids = [...mine].filter((id) => lookups.get(`${r}:${idPath(id)}`) === true);
+                    if (!ids.length) problem = `names ${short(r)}, a behavior: commit that cites no ID, but cites no ID of its own with the register record in both commits' own trees (AC-41; an ID registered after ${short(r)} does not count)`;
+                }
+            }
+            if (problem) invalid.push({ sha: c, subject, code: 'ratification-invalid', message: problem });
+            else {
+                ratified.push({ sha: r, by: c, ids });
+                withdrawn.add(`${r}:${(target as Violation).code}`);
+            }
+        }
+    }
+    const kept = violations.filter((v) => !withdrawn.has(`${v.sha}:${v.code}`));
+    violations.length = 0;
+    violations.push(...kept, ...misplaced, ...invalid);
+
     return {
         first,
         firstSubject: subjectOf(messages.get(first) ?? ''),
@@ -446,6 +569,7 @@ export function judgeHistory(root: string, env: NodeJS.ProcessEnv = readGitEnv()
         added,
         changed,
         violations,
+        ratified,
     };
 }
 
@@ -468,6 +592,7 @@ function gate(root: string, env: NodeJS.ProcessEnv, say: Say): { code: number; j
         say.error(`check-commit-taxonomy: ${e.message}`);
         return { code: 2, judgement: null };
     }
+    for (const x of j.ratified) say.log(`RATIFIED ${short(x.sha)} by behavior: commit ${short(x.by)} (${x.ids.join(', ')})`);
     for (const v of j.violations) say.error(`VIOLATION ${short(v.sha)} ${quote(v.subject)} [${v.code}] ${v.message}`);
     say.log(
         `check-commit-taxonomy: first recording commit ${short(j.first)} ${quote(j.firstSubject)}; judged ${j.judged.length} commit(s) after it ` +
@@ -492,7 +617,12 @@ interface CaseOutcome {
 
 const posix = (p: string) => p.split(path.sep).join('/');
 
-class Fixture {
+/**
+ * A throwaway git repository under the OS temp folder (own user, no system or global config, no
+ * hooks). Exported for the triage tests' railed fixture children (plan 24-22), which may not start
+ * git themselves (test/unit/rails/spawnSites.test.ts); nothing else uses it outside the self-test.
+ */
+export class Fixture {
     readonly dir: string;
     readonly env: NodeJS.ProcessEnv;
     private readonly cfgDir: string;
@@ -678,6 +808,259 @@ function selfTestCases(): CaseOutcome[] {
             edit(`${REC}b.jsonl`, '{"edit":2}');
             fx.commit('behavior(exit): re-record b', `Operator decision ${OD_REAL}.`);
             return checkJudgement('AC-39-edit-as-behavior-citing-a-real-id-passes', judge(), { codes: [], judged: 2 });
+        });
+
+        // Plan 24-20: ratification of a mislabelled re-record by a later behavior: commit.
+        caseRun('24-20-ratify-a-non-behavior-re-record-citing-the-same-id-passes', () => {
+            const name = '24-20-ratify-a-non-behavior-re-record-citing-the-same-id-passes';
+            start();
+            edit(`${REC}a.jsonl`, '{"edit":1}');
+            const r = fx.commit(`test: re-record a for the ${AUD_REAL} fix`);
+            fx.put('src/app.ts', 'export const a = 5;\n');
+            const c = fx.commit(`behavior: take responsibility for the re-record of a (${AUD_REAL})`, `Ratifies: ${r}`);
+            const g = runGate(fx.dir, fx.env);
+            if (!g.judgement) return { name, ok: false, detail: `the gate could not judge: ${g.out.join(' | ')}` };
+            const outcome = checkJudgement(name, g.judgement, {
+                codes: [],
+                judged: 2,
+                extra: (j) => (JSON.stringify(j.ratified) === JSON.stringify([{ sha: r, by: c, ids: [AUD_REAL] }]) ? null : `expected one ratification of ${short(r)} by ${short(c)}, got ${JSON.stringify(j.ratified)}`),
+            });
+            if (!outcome.ok) return outcome;
+            const ok = g.code === 0 && g.out.includes('RESULT PASS') && g.out.some((l) => l.startsWith(`RATIFIED ${short(r)} by behavior: commit ${short(c)} (${AUD_REAL})`));
+            return { ...outcome, ok, detail: ok ? `exit 0; ${g.out.join(' | ')}` : `expected exit 0 with a RATIFIED line, got exit ${g.code}: ${g.out.join(' | ')}` };
+        });
+
+        caseRun('24-20-ratify-without-a-shared-id-fails-and-keeps-the-violation', () => {
+            start();
+            edit(`${REC}a.jsonl`, '{"edit":1}');
+            const r1 = fx.commit('test: re-record a');
+            fx.put('src/app.ts', 'export const a = 6;\n');
+            const c1 = fx.commit(`behavior: ratify (${AUD_REAL})`, `Ratifies: ${r1}`);
+            edit(`${REC}b.jsonl`, '{"edit":2}');
+            const r2 = fx.commit(`test: re-record b (${OD_REAL})`);
+            fx.put('src/app.ts', 'export const a = 7;\n');
+            const c2 = fx.commit(`behavior: ratify with another ID (${AUD_REAL})`, `Ratifies: ${r2}`);
+            return checkJudgement('24-20-ratify-without-a-shared-id-fails-and-keeps-the-violation', judge(), {
+                codes: ['protected-change-not-behavior', 'protected-change-not-behavior', 'ratification-invalid', 'ratification-invalid'],
+                shas: [r1, r2, c1, c2],
+            });
+        });
+
+        caseRun('24-20-ratify-by-an-id-registered-after-the-ratified-commit-fails', () => {
+            start();
+            edit(`${REC}a.jsonl`, '{"edit":1}');
+            const r = fx.commit('test: re-record a (AUD-BUY-777)');
+            fx.put(`${FINDINGS_DIR}AUD-BUY-777.json`, '{"id":"AUD-BUY-777"}\n');
+            const c = fx.commit('behavior: ratify (AUD-BUY-777)', `Ratifies: ${r}`);
+            return checkJudgement('24-20-ratify-by-an-id-registered-after-the-ratified-commit-fails', judge(), { codes: ['protected-change-not-behavior', 'ratification-invalid'], shas: [r, c] });
+        });
+
+        caseRun('24-20-ratify-of-nothing-unknown-or-repeated-fails', () => {
+            start();
+            fx.put(`${REC}c.jsonl`, '{"scenario":"c","tag":"KEEP"}\n{"submitted":[]}\n');
+            const added = fx.commit(`test: add scenario c (${AUD_REAL})`);
+            fx.put('src/app.ts', 'export const a = 8;\n');
+            const c1 = fx.commit(`behavior: ratify a clean add (${AUD_REAL})`, `Ratifies: ${added}`);
+            fx.put('src/app.ts', 'export const a = 9;\n');
+            const c2 = fx.commit(`behavior: ratify an unknown commit (${AUD_REAL})`, `Ratifies: ${'0'.repeat(40)}`);
+            edit(`${REC}a.jsonl`, '{"edit":1}');
+            const r = fx.commit(`test: re-record a (${AUD_REAL})`);
+            fx.put('src/app.ts', 'export const a = 10;\n');
+            fx.commit(`behavior: ratify a (${AUD_REAL})`, `Ratifies: ${r}`);
+            fx.put('src/app.ts', 'export const a = 11;\n');
+            const c4 = fx.commit(`behavior: ratify a again (${AUD_REAL})`, `Ratifies: ${r}`);
+            return checkJudgement('24-20-ratify-of-nothing-unknown-or-repeated-fails', judge(), {
+                codes: ['ratification-invalid', 'ratification-invalid', 'ratification-invalid'],
+                shas: [c1, c2, c4],
+                extra: (j) => (j.ratified.length === 1 && j.ratified[0].sha === r ? null : `expected exactly one ratification (of ${short(r)}), got ${JSON.stringify(j.ratified)}`),
+            });
+        });
+
+        // WR-57 (plan 24-22): a Ratifies line on a non-behavior commit is reported, not ignored.
+        caseRun('24-20-a-ratifies-line-on-a-non-behavior-commit-is-invalid', () => {
+            start();
+            edit(`${REC}a.jsonl`, '{"edit":1}');
+            const r = fx.commit(`test: re-record a (${AUD_REAL})`);
+            fx.put('src/app.ts', 'export const a = 12;\n');
+            const c = fx.commit(`chore: ratify a (${AUD_REAL})`, `Ratifies: ${r}`);
+            return checkJudgement('24-20-a-ratifies-line-on-a-non-behavior-commit-is-invalid', judge(), {
+                codes: ['protected-change-not-behavior', 'ratification-invalid'],
+                shas: [r, c],
+                extra: (j) => (j.ratified.length !== 0 ? 'a non-behavior commit ratified' : j.violations[1].message.includes('not behavior:') ? null : 'the reason does not name the non-behavior subject'),
+            });
+        });
+
+        // WR-57 (plan 24-22): malformed and misplaced Ratifies lines, each reported with its reason.
+        caseRun('WR-57-a-short-sha-ratifies-line-is-invalid', () => {
+            start();
+            edit(`${REC}a.jsonl`, '{"edit":1}');
+            const r = fx.commit(`test: re-record a (${AUD_REAL})`);
+            fx.put('src/app.ts', 'export const a = 13;\n');
+            const c = fx.commit(`behavior: ratify a with a short SHA (${AUD_REAL})`, `Ratifies: ${r.slice(0, 7)}`);
+            return checkJudgement('WR-57-a-short-sha-ratifies-line-is-invalid', judge(), {
+                codes: ['protected-change-not-behavior', 'ratification-invalid'],
+                shas: [r, c],
+                extra: (j) => (j.ratified.length === 0 && j.violations[1].message.includes('malformed line') ? null : 'expected no ratification and a malformed-line reason'),
+            });
+        });
+
+        caseRun('WR-57-text-after-the-sha-is-invalid', () => {
+            start();
+            edit(`${REC}a.jsonl`, '{"edit":1}');
+            const r = fx.commit(`test: re-record a (${AUD_REAL})`);
+            fx.put('src/app.ts', 'export const a = 14;\n');
+            const c = fx.commit(`behavior: ratify a with a reason after the SHA (${AUD_REAL})`, `Ratifies: ${r} (the re-record was the fix)`);
+            return checkJudgement('WR-57-text-after-the-sha-is-invalid', judge(), {
+                codes: ['protected-change-not-behavior', 'ratification-invalid'],
+                shas: [r, c],
+                extra: (j) => (j.ratified.length === 0 && j.violations[1].message.includes('malformed line') ? null : 'expected no ratification and a malformed-line reason'),
+            });
+        });
+
+        caseRun('WR-57-a-ratifier-on-a-side-line-not-descended-from-the-ratified-commit-is-invalid', () => {
+            start();
+            edit(`${REC}a.jsonl`, '{"edit":1}');
+            const r = fx.commit(`test: re-record a (${AUD_REAL})`);
+            const mainLine = `case-${n}`;
+            fx.git('checkout', '-q', '-b', `case-${n}-side`, first);
+            fx.put('src/side.ts', 'export const s = 1;\n');
+            const c = fx.commit(`behavior: ratify a from a line forked before it (${AUD_REAL})`, `Ratifies: ${r}`);
+            fx.git('checkout', '-q', mainLine);
+            fx.git('merge', '-q', '--no-ff', '-m', 'chore: merge the side line', `case-${n}-side`);
+            return checkJudgement('WR-57-a-ratifier-on-a-side-line-not-descended-from-the-ratified-commit-is-invalid', judge(), {
+                codes: ['protected-change-not-behavior', 'ratification-invalid'],
+                shas: [r, c],
+                merges: 1,
+                extra: (j) => (j.ratified.length === 0 && j.violations[1].message.includes('is not an ancestor of this commit') ? null : 'expected no ratification and a not-an-ancestor reason'),
+            });
+        });
+
+        caseRun('WR-57-a-behavior-merge-carrying-ratifies-is-invalid', () => {
+            start();
+            edit(`${REC}a.jsonl`, '{"edit":1}');
+            const r = fx.commit(`test: re-record a (${AUD_REAL})`);
+            const mainLine = `case-${n}`;
+            fx.git('checkout', '-q', '-b', `case-${n}-side`, mainLine);
+            fx.put('src/side.ts', 'export const s = 2;\n');
+            fx.commit('chore: a plain change on a side line');
+            fx.git('checkout', '-q', mainLine);
+            fx.git('merge', '-q', '--no-ff', '-m', `behavior: merge the side line (${AUD_REAL})`, '-m', `Ratifies: ${r}`, `case-${n}-side`);
+            const m = fx.git('rev-parse', 'HEAD');
+            return checkJudgement('WR-57-a-behavior-merge-carrying-ratifies-is-invalid', judge(), {
+                codes: ['protected-change-not-behavior', 'ratification-invalid'],
+                shas: [r, m],
+                merges: 1,
+                extra: (j) => (j.ratified.length === 0 && j.violations[1].message.includes('on a merge commit') ? null : 'expected no ratification and an on-a-merge reason'),
+            });
+        });
+
+        // D-499 (plan 24-28): a later behavior: commit can also ratify a behavior: commit that cites
+        // no ID, when the ratifier cites an ID registered in both commits' own trees.
+        caseRun('D-499-ratify-a-behavior-commit-citing-no-id-passes', () => {
+            const name = 'D-499-ratify-a-behavior-commit-citing-no-id-passes';
+            start();
+            fx.put('src/app.ts', 'export const a = 4991;\n');
+            const r = fx.commit('behavior: a source change whose message cites no ID');
+            fx.put('src/app.ts', 'export const a = 4992;\n');
+            const c = fx.commit(`behavior: take responsibility for the source change (${AUD_REAL})`, `Ratifies: ${r}`);
+            const g = runGate(fx.dir, fx.env);
+            if (!g.judgement) return { name, ok: false, detail: `the gate could not judge: ${g.out.join(' | ')}` };
+            const outcome = checkJudgement(name, g.judgement, {
+                codes: [],
+                judged: 2,
+                extra: (j) => (JSON.stringify(j.ratified) === JSON.stringify([{ sha: r, by: c, ids: [AUD_REAL] }]) ? null : `expected one ratification of ${short(r)} by ${short(c)}, got ${JSON.stringify(j.ratified)}`),
+            });
+            if (!outcome.ok) return outcome;
+            const ok = g.code === 0 && g.out.includes('RESULT PASS') && g.out.some((l) => l.startsWith(`RATIFIED ${short(r)} by behavior: commit ${short(c)} (${AUD_REAL})`));
+            return { ...outcome, ok, detail: ok ? `exit 0; ${g.out.join(' | ')}` : `expected exit 0 with a RATIFIED line, got exit ${g.code}: ${g.out.join(' | ')}` };
+        });
+
+        caseRun('D-499-ratify-a-behavior-commit-citing-no-id-by-an-id-registered-after-it-fails', () => {
+            start();
+            fx.put('src/app.ts', 'export const a = 4993;\n');
+            const r = fx.commit('behavior: a source change whose message cites no ID');
+            fx.put(`${FINDINGS_DIR}AUD-EXIT-778.json`, '{"id":"AUD-EXIT-778"}\n');
+            const c = fx.commit('behavior: ratify it with an ID registered only now (AUD-EXIT-778)', `Ratifies: ${r}`);
+            return checkJudgement('D-499-ratify-a-behavior-commit-citing-no-id-by-an-id-registered-after-it-fails', judge(), {
+                codes: ['behavior-without-id', 'ratification-invalid'],
+                shas: [r, c],
+                extra: (j) => (j.ratified.length === 0 && j.violations[1].message.includes("both commits' own trees") ? null : 'expected no ratification and a both-trees reason'),
+            });
+        });
+
+        caseRun('D-499-a-ratifier-citing-no-id-or-an-unregistered-id-is-invalid', () => {
+            start();
+            fx.put('src/app.ts', 'export const a = 4994;\n');
+            const r1 = fx.commit('behavior: a source change whose message cites no ID');
+            fx.put('src/app.ts', 'export const a = 4995;\n');
+            const c1 = fx.commit('behavior: ratify it while citing no ID either', `Ratifies: ${r1}`);
+            fx.put('src/app.ts', 'export const a = 4996;\n');
+            const r2 = fx.commit('behavior: another source change whose message cites no ID');
+            fx.put('src/app.ts', 'export const a = 4997;\n');
+            const c2 = fx.commit('behavior: ratify it with an unregistered ID (AUD-BUY-999)', `Ratifies: ${r2}`);
+            return checkJudgement('D-499-a-ratifier-citing-no-id-or-an-unregistered-id-is-invalid', judge(), {
+                codes: ['behavior-without-id', 'behavior-without-id', 'behavior-without-id', 'behavior-unknown-id', 'ratification-invalid', 'ratification-invalid'],
+                shas: [r1, c1, r2, c2, c1, c2],
+                extra: (j) => (j.ratified.length === 0 ? null : `expected no ratification, got ${JSON.stringify(j.ratified)}`),
+            });
+        });
+
+        caseRun('D-499-an-unknown-id-or-an-invalid-ratification-cannot-be-ratified', () => {
+            start();
+            fx.put('src/app.ts', 'export const a = 4998;\n');
+            const r = fx.commit('behavior: a source change citing an unregistered ID (AUD-BUY-999)');
+            fx.put('src/app.ts', 'export const a = 4999;\n');
+            const c1 = fx.commit(`behavior: ratify the unknown-ID commit (${AUD_REAL})`, `Ratifies: ${r}`);
+            fx.put('src/app.ts', 'export const a = 5000;\n');
+            const c2 = fx.commit(`behavior: ratify the invalid ratifier (${AUD_REAL})`, `Ratifies: ${c1}`);
+            return checkJudgement('D-499-an-unknown-id-or-an-invalid-ratification-cannot-be-ratified', judge(), {
+                codes: ['behavior-unknown-id', 'ratification-invalid', 'ratification-invalid'],
+                shas: [r, c1, c2],
+                extra: (j) =>
+                    j.ratified.length === 0 && j.violations.slice(1).every((v) => v.message.includes('no protected-change-not-behavior or behavior-without-id violation to ratify'))
+                        ? null
+                        : 'expected no ratification and a nothing-to-ratify reason naming both ratifiable kinds',
+            });
+        });
+
+        caseRun('D-499-one-ratifier-clears-both-kinds-and-a-repeat-is-invalid', () => {
+            const name = 'D-499-one-ratifier-clears-both-kinds-and-a-repeat-is-invalid';
+            start();
+            edit(`${REC}a.jsonl`, '{"edit":1}');
+            const r1 = fx.commit(`test: re-record a (${AUD_REAL})`);
+            fx.put('src/app.ts', 'export const a = 5001;\n');
+            const r2 = fx.commit('behavior: a source change whose message cites no ID');
+            fx.put('src/app.ts', 'export const a = 5002;\n');
+            const c = fx.commit(`behavior: ratify both (${AUD_REAL})`, [`Ratifies: ${r1}`, `Ratifies: ${r2}`].join('\n'));
+            const g = runGate(fx.dir, fx.env);
+            if (!g.judgement) return { name, ok: false, detail: `the gate could not judge: ${g.out.join(' | ')}` };
+            const both = checkJudgement(name, g.judgement, {
+                codes: [],
+                judged: 3,
+                extra: (j) =>
+                    JSON.stringify(j.ratified) ===
+                    JSON.stringify([
+                        { sha: r1, by: c, ids: [AUD_REAL] },
+                        { sha: r2, by: c, ids: [AUD_REAL] },
+                    ])
+                        ? null
+                        : `expected ${short(r1)} and ${short(r2)} ratified by ${short(c)}, got ${JSON.stringify(j.ratified)}`,
+            });
+            if (!both.ok) return both;
+            const said = [r1, r2].every((x) => g.out.some((l) => l.startsWith(`RATIFIED ${short(x)} by behavior: commit ${short(c)} (${AUD_REAL})`)));
+            if (g.code !== 0 || !g.out.includes('RESULT PASS') || !said) return { name, ok: false, detail: `expected exit 0 with two RATIFIED lines, got exit ${g.code}: ${g.out.join(' | ')}` };
+            fx.put('src/app.ts', 'export const a = 5003;\n');
+            const r3 = fx.commit('behavior: a third source change whose message cites no ID');
+            fx.put('src/app.ts', 'export const a = 5004;\n');
+            const c2 = fx.commit(`behavior: ratify it twice (${AUD_REAL})`, [`Ratifies: ${r3}`, `Ratifies: ${r3}`].join('\n'));
+            return checkJudgement(name, judge(), {
+                codes: ['ratification-invalid'],
+                shas: [c2],
+                extra: (j) =>
+                    j.ratified.length === 3 && j.ratified[2].sha === r3 && j.ratified[2].by === c2 && j.violations[0].message.includes('already ratified')
+                        ? null
+                        : `expected three ratifications (the last of ${short(r3)} by ${short(c2)}) and an already-ratified reason, got ${JSON.stringify(j.ratified)}`,
+            });
         });
 
         caseRun('AC-41-behavior-without-an-id-fails', () => {

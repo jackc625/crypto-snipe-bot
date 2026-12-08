@@ -1,0 +1,130 @@
+{
+  "id": "AUD-TX-008",
+  "kind": "finding",
+  "head": "d6f323de4aae0736c1956aa7f31c15caf49f8c9a",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "7b8262daa9a1df09c5b4a24b4bb3cd12cb4c8832"
+  ],
+  "provedAt": "7b8262daa9a1df09c5b4a24b4bb3cd12cb4c8832",
+  "revertedPaths": [
+    "src/config.ts",
+    "src/utils/boundedRequest.ts",
+    "src/utils/envNumber.ts",
+    "src/utils/mevStrategies/bloxroute.ts",
+    "src/utils/mevStrategies/flashbots.ts",
+    "src/utils/mevStrategies/reconciliation.ts",
+    "src/utils/provider.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-TX-008.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-TX-008.test.ts": "29ba88432cf7464bbe31d42bb27af215457be7a9693a4e3107ae92a99ae60547"
+  },
+  "tests": [
+    "relay-call-unbounded: a held bundle simulation at the relay is waited on for the whole window, inside the wallet lock",
+    "rpc-call-unbounded-inside-lock: a held receipt read of a private buy attempt is waited on for the whole window, inside the wallet lock"
+  ],
+  "claims": [
+    "relay-call-unbounded",
+    "rpc-call-unbounded-inside-lock"
+  ],
+  "assertions": [
+    {
+      "claim": "relay-call-unbounded",
+      "file": "test/realpath/triage/AUD-TX-008.test.ts",
+      "testTitle": "relay-call-unbounded: a held bundle simulation at the relay is waited on for the whole window, inside the wallet lock",
+      "correctSha256": "1cbfecaa048cc99af93ebf0e9d548b2731d313065c8ef8f855c56dc29ec8af9b",
+      "actualSha256": "ed29cba06ab37d9e4dd3db53157609ff29724c22ef8fd2d9f5c5e8d7b750facc"
+    },
+    {
+      "claim": "rpc-call-unbounded-inside-lock",
+      "file": "test/realpath/triage/AUD-TX-008.test.ts",
+      "testTitle": "rpc-call-unbounded-inside-lock: a held receipt read of a private buy attempt is waited on for the whole window, inside the wallet lock",
+      "correctSha256": "bc91b5a1e7a89eb2f6780fe2018f6d45ee3cfd994c0b6d802f5eacbdaa450b16",
+      "actualSha256": "1c11240bc290cac0c6ac42a0c734f8844e5c66ec9cc448ff7b498c800d9b20f1"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T005613-16412-966397"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "rpc-call-unbounded-inside-lock",
+        "relay-call-unbounded"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T005616-21620-74bfd5"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "rpc-call-unbounded-inside-lock",
+        "relay-call-unbounded"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T005621-19548-d3a445"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T005625-19828-07e5d7"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T00:56:04.174Z",
+  "finishedAt": "2026-11-16T00:56:27.427Z"
+}

@@ -1,0 +1,114 @@
+{
+  "id": "AUD-EXIT-022",
+  "kind": "finding",
+  "head": "b80f0658b999b6562fe1fef00eaac6fd01e496bf",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "b80f0658b999b6562fe1fef00eaac6fd01e496bf"
+  ],
+  "codeCommits": [],
+  "provedAt": "b80f0658b999b6562fe1fef00eaac6fd01e496bf",
+  "revertedPaths": [
+    "src/exitEngine.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-EXIT-022.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-EXIT-022.test.ts": "ea412caa1af33cb88833452cdcf666cc1da4dc0b70f41b988af21fb37006f013"
+  },
+  "tests": [
+    "fixed-dust-floor-ignores-decimals: 500 raw units of a 6-decimal token left after a partial sell are torn down as dust when an exit fails"
+  ],
+  "claims": [
+    "fixed-dust-floor-ignores-decimals"
+  ],
+  "assertions": [
+    {
+      "claim": "fixed-dust-floor-ignores-decimals",
+      "file": "test/realpath/triage/AUD-EXIT-022.test.ts",
+      "testTitle": "fixed-dust-floor-ignores-decimals: 500 raw units of a 6-decimal token left after a partial sell are torn down as dust when an exit fails",
+      "correctSha256": "bd14acad8e33480195d0d8ad0c4b5a2d0160b66fd997f6de920a5e96144fd193",
+      "actualSha256": "c3524fa340b8b6d851cce3c5ec66d9c15fe660a8cfa385005f352fcf31c13705"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T214422-8020-6d36c3"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "fixed-dust-floor-ignores-decimals"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T214426-13876-f2ec00"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "fixed-dust-floor-ignores-decimals"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T214431-22316-faf536"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T214435-14072-6a8ec2"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T21:44:08.071Z",
+  "finishedAt": "2026-11-16T21:44:38.481Z"
+}

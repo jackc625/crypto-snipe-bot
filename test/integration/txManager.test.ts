@@ -2,6 +2,7 @@
 // Integration tests for txManager: sendTxWithRetry retry behavior, nonce increments,
 // MEV strategy dispatch. (TEST-03)
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { STRATEGY_CHAIN } from '../helpers/strategyChain';
 
 // ---------------------------------------------------------------------------
 // Imports (fixture helpers only — no production module side effects)
@@ -46,6 +47,7 @@ vi.mock('ethers', async () => {
 function setupBaseMocks() {
     vi.doMock('../../src/utils/db', () => ({ db: {} }));
     vi.doMock('../../src/utils/logger', () => ({
+        listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
         logger: {
             child: () => ({
                 info: vi.fn(), warn: vi.fn(), debug: vi.fn(),
@@ -141,8 +143,14 @@ describe('sendTxWithRetry (multi-chain path)', () => {
         // Phase 21.2-12 (CR-02): a 6th optional BroadcastHandle out-param now
         // exists; this direct sendTxWithRetry call passes none, so it arrives as
         // `undefined` at the strategy (only escalatePrivateSell supplies a handle).
+        // Phase 24 plan 24-05 (AUD-TX-012, D-04): sendTxWithRetry now always hands the strategy a
+        // handle carrying the chain's inclusion re-check config (<PREFIX>_CONFIRM_DEPTH, the template
+        // block time, the chain alert); this mock chain sets neither, so the defaults 3 and 12000 apply.
+        // Plan 24-27 (AUD-EXIT-035): the handle also carries the caller's builder as `rebuild` on every send, so each
+        // later attempt signs a fresh build (was: only a buy's).
         expect(mockStrategy.sendTransaction).toHaveBeenCalledWith(
-            expect.any(Object), expect.anything(), expect.anything(), 5, undefined, undefined,
+            expect.any(Object), expect.anything(), expect.anything(), 5, undefined,
+            { finality: { depth: 3, blockTimeMs: 12_000, alert: expect.any(Function) }, rebuild: txBuilder },
         );
     });
 
@@ -154,7 +162,8 @@ describe('sendTxWithRetry (multi-chain path)', () => {
         await sendTxWithRetry(txBuilder, ctx);
 
         expect(mockStrategy.sendTransaction).toHaveBeenCalledWith(
-            expect.any(Object), expect.anything(), expect.anything(), 3, undefined, undefined,
+            expect.any(Object), expect.anything(), expect.anything(), 3, undefined,
+            { finality: { depth: 3, blockTimeMs: 12_000, alert: expect.any(Function) }, rebuild: txBuilder },
         );
     });
 
@@ -169,7 +178,8 @@ describe('sendTxWithRetry (multi-chain path)', () => {
         await sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, 2.0);
 
         expect(mockStrategy.sendTransaction).toHaveBeenCalledWith(
-            expect.any(Object), expect.anything(), expect.anything(), 3, 2.0, undefined,
+            expect.any(Object), expect.anything(), expect.anything(), 3, 2.0,
+            { finality: { depth: 3, blockTimeMs: 12_000, alert: expect.any(Function) }, rebuild: txBuilder },
         );
     });
 
@@ -309,7 +319,7 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
             relayUrl: 'https://relay.flashbots.net',
             network: 'mainnet',
             authKey: '0x' + '1'.repeat(64),
-        });
+        }, STRATEGY_CHAIN.eth);
 
         const mockWallet = { address: '0x1234' } as any;
         await strategy.sendTransaction(createMockTxRequest(), mockWallet, mockProvider as any, 3);
@@ -326,7 +336,9 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
 
     it('includes correct targetBlockNumber = currentBlock + 1', async () => {
         const mockProvider = createMockProvider({
-            getBlockNumber: vi.fn().mockResolvedValue(18000000),
+            // Phase 24 plan 24-05 (AUD-TX-009): the strategy waits with its own poll until its
+            // target block (18000001) exists; the chain has mined it by the next head read.
+            getBlockNumber: vi.fn().mockResolvedValueOnce(18000000).mockResolvedValue(18000001),
         });
 
         const capturedTargetBlocks: number[] = [];
@@ -347,7 +359,7 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
             relayUrl: 'https://relay.flashbots.net',
             network: 'mainnet',
             authKey: '0x' + '1'.repeat(64),
-        });
+        }, STRATEGY_CHAIN.eth);
 
         const mockWallet = { address: '0x1234' } as any;
         await strategy.sendTransaction(createMockTxRequest(), mockWallet, mockProvider as any, 0);
@@ -376,7 +388,7 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
             relayUrl: 'https://relay.flashbots.net',
             network: 'mainnet',
             authKey: '0x' + '1'.repeat(64),
-        });
+        }, STRATEGY_CHAIN.eth);
 
         const mockWallet = { address: '0x1234' } as any;
 
@@ -409,7 +421,7 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
             relayUrl: 'https://relay.flashbots.net',
             network: 'mainnet',
             authKey: '0x' + '1'.repeat(64),
-        });
+        }, STRATEGY_CHAIN.eth);
 
         const mockWallet = { address: '0x1234' } as any;
 
@@ -428,7 +440,7 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
             relayUrl: 'https://relay.flashbots.net',
             network: 'mainnet',
             authKey: '0x' + '1'.repeat(64),
-        });
+        }, STRATEGY_CHAIN.eth);
 
         expect(await strategy.healthCheck()).toBe(true);
     });
@@ -442,7 +454,7 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
         const strategy = new FlashbotsMevStrategy({
             relayUrl: 'https://relay.flashbots.net',
             network: 'mainnet',
-        });
+        }, STRATEGY_CHAIN.eth);
 
         expect(await strategy.healthCheck()).toBe(false);
 

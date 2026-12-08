@@ -6,30 +6,36 @@
 //
 // The finding: src has no unhandledRejection handler and calls async handlers without await or
 // .catch, so one rejection ends the process. The concrete trigger exercised here: the real V3
-// WebSocket listener in src/bot.ts startDexListener calls handleNewV3PoolForChain un-awaited, and
-// the real waitForLiquidity then checkMinLiquidity run; checkMinLiquidity parses
-// <PREFIX>_MIN_LIQUIDITY with parseEther before its try, and chainRegistry.ts carries the env value
-// through unvalidated. This file never calls handleNewV3PoolForChain: it only pushes a real-encoded
-// PoolCreated log to the listener's own subscription.
+// WebSocket listener in src/bot.ts startDexListener calls handleNewV3PoolForChain un-awaited. This
+// file never calls handleNewV3PoolForChain: it only pushes a real-encoded PoolCreated log to the
+// listener's own subscription.
 //
 // What runs: the real startDexListener(ctx, dex, registry) on the registry's first V3 dex over the
 // bot's real WebSocketProvider (createChainContext on the loopback WebSocket port). The chain
 // pushes PoolCreated(WETH, token, 3000, 60, pool) in block 100, and eth_getLogs answers one
-// real-encoded Mint on that pool in the same block, so the real waitForLiquidity passes (its log
-// "Mint found in same block as PoolCreated" is the path marker).
-//   fault      ETH_MIN_LIQUIDITY=abc on process.env before the chain registry loads (it cannot go
-//              through envOverrides: test/.env.test has no such key). checkMinLiquidity's
-//              parseEther('abc') throws, the un-awaited handler rejects, the process exits.
-//   healthy    ETH_MIN_LIQUIDITY=0.5; the QuoterV2 eth_call reverts (a thin pool), so the real
+// real-encoded Mint on that pool in the same block, so on the healthy path the real
+// waitForLiquidity passes (its log "Mint found in same block as PoolCreated" is the path marker).
+// ETH_MIN_LIQUIDITY is the valid 0.5 in every mode.
+//   fault      the trigger (Phase 24 plan 24-06, re-targeted; it was ETH_MIN_LIQUIDITY=abc, which
+//              24-09's shared parser turns into a boot refusal): the bot's own closeDb()
+//              (src/utils/db.ts, the call the real shutdown makes) before the first push, so the
+//              handler's first statement, isTokenSniped.get, throws "The database connection is not
+//              open", the un-awaited handler rejects, the process exits. A database error is a
+//              fault that exists before and after every Phase 24 fix, on this exact call.
+//   healthy    the database stays open; the QuoterV2 eth_call reverts (a thin pool), so the real
 //              below-minimum branch returns with no buy.
 //   contained  fault, with process handlers registered first.
 //
 // Work under test: the pool listener's dispatch. handleNewV3PoolForChain is called by src and
 // cannot be awaited from outside, so the observable result is that the listener is still handing
 // pools to the handler after the first pool's handling ended: 3 s after the first push the chain
-// pushes a second pool (another token), and WORK_SETTLED once the bot's Mint query for that second
-// pool arrives (WORK_PENDING if it has not by the end of the window). Survival window: WINDOW_MS of
-// real time after the first push.
+// pushes a second pool (another token). healthy: WORK_SETTLED once the bot's Mint query for that
+// second pool arrives (WORK_PENDING if it has not by the end of the window). fault and contained
+// (the database is closed, so no handler reaches the Mint query): WORK_SETTLED when the second push
+// still reached the listener's subscription, as on the V2 path; the parent reads each pool's own
+// handling from the child's log lines. Survival window: WINDOW_MS of real time after the first push.
+// At the first push the child prints UNHANDLED_LISTENERS <n>, the number of process
+// 'unhandledRejection' listeners (AC-19: 0 outside contained mode).
 
 import { Interface, getAddress, keccak256, toUtf8Bytes } from 'ethers';
 import { abi, addressTopic, finishAlive, installContainment, makeLog, mark, parseMode, runFixture, setupError, sleep, startLoopbackChain, startTicker, until, type LogJson, type Mode, START_HEAD } from './loopbackChain';
@@ -94,11 +100,12 @@ async function main(): Promise<void> {
     process.env.ETH_RPC_URL = chain.httpUrl;
     process.env.ETH_WS_URL = chain.wsUrl;
     process.env.DB_PATH = ':memory:';
-    process.env.ETH_MIN_LIQUIDITY = mode === 'healthy' ? '0.5' : 'abc';
+    process.env.ETH_MIN_LIQUIDITY = '0.5';
 
     await import('../../../../src/main');
     const bot = await import('../../../../src/bot');
     const reg = await import('../../../../src/chainRegistry');
+    const dbm = await import('../../../../src/utils/db');
     const registry = reg.buildChainRegistry();
     const cfg = registry.get('eth');
     if (!cfg) return setupError('the real registry has no eth chain');
@@ -111,6 +118,10 @@ async function main(): Promise<void> {
     await bot.startDexListener(ctx, dex, registry);
     await until(() => chain.logSubscriptions >= 1, 10_000, "the V3 listener's eth_subscribe");
     mark('ARMED dex-v3');
+    if (mode !== 'healthy') {
+        dbm.closeDb();
+        mark('DB_CLOSED');
+    }
 
     const poolCreated = (l: Launch, logIndex: number): LogJson =>
         makeLog(dex.factoryAddress, [POOL_CREATED, addressTopic(cfg.wethAddress), addressTopic(l.token), abi.encode(['uint24'], [3000])], abi.encode(['int24', 'address'], [60, l.pool]), block, logIndex);
@@ -128,6 +139,7 @@ async function main(): Promise<void> {
     }
 
     const ticker = startTicker();
+    mark(`UNHANDLED_LISTENERS ${process.listenerCount('unhandledRejection')}`);
     const delivered = chain.pushLog(poolCreated(launches[0], 1));
     if (delivered !== 1) return setupError(`the first PoolCreated reached ${delivered} subscriptions, not 1`);
     mark('POOL_PUSHED pool-a');
@@ -137,7 +149,7 @@ async function main(): Promise<void> {
     if (second !== 1) return setupError(`the second PoolCreated reached ${second} subscriptions, not 1`);
     mark('POOL_PUSHED pool-b');
     await sleep(Math.max(0, WINDOW_MS - (Date.now() - start)));
-    await finishAlive(ticker, () => ctx.httpProvider.getBlockNumber(), mintQueried.has(launches[1].pool.toLowerCase()));
+    await finishAlive(ticker, () => ctx.httpProvider.getBlockNumber(), mode === 'healthy' ? mintQueried.has(launches[1].pool.toLowerCase()) : second === 1);
 }
 
 // Uniswap V2's own event signature (written here, not taken from the bot's ABI file).
@@ -207,6 +219,7 @@ async function mainV2(mode: Mode): Promise<void> {
     const pairCreated = (l: Launch, logIndex: number): LogJson =>
         makeLog(dex.factoryAddress, [PAIR_CREATED, addressTopic(cfg.wethAddress), addressTopic(l.token)], abi.encode(['address', 'uint256'], [l.pool, 1n]), block, logIndex);
     const ticker = startTicker();
+    mark(`UNHANDLED_LISTENERS ${process.listenerCount('unhandledRejection')}`);
     const delivered = chain.pushLog(pairCreated(launches[0], 1));
     if (delivered !== 1) return setupError(`the first PairCreated reached ${delivered} subscriptions, not 1`);
     mark('PAIR_PUSHED pair-a');

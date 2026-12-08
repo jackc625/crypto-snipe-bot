@@ -1,0 +1,117 @@
+{
+  "id": "AUD-EXIT-021",
+  "kind": "finding",
+  "head": "bb448bf6e1bd4adf043e79d6a6a4a66b9d3f5eec",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "bb448bf6e1bd4adf043e79d6a6a4a66b9d3f5eec"
+  ],
+  "codeCommits": [],
+  "provedAt": "bb448bf6e1bd4adf043e79d6a6a4a66b9d3f5eec",
+  "revertedPaths": [
+    "src/anti-rug/exitTrigger.ts",
+    "src/exitEngine.ts",
+    "src/utils/exitWatchdog.ts",
+    "src/utils/notifier.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-EXIT-021.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-EXIT-021.test.ts": "cf5c18466f43994016f77dc5de8b9539d444d820807e3e08ef8754edf5005292"
+  },
+  "tests": [
+    "sell-waits-on-hung-alert: with the alert channel never answering, a stop-loss fires but its sell is not signed within two polls"
+  ],
+  "claims": [
+    "sell-waits-on-hung-alert"
+  ],
+  "assertions": [
+    {
+      "claim": "sell-waits-on-hung-alert",
+      "file": "test/realpath/triage/AUD-EXIT-021.test.ts",
+      "testTitle": "sell-waits-on-hung-alert: with the alert channel never answering, a stop-loss fires but its sell is not signed within two polls",
+      "correctSha256": "51d53ba23cb54743e469c22f357a5780b76840ec36bdbf23bd718405bedebcbf",
+      "actualSha256": "f635870855123adfbf6b97bd94aa3b6bbd5b3b20e19e00db794108ac65dea675"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T032903-19264-c01884"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "sell-waits-on-hung-alert"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T032909-16552-614f29"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "sell-waits-on-hung-alert"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T032916-8140-22718e"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T032921-15280-ea8a04"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-20T03:28:21.995Z",
+  "finishedAt": "2026-11-20T03:29:25.686Z"
+}

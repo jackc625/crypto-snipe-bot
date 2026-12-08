@@ -30,8 +30,32 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         const escalatePrivateSellMock = vi.fn().mockResolvedValue({ landed: true, txHash: '0xhash' });
 
         vi.doMock('../../src/utils/db', () => ({
+            listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
             db: {},
             insertTrade: { run: insertTradeRun },
+            // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+            insertExitAttempt: vi.fn(() => 1),
+            appendExitAttemptHash: vi.fn(),
+            resolveExitAttempt: vi.fn(() => true),
+            markExitAttemptReorgedOut: vi.fn(() => true),
+            getExitAttempt: vi.fn(() => undefined),
+            selectUnresolvedExitAttempts: vi.fn(() => []),
+            hasUnresolvedExitAttempt: vi.fn(() => false),
+            // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): the anti-rug circuit breaker state (schema 16).
+            recordBreakerTrip: vi.fn(),
+            updateBreakerTripEvents: vi.fn(),
+            recordBreakerReset: vi.fn(() => true),
+            selectTrippedBreakers: vi.fn(() => []),
+            getBreakerRow: vi.fn(() => undefined),
+            selectOtherExitAttemptsOnChain: vi.fn(() => []),
+            parseExitAttemptHashes: vi.fn(() => []),
+            runInTransaction: vi.fn((fn: () => unknown) => fn()),
+            recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+                const r = (insertTradeRun as (r: unknown) => unknown)(row) as { lastInsertRowid?: number | bigint } | undefined;
+                const rowId = Number(r?.lastInsertRowid ?? 1);
+                also?.(rowId, true);
+                return { rowId, inserted: true };
+            }),
             updateTradeStatus: { run: updateTradeStatusRun },
             upsertExitState: { run: vi.fn() },
             getExitState: { get: vi.fn() },
@@ -39,6 +63,9 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             // Phase 21.2-07: balance-truth teardown persists a still-held failed
             // exit via markExitFailedHeld; the symbol must exist on the mock.
             markExitFailedHeld: { run: vi.fn() },
+            // Plan 24-27 (AUD-EXIT-036, AUD-EXIT-043): the db statements the exit engine added.
+            resetExitFailures: { run: vi.fn() },
+            deleteClosedTradeExitStates: vi.fn(() => []),
             getTradeIdForPendingToken: { get: vi.fn() },
         }));
 
@@ -123,6 +150,8 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             wethAddress: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
             gas: { maxGasLimit: 300_000n },
             mevStrategy: 'flashbots',
+            // Plan 24-16 (AUD-EXIT-001, D-28): the buy gate's maximum sell tax, which a routine V2 sell floor assumes for a position with no measured tax.
+            honeypotChecker: { maxSellTaxBps: 1000 },
         },
         httpProvider: {} as any,
         wallet: { address: '0x1234567890abcdef1234567890abcdef12345678' } as any,
@@ -148,7 +177,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         const { executeFullSell } = await buildMocks(async () => 0n);
 
         const result = await executeFullSell(
-            mockCtx, mockDex, TOKEN, null, 'trailing-stop', TRADE_ID, 'zero balance test',
+            mockCtx, mockDex, TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: TRADE_ID }, 'zero balance test',
         );
 
         expect(result).toBe(true);
@@ -158,7 +187,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         const { executeFullSell, updateTradeStatusRun } = await buildMocks(async () => 0n);
 
         await executeFullSell(
-            mockCtx, mockDex, TOKEN, null, 'stop-loss', TRADE_ID, 'zero balance test',
+            mockCtx, mockDex, TOKEN, null, 'stop-loss', { kind: 'trade', tradeId: TRADE_ID }, 'zero balance test',
         );
 
         expect(updateTradeStatusRun).toHaveBeenCalledOnce();
@@ -173,7 +202,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         const { executeFullSell, clearAllTimersForTokenMock } = await buildMocks(async () => 0n);
 
         await executeFullSell(
-            mockCtx, mockDex, TOKEN, null, 'stop-loss', TRADE_ID, 'zero balance test',
+            mockCtx, mockDex, TOKEN, null, 'stop-loss', { kind: 'trade', tradeId: TRADE_ID }, 'zero balance test',
         );
 
         expect(clearAllTimersForTokenMock).toHaveBeenCalledOnce();
@@ -187,7 +216,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         const { executeFullSell, deleteExitStateRun } = await buildMocks(async () => 0n);
 
         await executeFullSell(
-            mockCtx, mockDex, TOKEN, null, 'trailing-stop', TRADE_ID, 'zero balance test',
+            mockCtx, mockDex, TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: TRADE_ID }, 'zero balance test',
         );
 
         expect(deleteExitStateRun).toHaveBeenCalledOnce();
@@ -198,7 +227,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         const { executeFullSell, sendTxWithRetryMock } = await buildMocks(async () => 0n);
 
         await executeFullSell(
-            mockCtx, mockDex, TOKEN, null, 'trailing-stop', TRADE_ID, 'zero balance test',
+            mockCtx, mockDex, TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: TRADE_ID }, 'zero balance test',
         );
 
         expect(sendTxWithRetryMock).not.toHaveBeenCalled();
@@ -208,7 +237,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         const { executeFullSell, insertTradeRun } = await buildMocks(async () => 0n);
 
         await executeFullSell(
-            mockCtx, mockDex, TOKEN, null, 'trailing-stop', TRADE_ID, 'zero balance test',
+            mockCtx, mockDex, TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: TRADE_ID }, 'zero balance test',
         );
 
         expect(insertTradeRun).not.toHaveBeenCalled();
@@ -226,8 +255,32 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         const escalatePrivateSellMock = vi.fn().mockResolvedValue({ landed: true, txHash: '0xhash' });
 
         vi.doMock('../../src/utils/db', () => ({
+            listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
             db: {},
             insertTrade: { run: insertTradeRun },
+            // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+            insertExitAttempt: vi.fn(() => 1),
+            appendExitAttemptHash: vi.fn(),
+            resolveExitAttempt: vi.fn(() => true),
+            markExitAttemptReorgedOut: vi.fn(() => true),
+            getExitAttempt: vi.fn(() => undefined),
+            selectUnresolvedExitAttempts: vi.fn(() => []),
+            hasUnresolvedExitAttempt: vi.fn(() => false),
+            // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): the anti-rug circuit breaker state (schema 16).
+            recordBreakerTrip: vi.fn(),
+            updateBreakerTripEvents: vi.fn(),
+            recordBreakerReset: vi.fn(() => true),
+            selectTrippedBreakers: vi.fn(() => []),
+            getBreakerRow: vi.fn(() => undefined),
+            selectOtherExitAttemptsOnChain: vi.fn(() => []),
+            parseExitAttemptHashes: vi.fn(() => []),
+            runInTransaction: vi.fn((fn: () => unknown) => fn()),
+            recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+                const r = (insertTradeRun as (r: unknown) => unknown)(row) as { lastInsertRowid?: number | bigint } | undefined;
+                const rowId = Number(r?.lastInsertRowid ?? 1);
+                also?.(rowId, true);
+                return { rowId, inserted: true };
+            }),
             updateTradeStatus: { run: updateTradeStatusRun },
             upsertExitState: { run: vi.fn() },
             getExitState: { get: vi.fn() },
@@ -235,6 +288,9 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             // Phase 21.2-07: balance-truth teardown persists a still-held failed
             // exit via markExitFailedHeld; the symbol must exist on the mock.
             markExitFailedHeld: { run: vi.fn() },
+            // Plan 24-27 (AUD-EXIT-036, AUD-EXIT-043): the db statements the exit engine added.
+            resetExitFailures: { run: vi.fn() },
+            deleteClosedTradeExitStates: vi.fn(() => []),
             getTradeIdForPendingToken: { get: vi.fn() },
         }));
         vi.doMock('../../src/utils/logger', () => ({
@@ -283,6 +339,8 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
                 async balanceOf() { return 1000000000000000000n; } // non-zero
                 async allowance() { return 1n << 200n; }
                 async approve() { return { wait: async () => ({}) }; }
+                // Plan 24-16 (AUD-EXIT-001, D-28): the router's quote of the amount sold, which a routine sell's floor needs.
+                async getAmountsOut(amountIn: bigint) { return [amountIn, 1_000_000_000_000_000n]; }
             }
             return { ...actual, Contract: MockContract };
         });
@@ -290,7 +348,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         const { executeFullSell } = await import('../../src/exitEngine');
 
         await executeFullSell(
-            mockCtx, mockDex, TOKEN, null, 'trailing-stop', TRADE_ID, 'non-zero test',
+            mockCtx, mockDex, TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: TRADE_ID }, 'non-zero test',
         );
 
         // The private leg of the inclusion ladder was driven (on-chain sell happened).

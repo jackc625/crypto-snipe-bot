@@ -7,6 +7,7 @@ interface ChainStatusCardProps {
   onStart: () => void;
   warnings?: string[];            // D-12: restart warnings from backend
   onDismissWarnings?: () => void;  // Dismiss handler for warning banner
+  stoppedNote?: string;           // Plan 24-18 (AUD-BUY-011, D-46): what Stop means, shown while stopped
 }
 
 const statusLabels: Record<string, string> = {
@@ -15,7 +16,7 @@ const statusLabels: Record<string, string> = {
   disconnected: 'Disconnected',
 };
 
-export function ChainStatusCard({ chain, onStop, onStart, warnings, onDismissWarnings }: ChainStatusCardProps) {
+export function ChainStatusCard({ chain, onStop, onStart, warnings, onDismissWarnings, stoppedNote }: ChainStatusCardProps) {
   const status = chain.status;
 
   return (
@@ -56,6 +57,13 @@ export function ChainStatusCard({ chain, onStop, onStart, warnings, onDismissWar
           </button>
         )}
       </div>
+
+      {/* What a stopped chain does (plan 24-18, D-46) */}
+      {status === 'stopped' && stoppedNote && (
+        <div className="border-l-2 border-accent bg-surface rounded-r-lg px-4 py-3 mb-4">
+          <p className="text-sm text-text">{stoppedNote}</p>
+        </div>
+      )}
 
       {/* Restart warnings banner (D-12) */}
       {warnings && warnings.length > 0 && (

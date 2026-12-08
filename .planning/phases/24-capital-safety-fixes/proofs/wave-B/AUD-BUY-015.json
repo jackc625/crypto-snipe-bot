@@ -1,0 +1,115 @@
+{
+  "id": "AUD-BUY-015",
+  "kind": "finding",
+  "head": "eadd8ceaa27db3b705b5c24b50843c8ecddb7591",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "eadd8ceaa27db3b705b5c24b50843c8ecddb7591"
+  ],
+  "codeCommits": [],
+  "provedAt": "eadd8ceaa27db3b705b5c24b50843c8ecddb7591",
+  "revertedPaths": [
+    "src/bot.ts",
+    "src/utils/abis.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-BUY-015.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-BUY-015.test.ts": "0f6c8380e2de840064aec0ac23e0db4debe08e58924209ac600f1ea7aeb63bb0"
+  },
+  "tests": [
+    "thin-pool-passes-min-liquidity-gate: a pool with 0.001 ETH of depth against a 0.5 ETH threshold passes the gate and the bot buys"
+  ],
+  "claims": [
+    "thin-pool-passes-min-liquidity-gate"
+  ],
+  "assertions": [
+    {
+      "claim": "thin-pool-passes-min-liquidity-gate",
+      "file": "test/realpath/triage/AUD-BUY-015.test.ts",
+      "testTitle": "thin-pool-passes-min-liquidity-gate: a pool with 0.001 ETH of depth against a 0.5 ETH threshold passes the gate and the bot buys",
+      "correctSha256": "2b958a1ed34e0b03c5f0cab1ccf80489300b2a5c6d5b7cf6e0d09211ee3085a6",
+      "actualSha256": "0c13e45d8ceee994aa71aa6a5268ccc61bf11f9ba71fe14b080a5bbc7d95c81c"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T091431-21976-5191d8"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "thin-pool-passes-min-liquidity-gate"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T091434-19924-4e6553"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "thin-pool-passes-min-liquidity-gate"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T091439-17620-006ff8"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T091442-3384-441b61"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T09:14:11.779Z",
+  "finishedAt": "2026-11-17T09:14:45.137Z"
+}

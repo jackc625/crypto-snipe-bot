@@ -1,0 +1,61 @@
+{
+  "id": "AUD-TESTI-031",
+  "title": "test/realpath/harnessRestart.test.ts's case \"a database file outside the OS temp folder is refused\" builds one of its outside examples from the checkout (REPO_ROOT/test/realpath/refused-<pid>.db), so in a checkout that lies inside the OS temp folder that file is inside the temp folder, the harness guard correctly accepts it, and the case fails although the guard is right",
+  "kind": "finding",
+  "area": "test",
+  "slice": "TESTI",
+  "severity": "S4",
+  "capital_impact": "none",
+  "classes": [
+    "C18"
+  ],
+  "files": [
+    "test/realpath/harnessRestart.test.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "test/realpath/harnessRestart.test.ts:126-140@a004e3a81d435829118944e2782b84e9566fa1d2",
+      "note": "the outside list holds path.join(REPO_ROOT, 'test', 'realpath', `refused-${pid}.db`) (:129), a path under the checkout; every example is expected to reject with \"refused database file ... inside the operating system's temp folder\""
+    },
+    {
+      "type": "code",
+      "ref": "test/realpath/harness/world.ts:279-295@a004e3a81d435829118944e2782b84e9566fa1d2",
+      "note": "assertTempDbFile, the guard under test, refuses every relative path and accepts an absolute path whose real location is inside os.tmpdir(), so a checkout under the temp folder makes the :129 example a legitimate temp-folder file"
+    },
+    {
+      "type": "command",
+      "ref": "export PATH=/c/Users/jackc/AppData/Local/nvm/v22.16.0:$PATH; node node_modules/vitest/vitest.mjs run --project realpath (the 24-05 continuation executor's retroactive section 3 step 6 gate at 351967f, 2026-11-15, Node 22.16.0), first from a throwaway git worktree inside the OS temp folder, then from one outside it",
+      "note": "inside the temp folder: 2 failures in harnessRestart.test.ts, the outside-temp-folder case (its checkout example was accepted by the guard) and the next case of the file (the first one's leftover, AUD-TESTI-029); outside the temp folder the file passed 10 of 10 and the run was 407 of 407. revert-proof.ts runs only a finding's own labelled test files, so its proof worktrees never run this case"
+    }
+  ],
+  "sibling_sites_checked": "Every realpath and unit case that builds a path from REPO_ROOT, process.cwd() or a relative name and expects the temp-folder guard to refuse it: git grep -n 'refused-' and 'REPO_ROOT' over test/realpath and test/unit; only harnessRestart.test.ts:129 assumes the checkout is outside the temp folder. The other examples of the same case (the os.tmpdir()/.. escape, the relative name, which is refused as relative wherever the checkout lies, os.tmpdir() itself and ':memory:') do not depend on where the checkout lies. The guard (test/realpath/harness/world.ts) is correct either way.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S4 (hygiene), capital none, graded by the 24-05 continuation executor under the operator's standing instruction of 2026-11-11 (\"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"), without a stop. A false failure only, in one environment (a checkout inside the OS temp folder): the guard the case proves is right, no false-pass direction exists (an example that is really outside the temp folder is still refused), no src/ path and no rail is involved, and the main checkout and the gate runs are outside the temp folder. Not S3: it misleads only a run from a temp-folder checkout, and it fails loudly there. Not tagged rail.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TESTI-029"
+  ],
+  "tags": [
+    "test-quality",
+    "found-by-realpath-harness",
+    "phase-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Phase 29 (S4, on no Phase 24 card): build the case's checkout example from a folder known to be outside os.tmpdir() (for example the parent of os.tmpdir() joined with a fixed name), or skip only that example, with the reason printed, when REPO_ROOT itself lies inside os.tmpdir(); the guard needs no change.",
+  "reported_by": [
+    "claude (24-05 continuation executor, orchestrator finding B)"
+  ],
+  "found_date": "2026-11-15",
+  "audited_sha": "a004e3a81d435829118944e2782b84e9566fa1d2",
+  "affected_cases": [
+    "test/realpath/harnessRestart.test.ts \"a database file outside the OS temp folder is refused before any src/ import, and no file is created for it\" (fails in a temp-folder checkout)",
+    "the next case of the same file in that run (the first one's leftover, AUD-TESTI-029)"
+  ],
+  "owner_phase": "29",
+  "found_phase": "24"
+}

@@ -47,15 +47,32 @@
 // cannot show honestly.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
+//
+// Phase 24 plan 24-17 Task 2 (OD-36, D-30; UFV-09 contradicted, operator re-ruling D-60 "Keep D-30 as
+// written"): fixed. The probe is one-thousandth of the held raw balance at arming (at least 1 raw unit),
+// stored with the token's decimals; the exit price is WETH wei per whole token (probePricePerToken); a 0,
+// NaN or Infinity baseline is rejected and re-probed; the urgency exit fires on schedule without a price.
+// The four claims are converted to fixedBug with `correct` unchanged. Two measurements move with the
+// ruling (recorded in the commit body and SUMMARY):
+//   - probe-is-eth-buy-wei-as-token-amount: "fits the position" was 1 to 100 percent of it; D-30 rules
+//     the probe at one-thousandth of the held balance, so the lower bound is now that (floor of the
+//     position / 1000, at least 1 raw unit). It still refuses the WR-16 wrong fix (parseUnits of the buy
+//     amount: 0.01 tokens, about 1e-11 of this position).
+//   - null-quote-suppresses-urgency-exit: the node fails every token -> WETH quote EXCEPT the held-amount
+//     sell quote (whose amount-in is the position's held balance, or that balance net of the sell tax the
+//     V2 floor assumes), so the correct outcome, a sell sent, carries its D-28 floor; with the fix
+//     reversed the old probe (the buy amount's wei) fails too and the claim fails on its label.
+// Details after each marker, old -> new, are listed in the commit body.
 
 import { describe, expect, it } from 'vitest';
 import { Interface, Wallet, ethers, getAddress, parseEther } from 'ethers';
 import { encodeResult } from '../harness/chain';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
-import { createScenario, stepFor, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
-import { GET_AMOUNTS_OUT, V2_ROUTER, buyAndMine, buyRow, exitQuotes, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { driveExits, installSellPath, landNextSell, sellRouterOf, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
+import { fixedBug } from '../harness/fixedBug';
+import { createScenario, stepFor, v2AmountOut, type Scenario } from '../harness/world';
+import { V2_ROUTER, buyAndMine, buyRow, exitQuotes, exitStateRow, listen, opEntries, opLogged, settleApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { driveExits, installSellPath, sellRouterOf, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
+import { REVERT_EMPTY } from '../harness/chain';
 
 const PAIR_EVENTS = new Interface([
     'event Sync(uint112 reserve0, uint112 reserve1)',
@@ -115,14 +132,20 @@ async function foreignBuy(sc: Scenario<'v2'>, ethIn: bigint): Promise<void> {
  * after startExitMonitor returns, whether or not a monitor started, so this holds under the bug and
  * a fix that refuses a 0 entry), and freeze the position for the sell path.
  */
-async function snipeAndArm(sc: Scenario): Promise<{ bought: bigint; tradeId: number }> {
+async function snipeAndArm(sc: Scenario, opts: { settleApproveAtBuy?: boolean } = {}): Promise<{ bought: bigint; tradeId: number }> {
     await listen(sc);
     const { buy } = await buyAndMine(sc);
-    await waitAntiRugArmed(sc);
+    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): the arming wait leaves approve-at-buy in flight
+    // (landing it takes a slot, while the zero-entry cases' first exit tick must follow the arming at
+    // once and read the sell path below); their own drivers (landNextSell, driveExits) land it. A case
+    // whose window must hold no transaction of the bot lands it here, after the sell path is in place.
+    const fromLog = recordedLogs().length;
+    await waitAntiRugArmed(sc, { approveAtBuy: 'leave' });
     const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
     const row = buyRow(sc)!;
     expect(row.status).toBe('pending');
     installSellPath(sc, { bought });
+    if (opts.settleApproveAtBuy) await settleApproveAtBuy(sc, { fromLog });
     return { bought, tradeId: row.id };
 }
 
@@ -155,27 +178,31 @@ describe('AUD-EXIT-003: the exit price signal is a ratio of fixed-probe quote ou
         await stepFor(2 * pollMs, 50);
         const quotes = exitQuotes(sc, fromCall);
         const ethBuyWei = parseEther(sc.ctx.chain.snipeAmount);
-        // The exit price fits the position: every exit quote sells 1 to 100 percent of it, or (no exit
-        // quote at all) the bot reads the pool's reserves directly during the poll window.
-        const fitsPosition = (amountIn: bigint): boolean => amountIn * 100n >= bought && amountIn <= bought;
+        // The exit price fits the position: every exit quote sells from one-thousandth of it (D-30's probe,
+        // at least 1 raw unit) to all of it, or (no exit quote at all) the bot reads the pool's reserves
+        // directly during the poll window.
+        const fitsPosition = (amountIn: bigint): boolean => amountIn > 0n && amountIn >= bought / 1000n && amountIn <= bought;
         const reservesRead = sc.node.callLog
             .slice(fromWindow)
             .some((c) => c.method === 'eth_call' && c.to === sc.pair.toLowerCase() && c.selector === '0x0902f1ac');
         const exitPriceFitsPosition = quotes.length > 0 ? quotes.every((q) => fitsPosition(q.amountIn)) : reservesRead;
 
-        knownBug(ctx, 'AUD-EXIT-003', {
+        // closes-finding: AUD-EXIT-003
+        fixedBug(ctx, 'AUD-EXIT-003', {
             claim: 'probe-is-eth-buy-wei-as-token-amount',
             correct: { exitPriceFitsPosition: true },
-            observed: { exitPriceFitsPosition: false },
             actual: { exitPriceFitsPosition },
-            expectedPlain: 'The exit price is measured with a token amount that fits the token (its decimals and the size of the position), or with the pool price itself.',
-            actualPlain: 'For a token with 9 decimals the exit monitor quotes 1e16 raw units, the 0.01 ETH buy size in wei, which is 10,000,000 tokens, whatever the token or the position size.',
         });
-        // Bug details: one probe for the entry and every tick, 1e16 raw = 10,000,000 whole tokens.
+        // How it behaves now: one stored probe for the entry and every tick, one-thousandth of the held
+        // balance, never the buy amount's wei; the decimals (9) stored with it; the entry price is WETH wei
+        // per whole token.
+        const stored = exitStateRow(sc, buyRow(sc)!.id)!;
+        expect(stored.probe_amount_raw).toBe((bought / 1000n).toString());
+        expect(stored.token_decimals).toBe(9);
         expect(quotes.length).toBeGreaterThanOrEqual(3);
-        expect(quotes.every((q) => q.amountIn === ethBuyWei)).toBe(true);
-        expect(ethBuyWei).toBe(10n ** 16n);
-        expect(ethBuyWei / 10n ** 9n).toBe(10_000_000n);
+        expect(quotes.every((q) => q.amountIn === bought / 1000n)).toBe(true);
+        expect(quotes.some((q) => q.amountIn === ethBuyWei)).toBe(false);
+        expect(stored.entry_price).toBe((Number(v2AmountOut(bought / 1000n, sc.reserves.token, sc.reserves.weth)) / Number(bought / 1000n)) * 1e9);
         expect(quotes.every((q) => q.to === getAddress(sc.dex.routerAddress) && q.tokenOut === getAddress(sc.weth))).toBe(true);
     });
 
@@ -191,8 +218,10 @@ describe('AUD-EXIT-003: the exit price signal is a ratio of fixed-probe quote ou
         const probe = parseEther('0.001');
         const fromAlert = recordedAlerts().length;
         const { bought, tradeId } = await snipeAndArm(sc);
-        // The monitor's entry quote: the router's own math answers 0 for 1e15 raw tokens.
+        // The old monitor's entry quote (the buy amount's wei as raw tokens) answered 0 for 1e15 raw tokens;
+        // the D-30 probe is one-thousandth of the position and quotes above 0.
         expect(v2AmountOut(probe, sc.reserves.token, sc.reserves.weth)).toBe(0n);
+        expect(v2AmountOut(bought / 1000n, sc.reserves.token, sc.reserves.weth)).toBeGreaterThan(0n);
         const fromLog = recordedLogs().length;
         const fromSubmit = sc.node.submitted.length;
 
@@ -203,30 +232,31 @@ describe('AUD-EXIT-003: the exit price signal is a ratio of fixed-probe quote ou
         const realMultiple = Number(priceAfter) / Number(priceBefore);
         expect(realMultiple).toBeGreaterThan(1.009);
         expect(realMultiple).toBeLessThan(1.011);
-        expect(v2AmountOut(probe, sc.reserves.token, sc.reserves.weth)).toBe(1n);
+        expect(v2AmountOut(probe, sc.reserves.token, sc.reserves.weth)).toBe(1n); // what the old probe read
         // One minute of the chain answering the bot (twelve poll intervals): a public approve is
         // mined in the next block and a sell bundle one slot after it is sent.
         const sold = await driveExits(sc, { fromSubmit, forMs: 60_000 });
         // Share of the position, to the nearest percent.
         const share = (amount: bigint): string => `${Math.round(Number((amount * 10_000n) / bought) / 100)}%`;
 
-        knownBug(ctx, 'AUD-EXIT-003', {
+        // closes-finding: AUD-EXIT-003
+        fixedBug(ctx, 'AUD-EXIT-003', {
             claim: 'zero-entry-infinite-ratio-fires-every-partial-tier',
             correct: { soldAtA1PercentRise: [] as string[], stillProtected: true },
-            observed: { soldAtA1PercentRise: ['50%'], stillProtected: true },
             actual: { soldAtA1PercentRise: sold.map((s) => share(s.amountIn)), stillProtected: stillProtected(sc, fromAlert) },
-            expectedPlain: 'After a 1 percent price rise no partial take-profit tier (2x, 5x) sells.',
-            actualPlain: 'The first quote of a high-supply token answered 0 and was kept as the entry price; after a 1 percent rise the ratio read Infinity, trailing activated and the 2x and 5x tiers sold half the position at once.',
         });
-        // Bug details: the entry price 0 is stored, trailing activated at Infinity, one combined
-        // partial sell of both tiers (half the position) confirmed, no full exit. (The sell's
-        // output floor is AUD-EXIT-001's claim, proven in that file.)
-        expect(exitStateRow(sc, tradeId)).toEqual(expect.objectContaining({ entry_price: 0, original_token_amount: bought.toString() }));
-        expect(opEntries('exit.trailing.activated', fromLog).map((e) => e.priceMultiple)).toEqual(['Infinity']);
-        expect(opEntries('exit.partial.submitted', fromLog).map((e) => e.tiers)).toEqual(['2x:25%+5x:25%']);
-        expect(sold).toEqual([expect.objectContaining({ to: sellRouterOf(sc), call: 'swapExactTokensForETH', amountIn: bought / 2n })]);
-        expect(opLogged('exit.partial.executed', fromLog)).toBe(true);
+        // How it behaves now: a positive entry price from the D-30 probe, no trailing activation, no
+        // partial or full exit for a 1 percent rise, the position still open.
+        const row = exitStateRow(sc, tradeId)!;
+        expect(row.entry_price).toBeGreaterThan(0);
+        expect(Number.isFinite(row.entry_price)).toBe(true);
+        expect(row.probe_amount_raw).toBe((bought / 1000n).toString());
+        expect(opEntries('exit.trailing.activated', fromLog)).toEqual([]);
+        expect(opEntries('exit.partial.submitted', fromLog)).toEqual([]);
+        expect(sold).toEqual([]);
         expect(exitTriggers(fromLog)).toEqual([]);
+        expect(buyRow(sc)!.status).toBe('pending');
+        void sellRouterOf;
     });
 
     // Measured on Node 22 (plan 23-12): 2.1 s alone, 10.2 s under the full parallel npm test once
@@ -245,22 +275,20 @@ describe('AUD-EXIT-003: the exit price signal is a ratio of fixed-probe quote ou
         await stepFor(3 * pollMs, 50);
         expect(sc.reserves).toEqual(reservesBefore);
 
-        knownBug(ctx, 'AUD-EXIT-003', {
+        // closes-finding: AUD-EXIT-003
+        fixedBug(ctx, 'AUD-EXIT-003', {
             claim: 'zero-entry-nan-ratio-fires-stop-loss',
             correct: { exitTriggeredWithNoPriceMove: false, stillProtected: true },
-            observed: { exitTriggeredWithNoPriceMove: true, stillProtected: true },
             actual: { exitTriggeredWithNoPriceMove: exitTriggers(fromLog).length > 0, stillProtected: stillProtected(sc, fromAlert) },
-            expectedPlain: 'With the pool unchanged, no exit fires.',
-            actualPlain: 'The first quote of a high-supply token answered 0 and was kept as the entry price; with the pool unchanged the next quote was 0 too, 0/0 gave NaN, and the stop-loss sold the whole position on the first tick.',
         });
-        // Bug details: the stop-loss (the NaN ratio in its alert text) and a market sell of
-        // everything.
-        expect(exitStateRow(sc, tradeId)).toEqual(expect.objectContaining({ entry_price: 0, original_token_amount: bought.toString() }));
-        expect(new Set(exitTriggers(fromLog))).toEqual(new Set(['exit.trigger.stop-loss']));
-        expect(String(opEntries('exit.trigger.stop-loss', fromLog)[0].detail)).toBe('Fixed stop-loss at NaNx (+NaN%)');
-        const { sell } = await landNextSell(sc, { fromSubmit });
-        expect(sell).toEqual(expect.objectContaining({ call: 'swapExactTokensForETH', amountIn: bought }));
-        await stepUntilTrue(() => buyRow(sc)!.status === 'sold', { what: 'the position closing after the stop-loss sell', maxSteps: 20_000 });
+        // How it behaves now: a positive, finite entry price; no exit and nothing sent with the pool
+        // unchanged; the position still open.
+        const row = exitStateRow(sc, tradeId)!;
+        expect(row.entry_price).toBeGreaterThan(0);
+        expect(Number.isFinite(row.entry_price)).toBe(true);
+        expect(row.original_token_amount).toBe(bought.toString());
+        expect(sellsSubmitted(sc).filter((x) => sc.node.submitted.indexOf(sc.node.submitted.find((t) => t.hash === x.hash)!) >= fromSubmit)).toEqual([]);
+        expect(buyRow(sc)!.status).toBe('pending');
     });
 
     it('null-quote-suppresses-urgency-exit: with every exit quote failing for 31 minutes after the buy, the 30-minute urgency exit never fires', async (ctx) => {
@@ -268,35 +296,54 @@ describe('AUD-EXIT-003: the exit price signal is a ratio of fixed-probe quote ou
         const { node } = sc;
         const urgencyMs = sc.graph.exitEngine.exitConfig.urgencyWindowMs;
         expect(urgencyMs).toBe(30 * 60_000);
-        const { tradeId } = await snipeAndArm(sc);
+        const { tradeId } = await snipeAndArm(sc, { settleApproveAtBuy: true });
         const startedAt = exitStateRow(sc, tradeId)!.urgency_start_ts;
         const fromLog = recordedLogs().length;
         const fromSubmit = node.submitted.length;
-        // The provider refuses every exit quote from now on (Infura's rate-limit answer); every
-        // other call is answered.
-        const refused = node.failNext('eth_call', {
-            selector: GET_AMOUNTS_OUT,
-            to: sc.dex.routerAddress,
-            times: 1_000,
-            error: { code: -32005, message: 'daily request count exceeded, request rate limited' },
+        // The node refuses every token -> WETH quote from now on EXCEPT the held-amount sell quote (the
+        // amount-in is the held balance, or that balance net of the sell tax the V2 floor assumes: the
+        // buy's measured tax, else the chain maximum), so only a sell's D-28 floor can be computed;
+        // the price probe (any other amount) has no answer. Every other call is answered.
+        const held = BigInt(exitStateRow(sc, tradeId)!.original_token_amount);
+        const sellQuoteAmounts = new Set([held, (held * (10_000n - BigInt(sc.ctx.chain.honeypotChecker.maxSellTaxBps))) / 10_000n]);
+        const token = sc.token.toLowerCase();
+        const weth = sc.weth.toLowerCase();
+        const refused = { fired: 0, sellQuotes: 0 };
+        node.setRead(sc.dex.routerAddress, 'getAmountsOut(uint256,address[])', ({ args }) => {
+            const amountIn = args[0] as bigint;
+            const p = (args[1] as string[]).map((a) => String(a).toLowerCase());
+            if (p.length === 2 && p[0] === token && p[1] === weth) {
+                if (!sellQuoteAmounts.has(amountIn)) {
+                    refused.fired++;
+                    return REVERT_EMPTY;
+                }
+                refused.sellQuotes++;
+                return encodeResult(['uint256[]'], [[amountIn, v2AmountOut(amountIn, sc.reserves.token, sc.reserves.weth)]]);
+            }
+            if (p.length === 2 && p[0] === weth && p[1] === token) return encodeResult(['uint256[]'], [[amountIn, v2AmountOut(amountIn, sc.reserves.weth, sc.reserves.token)]]);
+            return REVERT_EMPTY;
         });
         await stepFor(urgencyMs + 60_000 - (Date.now() - startedAt), 1_000);
         expect(Date.now() - startedAt).toBeGreaterThanOrEqual(urgencyMs + 60_000);
-        expect(refused.fired).toBeGreaterThanOrEqual(360);
+        expect(refused.fired).toBeGreaterThanOrEqual(300);
 
-        knownBug(ctx, 'AUD-EXIT-003', {
+        // closes-finding: AUD-EXIT-003
+        fixedBug(ctx, 'AUD-EXIT-003', {
             claim: 'null-quote-suppresses-urgency-exit',
             correct: { urgencyExitFired: true },
-            observed: { urgencyExitFired: false },
             actual: { urgencyExitFired: opLogged('exit.trigger.urgency', fromLog) },
-            expectedPlain: 'Thirty minutes after the buy the urgency exit sells the position, whether or not the price can be read.',
-            actualPlain: 'With every price quote failing, each poll returned before the urgency check, so 31 minutes after the buy no exit had fired and the position was still held.',
         });
-        // Bug details: every tick skipped, nothing sent, the position still open.
-        expect(exitTriggers(fromLog)).toEqual([]);
-        expect(recordedLogs().slice(fromLog).filter((l) => l.msg === 'Price query returned null, skipping cycle').length).toBe(refused.fired);
-        expect(sellsSubmitted(sc)).toEqual([]);
-        expect(node.submitted.length).toBe(fromSubmit);
-        expect(buyRow(sc)!.status).toBe('pending');
+        // How it behaves now: the urgency exit fired with no usable price (its detail says so), its sell
+        // quoted the held amount for its D-28 floor and one private sell of the whole position was sent
+        // with a floor above 0 and at most that quote.
+        expect(new Set(exitTriggers(fromLog))).toEqual(new Set(['exit.trigger.urgency']));
+        expect(String(opEntries('exit.trigger.urgency', fromLog)[0].detail)).toBe('Urgency market sell at 30min deadline | no usable price quote');
+        expect(refused.sellQuotes).toBeGreaterThanOrEqual(1);
+        const sells = sellsSubmitted(sc);
+        expect(sells.length).toBeGreaterThanOrEqual(1);
+        expect(sells[0].amountIn).toBe(held);
+        expect(sells[0].minOut).toBeGreaterThan(0n);
+        expect(sells[0].minOut).toBeLessThanOrEqual(v2AmountOut(held, sc.reserves.token, sc.reserves.weth));
+        expect(node.submitted.length).toBeGreaterThan(fromSubmit);
     });
 });

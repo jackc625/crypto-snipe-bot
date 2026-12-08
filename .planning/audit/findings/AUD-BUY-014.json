@@ -28,7 +28,7 @@
     }
   ],
   "sibling_sites_checked": "Only caller pair: bot.ts:982 (V2 bank) and :1317 (V3 bank). No implementation-slot (EIP-1967) read anywhere in the slice. GoPlus returns is_proxy (goplus.ts:21) but the GoPlus token check is not called by the buy path (AUD-BUY-026).",
-  "status": "candidate",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -47,5 +47,12 @@
     "claude (22-17 executor)"
   ],
   "found_date": "2026-11-06",
-  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820"
+  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "24-11 Task 13: the mutability scan reads the EIP-1967 implementation slot and scans the implementation's code too, and matches a selector only as a PUSH4 operand found by walking the opcodes",
+    "test_id": "AUD-BUY-014",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-BUY-014.json"
+  }
 }

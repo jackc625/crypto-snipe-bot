@@ -1,9 +1,20 @@
 {
   "area": "EXIT",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "keep_current_option_id": "keep-current",
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-31 (OD-37): approve-at-buy.** Right after a buy lands, the bot sends one approval for the received token balance, only to the router the position will sell through (from the stored DEX, D-37). It goes privately through `withNonceLock` under the fee ceiling (D-17). Any approval still needed at exit time (allowance missing or short) also goes private and capped (CAP-15, AC-41). The operator asked whether Permit2 or EIP-2612 `permit` could remove the approval. Neither does with the routers in use: Permit2 still needs one on-chain approve per token (Uniswap FAQ), and the V2 router has no swap-with-permit. Not deferred.",
+    "ruling_ids": [
+      "D-31"
+    ],
+    "ruling_sha256": "e24ce2669ac691b9b61ec264459968ba4cf1c4f009bd5d65d81a5796b065f530",
+    "option_ids": [
+      "approve-at-buy"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "id": "OD-37",
   "title": "How and when sell approvals are sent, and which fee ceiling applies to them and to the public fallback",
   "options": [
@@ -38,7 +49,8 @@
   "findings": [
     "AUD-EXIT-004",
     "AUD-BUY-029",
-    "AUD-EXIT-024"
+    "AUD-EXIT-024",
+    "AUD-EXIT-039"
   ],
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)",
   "proposed_from": "EXIT-03"

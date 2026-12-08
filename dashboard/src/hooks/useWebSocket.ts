@@ -12,11 +12,17 @@ import type {
   PauseState,
   PauseStateChangePayload,
 } from '../types/api';
+import { pauseStateFromRest } from '../lib/pauseState';
+import { mergeTrips, newHydrationClock, pushReceived, snapshotIsCurrent, snapshotRequested, tripKey } from '../lib/restHydration';
+import { startSocketLoop, type LoopSocket } from '../lib/socketLoop';
 
 interface UseWebSocketResult {
   connected: boolean;
   lastMessage: WsEvent<unknown> | null;
   positions: Position[];
+  // Plan 24-28 Task 6 (AUD-DASH-013): false until the first positions arrive (the REST hydration or a push), so a
+  // reader never shows the empty start list as "0 positions".
+  positionsLoaded: boolean;
   notifications: NotificationEvent[];
   chainStatuses: ChainStatus[];
   // Phase 19 / Plan 19-06 — anti-rug push state
@@ -25,6 +31,9 @@ interface UseWebSocketResult {
   circuitBreakerTrips: Record<string, CbTrippedPayload>;
   // Phase 20 / Plan 20-06 — global pause-state push (D-PAUSE-UI)
   pauseState: PauseState | null;
+  // Plan 24-19 Task 10 (AUD-DASH-003): a counter that moves on every anti-rug push (antirug_state_update,
+  // antirug_event) and on every connect, so a panel that reads server-side anti-rug records refetches.
+  antiRugActivity: number;
 }
 
 /**
@@ -40,14 +49,19 @@ interface UseWebSocketResult {
  * - chain_ws_health_change: updates per-chain WS health map (drives 🟢/🟡/🔴 indicator)
  * - cb_tripped: adds chain to circuitBreakerTrips (drives CircuitBreakerBanner + modal)
  * - cb_reset: removes chain from circuitBreakerTrips
+ * - on connect/reconnect, GET /api/anti-rug/circuit-breaker replaces circuitBreakerTrips with the
+ *   server's standing trips (persisted across restarts, plan 24-19 Task 9, AUD-ANTIRUG-010)
+ * - antiRugActivity moves on each anti-rug push and each connect: the dry-run review panel refetches
+ *   its server records on it (a refresh signal only; plan 24-19 Task 10, AUD-DASH-003)
  *
- * Auto-reconnects with 3-second delay on disconnect.
+ * Auto-reconnects with 3-second delay on disconnect; never after unmount (dashboard/src/lib/socketLoop.ts).
  * On reconnect, triggers REST refresh of positions and chain status.
  */
 export function useWebSocket(): UseWebSocketResult {
   const [connected, setConnected] = useState(false);
   const [lastMessage, setLastMessage] = useState<WsEvent<unknown> | null>(null);
   const [positions, setPositions] = useState<Position[]>([]);
+  const [positionsLoaded, setPositionsLoaded] = useState(false);
   const [notifications, setNotifications] = useState<NotificationEvent[]>([]);
   const [chainStatuses, setChainStatuses] = useState<ChainStatus[]>([]);
   // Phase 19 — anti-rug push state
@@ -56,8 +70,11 @@ export function useWebSocket(): UseWebSocketResult {
   const [circuitBreakerTrips, setCircuitBreakerTrips] = useState<Record<string, CbTrippedPayload>>({});
   // Phase 20 / Plan 20-06 — global pause-state push (D-PAUSE-UI)
   const [pauseState, setPauseState] = useState<PauseState | null>(null);
-  const wsRef = useRef<WebSocket | null>(null);
-  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Plan 24-19 Task 10 (AUD-DASH-003): refresh signal for server-side anti-rug records.
+  const [antiRugActivity, setAntiRugActivity] = useState(0);
+  // Plan 24-28 Task 5 (AUD-DASH-026, 24-REVIEW.md IN-50): the order pushes and REST snapshots were received in, so a
+  // snapshot requested before a push and answered after it never replaces that push (dashboard/src/lib/restHydration.ts).
+  const hydrationClock = useRef(newHydrationClock());
 
   const refreshFromRest = useCallback(async () => {
     try {
@@ -66,73 +83,55 @@ export function useWebSocket(): UseWebSocketResult {
       // ensures banner reconciles to authoritative server state within one
       // reconnect cycle (in case a pause_state_change event was missed
       // mid-disconnect).
-      const [posRes, chainRes, pauseRes] = await Promise.all([
+      const clock = hydrationClock.current;
+      const requestedAt = snapshotRequested(clock);
+      const [posRes, chainRes, pauseRes, cbRes] = await Promise.all([
         fetch('/api/positions', { credentials: 'include' }),
         fetch('/api/chains', { credentials: 'include' }),
         fetch('/api/controls/pause', { credentials: 'include' }),
+        // Plan 24-19 Task 9 (AUD-ANTIRUG-010): the standing breaker trips, persisted across restarts.
+        fetch('/api/anti-rug/circuit-breaker', { credentials: 'include' }),
       ]);
+      if (cbRes.ok) {
+        const cbData = await cbRes.json() as { trips?: Record<string, CbTrippedPayload> };
+        // A chain tripped or reset by a push since the request keeps the pushed state.
+        setCircuitBreakerTrips((prev) => mergeTrips(clock, prev, cbData.trips ?? {}, requestedAt));
+      }
+      // A push may have been missed while disconnected: anti-rug record readers refetch.
+      setAntiRugActivity((n) => n + 1);
       if (posRes.ok) {
         const posData = await posRes.json();
-        setPositions(posData.positions || []);
+        if (snapshotIsCurrent(clock, 'positions', requestedAt)) {
+          setPositions(posData.positions || []);
+          setPositionsLoaded(true);
+        }
       }
       if (chainRes.ok) {
         const chainData = await chainRes.json();
-        setChainStatuses(chainData.chains || []);
+        if (snapshotIsCurrent(clock, 'chains', requestedAt)) setChainStatuses(chainData.chains || []);
       }
-      if (pauseRes.ok) {
-        const pauseData = await pauseRes.json() as PauseState;
-        // Normalise the GET /api/controls/pause shape to PauseState
-        // (controls.ts:GET returns the same shape verbatim per Plan 20-05).
-        setPauseState({
-          paused: !!pauseData.paused,
-          pausedAt: pauseData.pausedAt ?? null,
-          pausedBy: pauseData.pausedBy ?? null,
-          reason: pauseData.reason ?? null,
-        });
-      }
+      // Plan 24-28 Task 5 (AUD-DASH-014, 24-REVIEW.md WR-45): the route's fail-closed 503 (paused true, pausedBy
+      // 'unknown': the bot could not read its pause row) is applied like a 200, so the banner shows
+      // (dashboard/src/lib/pauseState.ts pauseStateFromRest); any other answer keeps the state shown.
+      const pause = pauseStateFromRest({ status: pauseRes.status, body: await pauseRes.json().catch(() => null) });
+      if (pause && snapshotIsCurrent(clock, 'pause', requestedAt)) setPauseState(pause);
     } catch {
       // REST refresh failed silently -- WebSocket push will deliver state
     }
   }, []);
 
-  const connect = useCallback(() => {
-    // WR-05: bail if the previous socket is OPEN or CONNECTING. The
-    // original short-circuit only checked OPEN — when the reconnect
-    // timer fired while the previous CONNECTING socket was still
-    // negotiating, we created a second socket, overwrote wsRef.current,
-    // and dangled the previous one. The old socket would finish
-    // negotiation, attach its onopen/onclose handlers (which schedule
-    // ANOTHER reconnect on close), and the orphaned-sockets count would
-    // grow over time in a long-running dashboard tab. With two live
-    // sockets both attached to onmessage, positions_update and
-    // antirug_event would also be duplicated into state.
-    if (
-      wsRef.current &&
-      wsRef.current.readyState !== WebSocket.CLOSED &&
-      wsRef.current.readyState !== WebSocket.CLOSING
-    ) {
-      return;
-    }
-
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
-    wsRef.current = ws;
-
-    ws.onopen = () => {
-      setConnected(true);
-      // Refresh state from REST on connect/reconnect
-      refreshFromRest();
-    };
-
-    ws.onmessage = (event) => {
+  // One message from the socket, dispatched by its type.
+  const handleMessage = useCallback((data: unknown) => {
       try {
-        const msg = JSON.parse(event.data) as WsEvent<unknown>;
+        const msg = JSON.parse(String(data)) as WsEvent<unknown>;
         setLastMessage(msg);
 
         switch (msg.type) {
           case 'positions_update': {
             const data = msg.data as { positions: Position[] };
+            pushReceived(hydrationClock.current, 'positions');
             setPositions(data.positions || []);
+            setPositionsLoaded(true);
             break;
           }
           case 'notification': {
@@ -146,6 +145,7 @@ export function useWebSocket(): UseWebSocketResult {
           }
           case 'chain_status_change': {
             const data = msg.data as { chains: ChainStatus[] };
+            pushReceived(hydrationClock.current, 'chains');
             setChainStatuses(data.chains || []);
             break;
           }
@@ -157,6 +157,7 @@ export function useWebSocket(): UseWebSocketResult {
             try {
               const update = msg.data as AntiRugStateUpdate;
               if (!update || typeof update.tradeId !== 'number') break;
+              setAntiRugActivity((n) => n + 1);
               // CR-06: normalise `lastSignals: null` (from the
               // 'unknown'-verdict variant of RugEvaluation) to
               // `undefined` so downstream consumers can use simple
@@ -198,6 +199,7 @@ export function useWebSocket(): UseWebSocketResult {
             try {
               const evt = msg.data as AntiRugEvent;
               if (!evt || typeof evt.chain !== 'string') break;
+              setAntiRugActivity((n) => n + 1);
               setAntiRugEvents((prev) => {
                 const existing = prev[evt.chain] ?? [];
                 return {
@@ -225,6 +227,7 @@ export function useWebSocket(): UseWebSocketResult {
             try {
               const trip = msg.data as CbTrippedPayload;
               if (!trip || typeof trip.chain !== 'string') break;
+              pushReceived(hydrationClock.current, tripKey(trip.chain));
               setCircuitBreakerTrips((prev) => ({ ...prev, [trip.chain]: trip }));
             } catch (err) {
               console.warn('[WS] cb_tripped: malformed payload', err);
@@ -235,6 +238,7 @@ export function useWebSocket(): UseWebSocketResult {
             try {
               const reset = msg.data as CbResetPayload;
               if (!reset || typeof reset.chain !== 'string') break;
+              pushReceived(hydrationClock.current, tripKey(reset.chain));
               setCircuitBreakerTrips((prev) => {
                 // Remove the chain key; per UI-SPEC §CB-banner: if no chains
                 // remain tripped, the banner hides automatically.
@@ -259,6 +263,7 @@ export function useWebSocket(): UseWebSocketResult {
             try {
               const payload = msg.data as PauseStateChangePayload;
               if (!payload || typeof payload.paused !== 'boolean') break;
+              pushReceived(hydrationClock.current, 'pause');
               setPauseState({
                 paused: payload.paused,
                 pausedAt: payload.pausedAt ?? null,
@@ -281,44 +286,43 @@ export function useWebSocket(): UseWebSocketResult {
         // WR-09: log JSON.parse failures instead of dropping silently
         console.warn('[WS] failed to parse message:', err);
       }
-    };
+  }, []);
 
-    ws.onclose = () => {
-      setConnected(false);
-      wsRef.current = null;
-      // Auto-reconnect with 3-second delay
-      reconnectTimerRef.current = setTimeout(() => {
-        connect();
-      }, 3000);
-    };
-
-    ws.onerror = () => {
-      // onclose will fire after onerror, triggering reconnect
-    };
-  }, [refreshFromRest]);
-
+  // Plan 24-28 Task 6 (AUD-DASH-020, 24-REVIEW.md WR-43): the socket's connect and reconnect loop
+  // (dashboard/src/lib/socketLoop.ts). A socket that drops is replaced after 3 seconds; the effect cleanup stops the
+  // loop for good (the pending reconnect cancelled, the socket's handlers detached before it is closed), so leaving a
+  // page leaves no socket reconnecting behind. The loop never opens a second socket while one is open or connecting
+  // (WR-05).
   useEffect(() => {
-    connect();
-
-    return () => {
-      if (reconnectTimerRef.current) {
-        clearTimeout(reconnectTimerRef.current);
-      }
-      if (wsRef.current) {
-        wsRef.current.close();
-      }
-    };
-  }, [connect]);
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const loop = startSocketLoop({
+      // The browser WebSocket has every member LoopSocket names; its handler types are the DOM's own event types.
+      open: () => new WebSocket(`${protocol}//${window.location.host}/ws`) as unknown as LoopSocket,
+      onOpen: () => {
+        setConnected(true);
+        // Refresh state from REST on connect/reconnect
+        void refreshFromRest();
+      },
+      onMessage: handleMessage,
+      onClose: () => setConnected(false),
+      reconnectMs: 3000,
+      setTimer: (fn, ms) => setTimeout(fn, ms),
+      clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    });
+    return () => loop.stop();
+  }, [refreshFromRest, handleMessage]);
 
   return {
     connected,
     lastMessage,
     positions,
+    positionsLoaded,
     notifications,
     chainStatuses,
     antiRugEvents,
     chainWsHealth,
     circuitBreakerTrips,
     pauseState,
+    antiRugActivity,
   };
 }

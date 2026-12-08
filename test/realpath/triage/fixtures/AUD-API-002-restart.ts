@@ -215,15 +215,13 @@ const CLEANUP_TODAY = [
     'Dashboard API server stopped',
     'Error during graceful shutdown cleanup — grace timer will force exit',
 ];
-/** The first line of each reconnect loop a closed socket starts (DEX V2, DEX V3, anti-rug). */
-const RECONNECT_STARTS = new Set(['WebSocket disconnected, reconnecting', 'WebSocket disconnected (V3), reconnecting', 'op:antirug.ws.disconnected']);
 
 /**
  * End the boot through its real SIGINT listener and pin how far the real cleanup gets today
  * (operator decision 1A, plan 23-24). `armedToken` is a position whose exit timer the cleanup must
  * clear. Everything checked here holds under every triage finding's fix.
  */
-async function endThroughSigint(sc: Scenario, run: BootRun, armedToken: string | undefined): Promise<void> {
+async function endThroughSigint(sc: Scenario, run: BootRun, armedToken: string | undefined, wsDestroyedInBody = false): Promise<void> {
     await settleSubscriptionTraffic(sc, 'before the signal');
     if (armedToken) expect(sc.graph.exitManager.hasExitMonitorTimer('eth', armedToken), 'the exit timer before the signal').toBe(true);
     const openBefore = sc.node.openSocketCount;
@@ -251,17 +249,19 @@ async function endThroughSigint(sc: Scenario, run: BootRun, armedToken: string |
     // The bot's timer registry was cleared.
     if (armedToken) expect(sc.graph.exitManager.hasExitMonitorTimer('eth', armedToken), 'the exit timer after the signal').toBe(false);
     // The WebSocket provider the boot's context holds was destroyed: exactly one open socket
-    // closed. (Which provider that is depends on what the test did: after a reconnect it is the
-    // one the last loop wrote, AUD-ANTIRUG-001, so it is counted on the node, not named.)
+    // closed (the chain's WebSocket owner holds one provider, D-38).
     for (let i = 0; i < 50; i++) await Promise.resolve();
-    expect(sc.node.openSocketCount, 'open sockets after the signal').toBe(openBefore - 1);
-    // The closed socket's handlers start their reconnect loops (process.exit is the spy here, so
-    // the process does not end inside the cleanup as in production); each parks on its first fake
-    // delay timer, which teardown step 2 clears. Every warning after the cleanup is such a start,
-    // and no socket was opened.
+    // Plan 24-24 Task 6 (AUD-BUY-042): a body that destroyed the chain's WebSocket owner itself (as the
+    // cleanup does) leaves no socket for the signal to close.
+    if (wsDestroyedInBody) expect(openBefore, 'open sockets before the signal, the owner destroyed by the body').toBe(0);
+    expect(sc.node.openSocketCount, 'open sockets after the signal').toBe(wsDestroyedInBody ? 0 : openBefore - 1);
+    // Phase 24 plan 24-07 (D-38): the cleanup destroys the chain's WebSocket owner, so the closed
+    // socket starts no reconnect (was: each DEX listener's and the anti-rug lifecycle's own close
+    // handler started a reconnect loop, every warning after the cleanup was such a start, and each
+    // parked on its first fake delay timer). Now no warning at all follows the cleanup, and no
+    // socket was opened.
     const after = recordedLogs().slice(from + lines.length).filter((l) => l.level === 'warn' || l.level === 'error' || l.level === 'fatal').map(label);
-    expect(after.length, 'reconnect loops started by the destroyed socket').toBeGreaterThan(0);
-    expect(after.filter((x) => !RECONNECT_STARTS.has(x)), 'warnings after the cleanup that are not a reconnect start').toEqual([]);
+    expect(after, 'warnings after the cleanup (no reconnect starts from the destroyed owner)').toEqual([]);
     expect(sc.node.socketsOpened).toBe(socketsBefore);
     // Not reached by the cleanup: the database (closed by teardown step 4).
     expect(sc.graph.db.open).toBe(true);
@@ -275,7 +275,7 @@ async function endThroughSigint(sc: Scenario, run: BootRun, armedToken: string |
  * removed, the diagnostics channel is unsubscribed and the process.exit spy restored; a server still
  * listening (only when the test failed before the signal) is closed.
  */
-export async function withRealBoot(sc: Scenario, body: (boot: RealBoot) => Promise<void>, opts: { armedToken?: string } = {}): Promise<void> {
+export async function withRealBoot(sc: Scenario, body: (boot: RealBoot) => Promise<void>, opts: { armedToken?: string; wsDestroyedInBody?: boolean } = {}): Promise<void> {
     const sigintBefore = process.listeners('SIGINT');
     const sigtermBefore = process.listeners('SIGTERM');
     const listenOptions = new Map<net.Server, unknown>();
@@ -322,7 +322,7 @@ export async function withRealBoot(sc: Scenario, body: (boot: RealBoot) => Promi
             const dash = loopbackDashboard(addr.port);
             const cookie = await dash.login();
             await body({ dash, cookie, port: addr.port, fromLog, fromCall });
-            await endThroughSigint(sc, run, opts.armedToken);
+            await endThroughSigint(sc, run, opts.armedToken, opts.wsDestroyedInBody);
         } catch (e) {
             // A test that failed before its signal may leave a subscription request in flight; let it
             // reach the node first, so the failure is reported alone and the teardown never cancels it

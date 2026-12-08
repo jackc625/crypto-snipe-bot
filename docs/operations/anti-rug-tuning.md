@@ -63,7 +63,7 @@ the §2 procedure in `anti-rug-rollout.md`.
 |---------|---------|--------------|
 | `ALLOWLIST_EXTRA` (DEPRECATED) | (empty) | **DEPRECATED.** Adds the address(es) to BOTH the V2 and V3 allowlists at once. Kept for backward compatibility; setting it to a non-empty value emits a startup deprecation warn (`op: 'antirug.allowlist.deprecated-unified-extra'`). Prefer the per-pool-type vars below — placing a V2-only locker in the V3 allowlist (or vice versa) silently bypasses the per-pool-type `lockerName` check, leaving a soft footgun on the hot-patch path. |
 | `ALLOWLIST_EXTRA_V2` | (empty) | Add a comma-separated **V2-only** locker checksummed address (or addresses) when dry-run telemetry shows legitimate locked-position triggers on a V2 pool whose locker is not in `HARDCODED_V2_ALLOWLIST` (e.g., a custom multisig vault or a newly-resolved PinkLock V2 locker not yet promoted to hardcoded). |
-| `ALLOWLIST_EXTRA_V3` | (empty) | Add a comma-separated **V3-only** locker checksummed address (or addresses) when dry-run telemetry shows legitimate locked-position triggers on a V3 pool whose locker is not in `HARDCODED_V3_ALLOWLIST` (e.g., a TeamFinance V3 / PinkLock V3 NFT-vault resolved during the Wave-1 follow-up per `anti-rug-rollout.md` §7). |
+| `ALLOWLIST_EXTRA_V3` | (empty) | **No effect on detection** (see "V3 has no lock suppression" below). Entries are still merged into the V3 allowlist and code-checked at startup (an EOA entry is still a fatal startup error), but no V3 event is suppressed by them. |
 
 Treat any `ALLOWLIST_EXTRA*` as a hot-patch path. The long-term path for a
 verified locker is a PR to `HARDCODED_V2_ALLOWLIST` / `HARDCODED_V3_ALLOWLIST`
@@ -72,6 +72,27 @@ tag and is covered by source-of-truth git history. Per `D-LIST-VERIFY`, the
 bot runs `getCode()` on every env-overlay address at startup and fatal-exits
 if any is an EOA — your overlay entries are auto-validated regardless of
 which of the three env keys you used.
+
+### V3 has no lock suppression
+
+Plan 24-19 Task 7 (AUD-ANTIRUG-006, D-42). On V3 pools the allowlist signal
+(signal 2) is not evaluated and counts as tripped; the bot logs
+`op: 'antirug.v3.no-lock-suppression'` once per pool. The reason: the V3
+lockers hold NonfungiblePositionManager NFTs, so every Burn and Collect of a
+locked position names the position manager as its owner, never the locker,
+and locking itself is an NFT transfer that emits no pool log. The pool's
+events cannot tell a locked position from an unlocked one. V3 detection
+therefore rests on signal 1 (active liquidity fell by more than
+`LP_REMOVAL_PCT`) and signal 3.
+
+V3 signal 3 is a sell-impact check in one unit: the WETH the whole held
+amount would sell for now, against the held amount's value at the pool's
+current price (the quote for one-thousandth of the held amount, scaled up).
+It trips when the bag can no longer be sold for half its current value, or
+when the pool cannot quote at all. A price move in a pool that is still deep
+does not trip it; a liquidity pull at an unchanged price does. A V3 false
+positive is therefore not fixed by adding a locker to `ALLOWLIST_EXTRA_V3`;
+review signal 1 (`LP_REMOVAL_PCT`) instead.
 
 **Migration note (WR-08 iter-1):** If you previously had `<CHAIN>_ANTIRUG_ALLOWLIST_EXTRA`
 populated with V2-only or V3-only lockers, migrate them to the appropriate

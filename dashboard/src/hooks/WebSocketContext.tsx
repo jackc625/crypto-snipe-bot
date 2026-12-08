@@ -15,6 +15,8 @@ interface WebSocketContextValue {
   connected: boolean;
   lastMessage: WsEvent<unknown> | null;
   positions: Position[];
+  // Plan 24-28 Task 6 (AUD-DASH-013): false until the first positions arrive.
+  positionsLoaded: boolean;
   notifications: NotificationEvent[];
   chainStatuses: ChainStatus[];
   // Phase 19 / Plan 19-06 — anti-rug push state
@@ -25,6 +27,8 @@ interface WebSocketContextValue {
   // Null until the initial GET /api/controls/pause hydration completes; PauseBanner
   // treats null as "not paused" (no banner) so the dashboard does not flash empty.
   pauseState: PauseState | null;
+  // Plan 24-19 Task 10 (AUD-DASH-003): moves on each anti-rug push and each connect (refresh signal).
+  antiRugActivity: number;
 }
 
 const WebSocketCtx = createContext<WebSocketContextValue | null>(null);

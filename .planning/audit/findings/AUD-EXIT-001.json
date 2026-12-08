@@ -75,7 +75,7 @@
     }
   ],
   "sibling_sites_checked": "Every swap builder in the slice: buildV2SellTx (:351-372, minOut 0), buildV3SellTx (:378-407, minOut 0), executePublicFallbackSell (:508-564, bounded minOut via computePublicMinOut, :520-523). Callers: executeFullSell V3 (:871-872) and V2 (:874-875), executePartialSell V3 (:1509-1510) and V2 (:1512-1513). No other amountOutMin/minOut in the slice (sweep C04). The buy-side sibling (snipe minOut 0 on a failed quote) is AUD-BUY-003 / card OD-15; the deliberate private buy leg with a documented 0 floor is recorded there too.",
-  "status": "confirmed",
+  "status": "verified",
   "severity_rationale": "S1, equal to the research suggestion. The code alone proves every private sell (full and partial, V2 and V3) is sent with no minimum output. A loss needs a condition: the price moving between the trigger and inclusion (a bundle can land blocks later, up to the confirm window per attempt), a sell-tax raised by the token owner so the swap succeeds with almost nothing instead of reverting, or a chain where the private route is a plain sequencer submission (Base, Arbitrum passthrough). Not S0: the private routing removes the ordinary public sandwich on ETH and BSC, and the loss is bounded by the position. Whether 0 is deliberate for anti-rug exits is a decision (card OD-14).",
   "recommendation": "Decide on card OD-14 whether private sells keep a zero floor, use a bounded floor from a fresh quote (computePublicMinOut), or use a bounded floor for routine exits and keep 0 only for anti-rug exits. Phase 24, after a Phase 23 real-path proof (fork replay of a rug and a taxed token). Nothing is changed in Phase 22.",
   "traces": [
@@ -95,9 +95,10 @@
     }
   ],
   "triage": {
-    "outcome": "confirmed",
-    "phase": "23",
-    "note": "Reproduced on the real path (plan 23-07) for all four private sell paths on ETH (Flashbots): a V2 and a V3 stop-loss full sell (another wallet dumps 30 percent of the pool's tokens) and a V2 and a V3 2x take-profit partial sell (another wallet buys with half the pool's ETH) each decode, from node.submitted and from the relay's eth_sendBundle body, with amountOutMin / amountOutMinimum 0. A floor of at least the router's own fresh quote less the configured 5 percent slippage reads looks fixed on each path, while a dust floor (1) records the bug and fails a detail (tightened in the Phase 23 code-review fix run, WR-13); a V2-only fix flips only the V2 tests. Whether 0 stays for anti-rug exits is card OD-14.",
-    "test_id": "AUD-EXIT-001"
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "Every routine private sell (trailing, stop-loss, urgency, partial; V2 and V3) carries amountOutMin = floorFromQuote(a fresh sell quote of the amount sold, routine slippage bps), the V2 quote net of the position's measured sell tax (chain maximum when none); with no usable sell quote nothing is sent, alerted twice per streak, never counted as a failure; anti-rug keeps 0 (D-28, D-59)",
+    "test_id": "AUD-EXIT-001",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-C/AUD-EXIT-001.json"
   }
 }

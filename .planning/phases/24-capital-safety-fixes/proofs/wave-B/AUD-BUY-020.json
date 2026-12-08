@@ -1,0 +1,116 @@
+{
+  "id": "AUD-BUY-020",
+  "kind": "finding",
+  "head": "dff948ae5abe5911f3273f5f6fdbd5582591ee60",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "a6baa0e8a2ba243dddf0c16124809c47056ec5ed"
+  ],
+  "codeCommits": [],
+  "provedAt": "a6baa0e8a2ba243dddf0c16124809c47056ec5ed",
+  "revertedPaths": [
+    "scripts/red-proof-conversions.ts",
+    "src/bot.ts",
+    "src/utils/db.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-BUY-020.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-BUY-020.test.ts": "5378224d83442f44ee9ef779e9debed75507756dcae96239186cb3c390569e34"
+  },
+  "tests": [
+    "link-by-latest-pending-row: a second buy of a held token (the clock stepped back between them) seeds its exit_state and registers its anti-rug position under the first trade"
+  ],
+  "claims": [
+    "link-by-latest-pending-row"
+  ],
+  "assertions": [
+    {
+      "claim": "link-by-latest-pending-row",
+      "file": "test/realpath/triage/AUD-BUY-020.test.ts",
+      "testTitle": "link-by-latest-pending-row: a second buy of a held token (the clock stepped back between them) seeds its exit_state and registers its anti-rug position under the first trade",
+      "correctSha256": "16ec724568d2295f084c9920154bbb5eb716e2b5c6dc03bf80a0c46534c2f5f5",
+      "actualSha256": "c5f38c7333ab70361d9839671ae4e7cbe55b3f601706077926bf9ee4feec99ab"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T061955-21640-86c626"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "link-by-latest-pending-row"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T061959-3840-573bbb"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "link-by-latest-pending-row"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T062004-1340-83bb0f"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T062008-15660-5db222"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T06:19:37.982Z",
+  "finishedAt": "2026-11-17T06:20:10.815Z"
+}

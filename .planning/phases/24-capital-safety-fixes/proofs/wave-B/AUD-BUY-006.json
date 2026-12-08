@@ -1,0 +1,127 @@
+{
+  "id": "AUD-BUY-006",
+  "kind": "finding",
+  "head": "c8661f0f31beca03cdb4019b99eba6bc9360c3dc",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "c8661f0f31beca03cdb4019b99eba6bc9360c3dc"
+  ],
+  "codeCommits": [],
+  "provedAt": "c8661f0f31beca03cdb4019b99eba6bc9360c3dc",
+  "revertedPaths": [
+    "src/bot.ts",
+    "src/telegramListener.ts",
+    "src/utils/envNumber.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-BUY-006.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-BUY-006.test.ts": "0c302e37ab26d44f4ba178780aa4296ecd2cc58c07d0c10d1330c945df3fbc9d"
+  },
+  "tests": [
+    "empty-lists-accept-any-source: with neither list set, a message from an unknown sender in an unknown chat routes into the buy pipeline and a buy is sent",
+    "sender-only-list-accepts-any-sender: with only the sender list set, a message from a sender not on it is still accepted (the empty channel list allows every chat) and a buy is sent"
+  ],
+  "claims": [
+    "empty-lists-accept-any-source",
+    "sender-only-list-accepts-any-sender"
+  ],
+  "assertions": [
+    {
+      "claim": "empty-lists-accept-any-source",
+      "file": "test/realpath/triage/AUD-BUY-006.test.ts",
+      "testTitle": "empty-lists-accept-any-source: with neither list set, a message from an unknown sender in an unknown chat routes into the buy pipeline and a buy is sent",
+      "correctSha256": "c431d3230c32f0ac08b6c50928211701806f150c67d42f474dc059d0f68b18b0",
+      "actualSha256": "f6a214f7a5fcda0c2cee9660b7fc29f5649e3c68aad48e20e950137c98913a68"
+    },
+    {
+      "claim": "sender-only-list-accepts-any-sender",
+      "file": "test/realpath/triage/AUD-BUY-006.test.ts",
+      "testTitle": "sender-only-list-accepts-any-sender: with only the sender list set, a message from a sender not on it is still accepted (the empty channel list allows every chat) and a buy is sent",
+      "correctSha256": "c431d3230c32f0ac08b6c50928211701806f150c67d42f474dc059d0f68b18b0",
+      "actualSha256": "f6a214f7a5fcda0c2cee9660b7fc29f5649e3c68aad48e20e950137c98913a68"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T081423-22608-a570ce"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "empty-lists-accept-any-source",
+        "sender-only-list-accepts-any-sender"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T081427-8976-088315"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "empty-lists-accept-any-source",
+        "sender-only-list-accepts-any-sender"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T081432-18148-2a50db"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T081435-12736-d447ab"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T08:14:04.831Z",
+  "finishedAt": "2026-11-17T08:14:38.075Z"
+}

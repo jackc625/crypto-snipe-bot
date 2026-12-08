@@ -38,6 +38,7 @@ vi.mock('../../../src/utils/db', () => ({
 
 interface MockProvider {
     getNetwork: ReturnType<typeof vi.fn>;
+    send?: ReturnType<typeof vi.fn>;
     getBlock: ReturnType<typeof vi.fn>;
     getBalance?: ReturnType<typeof vi.fn>;
     getCode?: ReturnType<typeof vi.fn>;
@@ -68,9 +69,14 @@ describe('checkRpcChainId', () => {
         vi.restoreAllMocks();
     });
 
+    // Phase 24 plan 24-06 (AUD-TX-028): the bot's HTTP providers have a static network, so
+    // checkRpcChainId asks the RPC with send('eth_chainId', []) instead of getNetwork(), which now
+    // returns the configured chain. The two titles below are kept (test identity); "getNetwork()
+    // .chainId" in them is the RPC's chain ID, which the check now reads through eth_chainId.
     it('fails (passed: false) when httpProvider.getNetwork().chainId mismatches chain.chainId (expected 1, got 11155111)', async () => {
         const provider: MockProvider = {
             getNetwork: vi.fn().mockResolvedValue({ chainId: 11155111n }),
+            send: vi.fn().mockResolvedValue('0xaa36a7'),
             getBlock: vi.fn(),
         };
         const chain = makeChain({ chainId: 1, provider });
@@ -81,11 +87,13 @@ describe('checkRpcChainId', () => {
         expect(result.details?.expected).toBe(1);
         expect(result.details?.got).toBe(11155111);
         expect(result.chain).toBe('eth');
+        expect(provider.send).toHaveBeenCalledWith('eth_chainId', []);
     });
 
     it('passes when httpProvider.getNetwork().chainId === chain.chainId (both === 1)', async () => {
         const provider: MockProvider = {
             getNetwork: vi.fn().mockResolvedValue({ chainId: 1n }),
+            send: vi.fn().mockResolvedValue('0x1'),
             getBlock: vi.fn(),
         };
         const chain = makeChain({ chainId: 1, provider });
@@ -93,6 +101,31 @@ describe('checkRpcChainId', () => {
         const result = await checkRpcChainId(chain as never);
         expect(result.passed).toBe(true);
         expect(result.check).toBe('rpc-chainid');
+    });
+
+    it('fails on a wrong-chain RPC even when the static network reports the configured chain (asks eth_chainId, never trusts getNetwork)', async () => {
+        const provider: MockProvider = {
+            getNetwork: vi.fn().mockResolvedValue({ chainId: 1n }),
+            send: vi.fn().mockResolvedValue('0x38'),
+            getBlock: vi.fn(),
+        };
+        const chain = makeChain({ chainId: 1, provider });
+        const { checkRpcChainId } = await import('../../../src/preflight');
+        const result = await checkRpcChainId(chain as never);
+        expect(result).toMatchObject({ chain: 'eth', check: 'rpc-chainid', passed: false, reason: 'chainId mismatch: expected 1, got 56', details: { expected: 1, got: 56 } });
+        expect(provider.getNetwork).not.toHaveBeenCalled();
+    });
+
+    it('fails as unreachable when the eth_chainId request rejects', async () => {
+        const provider: MockProvider = {
+            getNetwork: vi.fn().mockResolvedValue({ chainId: 1n }),
+            send: vi.fn().mockRejectedValue(new Error('connect ECONNREFUSED')),
+            getBlock: vi.fn(),
+        };
+        const chain = makeChain({ chainId: 1, provider });
+        const { checkRpcChainId } = await import('../../../src/preflight');
+        const result = await checkRpcChainId(chain as never);
+        expect(result).toMatchObject({ check: 'rpc-chainid', passed: false, reason: 'RPC unreachable: connect ECONNREFUSED' });
     });
 });
 

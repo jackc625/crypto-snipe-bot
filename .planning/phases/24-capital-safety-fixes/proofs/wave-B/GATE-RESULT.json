@@ -1,0 +1,111 @@
+{
+  "wave": "B",
+  "head": "94e7de2b316b5c7d6a917afeb75ddc02125c5cb8",
+  "startedAt": "2026-11-19T04:25:01Z",
+  "finishedAt": "2026-11-19T04:36:11.241Z",
+  "steps": [
+    {
+      "name": "tsc tsconfig.json",
+      "command": "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
+      "exitCode": 0
+    },
+    {
+      "name": "tsc tsconfig.bot.json",
+      "command": "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.bot.json",
+      "exitCode": 0
+    },
+    {
+      "name": "tsc dashboard/tsconfig.json",
+      "command": "node node_modules/typescript/bin/tsc --noEmit -p dashboard/tsconfig.json",
+      "exitCode": 0
+    },
+    {
+      "name": "full railed suite",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --manifest C:/Users/jackc/crypto-snipe-bot-backups/2026-11-14/MANIFEST.json --require-ledger --expect-projects unit,integration,realpath --report /c/Users/jackc/AppData/Local/Temp/claude/6e5f7d5f059d8da4/5878b06e-31f5-47cf-a89e-af8247712e77/scratchpad/gate-24-15/vitest.json -- node node_modules/vitest/vitest.mjs run --project unit --project integration --project realpath --reporter=verbose --reporter=json --outputFile.json=/c/Users/jackc/AppData/Local/Temp/claude/6e5f7d5f059d8da4/5878b06e-31f5-47cf-a89e-af8247712e77/scratchpad/gate-24-15/vitest.json",
+      "exitCode": 0
+    },
+    {
+      "name": "check-recordings-compared --run-log",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/check-recordings-compared.ts --run-log /c/Users/jackc/AppData/Local/Temp/claude/6e5f7d5f059d8da4/5878b06e-31f5-47cf-a89e-af8247712e77/scratchpad/gate-24-15/vitest.log",
+      "exitCode": 0
+    },
+    {
+      "name": "check-realpath-mocks",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/check-realpath-mocks.ts",
+      "exitCode": 0
+    },
+    {
+      "name": "check-vi-mock-paths",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/check-vi-mock-paths.ts",
+      "exitCode": 0
+    },
+    {
+      "name": "check-signing-census",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/check-signing-census.ts",
+      "exitCode": 0
+    },
+    {
+      "name": "red-proof-conversions --check-manifest",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/red-proof-conversions.ts --check-manifest",
+      "exitCode": 0
+    },
+    {
+      "name": "check-commit-taxonomy",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/check-commit-taxonomy.ts",
+      "exitCode": 0
+    },
+    {
+      "name": "check.ts --stage triage",
+      "command": "node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts --stage triage",
+      "exitCode": 0
+    },
+    {
+      "name": "check.ts --stage phase24 --through-wave B",
+      "command": "node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts --stage phase24 --through-wave B",
+      "exitCode": 0
+    },
+    {
+      "name": "src scripts dashboard clean",
+      "command": "git status --porcelain src scripts dashboard",
+      "exitCode": 0
+    }
+  ],
+  "suite": {
+    "report": "vitest.json",
+    "reportSha256": "67305395d7a4717c20bf1583037af488fa918af58a36c9a9bc0e16a81a5c0f30",
+    "counts": {
+      "total": 2225,
+      "passed": 2225,
+      "failed": 0,
+      "skipped": 0,
+      "byProject": {
+        "integration": {
+          "total": 282,
+          "passed": 282,
+          "failed": 0,
+          "skipped": 0
+        },
+        "realpath": {
+          "total": 724,
+          "passed": 724,
+          "failed": 0,
+          "skipped": 0
+        },
+        "unit": {
+          "total": 1219,
+          "passed": 1219,
+          "failed": 0,
+          "skipped": 0
+        }
+      }
+    }
+  },
+  "ledger": {
+    "runId": "vpu-20261119T042513-11628-d59194",
+    "summaryPath": "C:\\Users\\jackc\\AppData\\Local\\Temp\\crypto-snipe-bot-rail-ledger\\vpu-20261119T042513-11628-d59194\\summary.json",
+    "summarySha256": "cb825c096de1628388aa7952519596649822ebfeee527922d87742e72ddf34ce",
+    "nonLoopbackAllowed": 0,
+    "telegramAllowed": 0
+  },
+  "verdict": "pass"
+}

@@ -119,11 +119,16 @@ function whenTrue(predicate: () => boolean): Promise<void> {
 }
 
 /**
- * How long the held telemetry call is kept outstanding: 60 s of fake time. The real request has
- * ethers' 300 s FetchRequest idle timeout (ethers lib.commonjs/utils/fetch.js:402), so a relay that
- * takes this long is still inside what production waits for.
+ * How long the held telemetry call is kept outstanding: 10 s of fake time. Since the AUD-TX-008 fix
+ * (Phase 24 plan 24-05, D-04) every relay request is bounded by RPC_TIMEOUT_MS (15000 ms in
+ * test/.env.test; src/utils/boundedRequest.ts), so production gives the call up after 15 s; a relay
+ * that answers after 10 s is still inside what production waits for, and the call is still made
+ * inside the wallet lock. The stats-call test measures about 11 s from the hold (this window plus
+ * its 1 s still-pending check) before it releases the answer, below the 15 s bound. The window was
+ * 60 s while the request had ethers' 300 s FetchRequest idle timeout; it was lowered by the operator
+ * ruling recorded in .planning/audit/reviews/FLIP-REVIEW-01.json (the finding stays open, Phase 29).
  */
-const HELD_MS = 60_000;
+const HELD_MS = 10_000;
 
 describe('AUD-TX-006: Flashbots per-builder telemetry runs inside the wallet nonce lock (candidate 26, RC-26)', () => {
     it('control: the withNonceLock this file imports is the one the bot\'s buy waits on (while the test holds the wallet lock, no bundle is sent; after release the buy goes through)', async () => {
@@ -135,7 +140,7 @@ describe('AUD-TX-006: Flashbots per-builder telemetry runs inside the wallet non
         let releaseTestLock!: () => void;
         const testLockHeld = new Promise<void>((r) => (releaseTestLock = r));
         let testOpRunning = false;
-        const testOp = withNonceLock(sc.wallet.address, async () => {
+        const testOp = withNonceLock(sc.ctx.chain.name, sc.wallet.address, async () => {
             testOpRunning = true;
             await testLockHeld;
             return 'test-op-done';
@@ -198,7 +203,7 @@ describe('AUD-TX-006: Flashbots per-builder telemetry runs inside the wallet non
         // A second operation for the same wallet, through the real lock.
         let secondStartedAt: number | null = null;
         let statsStillHeldAtSecondStart: boolean | null = null;
-        const second = withNonceLock(sc.wallet.address, async () => {
+        const second = withNonceLock(sc.ctx.chain.name, sc.wallet.address, async () => {
             secondStartedAt = Date.now();
             statsStillHeldAtSecondStart = stats.parkedNow === 1;
             return 'second-op-done';

@@ -1,0 +1,128 @@
+{
+  "id": "AUD-ANTIRUG-027",
+  "kind": "finding",
+  "head": "738c06c61923d0b58ec7e77d785388a3074ac3cd",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "a6baa0e8a2ba243dddf0c16124809c47056ec5ed",
+    "dff948ae5abe5911f3273f5f6fdbd5582591ee60"
+  ],
+  "codeCommits": [],
+  "provedAt": "dff948ae5abe5911f3273f5f6fdbd5582591ee60",
+  "revertedPaths": [
+    "scripts/red-proof-conversions.ts",
+    "src/bot.ts",
+    "src/utils/db.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-ANTIRUG-027.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-ANTIRUG-027.test.ts": "6b86825c95ada7a3b5e1836e991e7e72b3ad1b9c20c1df01d551e1fbfe551b63"
+  },
+  "tests": [
+    "kill-window-position-unregistered: stopped for good between the trades row and the LP-baseline write, the restarted bot holds the position with no anti-rug registration",
+    "restart-no-baseline-skipped-silently: a held pending position whose LP baseline row is missing at a restart is neither registered with anti-rug nor alerted"
+  ],
+  "claims": [
+    "kill-window-position-unregistered",
+    "restart-no-baseline-skipped-silently"
+  ],
+  "assertions": [
+    {
+      "claim": "kill-window-position-unregistered",
+      "file": "test/realpath/triage/AUD-ANTIRUG-027.test.ts",
+      "testTitle": "kill-window-position-unregistered: stopped for good between the trades row and the LP-baseline write, the restarted bot holds the position with no anti-rug registration",
+      "correctSha256": "12caabcfcb818ea3de9d457e0007985e87b6d9cc7a64896e976e08ffaaa241e5",
+      "actualSha256": "f64bec828928144985b8784113ed3ab1df7b31c8c525eebf78c5e715420e9967"
+    },
+    {
+      "claim": "restart-no-baseline-skipped-silently",
+      "file": "test/realpath/triage/AUD-ANTIRUG-027.test.ts",
+      "testTitle": "restart-no-baseline-skipped-silently: a held pending position whose LP baseline row is missing at a restart is neither registered with anti-rug nor alerted",
+      "correctSha256": "e1ea87d06e33f553feca8b592717a337d958ef7b405a58e422631be5c7491519",
+      "actualSha256": "3746830062ff2d7b95646aab327e40bb1fb602d389cfa2f326099e02b138d0a8"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T062129-11424-39b243"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "kill-window-position-unregistered",
+        "restart-no-baseline-skipped-silently"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T062133-20488-8a40d2"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "kill-window-position-unregistered",
+        "restart-no-baseline-skipped-silently"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T062138-19240-03de0a"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T062142-6960-2d1dfd"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T06:21:11.898Z",
+  "finishedAt": "2026-11-17T06:21:45.227Z"
+}

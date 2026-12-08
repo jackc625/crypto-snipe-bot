@@ -82,7 +82,7 @@
     }
   ],
   "sibling_sites_checked": "Every return false in executeFullSell: :829 (routine pause), :834 (sell lock held by another exit; the in-flight exit owns the outcome), :878 (unknown dex), :996 (inconclusive, goes through keepMonitoringFailedHeld, correct), :1036 (V3 no fallback), :1111 and :1167 (both through keepMonitoringFailedHeld, correct), :1156 (closed, correct). Callers that clear timers first: exitTrigger.ts:240, controls.ts:92, controls.ts:167. The worker path (routine triggers) never clears the timer, so for it the timer survives. The dashboard emergency-sell / force-sell selection gap for failed-held positions is the sibling owned by 22-22 under ESC-PRE-04 (key:API:failed-held-sell-selection); it is referenced here and not escalated again.",
-  "status": "confirmed",
+  "status": "verified",
   "severity_rationale": "S1. Proven by the code. Plausible condition: an anti-rug or dashboard exit of a V3 position whose private sell does not land (no relay inclusion, or a transfer-taxed V3 token, AUD-EXIT-006). The position is then held with anti-rug still registered but no routine poll at all, while the alert says it stays monitored. Bounded below S0 because a restart resumes it (the trade row is still pending) and anti-rug stays registered.",
   "recommendation": "Route every non-closing return through the same balance-truth handling as the catch (persist exit_failed_held, re-arm the timer, alert truthfully), or make the callers re-arm when the sell returns false. Card EXIT-06 decides what a V3 position with no fallback should do. Phase 24.",
   "traces": [
@@ -104,9 +104,10 @@
     }
   ],
   "triage": {
-    "outcome": "confirmed",
-    "phase": "23",
-    "note": "Reproduced on the real path (plan 23-08; the emergency-sell and anti-rug callers added in the Phase 23 code-review fix run, CR-05, and registered by operator ruling 2026-11-12, PN-002), each caller clearing the poll timer first: a real ETH Uniswap V3 force-sell from the dashboard whose two private attempts miss their slots takes the V3 no-fallback return (exit.fallback.unsupported-dex, alert 'stays held + monitored') and the still-held position has no exit-monitor timer, exit_status null, failure count 0 (claim v3-private-not-landed-leaves-no-poll); the dashboard emergency-sell route leaves the same state (claim emergency-sell-v3-not-landed-leaves-no-poll); so does a live anti-rug exit of a real V3 rug (a real position-manager multicall(decreaseLiquidity, collect) with the pool's own Burn and Collect, through the real detector's confirm gate and dispatch; claim antirug-v3-not-landed-leaves-no-poll), where, measured but not asserted, triggerAntiRugExit's 60 s watchdog fires first, broadcasts success false and alerts that the position is still held + monitored, which is false on this path, while executeFullSell keeps running and later takes the V3 no-fallback return, leaving no poll timer. The unknown-dex return, reached with a V3 row whose fee_tier is NULL (no current writer produces one), leaves the same state (claim unknown-dex-leaves-no-poll). keepMonitoringFailedHeld on the V3 return flips the three V3 claims; a re-arm in the force-sell route alone flips only the force-sell claims, so the finding does not read fixed. The routine-pause return (:829) is the AUD-EXIT-008 path and stays code-read here.",
-    "test_id": "AUD-EXIT-007"
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "24-17 Task 5 (OD-40, D-35): every non-closing full-sell outcome goes through handleNonClosingExit (balance re-read, pending and re-armed, failed exits counted with one alert per reason per streak and the routine pause); V3 gains a floored public fallback",
+    "test_id": "AUD-EXIT-007",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-C/AUD-EXIT-007.json"
   }
 }

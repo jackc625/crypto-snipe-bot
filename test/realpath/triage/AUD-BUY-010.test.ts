@@ -1,4 +1,10 @@
 // test/realpath/triage/AUD-BUY-010.test.ts
+// Fixed in plan 24-10 Task 7 (OD-28, D-13): each buy handler reserves its open-position slot and
+// exposure synchronously before its first await (src/riskManager.ts reserveRiskBudget), the reservation
+// is handed to the buy's intent row at its insert, and canSnipe counts reservations and unresolved
+// intents beside the trades rows; a buy in flight also holds the chain's cooldown. The claim is
+// converted below; test/realpath/buyClaim.test.ts holds the AC-30 cases.
+//
 // Phase 23 plan 23-09 Task 3 (AUDIT-02, AC-12): AUD-BUY-010, the risk-limit race across tokens.
 // src/bot.ts handleNewPairForChain calls src/riskManager.ts canSnipe near its start; canSnipe reads
 // the open-position count and the exposure from the trades table (rows exist only after
@@ -45,7 +51,7 @@ import { describe, expect, it } from 'vitest';
 import { Interface, Transaction, getAddress } from 'ethers';
 import type { Submitted } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntilTrue, type Scenario } from '../harness/world';
 import { driveChain, stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell';
 import { listen, subscribedTo } from './fixtures/AUD-EXIT-002-position';
@@ -119,37 +125,28 @@ describe('AUD-BUY-010: risk limits are checked long before the snipe is recorded
         const bRefusal = recordedLogs().find((l) => l.msg === 'Risk check failed, skipping snipe' && String(l.obj?.token ?? '').toLowerCase() === b.token.toLowerCase());
         const bRefusedBy = bRefusal === undefined ? null : String(bRefusal.obj?.reason);
 
-        knownBug(ctx, 'AUD-BUY-010', {
+        // closes-finding: AUD-BUY-010
+        fixedBug(ctx, 'AUD-BUY-010', {
             claim: 'max-open-positions-overspent',
             correct: { buysLanded: 1, bRefusedBy: 'max_positions' },
-            observed: { buysLanded: 2, bRefusedBy: null },
             actual: { buysLanded: landed.length, bRefusedBy },
-            expectedPlain: 'With room for one more position, two new tokens arriving together get one buy; the second is refused by the open-position limit.',
-            actualPlain: 'With MAX_OPEN_POSITIONS at 1, no open position and the snipe cooldown off, the handlers for two different new tokens both passed the risk check before either buy was recorded, nothing refused the second, and both buys landed: two open positions against a limit of one.',
         });
 
-        // The forced order: B passed the risk gate while A's buy was parked and unrecorded.
-        expect(bPassedWhileParked).toBe(true);
+        // Counterparts (old -> new): B passed the risk gate while A's buy was parked and unrecorded
+        // (bPassedWhileParked true, no refusal) -> B was refused by max_positions while A was parked,
+        // because A's reservation holds the one slot (with A's row still unwritten and its simulation
+        // held once); two swaps at consecutive nonces (A through uniswap, B through sushiswap) -> one
+        // swap, A's; two open trades rows against the limit of one -> one.
+        expect(bPassedWhileParked).toBe(false);
         expect(rowsBeforeB).toBe(0);
         expect(sim.heldCount).toBe(1);
-        expect(tokenMsgCount('Risk check failed, skipping snipe', b.token)).toBe(0);
-        // The two transactions, decoded with real ethers: A through the uniswap router, B through the
-        // sushiswap router, consecutive nonces of the one wallet.
+        expect(tokenMsgCount('Risk check failed, skipping snipe', b.token)).toBe(1);
         const buys = walletBuys(sc);
-        expect(buys).toHaveLength(2);
-        expect(buys.map((x) => [x.router, x.token])).toEqual([
-            [getAddress(dex.routerAddress), getAddress(sc.token)],
-            [getAddress(b.dex.routerAddress), getAddress(b.token)],
-        ]);
-        expect(buys[1].nonce).toBe(buys[0].nonce + 1);
+        expect(buys.map((x) => [x.router, x.token])).toEqual([[getAddress(dex.routerAddress), getAddress(sc.token)]]);
         expect(buys.every((x) => x.to === getAddress(sc.wallet.address) && x.sub.route === 'bundle')).toBe(true);
-        // Two open trades rows against the limit of one.
         const rows = sc.graph.db.prepare("SELECT token, status, tx_hash FROM trades WHERE action = 'buy' ORDER BY id").all() as Array<{ token: string; status: string; tx_hash: string }>;
-        expect(rows).toEqual([
-            { token: sc.token.toLowerCase(), status: 'pending', tx_hash: buys[0].sub.hash },
-            { token: b.token.toLowerCase(), status: 'pending', tx_hash: buys[1].sub.hash },
-        ]);
-        expect(openPositions()).toBe(2);
+        expect(rows).toEqual([{ token: sc.token.toLowerCase(), status: 'pending', tx_hash: buys[0].sub.hash }]);
+        expect(openPositions()).toBe(1);
         expect(Number(process.env.MAX_OPEN_POSITIONS)).toBe(1);
     });
 });

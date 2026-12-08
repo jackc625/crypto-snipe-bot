@@ -41,11 +41,17 @@
 // reads "looks fixed" (in-memory mutant). The same registration made idempotent for V2 only leaves
 // uniswap-v3 at two loops and reads "the failure changed" (in-memory mutant, review CR-04).
 //
+// Fixed by Phase 24 plan 24-07 (cards OD-11 and OD-6, ruling D-38): each DEX listener is a
+// subscriber of the chain's WebSocket owner (src/utils/provider.ts ChainWsOwner), named after its
+// DEX; registering the same DEX again (the dashboard Start's onRestart) replaces it in place, and the
+// owner alone reconnects, so one socket close re-subscribes each DEX once and logs one reconnect
+// line per DEX. The claim is a fixedBug whose correct value is byte-for-byte the RED test's.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 import { BOOT_OVERRIDES, chainRoute, deployBootContracts, withRealBoot } from './fixtures/AUD-API-002-restart';
 
@@ -103,22 +109,20 @@ describe('AUD-BUY-008: a dashboard restart adds a second reconnect loop per DEX 
             // Every DEX of the chain, V2 (handleWsClose) and V3 (handleWsCloseV3), is measured in the one
             // marker: the ETH chain's three DEXes, named literally so `correct` never comes from `actual`.
             expect(sc.ctx.chain.dexes.map((d) => `${d.name}:${d.dexType}`)).toEqual(['uniswap-v2:v2', 'sushiswap-v2:v2', 'uniswap-v3:v3']);
-            knownBug(ctx, 'AUD-BUY-008', {
+            // closes-finding: AUD-BUY-008
+            fixedBug(ctx, 'AUD-BUY-008', {
                 claim: 'restart-stacks-reconnect-loop',
                 correct: { reconnectLoopsForOneClose: { 'uniswap-v2': 1, 'sushiswap-v2': 1, 'uniswap-v3': 1 } },
-                observed: { reconnectLoopsForOneClose: { 'uniswap-v2': 2, 'sushiswap-v2': 2, 'uniswap-v3': 2 } },
                 actual: { reconnectLoopsForOneClose: Object.fromEntries(sc.ctx.chain.dexes.map((d) => [d.name, reconnects(d.name, from)])) },
-                expectedPlain: 'After a dashboard Stop and Start, one WebSocket close reconnects each DEX listener once, V2 and V3 alike.',
-                actualPlain: 'After a dashboard Stop and Start, one WebSocket close ran two reconnect loops for every DEX of the chain (both V2 DEXes and the V3 DEX), each building its own provider and re-subscribing the factory listener there.',
             });
-            // Bug details, after the marker: each loop sent its own disconnect alert. (Where the two
-            // loops put the listener is not asserted: today each builds its own provider, so the node
-            // holds two factory subscriptions; under the single-provider shape of AUD-ANTIRUG-001's fix
-            // both would sit on one provider, still twice.)
+            // The fixed shape, after the marker (was: each of the two loops sent its own disconnect
+            // alert, two for the DEX): one disconnect alert for the DEX, and each DEX factory is
+            // subscribed once on the new connection.
             const disconnectAlerts = recordedAlerts()
                 .slice(alertsBefore)
                 .filter((a) => a.message === `WebSocket disconnected for ${sc.dex.name}, reconnecting...`);
-            expect(disconnectAlerts).toHaveLength(2);
+            expect(disconnectAlerts).toHaveLength(1);
+            for (const dex of sc.ctx.chain.dexes) expect(factorySubscriptions(sc, dex.factoryAddress)).toBe(1);
         });
     });
 });

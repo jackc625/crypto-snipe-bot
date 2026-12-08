@@ -1,0 +1,124 @@
+{
+  "id": "AUD-TX-001",
+  "kind": "finding",
+  "head": "e01932bd2b99cd271c6f432bc4f60fc58cada9ea",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "e01932bd2b99cd271c6f432bc4f60fc58cada9ea"
+  ],
+  "provedAt": "e01932bd2b99cd271c6f432bc4f60fc58cada9ea",
+  "revertedPaths": [
+    "src/utils/nonceAuthority.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-TX-001.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-TX-001.test.ts": "fa042feb709255f0d2905b904be82ee2d3c8ae8e3d33146a4861cc1ab5efeeb6"
+  },
+  "tests": [
+    "detached-acquire-during-hold: a continuation created inside a locked op is refused while the op holds the lock and gets the lock after the release",
+    "nested-acquire-never-settles: a same-wallet acquire inside a withNonceLock op leaves the outer call unsettled and a later op for the wallet unstarted within a 30-minute fake-time window"
+  ],
+  "claims": [
+    "detached-acquire-during-hold",
+    "nested-acquire-never-settles"
+  ],
+  "assertions": [
+    {
+      "claim": "detached-acquire-during-hold",
+      "file": "test/realpath/triage/AUD-TX-001.test.ts",
+      "testTitle": "detached-acquire-during-hold: a continuation created inside a locked op is refused while the op holds the lock and gets the lock after the release",
+      "correctSha256": "6cdb5c549ecc6aa08eb1d6756db31fc51ec8658716c853cdf6847e4a0c5cee0b",
+      "actualSha256": "8728728799a5f37f832d99397942fc44e686535532f30d2b28097b7d0a335618"
+    },
+    {
+      "claim": "nested-acquire-never-settles",
+      "file": "test/realpath/triage/AUD-TX-001.test.ts",
+      "testTitle": "nested-acquire-never-settles: a same-wallet acquire inside a withNonceLock op leaves the outer call unsettled and a later op for the wallet unstarted within a 30-minute fake-time window",
+      "correctSha256": "92050c88c68e4495bd50c98e9739bcb678edf6ebf11c0b37a0286fa6775d4d42",
+      "actualSha256": "c71ea38e9b390119285c1830b9a5460aa6cce609dd91dded1273c1d8cd8b095f"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261115T185323-2212-30d08d"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "nested-acquire-never-settles",
+        "detached-acquire-during-hold"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261115T185327-23068-5218dd"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "nested-acquire-never-settles",
+        "detached-acquire-during-hold"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261115T185332-15184-8699c5"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261115T185335-10900-275b8e"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-15T18:53:15.578Z",
+  "finishedAt": "2026-11-15T18:53:38.096Z"
+}

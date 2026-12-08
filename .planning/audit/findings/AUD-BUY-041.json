@@ -1,0 +1,63 @@
+{
+  "id": "AUD-BUY-041",
+  "title": "On a chain whose DEX listener runs on the WebSocket (ETH by default) a factory PairCreated or PoolCreated log that the live subscription never delivers, while the socket stays open, is never evaluated: the factory rescan added for AUD-BUY-019 runs only in the HTTP pollers, and the WebSocket listener replays missed blocks only after a reconnect",
+  "kind": "finding",
+  "area": "src",
+  "slice": "BUY",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [
+    "C08",
+    "C10"
+  ],
+  "files": [
+    "src/bot.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/bot.ts:2225-2247@53572d6be7c2538a5235ebe4293b444a66bb2e90",
+      "note": "startDexListener: with a WebSocket provider the DEX listener registers as a ChainWsOwner subscriber (owner.register); only a chain with no WebSocket URL starts startHttpPollingListener, the one path with the factory rescan"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:2266-2300@53572d6be7c2538a5235ebe4293b444a66bb2e90",
+      "note": "dexWsSubscriber: attach subscribes with factory.on(PairCreated | PoolCreated) and nothing else; backfill(fromBlock, toBlock) replays factory logs with getLogsChunked, and the owner calls it only after a reconnect (from the last live block, 24-07, D-38/D-41). No periodic or per-block rescan exists on this path, so a log the open subscription never delivers is never read again"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:2338-2440@53572d6be7c2538a5235ebe4293b444a66bb2e90",
+      "note": "rescanFactoryLogs (plan 24-11 Task 8, 13cafb3, AUD-BUY-019, OD-33, D-16): each HTTP poll re-reads the last <PREFIX>_FACTORY_RESCAN_BLOCKS blocks, de-duplicated by pair; called only from startHttpPollingListener and the V3 HTTP poller"
+    },
+    {
+      "type": "code",
+      "ref": "src/chainRegistry.ts:231@53572d6be7c2538a5235ebe4293b444a66bb2e90",
+      "note": "ETH's template reads its WebSocket URL from ETH_WS_URL (:712 builds wsRpcUrl from it); the operator runs ETH only and the operator's setup sets ETH_WS_URL (operator answer at 23-16 recorded in STATE.md Blockers, the AUD-ANTIRUG-018 exposure line: 'eth ETH_WS_URL set'), so the DEX listener in use today is the WebSocket path. (test/realpath harness check: FakeNode #deliverLogs pushes every emitted log to every matching subscription, test/realpath/harness/chain.ts:1550-1556, so the omission itself is not modelled today.)"
+    }
+  ],
+  "sibling_sites_checked": "Every factory-event entry point in src/bot.ts: the WebSocket DEX subscriber (dexWsSubscriber attach and its reconnect backfill) and the two HTTP pollers (startHttpPollingListener for V2 PairCreated, its V3 PoolCreated twin), each read at 53572d6; the rescan exists only in the two pollers. The anti-rug rug-log subscription (src/anti-rug/detector.ts) is a different subscriber of the same owner with its own backfill and is not judged here. The trigger (an open eth_subscribe that silently omits a log) was not reproduced on the harness: FakeNode.emitLogs delivers every emitted log to every matching subscription, so this entry is a code reading, like AUD-BUY-019's reorg half.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital none, graded by the 24-11 continuation executor under the operator's standing instruction (2026-11-11, verbatim: \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"), without a stop. It fails toward not buying: a launch whose factory log never reaches the open subscription is a missed opportunity, nothing is spent, stranded or bypassed, graded as AUD-BUY-019 (S3), the same defect class on the HTTP path. Not S2: no protection or limit depends on seeing every launch. Found by the first 24-11 executor (its Task 8 hand-off observation: 'a log a LIVE subscription silently drops is still not recovered on WS chains') and registered by the continuation executor at the orchestrator's request after checking the register: AUD-BUY-019 covers the HTTP pollers (fixed in 13cafb3), AUD-BUY-008 / AUD-ANTIRUG-001 cover a dropped socket (fixed by 24-07's owner and its reconnect backfill); none covers a log missing from a socket that stays open.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-BUY-019",
+    "AUD-BUY-008"
+  ],
+  "tags": [
+    "phase-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Phase 29 (S3, registered on no Phase 24 card; it is the WebSocket-path sibling of AUD-BUY-019, card OD-33, ruling D-16 'each poll rescans the last few blocks', so the operator may rule it into a Phase 24 plan through a recorded ruling instead): give the WebSocket DEX listener the same bounded rescan, for example on each new head (or every few blocks) re-read the last <PREFIX>_FACTORY_RESCAN_BLOCKS blocks of factory logs with getLogsChunked over the HTTP provider and dispatch each pair or pool through the same bounded evaluated-pair set the HTTP pollers use, so a pair seen by both the subscription and the rescan is evaluated once. A real-path test needs a harness capability that withholds one log from an open subscription while eth_getLogs still returns it (additive, self-tested).",
+  "reported_by": [
+    "claude (24-11 executor, Task 8 hand-off observation)",
+    "claude (24-11 continuation executor, register check and registration)"
+  ],
+  "found_date": "2026-11-17",
+  "audited_sha": "53572d6be7c2538a5235ebe4293b444a66bb2e90",
+  "owner_phase": "29",
+  "found_phase": "24"
+}

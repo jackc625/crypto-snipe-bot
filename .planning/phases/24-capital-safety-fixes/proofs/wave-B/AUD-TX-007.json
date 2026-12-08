@@ -1,0 +1,131 @@
+{
+  "id": "AUD-TX-007",
+  "kind": "finding",
+  "head": "a57e0825bdf671c98966fa7697fa0a7bce864f54",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "a57e0825bdf671c98966fa7697fa0a7bce864f54"
+  ],
+  "codeCommits": [],
+  "provedAt": "a57e0825bdf671c98966fa7697fa0a7bce864f54",
+  "revertedPaths": [
+    "src/preflight.ts",
+    "src/utils/mevStrategies/bloxroute.ts",
+    "src/utils/mevStrategies/flashbots.ts",
+    "src/utils/mevStrategies/passthrough.ts",
+    "src/utils/mevStrategies/reconciliation.ts",
+    "src/utils/mevStrategies/types.ts",
+    "src/utils/txManager.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-TX-007.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-TX-007.test.ts": "41a772a7f23914b47ef6328bc43fcf4798f50e7a69ff694a2c091cad941cdca7"
+  },
+  "tests": [
+    "entry-gate-uses-doubled-base-fee: a buy the wallet can afford at the real base fee is refused by the entry gate, which priced the exit at twice the base fee",
+    "strategy-reserve-uses-doubled-base-fee: the Flashbots strategy refuses as unaffordable a buy whose headroom is positive at the real base fee, because its reserve and gas terms use twice the base fee"
+  ],
+  "claims": [
+    "entry-gate-uses-doubled-base-fee",
+    "strategy-reserve-uses-doubled-base-fee"
+  ],
+  "assertions": [
+    {
+      "claim": "entry-gate-uses-doubled-base-fee",
+      "file": "test/realpath/triage/AUD-TX-007.test.ts",
+      "testTitle": "entry-gate-uses-doubled-base-fee: a buy the wallet can afford at the real base fee is refused by the entry gate, which priced the exit at twice the base fee",
+      "correctSha256": "dd6eacdb505d8b159f36db79ef1efbacb82b543441195c2ef3a92f4a0cecda1d",
+      "actualSha256": "386b3df81c10fa34bcd676466b1c808abe6b4c333f1c389c270fec77b37736ba"
+    },
+    {
+      "claim": "strategy-reserve-uses-doubled-base-fee",
+      "file": "test/realpath/triage/AUD-TX-007.test.ts",
+      "testTitle": "strategy-reserve-uses-doubled-base-fee: the Flashbots strategy refuses as unaffordable a buy whose headroom is positive at the real base fee, because its reserve and gas terms use twice the base fee",
+      "correctSha256": "7103b1ef81437fb5c79359ac1f9a416824431e227c730e2f3fc21c870d12679c",
+      "actualSha256": "a18e3e2fe1a8ee4471ed9c76aea28240b6f6e3c9eff5046b1429221ab05d7958"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T125222-14424-8b4c23"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "entry-gate-uses-doubled-base-fee",
+        "strategy-reserve-uses-doubled-base-fee"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T125226-17844-578044"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "entry-gate-uses-doubled-base-fee",
+        "strategy-reserve-uses-doubled-base-fee"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T125230-4952-5a143e"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T125234-5104-957ed9"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T12:52:01.060Z",
+  "finishedAt": "2026-11-17T12:52:37.786Z"
+}

@@ -1,0 +1,48 @@
+{
+  "id": "OD-71",
+  "title": "Where the single-instance process lock lives: one machine-wide folder keyed by wallet, beside the database, or the per-user home folder (CAP-18, AUD-TX-026)",
+  "area": "TX",
+  "capital": true,
+  "status": "decided",
+  "options": [
+    {
+      "id": "keep-per-user-record-why",
+      "name": "Keep current behaviour: the lock folder stays under the OS user's home folder, and an operator decision records why (the AC-25 alternative)",
+      "behavior_impact": "none",
+      "risk": "A second bot started under another OS user, or with a changed HOME or USERPROFILE, takes its own lock and signs for the same wallet at the same time: nonce collisions, double buys or double sells (AUD-TX-026)."
+    },
+    {
+      "id": "machine-wide-keyed-by-wallet",
+      "name": "One fixed machine-wide lock folder, independent of OS user, HOME, USERPROFILE and working directory, still keyed by wallet",
+      "behavior_impact": "A second process on the same wallet is refused whatever its OS user, HOME, USERPROFILE or working directory; a process that cannot open the machine-wide folder is refused with a clear message (fails closed, NAC-07); the SQLite exclusive-lock mechanism, the STL-5 pin and the force-kill recovery (AC-26) are unchanged.",
+      "risk": "The fixed folder must exist and be writable by the operator's account on each OS; if it is not, every start is refused until it is fixed."
+    },
+    {
+      "id": "next-to-database",
+      "name": "Put the lock file beside the database file, keyed by wallet",
+      "behavior_impact": "Processes that share one database exclude each other whatever their OS user.",
+      "risk": "Two bots on the same wallet with different DB_PATH values each take their own lock, so wallet-level exclusion depends on configuration."
+    }
+  ],
+  "keep_current_option_id": "keep-per-user-record-why",
+  "recommendation": "machine-wide-keyed-by-wallet: it meets CAP-18 and AC-25 (a second process on the same wallet is refused whatever its OS user, HOME, USERPROFILE or working directory) without depending on configuration. This was the recommended option in the Phase 24 discussion (24-DISCUSSION-LOG.md, Nonce lock & crashes).",
+  "default": "Keep current behaviour until the operator rules (milestone contract).",
+  "behavior_impact": "Decides whether two bot processes on one wallet can run at the same time under different OS users, HOME values or working directories.",
+  "findings": [
+    "AUD-TX-026"
+  ],
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-07 (AUD-TX-026 / CAP-18; card-less with real alternatives, so a new card records this ruling): the process lock is machine-wide, keyed by wallet.** The single-instance lock moves from the per-user home folder to one fixed machine-wide location, independent of OS user, `HOME`, `USERPROFILE` and working directory, and still keyed by wallet. A second process that cannot open it (for example another OS user without write access) is refused with a clear message: it fails closed, as today (NAC-07). The SQLite exclusive-lock mechanism, the STL-5 pin and the force-kill recovery (AC-26) are unchanged. The `src/utils/processLock.ts` header comment is corrected in the same change.",
+    "ruling_ids": [
+      "D-07"
+    ],
+    "ruling_sha256": "5a3e8be58b8f93f0dca6820bb0a16b93c99693117b6213bbc5fb4371a48b4d38",
+    "option_ids": [
+      "machine-wide-keyed-by-wallet"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
+  "needed_by": "Phase 24",
+  "proposed_from": "TX-05"
+}

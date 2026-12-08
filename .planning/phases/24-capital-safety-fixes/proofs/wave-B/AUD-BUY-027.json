@@ -1,0 +1,125 @@
+{
+  "id": "AUD-BUY-027",
+  "kind": "finding",
+  "head": "276e3151b5b6e26728c56c68c77bb2617c5e4e81",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "276e3151b5b6e26728c56c68c77bb2617c5e4e81"
+  ],
+  "codeCommits": [],
+  "provedAt": "276e3151b5b6e26728c56c68c77bb2617c5e4e81",
+  "revertedPaths": [
+    "src/bot.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-BUY-027.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-BUY-027.test.ts": "cc072804f3a052668f5c0dcd3c504965ba1892427a92c6d70ce6a908976f40da"
+  },
+  "tests": [
+    "non-native-pair-checked-and-bought: a PairCreated for an A/B pair is processed as a snipe, its B reserve is read as native, and the bot buys A through WETH",
+    "non-native-v3-pool-processed: a PoolCreated for an A/B V3 pool reaches the real V3 listener and is processed as a snipe of A"
+  ],
+  "claims": [
+    "non-native-pair-checked-and-bought",
+    "non-native-v3-pool-processed"
+  ],
+  "assertions": [
+    {
+      "claim": "non-native-pair-checked-and-bought",
+      "file": "test/realpath/triage/AUD-BUY-027.test.ts",
+      "testTitle": "non-native-pair-checked-and-bought: a PairCreated for an A/B pair is processed as a snipe, its B reserve is read as native, and the bot buys A through WETH",
+      "correctSha256": "e1bc7a911c722b0c3fd1c50e41013dcb6b53cf869b716242cf0dd52eec7d39b6",
+      "actualSha256": "8ae1aa5ded66418e2f531b944f280eeb453e28eb8b2cf535dec5a8a0aef6854f"
+    },
+    {
+      "claim": "non-native-v3-pool-processed",
+      "file": "test/realpath/triage/AUD-BUY-027.test.ts",
+      "testTitle": "non-native-v3-pool-processed: a PoolCreated for an A/B V3 pool reaches the real V3 listener and is processed as a snipe of A",
+      "correctSha256": "e1bc7a911c722b0c3fd1c50e41013dcb6b53cf869b716242cf0dd52eec7d39b6",
+      "actualSha256": "1a09bfc4ae1c9dfe04083d5438db3cc244158feb89d4193513a041af12691392"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T092731-19704-696f41"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "non-native-pair-checked-and-bought",
+        "non-native-v3-pool-processed"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T092734-10084-ebc25b"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "non-native-pair-checked-and-bought",
+        "non-native-v3-pool-processed"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T092739-21672-24e67b"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T092743-18464-040736"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T09:27:11.338Z",
+  "finishedAt": "2026-11-17T09:27:45.954Z"
+}

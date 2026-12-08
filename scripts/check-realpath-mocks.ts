@@ -278,14 +278,30 @@ function isVitestSpecifier(node: ts.Expression | undefined): boolean {
 }
 
 /** Check the given files against the AC-02 list. */
-export function checkRealpathMocks(files: string[], allow: AllowList = loadAllowList()): RealpathScan {
+/**
+ * Parsed sources shared by one scan (plan 24-28 slice 2, AUD-TESTI-040): collectReachedFiles parses every file it
+ * reaches and checkRealpathMocks checks the same files, so a scan given one cache parses each file once. Keyed by
+ * the resolved path; each entry is the file as read when it was first parsed in this scan.
+ */
+export type ParsedSources = Map<string, ts.SourceFile>;
+
+/** The parsed source of `file` (resolved), from `parsed` when that scan already parsed it. */
+function parseSource(file: string, parsed?: ParsedSources): ts.SourceFile {
+    const hit = parsed?.get(file);
+    if (hit) return hit;
+    const sf = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, scriptKindOf(file));
+    parsed?.set(file, sf);
+    return sf;
+}
+
+export function checkRealpathMocks(files: string[], allow: AllowList = loadAllowList(), parsed?: ParsedSources): RealpathScan {
     const violations: RealpathViolation[] = [];
     let viUses = 0;
     let mockCalls = 0;
 
     for (const file of files) {
         const containingFile = path.resolve(file);
-        const sf = ts.createSourceFile(containingFile, fs.readFileSync(containingFile, 'utf8'), ts.ScriptTarget.Latest, true, scriptKindOf(containingFile));
+        const sf = parseSource(containingFile, parsed);
         const imported: ViBindings = collectViBindings(sf);
         // Fail closed: a free vi/vitest (no import) is the vi object too, unless the file declares
         // that name itself (then every use of it is still checked as vi below).
@@ -422,26 +438,44 @@ function importSpecifiers(sf: ts.SourceFile): string[] {
  * skipping packages (any node_modules path), built-ins, declaration files and the bot's own src/.
  * Sorted, one entry per real file.
  */
-export function collectReachedFiles(roots: string[], options: ResolverOptions): string[] {
+export function collectReachedFiles(roots: string[], options: ResolverOptions, parsed?: ParsedSources): string[] {
     const srcDir = canonical(path.join(REPO_ROOT, 'src')) + (process.platform === 'win32' ? '\\' : path.sep);
     const seen = new Set<string>();
     const out: string[] = [];
     const queue = roots.map((f) => path.resolve(f));
+    // Plan 24-28 slice 2 (AUD-TESTI-040): what a specifier leads to depends only on the folder of the file naming it
+    // (module resolution walks up from that folder), so each folder-and-specifier pair is resolved once per call;
+    // the triage tests of one folder name the same harness and fixture modules over and over.
+    const reachedVia = new Map<string, string | null>();
+    const follow = (spec: string, file: string): string | null => {
+        const k = `${path.dirname(file)}\0${spec}`;
+        const hit = reachedVia.get(k);
+        if (hit !== undefined) return hit;
+        let next: string | null = null;
+        const target = resolveSpecifier(spec, file, options);
+        if (target !== undefined && !target.startsWith('node:')) {
+            const abs = path.resolve(target);
+            const skipped =
+                /\.d\.[cm]?ts$/.test(abs) ||
+                !SOURCE_EXTENSIONS.has(path.extname(abs)) ||
+                /[\\/]node_modules[\\/]/.test(abs) ||
+                /[\\/]node_modules[\\/]/.test(canonical(abs)) ||
+                canonical(abs).startsWith(srcDir);
+            if (!skipped) next = abs;
+        }
+        reachedVia.set(k, next);
+        return next;
+    };
     while (queue.length > 0) {
         const file = queue.shift() as string;
         const key = canonical(file);
         if (seen.has(key)) continue;
         seen.add(key);
         out.push(file);
-        const sf = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, scriptKindOf(file));
+        const sf = parseSource(file, parsed);
         for (const spec of importSpecifiers(sf)) {
-            const target = resolveSpecifier(spec, file, options);
-            if (target === undefined || target.startsWith('node:')) continue;
-            const abs = path.resolve(target);
-            if (/\.d\.[cm]?ts$/.test(abs) || !SOURCE_EXTENSIONS.has(path.extname(abs))) continue;
-            if (/[\\/]node_modules[\\/]/.test(abs) || /[\\/]node_modules[\\/]/.test(canonical(abs))) continue;
-            if (canonical(abs).startsWith(srcDir)) continue;
-            queue.push(abs);
+            const next = follow(spec, file);
+            if (next !== null) queue.push(next);
         }
     }
     return out.sort();
@@ -589,25 +623,53 @@ export interface Io {
 
 const defaultIo: Io = { out: (l) => console.log(l), err: (l) => console.error(l) };
 
-function scanRoot(root: string, io: Io, configFile?: string): number {
+/** One scan of a real-path tree: its own files, the config's setup files, and every module they reach, checked. */
+export interface TreeScan {
+    root: string;
+    configFile: string | undefined;
+    /** The tree's own source files. */
+    rootFiles: string[];
+    cfg: ConfigCheck;
+    /** Every file scanned: the root files, the setup files and the modules they reach (collectReachedFiles). */
+    files: string[];
+    result: RealpathScan;
+    /** The config's problems, then the files' violations. */
+    violations: RealpathViolation[];
+}
+
+/**
+ * Scan `root` (and `configFile`'s realpath project, when given) once: collect every file reached, then check them,
+ * each file parsed once (plan 24-28 slice 2, AUD-TESTI-040: one scan serves both the CLI and the unit test's
+ * whole-tree case). Throws when the scan would check nothing.
+ */
+export function scanRealpathTree(root: string, configFile?: string): TreeScan {
     if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) throw new Error(`root ${root} is not a readable folder`);
     const rootFiles = collectRealpathFiles(root);
     if (rootFiles.length === 0) throw new Error(`no source files under ${root}; the scan checked nothing`);
     if (configFile !== undefined && !fs.existsSync(configFile)) throw new Error(`config ${configFile} is not a file`);
     const cfg: ConfigCheck = configFile !== undefined ? checkVitestConfig(configFile) : { setupFiles: [], problems: [] };
     const allow = loadAllowList();
-    const files = collectReachedFiles([...rootFiles, ...cfg.setupFiles], allow.options);
-    const result = checkRealpathMocks(files, allow);
+    const parsed: ParsedSources = new Map();
+    const files = collectReachedFiles([...rootFiles, ...cfg.setupFiles], allow.options, parsed);
+    const result = checkRealpathMocks(files, allow, parsed);
     if (result.viUses === 0) throw new Error(`no use of vi found under ${root}; the scan checked nothing`);
-    const violations = [...cfg.problems, ...result.violations];
-    for (const v of violations) {
+    return { root, configFile, rootFiles, cfg, files, result, violations: [...cfg.problems, ...result.violations] };
+}
+
+/** Print a scan's violations and its summary line; the exit code (0 clean, 1 with violations). */
+export function reportTreeScan(scan: TreeScan, io: Io): number {
+    for (const v of scan.violations) {
         const rel = path.relative(REPO_ROOT, v.file).split(path.sep).join('/');
         io.out(`${rel}:${v.line} ${v.kind} ${v.code} -- ${v.detail}`);
     }
-    const reached = files.length - rootFiles.length;
-    const cfgNote = configFile !== undefined ? `, realpath config ${path.relative(REPO_ROOT, configFile).split(path.sep).join('/')} checked (${cfg.setupFiles.length} setup files)` : ', no config read';
-    io.out(`check-realpath-mocks: ${result.viUses} vi uses (${result.mockCalls} mock calls) checked in ${result.files} files (${reached} reached from outside the root)${cfgNote}, ${violations.length} violations`);
-    return violations.length === 0 ? 0 : 1;
+    const reached = scan.files.length - scan.rootFiles.length;
+    const cfgNote = scan.configFile !== undefined ? `, realpath config ${path.relative(REPO_ROOT, scan.configFile).split(path.sep).join('/')} checked (${scan.cfg.setupFiles.length} setup files)` : ', no config read';
+    io.out(`check-realpath-mocks: ${scan.result.viUses} vi uses (${scan.result.mockCalls} mock calls) checked in ${scan.result.files} files (${reached} reached from outside the root)${cfgNote}, ${scan.violations.length} violations`);
+    return scan.violations.length === 0 ? 0 : 1;
+}
+
+function scanRoot(root: string, io: Io, configFile?: string): number {
+    return reportTreeScan(scanRealpathTree(root, configFile), io);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -713,4 +775,4 @@ if (require.main === module) {
 }
 
 // Exported for test/unit/realpathMockGate.test.ts.
-export { DEFAULT_ROOT as REALPATH_ROOT, ALLOWED_MODULES };
+export { DEFAULT_ROOT as REALPATH_ROOT, DEFAULT_CONFIG as REALPATH_CONFIG, ALLOWED_MODULES };

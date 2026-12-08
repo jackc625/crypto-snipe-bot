@@ -99,7 +99,7 @@
     }
   ],
   "sibling_sites_checked": "Every caller of backfillSinceLastSeen (detector.ts:718 only) and every caller of startChainAntiRugListener (detector.ts:447, :943; bot.ts:2144). Every writer of chain_state.last_seen_block (detector.ts:1018, :1040, :1079, :1093, :1199, :1235, :1271, :1302 and db.ts setAntirugDryRunStarted, which inserts 0 on first insert). The HTTP poller is LIVE by design and advances the block every tick; its own defects are AUD-ANTIRUG-007. The restart window has the same bound: it starts at the last subscription of the previous run, not at shutdown.",
-  "status": "confirmed",
+  "status": "verified",
   "severity_rationale": "S1. Sub-claim 3 is the capital case: a rug during a WebSocket outage that follows a long connected period is never evaluated, so no anti-rug exit fires for it; the GAP DETECTED alert only says that blocks were missed, with a count measured from the last subscription rather than the outage. At typical block times (12 s ETH, about 2 s Base, about 0.25 s Arbitrum; block times are not in the repo) 7200 blocks is about 24 h, 4 h and 30 min, so on Arbitrum any reconnect more than half an hour after the last registration skips the replay. Sub-claim 1 partly helps (a still-held position does get an exit attempt) but contradicts the documented rule and adds breaker counts (AUD-ANTIRUG-003).",
   "sub_claims": [
     {
@@ -161,9 +161,10 @@
   ],
   "recommendation": "Advance last_seen_block from the live stream (every dispatched log block, or a block subscription) so a replay covers the real outage; decide on card ANTIRUG-02 whether backfilled unsafe verdicts for still-held positions should exit (today they do, against the comment) and make code and docs agree; alert on a failed backfill; never run a backfill inside a buy registration. Phase 24.",
   "triage": {
-    "outcome": "confirmed",
-    "phase": "23",
-    "note": "Reproduced on the real path (plan 23-10): ETH anti-rug live (LIVE_EXECUTE true, CONFIRM_BLOCKS 1, breaker threshold 100). A real 95 percent router pull mined while the fake node had closed the socket is replayed by the reconnect's real backfill, which logs antirug.backfill.too-late and still reaches triggerAntiRugExit through the live evaluator's confirm gate and submits an anti-rug sell (claim backfill-fires-live-exit; contract per the code's own D-BACKFILL comments, policy is card ANTIRUG-02); a pull delivered live and dispatched leaves chain_state.last_seen_block at the arming backfill block in the real DB after the position is sold (claim live-dispatch-does-not-advance-cursor). A replay that cannot schedule the gate, and a dispatcher that writes the dispatched block, each read looks fixed on its own claim only. Sub-claims 3-5 stay code-read.",
-    "test_id": "AUD-ANTIRUG-005"
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "chain_state.last_seen_block is the processed checkpoint (live heartbeat advance, chunked backfill, failed backfill held and retried); replayed logs go through rug events and a still-held position exits once through its escape (D-41)",
+    "test_id": "AUD-ANTIRUG-005",
+    "fix_commit": "8de801c634e9cada1e3d39d341a0aa797c4a9f78"
   }
 }

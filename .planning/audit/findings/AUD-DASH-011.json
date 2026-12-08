@@ -1,0 +1,48 @@
+{
+  "kind": "finding",
+  "area": "dashboard",
+  "slice": "DASH",
+  "duplicate_of": null,
+  "related": [
+    "AUD-DASH-003",
+    "AUD-DASH-002"
+  ],
+  "tags": [],
+  "escalation_ref": null,
+  "od_ref": null,
+  "reported_by": [
+    "claude (24-19 executor)"
+  ],
+  "found_date": "2026-11-20",
+  "audited_sha": "6ed88854bc6407d67723ac1cc8b278dfabb7b506",
+  "rc": [],
+  "research_suggested_severity": null,
+  "origin": "independent",
+  "id": "AUD-DASH-011",
+  "title": "The Anti-Rug Monitor tile's \"Dry-run events today\" and \"Suppressed today\" always read 0 and its recent-events list never shows a detection: it counts antirug_event pushes of kind 'trigger' (outcome dry-run-would-have-sold) and 'allowlist-suppression', which no server code sends, and only those this tab received",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [
+    "C10"
+  ],
+  "files": [
+    "dashboard/src/components/anti-rug/AntiRugMonitorTile.tsx",
+    "dashboard/src/hooks/useWebSocket.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "dashboard/src/components/anti-rug/AntiRugMonitorTile.tsx:49-56@6ed88854bc6407d67723ac1cc8b278dfabb7b506",
+      "note": "dryRunCount counts events of kind 'trigger' with outcome 'dry-run-would-have-sold'; suppressedCount counts kind 'allowlist-suppression'; both from the tab's own antiRugEvents list, and lastTen is the same list"
+    },
+    {
+      "type": "code",
+      "ref": "src/anti-rug/detector.ts:1639@6ed88854bc6407d67723ac1cc8b278dfabb7b506",
+      "note": "the only broadcast('antirug_event', ...) in src/ sends kind 'gap-detected'; the dry-run path (src/anti-rug/exitTrigger.ts) broadcasts antirug_state_update instead, and an allowlist suppression is only logged (antirug.allowlist-hit)"
+    }
+  ],
+  "sibling_sites_checked": "AUD-DASH-003 (fixed in plan 24-19 Task 10) listed this tile's counts as session-only; Task 10 replaced the review panel (FrontrunDistributionPanel) with the server-recorded dry-run evidence but did not touch the tile, so its two counts and its list stay as they were. The review panel itself (GET /api/anti-rug/dry-run-events/:chain) now shows every recorded detection. The tile's health dot and its empty-state wording are AUD-DASH-002.",
+  "status": "candidate",
+  "severity_rationale": "S3: no capital path, and the review panel beside it now shows the recorded detections with their outcomes; but a tile that says 0 dry-run events today while the panel lists detections from today is a contradiction an operator could misread.",
+  "recommendation": "Feed the tile from the same server record: today's count of GET /api/anti-rug/dry-run-events/:chain rows (refetched on useWs().antiRugActivity), and either record allowlist suppressions on the server or remove the Suppressed today stat. Phase 29 with the other dashboard findings."
+}

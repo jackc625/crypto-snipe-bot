@@ -1,0 +1,125 @@
+{
+  "id": "AUD-BUY-014",
+  "kind": "finding",
+  "head": "978361f1a036bba46830b5ae9bd8579f787420ec",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "978361f1a036bba46830b5ae9bd8579f787420ec"
+  ],
+  "codeCommits": [],
+  "provedAt": "978361f1a036bba46830b5ae9bd8579f787420ec",
+  "revertedPaths": [
+    "src/utils/honeypot/bytecodeScan.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-BUY-014.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-BUY-014.test.ts": "b26820cb8040f48b18b032334003c7a1bb1655c264cab31a6de33d37d87d7657"
+  },
+  "tests": [
+    "proxy-implementation-not-scanned: an EIP-1967 proxy token whose implementation has a listed setter passes the gate and is bought",
+    "selector-substring-false-match: a plain token whose only copy of a listed selector is inside a PUSH32 constant is flagged mutable and skipped"
+  ],
+  "claims": [
+    "proxy-implementation-not-scanned",
+    "selector-substring-false-match"
+  ],
+  "assertions": [
+    {
+      "claim": "proxy-implementation-not-scanned",
+      "file": "test/realpath/triage/AUD-BUY-014.test.ts",
+      "testTitle": "proxy-implementation-not-scanned: an EIP-1967 proxy token whose implementation has a listed setter passes the gate and is bought",
+      "correctSha256": "ef447911bf4bd63d8bd58535e9372c67e903f9594f179241669912fa9fbc87a4",
+      "actualSha256": "0372d8ad252a8ec185c6d7e71152311a8de3abc4a5ba4cbb240e0d5e7f544db7"
+    },
+    {
+      "claim": "selector-substring-false-match",
+      "file": "test/realpath/triage/AUD-BUY-014.test.ts",
+      "testTitle": "selector-substring-false-match: a plain token whose only copy of a listed selector is inside a PUSH32 constant is flagged mutable and skipped",
+      "correctSha256": "c1193f71866e5117bd796944d9574645ce45166b4ba52837db02c7a1bc1b37d0",
+      "actualSha256": "5a594c69a99ca376a1c353ab0d03b226b0c3b73bf119bbb841445188a212bb7e"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T114626-23524-bc4ed9"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "proxy-implementation-not-scanned",
+        "selector-substring-false-match"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T114630-22296-18acf8"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "proxy-implementation-not-scanned",
+        "selector-substring-false-match"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T114635-10780-4fad2b"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T114639-22672-15746b"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T11:46:04.549Z",
+  "finishedAt": "2026-11-17T11:46:41.472Z"
+}

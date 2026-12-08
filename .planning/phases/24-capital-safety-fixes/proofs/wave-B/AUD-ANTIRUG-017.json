@@ -1,0 +1,139 @@
+{
+  "id": "AUD-ANTIRUG-017",
+  "kind": "finding",
+  "head": "54535c9e6c75868fd0618202cf9e8c9747ab7b48",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "54535c9e6c75868fd0618202cf9e8c9747ab7b48"
+  ],
+  "codeCommits": [],
+  "provedAt": "54535c9e6c75868fd0618202cf9e8c9747ab7b48",
+  "revertedPaths": [
+    "src/anti-rug/exitTrigger.ts",
+    "src/bot.ts",
+    "src/chainRegistry.ts",
+    "src/utils/envNumber.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-ANTIRUG-017.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-ANTIRUG-017.test.ts": "2e7aa9c19eb8c96eedb28ded4de19f65c1617204387ecbf2cd5fdda26e53d628"
+  },
+  "tests": [
+    "duration-suffix-misread: WATCHDOG_BUDGET_MS=60s refuses the boot instead of a 60 ms watchdog",
+    "empty-key-becomes-zero: ETH_ANTIRUG_LP_REMOVAL_PCT= (empty) gives the documented default 50, not 0",
+    "gas-multiplier-unbounded: ETH_ANTIRUG_GAS_MULTIPLIER=1000 is refused"
+  ],
+  "claims": [
+    "duration-suffix-misread",
+    "empty-key-becomes-zero",
+    "gas-multiplier-unbounded"
+  ],
+  "assertions": [
+    {
+      "claim": "duration-suffix-misread",
+      "file": "test/realpath/triage/AUD-ANTIRUG-017.test.ts",
+      "testTitle": "duration-suffix-misread: WATCHDOG_BUDGET_MS=60s refuses the boot instead of a 60 ms watchdog",
+      "correctSha256": "ad48f560eddd45152c58d1f14e2ae94e1a3855d92d0fd570eac7fccf292fdd07",
+      "actualSha256": "2ec62cf4837c6e6fd4e996ed8f359016c8a7fde0e5cd87f0426f449090ba1ceb"
+    },
+    {
+      "claim": "empty-key-becomes-zero",
+      "file": "test/realpath/triage/AUD-ANTIRUG-017.test.ts",
+      "testTitle": "empty-key-becomes-zero: ETH_ANTIRUG_LP_REMOVAL_PCT= (empty) gives the documented default 50, not 0",
+      "correctSha256": "4a7fd53cf790f9790bbb3b98897aa828e1d1c202959be43db61a14e3cc3dbe85",
+      "actualSha256": "d1bd4ef0540a670694a8a1d6610e84690cf5c492eb6a51a932c3f4d63f51e701"
+    },
+    {
+      "claim": "gas-multiplier-unbounded",
+      "file": "test/realpath/triage/AUD-ANTIRUG-017.test.ts",
+      "testTitle": "gas-multiplier-unbounded: ETH_ANTIRUG_GAS_MULTIPLIER=1000 is refused",
+      "correctSha256": "7af186889a379e6ec9ea9e3bf09d07b5c153b5e359e98ba28c4f6b731ac6ac91",
+      "actualSha256": "bc7f714ee90fa44938fe2eadd06f22ae7f467c8c5e48bdb7cf0e6cd9f5b8faa3"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T163200-16396-aeea21"
+      },
+      "total": 3,
+      "failed": 3,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "empty-key-becomes-zero",
+        "gas-multiplier-unbounded",
+        "duration-suffix-misread"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T163204-20248-9f6c53"
+      },
+      "total": 3,
+      "failed": 3,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "empty-key-becomes-zero",
+        "gas-multiplier-unbounded",
+        "duration-suffix-misread"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T163208-19200-abef92"
+      },
+      "total": 3,
+      "failed": 0,
+      "passed": 3,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T163212-8576-cf7d41"
+      },
+      "total": 3,
+      "failed": 0,
+      "passed": 3,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T16:31:47.514Z",
+  "finishedAt": "2026-11-16T16:32:14.281Z"
+}

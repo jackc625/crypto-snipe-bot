@@ -39,14 +39,50 @@ const getExitStateGet = vi.fn();
 // throws on a missing export.
 const markExitFailedHeldRun = vi.fn();
 
+// Plan 24-12 Task 12 (AUD-EXIT-009, OD-54, D-04, D-05): the exit approvals and the public fallback sell settle
+// through the bounded settle helper; this file's stub sends are modelled by their stub wait(), exactly what
+// the old `await tx.wait()` read (test/helpers/exitSettleStub.ts). Every other settle is the real helper.
+vi.mock('../../../src/utils/txSettle', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle')>('../../../src/utils/txSettle');
+    const { exitSettleStub } = await import('../../helpers/exitSettleStub');
+    return { ...actual, settleUnderLock: exitSettleStub(actual.settleUnderLock as unknown as (...a: unknown[]) => Promise<unknown>) };
+});
+
 vi.mock('../../../src/utils/db', () => ({
     db: {},
     insertTrade: { run: insertTradeRun },
+    // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+    insertExitAttempt: vi.fn(() => 1),
+    appendExitAttemptHash: vi.fn(),
+    resolveExitAttempt: vi.fn(() => true),
+    markExitAttemptReorgedOut: vi.fn(() => true),
+    getExitAttempt: vi.fn(() => undefined),
+    selectUnresolvedExitAttempts: vi.fn(() => []),
+    hasUnresolvedExitAttempt: vi.fn(() => false),
+    // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): the anti-rug circuit breaker state (schema 16).
+    recordBreakerTrip: vi.fn(),
+    updateBreakerTripEvents: vi.fn(),
+    recordBreakerReset: vi.fn(() => true),
+    selectTrippedBreakers: vi.fn(() => []),
+    getBreakerRow: vi.fn(() => undefined),
+    selectOtherExitAttemptsOnChain: vi.fn(() => []),
+    parseExitAttemptHashes: vi.fn(() => []),
+    runInTransaction: vi.fn((fn: () => unknown) => fn()),
+    recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+        const r = (insertTradeRun as (r: unknown) => unknown)(row) as { lastInsertRowid?: number | bigint } | undefined;
+        const rowId = Number(r?.lastInsertRowid ?? 1);
+        also?.(rowId, true);
+        return { rowId, inserted: true };
+    }),
     updateTradeStatus: { run: updateTradeStatusRun },
     upsertExitState: { run: upsertExitStateRun },
+    rebaselineExitState: { run: vi.fn() }, // plan 24-17 Task 3 (D-30): the legacy-row re-baseline statement
     getExitState: { get: getExitStateGet },
     deleteExitState: { run: deleteExitStateRun },
     markExitFailedHeld: { run: markExitFailedHeldRun },
+    // Plan 24-27 (AUD-EXIT-036, AUD-EXIT-043): the db statements the exit engine added.
+    resetExitFailures: { run: vi.fn() },
+    deleteClosedTradeExitStates: vi.fn(() => []),
     getTradeIdForPendingToken: { get: vi.fn() },
 }));
 
@@ -85,6 +121,9 @@ const releaseSellLockMock = vi.fn();
 const registerExitMonitorMock = vi.fn();
 const hasExitMonitorTimerMock = vi.fn();
 vi.mock('../../../src/utils/exitManager', () => ({
+    // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
+    requestAntiRugUpgrade: () => null,
+    markAntiRugAttempt: () => {},
     tryAcquireSellLock: tryAcquireSellLockMock,
     releaseSellLock: releaseSellLockMock,
     clearAllTimersForToken: clearAllTimersForTokenMock,
@@ -135,14 +174,24 @@ function setMockBalance(b: bigint) {
 function setMockPostSellBalance(b: bigint) {
     mockPostSellBalance = b;
 }
+// Plan 24-16 (AUD-EXIT-001): whether the mocked router answers getAmountsOut (the lifecycle test turns it off).
+const routerQuotes = vi.hoisted(() => ({ answer: true }));
+
 vi.mock('ethers', async () => {
     const actual = await vi.importActual<typeof import('ethers')>('ethers');
     function MockContract(this: {
         balanceOf: () => Promise<bigint>;
         allowance: () => Promise<bigint>;
         approve: () => Promise<{ wait: () => Promise<null> }>;
+        getAmountsOut: (amountIn: bigint) => Promise<bigint[]>;
         interface: { encodeFunctionData: () => string };
     }) {
+        // Plan 24-16 (AUD-EXIT-001, D-28): the router's quote of the amount sold, which a routine sell's floor needs.
+// Plan 24-17 Task 2 (AUD-EXIT-003, D-30): the exit price is WETH wei per whole token from the probe quote and
+        // the token's decimals; a resumed position probes with the buy amount (1e16), so 16 decimals keep this mock's
+        // price equal to its quote, as before.
+        (this as unknown as { decimals: () => Promise<bigint> }).decimals = () => Promise.resolve(16n);
+        this.getAmountsOut = (amountIn: bigint) => (routerQuotes.answer ? Promise.resolve([amountIn, 1_000_000_000_000_000n]) : Promise.reject(new Error('no pair')));
         this.balanceOf = () => {
             // First read = the initial balance gate; any subsequent read = the
             // post-sell / catch re-fetch (balance-truth teardown decision).
@@ -185,6 +234,8 @@ function buildCtx(): {
             displayName: '[ETH]',
             wethAddress: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
             gas: { multiplier: 1.2, maxGasLimit: 500_000n },
+            // Plan 24-16 (AUD-EXIT-001, D-28): the buy gate's maximum sell tax, which a routine V2 sell floor assumes for a position with no measured tax.
+            honeypotChecker: { maxSellTaxBps: 1000 },
             antiRug: { liveExecute: true, gasMultiplier: 2.0 },
         },
         wallet: { address: '0x1111111111111111111111111111111111111111' },
@@ -261,7 +312,7 @@ describe('EXIT-LIVE-10 — executeFullSell op enrichment', () => {
             '0xToken00000000000000000000000000000000T01',
             null,
             'trailing-stop',
-            101,
+            { kind: 'trade', tradeId: 101 },
             'trailing stop fired',
         );
 
@@ -287,7 +338,7 @@ describe('EXIT-LIVE-10 — executeFullSell op enrichment', () => {
             '0xToken00000000000000000000000000000000T02',
             null,
             'stop-loss',
-            102,
+            { kind: 'trade', tradeId: 102 },
             'stop-loss fired',
         );
 
@@ -307,7 +358,7 @@ describe('EXIT-LIVE-10 — executeFullSell op enrichment', () => {
             '0xToken00000000000000000000000000000000T03',
             null,
             'trailing-stop',
-            103,
+            { kind: 'trade', tradeId: 103 },
             'zero balance',
         );
 
@@ -387,6 +438,8 @@ describe('EXIT-LIVE-10 — monitor lifecycle op enrichment', () => {
     it('startExitMonitor emits exit.monitor.started', async () => {
         const { startExitMonitor } = await import('../../../src/exitEngine');
         const { ctx, log } = buildCtx();
+        // Plan 24-16 (AUD-EXIT-001): the mocked router's quote reverts here, so the premise below holds.
+        routerQuotes.answer = false;
 
         // queryPrice runs against the mocked router (getAmountsOut). MockContract
         // does not define getAmountsOut, so queryPrice catches and returns null.
@@ -407,13 +460,16 @@ describe('EXIT-LIVE-10 — monitor lifecycle op enrichment', () => {
             '0xToken00000000000000000000000000000000T06',
             null,
             '0.01',
-            106,
+            { kind: 'trade', tradeId: 106 },
             1_000_000_000_000_000_000n,
         );
 
-        // With no getAmountsOut on the mock, price is null → early return, no monitor.
-        // This proves the op is not emitted spuriously before a successful start.
-        expect(opsFromLog(log)).not.toContain('exit.monitor.started');
+        // With no getAmountsOut on the mock, price is null. Plan 24-17 Task 1 (AUD-EXIT-002, OD-35, D-29):
+        // the monitor is no longer abandoned; it is armed UNBASELINED (op exit.monitor.unbaselined) and
+        // starts (op exit.monitor.started), baselining on the first good quote.
+        expect(opsFromLog(log)).toContain('exit.monitor.unbaselined');
+        expect(opsFromLog(log)).toContain('exit.monitor.started');
+        routerQuotes.answer = true;
         // Clean up any interval that may have been registered.
         for (const c of registerExitMonitorMock.mock.calls) {
             clearInterval(c[2] as ReturnType<typeof setInterval>);
@@ -427,6 +483,8 @@ describe('EXIT-LIVE-10 — monitor lifecycle op enrichment', () => {
         getExitStateGet.mockReturnValueOnce({
             trade_id: 107,
             entry_price: 100,
+            probe_amount_raw: '10000000000000000', // plan 24-17 Task 3 (D-30): the stored probe (1e16) and decimals (16) price as the mocked quote
+            token_decimals: 16,
             high_water_mark: 250,
             trailing_activated: 1,
             partial_tiers_completed: '[0]',
@@ -441,7 +499,7 @@ describe('EXIT-LIVE-10 — monitor lifecycle op enrichment', () => {
             '0xToken00000000000000000000000000000000T07',
             null,
             '0.01',
-            107,
+            { kind: 'trade', tradeId: 107 },
         );
 
         expect(opsFromLog(log)).toContain('exit.monitor.resumed');
@@ -470,6 +528,9 @@ describe('EXIT-LIVE-10 — trigger op coverage via a single poll tick', () => {
                 this.allowance = () => Promise.resolve(0n);
                 this.approve = () => Promise.resolve({ wait: () => Promise.resolve(null) });
                 this.getAmountsOut = () => Promise.resolve([0n, priceWei]);
+                // Plan 24-17 Task 2 (D-30): per-whole-token price from the probe (the resumed buy amount, 1e16)
+                // and 16 decimals equals this mock's quote, as before.
+                this.decimals = () => Promise.resolve(16n);
                 this.interface = { encodeFunctionData: () => '0xdeadbeef' };
             }
             return { ...actual, Contract: PricedContract };
@@ -494,6 +555,8 @@ describe('EXIT-LIVE-10 — trigger op coverage via a single poll tick', () => {
         getExitStateGet.mockReturnValue({
             trade_id: 108,
             entry_price: 1000,
+            probe_amount_raw: '10000000000000000', // plan 24-17 Task 3 (D-30): the stored probe (1e16) and decimals (16) price as the mocked quote
+            token_decimals: 16,
             high_water_mark: 1000,
             trailing_activated: 0,
             partial_tiers_completed: '[]',
@@ -508,7 +571,7 @@ describe('EXIT-LIVE-10 — trigger op coverage via a single poll tick', () => {
             '0xToken00000000000000000000000000000000T08',
             null,
             '0.01',
-            108,
+            { kind: 'trade', tradeId: 108 },
         );
 
         // Advance one poll cycle and flush microtasks.
@@ -530,6 +593,8 @@ describe('EXIT-LIVE-10 — trigger op coverage via a single poll tick', () => {
         getExitStateGet.mockReturnValue({
             trade_id: 109,
             entry_price: 1000,
+            probe_amount_raw: '10000000000000000', // plan 24-17 Task 3 (D-30): the stored probe (1e16) and decimals (16) price as the mocked quote
+            token_decimals: 16,
             high_water_mark: 1000,
             trailing_activated: 0,
             partial_tiers_completed: '[0]', // mark the 2x partial tier done so no partial sell fires
@@ -544,7 +609,7 @@ describe('EXIT-LIVE-10 — trigger op coverage via a single poll tick', () => {
             '0xToken00000000000000000000000000000000T09',
             null,
             '0.01',
-            109,
+            { kind: 'trade', tradeId: 109 },
         );
 
         await vi.advanceTimersByTimeAsync(5000);
@@ -563,6 +628,8 @@ describe('EXIT-LIVE-10 — trigger op coverage via a single poll tick', () => {
         getExitStateGet.mockReturnValue({
             trade_id: 110,
             entry_price: 1000,
+            probe_amount_raw: '10000000000000000', // plan 24-17 Task 3 (D-30): the stored probe (1e16) and decimals (16) price as the mocked quote
+            token_decimals: 16,
             high_water_mark: 1500,
             trailing_activated: 0,
             partial_tiers_completed: '[0]',
@@ -577,7 +644,7 @@ describe('EXIT-LIVE-10 — trigger op coverage via a single poll tick', () => {
             '0xToken00000000000000000000000000000000T10',
             null,
             '0.01',
-            110,
+            { kind: 'trade', tradeId: 110 },
         );
 
         await vi.advanceTimersByTimeAsync(5000);

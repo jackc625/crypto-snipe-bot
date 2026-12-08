@@ -1,0 +1,17 @@
+Executor 7 mutation REDs (mutate2.cjs, full logs beside each spec; every file restored sha256-equal):
+TS-M1 lend wait next-block only        RED (after 39e746d strengthened the case: 9250 ms vs < 2000; before: NOT RED, gap fixed)
+TS-M2 lost race reads preempted        RED
+TS-M3 unused grant reads preempted     RED
+TS-M4 eligible accepts every op        RED
+TS-M5 antirug-sell leg check dropped   RED (also healthy case)
+TS-M6 wait-bound gate dropped          RED (healthy + 4 others)
+TS-M7 upgrade read only at ceiling     RED
+TS-M8 eligible set differs             RED (+ unused grant)
+TS-M9 taker reads prior hash as own    RED (new case 39e746d; before: all 31 settle/takeover tests passed = gap)
+X-P1  same mutation, real-exit lost race NOT RED: that case takes the pre-sign path
+X-P1b pre-sign consumed check dropped  RED (lost race through the real exit path)
+X-P2  wait-bound gate dropped          RED (healthy-antirug-settle-not-blocked)
+X-P3  grant read only if call-time anti-rug RED (promoted-routine-exit-takes-settling-buy)
+KP-M1 reconcile ignores takeover tag   RED (KP-takeover)
+D58-M1 takeover only at ceiling (branch + sendReplacement re-check) RED: both below-ceiling claims fail, 3 ceiling-stuck pass
+PRE   src of 8 files at 57cb7bb        RED: 5 takeover claims fail on their labels; passthrough claim + 3 controls + healthy pass; lost-race + promoted plain fail

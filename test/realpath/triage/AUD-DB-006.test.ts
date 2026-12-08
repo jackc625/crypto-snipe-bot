@@ -32,7 +32,7 @@
 // { true, true, 1 }.
 //
 // Control (pragmas-only): a child that opens the same kind of file with better-sqlite3 and issues
-// only the three pragmas db.ts issues (journal_mode = WAL, synchronous = NORMAL, busy_timeout =
+// only the three pragmas db.ts issues (journal_mode = WAL, synchronous = FULL, busy_timeout =
 // 5000), with no migration, measured the same way, reports { false, false, 0 }. So the test can see
 // "no write", and the real import's write is the version write, not journal setup.
 //
@@ -47,6 +47,13 @@
 // with nothing else changed, flips the claim to "looks fixed" (shown by a fix-shaped mutation of
 // src/utils/dbSchema.ts, restored byte for byte).
 //
+// Fixed by Phase 24 plan 24-14 (OD-74, D-54): src/utils/db.ts runs migrateSchema and the legacy
+// data upgrade at load only for a fresh Vitest test database; an existing database below the
+// current schema is refused (DB_REFUSED_OLDER_SCHEMA), one holding legacy data is refused
+// (DB_REFUSED_PENDING_UPGRADE), both naming npm run db:upgrade, and an up-to-date one gets only the
+// connection pragmas (which commit nothing, the control below); migrateSchema also writes
+// user_version only when it changes.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it, onTestFailed } from 'vitest';
@@ -58,7 +65,7 @@ import Database from 'better-sqlite3';
 import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
 import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema';
 import { harnessState } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 
 // Each test starts one railed child that loads ts-node. The explicit limit is headroom for a child
 // process on a loaded machine (measured times are in the plan summary).
@@ -198,15 +205,13 @@ function measureChild(mode: 'import' | 'pragmas-only'): { seen: WriteSeen; run: 
 describe('AUD-DB-006 (open half): every import of src/utils/db.ts writes to the database', () => {
     it('import-writes-database: importing src/utils/db on an up-to-date WAL database commits a write (one WAL frame)', { timeout: TEST_TIMEOUT_MS }, (ctx) => {
         const { seen, versionAfter } = measureChild('import');
-        knownBug(ctx, 'AUD-DB-006', {
+        // closes-finding: AUD-DB-006
+        fixedBug(ctx, 'AUD-DB-006', {
             claim: 'import-writes-database',
             correct: NO_WRITE,
-            observed: { committedWrite: true, databaseBytesChanged: true, walFrames: 1 },
             actual: seen,
-            expectedPlain: 'Loading the database module on an up-to-date database (for example by the read-only preflight command) writes nothing to it.',
-            actualPlain: 'Every load of the database module commits a write: it rewrites the schema version (one page in the WAL file) even when nothing changed.',
         });
-        // The version it rewrote is the same version: the write changed no value.
+        // The database is still at the current version (nothing was rewritten or migrated).
         expect(versionAfter).toBe(CURRENT_SCHEMA_VERSION);
     });
 

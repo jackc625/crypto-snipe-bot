@@ -3,22 +3,15 @@
     "0": {
       "changes": {
         "registry": {
-          "code": 1,
-          "kind": "exit",
-          "logs": [
-            {
-              "bindings": {
-                "module": "chainRegistry"
-              },
-              "fields": {
-                "chain": "eth",
-                "key": "ETH_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS",
-                "value": "0"
-              },
-              "level": "fatal",
-              "msg": "Anti-rug circuit-breaker triggers must be an integer >= 1"
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "ETH_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS (set to 0) is not valid: expected integer from 1 to 1000 (exits); leave it empty to use the default 3",
+              "name": "EnvNumberError"
             }
-          ],
+          },
+          "kind": "threw",
+          "logs": [],
           "value": {
             "$absent": true
           }
@@ -31,22 +24,15 @@
     "abc": {
       "changes": {
         "registry": {
-          "code": 1,
-          "kind": "exit",
-          "logs": [
-            {
-              "bindings": {
-                "module": "chainRegistry"
-              },
-              "fields": {
-                "chain": "eth",
-                "key": "ETH_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS",
-                "value": "abc"
-              },
-              "level": "fatal",
-              "msg": "Anti-rug circuit-breaker triggers must be an integer >= 1"
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "ETH_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS (set to abc) is not valid: expected integer from 1 to 1000 (exits); leave it empty to use the default 3",
+              "name": "EnvNumberError"
             }
-          ],
+          },
+          "kind": "threw",
+          "logs": [],
           "value": {
             "$absent": true
           }
@@ -57,29 +43,7 @@
       }
     },
     "empty": {
-      "changes": {
-        "registry": {
-          "code": 1,
-          "kind": "exit",
-          "logs": [
-            {
-              "bindings": {
-                "module": "chainRegistry"
-              },
-              "fields": {
-                "chain": "eth",
-                "key": "ETH_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS",
-                "value": ""
-              },
-              "level": "fatal",
-              "msg": "Anti-rug circuit-breaker triggers must be an integer >= 1"
-            }
-          ],
-          "value": {
-            "$absent": true
-          }
-        }
-      },
+      "changes": {},
       "env": {
         "ETH_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS": ""
       }

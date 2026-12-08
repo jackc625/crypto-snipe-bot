@@ -3,7 +3,7 @@
   "title": "Should the dashboard's emergency-sell and force-sell controls reach failed-held positions?",
   "area": "API",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "options": [
     {
       "id": "keep-current",
@@ -29,9 +29,22 @@
   "default": "Keep current behaviour until Phase 24 rules (milestone contract). This card covers an S1 capital finding, which cannot rest on the default: until it is decided and fixed it blocks the live re-entry gate.",
   "behavior_impact": "Decides whether a still-held position whose exit failed can be seen and sold from the dashboard.",
   "findings": [
-    "AUD-API-001"
+    "AUD-API-001",
+    "AUD-API-024",
+    "AUD-DASH-025"
   ],
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-23 (OD-64): status-lifecycle, the single meaning of \"open\".** A position the wallet still holds stays `trades.status = 'pending'`, including after a failed exit. `failed` is used only for buys that never landed. The exit failure is shown from `exit_state`. Risk limits, the dashboard position list, the open/closed label, Emergency Sell, Force Sell and resume then all see failed-held positions with no per-query union (AUD-API-001, ESC-PRE-04). Existing failed-held rows are migrated. — **Reversibility:** one-way — a stored-data migration; proven on a real-DB copy.",
+    "ruling_ids": [
+      "D-23"
+    ],
+    "ruling_sha256": "6b0eeea65568e201276b8f6b56ea42d8de1fb513367c29ef37f1be232019036e",
+    "option_ids": [
+      "status-lifecycle"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "needed_by": "Phase 24 capital discussion (AUDIT-05), before Wave A",
   "proposed_from": "API-01"
 }

@@ -1,0 +1,117 @@
+{
+  "id": "AUD-TX-028",
+  "kind": "finding",
+  "head": "b83a6c1cb7fa6d044172a9e54bc555a933575b5a",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "b83a6c1cb7fa6d044172a9e54bc555a933575b5a"
+  ],
+  "provedAt": "b83a6c1cb7fa6d044172a9e54bc555a933575b5a",
+  "revertedPaths": [
+    "scripts/preflight.ts",
+    "src/bot.ts",
+    "src/chainRegistry.ts",
+    "src/preflight.ts",
+    "src/utils/provider.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-TX-028.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-TX-028.test.ts": "d843d8d61562435e93d64ff242c3c230415abbc0b066c5fc090c688d60cabda6"
+  },
+  "tests": [
+    "stalled-call-stalls-antirug-evaluation: while one exit quote is held, the anti-rug evaluation of a liquidity pull gets its reads answered but cannot finish"
+  ],
+  "claims": [
+    "stalled-call-stalls-antirug-evaluation"
+  ],
+  "assertions": [
+    {
+      "claim": "stalled-call-stalls-antirug-evaluation",
+      "file": "test/realpath/triage/AUD-TX-028.test.ts",
+      "testTitle": "stalled-call-stalls-antirug-evaluation: while one exit quote is held, the anti-rug evaluation of a liquidity pull gets its reads answered but cannot finish",
+      "correctSha256": "e63001106d9718848a466266ec1ceeae63424334d986b25e0972e4640a8b33fd",
+      "actualSha256": "475c83e3222f0ff8912e063e21d9e3492c5c959369e066cd6364e3e8ae9e9c8c"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T033110-8788-87d1a0"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "stalled-call-stalls-antirug-evaluation"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T033115-12564-d63e35"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "stalled-call-stalls-antirug-evaluation"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T033120-9616-21e1b3"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T033124-2908-546fda"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T03:30:58.174Z",
+  "finishedAt": "2026-11-16T03:31:27.627Z"
+}

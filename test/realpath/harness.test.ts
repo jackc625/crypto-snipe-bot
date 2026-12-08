@@ -19,7 +19,10 @@ import { FlashbotsBundleProvider } from '@flashbots/ethers-provider-bundle';
 import { FakeNode, FakeWebSocket, encodeResult, harnessState, installSeams, labelAddress } from './harness/chain';
 import { decodeReceipt } from '../../src/utils/receiptDecoder';
 import { recordedAlerts } from './harness/capture';
+import { fixedBug } from './harness/fixedBug';
 import {
+    BASE_L1_FEE_ORACLE,
+    BASE_SCENARIO_L1_FEE,
     assertAllFaultsFired,
     assertNoStrays,
     createScenario,
@@ -125,7 +128,14 @@ describe('realpath harness', () => {
         const { node, graph, ctx, dex, token, weth, wallet } = sc;
 
         // The real database came from the real migrations.
-        expect(graph.db.pragma('user_version', { simple: true })).toBe(7);
+        // Plan 24-09 Task 6 (AUD-DB-003, D-23): schema 9, the status lifecycle and trades.close_kind; Task 8
+        // (AUD-DB-002, D-21): schema 10, wei units; Task 9 (AUD-DB-013, D-21): schema 11, buy gas and links;
+        // plan 24-10 Task 2 (D-12): schema 12, the write-ahead buy intents table; plan 24-17 Task 1 (D-29,
+        // D-30): schema 13, the exit_state rebuild (nullable entry price, probe and sell-tax columns); Task 9
+        // (D-36): schema 14, completed tiers by target value; plan 24-17 (AUD-EXIT-017): schema 15, the
+        // exit_attempts table; plan 24-19: schema 16, the antirug_breaker table, and schema 17 (AUD-DASH-003),
+        // the antirug_dryrun_events table; plan 24-28 Task 4 (D-259): schema 18, the chain_stop table.
+        expect(graph.db.pragma('user_version', { simple: true })).toBe(18);
 
         await graph.bot.startDexListener(ctx, dex, sc.registry);
         await stepUntilTrue(
@@ -964,7 +974,7 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
     });
 
     for (const [chain, chainId] of [['base', 8453n], ['arb', 42161n]] as const) {
-        it(`route public: a ${chain} V3 buy goes through eth_sendRawTransaction, the scenario checker ran, and tx.wait(3) needs three blocks`, async () => {
+        it(`route public: a ${chain} V3 buy goes through eth_sendRawTransaction, the scenario checker ran, and the trades row comes at its first receipt`, async () => {
             const sc = await createScenario({ chain, dexType: 'v3' });
             const { node, ctx, dex, token, weth, wallet } = sc;
             expect(ctx.chain.mevStrategy).toBe('passthrough');
@@ -978,13 +988,14 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
             const checks = checkerReads(sc, 'checkV3');
             expect(checks.length).toBeGreaterThan(0);
             expect(checks.every((r) => getAddress(r.args.token as string) === getAddress(token) && getAddress(r.args.router as string) === getAddress(dex.swapRouterAddress))).toBe(true);
-            // Accepted is not mined: no trades row until the receipt has three confirmations.
-            expect(node.mine()).toBe(launch.block + 1);
-            expect(node.isMined(buy.hash)).toBe(true);
+            // Accepted is not mined: no trades row while the buy is unmined. Plan 24-12 (AUD-TX-002, OD-54, D-04):
+            // the public buy settles through the bounded settle helper, which reports it landed at its first
+            // receipt (its depth is re-checked afterwards, AUD-TX-012), no longer after ethers' three-block
+            // tx.wait(3) (was: still no trades row 8 s after the first block, the row only after two more).
             await stepFor(8_000);
             expect(sc.graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
-            node.mine();
-            node.mine();
+            expect(node.mine()).toBe(launch.block + 1);
+            expect(node.isMined(buy.hash)).toBe(true);
             const row = await armed(sc);
             const tx = Transaction.from(buy.raw);
             expect(tx.chainId).toBe(chainId);
@@ -1000,67 +1011,80 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
         });
     }
 
-    // AUD-BUY-016 (S3, card BUY-05). On base and Arbitrum the V2 lock check asks GoPlus
-    // token_security about the PAIR address as if it were a token and reads its lp_holders
-    // (src/utils/safetyProviders/goplus.ts:57-60). GoPlus returns lp_holders only for a token
-    // traded on a DEX ("When is_in_dex: 0, there will be no return", docs.gopluslabs.io response
-    // details), so the pair reads "not locked" and every V2 launch on these chains is skipped.
-    // Operator ruling at the 23-28 checkpoint ("Test today's skip"): this records today's
-    // behavior with a GoPlus fake that answers only what GoPlus documents (AC-48). It FAILS ON
-    // PURPOSE when Phase 24 fixes the query (the buy then goes out on the public route); rewrite
-    // it then as the base/arb V2 buy on route public.
-    for (const [chain, chainId] of [['base', 8453], ['arb', 42161]] as const) {
-        it(`AUD-BUY-016 today: a ${chain} V2 launch is skipped before route public, because GoPlus is asked about the pair and reads "not locked" while every other safety check passes`, async () => {
+    // AUD-BUY-016 (S3, card OD-30, ruling D-14; fixed by plan 24-11 Task 9). Until the fix, on base
+    // and Arbitrum the V2 lock check asked GoPlus token_security about the PAIR address as if it
+    // were a token and read its lp_holders. GoPlus returns lp_holders only for a token traded on a
+    // DEX ("When is_in_dex: 0, there will be no return", docs.gopluslabs.io response details), so
+    // the pair read "not locked" and every V2 launch on these chains was skipped (operator ruling
+    // at the 23-28 checkpoint, "Test today's skip": these tests recorded that skip and threw
+    // the fix signal once the bot bought). Now GoPlus is asked about the token and its
+    // lp_holders are read for the pair being bought (src/utils/safetyProviders/goplus.ts), so the
+    // launch passes the lock check and the bot buys on the chain's public route. The GoPlus fake
+    // answers only what GoPlus documents (AC-48): for the token, lp_holders with the locker and the
+    // token's dex list naming this pair; for the pair, is_in_dex "0" and no lp_holders.
+    // The labelled assertion (the bank's decision and what GoPlus was asked) runs before any
+    // assertion of the buy, so a reversed fix fails on the label first.
+    for (const [chain, chainId] of [['base', 8453n], ['arb', 42161n]] as const) {
+        it(`route public: a ${chain} V2 buy passes the GoPlus lock check asked about the token, goes through eth_sendRawTransaction, the scenario checker ran, and the trades row comes at its first receipt`, async (ctx) => {
             const sc = await createScenario({ chain, dexType: 'v2' });
-            const { node, ctx, dex, token, pair } = sc;
-            expect(ctx.chain.mevStrategy).toBe('passthrough');
-            expect(ctx.chain.safetyApis.liquidityLock).toBe('goplus');
+            const { node, ctx: chainCtx, dex, token, pair, weth, wallet } = sc;
+            expect(chainCtx.chain.mevStrategy).toBe('passthrough');
+            expect(chainCtx.chain.safetyApis.liquidityLock).toBe('goplus');
             expect(process.env[`${chain.toUpperCase()}_HONEYPOT_CHECKER_ADDRESS`]).toBe(sc.checker);
             await listen(sc);
-            await sc.fireNewPair();
+            const launch = await sc.fireNewPair();
 
             type SkipLine = { checks: Record<string, unknown> };
             const skip = (): SkipLine | undefined => harnessState().logs.find((l) => l.msg === 'Safety checks failed, skipping')?.obj as SkipLine | undefined;
             const buying = (): boolean => harnessState().logs.some((l) => l.msg === 'All safety checks passed, buying');
             await stepUntilTrue(() => skip() !== undefined || buying(), { what: `the ${chain} V2 safety bank deciding`, maxSteps: 20_000 });
-            // The fix signal (D-08): once the lock query is fixed the bank passes and the bot buys.
-            if (buying()) {
-                throw new Error(
-                    `AUD-BUY-016 looks fixed: the ${chain} V2 launch passed the lock check and the bot is buying. ` +
-                        `Take this test off AUD-BUY-016 and rewrite it as the ${chain} V2 buy on route public.`,
-                );
-            }
+            const asked = harnessState()
+                .httpLog.filter((h) => h.method === 'get' && h.url === `https://api.gopluslabs.io/api/v1/token_security/${chainId}`)
+                .map((h) => String((h.params as { contract_addresses?: unknown } | undefined)?.contract_addresses).toLowerCase())
+                .map((a) => (a === token.toLowerCase() ? 'token' : a === pair.toLowerCase() ? 'pair' : a));
+            // closes-finding: AUD-BUY-016
+            fixedBug(ctx, 'AUD-BUY-016', {
+                claim: 'goplus-asked-about-pair',
+                correct: { decision: 'buying', goplusAskedAbout: ['token'] },
+                actual: { decision: buying() ? 'buying' : 'skipped', goplusAskedAbout: asked },
+            });
 
+            await stepUntilTrue(() => node.submitted.length === 1, { what: `the bot sending its ${chain} V2 buy publicly` });
+            const buy = node.submitted[0];
+            expect(buy.route).toBe('public');
+            expect(node.statusOf(buy.hash)).toBe('accepted');
             // The safety path ran: the on-chain honeypot roundtrip was served for this token and router.
             const checks = checkerReads(sc, 'checkV2');
             expect(checks.length).toBeGreaterThan(0);
             expect(checks.every((r) => getAddress(r.args.token as string) === getAddress(token) && getAddress(r.args.router as string) === getAddress(dex.routerAddress))).toBe(true);
-
-            // GoPlus was asked about the pair, never the token: the query AUD-BUY-016 names.
-            const asked = harnessState()
-                .httpLog.filter((h) => h.method === 'get' && h.url === `https://api.gopluslabs.io/api/v1/token_security/${chainId}`)
-                .map((h) => String((h.params as { contract_addresses?: unknown } | undefined)?.contract_addresses).toLowerCase());
-            expect(asked).toEqual([pair.toLowerCase()]);
-
-            // The lock is the only failed check.
-            const result = skip()!.checks;
-            expect(result).toMatchObject({ isHoneypot: false, isBlacklisted: false, locked: false, sufficientLiquidity: true, validMetadata: true, canSwap: true, hasLimits: false, mutable: false });
-            // The real alert, with its exact text, sent through sendCtxAlert for this chain.
-            expect(recordedAlerts().some((a) => a.via === 'ctx' && a.chain === chain && typeof a.message === 'string' && a.message.includes('Locked: `No`'))).toBe(true);
-
-            // No buy: two more slots pass and nothing is sent on any route, no trades row is written.
-            await stepFor(24_000);
-            expect(harnessState().logs.some((l) => l.msg === 'All safety checks passed, buying')).toBe(false);
-            expect(node.submitted).toHaveLength(0);
-            expect(node.callLog.some((c) => c.method === 'eth_sendRawTransaction')).toBe(false);
+            // The real alert reads the lock as found.
+            expect(recordedAlerts().some((a) => a.via === 'ctx' && a.chain === chain && typeof a.message === 'string' && a.message.includes('Locked: `Yes`'))).toBe(true);
+            // Accepted is not mined: no trades row while the buy is unmined. Plan 24-12 (AUD-TX-002, OD-54, D-04):
+            // the public buy settles through the bounded settle helper, which reports it landed at its first
+            // receipt (its depth is re-checked afterwards, AUD-TX-012), no longer after ethers' three-block
+            // tx.wait(3) (was: still no trades row 8 s after the first block, the row only after two more).
+            await stepFor(8_000);
             expect(sc.graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
+            expect(node.mine()).toBe(launch.block + 1);
+            expect(node.isMined(buy.hash)).toBe(true);
+            const row = await armed(sc);
+            const tx = Transaction.from(buy.raw);
+            expect(tx.chainId).toBe(chainId);
+            expect(tx.type).toBe(2);
+            expect(getAddress(tx.to!)).toBe(getAddress(dex.routerAddress));
+            expect(tx.value).toBe(parseEther(chainCtx.chain.snipeAmount));
+            const call = V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value });
+            expect(call?.name).toBe('swapExactETHForTokens');
+            expect((call!.args[1] as string[]).map((a) => getAddress(a))).toEqual([getAddress(weth), getAddress(token)]);
+            expect(getAddress(call!.args[2] as string)).toBe(getAddress(wallet.address));
+            expect(row).toMatchObject({ status: 'pending', action: 'buy', chain, tx_hash: buy.hash, pool_type: 'v2' });
 
-            // The same GoPlus fake does report the lock when asked about the token: the real
-            // goplusLiquidityLockCheck reads the token's answer as locked and the pair's as not, so
-            // the skip comes from the query, not from a fake that refuses every lock.
+            // The same GoPlus fake reports the token's lock for this pair, held by the scenario's lock
+            // custodian, and nothing for the pair asked about as a token: the lock data comes from the
+            // token query (plan 24-11 Task 10: goplusLocks returns the per-lock records the gate sums).
             const goplus = await import('../../src/utils/safetyProviders/goplus');
-            expect(await stepUntil(goplus.goplusLiquidityLockCheck(ctx, token))).toBe(true);
-            expect(await stepUntil(goplus.goplusLiquidityLockCheck(ctx, pair))).toBe(false);
+            expect((await stepUntil(goplus.goplusLocks(chainCtx, token, pair))).map((r) => r.locker)).toEqual([sc.lpLockCustodian.toLowerCase()]);
+            expect(await stepUntil(goplus.goplusLocks(chainCtx, pair, pair))).toEqual([]);
         });
     }
 });
@@ -1335,6 +1359,32 @@ describe('FakeWebSocket matches ws 8.17.1 when the socket is not OPEN (Phase 23 
         FakeWebSocket.instances.length = 0;
     });
 
+    it('refuseSocketOpens refuses new sockets as ws does on ECONNREFUSED (CLOSING, then error ECONNREFUSED and close 1006, never open) until turned off; open sockets are untouched', async () => {
+        const { node } = bareNode();
+        const open = new FakeWebSocket(BARE_WS);
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+        expect(open.readyState).toBe(FakeWebSocket.OPEN);
+        node.refuseSocketOpens(true);
+        const refused = new FakeWebSocket(BARE_WS);
+        const events: string[] = [];
+        refused.on('open', () => events.push('open'));
+        refused.on('error', (e: Error & { code?: string }) => events.push(`error ${e.code} ${e.message}`));
+        refused.on('close', (code: number) => events.push(`close ${code}`));
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+        expect(refused.readyState).toBe(FakeWebSocket.CLOSING);
+        expect(events).toEqual([]);
+        await nextTick();
+        expect(events).toEqual(['error ECONNREFUSED connect ECONNREFUSED realpath-bare.invalid:80', 'close 1006']);
+        expect([refused.readyState, open.readyState]).toEqual([FakeWebSocket.CLOSED, FakeWebSocket.OPEN]);
+        expect(() => node.refuseSocketOpens('yes' as unknown as boolean)).toThrow('refuseSocketOpens: on must be a boolean');
+        node.refuseSocketOpens(false);
+        const later = new FakeWebSocket(BARE_WS);
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+        expect([later.readyState, refused.readyState]).toEqual([FakeWebSocket.OPEN, FakeWebSocket.CLOSED]);
+        expect(node.socketsOpened).toBe(2);
+        FakeWebSocket.instances.length = 0;
+    });
+
     it('a real ethers WebSocketProvider whose socket the node dropped hangs on its next request, as on ws, instead of rejecting at once', async () => {
         const { node } = bareNode();
         const ws = bareWs();
@@ -1453,6 +1503,118 @@ describe('simulated node: reverts on chain, in estimateGas and in bundle simulat
 // ---------------------------------------------------------------------------------------------
 
 const V2_SELL = new Interface(['function swapExactTokensForETHSupportingFeeOnTransferTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)']);
+
+describe('SwapRouter02 fake: refundETH() inside multicall (plan 24-11, additive capability for AUD-BUY-033)', () => {
+    const ROUTER02 = new Interface([
+        'function exactInputSingle(tuple(address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96) params) payable returns (uint256 amountOut)',
+        'function multicall(uint256 deadline, bytes[] data) payable returns (bytes[] results)',
+        'function refundETH() payable',
+        'function sweepToken(address token, uint256 amountMinimum, address recipient) payable',
+    ]);
+
+    it('multicall(deadline, [exactInputSingle, refundETH]) answers the swap output and an empty refundETH result; the swap alone answers as before; any other call or a refundETH with arguments still reverts', async () => {
+        const sc = (await createScenario({ chain: 'eth', dexType: 'v3' })) as Scenario<'v3'>;
+        await sc.fireNewPool();
+        const amountIn = parseEther(sc.ctx.chain.snipeAmount);
+        const swap = ROUTER02.encodeFunctionData('exactInputSingle', [
+            { tokenIn: sc.weth, tokenOut: sc.token, fee: sc.feeTier!, recipient: sc.wallet.address, amountIn, amountOutMinimum: 1n, sqrtPriceLimitX96: 0n },
+        ]);
+        const refund = ROUTER02.encodeFunctionData('refundETH', []);
+        const deadline = BigInt(Math.floor(Date.now() / 1000) + 60);
+        const call = (batch: string[]): Promise<{ result?: unknown; error?: { code: number; message: string } }> =>
+            rpc(sc, 'eth_call', [{ to: sc.dex.swapRouterAddress, from: sc.wallet.address, data: ROUTER02.encodeFunctionData('multicall', [deadline, batch]), value: toQuantity(amountIn) }, 'latest']);
+
+        const both = await call([swap, refund]);
+        expect(both.error).toBeUndefined();
+        const [results] = ROUTER02.decodeFunctionResult('multicall', both.result as string) as unknown as [string[]];
+        const alone = await call([swap]);
+        const [aloneResults] = ROUTER02.decodeFunctionResult('multicall', alone.result as string) as unknown as [string[]];
+        expect(results).toHaveLength(2);
+        expect(results[0]).toBe(aloneResults[0]);
+        expect(BigInt(results[0])).toBeGreaterThan(0n);
+        expect(results[1]).toBe('0x');
+
+        // Not widened beyond refundETH(): another periphery call, or refundETH with trailing data, reverts.
+        const sweep = ROUTER02.encodeFunctionData('sweepToken', [sc.token, 0n, sc.wallet.address]);
+        expect((await call([swap, sweep])).error).toBeDefined();
+        expect((await call([swap, refund + '00'])).error).toBeDefined();
+    });
+});
+
+describe('QuoterV2 fake: quoteExactOutputSingle (plan 24-11, additive capability for AUD-BUY-015)', () => {
+    const QUOTER = new Interface([
+        'function quoteExactOutputSingle(tuple(address tokenIn, address tokenOut, uint256 amount, uint24 fee, uint160 sqrtPriceLimitX96) params) returns (uint256 amountIn, uint160 sqrtPriceX96After, uint32 initializedTicksCrossed, uint256 gasEstimate)',
+        'function quoteExactInputSingle(tuple(address tokenIn, address tokenOut, uint256 amountIn, uint24 fee, uint160 sqrtPriceLimitX96) params) returns (uint256 amountOut, uint160 sqrtPriceX96After, uint32 initializedTicksCrossed, uint256 gasEstimate)',
+    ]);
+
+    it('answers the input an exact output needs (the exact-input quote of that input delivers at least the output), and reverts when the pool cannot deliver it or the fee tier has no pool', async () => {
+        const sc = (await createScenario({ chain: 'eth', dexType: 'v3' })) as Scenario<'v3'>;
+        await sc.fireNewPool();
+        const q = (fn: 'quoteExactOutputSingle' | 'quoteExactInputSingle', p: Record<string, unknown>) =>
+            rpc(sc, 'eth_call', [{ to: sc.dex.quoterAddress, data: QUOTER.encodeFunctionData(fn, [p]) }, 'latest']);
+        const want = parseEther('0.5');
+        const exactOut = await q('quoteExactOutputSingle', { tokenIn: sc.token, tokenOut: sc.weth, amount: want, fee: sc.feeTier!, sqrtPriceLimitX96: 0n });
+        expect(exactOut.error).toBeUndefined();
+        const [amountIn] = QUOTER.decodeFunctionResult('quoteExactOutputSingle', exactOut.result as string) as unknown as [bigint];
+        expect(amountIn).toBeGreaterThan(0n);
+        const back = await q('quoteExactInputSingle', { tokenIn: sc.token, tokenOut: sc.weth, amountIn, fee: sc.feeTier!, sqrtPriceLimitX96: 0n });
+        const [delivered] = QUOTER.decodeFunctionResult('quoteExactInputSingle', back.result as string) as unknown as [bigint];
+        expect(delivered >= want).toBe(true);
+        // A little less in (one part per million plus 2 wei) delivers less than the output (the rounding is tight).
+        const short = await q('quoteExactInputSingle', { tokenIn: sc.token, tokenOut: sc.weth, amountIn: amountIn - (amountIn / 1_000_000n + 2n), fee: sc.feeTier!, sqrtPriceLimitX96: 0n });
+        expect((QUOTER.decodeFunctionResult('quoteExactInputSingle', short.result as string) as unknown as [bigint])[0] < want).toBe(true);
+        // The pool holds sc.reserves.weth: asking for all of it (or more), or at another fee tier, reverts.
+        expect((await q('quoteExactOutputSingle', { tokenIn: sc.token, tokenOut: sc.weth, amount: sc.reserves.weth, fee: sc.feeTier!, sqrtPriceLimitX96: 0n })).error).toBeDefined();
+        expect((await q('quoteExactOutputSingle', { tokenIn: sc.token, tokenOut: sc.weth, amount: want, fee: 500, sqrtPriceLimitX96: 0n })).error).toBeDefined();
+    });
+});
+
+describe('Base GasPriceOracle fake: getL1Fee(bytes) (plan 24-12, additive capability for AUD-TX-021)', () => {
+    const ORACLE = new Interface(['function getL1Fee(bytes _data) view returns (uint256)']);
+    it('a base scenario answers getL1Fee with the default L1 data fee for any transaction bytes, and a test can set its own answer (other chains register no oracle: a read there is a stray call)', async () => {
+        const sc = await createScenario({ chain: 'base', dexType: 'v2' });
+        const ask = async (s: Scenario, bytes: string) => rpc(s, 'eth_call', [{ to: BASE_L1_FEE_ORACLE, data: ORACLE.encodeFunctionData('getL1Fee', [bytes]) }, 'latest']);
+        for (const bytes of ['0x', '0x02f86c0180', '0x' + 'ff'.repeat(300)]) {
+            const r = await ask(sc, bytes);
+            expect(r.error).toBeUndefined();
+            expect((ORACLE.decodeFunctionResult('getL1Fee', r.result as string) as unknown as [bigint])[0]).toBe(BASE_SCENARIO_L1_FEE);
+        }
+        sc.node.setRead(BASE_L1_FEE_ORACLE, 'getL1Fee(bytes)', encodeResult(['uint256'], [parseEther('0.001')]));
+        expect((ORACLE.decodeFunctionResult('getL1Fee', (await ask(sc, '0x')).result as string) as unknown as [bigint])[0]).toBe(parseEther('0.001'));
+    });
+});
+
+describe('V2 pair LP balances and the lock custodian (plan 24-11, additive capability for AUD-BUY-028)', () => {
+    const LP = new Interface(['function balanceOf(address) view returns (uint256)', 'function totalSupply() view returns (uint256)']);
+    for (const chain of ['eth', 'bsc', 'base', 'arb'] as const) {
+        it(`${chain}: the pair answers balanceOf with the whole LP supply for the lock custodian and 0 for anyone else (burn addresses included), and the GoPlus token answer names the custodian as the locked holder`, async () => {
+            const sc = (await createScenario({ chain, dexType: 'v2' })) as Scenario<'v2'>;
+            const read = async (data: string): Promise<bigint> => {
+                const r = await rpc(sc, 'eth_call', [{ to: sc.pair, data }, 'latest']);
+                expect(r.error).toBeUndefined();
+                return BigInt(r.result as string);
+            };
+            const supply = await read(LP.encodeFunctionData('totalSupply', []));
+            expect(supply).toBeGreaterThan(0n);
+            expect(await read(LP.encodeFunctionData('balanceOf', [sc.lpLockCustodian]))).toBe(supply);
+            for (const who of ['0x000000000000000000000000000000000000dEaD', '0x0000000000000000000000000000000000000000', sc.wallet.address]) {
+                expect(await read(LP.encodeFunctionData('balanceOf', [who]))).toBe(0n);
+            }
+            // The custodian is the chain's Unicrypt / UNCX UniLockerV2 from the registry allowlist.
+            const uncx = sc.graph.chainRegistry.HARDCODED_V2_ALLOWLIST[chain].find((e) => /^(Unicrypt|UNCX) /.test(e.lockerName));
+            expect(uncx).toBeDefined();
+            expect(getAddress(sc.lpLockCustodian)).toBe(getAddress(uncx!.address));
+            // GoPlus asked about the token names the custodian, locked, with the whole supply in LP tokens.
+            const { data } = (await axios.get(`https://api.gopluslabs.io/api/v1/token_security/${sc.ctx.chain.chainId}`, { params: { contract_addresses: sc.token } })) as {
+                data: { result: Record<string, { lp_holders: Array<{ address: string; is_locked: number; locked_detail: Array<{ amount: string }> }> }> };
+            };
+            const holders = data.result[sc.token.toLowerCase()].lp_holders;
+            expect(holders.map((h) => h.address)).toEqual([sc.lpLockCustodian.toLowerCase()]);
+            expect(holders[0].is_locked).toBe(1);
+            expect(parseUnits(holders[0].locked_detail[0].amount, 18)).toBe(supply);
+        });
+    }
+});
 
 describe("scenario balanceOf: frozen at each buy's mining, less mined sells (Phase 23 review WR-02)", () => {
     it('a later price move does not re-price tokens already bought, and a mined sell through the router subtracts its amountIn', async () => {

@@ -37,13 +37,17 @@
 // "looks fixed" on both claims, and an onRestart that also re-arms anti-rug reads "looks fixed" on
 // the Start claim (fix-shaped src mutations, restored).
 //
+// Phase 24 plan 24-18 (D-39, OD-51, OD-11): fixed. Stop pauses only the chain's DEX factory
+// subscribers on its WebSocket owner (pause('dex')) and Start resumes them (resume('dex')); anti-rug
+// is never touched. Both claims are fixedBug, with the fixed shape pinned after each marker.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { Interface, Wallet, ethers, parseEther } from 'ethers';
 import { harnessState } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
 import { stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell';
 import { BOOT_OVERRIDES, chainRoute, deployBootContracts, withRealBoot } from './fixtures/AUD-API-002-restart';
@@ -138,23 +142,27 @@ describe('AUD-API-002: dashboard Stop removes the anti-rug subscription and Star
             expect(await chainRoute(dash, cookie, 'eth', 'stop')).toEqual({ ok: true, chain: 'eth', status: 'stopped' });
             const out = await rugAfterHeartbeat(sc, tradeId, fromBroadcast);
 
-            knownBug(ctx, 'AUD-API-002', {
+            // closes-finding: AUD-API-002
+            fixedBug(ctx, 'AUD-API-002', {
                 claim: 'stop-disarms-antirug',
                 correct: { antiRugSubscriptionsForPair: 1, rugEvaluated: true, healthShown: 'connected' },
-                observed: { antiRugSubscriptionsForPair: 0, rugEvaluated: false, healthShown: 'connected' },
                 actual: { antiRugSubscriptionsForPair: out.antiRugSubscriptionsForPair, rugEvaluated: out.rugEvaluated, healthShown: out.healthShown },
-                expectedPlain: 'Stopping a chain in the dashboard stops new buys only; anti-rug keeps watching the open positions, so a liquidity pull on one of them is still evaluated.',
-                actualPlain: 'After Stop the node held no anti-rug subscription for the pair, a 95 percent liquidity pull was never evaluated, and the dashboard kept being told the chain was connected.',
             });
-            // Bug details, after the marker. The Stop route itself unsubscribed every subscription,
-            // the anti-rug filter included (an eth_unsubscribe per subscription, none after it).
+            // The fixed shape, after the marker (was: the Stop route's removeAllListeners() unsubscribed
+            // every subscription, the anti-rug filter included, and left no logs subscription on the
+            // node). Stop paused only the DEX factory subscribers on the chain's WebSocket owner: one
+            // eth_unsubscribe per DEX, the factories are no longer subscribed, the anti-rug subscriber
+            // stays active and attached, and its pair subscription is the only logs subscription left.
             const unsubscribes = sc.node.callLog.slice(fromCall).filter((c) => c.endpoint === 'ws' && c.method === 'eth_unsubscribe');
-            expect(unsubscribes.length).toBeGreaterThanOrEqual(1 + sc.ctx.chain.dexes.length);
-            expect(sc.node.subscriptions.filter((s) => s.kind === 'logs')).toEqual([]);
-            // The bot's own state still says the position is protected, and the routine exit runs.
+            expect(unsubscribes).toHaveLength(sc.ctx.chain.dexes.length);
+            for (const dex of sc.ctx.chain.dexes) expect(subscriptionsCovering(sc, dex.factoryAddress)).toBe(0);
+            expect(sc.node.subscriptions.filter((s) => s.kind === 'logs')).toHaveLength(1);
+            const owner = sc.ctx.wsOwner!;
+            expect(owner.subscribers().filter((s) => s.kind === 'dex').map((s) => [s.state, s.attached])).toEqual(sc.ctx.chain.dexes.map(() => ['paused', false]));
+            expect(owner.subscribers().filter((s) => s.kind === 'antirug').map((s) => [s.state, s.attached])).toEqual([['active', true]]);
+            // The bot's own state says the position is protected, and the routine exit runs.
             expect(sc.graph.detector.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([tradeId]);
             expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(true);
-            expect(opLogged('antirug.dry-run.would-have-sold', out.fromLog)).toBe(false);
             // The pull was mined with the pair's own logs the filter watches.
             expect(sc.node.logs.filter((l) => l.address.toLowerCase() === sc.pair.toLowerCase()).length).toBeGreaterThanOrEqual(4);
             const shown = await dash.request('GET', '/api/chains', { cookie });
@@ -179,19 +187,22 @@ describe('AUD-API-002: dashboard Stop removes the anti-rug subscription and Star
             for (const dex of sc.ctx.chain.dexes) await stepUntilTrue(() => subscriptionsCovering(sc, dex.factoryAddress) === 1, { what: `the ${dex.name} factory listener after Start` });
             const out = await rugAfterHeartbeat(sc, tradeId, fromBroadcast);
 
-            knownBug(ctx, 'AUD-API-002', {
+            // closes-finding: AUD-API-002
+            fixedBug(ctx, 'AUD-API-002', {
                 claim: 'start-does-not-rearm-antirug',
                 correct: { antiRugSubscriptionsForPair: 1, rugEvaluated: true, healthShown: 'connected' },
-                observed: { antiRugSubscriptionsForPair: 0, rugEvaluated: false, healthShown: 'connected' },
                 actual: { antiRugSubscriptionsForPair: out.antiRugSubscriptionsForPair, rugEvaluated: out.rugEvaluated, healthShown: out.healthShown },
-                expectedPlain: 'After the operator stops and starts a chain in the dashboard, anti-rug watches the open positions again, so a liquidity pull on one of them is evaluated.',
-                actualPlain: 'After Stop and Start the factory listeners came back but the anti-rug subscription did not: a 95 percent liquidity pull was never evaluated, while the dashboard was told the chain was connected.',
             });
-            // Bug details, after the marker: Start re-ran the DEX listeners only; nothing re-armed anti-rug.
+            // The fixed shape, after the marker (was: Start re-ran the DEX listeners only and nothing
+            // re-armed anti-rug). Start resumed each DEX listener ("DEX listener restarted" per DEX);
+            // anti-rug was never removed, so it was not subscribed again either: every owner subscriber
+            // is active and attached, and the node holds each factory subscription plus the pair's.
             expect(recordedLogs().slice(fromLogStart).filter((l) => l.msg === 'DEX listener restarted')).toHaveLength(sc.ctx.chain.dexes.length);
             expect(opLogged('antirug.listener.subscribed', fromLogStart)).toBe(false);
+            // Plan 24-25 Task 3 (AUD-BUY-050): the boot registers anti-rug with the owner before the DEX listeners.
+            expect(sc.ctx.wsOwner!.subscribers().map((s) => [s.kind, s.state, s.attached])).toEqual([['antirug', 'active', true], ...sc.ctx.chain.dexes.map(() => ['dex', 'active', true])]);
             expect(sc.graph.detector.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([tradeId]);
-            expect(sc.node.subscriptions.filter((s) => s.kind === 'logs').length).toBe(sc.ctx.chain.dexes.length);
+            expect(sc.node.subscriptions.filter((s) => s.kind === 'logs').length).toBe(sc.ctx.chain.dexes.length + 1);
         }, { armedToken: sc.token });
     });
 });

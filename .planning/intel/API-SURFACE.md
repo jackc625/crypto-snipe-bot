@@ -10,6 +10,14 @@
 - **file:** src/api/routes/health.ts
 - **description:** Unauthenticated health status incl. chains and Telegram status
 
+## `GET /api/health/detail`
+
+- **method:** GET
+- **path:** /api/health/detail
+- **params:** 
+- **file:** src/api/routes/health.ts
+- **description:** Each chain's anti-rug protection state and the stuck-wallet quarantine (auth; healthDetailRoutes, 24-28 AUD-API-026)
+
 ## `POST /api/auth/login`
 
 - **method:** POST
@@ -80,7 +88,7 @@
 - **path:** /api/chains/:name/stop
 - **params:** name
 - **file:** src/api/routes/chains.ts
-- **description:** Stop a chain (auth)
+- **description:** Stop a chain's new buys; the Stop is persisted and survives a restart (chain_stop table, D-259); anti-rug stays armed for held positions (auth)
 
 ## `POST /api/chains/:name/start`
 
@@ -88,7 +96,7 @@
 - **path:** /api/chains/:name/start
 - **params:** name
 - **file:** src/api/routes/chains.ts
-- **description:** Restart a chain (auth)
+- **description:** Start a stopped chain again and clear its persisted Stop (auth)
 
 ## `POST /api/controls/force-sell/:tradeId`
 
@@ -104,7 +112,23 @@
 - **path:** /api/controls/emergency-sell
 - **params:** 
 - **file:** src/api/routes/controls.ts
-- **description:** Sell all open positions (auth)
+- **description:** Emergency Sell All: pauses buying first, then starts (or joins) the one bounded background job that sells every open position; answers at once with jobId, reused, addedCount, positionCount and paused (auth; src/api/emergencyJob.ts)
+
+## `GET /api/controls/jobs/current`
+
+- **method:** GET
+- **path:** /api/controls/jobs/current
+- **params:** 
+- **file:** src/api/routes/controls.ts
+- **description:** The Emergency Sell All job running now, or null, so a dashboard reload re-attaches the job panel (auth; 24-28 AUD-DASH-019)
+
+## `GET /api/controls/jobs/:jobId`
+
+- **method:** GET
+- **path:** /api/controls/jobs/:jobId
+- **params:** jobId
+- **file:** src/api/routes/controls.ts
+- **description:** One Emergency Sell All job's progress; 404 for an unknown id (auth; src/api/emergencyJob.ts)
 
 ## `POST /api/controls/pause`
 
@@ -138,6 +162,14 @@
 - **file:** src/api/routes/antiRug.ts
 - **description:** Reset anti-rug circuit breaker (auth)
 
+## `GET /api/anti-rug/circuit-breaker`
+
+- **method:** GET
+- **path:** /api/anti-rug/circuit-breaker
+- **params:** 
+- **file:** src/api/routes/antiRug.ts
+- **description:** Every standing (persisted) anti-rug circuit-breaker trip per chain (auth)
+
 ## `GET /api/anti-rug/events/:chain`
 
 - **method:** GET
@@ -145,6 +177,14 @@
 - **params:** chain
 - **file:** src/api/routes/antiRug.ts
 - **description:** Recent anti-rug events (auth)
+
+## `GET /api/anti-rug/dry-run-events/:chain`
+
+- **method:** GET
+- **path:** /api/anti-rug/dry-run-events/:chain
+- **params:** chain, limit
+- **file:** src/api/routes/antiRug.ts
+- **description:** Recorded anti-rug dry-run detections and their outcomes; limit is a whole number with a cap, 400 otherwise (auth)
 
 ## `GET /{*path}`
 
@@ -194,6 +234,14 @@
 - **file:** package.json
 - **description:** Only way to create the bot database; atomic build and rename
 
+## `CLI npm run db:upgrade`
+
+- **method:** CLI
+- **path:** scripts/db-upgrade.ts
+- **params:** --backup-root
+- **file:** package.json
+- **description:** Only way to upgrade the bot database: refused while a bot holds the wallet lock or any writer holds the database; takes a verified backup first, then runs every pending schema step and the legacy data upgrade in one exclusive transaction (runUpgradeTransaction, src/utils/dbUpgrade.ts)
+
 ## `CLI npm run check:vi-mock`
 
 - **method:** CLI
@@ -201,3 +249,51 @@
 - **params:** --root
 - **file:** package.json
 - **description:** CI gate: every vi.mock-family specifier must resolve to a real module
+
+## `CLI npm run test:realpath`
+
+- **method:** CLI
+- **path:** npm run test:realpath
+- **params:** 
+- **file:** vitest.config.ts
+- **description:** Vitest realpath project: real modules over the test/realpath/harness seams (installSeams in test/realpath/harness/chain.ts)
+
+## `CLI npm run check:realpath-mocks`
+
+- **method:** CLI
+- **path:** npm run check:realpath-mocks
+- **params:** 
+- **file:** scripts/check-realpath-mocks.ts
+- **description:** CI gate: no mocks under test/realpath/; realpath project may carry only the ethers CommonJS alias
+
+## `CLI npm run check:census`
+
+- **method:** CLI
+- **path:** npm run check:census
+- **params:** 
+- **file:** scripts/check-signing-census.ts
+- **description:** CI gate: signing-call census vs scripts/signing-census-exceptions.json; --check-floor-history walks git history
+
+## `CLI npm run check:commits`
+
+- **method:** CLI
+- **path:** npm run check:commits
+- **params:** 
+- **file:** scripts/check-commit-taxonomy.ts
+- **description:** CI gate: commit messages cite AUD-<AREA>-<NNN> or OD-<n> IDs per taxonomy
+
+## `CLI npm run check:recordings-compared`
+
+- **method:** CLI
+- **path:** npm run check:recordings-compared
+- **params:** 
+- **file:** scripts/check-recordings-compared.ts
+- **description:** CI gate: tracked recordings under test/realpath/recordings/ were compared in the run (--sole-run)
+
+## `CLI npm run recordings:update`
+
+- **method:** CLI
+- **path:** npm run recordings:update
+- **params:** 
+- **file:** scripts/update-recordings.ts
+- **description:** Regenerate real-path recordings

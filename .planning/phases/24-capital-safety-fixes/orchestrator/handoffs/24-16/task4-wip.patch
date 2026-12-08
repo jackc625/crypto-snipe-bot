@@ -1,0 +1,342 @@
+diff --git a/src/bot.ts b/src/bot.ts
+index af4f8b1..bcbeef2 100644
+--- a/src/bot.ts
++++ b/src/bot.ts
+@@ -87,6 +87,7 @@ import {
+     hasExitMonitorTimer,
+ } from "./utils/exitManager";
+ import { startExitMonitor, resumeExitMonitor, setExitWorkerWatchdog, stopMonitoringReorgedBuy, registerIntentPosition, rebindExitPosition, liveExitState, serializeExitState, type IntentSellRecord } from './exitEngine';
++import { approvePrivately } from './utils/privateApproval';
+ import { intentRef, positionKey, tradeRef } from './utils/positionRef';
+ import { decodeReceipt } from './utils/receiptDecoder';
+ // Finding B layer 1 (D-WATCHDOG-ABORT): the watchdog is a self-contained liveness
+@@ -1013,6 +1014,43 @@ async function armPositionMonitoring(
+         // Phase 24 plan 24-07 (AUD-ANTIRUG-008, OD-52, D-44): a skipped registration alerts.
+         alertAntiRugNotArmed(ctx, tokenAddress, tradeId, err);
+     }
++
++    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31; review L381@0b6e6a0): approve-at-buy. Started only
++    // now, after the exit monitor and the anti-rug registration are armed, and never awaited by the buy
++    // handler (contained: a failure is logged and alerted, and the first exit approves instead).
++    contain(
++        approveAtBuy(ctx, dex, tokenAddress, tradeId, originalTokenAmount),
++        ctx,
++        'approval.at-buy.failed',
++        `APPROVE-AT-BUY FAILED for ${tokenAddress}: the position is armed; its first exit approves the sell router instead`,
++        { token: tokenAddress, tradeId },
++    );
++}
++
++/**
++ * Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31, D-17; D-57, D-58): right after a buy lands and is armed,
++ * one approval of the received balance to the router the position sells through (the stored DEX: the V2
++ * router or SwapRouter02), privately and under the routine total ceiling, in the routine lane of the
++ * wallet lock (approvePrivately). Its private settle steps aside for a queued anti-rug op at an attempt
++ * boundary. On a public-only chain a queued anti-rug op may take its settling nonce over (D-57, D-58):
++ * then nothing of it executed, it is not a failure and is not retried; the allowance is re-read (the
++ * anti-rug exit may have re-sent this very approval) and any shortfall is left to the exit-time
++ * approval (D-31).
++ */
++async function approveAtBuy(ctx: ChainContext, dex: DexConfig, tokenAddress: string, tradeId: number, amount: bigint): Promise<void> {
++    if (amount <= 0n) return;
++    const spender = dex.dexType === 'v3' ? dex.swapRouterAddress : dex.routerAddress;
++    const result = await approvePrivately(ctx, tokenAddress, spender, amount, 'sell', { caller: 'bot.approveAtBuy' });
++    if (result.kind === 'sent-public') throw new Error('approveAtBuy: the approval was handed back unsettled');
++    if (result.kind === 'preempted-by-antirug') {
++        const allowance: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.httpProvider).allowance(ctx.wallet.address, spender);
++        ctx.log.warn(
++            { op: 'approval.preempted-by-antirug', token: tokenAddress, tradeId, spender, nonce: result.nonce, takenBy: result.takenBy, takeoverHash: result.takeoverHash, allowance: allowance.toString(), short: allowance < amount },
++            'Approve-at-buy was taken over by an anti-rug op: no failure, no retry; any short allowance is left to the exit-time approval',
++        );
++        return;
++    }
++    ctx.log.info({ op: 'approval.at-buy.settled', token: tokenAddress, tradeId, spender, amount: amount.toString(), hash: result.hash }, 'Approve-at-buy landed');
+ }
+ 
+ /**
+diff --git a/src/exitEngine.ts b/src/exitEngine.ts
+index ef3d8a3..af6cb1e 100644
+--- a/src/exitEngine.ts
++++ b/src/exitEngine.ts
+@@ -21,6 +21,7 @@ import { sendCtxAlert } from './utils/notifier';
+ import { sendTxWithRetry, escalatePrivateSell, type PrivateSellResult } from './utils/txManager';
+ import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, publicFeeOverrides } from './utils/mevStrategies/reconciliation';
+ import { decodeReceipt } from './utils/receiptDecoder';
++import { approvePrivatelyLocked } from './utils/privateApproval';
+ // Phase 19 / Plan 19-05 — terminate the anti-rug position subscription on
+ // every full-close path per CONTEXT.md D-TERMINATION. Imported under the
+ // shorter `unsubscribeAntiRug` alias to read cleanly at the call site
+@@ -524,12 +525,23 @@ interface ExitSettleOpts {
+     ticket?: NonceLockTicket;
+ }
+ 
++/**
++ * Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-17, D-31; D-48): the ONE reason-to-leg function of the exit
++ * engine. Every anti-rug reason prices on the 'antirug-sell' leg (its higher total ceiling), every other
++ * reason (the routine exits, a partial sell) on 'sell'. An exit's approval and its swap both take their
++ * leg from here, so an approval can never run under a lower ceiling than its sell. 24-18 maps
++ * operator-emergency to 'antirug-sell' here as well.
++ */
++export function exitLegForReason(reason: FullSellReason | 'partial-sell'): 'sell' | 'antirug-sell' {
++    return reason === 'anti-rug' ? 'antirug-sell' : 'sell';
++}
++
+ /**
+  * The leg an exit's public transaction settles on (D-17, D-58): the anti-rug leg (its own higher ceiling;
+  * never taken over, AC-24) for an anti-rug exit or a routine one already promoted to it; else 'sell'.
+  */
+ function exitSettleLeg(o: ExitSettleOpts): 'sell' | 'antirug-sell' {
+-    return o.reason === 'anti-rug' || o.ticket?.promoted === true ? 'antirug-sell' : 'sell';
++    return o.ticket?.promoted === true ? 'antirug-sell' : exitLegForReason(o.reason);
+ }
+ 
+ /**
+@@ -634,13 +646,19 @@ async function sendDueTakeover(
+ 
+ /**
+  * Approve token spend if current allowance is insufficient.
+- * Approval does not need MEV protection -- sent directly.
+  *
+- * Plan 24-12 Task 10 (D-57): `takeover` is the grant the calling acquisition was handed (read as the
+- * body's first statement). A short allowance is then approved as the takeover of the lent nonce (the
+- * same-token case: when the settling transaction is this very approval, it is re-sent at the anti-rug
+- * fee); a sufficient allowance signs nothing and leaves the grant unsettled (it returns to its lender
+- * and is lent again when the exit's sell acquisition queues).
++ * Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31, D-17): a missing or short allowance is approved
++ * privately and capped, by approvePrivatelyLocked (src/utils/privateApproval.ts), on the leg of the exit
++ * it serves (exitSettleLeg: 'antirug-sell' for an anti-rug exit or one an anti-rug exit upgraded, else
++ * 'sell'), inside the caller's own acquisition: each exit approval wrap acquires on its own, in the lane
++ * nonceLockOptsForExit(reason, 'approve') gives it, and approvePrivatelyLocked asserts that lock and
++ * never acquires again. On a public-only chain it settles through settleExitSend, as before.
++ *
++ * Plan 24-12 Task 10 (D-57): the calling acquisition read its takeover grant as the body's first
++ * statement (`_takeover`); approvePrivatelyLocked signs a short allowance's approval on that lent nonce
++ * through the strategy's takeover input (the same-token case: a settling approval of this token is
++ * re-sent at the anti-rug fee); a sufficient allowance signs nothing and leaves the grant unsettled (it
++ * returns to its lender and is lent again when the exit's sell acquisition queues).
+  */
+ async function ensureApproval(
+     token: Contract,
+@@ -648,21 +666,16 @@ async function ensureApproval(
+     amount: bigint,
+     ownerAddress: string,
+     ctx: ChainContext,
+-    takeover: ExitTakeover | null,
++    _takeover: ExitTakeover | null,
+     tokenAddress: string,
+     settle: ExitSettleOpts,
+ ): Promise<void> {
+     const currentAllowance: bigint = await token.allowance(ownerAddress, spender);
+     if (currentAllowance < amount) {
+-        const build = async (): Promise<TransactionRequest> => ({ ...(await token.approve.populateTransaction(spender, amount)), from: undefined });
+-        if (takeover) {
+-            const hash = await sendAsTakeover(ctx, takeover, build, tokenAddress, 'approval');
+-            if (hash !== null) return;
+-        }
+-        const approveTx = await token.approve(spender, amount);
+-        // Plan 24-12 Task 12 (AUD-EXIT-009; OD-54, OD-17; D-52, D-04, D-05, D-57, D-58): the approval
+-        // settles inside the caller's wallet lock through the settle helper (was an unbounded wait()).
+-        await settleExitSend(ctx, approveTx, { ...settle, what: 'approval', tokenAddress, spender, rebuild: build });
++        const r = await approvePrivatelyLocked(ctx, tokenAddress, spender, amount, exitSettleLeg(settle), { caller: 'exitEngine.ensureApproval', publicSettle: 'caller' });
++        // Plan 24-12 Task 12 (AUD-EXIT-009; OD-54, OD-17; D-52, D-04, D-05, D-57, D-58): on a public-only
++        // chain the approval settles inside the caller's wallet lock through the settle helper.
++        if (r.kind === 'sent-public') await settleExitSend(ctx, r.sent, { ...settle, what: 'approval', tokenAddress, spender, rebuild: r.rebuild });
+     }
+ }
+ 
+@@ -998,7 +1011,11 @@ async function executePublicFallbackSell(
+             const takeover = currentTakeover(ctx.wallet.address);
+             const buildApprove = async (): Promise<TransactionRequest> => ({ ...(await token.approve.populateTransaction(dex.routerAddress, heldBalance)), from: undefined });
+             if (takeover !== null && (await sendAsTakeover(ctx, takeover, buildApprove, tokenAddress, 'approval')) !== null) return;
+-            const approveTx = await token.approve(dex.routerAddress, heldBalance);
++            // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31, D-17): the fallback's approval precedes a public
++            // sell, so it stays public (it announces nothing the sell itself does not, and needs no relay
++            // that may be the reason the private leg missed), capped by the exit leg's total ceiling.
++            const approveFees = await publicFeeOverrides(ctx, exitSettleLeg({ reason, ticket: lockOpts.ticket }), { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
++            const approveTx = await token.approve(dex.routerAddress, heldBalance, approveFees);
+             // Plan 24-12 Task 12 (AUD-EXIT-009; D-04, D-05, D-57, D-58): settled through the settle helper.
+             await settleExitSend(ctx, approveTx, { reason, ticket: lockOpts.ticket, what: 'approval', tokenAddress, spender: dex.routerAddress, rebuild: buildApprove });
+         }, { ...nonceLockOptsForExit(reason, 'approve', lockOpts.ticket), ...lockOpts });
+@@ -1019,7 +1036,7 @@ async function executePublicFallbackSell(
+         }
+         // AUD-TX-019 (OD-55, D-17): the fee ethers would fill, clamped to the leg's total gas-price
+         // ceiling (the anti-rug one for an anti-rug exit); above it the sell is not sent (alerted).
+-        const feeOverrides = await publicFeeOverrides(ctx, reason === 'anti-rug' ? 'antirug-sell' : 'sell', { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
++        const feeOverrides = await publicFeeOverrides(ctx, exitLegForReason(reason), { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
+         const stx = await router.swapExactTokensForETHSupportingFeeOnTransferTokens(
+             heldBalance, minOut, path, ctx.wallet.address, deadline, feeOverrides,
+         );
+@@ -2018,7 +2035,7 @@ async function fullSellLocked(
+             }
+             : undefined;
+         // AUD-TX-010 (OD-55, D-17): the sell is priced on its leg (the anti-rug leg for an anti-rug exit).
+-        const priv = await submitPrivateSell(ctx, txBuilder, attempts, gasMultiplier, onSellFinality, { ...nonceLockOptsForExit(reason, 'sell', ticket), ...lockOpts }, upgrade, reason === 'anti-rug' ? 'antirug-sell' : 'sell');
++        const priv = await submitPrivateSell(ctx, txBuilder, attempts, gasMultiplier, onSellFinality, { ...nonceLockOptsForExit(reason, 'sell', ticket), ...lockOpts }, upgrade, exitLegForReason(reason));
+         adoptUpgrade();
+ 
+         if (priv.landed && priv.txHash) {
+diff --git a/src/utils/privateApproval.ts b/src/utils/privateApproval.ts
+new file mode 100644
+index 0000000..92cd2c2
+--- /dev/null
++++ b/src/utils/privateApproval.ts
+@@ -0,0 +1,159 @@
++// src/utils/privateApproval.ts
++// Phase 24 plan 24-16 Task 4 (AUD-EXIT-004, card OD-37, rulings D-31 and D-17; D-57 and D-58 for the
++// takeover path, cards OD-17 and OD-54): every exit-time approval and the approval made right after a
++// buy (approve-at-buy) is sent privately and capped, under the wallet's nonce lock.
++//
++// - approvePrivatelyLocked(ctx, token, spender, amount, leg): for a caller that already holds the
++//   wallet's lock (an exit's approval wrap). It asserts the lock is held by this call chain
++//   (currentNonceLockScope) and never acquires it again (a nested acquire would throw
++//   NONCE_LOCK_REENTRANT), so each exit-time approval signs under exactly one acquisition: its wrap's,
++//   in the lane the exit's reason gives it (src/exitEngine.ts nonceLockOptsForExit).
++// - approvePrivately(ctx, token, spender, amount, leg): for a caller that holds no lock
++//   (approve-at-buy): withNonceLock(wallet, approvePrivatelyLocked, { lane: 'routine', op: 'approve.private' }).
++//
++// The route is the chain's MEV strategy (Flashbots on ETH, bloXroute on BSC) on the given leg: 'sell'
++// for a routine exit and approve-at-buy (the routine total ceiling), 'antirug-sell' for an anti-rug
++// exit (its higher ceiling, D-17). The strategy prices the approval by its leg's ceilings and settles
++// it with its own reconciliation; on the 'sell' leg it is a routine escalation that steps aside at an
++// attempt boundary, once its current attempt can no longer land, for a queued anti-rug op (24-05's
++// stepAside), so an anti-rug sell waits at most one attempt window behind approve-at-buy. On a
++// public-only chain (the passthrough strategy) the approval is a public send capped by the leg's
++// ceiling (publicFeeOverrides) and settled under the lock: by the exit engine's settleExitSend (it is
++// handed back as sent-public) or, for approve-at-buy, here by settleUnderLock with kind 'approval'
++// (D-04, D-05), where a queued anti-rug op takes its nonce over (D-57, D-58: preempted-by-antirug).
++//
++// D-57 (same-token approval): an approval wrap that was handed a takeover grant
++// (src/utils/txSettle.ts currentTakeover) signs on the grant's nonce through the strategy's takeover
++// input (pinned nonce, the grant's bid floor under the anti-rug ceiling, its hash recorded before any
++// send), so a settling approval of the same token is re-sent at the anti-rug fee and the sell follows
++// on the next nonce in its own acquisition.
++
++import { Contract, type TransactionRequest } from 'ethers';
++import type { ChainContext } from '../chainRegistry';
++import { ERC20_ABI } from './abis';
++import { readEnvNumber } from './envNumber';
++import { currentNonceLockScope, withNonceLock } from './nonceAuthority';
++import { sendCtxAlert } from './notifier';
++import { publicFeeOverrides } from './mevStrategies/reconciliation';
++import type { BroadcastHandle, TakeoverInput } from './mevStrategies/types';
++import { currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from './txSettle';
++import type { NonceTakeoverGrant } from './nonceAuthority';
++import { sendTxWithRetry } from './txManager';
++
++/** The fee leg an approval is priced on: the leg of the exit it serves ('sell' for approve-at-buy). */
++export type ApprovalLeg = 'sell' | 'antirug-sell';
++
++/** What an approval came to. */
++export type ApprovalResult =
++    | { kind: 'approved'; hash: string }
++    | { kind: 'preempted-by-antirug'; nonce: number; cancelledHashes: string[]; takeoverHash: string; takenBy: string }
++    /** Public-only chain with publicSettle 'caller': the approval was sent; the caller settles it under its lock. */
++    | { kind: 'sent-public'; sent: SentTransaction; rebuild: () => Promise<TransactionRequest> };
++
++export interface ApprovalOptions {
++    /** The caller, named in the not-locked error and the logs. */
++    caller?: string;
++    /**
++     * Public-only chains: 'here' (default) settles the sent approval with settleUnderLock (kind 'approval');
++     * 'caller' returns it as sent-public so the caller settles it with its own settle (the exit engine's
++     * settleExitSend, which also handles an anti-rug upgrade of the exit).
++     */
++    publicSettle?: 'here' | 'caller';
++}
++
++/** Private attempts of an approval: the routine exit budget on the 'sell' leg, one on the anti-rug leg. */
++function approvalAttempts(leg: ApprovalLeg): number {
++    return leg === 'antirug-sell' ? 1 : readEnvNumber('MEV_SELL_FALLBACK_ATTEMPTS');
++}
++
++/** The strategy input of a takeover (BroadcastHandle.takeover) from a grant. */
++function takeoverInputOf(t: { grant: NonceTakeoverGrant; payload: TakeoverPayload }, token: string): TakeoverInput {
++    return {
++        nonce: t.grant.nonce,
++        previousBid: t.payload.previousBid,
++        ceilings: t.payload.ceilings,
++        priorHashes: t.payload.hashes,
++        token,
++        recordSigned: (hash, nonce, info) => t.payload.recordSigned(hash, nonce, info),
++        settle: (r) => t.grant.settle(r),
++    };
++}
++
++/**
++ * Approve `spender` for `amount` of `token`, privately and capped by `leg`'s ceilings, for a caller that
++ * already holds the wallet's nonce lock (see the file header). Throws when the lock is not held by this
++ * call chain (a programming error), and when the approval does not land (the caller's catch decides).
++ */
++export async function approvePrivatelyLocked(
++    ctx: ChainContext,
++    token: string,
++    spender: string,
++    amount: bigint,
++    leg: ApprovalLeg,
++    opts: ApprovalOptions = {},
++): Promise<ApprovalResult> {
++    const caller = opts.caller ?? 'unnamed caller';
++    if (currentNonceLockScope(ctx.wallet.address) === null) {
++        throw new Error(`approvePrivatelyLocked (${caller}): the wallet nonce lock is not held by this call chain; an approval is never signed outside withNonceLock`);
++    }
++    const erc20 = new Contract(token, ERC20_ABI, ctx.wallet);
++    const build = async (): Promise<TransactionRequest> => ({ ...(await erc20.approve.populateTransaction(spender, amount)), from: undefined });
++
++    // D-57 / D-58: an approval wrap handed a takeover grant signs on the lent nonce through the strategy's
++    // takeover input, unless that nonce was already consumed (the settling transaction mined: lost race).
++    const takeover = currentTakeover(ctx.wallet.address);
++    if (takeover !== null) {
++        const latest = Number(BigInt(String(await ctx.httpProvider.send('eth_getTransactionCount', [ctx.wallet.address, 'latest']))));
++        if (latest > takeover.grant.nonce) {
++            settleTakeover(takeover, { status: 'lost-race' });
++            ctx.log.warn({ op: 'tx.takeover.lost-race', token, nonce: takeover.grant.nonce, latest, what: 'approval', caller }, 'The lent nonce was consumed before this approval signed (the settling transaction mined): approving on the next nonce at the normal bid');
++        } else {
++            const handle: BroadcastHandle = { leg: 'antirug-sell', takeover: takeoverInputOf(takeover, token), token };
++            const hash = await sendTxWithRetry(build, ctx, 0, undefined, undefined, undefined, handle);
++            ctx.log.info({ op: 'approval.private.taken-over', token, spender, amount: amount.toString(), hash, nonce: takeover.grant.nonce, caller }, 'Approval signed on the lent nonce (D-57 takeover)');
++            return { kind: 'approved', hash };
++        }
++    }
++
++    if (ctx.chain.mevStrategy === 'passthrough') {
++        // A public-only chain: a public send capped by the leg's total ceiling, settled under the lock.
++        const fees = await publicFeeOverrides(ctx, leg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
++        const sent: SentTransaction = await erc20.approve(spender, amount, fees);
++        if (opts.publicSettle === 'caller') return { kind: 'sent-public', sent, rebuild: build };
++        const outcome = await settleUnderLock(sent, ctx.wallet, ctx, leg, { kind: 'approval', token, spender, what: 'approval' });
++        switch (outcome.kind) {
++            case 'mined':
++                return { kind: 'approved', hash: outcome.hash };
++            case 'preempted-by-antirug':
++                return { kind: 'preempted-by-antirug', nonce: outcome.nonce, cancelledHashes: outcome.cancelledHashes, takeoverHash: outcome.takeoverHash, takenBy: outcome.takenBy };
++            case 'reverted':
++                throw new Error(`the approval ${outcome.hash} of ${token} mined but reverted (status 0)`);
++            case 'nonce-consumed':
++                throw new Error(`the approval of ${token} at nonce ${outcome.nonce} did not mine: the nonce was consumed by ${outcome.hash ?? 'a transaction the bot could not find'}`);
++            default:
++                throw new Error(`approvePrivatelyLocked: unexpected settle outcome ${outcome.kind} for the approval of ${token}`);
++        }
++    }
++
++    // The chain's private route on the approval's leg; a routine approval steps aside for a queued
++    // anti-rug op at an attempt boundary (sellEscalation), exactly as a routine sell escalation does.
++    const handle: BroadcastHandle = { leg, token, ...(leg === 'sell' ? { sellEscalation: true } : {}) };
++    const hash = await sendTxWithRetry(build, ctx, approvalAttempts(leg) - 1, undefined, undefined, undefined, handle);
++    ctx.log.info({ op: 'approval.private.landed', token, spender, amount: amount.toString(), leg, hash, caller }, 'Private approval landed');
++    return { kind: 'approved', hash };
++}
++
++/**
++ * {@link approvePrivatelyLocked} for a caller that holds no lock: it takes the wallet's lock once, in the
++ * routine lane (op approve.private).
++ */
++export function approvePrivately(
++    ctx: ChainContext,
++    token: string,
++    spender: string,
++    amount: bigint,
++    leg: ApprovalLeg,
++    opts: ApprovalOptions = {},
++): Promise<ApprovalResult> {
++    return withNonceLock(ctx.wallet.address, () => approvePrivatelyLocked(ctx, token, spender, amount, leg, opts), { lane: 'routine', op: 'approve.private' });
++}

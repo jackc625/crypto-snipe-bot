@@ -1,0 +1,59 @@
+{
+  "cases": {
+    "0": {
+      "changes": {
+        "registry": {
+          "value": {
+            "arb": {
+              "factoryRescanBlocks": 0
+            }
+          }
+        }
+      },
+      "env": {
+        "ARB_FACTORY_RESCAN_BLOCKS": "0"
+      }
+    },
+    "abc": {
+      "changes": {
+        "registry": {
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "ARB_FACTORY_RESCAN_BLOCKS (set to abc) is not valid: expected integer from 0 to 200 (blocks); leave it empty to use the default 144",
+              "name": "EnvNumberError"
+            }
+          },
+          "kind": "threw",
+          "value": {
+            "$absent": true
+          }
+        }
+      },
+      "env": {
+        "ARB_FACTORY_RESCAN_BLOCKS": "abc"
+      }
+    },
+    "empty": {
+      "changes": {},
+      "env": {
+        "ARB_FACTORY_RESCAN_BLOCKS": ""
+      }
+    },
+    "unset": {
+      "changes": {},
+      "env": {
+        "ARB_FACTORY_RESCAN_BLOCKS": {
+          "$unset": true
+        }
+      }
+    },
+    "valid": {
+      "changes": {},
+      "env": {
+        "ARB_FACTORY_RESCAN_BLOCKS": "144"
+      }
+    }
+  },
+  "variable": "ARB_FACTORY_RESCAN_BLOCKS"
+}

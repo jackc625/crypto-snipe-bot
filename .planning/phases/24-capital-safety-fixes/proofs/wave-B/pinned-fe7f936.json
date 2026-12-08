@@ -1,0 +1,89 @@
+{
+  "kind": "pinned",
+  "commit": "fe7f93654a2b3f6ee07363544eacab8445917af7",
+  "head": "fe7f93654a2b3f6ee07363544eacab8445917af7",
+  "pinnedBy": [
+    "test/realpath/deliberateHeld.test.ts"
+  ],
+  "testFiles": [
+    "test/realpath/deliberateHeld.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/deliberateHeld.test.ts": "bc48afca09bb18be7919419de13f3c84acc8373538555a1a2b1deb0cd0f58fd7"
+  },
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T000342-7008-b6aac2"
+      },
+      "total": 5,
+      "failed": 4,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T000347-12728-8d9d90"
+      },
+      "total": 5,
+      "failed": 4,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T000352-21496-fbc988"
+      },
+      "total": 5,
+      "failed": 0,
+      "passed": 5,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T000356-20956-66c178"
+      },
+      "total": 5,
+      "failed": 0,
+      "passed": 5,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-19T00:03:19.022Z",
+  "finishedAt": "2026-11-19T00:03:59.414Z"
+}

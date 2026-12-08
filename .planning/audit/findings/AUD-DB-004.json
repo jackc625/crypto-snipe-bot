@@ -69,7 +69,7 @@
     }
   ],
   "sibling_sites_checked": "All three buy row writes (bot.ts:773 deliberate, :1127 V2, :1451 V3) are written after the awaited submit. The catch-path loss of a landed buy is AUD-BUY-002 (RC-01, error path) and is not repeated here; this entry is the process-death path. Process-ending conditions already registered elsewhere that can hit inside the window: AUD-BUY-005 (unhandled rejection exits), AUD-TX-009 (bundle-wait crash), AUD-ANTIRUG-002 (WS reconnect crash). The restart scan (db.ts:597-620, bot.ts:1904-1960) reads only rows that exist. exit_state and lp_baseline are written after the trade row by armPositionMonitoring (BUY slice, SC-06).",
-  "status": "confirmed",
+  "status": "verified",
   "origin": "research-candidate",
   "rc": [
     "RC-14"
@@ -120,9 +120,10 @@
     }
   ],
   "triage": {
-    "outcome": "confirmed",
-    "phase": "23",
-    "note": "Real path (AUD-DB-004.test.ts, claim row-written-after-submit): a real ETH V2 snipe whose one signed bundle misses its first two target blocks and lands in its third (forced by mined blocks and fake time); by timeline position no database record of the buy exists at its first submission or when it is mined, the trades insert follows the submit and every relay body, and the table was empty while the bundle was held; sub-claim 2 (the first shutdown signal closes the database without waiting, a private closure of the boot) and sub-claim 4 (no boot reconciliation of wallet holdings) stay code-read; the synchronous half is AUD-DB-021",
-    "test_id": "AUD-DB-004"
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "24-10: write-ahead buy_intents row inside the nonce lock with every signed hash, nonce and validity window recorded before its send; trades row and intent link in one transaction; boot reconciliation from chain truth before the resume plus per-block re-checks; shutdown drain in-flight-buys; AC-33 kill points KP1..KP4, KP3-late, KP3-receipt-lag, V3, KP-refused",
+    "test_id": "AUD-DB-004",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-DB-004.json"
   }
 }

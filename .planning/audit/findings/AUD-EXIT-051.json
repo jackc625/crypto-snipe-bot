@@ -1,0 +1,68 @@
+{
+  "id": "AUD-EXIT-051",
+  "title": "decideExitAttempt decides an exit attempt from its first nonce only, so a sale that landed at a later nonce after a step-aside is resolved not-landed and never recorded",
+  "kind": "finding",
+  "area": "src",
+  "slice": "EXIT",
+  "severity": "S2",
+  "capital_impact": "LOSS",
+  "classes": [
+    "C07",
+    "C13"
+  ],
+  "files": [
+    "src/exitEngine.ts",
+    "src/utils/walletNonceScan.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:4150-4214@176c371eebf035804d00629a959017f92ad546c9",
+      "note": "every not-landed decision is keyed on row.nonce: the other-attempt check (selectOtherExitAttemptsOnChain) and the nonce-identity scan read only the first attempt's nonce (24-REVIEW.md WR-67)"
+    },
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:3906-3940@176c371eebf035804d00629a959017f92ad546c9",
+      "note": "ExitAttemptRecorder.record appends a later attempt's hash at its own nonce to the row whose nonce stays the first attempt's"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-EXIT-051.test.ts (24-31 slice 3, Node 22.16.0, the realpath harness)",
+      "note": "ETH: A's routine stop-loss steps aside for B's anti-rug sell (mined at N, its own landed attempt row); A's second attempt lands at N+1 with its receipt withheld; A's row is resolved not-landed (nonce-used-by-attempt, B's attempt) and, once the receipt is visible, the sale is never recorded (knownBug later-nonce-sale-closed-not-landed)"
+    }
+  ],
+  "sibling_sites_checked": "The window-passed branch (decided on the own hashes' windows, not on their nonces) and the other-attempt check share the row.nonce keying; the buy side (decideIntent) has one nonce per intent.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital LOSS, graded by the 24-31 slice 3 executor under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"; ordered fixed in plan 24-31 by D-623. Effect: a landed exit sale is never recorded (the position sold with no proceeds written, its P&L overstated as a loss) and the attempt is closed as failed. Condition: a routine private sell that steps aside for a priority op and lands its next attempt at the next nonce while its receipt lags.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-EXIT-048",
+    "AUD-EXIT-034",
+    "AUD-EXIT-014"
+  ],
+  "tags": [
+    "phase-24",
+    "capital"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-54",
+  "recommendation": "Fix in plan 24-31 Task 4 under D-120 (D-599, D-04): decide per own nonce; resolve not-landed only when every nonce that carries an own hash is used by an identified transaction that is none of the row's hashes (or its own window passed unused); scan once per such nonce",
+  "reported_by": [
+    "claude (Phase 24 code review round 2, 24-REVIEW.md WR-67)",
+    "claude (24-31 executor, slice 3)"
+  ],
+  "found_date": "2026-12-07",
+  "audited_sha": "176c371eebf035804d00629a959017f92ad546c9",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "decided per own nonce: a row resolves not-landed only when every nonce carrying an own hash is used by another identified transaction or is unused with its windows passed; a sale at a later nonce is recorded once its receipt is visible",
+    "test_id": "AUD-EXIT-051",
+    "fix_commit": "84fd641d92d19febfcb22bd848b036754802b367"
+  }
+}

@@ -6,9 +6,11 @@ import express from 'express';
 import { chainRoutes, maskUrl } from '../../../src/api/routes/chains';
 import { createMockChainContext, createDisconnectedChainContext } from '../../fixtures/api.fixtures';
 import { broadcast } from '../../../src/api/ws/broadcaster';
+import { _resetChainStopForTesting, isChainStopped, markChainStopped } from '../../../src/chainStop';
 
 // Mock exitEngine to avoid importing config/db dependencies
 vi.mock('../../../src/exitEngine', () => ({
+    reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     exitConfig: {
         trailingStopPct: 15,
         stopLossPct: 25,
@@ -17,9 +19,22 @@ vi.mock('../../../src/exitEngine', () => ({
     },
 }));
 
+// Phase 24 plan 24-09 (AUD-API-003, OD-25, D-20): the chains route now asks the risk manager for the
+// limits canSnipe enforces (getRiskLimits); mocked like exitEngine above, to avoid importing the
+// database at load (the risk manager prepares its statements at import).
+vi.mock('../../../src/riskManager', () => ({
+    getRiskLimits: () => ({ maxOpenPositions: 10, maxTotalExposure: 10, dailyLossPct: 10, snipeCooldownMs: 30000, maxPositionSize: null }),
+}));
+
 // Mock logger to avoid pino side effects
 vi.mock('../../../src/utils/logger', () => ({
+    // Plan 24-28 Task 4 (AUD-API-028, D-259): src/chainStop.ts reads the saved stops from the real test database, whose
+    // migration logs through logger itself (info), so the mock carries the level methods too.
     logger: {
+        info: () => {},
+        warn: () => {},
+        error: () => {},
+        debug: () => {},
         child: () => ({
             info: () => {},
             warn: () => {},
@@ -73,11 +88,10 @@ async function request(app: express.Express, method: 'GET' | 'POST', path: strin
 
 describe('Chain Routes', () => {
     let app: express.Express;
-    let stoppedChains: Set<string>;
 
     beforeEach(() => {
         vi.clearAllMocks();
-        stoppedChains = new Set<string>();
+        _resetChainStopForTesting();
         app = express();
         app.use(express.json());
     });
@@ -104,7 +118,7 @@ describe('Chain Routes', () => {
                 httpRpcUrl: 'https://bsc-rpc.example.com/key',
             });
 
-            app.use('/api/chains', chainRoutes([ethCtx, bscCtx], stoppedChains));
+            app.use('/api/chains', chainRoutes([ethCtx, bscCtx]));
 
             const res = await request(app, 'GET', '/api/chains');
             expect(res.status).toBe(200);
@@ -130,17 +144,17 @@ describe('Chain Routes', () => {
 
         it('shows disconnected status when provider fails', async () => {
             const ctx = createDisconnectedChainContext({ name: 'eth' });
-            app.use('/api/chains', chainRoutes([ctx], stoppedChains));
+            app.use('/api/chains', chainRoutes([ctx]));
 
             const res = await request(app, 'GET', '/api/chains');
             expect(res.status).toBe(200);
             expect(res.body.chains[0].status).toBe('disconnected');
         });
 
-        it('shows stopped status when chain is in stoppedChains', async () => {
+        it('shows stopped status when chain is stopped', async () => {
             const ctx = createMockChainContext({ name: 'eth' });
-            stoppedChains.add('eth');
-            app.use('/api/chains', chainRoutes([ctx], stoppedChains));
+            markChainStopped('eth');
+            app.use('/api/chains', chainRoutes([ctx]));
 
             const res = await request(app, 'GET', '/api/chains');
             expect(res.status).toBe(200);
@@ -153,19 +167,24 @@ describe('Chain Routes', () => {
             const ctx = createMockChainContext({ name: 'eth' });
             const removeAllListeners = vi.fn();
             (ctx.wsProvider as any).removeAllListeners = removeAllListeners;
-            app.use('/api/chains', chainRoutes([ctx], stoppedChains));
+            const pause = vi.fn(async () => undefined);
+            Object.defineProperty(ctx, 'wsOwner', { value: { pause, isUp: () => true } });
+            app.use('/api/chains', chainRoutes([ctx]));
 
             const res = await request(app, 'POST', '/api/chains/eth/stop');
             expect(res.status).toBe(200);
             expect(res.body.ok).toBe(true);
             expect(res.body.status).toBe('stopped');
-            expect(stoppedChains.has('eth')).toBe(true);
-            expect(removeAllListeners).toHaveBeenCalled();
+            expect(isChainStopped('eth')).toBe(true);
+            // Phase 24 plan 24-18 (AUD-API-002, D-39): Stop pauses only the DEX subscribers on the
+            // chain's WebSocket owner (was: removeAllListeners() on the shared provider, anti-rug too).
+            expect(pause.mock.calls).toEqual([['dex']]);
+            expect(removeAllListeners).not.toHaveBeenCalled();
         });
 
         it('returns 404 for unknown chain', async () => {
             const ctx = createMockChainContext({ name: 'eth' });
-            app.use('/api/chains', chainRoutes([ctx], stoppedChains));
+            app.use('/api/chains', chainRoutes([ctx]));
 
             const res = await request(app, 'POST', '/api/chains/polygon/stop');
             expect(res.status).toBe(404);
@@ -174,8 +193,8 @@ describe('Chain Routes', () => {
 
         it('returns 400 when chain already stopped', async () => {
             const ctx = createMockChainContext({ name: 'eth' });
-            stoppedChains.add('eth');
-            app.use('/api/chains', chainRoutes([ctx], stoppedChains));
+            markChainStopped('eth');
+            app.use('/api/chains', chainRoutes([ctx]));
 
             const res = await request(app, 'POST', '/api/chains/eth/stop');
             expect(res.status).toBe(400);
@@ -186,19 +205,19 @@ describe('Chain Routes', () => {
     describe('POST /api/chains/:name/start', () => {
         it('removes chain from stopped set', async () => {
             const ctx = createMockChainContext({ name: 'eth' });
-            stoppedChains.add('eth');
-            app.use('/api/chains', chainRoutes([ctx], stoppedChains));
+            markChainStopped('eth');
+            app.use('/api/chains', chainRoutes([ctx]));
 
             const res = await request(app, 'POST', '/api/chains/eth/start');
             expect(res.status).toBe(200);
             expect(res.body.ok).toBe(true);
             expect(res.body.status).toBe('running');
-            expect(stoppedChains.has('eth')).toBe(false);
+            expect(isChainStopped('eth')).toBe(false);
         });
 
         it('returns 404 for unknown chain', async () => {
             const ctx = createMockChainContext({ name: 'eth' });
-            app.use('/api/chains', chainRoutes([ctx], stoppedChains));
+            app.use('/api/chains', chainRoutes([ctx]));
 
             const res = await request(app, 'POST', '/api/chains/polygon/start');
             expect(res.status).toBe(404);
@@ -207,7 +226,7 @@ describe('Chain Routes', () => {
 
         it('returns 400 when chain is already running', async () => {
             const ctx = createMockChainContext({ name: 'eth' });
-            app.use('/api/chains', chainRoutes([ctx], stoppedChains));
+            app.use('/api/chains', chainRoutes([ctx]));
 
             const res = await request(app, 'POST', '/api/chains/eth/start');
             expect(res.status).toBe(400);
@@ -216,13 +235,13 @@ describe('Chain Routes', () => {
 
         it('returns warnings array from onRestart callback (D-12)', async () => {
             const ctx = createMockChainContext({ name: 'eth' });
-            stoppedChains.add('eth');
+            markChainStopped('eth');
 
             const onRestart = vi.fn().mockResolvedValue({
                 warnings: ['MEV unreachable', 'DEX uniswap-v3 failed to restart'],
             });
 
-            app.use('/api/chains', chainRoutes([ctx], stoppedChains, onRestart));
+            app.use('/api/chains', chainRoutes([ctx], onRestart));
 
             const res = await request(app, 'POST', '/api/chains/eth/start');
             expect(res.status).toBe(200);
@@ -234,10 +253,10 @@ describe('Chain Routes', () => {
 
         it('returns empty warnings array on successful restart', async () => {
             const ctx = createMockChainContext({ name: 'eth' });
-            stoppedChains.add('eth');
+            markChainStopped('eth');
 
             const onRestart = vi.fn().mockResolvedValue({ warnings: [] });
-            app.use('/api/chains', chainRoutes([ctx], stoppedChains, onRestart));
+            app.use('/api/chains', chainRoutes([ctx], onRestart));
 
             const res = await request(app, 'POST', '/api/chains/eth/start');
             expect(res.status).toBe(200);
@@ -246,10 +265,10 @@ describe('Chain Routes', () => {
 
         it('returns warning about needing bot restart when no onRestart callback', async () => {
             const ctx = createMockChainContext({ name: 'eth' });
-            stoppedChains.add('eth');
+            markChainStopped('eth');
 
             // No onRestart passed
-            app.use('/api/chains', chainRoutes([ctx], stoppedChains));
+            app.use('/api/chains', chainRoutes([ctx]));
 
             const res = await request(app, 'POST', '/api/chains/eth/start');
             expect(res.status).toBe(200);
@@ -263,9 +282,8 @@ describe('Chain Routes', () => {
     describe('chain status broadcast (D-06)', () => {
         it('broadcasts chain_status_change after stop', async () => {
             const ctx = createMockChainContext({ name: 'eth', displayName: '[ETH]' });
-            const removeAllListeners = vi.fn();
-            (ctx.wsProvider as any).removeAllListeners = removeAllListeners;
-            app.use('/api/chains', chainRoutes([ctx], stoppedChains));
+            Object.defineProperty(ctx, 'wsOwner', { value: { pause: vi.fn(async () => undefined), isUp: () => true } });
+            app.use('/api/chains', chainRoutes([ctx]));
 
             const res = await request(app, 'POST', '/api/chains/eth/stop');
             expect(res.status).toBe(200);
@@ -286,9 +304,9 @@ describe('Chain Routes', () => {
 
         it('broadcasts chain_status_change after successful start', async () => {
             const ctx = createMockChainContext({ name: 'eth', displayName: '[ETH]' });
-            stoppedChains.add('eth');
+            markChainStopped('eth');
             const onRestart = vi.fn().mockResolvedValue({ warnings: [] });
-            app.use('/api/chains', chainRoutes([ctx], stoppedChains, onRestart));
+            app.use('/api/chains', chainRoutes([ctx], onRestart));
 
             const res = await request(app, 'POST', '/api/chains/eth/start');
             expect(res.status).toBe(200);
@@ -308,9 +326,9 @@ describe('Chain Routes', () => {
 
         it('broadcasts chain_status_change even when onRestart fails (Codex review concern)', async () => {
             const ctx = createMockChainContext({ name: 'eth', displayName: '[ETH]' });
-            stoppedChains.add('eth');
+            markChainStopped('eth');
             const onRestart = vi.fn().mockRejectedValue(new Error('Restart failed'));
-            app.use('/api/chains', chainRoutes([ctx], stoppedChains, onRestart));
+            app.use('/api/chains', chainRoutes([ctx], onRestart));
 
             const res = await request(app, 'POST', '/api/chains/eth/start');
             expect(res.status).toBe(200);
@@ -333,7 +351,7 @@ describe('Chain Routes', () => {
 
         it('uses event type string chain_status_change consistently (not chain_status)', async () => {
             const ctx = createMockChainContext({ name: 'eth' });
-            app.use('/api/chains', chainRoutes([ctx], stoppedChains));
+            app.use('/api/chains', chainRoutes([ctx]));
 
             await request(app, 'POST', '/api/chains/eth/stop');
             await new Promise(resolve => setTimeout(resolve, 50));

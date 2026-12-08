@@ -1,0 +1,1528 @@
+{
+  "frozen_at_sha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "count": 107,
+  "ids": [
+    "AUD-ANTIRUG-001",
+    "AUD-ANTIRUG-002",
+    "AUD-ANTIRUG-003",
+    "AUD-ANTIRUG-004",
+    "AUD-ANTIRUG-005",
+    "AUD-ANTIRUG-006",
+    "AUD-ANTIRUG-008",
+    "AUD-ANTIRUG-010",
+    "AUD-ANTIRUG-017",
+    "AUD-ANTIRUG-018",
+    "AUD-ANTIRUG-019",
+    "AUD-ANTIRUG-020",
+    "AUD-ANTIRUG-021",
+    "AUD-ANTIRUG-025",
+    "AUD-API-001",
+    "AUD-API-002",
+    "AUD-API-003",
+    "AUD-API-004",
+    "AUD-API-008",
+    "AUD-API-015",
+    "AUD-API-016",
+    "AUD-API-017",
+    "AUD-BUY-001",
+    "AUD-BUY-002",
+    "AUD-BUY-003",
+    "AUD-BUY-004",
+    "AUD-BUY-005",
+    "AUD-BUY-006",
+    "AUD-BUY-007",
+    "AUD-BUY-008",
+    "AUD-BUY-010",
+    "AUD-BUY-011",
+    "AUD-BUY-013",
+    "AUD-BUY-014",
+    "AUD-BUY-015",
+    "AUD-BUY-016",
+    "AUD-BUY-017",
+    "AUD-BUY-018",
+    "AUD-BUY-019",
+    "AUD-BUY-021",
+    "AUD-BUY-025",
+    "AUD-BUY-027",
+    "AUD-BUY-028",
+    "AUD-BUY-029",
+    "AUD-BUY-030",
+    "AUD-BUY-032",
+    "AUD-BUY-033",
+    "AUD-BUY-036",
+    "AUD-BUY-038",
+    "AUD-DASH-003",
+    "AUD-DB-001",
+    "AUD-DB-002",
+    "AUD-DB-003",
+    "AUD-DB-004",
+    "AUD-DB-009",
+    "AUD-DB-010",
+    "AUD-DB-013",
+    "AUD-DB-014",
+    "AUD-DB-015",
+    "AUD-DB-021",
+    "AUD-DB-025",
+    "AUD-EXIT-001",
+    "AUD-EXIT-002",
+    "AUD-EXIT-003",
+    "AUD-EXIT-004",
+    "AUD-EXIT-005",
+    "AUD-EXIT-006",
+    "AUD-EXIT-007",
+    "AUD-EXIT-008",
+    "AUD-EXIT-009",
+    "AUD-EXIT-010",
+    "AUD-EXIT-011",
+    "AUD-EXIT-013",
+    "AUD-EXIT-014",
+    "AUD-EXIT-015",
+    "AUD-EXIT-016",
+    "AUD-EXIT-017",
+    "AUD-EXIT-018",
+    "AUD-EXIT-019",
+    "AUD-EXIT-020",
+    "AUD-EXIT-021",
+    "AUD-EXIT-022",
+    "AUD-EXIT-023",
+    "AUD-EXIT-024",
+    "AUD-EXIT-025",
+    "AUD-EXIT-026",
+    "AUD-SCRIPTS-002",
+    "AUD-SCRIPTS-004",
+    "AUD-TX-001",
+    "AUD-TX-002",
+    "AUD-TX-003",
+    "AUD-TX-007",
+    "AUD-TX-008",
+    "AUD-TX-009",
+    "AUD-TX-010",
+    "AUD-TX-011",
+    "AUD-TX-012",
+    "AUD-TX-016",
+    "AUD-TX-018",
+    "AUD-TX-019",
+    "AUD-TX-020",
+    "AUD-TX-021",
+    "AUD-TX-026",
+    "AUD-TX-027",
+    "AUD-TX-028",
+    "AUD-TX-029",
+    "AUD-TX-030"
+  ],
+  "group": {
+    "AUD-ANTIRUG-001": "A",
+    "AUD-ANTIRUG-002": "A",
+    "AUD-ANTIRUG-003": "A",
+    "AUD-ANTIRUG-004": "A",
+    "AUD-ANTIRUG-005": "A",
+    "AUD-ANTIRUG-006": "C",
+    "AUD-ANTIRUG-008": "B",
+    "AUD-ANTIRUG-010": "B",
+    "AUD-ANTIRUG-017": "B",
+    "AUD-ANTIRUG-018": "A",
+    "AUD-ANTIRUG-019": "C",
+    "AUD-ANTIRUG-020": "C",
+    "AUD-ANTIRUG-021": "C",
+    "AUD-ANTIRUG-025": "A",
+    "AUD-API-001": "A",
+    "AUD-API-002": "A",
+    "AUD-API-003": "B",
+    "AUD-API-004": "B",
+    "AUD-API-008": "A",
+    "AUD-API-015": "B",
+    "AUD-API-016": "B",
+    "AUD-API-017": "B",
+    "AUD-BUY-001": "A",
+    "AUD-BUY-002": "A",
+    "AUD-BUY-003": "A",
+    "AUD-BUY-004": "A",
+    "AUD-BUY-005": "A",
+    "AUD-BUY-006": "A",
+    "AUD-BUY-007": "A",
+    "AUD-BUY-008": "A",
+    "AUD-BUY-010": "A",
+    "AUD-BUY-011": "A",
+    "AUD-BUY-013": "B",
+    "AUD-BUY-014": "C",
+    "AUD-BUY-015": "A",
+    "AUD-BUY-016": "B",
+    "AUD-BUY-017": "F",
+    "AUD-BUY-018": "F",
+    "AUD-BUY-019": "F",
+    "AUD-BUY-021": "F",
+    "AUD-BUY-025": "A",
+    "AUD-BUY-027": "A",
+    "AUD-BUY-028": "A",
+    "AUD-BUY-029": "B",
+    "AUD-BUY-030": "A",
+    "AUD-BUY-032": "B",
+    "AUD-BUY-033": "A",
+    "AUD-BUY-036": "D",
+    "AUD-BUY-038": "D",
+    "AUD-DASH-003": "B",
+    "AUD-DB-001": "A",
+    "AUD-DB-002": "A",
+    "AUD-DB-003": "A",
+    "AUD-DB-004": "A",
+    "AUD-DB-009": "G",
+    "AUD-DB-010": "G",
+    "AUD-DB-013": "B",
+    "AUD-DB-014": "B",
+    "AUD-DB-015": "C",
+    "AUD-DB-021": "B",
+    "AUD-DB-025": "H",
+    "AUD-EXIT-001": "A",
+    "AUD-EXIT-002": "A",
+    "AUD-EXIT-003": "A",
+    "AUD-EXIT-004": "B",
+    "AUD-EXIT-005": "B",
+    "AUD-EXIT-006": "C",
+    "AUD-EXIT-007": "A",
+    "AUD-EXIT-008": "A",
+    "AUD-EXIT-009": "A",
+    "AUD-EXIT-010": "B",
+    "AUD-EXIT-011": "C",
+    "AUD-EXIT-013": "A",
+    "AUD-EXIT-014": "A",
+    "AUD-EXIT-015": "A",
+    "AUD-EXIT-016": "B",
+    "AUD-EXIT-017": "C",
+    "AUD-EXIT-018": "C",
+    "AUD-EXIT-019": "B",
+    "AUD-EXIT-020": "C",
+    "AUD-EXIT-021": "B",
+    "AUD-EXIT-022": "B",
+    "AUD-EXIT-023": "C",
+    "AUD-EXIT-024": "B",
+    "AUD-EXIT-025": "B",
+    "AUD-EXIT-026": "B",
+    "AUD-SCRIPTS-002": "A'",
+    "AUD-SCRIPTS-004": "F",
+    "AUD-TX-001": "A",
+    "AUD-TX-002": "A",
+    "AUD-TX-003": "A",
+    "AUD-TX-007": "B",
+    "AUD-TX-008": "B",
+    "AUD-TX-009": "A",
+    "AUD-TX-010": "B",
+    "AUD-TX-011": "B",
+    "AUD-TX-012": "B",
+    "AUD-TX-016": "B",
+    "AUD-TX-018": "C",
+    "AUD-TX-019": "B",
+    "AUD-TX-020": "C",
+    "AUD-TX-021": "B",
+    "AUD-TX-026": "E",
+    "AUD-TX-027": "D",
+    "AUD-TX-028": "D",
+    "AUD-TX-029": "D",
+    "AUD-TX-030": "D"
+  },
+  "wave": {
+    "AUD-ANTIRUG-001": "A",
+    "AUD-ANTIRUG-002": "A",
+    "AUD-ANTIRUG-003": "C",
+    "AUD-ANTIRUG-004": "C",
+    "AUD-ANTIRUG-005": "C",
+    "AUD-ANTIRUG-006": "C",
+    "AUD-ANTIRUG-008": "A",
+    "AUD-ANTIRUG-010": "C",
+    "AUD-ANTIRUG-017": "B",
+    "AUD-ANTIRUG-018": "C",
+    "AUD-ANTIRUG-019": "C",
+    "AUD-ANTIRUG-020": "C",
+    "AUD-ANTIRUG-021": "C",
+    "AUD-ANTIRUG-025": "A",
+    "AUD-API-001": "B",
+    "AUD-API-002": "C",
+    "AUD-API-003": "B",
+    "AUD-API-004": "C",
+    "AUD-API-008": "A",
+    "AUD-API-015": "C",
+    "AUD-API-016": "B",
+    "AUD-API-017": "B",
+    "AUD-BUY-001": "B",
+    "AUD-BUY-002": "B",
+    "AUD-BUY-003": "B",
+    "AUD-BUY-004": "B",
+    "AUD-BUY-005": "A",
+    "AUD-BUY-006": "B",
+    "AUD-BUY-007": "B",
+    "AUD-BUY-008": "A",
+    "AUD-BUY-010": "B",
+    "AUD-BUY-011": "C",
+    "AUD-BUY-013": "B",
+    "AUD-BUY-014": "B",
+    "AUD-BUY-015": "B",
+    "AUD-BUY-016": "B",
+    "AUD-BUY-017": "B",
+    "AUD-BUY-018": "B",
+    "AUD-BUY-019": "B",
+    "AUD-BUY-021": "B",
+    "AUD-BUY-025": "B",
+    "AUD-BUY-027": "B",
+    "AUD-BUY-028": "B",
+    "AUD-BUY-029": "C",
+    "AUD-BUY-030": "B",
+    "AUD-BUY-032": "B",
+    "AUD-BUY-033": "B",
+    "AUD-BUY-036": "C",
+    "AUD-BUY-038": "A",
+    "AUD-DASH-003": "C",
+    "AUD-DB-001": "B",
+    "AUD-DB-002": "B",
+    "AUD-DB-003": "B",
+    "AUD-DB-004": "B",
+    "AUD-DB-009": "B",
+    "AUD-DB-010": "B",
+    "AUD-DB-013": "B",
+    "AUD-DB-014": "B",
+    "AUD-DB-015": "A",
+    "AUD-DB-021": "B",
+    "AUD-DB-025": "A",
+    "AUD-EXIT-001": "C",
+    "AUD-EXIT-002": "C",
+    "AUD-EXIT-003": "C",
+    "AUD-EXIT-004": "C",
+    "AUD-EXIT-005": "C",
+    "AUD-EXIT-006": "C",
+    "AUD-EXIT-007": "C",
+    "AUD-EXIT-008": "C",
+    "AUD-EXIT-009": "B",
+    "AUD-EXIT-010": "B",
+    "AUD-EXIT-011": "C",
+    "AUD-EXIT-013": "C",
+    "AUD-EXIT-014": "A",
+    "AUD-EXIT-015": "C",
+    "AUD-EXIT-016": "B",
+    "AUD-EXIT-017": "C",
+    "AUD-EXIT-018": "B",
+    "AUD-EXIT-019": "A",
+    "AUD-EXIT-020": "A",
+    "AUD-EXIT-021": "C",
+    "AUD-EXIT-022": "B",
+    "AUD-EXIT-023": "C",
+    "AUD-EXIT-024": "C",
+    "AUD-EXIT-025": "C",
+    "AUD-EXIT-026": "C",
+    "AUD-SCRIPTS-002": "D",
+    "AUD-SCRIPTS-004": "B",
+    "AUD-TX-001": "A",
+    "AUD-TX-002": "B",
+    "AUD-TX-003": "A",
+    "AUD-TX-007": "B",
+    "AUD-TX-008": "A",
+    "AUD-TX-009": "A",
+    "AUD-TX-010": "B",
+    "AUD-TX-011": "A",
+    "AUD-TX-012": "A",
+    "AUD-TX-016": "B",
+    "AUD-TX-018": "B",
+    "AUD-TX-019": "B",
+    "AUD-TX-020": "A",
+    "AUD-TX-021": "B",
+    "AUD-TX-026": "A",
+    "AUD-TX-027": "B",
+    "AUD-TX-028": "A",
+    "AUD-TX-029": "A",
+    "AUD-TX-030": "B"
+  },
+  "severity_at_freeze": {
+    "AUD-ANTIRUG-001": "S1",
+    "AUD-ANTIRUG-002": "S1",
+    "AUD-ANTIRUG-003": "S1",
+    "AUD-ANTIRUG-004": "S1",
+    "AUD-ANTIRUG-005": "S1",
+    "AUD-ANTIRUG-006": "S2",
+    "AUD-ANTIRUG-008": "S2",
+    "AUD-ANTIRUG-010": "S2",
+    "AUD-ANTIRUG-017": "S2",
+    "AUD-ANTIRUG-018": "S1",
+    "AUD-ANTIRUG-019": "S3",
+    "AUD-ANTIRUG-020": "S3",
+    "AUD-ANTIRUG-021": "S3",
+    "AUD-ANTIRUG-025": "S1",
+    "AUD-API-001": "S1",
+    "AUD-API-002": "S1",
+    "AUD-API-003": "S3",
+    "AUD-API-004": "S2",
+    "AUD-API-008": "S1",
+    "AUD-API-015": "S2",
+    "AUD-API-016": "S3",
+    "AUD-API-017": "S3",
+    "AUD-BUY-001": "S0",
+    "AUD-BUY-002": "S1",
+    "AUD-BUY-003": "S1",
+    "AUD-BUY-004": "S1",
+    "AUD-BUY-005": "S1",
+    "AUD-BUY-006": "S1",
+    "AUD-BUY-007": "S1",
+    "AUD-BUY-008": "S1",
+    "AUD-BUY-010": "S1",
+    "AUD-BUY-011": "S1",
+    "AUD-BUY-013": "S2",
+    "AUD-BUY-014": "S2",
+    "AUD-BUY-015": "S1",
+    "AUD-BUY-016": "S3",
+    "AUD-BUY-017": "S3",
+    "AUD-BUY-018": "S3",
+    "AUD-BUY-019": "S3",
+    "AUD-BUY-021": "S3",
+    "AUD-BUY-025": "S1",
+    "AUD-BUY-027": "S1",
+    "AUD-BUY-028": "S1",
+    "AUD-BUY-029": "S2",
+    "AUD-BUY-030": "S1",
+    "AUD-BUY-032": "S4",
+    "AUD-BUY-033": "S1",
+    "AUD-BUY-036": "S3",
+    "AUD-BUY-038": "S3",
+    "AUD-DASH-003": "S2",
+    "AUD-DB-001": "S1",
+    "AUD-DB-002": "S1",
+    "AUD-DB-003": "S1",
+    "AUD-DB-004": "S1",
+    "AUD-DB-009": "S2",
+    "AUD-DB-010": "S2",
+    "AUD-DB-013": "S2",
+    "AUD-DB-014": "S2",
+    "AUD-DB-015": "S2",
+    "AUD-DB-021": "S2",
+    "AUD-DB-025": "S3",
+    "AUD-EXIT-001": "S1",
+    "AUD-EXIT-002": "S1",
+    "AUD-EXIT-003": "S1",
+    "AUD-EXIT-004": "S2",
+    "AUD-EXIT-005": "S2",
+    "AUD-EXIT-006": "S2",
+    "AUD-EXIT-007": "S1",
+    "AUD-EXIT-008": "S1",
+    "AUD-EXIT-009": "S1",
+    "AUD-EXIT-010": "S3",
+    "AUD-EXIT-011": "S2",
+    "AUD-EXIT-013": "S1",
+    "AUD-EXIT-014": "S1",
+    "AUD-EXIT-015": "S1",
+    "AUD-EXIT-016": "S2",
+    "AUD-EXIT-017": "S2",
+    "AUD-EXIT-018": "S2",
+    "AUD-EXIT-019": "S3",
+    "AUD-EXIT-020": "S3",
+    "AUD-EXIT-021": "S2",
+    "AUD-EXIT-022": "S3",
+    "AUD-EXIT-023": "S3",
+    "AUD-EXIT-024": "S3",
+    "AUD-EXIT-025": "S2",
+    "AUD-EXIT-026": "S4",
+    "AUD-SCRIPTS-002": "S1",
+    "AUD-SCRIPTS-004": "S2",
+    "AUD-TX-001": "S1",
+    "AUD-TX-002": "S1",
+    "AUD-TX-003": "S1",
+    "AUD-TX-007": "S2",
+    "AUD-TX-008": "S2",
+    "AUD-TX-009": "S1",
+    "AUD-TX-010": "S2",
+    "AUD-TX-011": "S3",
+    "AUD-TX-012": "S3",
+    "AUD-TX-016": "S3",
+    "AUD-TX-018": "S2",
+    "AUD-TX-019": "S2",
+    "AUD-TX-020": "S3",
+    "AUD-TX-021": "S3",
+    "AUD-TX-026": "S3",
+    "AUD-TX-027": "S3",
+    "AUD-TX-028": "S2",
+    "AUD-TX-029": "S3",
+    "AUD-TX-030": "S4"
+  },
+  "additions": [
+    {
+      "id": "AUD-DB-026",
+      "ruling": "D-54",
+      "card": "OD-74",
+      "wave": "B",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-DB-006",
+      "ruling": "D-54",
+      "card": "OD-74",
+      "wave": "B",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-BUY-020",
+      "ruling": "D-12",
+      "card": "OD-27",
+      "wave": "B",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-TX-031",
+      "ruling": "D-04",
+      "card": "OD-54",
+      "wave": "A",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-ANTIRUG-026",
+      "ruling": "D-38",
+      "card": "OD-11",
+      "wave": "A",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-ANTIRUG-027",
+      "ruling": "D-12",
+      "card": "OD-27",
+      "wave": "B",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-TX-032",
+      "ruling": "D-03",
+      "card": "OD-45",
+      "wave": "C",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-SCRIPTS-011",
+      "ruling": "D-120",
+      "card": "OD-75",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-SCRIPTS-012",
+      "ruling": "D-120",
+      "card": "OD-75",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-SCRIPTS-013",
+      "ruling": "D-120",
+      "card": "OD-75",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-SCRIPTS-015",
+      "ruling": "D-120",
+      "card": "OD-75",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-SCRIPTS-017",
+      "ruling": "D-120",
+      "card": "OD-75",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-SCRIPTS-019",
+      "ruling": "D-120",
+      "card": "OD-75",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-SCRIPTS-014",
+      "ruling": "D-54",
+      "card": "OD-74",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-SCRIPTS-016",
+      "ruling": "D-54",
+      "card": "OD-74",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-SCRIPTS-018",
+      "ruling": "D-59",
+      "card": "OD-14",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-DB-028",
+      "ruling": "D-22",
+      "card": "OD-46",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-DB-029",
+      "ruling": "D-22",
+      "card": "OD-53",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-DB-030",
+      "ruling": "D-54",
+      "card": "OD-74",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-DB-031",
+      "ruling": "D-21",
+      "card": "OD-58",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-DB-032",
+      "ruling": "D-21",
+      "card": "OD-58",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-ROOT-012",
+      "ruling": "D-21",
+      "card": "OD-58",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-DB-033",
+      "ruling": "D-19",
+      "card": "OD-53",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-DB-037",
+      "ruling": "D-19",
+      "card": "OD-53",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-DB-034",
+      "ruling": "D-08",
+      "card": "OD-59",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-DB-035",
+      "ruling": "D-29",
+      "card": "OD-35",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-DB-036",
+      "ruling": "D-50",
+      "card": "OD-57",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-DB-038",
+      "ruling": "D-51",
+      "card": "OD-73",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-ANTIRUG-028",
+      "ruling": "D-41",
+      "card": "OD-48",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-ANTIRUG-030",
+      "ruling": "D-41",
+      "card": "OD-48",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-ANTIRUG-031",
+      "ruling": "D-41",
+      "card": "OD-48",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-ANTIRUG-034",
+      "ruling": "D-41",
+      "card": "OD-48",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-ANTIRUG-029",
+      "ruling": "D-40",
+      "card": "OD-47",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-ANTIRUG-033",
+      "ruling": "D-40",
+      "card": "OD-47",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-ANTIRUG-036",
+      "ruling": "D-40",
+      "card": "OD-47",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-TX-033",
+      "ruling": "D-38",
+      "card": "OD-11",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-ANTIRUG-032",
+      "ruling": "D-38",
+      "card": "OD-11",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-ANTIRUG-035",
+      "ruling": "D-38",
+      "card": "OD-11",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-TX-034",
+      "ruling": "D-38",
+      "card": "OD-11",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-TX-035",
+      "ruling": "D-38",
+      "card": "OD-11",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-BUY-042",
+      "ruling": "D-46",
+      "card": "OD-29",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-ANTIRUG-037",
+      "ruling": "D-01",
+      "card": "OD-6",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-BUY-043",
+      "ruling": "D-01",
+      "card": "OD-6",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-DB-027",
+      "ruling": "D-01",
+      "card": "OD-6",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-BUY-054",
+      "ruling": "D-01",
+      "card": "OD-6",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-BUY-044",
+      "ruling": "D-26",
+      "card": "OD-69",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-BUY-045",
+      "ruling": "D-12",
+      "card": "OD-18",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-BUY-049",
+      "ruling": "D-12",
+      "card": "OD-18",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-BUY-050",
+      "ruling": "D-12",
+      "card": "OD-18",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-BUY-053",
+      "ruling": "D-12",
+      "card": "OD-18",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-BUY-046",
+      "ruling": "D-14",
+      "card": "OD-30",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-BUY-051",
+      "ruling": "D-14",
+      "card": "OD-30",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-BUY-055",
+      "ruling": "D-14",
+      "card": "OD-30",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-BUY-047",
+      "ruling": "D-46",
+      "card": "OD-29",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-BUY-048",
+      "ruling": "D-46",
+      "card": "OD-29",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-BUY-052",
+      "ruling": "D-11",
+      "card": "OD-31",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-BUY-056",
+      "ruling": "D-11",
+      "card": "OD-31",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-BUY-057",
+      "ruling": "D-12",
+      "card": "OD-27",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-TX-036",
+      "ruling": "D-58",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-TX-038",
+      "ruling": "D-58",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-TX-045",
+      "ruling": "D-58",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-TX-047",
+      "ruling": "D-58",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-TX-048",
+      "ruling": "D-58",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-TX-037",
+      "ruling": "D-57",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-TX-039",
+      "ruling": "D-04",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-TX-042",
+      "ruling": "D-04",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-TX-040",
+      "ruling": "D-05",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-TX-041",
+      "ruling": "D-05",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-TX-046",
+      "ruling": "D-05",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-TX-043",
+      "ruling": "D-33",
+      "card": "OD-38",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-TX-044",
+      "ruling": "D-02",
+      "card": "OD-17",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-TX-049",
+      "ruling": "D-17",
+      "card": "OD-55",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-EXIT-029",
+      "ruling": "D-03",
+      "card": "OD-45",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-EXIT-030",
+      "ruling": "D-59",
+      "card": "OD-14",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-EXIT-031",
+      "ruling": "D-34",
+      "card": "OD-39",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-EXIT-032",
+      "ruling": "D-33",
+      "card": "OD-38",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-EXIT-033",
+      "ruling": "D-35",
+      "card": "OD-40",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-EXIT-042",
+      "ruling": "D-35",
+      "card": "OD-40",
+      "wave": "D",
+      "severity": "S4"
+    },
+    {
+      "id": "AUD-EXIT-034",
+      "ruling": "D-04",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-EXIT-035",
+      "ruling": "D-16",
+      "card": "OD-32",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-EXIT-036",
+      "ruling": "D-47",
+      "card": "OD-41",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-EXIT-037",
+      "ruling": "D-03",
+      "card": "OD-45",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-EXIT-038",
+      "ruling": "D-03",
+      "card": "OD-45",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-EXIT-039",
+      "ruling": "D-31",
+      "card": "OD-37",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-EXIT-040",
+      "ruling": "D-36",
+      "card": "OD-42",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-EXIT-043",
+      "ruling": "D-36",
+      "card": "OD-42",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-EXIT-041",
+      "ruling": "D-57",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-EXIT-044",
+      "ruling": "D-28",
+      "card": "OD-14",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-EXIT-045",
+      "ruling": "D-48",
+      "card": "OD-65",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-EXIT-046",
+      "ruling": "D-01",
+      "card": "OD-6",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-API-019",
+      "ruling": "D-48",
+      "card": "OD-65",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-API-020",
+      "ruling": "D-48",
+      "card": "OD-65",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-API-021",
+      "ruling": "D-48",
+      "card": "OD-65",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-API-022",
+      "ruling": "D-48",
+      "card": "OD-65",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-API-030",
+      "ruling": "D-48",
+      "card": "OD-65",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-API-031",
+      "ruling": "D-48",
+      "card": "OD-65",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-DASH-012",
+      "ruling": "D-48",
+      "card": "OD-65",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-DASH-014",
+      "ruling": "D-48",
+      "card": "OD-65",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-DASH-018",
+      "ruling": "D-48",
+      "card": "OD-65",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-DASH-019",
+      "ruling": "D-48",
+      "card": "OD-65",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-DASH-021",
+      "ruling": "D-48",
+      "card": "OD-65",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-API-023",
+      "ruling": "D-01",
+      "card": "OD-6",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-API-024",
+      "ruling": "D-23",
+      "card": "OD-64",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-DASH-025",
+      "ruling": "D-23",
+      "card": "OD-64",
+      "wave": "D",
+      "severity": "S4"
+    },
+    {
+      "id": "AUD-API-025",
+      "ruling": "D-21",
+      "card": "OD-58",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-API-027",
+      "ruling": "D-21",
+      "card": "OD-58",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-DASH-015",
+      "ruling": "D-21",
+      "card": "OD-58",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-API-026",
+      "ruling": "D-05",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-API-028",
+      "ruling": "D-46",
+      "card": "OD-29",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-DASH-020",
+      "ruling": "D-46",
+      "card": "OD-29",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-API-029",
+      "ruling": "D-37",
+      "card": "OD-44",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-DASH-013",
+      "ruling": "D-39",
+      "card": "OD-51",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-DASH-016",
+      "ruling": "D-39",
+      "card": "OD-51",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-DASH-017",
+      "ruling": "D-43",
+      "card": "OD-50",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-DASH-024",
+      "ruling": "D-43",
+      "card": "OD-50",
+      "wave": "D",
+      "severity": "S4"
+    },
+    {
+      "id": "AUD-DASH-026",
+      "ruling": "D-43",
+      "card": "OD-50",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-DASH-022",
+      "ruling": "D-45",
+      "card": "OD-67",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-DASH-023",
+      "ruling": "D-45",
+      "card": "OD-67",
+      "wave": "D",
+      "severity": "S4"
+    },
+    {
+      "id": "AUD-DASH-027",
+      "ruling": "D-47",
+      "card": "OD-41",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-DB-040",
+      "ruling": "D-54",
+      "card": "OD-74",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-BUY-058",
+      "ruling": "D-01",
+      "card": "OD-6",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-TX-050",
+      "ruling": "D-58",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-TX-051",
+      "ruling": "D-58",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-ANTIRUG-038",
+      "ruling": "D-40",
+      "card": "OD-47",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-EXIT-047",
+      "ruling": "D-35",
+      "card": "OD-40",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-TESTI-038",
+      "ruling": "D-59",
+      "card": "OD-14",
+      "wave": "D",
+      "severity": "S4"
+    },
+    {
+      "id": "AUD-API-032",
+      "ruling": "D-48",
+      "card": "OD-65",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-API-033",
+      "ruling": "D-21",
+      "card": "OD-58",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-DASH-028",
+      "ruling": "D-43",
+      "card": "OD-50",
+      "wave": "D",
+      "severity": "S4"
+    },
+    {
+      "id": "AUD-TESTI-039",
+      "ruling": "D-120",
+      "card": "OD-75",
+      "wave": "D",
+      "severity": "S4"
+    },
+    {
+      "id": "AUD-TESTI-040",
+      "ruling": "D-120",
+      "card": "OD-75",
+      "wave": "D",
+      "severity": "S4"
+    },
+    {
+      "id": "AUD-TESTI-041",
+      "ruling": "D-120",
+      "card": "OD-75",
+      "wave": "D",
+      "severity": "S4"
+    },
+    {
+      "id": "AUD-TESTI-042",
+      "ruling": "D-120",
+      "card": "OD-75",
+      "wave": "D",
+      "severity": "S4"
+    },
+    {
+      "id": "AUD-TESTI-043",
+      "ruling": "D-120",
+      "card": "OD-75",
+      "wave": "D",
+      "severity": "S4"
+    },
+    {
+      "id": "AUD-EXIT-048",
+      "ruling": "D-04",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-TX-052",
+      "ruling": "D-57",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-EXIT-049",
+      "ruling": "D-57",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-TX-053",
+      "ruling": "D-05",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-SCRIPTS-020",
+      "ruling": "D-54",
+      "card": "OD-74",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-DB-043",
+      "ruling": "D-54",
+      "card": "OD-74",
+      "wave": "D",
+      "severity": "S4"
+    },
+    {
+      "id": "AUD-SCRIPTS-023",
+      "ruling": "D-120",
+      "card": "OD-75",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-SCRIPTS-024",
+      "ruling": "D-54",
+      "card": "OD-74",
+      "wave": "D",
+      "severity": "S4"
+    },
+    {
+      "id": "AUD-SCRIPTS-025",
+      "ruling": "D-54",
+      "card": "OD-74",
+      "wave": "D",
+      "severity": "S4"
+    },
+    {
+      "id": "AUD-EXIT-050",
+      "ruling": "D-04",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-EXIT-051",
+      "ruling": "D-04",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-EXIT-052",
+      "ruling": "D-04",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-EXIT-053",
+      "ruling": "D-36",
+      "card": "OD-42",
+      "wave": "D",
+      "severity": "S3"
+    },
+    {
+      "id": "AUD-TX-054",
+      "ruling": "D-04",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-TX-056",
+      "ruling": "D-57",
+      "card": "OD-54",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-BUY-059",
+      "ruling": "D-14",
+      "card": "OD-30",
+      "wave": "D",
+      "severity": "S2"
+    },
+    {
+      "id": "AUD-BUY-061",
+      "ruling": "D-01",
+      "card": "OD-6",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-DB-042",
+      "ruling": "D-01",
+      "card": "OD-6",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-ANTIRUG-039",
+      "ruling": "D-40",
+      "card": "OD-47",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-ANTIRUG-040",
+      "ruling": "D-40",
+      "card": "OD-47",
+      "wave": "D",
+      "severity": "S1"
+    },
+    {
+      "id": "AUD-SCRIPTS-021",
+      "ruling": "D-120",
+      "card": "OD-75",
+      "wave": "D",
+      "severity": "S2"
+    }
+  ],
+  "removals": []
+}

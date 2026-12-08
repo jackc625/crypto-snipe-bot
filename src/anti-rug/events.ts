@@ -108,3 +108,24 @@ export const POOL_COLLECT_TOPIC: string = ethers.id(
  * burn address is universally an EOA — no contract code expected.
  */
 export const DEAD_ADDRESS: string = '0x000000000000000000000000000000000000dead';
+
+// ---------------------------------------------------------------------------
+// Rug event identity (Phase 24 plan 24-19 Task 1: AUD-ANTIRUG-003, OD-47, D-40)
+// ---------------------------------------------------------------------------
+
+/**
+ * The rug event a matched log belongs to, for one position: every matched log of one transaction
+ * is one event (one V2 removal emits Transfer(holder -> pair), Transfer(pair -> 0x0) and Burn; the
+ * UFV-06 fork replay of a real removal counted exactly these three, in that order). The detector
+ * starts at most one confirm gate and one exit per id, and the circuit breaker counts an id once.
+ * A log without a transaction hash (never seen from a real node) is its own event.
+ *
+ * The id names the transaction by the first 8 bytes of its hash ('trade:7@0x545bcb67999272ea'):
+ * unique among one position's events in practice (a 2^-64 chance per pair of removals), and short
+ * enough that log lines and the golden-master recordings never carry a 64-hex run that the
+ * recordings guard reserves for named hash fields.
+ */
+export function rugEventIdOf(positionKey: string, log: { transactionHash?: string | null; blockHash?: string | null; index?: number }): string {
+    const tx = log.transactionHash ? log.transactionHash.toLowerCase().slice(0, 18) : `${String(log.blockHash ?? 'unknown').toLowerCase().slice(0, 18)}#${String(log.index ?? '?')}`;
+    return `${positionKey}@${tx}`;
+}

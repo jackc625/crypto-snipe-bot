@@ -1,8 +1,19 @@
 {
   "area": "ANTIRUG",
-  "status": "open",
+  "status": "decided",
   "keep_current_option_id": "keep-current",
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-41 (OD-48): exit-if-held after a fresh live re-read.** A backfill that finds an unsafe verdict for a still-held position re-reads live state and exits only if it is still unsafe. A rug log emitted while the socket was down is acted on exactly once after reconnect (AC-43). The backfill window is measured from the last live block (`last_seen_block` advanced from the live stream), and already-handled windows are not replayed. One shared chunked `eth_getLogs` range helper is used by the anti-rug HTTP poller (AUD-ANTIRUG-018) and the DEX HTTP poller (AUD-BUY-036), sized to provider log-range limits (Alchemy free tier: 10 blocks, per the 23-10 fixture).",
+    "ruling_ids": [
+      "D-41"
+    ],
+    "ruling_sha256": "be142ecb521de62ef6103ae97111c44c96104f0a6a6015c87f18d1c7867cea86",
+    "option_ids": [
+      "exit-if-held"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "id": "OD-48",
   "title": "What a backfill does with an unsafe verdict, and how its window is measured",
   "capital": true,
@@ -31,7 +42,11 @@
   "behavior_impact": "Decides whether a rug that happened during a WebSocket outage is sold, alerted, or missed.",
   "findings": [
     "AUD-ANTIRUG-005",
-    "AUD-ANTIRUG-018"
+    "AUD-ANTIRUG-018",
+    "AUD-ANTIRUG-028",
+    "AUD-ANTIRUG-030",
+    "AUD-ANTIRUG-031",
+    "AUD-ANTIRUG-034"
   ],
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)",
   "proposed_from": "ANTIRUG-02"

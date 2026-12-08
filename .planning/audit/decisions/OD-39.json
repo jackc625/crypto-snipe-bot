@@ -1,9 +1,22 @@
 {
   "area": "EXIT",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "keep_current_option_id": "keep-current",
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-34 (OD-39; AUD-EXIT-006 triaged first, then a fork check on a real taxed token): supporting-variant + refuse-taxed-v3.** Every V2 sell (private, partial, fallback) uses `swapExactTokensForETHSupportingFeeOnTransferTokens`. The bot refuses to buy taxed tokens on V3; Uniswap documents that fee-on-transfer tokens do not work with its V3 routers.",
+    "ruling_ids": [
+      "D-34"
+    ],
+    "ruling_sha256": "8f37b75fc75bebb6af351cf226a516aab93eea2b78d9f6776ffa5bad57037ff0",
+    "option_ids": [
+      "supporting-variant",
+      "refuse-taxed-v3"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md",
+    "provisional": "D-49: stands unless the fork check on a real taxed token (after AUD-EXIT-006 is triaged) contradicts its premise; plan 24-04 records the result before the D-34 fix lands"
+  },
   "id": "OD-39",
   "title": "Selling transfer-taxed tokens",
   "options": [
@@ -30,7 +43,8 @@
   "default": "Keep current behaviour until the owning phase decides (milestone contract). Capital-relevant, but the linked findings are S2 or lower, so the default is safe to rest on until then.",
   "behavior_impact": "Decides whether taxed tokens can be sold privately and at all on V3.",
   "findings": [
-    "AUD-EXIT-006"
+    "AUD-EXIT-006",
+    "AUD-EXIT-031"
   ],
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)",
   "proposed_from": "EXIT-05"

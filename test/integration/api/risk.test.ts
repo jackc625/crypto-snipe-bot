@@ -6,22 +6,25 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import express from 'express';
 import { riskRoutes } from '../../../src/api/routes/risk';
 
-// Mock riskManager
+// Mock riskManager. Plan 24-09 Task 9 (AUD-DB-013, OD-58, D-21): the cost-basis formulas (the P&L
+// series events, the daily loss) are the risk manager's; the route sums and shows them in ETH.
 vi.mock('../../../src/riskManager', () => ({
     getPortfolioExposure: vi.fn(),
+    // Plan 24-09 Task 2 (AUD-API-003, OD-25, D-20): the route asks the risk manager for the limits.
+    // Plan 24-09 Task 12 (AUD-API-017, D-21): it also answers each requested chain's daily loss.
+    getRiskLimits: vi.fn(() => ({ maxOpenPositions: 10, maxTotalExposure: 10, dailyLossPct: 10, snipeCooldownMs: 30000, maxPositionSize: null, dailyLoss: {} })),
+    pnlEvents: vi.fn(),
 }));
 
-// Mock db module
+// Mock db module (the open-position count).
 vi.mock('../../../src/utils/db', () => ({
     getPnL: vi.fn(),
-    getPnLChartData: vi.fn(),
     getOpenPositionCount: { get: vi.fn() },
-    getTotalExposure: { get: vi.fn() },
-    getDailyRealizedLoss: { get: vi.fn() },
 }));
 
-import { getPortfolioExposure } from '../../../src/riskManager';
-import { getPnL, getPnLChartData, getOpenPositionCount, getTotalExposure, getDailyRealizedLoss } from '../../../src/utils/db';
+import { getPortfolioExposure, getRiskLimits, pnlEvents } from '../../../src/riskManager';
+import { parseEther } from 'ethers';
+import { getOpenPositionCount } from '../../../src/utils/db';
 
 // Helper to create test app with risk routes
 function createTestApp() {
@@ -73,32 +76,34 @@ describe('GET /api/risk/exposure', () => {
         vi.clearAllMocks();
     });
 
-    it('returns total and byChain exposure', async () => {
+    // Plan 24-28 Task 3 (AUD-API-027, 24-REVIEW.md IN-38, D-21): the old case "returns total and byChain exposure"
+    // pinned the mixed-currency `total`; its counterpart: by chain and by currency, no total.
+    it('returns byChain and byCurrency exposure, and no total adding ETH and BNB', async () => {
         (getPortfolioExposure as ReturnType<typeof vi.fn>).mockReturnValue({
             total: 2.5,
             byChain: { eth: 1.5, bsc: 1.0 },
+            byCurrency: { ETH: 1.5, BNB: 1.0 },
         });
 
         const app = createTestApp();
         const res = await request(app, '/exposure');
 
         expect(res.status).toBe(200);
-        expect(res.body.total).toBe(2.5);
-        expect(res.body.byChain).toEqual({ eth: 1.5, bsc: 1.0 });
+        expect(res.body).toEqual({ byChain: { eth: 1.5, bsc: 1.0 }, byCurrency: { ETH: 1.5, BNB: 1.0 } });
     });
 
     it('returns zero exposure when no positions', async () => {
         (getPortfolioExposure as ReturnType<typeof vi.fn>).mockReturnValue({
             total: 0,
             byChain: {},
+            byCurrency: {},
         });
 
         const app = createTestApp();
         const res = await request(app, '/exposure');
 
         expect(res.status).toBe(200);
-        expect(res.body.total).toBe(0);
-        expect(res.body.byChain).toEqual({});
+        expect(res.body).toEqual({ byChain: {}, byCurrency: {} });
     });
 });
 
@@ -108,41 +113,44 @@ describe('GET /api/risk/pnl', () => {
     });
 
     it('returns cumulative data points from per-event sell data (D-07)', async () => {
-        (getPnLChartData as ReturnType<typeof vi.fn>).mockReturnValue([
-            { sell_time: 1700002000, token: '0xa', chain: 'eth', sell_action: 'partial_sell', sell_revenue: 0.03, sell_gas: 0.001, buy_cost: 0.05, buy_gas: 0.001, total_sells: 2 },
-            { sell_time: 1700003000, token: '0xa', chain: 'eth', sell_action: 'sell', sell_revenue: 0.04, sell_gas: 0.001, buy_cost: 0.05, buy_gas: 0.001, total_sells: 2 },
-            { sell_time: 1700005000, token: '0xb', chain: 'bsc', sell_action: 'sell', sell_revenue: 0.15, sell_gas: 0.001, buy_cost: 0.05, buy_gas: 0.001, total_sells: 1 },
+        // Each event's cost-basis P&L in wei, as the risk manager's positionCostShares charges it (plan
+        // 24-09 Task 9): a half-position partial of 0xa (0.03 - 0.025 cost share - 0.0005 buy-gas share -
+        // 0.001 gas = 0.0035), the closing sell of 0xa (0.04 - 0.025 - 0.0005 - 0.001 = 0.0135), and a
+        // whole-position sell of 0xb (0.15 - 0.05 - 0.001 - 0.001 = 0.098).
+        (pnlEvents as ReturnType<typeof vi.fn>).mockReturnValue([
+            { sellTime: 1700002000, sellId: 2, token: '0xa', chain: 'eth', action: 'partial_sell', pnlWei: parseEther('0.0035') },
+            { sellTime: 1700003000, sellId: 3, token: '0xa', chain: 'eth', action: 'sell', pnlWei: parseEther('0.0135') },
+            { sellTime: 1700005000, sellId: 5, token: '0xb', chain: 'bsc', action: 'sell', pnlWei: parseEther('0.098') },
         ]);
 
         const app = createTestApp();
         const res = await request(app, '/pnl?range=7d');
 
         expect(res.status).toBe(200);
-        expect(res.body.dataPoints).toHaveLength(3);
-        // First event: partial_sell of 0xa
-        // P&L = 0.03 - (0.05/2) - (0.001/2) - 0.001 = 0.03 - 0.025 - 0.0005 - 0.001 = 0.0035
-        expect(res.body.dataPoints[0].time).toBe(1700002000);
-        // Second event: sell of 0xa
-        // P&L = 0.04 - 0.025 - 0.0005 - 0.001 = 0.013
-        expect(res.body.dataPoints[1].time).toBe(1700003000);
-        // Third event: sell of 0xb (single sell, no proration)
-        // P&L = 0.15 - 0.05 - 0.001 - 0.001 = 0.098
-        expect(res.body.dataPoints[2].time).toBe(1700005000);
-        // Verify cumulative sum is calculated
-        expect(res.body.dataPoints[2].value).toBeGreaterThan(res.body.dataPoints[1].value);
+        // Plan 24-28 (AUD-API-033, D-21): one running series per native currency. The old pin added the bsc event to
+        // the eth events' line (0.0035, 0.017, 0.115: ETH plus BNB); each currency now runs on its own: ETH 0.0035
+        // then + 0.0135, BNB 0.098.
+        expect(res.body.dataPoints).toBeUndefined();
+        expect(res.body.seriesByCurrency).toEqual({
+            ETH: [
+                { time: 1700002000, value: 0.0035 },
+                { time: 1700003000, value: 0.017 },
+            ],
+            BNB: [{ time: 1700005000, value: 0.098 }],
+        });
     });
 
     it('defaults to 7d range', async () => {
-        (getPnLChartData as ReturnType<typeof vi.fn>).mockReturnValue([]);
+        (pnlEvents as ReturnType<typeof vi.fn>).mockReturnValue([]);
 
         const app = createTestApp();
         const res = await request(app, '/pnl');
 
         expect(res.status).toBe(200);
         expect(res.body.range).toBe('7d');
-        // Check that getPnLChartData was called with fromTimestamp approximately 7 days ago
-        expect(getPnLChartData).toHaveBeenCalledTimes(1);
-        const callArg = (getPnLChartData as ReturnType<typeof vi.fn>).mock.calls[0][0];
+        // Check that pnlEvents was called with fromTimestamp approximately 7 days ago
+        expect(pnlEvents).toHaveBeenCalledTimes(1);
+        const callArg = (pnlEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
         const now = Math.floor(Date.now() / 1000);
         const sevenDaysAgo = now - 604800;
         expect(callArg).toBeGreaterThan(sevenDaysAgo - 10);
@@ -150,17 +158,18 @@ describe('GET /api/risk/pnl', () => {
     });
 
     it('returns empty data points when no sell events exist', async () => {
-        (getPnLChartData as ReturnType<typeof vi.fn>).mockReturnValue([]);
+        (pnlEvents as ReturnType<typeof vi.fn>).mockReturnValue([]);
 
         const app = createTestApp();
         const res = await request(app, '/pnl?range=all');
 
         expect(res.status).toBe(200);
-        expect(res.body.dataPoints).toHaveLength(0);
+        // Each enabled chain's currency is listed, empty (AUD-API-033).
+        expect(res.body.seriesByCurrency).toEqual({ ETH: [], BNB: [] });
     });
 
     it('handles all range values', async () => {
-        (getPnLChartData as ReturnType<typeof vi.fn>).mockReturnValue([]);
+        (pnlEvents as ReturnType<typeof vi.fn>).mockReturnValue([]);
 
         const app = createTestApp();
 
@@ -192,35 +201,44 @@ describe('GET /api/risk/limits', () => {
 
     it('returns position limit, exposure limit, and daily loss utilization', async () => {
         (getOpenPositionCount.get as ReturnType<typeof vi.fn>).mockReturnValue({ count: 3 });
-        (getTotalExposure.get as ReturnType<typeof vi.fn>).mockReturnValue({ total: 1.5 });
-        (getDailyRealizedLoss.get as ReturnType<typeof vi.fn>).mockReturnValue({ total_loss: -0.25 });
+        (getPortfolioExposure as ReturnType<typeof vi.fn>).mockReturnValue({ total: 1.5, byChain: { eth: 1.5 }, byCurrency: { ETH: 1.5 } });
+        const eth = { lossWei: parseEther('0.25').toString(), thresholdWei: parseEther('0.5').toString(), pct: 50 };
+        const bsc = { lossWei: '0', thresholdWei: parseEther('0.5').toString(), pct: 0 };
+        (getRiskLimits as ReturnType<typeof vi.fn>).mockReturnValueOnce({ maxOpenPositions: 10, maxTotalExposure: 10, dailyLossPct: 10, snipeCooldownMs: 30000, maxPositionSize: null, dailyLoss: { eth, bsc } });
 
         const app = createTestApp();
         const res = await request(app, '/limits');
 
         expect(res.status).toBe(200);
         expect(res.body.positionLimit).toEqual({ used: 3, max: 10 });
-        expect(res.body.exposureLimit).toEqual({ used: 1.5, max: 10.0 });
+        // Plan 24-28 Task 3 (AUD-API-027, D-21): the exposure used per currency (was `used`, every currency added).
+        expect(res.body.exposureLimit).toEqual({ usedByCurrency: { ETH: 1.5 }, max: 10.0 });
         expect(res.body.dailyLoss).toBeDefined();
         expect(res.body.dailyLoss.limitPct).toBe(10);
-        // Daily loss is sum across chains: -0.25 * 2 chains = -0.5
-        expect(res.body.dailyLoss.used).toBe(-0.5);
+        // Plan 24-09 Task 12 (AUD-API-017, OD-58, D-21): the old pin "daily loss is the sum across chains
+        // (-0.25 x 2 = -0.5)" pinned the bug; its counterpart: each enabled chain's loss against its own
+        // breaker, asked from the risk manager with the max capital canSnipe uses, and no summed amount.
+        expect(getRiskLimits).toHaveBeenCalledWith([{ name: 'eth', maxCapital: '5.0' }, { name: 'bsc', maxCapital: '5.0' }]);
+        expect(res.body.dailyLoss).toEqual({ limitPct: 10, byChain: { eth, bsc } });
     });
 
-    it('reads risk config from environment variables', async () => {
+    // Plan 24-09 Task 2 (AUD-API-003): the old case "reads risk config from environment variables"
+    // pinned the bug; its counterpart: the route reports the risk manager's enforced limits, whatever
+    // the environment holds at request time.
+    it('reports the limits the risk manager enforces (getRiskLimits), not the environment at request time', async () => {
         process.env.MAX_OPEN_POSITIONS = '20';
         process.env.MAX_TOTAL_EXPOSURE = '50.0';
         process.env.DAILY_LOSS_PCT = '5';
+        (getRiskLimits as ReturnType<typeof vi.fn>).mockReturnValueOnce({ maxOpenPositions: 3, maxTotalExposure: 7.5, dailyLossPct: 2, snipeCooldownMs: 30000, maxPositionSize: null, dailyLoss: {} });
 
         (getOpenPositionCount.get as ReturnType<typeof vi.fn>).mockReturnValue({ count: 0 });
-        (getTotalExposure.get as ReturnType<typeof vi.fn>).mockReturnValue({ total: 0 });
-        (getDailyRealizedLoss.get as ReturnType<typeof vi.fn>).mockReturnValue({ total_loss: 0 });
+        (getPortfolioExposure as ReturnType<typeof vi.fn>).mockReturnValue({ total: 0, byChain: {}, byCurrency: {} });
 
         const app = createTestApp();
         const res = await request(app, '/limits');
 
-        expect(res.body.positionLimit.max).toBe(20);
-        expect(res.body.exposureLimit.max).toBe(50.0);
-        expect(res.body.dailyLoss.limitPct).toBe(5);
+        expect(res.body.positionLimit.max).toBe(3);
+        expect(res.body.exposureLimit.max).toBe(7.5);
+        expect(res.body.dailyLoss.limitPct).toBe(2);
     });
 });

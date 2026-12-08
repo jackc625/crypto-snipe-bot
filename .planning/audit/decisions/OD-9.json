@@ -1,8 +1,19 @@
 {
   "area": "ANTIRUG",
-  "status": "open",
+  "status": "decided",
   "keep_current_option_id": "keep-current",
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-53 (OD-9 and OD-10, for later phases):** OD-9 is **delete-after-audit**: `raceTelemetry.ts` and its test are deleted in the Phase 25 dead-code wave, unless the Phase 32 OD-19 discussion wants it rebuilt. OD-10 is **honor-after-redaction**. Because D-50 puts logger-level redaction in Phase 29, honouring `LOG_LEVEL` from `.env` moves from Phase 25 to Phase 29, right after its logger redaction. Phase 24 records this roadmap edit: the `LOG_LEVEL` part of CLEAN-04 and Phase 25 success criterion 1 move to Phase 29.",
+    "ruling_ids": [
+      "D-53"
+    ],
+    "ruling_sha256": "161981b7e21899dfecd2dc64da6312329726ccc9f5e0e1c0d41d2f07316c1fbe",
+    "option_ids": [
+      "delete-after-audit"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "id": "OD-9",
   "title": "raceTelemetry.ts: keep or delete",
   "capital": false,

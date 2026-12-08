@@ -58,7 +58,7 @@
     }
   ],
   "sibling_sites_checked": "Every removeAllListeners and provider re-subscription site at the base SHA (git grep -n removeAllListeners and \"wsProvider.on(\" over src/): chains.ts:141 (this finding, argument-less, shared provider), bot.ts:165/:172 (per-contract Mint, scoped, correct), bot.ts:2335 (shutdown, followed by destroy, correct). Re-subscription paths for the anti-rug filter: the detector subscribe path (detector.ts:643-657) runs on a new position registration and on the anti-rug reconnect (handleWsClose, detector.ts:916-944); onRestart (bot.ts:1808-1852) does neither. So after Stop the chain's held positions have no rug-log subscription until the next buy registers on that chain (Stop does not stop HTTP-polled buys, AUD-BUY-011), a WebSocket reconnect, or a bot restart; and no backfill covers the gap. The three-writer ownership problem of ctx.wsProvider (RC-13) is AUD-ANTIRUG-001, which records this same stop consequence from the anti-rug side; the DEX-listener side (duplicate listeners, no backfill, leaked providers) is AUD-BUY-008; Stop not stopping buys is AUD-BUY-011. This entry is the canonical RC-12 (H1) entry.",
-  "status": "confirmed",
+  "status": "verified",
   "origin": "research-candidate",
   "rc": [
     "RC-12"
@@ -124,9 +124,10 @@
     }
   ],
   "triage": {
-    "outcome": "confirmed",
-    "phase": "23",
-    "note": "Reproduced on the real path (plan 23-10; moved to a real in-process boot by plan 23-32): a real in-process startMultiChainBot on the fake ETH chain (real preflight, every DEX listener, the anti-rug lifecycle, the real dashboard API with the bot's own onRestart), then a real V2 snipe through the booted listeners, bought and armed, its anti-rug subscription on the node's own list and a control LP transfer to an allowlisted locker evaluated; the booted bot's dashboard (real login, real routes over loopback) stops the chain: the Stop route's removeAllListeners() unsubscribes the anti-rug filter with the factory listeners, a real 95 percent router liquidity pull one heartbeat later is never evaluated within 3 s of fake time, and the dashboard is still told connected (claim stop-disarms-antirug); after Stop and Start (Start runs the real onRestart) the factory listeners return but anti-rug does not and the pull is again never evaluated (claim start-does-not-rearm-antirug). A Stop that removes only the factory listeners reads looks fixed on both; an onRestart that also re-arms anti-rug reads looks fixed on the Start claim.",
-    "test_id": "AUD-API-002"
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "Dashboard Stop pauses only the chain's DEX subscribers via wsOwner.pause('dex'); Start resumes them; anti-rug subscriptions are never removed",
+    "test_id": "AUD-API-002",
+    "fix_commit": "bbabe8a20fe6fdc1ea94434a1c0b4e4d5b67c41e"
   }
 }

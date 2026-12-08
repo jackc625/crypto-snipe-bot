@@ -1,0 +1,95 @@
+{
+  "cases": {
+    "0": {
+      "changes": {
+        "registry": {
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "BSC_MAX_GAS_PRICE_GWEI (set to 0) is not valid: expected number from 0 to 100000, not 0, at most 9 decimals (gwei); leave it empty to use the default 20",
+              "name": "EnvNumberError"
+            }
+          },
+          "kind": "threw",
+          "logs": [
+            {
+              "bindings": {
+                "module": "chainRegistry"
+              },
+              "fields": {
+                "chain": "eth",
+                "entryCount": 1,
+                "key": "ETH_ANTIRUG_ALLOWLIST_EXTRA",
+                "op": "antirug.allowlist.deprecated-unified-extra"
+              },
+              "level": "warn",
+              "msg": "Anti-rug ALLOWLIST_EXTRA (unified V2+V3) is DEPRECATED — prefer per-pool-type ALLOWLIST_EXTRA_V2 / ALLOWLIST_EXTRA_V3 to avoid placing V2 lockers in the V3 allowlist (or vice versa)"
+            }
+          ],
+          "value": {
+            "$absent": true
+          }
+        }
+      },
+      "env": {
+        "BSC_MAX_GAS_PRICE_GWEI": "0"
+      }
+    },
+    "abc": {
+      "changes": {
+        "registry": {
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "BSC_MAX_GAS_PRICE_GWEI (set to abc) is not valid: expected number from 0 to 100000, not 0, at most 9 decimals (gwei); leave it empty to use the default 20",
+              "name": "EnvNumberError"
+            }
+          },
+          "kind": "threw",
+          "logs": [
+            {
+              "bindings": {
+                "module": "chainRegistry"
+              },
+              "fields": {
+                "chain": "eth",
+                "entryCount": 1,
+                "key": "ETH_ANTIRUG_ALLOWLIST_EXTRA",
+                "op": "antirug.allowlist.deprecated-unified-extra"
+              },
+              "level": "warn",
+              "msg": "Anti-rug ALLOWLIST_EXTRA (unified V2+V3) is DEPRECATED — prefer per-pool-type ALLOWLIST_EXTRA_V2 / ALLOWLIST_EXTRA_V3 to avoid placing V2 lockers in the V3 allowlist (or vice versa)"
+            }
+          ],
+          "value": {
+            "$absent": true
+          }
+        }
+      },
+      "env": {
+        "BSC_MAX_GAS_PRICE_GWEI": "abc"
+      }
+    },
+    "empty": {
+      "changes": {},
+      "env": {
+        "BSC_MAX_GAS_PRICE_GWEI": ""
+      }
+    },
+    "unset": {
+      "changes": {},
+      "env": {
+        "BSC_MAX_GAS_PRICE_GWEI": {
+          "$unset": true
+        }
+      }
+    },
+    "valid": {
+      "changes": {},
+      "env": {
+        "BSC_MAX_GAS_PRICE_GWEI": "20"
+      }
+    }
+  },
+  "variable": "BSC_MAX_GAS_PRICE_GWEI"
+}

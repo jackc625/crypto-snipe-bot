@@ -46,7 +46,14 @@ import type { JsonRpcProvider, Wallet } from 'ethers';
 import { logger } from './utils/logger';
 import { sendTelegramAlert } from './utils/notifier';
 import { createMevStrategy } from './utils/txManager';
-import { getAntirugDryRunStarted, getStaleTradesQuery } from './utils/db';
+// Plan 24-14 Task 4 (AUD-DB-026, OD-74, D-54): no static import of ./utils/db. Loading that module
+// opens the database read-write, sets the WAL pragmas and (before AUD-DB-006's fix) rewrote
+// user_version and migrated, so the operator's read-only `npm run preflight` wrote the live
+// database. The CLI's database step reads through a probe copy beside the database
+// (readPreflightDbFacts, D-51); the boot's own preflight() call, where the bot already holds its
+// connection, still reads the bot's prepared statements, loaded lazily inside the two checks.
+import { assertDbOpenable, readPreflightDbFacts, type PreflightDbFacts, type PreflightStaleTrade } from './utils/dbPath';
+import { CURRENT_SCHEMA_VERSION } from './utils/dbSchema';
 // Phase 21.2 / Plan 21.2-08 (Finding A, D-EXIT-AFFORDABILITY-GATE): the buy-time
 // entry affordability gate reuses the SAME no-float bigint fee scaling the MEV
 // strategies use (applyGasMultiplier), so the buy-time worst-case-public-exit gas
@@ -57,6 +64,9 @@ import { getAntirugDryRunStarted, getStaleTradesQuery } from './utils/db';
 // rather than risk an unexitable one). applyGasMultiplier guarantees no float
 // drift and is the banned-v5-pattern-safe scaling helper.
 import { applyGasMultiplier } from './utils/mevStrategies/types';
+import { FeeMarketUnavailableError, latestFeeMarket } from './utils/mevStrategies/reconciliation';
+import { ENV_NUMBER_SPECS, EnvNumberError, readEnvNumber } from './utils/envNumber';
+import { redactText } from './utils/redact';
 // Type-only import to avoid loading chainRegistry's runtime module body
 // (which transitively triggers `dotenv.config()` via src/utils/provider.ts ->
 // src/config.ts). The runtime import would re-inject .env values mid-test
@@ -97,6 +107,17 @@ function getEnabledChains<T extends { enabled: boolean }>(registry: Map<string, 
 
 const log = logger.child({ module: 'preflight' });
 
+/**
+ * Phase 24 plan 24-14 (AUD-DB-010, OD-57, D-50, R13): the text of an error, safe for a log line and
+ * a Telegram message. An HTTP-level RPC error from ethers ends with info={ "requestUrl": ... }, the
+ * whole RPC URL with its API key, so every reason or detail built from an error goes through this:
+ * URLs keep their scheme and host only (path segments, query values and userinfo masked), and
+ * every configured secret value is removed in every encoding.
+ */
+function errorText(err: unknown): string {
+    return redactText(err instanceof Error ? err.message : String(err));
+}
+
 // ---------------------------------------------------------------------------
 // Public PreflightResult shape
 // ---------------------------------------------------------------------------
@@ -112,11 +133,16 @@ export interface PreflightResult {
         | 'cross-env-rule'
         | 'antirug-live-gate'
         | 'stale-data'
+        // Plan 24-14 Task 4 (AUD-DB-026, D-54): the CLI's read-only database step (schema version and
+        // pending legacy data, read through a probe copy).
+        | 'db-schema'
         // Phase 21.2 / Plan 21.2-08 (Finding A): buy-time entry affordability gate
         // — REFUSE a snipe the wallet cannot guarantee an exit from.
         | 'entry-exit-affordability';
     passed: boolean;
     reason?: string;
+    /** Plan 24-14 Task 4: something the operator must act on that is not a failure (a pending upgrade). */
+    note?: string;
     details?: Record<string, unknown>;
 }
 
@@ -142,7 +168,8 @@ const DASHBOARD_API_KEY_PLACEHOLDER = 'your-secret-dashboard-api-key-here';
 // .env.example:250 (default 2.0). The gate prices a NORMAL-priced public sell
 // (baseFee × this buffer), NOT a high private priority fee — that is the whole
 // point of Finding A: the always-available exit must always be affordable.
-const EXIT_GATE_SELL_GAS_BUFFER_DEFAULT = 2.0;
+// Plan 24-09 Task 1 (AUD-DB-001, D-20): one default per key, the parser's (src/utils/envNumber.ts).
+const EXIT_GATE_SELL_GAS_BUFFER_DEFAULT = ENV_NUMBER_SPECS.EXIT_GATE_SELL_GAS_BUFFER.default as number;
 
 // 21.3-02 / STOP-THE-LINE-05-C / D-BUY-AFFORDABILITY-EXTEND: the base-fee
 // multiplier on a DELIBERATE buy's worst-case PUBLIC-FALLBACK buy gas reserve.
@@ -150,7 +177,7 @@ const EXIT_GATE_SELL_GAS_BUFFER_DEFAULT = 2.0;
 // submission misses; the entry gate (deliberate mode only) reserves that gas so
 // the deliberate path never strands its own fallback. Registered required:false
 // in config.ts / .env.example (21.3-00); default mirrors the sell-gate buffer (2.0).
-const DELIBERATE_BUY_GAS_BUFFER_DEFAULT = 2.0;
+const DELIBERATE_BUY_GAS_BUFFER_DEFAULT = ENV_NUMBER_SPECS.DELIBERATE_BUY_GAS_BUFFER.default as number;
 
 // One-time ERC-20 approval gas the public exit may need (the private MEV strategy
 // already holds its approval, but the guaranteed PUBLIC fallback the gate prices
@@ -182,17 +209,20 @@ export async function checkWalletBalance(chain: PreflightChain): Promise<Preflig
     // partially-funded wallet, or pass preflight with a falsely-high floor that
     // then trips spurious mid-run undercut auto-pauses. Use explicit
     // undefined/empty check + strict integer validation instead.
-    const maxOpenRaw = process.env.MAX_OPEN_POSITIONS;
-    const maxOpen = maxOpenRaw === undefined || maxOpenRaw === ''
-        ? 10
-        : Number(maxOpenRaw);
-    if (!Number.isInteger(maxOpen) || maxOpen < 0) {
+    // Plan 24-09 Task 1 (AUD-DB-001, OD-25, D-20): the same parser and default as the risk gate
+    // (src/riskManager.ts), so preflight and canSnipe never disagree on the limit. A refused value
+    // fails this check (fail-closed) with the parser's message naming the key and its range.
+    let maxOpen: number;
+    try {
+        maxOpen = readEnvNumber('MAX_OPEN_POSITIONS');
+    } catch (err) {
+        if (!(err instanceof EnvNumberError)) throw err;
         return {
             chain: chain.name,
             check: 'wallet-balance',
             passed: false,
-            reason: `MAX_OPEN_POSITIONS must be a non-negative integer; got "${maxOpenRaw}"`,
-            details: { maxOpenPositions: maxOpenRaw },
+            reason: errorText(err),
+            details: { maxOpenPositions: err.value },
         };
     }
     try {
@@ -222,9 +252,9 @@ export async function checkWalletBalance(chain: PreflightChain): Promise<Preflig
             chain: chain.name,
             check: 'wallet-balance',
             passed: false,
-            reason: `wallet balance check threw: ${(err as Error).message}`,
+            reason: `wallet balance check threw: ${errorText(err)}`,
             details: {
-                err: (err as Error).message,
+                err: errorText(err),
                 snipeAmount: chain.snipeAmount,
                 maxOpenPositions: maxOpen,
                 gasBuffer: chain.gasBuffer,
@@ -240,7 +270,7 @@ export async function checkWalletBalance(chain: PreflightChain): Promise<Preflig
 
 /** Inputs for the worst-case GUARANTEED-public-exit gas (the entry-gate term). */
 export interface WorstCasePublicExitGasInputs {
-    /** baseFee in wei — getFeeData().maxFeePerGas - maxPriorityFeePerGas, or gasPrice. */
+    /** The real base fee in wei (latestFeeMarket: the latest block baseFeePerGas, or the legacy gas price; AUD-TX-007). */
     baseFeeWei: bigint;
     /** Gas limit reserved for the eventual sell (ctx.chain.gas.maxGasLimit). */
     sellGasLimit: bigint;
@@ -284,49 +314,35 @@ export function computeWorstCasePublicExitGas(inputs: WorstCasePublicExitGasInpu
     return (sellGasLimit + approvalGasLimit) * bufferedBaseFee;
 }
 
-/** Parse EXIT_GATE_SELL_GAS_BUFFER from env — never NaN, never ≤0 (mirrors the
- *  reconciliation.ts parsePositiveNumber discipline, V5 input-validation domain). */
+/** EXIT_GATE_SELL_GAS_BUFFER through the one strict parser (plan 24-09 Task 1, AUD-DB-001, D-19,
+ *  D-20): unset or empty means the default 2; a malformed or non-positive value throws
+ *  EnvNumberError (the boot already refused it, src/bot.ts assertEnvNumbers), never a silent
+ *  fallback to the default. */
 function parseExitGateBuffer(): number {
-    const raw = process.env.EXIT_GATE_SELL_GAS_BUFFER;
-    if (raw === undefined || raw === '') return EXIT_GATE_SELL_GAS_BUFFER_DEFAULT;
-    const n = Number.parseFloat(raw);
-    return Number.isFinite(n) && n > 0 ? n : EXIT_GATE_SELL_GAS_BUFFER_DEFAULT;
+    return readEnvNumber('EXIT_GATE_SELL_GAS_BUFFER');
 }
 
-/** Parse DELIBERATE_BUY_GAS_BUFFER from env — never NaN, never ≤0 (same
- *  parsePositiveNumber discipline as parseExitGateBuffer). The base-fee
- *  multiplier on the DELIBERATE buy's worst-case public-fallback gas reserve
- *  (registered required:false in config.ts / .env.example in 21.3-00, default 2.0). */
+/** DELIBERATE_BUY_GAS_BUFFER through the one strict parser (plan 24-09 Task 1): the base-fee
+ *  multiplier on the DELIBERATE buy's worst-case public-fallback gas reserve (default 2). */
 function parseDeliberateBuyBuffer(): number {
-    const raw = process.env.DELIBERATE_BUY_GAS_BUFFER;
-    if (raw === undefined || raw === '') return DELIBERATE_BUY_GAS_BUFFER_DEFAULT;
-    const n = Number.parseFloat(raw);
-    return Number.isFinite(n) && n > 0 ? n : DELIBERATE_BUY_GAS_BUFFER_DEFAULT;
+    return readEnvNumber('DELIBERATE_BUY_GAS_BUFFER');
 }
 
 /**
- * Derive the wei base fee from a getFeeData() result. EIP-1559 chains expose
- * maxFeePerGas + maxPriorityFeePerGas (baseFee = maxFee - priority); legacy chains
- * (BSC) expose gasPrice only. Returns null when neither is available (caller
- * fails closed). Worst-case BUY gas is priced at the FULL maxFeePerGas (or
- * gasPrice) — the most the buy can pay — so the gate never UNDER-reserves the buy.
+ * The entry gate's fee inputs (AUD-TX-007, OD-55, D-17), read for the chain's CONFIGURED fee market
+ * through the one shared helper the strategies use (latestFeeMarket):
+ *   - eip1559: `baseFeeWei` is the REAL latest block base fee (never maxFeePerGas - maxPriorityFeePerGas,
+ *     which is exactly 2 x base); the worst-case BUY gas is priced at the most the buy can be
+ *     submitted at, 2 x base + the market priority fee (the strategies' maxFeePerGas cap), so the gate
+ *     never UNDER-reserves the buy;
+ *   - legacy (BSC): the gas price is both the base price and the most the buy pays.
+ * A failed read throws FeeMarketUnavailableError (logged by the helper); the gate refuses (fail closed).
  */
-function deriveFeeWei(feeData: {
-    maxFeePerGas?: bigint | null;
-    maxPriorityFeePerGas?: bigint | null;
-    gasPrice?: bigint | null;
-}): { baseFeeWei: bigint; maxBuyFeeWei: bigint } | null {
-    if (feeData.maxFeePerGas != null) {
-        const priority = feeData.maxPriorityFeePerGas ?? 0n;
-        // baseFee = maxFee - priority, clamped ≥ 0 (defensive against odd oracles).
-        const baseFeeWei = feeData.maxFeePerGas > priority ? feeData.maxFeePerGas - priority : 0n;
-        return { baseFeeWei, maxBuyFeeWei: feeData.maxFeePerGas };
-    }
-    if (feeData.gasPrice != null) {
-        // Legacy: gasPrice is both the base price and the max the buy pays.
-        return { baseFeeWei: feeData.gasPrice, maxBuyFeeWei: feeData.gasPrice };
-    }
-    return null;
+async function readEntryFees(chain: PreflightChain): Promise<{ baseFeeWei: bigint; maxBuyFeeWei: bigint }> {
+    const market = await latestFeeMarket({ chain, httpProvider: chain.httpProvider });
+    if (market.kind === 'legacy') return { baseFeeWei: market.gasPriceWei, maxBuyFeeWei: market.gasPriceWei };
+    const feeData = await chain.httpProvider.getFeeData();
+    return { baseFeeWei: market.baseFeeWei, maxBuyFeeWei: 2n * market.baseFeeWei + (feeData.maxPriorityFeePerGas ?? 0n) };
 }
 
 /**
@@ -383,22 +399,10 @@ export async function checkEntryExitAffordability(
     try {
         // Fail-closed posture: both reads inside the try so a throw on EITHER
         // refuses the snipe (T-21.2-GATE-RPCFAIL). Parallel for one round-trip.
-        const [balance, feeData] = await Promise.all([
+        const [balance, fees] = await Promise.all([
             chain.httpProvider.getBalance(chain.wallet.address),
-            chain.httpProvider.getFeeData(),
+            readEntryFees(chain),
         ]);
-
-        const fees = deriveFeeWei(feeData);
-        if (fees === null) {
-            // No usable fee data → cannot price the exit → fail closed.
-            return {
-                chain: chain.name,
-                check: 'entry-exit-affordability',
-                passed: false,
-                reason: `entry-exit-affordability (${mode}): getFeeData returned no maxFeePerGas/gasPrice — cannot price the guaranteed exit; refusing buy (fail-closed) — see ${EXIT_GATE_DOC}`,
-                details: { mode, feeData: { maxFeePerGas: feeData.maxFeePerGas?.toString() ?? null, gasPrice: feeData.gasPrice?.toString() ?? null } },
-            };
-        }
         const { baseFeeWei, maxBuyFeeWei } = fees;
 
         // 21.3-06 / CR-01: price the floor against the REAL buy value. buyValueWei is
@@ -460,16 +464,27 @@ export async function checkEntryExitAffordability(
             },
         };
     } catch (err) {
+        // AUD-TX-007 (D-17): the chain's fee market could not be read (logged by latestFeeMarket as
+        // mev.fee.basefee-unavailable / mev.fee.gasprice-unavailable): nothing can be priced, refuse.
+        if (err instanceof FeeMarketUnavailableError) {
+            return {
+                chain: chain.name,
+                check: 'entry-exit-affordability',
+                passed: false,
+                reason: `entry-exit-affordability (${mode}): ${errorText(err)} Refusing buy (fail-closed) — see ${EXIT_GATE_DOC}`,
+                details: { mode, op: err.op, feeMarket: chain.gas.type, sellGasLimit: sellGasLimit.toString() },
+            };
+        }
         // FAIL CLOSED (T-21.2-GATE-RPCFAIL): any RPC error refuses the snipe
         // rather than risk an unexitable entry. Mirrors checkWalletBalance:181-193.
         return {
             chain: chain.name,
             check: 'entry-exit-affordability',
             passed: false,
-            reason: `entry-exit-affordability (${mode}) check threw: ${(err as Error).message} — refusing buy (fail-closed; never enter what you cannot prove you can exit) — see ${EXIT_GATE_DOC}`,
+            reason: `entry-exit-affordability (${mode}) check threw: ${errorText(err)} — refusing buy (fail-closed; never enter what you cannot prove you can exit) — see ${EXIT_GATE_DOC}`,
             details: {
                 mode,
-                err: (err as Error).message,
+                err: errorText(err),
                 snipeAmount: chain.snipeAmount,
                 sellGasLimit: sellGasLimit.toString(),
                 gasBuffer: chain.gasBuffer,
@@ -484,8 +499,10 @@ export async function checkEntryExitAffordability(
 
 export async function checkRpcChainId(chain: PreflightChain): Promise<PreflightResult> {
     try {
-        const network = await chain.httpProvider.getNetwork();
-        const got = Number(network.chainId);
+        // Phase 24 plan 24-06 (AUD-TX-028): the bot's HTTP providers have a static network, so
+        // getNetwork() returns the configured chain without asking the RPC. Ask the RPC itself,
+        // so a wrong-chain RPC URL still fails here by name.
+        const got = Number(BigInt(await chain.httpProvider.send('eth_chainId', [])));
         const passed = got === chain.chainId;
         return {
             chain: chain.name,
@@ -501,8 +518,8 @@ export async function checkRpcChainId(chain: PreflightChain): Promise<PreflightR
             chain: chain.name,
             check: 'rpc-chainid',
             passed: false,
-            reason: `RPC unreachable: ${(err as Error).message}`,
-            details: { err: (err as Error).message, expected: chain.chainId },
+            reason: `RPC unreachable: ${errorText(err)}`,
+            details: { err: errorText(err), expected: chain.chainId },
         };
     }
 }
@@ -540,8 +557,8 @@ export async function checkRpcBlockAge(chain: PreflightChain): Promise<Preflight
             chain: chain.name,
             check: 'rpc-block-age',
             passed: false,
-            reason: `block-age check threw: ${(err as Error).message}`,
-            details: { err: (err as Error).message, toleranceSec: chain.blockAgeToleranceSec },
+            reason: `block-age check threw: ${errorText(err)}`,
+            details: { err: errorText(err), toleranceSec: chain.blockAgeToleranceSec },
         };
     }
 }
@@ -577,8 +594,8 @@ export async function checkMevHealth(chain: PreflightChain): Promise<PreflightRe
             chain: chain.name,
             check: 'mev-health',
             passed: false,
-            reason: `MEV health check threw: ${(err as Error).message}`,
-            details: { strategy: chain.mevStrategy, err: (err as Error).message },
+            reason: `MEV health check threw: ${errorText(err)}`,
+            details: { strategy: chain.mevStrategy, err: errorText(err) },
         };
     }
 }
@@ -615,8 +632,8 @@ export async function checkHoneypotCheckerCode(chain: PreflightChain): Promise<P
             chain: chain.name,
             check: 'honeypot-checker-code',
             passed: false,
-            reason: `getCode check threw: ${(err as Error).message} — see ${REMEDIATION_DOC}`,
-            details: { address, err: (err as Error).message },
+            reason: `getCode check threw: ${errorText(err)} — see ${REMEDIATION_DOC}`,
+            details: { address, err: errorText(err) },
         };
     }
 }
@@ -625,7 +642,12 @@ export async function checkHoneypotCheckerCode(chain: PreflightChain): Promise<P
 // Anti-rug 7-day live-gate — D-ANTIRUG-LIVE-GATE-CODE
 // ---------------------------------------------------------------------------
 
-export async function checkAntiRugLiveGate(chain: PreflightChain): Promise<PreflightResult> {
+export async function checkAntiRugLiveGate(
+    chain: PreflightChain,
+    // Plan 24-14 Task 4 (AUD-DB-026): the CLI passes the dry-run start it read through the probe copy;
+    // the boot passes nothing and the bot's own statement is read.
+    dryRunStarted?: { antirug_dry_run_started: number | null },
+): Promise<PreflightResult> {
     const envKey = `${chain.name.toUpperCase()}_ANTIRUG_LIVE_EXECUTE`;
     const liveExecute = process.env[envKey] === 'true';
     if (!liveExecute) {
@@ -639,16 +661,18 @@ export async function checkAntiRugLiveGate(chain: PreflightChain): Promise<Prefl
 
     let row: { antirug_dry_run_started?: number | null } | undefined;
     try {
-        row = getAntirugDryRunStarted.get(chain.name) as
-            | { antirug_dry_run_started?: number | null }
-            | undefined;
+        row =
+            dryRunStarted ??
+            ((await import('./utils/db')).getAntirugDryRunStarted.get(chain.name) as
+                | { antirug_dry_run_started?: number | null }
+                | undefined);
     } catch (err) {
         return {
             chain: chain.name,
             check: 'antirug-live-gate',
             passed: false,
-            reason: `antirug-live-gate DB read threw: ${(err as Error).message} — see ${ANTIRUG_DOC}`,
-            details: { err: (err as Error).message },
+            reason: `antirug-live-gate DB read threw: ${errorText(err)} — see ${ANTIRUG_DOC}`,
+            details: { err: errorText(err) },
         };
     }
 
@@ -833,16 +857,22 @@ export function validateCrossEnvRules(): PreflightResult[] {
  * but passed:true on every row — log fires (`{ op: 'stale-position', ... }`)
  * ARE the observable per the test contract.
  */
-export async function checkStaleData(): Promise<PreflightResult[]> {
-    const warnSec = Number(process.env.STALE_WARN_SEC) || 120;
-    const errorSec = Number(process.env.STALE_ERROR_SEC) || 600;
+export async function checkStaleData(
+    // Plan 24-14 Task 4 (AUD-DB-026): the CLI passes the rows read through the probe copy (with the
+    // cutoff staleCutoffSec() gives); the boot passes nothing and the bot's statement runs.
+    staleRows?: PreflightStaleTrade[],
+): Promise<PreflightResult[]> {
+    // Plan 24-09 Task 1 (AUD-DB-001, D-19): through the one strict parser; unset or empty means
+    // the defaults 120 / 600 s, a malformed value refuses (the boot read it first).
+    const warnSec = readEnvNumber('STALE_WARN_SEC');
+    const errorSec = readEnvNumber('STALE_ERROR_SEC');
     const nowSec = Math.floor(Date.now() / 1000);
 
     // WR-06: use the cached prepared statement from db.ts (module-load) instead
     // of re-preparing on every call. Any SQL syntax error now surfaces at
     // require-time rather than first invocation, matching the pattern used by
     // every other prepared statement in the codebase.
-    const rows = getStaleTradesQuery.all(nowSec - warnSec) as Array<{
+    const rows = (staleRows ?? (await import('./utils/db')).getStaleTradesQuery.all(nowSec - warnSec)) as Array<{
         id: number;
         token: string;
         chain: string;
@@ -894,6 +924,69 @@ function printPreflightSummary(results: PreflightResult[]): void {
 }
 
 // ---------------------------------------------------------------------------
+// The CLI's read-only database step (plan 24-14 Task 4: AUD-DB-026, OD-74, D-54, D-51)
+// ---------------------------------------------------------------------------
+
+/** The pending-upgrade note: the operator runs npm run db:upgrade (it backs up first), never preflight. */
+function pendingUpgradeNote(items: string[]): string {
+    return `${items.join('; ')}; run npm run db:upgrade (it takes a fresh backup first) before starting the bot`;
+}
+
+/** now - STALE_WARN_SEC: pending buys older than this are stale (checkStaleData's own cutoff). */
+function staleCutoffSec(): number {
+    return Math.floor(Date.now() / 1000) - readEnvNumber('STALE_WARN_SEC');
+}
+
+/**
+ * Read the database through a probe copy beside it and judge what the bot would do with it at start:
+ *   - newer than this build, missing, empty or uninitialised: FAIL with the bot's own refusal text
+ *     (DB_REFUSED_NEWER_SCHEMA and the others, src/utils/dbPath.ts assertDbOpenable);
+ *   - older than this build, or holding legacy data the deliberate upgrade converts (trades rows
+ *     stamped 'mainnet', a .bot-state.json not yet imported): a NOTE naming each item and
+ *     npm run db:upgrade, not a failure (the operator upgrades after a backup; preflight changes
+ *     nothing);
+ *   - otherwise PASS.
+ * Under Vitest a missing, empty or version-0 file is the fresh test database the bot would create:
+ * PASS. A read that throws fails closed, with the redacted error.
+ */
+function preflightDbStep(dbPath: string, chains: string[]): { result: PreflightResult; facts: PreflightDbFacts | null } {
+    const base = { chain: 'global', check: 'db-schema' as const };
+    let facts: PreflightDbFacts;
+    try {
+        facts = readPreflightDbFacts(dbPath, { staleCutoffSec: staleCutoffSec(), chains });
+    } catch (err) {
+        return { result: { ...base, passed: false, reason: `database read (through a probe copy) threw: ${errorText(err)}`, details: { err: errorText(err) } }, facts: null };
+    }
+    const vitest = !!process.env.VITEST;
+    if (vitest && (!facts.exists || facts.userVersion === null || facts.userVersion === 0)) {
+        return { result: { ...base, passed: true, details: { userVersion: facts.userVersion, fresh: true } }, facts };
+    }
+    try {
+        assertDbOpenable(
+            dbPath,
+            {
+                exists: facts.exists,
+                size: facts.exists && facts.userVersion === null ? 0 : 1,
+                userVersion: facts.userVersion,
+                schemaObjectCount: facts.schemaObjectCount,
+                identity: null,
+                pendingLegacy: null,
+            },
+            { vitest, current: CURRENT_SCHEMA_VERSION },
+        );
+    } catch (err) {
+        return { result: { ...base, passed: false, reason: errorText(err), details: { userVersion: facts.userVersion, current: CURRENT_SCHEMA_VERSION } }, facts };
+    }
+    const items: string[] = [];
+    if (facts.userVersion !== null && facts.userVersion < CURRENT_SCHEMA_VERSION) items.push(`schema upgrade pending: ${facts.userVersion} → ${CURRENT_SCHEMA_VERSION}`);
+    if (facts.legacyMainnetRows > 0) items.push(`legacy data pending: ${facts.legacyMainnetRows} trades row(s) stamped chain 'mainnet' to rewrite to 'eth'`);
+    if (facts.legacyJsonPending) items.push('legacy data pending: .bot-state.json to import into the empty trades table');
+    const details = { userVersion: facts.userVersion, current: CURRENT_SCHEMA_VERSION, legacyMainnetRows: facts.legacyMainnetRows, legacyJsonPending: facts.legacyJsonPending };
+    if (items.length === 0) return { result: { ...base, passed: true, details }, facts };
+    return { result: { ...base, passed: true, note: pendingUpgradeNote(items), details }, facts };
+}
+
+// ---------------------------------------------------------------------------
 // preflightDryRun — D-PREFLIGHT-FLOW collect-all (no exit)
 // ---------------------------------------------------------------------------
 
@@ -908,11 +1001,24 @@ function printPreflightSummary(results: PreflightResult[]): void {
  */
 export async function preflightDryRun(
     registry: PreflightRegistry,
+    // Plan 24-14 Task 4 (AUD-DB-026, OD-74, D-54): the operator CLI passes the database path; the
+    // database is then read only through a probe copy (readPreflightDbFacts), and a pending schema
+    // upgrade or legacy data is reported, never applied. Without it (the boot) the bot's own
+    // connection is read, as before.
+    opts: { dbPath?: string } = {},
 ): Promise<PreflightResult[]> {
     const results: PreflightResult[] = [];
 
     // Phase 1: cross-env rules (chain-agnostic).
     results.push(...validateCrossEnvRules());
+
+    // Phase 1b (CLI only): the read-only database step.
+    let facts: PreflightDbFacts | null = null;
+    if (opts.dbPath !== undefined) {
+        const step = preflightDbStep(opts.dbPath, getEnabledChains(registry).map((c) => c.name));
+        results.push(step.result);
+        facts = step.facts;
+    }
 
     // Phase 2: per-chain checks in parallel per chain.
     for (const chain of getEnabledChains(registry)) {
@@ -922,14 +1028,16 @@ export async function preflightDryRun(
             checkWalletBalance(chain),
             checkMevHealth(chain),
             checkHoneypotCheckerCode(chain),
-            checkAntiRugLiveGate(chain),
+            opts.dbPath === undefined
+                ? checkAntiRugLiveGate(chain)
+                : checkAntiRugLiveGate(chain, { antirug_dry_run_started: facts?.antirugDryRunStartedAt[chain.name] ?? null }),
         ]);
         results.push(...chainResults);
     }
 
     // Phase 3: stale-data one-shot.
     try {
-        const staleResults = await checkStaleData();
+        const staleResults = opts.dbPath === undefined ? await checkStaleData() : await checkStaleData(facts?.staleTrades ?? []);
         results.push(...staleResults);
     } catch (err) {
         // Stale-data scanner errors are non-blocking by design; surface as
@@ -939,8 +1047,8 @@ export async function preflightDryRun(
             chain: 'global',
             check: 'stale-data',
             passed: false,
-            reason: `stale-data scan threw: ${(err as Error).message}`,
-            details: { err: (err as Error).message },
+            reason: `stale-data scan threw: ${errorText(err)}`,
+            details: { err: errorText(err) },
         });
     }
 
@@ -994,7 +1102,7 @@ export async function preflight(registry: PreflightRegistry): Promise<void> {
             ]).catch(err =>
                 // Telegram failure (or timeout) must not mask the FATAL exit path.
                 log.warn(
-                    { err: (err as Error).message, chain: r.chain, check: r.check },
+                    { err: errorText(err), chain: r.chain, check: r.check },
                     'Telegram alert during preflight FATAL failed',
                 ),
             ),

@@ -8,15 +8,207 @@
 //
 // Run with `npx ts-node src/main.ts` or `npm start`. preflight, pause and resume do not take the
 // lock and work while it is held.
+//
+// Phase 24 plan 24-13 (AUD-BUY-001, OD-26, D-24): a deliberate buy is a one-shot instruction on the
+// command line, `npm start -- --deliberate-buy --chain eth --token <0x…> --amount <eth>`, parsed here
+// with node:util parseArgs (strict: an unknown flag or a stray argument refuses), checked (the chain
+// enabled, the token a valid address, the amount a positive decimal), and handed to startMultiChainBot
+// after the lock. It is never written to .env, config or the database, so a later plain start can never
+// buy. scripts/deliberate-buy.ts is a thin launcher of this command.
+//
+// Phase 24 plan 24-31 Task 2 (AUD-SCRIPTS-020, 24-REVIEW.md CR-27; operator ruling D-636): after the
+// machine-wide lock, and before the bot loads, the boot refuses while a bot of an older build holds its
+// per-user lock in either home folder the code can work out (refuseIfLegacyPerUserLockHeld) and while
+// any other process has the database open (refuseIfDatabaseOpenElsewhere, an exclusive-mode probe that
+// closes before the bot opens its own connection). The probe is here and not in src/utils/db.ts's open
+// because test/integration/dbGuards.test.ts holds a connection while that module opens the database and
+// expects it to open (D-54). The database path is bootDbPath(env): resolveDbPath's non-Vitest rule,
+// copied with Node built-ins only, because this file may load no repo module but the process lock.
+// Accepted side effect (D-636): the bot refuses to start while any other program, a database viewer
+// included, has the database open.
 
 import * as dotenv from 'dotenv';
-import { computeAddress } from 'ethers';
-import { acquireProcessLock, defaultLockDir } from './utils/processLock';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { parseArgs } from 'node:util';
+import { computeAddress, getAddress, parseEther } from 'ethers';
+import { acquireProcessLock, defaultLockDir, legacyPerUserLockDirs, refuseIfDatabaseOpenElsewhere, refuseIfLegacyPerUserLockHeld } from './utils/processLock';
+
+/** The deliberate-buy instruction parsed from the command line (the shape src/bot.ts DeliberateBuyInstruction takes). */
+export interface DeliberateBuyArgs {
+    chain: string;
+    token: string;
+    amountWei: bigint;
+    amountText: string;
+}
+
+function badArgs(message: string): Error & { code: string } {
+    const err = new Error(
+        `${message}. Usage: npm start -- --deliberate-buy --chain <enabled chain> --token <0x token address> --amount <native amount, e.g. 0.01>`,
+    ) as Error & { code: string };
+    err.code = 'MAIN_BAD_ARGS';
+    return err;
+}
+
+/**
+ * Plan 24-13 (D-24): the bot's command line. No argument: a plain start ({}). `--deliberate-buy` with
+ * `--chain`, `--token` and `--amount`: one deliberate buy after the boot. Anything else refuses
+ * (MAIN_BAD_ARGS): an unknown flag, a positional argument, a missing or repeated value, `--chain`,
+ * `--token` or `--amount` without `--deliberate-buy`, a chain that is not enabled (ENABLED_CHAINS, as
+ * src/chainRegistry.ts reads it: default eth), an invalid address (a mixed-case address must carry a
+ * valid checksum), or an amount that is not a positive decimal (at most 18 decimals).
+ */
+export function parseMainArgs(argv: readonly string[], env: NodeJS.ProcessEnv): { deliberateBuy?: DeliberateBuyArgs } {
+    let parsed: ReturnType<typeof parseDeliberateFlags>;
+    try {
+        parsed = parseDeliberateFlags(argv);
+    } catch (e) {
+        throw badArgs(`Refusing the command line: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    const v = parsed.values;
+    const any = v.chain !== undefined || v.token !== undefined || v.amount !== undefined;
+    if (v['deliberate-buy'] !== true) {
+        if (any) throw badArgs('--chain, --token and --amount are only accepted with --deliberate-buy');
+        return {};
+    }
+    if (v.chain === undefined || v.token === undefined || v.amount === undefined) throw badArgs('--deliberate-buy needs --chain, --token and --amount');
+    const chain = v.chain.trim().toLowerCase();
+    const enabled = (env.ENABLED_CHAINS || 'eth').split(',').map((c) => c.trim().toLowerCase()).filter(Boolean);
+    if (!enabled.includes(chain)) throw badArgs(`--chain ${JSON.stringify(v.chain)} is not an enabled chain (ENABLED_CHAINS: ${enabled.join(', ')})`);
+    let token: string;
+    try {
+        token = getAddress(v.token.trim());
+    } catch {
+        throw badArgs(`--token ${JSON.stringify(v.token)} is not a valid address`);
+    }
+    const amountText = v.amount.trim();
+    if (!/^\d+(?:\.\d+)?$/.test(amountText)) throw badArgs(`--amount ${JSON.stringify(v.amount)} is not a positive decimal number`);
+    let amountWei: bigint;
+    try {
+        amountWei = parseEther(amountText);
+    } catch {
+        throw badArgs(`--amount ${JSON.stringify(v.amount)} has more than 18 decimals`);
+    }
+    if (amountWei <= 0n) throw badArgs(`--amount ${JSON.stringify(v.amount)} must be above 0`);
+    return { deliberateBuy: { chain, token, amountWei, amountText } };
+}
+
+function parseDeliberateFlags(argv: readonly string[]) {
+    return parseArgs({
+        args: [...argv],
+        options: {
+            'deliberate-buy': { type: 'boolean' },
+            chain: { type: 'string' },
+            token: { type: 'string' },
+            amount: { type: 'string' },
+        },
+        strict: true,
+        allowPositionals: false,
+    });
+}
+
+/** The repository root as src/utils/repoRoot.ts findRepoRoot finds it: the nearest package.json named crypto-snipe-bot above this file, real path. */
+function bootRepoRoot(): string {
+    let dir = path.dirname(path.resolve(__filename));
+    for (;;) {
+        const pkg = path.join(dir, 'package.json');
+        if (fs.existsSync(pkg)) {
+            let name: unknown;
+            try {
+                name = JSON.parse(fs.readFileSync(pkg, 'utf8')).name;
+            } catch {
+                name = undefined;
+            }
+            if (name === 'crypto-snipe-bot') return fs.realpathSync.native(dir);
+        }
+        const parent = path.dirname(dir);
+        if (parent === dir) throw new Error(`no package.json named crypto-snipe-bot above ${__filename}`);
+        dir = parent;
+    }
+}
+
+/**
+ * Plan 24-31 (D-636): the database the bot will open, by src/utils/dbPath.ts resolveDbPath's non-Vitest
+ * rule (DB_PATH unset or empty: <repo root>/data/bot.db; ':memory:' stays; anything else resolved
+ * against the repo root), with Node built-ins only (this file may load no repo module but the process
+ * lock). test/unit/mainArgs.test.ts pins it equal to resolveDbPath.
+ */
+export function bootDbPath(env: NodeJS.ProcessEnv): string {
+    const raw = env.DB_PATH;
+    const root = bootRepoRoot();
+    if (raw === undefined || raw === '') return path.join(root, 'data', 'bot.db');
+    if (raw === ':memory:') return raw;
+    return path.resolve(root, raw);
+}
 
 export interface RunMainOptions {
     env: NodeJS.ProcessEnv;
     lockDir: string;
-    startBot: () => void;
+    /**
+     * Plan 24-31 (D-636): the older build's per-user lock folders to read (the entry passes
+     * legacyPerUserLockDirs()). A parameter set only by tests, as lockDir is.
+     */
+    legacyLockDirs: readonly string[];
+    /** Plan 24-31 (D-636): the database to probe before the bot loads (the entry passes bootDbPath(env)). Set only by tests otherwise. */
+    dbPath: string;
+    /**
+     * Starts the bot. Called synchronously, right after the lock is taken and the D-636 checks passed, before runMain returns.
+     * It may return the start's promise (startMultiChainBot does); runMain observes it.
+     */
+    startBot: () => unknown;
+    /**
+     * Phase 24 plan 24-06 (D-01): how a failed start is escalated, a synchronous throw or an
+     * asynchronous rejection of startBot alike. Default escalateStartupFailure. A test seam through a
+     * function parameter only (no env, flag or config reaches it).
+     */
+    onStartupFailure?: (err: unknown) => void;
+}
+
+/** Where escalateStartupFailure writes and how it exits (a test seam; the defaults are the process's). */
+export interface StartupFailureIo {
+    stderr: { write: (text: string) => unknown };
+    exit: (code: number) => void;
+}
+
+/**
+ * Phase 24 plan 24-06 (D-01, OD-6): a start that failed after the lock was taken. Writes
+ * "The bot could not start: <stack or message>" to stderr (the logger may not be loaded) and exits 1,
+ * so a failed start is never a silent unhandled rejection.
+ * Plan 24-25 Task 3 (AUD-BUY-043, CR-01): it covers a start that failed before the bot began its resume
+ * (preflight, the chain contexts). From the reconciliation on, the bot itself contains a failed step
+ * (startMultiChainBot: the UNMONITORED alert and the controlled shutdown, which drains and closes the
+ * database before it exits 1) and its start resolves, so this never exits under armed exit monitors.
+ */
+export function escalateStartupFailure(err: unknown, io: StartupFailureIo = { stderr: process.stderr, exit: (code) => process.exit(code) }): void {
+    const detail = err instanceof Error && err.stack ? err.stack : err instanceof Error ? err.message : String(err);
+    io.stderr.write(`The bot could not start: ${detail}\n`);
+    io.exit(1);
+}
+
+/**
+ * Phase 24 plan 24-06 (D-01): run `start` now (synchronously) and observe how it ends. A
+ * synchronous throw becomes a rejection; the value it returns becomes a promise; the failure handler
+ * is attached before this returns, so the start can never end as an unhandled rejection. The
+ * returned promise resolves once the start finished or its failure was handled.
+ */
+export function observeStart(start: () => unknown, onFailure: (err: unknown) => void): Promise<void> {
+    let result: Promise<unknown>;
+    try {
+        result = Promise.resolve(start());
+    } catch (err) {
+        result = Promise.reject(err);
+    }
+    return result.then(
+        () => undefined,
+        (err: unknown) => {
+            try {
+                onFailure(err);
+            } catch (e) {
+                // The failure handler itself failed: report both where nothing else can fail.
+                process.stderr.write(`The bot could not start: ${err instanceof Error ? err.message : String(err)} (and its escalation failed: ${e instanceof Error ? e.message : String(e)})\n`);
+            }
+        },
+    );
 }
 
 function noWalletError(): Error & { code: string } {
@@ -62,19 +254,30 @@ function walletAddress(env: NodeJS.ProcessEnv): string {
     }
 }
 
-/** Takes the lock for this wallet, then starts the bot. Any lock error propagates (NAC-07). */
-export function runMain(opts: RunMainOptions): { lockFile: string; address: string } {
+/**
+ * Takes the lock for this wallet, refuses while an older build's per-user lock is held or another
+ * process has the database open (D-636), then starts the bot. Any lock or check error propagates (NAC-07).
+ *
+ * Phase 24 plan 24-06 (D-01, review L152@0b6e6a0): runMain owns the asynchronous start. startBot is
+ * still called synchronously on the line after the lock (the lock-before-start order), through
+ * observeStart, which attaches the startup-failure escalation (opts.onStartupFailure, default
+ * escalateStartupFailure) before runMain returns; the observed promise is returned as `started`, so
+ * no caller of runMain can discard a failed start.
+ */
+export function runMain(opts: RunMainOptions): { lockFile: string; address: string; started: Promise<void> } {
     if (opts.env.VITEST) throw vitestSetError();
     const address = walletAddress(opts.env);
     const { lockFile } = acquireProcessLock(opts.lockDir, address);
-    opts.startBot();
-    return { lockFile, address };
+    refuseIfLegacyPerUserLockHeld(opts.legacyLockDirs, address);
+    refuseIfDatabaseOpenElsewhere(opts.dbPath);
+    const started = observeStart(() => opts.startBot(), opts.onStartupFailure ?? escalateStartupFailure);
+    return { lockFile, address, started };
 }
 
 function refusalText(err: unknown): string {
     const code = (err as { code?: unknown } | null | undefined)?.code;
     const message = err instanceof Error ? err.message : String(err);
-    if (code === 'PROCESS_LOCK_HELD' || code === 'PROCESS_LOCK_MECHANISM' || code === 'MAIN_NO_WALLET' || code === 'MAIN_VITEST_SET') {
+    if (code === 'PROCESS_LOCK_HELD' || code === 'PROCESS_LOCK_MECHANISM' || code === 'DB_OPEN_ELSEWHERE' || code === 'MAIN_NO_WALLET' || code === 'MAIN_VITEST_SET' || code === 'MAIN_BAD_ARGS') {
         return `Refusing to start [${code}]: ${message}\n`;
     }
     // Anything else is a failure while loading the bot, where the stack is what diagnoses it.
@@ -84,14 +287,20 @@ function refusalText(err: unknown): string {
 
 if (require.main === module) {
     try {
+        const env = readStartEnv();
+        // Plan 24-13 (D-24): the command line is checked before the lock is taken (a refused command
+        // starts nothing); the deliberate-buy instruction goes to the bot after the lock.
+        const { deliberateBuy } = parseMainArgs(process.argv.slice(2), env);
         runMain({
-            env: readStartEnv(),
+            env,
             lockDir: defaultLockDir(),
+            legacyLockDirs: legacyPerUserLockDirs(),
+            dbPath: bootDbPath(env),
             startBot: () => {
-                // Loaded here, after the lock, so nothing stateful runs before it. Not awaited and
-                // no catch added: startMultiChainBot behaves exactly as before (OD-6, Phase 24).
-                const bot = require('./bot') as { startMultiChainBot: () => unknown };
-                bot.startMultiChainBot();
+                // Loaded here, after the lock, so nothing stateful runs before it. Its promise is
+                // returned to runMain, which escalates a failed start (Phase 24 plan 24-06, D-01).
+                const bot = require('./bot') as { startMultiChainBot: (opts?: { deliberateBuy?: DeliberateBuyArgs }) => unknown };
+                return bot.startMultiChainBot(deliberateBuy ? { deliberateBuy } : {});
             },
         });
     } catch (err) {

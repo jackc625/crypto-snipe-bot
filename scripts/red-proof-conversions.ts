@@ -188,14 +188,26 @@ function swapStatements(a: string, b: string): MutantEdit[] {
         { find: SWAP_MARK, replace: b },
     ];
 }
-const V2_SNAPSHOT = 'await snapshotLpBaseline(ctx, dex, tradeId, pairAddress, null);';
-const V2_REGISTER = 'await registerAntiRugPosition(ctx, dex, tokenAddress, pairAddress, tradeId, null);';
-const V2_EXIT_MONITOR = 'await startExitMonitor(ctx, dex, tokenAddress, null, buyAmountNative, tradeId, originalTokenAmount);';
-const V3_SNAPSHOT = 'await snapshotLpBaseline(ctx, dex, tradeRow.id, poolAddress, feeTier);';
-const V3_REGISTER = 'await registerAntiRugPosition(ctx, dex, targetToken, poolAddress, tradeRow.id, feeTier);';
+// Plan 24-10 Task 5 (AUD-BUY-020, AUD-ANTIRUG-027; OD-27, D-12, D-66): the shared helper now arms the
+// V2 snipe, the V3 snipe (feeTier) and the deliberate buy for the id the trades insert returned; the LP
+// baseline is read before that insert and stored in the row's own transaction (writeLandedBuy), and the
+// helper snapshots it only when that read failed. The rows below keep their names and mutations on the
+// new text: v2-arm-order swaps the helper's snapshot and register, v2-exit-monitor-last moves the exit
+// monitor after the register, deliberate-not-armed drops the deliberate arming, v3-arm-order makes the
+// V3 handler write its row without the baseline (the register then runs with no stored baseline; was:
+// the inline V3 snapshot and register swapped), v3-fee-tier-dropped drops the V3 fee tier from the
+// arming (was: from the inline V3 snapshot).
+// Plan 24-16 Task 1 (AUD-EXIT-001, OD-14, D-28): the helper passes the buy's measured sell tax to the exit
+// monitor (startExitMonitor's last argument) and the V3 handler hands it the verdict's sellTaxBps; the two
+// texts below follow, with the same mutations (v2-exit-monitor-last, v3-fee-tier-dropped).
+const V2_SNAPSHOT = 'if (!baselineStored) await snapshotLpBaseline(ctx, dex, tradeId, pairAddress, feeTier);';
+const V2_REGISTER = 'await registerAntiRugPosition(ctx, dex, tokenAddress, pairAddress, tradeRef(tradeId), feeTier);';
+const V2_EXIT_MONITOR = 'await startExitMonitor(ctx, dex, tokenAddress, feeTier, buyAmountNative, tradeRef(tradeId), originalTokenAmount, sellTaxBps);';
+const V3_WRITE = 'insertedTradeId = writeLandedBuy(v3Intent.id, buyRow, record);';
+const V3_ARM = 'await armPositionMonitoring(ctx, dex, targetToken, poolAddress, insertedTradeId, originalTokenAmount, ctx.chain.snipeAmount, feeTier, record.baseline !== null, safeEvidence?.sellTaxBps);';
 
 export const WIRING_MUTANTS: WiringMutantRow[] = [
-    // armPositionMonitoring, the helper the V2 snipe and the deliberate buy share.
+    // armPositionMonitoring, the helper the V2 snipe, the V3 snipe and the deliberate buy share.
     { name: 'v2-arm-order', file: 'src/bot.ts', edits: swapStatements(V2_SNAPSHOT, V2_REGISTER), expected: ['22', '25'] },
     {
         name: 'v2-exit-monitor-last',
@@ -204,31 +216,38 @@ export const WIRING_MUTANTS: WiringMutantRow[] = [
             { find: V2_EXIT_MONITOR, replace: '' },
             { find: V2_REGISTER, replace: `${V2_REGISTER}\n        ${V2_EXIT_MONITOR}` },
         ],
-        expected: ['22', '23'],
+        // Plan 24-10 Task 5: the V3 snipe arms through the same helper now, so Test 24 fails too.
+        expected: ['22', '23', '24'],
     },
     // recordAndArmDeliberateBuy: the deliberate buy no longer arms the position.
     {
         name: 'deliberate-not-armed',
         file: 'src/bot.ts',
         edits: [{
-            find: '    await armPositionMonitoring(\n        ctx, dex, targetToken, pairAddress, tradeRow.id, originalTokenAmount, ethers.formatEther(amountInWei),\n    );',
+            find: '    await armPositionMonitoring(\n        ctx, dex, targetToken, pairAddress, tradeId, originalTokenAmount, ethers.formatEther(amountInWei), null, record.baseline !== null,\n    );',
             replace: '',
         }],
         expected: ['22'],
     },
-    // The inline V3 wiring in handleNewV3PoolForChain.
-    { name: 'v3-arm-order', file: 'src/bot.ts', edits: swapStatements(V3_SNAPSHOT, V3_REGISTER), expected: ['24', '25'] },
+    // The V3 wiring in handleNewV3PoolForChain (its write and its call of the shared helper).
+    {
+        name: 'v3-arm-order',
+        file: 'src/bot.ts',
+        edits: [{ find: V3_WRITE, replace: 'insertedTradeId = insertTradeAndLinkIntent(v3Intent.id as number, buyRow);' }],
+        // Plan 24-10 Task 5: Test 25 rejects the baseline read, so a write without it changes nothing there.
+        expected: ['24'],
+    },
     {
         name: 'v3-fee-tier-dropped',
         file: 'src/bot.ts',
-        edits: [{ find: V3_SNAPSHOT, replace: 'await snapshotLpBaseline(ctx, dex, tradeRow.id, poolAddress, null);' }],
+        edits: [{ find: V3_ARM, replace: V3_ARM.replace('snipeAmount, feeTier,', 'snipeAmount, null,') }],
         expected: ['24'],
     },
     // startMultiChainBot: the anti-rug resume runs before the exit-engine resume.
     {
         name: 'boot-resume-order',
         file: 'src/bot.ts',
-        edits: swapStatements('resumeMultiChainMonitoring(contexts);', 'await resumeAntiRugMonitoring(contexts);'),
+        edits: swapStatements('await resumeMultiChainMonitoring(contexts);', 'await resumeAntiRugMonitoring(contexts);'),
         expected: ['26'],
     },
     // The getResumeAntiRugTrades statement keeps positions that have no baseline row.
@@ -252,7 +271,14 @@ const CLI_PREFLIGHT_MUTANTS: MutantRow[] = [
         project: 'integration',
         testFile: PREFLIGHT_CLI_TEST,
         file: 'scripts/preflight.ts',
-        edits: [{ find: "import { logger } from '../src/utils/logger';", replace: "import { logger } from '../src/utils/logger';\nimport '../src/bot';" }],
+        // Plan 24-14 Task 3: the logger is required inside main() (stage 2), so the row's find text moved
+        // there; the mutation is the same (the CLI's run loads the bot module).
+        edits: [
+            {
+                find: "const { logger } = require('../src/utils/logger') as typeof import('../src/utils/logger');",
+                replace: "const { logger } = require('../src/utils/logger') as typeof import('../src/utils/logger');\n    require('../src/bot');",
+            },
+        ],
         reach: 'child',
         expected: [PREFLIGHT_LOAD_TITLE],
         messageIncludes: 'to deeply equal []',
@@ -366,7 +392,8 @@ const ENTRY_TEST_4 = `${MAIN_ENTRY_SUITE} > (4) the boot entry imports nothing s
 const ENTRY_TEST_4_BASE = `${MAIN_ENTRY_SUITE} > (4) src/main.ts imports nothing stateful and loads the bot only inside startBot, after the lock`;
 const ENTRY_TEST_5 = `${MAIN_ENTRY_SUITE} > (5) src/bot.ts: the first statement is the direct-entry guard and require.main refuses`;
 const ENTRY_TEST_6 = `${MAIN_ENTRY_SUITE} > (6) directEntry.ts imports only fs and path; neither boot file calls console`;
-const MAIN_LOCK_IMPORT = "import { acquireProcessLock, defaultLockDir } from './utils/processLock';";
+// Plan 24-31 Task 2 (D-636): the boot entry also imports the older-build lock check and the database probe.
+const MAIN_LOCK_IMPORT = "import { acquireProcessLock, defaultLockDir, legacyPerUserLockDirs, refuseIfDatabaseOpenElsewhere, refuseIfLegacyPerUserLockHeld } from './utils/processLock';";
 const entryRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile'>): MutantRow => ({ group: 'cli-entry', project: 'unit', testFile: MAIN_ENTRY_TEST, ...row });
 const CLI_ENTRY_MUTANTS: MutantRow[] = [
     ...(['./config', './utils/db', './bot'] as const).map((spec) =>
@@ -388,9 +415,13 @@ const CLI_ENTRY_MUTANTS: MutantRow[] = [
         name: 'main-starts-before-lock',
         only: '\\(1\\) starts the bot',
         file: 'src/main.ts',
+        // Plan 24-06 (D-01): runMain starts the bot through observeStart on the line after the lock;
+        // the mutation is unchanged, the start moved before the lock acquisition.
+        // Plan 24-31 Task 2 (D-636): the lock is now followed by the older-build lock check and the
+        // database probe; the start moves above all three.
         edits: [{
-            find: '    const { lockFile } = acquireProcessLock(opts.lockDir, address);\n    opts.startBot();',
-            replace: '    opts.startBot();\n    const { lockFile } = acquireProcessLock(opts.lockDir, address);',
+            find: '    const { lockFile } = acquireProcessLock(opts.lockDir, address);\n    refuseIfLegacyPerUserLockHeld(opts.legacyLockDirs, address);\n    refuseIfDatabaseOpenElsewhere(opts.dbPath);\n    const started = observeStart(() => opts.startBot(), opts.onStartupFailure ?? escalateStartupFailure);',
+            replace: '    const started = observeStart(() => opts.startBot(), opts.onStartupFailure ?? escalateStartupFailure);\n    const { lockFile } = acquireProcessLock(opts.lockDir, address);\n    refuseIfLegacyPerUserLockHeld(opts.legacyLockDirs, address);\n    refuseIfDatabaseOpenElsewhere(opts.dbPath);',
         }],
         reach: 'vite',
         expected: [ENTRY_TEST_1],
@@ -399,9 +430,10 @@ const CLI_ENTRY_MUTANTS: MutantRow[] = [
     entryRow({
         name: 'bot-guard-not-first',
         file: 'src/bot.ts',
+        // Plan 24-20: the ethers import no longer names EventLog (a Wave C change); same mutation on the new text.
         edits: [{
-            find: 'import \'./guards/directEntry\';\nimport { ethers, Contract, WebSocketProvider, EventLog } from "ethers";',
-            replace: 'import { ethers, Contract, WebSocketProvider, EventLog } from "ethers";\nimport \'./guards/directEntry\';',
+            find: 'import \'./guards/directEntry\';\nimport { ethers, Contract, WebSocketProvider } from "ethers";',
+            replace: 'import { ethers, Contract, WebSocketProvider } from "ethers";\nimport \'./guards/directEntry\';',
         }],
         reach: 'worker',
         expected: [ENTRY_TEST_5],
@@ -531,8 +563,15 @@ const reasonRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile' | 'file
     file: 'src/exitEngine.ts',
     ...row,
 });
-const GAS_LINE = "const gasMultiplier = reason === 'anti-rug' ? ctx.chain.antiRug.gasMultiplier : undefined;";
-const PRIV_LINE = 'const priv = await submitPrivateSell(ctx, txBuilder, attempts, gasMultiplier);';
+// Plan 24-20: Wave C (24-18, Emergency Sell All) gives operator-emergency the anti-rug multiplier too; the
+// rows keep their mutations (the multiplier never computed; computed for every reason) on the new text.
+const GAS_LINE = "const gasMultiplier = reason === 'anti-rug' || reason === 'operator-emergency' ? ctx.chain.antiRug.gasMultiplier : undefined;";
+// Plan 24-12 (AUD-TX-010): the call gained the sell's leg as its last argument.
+// Plan 24-17 Task 5 (AUD-EXIT-007, D-35): the call gained its trailing onSigned hook (the exit's signedAny
+// flag); the row keeps its mutation (the multiplier not passed), on the new text.
+// Plan 24-20: Wave C renamed the builder (sellBuilder) and gave the call multi-line signed and contest
+// callbacks, so the find is the call's stable head; the mutation (the multiplier not passed) is unchanged.
+const PRIV_LINE = "const priv = await submitPrivateSell(ctx, sellBuilder, attempts, gasMultiplier, onSellFinality,";
 const PARTIAL_D10 = '// D-10: Record each partial sell as separate trade row';
 // Tests 2, 3 and 3b each select themselves (Test 3 alone would also match Test 3b).
 const ONLY_T2_T3_T3B = 'Test (2: when reason=|3: when reason !==|3b: gasMultiplier is threaded)';
@@ -541,9 +580,11 @@ const REASON_MUTANTS: MutantRow[] = [
         name: 'reason-union-drops-antirug',
         only: "Test 1: the reason parameter type includes 'anti-rug'",
         edits: [
+            // Plan 24-20: Wave C moved the parameter's union into the FullSellReason alias (with the
+            // operator reasons); the row still drops 'anti-rug' from the type of executeFullSell's reason.
             {
-                find: "    reason: 'trailing-stop' | 'stop-loss' | 'urgency-market-sell' | 'anti-rug',",
-                replace: "    reason: 'trailing-stop' | 'stop-loss' | 'urgency-market-sell',",
+                find: "export type FullSellReason = 'trailing-stop' | 'stop-loss' | 'urgency-market-sell' | 'anti-rug' | 'operator-sell' | 'operator-emergency';",
+                replace: "export type FullSellReason = 'trailing-stop' | 'stop-loss' | 'urgency-market-sell' | 'operator-sell' | 'operator-emergency';",
             },
         ],
         reach: 'worker',
@@ -556,7 +597,7 @@ const REASON_MUTANTS: MutantRow[] = [
     reasonRow({
         name: 'antirug-gas-dropped',
         only: ONLY_T2_T3_T3B,
-        edits: [{ find: GAS_LINE, replace: "const gasMultiplier = reason === 'anti-rug' ? undefined : undefined;" }],
+        edits: [{ find: GAS_LINE, replace: "const gasMultiplier = reason === 'anti-rug' || reason === 'operator-emergency' ? undefined : undefined;" }],
         reach: 'vite',
         expected: [REASON_T2, REASON_T3B],
         messageIncludes: 'undefined',
@@ -572,7 +613,7 @@ const REASON_MUTANTS: MutantRow[] = [
     reasonRow({
         name: 'multiplier-not-threaded',
         only: ONLY_T2_T3_T3B,
-        edits: [{ find: PRIV_LINE, replace: 'const priv = await submitPrivateSell(ctx, txBuilder, attempts, undefined);' }],
+        edits: [{ find: PRIV_LINE, replace: "const priv = await submitPrivateSell(ctx, sellBuilder, attempts, undefined, onSellFinality," }],
         reach: 'vite',
         expected: [REASON_T2, REASON_T3B],
         messageIncludes: 'undefined',
@@ -618,7 +659,9 @@ const SIGINT_MUTANTS: MutantRow[] = [
     }),
     sigintRow({
         name: 'grace-knob-ignored',
-        edits: [{ find: 'const graceRaw = process.env.SIGINT_GRACE_MS;', replace: 'const graceRaw = undefined;' }],
+        // Plan 24-09 Task 1 (AUD-DB-001): the read moved to the shared parser; the same mutation (the
+        // knob ignored, so the default 8000 ms applies) is now the parser read of an empty environment.
+        edits: [{ find: "return readEnvNumber('SIGINT_GRACE_MS');", replace: "return readEnvNumber('SIGINT_GRACE_MS', {});" }],
         expected: [SIGINT_LISTENERS],
         messageIncludes: 'exit calls at 1234 ms: expected [] to deeply equal [ [ 1 ] ]',
     }),
@@ -679,7 +722,21 @@ const INCLUSION_MUTANTS: MutantRow[] = [
     inclusionRow({
         name: 'buy-submit-outside-lock',
         file: 'src/bot.ts',
-        edits: [{ find: 'return withNonceLock(ctx.wallet.address, () => sendTxWithRetry(txBuilder, ctx));', replace: 'return sendTxWithRetry(txBuilder, ctx);' }],
+        // Plan 24-20: Wave C (24-18, AUD-BUY-011) added the stop/pause re-check inside the lock.
+        // Plan 24-26 (slice 3): 24-25 deleted the intent-less branch this row edited (AUD-BUY-053, WR-08,
+        // f762231e), and AUD-TX-037 put the chain first in every lock call. The row now edits the buy submit
+        // that remains: submitBuyTx's withNonceLock call becomes an async function called at once, so the
+        // buy's body (its intent row and its send) runs while another holder has the wallet lock.
+        edits: [
+            {
+                find: 'return withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {',
+                replace: 'return (async () => {',
+            },
+            {
+                find: "}, { op: 'buy.snipe' });",
+                replace: '})();',
+            },
+        ],
         reach: 'vite',
         expected: [D_RECORD_TITLE],
         messageIncludes: 'buy submits while the wallet lock is held: expected "vi.fn()" to not be called at all, but actually been called 1 times',
@@ -754,8 +811,8 @@ export const CONVERTED_TESTS: ConvertedTestRow[] = [
     ...[
         { title: `${BOT_WIRING_GUARDS} > Test 22: the shared armPositionMonitoring helper calls snapshotLpBaseline BEFORE registerAntiRugPosition`, mutants: ['v2-arm-order', 'v2-exit-monitor-last', 'deliberate-not-armed'] },
         { title: `${BOT_WIRING_GUARDS} > Test 23: the shared armPositionMonitoring helper calls registerAntiRugPosition parallel to startExitMonitor`, mutants: ['v2-exit-monitor-last'] },
-        { title: `${BOT_WIRING_GUARDS} > Test 24: V3 buy-success branch calls snapshotLpBaseline + registerAntiRugPosition with feeTier`, mutants: ['v3-arm-order', 'v3-fee-tier-dropped'] },
-        { title: `${BOT_WIRING_GUARDS} > Test 25: snapshot failure handled via try/catch + 'antirug.baseline-snapshot-failed' log`, mutants: ['v2-arm-order', 'v3-arm-order'] },
+        { title: `${BOT_WIRING_GUARDS} > Test 24: V3 buy-success branch calls snapshotLpBaseline + registerAntiRugPosition with feeTier`, mutants: ['v2-exit-monitor-last', 'v3-arm-order', 'v3-fee-tier-dropped'] },
+        { title: `${BOT_WIRING_GUARDS} > Test 25: snapshot failure handled via try/catch + 'antirug.baseline-snapshot-failed' log`, mutants: ['v2-arm-order'] },
         { title: `${BOT_WIRING_GUARDS} > Test 26: startMultiChainBot calls resumeAntiRugMonitoring AFTER resumeMultiChainMonitoring`, mutants: ['boot-resume-order'] },
         { title: `${BOT_WIRING_RUNTIME} > Test 31: pre-Phase-19 trades (no lp_baseline) are excluded by INNER JOIN`, mutants: ['resume-query-includes-unbaselined'] },
     ].map((r) => ({ testFile: BOT_WIRING_TEST, baseTitle: r.title, currentTitle: r.title, mutants: r.mutants })),

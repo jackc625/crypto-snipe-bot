@@ -1,0 +1,80 @@
+{
+  "id": "AUD-TESTI-044",
+  "title": "Plan 24-28 registered and fixed eight findings (AUD-API-032, AUD-API-033, AUD-DASH-028, AUD-TESTI-039 to -043) and converted their claims to fixedBug, but added none of them to the Phase 24 population additions, so check.ts --stage phase24 fails 12 fixedBug calls in 8 test files with \"cites no Phase 24 population or addition entry\" and gate run D reads GATE_FAIL=1",
+  "kind": "finding",
+  "area": "test",
+  "slice": "TESTI",
+  "severity": "S4",
+  "capital_impact": "none",
+  "classes": [
+    "C19"
+  ],
+  "files": [
+    ".planning/audit/inputs/phase24-population.json",
+    "test/realpath/triage/AUD-API-032.test.ts",
+    "test/realpath/triage/AUD-API-033.test.ts",
+    "test/realpath/triage/AUD-DASH-028.test.ts",
+    "test/realpath/triage/AUD-TESTI-039.test.ts",
+    "test/realpath/triage/AUD-TESTI-040.test.ts",
+    "test/realpath/triage/AUD-TESTI-041.test.ts",
+    "test/realpath/triage/AUD-TESTI-042.test.ts",
+    "test/realpath/triage/AUD-TESTI-043.test.ts"
+  ],
+  "evidence": [
+    {
+      "type": "command",
+      "ref": "bash .planning/phases/24-capital-safety-fixes/gate/wave-gate.sh D \"$TEMP/gate-24-29\" (plan 24-29 slice 1, Node 22.16.0, 2026-12-05, HEAD 121303cb)",
+      "note": "every other step passed (tsc x3; full railed suite 441 files 2526/2526 under verify-prod-untouched, verdict untouched, run vpu-20261205T064620-1232-72058f; recordings compared; both mock gates; signing census; mutant manifest; check-commit-taxonomy; triage RESULT PASS; src/scripts/dashboard clean); check.ts --stage phase24 --through-wave D printed 12 FAIL lines, one per fixedBug call of the eight IDs, and RESULT FAIL stage=phase24 through=D fail=12 pending=0 warn=0"
+    },
+    {
+      "type": "code",
+      "ref": ".planning/audit/tools/check.ts:1526-1534@121303cb095d3cb2349ecee40fe368efeda7279c",
+      "note": "every fixedBug call must cite an ID in the frozen ids or the additions of inputs/phase24-population.json (or HARNESS-SELFTEST); rule 8 (check.ts:1589) also needs each addition to cite a Phase 24 ruling and a decided Phase 24 card that lists it"
+    },
+    {
+      "type": "command",
+      "ref": "node -e (read of .planning/audit/inputs/phase24-population.json and every findings/*.json at 121303cb)",
+      "note": "population: 107 ids, 126 additions, the last added by 24-27 (26ae5dd8, AUD-TESTI-038); the findings with a phase-24 triage record outside ids and additions are the eight 24-28 IDs (all found 2026-11-23, outcome fixed, od_ref null) and AUD-ANTIRUG-007 (outcome duplicate, cited by no fixedBug call, so not flagged)"
+    },
+    {
+      "type": "command",
+      "ref": "node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts --stage phase24 --through-wave D (24-29 slice 2, Node 22.16.0, 2026-12-05, working tree of 34705826)",
+      "note": "RESULT PASS stage=phase24 through=D fail=0 pending=0 warn=0 after the placement; check.ts --stage triage RESULT PASS stage=triage fail=0"
+    }
+  ],
+  "sibling_sites_checked": "Every finding with a phase-24 triage record was compared with the population file (ids, additions, removals): only the eight 24-28 IDs and AUD-ANTIRUG-007 are outside it, and the 12 FAIL lines are exactly the fixedBug calls of those eight. Plans 24-25 to 24-27 added a row for each finding they registered (3fae948f, b902dcfc, 90e3f64e, 3898f760, e44e28ca, 26ae5dd8). The orchestrator's post-plan check after 24-28 ran check.ts --stage triage, which does not apply the citation rule, so the gap first showed at this gate run.",
+  "status": "fixed",
+  "fixed_by": "3470582652e3aebffb3f3f2620d0eef5d27f28af",
+  "red_proof": "check.ts --stage phase24 --through-wave D at 121303cb (gate run D, 24-29 slice 1): RESULT FAIL stage=phase24 through=D fail=12, each \"fixedBug(<ID>) cites no Phase 24 population or addition entry\" for the eight IDs; at 34705826 (od_ref, wave D additions row and card findings entry for each): RESULT PASS stage=phase24 through=D fail=0 pending=0 warn=0, and check.ts --stage triage RESULT PASS.",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S4, capital none, graded by the 24-29 slice 1 executor under the operator standing instruction of 2026-11-11 (all bugs get fixed; no severity interrupts), without a stop. No src/, scripts/ or test behavior is wrong: the eight fixes are in and their tests pass in the gate suite. The register is incomplete: the eight IDs sit outside the phase24 closure rules and the round gate cannot pass, which blocks SEAL-24b until it is fixed. Class C19 follows the TESTI test-hygiene precedent (AUD-TESTI-039 to -043); no AUDIT-03 class names a register gap.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-API-032",
+    "AUD-API-033",
+    "AUD-DASH-028",
+    "AUD-TESTI-039",
+    "AUD-TESTI-040",
+    "AUD-TESTI-041",
+    "AUD-TESTI-042",
+    "AUD-TESTI-043"
+  ],
+  "tags": [
+    "phase-24",
+    "register",
+    "gate"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Done (34705826): the eight IDs have od_ref, a wave D additions row and a card findings entry (AUD-API-032 OD-65/D-48, AUD-API-033 OD-58/D-21, AUD-DASH-028 OD-50/D-43, AUD-TESTI-039 to -043 OD-75/D-120), following 3898f760; gate run D re-run in 24-29 slice 2.",
+  "reported_by": [
+    "claude (24-29 slice 1 executor)"
+  ],
+  "found_date": "2026-12-05",
+  "audited_sha": "121303cb095d3cb2349ecee40fe368efeda7279c",
+  "affected_cases": [],
+  "owner_phase": "24",
+  "found_phase": "24"
+}

@@ -42,10 +42,17 @@
     }
   ],
   "sibling_sites_checked": "Pending entries are keyed per pool (AUD-ANTIRUG-012). Position NFT owners appear as the manager contract on both events.",
-  "status": "candidate",
+  "status": "verified",
   "severity_rationale": "S3 candidate: needs an allowlisted Collect in the same few blocks as a malicious Burn.",
   "recommendation": "Match a Collect to the Burn owner and range before cancelling the pending check; decide in card ANTIRUG-03. Phase 29 (S2-S4). Nothing is fixed in Phase 22 (NAC-13).",
   "external_sources": [
     "codex-ANTIRUG-10"
-  ]
+  ],
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "Pending V3 Burns keyed by (pool, owner, tickLower, tickUpper); a Collect consumes only the pending Burn of its own position, another position's Collect leaves it pending",
+    "test_id": "AUD-ANTIRUG-019",
+    "fix_commit": "939f650622dd0666709bba40f8ecd32d823b6207"
+  }
 }

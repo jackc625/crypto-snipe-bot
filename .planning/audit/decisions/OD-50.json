@@ -1,8 +1,19 @@
 {
   "area": "ANTIRUG",
-  "status": "open",
+  "status": "decided",
   "keep_current_option_id": "keep-current",
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-43 (OD-50): persist-and-alert.** A circuit-breaker trip and its trigger events are persisted and restored at boot; only the dashboard reset clears them; a Telegram alert fires at boot for every chain that starts tripped. — **Reversibility:** one-way — a schema addition.",
+    "ruling_ids": [
+      "D-43"
+    ],
+    "ruling_sha256": "d128ab023fc96de51d08be7e7ccb0a86afa02aa27ad79fa5cc82cbeef392e935",
+    "option_ids": [
+      "persist-and-alert"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "id": "OD-50",
   "title": "Circuit-breaker trip across a restart",
   "capital": true,
@@ -30,7 +41,11 @@
   "default": "Keep current behaviour until the owning phase decides (milestone contract).",
   "behavior_impact": "Decides whether a breaker trip survives a restart.",
   "findings": [
-    "AUD-ANTIRUG-010"
+    "AUD-ANTIRUG-010",
+    "AUD-DASH-017",
+    "AUD-DASH-024",
+    "AUD-DASH-026",
+    "AUD-DASH-028"
   ],
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)",
   "proposed_from": "ANTIRUG-04"

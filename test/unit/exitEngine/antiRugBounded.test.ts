@@ -34,10 +34,16 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const executeFullSellMock = vi.fn();
 vi.mock('../../../src/exitEngine', () => ({
+    reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     executeFullSell: executeFullSellMock,
+    // Plan 24-27 Task 1 (AUD-EXIT-032): the dispatch's give-up bound; here the WATCHDOG_BUDGET_MS floor.
+    exitGiveUpMs: () => Number(process.env.WATCHDOG_BUDGET_MS || 60000),
 }));
 
 vi.mock('../../../src/utils/exitManager', () => ({
+    // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
+    requestAntiRugUpgrade: () => null,
+    markAntiRugAttempt: () => {},
     clearAllTimersForToken: vi.fn(),
 }));
 
@@ -55,6 +61,9 @@ vi.mock('../../../src/anti-rug/circuitBreaker', () => ({
     isCircuitBreakerTripped: isCircuitBreakerTrippedMock,
     incrementCircuitBreaker: incrementCircuitBreakerMock,
 }));
+// Plan 24-19 Task 10 (AUD-DASH-003): exitTrigger's dry-run evidence writer, a leaf of its import graph
+// (the dry-run path is not under test here; its module would open the database at import).
+vi.mock('../../../src/anti-rug/dryRunOutcomes', () => ({ recordDryRunDetection: vi.fn(async () => undefined) }));
 
 let mod: typeof import('../../../src/anti-rug/exitTrigger');
 
@@ -88,7 +97,7 @@ const EVAL = {
 
 beforeEach(async () => {
     vi.resetModules();
-    process.env.WATCHDOG_BUDGET_MS = '1000'; // small budget for the test
+    process.env.WATCHDOG_BUDGET_MS = '60000'; // the smallest budget the parser accepts is 50000
     mod = await import('../../../src/anti-rug/exitTrigger');
     executeFullSellMock.mockReset();
     isCircuitBreakerTrippedMock.mockReset().mockReturnValue(false);
@@ -118,7 +127,7 @@ describe('Phase 21.2 / WR-02 — the anti-rug exit is wall-clock-bounded (REAL b
         void p.then((v) => { settled = true; value = v; });
 
         // Before the budget: still pending.
-        await vi.advanceTimersByTimeAsync(500);
+        await vi.advanceTimersByTimeAsync(59_500);
         expect(settled).toBe(false);
 
         // Cross the budget → the bound frees the awaiting path.
@@ -141,7 +150,7 @@ describe('Phase 21.2 / WR-02 — the anti-rug exit is wall-clock-bounded (REAL b
             ctx, V2_DEX as unknown as Parameters<typeof mod.triggerAntiRugExit>[1],
             TOKEN, null, 42, EVAL,
         );
-        await vi.advanceTimersByTimeAsync(1200);
+        await vi.advanceTimersByTimeAsync(60_200);
         await p;
 
         expect(incrementCircuitBreakerMock).toHaveBeenCalledTimes(1);

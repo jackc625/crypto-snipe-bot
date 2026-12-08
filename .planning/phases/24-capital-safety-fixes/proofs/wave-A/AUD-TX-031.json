@@ -1,0 +1,160 @@
+{
+  "id": "AUD-TX-031",
+  "kind": "finding",
+  "head": "c119d38b11d5af964b19a9ab03db74778bbb8811",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "c119d38b11d5af964b19a9ab03db74778bbb8811"
+  ],
+  "provedAt": "c119d38b11d5af964b19a9ab03db74778bbb8811",
+  "revertedPaths": [
+    "src/bot.ts",
+    "src/exitEngine.ts",
+    "src/utils/db.ts",
+    "src/utils/txManager.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-TX-031.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-TX-031.test.ts": "8d6004b5c95c3ff7c525acf110c1a574c5953b6d920ebb87ba31610d3765ae82"
+  },
+  "tests": [
+    "reorged-deliberate-private-buy-ends-failed: a deliberate buy whose private bundle is reorged out stays pending and armed for good",
+    "reorged-deliberate-public-buy-ends-failed: a deliberate buy whose public transaction is reorged out stays pending and armed for good",
+    "reorged-full-sell-row-removed: a reorged-out full sell keeps its trade row, marked failed, where the money readers count it",
+    "reorged-partial-sell-repaired: a reorged-out take-profit partial sell keeps its sold row and its completed target for good",
+    "reorged-sales-not-counted-by-money-readers: a reorged-out partial sell and full sell still count as sales in exposure, daily loss and P&L"
+  ],
+  "claims": [
+    "reorged-deliberate-private-buy-ends-failed",
+    "reorged-deliberate-public-buy-ends-failed",
+    "reorged-full-sell-row-removed",
+    "reorged-partial-sell-repaired",
+    "reorged-sales-not-counted-by-money-readers"
+  ],
+  "assertions": [
+    {
+      "claim": "reorged-deliberate-private-buy-ends-failed",
+      "file": "test/realpath/triage/AUD-TX-031.test.ts",
+      "testTitle": "reorged-deliberate-private-buy-ends-failed: a deliberate buy whose private bundle is reorged out stays pending and armed for good",
+      "correctSha256": "ab08a7de3ee7df93f3e4b6599254fd4abba0b82936bf13267ef2d8e89e6e7386",
+      "actualSha256": "8618d9389b4dc449d173f3426348efc99be81229eda45ca410c1c06039b235a4"
+    },
+    {
+      "claim": "reorged-deliberate-public-buy-ends-failed",
+      "file": "test/realpath/triage/AUD-TX-031.test.ts",
+      "testTitle": "reorged-deliberate-public-buy-ends-failed: a deliberate buy whose public transaction is reorged out stays pending and armed for good",
+      "correctSha256": "ab08a7de3ee7df93f3e4b6599254fd4abba0b82936bf13267ef2d8e89e6e7386",
+      "actualSha256": "8618d9389b4dc449d173f3426348efc99be81229eda45ca410c1c06039b235a4"
+    },
+    {
+      "claim": "reorged-full-sell-row-removed",
+      "file": "test/realpath/triage/AUD-TX-031.test.ts",
+      "testTitle": "reorged-full-sell-row-removed: a reorged-out full sell keeps its trade row, marked failed, where the money readers count it",
+      "correctSha256": "87d1bfb53d47284a32252e17dd81c5a7662b2ab6ed982486bc3ed5188e23bfd5",
+      "actualSha256": "8618d9389b4dc449d173f3426348efc99be81229eda45ca410c1c06039b235a4"
+    },
+    {
+      "claim": "reorged-partial-sell-repaired",
+      "file": "test/realpath/triage/AUD-TX-031.test.ts",
+      "testTitle": "reorged-partial-sell-repaired: a reorged-out take-profit partial sell keeps its sold row and its completed target for good",
+      "correctSha256": "a4d2a789856fe4136d5090a5c0981d20398eee9bd84c1df730046f782297df94",
+      "actualSha256": "8618d9389b4dc449d173f3426348efc99be81229eda45ca410c1c06039b235a4"
+    },
+    {
+      "claim": "reorged-sales-not-counted-by-money-readers",
+      "file": "test/realpath/triage/AUD-TX-031.test.ts",
+      "testTitle": "reorged-sales-not-counted-by-money-readers: a reorged-out partial sell and full sell still count as sales in exposure, daily loss and P&L",
+      "correctSha256": "0f37ebb5bc7d3da3f42407485912b6a63183f6fe6e0789bdc47b2243ced20826",
+      "actualSha256": "8618d9389b4dc449d173f3426348efc99be81229eda45ca410c1c06039b235a4"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261115T233548-23524-ad00d5"
+      },
+      "total": 5,
+      "failed": 5,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "reorged-partial-sell-repaired",
+        "reorged-deliberate-private-buy-ends-failed",
+        "reorged-deliberate-public-buy-ends-failed",
+        "reorged-full-sell-row-removed",
+        "reorged-sales-not-counted-by-money-readers"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261115T233602-13672-8bec99"
+      },
+      "total": 5,
+      "failed": 5,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "reorged-partial-sell-repaired",
+        "reorged-deliberate-private-buy-ends-failed",
+        "reorged-deliberate-public-buy-ends-failed",
+        "reorged-full-sell-row-removed",
+        "reorged-sales-not-counted-by-money-readers"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261115T233617-9560-da8d93"
+      },
+      "total": 5,
+      "failed": 0,
+      "passed": 5,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261115T233625-3008-10e95f"
+      },
+      "total": 5,
+      "failed": 0,
+      "passed": 5,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-15T23:35:39.159Z",
+  "finishedAt": "2026-11-15T23:36:30.513Z"
+}

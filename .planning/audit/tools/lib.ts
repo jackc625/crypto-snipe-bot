@@ -91,18 +91,131 @@ export const LIFECYCLE_TEXT =
 // Phase 23 triage record (D-21). Shared by check.ts (the rules) and
 // set-triage.ts (the one writer), so the two can never disagree; the written
 // contract is PROTOCOL.md "Phase 23 triage record".
-export const TRIAGE_OUTCOMES = ['confirmed', 'NOT-A-BUG', 'fixed', 'unreproduced'];
+export const TRIAGE_OUTCOMES = ['confirmed', 'NOT-A-BUG', 'fixed', 'unreproduced', 'duplicate'];
+/** Outcomes valid only on a Phase 24 record (phase "24"): a duplicate candidate (AC-18, plan 24-02 Task 4). */
+export const PHASE24_ONLY_OUTCOMES = ['duplicate'];
 /** Every key a triage block may carry, in the order set-triage.ts writes them. */
 export const TRIAGE_KEYS = [
-    'outcome', 'phase', 'note', 'test_id', 'proof', 'rail_test', 'ruling_ref', 'needs_fork', 'fork_question',
-    'fork_ref', 'manual_evidence', 'proven_claims', 'open_claims', 'evidence',
+    'outcome', 'phase', 'note', 'test_id', 'proof', 'fix_commit', 'rail_test', 'ruling_ref', 'needs_fork', 'fork_question',
+    'fork_ref', 'manual_evidence', 'proven_claims', 'open_claims', 'evidence', 'assertion_edits',
 ];
+/** Every key of one triage.assertion_edits entry (plan 24-02 Task 4), in the order set-triage.ts writes them. */
+export const ASSERTION_EDIT_KEYS = [
+    'claim', 'proof_correct_sha256', 'proof_actual_sha256', 'head_correct_sha256', 'head_actual_sha256', 'commits', 'verdict', 'reviewed_by', 'note',
+];
+/** The only verdicts an independent gate reviewer records for a converted assertion edited after its proof (a weaker one is never recorded). */
+export const ASSERTION_EDIT_VERDICTS = ['stricter', 'equivalent'];
+/** The fork checks a phase-24 needs_fork record may name: exactly the IDs plan 24-04 writes into 24-FORK-RESULTS.json. */
+export const PHASE24_FORK_CHECKS = ['UFV-06', 'UFV-07', 'UFV-08', 'UFV-09', 'OD-14', 'D-34', 'D-42'];
+/** Where a Phase 24 R2 proof record lives, repo-relative (24-FIX-PROTOCOL.md section 3 step 5). */
+export const PHASE24_PROOFS_DIR = '.planning/phases/24-capital-safety-fixes/proofs/';
+
 /** Same claim shape the marker enforces (test/realpath/harness/knownBug.ts CLAIM_RE). */
 export const CLAIM_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** Operator review records: reviews/<ID>.json, for example TRIAGE-REVIEW-01. */
 export const REVIEW_ID_RE = /^[A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*-\d{2,}$/;
 /** Unrun fork verification entries in inputs/unrun-fork-verifications.json. */
 export const UFV_ID_RE = /^UFV-\d{2,}$/;
+
+// Phase 24 ruling record (plan 24-01; PROTOCOL.md section 8). Shared by
+// check.ts (the card rule) and set-ruling.ts (the one writer), so the two can
+// never disagree about what a recorded ruling is.
+/** An operator ruling ID in a phase CONTEXT.md, for example D-02. */
+export const RULING_ID_RE = /^D-\d{2,}$/;
+/** The committed card-to-ruling map every Phase 24 decided card is held to. */
+export const PHASE24_RULING_MAP_REL = 'inputs/phase24-ruling-map.json';
+/** Every key a Phase 24 `decided` block may carry, in the order set-ruling.ts writes them. */
+export const PHASE24_DECIDED_KEYS = ['date', 'ruling', 'ruling_ids', 'ruling_sha256', 'option_ids', 'ruling_ref', 'provisional'];
+/** The finding phase keys (`found_phase`, `owner_phase`): a phase number as a string, for example "24" or "24.1". */
+export const PHASE_NUMBER_RE = /^\d+(?:\.\d+)?$/;
+
+// Phase 24 register check (plan 24-02; PROTOCOL.md "Phase 24 closure check").
+// The frozen population is judged against these fixed constants, never the
+// population file's own count: deleting an ID and decrementing `count` changes
+// neither, so it fails (AC-04). Computed once, in the commit that wrote
+// inputs/phase24-population.json, over its 107 `ids` sorted in code-point order
+// and joined with "\n".
+/** The number of frozen Phase 24 population entries (24-SPEC "Frozen population", AC-01). */
+export const PHASE24_FROZEN_COUNT = 107;
+/** sha256 of the 107 frozen IDs, sorted and joined with "\n". */
+export const PHASE24_FROZEN_IDS_SHA256 = '8b5f8db23f5c2518223bd1b756e29507287602488e65a3ba66194cec5b8bf866';
+/** The SPEC population groups (A′ is written A'). */
+export const PHASE24_GROUPS = ['A', "A'", 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+/** The waves of `--through-wave`, in order: 0 = none closed; A, B, C = the three fix waves; D = the final judgment (24-FIX-PROTOCOL.md section 12). */
+export const PHASE24_WAVES = ['0', 'A', 'B', 'C', 'D'];
+
+/** Refusal from extractRulingParagraphs; the message names the ruling ID. */
+export class RulingExtractError extends Error {}
+
+/** A Phase 24 decided block is told apart from the Phase 22 {date, ruling} shape by its option_ids. */
+export function isPhase24Decided(decided: unknown): boolean {
+    return !!decided && typeof decided === 'object' && !Array.isArray(decided) && 'option_ids' in (decided as object);
+}
+
+export function sha256Hex(text: string): string {
+    return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+/** A line that ends a ruling bullet: any bold top-level bullet, a level-2 or level-3 heading, or a tag line. */
+function endsRuling(line: string): boolean {
+    return line.startsWith('- **') || line.startsWith('### ') || line.startsWith('## ') || line.startsWith('<');
+}
+
+/**
+ * The verbatim ruling paragraphs of `ids` in a CONTEXT.md, one per ID, in the
+ * order given. Pure: no file access. Line endings are normalised first (CRLF to
+ * LF), so an LF and a CRLF copy of the same text give byte-identical output and
+ * the same sha256 (plan check round 2: core.autocrlf is true in this checkout).
+ * An ID's paragraph is the bullet whose line starts `- **<ID> ` (the ID and a
+ * space, so D-1 never matches D-12), up to but not including the next line that
+ * starts `- **`, `### `, `## ` or `<`; indented sub-bullets stay part of it. Each
+ * paragraph is trimmed. An ID with no such bullet, or with two, throws
+ * RulingExtractError naming it.
+ */
+export function extractRulingParagraphsEach(markdown: string, ids: string[]): string[] {
+    const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+    return ids.map((id) => {
+        if (!RULING_ID_RE.test(id)) throw new RulingExtractError(`${id} is not a ruling ID (D-NN)`);
+        const head = `- **${id} `;
+        const starts: number[] = [];
+        lines.forEach((l, i) => {
+            if (l.startsWith(head)) starts.push(i);
+        });
+        if (!starts.length) throw new RulingExtractError(`${id} has no ruling paragraph (no line starts "${head}")`);
+        if (starts.length > 1) throw new RulingExtractError(`${id} has ${starts.length} ruling paragraphs (lines ${starts.map((i) => i + 1).join(', ')}); a ruling ID must have exactly one`);
+        const out: string[] = [lines[starts[0]]];
+        for (let j = starts[0] + 1; j < lines.length && !endsRuling(lines[j]); j++) out.push(lines[j]);
+        return out.join('\n').trim();
+    });
+}
+
+/** The recorded ruling text: the paragraphs of `ids`, trimmed and joined with one blank line. */
+export function extractRulingParagraphs(markdown: string, ids: string[]): string {
+    return extractRulingParagraphsEach(markdown, ids).join('\n\n');
+}
+
+/**
+ * The card IDs a ruling paragraph names in its lead: the bold text of its first
+ * line up to and including the first `)` (the whole first line when it has none).
+ * `- **D-12 (OD-18 fixed by CAP-14, + OD-27):** ...` gives [OD-18, OD-27]; a
+ * paragraph that names no card in its lead (D-05, D-57) gives [].
+ */
+export function rulingLeadCards(paragraph: string): string[] {
+    const first = paragraph.replace(/\r\n/g, '\n').split('\n')[0];
+    const close = first.indexOf(')');
+    const lead = close >= 0 ? first.slice(0, close + 1) : first;
+    const out: string[] = [];
+    const re = /(?<![A-Za-z0-9-])OD-([1-9]\d*)(?!\d)/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(lead))) if (!out.includes(`OD-${m[1]}`)) out.push(`OD-${m[1]}`);
+    return out;
+}
+
+/** A repo-relative path with forward slashes, no `..` and not absolute; null when it is one. */
+export function repoRelProblem(p: string): string | null {
+    if (p.includes('\\') || path.isAbsolute(p) || /^[A-Za-z]:/.test(p) || p.split('/').includes('..') || p.startsWith('/')) return `${p} must be a repo-relative path with forward slashes and no '..'`;
+    return null;
+}
 
 export const ID_RE = {
     finding: /^AUD-([A-Z][A-Z0-9]*)-(\d{3})$/,

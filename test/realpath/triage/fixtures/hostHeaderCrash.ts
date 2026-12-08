@@ -24,11 +24,42 @@
 // Work under test: the request. WORK_SETTLED once the server has answered it or closed the
 // connection; WORK_PENDING if it has done neither by the end of the window. Survival window:
 // WINDOW_MS of real time after the send.
+//
+// Phase 24 plan 24-06 (AUD-API-008 fixed, D-52): UNHANDLED_LISTENERS <n> (process
+// 'unhandledRejection' listeners) is printed right before the request (AC-19: 0 outside contained
+// mode). In fault mode, once the first request was answered and closed, the leak check sends
+// LEAK_REQUESTS more malformed upgrades (other malformed Hosts), each on a fresh connection, one at a
+// time, and prints LEAK_CHECK {json}: how many were answered 400, how many the server closed, and the
+// process's open TCP handles (process.getActiveResourcesInfo) with no raw connection open, before
+// and after them (equal: no socket leaked).
 
 import * as net from 'node:net';
 import { finishAlive, freePort, installContainment, mark, parseMode, runFixture, setupError, sleep, startLoopbackChain, startTicker } from './loopbackChain';
 
 const WINDOW_MS = 3_000;
+const LEAK_REQUESTS = 5;
+const LEAK_HOSTS = ['[', 'x:99999999', 'a b', '%zz', 'host with spaces:1'];
+const LEAK_REQUEST_MS = 2_000;
+
+function activeTcp(): number {
+    return process.getActiveResourcesInfo().filter((r) => r === 'TCPSocketWrap').length;
+}
+
+/** One malformed upgrade on a fresh connection: its status line (or '') and whether the server closed it. */
+async function oneMalformed(port: number, host: string): Promise<{ status: string; closed: boolean }> {
+    const s = await connect(port);
+    let buffered = '';
+    let closed = false;
+    s.on('data', (chunk: Buffer) => (buffered += chunk.toString('latin1')));
+    s.on('error', () => {
+        /* a reset is seen as the close that follows */
+    });
+    const closedP = new Promise<void>((resolve) => s.on('close', () => ((closed = true), resolve())));
+    s.write(`GET /ws HTTP/1.1\r\nHost: ${host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`);
+    await Promise.race([closedP, sleep(LEAK_REQUEST_MS)]);
+    if (!closed) s.destroy();
+    return { status: buffered.includes('\r\n') ? buffered.split('\r\n')[0] : '', closed };
+}
 
 function connect(port: number): Promise<net.Socket> {
     return new Promise((resolve, reject) => {
@@ -91,6 +122,7 @@ async function main(): Promise<void> {
     });
 
     const ticker = startTicker();
+    mark(`UNHANDLED_LISTENERS ${process.listenerCount('unhandledRejection')}`);
     sock.write(
         'GET /ws HTTP/1.1\r\n' +
             `Host: ${host}\r\n` +
@@ -102,6 +134,19 @@ async function main(): Promise<void> {
     );
     mark('RAW_REQUEST_SENT');
     await sleep(WINDOW_MS);
+    if (mode === 'fault' && answered && closed) {
+        await sleep(50);
+        const tcpBefore = activeTcp();
+        let answered400 = 0;
+        let closedByServer = 0;
+        for (let i = 0; i < LEAK_REQUESTS; i++) {
+            const r = await oneMalformed(port, LEAK_HOSTS[i % LEAK_HOSTS.length]);
+            if (r.status === 'HTTP/1.1 400 Bad Request') answered400 += 1;
+            if (r.closed) closedByServer += 1;
+        }
+        await sleep(50);
+        mark(`LEAK_CHECK ${JSON.stringify({ requests: LEAK_REQUESTS, answered400, closedByServer, tcpBefore, tcpAfter: activeTcp() })}`);
+    }
     await finishAlive(ticker, () => ctx.httpProvider.getBlockNumber(), answered || closed);
 }
 

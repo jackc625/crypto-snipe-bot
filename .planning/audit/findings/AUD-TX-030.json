@@ -55,7 +55,14 @@
     }
   ],
   "sibling_sites_checked": "The three strategies' legacy-fee branches at 23a6461 and HEAD: flashbots.ts:213-216 (raw scaled gasPrice, this entry), passthrough.ts:106-113 and bloxroute.ts:115 (baseFeeWei + the clamped fee, correct). The deliberate public buy and the public fallback sell send with ethers' default fees and are outside the helper (AUD-BUY-029, AUD-EXIT-004). Reachability: the Flashbots strategy serves only ETH (src/chainRegistry.ts mevStrategy), and ethers getFeeData returns no maxFeePerGas only when the latest block carries no baseFeePerGas, which Ethereum blocks always do since London; the branch runs only on an RPC that omits it.",
-  "status": "confirmed",
+  "status": "verified",
   "severity_rationale": "S4, capital none, graded by the 23-22 executor under the operator's standing instruction of 2026-11-11 (\"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"), without a stop. The code breaks its own CR-01 contract (the clamp is the final authority on the submitted fee) on one branch: retries resend at the same price, the priority-fee ceiling and the affordability bound never cap the bid, and the anti-rug gas multiplier scales the raw gasPrice unclamped. It is not reachable on today's chains: the strategy runs only on ETH, whose blocks always carry a base fee, so no position is exposed; a provider that omits baseFeePerGas would reach it, and the node still refuses a bid the wallet cannot pay.",
-  "recommendation": "Phase 24 (with the CR-01 family, card TX-02 area): send populatedTx.gasPrice = baseFeeWei + a.priorityFeeWei in the legacy branch, as passthrough.ts and bloxroute.ts do, so the clamp, the escalation and the ceiling hold on every branch. test/realpath/scenarios/riskAndFees.test.ts fee-gas-eth-v2-legacy throws 'AUD-TX-030 looks fixed' and the recording is re-recorded in a behavior: commit citing this ID. Nothing is fixed in Phase 23."
+  "recommendation": "Phase 24 (with the CR-01 family, card TX-02 area): send populatedTx.gasPrice = baseFeeWei + a.priorityFeeWei in the legacy branch, as passthrough.ts and bloxroute.ts do, so the clamp, the escalation and the ceiling hold on every branch. test/realpath/scenarios/riskAndFees.test.ts fee-gas-eth-v2-legacy throws 'AUD-TX-030 looks fixed' and the recording is re-recorded in a behavior: commit citing this ID. Nothing is fixed in Phase 23.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "Flashbots legacy branch sends gas price + the helper's escalated, clamped fee, under the total ceiling",
+    "test_id": "AUD-TX-030",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-TX-030.json"
+  }
 }

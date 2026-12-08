@@ -156,6 +156,10 @@ describe('Two-stage SIGINT — single force-exit path (Test 4)', () => {
         const midRunBefore = process.env.MID_RUN_CHECK_INTERVAL_SEC;
         const sigintBefore = process.listeners('SIGINT');
         const sigtermBefore = process.listeners('SIGTERM');
+        // Phase 24 plan 24-06 (D-01): the boot also installs the bot's unhandledRejection handler.
+        const rejectionBefore = process.listeners('unhandledRejection');
+        // Plan 24-07 (D-63): and its uncaughtException handler.
+        const uncaughtBefore = process.listeners('uncaughtException');
         let addedSigint: NodeJS.SignalsListener[] = [];
         let addedSigterm: NodeJS.SignalsListener[] = [];
         try {
@@ -168,6 +172,8 @@ describe('Two-stage SIGINT — single force-exit path (Test 4)', () => {
             addedSigterm = process.listeners('SIGTERM').filter((l) => !sigtermBefore.includes(l));
             expect(addedSigint.length, 'new SIGINT listeners').toBe(1);
             expect(addedSigterm.length, 'new SIGTERM listeners').toBe(1);
+            expect(process.listeners('unhandledRejection').filter((l) => !rejectionBefore.includes(l)).length, 'new unhandledRejection listeners').toBe(1);
+            expect(process.listeners('uncaughtException').filter((l) => !uncaughtBefore.includes(l)).length, 'new uncaughtException listeners').toBe(1);
             // The boot itself never exits (a failed boot step would call process.exit).
             expect(exitSpy).not.toHaveBeenCalled();
 
@@ -179,7 +185,10 @@ describe('Two-stage SIGINT — single force-exit path (Test 4)', () => {
             // caught and logged by the handler: the parked or failed cleanup the
             // grace timer exists for. A cleanup that did complete would exit 0,
             // which the filter below allows.
-            const timersBefore = vi.getTimerCount();
+            // Plan 24-19 Task 10 (AUD-DASH-003): the cleanup also clears the boot's dry-run outcome
+            // interval, one timer, so the count after the first signal is the count before it minus that
+            // interval plus the one grace timer.
+            const timersBefore = vi.getTimerCount() - 1;
             addedSigint[0]('SIGINT');
             expect(apiServerCloseSpy).toHaveBeenCalledTimes(1);
             expect(exitSpy.mock.calls.filter((call: unknown[]) => call[0] !== 0), 'forced exits on the first signal').toEqual([]);
@@ -211,7 +220,9 @@ describe('Two-stage SIGINT — single force-exit path (Test 4)', () => {
             const sigtermNow = process.listeners('SIGTERM').filter((l) => !sigtermBefore.includes(l));
             for (const l of new Set([...addedSigint, ...sigintNow])) process.removeListener('SIGINT', l);
             for (const l of new Set([...addedSigterm, ...sigtermNow])) process.removeListener('SIGTERM', l);
-            // The boot's two intervals (MEV health, mid-run wallet check) are fake timers.
+            for (const l of process.listeners('unhandledRejection').filter((x) => !rejectionBefore.includes(x))) process.removeListener('unhandledRejection', l);
+            for (const l of process.listeners('uncaughtException').filter((x) => !uncaughtBefore.includes(x))) process.removeListener('uncaughtException', l);
+            // The boot's intervals (MEV health, mid-run wallet check) are fake timers.
             vi.clearAllTimers();
             if (graceBefore === undefined) delete process.env.SIGINT_GRACE_MS;
             else process.env.SIGINT_GRACE_MS = graceBefore;
@@ -220,6 +231,8 @@ describe('Two-stage SIGINT — single force-exit path (Test 4)', () => {
         }
         expect(process.listeners('SIGINT')).toEqual(sigintBefore);
         expect(process.listeners('SIGTERM')).toEqual(sigtermBefore);
+        expect(process.listeners('unhandledRejection')).toEqual(rejectionBefore);
+        expect(process.listeners('uncaughtException')).toEqual(uncaughtBefore);
     });
 });
 
@@ -250,7 +263,8 @@ function bootChain() {
         httpRpcUrl: 'http://test',
         wsRpcUrl: null,
         dexes: [] as unknown[],
-        mevStrategy: 'passthrough' as const,
+        // eth's real strategy: since AUD-EXIT-044 the boot refuses a passthrough chain (assertNoPassthroughChains).
+        mevStrategy: 'flashbots' as const,
         mevConfig: {},
         safetyApis: { honeypot: 'honeypot.is' as const, liquidityLock: 'unicrypt' as const, tokenSecurity: 'goplus' as const },
         snipeAmount: '0.01',
@@ -315,8 +329,32 @@ function installBootMocks(): void {
         };
     });
     vi.doMock('../../../src/utils/db', () => ({
+        listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
         db: { prepare: () => stmt, pragma: noop, exec: noop, transaction: (fn: unknown) => fn },
         insertTrade: { run: noop },
+        // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+        insertExitAttempt: vi.fn(() => 1),
+        appendExitAttemptHash: vi.fn(),
+        resolveExitAttempt: vi.fn(() => true),
+        markExitAttemptReorgedOut: vi.fn(() => true),
+        getExitAttempt: vi.fn(() => undefined),
+        selectUnresolvedExitAttempts: vi.fn(() => []),
+        hasUnresolvedExitAttempt: vi.fn(() => false),
+        // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): the anti-rug circuit breaker state (schema 16).
+        recordBreakerTrip: vi.fn(),
+        updateBreakerTripEvents: vi.fn(),
+        recordBreakerReset: vi.fn(() => true),
+        selectTrippedBreakers: vi.fn(() => []),
+        getBreakerRow: vi.fn(() => undefined),
+        selectOtherExitAttemptsOnChain: vi.fn(() => []),
+        parseExitAttemptHashes: vi.fn(() => []),
+        runInTransaction: vi.fn((fn: () => unknown) => fn()),
+        recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+            const r = (noop as (r: unknown) => unknown)(row) as { lastInsertRowid?: number | bigint } | undefined;
+            const rowId = Number(r?.lastInsertRowid ?? 1);
+            also?.(rowId, true);
+            return { rowId, inserted: true };
+        }),
         updateTradeStatus: { run: noop },
         isTokenSniped: { get: () => undefined },
         getTradeIdForPendingToken: { get: () => undefined },
@@ -339,6 +377,8 @@ function installBootMocks(): void {
         forceWalCheckpoint: noop,
         getResumeExitMonitorTrades: { all: () => [] },
         getResumeAntiRugTrades: { all: () => [] },
+        // Phase 24 plan 24-06 (D-08): the boot's database-owner step (startMultiChainBot) passes, claiming nothing.
+        claimOrCheckDbOwner: () => ({ owner: '0xwallet', claimed: false }),
         closeDb: noop,
     }));
     vi.doMock('../../../src/anti-rug/detector', () => ({

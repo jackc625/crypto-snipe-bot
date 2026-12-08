@@ -41,10 +41,17 @@
     }
   ],
   "sibling_sites_checked": "Same pendingV3Burn state as AUD-ANTIRUG-012.",
-  "status": "candidate",
+  "status": "verified",
   "severity_rationale": "S3 candidate: an attacker gains delay only, since the Collect that releases funds is evaluated.",
   "recommendation": "Measure the timeout from the first pending Burn; decide in card ANTIRUG-03. Phase 29 (S2-S4). Nothing is fixed in Phase 22 (NAC-13).",
   "external_sources": [
     "codex-ANTIRUG-11"
-  ]
+  ],
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "A later Burn of the same V3 position extends the grace window at most to first Burn + 15 blocks (3 x grace 5), then the verdict is evaluated",
+    "test_id": "AUD-ANTIRUG-019",
+    "fix_commit": "27f5eba6cd0ab9d76b5865aac71078946be36423"
+  }
 }

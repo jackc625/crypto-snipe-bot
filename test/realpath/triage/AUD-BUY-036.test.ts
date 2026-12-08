@@ -32,12 +32,17 @@
 // Fix signal (D-08): a poller that catches up in provider-sized windows (at most the chain's
 // backfillCapBlocks per request) reads "looks fixed" (fix-shaped src mutation, restored).
 //
+// Phase 24 plan 24-19 Task 6 (D-52, D-41): fixed. The poller reads the head range with the shared
+// chunked eth_getLogs helper (chunk = ETH_ANTIRUG_BACKFILL_CAP_BLOCKS, 10, the limit here) and
+// advances its cursor per chunk, so after the outage it catches up and finds the launch; no request
+// wider than the limit reaches the provider.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { toQuantity } from 'ethers';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 import { stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell';
 import { FREE_TIER_LOG_RANGE, limitLogRange, logQueriesFor } from './fixtures/AUD-ANTIRUG-018-range-limit';
@@ -92,23 +97,26 @@ describe('AUD-BUY-036: the HTTP DEX poller never recovers from an outage longer 
         await sc.fireNewPair();
         await stepUntilOrFor(() => logged('New pair detected', fromLog).length > 0, 60_000);
 
-        knownBug(ctx, 'AUD-BUY-036', {
+        // closes-finding: AUD-BUY-036
+        fixedBug(ctx, 'AUD-BUY-036', {
             claim: 'outage-blinds-http-dex-poller',
             correct: { newPairFound: true },
-            observed: { newPairFound: false },
             actual: { newPairFound: logged('New pair detected', fromLog).length > 0 },
-            expectedPlain: 'After an RPC outage, the HTTP DEX poller catches up the missed blocks in provider-sized requests and finds every new pair.',
-            actualPlain: 'After a 12-block RPC outage the poller asked for the whole gap in one eth_getLogs every 2 seconds; the provider refused each request (10-block limit) and a new pair launched after the outage was never found.',
         });
-        // Bug details, after the marker: every factory query since the outage started at the
-        // pre-outage block + 1 and was wider than the limit, the provider refused each one, and the
-        // bot only logged "HTTP polling error".
+        // Details: since the outage every factory query fits the provider limit and none was refused;
+        // the first one starts right after the pre-outage block; no poll failed; the launch was found
+        // once and stopped at the risk gate (MAX_OPEN_POSITIONS=0).
         const queries = logQueriesFor(sc.node, sc.dex.factoryAddress, fromCall);
-        expect(queries.length).toBeGreaterThanOrEqual(30);
-        expect(queries.every((q) => q.from === startBlock + 1 && q.span > FREE_TIER_LOG_RANGE)).toBe(true);
-        expect(limit.fired).toBeGreaterThanOrEqual(queries.length);
-        const errors = logged('HTTP polling error', fromLog);
-        expect(errors.length).toBeGreaterThanOrEqual(queries.length);
-        expect(errors.every((o) => String((o?.err as Error | undefined)?.message ?? o?.err).includes(`up to a ${FREE_TIER_LOG_RANGE} block range`))).toBe(true);
+        expect(queries.length).toBeGreaterThanOrEqual(2);
+        expect(queries.every((q) => q.span <= FREE_TIER_LOG_RANGE)).toBe(true);
+        expect(queries[0].from).toBe(startBlock + 1);
+        expect(limit.fired).toBe(0);
+        expect(logged('HTTP polling error', fromLog)).toEqual([]);
+        expect(logged('New pair detected', fromLog).map((o) => String(o?.pair).toLowerCase())).toEqual([sc.pair.toLowerCase()]);
+        expect(logged('Risk check failed, skipping snipe', fromLog)).toHaveLength(1);
+        // Control: the provider limit is live; a request one block wider than it is refused.
+        const over = (await sc.node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_getLogs', params: [{ address: sc.dex.factoryAddress, fromBlock: toQuantity(sc.node.head - FREE_TIER_LOG_RANGE), toBlock: toQuantity(sc.node.head) }] })) as { error?: { code: number } };
+        expect(over.error?.code).toBe(-32600);
+        expect(limit.fired).toBe(1);
     });
 });

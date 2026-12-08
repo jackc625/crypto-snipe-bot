@@ -19,7 +19,7 @@
 // (harnessState().stoppingGraph), the logger, the notifier and the broadcaster drop every call:
 // only the old graph runs then, and a killed process logs, alerts and broadcasts nothing.
 
-import { afterEach, vi } from 'vitest';
+import { afterEach, beforeEach, vi } from 'vitest';
 import { harnessState } from './chain';
 import { assertNoViolations } from './capture';
 import { assertAllFaultsFired, assertNoStrays, disposeScenarios, resetTestState } from './world';
@@ -79,11 +79,44 @@ vi.mock('../../../src/utils/logger', () => {
 vi.mock('../../../src/utils/notifier', () => {
     const KEY = Symbol.for('csb.realpath.harness');
     type Alert = { via: 'telegram' | 'chain' | 'ctx'; chain: string | null; message: unknown };
+    type Hold = { parked: Array<() => void>; released: boolean } | null;
+    type Fail = { error: Error; calls: number; observed: number } | null;
+    // Plan 24-27 slice 6 (AUD-EXIT-046): a promise that rejects with `error` when a caller first attaches a
+    // handler (then, and through it catch, finally, await and Promise.resolve), and never otherwise.
+    class LazyRejection extends Promise<void> {
+        static get [Symbol.species](): PromiseConstructor {
+            return Promise;
+        }
+        #fire: (() => void) | null = null;
+        arm(fire: () => void): this {
+            this.#fire = fire;
+            return this;
+        }
+        override then<A = void, B = never>(onFulfilled?: ((v: void) => A | PromiseLike<A>) | null, onRejected?: ((r: unknown) => B | PromiseLike<B>) | null): Promise<A | B> {
+            const fire = this.#fire;
+            this.#fire = null;
+            fire?.();
+            return super.then(onFulfilled, onRejected);
+        }
+    }
     const record = (via: Alert['via'], chain: string | null, message: unknown): Promise<void> => {
-        const s = (globalThis as unknown as Record<symbol, { alerts: Alert[]; stoppingGraph: boolean } | undefined>)[KEY];
+        const s = (globalThis as unknown as Record<symbol, { alerts: Alert[]; stoppingGraph: boolean; alertHold: Hold; alertFail: Fail } | undefined>)[KEY];
         if (!s) throw new Error('realpath harness: state missing when the notifier was called');
         if (s.stoppingGraph) return Promise.resolve();
         s.alerts.push({ via, chain, message });
+        const fail = s.alertFail;
+        if (fail) {
+            fail.calls++;
+            let reject!: (e: unknown) => void;
+            return new LazyRejection((_resolve, rej) => (reject = rej)).arm(() => {
+                fail.observed++;
+                reject(fail.error);
+            });
+        }
+        // Plan 24-17 Task 4 (AUD-EXIT-021): a held alert channel (capture.ts holdAlerts) records the
+        // alert now and answers only on release, as a Telegram endpoint that never answers.
+        const hold = s.alertHold;
+        if (hold && !hold.released) return new Promise<void>((resolve) => hold.parked.push(resolve));
         return Promise.resolve();
     };
     return {
@@ -215,13 +248,45 @@ vi.mock('telegram/events', () => {
     return { NewMessage };
 });
 
-// One awaited hook, in this order: tear every scenario down, then fail on any stray call
+// Phase 24 plan 24-06 (D-01): an in-process startMultiChainBot installs the bot's process-level
+// unhandledRejection handler, and a Vitest worker runs many boots in one process, so a handler left
+// behind would turn a later test's stray rejection into a bot shutdown inside the worker. Each test
+// snapshots the listener list first; the teardown below removes every listener added since (an
+// identity diff, as the boot tests do for SIGINT and SIGTERM), before any scenario is torn down, and
+// fails unless the list equals the snapshot. Plan 24-07 (D-63): the boot installs the bot's
+// uncaughtException handler with it, so the same snapshot, removal and check cover that list too (a
+// handler left behind would turn a later test's stray throw into a bot shutdown inside the worker).
+const PROCESS_BACKSTOP_EVENTS = ['unhandledRejection', 'uncaughtException'] as const;
+const backstopListenersBefore = new Map<string, Array<(...args: unknown[]) => void>>();
+beforeEach(() => {
+    for (const ev of PROCESS_BACKSTOP_EVENTS) backstopListenersBefore.set(ev, process.listeners(ev) as Array<(...args: unknown[]) => void>);
+});
+
+// One awaited hook, in this order: remove the unhandledRejection and uncaughtException listeners the test added, tear
+// every scenario down, then fail on any stray call
 // (AC-03: a caller's catch can swallow the error the fake returned, so the record decides),
 // then on any fault or hold that never fired, then on any DB capture violation (plan 23-02: the
 // recording function never throws into SQLite, where a production catch would hide it). Per-test
 // state is cleared whatever happened.
 afterEach(async () => {
     const errors: unknown[] = [];
+    // Plan 24-17 Task 4: a held alert channel is released first, so no awaited alert is left pending
+    // across the teardown.
+    const hold = harnessState().alertHold;
+    if (hold) {
+        hold.released = true;
+        for (const resolve of hold.parked.splice(0)) resolve();
+    }
+    for (const ev of PROCESS_BACKSTOP_EVENTS) {
+        const before = backstopListenersBefore.get(ev) ?? [];
+        for (const l of process.listeners(ev)) {
+            if (!before.includes(l as (...args: unknown[]) => void)) process.removeListener(ev, l as (...args: unknown[]) => void);
+        }
+        const left = process.listeners(ev);
+        if (left.length !== before.length || left.some((l, i) => l !== before[i])) {
+            errors.push(new Error(`realpath afterEach: the ${ev} listeners (${left.length}) differ from the test's start (${before.length}) after removing the ones it added`));
+        }
+    }
     try {
         await disposeScenarios();
     } catch (e) {

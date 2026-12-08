@@ -1,0 +1,15 @@
+{
+  "id": "TX032-REVIEW-01",
+  "date": "2026-11-19",
+  "summary": "Phase 24 plan 24-16, the second executor's D-STOP-THE-LINE checkpoint (ESC-TX-02): new S1 AUD-TX-032 (RED committed in b4b816d, test/realpath/triage/AUD-TX-032.test.ts). A routine private sell escalation steps aside at its attempt boundary for a queued anti-rug exit (24-05, AUD-EXIT-014, D-03; src/utils/nonceAuthority.ts stepAsideFor), but an anti-rug exit acquires the wallet lock twice (src/exitEngine.ts: its approval wrap, then its sell); the step-aside serves only the approval wrap, the routine holder resumes before the sell acquisition queues and signs its next attempt, and the anti-rug exit can end at its 60 s watchdog unsold. The same mechanism defeats plan 24-16 Task 4's premise that approve-at-buy, stepping aside like a routine sell, holds an anti-rug sell for at most one attempt window. Ruling (D-93): fix it now in 24-16, before approve-at-buy, in the nonce lock: a routine holder that stepped aside for a priority exit does not take the wallet back until that exit has finished every acquisition it needs for its sell, bounded by the exit's own watchdog (60 s). AUD-TX-032 joins the Phase 24 population as an addition (wave C, card OD-45, ruling D-03); its fix is its own behavior(24-16) commit with Fixes: AUD-TX-032, before AUD-EXIT-004's fix commit; 24-12's lending and takeover primitive and D-57/D-58 are unchanged.",
+  "presented_at": "2026-11-19 session: the second 24-16 executor's checkpoint return (D-STOP-THE-LINE notice for AUD-TX-032 and the Task 4 premise), committed with hand-off c1 in 20c9864, put to the operator by the execute-phase orchestrator as a question with three options; the option labels and descriptions were written by the orchestrator",
+  "operator_response": "Fix now, in the lock (Recommended): Fix it in 24-16 before approve-at-buy: a routine sell or approve-at-buy that paused for an emergency exit doesn't take the wallet back until that exit has finished BOTH uses (bounded by the exit's own 60 s timer). The emergency sell is signed at the first pause; routine sells and approve-at-buy just wait a bit longer. Own fix commit and proof; the failing test is already committed. Covers every case.",
+  "operator_response_recorded_at": "2026-11-19",
+  "operator_response_channel": "selected by the operator from the orchestrator's options (label \"Fix now, in the lock (Recommended)\" and its description, both the orchestrator's words, quoted verbatim here; the \"(Recommended)\" label is the orchestrator's recommendation, not the operator's); the rejected options were \"Fix now, exit side only\" (an exit whose approval is in place skips its approval step; an exit that still needs one can still wait one extra attempt) and \"Defer to a 24.x phase\". Relayed verbatim by the execute-phase orchestrator to the third 24-16 executor (CONTINUATION 2 of the dispatch notes, committed in 53142e2).",
+  "acknowledged": [
+    "AUD-TX-032"
+  ],
+  "rulings": {},
+  "phase_continued": true,
+  "follow_up_responses": []
+}

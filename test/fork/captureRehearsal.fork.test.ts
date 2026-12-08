@@ -98,6 +98,7 @@ process.env.DAILY_LOSS_PCT = '99';
 process.env.MAX_TOTAL_EXPOSURE = '1000';
 
 import { requireRealMainnetGate, FORK_ONLY_TEST_KEY } from './helpers/realMainnetGate';
+import { fenceThirdPartyHttp, type ThirdPartyHttpFence } from './helpers/thirdPartyHttpFence';
 import { resolveForkRpcUrl } from './helpers/forkRpcUrl';
 
 const PROVIDER_URL = 'http://127.0.0.1:8545';
@@ -139,6 +140,7 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
     let provider: ethers.JsonRpcProvider;
     let wallet: ethers.Wallet;
     let chainGuardOk = false;
+    let thirdPartyFence: ThirdPartyHttpFence | null = null;
     let checkerArtifact: { abi: unknown[]; bytecode: string } | null = null;
 
     // Imported lazily AFTER DB_PATH is set (so they bind to the temp DB).
@@ -176,6 +178,12 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
             checkerArtifact = JSON.parse(fs.readFileSync(HONEYPOT_CHECKER_ARTIFACT, 'utf-8'));
         }
 
+        // Plan 24-04 repair (AUD-TESTI-017's live third-party API leg): the real V2 handler's safety
+        // bank calls the public Unicrypt lock API through axios; in the operator's first fork run that
+        // was 16 live connections from this suite (ledger gate nonLoopbackAllowed 16). The fence refuses
+        // every non-loopback axios request before any connection; the bot reads the refusal as the API
+        // failing, as every live attempt did in that run, and takes its on-chain burn-check fallback.
+        thirdPartyFence = fenceThirdPartyHttp((await import('axios')).default);
         bot = await import('../../src/bot');
         exitManager = await import('../../src/utils/exitManager');
         chainRegistry = await import('../../src/chainRegistry');
@@ -189,6 +197,7 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
     }, 120000);
 
     afterAll(() => {
+        thirdPartyFence?.remove();
         try {
             readDb?.close();
         } catch {

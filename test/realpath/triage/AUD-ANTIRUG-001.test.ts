@@ -37,13 +37,21 @@
 // every consumer on it, destroying what it replaces (card OD-11), reads "looks fixed" on all three
 // claims; fix-shaped src mutations, restored.
 //
+// Fixed by Phase 24 plan 24-07 (cards OD-11 and OD-51, ruling D-38): the chain's WebSocket owner
+// (src/utils/provider.ts ChainWsOwner) alone reconnects; the DEX listeners and anti-rug are its
+// subscribers, re-attached on the one new provider after each reconnect; the replaced provider is
+// destroyed before the next is built; ctx.wsProvider is a getter for the owner's current provider.
+// Each claim is now a fixedBug whose correct value is byte-for-byte the RED test's; the details after
+// each marker pin the fixed shape (old -> new in the fix commit's body). A fourth claim,
+// five-reconnects-one-live-provider, forces five drops in a row within bounded windows.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { Interface, Wallet, ethers, parseEther } from 'ethers';
 import { FakeWebSocket, type Subscription } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
 import { bootListeners } from './fixtures/AUD-API-002-restart';
@@ -133,19 +141,21 @@ describe('AUD-ANTIRUG-001: the anti-rug reconnect and the DEX reconnect loops ea
         await dropAndReconnect(sc);
         const subs = covering(sc, sc.pair);
 
-        knownBug(ctx, 'AUD-ANTIRUG-001', {
+        // closes-finding: AUD-ANTIRUG-001
+        fixedBug(ctx, 'AUD-ANTIRUG-001', {
             claim: 'reconnect-leaves-subscription-off-ctx-provider',
             correct: { rugLogSubscriptions: 1, onCtxWsProvider: true },
-            observed: { rugLogSubscriptions: 1, onCtxWsProvider: false },
             actual: { rugLogSubscriptions: subs.length, onCtxWsProvider: subs.length === 1 && subs[0].connection.socket === ctxSocket(sc) },
-            expectedPlain: 'After a WebSocket reconnect, the rug-log subscription lives on the same provider the chain context uses, so the next re-subscribe replaces it.',
-            actualPlain: 'After one socket drop the anti-rug loop and the three DEX loops each built a provider; the rug-log subscription sits on the anti-rug one while ctx.wsProvider ended on a DEX loop provider.',
         });
-        // Bug details, after the marker: the provider ctx.wsProvider holds carries a DEX factory
-        // subscription, the anti-rug socket carries the rug-log filter, and the old socket is closed.
+        // The fixed shape, after the marker (was: the provider ctx.wsProvider held carried one DEX
+        // factory subscription only, the rug-log filter sat on the anti-rug loop's socket). Now the one
+        // provider ctx.wsProvider holds carries the rug-log subscription, every DEX factory
+        // subscription and the owner's newHeads health subscription, and it is the only open socket.
         const onCtx = sc.node.subscriptions.filter((s) => s.connection.socket === ctxSocket(sc));
-        expect(onCtx).toHaveLength(1);
-        expect(sc.ctx.chain.dexes.some((d) => JSON.stringify(onCtx[0].filter).toLowerCase().includes(d.factoryAddress.toLowerCase()))).toBe(true);
+        expect(onCtx.filter((s) => s.kind === 'logs')).toHaveLength(1 + sc.ctx.chain.dexes.length);
+        expect(sc.ctx.chain.dexes.every((d) => onCtx.some((s) => JSON.stringify(s.filter).toLowerCase().includes(d.factoryAddress.toLowerCase())))).toBe(true);
+        expect(onCtx.filter((s) => s.kind === 'newHeads')).toHaveLength(1);
+        expect(openSockets(sc)).toEqual([ctxSocket(sc)]);
         expect(opEntries('antirug.ws.reconnected')).toHaveLength(1);
         expect(opEntries('antirug.listener.subscribed').length).toBe(2);
     });
@@ -172,22 +182,20 @@ describe('AUD-ANTIRUG-001: the anti-rug reconnect and the DEX reconnect loops ea
         await stepFor(3_000);
         const subs = covering(sc, sc.pair);
 
-        knownBug(ctx, 'AUD-ANTIRUG-001', {
+        // closes-finding: AUD-ANTIRUG-001
+        fixedBug(ctx, 'AUD-ANTIRUG-001', {
             claim: 'second-registration-duplicates-dispatch',
             correct: { rugLogSubscriptionsForPairA: 1, evaluationsOfOneLog: 1 },
-            observed: { rugLogSubscriptionsForPairA: 2, evaluationsOfOneLog: 2 },
             actual: { rugLogSubscriptionsForPairA: subs.length, evaluationsOfOneLog: evaluations(tradeA, locker, from) },
-            expectedPlain: 'A new buy after a reconnect replaces the rug-log subscription, so each LP log of an earlier position is evaluated once.',
-            actualPlain: 'After one socket drop, the next buy on the chain added a second rug-log subscription covering the earlier pair on another provider, and one LP transfer on that pair was evaluated twice.',
         });
-        // Bug details, after the marker: the two subscriptions sit on different sockets, the old one
-        // with pair A alone and the new one on ctx.wsProvider with both pairs.
-        expect(new Set(subs.map((s) => s.connection.socket)).size).toBe(2);
+        // The fixed shape, after the marker (was: two subscriptions on different sockets, the old one
+        // with pair A alone and the new one on ctx.wsProvider with both pairs). Now the one
+        // subscription covering pair A is on ctx.wsProvider's socket and covers pair B too.
+        expect(new Set(subs.map((s) => s.connection.socket)).size).toBe(1);
         const onCtx = subs.filter((s) => s.connection.socket === ctxSocket(sc));
         expect(onCtx).toHaveLength(1);
         expect(JSON.stringify(onCtx[0].filter).toLowerCase()).toContain(b.pair.toLowerCase());
-        const old = subs.filter((s) => s.connection.socket !== ctxSocket(sc));
-        expect(JSON.stringify(old[0].filter).toLowerCase()).not.toContain(b.pair.toLowerCase());
+        expect(subs.filter((s) => s.connection.socket !== ctxSocket(sc))).toEqual([]);
     });
 
     it('replaced-providers-left-alive: after one socket drop, the providers ctx.wsProvider no longer points at are not destroyed and their sockets stay open', async (ctx) => {
@@ -197,18 +205,55 @@ describe('AUD-ANTIRUG-001: the anti-rug reconnect and the DEX reconnect loops ea
         await dropAndReconnect(sc);
         const replacedOpen = openSockets(sc).filter((w) => w !== ctxSocket(sc));
 
-        knownBug(ctx, 'AUD-ANTIRUG-001', {
+        // closes-finding: AUD-ANTIRUG-001
+        fixedBug(ctx, 'AUD-ANTIRUG-001', {
             claim: 'replaced-providers-left-alive',
             correct: { replacedProvidersStillOpen: 0 },
-            observed: { replacedProvidersStillOpen: sc.ctx.chain.dexes.length },
             actual: { replacedProvidersStillOpen: replacedOpen.length },
-            expectedPlain: 'A reconnect destroys every provider it replaces, so only the provider the chain context uses keeps a socket open.',
-            actualPlain: 'After one socket drop four providers were built and only one is in use; the three it replaced were never destroyed and their sockets stayed open.',
         });
-        // Bug details, after the marker: the dropped socket is closed (the cached provider was
-        // destroyed); the replaced ones still carry live subscriptions (the anti-rug filter among them).
+        // The fixed shape, after the marker: the dropped socket is closed (kept), and (was: the
+        // replaced providers still carried live subscriptions, the anti-rug filter among them) the
+        // only open socket is ctx.wsProvider's, which holds the rug-log subscription; the node holds
+        // no subscription on any other socket.
         expect(original?.readyState).toBe(FakeWebSocket.CLOSED);
-        expect(replacedOpen.every((w) => sc.node.subscriptions.some((s) => s.connection.socket === w))).toBe(true);
-        expect(covering(sc, sc.pair).every((s) => replacedOpen.includes(s.connection.socket as FakeWebSocket))).toBe(true);
+        expect(openSockets(sc)).toEqual([ctxSocket(sc)]);
+        expect(covering(sc, sc.pair).map((s) => s.connection.socket)).toEqual([ctxSocket(sc)]);
+        expect(sc.node.subscriptions.filter((s) => s.connection.socket !== ctxSocket(sc))).toEqual([]);
+    });
+
+    it('five-reconnects-one-live-provider: five socket drops in a row, each observed for a bounded 10 s window, leave one live provider each time with the DEX and rug-log subscriptions re-sent on it and no subscription on a replaced socket', { timeout: 60_000 }, async (ctx) => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        await armedPosition(sc);
+        await settleAntiRugArming(sc, 1);
+        const liveProvidersAfterEach: number[] = [];
+        const resubscribedAfterEach: boolean[] = [];
+        let subscribeOnDestroyedSocket = 0;
+        for (let i = 0; i < 5; i++) {
+            const replaced = openSockets(sc);
+            sc.node.dropSocket();
+            // A bounded window (never a wait on the outcome): the owner's first attempt is due within
+            // 1 s; ten seconds leave room for the re-attach and the anti-rug backfill. With the old
+            // loops each drop builds one provider per close handler, so the claim fails on its label.
+            await stepFor(10_000);
+            const current = ctxSocket(sc);
+            liveProvidersAfterEach.push(openSockets(sc).length);
+            const onCurrent = sc.node.subscriptions.filter((s) => s.kind === 'logs' && s.connection.socket === current);
+            const dexResent = sc.ctx.chain.dexes.every((d) => onCurrent.some((s) => JSON.stringify(s.filter).toLowerCase().includes(d.factoryAddress.toLowerCase())));
+            const rugResent = onCurrent.some((s) => JSON.stringify(s.filter).toLowerCase().includes(sc.pair.toLowerCase()));
+            resubscribedAfterEach.push(dexResent && rugResent && !replaced.includes(current as FakeWebSocket));
+            // Subscriptions the node holds on a socket that is not the chain's current one: a
+            // replaced provider still subscribing (none once every replaced provider is destroyed).
+            subscribeOnDestroyedSocket += sc.node.subscriptions.filter((s) => s.connection.socket !== current).length;
+        }
+
+        // closes-finding: AUD-ANTIRUG-001
+        fixedBug(ctx, 'AUD-ANTIRUG-001', {
+            claim: 'five-reconnects-one-live-provider',
+            correct: { liveProvidersAfterEach: [1, 1, 1, 1, 1], resubscribedAfterEach: [true, true, true, true, true], subscribeOnDestroyedSocket: 0 },
+            actual: { liveProvidersAfterEach, resubscribedAfterEach, subscribeOnDestroyedSocket },
+        });
+        // Each drop was one reconnect of the owner (one antirug.ws.reconnected per drop).
+        expect(opEntries('antirug.ws.reconnected')).toHaveLength(5);
+        await stepFor(5_000);
     });
 });

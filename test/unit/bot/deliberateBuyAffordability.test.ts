@@ -24,6 +24,7 @@
 //   call). Against pre-fix code the public leg had no re-check → it broadcasts.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { NON_BINDING_GAS_CEILINGS, ETH_TIP_SCHEDULE } from '../../helpers/strategyChain';
 import { ethers } from 'ethers';
 
 // -----------------------------------------------------------------------------
@@ -33,12 +34,86 @@ const insertTradeRun = vi.fn();
 const updateTradeStatusRun = vi.fn();
 const recordSnipeMock = vi.fn();
 
+// Plan 24-12 Task 11 (AUD-BUY-025, OD-54, D-04, D-05): the deliberate public buy no longer reads stx.wait();
+// its public leg settles through the bounded settle helper (src/utils/txSettle.ts). This file's public-buy
+// stub (the router swap, hash 0xpublicbuyhash) resolves its wait() with the receipt the old `await stx.wait()`
+// read, so that send's settle is modelled by that receipt: status 1 is 'mined' under the send's own hash
+// (recorded exactly as the resolved wait() was), status 0 'reverted'. The helper itself is proven on the real
+// path (test/realpath/txSettle.test.ts, test/realpath/triage/AUD-TX-002.test.ts).
+type PublicBuyStub = { hash: string; nonce: number; wait?: () => Promise<{ status?: number } | null> };
+vi.mock('../../../src/utils/txSettle', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle')>('../../../src/utils/txSettle');
+    return {
+        ...actual,
+        settleUnderLock: async (sent: PublicBuyStub, ...rest: unknown[]) => {
+            if (sent.hash !== '0xpublicbuyhash') return (actual.settleUnderLock as (...a: unknown[]) => unknown)(sent, ...rest);
+            const receipt = (await sent.wait?.()) as unknown as import('ethers').TransactionReceipt;
+            return receipt.status === 1
+                ? { kind: 'mined' as const, hash: sent.hash, receipt, replaced: false }
+                : { kind: 'reverted' as const, hash: sent.hash, receipt };
+        },
+    };
+});
+
 vi.mock('../../../src/utils/db', () => ({
+    // Plan 24-28 Task 4 (AUD-API-028, D-259): the saved chain stops src/chainStop.ts reads (none saved; plain
+    // functions, which mockReset leaves alone). Without them every chain reads as stopped (fail closed).
+    listChainStops: { all: () => [] },
+    insertChainStop: { run: () => ({ changes: 1 }) },
+    deleteChainStop: { run: () => ({ changes: 1 }) },
     db: {},
     insertTrade: { run: insertTradeRun },
+    // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+    insertExitAttempt: vi.fn(() => 1),
+    appendExitAttemptHash: vi.fn(),
+    resolveExitAttempt: vi.fn(() => true),
+    markExitAttemptReorgedOut: vi.fn(() => true),
+    getExitAttempt: vi.fn(() => undefined),
+    selectUnresolvedExitAttempts: vi.fn(() => []),
+    hasUnresolvedExitAttempt: vi.fn(() => false),
+    // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): the anti-rug circuit breaker state (schema 16).
+    recordBreakerTrip: vi.fn(),
+    updateBreakerTripEvents: vi.fn(),
+    recordBreakerReset: vi.fn(() => true),
+    selectTrippedBreakers: vi.fn(() => []),
+    getBreakerRow: vi.fn(() => undefined),
+    selectOtherExitAttemptsOnChain: vi.fn(() => []),
+    parseExitAttemptHashes: vi.fn(() => []),
+    runInTransaction: vi.fn((fn: () => unknown) => fn()),
+    recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+        const r = (insertTradeRun as (r: unknown) => unknown)(row) as { lastInsertRowid?: number | bigint } | undefined;
+        const rowId = Number(r?.lastInsertRowid ?? 1);
+        also?.(rowId, true);
+        return { rowId, inserted: true };
+    }),
+    // Plan 24-10 Task 5 (AUD-BUY-020, OD-27, D-12, D-66): a landed deliberate buy writes its trades row in one
+    // transaction with its buy gas and LP baseline and links by the id that insert returns (a plain function
+    // forwarding to the same spy, so mockReset cannot wipe it).
+    insertTradeInTransaction: (params: unknown, also?: (id: number) => void) => {
+        insertTradeRun(params);
+        also?.(1);
+        return 1;
+    },
     updateTradeStatus: { run: updateTradeStatusRun },
     isTokenSniped: { get: vi.fn().mockReturnValue(false) },
-    getTradeIdForPendingToken: { get: vi.fn() },
+    // Plan 24-13 Task 1 (AUD-BUY-001, OD-26, D-24, D-12): the deliberate buy now writes its D-12 intent row inside
+    // its nonce lock before signing (insertBuyIntent), runs the snipes' in-lock re-check (isTokenSniped and the
+    // unresolved intents), appends every signed hash (appendIntentHash) and links its trades row to the intent in
+    // one transaction (insertTradeAndLinkIntent, forwarding to the same spy). The intent path is not this file's
+    // subject (test/realpath/triage/AUD-BUY-001.test.ts covers it): inert stubs; getBuyIntent reads no row, so a
+    // run that recorded no landing leaves its chain-truth decision to the real-path tests.
+    selectUnresolvedIntents: { all: () => [] },
+    // Plan 24-13 (operator ruling D-70): the deliberate buy's open-position check (no open buy row here; inert stub).
+    selectOpenBuyOfToken: { get: () => undefined },
+    insertBuyIntent: { run: () => ({ lastInsertRowid: 1 }) },
+    appendIntentHash: { run: () => undefined },
+    resolveBuyIntent: { run: () => undefined },
+    getBuyIntent: { get: () => undefined },
+    insertTradeAndLinkIntent: (_intentId: number, params: unknown, also?: (id: number) => void) => {
+        insertTradeRun(params);
+        also?.(1);
+        return 1;
+    },
     getPauseState: { get: () => ({ paused: 0 }) },
     setPauseState: { run: vi.fn() },
     forceWalCheckpoint: vi.fn(),
@@ -48,9 +123,34 @@ vi.mock('../../../src/utils/db', () => ({
     getStaleTradesQuery: { all: vi.fn(() => []) },
 }));
 
+// Plan 24-10 Task 5 (AUD-BUY-020, OD-27, D-12, D-66): a landed deliberate buy now links by the id its own
+// trades insert returns, so it always reaches the arming (before, this file's getTradeIdForPendingToken stub
+// found no row and the arming was skipped with 'Could not find trade ID'). The arming is not this file's
+// subject (test/unit/bot/deliberateBuyArmMonitoring.test.ts covers it), so its steps are inert stubs here.
+vi.mock('../../../src/exitEngine', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/exitEngine')>('../../../src/exitEngine');
+    return { ...actual, startExitMonitor: async () => undefined };
+});
+vi.mock('../../../src/anti-rug/lpBaseline', () => ({
+    snapshotLpBaseline: async () => undefined,
+    readLpBaseline: async () => ({ poolType: 'v2', pairOrPoolAddress: 'pair', snapshotBlock: 1 }),
+    persistLpBaseline: () => undefined,
+    loadLpBaseline: () => null,
+    clearLpBaseline: () => undefined,
+}));
+vi.mock('../../../src/anti-rug/detector', () => ({
+    registerAntiRugPosition: async () => undefined,
+    startChainAntiRugListener: async () => undefined,
+    unregisterAntiRugPosition: () => undefined,
+}));
 vi.mock('../../../src/riskManager', () => ({
     canSnipe: vi.fn().mockReturnValue({ allowed: true }),
     recordSnipe: recordSnipeMock,
+    // Plan 24-13 Task 2 (AUD-SCRIPTS-004, D-26): the deliberate buy re-evaluates its guards inside its nonce
+    // lock before signing; a direct call (no authorization) on this file's default state passes every guard.
+    // The guards themselves are covered by test/realpath/triage/AUD-SCRIPTS-004.test.ts.
+    evaluateDeliberateBuyGuards: () => [],
+    releaseRiskBudget: () => undefined,
 }));
 
 vi.mock('../../../src/utils/logger', () => ({
@@ -104,6 +204,26 @@ vi.mock('../../../src/utils/mevStrategies/reconciliation', async () => {
 // -----------------------------------------------------------------------------
 let tokenBalance: bigint = 0n;
 const swapFoTBuyMock = vi.fn();
+// Plan 24-12 (AUD-TX-027, OD-72, D-18): the public leg estimates its gas through the router method
+// (capped at the chain maxGasLimit); an ordinary swap estimate, under the cap.
+const swapFoTEstimateMock = vi.fn().mockResolvedValue(200_000n);
+(swapFoTBuyMock as unknown as { estimateGas: typeof swapFoTEstimateMock }).estimateGas = swapFoTEstimateMock;
+// Plan 24-13 Task 1 (D-12): the public leg populates the router call, signs it, appends its hash to the intent
+// row and broadcasts the signed bytes (provider.broadcastTransaction) instead of sending through the router
+// method. swapFoTBuyMock stays the public buy's broadcast: populateTransaction records the router call's
+// arguments and the broadcast calls swapFoTBuyMock with them (its result is the sent transaction, as before).
+let lastPublicPopulate: unknown[] = [];
+(swapFoTBuyMock as unknown as { populateTransaction: (...args: unknown[]) => Promise<Record<string, unknown>> }).populateTransaction = async (...args: unknown[]) => {
+    lastPublicPopulate = args;
+    const overrides = args[args.length - 1] as Record<string, unknown>;
+    return { to: '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D', data: '0x', value: overrides.value, gasLimit: overrides.gasLimit, ...(overrides.maxFeePerGas !== undefined ? { maxFeePerGas: overrides.maxFeePerGas, maxPriorityFeePerGas: overrides.maxPriorityFeePerGas, type: 2 } : {}) };
+};
+const broadcastPublicBuy = vi.fn(async () => swapFoTBuyMock(...lastPublicPopulate));
+/** A real signature of the populated public buy (any key: the hash only goes to the stubbed intent row). */
+async function signPublicBuy(tx: unknown): Promise<string> {
+    const { Wallet: RealWallet } = await vi.importActual<typeof import('ethers')>('ethers');
+    return new RealWallet('0x' + '11'.repeat(32)).signTransaction(tx as Parameters<InstanceType<typeof RealWallet>['signTransaction']>[0]);
+}
 const getAmountsOutMock = vi.fn();
 const getPairMock = vi.fn();
 
@@ -135,10 +255,14 @@ const DELIBERATE_AMOUNT_WEI = ethers.parseEther('0.05'); // 5x the snipe amount
 
 const MAX_GAS_LIMIT = 300_000n;
 const GAS_BUFFER = '0.005';
-// Gate fee model: baseFee 20 gwei, priority 10 gwei, maxFee 30 gwei.
+// Gate fee model: baseFee 20 gwei, priority 10 gwei. Plan 24-12 (AUD-TX-007, OD-55, D-17): the gate
+// reads the REAL base fee from the latest block (latestFeeMarket); the fee data is what real ethers
+// getFeeData answers on that block (maxFeePerGas = 2 x base + priority = 50 gwei), and the worst-case
+// buy gas is priced at that maxFeePerGas. Before the fix this mock answered maxFee = base + priority
+// (30 gwei), which ethers never does, so that the doubled derivation came out at the real base fee.
 const BASE_FEE_WEI = ethers.parseUnits('20', 'gwei');
 const PRIORITY_WEI = ethers.parseUnits('10', 'gwei');
-const MAX_FEE_WEI = BASE_FEE_WEI + PRIORITY_WEI;
+const MAX_FEE_WEI = 2n * BASE_FEE_WEI + PRIORITY_WEI;
 const EXIT_GATE_BUFFER = 2.0;
 const DELIBERATE_BUY_BUFFER = 2.0;
 
@@ -162,6 +286,8 @@ let getFeeDataImpl: () => Record<string, bigint> = () => ({
     maxPriorityFeePerGas: PRIORITY_WEI,
     gasPrice: MAX_FEE_WEI,
 });
+/** The latest block's base fee each gate read sees (plan 24-12: the gate prices at the real base fee). */
+let baseFeeImpl: () => bigint = () => BASE_FEE_WEI;
 
 function makeWallet() {
     return {
@@ -171,6 +297,14 @@ function makeWallet() {
             wait: vi.fn().mockRejectedValue(new Error('wait timeout — defer to reconcile')),
         }),
         populateTransaction: vi.fn().mockImplementation(async (tx: Record<string, unknown>) => ({ ...tx })),
+        signTransaction: vi.fn().mockImplementation(signPublicBuy),
+        // Plan 24-13 Task 1 (D-12): with the deliberate buy's intent hook set, the passthrough strategy signs each
+        // private attempt, records its hash, then broadcasts through the wallet's provider; that broadcast answers
+        // what this wallet's sendTransaction answers (a test that replaces sendTransaction replaces it too).
+        get provider() {
+            const self = this as unknown as { sendTransaction: (tx: unknown) => unknown };
+            return { broadcastTransaction: (raw: string) => self.sendTransaction({ raw }) };
+        },
     };
 }
 
@@ -185,17 +319,19 @@ function buildCtx() {
             wethAddress: WETH,
             snipeAmount: SNIPE_AMOUNT,
             gasBuffer: GAS_BUFFER,
-            gas: { type: 'eip1559', multiplier: 1.2, maxGasLimit: MAX_GAS_LIMIT },
+            gas: { type: 'eip1559', multiplier: 1.2, maxGasLimit: MAX_GAS_LIMIT, /* AUD-TX-019: mock fees are not this chain's real ones; the ceiling is not under test here */ ...NON_BINDING_GAS_CEILINGS, /* AUD-TX-016: ETH-sized mock fees, ETH tip schedule */ ...ETH_TIP_SCHEDULE },
         },
         wallet: makeWallet(),
         httpProvider: {
             getTransactionCount: vi.fn().mockImplementation(async () => latestNonceValue),
             getFeeData: vi.fn().mockImplementation(async () => getFeeDataImpl()),
+            getBlock: vi.fn().mockImplementation(async () => ({ number: 18_000_000, baseFeePerGas: baseFeeImpl() })),
             getNetwork: vi.fn().mockResolvedValue({ chainId: 1n }),
             getBalance: vi.fn().mockImplementation(async () => balanceWei),
             call: vi.fn().mockResolvedValue('0x'),
             getTransactionReceipt: vi.fn().mockResolvedValue(null),
             getBlockNumber: vi.fn().mockResolvedValue(18_000_000),
+            broadcastTransaction: broadcastPublicBuy,
         },
         log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() },
     };
@@ -258,6 +394,7 @@ beforeEach(() => {
     latestNonceValue = SUBMITTED_NONCE;
     balanceWei = ethers.parseEther('10');
     getFeeDataImpl = () => ({ maxFeePerGas: MAX_FEE_WEI, maxPriorityFeePerGas: PRIORITY_WEI, gasPrice: MAX_FEE_WEI });
+    baseFeeImpl = () => BASE_FEE_WEI;
 });
 
 describe('Phase 21.3-06 — deliberate-buy affordability (CR-01 + HI-01) [REAL-PATH, REAL gate]', () => {
@@ -342,8 +479,15 @@ describe('Phase 21.3-06 — deliberate-buy affordability (CR-01 + HI-01) [REAL-P
             }
             // pre-broadcast re-check — base fee spiked.
             const spikedBase = BASE_FEE_WEI * 50n;
-            const spikedMax = spikedBase + PRIORITY_WEI;
+            const spikedMax = 2n * spikedBase + PRIORITY_WEI;
             return { maxFeePerGas: spikedMax, maxPriorityFeePerGas: PRIORITY_WEI, gasPrice: spikedMax };
+        };
+        // The latest block's base fee follows the same sequence: calm at the gate read, spiked at the
+        // pre-broadcast re-check (each gate read is one block read and one fee-data read).
+        let blockReads = 0;
+        baseFeeImpl = () => {
+            blockReads += 1;
+            return blockReads <= 1 ? BASE_FEE_WEI : BASE_FEE_WEI * 50n;
         };
 
         const { executeDeliberateBuy } = await import('../../../src/bot');

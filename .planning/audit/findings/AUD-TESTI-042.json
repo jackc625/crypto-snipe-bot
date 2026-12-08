@@ -1,0 +1,68 @@
+{
+  "id": "AUD-TESTI-042",
+  "title": "Four realpath cases (AUD-API-001 \"force-sell-skips-failed-held\", AUD-API-016 \"quote-fail-shows-hwm\", AUD-API-017 \"daily-loss-gauge-mixed-units\", and recordingsGuard.test.ts \"every recording under test/realpath/recordings passes ...\") declare no limit of their own and run under the realpath project's 15 s default; under extra CPU load each timed out at 15 000 ms, so a gate run can fail on load alone",
+  "kind": "finding",
+  "area": "test",
+  "slice": "TESTI",
+  "severity": "S4",
+  "capital_impact": "none",
+  "classes": [
+    "C19"
+  ],
+  "files": [
+    "test/realpath/triage/AUD-API-001.test.ts",
+    "test/realpath/triage/AUD-API-016.test.ts",
+    "test/realpath/triage/AUD-API-017.test.ts",
+    "test/realpath/recordingsGuard.test.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "test/realpath/triage/AUD-API-001.test.ts:106@67960aa027be672fe5fcb4310a9e6931cc79fdfa",
+      "note": "it('force-sell-skips-failed-held: ...', async (ctx) => { ... }) with no timeout option; the same at AUD-API-016.test.ts:45 (quote-fail-shows-hwm) and AUD-API-017.test.ts:33 (daily-loss-gauge-mixed-units): vitest.config.ts gives the realpath project testTimeout 15000"
+    },
+    {
+      "type": "command",
+      "ref": "vitest run --project realpath --project unit <every AUD-API-* and AUD-DASH-* triage file> test/unit/dashboard (24-28 slice 3 executor, 2026-11-23)",
+      "note": "first run, with seven tsc runs of mine on the machine at the same time: these three cases 'Error: Test timed out in 15000ms' (15 054 to 15 170 ms), the other 159 passed; AUD-API-001's timed-out case also left its armed eth_estimateGas fault unfired. Rerun with nothing else running: 34 files 162/162, the three at 9 955 ms, 5 386 ms and 6 615 ms. Alone: 5.99 s, 5.45 s and 5.73 s. Each is the first case of its file (it carries the file's first module load); none of the slice's changes is on their path beyond the positions route's added currency field"
+    },
+    {
+      "type": "command",
+      "ref": "vitest run --project realpath (24-28 slice 3 executor, 2026-11-23, the whole project alone, base b16950a26a030d0917f7b09e20944b0eba3666a7)",
+      "note": "test/realpath/recordingsGuard.test.ts:139 'every recording under test/realpath/recordings passes AC-21, AC-22, AC-26 and AC-51' (no limit of its own, the first case of its file): 'Error: Test timed out in 15000ms' (16 723 ms) while the machine ran critically low on memory (the harness reaped an idle background shell of mine for memory during the run; setup 218 s); alone right after: 5.7 s, passed. The AUD-API-001/-016/-017 cases passed in this run"
+    }
+  ],
+  "sibling_sites_checked": "The AUD-API-* and AUD-DASH-* triage files and the whole realpath project were run here; the four cases above are the ones that reached the 15 s default. AUD-TESTI-041 (fixed) is the same load-versus-default class for AUD-ANTIRUG-005; the realpath first cases near the default were not surveyed one by one.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S4 (test hygiene), capital none, graded by the 24-28 slice 3 executor under the operator standing instruction of 2026-11-11 (all bugs get fixed; no severity interrupts), without a stop. The cases and the code they cover are right; their limit is the project default, 1.5 to 2.8 times their time under the pinned set's own load, and the load of other work on the machine took them past it.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TESTI-041",
+    "AUD-TESTI-040"
+  ],
+  "tags": [
+    "test-quality",
+    "phase-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-75",
+  "recommendation": "Give each case its own limit from measurement with clear margin (60 s, as AUD-TESTI-041 did), with the measurements in a comment; or survey the realpath first cases near the default and set limits for all of them at once.",
+  "reported_by": [
+    "claude (24-28 slice 3 executor)"
+  ],
+  "found_date": "2026-11-23",
+  "audited_sha": "67960aa027be672fe5fcb4310a9e6931cc79fdfa",
+  "affected_cases": [],
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "The four cases declare { timeout: 60_000 } with their measurements in a comment; the recordings scan no longer repeats sentinel-address and signed-transaction work (3.0 s to 1.2 s)",
+    "test_id": "AUD-TESTI-042",
+    "fix_commit": "c591382064c6acacfb6ae210278a6d830551aa3f"
+  }
+}

@@ -76,7 +76,13 @@ export interface AntiRugEvent {
  */
 export interface ChainWsHealthChange {
   chain: string;
-  state: 'connected' | 'reconnecting' | 'disconnected';
+  /**
+   * The chain's anti-rug protection state (Phase 24 plan 24-07, D-44): 'connected' only with a
+   * live rug-log subscription for the held positions (or a completed HTTP fallback poll);
+   * 'armed-no-positions' with none to watch; 'unprotected' when connected without that
+   * subscription; 'starting' before the first arm or poll.
+   */
+  state: 'connected' | 'reconnecting' | 'disconnected' | 'armed-no-positions' | 'unprotected' | 'starting';
   lastPongTs?: number;
   disconnectedDurationSec?: number;
 }
@@ -90,6 +96,11 @@ export interface CbTrippedPayload {
   triggers: TriggerEvent[];
   windowHours: number;
   triggerCount: number;
+  /**
+   * Plan 24-19 Task 9 (AUD-ANTIRUG-010): when the breaker tripped (ms since the epoch). The trip is
+   * persisted, so it can predate the bot's current run; null when the time is unknown.
+   */
+  trippedAt?: number | null;
 }
 
 /**
@@ -112,12 +123,15 @@ export interface CbResetPayload {
  * Sentinel union for `pausedBy` mirrors the canonical paused_by set from
  * Plan 20-04 / D-PAUSE-SHAPE: 'dashboard' (Resume button), 'cli' (operator
  * `npm run pause`), 'preflight' (mid-run wallet undercut handler), 'manual'
- * (default for unattributed pauses).
+ * (default for unattributed pauses), 'emergency-sell' (Emergency Sell All, plan 24-18 Task 5:
+ * it pauses buying before it sells).
  */
 export interface PauseState {
   paused: boolean;
   pausedAt: number | null;  // unix seconds
-  pausedBy: 'dashboard' | 'cli' | 'preflight' | 'manual' | null;
+  // 'unknown': GET /api/controls/pause failed closed (503: the bot could not read its pause row), plan 24-28 Task 5
+  // (AUD-DASH-014); shown as paused.
+  pausedBy: 'dashboard' | 'cli' | 'preflight' | 'manual' | 'emergency-sell' | 'unknown' | null;
   reason: string | null;
 }
 
@@ -128,7 +142,7 @@ export interface PauseState {
  */
 export interface PauseStateChangePayload {
   paused: boolean;
-  pausedBy?: 'dashboard' | 'cli' | 'preflight' | 'manual';
+  pausedBy?: 'dashboard' | 'cli' | 'preflight' | 'manual' | 'emergency-sell';
   reason?: string;
   pausedAt?: number;
 }
@@ -154,7 +168,7 @@ export interface AntiRugStateUpdate {
 }
 
 export interface ExitStateInfo {
-  highWaterMark: number;
+  highWaterMark: number | null;     // null while the exit monitor has no price baseline yet (plan 24-17, D-29)
   trailingActivated: boolean;
   partialTiersCompleted: number[];
   urgencyStartTs: number;
@@ -164,12 +178,20 @@ export interface ExitStateInfo {
 }
 
 export interface Position {
-  tradeId: number;
+  // Plan 24-28 (AUD-DASH-025): as the server's LivePosition (src/api/helpers/positions.ts): null for a position the
+  // server could not tie to its buy row. Such a row cannot be force-sold from the table (there is no id to send).
+  tradeId: number | null;
   token: string;
   chain: string;
+  // Plan 24-28 (AUD-API-033, D-21): the chain's native currency ('ETH', 'BNB'), the unit of every amount here.
+  currency: string;
   entryPrice: number | null;
   currentPrice: number | null;
-  priceStale: boolean;              // D-03: true when live price unavailable, fell back to highWaterMark
+  priceStale: boolean;              // D-03: true when no live value (plan 24-09 Task 11: there is no fallback value)
+  // Plan 24-09 Task 11 (AUD-API-016, D-21): the total liquidation value in wei of the amount still
+  // held, or null with the reason ('quote-failed' | 'position-amount-unknown').
+  valueWei?: string | null;
+  valueReason?: 'quote-failed' | 'position-amount-unknown' | null;
   unrealizedPnl: number | null;     // D-05: live unrealized P&L with net cost basis
   pnl: number | null;
   buyCost: string | null;
@@ -178,6 +200,10 @@ export interface Position {
   poolType: string;
   feeTier: number | null;
   sellRevenue: number;              // Aggregated sell revenue from partial sells
+  // Plan 24-09 (AUD-API-001, D-23): exit lifecycle from exit_state. 'exit_failed_held' = the
+  // last exit failed and the wallet still holds the tokens; the position is still OPEN.
+  exitStatus: string | null;
+  exitFailureCount: number;
   exitState: ExitStateInfo | null;
   // Phase 19 / Plan 19-06 — anti-rug per-position state
   antiRugState?: AntiRugMonitorState;
@@ -253,20 +279,39 @@ export interface ChainStatus {
   dexes: string[];
 }
 
+// Plan 24-28 Task 3 (AUD-API-027, D-21): exposure by chain and by native currency; no figure adds ETH and BNB (was
+// `total` here and `exposureLimit.used` below). Each currency's amount is compared against the cap on its own.
 export interface RiskExposure {
-  total: number;
   byChain: Record<string, number>;
+  byCurrency: Record<string, number>;
 }
 
 export interface RiskLimits {
   positionLimit: { used: number; max: number };
-  exposureLimit: { used: number; max: number };
-  dailyLoss: { used: number; limitPct: number };
+  exposureLimit: { usedByCurrency: Record<string, number>; max: number };
+  // Plan 24-09 Task 12 (AUD-API-017, D-21): each enabled chain's daily loss against its own breaker
+  // threshold (wei as integer text; pct = the loss as a percentage of the threshold, 100 = tripped).
+  dailyLoss: { limitPct: number; byChain: Record<string, ChainDailyLoss> };
+}
+
+export interface ChainDailyLoss {
+  lossWei: string;
+  thresholdWei: string;
+  pct: number;
 }
 
 export interface PnLDataPoint {
   time: number;
   value: number;
+}
+
+/**
+ * GET /api/risk/pnl. Plan 24-28 (AUD-API-033, D-21): one running series per native currency (each enabled chain's
+ * currency listed, empty with no sell event); ETH and BNB events are never added into one line.
+ */
+export interface PnLSeriesResponse {
+  seriesByCurrency: Record<string, PnLDataPoint[]>;
+  range: string;
 }
 
 export interface HealthResponse {
@@ -279,10 +324,12 @@ export interface HealthResponse {
     latestBlock: number | null;
     wsConnected: boolean;
   }>;
+  // Plan 24-28 Task 3 (AUD-API-025, AUD-API-027, D-21): per native currency. dailyPnLByCurrency is what the sells of
+  // the last 24 h realized (was the realized P&L of the buys made in the last 24 h, ETH and BNB added).
   positions: {
     open: number;
-    totalExposure: number;
-    dailyPnL: number;
+    totalExposureByCurrency: Record<string, number>;
+    dailyPnLByCurrency: Record<string, number>;
   };
   telegramConnected: boolean;       // D-19: Telegram client connection status
   telegramError: string | null;     // D-19: Error message when disconnected

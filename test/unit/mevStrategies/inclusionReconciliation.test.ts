@@ -49,9 +49,11 @@
 //     `getTransactionReceipt→{status:1}`, `getTransactionCount→42`).
 
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
+import { STRATEGY_CHAIN, nonBinding } from '../../helpers/strategyChain';
 import { parseEther, parseUnits, keccak256, Interface } from 'ethers';
 import type { JsonRpcProvider, Wallet, TransactionRequest } from 'ethers';
 import { createMockProvider } from '../../helpers/mockProvider';
+import { signThenBroadcast } from '../../helpers/passthroughWallet';
 import * as ts from 'typescript';
 import { loadRepoModules } from '../../helpers/sourceGraph';
 import type { ChainContext, DexConfigV2, DexConfigV3 } from '../../../src/chainRegistry';
@@ -134,7 +136,13 @@ const logInfo = vi.fn();
 const logWarn = vi.fn();
 const logError = vi.fn();
 vi.mock('../../../src/utils/logger', () => ({
+    // info/warn/error/debug at the top too (plan 24-28 Task 4): src/chainStop.ts reads the saved stops through the
+    // database module, whose migration logs through logger itself.
     logger: {
+        info: () => {},
+        warn: () => {},
+        error: () => {},
+        debug: () => {},
         child: () => ({ info: logInfo, warn: logWarn, error: logError, debug: vi.fn() }),
     },
 }));
@@ -159,7 +167,8 @@ function makeLandedProvider(): JsonRpcProvider {
     }) as unknown as JsonRpcProvider;
 }
 
-const STUB_TX_REQ: TransactionRequest = { to: '0xRouter', data: '0x', gasLimit: 200_000n };
+// AUD-TX-039 (24-26): a valid address, since the passthrough strategy signs an ethers Transaction itself.
+const STUB_TX_REQ: TransactionRequest = { to: '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D', data: '0x', gasLimit: 200_000n };
 
 // -----------------------------------------------------------------------------
 // Helper-logic harness (plan 21.1-02 / Task 1). These exercise
@@ -177,8 +186,14 @@ function tinyCfg(overrides: Partial<ReconcileConfig> = {}): ReconcileConfig {
         maxRetries: 3,
         maxPriorityFeeCeilingWei: parseUnits('5', 'gwei'),
         priorityFeeStepWei: parseUnits('1', 'gwei'),
+        // Plan 24-12 Task 6 (AUD-TX-016): the chain's tip floor (ETH 1 gwei) and its step key.
+        priorityFeeFloorWei: parseUnits('1', 'gwei'),
+        priorityFeeStepKey: 'ETH_PRIORITY_FEE_STEP_GWEI',
+        chain: 'eth',
         reserveSellGas: true,
         sellGasLimit: 300_000n,
+        // Plan 24-12 (AUD-TX-021): the exit reserve's sell tip (the sell tip ceiling default).
+        sellPriorityReserveWei: parseUnits('25', 'gwei'),
         ...overrides,
     };
 }
@@ -187,6 +202,8 @@ function tinyCfg(overrides: Partial<ReconcileConfig> = {}): ReconcileConfig {
 function affordableFeeInputs() {
     return {
         walletBalanceWei: parseEther('1'),
+        // Plan 24-12 (AUD-TX-021): no L1 data fee off Base.
+        l1ExitFeeWei: 0n,
         baseFeeWei: parseUnits('20', 'gwei'),
         snipeValueWei: parseEther('0.01'),
         buyGasLimit: 200_000n,
@@ -211,14 +228,13 @@ function recordingSubmit(
 const SAVED_ENV: Record<string, string | undefined> = {
     MEV_CONFIRM_WINDOW_MS: process.env.MEV_CONFIRM_WINDOW_MS,
     MEV_CONFIRM_POLL_MS: process.env.MEV_CONFIRM_POLL_MS,
-    // Snapshot the fee ceiling/step too: the operator's .env may raise
-    // MEV_MAX_PRIORITY_FEE_GWEI above 5 (dotenv loads it into process.env at
-    // import), which would defeat the hardcoded CEILING_WEI = 5 gwei asserts.
-    // 21.3-01: the buy leg now reads MEV_BUY_MAX_PRIORITY_FEE_GWEI (default 25);
-    // snapshot it too so we can pin it to 5 for the hermetic CR-01 buy-ceiling asserts.
-    MEV_MAX_PRIORITY_FEE_GWEI: process.env.MEV_MAX_PRIORITY_FEE_GWEI,
+    // Snapshot the fee ceiling/step too: the operator's .env may set them (dotenv
+    // loads it into process.env at import), which would defeat the hardcoded
+    // CEILING_WEI = 5 gwei asserts. The buy leg reads MEV_BUY_MAX_PRIORITY_FEE_GWEI
+    // (default 25); it is pinned to 5 for the hermetic CR-01 buy-ceiling asserts.
     MEV_BUY_MAX_PRIORITY_FEE_GWEI: process.env.MEV_BUY_MAX_PRIORITY_FEE_GWEI,
-    MEV_PRIORITY_FEE_STEP_GWEI: process.env.MEV_PRIORITY_FEE_STEP_GWEI,
+    // (Plan 24-12 Task 6, AUD-TX-016: the global step key once pinned here is deleted; the step
+    // and floor are the chain's own, STRATEGY_CHAIN.eth 1 / 1 gwei.)
 };
 
 beforeEach(() => {
@@ -229,11 +245,10 @@ beforeEach(() => {
     // observable-fee clamp assertions are hermetic regardless of the operator's
     // .env (restored from SAVED_ENV in afterEach). 21.3-01: the buy leg reads
     // MEV_BUY_MAX_PRIORITY_FEE_GWEI (default 25) — pin it to 5 so the buy-path CR-01
-    // clamp assertions keep exercising the documented 5-gwei ceiling scenario. The
-    // legacy MEV_MAX_PRIORITY_FEE_GWEI is pinned too for belt-and-suspenders.
-    process.env.MEV_MAX_PRIORITY_FEE_GWEI = '5';
+    // clamp assertions keep exercising the documented 5-gwei ceiling scenario.
+    // (Plan 24-12, AUD-TX-010: the shared tip-cap key also pinned here was read
+    // nowhere and is deleted.)
     process.env.MEV_BUY_MAX_PRIORITY_FEE_GWEI = '5';
-    process.env.MEV_PRIORITY_FEE_STEP_GWEI = '1';
     logInfo.mockReset();
     logWarn.mockReset();
     logError.mockReset();
@@ -297,15 +312,20 @@ describe('STOP-THE-LINE-02 — inclusion reconciliation (false-negative harm #1)
         const { FlashbotsMevStrategy } = await import('../../../src/utils/mevStrategies/flashbots');
         waitResolution = 1; // relay reports "not included"
         const provider = makeLandedProvider(); // receipt status 1, nonce 42→43
-        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY });
+        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
 
         const result = await strategy.sendTransaction(STUB_TX_REQ, makeWallet(), provider, 3);
 
         // SUCCESS, not throw: the real mined hash is returned (SC2).
         expect(result).toBe(STUB_MINED_HASH);
-        // The reconciled-late inclusion logged the new op (native confirm lied).
+        // Phase 24 plan 24-05 (AUD-TX-009, OD-6, D-01, D-04): the strategy no longer asks the
+        // library's wait (whose "not included" was the lie); its own wait reads the signed hash's
+        // receipt (status 1), so the inclusion is reported from chain truth by the strategy itself
+        // (op flashbots.bundle.included with the mined hash) and the shared loop returns it after its
+        // own receipt check (AUD-TX-020). Before: the library said "not included" and the shared
+        // loop's reconcile found the landed tx (op mev.reconcile.included).
         expect(logInfo).toHaveBeenCalledWith(
-            expect.objectContaining({ op: 'mev.reconcile.included', minedTxHash: STUB_MINED_HASH }),
+            expect.objectContaining({ op: 'flashbots.bundle.included', minedTxHash: STUB_MINED_HASH }),
             expect.any(String),
         );
     });
@@ -318,7 +338,7 @@ describe('STOP-THE-LINE-02 — inclusion reconciliation (false-negative harm #1)
         const { FlashbotsMevStrategy } = await import('../../../src/utils/mevStrategies/flashbots');
         waitResolution = 2; // AccountNonceTooHigh
         const provider = makeLandedProvider();
-        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY });
+        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
 
         const result = await strategy.sendTransaction(STUB_TX_REQ, makeWallet(), provider, 3);
 
@@ -345,7 +365,7 @@ describe('STOP-THE-LINE-02 — inclusion reconciliation (false-negative harm #1)
             address: '0xWallet000000000000000000000000000000W01',
             signTransaction: vi.fn().mockResolvedValue(SIGNED_RAW),
         } as unknown as Wallet;
-        const strategy = new BloxrouteMevStrategy({ authHeader: 'test-header' });
+        const strategy = new BloxrouteMevStrategy({ authHeader: 'test-header' }, nonBinding(STRATEGY_CHAIN.bsc));
 
         const result = await strategy.sendTransaction(STUB_TX_REQ, wallet, provider, 3);
 
@@ -374,8 +394,8 @@ describe('STOP-THE-LINE-02 — inclusion reconciliation (false-negative harm #1)
             hash: STUB_MINED_HASH,
             wait: vi.fn().mockRejectedValue(new Error('timeout waiting for tx')),
         });
-        const wallet = { address: '0xWallet000000000000000000000000000000W01', sendTransaction: sendTxMock } as unknown as Wallet;
-        const strategy = new PassthroughMevStrategy('base');
+        const wallet = signThenBroadcast({ address: '0xWallet000000000000000000000000000000W01', sendTransaction: sendTxMock }) as unknown as Wallet;
+        const strategy = new PassthroughMevStrategy(nonBinding(STRATEGY_CHAIN.base));
 
         const result = await strategy.sendTransaction(STUB_TX_REQ, wallet, provider, 3);
 
@@ -383,9 +403,12 @@ describe('STOP-THE-LINE-02 — inclusion reconciliation (false-negative harm #1)
         expect(result).toBe(STUB_MINED_HASH);
         // submit primitive (wallet.sendTransaction) fired exactly once (no double-spend).
         expect(sendTxMock).toHaveBeenCalledTimes(1);
-        // The wait-timeout was logged as a deferral, NOT a failure.
-        expect(logWarn).toHaveBeenCalledWith(
-            expect.objectContaining({ op: 'passthrough.wait.timeout' }),
+        // Plan 24-12 (AUD-TX-002, OD-54, D-04): the passthrough send settles through the bounded settle
+        // helper (src/utils/txSettle.ts), which never reads ethers' wait(): it reads the receipt itself,
+        // so the rejecting wait() is never consulted and the landed tx is reported settled 'mined' under
+        // its own hash (was: the rejected wait logged as 'passthrough.wait.timeout', then the reconcile).
+        expect(logInfo).toHaveBeenCalledWith(
+            expect.objectContaining({ op: 'tx.settle.settled', outcome: 'mined', hash: STUB_MINED_HASH }),
             expect.any(String),
         );
     });
@@ -406,7 +429,7 @@ describe('STOP-THE-LINE-02 — nonce-safe retry (double-spend harm #2)', () => {
         const { FlashbotsMevStrategy } = await import('../../../src/utils/mevStrategies/flashbots');
         waitResolution = 1;
         const provider = makeLandedProvider(); // receipt status 1 on first probe
-        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY });
+        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
 
         const result = await strategy.sendTransaction(STUB_TX_REQ, makeWallet(), provider, 3);
 
@@ -434,7 +457,7 @@ describe('STOP-THE-LINE-02 — nonce-safe retry (double-spend harm #2)', () => {
                 sendBundleMock.mock.calls.length >= 2 ? { status: 1, blockNumber: 25182801 } : null
             ),
         }) as unknown as JsonRpcProvider;
-        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY });
+        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
 
         const result = await strategy.sendTransaction(STUB_TX_REQ, makeWallet(), provider, 3);
 
@@ -558,7 +581,7 @@ describe('STOP-THE-LINE-02 — mined-but-reverted (false-success harm #4)', () =
             getTransactionCount: vi.fn().mockResolvedValue(42),
             getTransactionReceipt: vi.fn().mockResolvedValue({ status: 0, blockNumber: 25182801 }),
         }) as unknown as JsonRpcProvider;
-        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY });
+        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
 
         await expect(
             strategy.sendTransaction(STUB_TX_REQ, makeWallet(), provider, 3),
@@ -601,6 +624,10 @@ describe('STOP-THE-LINE-02 — fee escalation affordability (stranded-exit harm 
             buyGasLimit,
             sellGasLimit,
             reserveSellGas: true,
+            // Plan 24-12 (AUD-TX-021): the reserve counts the sell's tip (here the ceiling the
+            // invariant below models) and no L1 fee off Base.
+            sellPriorityReserveWei: ceilingWei,
+            l1ExitFeeWei: 0n,
         });
         expect(clamped.affordable).toBe(true);
         // Never exceeds the operator's absolute ceiling.
@@ -635,6 +662,7 @@ describe('STOP-THE-LINE-02 — fee escalation affordability (stranded-exit harm 
                     baseFeeWei,
                     snipeValueWei,
                     buyGasLimit,
+                    l1ExitFeeWei: 0n,
                 },
                 { info: logInfo, warn: logWarn, error: logError },
                 alert,
@@ -662,13 +690,13 @@ describe('STOP-THE-LINE-02 — fee escalation affordability (stranded-exit harm 
 // reserved sell gas on the buy path. These tests assert the REAL submitted tx
 // fields (observable), not a helper-output reimplementation.
 //
-// Default env (beforeEach): MEV_MAX_PRIORITY_FEE_GWEI ceiling = 5 gwei, step = 1
+// Default env (beforeEach): MEV_BUY_MAX_PRIORITY_FEE_GWEI ceiling = 5 gwei, step = 1
 // gwei. makeLandedProvider balance = 1 ETH ⇒ the affordability bound (thousands
 // of gwei) is far above the ceiling, so the CEILING is the binding clamp here.
 // =============================================================================
 
 describe('CR-01 — affordability/ceiling clamp is the final authority on the submitted fee', () => {
-    const CEILING_WEI = parseUnits('5', 'gwei'); // MEV_MAX_PRIORITY_FEE_GWEI default
+    const CEILING_WEI = parseUnits('5', 'gwei'); // MEV_BUY_MAX_PRIORITY_FEE_GWEI, pinned to 5 in beforeEach
 
     /** A landed provider whose getFeeData reports a market priority WAY above the
      *  5-gwei ceiling (50 gwei). baseFee = maxFee - maxPriority. Balance 1 ETH so
@@ -690,7 +718,7 @@ describe('CR-01 — affordability/ceiling clamp is the final authority on the su
         const { FlashbotsMevStrategy } = await import('../../../src/utils/mevStrategies/flashbots');
         waitResolution = 0; // natively included — we only care about the SUBMITTED fee
         const provider = highMarketLandedProvider();
-        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY });
+        const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
 
         await strategy.sendTransaction(STUB_TX_REQ, makeWallet(), provider, 3);
 
@@ -717,8 +745,8 @@ describe('CR-01 — affordability/ceiling clamp is the final authority on the su
             hash: STUB_MINED_HASH,
             wait: vi.fn().mockResolvedValue({ status: 1, blockNumber: 25182801 }),
         });
-        const wallet = { address: '0xWallet000000000000000000000000000000W01', sendTransaction: sendTxMock } as unknown as Wallet;
-        const strategy = new PassthroughMevStrategy('base');
+        const wallet = signThenBroadcast({ address: '0xWallet000000000000000000000000000000W01', sendTransaction: sendTxMock }) as unknown as Wallet;
+        const strategy = new PassthroughMevStrategy(nonBinding(STRATEGY_CHAIN.base));
 
         await strategy.sendTransaction(STUB_TX_REQ, wallet, provider, 3);
 
@@ -749,7 +777,7 @@ describe('CR-01 — affordability/ceiling clamp is the final authority on the su
         const { BloxrouteMevStrategy } = await import('../../../src/utils/mevStrategies/bloxroute');
         const provider = highMarketLandedProvider(); // gasPrice 70 gwei market rate
         const wallet = { address: '0xWallet000000000000000000000000000000W01', signTransaction } as unknown as Wallet;
-        const strategy = new BloxrouteMevStrategy({ authHeader: 'test-header' });
+        const strategy = new BloxrouteMevStrategy({ authHeader: 'test-header' }, nonBinding(STRATEGY_CHAIN.bsc));
 
         // gasMultiplier=2.0 (the anti-rug exit path) → scaled gasPrice 140 gwei.
         await strategy.sendTransaction(STUB_TX_REQ, wallet, provider, 3, 2.0);
@@ -803,6 +831,7 @@ describe('CR-01 — affordability/ceiling clamp is the final authority on the su
                     snipeValueWei: parseEther('0.01'),
                     buyGasLimit: 200_000n,
                     chainPriorityWei: parseUnits('50', 'gwei'), // market rate 10x ceiling
+                    l1ExitFeeWei: 0n,
                 },
                 { info: logInfo, warn: logWarn, error: logError },
                 alert,
@@ -841,8 +870,8 @@ describe('STOP-THE-LINE-02 (SC4) — sell leg inherits reconciliation', () => {
         // strategy): tx.wait(3) times out while the receipt says status 1.
         const { PassthroughMevStrategy } = await import('../../../src/utils/mevStrategies/passthrough');
         const sellShapedTx: TransactionRequest = {
-            to: '0xRouter',
-            data: '0xSELLcalldata', // swapExactTokensForETH-shaped (no value)
+            to: '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D',
+            data: '0x18cbafe5', // swapExactTokensForETH-shaped (no value; its selector, valid hex for the signed Transaction)
             gasLimit: 250_000n,
         };
         const provider = makeLandedProvider(); // receipt status 1, call→'0x'
@@ -850,8 +879,8 @@ describe('STOP-THE-LINE-02 (SC4) — sell leg inherits reconciliation', () => {
             hash: STUB_MINED_HASH,
             wait: vi.fn().mockRejectedValue(new Error('timeout waiting for sell tx')),
         });
-        const wallet = { address: '0xWallet000000000000000000000000000000W01', sendTransaction: sendTxMock } as unknown as Wallet;
-        const strategy = new PassthroughMevStrategy('base');
+        const wallet = signThenBroadcast({ address: '0xWallet000000000000000000000000000000W01', sendTransaction: sendTxMock }) as unknown as Wallet;
+        const strategy = new PassthroughMevStrategy(nonBinding(STRATEGY_CHAIN.base));
 
         const result = await strategy.sendTransaction(sellShapedTx, wallet, provider, 3);
 
@@ -953,7 +982,14 @@ describe('D-RECORD-REAL-HASH — buy row records the real hash', () => {
         expect(rows[0].txHash, 'v2 buy row tx hash').toBe(REAL_HASH);
         expect(rows[1].txHash, 'v3 buy row tx hash').toBe(REAL_HASH);
         expect(rows.map((r) => r.status)).toEqual(['pending', 'pending']);
-        expect(sendTxWithRetrySpy).toHaveBeenCalledTimes(2);
+        // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): after each landed buy is armed, approve-at-buy
+        // sends one private approval through the same tx manager on the 'sell' leg; the buy sends are the
+        // ones on the 'buy' leg (was: two sendTxWithRetry calls in all, before approve-at-buy existed).
+        const legOf = (c: unknown[]): string | undefined => (c[6] as { leg?: string } | undefined)?.leg;
+        expect(sendTxWithRetrySpy.mock.calls.filter((c) => legOf(c) === 'buy'), 'buy sends').toHaveLength(2);
+        // approve-at-buy is not awaited by the handler (and estimates its approval first, 24-16 Task 5), so
+        // the count is taken once both have reached the tx manager.
+        await vi.waitFor(() => expect(sendTxWithRetrySpy.mock.calls.filter((c) => legOf(c) !== 'buy').map(legOf), 'approve-at-buy sends').toEqual(['sell', 'sell']));
 
         // (3) The seam: while another holder has the wallet's real nonce lock (taken with the
         // address in lower case, so the lock is keyed by the wallet's own address), a submit
@@ -962,19 +998,38 @@ describe('D-RECORD-REAL-HASH — buy row records the real hash', () => {
         // microtask, so "not called yet" is not a race.
         sendTxWithRetrySpy.mockClear();
         const ctx = botCtx();
-        const txBuilder = async (): Promise<TransactionRequest> => ({});
+        // Plan 24-12 (AUD-TX-027, OD-72, D-18): submitBuyTx caps the builder's gas limit at the chain
+        // maxGasLimit, so the seam hands sendTxWithRetry a wrapper of the caller's builder; it yields
+        // the caller's transaction (a gas limit under the cap stays as built).
+        const txBuilder = async (): Promise<TransactionRequest> => ({ to: BOT_WETH, gasLimit: 21_000n });
         let release: () => void = () => undefined;
-        const held = nonceAuthority.withNonceLock(BOT_WALLET.toLowerCase(), () => new Promise<void>((r) => { release = r; }));
+        const held = nonceAuthority.withNonceLock('eth', BOT_WALLET.toLowerCase(), () => new Promise<void>((r) => { release = r; }));
         try {
             await eventLoopTurn();
-            const submitted = bot.submitBuyTx(asCtx(ctx), txBuilder);
+            // Plan 24-25 Task 2 (AUD-BUY-053, WR-08): with the buy's write-ahead intent (the intent-less
+            // branch is deleted); the db is this file's mock.
+            const submitted = bot.submitBuyTx(asCtx(ctx), txBuilder, undefined, {
+                token: V2_TOKEN,
+                source: 'factory',
+                poolType: 'v2',
+                dexName: 'uniswap-v2',
+                feeTier: null,
+                pairOrPool: V2_PAIR,
+                amountInWei: 10_000_000_000_000_000n,
+                deadlineTs: Math.floor(Date.now() / 1000) + 60,
+                id: null,
+                reservation: null,
+            });
             await eventLoopTurn();
             expect(sendTxWithRetrySpy, 'buy submits while the wallet lock is held').not.toHaveBeenCalled();
             release();
             await held;
             await expect(submitted).resolves.toBe(REAL_HASH);
             expect(sendTxWithRetrySpy).toHaveBeenCalledTimes(1);
-            expect(sendTxWithRetrySpy.mock.calls[0][0]).toBe(txBuilder);
+            // Was: the very builder passed in (identity). Now: the capped wrapper, which runs the
+            // caller's builder and returns its transaction with the gas limit under the cap kept.
+            const passed = sendTxWithRetrySpy.mock.calls[0][0] as () => Promise<TransactionRequest>;
+            await expect(passed()).resolves.toEqual({ to: BOT_WETH, gasLimit: 21_000n });
             expect(sendTxWithRetrySpy.mock.calls[0][1]).toBe(ctx);
         } finally {
             release();
@@ -1026,7 +1081,10 @@ class StubContract {
     getAmountsOut = async (amountIn: bigint): Promise<bigint[]> => [amountIn, 1_000_000n];
     filters = { Mint: (): Record<string, never> => ({}) };
     queryFilter = async (): Promise<unknown[]> => [{}];
-    quoteExactInputSingle = { staticCall: async (): Promise<bigint[]> => [1_000_000n] };
+    // Plan 24-11 Task 6 (AUD-BUY-015): the V3 depth gate asks quoteExactOutputSingle (token -> WETH, the
+    // threshold) and re-checks that input with quoteExactInputSingle; this mock answers a deep pool for it.
+    quoteExactOutputSingle = { staticCall: async (): Promise<bigint[]> => [123_456_789n] };
+    quoteExactInputSingle = { staticCall: async (p?: { amountIn?: bigint }): Promise<bigint[]> => [p?.amountIn === 123_456_789n ? 10n ** 30n : 1_000_000n] };
     interface = { encodeFunctionData: (): string => '0x' };
 }
 
@@ -1041,6 +1099,8 @@ function botCtx() {
             nativeCurrency: 'ETH',
             explorerUrl: 'https://etherscan.io',
             mevStrategy: 'flashbots',
+            // The ETH template's gas settings (plan 24-12: buys are capped at maxGasLimit).
+            gas: { type: 'eip1559', multiplier: 1.2, maxGasLimit: 300_000n },
             snipeAmount: '0.01',
             maxCapital: '1.0',
             minLiquidityThreshold: '0.5',
@@ -1072,7 +1132,10 @@ function botCtx() {
                 allowlistV3: [],
             },
         },
-        httpProvider: {},
+        // Plan 24-10 (AUD-DB-004, D-12): the buy reads the head for its intent row's created_block.
+        // Plan 24-16 Task 5 (AUD-EXIT-024): approve-at-buy estimates its direct approval first (a normal
+        // token here: the estimate answers, so one approval is sent).
+        httpProvider: { getBlockNumber: async () => 100, estimateGas: async () => 46_000n },
         wsProvider: null,
         wallet: { address: BOT_WALLET, populateTransaction: async () => ({}) },
         log: { info: noop, warn: noop, error: noop, fatal: noop, debug: noop },
@@ -1099,12 +1162,48 @@ function installBotMocks(): void {
     }));
     vi.doMock('../../../src/anti-rug/lpBaseline', () => ({
         snapshotLpBaseline: resolved,
+        // Plan 24-10 Task 5 (AUD-BUY-020, D-12, D-66): the snipe reads the LP baseline before its trades row and stores it in the row's transaction.
+        readLpBaseline: async () => ({ poolType: 'v2', pairOrPoolAddress: 'pair', snapshotBlock: 1 }),
+        persistLpBaseline: () => undefined,
         loadLpBaseline: noop,
         clearLpBaseline: noop,
     }));
     vi.doMock('../../../src/utils/db', () => ({
+        listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
         db: { prepare: () => ({ all: () => [], get: noop, run: noop }) },
         insertTrade: { run: insertTradeRunSpy },
+        // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+        insertExitAttempt: vi.fn(() => 1),
+        appendExitAttemptHash: vi.fn(),
+        resolveExitAttempt: vi.fn(() => true),
+        markExitAttemptReorgedOut: vi.fn(() => true),
+        getExitAttempt: vi.fn(() => undefined),
+        selectUnresolvedExitAttempts: vi.fn(() => []),
+        hasUnresolvedExitAttempt: vi.fn(() => false),
+        // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): the anti-rug circuit breaker state (schema 16).
+        recordBreakerTrip: vi.fn(),
+        updateBreakerTripEvents: vi.fn(),
+        recordBreakerReset: vi.fn(() => true),
+        selectTrippedBreakers: vi.fn(() => []),
+        getBreakerRow: vi.fn(() => undefined),
+        selectOtherExitAttemptsOnChain: vi.fn(() => []),
+        parseExitAttemptHashes: vi.fn(() => []),
+        runInTransaction: vi.fn((fn: () => unknown) => fn()),
+        recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+            const r = (insertTradeRunSpy as (r: unknown) => unknown)(row) as { lastInsertRowid?: number | bigint } | undefined;
+            const rowId = Number(r?.lastInsertRowid ?? 1);
+            also?.(rowId, true);
+            return { rowId, inserted: true };
+        }),
+        // Plan 24-10 (AUD-DB-004, D-12): the buy writes its write-ahead intent row and links its trades row
+        // to it in one transaction (insertTradeAndLinkIntent); the link calls the same insertTrade spy.
+        insertBuyIntent: { run: () => ({ lastInsertRowid: 1 }) },
+        // Plan 24-10 Task 6 (AUD-BUY-004, D-13): the in-lock re-check reads the unresolved intents (none here).
+        selectUnresolvedIntents: { all: () => [] },
+        appendIntentHash: { run: () => undefined },
+        resolveBuyIntent: { run: () => undefined },
+        getBuyIntent: { get: () => undefined },
+        insertTradeAndLinkIntent: (_id: number, p: unknown) => { insertTradeRunSpy(p); return 1; },
         isTokenSniped: { get: () => undefined },
         updateTradeStatus: { run: noop },
         getTradeIdForPendingToken: { get: () => ({ id: TRADE_ID }) },
@@ -1149,9 +1248,6 @@ function installBotMocks(): void {
         isMutableTokenForChain: async () => ({ isMutable: false, hits: [] }),
     }));
     vi.doMock('../../../src/utils/honeypot/sanitize', () => ({ sanitizeReason: () => 'sanitized' }));
-    vi.doMock('../../../src/utils/blocklist', () => ({
-        BLOCKLIST: { tokens: new Set<string>(), pairs: new Set<string>() },
-    }));
     vi.doMock('../../../src/utils/notifier', () => ({ sendTelegramAlert: resolved, sendCtxAlert: resolved }));
     vi.doMock('../../../src/utils/provider', () => ({
         getProvider: noop,
@@ -1174,11 +1270,17 @@ function installBotMocks(): void {
         resumeExitMonitor: resolved,
         executeFullSell: noop,
         setExitWorkerWatchdog: noop,
-        computePublicMinOut: () => 0n,
     }));
     vi.doMock('../../../src/riskManager', () => ({
         canSnipe: () => ({ allowed: true }),
         recordSnipe: noop,
+        // Plan 24-10 Task 7 (AUD-BUY-010, D-13): the handlers reserve the risk budget before their first await;
+        // the reservation forwards to this file's canSnipe stub, so its answers decide the gate as before.
+        reserveRiskBudget: (chain: string, amount: string, cap: string) => {
+            const result = (() => ({ allowed: true }))(chain, amount, cap);
+            return { result, reservation: result.allowed ? { id: 1, chain, wei: 0n, released: false } : null };
+        },
+        releaseRiskBudget: () => undefined,
     }));
     vi.doMock('../../../src/api/server', () => ({ startApiServer: () => ({ close: noop }) }));
     vi.doMock('../../../src/telegramListener', () => ({
@@ -1198,7 +1300,6 @@ function uninstallBotMocks(): void {
     vi.doUnmock('../../../src/utils/honeypot');
     vi.doUnmock('../../../src/utils/honeypot/bytecodeScan');
     vi.doUnmock('../../../src/utils/honeypot/sanitize');
-    vi.doUnmock('../../../src/utils/blocklist');
     vi.doUnmock('../../../src/utils/notifier');
     vi.doUnmock('../../../src/utils/provider');
     vi.doUnmock('../../../src/utils/txManager');

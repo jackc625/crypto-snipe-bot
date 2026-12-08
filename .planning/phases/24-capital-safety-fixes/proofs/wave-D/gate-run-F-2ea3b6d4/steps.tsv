@@ -1,0 +1,13 @@
+tsc tsconfig.json	node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json	0
+tsc tsconfig.bot.json	node node_modules/typescript/bin/tsc --noEmit -p tsconfig.bot.json	0
+tsc dashboard/tsconfig.json	node node_modules/typescript/bin/tsc --noEmit -p dashboard/tsconfig.json	0
+full railed suite	node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --manifest C:/Users/jackc/crypto-snipe-bot-backups/2026-11-14/MANIFEST.json --require-ledger --expect-projects unit,integration,realpath --report /tmp/claude/s/956922096067/scratchpad/gate-24-31/vitest.json -- node node_modules/vitest/vitest.mjs run --project unit --project integration --project realpath --reporter=verbose --reporter=json --outputFile.json=/tmp/claude/s/956922096067/scratchpad/gate-24-31/vitest.json	1
+check-recordings-compared --run-log	node node_modules/ts-node/dist/bin.js scripts/check-recordings-compared.ts --run-log /tmp/claude/s/956922096067/scratchpad/gate-24-31/vitest.log	0
+check-realpath-mocks	node node_modules/ts-node/dist/bin.js scripts/check-realpath-mocks.ts	0
+check-vi-mock-paths	node node_modules/ts-node/dist/bin.js scripts/check-vi-mock-paths.ts	0
+check-signing-census	node node_modules/ts-node/dist/bin.js scripts/check-signing-census.ts	0
+red-proof-conversions --check-manifest	node node_modules/ts-node/dist/bin.js scripts/red-proof-conversions.ts --check-manifest	0
+check-commit-taxonomy	node node_modules/ts-node/dist/bin.js scripts/check-commit-taxonomy.ts	0
+check.ts --stage triage	node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts --stage triage	0
+check.ts --stage phase24 --through-wave D	node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts --stage phase24 --through-wave D	0
+src scripts dashboard clean	git status --porcelain src scripts dashboard	0

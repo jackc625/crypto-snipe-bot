@@ -27,12 +27,25 @@
 // third op starts: the lock is per wallet, and only a same-wallet nesting deadlocks.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
+//
+// Phase 24 plan 24-05 (OD-17, D-02, AC-21): converted to fixedBug. The ruling chose "throw": a
+// nested acquire fails at once with NonceLockError NONCE_LOCK_REENTRANT and one error log line
+// op nonce.lock.reentrant, the outer call settles with that error, and the wallet's later op runs.
+// The second test (detached-acquire-during-hold, Pitfall 3) pins the other half of the rule: a
+// continuation created inside a locked op that asks for the lock while the op still holds it is
+// refused the same way, and one that asks after the release gets the lock. It uses a setTimeout
+// callback bound to its creation context with AsyncResource.bind: Node's real Timeout runs its
+// callback in the async context setTimeout was called in, but Vitest's fake clock calls timer
+// callbacks from the clock's tick (measured on Node 22.16.0 with the harness's toFake list: an
+// AsyncLocalStorage store set around setTimeout read undefined inside the fake-timer callback, and
+// "inside" in a promise continuation), so the binding reproduces what the bot sees on real timers.
 
+import { AsyncResource } from 'node:async_hooks';
 import { describe, expect, it } from 'vitest';
 import { Wallet, ethers } from 'ethers';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
-import { createScenario, expectStillPending, stepUntil } from '../harness/world';
+import { fixedBug } from '../harness/fixedBug';
+import { createScenario, expectStillPending, stepUntil, stepUntilTrue } from '../harness/world';
 import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock';
 
 const WINDOW_MS = 30 * 60_000;
@@ -40,21 +53,27 @@ const WINDOW_MS = 30 * 60_000;
 interface Tracked<T> {
     promise: Promise<T>;
     settled(): boolean;
-    outcome(): 'pending' | 'resolved' | 'rejected';
+    outcome(): 'pending' | 'fulfilled' | 'rejected';
     error(): unknown;
 }
 
 function track<T>(promise: Promise<T>): Tracked<T> {
-    let state: 'pending' | 'resolved' | 'rejected' = 'pending';
+    let state: 'pending' | 'fulfilled' | 'rejected' = 'pending';
     let err: unknown;
     promise.then(
-        () => (state = 'resolved'),
+        () => (state = 'fulfilled'),
         (e: unknown) => {
             state = 'rejected';
             err = e;
         },
     );
     return { promise, settled: () => state !== 'pending', outcome: () => state, error: () => err };
+}
+
+/** The `code` of a NonceLockError (or any error carrying a string code), else null. */
+function errorCode(e: unknown): string | null {
+    if (e && typeof e === 'object' && typeof (e as { code?: unknown }).code === 'string') return (e as { code: string }).code;
+    return null;
 }
 
 describe('AUD-TX-001: withNonceLock has no owner tracking, so a nested same-wallet acquire never settles (RC-10 re-entrancy)', () => {
@@ -66,10 +85,10 @@ describe('AUD-TX-001: withNonceLock has no owner tracking, so a nested same-wall
         let nestedRan = false;
         let thirdStartedAt: number | null = null;
         const outer = track(
-            withNonceLock(wallet, async () => {
+            withNonceLock(sc.ctx.chain.name, wallet, async () => {
                 outerStarted = true;
                 // The same wallet, spelled the way a checksummed caller spells it (keys are lowercased).
-                await withNonceLock(ethers.getAddress(wallet), async () => {
+                await withNonceLock(sc.ctx.chain.name, ethers.getAddress(wallet), async () => {
                     nestedRan = true;
                     return 'nested';
                 });
@@ -77,7 +96,7 @@ describe('AUD-TX-001: withNonceLock has no owner tracking, so a nested same-wall
             }),
         );
         const third = track(
-            withNonceLock(wallet.toLowerCase(), async () => {
+            withNonceLock(sc.ctx.chain.name, wallet.toLowerCase(), async () => {
                 thirdStartedAt = Date.now();
                 return 'third';
             }),
@@ -95,26 +114,72 @@ describe('AUD-TX-001: withNonceLock has no owner tracking, so a nested same-wall
         // Let a settled outer call hand the lock on, so a fix shows the third op starting too.
         if (settledInWindow) await stepUntil(third.promise.then(() => undefined, () => undefined), { maxSteps: 100 });
 
-        knownBug(ctx, 'AUD-TX-001', {
+        // closes-finding: AUD-TX-001
+        fixedBug(ctx, 'AUD-TX-001', {
             claim: 'nested-acquire-never-settles',
-            correct: { outerCallSettled: true, laterOperationStarted: true },
-            observed: { outerCallSettled: false, laterOperationStarted: false },
-            actual: { outerCallSettled: outer.settled(), laterOperationStarted: thirdStartedAt !== null },
-            expectedPlain: 'A nested acquire of the same wallet lock is detected (it fails with an error, or the lock lets its holder in), so the outer operation finishes and the wallet\'s later operations run.',
-            actualPlain: 'An operation that took the wallet lock again from inside itself waited on itself: over 30 minutes of fake time the outer operation never finished, the nested one never ran, and a later operation for the same wallet never started, with no error or log.',
+            correct: { outerCallSettled: true, outerErrorCode: 'NONCE_LOCK_REENTRANT', laterOperationStarted: true },
+            actual: {
+                outerCallSettled: outer.settled(),
+                outerErrorCode: errorCode(outer.error()),
+                laterOperationStarted: thirdStartedAt !== null,
+            },
         });
 
-        expect(settledInWindow).toBe(false);
-        expect(Date.now() - start).toBe(WINDOW_MS);
+        expect(settledInWindow).toBe(true);
+        expect(Date.now() - start).toBeLessThan(WINDOW_MS);
         expect(outerStarted).toBe(true);
         expect(nestedRan).toBe(false);
-        expect(outer.outcome()).toBe('pending');
-        expect(third.outcome()).toBe('pending');
-        // Nothing reported it: no warning or error was logged and no alert was sent.
-        expect(recordedLogs().filter((l) => l.level === 'warn' || l.level === 'error' || l.level === 'fatal')).toEqual([]);
+        expect(outer.outcome()).toBe('rejected');
+        expect(third.outcome()).toBe('fulfilled');
+        // The refusal is reported: exactly one error line, op nonce.lock.reentrant, naming the holder.
+        const problems = recordedLogs().filter((l) => l.level === 'warn' || l.level === 'error' || l.level === 'fatal');
+        expect(problems.map((l) => [l.level, l.obj?.op])).toEqual([['error', 'nonce.lock.reentrant']]);
+        expect(problems[0].obj).toMatchObject({ wallet: wallet.toLowerCase(), heldBy: 'unnamed', requestedBy: 'unnamed' });
         expect(recordedAlerts()).toEqual([]);
-        await expectStillPending(outer.promise, 60_000, { what: 'the outer call holding the nested acquire, one more minute' });
-        expect(thirdStartedAt).toBeNull();
+        expect(thirdStartedAt).not.toBeNull();
+    });
+
+    it('detached-acquire-during-hold: a continuation created inside a locked op is refused while the op holds the lock and gets the lock after the release', async (ctx) => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        const withNonceLock = await graphWithNonceLock();
+        const wallet = sc.wallet.address;
+        const start = Date.now();
+        let duringHold: Tracked<string> | null = null;
+        let afterRelease: Tracked<string> | null = null;
+        let releasedAt: number | null = null;
+        const outer = track(
+            withNonceLock(sc.ctx.chain.name, wallet, async () => {
+                // Fire-and-forget work started inside the hold (see the file header for the binding).
+                setTimeout(AsyncResource.bind(() => {
+                    duringHold = track(withNonceLock(sc.ctx.chain.name, wallet, async () => 'during'));
+                }), 1_000);
+                setTimeout(AsyncResource.bind(() => {
+                    afterRelease = track(withNonceLock(sc.ctx.chain.name, wallet, async () => 'after'));
+                }), 10_000);
+                // The outer op holds the lock for 5 s of fake time.
+                await new Promise<void>((r) => setTimeout(r, 5_000));
+                releasedAt = Date.now();
+                return 'outer';
+            }),
+        );
+        // A bounded window: 20 s of fake time in 500 ms steps; nothing is awaited without a bound.
+        await stepUntilTrue(() => Date.now() - start >= 20_000, { stepMs: 500, maxSteps: 41, what: '20 s of fake time' });
+        const outcomeOf = (t: Tracked<string> | null): string => {
+            if (t === null) return 'not-started';
+            if (t.outcome() === 'rejected') return `rejected:${errorCode(t.error()) ?? 'other'}`;
+            return t.outcome();
+        };
+
+        fixedBug(ctx, 'AUD-TX-001', {
+            claim: 'detached-acquire-during-hold',
+            correct: { duringHold: 'rejected:NONCE_LOCK_REENTRANT', afterRelease: 'fulfilled' },
+            actual: { duringHold: outcomeOf(duringHold), afterRelease: outcomeOf(afterRelease) },
+        });
+
+        expect(outer.outcome()).toBe('fulfilled');
+        expect(releasedAt).toBe(start + 5_000);
+        const problems = recordedLogs().filter((l) => l.level === 'warn' || l.level === 'error' || l.level === 'fatal');
+        expect(problems.map((l) => [l.level, l.obj?.op])).toEqual([['error', 'nonce.lock.reentrant']]);
     });
 
     it('control: the same nested shape on two different wallets completes at once and the later op for the first wallet starts', async () => {
@@ -123,13 +188,13 @@ describe('AUD-TX-001: withNonceLock has no owner tracking, so a nested same-wall
         const wallet = sc.wallet.address;
         const other = new Wallet(ethers.id('realpath.plan-23-09.other-wallet')).address;
         let nestedRan = false;
-        const outer = withNonceLock(wallet, async () => {
-            await withNonceLock(other, async () => {
+        const outer = withNonceLock(sc.ctx.chain.name, wallet, async () => {
+            await withNonceLock(sc.ctx.chain.name, other, async () => {
                 nestedRan = true;
             });
             return 'outer';
         });
-        const third = withNonceLock(wallet, async () => 'third');
+        const third = withNonceLock(sc.ctx.chain.name, wallet, async () => 'third');
         expect(await stepUntil(outer, { maxSteps: 10 })).toBe('outer');
         expect(await stepUntil(third, { maxSteps: 10 })).toBe('third');
         expect(nestedRan).toBe(true);

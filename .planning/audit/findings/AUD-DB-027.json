@@ -1,0 +1,99 @@
+{
+  "id": "AUD-DB-027",
+  "title": "Critical alerts embed raw error text in Telegram legacy Markdown and are rejected by Telegram (HTTP 400), so they never arrive",
+  "kind": "finding",
+  "area": "src",
+  "slice": "DB",
+  "severity": "S1",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C20"
+  ],
+  "files": [
+    "src/utils/notifier.ts",
+    "src/bot.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/utils/notifier.ts:98-102@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md CR-02"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/notifier.ts:135-139@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md CR-02"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:4597@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "senders: escalate; 24-REVIEW.md CR-02"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:5509-5511@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md CR-02"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:5540-5542@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md CR-02"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:1162@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md CR-02"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:3622@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md CR-02"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:4561@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md CR-02"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:4578@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md CR-02"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:1304@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md CR-02"
+    }
+  ],
+  "sibling_sites_checked": "Not searched again at registration: plan 24-22 Task 2 registers the review's finding as written (24-REVIEW.md CR-02, its File: line at 1fc79b69; none of its files has changed since). The reviewer's sibling reading is in that entry; the fix plan 24-25 checks sibling sites with its fix.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S1, capital STRAND, graded by the 24-22 executor (slice 1) under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\". Effect: critical alerts embed raw error text in Telegram legacy Markdown and Telegram rejects them (HTTP 400), so the alerts that tell the operator a position needs action never arrive. Condition: error text with Markdown characters, common in raw errors. Registered from 24-REVIEW.md CR-02 (24-VERIFICATION.md Code Review Gaps).",
+  "duplicate_of": null,
+  "related": [],
+  "tags": [
+    "phase-24",
+    "code-review-24",
+    "capital"
+  ],
+  "escalation_ref": "ESC-DB-02",
+  "od_ref": "OD-6",
+  "recommendation": "In Phase 24 scope by D-254; fixed in plan 24-25 under D-120",
+  "reported_by": [
+    "claude (Phase 24 code review, slice R1, reviewer ID CR-02; 24-REVIEW.md CR-02)",
+    "claude (24-22 executor)"
+  ],
+  "found_date": "2026-11-20",
+  "audited_sha": "1fc79b69810783bcdacc319d4094e87588445f47",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "the notifier resends a text Telegram refused as Markdown (HTTP 400) once as plain text; escalate, the process backstops, the boot-failure and anti-rug-not-armed alerts escape raw error text (escapeTelegramMarkdown)",
+    "test_id": "AUD-DB-027",
+    "fix_commit": "a3fa913453ab6694c5b8dea31dc013ca73ac6415"
+  }
+}

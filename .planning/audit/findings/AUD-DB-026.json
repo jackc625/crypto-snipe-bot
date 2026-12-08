@@ -1,0 +1,68 @@
+{
+  "id": "AUD-DB-026",
+  "title": "npm run preflight writes the live database: src/preflight.ts imports src/utils/db.ts, which at import opens data/bot.db read-write, sets the WAL pragmas and runs migrateSchema, so a read-only check writes the live database and would apply one-way schema migrations to it with no fresh backup",
+  "kind": "finding",
+  "area": "src",
+  "slice": "DB",
+  "severity": "S2",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C13"
+  ],
+  "files": [
+    "src/preflight.ts",
+    "src/utils/db.ts",
+    "src/utils/dbSchema.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/preflight.ts:49@5336d3e3ad51617be2cfc89831c47f81dca911dd",
+      "note": "import { getAntirugDryRunStarted, getStaleTradesQuery } from './utils/db': loading preflight loads the database module (scripts/preflight.ts:22 imports src/preflight.ts; package.json script preflight runs scripts/preflight.ts)"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/db.ts:30-42@5336d3e3ad51617be2cfc89831c47f81dca911dd",
+      "note": "at import: openGuardedDb returns a read-write handle, then PRAGMA journal_mode = WAL, synchronous = NORMAL, busy_timeout, and migrateSchema(db)"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/dbSchema.ts:216@5336d3e3ad51617be2cfc89831c47f81dca911dd",
+      "note": "migrateSchema ends with an unconditional PRAGMA user_version write, so every import commits a write; with a schema step added in Phase 24 the same import applies that one-way migration"
+    },
+    {
+      "type": "command",
+      "ref": "Phase 23 UAT test 1 (read-only preflight, 2026-11-13 00:10), live data/bot.db-wal compared on file copies against the SAFE-01 backup",
+      "note": "the run appended a page-1 frame to the live -wal; all six tables were unchanged (24-CONTEXT.md D-54, 24-RESEARCH.md correction C3)"
+    }
+  ],
+  "sibling_sites_checked": "Every importer of src/utils/db (git grep -l \"utils/db'\" -- src scripts): the bot modules (src/bot.ts, src/exitEngine.ts, src/riskManager.ts, src/anti-rug/detector.ts, src/anti-rug/lpBaseline.ts, src/api/routes/*.ts, src/api/helpers/positions.ts) run inside the bot, which owns the database; src/preflight.ts is the one importer on the operator's read-only path. scripts/pause.ts and scripts/resume.ts reach the bot over HTTP and import no database module. scripts/db-init.ts uses the read-only probe and writes only its own target after typed confirmation. The unconditional user_version write on every import is AUD-DB-006 (related); this entry is the preflight command writing and, after Phase 24's schema steps, migrating the live database.",
+  "status": "verified",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital STRAND, equal to AUD-DB-006 (the same import-time write), graded by the 24-01 executor under the operator's standing instruction (2026-11-11). Today the write is a header frame with no row change. Once Phase 24 adds schema versions, the operator's read-only preflight (R10) would apply one-way migrations to the live database with no fresh backup and make it unreadable by the older main build; a defect in such a migration could leave open positions unreadable to the bot (indirect STRAND). Confirmed from the code and the Phase 23 UAT measurement; registered as a new finding with a new card by the operator's ruling D-54 (plan-phase, 2026-11-13). The fix plan 24-14 writes its RED test first.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-DB-006"
+  ],
+  "tags": [],
+  "escalation_ref": null,
+  "od_ref": "OD-74",
+  "recommendation": "Phase 24 (D-54, card OD-74, plan 24-14), before the R10 operator step: preflight opens the live database without any write (no pragma write, no user_version write, no migration) and reports a pending schema upgrade instead of applying it; the live database is upgraded only by a deliberate, separate step that takes a fresh backup first (npm run db:upgrade).",
+  "reported_by": [
+    "claude (24-RESEARCH correction C3)",
+    "claude (24-01 executor)"
+  ],
+  "found_date": "2026-11-13",
+  "audited_sha": "5336d3e3ad51617be2cfc89831c47f81dca911dd",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "src/preflight.ts no longer imports src/utils/db.ts; the CLI reads the database only through a probe copy beside it (readPreflightDbFacts) and prints a pending schema upgrade or legacy data as a NOTE naming npm run db:upgrade, so preflight writes nothing",
+    "test_id": "AUD-DB-026",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-DB-026.json"
+  }
+}

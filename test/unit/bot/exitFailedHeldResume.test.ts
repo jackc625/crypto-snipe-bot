@@ -47,6 +47,7 @@ const {
     startChainAntiRugListenerMock,
     verifyAllowlistAtStartupMock,
     updateTradeStatusRunMock,
+    closeZeroBalancePositionMock,
     getResumeExitMonitorAllMock,
     getResumeAntiRugAllMock,
     balanceOfMock,
@@ -56,6 +57,7 @@ const {
     startChainAntiRugListenerMock: vi.fn().mockResolvedValue(undefined),
     verifyAllowlistAtStartupMock: vi.fn().mockResolvedValue(undefined),
     updateTradeStatusRunMock: vi.fn(),
+    closeZeroBalancePositionMock: vi.fn().mockReturnValue({ sellRowId: 1, unsoldTokenUnits: null, hadExitState: true }),
     getResumeExitMonitorAllMock: vi.fn().mockReturnValue([]),
     getResumeAntiRugAllMock: vi.fn().mockReturnValue([]),
     balanceOfMock: vi.fn().mockResolvedValue(1_000n),
@@ -73,6 +75,7 @@ vi.mock('../../../src/utils/logger', () => ({
 }));
 
 vi.mock('../../../src/exitEngine', () => ({
+    reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     startExitMonitor: vi.fn().mockResolvedValue(undefined),
     resumeExitMonitor: resumeExitMonitorMock,
     executeFullSell: vi.fn(),
@@ -99,10 +102,40 @@ vi.mock('../../../src/anti-rug/lpBaseline', () => ({
 
 // db mock: back the two NEW restart-resume statements + the bits bot.ts uses.
 vi.mock('../../../src/utils/db', () => ({
+    // Plan 24-28 Task 4 (AUD-API-028, D-259): the saved chain stops src/chainStop.ts reads (none saved; plain
+    // functions, which mockReset leaves alone). Without them every chain reads as stopped (fail closed).
+    listChainStops: { all: () => [] },
+    insertChainStop: { run: () => ({ changes: 1 }) },
+    deleteChainStop: { run: () => ({ changes: 1 }) },
     db: { prepare: vi.fn().mockReturnValue({ all: vi.fn().mockReturnValue([]), get: vi.fn(), run: vi.fn() }) },
     insertTrade: { run: vi.fn() },
+    // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+    insertExitAttempt: vi.fn(() => 1),
+    appendExitAttemptHash: vi.fn(),
+    resolveExitAttempt: vi.fn(() => true),
+    markExitAttemptReorgedOut: vi.fn(() => true),
+    getExitAttempt: vi.fn(() => undefined),
+    selectUnresolvedExitAttempts: vi.fn(() => []),
+    hasUnresolvedExitAttempt: vi.fn(() => false),
+    // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): the anti-rug circuit breaker state (schema 16).
+    recordBreakerTrip: vi.fn(),
+    updateBreakerTripEvents: vi.fn(),
+    recordBreakerReset: vi.fn(() => true),
+    selectTrippedBreakers: vi.fn(() => []),
+    getBreakerRow: vi.fn(() => undefined),
+    selectOtherExitAttemptsOnChain: vi.fn(() => []),
+    parseExitAttemptHashes: vi.fn(() => []),
+    runInTransaction: vi.fn((fn: () => unknown) => fn()),
+    recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+        const r = undefined as { lastInsertRowid?: number | bigint } | undefined;
+        const rowId = Number(r?.lastInsertRowid ?? 1);
+        also?.(rowId, true);
+        return { rowId, inserted: true };
+    }),
     isTokenSniped: { get: vi.fn().mockReturnValue(undefined) },
     updateTradeStatus: { run: updateTradeStatusRunMock },
+    // Phase 24 plan 24-09 Task 6 (AUD-DB-003, D-23): the resume's zero-balance close.
+    closeZeroBalancePosition: (id: number) => closeZeroBalancePositionMock(id),
     getTradeIdForPendingToken: { get: vi.fn() },
     getResumeExitMonitorTrades: { all: getResumeExitMonitorAllMock },
     getResumeAntiRugTrades: { all: getResumeAntiRugAllMock },
@@ -117,6 +150,9 @@ vi.mock('../../../src/utils/db', () => ({
     getExitState: { get: vi.fn() },
     deleteExitState: { run: vi.fn() },
     markExitFailedHeld: { run: vi.fn() },
+    // Plan 24-27 (AUD-EXIT-036, AUD-EXIT-043): the db statements the exit engine added.
+    resetExitFailures: { run: vi.fn() },
+    deleteClosedTradeExitStates: vi.fn(() => []),
     getStaleTradesQuery: { all: vi.fn().mockReturnValue([]) },
     upsertLpBaseline: { run: vi.fn() },
     getLpBaseline: { get: vi.fn() },
@@ -140,11 +176,13 @@ vi.mock('../../../src/utils/tokenSafety', () => ({
 vi.mock('../../../src/utils/honeypot', () => ({ simulateHoneypotRoundtrip: vi.fn() }));
 vi.mock('../../../src/utils/honeypot/bytecodeScan', () => ({ isMutableTokenForChain: vi.fn() }));
 vi.mock('../../../src/utils/honeypot/sanitize', () => ({ sanitizeReason: vi.fn().mockReturnValue('sanitized') }));
-vi.mock('../../../src/utils/blocklist', () => ({ BLOCKLIST: { tokens: new Set<string>(), pairs: new Set<string>() } }));
 vi.mock('../../../src/utils/notifier', () => ({ sendTelegramAlert: vi.fn(), sendCtxAlert: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('../../../src/utils/provider', () => ({ getProvider: vi.fn(), getWallet: vi.fn(), getWsProvider: vi.fn(), removeWsProvider: vi.fn() }));
 vi.mock('../../../src/utils/txManager', () => ({ sendTxWithRetry: vi.fn(), createMevStrategy: vi.fn(), escalatePrivateSell: vi.fn() }));
 vi.mock('../../../src/utils/exitManager', () => ({
+    // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
+    requestAntiRugUpgrade: () => null,
+    markAntiRugAttempt: () => {},
     clearAllTimers: vi.fn(), clearAllTimersForToken: vi.fn(), tryAcquireSellLock: vi.fn(),
     releaseSellLock: vi.fn(), registerExitMonitor: vi.fn(), registerStopLoss: vi.fn(),
     registerTakeProfit: vi.fn(), registerTimedSell: vi.fn(),
@@ -223,6 +261,7 @@ beforeEach(() => {
     startChainAntiRugListenerMock.mockReset().mockResolvedValue(undefined);
     verifyAllowlistAtStartupMock.mockReset().mockResolvedValue(undefined);
     updateTradeStatusRunMock.mockReset();
+    closeZeroBalancePositionMock.mockClear();
     getResumeExitMonitorAllMock.mockReset().mockReturnValue([]);
     getResumeAntiRugAllMock.mockReset().mockReturnValue([]);
     balanceOfMock.mockReset().mockResolvedValue(1_000n);
@@ -241,7 +280,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
         // is_failed_held discriminator set — exactly what getResumeExitMonitorTrades
         // yields for a catch-path exit_failed_held position (trades.status='failed').
         getResumeExitMonitorAllMock.mockReturnValue([
-            { token: FAILED_HELD_TOKEN, chain: 'eth', pool_type: 'v2', fee_tier: null, id: 77, is_failed_held: 1 },
+            { token: FAILED_HELD_TOKEN, chain: 'eth', pool_type: 'v2', fee_tier: null, dex_name: 'uniswap-v2', id: 77, is_failed_held: 1 },
         ]);
         // Still held on-chain (the LADYS-class evidence: a non-zero balance).
         balanceOfMock.mockResolvedValue(252_930_777_000_000_000_000n);
@@ -254,7 +293,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
         const call = resumeExitMonitorMock.mock.calls[0];
         // resumeExitMonitor(ctx, dex, token, feeTier, snipeAmount, tradeId)
         expect(call[2]).toBe(FAILED_HELD_TOKEN);
-        expect(call[5]).toBe(77);
+        expect(call[5]).toEqual({ kind: 'trade', tradeId: 77 });
         // It was NOT marked failed-and-dropped (the balanceOf guard saw it held).
         expect(updateTradeStatusRunMock).not.toHaveBeenCalled();
     });
@@ -272,6 +311,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
                 chain: 'eth',
                 pool_type: 'v2',
                 fee_tier: null,
+                dex_name: 'uniswap-v2', // Plan 24-17 Task 8 (AUD-EXIT-013, D-37): rows carry the stored dex_name the resume resolves the DEX from
                 pair_or_pool_address: '0xpair0000000000000000000000000000000000aa',
                 is_failed_held: 1,
             },
@@ -288,7 +328,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
         const call = registerAntiRugPositionMock.mock.calls[0];
         // registerAntiRugPosition(ctx, dex, token, pairOrPool, tradeId, feeTier)
         expect(call[2]).toBe(FAILED_HELD_TOKEN);
-        expect(call[4]).toBe(77);
+        expect(call[4]).toEqual({ kind: 'trade', tradeId: 77 });
         // verify ran first; the WS listener armed after.
         expect(verifyAllowlistAtStartupMock).toHaveBeenCalledTimes(1);
         expect(startChainAntiRugListenerMock).toHaveBeenCalledTimes(1);
@@ -299,19 +339,32 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
         const ctx = buildChainCtx('eth');
 
         getResumeExitMonitorAllMock.mockReturnValue([
-            { token: FAILED_HELD_TOKEN, chain: 'eth', pool_type: 'v2', fee_tier: null, id: 88, is_failed_held: 1 },
+            { token: FAILED_HELD_TOKEN, chain: 'eth', pool_type: 'v2', fee_tier: null, dex_name: 'uniswap-v2', id: 88, is_failed_held: 1 },
         ]);
         // The position is genuinely closed since (balance ~0) → the balanceOf
         // guard must win and the row must NOT be resurrected.
         balanceOfMock.mockResolvedValue(0n);
+        // The zero-balance close's result and a delivered alert (mockReset clears the hoisted
+        // implementations before each test; without these the close's result read threw, the resume
+        // step rejected and its escalation's alert promise was undefined: an unhandled rejection the
+        // full runs since 4355e1b reported as "Errors 1").
+        closeZeroBalancePositionMock.mockReturnValue({ sellRowId: 1, unsoldTokenUnits: null, hadExitState: true });
+        const notifier = await import('../../../src/utils/notifier');
+        (notifier.sendCtxAlert as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
 
         resumeMultiChainMonitoring([ctx as unknown as Parameters<typeof resumeMultiChainMonitoring>[0][number]]);
         await flush();
 
-        // OBSERVABLE: no resume; the balanceOf===0 guard left it closed (the
-        // existing mark-failed branch ran instead of resurrecting it).
+        // OBSERVABLE: no resume; the balanceOf===0 guard left it closed. Phase 24 plan 24-09 Task 6
+        // (AUD-DB-003, OD-64, D-23): the counterpart of the old mark-failed pin: the position is
+        // recorded closed by its own id (closeZeroBalancePosition), never marked 'failed'.
         expect(resumeExitMonitorMock).not.toHaveBeenCalled();
-        expect(updateTradeStatusRunMock).toHaveBeenCalledWith('failed', FAILED_HELD_TOKEN, 'eth');
+        expect(closeZeroBalancePositionMock).toHaveBeenCalledWith(88);
+        expect(updateTradeStatusRunMock).not.toHaveBeenCalled();
+        // The close ran to its end: the zero-balance alert was sent (and no resume failure escalated).
+        const alerts = (notifier.sendCtxAlert as unknown as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[1]));
+        expect(alerts.filter((a) => a.includes('zero balance at resume'))).toHaveLength(1);
+        expect(alerts.filter((a) => a.includes('EXIT MONITOR NOT RESUMED'))).toEqual([]);
     });
 
     it('Test D (no regression — exit monitor): a normal status=pending buy with NO exit_state resumes exactly as before', async () => {
@@ -320,7 +373,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
 
         // A healthy open buy: is_failed_held=0 (no exit_state / not failed-held).
         getResumeExitMonitorAllMock.mockReturnValue([
-            { token: PENDING_TOKEN, chain: 'eth', pool_type: 'v2', fee_tier: null, id: 5, is_failed_held: 0 },
+            { token: PENDING_TOKEN, chain: 'eth', pool_type: 'v2', fee_tier: null, dex_name: 'uniswap-v2', id: 5, is_failed_held: 0 },
         ]);
         balanceOfMock.mockResolvedValue(1_000n);
 
@@ -329,7 +382,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
 
         expect(resumeExitMonitorMock).toHaveBeenCalledTimes(1);
         expect(resumeExitMonitorMock.mock.calls[0][2]).toBe(PENDING_TOKEN);
-        expect(resumeExitMonitorMock.mock.calls[0][5]).toBe(5);
+        expect(resumeExitMonitorMock.mock.calls[0][5]).toEqual({ kind: 'trade', tradeId: 5 });
         expect(updateTradeStatusRunMock).not.toHaveBeenCalled();
     });
 
@@ -346,19 +399,20 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
                 chain: 'eth',
                 pool_type: 'v2',
                 fee_tier: null,
+                dex_name: 'uniswap-v2', // Plan 24-17 Task 8 (AUD-EXIT-013, D-37): rows carry the stored dex_name the resume resolves the DEX from
                 pair_or_pool_address: '0xpair0000000000000000000000000000000000bb',
                 is_failed_held: 0,
             },
         ]);
         getResumeExitMonitorAllMock.mockReturnValue([
-            { token: PENDING_TOKEN, chain: 'eth', pool_type: 'v2', fee_tier: null, id: 5, is_failed_held: 0 },
+            { token: PENDING_TOKEN, chain: 'eth', pool_type: 'v2', fee_tier: null, dex_name: 'uniswap-v2', id: 5, is_failed_held: 0 },
         ]);
 
         await resumeAntiRugMonitoring([ctx as unknown as Parameters<typeof resumeAntiRugMonitoring>[0][number]]);
 
         expect(registerAntiRugPositionMock).toHaveBeenCalledTimes(1);
         expect(registerAntiRugPositionMock.mock.calls[0][2]).toBe(PENDING_TOKEN);
-        expect(registerAntiRugPositionMock.mock.calls[0][4]).toBe(5);
+        expect(registerAntiRugPositionMock.mock.calls[0][4]).toEqual({ kind: 'trade', tradeId: 5 });
     });
 
     it('logs op:exit.failed-held.resumed for each resumed failed-held position (D-ALERTS)', async () => {
@@ -366,7 +420,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
         const ctx = buildChainCtx('eth');
 
         getResumeExitMonitorAllMock.mockReturnValue([
-            { token: FAILED_HELD_TOKEN, chain: 'eth', pool_type: 'v2', fee_tier: null, id: 77, is_failed_held: 1 },
+            { token: FAILED_HELD_TOKEN, chain: 'eth', pool_type: 'v2', fee_tier: null, dex_name: 'uniswap-v2', id: 77, is_failed_held: 1 },
         ]);
         balanceOfMock.mockResolvedValue(252_930_777_000_000_000_000n);
 

@@ -36,9 +36,41 @@ const deleteExitStateRun = vi.fn();
 // dust read never throws on a missing export.
 const markExitFailedHeldRun = vi.fn();
 
+// Plan 24-12 Task 12 (AUD-EXIT-009, OD-54, D-04, D-05): the exit approvals and the public fallback sell settle
+// through the bounded settle helper; this file's stub sends are modelled by their stub wait(), exactly what
+// the old `await tx.wait()` read (test/helpers/exitSettleStub.ts). Every other settle is the real helper.
+vi.mock('../../../src/utils/txSettle', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle')>('../../../src/utils/txSettle');
+    const { exitSettleStub } = await import('../../helpers/exitSettleStub');
+    return { ...actual, settleUnderLock: exitSettleStub(actual.settleUnderLock as unknown as (...a: unknown[]) => Promise<unknown>) };
+});
+
 vi.mock('../../../src/utils/db', () => ({
     db: {},
     insertTrade: { run: insertTradeRun },
+    // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+    insertExitAttempt: vi.fn(() => 1),
+    appendExitAttemptHash: vi.fn(),
+    resolveExitAttempt: vi.fn(() => true),
+    markExitAttemptReorgedOut: vi.fn(() => true),
+    getExitAttempt: vi.fn(() => undefined),
+    selectUnresolvedExitAttempts: vi.fn(() => []),
+    hasUnresolvedExitAttempt: vi.fn(() => false),
+    // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): the anti-rug circuit breaker state (schema 16).
+    recordBreakerTrip: vi.fn(),
+    updateBreakerTripEvents: vi.fn(),
+    recordBreakerReset: vi.fn(() => true),
+    selectTrippedBreakers: vi.fn(() => []),
+    getBreakerRow: vi.fn(() => undefined),
+    selectOtherExitAttemptsOnChain: vi.fn(() => []),
+    parseExitAttemptHashes: vi.fn(() => []),
+    runInTransaction: vi.fn((fn: () => unknown) => fn()),
+    recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+        const r = (insertTradeRun as (r: unknown) => unknown)(row) as { lastInsertRowid?: number | bigint } | undefined;
+        const rowId = Number(r?.lastInsertRowid ?? 1);
+        also?.(rowId, true);
+        return { rowId, inserted: true };
+    }),
     updateTradeStatus: { run: updateTradeStatusRun },
     upsertExitState: { run: vi.fn() },
     // A row with a modest original so the dust threshold is well below the test
@@ -51,6 +83,9 @@ vi.mock('../../../src/utils/db', () => ({
     }) },
     deleteExitState: { run: deleteExitStateRun },
     markExitFailedHeld: { run: markExitFailedHeldRun },
+    // Plan 24-27 (AUD-EXIT-036, AUD-EXIT-043): the db statements the exit engine added.
+    resetExitFailures: { run: vi.fn() },
+    deleteClosedTradeExitStates: vi.fn(() => []),
     getTradeIdForPendingToken: { get: vi.fn() },
 }));
 
@@ -80,6 +115,9 @@ const clearAllTimersForTokenMock = vi.fn();
 const tryAcquireSellLockMock = vi.fn();
 const releaseSellLockMock = vi.fn();
 vi.mock('../../../src/utils/exitManager', () => ({
+    // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
+    requestAntiRugUpgrade: () => null,
+    markAntiRugAttempt: () => {},
     tryAcquireSellLock: tryAcquireSellLockMock,
     releaseSellLock: releaseSellLockMock,
     clearAllTimersForToken: clearAllTimersForTokenMock,
@@ -137,10 +175,24 @@ vi.mock('../../../src/utils/mevStrategies/reconciliation', async () => {
 // nonce-wrapping assertions can verify the public swap + approval each ran inside
 // withNonceLock(ctx.wallet.address, ...).
 const withNonceLockCalls: string[] = [];
+let nonceLockDepth = 0;
 vi.mock('../../../src/utils/nonceAuthority', () => ({
-    withNonceLock: vi.fn(async (addr: string, op: () => Promise<unknown>) => {
+    // Phase 24 plan 24-05 (AUD-EXIT-014): every exit run creates a nonce-lock ticket.
+    createNonceLockTicket: () => ({ promoted: false, promote: () => {}, finish: () => {} }),
+    // Plan 24-12 Task 10 (D-57): every exit acquisition body reads its takeover grant through the lock
+    // scope first; this mocked lock's scope never holds a grant (the path these cases test).
+    // Plan 24-16 Task 4 (AUD-EXIT-004): inside the mocked withNonceLock there is a scope, so the private
+    // exit-time approval (approvePrivatelyLocked, which asserts the lock is held) can sign; outside it
+    // there is none (was: null everywhere, before the approval asserted its lock).
+    currentNonceLockScope: () => (nonceLockDepth > 0 ? { takeoverGrant: () => null } : null),
+    withNonceLock: vi.fn(async (_chain: string, addr: string, op: () => Promise<unknown>) => {
         withNonceLockCalls.push(addr);
-        return op();
+        nonceLockDepth++;
+        try {
+            return await op();
+        } finally {
+            nonceLockDepth--;
+        }
     }),
 }));
 
@@ -153,6 +205,8 @@ let balanceSequence: bigint[] = [];
 let balanceCallCount = 0;
 const swapFeeOnTransferMock = vi.fn();
 const approveMock = vi.fn();
+// Plan 24-16 Task 5 (AUD-EXIT-024): the token's current allowance (0 unless a case sets it).
+let allowanceValue = 0n;
 const getAmountsOutMock = vi.fn();
 
 function nextBalance(): bigint {
@@ -167,10 +221,15 @@ vi.mock('ethers', async () => {
     const actual = await vi.importActual<typeof import('ethers')>('ethers');
     function MockContract(this: Record<string, unknown>) {
         this.balanceOf = () => Promise.resolve(nextBalance());
-        this.allowance = () => Promise.resolve(0n);
+        this.allowance = () => Promise.resolve(allowanceValue);
         this.approve = approveMock;
         this.getAmountsOut = getAmountsOutMock;
-        this.swapExactTokensForETHSupportingFeeOnTransferTokens = swapFeeOnTransferMock;
+        // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the public fallback populates its swap, signs it, reports
+        // the hash to its exit attempt and then broadcasts it (the wallet's own sendTransaction steps); the
+        // populated request carries the call's arguments to the wallet stub, whose broadcast calls the mock.
+        this.swapExactTokensForETHSupportingFeeOnTransferTokens = Object.assign((...a: unknown[]) => swapFeeOnTransferMock(...a), {
+            populateTransaction: async (...a: unknown[]) => ({ to: '0x2222222222222222222222222222222222222222', data: '0x', swapArgs: a }),
+        });
         this.interface = { encodeFunctionData: () => '0xdeadbeef' };
     }
     return { ...actual, Contract: MockContract };
@@ -182,18 +241,42 @@ vi.mock('ethers', async () => {
 
 const WALLET = '0x1111111111111111111111111111111111111111';
 
+/**
+ * Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the wallet steps of the public fallback's own send (populate,
+ * sign, broadcast). The broadcast calls swapFeeOnTransferMock with the arguments the swap was populated
+ * with, so it is called once per sent fallback sell, exactly where the contract call was before.
+ */
+function fallbackSigner(): { provider: { broadcastTransaction: () => Promise<unknown> }; populateTransaction: (req: { swapArgs?: unknown[] }) => Promise<Record<string, unknown>>; signTransaction: () => Promise<string> } {
+    let last: unknown[] = [];
+    return {
+        provider: { broadcastTransaction: async () => swapFeeOnTransferMock(...last) },
+        populateTransaction: async (req) => {
+            last = req.swapArgs ?? [];
+            return { type: 2, chainId: 1n, nonce: 7, gasLimit: 300_000n, maxFeePerGas: 1n, maxPriorityFeePerGas: 1n, to: '0x2222222222222222222222222222222222222222', data: '0x', value: 0n };
+        },
+        signTransaction: async () => '0x02f8',
+    };
+}
+
 function buildCtx() {
     return {
         chain: {
             name: 'eth',
             displayName: '[ETH]',
             wethAddress: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
-            gas: { multiplier: 1.2, maxGasLimit: 500_000n },
+            // AUD-TX-019 (plan 24-12 Task 5): the shipped ETH total gas-price ceilings; the public fallback
+            // prices at the calm market below (10 gwei base, 1 gwei tip), well under them.
+            gas: { type: 'eip1559', multiplier: 1.2, maxGasLimit: 500_000n, maxGasPriceWei: 100_000_000_000n, antiRugMaxGasPriceWei: 300_000_000_000n, /* AUD-TX-016: ETH tip schedule */ priorityFeeStepWei: 1_000_000_000n, priorityFeeFloorWei: 1_000_000_000n },
+            // Plan 24-16 (AUD-EXIT-001, D-28): the buy gate's maximum sell tax, which a routine V2 sell floor assumes for a position with no measured tax.
+            honeypotChecker: { maxSellTaxBps: 1000 },
             antiRug: { liveExecute: true, gasMultiplier: 2.0 },
         },
-        wallet: { address: WALLET },
+        wallet: { address: WALLET, ...fallbackSigner() },
         httpProvider: {
             getTransactionCount: vi.fn().mockResolvedValue(7),
+            // AUD-TX-019: the public fallback reads the fee market before it sends.
+            getBlock: vi.fn().mockResolvedValue({ baseFeePerGas: 10_000_000_000n }),
+            getFeeData: vi.fn().mockResolvedValue({ maxPriorityFeePerGas: 1_000_000_000n, maxFeePerGas: 21_000_000_000n, gasPrice: 11_000_000_000n }),
         },
         log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() },
     } as unknown as Parameters<typeof import('../../../src/exitEngine').executeFullSell>[0];
@@ -259,6 +342,7 @@ beforeEach(() => {
         wait: vi.fn().mockResolvedValue({ status: 1, blockNumber: 18_000_123 }),
     });
     approveMock.mockReset().mockResolvedValue({ wait: vi.fn().mockResolvedValue(null) });
+    allowanceValue = 0n;
     getAmountsOutMock.mockReset().mockResolvedValue([0n, 1_000_000_000_000_000n]); // ~0.001 ETH out
 
     markExitFailedHeldRun.mockReset();
@@ -420,7 +504,7 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
         expect(antiRugMinOut).toBeLessThanOrEqual(900_000n);
     });
 
-    it('Test 6 (nonce-wrapped): the public fallback swap + approval each run inside withNonceLock(ctx.wallet.address, ...)', async () => {
+    it('Test 6 (nonce-wrapped): the public fallback swap + approval each run inside withNonceLock(ctx.chain.name, ctx.wallet.address, ...)', async () => {
         const { executeFullSell } = await import('../../../src/exitEngine');
 
         await executeFullSell(
@@ -433,13 +517,65 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
         // EVERY signing op (private-leg approval + public-fallback approval + public
         // swap) routed through withNonceLock(ctx.wallet.address, ...). With the test
         // MockContract reporting allowance 0, both the private-leg and the public-
-        // fallback approvals fire — so approveMock fires twice and there are >=3
-        // nonce-lock acquisitions, all keyed on the wallet address.
+        // fallback approvals fire, and there are >=3 nonce-lock acquisitions, all
+        // keyed on the wallet address.
+        // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31; D-92): the private leg's approval goes through
+        // the chain's private route (the tx manager, on the routine 'sell' leg), and only the public
+        // fallback's own approval is a public send (capped, D-92). Was: approveMock (a public approve)
+        // called twice.
         expect(swapFeeOnTransferMock).toHaveBeenCalledTimes(1);
-        expect(approveMock).toHaveBeenCalledTimes(2);
+        expect(approveMock).toHaveBeenCalledTimes(1);
+        expect(sendTxWithRetryMock).toHaveBeenCalledTimes(1);
+        expect((sendTxWithRetryMock.mock.calls[0][6] as { leg?: string }).leg).toBe('sell');
         expect(withNonceLockCalls.length).toBeGreaterThanOrEqual(3);
         for (const addr of withNonceLockCalls) {
             expect(addr).toBe(WALLET);
         }
+    });
+
+    // Plan 24-16 Task 5 (AUD-EXIT-024, OD-37, D-31; D-92): a reset-required token with a short non-zero
+    // allowance. The direct approval's estimate reverts (CALL_EXCEPTION), so the private leg's approval
+    // resets first (approve(0) then the amount, both through the private route), and so does the public
+    // fallback's own approval (approve(router, 0), settled, then approve(router, held), both public and
+    // capped). RED under the named mutation "the fallback approval never resets": 24-16 SUMMARY.
+    it('AUD-EXIT-024: with a reset-required token over a short non-zero allowance, the private-leg and the public-fallback approvals each reset to 0 first', async () => {
+        const { executeFullSell } = await import('../../../src/exitEngine');
+        allowanceValue = 1_000n;
+        const ctx = buildCtx() as unknown as { httpProvider: Record<string, unknown> };
+        ctx.httpProvider.estimateGas = vi.fn().mockRejectedValue(Object.assign(new Error('execution reverted: approve from non-zero'), { code: 'CALL_EXCEPTION' }));
+
+        await executeFullSell(
+            ctx as unknown as Parameters<typeof executeFullSell>[0],
+            V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
+            TOKEN, null, 'trailing-stop', 108, 'trailing stop',
+        );
+
+        // The public fallback's own approvals: 0 first, then the held amount.
+        expect(approveMock.mock.calls.map((c) => (c[1] as bigint) === 0n)).toEqual([true, false]);
+        // The private leg's approval: two sends through the tx manager on leg 'sell' (0, then the amount).
+        expect(sendTxWithRetryMock).toHaveBeenCalledTimes(2);
+        expect(swapFeeOnTransferMock).toHaveBeenCalledTimes(1);
+    });
+
+    // Plan 24-16 Task 6 (AUD-EXIT-011, OD-43, D-32): an exit-time approval can take blocks to settle, so
+    // the private routine sell's floor is taken again from a fresh sell quote after it, right before the
+    // sell. Here the pool pays 1,000,000 at the first quote and 800,000 after the approval. RED under the
+    // named mutation "the private path keeps its pre-approval floor": 24-16 SUMMARY.
+    it('AUD-EXIT-011: after the private leg\'s exit-time approval the routine floor is taken again from a fresh quote, right before the sell (D-32)', async () => {
+        const { executeFullSell } = await import('../../../src/exitEngine');
+        getAmountsOutMock.mockReset().mockResolvedValueOnce([0n, 1_000_000n]).mockResolvedValue([0n, 800_000n]);
+        const ctx = buildCtx();
+        await executeFullSell(
+            ctx,
+            V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
+            TOKEN, null, 'stop-loss', 109, 'stop loss',
+        );
+        const infos = (ctx.log.info as unknown as { mock: { calls: unknown[][] } }).mock.calls.map((c) => c[0] as { op?: string; quote?: string; floor?: string });
+        const first = infos.filter((o) => o?.op === 'exit.sell.floor');
+        const again = infos.filter((o) => o?.op === 'exit.sell.floor-requoted');
+        expect(first.map((o) => o.quote)).toEqual(['1000000']);
+        expect(again.map((o) => o.quote)).toEqual(['800000']);
+        expect(BigInt(again[0].floor!)).toBeLessThan(800_000n);
+        expect(BigInt(again[0].floor!)).toBeLessThan(BigInt(first[0].floor!));
     });
 });

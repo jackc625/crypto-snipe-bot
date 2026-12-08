@@ -55,7 +55,7 @@
     }
   ],
   "sibling_sites_checked": "Both blacklist scanners (tokenSafety.ts:56-61 legacy, :331-340 chain) and every BLOCKLIST use (bot.ts:889, :895, :1218; tokenSafety.ts:204, :441) checked; git grep found no code that adds to BLOCKLIST. The bytecode scan is AUD-BUY-014.",
-  "status": "confirmed",
+  "status": "verified",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -76,5 +76,12 @@
     "codex"
   ],
   "found_date": "2026-11-06",
-  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820"
+  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "24-11 Task 12: the anti-bot selector scan (isBlacklistedTokenForChain and its legacy twin) and src/utils/blocklist.ts are deleted with every BLOCKLIST read; the New Token alerts print Antibot: not checked and Blocklist: not checked, the skip lines carry antibot/blocklist: not checked",
+    "test_id": "AUD-BUY-013",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-BUY-013.json"
+  }
 }

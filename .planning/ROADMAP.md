@@ -107,7 +107,7 @@ Config granularity `fine` applies to plan sizing, not phase count.
 
 - [x] **Phase 22: Safety Rails & Audit** - Back up Ignition state and the live DB first, wall tests off from production, then a read-only audit with findings register and decision cards (completed 2026-11-09)
 - [x] **Phase 23: Test Safety Net (Harness, Triage, Characterization)** - Real-path harness, all 28 candidates proven RED or NOT-A-BUG, golden-master trace and commit-taxonomy check (completed 2026-11-12)
-- [ ] **Phase 24: Capital-Safety Fixes** - Every confirmed S0/S1 fixed on the current layout with RED→GREEN real-path proof: nonce/containment, buy path, exit/anti-rug
+- [x] **Phase 24: Capital-Safety Fixes** - Every confirmed S0/S1 fixed on the current layout with RED→GREEN real-path proof: nonce/containment, buy path, exit/anti-rug (completed 2026-12-08)
 - [ ] **Phase 25: Behavior-Neutral Cleanup & Dependencies** - Line endings and Prettier, dead code and cycles out, contracts package on Hardhat 2, all runtime deps at latest with 0 prod vulns
 - [ ] **Phase 26: Toolchain & ESM** - Vitest 5, ESLint 10 config, nodenext tsconfigs, SHA-pinned Node 24/26 CI, ESM under Node type stripping, TS 7 gate
 - [ ] **Phase 27: Domain Restructure & Runtime Seams** - Domain layout with `bot.ts` dissolved last, 400-line gate, dependency-cruiser rules, side-effect-free imports, single config module
@@ -306,7 +306,7 @@ Plans:
 **Depends on**: Phase 23; operator rulings batched in this phase's discussion
 **Requirements**: CAP-01, CAP-02, CAP-03, CAP-04, CAP-05, CAP-06, CAP-07, CAP-08, CAP-09, CAP-10, CAP-11, CAP-12, CAP-13, CAP-14, CAP-15, CAP-16, CAP-17, CAP-18
 **Success Criteria** (what must be TRUE):
-  1. Every CAP item closes with proof. Either a real-path test written RED before the fix goes GREEN after it, and a separate reviewer re-runs that proof independently (gsd-verifier alone is not sufficient), or the item closes as NOT-A-BUG with evidence. Decision-trace changes appear only in `behavior:` commits that cite finding and OD IDs. The signing-site census still reports `>= N` sites, all under `withNonceLock`.
+  1. Every CAP item closes with proof (D-255, the D-61/D-120/D-252 rule). Either a failing real-path test is committed before the fix commit and passes after it, with one full railed suite run at the end of each gate and no independent re-run of each proof, or the item closes as NOT-A-BUG with evidence. `behavior:` commits cite at least one finding ID (OD IDs where one applies; SPEC AC-41). The signing-site census reports `>= N` sites with every src/ site under `withNonceLock`, and the 12 scripts/ sites escalated to Phase 29 (ESC-SCRIPTS-01, AUD-SCRIPTS-002).
   2. Monitoring cannot be silently stopped, on the real lock:
      - A rejected handler is contained, and a global `unhandledRejection` handler alerts and shuts down in a controlled way (OD-6).
      - Re-entrant `withNonceLock` acquisition throws, and lock waits are bounded and alerted.
@@ -335,14 +335,58 @@ Plans:
 **Conventions**: D-STOP-THE-LINE (CAP-17 is the closer; a new capital bug found mid-fix becomes a decimal phase, not a fix-in-flight); D-NONCE-AUTHORITY-ALL (the priority lane lives inside the lock, not around it; buys, sells, and approvals all go through `withNonceLock`); D-ROLLBACK (no flag restores old lock semantics or fail-open minOut; dead approve paths are deleted outright); D-EVIDENCE-BAR (closure is RED→GREEN real-path evidence; fork replay proves calldata and accounting, not inclusion; no live claim before Phase 32); D-FORK-REHEARSAL; D-ALERTS; D-ENV-EXAMPLE [USER-BINDING]; D-TEST-BOTH.
 **Operator decisions**: OD-6, OD-11, and OD-14 to OD-18 are batched in this phase's discussion, each decided before its wave. OD-25 is needed only if a risk default changes. A CAP-15 card is needed if approvals stay public. OD-9 and OD-10 may be batched here too, since Phase 25 needs them.
 **Research flag**: Yes (per-finding research; AsyncLocalStorage lock-held enforcement and priority-lane design; write-ahead intent row and boot reconciliation; single per-chain WS-owner design for H1/H2; OD-14 fork replay).
-**Plans**: TBD
+**Plans**: 31/31 plans complete: 21 in 21 execution waves, then 8 gap-closure plans (24-22..24-29) after 24-VERIFICATION.md returned gaps_found, then 24-30 for the two regressions the phase-gate security re-check found, then 24-31 for the round-2 code review (its open criticals only, operator ruling D-669); all grouped by subsystem and run one at a time in number order (risk is isolated per commit: one `behavior:` commit per finding, each proven at its own last fix commit per D-56; shared execution rules in `24-FIX-PROTOCOL.md`, which maps every population entry and ruling to its plan)
+
+Plans:
+**Phase Wave 0: rulings, tooling, triage, fork run** (execution waves 1-4)
+- [x] 24-01-PLAN.md — Record every card ruling (51 cards, bound to their D-xx by a committed ruling map, line-ending independent; D-57 on OD-17 and OD-54, D-58 on OD-17, OD-54 and OD-65); register AUD-DB-025 (group H) and AUD-DB-026 (D-54); cards OD-71..OD-74; UFV owners and AUD-TESTQ-030..035 to Phase 24, OD-10/LOG_LEVEL to Phase 29
+- [x] 24-02-PLAN.md — Phase 24 tooling: frozen population and `check.ts --stage phase24 [--through-wave]`, `fixedBug`, set-triage `--phase 24`, AC-06 flip gate, `revert-proof.ts` (proof at each fix's own commit, D-56, with content validation, pinned proofs for containment commits and one claim per test), wave gate with committed `GATE-RESULT.json`, shared env parser and AC-62 gate, database baseline and R9 check
+- [x] 24-03-PLAN.md — Harness reorg capability (`FakeNode.reorg`), then triage of all 14 group-C candidates before any fix touches them
+- [x] 24-04-PLAN.md — Fork helpers, redactor (every output path, wrapper `--redact-fork-url` streaming), fork runs under the rails ledger, capture script and the seven checks; operator fixture capture (D-55, D-34, HORSE token) and first real fork run (R8, plus the Phase-22-changed fork files, closing AUD-TESTQ-030..035); D-49 premise table and the verbatim re-ruling route
+
+**Phase Wave A: nonce authority, containment, process lock, WebSocket owner** (execution waves 5-8)
+- [x] 24-05-PLAN.md — Nonce lock and signing-path bounds: AUD-TX-001, -008, -011, -012, -029, -020, -009, -003 (bounded waits, priority lane), AUD-EXIT-014 (same-token upgrade with queued-exit promotion and a full-position result); the lock's lending primitive for the D-57/D-58 takeover
+- [x] 24-06-PLAN.md — Boot, containment, process exclusion: AUD-BUY-038, AUD-EXIT-019, AUD-TX-028, AUD-BUY-005, AUD-API-008, global handler, AUD-TX-026, AUD-DB-025, AUD-DB-015 (if confirmed)
+- [x] 24-07-PLAN.md — WebSocket owner: AUD-ANTIRUG-002, -001, AUD-BUY-008, AUD-ANTIRUG-008, AUD-ANTIRUG-025; AC-42 reconnect cases
+- [x] 24-08-PLAN.md — Wave A gate: independent R2 re-runs (validated before promotion, pinned proofs), full suite with committed `GATE-RESULT.json`, census ratchet
+
+**Phase Wave B: buy path, settings, accounting, fees, deliberate buy, redaction, read-only preflight** (execution waves 9-15)
+- [x] 24-09-PLAN.md — Risk limits and settings (status lifecycle, wei units, buy gas and position-link schema, cost shares that survive close): AUD-DB-001, AUD-API-003, AUD-ANTIRUG-017, AUD-EXIT-016, -022, AUD-DB-003, AUD-API-001, AUD-DB-002, -013, -014, AUD-API-016, -017
+- [x] 24-10-PLAN.md — Buy records and exclusivity (write-ahead buy intents schema, kill points, claim and reservation): AUD-DB-021, AUD-DB-004, AUD-BUY-002, -020, -004, -010, AUD-EXIT-018 (if confirmed)
+- [x] 24-11-PLAN.md — Buy intake, floors and safety gates: AUD-BUY-006, -021, -017, -003 (+ D-27 deliberate legs), -033, -015, -027, -019, -016, -028, -007 (floor 22), -013, -032, -014 (if confirmed)
+- [x] 24-12-PLAN.md — Fee model and bounded settle, with the D-57/D-58 takeover of a settling public nonce (below the ceiling or stuck at it): AUD-TX-007, -027, -021, -010, -019, -016, -018 (if confirmed), -030, AUD-BUY-018, AUD-TX-002, AUD-BUY-025, AUD-EXIT-009, AUD-EXIT-010
+- [x] 24-13-PLAN.md — Deliberate buy inside the main bot: AUD-BUY-001 (S0), AUD-SCRIPTS-004, AUD-BUY-030
+- [x] 24-14-PLAN.md — Operator preflight path (secret redaction, key reporting, read-only preflight, backed-up `db:upgrade`): AUD-DB-009, -010, -026, -006
+- [x] 24-15-PLAN.md — Wave B gate (validated proofs, assertion-edit review, `GATE-RESULT.json`) and the AC-35 deliberate-buy rule update
+
+**Phase Wave C: exit, anti-rug, dashboard controls** (execution waves 16-20)
+- [x] 24-16-PLAN.md — Exit sells, floors (net of sell tax) and approvals: AUD-EXIT-001, -026, -006 (if confirmed), -004, AUD-BUY-029, AUD-EXIT-024, -011 (if confirmed); post-fix production-sell fork replay (operator step)
+- [x] 24-17-PLAN.md — Exit monitor, outcomes and records (exit_state schema; D-37 operator decision if needed): AUD-EXIT-002, -003, -015, -005, -021, -007, -013, -025, -017/-020/-023 (if confirmed)
+- [x] 24-18-PLAN.md — Dashboard chain controls and sell buttons (Emergency Sell All job with the D-58 nonce takeover): AUD-API-002, AUD-BUY-011, AUD-EXIT-008, AUD-API-004, -015
+- [x] 24-19-PLAN.md — Anti-rug detection, recovery and evidence (breaker and dry-run evidence schema): AUD-ANTIRUG-003, -004, -021 (if confirmed), -005, -018, AUD-BUY-036, AUD-ANTIRUG-006/-019/-020 (if confirmed), -010, AUD-DASH-003
+- [x] 24-20-PLAN.md — Wave C gate (validated proofs, `GATE-RESULT.json`, dashboard evidence record)
+
+**Phase Wave D: closer** (execution wave 21)
+- [x] 24-21-PLAN.md — Final R9, AC-49 scan, operator review of open candidates, final `--stage phase24` PASS on validated proofs; schema-7 preflight rehearsal, then R10 operator preflight on the real `.env` (with the data-change response); successor seal SEAL-24
+
+**Gap closure** (D-253..D-260; the 134 code-review findings of 24-REVIEW.md: 112 registered and fixed, 2 fixed with another finding, 20 carried to Phase 29)
+- [x] 24-22-PLAN.md — Register the 112 gap findings on decided Phase 24 cards; fix the gate and tool findings CR-18, WR-54..WR-57, IN-54, IN-55, IN-57, IN-58
+- [x] 24-23-PLAN.md — Settings and database (G5): CR-17, WR-30..WR-35, IN-26..IN-30 (the live `db:upgrade` waited for these)
+- [x] 24-24-PLAN.md — Anti-rug detector and WebSocket owner (G1): CR-10..CR-13, WR-18..WR-23, WR-52, IN-15, IN-17, IN-18
+- [x] 24-25-PLAN.md — Buy path, boot and alerts (G4): CR-01..CR-04, WR-01..WR-08, IN-04, IN-06..IN-08 (WR-01 refuses upgradeable proxies, D-256); the T-24-11016 SIGKILL kill point
+- [x] 24-26-PLAN.md — Wallet lock, settle and relays (G3): CR-14..CR-16, WR-24..WR-28, IN-12, IN-20..IN-25 (one lock per chain, D-257)
+- [x] 24-27-PLAN.md — Exits (G2): CR-05..CR-09, WR-10..WR-17, IN-09..IN-11, IN-13, IN-14 (D-250, D-258); post-fix fork replay
+- [x] 24-28-PLAN.md — API and dashboard (G6): WR-36..WR-53 except WR-52, IN-36, IN-38..IN-44, IN-48..IN-51 (each chain's Stop persisted, D-259); dashboard rebuild
+- [x] 24-29-PLAN.md — Close-out: gate run D, final R9 (schema 7 → 18), R10 preflight re-run, documents, SEAL-24b
+- [x] 24-30-PLAN.md — Phase-gate regressions (D-598..D-601): AUD-EXIT-048 (T-24-11711) and AUD-TX-052 (T-24-11214) fixed, the T-24-10515 re-arm case; gate run E, R10 preflight re-run, SEAL-24c
+- [x] 24-31-PLAN.md — Round-2 review gaps under D-669 (only the open criticals): T-24-11213 not reachable at HEAD, its live cases WR-66 and WR-75 fixed (AUD-EXIT-049) with a backstop (D-635); CR-19..CR-28 fixed (CR-27 per D-636: db:upgrade and the boot refuse while another process has the database open); WR-67, WR-68, WR-71, WR-73, WR-101 and five info items fixed on the way; the other 61 open round-2 IDs carried to Phase 29; gate run F, R10 preflight re-run, SEAL-24d
 
 ### Phase 25: Behavior-Neutral Cleanup & Dependencies
-**Goal**: The codebase is normalized, formatted, and de-junked, with dead code and import cycles removed. Contracts tooling lives in its own package on Hardhat 2. Every runtime dependency is at latest, with zero production vulnerabilities and a clean install that does not need `--legacy-peer-deps`. Every step is provably behavior-neutral except two cited fixes: `LOG_LEVEL` and the honeypot alert text.
+**Goal**: The codebase is normalized, formatted, and de-junked, with dead code and import cycles removed. Contracts tooling lives in its own package on Hardhat 2. Every runtime dependency is at latest, with zero production vulnerabilities and a clean install that does not need `--legacy-peer-deps`. Every step is provably behavior-neutral except one cited fix: the honeypot alert text.
 **Depends on**: Phase 24 (the safety net and the capital fixes are in place before the reformat)
 **Requirements**: CLEAN-01, CLEAN-02, CLEAN-03, CLEAN-04, CLEAN-05, HYG-01, HYG-02, HH-01, DEPS-01, DEPS-02, DEPS-03, DEPS-04, DEPS-06
 **Success Criteria** (what must be TRUE):
-  1. `.gitattributes` and `git add --renormalize .` land in their own commit. Prettier (+ Tailwind plugin) then lands as one isolated `fmt:` commit registered in `.git-blame-ignore-revs`, excluding `contracts/`, `.planning/`, `ignition/deployments/`, and fork fixtures. Every cleanup and `deps:` commit has zero decision-trace diff. The two `behavior:` commits cite decision IDs: `LOG_LEVEL` honored per OD-10, and New-Token alerts reporting the real honeypot result.
+  1. `.gitattributes` and `git add --renormalize .` land in their own commit. Prettier (+ Tailwind plugin) then lands as one isolated `fmt:` commit registered in `.git-blame-ignore-revs`, excluding `contracts/`, `.planning/`, `ignition/deployments/`, and fork fixtures. Every cleanup and `deps:` commit has zero decision-trace diff. The one `behavior:` commit cites its decision ID: New-Token alerts reporting the real honeypot result.
   2. Audited dead code is gone, and the root is clean:
      - knip reports zero unused files, exports, and dependencies at the root.
      - The cycle check reports zero cycles.
@@ -357,16 +401,16 @@ Plans:
      - `npm ls ethers` shows a single ethers.
      - `npm ci` succeeds without `--legacy-peer-deps` on Windows and Linux.
   5. better-sqlite3 13 opens a copy of the production DB, never the live file, with migrations, WAL, and the persisted kill-switch state intact.
-  6. A real `npm run test:fork`, wrapped by `scripts/verify-prod-untouched.ts`, confirms by name the five checks Phase 22 could only rehearse (UFV-01..UFV-05, AUD-TESTQ-030..035, listed in `.planning/audit/inputs/unrun-fork-verifications.json`): the fork rails pass, the Hardhat child receives only the sanitized env, no Telegram send occurs, and the real HoneypotChecker bytecode is found on mainnet.
+  6. The first real mainnet fork run and the unrun fork verifications it answers moved to Phase 24 (24-SPEC R8).
 **Waves** (each gated by a zero decision-trace diff):
   - Wave 1: `.gitattributes` + renormalize.
   - Wave 2: the Prettier commit.
-  - Wave 3: dead code, cycles, env-first loading, repo junk, and the two cited behavior fixes.
+  - Wave 3: dead code, cycles, env-first loading, repo junk, and the cited behavior fix (the honeypot alert text).
   - Wave 4: contracts package relocation on Hardhat 2, plus root dev-dep prune and manifest metadata.
   - Wave 5: runtime dependency bumps, one major per commit.
   - Wave 6: better-sqlite3 13 verified on a prod-DB copy.
 **Conventions**: D-STOP-THE-LINE (a cleanup or bump that moves the trace on a money path, or any change to the Ignition record or bytecode during relocation, halts the wave and is re-surfaced); D-ROLLBACK (dead paths deleted outright; no shims at the old Hardhat paths); D-NONCE-AUTHORITY-ALL (census unchanged except for deleted dead signing sites, including across the ethers bump); D-EVIDENCE-BAR (submission-path bumps are not live-proven until Phase 32).
-**Operator decisions**: OD-9 and OD-10 before Wave 3, plus the CLEAN-05 alert-text card. OD-1 is resolved (OpenZeppelin stays at 5.4.0). OD-3 defaults to keeping axios 1.21. OD-2 interim: keep the Flashbots library with `overrides` until Phase 29. OD-13 floor: `engines` ≥ 24.12.
+**Operator decisions**: OD-9 (ruled in Phase 24, D-53: delete-after-audit) applies in Wave 3, plus the CLEAN-05 alert-text card. OD-1 is resolved (OpenZeppelin stays at 5.4.0). OD-3 defaults to keeping axios 1.21. OD-2 interim: keep the Flashbots library with `overrides` until Phase 29. OD-13 floor: `engines` ≥ 24.12.
 **Research flag**: No (mechanical; the versions and the `allowScripts` fix are verified). The relocation needs care around Ignition state paths and the fork-harness spawn path.
 **Plans**: TBD
 
@@ -453,7 +497,7 @@ Plans:
 ### Phase 29: Remaining Findings, Relay Client & Dashboard
 **Goal**: Every confirmed S2–S4 finding is fixed or closed by an operator decision, with nothing deferred automatically. `@flashbots/ethers-provider-bundle` is replaced by a fork-rehearsed in-repo relay client that sends identical requests on a single ethers instance. The dashboard is upgraded and hardened, and every operator script is either safe or gone. All of this runs under the Phase 28 real-path suite, with lint kept at zero.
 **Depends on**: Phase 28
-**Requirements**: AUDIT-07, DEPS-05, DASH-05, DASH-06, DASH-07, DASH-08, HYG-03
+**Requirements**: AUDIT-07, DEPS-05, DASH-05, DASH-06, DASH-07, DASH-08, HYG-03, CLEAN-04 (the `LOG_LEVEL` part, D-53)
 **Success Criteria** (what must be TRUE):
   1. In the register, every confirmed S2–S4 finding is either fixed or closed by an explicit operator won't-fix decision, and none was deferred automatically. Each fix has a RED-then-GREEN test (real-path for money-path code) that a separate reviewer re-ran, and any behavior change is a `behavior:` commit citing its decision ID.
   2. On the harness with relay HTTP faked, the in-repo client sends the same relay requests as the library for V2/V3 buys, sells, and multi-builder fanout: same method, params, signed bundle bytes, and `X-Flashbots-Signature`. The library and its ethers `overrides` are removed, there is a single ethers, `npm ci` runs without `--legacy-peer-deps`, and `getBundleStatsV2` is gone. Every bundle-signing path goes through `withNonceLock`, and the client meets the submission coverage floor.
@@ -466,13 +510,15 @@ Plans:
      - A repeated emergency-sell produces exactly one sell, proven by a RED-then-GREEN real-path test through `withNonceLock`.
      - The bundle is served from an absolute path regardless of cwd.
   5. Every script in `scripts/` works or has been removed. Every signing script either goes through the nonce lock and kill-switch or is refused while a bot holds the single-instance lock, and tests prove it.
+  6. `LOG_LEVEL` from `.env` is honored (CLEAN-04's `LOG_LEVEL` part) in a `behavior:` commit citing OD-10 that lands right after the OD-57 logger-level redaction, so a debug log never prints an unredacted key or token (moved from Phase 25 by Phase 24 ruling D-53).
 **Waves**:
-  - Wave 1: S2–S4 closure, money-path fixes first.
+  - Wave 1: S2–S4 closure, money-path fixes first; the OD-57 logger-level redaction, then `LOG_LEVEL` (OD-10, D-53).
   - Wave 2: the relay client as its own isolated wave, after Wave 1 is verified: capture the library's requests, build the client, diff, remove the library, rehearse on the fork.
   - Wave 3: the dashboard upgrade and hardening. It is independent and may run alongside Waves 1–2.
   - Wave 4: scripts audit.
 **Conventions**: D-STOP-THE-LINE (an S2–S4 that proves to be S0/S1 is re-surfaced and becomes a decimal phase); D-NONCE-AUTHORITY-ALL (bundle signing, emergency-sell, signing scripts); D-EVIDENCE-BAR (relay inclusion is closed only by the Phase 32 live roundtrip); D-FORK-REHEARSAL; D-ROLLBACK (the library is removed with no flag back); D-ENV-EXAMPLE [USER-BINDING] (Host allowlist and any new env); D-TEST-BOTH.
-**Operator decisions**: Reconfirm the OD-2 client design before Wave 2. OD-8 and the DASH-07 cards before Wave 3. Won't-fix decisions for any AUDIT-07 item that is not fixed.
+**Carried from Phase 24**: the 20 review IDs the 24-22..24-28 carried-item tables defer here (each `deferred` in 24-REVIEW-DISPOSITION.md with its reason): WR-09, WR-29, IN-01, IN-02, IN-03, IN-05, IN-16, IN-31, IN-32, IN-33, IN-34, IN-35, IN-37, IN-45, IN-46, IN-47, IN-52, IN-53, IN-56, IN-59; the Phase 29 remainders of IN-44 (the `text-loss` token and sticky header) and IN-49 (the dead `priceStale` declaration); and AUD-DB-041 (`npm run preflight` passes a Base or Arbitrum configuration that the boot refuses, D-258). Also carried by operator ruling D-669 (plan 24-31 fixed only the open round-2 criticals): the 61 round-2 review IDs deferred in 24-REVIEW-DISPOSITION.md (WR-58, WR-59, WR-60, WR-61, WR-62, WR-63, WR-64, WR-65, WR-69, WR-70, WR-72, WR-74, WR-76, WR-77, WR-78, WR-79, WR-80, WR-81, WR-82, WR-83, WR-84, WR-85, WR-86, WR-87, WR-88, WR-89, WR-90, WR-91, WR-92, WR-93, WR-94, WR-95, WR-96, WR-97, WR-98, WR-99, WR-100, IN-60, IN-61, IN-62, IN-63, IN-64, IN-65, IN-66, IN-68, IN-69, IN-70, IN-71, IN-72, IN-73, IN-74, IN-77, IN-78, IN-79, IN-80, IN-81, IN-82, IN-83, IN-84, IN-85, IN-88), with the rulings that only they carry out (D-624, D-626, D-627, D-628 dialog half, D-633, D-634) and the verifier items V1 NEW-1..3, V2 NEW-1..3, V3 NEW-1..4, V4 NEW-2..3, V5 NEW-2, V6 NEW-1, V6 NEW-4; V2 NEW-2 is the unused getTradeIdForPendingToken export in src/utils/db.ts, listed in the mocks of 29 test files on 38 lines (`grep -rl getTradeIdForPendingToken test | wc -l`, 2026-12-08). Also carried by operator ruling D-670 (Phase 24 gates after 24-31): the round-3 review items WR-102, IN-89, IN-90, IN-91, IN-92 and IN-93 (each `deferred` in 24-REVIEW-DISPOSITION.md; IN-89 extends IN-60, IN-90 extends WR-58).
+**Operator decisions**: Reconfirm the OD-2 client design before Wave 2. OD-8 and the DASH-07 cards before Wave 3. Won't-fix decisions for any AUDIT-07 item that is not fixed. OD-10 honor-after-redaction, right after the OD-57 logger-level redaction (moved from Phase 25 by Phase 24 ruling D-53).
 **Research flag**: Yes (current Flashbots relay/builder JSON-RPC surface and a no-capital auth check; per-finding research for the S2–S4 items).
 **Plans**: TBD
 **UI hint**: yes
@@ -573,8 +619,8 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 | OD-6 | Floating-promise / `unhandledRejection` policy | Phase 24 discussion (before Wave A) |
 | OD-7 | ESM for the bot | Decided at scoping; the stay-CommonJS fallback is re-ruled only if Phase 26 hits a blocker |
 | OD-8 | Dashboard scope | Before Phase 29 Wave 3 |
-| OD-9 | `raceTelemetry.ts` keep or delete | Before Phase 25 Wave 3 (may be batched into the Phase 24 discussion) |
-| OD-10 | Honor `LOG_LEVEL` from `.env` | Before Phase 25 Wave 3 (may be batched into the Phase 24 discussion) |
+| OD-9 | `raceTelemetry.ts` keep or delete | **Ruled in Phase 24 (D-53):** delete-after-audit, in the Phase 25 Wave 3 dead-code sweep, unless the Phase 32 OD-19 discussion wants it rebuilt. |
+| OD-10 | Honor `LOG_LEVEL` from `.env` | **Ruled in Phase 24 (D-53):** honor-after-redaction; moved from Phase 25 to Phase 29, right after the OD-57 logger-level redaction. |
 | OD-11 | H1/H2 single per-chain WS owner | Phase 24 discussion (before Wave C); re-surfaced if confirmed in Phase 23 |
 | OD-12 | Money-path function decomposition | Before Phase 27 Wave 4 |
 | OD-13 | Node 24 vs 26 | `engines` floor in Phase 25; matrix in Phase 26; build target by the end of Phase 26; final runtime before Phase 32 |
@@ -605,7 +651,7 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 |-------|----------------|--------|-----------|
 | 22. Safety Rails & Audit | 29/29 | Complete | 2026-11-09 |
 | 23. Test Safety Net (Harness, Triage, Characterization) | 33/33 | In Progress | - |
-| 24. Capital-Safety Fixes | 0/TBD | Not started | - |
+| 24. Capital-Safety Fixes | 31/31 | Complete    | 2026-12-08 |
 | 25. Behavior-Neutral Cleanup & Dependencies | 0/TBD | Not started | - |
 | 26. Toolchain & ESM | 0/TBD | Not started | - |
 | 27. Domain Restructure & Runtime Seams | 0/TBD | Not started | - |

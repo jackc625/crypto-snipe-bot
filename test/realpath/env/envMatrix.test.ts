@@ -57,7 +57,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import * as ts from 'typescript';
-import { getAddress } from 'ethers';
+import { getAddress, parseEther } from 'ethers';
 import { parse as parseDotenv } from 'dotenv';
 import { recordedLogs } from '../harness/capture';
 import { RECORDINGS_DIR, compareRecording, normalizeForRecording } from '../harness/serializer';
@@ -84,7 +84,7 @@ const VALID_VALUES: Readonly<Record<string, string>> = {
     ENABLED_CHAINS: 'eth,bsc,base,arb',
     // The process's own value under Vitest; never varied here (see the header).
     VITEST: 'true',
-    // Absent from test/.env.test; values differ from the template defaults so `unset` shows them.
+    // Values that differ from the template defaults (test/.env.test holds the defaults), so `unset` shows them.
     ETH_MIN_LIQUIDITY: '0.75',
     BSC_MIN_LIQUIDITY: '1.5',
     BASE_MIN_LIQUIDITY: '0.2',
@@ -134,6 +134,12 @@ interface Discovered {
     byPath: Map<string, ModuleLabel>;
     /** Every process.env.X / process.env['X'] literal name per label. */
     astNames: Record<ModuleLabel, Set<string>>;
+    /**
+     * Comparable absolute form of the shared numeric parser's file (the module exporting
+     * ENV_NUMBER_SPECS). Phase 24 plan 24-09 Task 1 (AUD-DB-001, D-19): the three modules read their
+     * numeric settings through it, so a read made inside it counts for the module that called it.
+     */
+    parserPath: string;
 }
 
 const comparable = (p: string): string => {
@@ -168,9 +174,11 @@ function discover(): Discovered {
     const byPath = new Map<string, ModuleLabel>();
     for (const label of Object.keys(files) as ModuleLabel[]) byPath.set(comparable(path.join(REPO_ROOT, files[label])), label);
     if (byPath.size !== 3) throw new Error(`the three settings modules are not three distinct files: ${JSON.stringify(files)}`);
+    const parser = moduleExporting(mods, 'ENV_NUMBER_SPECS');
     return {
         files,
         byPath,
+        parserPath: comparable(path.join(REPO_ROOT, parser.file)),
         astNames: { config: envNamesIn(found.config.sf), registry: envNamesIn(found.registry.sf), risk: envNamesIn(found.risk.sf) },
     };
 }
@@ -184,19 +192,28 @@ type Reads = Map<string, Set<ModuleLabel>>;
 
 const FRAME_FILE = /((?:[A-Za-z]:)?[^\s():]+\.(?:ts|mts|cts|js|mjs|cjs)):\d+:\d+\)?\s*$/;
 
-/** The label of the module whose code made the access (the first frame above `trap`), or null. */
-function readerOf(trap: (...args: never[]) => unknown, byPath: Map<string, ModuleLabel>): ModuleLabel | null {
+/**
+ * The label of the module whose code made the access (the first frame above `trap`), or null. A frame
+ * in the shared numeric parser is passed over (plan 24-09 Task 1): the read belongs to the first
+ * frame outside it, the module that asked the parser for the setting.
+ */
+function readerOf(trap: (...args: never[]) => unknown, byPath: Map<string, ModuleLabel>, parserPath: string): ModuleLabel | null {
     const holder: { stack?: string } = {};
     const limit = Error.stackTraceLimit;
-    Error.stackTraceLimit = 2;
+    Error.stackTraceLimit = 8;
     try {
         Error.captureStackTrace(holder, trap);
     } finally {
         Error.stackTraceLimit = limit;
     }
-    const first = (holder.stack ?? '').split('\n')[1] ?? '';
-    const m = first.match(FRAME_FILE);
-    return m ? (byPath.get(comparable(m[1])) ?? null) : null;
+    for (const frame of (holder.stack ?? '').split('\n').slice(1)) {
+        const m = frame.match(FRAME_FILE);
+        if (!m) return null;
+        const file = comparable(m[1]);
+        if (file === parserPath) continue;
+        return byPath.get(file) ?? null;
+    }
+    return null;
 }
 
 /**
@@ -205,12 +222,12 @@ function readerOf(trap: (...args: never[]) => unknown, byPath: Map<string, Modul
  * ERR_INVALID_OBJECT_DEFINE_PROPERTY, RESEARCH Flag 6), so the rails and every library see the same
  * values as before; only reads from the three modules are counted.
  */
-function installRecorder(byPath: Map<string, ModuleLabel>): { reads: Reads; restore(): void } {
+function installRecorder(byPath: Map<string, ModuleLabel>, parserPath: string): { reads: Reads; restore(): void } {
     const original = process.env;
     const reads: Reads = new Map();
     const note = (key: string | symbol, trap: (...args: never[]) => unknown): void => {
         if (typeof key !== 'string') return;
-        const label = readerOf(trap, byPath);
+        const label = readerOf(trap, byPath, parserPath);
         if (label === null) return;
         const set = reads.get(key) ?? new Set<ModuleLabel>();
         set.add(label);
@@ -318,13 +335,21 @@ interface Probe {
 function riskProbes(risk: RiskModule, dbm: DbModule): Record<string, Probe> {
     const now = Math.floor(Date.now() / 1000);
     let n = 0;
-    const insert = (chain: string, action: 'buy' | 'sell', status: 'pending' | 'sold', amountIn: string | null, amountOut: string | null, token?: string): string => {
+    let lastId = 0;
+    const insert = (chain: string, action: 'buy' | 'sell', status: 'pending' | 'sold', amountIn: string | null, amountOut: string | null, token?: string, buyTradeId?: number): string => {
         n += 1;
         const t = token ?? testAddress(0x7000 + n).toLowerCase();
-        dbm.insertTrade.run({
-            token: t, chain, action, txHash: null, block: null, timestamp: now, amountIn, amountOut, gasCost: null, priceAtAction: null,
+        lastId = Number(dbm.insertTrade.run({
+            // Plan 24-09 Task 8 (AUD-DB-002, D-21): rows store native amounts in wei, as the bot's writers do
+            // (a buy's amount_in, a sell's amount_out); the probe amounts below are given in ETH.
+            token: t, chain, action, txHash: null, block: null, timestamp: now,
+            amountIn: amountIn === null ? null : action === 'buy' ? parseEther(amountIn).toString() : amountIn,
+            amountOut: amountOut === null ? null : parseEther(amountOut).toString(),
+            gasCost: null, priceAtAction: null,
             status, poolType: 'v2', feeTier: null, dexName: 'uniswap-v2',
-        });
+            // Plan 24-09 Task 9 (AUD-DB-013, D-21): a sell row names its buy, as the bot's sell writers do.
+            buyTradeId: buyTradeId ?? null,
+        }).lastInsertRowid);
         return t;
     };
     const clear = (): void => {
@@ -341,7 +366,7 @@ function riskProbes(risk: RiskModule, dbm: DbModule): Record<string, Probe> {
     // DAILY_LOSS_PCT: a buy of 1.0 sold for 0.5 today, a 0.5 loss on a capital of 1.0 (10 percent is 0.1).
     clear();
     const lossToken = insert('probe-daily-loss', 'buy', 'sold', '1.0', null);
-    insert('probe-daily-loss', 'sell', 'sold', null, '0.5', lossToken);
+    insert('probe-daily-loss', 'sell', 'sold', null, '0.5', lossToken, lastId);
     out.DAILY_LOSS_PCT = probe('probe-daily-loss', '0.01', '1.0');
     // MAX_OPEN_POSITIONS: ten pending buys of 0.01 (the valid limit is 10; exposure 0.1 stays far below 10).
     clear();
@@ -381,7 +406,7 @@ async function evaluateCase(list: readonly string[], change: EnvCase, found: Dis
         exitSpy = vi.spyOn(process, 'exit').mockImplementation(((code?: unknown) => {
             throw new ExitCalled(code);
         }) as never);
-        recorder = installRecorder(found.byPath);
+        recorder = installRecorder(found.byPath, found.parserPath);
         const raised = new Map<unknown, ModuleLabel>();
         const config = await evaluateModule('config', raised, async () => {
             const m = await import('../../../src/config');
@@ -619,12 +644,18 @@ describe('env matrix (CHAR-03: AC-27, AC-28, AC-29, Amendment A-1)', () => {
         expect(key.config.logs.map((l) => `${l.level} ${String(l.msg)}`)).toEqual(['fatal Missing required environment variables']);
         expect(key.registry).toEqual({ kind: 'exit', code: 1, from: 'config', logs: [] });
         expect(key.risk.kind).toBe('ok');
-        // A value that parses to NaN is the distinct $nonFinite object (the serializer's form).
+        // A malformed exit setting refuses the config module's load (plan 24-09 Task 4, AUD-EXIT-016,
+        // D-22; before it, abc parsed to NaN), and the registry, which imports it, carries the same
+        // error. A value that is NaN is still the distinct $nonFinite object (the serializer's form).
         const trailing = doc((await evaluateCase(b.list, { name: 'TRAILING_STOP_PCT', value: 'abc' }, b.found)).outcome) as CaseOutcome;
-        expect((trailing.config as { value: { CONFIG: { trailingStopPct: unknown } } }).value.CONFIG.trailingStopPct).toEqual({ $nonFinite: 'NaN' });
-        // A risk limit that parses to NaN is a rule that does not fire.
+        expect(trailing.config.kind).toBe('threw');
+        expect(JSON.stringify((trailing.config as { error: unknown }).error)).toContain('TRAILING_STOP_PCT (set to abc) is not valid');
+        expect(doc({ v: Number.NaN })).toEqual({ v: { $nonFinite: 'NaN' } });
+        // A malformed risk limit refuses the risk gate's load, naming the key and its range (plan
+        // 24-09 Task 1, AUD-DB-001, D-19; before it, abc parsed to NaN and the rule never fired).
         const exposure = doc((await evaluateCase(b.list, { name: 'MAX_TOTAL_EXPOSURE', value: 'abc' }, b.found)).outcome) as CaseOutcome;
-        expect((exposure.risk as { value: { probes: Record<string, unknown> } }).value.probes.MAX_TOTAL_EXPOSURE).toEqual({ allowed: true });
+        expect(exposure.risk.kind).toBe('threw');
+        expect(JSON.stringify((exposure.risk as { error: unknown }).error)).toContain('MAX_TOTAL_EXPOSURE (set to abc) is not valid: expected number from 0 to 1000000');
     });
 
     // Five children in sequence, each ts-node on the config module (about 2 s each). Measured

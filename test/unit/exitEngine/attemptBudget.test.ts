@@ -27,7 +27,27 @@
 // observable submission COUNT, which is exactly the bug.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { NON_BINDING_GAS_CEILINGS, ETH_TIP_SCHEDULE, STRATEGY_CHAIN } from '../../helpers/strategyChain';
 import { createMockProvider } from '../../helpers/mockProvider';
+import { signThenBroadcast } from '../../helpers/passthroughWallet';
+
+// Plan 24-12 (AUD-TX-002, OD-54, D-04, D-05): the passthrough strategy no longer reads tx.wait(3); it settles
+// the send through the bounded settle helper (src/utils/txSettle.ts), which returns only once the nonce is
+// settled (a receipt of one of its hashes, or the nonce consumed) and otherwise keeps the wallet lock and
+// replaces the send at the bound. This file's stub chain never mines its send and never advances the nonce
+// for it, the state in which the real helper (correctly) keeps waiting, so the old "wait() rejected, defer to
+// the reconcile" step is modelled here by the helper's one outcome that defers to the reconcile: the nonce
+// settled with no receipt for our hash ('nonce-consumed', hash null), which the passthrough reports
+// nativeConfirmed false, exactly what the rejected wait() reported before. What this file tests (the decision
+// after the reconcile, and the hash and nonce it reconciles) is unchanged; the helper itself is proven on the
+// real path in test/realpath/txSettle.test.ts and test/realpath/triage/AUD-TX-002.test.ts.
+vi.mock('../../../src/utils/txSettle', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle')>('../../../src/utils/txSettle');
+    return {
+        ...actual,
+        settleUnderLock: async (sent: { nonce: number }) => ({ kind: 'nonce-consumed' as const, nonce: sent.nonce, hash: null, receipt: null }),
+    };
+});
 import type {
     AttemptContext,
     ReconcileConfig,
@@ -46,12 +66,13 @@ function buildCtx(overrides: Record<string, unknown> = {}) {
             name: 'base',
             displayName: '[BASE]',
             mevStrategy: 'passthrough',
-            gas: { multiplier: 1.0, maxGasLimit: 500_000n },
+            gas: { multiplier: 1.0, maxGasLimit: 500_000n, /* AUD-TX-019: mock fees are not this chain's real ones; the ceiling is not under test here */ ...NON_BINDING_GAS_CEILINGS, /* AUD-TX-016: ETH-sized mock fees, ETH tip schedule */ ...ETH_TIP_SCHEDULE },
         },
-        wallet: {
+        // AUD-TX-039 (24-26): the passthrough strategy signs, then broadcasts through the wallet's provider.
+        wallet: signThenBroadcast({
             address: WALLET,
             sendTransaction: vi.fn(),
-        },
+        }),
         httpProvider: createMockProvider({
             // Every attempt: receipt is NULL (not landed) and the nonce never
             // advances past what we submitted → the loop escalates to the budget.
@@ -71,8 +92,10 @@ beforeEach(() => {
     process.env.MEV_CONFIRM_POLL_MS = '5';
     // High ceiling so `ceilingHit` does NOT short-circuit the loop before the
     // budget is exhausted — we want exactly maxRetries+1 submissions.
+    // Plan 24-12 (AUD-TX-010): each leg reads its own ceiling; the buy default reads the buy one
+    // (was a shared tip-cap key that nothing read, so this pin had no effect before).
     process.env.MEV_SELL_MAX_PRIORITY_FEE_GWEI = '1000';
-    process.env.MEV_MAX_PRIORITY_FEE_GWEI = '1000';
+    process.env.MEV_BUY_MAX_PRIORITY_FEE_GWEI = '1000';
     delete process.env.MEV_SELL_FALLBACK_ATTEMPTS;
 });
 
@@ -80,7 +103,7 @@ afterEach(() => {
     delete process.env.MEV_CONFIRM_WINDOW_MS;
     delete process.env.MEV_CONFIRM_POLL_MS;
     delete process.env.MEV_SELL_MAX_PRIORITY_FEE_GWEI;
-    delete process.env.MEV_MAX_PRIORITY_FEE_GWEI;
+    delete process.env.MEV_BUY_MAX_PRIORITY_FEE_GWEI;
     delete process.env.MEV_SELL_FALLBACK_ATTEMPTS;
 });
 
@@ -97,7 +120,7 @@ describe('WR-05 — submitWithReconciliation runs exactly maxRetries+1 submissio
             getTransactionReceipt: vi.fn().mockResolvedValue(null), // never landed
             getTransactionCount: vi.fn().mockResolvedValue(42),     // nonce never advances
         });
-        const cfg: ReconcileConfig = buildReconcileConfig(process.env, 500_000n, maxRetries, 'sell');
+        const cfg: ReconcileConfig = buildReconcileConfig(process.env, 500_000n, maxRetries, 'sell', STRATEGY_CHAIN.eth);
         let calls = 0;
         const submit = async (_a: AttemptContext): Promise<SubmitResult> => {
             calls += 1;
@@ -109,7 +132,7 @@ describe('WR-05 — submitWithReconciliation runs exactly maxRetries+1 submissio
                 { address: WALLET } as never,
                 provider as never,
                 cfg,
-                { walletBalanceWei: 10n ** 18n, baseFeeWei: 1n, snipeValueWei: 0n, buyGasLimit: 500_000n, chainPriorityWei: 0n },
+                { walletBalanceWei: 10n ** 18n, baseFeeWei: 1n, snipeValueWei: 0n, buyGasLimit: 500_000n, chainPriorityWei: 0n, l1ExitFeeWei: 0n },
             );
         } catch { /* exhausts → throws; we only care about the submission count */ }
         return calls;
@@ -138,7 +161,7 @@ describe('WR-04 + WR-05 — escalatePrivateSell submission count equals the docu
             hash: '0xsenthash',
             wait: vi.fn().mockRejectedValue(new Error('wait timeout')),
         }));
-        const txBuilder = async () => ({ to: '0xrouter', data: '0xdead', value: 0n, gasLimit: 500_000n });
+        const txBuilder = async () => ({ to: '0x2222222222222222222222222222222222222222', data: '0xdead', value: 0n, gasLimit: 500_000n });
         const res = await escalatePrivateSell(
             txBuilder,
             ctx as unknown as Parameters<typeof escalatePrivateSell>[1],
@@ -174,7 +197,7 @@ describe('WR-04 — explicit 0 retries is honored; the buy default is unchanged'
             hash: '0xsenthash',
             wait: vi.fn().mockRejectedValue(new Error('wait timeout')),
         }));
-        const txBuilder = async () => ({ to: '0xrouter', data: '0xdead', value: 0n, gasLimit: 500_000n });
+        const txBuilder = async () => ({ to: '0x2222222222222222222222222222222222222222', data: '0xdead', value: 0n, gasLimit: 500_000n });
         try {
             await sendTxWithRetry(
                 txBuilder,

@@ -1,0 +1,123 @@
+{
+  "id": "AUD-EXIT-020",
+  "kind": "finding",
+  "head": "d6f323de4aae0736c1956aa7f31c15caf49f8c9a",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "351967f5080a15c0af66a08c21f13aee850eeda5",
+    "cf83cbb68410e13b7c4aaa5f5a3335400a91bed0"
+  ],
+  "provedAt": "cf83cbb68410e13b7c4aaa5f5a3335400a91bed0",
+  "revertedPaths": [
+    "scripts/red-proof-conversions.ts",
+    "src/bot.ts",
+    "src/chainRegistry.ts",
+    "src/exitEngine.ts",
+    "src/utils/db.ts",
+    "src/utils/envNumber.ts",
+    "src/utils/mevStrategies/flashbots.ts",
+    "src/utils/mevStrategies/reconciliation.ts",
+    "src/utils/mevStrategies/types.ts",
+    "src/utils/txManager.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-EXIT-020.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-EXIT-020.test.ts": "c47343440eb455737f1cd34cc0e110c55bb9c57ec0fd37a27569a7e9fb362563"
+  },
+  "tests": [
+    "teardown-after-one-confirmation: a sell block reorged out after the bot tore the position down leaves the still-held position unmonitored"
+  ],
+  "claims": [
+    "teardown-after-one-confirmation"
+  ],
+  "assertions": [
+    {
+      "claim": "teardown-after-one-confirmation",
+      "file": "test/realpath/triage/AUD-EXIT-020.test.ts",
+      "testTitle": "teardown-after-one-confirmation: a sell block reorged out after the bot tore the position down leaves the still-held position unmonitored",
+      "correctSha256": "69a36482a0f223ef27a100d742253b005c2e353b53ccbfe6af576584b226122e",
+      "actualSha256": "8a79dd6cd87de288186a8c40cc378ef508a50599041f15ec8cfc281fae060119"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T005833-5420-0b8fb1"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "teardown-after-one-confirmation"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T005843-15888-d06802"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "teardown-after-one-confirmation"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T005853-22280-cab20f"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T005902-12712-cf019a"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T00:58:22.411Z",
+  "finishedAt": "2026-11-16T00:59:09.707Z"
+}

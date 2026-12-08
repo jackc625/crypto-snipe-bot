@@ -1,7 +1,7 @@
 {
   "_meta": {
-    "updated_at": "2026-11-09T14:59:18.988Z",
-    "version": 3
+    "updated_at": "2026-11-13T08:04:19.476Z",
+    "version": 5
   },
   "languages": [
     "TypeScript",
@@ -9,15 +9,15 @@
     "JavaScript"
   ],
   "frameworks": [
-    "ethers v6",
+    "ethers v6 (6.16.0)",
     "Express 5",
-    "Hardhat",
+    "Hardhat 2.26",
     "React 19 (dashboard/)",
     "Vite 8 (dashboard/)",
     "Tailwind CSS 4 (dashboard/)"
   ],
   "tools": [
-    "Vitest",
+    "Vitest 4 (projects unit, integration, realpath, fork)",
     "ESLint (eslint.config.mjs)",
     "TypeChain",
     "solidity-coverage",
@@ -25,18 +25,21 @@
     "pino",
     "ts-node",
     "better-sqlite3",
+    "TypeScript compiler API (scripts/check-*.ts gates)",
     "GitHub Actions (.github/workflows/test.yml)",
     "Slither (CI)",
     "Mythril (CI)"
   ],
   "build_system": "npm scripts (tsc via tsconfig.json; tsconfig.bot.json type-checks src/ in CI; dashboard via vite)",
-  "test_framework": "Vitest (projects: unit, integration, fork; vitest.config.ts; safety rails in test/rails/)",
+  "test_framework": "Vitest (vitest.config.ts projects unit, integration, realpath, fork; rails in test/rails/; real-path harness in test/realpath/harness/)",
   "package_manager": "npm",
   "content_formats": [
     "Solidity contracts (contracts/FakeToken.sol, contracts/honeypot/HoneypotChecker.sol)",
     "SQLite database (src/utils/db.ts, schema in src/utils/dbSchema.ts)",
     "SQLite lock file per wallet (src/utils/processLock.ts)",
     "dotenv environment config (src/config.ts, src/main.ts)",
-    "Markdown planning docs (.planning/)"
+    "Real-path recordings (test/realpath/recordings/, scripts/update-recordings.ts)",
+    "Signing census exceptions JSON (scripts/signing-census-exceptions.json)",
+    "Markdown planning docs and audit register (.planning/, .planning/audit/)"
   ]
 }

@@ -3,22 +3,15 @@
     "0": {
       "changes": {
         "registry": {
-          "code": 1,
-          "kind": "exit",
-          "logs": [
-            {
-              "bindings": {
-                "module": "chainRegistry"
-              },
-              "fields": {
-                "chain": "eth",
-                "key": "ETH_ANTIRUG_GAS_MULTIPLIER",
-                "value": "0"
-              },
-              "level": "fatal",
-              "msg": "Anti-rug gas multiplier must be a number >= 1.0 (sub-1 is backward)"
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "ETH_ANTIRUG_GAS_MULTIPLIER (set to 0) is not valid: expected number from 1 to 5 (x fee); leave it empty to use the default 2",
+              "name": "EnvNumberError"
             }
-          ],
+          },
+          "kind": "threw",
+          "logs": [],
           "value": {
             "$absent": true
           }
@@ -31,22 +24,15 @@
     "abc": {
       "changes": {
         "registry": {
-          "code": 1,
-          "kind": "exit",
-          "logs": [
-            {
-              "bindings": {
-                "module": "chainRegistry"
-              },
-              "fields": {
-                "chain": "eth",
-                "key": "ETH_ANTIRUG_GAS_MULTIPLIER",
-                "value": "abc"
-              },
-              "level": "fatal",
-              "msg": "Anti-rug gas multiplier must be a number >= 1.0 (sub-1 is backward)"
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "ETH_ANTIRUG_GAS_MULTIPLIER (set to abc) is not valid: expected number from 1 to 5 (x fee); leave it empty to use the default 2",
+              "name": "EnvNumberError"
             }
-          ],
+          },
+          "kind": "threw",
+          "logs": [],
           "value": {
             "$absent": true
           }
@@ -57,29 +43,7 @@
       }
     },
     "empty": {
-      "changes": {
-        "registry": {
-          "code": 1,
-          "kind": "exit",
-          "logs": [
-            {
-              "bindings": {
-                "module": "chainRegistry"
-              },
-              "fields": {
-                "chain": "eth",
-                "key": "ETH_ANTIRUG_GAS_MULTIPLIER",
-                "value": ""
-              },
-              "level": "fatal",
-              "msg": "Anti-rug gas multiplier must be a number >= 1.0 (sub-1 is backward)"
-            }
-          ],
-          "value": {
-            "$absent": true
-          }
-        }
-      },
+      "changes": {},
       "env": {
         "ETH_ANTIRUG_GAS_MULTIPLIER": ""
       }

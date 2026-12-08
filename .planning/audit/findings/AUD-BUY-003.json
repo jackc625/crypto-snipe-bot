@@ -53,7 +53,7 @@
     }
   ],
   "sibling_sites_checked": "V2 snipe (bot.ts:1048-1056) and V3 snipe (:1362-1377) both fail open. Deliberate private leg (:527-543) also defaults privMinOut to 0 on a quote failure; that is documented intent (comment :533-538: private, un-sandwichable routing) and is recorded here as a sibling for card OD-15, not as a separate defect. Deliberate public leg (:711-729) fails closed (correct). tokenSafety simulateSwap/simulateSwapForChain use amountOutMin 0 only inside .staticCall (simulation, no money). Exit-side minOut belongs to the EXIT slice (RC-03).",
-  "status": "confirmed",
+  "status": "verified",
   "origin": "research-candidate",
   "rc": [
     "RC-02"
@@ -77,9 +77,10 @@
   "found_date": "2026-11-06",
   "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
   "triage": {
-    "outcome": "confirmed",
-    "phase": "23",
-    "note": "Reproduced on the real path (plan 23-05): a failed snipe-size quote (V2 getAmountsOut, V3 QuoterV2 quoteExactInputSingle) leaves minOut 0 and the submitted swap decodes with amountOutMin 0 on both V2 and V3. The fractional-slippage RangeError path is latent (slippagePercent hard-coded 5) and not tested.",
-    "test_id": "AUD-BUY-003"
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "Every buy floor from floorFromQuote (integer bps); a failed or zero quote skips the snipe, refuses the deliberate private leg and aborts the public leg",
+    "test_id": "AUD-BUY-003",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-BUY-003.json"
   }
 }

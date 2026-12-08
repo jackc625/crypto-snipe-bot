@@ -1,0 +1,64 @@
+{
+  "id": "AUD-TESTI-036",
+  "title": "In test/realpath/triage/AUD-BUY-001.test.ts the restarted bot's resumed stop-loss exit, before plan 24-12's bounded public settle (at 58264ff), stopped after its balanceOf read and never reached its allowance read inside the file's observation window; at the AUD-TX-002 fix it goes on to that read; what held the exit there was not established",
+  "kind": "finding",
+  "area": "test",
+  "slice": "TESTI",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [
+    "C07"
+  ],
+  "files": [
+    "test/realpath/triage/AUD-BUY-001.test.ts",
+    "src/exitEngine.ts",
+    "src/utils/nonceAuthority.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:1456-1491@58264ff",
+      "note": "at 58264ff the exit's only statements between its balanceOf read (1456) and its allowance read are the zero-balance check, the gas multiplier and gas limit, and the withNonceLock acquisition of its approval step (1488 V3, 1491 V2); the allowance read is the first statement of ensureApproval (441-447), inside that lock body. So the exit did not obtain the wallet lock inside the window: a lock wait, unless the process stopped first"
+    },
+    {
+      "type": "command",
+      "ref": "git diff 58264ff ff0bd35 -- src/utils/nonceAuthority.ts",
+      "note": "plan 24-12 changed nonceAuthority only by adding the holder's op name and the stuck mark's ownerOp and takeoverBlocked fields (17 lines); lock acquisition and queueing are unchanged. The difference between the two runs is therefore what held or waited on the wallet lock in the restarted bot, not how the lock is taken"
+    },
+    {
+      "type": "command",
+      "ref": "24-12 executor 4 (handoff-c3.md), AUD-BUY-001.test.ts at 58264ff and with the passthrough settle applied (later 57cb7bb)",
+      "note": "at 58264ff: exit.trigger.stop-loss, exit.worker.enqueued, one balanceOf read, nothing more inside the 5 s drain window. With the bounded settle: the exit goes on to read the token's allowance, which the scenario table did not answer (a stray read). The file now declares that read with the answer the stray got (a revert with no data, liveMarket()), so the exit fails as before and signs nothing; the file's claims are untouched and pass. The kept logs (p12/c3-b001*.log) carry the test's own log lines only, not the restarted bot's, so they cannot name a lock holder"
+    }
+  ],
+  "sibling_sites_checked": "Candidates for the holder at 58264ff, none confirmed: (1) a passthrough public transaction of the deliberate buy whose unbounded wait() kept the wallet lock (AUD-TX-002 / AUD-BUY-025 itself), if the restarted bot shares that lock instance (it does only if the restart runs in the same module graph); (2) a boot-time holder of the wallet lock in the restarted process (buy-intent reconcile, anti-rug resume); (3) the routine exit's lock wait behind any priority holder. At ff0bd35 the exit reaches its allowance read inside the window, so no long hold is seen at the current code.",
+  "status": "candidate",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital none, graded by the 24-12 executor (seventh agent) under the operator's standing instruction of 2026-11-11 (\"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"), without a stop. No current-code misbehavior is shown: at the AUD-TX-002 fix the exit proceeds. It is graded above S4 because an unexplained wallet-lock wait in front of a stop-loss exit is the kind of delay that matters for money if its holder still exists and only happens to release sooner now; not S2 because no such holder is shown at the current code. Status candidate: the cause is not established.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TX-002",
+    "AUD-BUY-025",
+    "AUD-BUY-001"
+  ],
+  "tags": [
+    "test-quality",
+    "unexplained",
+    "nonce-lock",
+    "phase-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Phase 29 (S3, on no Phase 24 card): run AUD-BUY-001.test.ts's restart at 58264ff with the restarted bot's own log captured (nonceAuthority's holder and waiter op names, the exit's lock wait), name what held the wallet lock, then check whether that holder still exists at the current code and how long it can hold the lock in front of a stop-loss exit. If it does, register that holder as its own finding.",
+  "reported_by": [
+    "claude (24-12 executor 4, first seen)",
+    "claude (24-12 executor 7, registered)"
+  ],
+  "found_date": "2026-11-18",
+  "audited_sha": "ff0bd35532338498832f48d534d5ebd155a39a17",
+  "affected_cases": [],
+  "owner_phase": "29",
+  "found_phase": "24"
+}

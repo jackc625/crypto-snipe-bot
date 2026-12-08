@@ -3,7 +3,7 @@
   "title": "Buy deadline across private escalation attempts",
   "area": "BUY",
   "capital": false,
-  "status": "open",
+  "status": "decided",
   "options": [
     {
       "id": "keep-current",
@@ -29,9 +29,21 @@
   "default": "Keep current behaviour until the owning phase decides (milestone contract). The linked finding is S3.",
   "behavior_impact": "Decides how long a snipe stays valid while the bot escalates fees.",
   "findings": [
-    "AUD-BUY-018"
+    "AUD-BUY-018",
+    "AUD-EXIT-035"
   ],
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-16 (OD-32 + OD-33): rebuild-per-attempt + head-plus-rescan.** Each private attempt rebuilds the transaction with a fresh deadline (with the TX-slice change that reconciles every broadcast hash). Factory events are still acted on at the head, and each poll rescans the last few blocks, de-duplicated by pair.",
+    "ruling_ids": [
+      "D-16"
+    ],
+    "ruling_sha256": "2a91c865636cc3990e01a2222cf5ddf05f355346fa9e73ed34e4208c3b43b4d2",
+    "option_ids": [
+      "rebuild-per-attempt"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "needed_by": "Phase 24 discussion (with the TX slice submit changes) or Phase 29",
   "proposed_from": "BUY-07"
 }

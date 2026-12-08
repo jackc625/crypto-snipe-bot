@@ -189,13 +189,16 @@ async function buyAndArm(sc: Scenario<'v3'>): Promise<Held> {
     const outer = V3_ROUTER.parseTransaction({ data: tx.data, value: tx.value })!;
     expect(outer.name).toBe('multicall');
     const inner = (outer.args[1] as string[]).map((d) => V3_ROUTER.parseTransaction({ data: d })!);
-    expect(inner.map((c) => c.name)).toEqual(['exactInputSingle']);
+    // Plan 24-11 Task 5 (AUD-BUY-033): old ['exactInputSingle'] -> the swap, then refundETH() last.
+    expect(inner.map((c) => c.name)).toEqual(['exactInputSingle', 'refundETH']);
     const p = inner[0].args[0] as unknown as { tokenIn: string; tokenOut: string; fee: bigint; recipient: string; amountIn: bigint };
     expect([getAddress(p.tokenIn), getAddress(p.tokenOut), Number(p.fee), getAddress(p.recipient), p.amountIn]).toEqual([
         getAddress(sc.weth), getAddress(sc.token), sc.feeTier, getAddress(sc.wallet.address), tx.value,
     ]);
     const buyQuotes = sc.node.callLog.filter((c) => {
         if (c.method !== 'eth_call' || !c.data || !c.to || getAddress(c.to) !== getAddress(sc.dex.quoterAddress)) return false;
+        // Plan 24-11 Task 6 (AUD-BUY-015): the V3 depth gate also asks the quoter quoteExactOutputSingle; only the exact-input quotes are decoded here.
+        if (c.data.slice(0, 10) !== V3_QUOTER.getFunction('quoteExactInputSingle')!.selector) return false;
         const q = V3_QUOTER.decodeFunctionData('quoteExactInputSingle', c.data)[0] as unknown as { tokenIn: string; tokenOut: string; fee: bigint };
         return getAddress(q.tokenIn) === getAddress(sc.weth) && getAddress(q.tokenOut) === getAddress(sc.token) && Number(q.fee) === sc.feeTier;
     });
@@ -291,7 +294,7 @@ describe('golden master: Flashbots V3 buys with each exit type (CHAR-02)', () =>
         let sell!: DecodedSell;
         await runScenario({
             name: 'flashbots-v3-trailing',
-            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-BUY-033,AUD-DB-002,AUD-DB-004,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-EXIT-027,AUD-TX-012)',
+            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-EXIT-027)',
             chain: 'eth',
             dexType: 'v3',
             async steps(sc) {
@@ -323,7 +326,7 @@ describe('golden master: Flashbots V3 buys with each exit type (CHAR-02)', () =>
         let sell!: DecodedSell;
         await runScenario({
             name: 'flashbots-v3-partial',
-            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-BUY-033,AUD-DB-002,AUD-DB-004,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-EXIT-025,AUD-EXIT-027,AUD-TX-012)',
+            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-EXIT-027)',
             chain: 'eth',
             dexType: 'v3',
             overrides: { PARTIAL_SELL_TARGETS: '2x:25' },
@@ -349,8 +352,9 @@ describe('golden master: Flashbots V3 buys with each exit type (CHAR-02)', () =>
                 expect(partial).toEqual([expect.objectContaining({ tx_hash: sell.hash, amount_in: quarter.toString(), amount_out: out.toString(), status: 'sold', pool_type: 'v3', fee_tier: sc.feeTier })]);
                 // The position stays open with its tier recorded; no full exit fired.
                 expect(rowsOf(sc, 'buy')[0].status).toBe('pending');
-                const st = sc.graph.db.prepare('SELECT partial_tiers_completed FROM exit_state WHERE trade_id = ?').get(held.tradeId) as { partial_tiers_completed: string } | undefined;
-                expect(st?.partial_tiers_completed).toBe('[0]');
+                // Plan 24-17 Task 9 (AUD-EXIT-025, D-36): the completed tier is stored by target value (was the index '[0]').
+                const st = sc.graph.db.prepare('SELECT partial_tiers_completed, partial_tiers_completed_targets FROM exit_state WHERE trade_id = ?').get(held.tradeId) as { partial_tiers_completed: string; partial_tiers_completed_targets: string } | undefined;
+                expect(st).toEqual({ partial_tiers_completed: '[]', partial_tiers_completed_targets: '["2"]' });
                 expect(rowsOf(sc, 'sell')).toEqual([]);
                 for (const op of ['exit.trigger.trailing-stop', 'exit.trigger.stop-loss', 'exit.trigger.urgency']) expect(opLogged(op)).toBe(false);
             },
@@ -362,7 +366,7 @@ describe('golden master: Flashbots V3 buys with each exit type (CHAR-02)', () =>
         let sell!: DecodedSell;
         await runScenario({
             name: 'flashbots-v3-stop-loss',
-            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-BUY-033,AUD-DB-002,AUD-DB-004,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-EXIT-027,AUD-TX-012)',
+            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-EXIT-027)',
             chain: 'eth',
             dexType: 'v3',
             async steps(sc) {
@@ -388,7 +392,7 @@ describe('golden master: Flashbots V3 buys with each exit type (CHAR-02)', () =>
         let sell!: DecodedSell;
         await runScenario({
             name: 'flashbots-v3-urgency',
-            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-BUY-033,AUD-DB-002,AUD-DB-004,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-EXIT-027,AUD-TX-012)',
+            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-EXIT-027)',
             chain: 'eth',
             dexType: 'v3',
             async steps(sc) {
@@ -420,7 +424,7 @@ describe('golden master: Flashbots V3 buys with each exit type (CHAR-02)', () =>
         let quoteAfter = 0n;
         await runScenario({
             name: 'flashbots-v3-anti-rug',
-            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-BUY-033,AUD-DB-002,AUD-DB-004,AUD-EXIT-001,AUD-EXIT-003,AUD-EXIT-004,AUD-EXIT-027,AUD-TX-012)',
+            tag: 'SUSPECT(AUD-ANTIRUG-015,AUD-ANTIRUG-024,AUD-EXIT-027)',
             chain: 'eth',
             dexType: 'v3',
             // Live execution, one confirm block, and a breaker threshold the rug cannot reach, set

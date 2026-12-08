@@ -36,7 +36,7 @@
     }
   ],
   "sibling_sites_checked": "The only wait( in the slice is bot.ts:750 (C09 search). The snipe submits go through sendTxWithRetry/strategies (TX slice, owner of RC-10). The deliberate private leg runs escalatePrivateBuy under the lock (:558), which is the TX slice's reconcile machinery.",
-  "status": "confirmed",
+  "status": "verified",
   "origin": "research-candidate",
   "rc": [
     "RC-10"
@@ -61,9 +61,10 @@
   "found_date": "2026-11-06",
   "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
   "triage": {
-    "outcome": "confirmed",
-    "phase": "23",
-    "note": "Reproduced on the real path (plan 23-09, AC-11, AC-12) in the RC-10 file AUD-TX-002.test.ts: a real ETH V2 deliberate buy whose two private attempts are not included clears its guard and sends the public swap inside withNonceLock, then awaits stx.wait() with no timeout; the node never mines it (valid null receipt) while 150 blocks are mined, and a later operation for the same wallet through the real lock does not start within the 30-minute fake-time window (claim deliberate-public-wait-holds-wallet-lock; bounded observation). Control: mined with three confirmations, the lock is freed, the later operation starts and the buy completes. A bounded wait that settles the stuck nonce (a same-nonce cancel or replacement mined) before it releases the lock reads looks fixed; a timeout that only releases the lock reads the failure changed (tightened in the Phase 23 code-review fix run, CR-03).",
-    "test_id": "AUD-TX-002"
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "24-12 Task 11 (D-04, D-05, D-57, D-58): the deliberate public buy settles through settleUnderLock (bounded wait, capped same-nonce replacement, the lock kept until the nonce settles), and on the Flashbots-strategy ETH chain a queued anti-rug exit takes its settling nonce over with a bundle transaction signed on it; a takeover ends the buy NONCE_LOCK_PREEMPTED (via nonce-takeover), never success. Two fixedBug claims in AUD-TX-002.test.ts",
+    "test_id": "AUD-TX-002",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-BUY-025.json"
   }
 }

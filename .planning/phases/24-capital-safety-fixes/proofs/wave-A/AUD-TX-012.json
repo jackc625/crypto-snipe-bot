@@ -1,0 +1,144 @@
+{
+  "id": "AUD-TX-012",
+  "kind": "finding",
+  "head": "d6f323de4aae0736c1956aa7f31c15caf49f8c9a",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "351967f5080a15c0af66a08c21f13aee850eeda5"
+  ],
+  "provedAt": "351967f5080a15c0af66a08c21f13aee850eeda5",
+  "revertedPaths": [
+    "scripts/red-proof-conversions.ts",
+    "src/bot.ts",
+    "src/chainRegistry.ts",
+    "src/exitEngine.ts",
+    "src/utils/db.ts",
+    "src/utils/envNumber.ts",
+    "src/utils/mevStrategies/flashbots.ts",
+    "src/utils/mevStrategies/reconciliation.ts",
+    "src/utils/mevStrategies/types.ts",
+    "src/utils/txManager.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-TX-012.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-TX-012.test.ts": "1c867aa62f647efeb326529f45e102cbee8a1cfb0487b641e2e97e1677ddf3a0"
+  },
+  "tests": [
+    "inclusion-not-rechecked-after-reorg: a landed snipe whose block is reorged out and which lands again in another block is never re-checked",
+    "reorged-buy-state-repaired: a landed snipe reorged out for good while another wallet operation holds the lock stays recorded and armed",
+    "reorged-sell-position-restored: a landed full sell whose block is reorged out leaves the still-held position torn down"
+  ],
+  "claims": [
+    "inclusion-not-rechecked-after-reorg",
+    "reorged-buy-state-repaired",
+    "reorged-sell-position-restored"
+  ],
+  "assertions": [
+    {
+      "claim": "inclusion-not-rechecked-after-reorg",
+      "file": "test/realpath/triage/AUD-TX-012.test.ts",
+      "testTitle": "inclusion-not-rechecked-after-reorg: a landed snipe whose block is reorged out and which lands again in another block is never re-checked",
+      "correctSha256": "789a2f628de5e94884e998655b9750ce44e692a7941d84bd26a2e31b71837943",
+      "actualSha256": "1a2490ed93d7b19cfaf7f704bf05ffe9df8e7e91345da568dbef35190c60fbc1"
+    },
+    {
+      "claim": "reorged-buy-state-repaired",
+      "file": "test/realpath/triage/AUD-TX-012.test.ts",
+      "testTitle": "reorged-buy-state-repaired: a landed snipe reorged out for good while another wallet operation holds the lock stays recorded and armed",
+      "correctSha256": "4f86988366d2029c21777ee8873591935174a30771f71f6a8c4d5d7efc71493f",
+      "actualSha256": "d10f130bc2530f2413fcb42235219f62966731a7554b932bbc1ef8779f4b155b"
+    },
+    {
+      "claim": "reorged-sell-position-restored",
+      "file": "test/realpath/triage/AUD-TX-012.test.ts",
+      "testTitle": "reorged-sell-position-restored: a landed full sell whose block is reorged out leaves the still-held position torn down",
+      "correctSha256": "d36470eb5ca0b6785cf9787435f178c17b867d14429f478d3e9597998c12069c",
+      "actualSha256": "945efdf75dd3721f783d27d737d91f3aa5c14e4ff3692985b5bffc163d9eb8c9"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T005740-21752-106b59"
+      },
+      "total": 3,
+      "failed": 3,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "inclusion-not-rechecked-after-reorg",
+        "reorged-buy-state-repaired",
+        "reorged-sell-position-restored"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T005749-23408-9ebff1"
+      },
+      "total": 3,
+      "failed": 3,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "inclusion-not-rechecked-after-reorg",
+        "reorged-buy-state-repaired",
+        "reorged-sell-position-restored"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T005759-6324-c0d477"
+      },
+      "total": 3,
+      "failed": 0,
+      "passed": 3,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T005810-22412-134ac0"
+      },
+      "total": 3,
+      "failed": 0,
+      "passed": 3,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T00:57:30.742Z",
+  "finishedAt": "2026-11-16T00:58:19.206Z"
+}

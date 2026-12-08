@@ -1,0 +1,116 @@
+{
+  "id": "AUD-DB-006",
+  "kind": "finding",
+  "head": "cb8c8921a0e5ee05863ddfef58c7d2d13891f975",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "cb8c8921a0e5ee05863ddfef58c7d2d13891f975"
+  ],
+  "codeCommits": [],
+  "provedAt": "cb8c8921a0e5ee05863ddfef58c7d2d13891f975",
+  "revertedPaths": [
+    "src/utils/db.ts",
+    "src/utils/dbPath.ts",
+    "src/utils/dbSchema.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-DB-006.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-DB-006.test.ts": "5d75f0b287e1aefc66644f75f857d5e8d7ea37cb4cf793d5471d6247f1dbe256"
+  },
+  "tests": [
+    "import-writes-database: importing src/utils/db on an up-to-date WAL database commits a write (one WAL frame)"
+  ],
+  "claims": [
+    "import-writes-database"
+  ],
+  "assertions": [
+    {
+      "claim": "import-writes-database",
+      "file": "test/realpath/triage/AUD-DB-006.test.ts",
+      "testTitle": "import-writes-database: importing src/utils/db on an up-to-date WAL database commits a write (one WAL frame)",
+      "correctSha256": "881e4f30084b32a8f64b37b9ed2e7d7e80449f353dacdea267c16642c1fa5f44",
+      "actualSha256": "7208794c984ea1c75d13877c7427336fe98722c41a056eeee4f37360ec367123"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T014750-7744-571563"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "import-writes-database"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T014755-7680-f1b75b"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "import-writes-database"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T014802-17744-7d4c57"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T014808-19576-8129fd"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-19T01:47:15.919Z",
+  "finishedAt": "2026-11-19T01:48:10.993Z"
+}

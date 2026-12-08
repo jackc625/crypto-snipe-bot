@@ -1,0 +1,68 @@
+{
+  "id": "AUD-TX-052",
+  "title": "The bloXroute nonce cancel settles with no onSigned, so neither an anti-rug taker's hash nor the cancel's own transfer reaches the buy intent, which resolves landed-not-ours with a [BUY NONCE USED] alert (live and at boot)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "TX",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [],
+  "files": [
+    "src/utils/mevStrategies/bloxroute.ts",
+    "src/bot.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/utils/mevStrategies/bloxroute.ts:413-426@a9ced62a494a2ad72be06c48fe3810bfd900b22b",
+      "note": "settleOpenNonce (AUD-TX-039, 3ac51573): the cancel's settleUnderLock gets no onSigned, so a D-57 taker's recordSigned (txSettle.ts:572) and each cancel transfer the settle signs reach no write-ahead record"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:4344-4348@a9ced62a494a2ad72be06c48fe3810bfd900b22b",
+      "note": "decideIntent: the wallet's transaction at the buy's nonce, not among the intent's hashes, with no token held, resolves landed-not-ours with a [BUY NONCE USED] alert; reached live (settleSnipeAfterError) and at boot (reconcileBuyIntents, startBuyIntentWatchers)"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-TX-052.test.ts (24-30 slice 1, Node 22.16.0, the realpath harness at b1f370b8, after the AUD-EXIT-048 fix)",
+      "note": "BSC bloXroute world: T's anti-rug exit takes U's cancelled buy nonce over: the intent resolves landed-not-ours with one [BUY NONCE USED] alert, live and after a restart before the live routine (knownBug takeover-read-landed-not-ours, takeover-read-landed-not-ours-at-boot); with no anti-rug op the cancel mines unrecorded and the intent resolves landed-not-ours naming the cancel (knownBug cancel-read-landed-not-ours)"
+    },
+    {
+      "type": "command",
+      "ref": ".planning/phases/24-capital-safety-fixes/24-SECURITY.md (threat T-24-11214, Open at the Block Threshold, commit 4c937e4d)",
+      "note": "found by the phase-gate security re-check (R2 slice)"
+    }
+  ],
+  "sibling_sites_checked": "passthrough.ts bridges its settle's onSigned to broadcast.onSigned (takeover-tagged hashes too); the deliberate buy's public leg (bot.ts executeDeliberateBuy) passes its intent hook; the exit's settles pass the attempt recorder's onSettleSigned. The bloXroute cancel is the only settle of a write-ahead-recorded send with no onSigned.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital none, graded by the 24-30 slice 1 executor under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\". Effect: the buy's record and the operator alert are wrong (landed-not-ours, and an alert that another transaction used the wallet's nonce, which is the bot's own anti-rug sell or cancel); nothing is bought and the anti-rug sell goes through (24-SECURITY.md T-24-11214: no money path found). Condition: a BSC bloXroute buy whose helper throws with a relayed transaction open. Acknowledged by operator ruling D-598; the fix (D-600) must never record the cancel as a plain buy hash, whose status-1 receipt would become a phantom trades row.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TX-039",
+    "AUD-TX-002"
+  ],
+  "tags": [
+    "phase-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-54",
+  "recommendation": "In Phase 24 scope by D-598; fixed in plan 24-30 under D-120 (ruling D-600: forward takeover-tagged hashes through the cancel's onSigned and record the cancel tagged as a cancel)",
+  "reported_by": [
+    "claude (Phase 24 security re-check at the phase gates, slice R2, threat T-24-11214)",
+    "claude (24-30 executor, slice 1)"
+  ],
+  "found_date": "2026-12-05",
+  "audited_sha": "a9ced62a494a2ad72be06c48fe3810bfd900b22b",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "the cancel's settle records a takeover tagged takeover and its own transfer tagged cancel; the buy intent resolves preempted-by-antirug or not-landed (cancelled), live and at boot",
+    "test_id": "AUD-TX-052",
+    "fix_commit": "d030327b2e736220be809c168632bb72a980d174"
+  }
+}

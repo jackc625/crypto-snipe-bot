@@ -36,7 +36,7 @@
     }
   ],
   "sibling_sites_checked": "All deadline sites in the slice: bot.ts:544 (deliberate private, 60 s), :731 (deliberate public, 600 s, single send), :1043 and :1382 (snipes), and the simulation-only deadlines in tokenSafety.ts (:24, :144, :281, :380). Thresholds TH-BUY-04 and TH-BUY-05.",
-  "status": "confirmed",
+  "status": "verified",
   "origin": "research-candidate",
   "rc": [],
   "research_suggested_severity": null,
@@ -53,5 +53,12 @@
     "claude (22-17 executor)"
   ],
   "found_date": "2026-11-06",
-  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820"
+  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "every escalation attempt of a buy signs a fresh build with its own swap deadline (BroadcastHandle.rebuild)",
+    "test_id": "AUD-BUY-018",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-BUY-018.json"
+  }
 }

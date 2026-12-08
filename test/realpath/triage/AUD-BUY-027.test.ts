@@ -34,7 +34,7 @@ import { describe, expect, it } from 'vitest';
 import { Interface, Transaction, Wallet, ethers, getAddress, getCreate2Address, parseEther, solidityPackedKeccak256 } from 'ethers';
 import { encodeResult, labelAddress } from '../harness/chain';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntilTrue } from '../harness/world';
 
 /** The Uniswap V3 pool init code hash on Ethereum, and the position manager the launch goes through. */
@@ -123,44 +123,30 @@ describe('AUD-BUY-027: factory events are not filtered to wrapped-native pairs',
         node.mine({ include: [hash], logs: [{ address: dex.factoryAddress, topics: created.topics, data: created.data, transactionHash: hash }] });
 
         await stepUntilOrFor(() => node.submitted.length > 0 || logged('Safety checks failed, skipping').length > 0, 60_000);
-        knownBug(ctx, 'AUD-BUY-027', {
+        // closes-finding: AUD-BUY-027
+        fixedBug(ctx, 'AUD-BUY-027', {
             claim: 'non-native-pair-checked-and-bought',
             correct: { processedAsSnipe: false, buySubmitted: false },
-            observed: { processedAsSnipe: true, buySubmitted: true },
             actual: {
                 processedAsSnipe: logged('New pair detected').some((o) => String(o?.pair).toLowerCase() === abPair.toLowerCase()),
                 buySubmitted: node.submitted.length > 0,
             },
-            expectedPlain: 'A new pair with no wrapped-native (WETH) side is dropped: the bot only snipes pairs whose checks describe the pool it buys through.',
-            actualPlain: 'The bot took a token/token pair as a new launch, ran its liquidity and lock checks on that pair (reading the other token\'s reserve as ETH), and bought the token through WETH, a pool no check looked at.',
         });
 
-        // Bug details, after the marker. The liquidity the alert reports is B's reserve, shown as ETH.
-        const alert = recordedAlerts().find((a) => String(a.message).startsWith('*New Token Detected!*'));
-        expect(String(alert?.message)).toContain('WETH LP: `2.0 ETH`');
-        expect(String(alert?.message)).toContain(`Pair: [\`${abPair}\`]`);
-        // The checks read the A/B pair (reserves; the burn fallback after Unicrypt's 404).
-        const pairCalls = node.callLog.filter((c) => c.method === 'eth_call' && c.to === abPair.toLowerCase());
-        expect(pairCalls.length).toBeGreaterThan(0);
-        expect(logged('LP appears burned').some((o) => String(o?.pair).toLowerCase() === abPair.toLowerCase())).toBe(true);
-        // The buy goes WETH -> A through the router: not the pair that was checked.
-        const tx = Transaction.from(node.submitted[0].raw);
-        expect(getAddress(tx.to!)).toBe(getAddress(dex.routerAddress));
-        const call = V2.parseTransaction({ data: tx.data, value: tx.value });
-        expect(call?.name).toBe('swapExactETHForTokens');
-        expect((call!.args[1] as string[]).map((a) => getAddress(a))).toEqual([getAddress(weth), getAddress(token)]);
-        expect(getAddress(tx.from!)).toBe(getAddress(wallet.address));
-        // Land it and wait for arming, so teardown cancels nothing.
-        await stepFor(12_000);
-        node.mine({ include: [node.submitted[0].hash] });
-        await stepUntilTrue(() => graph.db.prepare('SELECT 1 FROM trades').get() !== undefined, { what: 'the trades row', maxSteps: 20_000 });
-        await stepUntilTrue(
-            () => recordedLogs().some((l) => l.obj?.op === 'exit.monitor.started') && node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(abPair.toLowerCase())),
-            { what: 'the position being armed on the A/B pair', maxSteps: 20_000 },
-        );
-        // Anti-rug watches the A/B pair, not the WETH pair the bought tokens trade against.
-        expect(node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(sc.pair.toLowerCase()))).toBe(false);
-        expect(graph.detector.getRegisteredPositions('eth').map((p) => p.pairOrPoolAddress)).toEqual([abPair.toLowerCase()]);
+        // Counterparts (old -> new, plan 24-11 Task 7, D-14): "the New Token alert with B's reserve as
+        // 'WETH LP: 2.0 ETH', the safety reads of the A/B pair, the LP-burned line, the WETH -> A buy,
+        // its arming and anti-rug on the A/B pair" -> one buy.skip.pair-not-wrapped-native line naming
+        // the A/B pair and both tokens, no New Token alert, no read of the A/B pair, nothing
+        // submitted, no trades row, no anti-rug registration.
+        expect(logged('Pair or pool has no wrapped-native side, skipping before any safety read')).toEqual([
+            { op: 'buy.skip.pair-not-wrapped-native', reason: 'pair-not-wrapped-native', token0: token.toLowerCase(), token1: other.toLowerCase(), pair: abPair, dex: dex.name, route: 'v2' },
+        ]);
+        expect(recordedAlerts().some((a) => String(a.message).startsWith('*New Token Detected!*'))).toBe(false);
+        expect(node.callLog.filter((c) => c.method === 'eth_call' && c.to === abPair.toLowerCase())).toHaveLength(0);
+        expect(node.submitted).toHaveLength(0);
+        expect(graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
+        expect(graph.detector.getRegisteredPositions('eth')).toEqual([]);
+        expect([getAddress(weth), getAddress(wallet.address)]).toEqual([getAddress(sc.weth), getAddress(sc.wallet.address)]);
     });
 
     it('non-native-v3-pool-processed: a PoolCreated for an A/B V3 pool reaches the real V3 listener and is processed as a snipe of A', async (ctx) => {
@@ -219,24 +205,21 @@ describe('AUD-BUY-027: factory events are not filtered to wrapped-native pairs',
             ['V3 pool below min liquidity threshold, skipping', 'Known bad token or creator, skipping', 'Risk check failed, skipping V3 snipe', 'V3 safety checks failed, skipping'].some((m) => logged(m).length > 0);
         await stepUntilOrFor(() => node.submitted.length > 0 || v3Refused(), 60_000);
         const processedAsSnipe = logged('New V3 pool detected').some((o) => String(o?.pool).toLowerCase() === abPool.toLowerCase());
-        knownBug(ctx, 'AUD-BUY-027', {
+        // closes-finding: AUD-BUY-027
+        fixedBug(ctx, 'AUD-BUY-027', {
             claim: 'non-native-v3-pool-processed',
             correct: { processedAsSnipe: false, buySubmitted: false },
-            observed: { processedAsSnipe: true, buySubmitted: true },
             actual: { processedAsSnipe, buySubmitted: node.submitted.length > 0 },
-            expectedPlain: 'A new V3 pool with no wrapped-native (WETH) side is dropped, as on V2.',
-            actualPlain: 'The bot took a token/token V3 pool as a new launch of its first token, ran its checks, and sent a buy of that token through its WETH pool, a pool the launch event never named.',
         });
 
-        // Bug details, after the marker: the buy goes WETH -> A at the pool's fee through the swap
-        // router, not through the A/B pool that was announced.
-        const tx = Transaction.from(node.submitted[0].raw);
-        expect(getAddress(tx.to!)).toBe(getAddress(dex.swapRouterAddress));
-        // Land it and wait for arming, so teardown cancels nothing.
-        await stepFor(12_000);
-        node.mine({ include: [node.submitted[0].hash] });
-        await stepUntilTrue(() => graph.db.prepare('SELECT 1 FROM trades').get() !== undefined, { what: 'the trades row', maxSteps: 20_000 });
-        await stepUntilTrue(() => recordedLogs().some((l) => l.obj?.op === 'exit.monitor.started'), { what: 'the exit monitor starting', maxSteps: 20_000 });
-        await stepFor(5_000);
+        // Counterparts (old -> new, plan 24-11 Task 7, D-14): "the WETH -> A buy at the pool's fee
+        // through the swap router, mined and armed" -> one buy.skip.pair-not-wrapped-native line naming
+        // the A/B pool, nothing submitted, no trades row.
+        expect(logged('Pair or pool has no wrapped-native side, skipping before any safety read')).toEqual([
+            { op: 'buy.skip.pair-not-wrapped-native', reason: 'pair-not-wrapped-native', token0: token.toLowerCase(), token1: other.toLowerCase(), pool: abPool, dex: dex.name, route: 'v3', feeTier: fee },
+        ]);
+        expect(node.submitted).toHaveLength(0);
+        expect(graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
+        expect(getAddress(weth)).toBe(getAddress(sc.weth));
     });
 });

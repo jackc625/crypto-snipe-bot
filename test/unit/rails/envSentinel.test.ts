@@ -3,6 +3,14 @@
 // AC-13 / E11), the .env read block (D-04), and scrub coverage of every key src/ and scripts/
 // read. Imports only test infrastructure and node/npm modules — nothing from src/.
 //
+// D-64 (operator ruling 2026-11-16, .planning/audit/reviews/ENVSENTINEL-REVIEW-01.json): plan 24-09
+// moves the numeric settings into the one shared parser, so they are no longer literal process.env
+// reads. The scrub-coverage key set is therefore the union of the literal-read scan and every
+// setting name in the parser's tables (ENV_NUMBER_SPECS keys, and each CHAIN_ENV_NUMBER_SPECS suffix
+// under every CHAIN_PREFIXES prefix), read from the parser module's own source text. The parser
+// module is found by the directory walk (the one src/ file that exports ENV_NUMBER_SPECS), never by
+// name (AC-37), and is parsed with the TypeScript compiler API, never imported.
+//
 // AC-13: the first statement after the imports captures TELEGRAM_BOT_TOKEN at MODULE SCOPE.
 // It equals the test/.env.test sentinel, which proves the rails (Vitest setupFiles) ran
 // before this file's first module-scope code.
@@ -13,6 +21,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { createRequire } from 'node:module';
 import * as dotenv from 'dotenv';
+import * as ts from 'typescript';
 
 const tokenAtImport = process.env.TELEGRAM_BOT_TOKEN;
 
@@ -124,16 +133,84 @@ function collectSourceFiles(dir: string, out: string[] = []): string[] {
     return out;
 }
 
+/** Every literal process.env.KEY / process.env['KEY'] read in the given files. */
+function literalEnvKeys(files: string[]): Set<string> {
+    const keys = new Set<string>();
+    const dotRe = /process\.env\.([A-Za-z_][A-Za-z0-9_]*)/g;
+    const bracketRe = /process\.env\[\s*['"`]([A-Za-z_][A-Za-z0-9_]*)['"`]\s*\]/g;
+    for (const f of files) {
+        const text = fs.readFileSync(f, 'utf8');
+        for (const m of text.matchAll(dotRe)) keys.add(m[1]);
+        for (const m of text.matchAll(bracketRe)) keys.add(m[1]);
+    }
+    return keys;
+}
+
+/** The initializer of a top-level `const <name> = ...`, with Object.freeze(...), `as` and `satisfies` unwrapped. */
+function constInitializer(sf: ts.SourceFile, name: string): ts.Expression {
+    for (const s of sf.statements) {
+        if (!ts.isVariableStatement(s)) continue;
+        for (const d of s.declarationList.declarations) {
+            if (!ts.isIdentifier(d.name) || d.name.text !== name || !d.initializer) continue;
+            let init: ts.Expression = d.initializer;
+            for (;;) {
+                if (ts.isAsExpression(init) || ts.isSatisfiesExpression(init) || ts.isParenthesizedExpression(init)) init = init.expression;
+                else if (ts.isCallExpression(init) && init.arguments.length === 1) init = init.arguments[0];
+                else break;
+            }
+            return init;
+        }
+    }
+    throw new Error(`scrub coverage: no top-level const ${name} in ${sf.fileName}`);
+}
+
+/** The property names of the object literal `const <name>`; throws when it has none. */
+function tableKeys(sf: ts.SourceFile, name: string): string[] {
+    const init = constInitializer(sf, name);
+    if (!ts.isObjectLiteralExpression(init)) throw new Error(`scrub coverage: ${name} is not an object literal in ${sf.fileName}`);
+    const out: string[] = [];
+    for (const p of init.properties) {
+        if (!ts.isPropertyAssignment(p) || !(ts.isIdentifier(p.name) || ts.isStringLiteral(p.name))) throw new Error(`scrub coverage: ${name} has a property the scan cannot name in ${sf.fileName}`);
+        out.push(p.name.text);
+    }
+    if (out.length === 0) throw new Error(`scrub coverage: found no keys of ${name} in ${sf.fileName}`);
+    return out;
+}
+
+/**
+ * D-64: every setting name in the shared parser's tables, from the one module among `files` that
+ * exports ENV_NUMBER_SPECS: each ENV_NUMBER_SPECS key, and <PREFIX>_<SUFFIX> for every
+ * CHAIN_PREFIXES prefix and CHAIN_ENV_NUMBER_SPECS suffix. Throws when the module is missing or
+ * ambiguous, or a table reads as empty.
+ */
+function parserTableKeys(files: string[]): { file: string; keys: string[] } {
+    const parsers = files.filter((f) => /export\s+const\s+ENV_NUMBER_SPECS\b/.test(fs.readFileSync(f, 'utf8')));
+    if (parsers.length !== 1) throw new Error(`scrub coverage: expected one module exporting ENV_NUMBER_SPECS, found ${parsers.length}: ${JSON.stringify(parsers)}`);
+    const file = parsers[0];
+    const sf = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+    const prefixesInit = constInitializer(sf, 'CHAIN_PREFIXES');
+    if (!ts.isArrayLiteralExpression(prefixesInit)) throw new Error(`scrub coverage: CHAIN_PREFIXES is not an array literal in ${file}`);
+    const prefixes = prefixesInit.elements.map((e) => {
+        if (!ts.isStringLiteral(e)) throw new Error(`scrub coverage: CHAIN_PREFIXES holds a non-literal entry in ${file}`);
+        return e.text;
+    });
+    if (prefixes.length === 0) throw new Error(`scrub coverage: found no CHAIN_PREFIXES in ${file}`);
+    const suffixes = tableKeys(sf, 'CHAIN_ENV_NUMBER_SPECS');
+    const keys = [...tableKeys(sf, 'ENV_NUMBER_SPECS'), ...prefixes.flatMap((p) => suffixes.map((s) => `${p}_${s}`))];
+    return { file, keys };
+}
+
+/** The scrub-coverage key set: the literal reads of src/ and scripts/, plus the parser's settings (D-64). */
+function scrubCoverageKeys(): Set<string> {
+    const srcFiles = collectSourceFiles(path.join(REPO, 'src'));
+    const keys = literalEnvKeys([...srcFiles, ...collectSourceFiles(path.join(REPO, 'scripts'))]);
+    for (const k of parserTableKeys(srcFiles).keys) keys.add(k);
+    return keys;
+}
+
 describe('scrub coverage (D-02)', () => {
     it('every process.env key read by src/ and scripts/ is scrubbed by the rails (or is an OS essential)', () => {
-        const keys = new Set<string>();
-        const dotRe = /process\.env\.([A-Za-z_][A-Za-z0-9_]*)/g;
-        const bracketRe = /process\.env\[\s*['"`]([A-Za-z_][A-Za-z0-9_]*)['"`]\s*\]/g;
-        for (const f of [...collectSourceFiles(path.join(REPO, 'src')), ...collectSourceFiles(path.join(REPO, 'scripts'))]) {
-            const text = fs.readFileSync(f, 'utf8');
-            for (const m of text.matchAll(dotRe)) keys.add(m[1]);
-            for (const m of text.matchAll(bracketRe)) keys.add(m[1]);
-        }
+        const keys = scrubCoverageKeys();
         expect(keys.size).toBeGreaterThan(40);
         const essential = [...keys].filter((k) => ESSENTIAL.includes(k.toUpperCase()) || /^VITEST/i.test(k) || /^CSB_RAIL_/i.test(k));
         const plantable = [...keys].filter((k) => !essential.includes(k));
@@ -157,5 +234,43 @@ describe('scrub coverage (D-02)', () => {
         }
         expect(uncovered).toEqual([]);
         expect(essential.map((k) => k.toUpperCase()).every((k) => ESSENTIAL.includes(k) || /^VITEST|^CSB_RAIL_/.test(k))).toBe(true);
+    });
+
+    // D-64 self-check: the key set holds every setting in the shared parser's tables, and the
+    // parser-table read found keys (it throws, failing this test, on a missing or empty table).
+    it('the key set holds every setting in the shared parser\'s tables (D-64)', () => {
+        const { file, keys: parserKeys } = parserTableKeys(collectSourceFiles(path.join(REPO, 'src')));
+        expect(parserKeys.length).toBeGreaterThan(0);
+        expect(path.relative(REPO, file).split(path.sep)[0]).toBe('src');
+        const keys = scrubCoverageKeys();
+        expect(parserKeys.filter((k) => !keys.has(k))).toEqual([]);
+    });
+
+    // D-64 self-test of the parser-table reader on planted modules in a temp folder: it names every
+    // global key and every prefixed chain key, and refuses an empty table or a missing parser module.
+    it('the parser-table reader names planted keys and refuses an empty table (D-64)', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-envsentinel-'));
+        try {
+            const planted = path.join(dir, 'planted.ts');
+            const other = path.join(dir, 'other.ts');
+            fs.writeFileSync(other, 'export const NOT_THE_PARSER = 1;\n');
+            fs.writeFileSync(planted, [
+                "export const CHAIN_PREFIXES = ['AA', 'BB'] as const;",
+                'export const ENV_NUMBER_SPECS: Readonly<Record<string, unknown>> = Object.freeze({ G_ONE: { default: 1 }, \'G_TWO\': { default: 2 } });',
+                'export const CHAIN_ENV_NUMBER_SPECS = Object.freeze({ SUF: { default: 3 } });',
+                '',
+            ].join('\n'));
+            expect(parserTableKeys([other, planted]).keys.sort()).toEqual(['AA_SUF', 'BB_SUF', 'G_ONE', 'G_TWO']);
+            fs.writeFileSync(planted, [
+                "export const CHAIN_PREFIXES = ['AA'] as const;",
+                'export const ENV_NUMBER_SPECS = Object.freeze({});',
+                'export const CHAIN_ENV_NUMBER_SPECS = Object.freeze({ SUF: { default: 3 } });',
+                '',
+            ].join('\n'));
+            expect(() => parserTableKeys([other, planted])).toThrow(/found no keys of ENV_NUMBER_SPECS/);
+            expect(() => parserTableKeys([other])).toThrow(/expected one module exporting ENV_NUMBER_SPECS, found 0/);
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
     });
 });

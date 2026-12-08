@@ -82,7 +82,9 @@ describe('AC-24 schema version guard', () => {
         expect(r.out).toContain(`OPENED ${p} v${CURRENT_SCHEMA_VERSION}`);
     });
 
-    it('a v8 database (CURRENT+1) refuses and its bytes are unchanged', { timeout: CHILD_TIMEOUT }, () => {
+    // Plan 24-09 (D-23, D-21): each schema step moves CURRENT_SCHEMA_VERSION, so the newer database is
+    // CURRENT+1 and the refusal names both numbers, derived here rather than written per version.
+    it('a CURRENT+1 database refuses and its bytes are unchanged', { timeout: CHILD_TIMEOUT }, () => {
         const dir = tempDir();
         const p = path.join(dir, 'guard.db');
         buildVersion(p, CURRENT_SCHEMA_VERSION + 1);
@@ -91,7 +93,7 @@ describe('AC-24 schema version guard', () => {
         // Hash first: a refused newer DB must never be written, whatever the child printed.
         expect(sha(p)).toBe(before);
         expect(r.status, r.out).toBe(1);
-        expect(refusedLine(r.out)).toMatch(/^REFUSED DB_REFUSED_NEWER_SCHEMA .*schema version 8.*up to 7/);
+        expect(refusedLine(r.out)).toMatch(new RegExp(`^REFUSED DB_REFUSED_NEWER_SCHEMA .*schema version ${CURRENT_SCHEMA_VERSION + 1}.*up to ${CURRENT_SCHEMA_VERSION}`));
     });
 });
 
@@ -233,6 +235,9 @@ describe('the probe itself leaves no trace (no new files, no changed bytes)', ()
         const dir = tempDir();
         const p = path.join(dir, 'wal.db');
         buildWalWriter(p).close();
+        // Plan 24-06 (D-51, AUD-DB-025): the copy the failed cleanup leaves is beside the database,
+        // never in the OS temp folder, and this test removes what it forces to stay behind.
+        const tempProbesBefore = fs.readdirSync(os.tmpdir()).filter((n) => n.includes('csb-db-probe-')).sort();
         const rm = vi.spyOn(fsDefault, 'rmSync').mockImplementation(() => {
             throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
         });
@@ -242,6 +247,10 @@ describe('the probe itself leaves no trace (no new files, no changed bytes)', ()
         } finally {
             rm.mockRestore();
         }
+        const leftBeside = fs.readdirSync(dir).filter((n) => n.startsWith(`.csb-db-probe-${process.pid}-`));
+        expect(leftBeside, 'the failed cleanup left its probe folder beside the database').toHaveLength(1);
+        expect(fs.readdirSync(os.tmpdir()).filter((n) => n.includes('csb-db-probe-')).sort(), 'and nothing in the OS temp folder').toEqual(tempProbesBefore);
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     });
 
     it('WAL-mode copy with -wal and -shm (user_version read from the WAL)', () => {
@@ -323,5 +332,129 @@ describe('healthy WAL-mode database (the production case)', () => {
         expect(out).toMatch(/\b(PASS|FAIL)\s+\w/);
         // 0 = all checks passed, 1 = checks failed (sentinel RPCs are refused); never 2 (a crash)
         expect([0, 1]).toContain(r.status);
+    });
+});
+
+// Plan 24-14 Task 5 (AUD-DB-006, OD-74, D-54; review suggestion L340@0b6e6a0): the bot never changes
+// the database by surprise. Every child here runs the real src/utils/db outside Vitest (except the
+// creation case), against temp files only; the bytes are compared as main file then -wal (where a
+// WAL write lands, AUD-DB-006.test.ts), and PRAGMA data_version is read on a connection this test
+// holds across the child, so a committed write cannot hide.
+describe('D-54: an existing database is never upgraded or rewritten at import (AUD-DB-006)', () => {
+    const TS_NODE = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
+    const CHILD_ABS = path.join(REPO_ROOT, CHILD);
+
+    function mainPlusWal(p: string): string {
+        const h = createHash('sha256');
+        h.update(fs.readFileSync(p));
+        if (fs.existsSync(`${p}-wal`)) h.update(fs.readFileSync(`${p}-wal`));
+        return h.digest('hex');
+    }
+
+    /** The boot child from `cwd` (a throwaway folder: the legacy JSON is looked for there). */
+    function bootIn(cwd: string, dbPath: string): { status: number | null; out: string } {
+        const r = spawnRailedChild(process.execPath, [TS_NODE, '--transpile-only', CHILD_ABS, 'boot', dbPath], { cwd, withVitestEnv: false, timeoutMs: CHILD_TIMEOUT });
+        return { status: r.status, out: `${r.stdout}\n${r.stderr}` };
+    }
+
+    /** A current-schema WAL database, checkpointed and closed with no companions; `seed` runs first. */
+    function buildCurrentWal(p: string, seed?: (db: Database.Database) => void): void {
+        const w = new Database(p);
+        w.pragma('journal_mode = WAL');
+        migrateSchema(w);
+        seed?.(w);
+        w.pragma('wal_checkpoint(TRUNCATE)');
+        w.close();
+        for (const s of ['-wal', '-shm']) fs.rmSync(`${p}${s}`, { force: true });
+    }
+
+    /** Run the boot child while holding a connection; report what it committed. */
+    function bootHeld(cwd: string, p: string): { r: { status: number | null; out: string }; committed: boolean; bytesChanged: boolean } {
+        const held = new Database(p);
+        try {
+            const v0 = held.pragma('data_version', { simple: true });
+            const h0 = mainPlusWal(p);
+            const r = bootIn(cwd, p);
+            return { r, committed: held.pragma('data_version', { simple: true }) !== v0, bytesChanged: mainPlusWal(p) !== h0 };
+        } finally {
+            held.close();
+        }
+    }
+
+    it('an older schema is refused with DB_REFUSED_OLDER_SCHEMA naming npm run db:upgrade, its bytes unchanged', { timeout: CHILD_TIMEOUT }, async () => {
+        const { applyV4Schema } = await import('../realpath/migrations/fixtures/v4Schema');
+        const dir = tempDir();
+        const cwd = tempDir();
+        const p = path.join(dir, 'v4.db');
+        const w = new Database(p);
+        w.pragma('journal_mode = WAL');
+        applyV4Schema(w);
+        w.pragma('wal_checkpoint(TRUNCATE)');
+        w.close();
+        for (const s of ['-wal', '-shm']) fs.rmSync(`${p}${s}`, { force: true });
+        const { r, committed, bytesChanged } = bootHeld(cwd, p);
+        expect({ committed, bytesChanged }, r.out).toEqual({ committed: false, bytesChanged: false });
+        expect(r.status, r.out).toBe(1);
+        expect(refusedLine(r.out)).toBe(
+            `REFUSED DB_REFUSED_OLDER_SCHEMA DB_REFUSED_OLDER_SCHEMA: ${p} is at schema 4, this build needs ${CURRENT_SCHEMA_VERSION}. Stop here and run npm run db:upgrade (it takes a fresh backup first), then start again.`,
+        );
+        expect(probeExistingDb(p).userVersion).toBe(4);
+    });
+
+    it('a current schema holding a mainnet trades row is refused with DB_REFUSED_PENDING_UPGRADE, its bytes unchanged', { timeout: CHILD_TIMEOUT }, () => {
+        const dir = tempDir();
+        const cwd = tempDir();
+        const p = path.join(dir, 'mainnet.db');
+        buildCurrentWal(p, (db) => db.prepare('INSERT INTO trades (token, chain, action, status) VALUES (?, ?, ?, ?)').run('0xabc', 'mainnet', 'buy', 'sold'));
+        const { r, committed, bytesChanged } = bootHeld(cwd, p);
+        expect({ committed, bytesChanged }, r.out).toEqual({ committed: false, bytesChanged: false });
+        expect(r.status, r.out).toBe(1);
+        expect(refusedLine(r.out)).toContain('REFUSED DB_REFUSED_PENDING_UPGRADE DB_REFUSED_PENDING_UPGRADE: ');
+        expect(refusedLine(r.out)).toContain(`has legacy data to upgrade (1 trades row(s) stamped chain 'mainnet' to rewrite to 'eth')`);
+        expect(refusedLine(r.out)).toContain('run npm run db:upgrade');
+        const check = new Database(p, { readonly: true });
+        try {
+            expect(check.prepare('SELECT chain FROM trades').all()).toEqual([{ chain: 'mainnet' }]);
+        } finally {
+            check.close();
+        }
+    });
+
+    it('a current schema with an empty trades table and a legacy .bot-state.json is refused; nothing imported or renamed', { timeout: CHILD_TIMEOUT }, () => {
+        const dir = tempDir();
+        const cwd = tempDir();
+        const p = path.join(dir, 'json.db');
+        buildCurrentWal(p);
+        const json = path.join(cwd, '.bot-state.json');
+        const jsonText = JSON.stringify({ sniped: { '0xAbC': { txHash: '0x01', timestamp: 1700000000000, status: 'sold' } } });
+        fs.writeFileSync(json, jsonText);
+        const { r, committed, bytesChanged } = bootHeld(cwd, p);
+        expect({ committed, bytesChanged }, r.out).toEqual({ committed: false, bytesChanged: false });
+        expect(r.status, r.out).toBe(1);
+        expect(refusedLine(r.out)).toContain('DB_REFUSED_PENDING_UPGRADE');
+        expect(refusedLine(r.out)).toContain('.bot-state.json to import into the empty trades table');
+        expect(fs.readFileSync(json, 'utf8'), 'the JSON file is untouched').toBe(jsonText);
+        expect(fs.existsSync(`${json}.bak`), 'and not renamed').toBe(false);
+    });
+
+    it('a current schema with no legacy data opens and commits nothing (no version write, no migration)', { timeout: CHILD_TIMEOUT }, () => {
+        const dir = tempDir();
+        const cwd = tempDir();
+        const p = path.join(dir, 'clean.db');
+        buildCurrentWal(p, (db) => db.prepare('INSERT INTO trades (token, chain, action, status) VALUES (?, ?, ?, ?)').run('0xabc', 'eth', 'buy', 'pending'));
+        const { r, committed, bytesChanged } = bootHeld(cwd, p);
+        expect(r.status, r.out).toBe(0);
+        expect(r.out).toContain(`OPENED ${p} v${CURRENT_SCHEMA_VERSION}`);
+        expect({ committed, bytesChanged }).toEqual({ committed: false, bytesChanged: false });
+    });
+
+    it('the Vitest creation path still creates and migrates a fresh test database', { timeout: CHILD_TIMEOUT }, () => {
+        const dir = tempDir();
+        const p = path.join(dir, 'fresh.db');
+        const r = spawnRailedChild('npx', ['ts-node', CHILD, 'boot', p], { timeoutMs: CHILD_TIMEOUT });
+        const out = `${r.stdout}\n${r.stderr}`;
+        expect(r.status, out).toBe(0);
+        expect(out).toContain(`OPENED ${p} v${CURRENT_SCHEMA_VERSION}`);
+        expect(probeExistingDb(p).userVersion).toBe(CURRENT_SCHEMA_VERSION);
     });
 });

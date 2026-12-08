@@ -1,0 +1,201 @@
+{
+  "status": "pass",
+  "status_note": "two runs on the operator's real .env, both pass, each after the last behaviour commit of its round (SPEC AC-60): the 24-29 run (2026-12-05, 18:27 UTC; operator_run) and the 24-30 run (2026-12-06, 01:53 UTC; operator_run_24_30, after d030327b, the last 24-30 behaviour commit). In each: every setting valid, the one enabled chain (eth) passed all 6 checks, preflight exit 0, data/ untouched; no failing key, so no re-run A third run, 24-31 (2026-12-08, 16:05 UTC; operator_run_24_31, after 7730c155, the last 24-31 behaviour commit): every setting valid, GLOBAL 1/0, ETH 6/0, preflight exit 0, data/ untouched.",
+  "runs_index": [
+    {
+      "plan": "24-29",
+      "rehearsal": "rehearsal",
+      "operator_run": "operator_run",
+      "data_check_run": "data_check.runs[0]",
+      "pre_run_backup": "data_check.pre_run_backup",
+      "after_last_behaviour_commit": "the gap round's last behaviour commit (24-29 slice 3 record)"
+    },
+    {
+      "plan": "24-30",
+      "rehearsal": "rehearsal_24_30",
+      "operator_run": "operator_run_24_30",
+      "data_check_run": "data_check.runs[1]",
+      "pre_run_backup": "data_check.pre_run_backup_24_30",
+      "after_last_behaviour_commit": "d030327b (behavior(24-30), Fixes: AUD-TX-052), the last 24-30 behaviour commit; no src/, scripts/ or dashboard/ file changed after it before the run"
+    },
+    {
+      "plan": "24-31",
+      "rehearsal": "rehearsal_24_31",
+      "operator_run": "operator_run_24_31",
+      "data_check_run": "data_check.runs[2]",
+      "pre_run_backup": "operator_run_24_31.new_backup_folder",
+      "after_last_behaviour_commit": "7730c155 (behavior(24-31), Fixes: AUD-SCRIPTS-021), the last 24-31 behaviour commit"
+    }
+  ],
+  "recorded_by": "plan 24-29 slice 3 executor (an agent that wrote no Phase 24 fix), 2026-12-05",
+  "prepared_by": "plan 24-29 slice 2 executor (the rehearsal, the line and the Task 2 checkpoint), 2026-12-05",
+  "prepared_at_head": "6d2a07a7",
+  "recorded_by_24_30": "plan 24-30 slice 3 executor (an agent that wrote no Phase 24 fix), 2026-12-06",
+  "prepared_by_24_30": "plan 24-30 slice 2 executor (the rehearsal, the unchanged line and the Task 5 checkpoint), 2026-12-06",
+  "prepared_at_head_24_30": "a090291e (rehearsal), run at 4c50873a",
+  "shape": "24-R10-PREFLIGHT.json's shape (status, command, baseline, line formats, rehearsal, data_check, operator_run, setting_lines); 24-21's confirm_keys survey and operator_answers are not repeated: no key was added or default-changed after it except the bounds listed under boot_refusing_settings",
+  "command": "export PATH=\"/c/Users/jackc/AppData/Local/nvm/v22.16.0:$PATH\" && cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && node node_modules/ts-node/dist/bin.js scripts/backup-state.ts --source . --dest /c/Users/jackc/crypto-snipe-bot-backups && node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --manifest \"C:/Users/jackc/crypto-snipe-bot-backups/2026-11-14/MANIFEST.json\" -- npm run preflight",
+  "baseline_manifest": "C:/Users/jackc/crypto-snipe-bot-backups/2026-11-14/MANIFEST.json",
+  "baseline_manifest_sha256": "27a71676ba06d31eb768ff778aa59dbcd361337e993902999abaf7a4555796d0",
+  "key_line_format": "  SETTING <KEY> = <value> (<default|set>)[ (confirm this value)] -- printed by scripts/preflight.ts printEffectiveSettings as the msg of a pino JSON line; a secret-named key prints only set or unset (unchanged from 24-R10-PREFLIGHT.json)",
+  "other_line_formats": {
+    "settings_stage": "--- SETTINGS --- every setting is valid",
+    "per_chain_header": "--- ETH --- (one per enabled chain, after --- GLOBAL ---)",
+    "check_pass": "  PASS <check>",
+    "check_fail": "a fatal line naming the chain, the check and the reason",
+    "pending_upgrade": "  NOTE db-schema: schema upgrade pending: 7 → 18; run npm run db:upgrade (it takes a fresh backup first) before starting the bot",
+    "setting_fail": "  FAIL setting <KEY>: ... (stage 1; the run stops with 'Preflight stopped before the checks: <n> setting problems' before any chain check)",
+    "wrapper_verdict": "verify-prod-untouched: verdict: untouched | run vpu-... | child exit <n> | manifest: equal | ..."
+  },
+  "boot_refusing_settings": {
+    "source": "the gap round's tightened settings (24-23 CR-17, WR-30, WR-34, IN-13, IN-29; 24-27 CR-07), listed for the operator in the 24-29 Task 2 checkpoint; each is checked by preflight's settings stage, so 'every setting is valid' covers them",
+    "WATCHDOG_BUDGET_MS": "60000 (default); bound: >= 50000 and >= MEV_CONFIRM_WINDOW_MS + RPC_TIMEOUT_MS (45000 + 15000 = 60000)",
+    "NONCE_LOCK_PRIORITY_WAIT_MS": "150000 (default); bound >= 120000",
+    "NONCE_LOCK_WAIT_MS": "450000 (default); bound >= 400000",
+    "MEV_BUY_TARGET_BLOCKS": "3 (default); bound 1 to 8, refused (no longer clamped) outside it",
+    "STALE_WARN_SEC / STALE_ERROR_SEC": "120 / 600 (defaults); bound warn <= error",
+    "ETH_ANTIRUG_LP_REMOVAL_PCT": "50 (set); bound <= 99 (BSC_ form 50, set)",
+    "MEV_SELL_ANTIRUG_SLIPPAGE_PCT": "15 (default); bound >= 0.01",
+    "ENABLED_CHAINS": "eth only (chain registry enabledChains [\"eth\"] of 4). Not checked by preflight: a base or arbitrum entry would pass preflight and still refuse boot (D-258); registered as AUD-DB-041 (S4, owner Phase 29), not applicable to this .env",
+    "DASHBOARD_PORT": "8080 (set). Preflight checks only that it is a valid port, not that it is free; Docker Desktop holds 127.0.0.1:8080 on this machine (AUD-TESTI-039), so before a live start the operator sets a free port or quits Docker Desktop (User Setup)"
+  },
+  "rehearsal": {
+    "report": "r9/24-29-preflight-rehearsal.json",
+    "commit": "de8db5e3",
+    "wrapper": "verify-prod-untouched --manifest <baseline> run vpu-20261205T074815-12400-0d05e2: verdict untouched, manifest equal, child exit 0",
+    "result": "pass",
+    "userVersion": 7,
+    "legacy_mainnet_rows": 0,
+    "copyUnchanged": true,
+    "secretValuesSeen": 0,
+    "preflightExit": 1,
+    "preflightExit_cause": "Expected, not a defect, the same cause as 24-R10-PREFLIGHT.json rehearsal.preflightExit_cause: the rehearsal runs scripts/preflight.ts on the schema-7 copy in a railed child with sentinel settings and no network, so the chain checks cannot pass. The tool fails the run on a settings-stage stop ('Preflight stopped before the checks') and on a missing db-schema NOTE; neither happened. The operator's run below gives the real per-chain result.",
+    "pending_notes": [
+      "schema upgrade pending: 7 → 18; run npm run db:upgrade (it takes a fresh backup first) before starting the bot"
+    ]
+  },
+  "rehearsal_24_30": {
+    "report": "r9/24-30-preflight-rehearsal.json",
+    "commit": "fe2ed81c",
+    "wrapper": "verify-prod-untouched --manifest <baseline> run vpu-20261206T002227-23152-de1120: verdict untouched, manifest equal, child exit 0",
+    "at_code": "equal to 1e83722d (no src/, scripts/ or dashboard/ change after d030327b)",
+    "result": "pass",
+    "userVersion": 7,
+    "legacy_mainnet_rows": 0,
+    "copyUnchanged": true,
+    "secretValuesSeen": 0,
+    "preflightExit": 1,
+    "preflightExit_cause": "the same expected cause as rehearsal.preflightExit_cause above: the railed child has no network, so the chain checks cannot pass; no settings-stage stop and the db-schema NOTE was present. The report matches r9/24-29-preflight-rehearsal.json field for field, and no r9-work-* folder is left under the backup root",
+    "pending_notes": [
+      "schema upgrade pending: 7 → 18; run npm run db:upgrade (it takes a fresh backup first) before starting the bot"
+    ]
+  },
+  "data_check": {
+    "result": "unchanged",
+    "runs": [
+      "verdict: untouched | run vpu-20261205T182705-25348-8eaf63 | child exit 0 | manifest: equal | ledger: not required",
+      "verdict: untouched | run vpu-20261206T015343-6068-6855c1 | child exit 0 | manifest: equal | ledger: not required",
+      "verdict: untouched | run vpu-20261208T160501-24652-36ac69 | child exit 0 | manifest: equal | ledger: not required"
+    ],
+    "runs_source": "the wrapper's own output in the run log the orchestrator kept: a snapshot of 6 entries under data/ before the run, then each data/ file (bot.db, bot.db-shm, bot.db-wal and the three capture logs) reported '== manifest' after it; no DATA CHANGED or MANIFEST MISMATCH line",
+    "pre_run_backup": "C:/Users/jackc/crypto-snipe-bot-backups/2026-12-05 (BACKUP OK, 17 entries; MANIFEST.json sha256 2ec16fa84f6b87d0e35856899af6c9b3558889d5f7fcc5a0e2fca8b7056fd54a; archive crypto-snipe-bot-state-2026-12-05.tar.gz sha256 bcb73a51be220610461749f51f4da362da000a30cf148b7fce4a02277e65309c)",
+    "agent_cross_check": "read-only, by the slice 3 executor: the MANIFEST.json and archive sha256 recomputed from the files equal the values above (the archive also equals its .sha256 side file); all 17 entries of the 2026-12-05 MANIFEST (each status PRESENT) equal the 2026-11-14 baseline MANIFEST in path, sha256, size and mtime. Only the two MANIFEST.json files were read; data/ was not opened.",
+    "runs_24_30_source": "the wrapper's own output in the 24-30 run, as passed on by the orchestrator: a snapshot of 6 entries under data/ before the run, then each data/ file (bot.db, bot.db-shm, bot.db-wal and the three capture logs) reported '== manifest' after it; no DATA CHANGED or MANIFEST MISMATCH line",
+    "pre_run_backup_24_30": "C:/Users/jackc/crypto-snipe-bot-backups/2026-12-05-2 (BACKUP OK, 17 entries; MANIFEST.json sha256 1c0d85f9bf0cb8aa96c9f556d573085c1ac5302c8e8c564ae7f4c2df0014c5a0; archive crypto-snipe-bot-state-2026-12-05-2.tar.gz sha256 f811ce379cbe135db31a63a68e0df59c39f3be1f4e1655032edd9cb4600e4897). The folder is 2026-12-05-2 because backup-state.ts never writes into an existing folder and 2026-12-05 held the 24-29 backup",
+    "agent_cross_check_24_30": "read-only, by the 24-30 slice 3 executor: the MANIFEST.json and archive sha256 recomputed from the files equal the values above (the archive also equals its .sha256 side file); all 17 entries of the 2026-12-05-2 MANIFEST (each status PRESENT) equal the 2026-11-14 baseline MANIFEST in path, sha256, size and mtime (0 differences, no entry added or missing). Only the two MANIFEST.json files were read and the archive hashed; data/ was not opened",
+    "task7": "skipped: data/ unchanged; no recovery decision needed",
+    "task7_24_30": "skipped: data/ unchanged; no recovery decision needed"
+  },
+  "operator_run": {
+    "ran_at": "2026-12-05T18:27Z (wrapper run id vpu-20261205T182705-25348-8eaf63)",
+    "ran_by": "the execute-phase orchestrator, at the operator's request (\"You run it\"), running exactly the slice 2 line above on the operator's real .env; the orchestrator never opened .env, which only the preflight process read",
+    "source": "the run's full output, kept by the orchestrator (147 lines) and checked by it for secrets; the slice 3 executor read it and copied only the lines below. No secret value is in it: secret-named settings print only set or unset, and the only URLs are the public Flashbots relay and dotenv's tip",
+    "overall_exit": 0,
+    "backup_line": "BACKUP OK; verified folder C:\\Users\\jackc\\crypto-snipe-bot-backups\\2026-12-05; archive sha256 bcb73a51be220610461749f51f4da362da000a30cf148b7fce4a02277e65309c; MANIFEST sha256 2ec16fa84f6b87d0e35856899af6c9b3558889d5f7fcc5a0e2fca8b7056fd54a; 17 entries",
+    "new_backup_folder": "C:/Users/jackc/crypto-snipe-bot-backups/2026-12-05",
+    "settings_stage": "--- SETTINGS --- every setting is valid (no WARN setting or FAIL setting line)",
+    "chain_registry": "enabledChains [\"eth\"] of 4",
+    "per_chain": {
+      "GLOBAL": "1 passed 0 failed (NOTE db-schema)",
+      "ETH": "6 passed 0 failed: rpc-chainid, rpc-block-age, wallet-balance, mev-health, honeypot-checker-code, antirug-live-gate"
+    },
+    "flashbots": "health check passed",
+    "summary_line": "Preflight passed: 7 checks across 2 chains",
+    "pending_upgrade_line": "NOTE db-schema: schema upgrade pending: 7 → 18; run npm run db:upgrade (it takes a fresh backup first) before starting the bot",
+    "wrapper_verdict": "verdict: untouched | run vpu-20261205T182705-25348-8eaf63 | child exit 0 | manifest: equal | ledger: not required",
+    "failing_keys": []
+  },
+  "operator_run_24_30": {
+    "ran_at": "2026-12-06T01:53Z (wrapper run id vpu-20261206T015343-6068-6855c1)",
+    "ran_by": "the operator, in their own terminal session (the Claude Code `!` prefix, so the output landed in the orchestrator's conversation), running exactly the command above (unchanged since 24-29) on their real .env; no agent opened .env, which only the preflight process read",
+    "after_last_behaviour_commit": "d030327b (SPEC AC-60); HEAD at the run 4c50873a",
+    "source": "the run's full output stayed in the orchestrator's session, which checked it for secrets (none) and passed its facts to the slice 3 executor; only those facts are copied below. Secret-named settings print only set or unset, and the only URL is the public Flashbots relay",
+    "overall_exit": 0,
+    "backup_line": "BACKUP OK; inventory: 17 PRESENT, 0 ABSENT, 0 links; verified folder C:\\Users\\jackc\\crypto-snipe-bot-backups\\2026-12-05-2; archive sha256 f811ce379cbe135db31a63a68e0df59c39f3be1f4e1655032edd9cb4600e4897; MANIFEST sha256 1c0d85f9bf0cb8aa96c9f556d573085c1ac5302c8e8c564ae7f4c2df0014c5a0; 17 entries; inventory check walked 17, git-tracked 10, mandatory 8, missing 0, links 0",
+    "new_backup_folder": "C:/Users/jackc/crypto-snipe-bot-backups/2026-12-05-2",
+    "settings_stage": "--- SETTINGS --- every setting is valid (no WARN setting or FAIL setting line)",
+    "chain_registry": "enabledChains [\"eth\"] of 4",
+    "per_chain": {
+      "GLOBAL": "1 passed 0 failed (NOTE db-schema)",
+      "ETH": "6 passed 0 failed: rpc-chainid, rpc-block-age, wallet-balance, mev-health, honeypot-checker-code, antirug-live-gate"
+    },
+    "flashbots": "health check passed",
+    "summary_line": "Preflight passed: 7 checks across 2 chains",
+    "pending_upgrade_line": "NOTE db-schema: schema upgrade pending: 7 → 18; run npm run db:upgrade (it takes a fresh backup first) before starting the bot",
+    "wrapper_verdict": "verdict: untouched | run vpu-20261206T015343-6068-6855c1 | child exit 0 | manifest: equal | ledger: not required",
+    "setting_lines": "every key in setting_lines below printed the same value and the same (set)/(default) marker as in the 24-29 run, and every boot_refusing_settings key the same value; the BSC, Base and Arbitrum ceilings and tip floor/step are still at their defaults (those chains are not enabled)",
+    "failing_keys": []
+  },
+  "setting_lines": {
+    "TELEGRAM_ALLOW_MODE": "both (set)",
+    "ETH_MAX_GAS_PRICE_GWEI": "20 (set)",
+    "ETH_ANTIRUG_MAX_GAS_PRICE_GWEI": "50 (set)",
+    "ETH_PRIORITY_FEE_FLOOR_GWEI": "1 (set)",
+    "ETH_PRIORITY_FEE_STEP_GWEI": "1 (set)",
+    "ETH_SNIPE_AMOUNT": "0.001 (set)",
+    "ETH_MAX_CAPITAL": "0.009 (set)",
+    "MAX_POSITION_SIZE": "0.003 (set)",
+    "MAX_TOTAL_EXPOSURE": "0.009 (set)",
+    "MAX_OPEN_POSITIONS": "1 (set)",
+    "STOP_LOSS_PCT": "25 (set): the value 24-R10-PREFLIGHT.json after_run_change recorded, now proven valid by a run",
+    "DASHBOARD_PORT": "8080 (set): see boot_refusing_settings.DASHBOARD_PORT",
+    "non_eth_chains": "BSC, Base and Arbitrum gas ceilings and tip floor/step still at their defaults (those chains are not enabled)"
+  },
+  "rehearsal_24_31": {
+    "report": "r9/24-31-preflight-rehearsal.json",
+    "commit": "7928948f",
+    "wrapper": "verify-prod-untouched --manifest <baseline> run vpu-20261208T063026-15332-c18774: verdict untouched, manifest equal, child exit 0",
+    "at_code": "f80de1fc (slice 6 hand-off; the last 24-31 behaviour commit is 7730c155)",
+    "result": "pass",
+    "userVersion": 7,
+    "legacy_mainnet_rows": 0,
+    "copyUnchanged": true,
+    "secretValuesSeen": 0,
+    "preflightExit": 1,
+    "preflightExit_cause": "the same expected cause as rehearsal.preflightExit_cause: the railed child has no network, so the chain checks cannot pass; no settings-stage stop and the db-schema NOTE was present",
+    "pending_notes": [
+      "schema upgrade pending: 7 → 18; run npm run db:upgrade (it takes a fresh backup first) before starting the bot"
+    ]
+  },
+  "operator_run_24_31": {
+    "ran_at": "2026-12-08T16:05Z (wrapper run id vpu-20261208T160501-24652-36ac69)",
+    "ran_by": "the operator, in their own terminal session (the Claude Code ! prefix, so the output landed in the orchestrator's conversation), running exactly the command above (unchanged since 24-29) on their real .env; no agent opened .env",
+    "after_last_behaviour_commit": "7730c155 (behavior(24-31), Fixes: AUD-SCRIPTS-021; SPEC AC-60); HEAD at the run 7928948f",
+    "source": "the run's full output stayed in the orchestrator's session, which checked it for secrets (none: secret-named settings print only set or unset, and the only URL is the public Flashbots relay); only its facts are copied here",
+    "overall_exit": 0,
+    "backup_line": "BACKUP OK; inventory: 17 PRESENT, 0 ABSENT, 0 links; verified folder C:Usersjackccrypto-snipe-bot-backups6-12-08; archive sha256 70d0dba1713563538b0d7772a07b61b846e3ba79bf1004e0c100769e9678b990; MANIFEST sha256 81ef63db45225572bca4861e4737f5e1b6254dbbe255e66a5099b4567f9af28d",
+    "new_backup_folder": "C:/Users/jackc/crypto-snipe-bot-backups/2026-12-08",
+    "settings_stage": "--- SETTINGS --- every setting is valid (no WARN setting or FAIL setting line)",
+    "chain_registry": "enabledChains [\"eth\"] of 4",
+    "per_chain": {
+      "GLOBAL": "1 passed 0 failed (NOTE db-schema)",
+      "ETH": "6 passed 0 failed: rpc-chainid, rpc-block-age, wallet-balance, mev-health, honeypot-checker-code, antirug-live-gate"
+    },
+    "flashbots": "health check passed",
+    "summary_line": "Preflight passed: 7 checks across 2 chains",
+    "pending_upgrade_line": "NOTE db-schema: schema upgrade pending: 7 → 18; run npm run db:upgrade (it takes a fresh backup first) before starting the bot",
+    "wrapper_verdict": "verdict: untouched | run vpu-20261208T160501-24652-36ac69 | child exit 0 | manifest: equal | ledger: not required",
+    "setting_lines": "every key in setting_lines printed the same value and the same (set)/(default) marker as in the 24-29 and 24-30 runs; no new FAIL or WARN line (the WR-65 port check and the D-626/D-627 timing rules were deferred to Phase 29 by D-669, so DASHBOARD_PORT=8080 still prints without a FAIL)",
+    "failing_keys": []
+  }
+}

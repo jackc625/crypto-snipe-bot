@@ -1,0 +1,75 @@
+{
+  "id": "AUD-DB-042",
+  "title": "Escalation and BOT STOPPED alerts carry the raw, unbounded ethers message: an RPC outage error (SERVER_ERROR with the keyed request URL and the whole response body) makes them exceed Telegram's 4096-character limit, so they are lost, and the shorter ones send the RPC key to Telegram and the dashboard",
+  "kind": "finding",
+  "area": "src",
+  "slice": "DB",
+  "severity": "S1",
+  "capital_impact": "STRAND",
+  "classes": [],
+  "files": [
+    "src/bot.ts",
+    "src/utils/notifier.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/bot.ts:5059-5066@7a6bbfda6c01c9b651b3246c8f199954c2d30388",
+      "note": "escalate sends escapeTelegramMarkdown(err.message): no redaction, no length bound (24-REVIEW.md CR-20)"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:6144-6158@7a6bbfda6c01c9b651b3246c8f199954c2d30388",
+      "note": "onUnhandledRejection sends the BOT STOPPED alert with escapeTelegramMarkdown(reason.message), unbounded and unredacted; onUncaughtException (:6176-6190) the same"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:4551-4562@7a6bbfda6c01c9b651b3246c8f199954c2d30388",
+      "note": "alertErrorText caps at 300 characters but never redacts; the requestUrl comes near the start of the info= part, so the cut keeps the key"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/notifier.ts:97-166@7a6bbfda6c01c9b651b3246c8f199954c2d30388",
+      "note": "postTelegram sends the text unbounded (a refused over-long Markdown text is resent unbounded as plain text and refused again); sendTelegramAlert and sendCtxAlert broadcast the same text to every dashboard session"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-DB-042.test.ts (24-31 slice 5, Node 22.16.0, the realpath harness)",
+      "note": "keyed ETH RPC URL, the fake node answers HTTP 502 with a 10 KB page (failNext http): the exit-monitor resume escalation and the unhandled-rejection backstop BOT STOPPED alert are both over 4096 characters and hold the RPC key (knownBug escalate-alert-unbounded-with-key, bot-stopped-alert-unbounded-with-key)"
+    }
+  ],
+  "sibling_sites_checked": "Every alert built from an error message in src/bot.ts: escalate, both process backstops and alertAntiRugNotArmed build it from the raw message; failBootAfterResumeBegan, the pool-record alert and the chain-arm alert use alertErrorText (bounded, unredacted); the errText alert sites and the allowlist-check alert (raw err.message) are 24-REVIEW.md IN-60, deferred to Phase 29 by D-669; the de-escaped broadcast is IN-61, deferred likewise.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S1, capital STRAND, graded by the 24-31 slice 5 executor under the operator standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"; the same grade as AUD-DB-027 (the BOT STOPPED alert lost). Effect: on an RPC outage the alert that the bot stopped and its positions are UNMONITORED is refused by Telegram and lost, so held positions sit unwatched while the operator believes the bot runs; the shorter alerts send the RPC key to Telegram and every dashboard session. Condition: an RPC gateway error (502 with a page) reaching escalate or a process backstop. Ordered fixed in plan 24-31 by D-623 and kept by D-669 (round-2 critical CR-20; IN-60 and IN-61 deferred to Phase 29).",
+  "duplicate_of": null,
+  "related": [
+    "AUD-DB-027",
+    "AUD-DB-009"
+  ],
+  "tags": [
+    "phase-24",
+    "code-review-24",
+    "capital"
+  ],
+  "escalation_ref": "ESC-DB-03",
+  "od_ref": "OD-6",
+  "recommendation": "Fix in plan 24-31 Task 10 under D-120 (D-01, D-63, D-50): one helper redacts (redactText) and then bounds (300 characters) the error text, used by escalate, both process backstops and alertAntiRugNotArmed; postTelegram bounds the whole message (about 4000 characters with an ellipsis) and the dashboard broadcast carries the same bounded text",
+  "reported_by": [
+    "claude (Phase 24 code review round 2, 24-REVIEW.md CR-20)",
+    "claude (24-31 executor, slice 5)"
+  ],
+  "found_date": "2026-12-08",
+  "audited_sha": "7a6bbfda6c01c9b651b3246c8f199954c2d30388",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "escalate, both process backstops and alertAntiRugNotArmed send the error text redacted then bounded to 300 characters; the notifier bounds every alert to 4000 characters for Telegram and the dashboard broadcast",
+    "test_id": "AUD-DB-042",
+    "fix_commit": "a3bb16f6b7e83f7136e90fce624ae63a8d9bafe9"
+  }
+}

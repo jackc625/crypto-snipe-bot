@@ -136,7 +136,12 @@ const relayAccepted = (relayHash: unknown, signedTxHash: string, opName = 'bloxr
 const recording = (name: string, ...body: string[]): string => `${[header(name), ...body, EMPTY_SUBMITTED_LINE].join('\n')}\n`;
 
 describe('recordings guard (AC-21, AC-22, AC-26, AC-51)', () => {
-    it('every recording under test/realpath/recordings passes AC-21, AC-22, AC-26 and AC-51', () => {
+    // Plan 24-28 slice 4 (AUD-TESTI-042): the whole-folder scan. Measured on Node 22 (2026-11-23): 3.3 to 5.7 s alone
+    // and 16.7 s (timed out at the realpath project's 15 s default) in a whole realpath run under memory pressure,
+    // before the scan stopped re-deriving the sentinel addresses per file and re-recovering each repeated signed
+    // transaction (recordingsScan.ts: about 3.0 s to 1.2 s for the scan itself). 60 s keeps over three times the
+    // loaded time.
+    it('every recording under test/realpath/recordings passes AC-21, AC-22, AC-26 and AC-51', { timeout: 60_000 }, () => {
         const files = recordingFiles(RECORDINGS_DIR);
         expect(files.length).toBeGreaterThanOrEqual(1);
         expect(scanRecordingsDir(RECORDINGS_DIR)).toEqual([]);
@@ -257,6 +262,16 @@ describe('recordings guard (AC-21, AC-22, AC-26, AC-51)', () => {
             'url-fragment.jsonl': { text: recording('url-fragment', op({ url: planted.fragmentUrl })), rule: /URL on etherscan\.io has a credential-like fragment parameter/ },
             'credential-uri-other-scheme.jsonl': { text: recording('credential-uri-other-scheme', op({ cache: planted.otherSchemeUrl })), rule: /URL with a user name or password/ },
             'url-userinfo-loopback.jsonl': { text: recording('url-userinfo-loopback', op({ rpc: planted.loopbackUrl })), rule: /URL with a user name or password/ },
+            // Plan 24-10 (D-12): a buy_intents row's signed_hashes is JSON text walked with every rule; a 64-hex
+            // run outside an element's hash field, text that is not JSON, or JSON that is not an array of objects fails.
+            'intent-hashes-planted.jsonl': { text: recording('intent-hashes-planted', JSON.stringify({ kind: 'db', at: 1, table: 'buy_intents', op: 'update', inTransaction: true, row: { signed_hashes: JSON.stringify([{ hash: ethers.id('realpath.plan-24-10.intent'), nonce: 1, note: PLANTED_KEY }]) } })), rule: /64-hex run outside a named hash field/ },
+            'intent-hashes-not-json.jsonl': { text: recording('intent-hashes-not-json', JSON.stringify({ kind: 'db', at: 1, table: 'buy_intents', op: 'update', inTransaction: true, row: { signed_hashes: '[{' } })), rule: /signed_hashes is not JSON text/ },
+            'intent-hashes-not-array.jsonl': { text: recording('intent-hashes-not-array', JSON.stringify({ kind: 'db', at: 1, table: 'buy_intents', op: 'update', inTransaction: true, row: { signed_hashes: JSON.stringify({ hash: ethers.id('x') }) } })), rule: /signed_hashes is not a JSON array of objects/ },
+            // Plan 24-19: an exit_attempts row's outcome_json is JSON text walked with every rule; a 64-hex run
+            // outside its hash field, text that is not JSON, or JSON that is not an object fails.
+            'outcome-planted.jsonl': { text: recording('outcome-planted', JSON.stringify({ kind: 'db', at: 1, table: 'exit_attempts', op: 'update', inTransaction: true, row: { outcome_json: JSON.stringify({ hash: ethers.id('realpath.plan-24-19.outcome'), sellRowId: 2, note: PLANTED_KEY }) } })), rule: /64-hex run outside a named hash field/ },
+            'outcome-not-json.jsonl': { text: recording('outcome-not-json', JSON.stringify({ kind: 'db', at: 1, table: 'exit_attempts', op: 'update', inTransaction: true, row: { outcome_json: '{' } })), rule: /outcome_json is not JSON text/ },
+            'outcome-not-object.jsonl': { text: recording('outcome-not-object', JSON.stringify({ kind: 'db', at: 1, table: 'exit_attempts', op: 'update', inTransaction: true, row: { outcome_json: JSON.stringify([{ hash: ethers.id('x') }]) } })), rule: /outcome_json is not a JSON object/ },
         };
         const dir = tempRecordings(Object.fromEntries(Object.entries(cases).map(([k, v]) => [k, v.text])));
         const findings = knownFindingIds();
@@ -298,6 +313,11 @@ describe('recordings guard (AC-21, AC-22, AC-26, AC-51)', () => {
                 op({ txHash: tx.hash, bundleHash: bundleHashOf([tx.hash!, tx2.hash!]), topics: [tx.hash], consideredByBuilders: [`0x${'ab'.repeat(48)}`], gasMultiplier: 1.2, amountOut: '5' }, 'Reconciled late inclusion — native confirm lied "not included"'),
                 // A seeded db row (the risk-gate scenario) holds a made-up hash of no signed transaction.
                 JSON.stringify({ kind: 'db', at: 4, table: 'trades', op: 'insert', inTransaction: false, row: { tx_hash: ethers.id('realpath.plan-23-20.seeded-row'), status: 'pending' } }),
+                // Plan 24-10 (D-12): a buy_intents row's signed hashes, JSON text whose elements carry a hash field.
+                JSON.stringify({ kind: 'db', at: 5, table: 'buy_intents', op: 'update', inTransaction: true, row: { signed_hashes: JSON.stringify([{ hash: tx.hash, nonce: 0, lastTargetBlock: 3 }, { hash: tx2.hash, nonce: 1, deadlineTs: 1700000060 }]), state: 'signed' } }),
+                // Plan 24-19: an exit_attempts row's outcome, JSON text whose object carries a hash field (or null).
+                JSON.stringify({ kind: 'db', at: 6, table: 'exit_attempts', op: 'update', inTransaction: true, row: { outcome_json: JSON.stringify({ hash: tx.hash, sellRowId: 2, action: 'sell' }), state: 'landed' } }),
+                JSON.stringify({ kind: 'db', at: 7, table: 'exit_attempts', op: 'insert', inTransaction: false, row: { outcome_json: null, state: 'signed' } }),
             ].join('\n')}\n`,
             // bloXroute's answer (hex without 0x) beside the hash the bot signed (the plan 23-22 rule),
             // each after the relay body that carried that signed transaction.
@@ -618,22 +638,38 @@ describe('compare and write (AC-25), order (AC-23)', () => {
             at((e) => e.kind === 'op' && e.op === 'flashbots.bundle.included', 'buy included'),
             at((e) => e.kind === 'db' && e.table === 'trades' && e.op === 'insert' && e.row?.action === 'buy', 'buy row (after every relay body: CAP-14)'),
             at((e) => e.kind === 'db' && e.table === 'exit_state' && e.op === 'insert', 'exit state'),
+            // Since plan 24-16 (AUD-EXIT-004, OD-37, D-31): the approval is made privately right after the
+            // buy is armed (approve-at-buy), not as a public approve at exit time.
+            at((e) => e.kind === 'op' && e.op === 'approval.at-buy.start', 'approve-at-buy started'),
+            at((e) => e.kind === 'op' && e.op === 'approval.at-buy.settled', 'approve-at-buy settled'),
             at((e) => e.kind === 'op' && e.op === 'exit.trailing.activated', 'trailing activated'),
             at((e) => e.kind === 'op' && e.op === 'exit.trigger.trailing-stop', 'trigger'),
-            at((e) => e.kind === 'submit' && e.route === 'public', 'approve'),
             at((e) => e.kind === 'op' && e.op === 'exit.full.submitted', 'exit submitted'),
             at((e) => e.kind === 'submit' && e.route === 'bundle' && lines.indexOf(e) > lines.findIndex((x) => x.op === 'exit.full.submitted'), 'sell submit'),
             at((e) => e.kind === 'op' && e.op === 'exit.full.executed', 'exit executed'),
             at((e) => e.kind === 'op' && e.op === 'exit.receipt.decoded', 'receipt decoded'),
             at((e) => e.kind === 'db' && e.table === 'trades' && e.op === 'insert' && e.row?.action === 'sell', 'sell row'),
             at((e) => e.kind === 'db' && e.table === 'trades' && e.op === 'update' && e.row?.status === 'sold', 'buy row sold'),
-            at((e) => e.kind === 'db' && e.table === 'exit_state' && e.op === 'delete', 'exit state deleted'),
+            // Since plan 24-05 (AUD-EXIT-020, OD-42, D-36): anti-rug unregisters at the close, and the
+            // exit_state row is deleted only once the sell is final at the confirmation depth.
             at((e) => e.kind === 'op' && e.op === 'antirug.unregister', 'anti-rug unregistered'),
+            at((e) => e.kind === 'op' && e.op === 'exit.full.close-pending', 'close pending'),
+            at((e) => e.kind === 'db' && e.table === 'exit_state' && e.op === 'delete', 'exit state deleted at the confirmation depth'),
+            at((e) => e.kind === 'op' && e.op === 'exit.full.final-teardown', 'final teardown'),
         ];
         expect(order).toEqual([...order].sort((a, b) => a - b));
         expect(new Set(order).size).toBe(order.length);
         // Same fake-clock time, kept in the order it happened (not sorted by kind): the buy's
-        // inclusion op, its stats relay body, the stats op, then the row.
+        // inclusion op, its stats relay body, the stats op and the row share one time (op, relay,
+        // op, db: a recorder that sorted by kind would put the relay or the row elsewhere). Since
+        // plan 24-05 (AUD-TX-020, OD-54, D-04) the bot reads the signed hash's receipt after the
+        // native confirmation; that read cost one fake-clock tick only through the provider's
+        // per-call network check (eth_chainId), so since AUD-TX-028's fix (plan 24-06, static
+        // network) the row shared the inclusion's time. Since plan 24-10 Task 5 (AUD-BUY-020,
+        // AUD-ANTIRUG-027; OD-27, D-12, D-66) the LP baseline and the buy receipt's gas are read
+        // before the row and stored in its transaction, so those reads' fake-clock ticks come
+        // between: the inclusion op, the stats body and the stats op still share one time, and the
+        // row is the next recorded entry, later.
         const included = order[2];
         expect(lines.slice(included, included + 4).map((e) => `${e.kind}:${e.kind === 'db' ? `${e.table}.${e.op}` : e.kind === 'relay' ? e.method : e.op}`)).toEqual([
             'op:flashbots.bundle.included',
@@ -641,6 +677,7 @@ describe('compare and write (AC-25), order (AC-23)', () => {
             'op:flashbots.bundle.stats',
             'db:trades.insert',
         ]);
-        expect(new Set(lines.slice(included, included + 4).map((e) => e.at)).size).toBe(1);
+        expect(new Set(lines.slice(included, included + 3).map((e) => e.at)).size).toBe(1);
+        expect(lines[included + 3].at).toBeGreaterThan(lines[included].at);
     });
 });

@@ -1,0 +1,58 @@
+{
+  "id": "AUD-TESTI-040",
+  "title": "test/unit/realpathMockGate.test.ts \"the real config passes with exactly the ethers alias...\" runs two full scans of everything a real-path test reaches under a fixed 60 s limit; its time grows with test/realpath (3.5 s alone at 214 files on 2026-11-14, 10.2 s alone at 331 files on 2026-11-23) and under the full parallel unit+integration run it took 64.2 s and timed out once, so the D-260 gate can fail on load alone",
+  "kind": "finding",
+  "area": "test",
+  "slice": "TESTI",
+  "severity": "S4",
+  "capital_impact": "none",
+  "classes": [
+    "C19"
+  ],
+  "files": [
+    "test/unit/realpathMockGate.test.ts",
+    "scripts/check-realpath-mocks.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "test/unit/realpathMockGate.test.ts:154-159@871028a0ef8cb6b739946d69975d6542c984103c",
+      "note": "the comment records 3.5 s alone and 20.9 s under the full run at 214 files and sets 60 s to keep the full-run time under half the limit while Phase 24 adds real-path tests"
+    },
+    {
+      "type": "command",
+      "ref": "vitest run --project unit --project integration (24-28 slice 1 executor, 2026-11-23, 331 real-path files scanned)",
+      "note": "first run: this test timed out at 64213 ms (Error: Test timed out in 60000ms), the only failure besides a spawn-site gate offence the slice then fixed; alone right after: 10161 ms; second full run: passed (165 files, 1515/1515, 0 unhandled). No code the scan reads changed between the runs except cliDialProbe.ts (one literal require)"
+    }
+  ],
+  "sibling_sites_checked": "The other scan-based gates in test/unit (spawnSites.test.ts 60 s, the commit taxonomy self-test) passed in both full runs; only this one scans every module a real-path test reaches twice.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S4 (test hygiene), capital none, graded by the 24-28 slice 1 executor under the operator standing instruction of 2026-11-11 (all bugs get fixed; no severity interrupts), without a stop. The gate itself is right; its fixed limit is too close to its full-run time now (about 6x its time alone under load), so a D-260 run can fail with no defect. Confirmed: seen once in this slice. Moved into Phase 24 by plan 24-28 slice 2 (the orchestrator's slice notes), still S4, capital none: it can fail 24-29's one full unit+integration run.",
+  "duplicate_of": null,
+  "related": [],
+  "tags": [
+    "test-quality",
+    "phase-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-75",
+  "recommendation": "Scan once (share collectReachedFiles between the two checks, or cache the parsed sources), or scale the limit with the number of real-path files, or move the whole-tree scan to the CLI gate (check:realpath-mocks) and keep the unit test on fixtures; re-measure alone and under the full run.",
+  "reported_by": [
+    "claude (24-28 slice 1 executor)"
+  ],
+  "found_date": "2026-11-23",
+  "audited_sha": "871028a0ef8cb6b739946d69975d6542c984103c",
+  "affected_cases": [],
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "The case makes one whole-tree scan (scanRealpathTree, the CLI's own; each file parsed once, each folder's specifiers resolved once) under a 180 s limit; 6.0-6.4 s alone (was 10.1 s); the full-run measurement is in the 24-28 slice 2 hand-off",
+    "test_id": "AUD-TESTI-040",
+    "fix_commit": "1915555a78c6d257aa36c52aba6ae5d6eaeff822"
+  }
+}

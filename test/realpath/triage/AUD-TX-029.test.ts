@@ -4,8 +4,9 @@
 // AUD-TX-003's run). src/utils/mevStrategies/reconciliation.ts submitWithReconciliation ends a
 // not-landed escalation with one branch, `if (ceilingHit || attempt >= cfg.maxRetries)`, and that
 // branch always logs op mev.escalation.ceiling-hit and throws "MEV bundle not included after N
-// attempt(s); priority-fee ceiling (<ceiling> wei) reached. Increase MEV_MAX_PRIORITY_FEE_GWEI
-// ...", whichever cause ended the loop. When the attempt budget runs out first, the ceiling was
+// attempt(s); priority-fee ceiling (<ceiling> wei) reached. Increase <a shared tip-cap key that
+// nothing read> ...", whichever cause ended the loop (plan 24-12, AUD-TX-010, deleted that key; the
+// ceiling-hit text now names the knob that bound the bid). When the attempt budget runs out first, the ceiling was
 // not reached: the escalated fee is step x (attempt + 1), against a 25 gwei ceiling.
 //
 // Re-triaged on the realistic chain (Phase 23 review WR-01, operator ruling 2026-11-12). The relay
@@ -49,26 +50,34 @@ import { describe, expect, it, vi } from 'vitest';
 import { Interface, Transaction, getAddress } from 'ethers';
 import { encodeResult, revertReason, type Submitted } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, v2AmountOut, type Scenario } from '../harness/world';
 import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { decodeSellRaw, foreignTrade, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
 import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position';
 
 const CEILING_REACHED = /ceiling[^.]*reached/i;
-const V2_SELL = new Interface(['function swapExactTokensForETH(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline) returns (uint256[] amounts)']);
+// Plan 24-16 (AUD-EXIT-006, D-34): the private V2 sell is the fee-on-transfer-safe call; both are decoded by name.
+const V2_SELL = new Interface([
+    'function swapExactTokensForETH(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline) returns (uint256[] amounts)',
+    'function swapExactTokensForETHSupportingFeeOnTransferTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)',
+]);
 
 /** The router's answer to the V2 sell, simulated or mined: the path, the deadline and the minimum output, as a router checks them. */
 function installSellDeadline(sc: Scenario<'v2'>): void {
     const { node, token, weth, reserves } = sc;
-    node.setRead(sc.dex.routerAddress, 'swapExactTokensForETH(uint256,uint256,address[],address,uint256)', ({ args }) => {
-        const [amountIn, minOut, path, , deadline] = args as unknown as [bigint, bigint, string[], string, bigint];
-        if (path.length !== 2 || getAddress(path[0]) !== getAddress(token) || getAddress(path[1]) !== getAddress(weth)) return revertReason('UniswapV2Router: INVALID_PATH');
-        if (deadline < BigInt(Math.floor(Date.now() / 1000))) return revertReason('UniswapV2Router: EXPIRED');
-        const out = v2AmountOut(amountIn, reserves.token, reserves.weth);
-        if (out < minOut) return revertReason('UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT');
-        return encodeResult(['uint256[]'], [[amountIn, out]]);
-    });
+    for (const supporting of [false, true]) {
+        const signature = `swapExactTokensForETH${supporting ? 'SupportingFeeOnTransferTokens' : ''}(uint256,uint256,address[],address,uint256)`;
+        node.setRead(sc.dex.routerAddress, signature, ({ args }) => {
+            const [amountIn, minOut, path, , deadline] = args as unknown as [bigint, bigint, string[], string, bigint];
+            if (path.length !== 2 || getAddress(path[0]) !== getAddress(token) || getAddress(path[1]) !== getAddress(weth)) return revertReason('UniswapV2Router: INVALID_PATH');
+            if (deadline < BigInt(Math.floor(Date.now() / 1000))) return revertReason('UniswapV2Router: EXPIRED');
+            const out = v2AmountOut(amountIn, reserves.token, reserves.weth);
+            if (out < minOut) return revertReason('UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT');
+            // The supporting call returns nothing; the plain one returns the amounts.
+            return supporting ? '0x' : encodeResult(['uint256[]'], [[amountIn, out]]);
+        });
+    }
 }
 
 /**
@@ -122,36 +131,44 @@ describe('AUD-TX-029: an escalation that ends on its attempt budget is reported 
         const highestFee = fees.reduce((m, f) => (f > m ? f : m), 0n);
         // The ceiling from the bot's own reconcile config (the graph's module instance).
         const { buildReconcileConfig } = await import('../../../src/utils/mevStrategies/reconciliation');
-        const ceilingWei = buildReconcileConfig(process.env, sc.ctx.chain.gas.maxGasLimit).maxPriorityFeeCeilingWei;
+        const ceilingWei = buildReconcileConfig(process.env, sc.ctx.chain.gas.maxGasLimit, 3, 'buy', sc.ctx.chain).maxPriorityFeeCeilingWei;
         const lines = recordedLogs().slice(fromLog);
         const claimsReached = lines.some((l) => (l.level === 'error' || l.level === 'warn') && (CEILING_REACHED.test(l.msg ?? '') || CEILING_REACHED.test(String(l.obj?.reason ?? ''))));
 
-        knownBug(ctx, 'AUD-TX-029', {
+        // Phase 24 plan 24-05 (D-52): converted to fixedBug; correct made stricter: the escalation's
+        // end is also logged under its own op, mev.escalation.budget-exhausted.
+        const endedOp = lines.filter((l) => l.obj?.op === 'mev.escalation.ceiling-hit' || l.obj?.op === 'mev.escalation.budget-exhausted').map((l) => l.obj!.op as string)[0] ?? null;
+        // closes-finding: AUD-TX-029
+        fixedBug(ctx, 'AUD-TX-029', {
             claim: 'sell-attempt-budget-reported-as-ceiling-hit',
-            correct: { reportedCeilingReachedBelowCeiling: false },
-            observed: { reportedCeilingReachedBelowCeiling: true },
-            actual: { reportedCeilingReachedBelowCeiling: claimsReached && highestFee < ceilingWei },
-            expectedPlain: 'A private sell that runs out of its two attempts while its fee is still below the ceiling is reported as having used up its attempts, not as having reached the fee ceiling.',
-            actualPlain: 'The stop-loss sell missed with both of its private attempts, at 1 and 2 gwei and inside its 60 s deadline, yet the bot logged mev.escalation.ceiling-hit and reported that the 25 gwei priority-fee ceiling was reached and should be raised.',
+            correct: { reportedCeilingReachedBelowCeiling: false, endedOp: 'mev.escalation.budget-exhausted' },
+            actual: { reportedCeilingReachedBelowCeiling: claimsReached && highestFee < ceilingWei, endedOp },
         });
 
         // The two attempts, decoded with real ethers: one nonce, fees one step apart, far below the ceiling.
         expect(fees).toEqual([1_000_000_000n, 2_000_000_000n]);
         expect(new Set(sells.map((s) => s.tx.nonce)).size).toBe(1);
         expect(ceilingWei).toBe(25_000_000_000n);
-        // Both were sent inside the swap's own deadline (decoded from the signed sell): the relay
+        // Both were sent inside their own swap deadlines (decoded from the signed sells): the relay
         // simulated and accepted the second one, so it was the budget, not the deadline, that ended the leg.
-        const deadline = V2_SELL.decodeFunctionData('swapExactTokensForETH', sells[0].tx.data)[4] as bigint;
-        expect(sells.every((s) => V2_SELL.decodeFunctionData('swapExactTokensForETH', s.tx.data)[4] === deadline)).toBe(true);
+        // Plan 24-27 (AUD-EXIT-035): each later attempt is rebuilt when signed, so the second carries its own,
+        // later deadline (was: both attempts the one build's deadline).
+        const deadlines = sells.map((s) => V2_SELL.parseTransaction({ data: s.tx.data })!.args[4] as bigint);
+        expect(deadlines[1] > deadlines[0]).toBe(true);
         const secondSent = sc.timeline.entries.find((e) => e.kind === 'submit' && e.hash === sells[1].hash)!;
-        expect(BigInt(Math.floor(secondSent.at / 1000))).toBeLessThanOrEqual(deadline);
+        expect(BigInt(Math.floor(secondSent.at / 1000))).toBeLessThanOrEqual(deadlines[1]);
         expect(opEntries('flashbots.simulate.revert', fromLog)).toEqual([]);
-        // The report: the ceiling-hit line on the last attempt, with the ceiling text.
-        const ceilingLines = opEntries('mev.escalation.ceiling-hit', fromLog);
-        expect(ceilingLines).toHaveLength(1);
-        expect(ceilingLines[0].attempt).toBe(1);
-        expect(ceilingLines[0].ceilingWei).toBe(ceilingWei.toString());
-        expect(lines.find((l) => l.obj?.op === 'mev.escalation.ceiling-hit')?.msg).toBe('MEV bundle not included after 2 attempt(s); priority-fee ceiling (25000000000 wei) reached. Increase MEV_MAX_PRIORITY_FEE_GWEI (within affordability) or resubmit manually.');
+        // The report (each replaces a pin of the buggy shape): no ceiling-hit line; one
+        // budget-exhausted line on the last attempt naming the attempts used, the highest bid and the
+        // ceiling, with the text that names the knobs that bind.
+        expect(opEntries('mev.escalation.ceiling-hit', fromLog)).toHaveLength(0);
+        const budgetLines = opEntries('mev.escalation.budget-exhausted', fromLog);
+        expect(budgetLines).toHaveLength(1);
+        expect(budgetLines[0].attempt).toBe(1);
+        expect(budgetLines[0].attemptsUsed).toBe(2);
+        expect(budgetLines[0].highestPriorityFeeWei).toBe(highestFee.toString());
+        expect(budgetLines[0].ceilingWei).toBe(ceilingWei.toString());
+        expect(lines.find((l) => l.obj?.op === 'mev.escalation.budget-exhausted')?.msg).toBe('MEV bundle not included after 2 attempt(s): attempt budget exhausted at a 2000000000 wei priority fee, below the 25000000000 wei ceiling. Raise the attempt budget (MEV_SELL_FALLBACK_ATTEMPTS for routine sells) or the per-retry tip step (ETH_PRIORITY_FEE_STEP_GWEI), or resubmit manually.');
         expect(opEntries('exit.trigger.stop-loss', fromLog).length).toBeGreaterThanOrEqual(1);
 
         // Let the exit finish on the public fallback, so nothing is left in flight at teardown.

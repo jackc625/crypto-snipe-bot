@@ -20,7 +20,10 @@
 // landNextSell() drives the chain the way a block builder and the public pool would: a public
 // approve is mined in the next block; a sell bundle is mined one slot after it is sent (the first
 // poll of ethers' bundle wait records the head), together with any other bundle transaction from
-// the wallet it carries (a fix that bundles the approve with the sell).
+// the wallet it carries (a fix that bundles the approve with the sell). Plan 24-16 Task 4
+// (AUD-EXIT-004, OD-37, D-31): a private approve of the token sent on its own (approve-at-buy, or an
+// exit-time approval, both private since that fix) is mined one slot (12 s) after it was first seen,
+// in a block its bundle targets, by landNextSell and driveExits alike (landPrivateApprovals).
 
 import { Interface, Transaction, Wallet, ethers, getAddress, parseEther, type Result } from 'ethers';
 import type { Submitted } from '../../harness/chain';
@@ -198,6 +201,25 @@ export function installSellPath(sc: Scenario, opts: { bought: bigint }): void {
 }
 
 /**
+ * Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): one builder step for the wallet's private approvals of
+ * the scenario token (sent at any time, before or after a caller's `fromSubmit`): each is mined one
+ * slot (12 s) after `firstSeen` first saw it, a bundle only in a block it targets, as a builder would.
+ */
+export function landPrivateApprovals(sc: Scenario, firstSeen: Map<string, number>): void {
+    const { node } = sc;
+    const wallet = sc.wallet.address.toLowerCase();
+    const token = getAddress(sc.token);
+    // Cheap fields first: Transaction.from recovers the sender on every read.
+    const waiting = node.submitted.filter(
+        (s) => s.status === 'accepted' && (s.route === 'bundle' || s.route === 'bloxroute') && s.tx.data.slice(0, 10) === APPROVE && !!s.tx.to && getAddress(s.tx.to) === token && s.tx.from?.toLowerCase() === wallet,
+    );
+    for (const s of waiting) if (!firstSeen.has(s.hash)) firstSeen.set(s.hash, Date.now());
+    const next = node.head + 1;
+    const due = waiting.filter((s) => Date.now() - firstSeen.get(s.hash)! >= 12_000 && (s.route !== 'bundle' || s.targetBlocks.includes(next)));
+    if (due.length > 0) node.mine({ include: due.sort((a, b) => a.tx.nonce - b.tx.nonce).map((s) => s.hash) });
+}
+
+/**
  * Wait for the bot's next sell and land it: a public approve that comes first is mined in the next
  * block; a sell bundle is mined one slot later, with any other bundle transaction of the wallet
  * still waiting; a public sell is mined in the next block. `fromSubmit` is the node.submitted index
@@ -210,8 +232,15 @@ export async function landNextSell(sc: Scenario, opts: { fromSubmit: number; max
     const router = sellRouterOf(sc);
     const fresh = (): Submitted[] => node.submitted.slice(from).filter((s) => s.tx.from?.toLowerCase() === sc.wallet.address.toLowerCase());
     const sellOf = (): Submitted | undefined => fresh().find((s) => decodeSellRaw(s.raw, router, sc.token) !== null);
+    const approvalSeen = new Map<string, number>();
     for (;;) {
-        await stepUntilTrue(() => sellOf() !== undefined || fresh().some((s) => s.route === 'public' && s.status === 'accepted'), { what: 'the bot sending its sell (or an approve first)', maxSteps: opts.maxSteps ?? 20_000 });
+        await stepUntilTrue(
+            () => {
+                landPrivateApprovals(sc, approvalSeen);
+                return sellOf() !== undefined || fresh().some((s) => s.route === 'public' && s.status === 'accepted');
+            },
+            { what: 'the bot sending its sell (or an approve first)', maxSteps: opts.maxSteps ?? 20_000 },
+        );
         const sell = sellOf();
         if (sell) break;
         // A public transaction (the approve) before the sell: the next block includes it.
@@ -245,9 +274,11 @@ export async function driveExits(sc: Scenario, opts: { fromSubmit: number; forMs
     const router = sellRouterOf(sc);
     const wallet = sc.wallet.address.toLowerCase();
     const firstSeen = new Map<string, number>();
+    const approvalSeen = new Map<string, number>();
     const end = Date.now() + opts.forMs;
     while (Date.now() < end) {
         await stepFor(50, 50);
+        landPrivateApprovals(sc, approvalSeen);
         const waiting = node.submitted.slice(opts.fromSubmit).filter((s) => s.tx.from?.toLowerCase() === wallet && s.status === 'accepted');
         const publicTxs = waiting.filter((s) => s.route === 'public').map((s) => s.hash);
         if (publicTxs.length > 0) node.mine({ include: publicTxs });

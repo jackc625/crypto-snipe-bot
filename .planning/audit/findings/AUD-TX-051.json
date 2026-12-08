@@ -1,0 +1,70 @@
+{
+  "id": "AUD-TX-051",
+  "title": "After a takeover attempt ends unsettled, the exit guard's reconcile (both relays) and the Flashbots helper window after the bundle's last target block read a lender that mines there as landed-not-ours, so the anti-rug sell is not made",
+  "kind": "finding",
+  "area": "src",
+  "slice": "TX",
+  "severity": "S1",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C07"
+  ],
+  "files": [
+    "src/exitEngine.ts",
+    "src/utils/mevStrategies/flashbots.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:3081-3083@0d0ce95370641f3a3e4140bffba1a62b684d8a7b",
+      "note": "the no-double-sell guard reconciles the last private attempt (priv.lastSignedHash, priv.lastNonce) for one more confirm window with no lender hashes"
+    },
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:3096-3105@0d0ce95370641f3a3e4140bffba1a62b684d8a7b",
+      "note": "its landed-not-ours branch: exit.fallback.failsafe.inconclusive, the public fallback is skipped and the position stays held until the next dispatch"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/mevStrategies/flashbots.ts:381-383@0d0ce95370641f3a3e4140bffba1a62b684d8a7b",
+      "note": "submit's ended branch (tx.takeover.not-landed) returns the takeover attempt without the lender's hashes, so the helper's reconcile window after the bundle's last target block is blind to the lender"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-TX-051.test.ts (24-26 slice 4, Node 22.16.0, the realpath harness at 0d0ce953)",
+      "note": "BSC bloXroute world, the lender mined inside the guard's window: exit.fallback.failsafe.inconclusive 1, no sell on the next nonce (knownBug guard-window-lender-mined-read-inconclusive reproduces); ETH Flashbots world, the lender mined after the bundle's last target block: mev.reconcile.landed-not-ours 1, exit.fallback.failsafe.inconclusive 1, no lost race, no sell on the next nonce (knownBug flashbots-after-last-target-lender-read-landed-not-ours reproduces)"
+    }
+  ],
+  "sibling_sites_checked": "The bloXroute taker's helper window (AUD-TX-050, fixed in 3acc1f02) and the Flashbots taker's race until the bundle can no longer land (AUD-TX-036) know the lender's hashes; the passthrough takeover and the exit's public sends taken over on a lent nonce settle through txSettle.ts, which is handed the lender's hashes (AUD-TX-002). The buy guard (src/bot.ts) reconciles a buy, which never takes a nonce over.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S1, capital STRAND, graded by the 24-26 slice 3 executor (the grade AUD-TX-036 and AUD-TX-050 got for the same effect) under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\". Effect: an anti-rug sell that took over a settling transaction's nonce is read as landed-not-ours when the lender mines late (inside the guard's window, either relay; or after a Flashbots bundle's last target block); the public fallback is skipped and the anti-rug sell is not made until the next dispatch. Condition: an anti-rug exit on BSC or ETH queued behind a settling same-wallet transaction that mines after the taker's own race window.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TX-036",
+    "AUD-TX-050"
+  ],
+  "tags": [
+    "phase-24",
+    "capital"
+  ],
+  "escalation_ref": "ESC-TX-05",
+  "od_ref": "OD-54",
+  "recommendation": "In Phase 24 scope by D-411 (ESC-TX-05); fixed in plan 24-26 under D-120",
+  "reported_by": [
+    "claude (24-26 executor, slice 3: found and drafted; slice 4: registered)"
+  ],
+  "found_date": "2026-11-21",
+  "audited_sha": "0d0ce95370641f3a3e4140bffba1a62b684d8a7b",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "the Flashbots taker hands the lender's hashes on after its last target block, and the exit guard reconciles a takeover left unsettled with them: a late lender is a lost race and the sell goes out on the next nonce",
+    "test_id": "AUD-TX-051",
+    "fix_commit": "bb14b3a6ee6819bda9dcfa97d045d133e424f501"
+  }
+}

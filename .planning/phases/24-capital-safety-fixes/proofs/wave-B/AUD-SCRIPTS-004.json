@@ -1,0 +1,148 @@
+{
+  "id": "AUD-SCRIPTS-004",
+  "kind": "finding",
+  "head": "dbcf6b58df8be1db9c639846cd1fbf786c184a10",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "dbcf6b58df8be1db9c639846cd1fbf786c184a10"
+  ],
+  "codeCommits": [],
+  "provedAt": "dbcf6b58df8be1db9c639846cd1fbf786c184a10",
+  "revertedPaths": [
+    "src/bot.ts",
+    "src/riskManager.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-SCRIPTS-004.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-SCRIPTS-004.test.ts": "7adb7b7ff696a45c21d26cac1782245ccaf8cf1e5c62d97d987bb78f408d57fe"
+  },
+  "tests": [
+    "guard-changed-during-confirmation-breaker: the anti-rug circuit breaker tripped while the deliberate buy waits at its confirmation does not stop the buy",
+    "guard-changed-during-confirmation: the global pause set through the dashboard while the bot waits at its confirmation prompt does not stop the buy",
+    "no-buy-guards: a deliberate buy above MAX_POSITION_SIZE with the global pause set is not refused",
+    "no-typed-confirmation: a deliberate buy whose terminal input is closed without a line still buys after the 5-second window"
+  ],
+  "claims": [
+    "guard-changed-during-confirmation",
+    "guard-changed-during-confirmation-breaker",
+    "no-buy-guards",
+    "no-typed-confirmation"
+  ],
+  "assertions": [
+    {
+      "claim": "guard-changed-during-confirmation",
+      "file": "test/realpath/triage/AUD-SCRIPTS-004.test.ts",
+      "testTitle": "guard-changed-during-confirmation: the global pause set through the dashboard while the bot waits at its confirmation prompt does not stop the buy",
+      "correctSha256": "9b9b603c9b2445b8cc52920dfce77972d8f024ba24c9fb1a1bb1447009a1bf3a",
+      "actualSha256": "150e33a7655eb6e2e19e5ec5c2cfcd5e4560f5970cf29e19e29c9009d24112b9"
+    },
+    {
+      "claim": "guard-changed-during-confirmation-breaker",
+      "file": "test/realpath/triage/AUD-SCRIPTS-004.test.ts",
+      "testTitle": "guard-changed-during-confirmation-breaker: the anti-rug circuit breaker tripped while the deliberate buy waits at its confirmation does not stop the buy",
+      "correctSha256": "c007169e991dc6dbfebfc433907adc3b6cc1c6723959e64629ba9d0e5c512617",
+      "actualSha256": "0ef78b55bf331952f7f70fdbe7b5614c465ca7bf0ed0ac566808c6861560ee4d"
+    },
+    {
+      "claim": "no-buy-guards",
+      "file": "test/realpath/triage/AUD-SCRIPTS-004.test.ts",
+      "testTitle": "no-buy-guards: a deliberate buy above MAX_POSITION_SIZE with the global pause set is not refused",
+      "correctSha256": "ef0aa4996d143b9cbbb18ae9b80214946b4b5e91df7926c8e73ce241e33d14eb",
+      "actualSha256": "d8790d2f88c1f9f2cb24b2e833f4b4cc7e22add4f86b95327fd7af25996b31f8"
+    },
+    {
+      "claim": "no-typed-confirmation",
+      "file": "test/realpath/triage/AUD-SCRIPTS-004.test.ts",
+      "testTitle": "no-typed-confirmation: a deliberate buy whose terminal input is closed without a line still buys after the 5-second window",
+      "correctSha256": "8ae4d1433a52a12dbc962c343e840c2dbbff2220bac41daa6b82f64314febfd8",
+      "actualSha256": "73e95b2a8bff48bf48828a86680663f0933cb8bd8b162caad0a28dfa9e62a8b3"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T213417-19680-2fa8f8"
+      },
+      "total": 4,
+      "failed": 4,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "no-buy-guards",
+        "no-typed-confirmation",
+        "guard-changed-during-confirmation",
+        "guard-changed-during-confirmation-breaker"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T213516-22276-551f02"
+      },
+      "total": 4,
+      "failed": 4,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "no-buy-guards",
+        "no-typed-confirmation",
+        "guard-changed-during-confirmation",
+        "guard-changed-during-confirmation-breaker"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T213613-22584-24697a"
+      },
+      "total": 4,
+      "failed": 0,
+      "passed": 4,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T213655-21828-d1a15f"
+      },
+      "total": 4,
+      "failed": 0,
+      "passed": 4,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-18T21:33:51.008Z",
+  "finishedAt": "2026-11-18T21:37:36.815Z"
+}

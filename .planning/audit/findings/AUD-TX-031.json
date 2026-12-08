@@ -1,0 +1,101 @@
+{
+  "id": "AUD-TX-031",
+  "title": "After a reorg the bot's durable records stay wrong in three places the AUD-TX-012 repair does not cover: a reorged-out partial sell keeps its sold row and its completed take-profit target, a reorged-out deliberate buy (private or public leg) stays pending and armed on an empty wallet, and a reorged-out sell's own trade row stays in trades (the full-sell repair marks it 'failed') where every money reader counts it as a sale",
+  "kind": "finding",
+  "area": "src",
+  "slice": "TX",
+  "severity": "S3",
+  "capital_impact": "EXPOSURE",
+  "classes": [
+    "C13",
+    "C15"
+  ],
+  "files": [
+    "src/exitEngine.ts",
+    "src/bot.ts",
+    "src/utils/txManager.ts",
+    "src/utils/db.ts",
+    "src/riskManager.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:1698@dc4cfacafbee1529779cd4ee7177716b131a412d",
+      "note": "executePartialSell sends its tier through sendTxWithRetry(txBuilder, ctx) with no finality handler; the shared re-check (src/utils/mevStrategies/reconciliation.ts:178) then only alerts when the inclusion is reorged out"
+    },
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:1717-1742@dc4cfacafbee1529779cd4ee7177716b131a412d",
+      "note": "the partial_sell row is written with status sold and the tier is marked completed and persisted in exit_state; nothing undoes either after a reorg, so the row keeps proceeds never received and the target is never sold again"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:661@dc4cfacafbee1529779cd4ee7177716b131a412d",
+      "note": "the deliberate buy's private leg calls escalatePrivateBuy with no finality handler (src/utils/txManager.ts escalatePrivateBuy builds an empty BroadcastHandle), so a reorged-out private buy gets only the general reorg alert"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:853@dc4cfacafbee1529779cd4ee7177716b131a412d",
+      "note": "the deliberate buy's public leg waits stx.wait() and starts no inclusion re-check at all"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:876-892@dc4cfacafbee1529779cd4ee7177716b131a412d",
+      "note": "recordDeliberateBuy writes the deliberate buy row with status pending"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:923-964@dc4cfacafbee1529779cd4ee7177716b131a412d",
+      "note": "recordAndArmDeliberateBuy arms the exit monitor and anti-rug for that row; after a reorg it stays pending, monitored and armed, counted by getOpenPositionCount and getTotalExposure, until a later exit records it sold, where D-23 wants failed"
+    },
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:953@dc4cfacafbee1529779cd4ee7177716b131a412d",
+      "note": "the full-sell reorg repair marks the reorged-out sell's own row failed (updateTradeStatusById.run('failed', sellRowId)); D-23 (24-CONTEXT.md:99) keeps failed for buys that never landed"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/db.ts:172-305@dc4cfacafbee1529779cd4ee7177716b131a412d",
+      "note": "getPnL, getTotalExposure (partial_sell proceeds subtracted), getDailyRealizedLoss (sell and partial_sell joined) and getPnLChartData read sell-side rows whatever their status; so does src/riskManager.ts:48-64 exposureByChain"
+    },
+    {
+      "type": "command",
+      "ref": "export PATH=/c/Users/jackc/AppData/Local/nvm/v22.16.0:$PATH; node node_modules/vitest/vitest.mjs run --project realpath test/realpath/triage/AUD-TX-031.test.ts (24-05 continuation executor, 2026-11-15, Node 22.16.0, at dc4cfacafbee1529779cd4ee7177716b131a412d)",
+      "note": "test/realpath/triage/AUD-TX-031.test.ts: five claims, each RED on today's code (knownBug reproduces): reorged-partial-sell-repaired, reorged-deliberate-private-buy-ends-failed, reorged-deliberate-public-buy-ends-failed, reorged-full-sell-row-removed, reorged-sales-not-counted-by-money-readers"
+    }
+  ],
+  "sibling_sites_checked": "Every caller of submitWithReconciliation and of a public wait() that reports a landed transaction and then writes durable state (git grep -n \"sendTxWithRetry\\|escalatePrivate\\|\\.wait()\" src): the snipe buy handlers (src/bot.ts V2 and V3, repaired by AUD-TX-012's buyFinalityWatch), the full sell's private leg and public fallback (src/exitEngine.ts executeFullSell, repaired by onSellFinality at 351967f and cf83cbb), approvals (src/exitEngine.ts ensureApproval: an approval writes no record, and a sell cannot stay on chain without its lower-nonce approval, so a reorged-out approval means its sell is reorged out too and the sell's handler restores the position; every sell re-checks the allowance on chain before signing), the partial sell (this finding) and the deliberate buy's two legs (this finding). The money readers were listed by reading every SELECT over trades in src/utils/db.ts and src/riskManager.ts; none filters sell-side rows by status. No table references a sell row's id (exit_state and lp_baseline are keyed by the buy row; src/api/routes/controls.ts reads buy rows only).",
+  "status": "verified",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3 (misleading records with a bounded capital effect), capital EXPOSURE, the grade of the operator's selected option (REORG-REVIEW-01, \"Registers one new finding (S3, card OD-54, ruling D-04)\"), recorded by the 24-05 continuation executor under the operator's standing instruction of 2026-11-11 (\"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"). It needs a reorg of a block holding one of the bot's own transactions, after the AUD-TX-012 depth re-check. Then a phantom partial-sell row lowers the exposure the limits read (getTotalExposure subtracts its amount_out), so more capital can be deployed than MAX_TOTAL_EXPOSURE allows, and the take-profit target is never sold again; a phantom pending deliberate buy blocks new snipes against MAX_OPEN_POSITIONS and the exposure cap; a reorged-out sell row counts as realized P&L and daily loss that did not happen. Not S2: every case is alerted (the general reorg alert or the restore alert), the position itself stays protected (a reorged-out partial leaves the tokens monitored; a reorged-out deliberate buy holds no tokens), and no funds move.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TX-012",
+    "AUD-EXIT-020",
+    "AUD-EXIT-018"
+  ],
+  "tags": [
+    "found-by-realpath-harness",
+    "phase-24",
+    "reorg"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-54",
+  "recommendation": "Plan 24-05 (OD-54, D-04; REORG-REVIEW-01): the partial sell and both deliberate-buy legs pass an onFinality repair to the shared re-check (the public leg starts one); a reorged-out partial sell, once it can no longer land (Flashbots: head at or past its last target block; public: nonce taken or swap deadline passed), has its row removed and its target reopened; a reorged-out deliberate buy follows the snipe buy repair (pending while it could land, then failed by row id, monitor and anti-rug stopped); a reorged-out sell's own row (full or partial) is removed, not marked failed, after a log line with every column and the alert that names it (operator ruling, which overrides 24-05-PLAN.md:228 \"the sell row it wrote stays and is annotated, never deleted\" for reorged-out sells; D-23 unchanged).",
+  "reported_by": [
+    "claude (24-05 continuation executor, orchestrator finding A)"
+  ],
+  "found_date": "2026-11-15",
+  "audited_sha": "dc4cfacafbee1529779cd4ee7177716b131a412d",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "The partial sell and both deliberate-buy legs pass a finality repair to the depth re-check: a reorged-out partial sell, once it can no longer land, has its row removed and its tiers reopened; a reorged-out deliberate buy stays pending while it could land, then ends failed by row id with monitor and anti-rug stopped; a reorged-out sell's own row (full or partial) is removed after a log line with every column and the alert that names it, never kept as failed (REORG-REVIEW-01)",
+    "test_id": "AUD-TX-031",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-A/AUD-TX-031.json"
+  }
+}

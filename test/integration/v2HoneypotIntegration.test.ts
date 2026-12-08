@@ -143,6 +143,13 @@ vi.doMock('../../src/utils/txManager', () => ({
 vi.doMock('../../src/riskManager', () => ({
     canSnipe: canSnipeMock,
     recordSnipe: recordSnipeMock,
+    // Plan 24-10 Task 7 (AUD-BUY-010, D-13): the handlers reserve the risk budget before their first await;
+    // the reservation forwards to this file's canSnipe stub, so its answers decide the gate as before.
+    reserveRiskBudget: (chain: string, amount: string, cap: string) => {
+        const result = (canSnipeMock)(chain, amount, cap);
+        return { result, reservation: result.allowed ? { id: 1, chain, wei: 0n, released: false } : null };
+    },
+    releaseRiskBudget: () => undefined,
 }));
 
 vi.doMock('../../src/exitEngine', () => ({
@@ -153,6 +160,7 @@ vi.doMock('../../src/exitEngine', () => ({
 vi.doMock('../../src/utils/db', () => {
     const stmt = { run: vi.fn(), get: vi.fn(), all: vi.fn().mockReturnValue([]) };
     return {
+        listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
         db: {
             prepare: vi.fn().mockReturnValue(stmt),
             pragma: vi.fn(),
@@ -160,6 +168,38 @@ vi.doMock('../../src/utils/db', () => {
             transaction: vi.fn().mockImplementation((fn: unknown) => fn),
         },
         insertTrade: { run: insertTradeRunMock },
+        // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+        insertExitAttempt: vi.fn(() => 1),
+        appendExitAttemptHash: vi.fn(),
+        resolveExitAttempt: vi.fn(() => true),
+        markExitAttemptReorgedOut: vi.fn(() => true),
+        getExitAttempt: vi.fn(() => undefined),
+        selectUnresolvedExitAttempts: vi.fn(() => []),
+        hasUnresolvedExitAttempt: vi.fn(() => false),
+        // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): the anti-rug circuit breaker state (schema 16).
+        recordBreakerTrip: vi.fn(),
+        updateBreakerTripEvents: vi.fn(),
+        recordBreakerReset: vi.fn(() => true),
+        selectTrippedBreakers: vi.fn(() => []),
+        getBreakerRow: vi.fn(() => undefined),
+        selectOtherExitAttemptsOnChain: vi.fn(() => []),
+        parseExitAttemptHashes: vi.fn(() => []),
+        runInTransaction: vi.fn((fn: () => unknown) => fn()),
+        recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+            const r = (insertTradeRunMock as (r: unknown) => unknown)(row) as { lastInsertRowid?: number | bigint } | undefined;
+            const rowId = Number(r?.lastInsertRowid ?? 1);
+            also?.(rowId, true);
+            return { rowId, inserted: true };
+        }),
+        // Plan 24-10 (AUD-DB-004, D-12): the buy writes its write-ahead intent row and links its trades row
+        // to it in one transaction (insertTradeAndLinkIntent); the link calls the same insertTrade spy.
+        insertBuyIntent: { run: () => ({ lastInsertRowid: 1 }) },
+        // Plan 24-10 Task 6 (AUD-BUY-004, D-13): the in-lock re-check reads the unresolved intents (none here).
+        selectUnresolvedIntents: { all: () => [] },
+        appendIntentHash: { run: () => undefined },
+        resolveBuyIntent: { run: () => undefined },
+        getBuyIntent: { get: () => undefined },
+        insertTradeAndLinkIntent: (_id: number, p: unknown) => { insertTradeRunMock(p); return 1; },
         updateTradeStatus: { run: updateTradeStatusRunMock },
         isTokenSniped: { get: isTokenSnipedGetMock },
         getTradeIdForPendingToken: { get: getTradeIdForPendingTokenGetMock },
@@ -247,12 +287,18 @@ function makeMockCtx() {
         // ctx.httpProvider. 1 ETH clears the floor (snipe 0.003 + worst-case
         // buy/sell gas + 0.005 cushion ≈ 0.025 ETH); 30/10 gwei → 20 gwei base fee.
         httpProvider: {
+            // Plan 24-10 (AUD-DB-004, D-12): the buy reads the head for its intent row's created_block.
+            getBlockNumber: async () => 100,
             getBalance: vi.fn().mockResolvedValue(1000000000000000000n),
             getFeeData: vi.fn().mockResolvedValue({
                 maxFeePerGas: 30000000000n,
                 maxPriorityFeePerGas: 10000000000n,
                 gasPrice: 30000000000n,
             }),
+            // Plan 24-12 (AUD-TX-007, OD-55, D-17): the entry gate and the strategies read the REAL base
+            // fee from the latest block; it is the base fee this fee data implies (maxFeePerGas = 2 x base
+            // + priority), so every priced and submitted number is unchanged.
+            getBlock: vi.fn().mockResolvedValue({ number: 100, baseFeePerGas: 10_000_000_000n }),
         } as unknown,
         wsProvider: null,
         wallet: {

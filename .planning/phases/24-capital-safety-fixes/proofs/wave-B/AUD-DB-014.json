@@ -1,0 +1,114 @@
+{
+  "id": "AUD-DB-014",
+  "kind": "finding",
+  "head": "20b11a3f1a66488fc910da8db8e3533d307d15dd",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "20b11a3f1a66488fc910da8db8e3533d307d15dd"
+  ],
+  "codeCommits": [],
+  "provedAt": "20b11a3f1a66488fc910da8db8e3533d307d15dd",
+  "revertedPaths": [
+    "src/riskManager.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-DB-014.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-DB-014.test.ts": "8f7b3a2cbf75c96d36dbdaa96d18bc4ceaef6df31f0b32605f1a53c06a4db35d"
+  },
+  "tests": [
+    "max-capital-not-enforced: with 0.02 ETH deployed on eth and ETH_MAX_CAPITAL 0.02, canSnipe allows a third 0.01 ETH buy"
+  ],
+  "claims": [
+    "max-capital-not-enforced"
+  ],
+  "assertions": [
+    {
+      "claim": "max-capital-not-enforced",
+      "file": "test/realpath/triage/AUD-DB-014.test.ts",
+      "testTitle": "max-capital-not-enforced: with 0.02 ETH deployed on eth and ETH_MAX_CAPITAL 0.02, canSnipe allows a third 0.01 ETH buy",
+      "correctSha256": "163e6e581559ddca703ab7d686d29a39d8287fb601f94ff649d23bf04fecbd07",
+      "actualSha256": "746d964b343439bbd185833a3120fb22421a38c6bd095540082376b876782937"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T004249-3672-a418a5"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "max-capital-not-enforced"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T004253-10540-fc3796"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "max-capital-not-enforced"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T004257-7536-2999a6"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T004301-6580-c7b8fb"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T00:42:33.832Z",
+  "finishedAt": "2026-11-17T00:43:03.760Z"
+}

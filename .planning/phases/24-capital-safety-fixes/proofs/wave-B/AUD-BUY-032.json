@@ -1,0 +1,117 @@
+{
+  "id": "AUD-BUY-032",
+  "kind": "finding",
+  "head": "f87eeca41517db8dcf2a01537b12af68b4afb75b",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "0e596932f317c19a02042fdce6d6344235fdfffb"
+  ],
+  "codeCommits": [],
+  "provedAt": "0e596932f317c19a02042fdce6d6344235fdfffb",
+  "revertedPaths": [
+    "src/bot.ts",
+    "src/utils/safetyProviders/goplus.ts",
+    "src/utils/safetyProviders/honeypotIs.ts",
+    "src/utils/tokenSafety.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-BUY-032.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-BUY-032.test.ts": "b9b7772cbc39b1f0e5eaf21c2e0e524e843d98597e83c863a273783595f1dfb2"
+  },
+  "tests": [
+    "partial-honeypot-response-read-as-safe: the GoPlus and honeypot.is honeypot adapters still exist and answer \"not a honeypot\" on a body with no verdict"
+  ],
+  "claims": [
+    "partial-honeypot-response-read-as-safe"
+  ],
+  "assertions": [
+    {
+      "claim": "partial-honeypot-response-read-as-safe",
+      "file": "test/realpath/triage/AUD-BUY-032.test.ts",
+      "testTitle": "partial-honeypot-response-read-as-safe: the GoPlus and honeypot.is honeypot adapters still exist and answer \"not a honeypot\" on a body with no verdict",
+      "correctSha256": "02d216537be134c642f681f934e86966268295da3463a468ef2a3a00c77bad5a",
+      "actualSha256": "e5c6fde86910ded72db5cc7afc32f850440d4ef7caa5dbb69f5bdc0d3e39cb3b"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T113242-12908-90a42a"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "partial-honeypot-response-read-as-safe"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T113245-17760-725e16"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "partial-honeypot-response-read-as-safe"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T113250-7644-a78220"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T113253-23244-95a5af"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T11:32:20.080Z",
+  "finishedAt": "2026-11-17T11:32:55.979Z"
+}

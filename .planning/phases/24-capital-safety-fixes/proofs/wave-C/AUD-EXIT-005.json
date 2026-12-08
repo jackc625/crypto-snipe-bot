@@ -1,0 +1,114 @@
+{
+  "id": "AUD-EXIT-005",
+  "kind": "finding",
+  "head": "1aad8f78cabb79b4367024e92f751c6fe47aa77c",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "1aad8f78cabb79b4367024e92f751c6fe47aa77c"
+  ],
+  "codeCommits": [],
+  "provedAt": "1aad8f78cabb79b4367024e92f751c6fe47aa77c",
+  "revertedPaths": [
+    "src/exitEngine.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-EXIT-005.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-EXIT-005.test.ts": "916a703aab4d44af155d0cc51ff7832d380d914027e09ac9d31cfbacd49072c7"
+  },
+  "tests": [
+    "poll-cycles-overlap-on-slow-quote: while one exit quote is held, the next poll tick starts a second cycle on the same position"
+  ],
+  "claims": [
+    "poll-cycles-overlap-on-slow-quote"
+  ],
+  "assertions": [
+    {
+      "claim": "poll-cycles-overlap-on-slow-quote",
+      "file": "test/realpath/triage/AUD-EXIT-005.test.ts",
+      "testTitle": "poll-cycles-overlap-on-slow-quote: while one exit quote is held, the next poll tick starts a second cycle on the same position",
+      "correctSha256": "f63537cace05ddb6e85c6619c35f8161f742479e6a07bb4ac38d2f7b4c53bc49",
+      "actualSha256": "98f1a03b131b2f8a75a9e491c2911431db1acd3ca86262a0bb426102cea19705"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T031336-10120-ac9ff2"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "poll-cycles-overlap-on-slow-quote"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T031342-3568-c5fa65"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "poll-cycles-overlap-on-slow-quote"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T031348-2908-c2b92f"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261120T031355-6640-a43122"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-20T03:12:58.962Z",
+  "finishedAt": "2026-11-20T03:13:59.458Z"
+}

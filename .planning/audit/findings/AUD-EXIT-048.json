@@ -1,0 +1,70 @@
+{
+  "id": "AUD-EXIT-048",
+  "title": "A landed Flashbots exit sell whose receipt lags is resolved not-landed (nonce-used-by-other) from the missing receipt once the head passes every bundle's last target block, so its tier is sold again and the sale is never recorded",
+  "kind": "finding",
+  "area": "src",
+  "slice": "EXIT",
+  "severity": "S2",
+  "capital_impact": "LOSS",
+  "classes": [
+    "C07"
+  ],
+  "files": [
+    "src/exitEngine.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:4102-4107@98856b180dd0df5e30b392676ee128a2bbfd2184",
+      "note": "decideExitAttempt (AUD-EXIT-034 branch, d2660f2d): the nonce used, no receipt of an own hash visible and every own bundle past its lastTargetBlock resolve the attempt not-landed nonce-used-by-other, with no transaction found"
+    },
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:4611@98856b180dd0df5e30b392676ee128a2bbfd2184",
+      "note": "the partial-sell gate (hasUnresolvedExitAttempt) reopens once the attempt is resolved"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-EXIT-048.test.ts (24-30 slice 1, Node 22.16.0, the realpath harness at 98856b18)",
+      "note": "ETH V2 Flashbots partial sell landed with its receipt withheld (FakeNode.hideReceipt): the attempt resolved not-landed nonce-used-by-other, a second partial sold at the next nonce, and after the receipt appeared the only partial_sell row is the second sale's (knownBug lagging-receipt-flashbots-partial-resold reproduces)"
+    },
+    {
+      "type": "command",
+      "ref": ".planning/phases/24-capital-safety-fixes/24-SECURITY.md (threat T-24-11711, Open at the Block Threshold, commit 4c937e4d)",
+      "note": "found by the phase-gate security re-check (R3 slice)"
+    }
+  ],
+  "sibling_sites_checked": "decideIntent (src/bot.ts) already identifies the wallet's transaction at the nonce by a bounded block scan before it resolves landed-not-ours; the exit guard (fullSellLocked) and the helper's reconcile keep the lock until the nonce is settled. The only branch that settles an exit attempt from a missing receipt is this one.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital LOSS, graded by the 24-30 slice 1 executor as AUD-EXIT-017 (a partial tier re-sold after a crash) was, under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\". Effect: one more tier's share of the position is sold than the strategy sets, at the take-profit price, and the first sale's row and proceeds are never written. Condition: an ETH Flashbots exit sell that lands while the RPC's receipt index lags past the bundle's last target block. Acknowledged by operator ruling D-598.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-EXIT-034",
+    "AUD-EXIT-017"
+  ],
+  "tags": [
+    "phase-24",
+    "capital"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-54",
+  "recommendation": "In Phase 24 scope by D-598; fixed in plan 24-30 under D-120 (operator ruling D-599: decide the attempt from the transaction found on chain at its nonce)",
+  "reported_by": [
+    "claude (Phase 24 security re-check at the phase gates, slice R3, threat T-24-11711)",
+    "claude (24-30 executor, slice 1)"
+  ],
+  "found_date": "2026-12-05",
+  "audited_sha": "98856b180dd0df5e30b392676ee128a2bbfd2184",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "the attempt is decided from the wallet's transaction found on chain at its nonce (bounded scan): ours stays open until its receipt, another transaction resolves it not-landed, an unfinished search stays open",
+    "test_id": "AUD-EXIT-048",
+    "fix_commit": "b1f370b8b27b3b8e0bf71fc0b4a4989946bfbead"
+  }
+}

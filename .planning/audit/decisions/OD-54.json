@@ -3,7 +3,7 @@
   "title": "What a signing op may wait for while it holds the wallet nonce lock: wait() and RPC timeouts, and what happens on a timeout, a replacement or a reorg",
   "area": "TX",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "options": [
     {
       "id": "keep-current",
@@ -33,9 +33,48 @@
     "AUD-TX-008",
     "AUD-TX-011",
     "AUD-TX-012",
-    "AUD-TX-020"
+    "AUD-TX-020",
+    "AUD-TX-036",
+    "AUD-TX-038",
+    "AUD-TX-045",
+    "AUD-TX-047",
+    "AUD-TX-048",
+    "AUD-TX-037",
+    "AUD-TX-039",
+    "AUD-TX-042",
+    "AUD-TX-040",
+    "AUD-TX-041",
+    "AUD-TX-046",
+    "AUD-EXIT-034",
+    "AUD-EXIT-041",
+    "AUD-API-026",
+    "AUD-TX-050",
+    "AUD-TX-051",
+    "AUD-EXIT-048",
+    "AUD-TX-052",
+    "AUD-EXIT-049",
+    "AUD-TX-053",
+    "AUD-EXIT-050",
+    "AUD-EXIT-051",
+    "AUD-EXIT-052",
+    "AUD-TX-054",
+    "AUD-TX-056"
   ],
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-04 (OD-54): bounded-wait-reconcile.** Every `wait()` and every RPC and relay call has a timeout (`RPC_TIMEOUT_MS` wired to every provider and relay call). After a wait times out, the op checks the receipt and the nonce and keeps the lock until the nonce is confirmed used or replaced. `wait()` errors are classified, so a replacement receipt is used. A per-chain confirmation depth applies before teardown. This also closes AUD-BUY-025 and AUD-EXIT-009, whose commits cite OD-54.\n\n- **D-05 (stuck public transaction, follows D-04): automatic replacement within the ceiling.** When a public transaction (fallback sell, approval, deliberate public buy) is still unmined at the wait bound, the bot resends on the same nonce with a higher fee, capped by the ruled ceiling (D-17), and alerts. If the ceiling blocks a valid replacement, it alerts and keeps the lock.\n\n- **D-57 (operator, 2026-11-13; resolves the D-05 / D-02 conflict found in the plan check): anti-rug takes over a ceiling-stuck public nonce.** When an anti-rug sell is queued behind a public transaction that D-05 keeps holding because the fee ceiling blocks a valid replacement, the bot signs the anti-rug sell on that stuck nonce, bidding at least 12.5% above the stuck transaction's fees and within the anti-rug gas ceiling. That replaces the stuck transaction, which then never happens: a stuck deliberate public buy, approval or fallback sell is cancelled by the takeover. If the stuck transaction is the approval this same sell needs, that approval is re-sent on the stuck nonce at the anti-rug fee first, and the sell follows on the next nonce. D-05 otherwise stands. This keeps D-02 / AC-24: an anti-rug sell never waits behind a buy. — **Reversibility:** costly — a confirmed deliberate public buy or a routine transaction can be cancelled by an anti-rug takeover.\n\n- **D-58 (operator, 2026-11-13; extends D-57 after the second plan check): the takeover covers Emergency Sell All and any settling public transaction.** (a) An Emergency Sell All sell gets the same nonce takeover as an anti-rug sell. (b) The takeover no longer waits for the fee ceiling: as soon as an anti-rug or Emergency Sell All sell is queued behind a public buy, approval or fallback sell that is still settling, it takes that transaction's nonce, bidding at least 12.5% above the stuck transaction's fees and within the anti-rug gas ceiling; the settle reacts to the queued sell on every wait, not only once the ceiling blocks a replacement. The taken-over transaction is cancelled and never happens. A transaction that is itself an anti-rug or Emergency Sell All sell is never taken over, which keeps arrival order (AC-24). D-57's same-token-approval rule, outcome handling and alerts apply unchanged. — **Reversibility:** costly — a public transaction that would have landed shortly can be cancelled by an anti-rug or emergency sell.",
+    "ruling_ids": [
+      "D-04",
+      "D-05",
+      "D-57",
+      "D-58"
+    ],
+    "ruling_sha256": "55276f78f2f3ae2029fc6cafc0205906ae63abbf6f3a1917d82246765b0cbf22",
+    "option_ids": [
+      "bounded-wait-reconcile"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)",
   "related_od": "OD-17",
   "proposed_from": "TX-01"

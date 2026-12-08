@@ -3,7 +3,7 @@
   "title": "Factory event processing and chain reorgs",
   "area": "BUY",
   "capital": false,
-  "status": "open",
+  "status": "decided",
   "options": [
     {
       "id": "keep-current",
@@ -31,7 +31,18 @@
   "findings": [
     "AUD-BUY-019"
   ],
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-16 (OD-32 + OD-33): rebuild-per-attempt + head-plus-rescan.** Each private attempt rebuilds the transaction with a fresh deadline (with the TX-slice change that reconciles every broadcast hash). Factory events are still acted on at the head, and each poll rescans the last few blocks, de-duplicated by pair.",
+    "ruling_ids": [
+      "D-16"
+    ],
+    "ruling_sha256": "2a91c865636cc3990e01a2222cf5ddf05f355346fa9e73ed34e4208c3b43b4d2",
+    "option_ids": [
+      "head-plus-rescan"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "needed_by": "Phase 29 (or Phase 24 if Phase 23 shows impact)",
   "proposed_from": "BUY-08"
 }

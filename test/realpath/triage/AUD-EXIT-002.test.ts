@@ -34,24 +34,42 @@
 // the error line, anti-rug armed) are asserted after the marker.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
+//
+// Phase 24 plan 24-17 Task 1 (OD-35, D-29): fixed. Both claims are converted to fixedBug with `correct`
+// unchanged. The assertions after the marker that pinned today's failure are replaced by their
+// correct-behavior counterparts (old -> new):
+//   - the first exit quote's amountIn equals the snipe amount -> the first exit quote is a token->WETH
+//     quote on the router (the probe amount itself is D-30's, plan 24-17 Task 2);
+//   - "Cannot query initial price, exit monitor not started" logged -> not logged; op
+//     exit.monitor.unbaselined logged instead;
+//   - op exit.monitor.started not logged -> logged;
+//   - no exit-monitor timer -> the timer exists;
+//   - no exit_state row -> a row exists: persistent, entry_price and high_water_mark NULL (unbaselined);
+//     transient, both set from the first good quote;
+//   - no unprotected-position alert -> persistent, exactly one alert (op exit.quote.null-streak) naming
+//     the token, sent at EXIT_NULL_QUOTE_ALERT_COUNT consecutive null quotes; transient, no alert;
+//   - no exit quote during the six poll intervals -> at least six (the poll loop runs);
+//   - anti-rug registered -> unchanged;
+//   - the only error line "Cannot query initial price, exit monitor not started" -> the unbaselined
+//     line (and, persistent, the null-streak line).
 
 import { describe, expect, it } from 'vitest';
-import { getAddress, parseEther } from 'ethers';
+import { getAddress } from 'ethers';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { knownBug, type KnownBugContext } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor } from '../harness/world';
 import { GET_AMOUNTS_OUT, buyAndMine, buyRow, exitQuotes, exitStateRow, listen, msgLogged, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 
 /** An alert telling the operator a position has no exit monitoring (any wording a fix might use). */
 const UNPROTECTED = /unprotected|unmonitored|not monitored|no exit monitor|monitor (not started|failed)|exit monitor.*(fail|not)/i;
 
-type Ctx = KnownBugContext;
-
 /**
  * The shared proof of both claims. `persistent`: every matching getAmountsOut fails until the six
- * poll intervals have passed; otherwise exactly one fails.
+ * poll intervals have passed; otherwise exactly one fails. It returns what it observed for the claim
+ * (the test callback asserts it with fixedBug) and the remaining behavior checks, which the callback
+ * runs after that assertion, in the order the proof always had.
  */
-async function firstQuoteFailure(ctx: Ctx, persistent: boolean): Promise<void> {
+async function firstQuoteFailure(persistent: boolean): Promise<{ protectedOrOperatorTold: boolean; checkBehavior: () => void }> {
     const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
     const { node, token } = sc;
     const pollMs = sc.graph.exitEngine.exitConfig.pollIntervalMs;
@@ -99,57 +117,80 @@ async function firstQuoteFailure(ctx: Ctx, persistent: boolean): Promise<void> {
         .some((a) => UNPROTECTED.test(String(a.message)) && aboutThisPosition(String(a.message)));
 
     const protectedOrOperatorTold = timer || unprotectedAlert;
-    if (persistent) {
-        knownBug(ctx, 'AUD-EXIT-002', {
-            claim: 'first-quote-failure-leaves-position-unmonitored',
-            correct: { protectedOrOperatorTold: true },
-            observed: { protectedOrOperatorTold: false },
-            actual: { protectedOrOperatorTold },
-            expectedPlain: 'When the price quotes after a buy keep failing, the bot still arms the exit monitor (so it baselines on the first good quote) or tells the operator the position is unprotected.',
-            actualPlain: 'With the price quote failing right after the buy, the held position got no exit monitor, no saved exit state and no alert, and nothing re-armed it over six poll intervals.',
-        });
-    } else {
-        knownBug(ctx, 'AUD-EXIT-002', {
-            claim: 'first-quote-transient-failure-leaves-position-unmonitored',
-            correct: { protectedOrOperatorTold: true },
-            observed: { protectedOrOperatorTold: false },
-            actual: { protectedOrOperatorTold },
-            expectedPlain: 'When the first price quote after a buy fails once, the bot retries it and arms the exit monitor, or tells the operator the position is unprotected.',
-            actualPlain: 'One failed price quote right after the buy left the held position with no exit monitor, no saved exit state and no alert, and nothing re-armed it over six poll intervals.',
-        });
-    }
-
-    // How it fails today. The failed call was the monitor's entry quote: the snipe amount as the
-    // probe, token -> WETH, on the router, the first such quote after the buy.
-    const firstExitQuote = exitQuotes(sc, Math.max(0, fromCall))[0];
-    expect(firstExitQuote).toEqual(expect.objectContaining({ to: getAddress(sc.dex.routerAddress), amountIn: parseEther(sc.ctx.chain.snipeAmount), tokenOut: getAddress(sc.weth) }));
-    expect(msgLogged('Cannot query initial price, exit monitor not started')).toBe(true);
-    expect(opLogged('exit.monitor.started')).toBe(false);
-    expect(timer).toBe(false);
-    expect(heldStateRow).toBeUndefined();
-    expect(unprotectedAlert).toBe(false);
-    // No exit quote at all during the six poll intervals: no poll loop exists.
-    expect(exitQuotes(sc).length).toBe(quotesBeforeObservation);
-    expect(recordedAlerts().slice(fromAlert)).toEqual([]);
-    // The caller went on as if the monitor was armed: anti-rug registered the position.
-    expect(sc.graph.detector.getRegisteredPositions('eth').some((p) => p.tradeId === row!.id)).toBe(true);
-    // The only error line is this one. The false first-start gap of a fresh database
-    // (AUD-ANTIRUG-024, registered by plan 23-01) is left out of the comparison: it is another
-    // finding's line, and its fix removes it, which must not fail this test (review WR-19).
-    expect(
-        recordedLogs()
-            .filter((l) => l.level === 'error')
-            .map((l) => l.msg)
-            .filter((m) => m !== '[GAP DETECTED] backfill skipped — gap exceeds maxBackfillBlocks'),
-    ).toEqual(['Cannot query initial price, exit monitor not started']);
+    return {
+        protectedOrOperatorTold,
+        checkBehavior: () => {
+            // How it behaves now (D-29). The failed call was the monitor's entry quote: token -> WETH on the
+            // router, the first such quote after the buy.
+            const firstExitQuote = exitQuotes(sc, Math.max(0, fromCall))[0];
+            expect(firstExitQuote).toEqual(expect.objectContaining({ to: getAddress(sc.dex.routerAddress), tokenOut: getAddress(sc.weth) }));
+            expect(msgLogged('Cannot query initial price, exit monitor not started')).toBe(false);
+            expect(opLogged('exit.monitor.unbaselined')).toBe(true);
+            expect(opLogged('exit.monitor.started')).toBe(true);
+            expect(timer).toBe(true);
+            expect(heldStateRow).toBeDefined();
+            if (persistent) {
+                // Still unbaselined: no quote ever succeeded, and nothing was invented.
+                expect(heldStateRow!.entry_price).toBeNull();
+                expect(heldStateRow!.high_water_mark).toBeNull();
+                expect(opLogged('exit.monitor.baselined')).toBe(false);
+            } else {
+                // The first good quote (the next poll) set both to that price.
+                expect(heldStateRow!.entry_price).toBeGreaterThan(0);
+                expect(heldStateRow!.high_water_mark).toBe(heldStateRow!.entry_price);
+                expect(opLogged('exit.monitor.baselined')).toBe(true);
+            }
+            // The poll loop runs: at least one exit quote per poll interval.
+            expect(exitQuotes(sc).length - quotesBeforeObservation).toBeGreaterThanOrEqual(6);
+            const observedAlerts = recordedAlerts().slice(fromAlert).map((a) => String(a.message));
+            if (persistent) {
+                // One alert at EXIT_NULL_QUOTE_ALERT_COUNT consecutive null quotes, about this position, never one per poll.
+                expect(observedAlerts).toHaveLength(1);
+                expect(aboutThisPosition(observedAlerts[0])).toBe(true);
+                expect(observedAlerts[0]).toMatch(/consecutive exit polls without a price quote/);
+                expect(opLogged('exit.quote.null-streak')).toBe(true);
+            } else {
+                expect(observedAlerts).toEqual([]);
+                expect(opLogged('exit.quote.null-streak')).toBe(false);
+            }
+            // Anti-rug registered the position as before.
+            expect(sc.graph.detector.getRegisteredPositions('eth').some((p) => p.tradeId === row!.id)).toBe(true);
+            // The error lines are the unbaselined arming and, when the quotes keep failing, the one null-streak
+            // line. The false first-start gap of a fresh database (AUD-ANTIRUG-024, registered by plan 23-01) is
+            // left out of the comparison: it is another finding's line (review WR-19).
+            expect(
+                recordedLogs()
+                    .filter((l) => l.level === 'error')
+                    .map((l) => l.msg)
+                    .filter((m) => m !== '[GAP DETECTED] backfill skipped — gap exceeds maxBackfillBlocks'),
+            ).toEqual([
+                'Exit monitor armed UNBASELINED: the first price quote failed; stop-loss and trailing start at the first good quote',
+                ...(persistent ? ['No price quote for EXIT_NULL_QUOTE_ALERT_COUNT consecutive exit polls'] : []),
+            ]);
+        },
+    };
 }
 
 describe('AUD-EXIT-002: a failed first quote leaves a held position with no exit monitor (RC-07)', () => {
-    it('first-quote-failure-leaves-position-unmonitored: with getAmountsOut failing from monitor start, the held position gets no timer, no exit_state row and no alert, and nothing recovers over six poll intervals', async (ctx) => {
-        await firstQuoteFailure(ctx, true);
+    it('first-quote-failure-leaves-position-unmonitored: with getAmountsOut failing from monitor start, the held position is still monitored (unbaselined) and the operator is alerted once', async (ctx) => {
+        const { protectedOrOperatorTold, checkBehavior } = await firstQuoteFailure(true);
+        // closes-finding: AUD-EXIT-002
+        fixedBug(ctx, 'AUD-EXIT-002', {
+            claim: 'first-quote-failure-leaves-position-unmonitored',
+            correct: { protectedOrOperatorTold: true },
+            actual: { protectedOrOperatorTold },
+        });
+        checkBehavior();
     });
 
-    it('first-quote-transient-failure-leaves-position-unmonitored: one failed getAmountsOut at monitor start leaves no timer, no exit_state row and no alert, and nothing recovers over six poll intervals', async (ctx) => {
-        await firstQuoteFailure(ctx, false);
+    it('first-quote-transient-failure-leaves-position-unmonitored: after one failed getAmountsOut at monitor start the monitor is armed and baselines on the next good quote', async (ctx) => {
+        const { protectedOrOperatorTold, checkBehavior } = await firstQuoteFailure(false);
+        // closes-finding: AUD-EXIT-002
+        fixedBug(ctx, 'AUD-EXIT-002', {
+            claim: 'first-quote-transient-failure-leaves-position-unmonitored',
+            correct: { protectedOrOperatorTold: true },
+            actual: { protectedOrOperatorTold },
+        });
+        checkBehavior();
     });
 });

@@ -1,0 +1,116 @@
+{
+  "id": "AUD-DB-015",
+  "kind": "finding",
+  "head": "c0fb39e98cf027fee1819f39759fb42f4e7d2e29",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "c0fb39e98cf027fee1819f39759fb42f4e7d2e29"
+  ],
+  "provedAt": "c0fb39e98cf027fee1819f39759fb42f4e7d2e29",
+  "revertedPaths": [
+    "scripts/check-real-db-migration.ts",
+    "src/bot.ts",
+    "src/utils/db.ts",
+    "src/utils/dbSchema.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-DB-015.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-DB-015.test.ts": "0fa24af2ca41a15c9ddfa68ad6654986d9933e6c1b4cf4c9982217377afd31bf"
+  },
+  "tests": [
+    "other-wallet-positions-marked-failed: a second bot on another wallet resumes on the same database and marks the first wallet's open position failed"
+  ],
+  "claims": [
+    "other-wallet-positions-marked-failed"
+  ],
+  "assertions": [
+    {
+      "claim": "other-wallet-positions-marked-failed",
+      "file": "test/realpath/triage/AUD-DB-015.test.ts",
+      "testTitle": "other-wallet-positions-marked-failed: a second bot on another wallet resumes on the same database and marks the first wallet's open position failed",
+      "correctSha256": "7a2006c79baf3bf060acce21be53dd9f0ec64d6182bc358431ba1cb579196724",
+      "actualSha256": "dbf6a9a46d2f22717e8f92d3e1273f88eef962b4abbb422075bc779a4274b6c6"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T053108-15488-acabc8"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "other-wallet-positions-marked-failed"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T053114-8576-dbd572"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "other-wallet-positions-marked-failed"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T053120-10816-40fb06"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T053126-22732-4ca106"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T05:30:57.530Z",
+  "finishedAt": "2026-11-16T05:31:29.987Z"
+}

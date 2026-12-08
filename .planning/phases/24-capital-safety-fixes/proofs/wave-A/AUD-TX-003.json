@@ -1,0 +1,136 @@
+{
+  "id": "AUD-TX-003",
+  "kind": "finding",
+  "head": "de573c4deb5b46f4e1c999834a130a44b46a0e29",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "32973b04838e7a96971ba6211a4ba89270f7db3a",
+    "de573c4deb5b46f4e1c999834a130a44b46a0e29"
+  ],
+  "provedAt": "de573c4deb5b46f4e1c999834a130a44b46a0e29",
+  "revertedPaths": [
+    "scripts/red-proof-conversions.ts",
+    "src/anti-rug/exitTrigger.ts",
+    "src/bot.ts",
+    "src/exitEngine.ts",
+    "src/utils/envNumber.ts",
+    "src/utils/exitWatchdog.ts",
+    "src/utils/mevStrategies/flashbots.ts",
+    "src/utils/mevStrategies/reconciliation.ts",
+    "src/utils/mevStrategies/types.ts",
+    "src/utils/nonceAuthority.ts",
+    "src/utils/txManager.ts",
+    "src/utils/withTimeout.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-TX-003.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-TX-003.test.ts": "f0419b4dda1a9e5792522f52a3fc75cfedb5ed0272221cf5c2b62e043abc52e1"
+  },
+  "tests": [
+    "antirug-exit-queued-behind-buy: a rug of position A while a snipe of token B escalates privately gets an emergency sell that does not start within its 60 s budget and runs only after the buy lets go",
+    "timed-out-waiter-never-runs: a routine waiter behind a holder kept past NONCE_LOCK_WAIT_MS is dropped and never runs after the holder releases"
+  ],
+  "claims": [
+    "antirug-exit-queued-behind-buy",
+    "timed-out-waiter-never-runs"
+  ],
+  "assertions": [
+    {
+      "claim": "antirug-exit-queued-behind-buy",
+      "file": "test/realpath/triage/AUD-TX-003.test.ts",
+      "testTitle": "antirug-exit-queued-behind-buy: a rug of position A while a snipe of token B escalates privately gets an emergency sell that does not start within its 60 s budget and runs only after the buy lets go",
+      "correctSha256": "d38bb1af983040192abbc371ca25a225b871c809f66778ef073d4c6bc03ae912",
+      "actualSha256": "dd47bf707a517c79a399bb8c726672abe3de56d313ae8781f0e8dd34923d4005"
+    },
+    {
+      "claim": "timed-out-waiter-never-runs",
+      "file": "test/realpath/triage/AUD-TX-003.test.ts",
+      "testTitle": "timed-out-waiter-never-runs: a routine waiter behind a holder kept past NONCE_LOCK_WAIT_MS is dropped and never runs after the holder releases",
+      "correctSha256": "aa428e6f6ecab39145c8b94feb1908547585abc9ad051e5eecb4b03c3a56a8e3",
+      "actualSha256": "89f1c8d712e08643042531a58cb6850a448327e7a2edc19313a3611483ce399f"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T005014-9124-7950c7"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "antirug-exit-queued-behind-buy",
+        "timed-out-waiter-never-runs"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T005019-16936-8fbc53"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "antirug-exit-queued-behind-buy",
+        "timed-out-waiter-never-runs"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T005025-23300-67145a"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T005030-16404-bf191e"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T00:50:02.568Z",
+  "finishedAt": "2026-11-16T00:50:33.959Z"
+}

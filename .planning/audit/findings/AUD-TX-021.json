@@ -43,10 +43,17 @@
     }
   ],
   "sibling_sites_checked": "reconciliation.ts:322, :328, and receiptDecoder.ts:62 (recorded gas cost also omits Base L1 data).",
-  "status": "confirmed",
+  "status": "verified",
   "severity_rationale": "S3: needs a wallet funded very thinly and costs above the buffers, which over-reserve in normal conditions.",
   "recommendation": "Include the priority fee and Base L1 data fee in the reserve; decide in card TX-02. Phase 29 (S2-S4). Nothing is fixed in Phase 22 (NAC-13).",
   "external_sources": [
     "codex-TX-12"
-  ]
+  ],
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "the exit reserve counts the sell tip ceiling and, on Base, the buffered L1 data fee read from the GasPriceOracle (a failed read refuses the buy as unaffordable)",
+    "test_id": "AUD-TX-021",
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-TX-021.json"
+  }
 }

@@ -1,0 +1,17 @@
+{
+  "v2Fixtures": ["test/fork/fixtures/rugs/eth-v2-horse.json"],
+  "v3RugTxs": [],
+  "v3ScanHits": [
+    { "tx": "0x063146dc39169f94519653cc01abac64bd80e70aaeb978dbc6761058646181be", "source": "found on chain by the fork-capture scan of blocks 25900000..25950400 (24-04 Task 7, first operator run, 2026-11-14); public page https://etherscan.io/tx/0x063146dc39169f94519653cc01abac64bd80e70aaeb978dbc6761058646181be" },
+    { "tx": "0xdef7346d4de173ee2226c328a8a097355f7bf074710bfe8be211d9168a055d69", "source": "found on chain by the fork-capture scan of blocks 25900000..25950400 (24-04 Task 7, first operator run, 2026-11-14); public page https://etherscan.io/tx/0xdef7346d4de173ee2226c328a8a097355f7bf074710bfe8be211d9168a055d69" },
+    { "tx": "0x2b270145d8a05f68690cddf4ca16f37ec3292defa28a4aa282641deb0594efd6", "source": "found on chain by the fork-capture scan of blocks 25900000..25950400 (24-04 Task 7, first operator run, 2026-11-14); public page https://etherscan.io/tx/0x2b270145d8a05f68690cddf4ca16f37ec3292defa28a4aa282641deb0594efd6" }
+  ],
+  "taxedTokens": [
+    { "token": "0xfAd45E47083e4607302aa43c65fB3106F1cd7607", "symbol": "HOGE", "source": "https://www.coingecko.com/en/coins/hoge-finance" },
+    { "token": "0xA2b4C0Af19cC16a6CfAcCe81F192B024d625817D", "symbol": "KISHU", "source": "https://www.coingecko.com/en/coins/kishu-inu" },
+    { "token": "0x45804880De22913dAFE09f4980848ECE6EcbAf78", "symbol": "PAXG", "source": "https://www.coingecko.com/en/coins/pax-gold" },
+    { "token": "0xa7DE087329BFcda5639247F96140f9DAbe3DeED1", "symbol": "STA", "source": "https://www.coingecko.com/en/coins/statera" }
+  ],
+  "scanWindow": { "from": 25900000, "to": 25950400 },
+  "notes": "Public candidates for scripts/fork-capture.ts all (plan 24-04 Task 6, updated in Task 7). taxedTokens: well-known fee-on-transfer tokens trading against WETH on Uniswap V2; each address checked against CoinGecko's public coin API on 2026-11-14 (HOGE's 2 % transfer tax is stated there; KISHU reflection tax, PAXG transfer fee and STA burn-on-transfer are their issuers' documented designs); the fork check measures each tax on-chain, so a candidate that turns out untaxed is recorded as such; the capture also looks up each token's WETH Uniswap V3 pool (taxedV3, D-34's V3 half). v3RugTxs: Task 6 found no public write-up naming a Uniswap V3 liquidity-removal rug transaction, so the first operator run (2026-11-14) scanned the 7-day scanWindow on chain: 132 WETH pools created, 55 V3 Burns, and these three removal transactions classified as rugs (at least 90 % of in-range liquidity removed to a non-locker within 7200 blocks of the pool's first Mint); that run then refused to write its output on a false positive of its own secret scan (fixed in Task 7). The three are listed under v3ScanHits by tx hash only (v3RugTxs keeps its { tx, pool, source } contract and stays empty: no public write-up named one): no pool is named, so each pool is taken from its removal receipt on the re-run and classified again there; the scanWindow scan stays as the fallback and runs only if none of the three classifies as a rug. The source fields are public web pages or this on-chain scan, never an RPC endpoint."
+}

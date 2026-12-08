@@ -1,0 +1,71 @@
+{
+  "id": "AUD-TESTI-030",
+  "title": "The SAFE-02 rail ledger named each process's file by pid alone (<run>/<pid>.jsonl), and Windows reuses pids, so a later process with a dead process's pid appended to and read that process's file: readLedger() mixed two processes' lines (a flaky childRails failure), and a ledger self-check could pass on another process's old evidence",
+  "kind": "finding",
+  "area": "test",
+  "slice": "TESTI",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [
+    "C15"
+  ],
+  "files": [
+    "test/rails/core.cjs"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "test/rails/core.cjs:183-184@337aa0b37ed392f14b6b82221109db303cdbe71c",
+      "note": "createState names the per-process ledger file path.join(ledgerDir, process.pid + '.jsonl'): the pid is the only process identity in the name"
+    },
+    {
+      "type": "code",
+      "ref": "test/rails/core.cjs:465-490@337aa0b37ed392f14b6b82221109db303cdbe71c",
+      "note": "readLedger() returns every line of <run>/<pid>.jsonl as this process's ledger (and readLedger({ pid }) reads any pid's file the same way), so lines a dead process with the same pid wrote to that file come back as this process's own"
+    },
+    {
+      "type": "command",
+      "ref": "export PATH=/c/Users/jackc/AppData/Local/nvm/v22.16.0:$PATH; node node_modules/vitest/vitest.mjs run --project unit --project integration --project realpath (orchestrator post-plan gate after 24-01, full railed suite at 337aa0b37ed392f14b6b82221109db303cdbe71c, Node 22.16.0, 2026-11-14)",
+      "note": "test/unit/rails/childRails.test.ts \"envOverrides {DASHBOARD_API_KEY: ''} reaches the child and is ledgered by key only\" failed at line 79: expected [ { key: 'DB_PATH' }, ...(1) ] to deeply equal [ { key: 'DASHBOARD_API_KEY' } ]. The run folder run-20261114T163224-11952-a213e3 holds 10284.jsonl with 7 lines from two processes with pid 10284: ppid 3556 at 16:32:44.117Z (worker-start, env-override DB_PATH) and the probe, ppid 13712 at 16:34:14.483Z (worker-start, env-override DASHBOARD_API_KEY, net-deny, db-tripwire, data-access-blocked). The same test passed in the baseline run and in 24-01's executor run (1 failure in 3 full runs)"
+    },
+    {
+      "type": "command",
+      "ref": "export PATH=/c/Users/jackc/AppData/Local/nvm/v22.16.0:$PATH; node node_modules/vitest/vitest.mjs run --project unit test/unit/rails/ledgerPidReuse.test.ts (the regression test of 55483aa3faef30c18da27e1828e5e03511b389a5 run against the previous test/rails/core.cjs, Node 22.16.0, 2026-11-14)",
+      "note": "RED: a railed child in its own ledger run plants a foreign same-pid entry (ppid 1, kind planted-foreign) in <run>/<pid>.jsonl, and readLedger() returns it: \"expected [ 'old-name' ] to deeply equal []\" at ledgerPidReuse.test.ts:56 (3 of 5 failed: also the file-name and foreign-pid cases); GREEN 5 of 5 with the fix"
+    },
+    {
+      "type": "command",
+      "ref": "export PATH=/c/Users/jackc/AppData/Local/nvm/v22.16.0:$PATH; node node_modules/vitest/vitest.mjs run --project unit --project integration --project realpath (full railed suite at 557219e, Node 22.16.0, 2026-11-14, run-20261114T170313-12732-17981c), then a count of the run folder's <pid>-<nonce>.jsonl names by pid",
+      "note": "pid reuse is routine, not rare: 476 processes wrote a ledger file in one full run, under 376 distinct pids; 82 pids were used by more than one process (at most 4). Under the old <pid>.jsonl name each of those groups would have shared one file; with the fix each process has its own (476 files, 0 old-name files), and the run summary is unchanged (831 entries, unparseableLines 0, nonLoopbackAllowed 0, telegramAllowed 0)"
+    }
+  ],
+  "sibling_sites_checked": "Every place that builds, parses or globs a ledger file name (git grep for ledgerFile, ledgerPath, readLedger, rail-ledger, ledgerDir and .jsonl over test, scripts, src, .github, the vitest configs and .planning/audit/tools): only test/rails/core.cjs (createState, readLedger) derives a name from a pid, and only test/rails/selfcheck.cjs check 9 pinned the old name. Every whole-run reader lists every *.jsonl in a run folder and is unaffected by the name: test/rails/ledgerRun.ts readEntries (the run summary, so nonLoopbackAllowed and telegramAllowed always counted every line), the case-run readers in test/unit/rails/dotenvSrcSkip.test.ts, test/realpath/env/envMatrix.test.ts, test/realpath/harnessRestart.test.ts, test/realpath/triage/AUD-BUY-001, AUD-DB-005, AUD-DB-006, AUD-DB-007 .test.ts and fixtures/crashRun.ts; scripts/verify-prod-untouched.ts --require-ledger reads only summary.json. The per-process readers that relied on the old name are the readLedger() callers: selfcheck.cjs:213, :401, :475, :506, :516, :538, the probes childProbe.cjs:164, dotenvProbe.ts:47, notifierProdPathProbe.ts:90, and the tests netDeny.test.ts:219-221, envSentinel.test.ts:100, notifierRefusal.test.ts:50, railsIntegration.test.ts:75, notifierRefusalIntegration.test.ts:32, forkRails.fork.test.ts:119; none passes another process's pid. Outside a run every process writes under no-run/, which accumulates across runs (76 old-name files on 2026-11-14, none yet holding two processes). One related summary field is left as it is: ledgerRun.ts workersByProject lists the distinct pids of worker-start entries, so two workers that shared a pid count once; verify-prod-untouched.ts uses it only to require a non-empty list per expected project.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3 (misleading test results), capital none, graded by the orchestrator-assigned executor (between plans 24-01 and 24-02) under the operator's standing instruction of 2026-11-11 (\"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"), without a stop. Test infrastructure only: no src/ path, no deny or allow decision reads the ledger (each rail blocks on its own), and the run summary that carries nonLoopbackAllowed and telegramAllowed reads every file, so the protection and its run verdict were never weakened. The observed harm is a flaky false failure. The false-pass direction (a self-check of the form \"my ledger contains X\" passing on another process's old entry) needs a reused pid in the same run folder, which is routine (82 of 376 pids in one full run were shared), and also a rail that still throws but stops writing its entry, because the self-checks also assert the block itself; it cannot hide an S0/S1 bot defect, so not S2. Not tagged rail: no rail lets a test reach the live data, .env or the network.",
+  "duplicate_of": null,
+  "related": [],
+  "tags": [
+    "test-quality"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Done in Phase 24 between plans 24-01 and 24-02 (operator: \"Fix it now (Recommended)\"): 55483aa names each process's file <pid>-<nonce>.jsonl with a 16-hex nonce taken once at the first install and kept on the rails state, so a re-install keeps the file; readLedger() and readLedger({ runId }) read only this process's own file, and readLedger({ pid }) with another pid is refused with a TypeError. Regression test test/unit/rails/ledgerPidReuse.test.ts with test/rails/probes/ledgerPidReuseProbe.cjs.",
+  "reported_by": [
+    "claude (Phase 24 orchestrator gate after 24-01)",
+    "claude (Phase 24 orchestrator-assigned fix executor)"
+  ],
+  "found_date": "2026-11-14",
+  "audited_sha": "337aa0b37ed392f14b6b82221109db303cdbe71c",
+  "affected_cases": [
+    "test/unit/rails/childRails.test.ts \"envOverrides {DASHBOARD_API_KEY: ''} reaches the child and is ledgered by key only\" (observed failure)",
+    "every readLedger() presence or count check in test/rails/selfcheck.cjs, the probes childProbe.cjs, dotenvProbe.ts and notifierProdPathProbe.ts, and netDeny, envSentinel, notifierRefusal, railsIntegration and notifierRefusalIntegration tests"
+  ],
+  "escaped_regression": "A rail that kept blocking but stopped writing its ledger entry would still pass a \"my ledger contains X\" check whenever a dead process with the same pid had left that entry in the same run folder (or in no-run/ across days); and a count check could fail, or pass, on the other process's lines.",
+  "fixed_by": "55483aa3faef30c18da27e1828e5e03511b389a5",
+  "red_proof": "test/unit/rails/ledgerPidReuse.test.ts against the previous core.cjs: \"expected [ 'old-name' ] to deeply equal []\" at line 56 (the planted same-pid entry in <run>/<pid>.jsonl came back from readLedger()); GREEN 5 of 5 at 55483aa.",
+  "owner_phase": "24",
+  "found_phase": "24"
+}

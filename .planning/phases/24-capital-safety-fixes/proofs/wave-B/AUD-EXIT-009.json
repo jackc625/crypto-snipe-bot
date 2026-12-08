@@ -1,0 +1,142 @@
+{
+  "id": "AUD-EXIT-009",
+  "kind": "finding",
+  "head": "225c871cf4eb157cd7b0a53e7a0cdae788aedf6d",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "225c871cf4eb157cd7b0a53e7a0cdae788aedf6d"
+  ],
+  "codeCommits": [],
+  "provedAt": "225c871cf4eb157cd7b0a53e7a0cdae788aedf6d",
+  "revertedPaths": [
+    "src/exitEngine.ts",
+    "src/utils/mevStrategies/bloxroute.ts",
+    "src/utils/mevStrategies/passthrough.ts",
+    "src/utils/mevStrategies/reconciliation.ts",
+    "src/utils/mevStrategies/types.ts",
+    "src/utils/txManager.ts",
+    "src/utils/txSettle.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-TX-002.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-TX-002.test.ts": "1d3441d650943e48530ef81da104b3eb71ff42d8d5c96aba47bdffea8324b790"
+  },
+  "tests": [
+    "antirug-waits-behind-own-stuck-approval: a routine exit of T stuck in its approval wrap at the routine ceiling, then anti-rug fires on T and upgrades it; the approval is re-sent on the stuck nonce at the anti-rug fee and the sell follows on the next nonce with anti-rug settings",
+    "antirug-waits-behind-stuck-routine-fallback: a routine public fallback sell of U stuck at its routine ceiling, then an anti-rug exit of T takes its nonce; the routine attempt ends preempted-by-antirug, not a failed exit, and U stays pending and armed",
+    "approval-wait-holds-wallet-lock: an exit whose approval is never mined keeps the wallet lock, and a later operation for the wallet does not start within a 30-minute fake-time window (150 blocks)"
+  ],
+  "claims": [
+    "antirug-waits-behind-own-stuck-approval",
+    "antirug-waits-behind-stuck-routine-fallback",
+    "approval-wait-holds-wallet-lock"
+  ],
+  "assertions": [
+    {
+      "claim": "antirug-waits-behind-own-stuck-approval",
+      "file": "test/realpath/triage/AUD-TX-002.test.ts",
+      "testTitle": "antirug-waits-behind-own-stuck-approval: a routine exit of T stuck in its approval wrap at the routine ceiling, then anti-rug fires on T and upgrades it; the approval is re-sent on the stuck nonce at the anti-rug fee and the sell follows on the next nonce with anti-rug settings",
+      "correctSha256": "c0e227b7c4361740b3d2d847dba58cc55dd7a284aef96e3b3e197209dc14c69d",
+      "actualSha256": "f345ab504a1a0cd0b5117104a89687bb5a0bc31f0628b88c4d04d1f001afaea6"
+    },
+    {
+      "claim": "antirug-waits-behind-stuck-routine-fallback",
+      "file": "test/realpath/triage/AUD-TX-002.test.ts",
+      "testTitle": "antirug-waits-behind-stuck-routine-fallback: a routine public fallback sell of U stuck at its routine ceiling, then an anti-rug exit of T takes its nonce; the routine attempt ends preempted-by-antirug, not a failed exit, and U stays pending and armed",
+      "correctSha256": "75703b6f96d812199ae8815db8908a9e4783ee3348e47cf8eefa4374103ed61c",
+      "actualSha256": "1952c255b133df0b3ff14c897b0fdcf0b2bcd04b6de5b51ecc689c2f335d0941"
+    },
+    {
+      "claim": "approval-wait-holds-wallet-lock",
+      "file": "test/realpath/triage/AUD-TX-002.test.ts",
+      "testTitle": "approval-wait-holds-wallet-lock: an exit whose approval is never mined keeps the wallet lock, and a later operation for the wallet does not start within a 30-minute fake-time window (150 blocks)",
+      "correctSha256": "e3a75fa5cb4e77539ac7ca0ebde2ad17de556129f3e305a724d8c7a05afcf2fa",
+      "actualSha256": "41e9b46ab2bfbe076565c93ec3255162c6314afcedc74f5c8a29b13da9c9182e"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T194456-15280-8e8a47"
+      },
+      "total": 3,
+      "failed": 3,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "approval-wait-holds-wallet-lock",
+        "antirug-waits-behind-own-stuck-approval",
+        "antirug-waits-behind-stuck-routine-fallback"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T194502-16888-54759c"
+      },
+      "total": 3,
+      "failed": 3,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "approval-wait-holds-wallet-lock",
+        "antirug-waits-behind-own-stuck-approval",
+        "antirug-waits-behind-stuck-routine-fallback"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T194509-21696-2b0efc"
+      },
+      "total": 3,
+      "failed": 0,
+      "passed": 3,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T194515-852-f52268"
+      },
+      "total": 3,
+      "failed": 0,
+      "passed": 3,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-18T19:44:29.578Z",
+  "finishedAt": "2026-11-18T19:45:19.091Z"
+}

@@ -99,7 +99,7 @@ null/omitted for V2.
 
 | Property | Value |
 |----------|-------|
-| Token | HORSE (token address resolved at fork-test run time per the notes field) |
+| Token | HORSE `0x88ee6CEBfeFe54A33504e7256aDFa5846aD22405` (resolved on-chain, Phase 24) |
 | Pair address | `0x77A838d43Aa717b5C0eEd82E3A3078560e9429b3` |
 | LP-add block | 18401564 |
 | **LP-removal block** | **18401609** |
@@ -114,9 +114,12 @@ the pair, advances the chain to replay `lpRemovalBlock`, asserts
 `evaluateRugSignals` returns
 `verdict='unsafe'` + `signals: { lpRemovedPct: >99, allowlistHit: 'unsafe', v2ReservePctBelow: >99 }`.
 
-`tokenAddress` and `destinationOnBurn` are intentionally `null` in the
-shipped fixture — the fork test resolves them by reading
-`provider.getTransactionReceipt(lpRemovalTxHash)` at run time:
+**Phase 24 (plan 24-04):** `tokenAddress` (`0x88ee6CEBfeFe54A33504e7256aDFa5846aD22405`) and
+`destinationOnBurn` (`0xDE18179809dfe4FD50Bc550daF125296dB33b03A`) are now filled, resolved
+on-chain by `scripts/fork-capture.ts v2-fixture` at block 18401608 from the operator's read-only
+capture, so no replay resolves a pin at run time (the Phase 24 fork checks validate them with
+`validateForkFixture` first). They were originally shipped `null` and resolved from
+`provider.getTransactionReceipt(lpRemovalTxHash)`, the same values the capture read:
 - The Burn event payload's `to` topic (topic[2]) decodes to the scammer
   destination (expected suffix `…33b03A`).
 - The pair contract's `token0()` / `token1()` view functions identify
@@ -150,11 +153,30 @@ cover the V3 detector branches in `test/fork/antiRugDetector.fork.test.ts`
 while the real fixture is being resolved — same fallback pattern as
 Phase 18.
 
+### Captured V3 rugs (Phase 24, plan 24-04, D-55)
+
+Three real Uniswap V3 liquidity-removal rugs on Ethereum mainnet, found by the read-only
+`scripts/fork-capture.ts` V3 Burn scan of blocks 25900000..25950400 and each verified with
+`v3-rug --tx` (100 % of the pool's in-range liquidity removed within 35 blocks of the first Mint,
+position owner not in the ETH V3 locker allowlist). `destinationOnBurn` and `destinationOnCollect`
+are the NonfungiblePositionManager in all three: a manager-held position burns with the manager
+as owner, and the pool Collect paid the manager. The OD-14 replay and the D-42 count in
+`test/fork/phase24/` read every `eth-v3-*.json` here except this template.
+
+| Fixture | Token | Pool | Fee | Removal block | Fork pin |
+|---------|-------|------|-----|---------------|----------|
+| `eth-v3-kek.json` | KEK `0x7777717b75815Db52cd382A3cb46D8af0930f0CD` | `0xD2667B9eDd196D58c9B0CCF3C612ae82c292b4b9` | 10000 | 25902450 | 25902449 |
+| `eth-v3-agi.json` | AGI `0x5b3eBe84f52Ac0D2Cc531246F09cd156560115b5` | `0x90eCC41CA6e4e1c6B2863968295cD800BD62d729` | 10000 | 25905049 | 25905048 |
+| `eth-v3-decist.json` | DECIST `0x69Ad632AB1C81E1563e9Fe1Ada2Dabf971aa54B8` | `0x2a62F1dBaf6D841320458e3e069c0ee4eF1C7958` | 10000 | 25905451 | 25905450 |
+
 ### Wave-1 V3 Backfill Tracker
 
 | Slug | `tokenAddress` resolved | `poolAddress` resolved | `forkBlockNumber` pinned | Owner | Status |
 |------|-------------------------|-------------------------|---------------------------|--------|--------|
-| `eth-v3-CANDIDATE` | ❌ | ❌ | ❌ | @jackcutrara | Pending Wave-1 |
+| `eth-v3-CANDIDATE` | n/a | n/a | n/a | @jackcutrara | Kept as the null template; superseded by the three captured fixtures above (Phase 24) |
+| `eth-v3-kek` | ✅ | ✅ | ✅ 25902449 | @jackcutrara | Captured (Phase 24, 24-04) |
+| `eth-v3-agi` | ✅ | ✅ | ✅ 25905048 | @jackcutrara | Captured (Phase 24, 24-04) |
+| `eth-v3-decist` | ✅ | ✅ | ✅ 25905450 | @jackcutrara | Captured (Phase 24, 24-04) |
 
 Once a fixture's data is resolved live, edit the JSON file in-place — set
 `tokenAddress`, `poolAddress`, `lpAddBlock`, `lpRemovalBlock`,
@@ -212,8 +234,18 @@ blocked on these resolutions.
 
 | Fixture | Field(s) Pending | Wave-1 Follow-up Task | Owner | Next Step |
 |---------|------------------|------------------------|--------|-----------|
-| `eth-v2-horse.json` | `tokenAddress`, `destinationOnBurn` | Resolve at fork-test run time via `provider.getTransactionReceipt(lpRemovalTxHash)` | @jackcutrara | Run `npm run test:fork -- antiRugDetector` against operator's Alchemy archive RPC; the fork test extracts both values from the receipt logs and bakes them into the fixture JSON if absent. Alternatively, browse Etherscan tx `0xed945fa472…ebf3952` Token Transfers tab manually. |
-| `eth-v3-CANDIDATE.json` | `tokenAddress`, `poolAddress`, `lpAddBlock`, `lpRemovalBlock`, `removalTxHash`, `forkBlockNumber`, `destinationOnBurn`, `destinationOnCollect` | Discover a real V3 rug during the 7-day dry-run window via honeypot.is V3 feed OR DEX Screener V3 graveyard | @jackcutrara | (1) Poll honeypot.is V3 API for `rugged_status` flagged tokens. (2) Pick one with verifiable LP-removal tx hash on Etherscan. (3) Pin `forkBlockNumber = lpRemovalBlock - 1`. (4) Edit this fixture in-place and update the Wave-1 tracker table. |
+| `eth-v2-horse.json` | none | Resolved in Phase 24 (plan 24-04): `tokenAddress` and `destinationOnBurn` filled from the operator's read-only capture (`scripts/fork-capture.ts v2-fixture`, block 18401608) | @jackcutrara | Done |
+| `eth-v3-CANDIDATE.json` | none (template) | Superseded in Phase 24 (plan 24-04, D-55) by `eth-v3-kek.json`, `eth-v3-agi.json`, `eth-v3-decist.json`; the template stays null on purpose | @jackcutrara | Done |
+
+---
+
+## Taxed-token fixtures (Phase 24, D-34)
+
+`test/fork/fixtures/taxed/eth-v2-taxed-candidates.json` (`[{ token, pair, block }]`, four
+fee-on-transfer tokens with a WETH V2 pair holding at least 2 WETH at the block) and
+`test/fork/fixtures/taxed/eth-v3-taxed-candidates.json` (`[{ token, pool, fee, block }]`, one WETH
+V3 pool) come from the same capture (`taxed-v2` and its V3 lookup); `test/fork/phase24/d34-taxed-token.fork.test.ts`
+reads both. Public source pages for the candidates stay only in `test/fork/fixtures/capture-candidates.json`.
 
 ---
 

@@ -1,0 +1,133 @@
+{
+  "id": "AUD-TX-019",
+  "kind": "finding",
+  "head": "5eb04cf4277513c360fec6be88cfc081af0e9ed2",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "5eb04cf4277513c360fec6be88cfc081af0e9ed2"
+  ],
+  "codeCommits": [],
+  "provedAt": "5eb04cf4277513c360fec6be88cfc081af0e9ed2",
+  "revertedPaths": [
+    "src/bot.ts",
+    "src/chainRegistry.ts",
+    "src/exitEngine.ts",
+    "src/utils/envNumber.ts",
+    "src/utils/mevStrategies/bloxroute.ts",
+    "src/utils/mevStrategies/flashbots.ts",
+    "src/utils/mevStrategies/passthrough.ts",
+    "src/utils/mevStrategies/reconciliation.ts",
+    "src/utils/mevStrategies/types.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-TX-019.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-TX-019.test.ts": "4bdf754ad4040e8f466ff38e5e3f74ae27c64e6966972a433df526b47ef44597"
+  },
+  "tests": [
+    "antirug-capped-by-routine-ceiling: at a 200 gwei base fee an anti-rug sell is sent above its own 300 gwei ceiling",
+    "base-fee-spike-uncapped: at a 400 gwei base fee a buy and a routine sell are sent, though the routine ceiling is 100 gwei"
+  ],
+  "claims": [
+    "antirug-capped-by-routine-ceiling",
+    "base-fee-spike-uncapped"
+  ],
+  "assertions": [
+    {
+      "claim": "antirug-capped-by-routine-ceiling",
+      "file": "test/realpath/triage/AUD-TX-019.test.ts",
+      "testTitle": "antirug-capped-by-routine-ceiling: at a 200 gwei base fee an anti-rug sell is sent above its own 300 gwei ceiling",
+      "correctSha256": "dc3ca6f04ece70d5e6cb30ed7f796f045e00de4b93719b703273b81c6d92c7e6",
+      "actualSha256": "39620d5beb6dfc3d72af3fa2f7f3aa5d7ea8e3cf367fb0de4cd9734639b6cb82"
+    },
+    {
+      "claim": "base-fee-spike-uncapped",
+      "file": "test/realpath/triage/AUD-TX-019.test.ts",
+      "testTitle": "base-fee-spike-uncapped: at a 400 gwei base fee a buy and a routine sell are sent, though the routine ceiling is 100 gwei",
+      "correctSha256": "96578b014a1476d01cb1cbb97db123e8d0cdc752bd043a59323b8b706070282a",
+      "actualSha256": "aee39d50697949b54c8f203a304cc0e36893de2e78bc795219fa7737215f8972"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T001841-21260-c186b7"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "base-fee-spike-uncapped",
+        "antirug-capped-by-routine-ceiling"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T001846-22376-2285f8"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "base-fee-spike-uncapped",
+        "antirug-capped-by-routine-ceiling"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T001850-4848-fecb51"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T001855-19956-892825"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-18T00:18:18.309Z",
+  "finishedAt": "2026-11-18T00:18:57.752Z"
+}

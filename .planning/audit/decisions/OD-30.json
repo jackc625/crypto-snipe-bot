@@ -3,7 +3,7 @@
   "title": "Token safety gates that do not test what they are named for",
   "area": "BUY",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "options": [
     {
       "id": "keep-current",
@@ -35,9 +35,26 @@
     "AUD-BUY-016",
     "AUD-BUY-027",
     "AUD-BUY-028",
-    "AUD-BUY-032"
+    "AUD-BUY-032",
+    "AUD-BUY-046",
+    "AUD-BUY-051",
+    "AUD-BUY-055",
+    "AUD-BUY-059"
   ],
-  "decided": null,
+  "decided": {
+    "date": "2026-11-13",
+    "ruling": "- **D-14 (OD-30): fix-each-gate where it can work, remove-dead-gates where it cannot.**\n  - Fix: a real V3 depth check against the configured per-chain `<PREFIX>_MIN_LIQUIDITY` (AUD-BUY-015; provisional on UFV-07); filter factory events and pools to wrapped-native pairs (AUD-BUY-027); the LP lock share (D-15, AUD-BUY-028); the GoPlus query on the token, not the pair, reading `is_locked` as the string `\"1\"` per the GoPlus docs, plus a Unicrypt timeout (AUD-BUY-016, which re-records `public-v2-buy` through a `behavior:` commit, AC-49); proxy implementation reading if AUD-BUY-014 is confirmed.\n  - Remove: the anti-bot selector scan and the always-empty blocklist (AUD-BUY-013; stripping the `0x` prefix would block every token, since `allowance` is in every ERC20), and the unused honeypot adapters (AUD-BUY-032). Alerts and logs say \"not checked\" where those gates were.",
+    "ruling_ids": [
+      "D-14"
+    ],
+    "ruling_sha256": "298b446a1d5ec1f1933fd939bb4e5dfad328c6c4f9d277cc11f2601b14d3d4f7",
+    "option_ids": [
+      "fix-each-gate",
+      "remove-dead-gates"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md",
+    "provisional": "D-49: the V3 depth check (AUD-BUY-015) stands unless UFV-07 on the mainnet fork contradicts its premise; plan 24-04 records the result before that fix lands"
+  },
   "needed_by": "Phase 24 discussion (capital fixes, after the Phase 23 real-path proof)",
   "proposed_from": "BUY-05"
 }

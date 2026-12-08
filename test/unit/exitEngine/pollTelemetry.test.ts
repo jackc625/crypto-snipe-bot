@@ -34,8 +34,32 @@ const getExitStateGet = vi.fn();
 vi.mock('../../../src/utils/db', () => ({
     db: {},
     insertTrade: { run: vi.fn() },
+    // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+    insertExitAttempt: vi.fn(() => 1),
+    appendExitAttemptHash: vi.fn(),
+    resolveExitAttempt: vi.fn(() => true),
+    markExitAttemptReorgedOut: vi.fn(() => true),
+    getExitAttempt: vi.fn(() => undefined),
+    selectUnresolvedExitAttempts: vi.fn(() => []),
+    hasUnresolvedExitAttempt: vi.fn(() => false),
+    // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): the anti-rug circuit breaker state (schema 16).
+    recordBreakerTrip: vi.fn(),
+    updateBreakerTripEvents: vi.fn(),
+    recordBreakerReset: vi.fn(() => true),
+    selectTrippedBreakers: vi.fn(() => []),
+    getBreakerRow: vi.fn(() => undefined),
+    selectOtherExitAttemptsOnChain: vi.fn(() => []),
+    parseExitAttemptHashes: vi.fn(() => []),
+    runInTransaction: vi.fn((fn: () => unknown) => fn()),
+    recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+        const r = undefined as { lastInsertRowid?: number | bigint } | undefined;
+        const rowId = Number(r?.lastInsertRowid ?? 1);
+        also?.(rowId, true);
+        return { rowId, inserted: true };
+    }),
     updateTradeStatus: { run: vi.fn() },
     upsertExitState: { run: upsertExitStateRun },
+    rebaselineExitState: { run: vi.fn() }, // plan 24-17 Task 3 (D-30): the legacy-row re-baseline statement
     getExitState: { get: getExitStateGet },
     deleteExitState: { run: vi.fn() },
     getTradeIdForPendingToken: { get: vi.fn() },
@@ -68,6 +92,9 @@ const registerExitMonitorMock = vi.fn();
 const tryEnqueuePositionMock = vi.fn().mockReturnValue(true);
 const releasePositionQueueMock = vi.fn();
 vi.mock('../../../src/utils/exitManager', () => ({
+    // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
+    requestAntiRugUpgrade: () => null,
+    markAntiRugAttempt: () => {},
     tryAcquireSellLock: vi.fn().mockReturnValue(true),
     releaseSellLock: vi.fn(),
     clearAllTimersForToken: vi.fn(),
@@ -105,6 +132,10 @@ vi.mock('ethers', async () => {
         this.approve = () => Promise.resolve({ wait: () => Promise.resolve(null) });
         // price == entry (default) so no trigger fires; a test sets priceState
         // below to force a stop-loss trigger.
+// Plan 24-17 Task 2 (AUD-EXIT-003, D-30): the exit price is WETH wei per whole token from the probe quote and
+        // the token's decimals; a resumed position probes with the buy amount (1e16), so 16 decimals keep this mock's
+        // price equal to its quote, as before.
+        (this as unknown as { decimals: () => Promise<bigint> }).decimals = () => Promise.resolve(16n);
         this.getAmountsOut = () => Promise.resolve([0n, priceState.amountOut]);
         this.interface = { encodeFunctionData: () => '0xdeadbeef' };
     }
@@ -147,6 +178,8 @@ const V2_DEX = {
 const STATE_ROW = {
     trade_id: 300,
     entry_price: 1000,
+    probe_amount_raw: '10000000000000000', // plan 24-17 Task 3 (D-30): the stored probe (1e16) and decimals (16) price as the mocked quote
+    token_decimals: 16,
     high_water_mark: 1000,
     trailing_activated: 0,
     partial_tiers_completed: '[]',
@@ -211,7 +244,7 @@ async function runOnePollCycle(
             '0xToken00000000000000000000000000000000T30',
             null,
             '0.01',
-            300,
+            { kind: 'trade', tradeId: 300 },
         );
     } else {
         await mod.startExitMonitor(
@@ -220,7 +253,7 @@ async function runOnePollCycle(
             '0xToken00000000000000000000000000000000T31',
             null,
             '0.01',
-            301,
+            { kind: 'trade', tradeId: 301 },
             1_000_000_000_000_000_000n,
         );
     }
@@ -335,7 +368,7 @@ describe('Finding C — poll trigger enqueues and returns (overruns stays false)
             '0xToken00000000000000000000000000000000T40',
             null,
             '0.01',
-            400,
+            { kind: 'trade', tradeId: 400 },
         );
 
         await vi.advanceTimersByTimeAsync(5000);
@@ -389,7 +422,7 @@ describe('Finding C — poll trigger enqueues and returns (overruns stays false)
             '0xToken00000000000000000000000000000000T41',
             null,
             '0.01',
-            401,
+            { kind: 'trade', tradeId: 401 },
         );
 
         await vi.advanceTimersByTimeAsync(5000);
@@ -421,7 +454,7 @@ describe('Finding C — poll trigger enqueues and returns (overruns stays false)
             '0xToken00000000000000000000000000000000T42',
             null,
             '0.01',
-            402,
+            { kind: 'trade', tradeId: 402 },
         );
 
         // Drive TWO poll periods. If the trigger had cleared the interval, the

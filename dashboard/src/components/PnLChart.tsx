@@ -3,13 +3,15 @@ import { createChart, AreaSeries, type IChartApi, type ISeriesApi, type AreaSeri
 import { TimeRangeSelector } from './TimeRangeSelector';
 
 interface PnLChartProps {
+  /** The chart's heading (plan 24-28, AUD-API-033: one chart per currency, "Cumulative P&L (ETH)"). */
+  title?: string;
   dataPoints: { time: number; value: number }[];
   range: string;
   onRangeChange: (range: string) => void;
   loading?: boolean;
 }
 
-export function PnLChart({ dataPoints, range, onRangeChange, loading }: PnLChartProps) {
+export function PnLChart({ title = 'Cumulative P&L', dataPoints, range, onRangeChange, loading }: PnLChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const posSeriesRef = useRef<ISeriesApi<'Area'> | null>(null);
@@ -101,7 +103,7 @@ export function PnLChart({ dataPoints, range, onRangeChange, loading }: PnLChart
   return (
     <div className="bg-surface-light rounded-lg border border-border p-4">
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-xl font-bold leading-[1.2]">Cumulative P&L</h3>
+        <h3 className="text-xl font-bold leading-[1.2]">{title}</h3>
         <TimeRangeSelector value={range} onChange={onRangeChange} />
       </div>
 

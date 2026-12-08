@@ -3,8 +3,10 @@
 //   - The real startTelegramListener builds its client on the setup.ts fake, connects and
 //     registers one handler.
 //   - deliverTelegramMessage hands that real inline handler a real-shaped NewMessage event. With
-//     both allowlists unset the handler runs its real route: an eth_getCode call for the address
-//     reaches the simulated node and the real "Contract not found on any chain" line is logged.
+//     the sender on the sender list (plan 24-11, D-10: an empty list allows no one, so the old
+//     "both allowlists unset" route case now lists its sender) the handler runs its real route: an
+//     eth_getCode call for the address reaches the simulated node and the real "Contract not found
+//     on any chain" line is logged.
 //     With both allowlists set and neither matching it rejects before any chain call, and an
 //     allowed sender on the same listener reaches the chain (the control).
 //   - Delivering with no handler registered fails loudly; disposal empties the handlers.
@@ -51,8 +53,8 @@ describe('realpath harness: the Telegram client fake and the real inline handler
         expect(logged('Telegram listener connected and listening')).toHaveLength(1);
     });
 
-    it('with both allowlists unset, an address the node has no code for runs the real route: eth_getCode for it reaches the node and "Contract not found on any chain" is logged', async () => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { TELEGRAM_ALLOWED_SENDERS: '', TELEGRAM_ALLOWED_CHANNELS: '' } });
+    it('with the sender on the sender list (mode sender), an address the node has no code for runs the real route: eth_getCode for it reaches the node and "Contract not found on any chain" is logged', async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { TELEGRAM_ALLOW_MODE: 'sender', TELEGRAM_ALLOWED_SENDERS: '424242', TELEGRAM_ALLOWED_CHANNELS: '' } });
         await sc.graph.telegramListener.startTelegramListener([sc.ctx]);
         const address = labelAddress('telegram.alpha.no-code');
         expect(getCodeCalls(sc.node.callLog, address)).toHaveLength(0);
@@ -75,7 +77,7 @@ describe('realpath harness: the Telegram client fake and the real inline handler
         await stepUntil(deliverTelegramMessage({ text: `new gem ${address}`, senderId: 999, chatId: '-100333' }));
         expect(sc.node.callLog.filter((c) => c.method === 'eth_getCode')).toHaveLength(0);
         // The real handler's own reason, with the IDs as the real library's toString() gives them.
-        expect(logged('Rejected message from non-whitelisted source')).toEqual([{ senderId: '999', chatId: '-100333' }]);
+        expect(logged('Rejected message from non-whitelisted source')).toEqual([{ op: 'telegram.rejected', mode: 'either', senderId: '999', chatId: '-100333' }]);
         expect(logged('Found contract address, routing to matching chains')).toHaveLength(0);
 
         // Control: the allowlist, and nothing else, stopped it. An allowed sender gets through.

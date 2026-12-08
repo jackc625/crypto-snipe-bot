@@ -33,6 +33,11 @@
 // a later poll sees 101. Should that first poll ever come after the 2 s mark, it records 101 and
 // block 102's event runs the same handler, which asks for block 101 and meets the same first null.
 //
+// AC-19 (Phase 24 plan 24-05, AUD-TX-009): when block 101 is mined (the trigger), the child prints
+// UNHANDLED_LISTENERS <n>, the number of process 'unhandledRejection' listeners at that moment, so
+// the test shows the fault is survived with no process-level handler (fault and healthy: 0; contained
+// installs one first).
+//
 // Work under test: sendTransaction. WORK_SETTLED once it has returned or rejected; WORK_PENDING
 // if not by the end of the window. Survival window: WINDOW_MS of real time from the first
 // eth_sendBundle, ended early once sendTransaction settles. 40 s covers block 102 (the next block,
@@ -80,6 +85,7 @@ async function main(): Promise<void> {
                 chain.include(TARGET, signed);
                 chain.setHead(TARGET);
                 mark(`MINED ${TARGET}`);
+                mark(`UNHANDLED_LISTENERS ${process.listenerCount('unhandledRejection')}`);
                 setTimeout(() => {
                     chain.setHead(TARGET + 1);
                     mark(`MINED ${TARGET + 1}`);
@@ -108,7 +114,8 @@ async function main(): Promise<void> {
     const { FlashbotsMevStrategy } = await import('../../../../src/utils/mevStrategies/flashbots');
     const authKey = process.env.FLASHBOTS_AUTH_KEY;
     if (!authKey) return setupError('the FLASHBOTS_AUTH_KEY sentinel is missing');
-    const strategy = new FlashbotsMevStrategy({ relayUrl: chain.httpUrl, network: 'mainnet', authKey });
+    // Plan 24-12 (AUD-TX-007): the strategy prices with the real registry chain's fee settings.
+    const strategy = new FlashbotsMevStrategy({ relayUrl: chain.httpUrl, network: 'mainnet', authKey }, cfg);
 
     const handle: { signedTxHash?: string; submittedNonce?: number } = {};
     const tx: TransactionRequest = { to: '0x000000000000000000000000000000000000dEaD', value: parseEther('0.01'), gasLimit: 21_000n };

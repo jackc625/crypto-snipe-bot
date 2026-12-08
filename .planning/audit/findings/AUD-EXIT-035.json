@@ -1,0 +1,69 @@
+{
+  "id": "AUD-EXIT-035",
+  "title": "Private sell attempts reuse one build with a 60 s swap deadline, so the second routine attempt is already expired",
+  "kind": "finding",
+  "area": "src",
+  "slice": "EXIT",
+  "severity": "S2",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C05"
+  ],
+  "files": [
+    "src/exitEngine.ts",
+    "src/utils/txManager.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:541-563@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md WR-10"
+    },
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:572-602@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md WR-10"
+    },
+    {
+      "type": "code",
+      "ref": "src/exitEngine.ts:2076@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md WR-10"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/txManager.ts:121-128@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md WR-10"
+    }
+  ],
+  "sibling_sites_checked": "Not searched again at registration: plan 24-22 Task 2 registers the review's finding as written (24-REVIEW.md WR-10, its File: line at 1fc79b69; none of its files has changed since). The reviewer's sibling reading is in that entry; the fix plan 24-27 checks sibling sites with its fix.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital STRAND, graded by the 24-22 executor (slice 1) under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\". Effect: private sell attempts reuse one build with a 60 s swap deadline, so the second routine attempt is already expired and cannot land. Condition: a routine private sell whose first attempt misses. Registered from 24-REVIEW.md WR-10 (24-VERIFICATION.md Code Review Gaps).",
+  "duplicate_of": null,
+  "related": [],
+  "tags": [
+    "phase-24",
+    "code-review-24",
+    "capital"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-32",
+  "recommendation": "In Phase 24 scope by D-254; fixed in plan 24-27 under D-120",
+  "reported_by": [
+    "claude (Phase 24 code review, slice R2, reviewer ID WR-01; 24-REVIEW.md WR-10)",
+    "claude (24-22 executor)"
+  ],
+  "found_date": "2026-11-20",
+  "audited_sha": "1fc79b69810783bcdacc319d4094e87588445f47",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "every later attempt of a sell escalation is rebuilt when signed, so it carries its own swap deadline",
+    "test_id": "AUD-EXIT-035",
+    "fix_commit": "8ec028df1086bf3714cec257981a35d2df8ad8f1"
+  }
+}

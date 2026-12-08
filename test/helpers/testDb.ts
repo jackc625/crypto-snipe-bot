@@ -20,7 +20,7 @@ export function createTestDb(): Database.Database {
 
     // Match production pragmas (WAL is issued for parity but :memory: uses journal_mode=memory)
     db.pragma('journal_mode = WAL');
-    db.pragma('synchronous = NORMAL');
+    db.pragma('synchronous = FULL');
     db.pragma('busy_timeout = 5000');
 
     migrateSchema(db);

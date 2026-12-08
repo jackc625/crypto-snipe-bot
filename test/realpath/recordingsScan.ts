@@ -260,7 +260,17 @@ export interface RecordingFacts {
     addresses: Set<string>;
 }
 
-function sentinelAddresses(s: Sentinels): string[] {
+/**
+ * The addresses of the key sentinels, keyed by the sentinel values they come from. Plan 24-28 (AUD-TESTI-042): they
+ * were derived again for every file (a secp256k1 multiplication per key, about a tenth of the whole-folder scan);
+ * the key is the values themselves, so a changed sentinel set is never answered from another's entry.
+ */
+const SENTINEL_ADDRESSES = new Map<string, readonly string[]>();
+
+function sentinelAddresses(s: Sentinels): readonly string[] {
+    const key = [...s.values].join('\n');
+    const hit = SENTINEL_ADDRESSES.get(key);
+    if (hit) return hit;
     const out: string[] = [];
     for (const v of s.values) {
         if (!HASH_VALUE.test(v)) continue;
@@ -268,21 +278,37 @@ function sentinelAddresses(s: Sentinels): string[] {
         if (n === 0n || n >= SECP256K1_N) continue;
         out.push(computeAddress(v).toLowerCase());
     }
+    SENTINEL_ADDRESSES.set(key, out);
     return out;
+}
+
+/** A signed transaction's hash and signer, lower-case, or null when the text does not parse as one. */
+interface SignedFacts {
+    hash: string | null;
+    from: string | null;
 }
 
 /** The facts of one file: `docs` are its parsed lines (or its one .json document), `text` its raw text. */
 export function recordingFacts(docs: unknown[], text: string, s: Sentinels): RecordingFacts {
     const facts: RecordingFacts = { txHashes: new Set(), bundleHashes: new Set(), addresses: new Set(sentinelAddresses(s)) };
     for (const m of text.match(ADDRESS_RUN) ?? []) facts.addresses.add(m.toLowerCase());
-    const signed = (raw: unknown): Transaction | null => {
+    // Plan 24-28 (AUD-TESTI-042): one signed transaction appears several times in a file (its submit line, the relay
+    // body, the bundle), about five times on average, and ethers recomputes the hash and recovers the signer on every
+    // read of tx.hash and tx.from; each distinct text is now parsed, hashed and recovered once per file.
+    const parsed = new Map<string, SignedFacts | null>();
+    const signed = (raw: unknown): SignedFacts | null => {
         if (typeof raw !== 'string') return null;
+        if (parsed.has(raw)) return parsed.get(raw)!;
         const tx = parseSigned(raw);
-        if (tx?.hash) {
-            facts.txHashes.add(tx.hash.toLowerCase());
-            if (tx.from) facts.addresses.add(tx.from.toLowerCase());
+        const hash = tx?.hash ? tx.hash.toLowerCase() : null;
+        const from = hash !== null && tx!.from ? tx!.from.toLowerCase() : null;
+        const out: SignedFacts | null = tx ? { hash, from } : null;
+        parsed.set(raw, out);
+        if (hash !== null) {
+            facts.txHashes.add(hash);
+            if (from !== null) facts.addresses.add(from);
         }
-        return tx;
+        return out;
     };
     const visit = (v: unknown, relay: string | null): void => {
         if (Array.isArray(v)) {
@@ -353,6 +379,45 @@ function checkUrl(url: string, c: WalkCtx, at: string): void {
 
 function checkString(value: string, key: string | null, parent: Record<string, unknown> | unknown[] | null, c: WalkCtx, inArrayOf: string | null): void {
     const at = `${c.file} ${c.where}${key !== null ? ` [${key}]` : inArrayOf !== null ? ` [${inArrayOf}[]]` : ''}`;
+    // Plan 24-10 (D-12, AUD-DB-004): a db row of buy_intents stores its signed hashes as JSON text
+    // (signed_hashes, src/utils/dbSchema.ts version 12). The text must be a JSON array of objects, and
+    // the parsed array is walked with every rule here, so each element's `hash` is a named hash field
+    // and anything else in it meets the 64-hex, sentinel and secret-shape rules like any value.
+    if (key === 'signed_hashes' && c.kind === 'db') {
+        let parsed: unknown;
+        try {
+            parsed = JSON.parse(value);
+        } catch {
+            c.out.push(`${at}: signed_hashes is not JSON text`);
+            return;
+        }
+        if (!Array.isArray(parsed) || parsed.some((e) => e === null || typeof e !== 'object' || Array.isArray(e))) {
+            c.out.push(`${at}: signed_hashes is not a JSON array of objects`);
+            return;
+        }
+        walk(parsed, 'signed_hashes', parent, c, null);
+        return;
+    }
+    // Plan 24-19 (24-17's AUD-EXIT-017): a db row of exit_attempts stores what resolved it as JSON text
+    // (outcome_json, src/utils/dbSchema.ts; written as JSON.stringify of an object such as
+    // { hash, sellRowId, action }). The text must be a JSON object, and the parsed object is walked with
+    // every rule here, so its `hash` is a named hash field and anything else in it meets the 64-hex,
+    // sentinel and secret-shape rules like any value.
+    if (key === 'outcome_json' && c.kind === 'db') {
+        let parsed: unknown;
+        try {
+            parsed = JSON.parse(value);
+        } catch {
+            c.out.push(`${at}: outcome_json is not JSON text`);
+            return;
+        }
+        if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            c.out.push(`${at}: outcome_json is not a JSON object`);
+            return;
+        }
+        walk(parsed, 'outcome_json', parent, c, null);
+        return;
+    }
     // AC-26.
     if (value.includes('\\')) c.out.push(`${at}: a backslash in a parsed value`);
     if (FILE_LINE.test(value)) c.out.push(`${at}: a file:line fragment`);

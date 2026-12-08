@@ -1,0 +1,3985 @@
+{
+ "source": "vitest JSON report of gate run D (24-29 slice 1), %TEMP%/gate-24-29/vitest.json",
+ "source_sha256": "9eecdfda642fa0d576b64bceaeaa261ba2b64686ca2e32dfb635b4e5c0fa5cd2",
+ "source_bytes": 1272616,
+ "head": "5a5ab2ddea147d42c189d298e86fc26202ea7130",
+ "numTotalTestSuites": 1182,
+ "numTotalTests": 2526,
+ "numPassedTests": 2526,
+ "numFailedTests": 0,
+ "numPendingTests": 0,
+ "numTodoTests": 0,
+ "success": true,
+ "files_count": 441,
+ "files": [
+  {
+   "file": "test/integration/anti-rug/botWiring.test.ts",
+   "status": "passed",
+   "tests": 10,
+   "passed": 10,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/anti-rug/multiSignalEnd2End.test.ts",
+   "status": "passed",
+   "tests": 9,
+   "passed": 9,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/anti-rug/wsReconnectBackfill.test.ts",
+   "status": "passed",
+   "tests": 9,
+   "passed": 9,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/api/auth.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/api/chains.test.ts",
+   "status": "passed",
+   "tests": 18,
+   "passed": 18,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/api/controls.test.ts",
+   "status": "passed",
+   "tests": 11,
+   "passed": 11,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/api/health.test.ts",
+   "status": "passed",
+   "tests": 8,
+   "passed": 8,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/api/positions.test.ts",
+   "status": "passed",
+   "tests": 8,
+   "passed": 8,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/api/risk.test.ts",
+   "status": "passed",
+   "tests": 8,
+   "passed": 8,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/api/trades.test.ts",
+   "status": "passed",
+   "tests": 9,
+   "passed": 9,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/api/wsPush.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/backupState.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/dbGuards.test.ts",
+   "status": "passed",
+   "tests": 24,
+   "passed": 24,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/dbInit.test.ts",
+   "status": "passed",
+   "tests": 7,
+   "passed": 7,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/dbUpgrade.test.ts",
+   "status": "passed",
+   "tests": 9,
+   "passed": 9,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/directEntryGuard.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/exitMonitor.test.ts",
+   "status": "passed",
+   "tests": 22,
+   "passed": 22,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/honeypotDeploy.eth.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/honeypotDispatch.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/honeypotUnknownFailsClosed.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/killswitchCheckpoints.test.ts",
+   "status": "passed",
+   "tests": 8,
+   "passed": 8,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/mainStartup.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/mevStrategies.test.ts",
+   "status": "passed",
+   "tests": 12,
+   "passed": 12,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/midRunWalletCheck.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/pauseCli.test.ts",
+   "status": "passed",
+   "tests": 17,
+   "passed": 17,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/pauseFlow.test.ts",
+   "status": "passed",
+   "tests": 9,
+   "passed": 9,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/preflightCli.test.ts",
+   "status": "passed",
+   "tests": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/preflightInvocation.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/processLock.test.ts",
+   "status": "passed",
+   "tests": 8,
+   "passed": 8,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/rails/notifierRefusalIntegration.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/rails/railsIntegration.test.ts",
+   "status": "passed",
+   "tests": 7,
+   "passed": 7,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/txManager.test.ts",
+   "status": "passed",
+   "tests": 14,
+   "passed": 14,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/v2HoneypotIntegration.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/v3HoneypotIntegration.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/v3LiquidityWait.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/integration/wsReconnect.test.ts",
+   "status": "passed",
+   "tests": 12,
+   "passed": 12,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/amountReaders.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/buyClaim.test.ts",
+   "status": "passed",
+   "tests": 16,
+   "passed": 16,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/buyIntentKillPoints.test.ts",
+   "status": "passed",
+   "tests": 12,
+   "passed": 12,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/buyIntents.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/buyShutdownDrain.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/deliberateHeld.test.ts",
+   "status": "passed",
+   "tests": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/env/envMatrix.test.ts",
+   "status": "passed",
+   "tests": 137,
+   "passed": 137,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/exitAttemptKillPoints.test.ts",
+   "status": "passed",
+   "tests": 6,
+   "passed": 6,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/exitPricing.test.ts",
+   "status": "passed",
+   "tests": 11,
+   "passed": 11,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/factoryRescan.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/globalRejection.test.ts",
+   "status": "passed",
+   "tests": 8,
+   "passed": 8,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/harness.test.ts",
+   "status": "passed",
+   "tests": 54,
+   "passed": 54,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/harnessAlertFail.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/harnessAlertHold.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/harnessCapture.test.ts",
+   "status": "passed",
+   "tests": 25,
+   "passed": 25,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/harnessReceiptLag.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/harnessReorg.test.ts",
+   "status": "passed",
+   "tests": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/harnessRestart.test.ts",
+   "status": "passed",
+   "tests": 10,
+   "passed": 10,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/harnessStorage.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/harnessTelegram.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/migrations/migrations.golden.test.ts",
+   "status": "passed",
+   "tests": 32,
+   "passed": 32,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/nonceLock.test.ts",
+   "status": "passed",
+   "tests": 32,
+   "passed": 32,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/ordering/boot.test.ts",
+   "status": "passed",
+   "tests": 7,
+   "passed": 7,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/ordering/identity.test.ts",
+   "status": "passed",
+   "tests": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/ordering/sameBlock.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/preflightKeys.test.ts",
+   "status": "passed",
+   "tests": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/recordingsGuard.test.ts",
+   "status": "passed",
+   "tests": 14,
+   "passed": 14,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/scenarios/flashbots-v2.test.ts",
+   "status": "passed",
+   "tests": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/scenarios/flashbots-v3.test.ts",
+   "status": "passed",
+   "tests": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/scenarios/otherRoutes.test.ts",
+   "status": "passed",
+   "tests": 6,
+   "passed": 6,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/scenarios/riskAndFees.test.ts",
+   "status": "passed",
+   "tests": 6,
+   "passed": 6,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/secretRedaction.test.ts",
+   "status": "passed",
+   "tests": 6,
+   "passed": 6,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/strategyOnSigned.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-001.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-002.test.ts",
+   "status": "passed",
+   "tests": 9,
+   "passed": 9,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-003.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-004.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-005.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-006.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-008.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-010.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-017.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-018.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-019.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-021.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-024.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-025.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-026.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-027.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-028.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-029.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-030.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-031.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-032.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-033.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-034.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-035.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-036.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-037.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ANTIRUG-038.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-API-001.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-API-002.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-API-003.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-API-004.test.ts",
+   "status": "passed",
+   "tests": 20,
+   "passed": 20,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-API-008.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-API-015.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-API-016.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-API-017.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-API-019.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-API-020.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-API-021.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-API-022.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-API-023.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-API-024.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-API-025.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-API-026.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-API-027.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-API-028.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-API-029.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-API-030.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-API-031.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-API-032.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-API-033.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-001.test.ts",
+   "status": "passed",
+   "tests": 6,
+   "passed": 6,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-002.test.ts",
+   "status": "passed",
+   "tests": 14,
+   "passed": 14,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-003.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-004.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-005.test.ts",
+   "status": "passed",
+   "tests": 6,
+   "passed": 6,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-006.test.ts",
+   "status": "passed",
+   "tests": 9,
+   "passed": 9,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-007.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-008.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-009.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-010.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-011.test.ts",
+   "status": "passed",
+   "tests": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-013.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-014.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-015.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-016.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-017.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-018.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-019.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-020.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-021.test.ts",
+   "status": "passed",
+   "tests": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-027.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-028.test.ts",
+   "status": "passed",
+   "tests": 6,
+   "passed": 6,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-029.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-030.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-032.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-033.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-036.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-042.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-043.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-044.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-045.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-046.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-047.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-048.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-049.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-050.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-051.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-052.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-053.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-054.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-055.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-056.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-057.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-BUY-058.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DASH-003.test.ts",
+   "status": "passed",
+   "tests": 7,
+   "passed": 7,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DASH-012.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DASH-013.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DASH-014.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DASH-015.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DASH-016.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DASH-017.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DASH-018.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DASH-019.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DASH-020.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DASH-021.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DASH-022.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DASH-023.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DASH-024.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DASH-025.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DASH-026.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DASH-027.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DASH-028.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-001.test.ts",
+   "status": "passed",
+   "tests": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-002.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-003.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-004.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-005.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-006.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-007.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-009.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-010.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-013.test.ts",
+   "status": "passed",
+   "tests": 8,
+   "passed": 8,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-014.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-015.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-025.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-026.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-027.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-028.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-029.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-030.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-031.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-032.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-033.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-034.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-035.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-036.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-037.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-038.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-DB-040.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-001.test.ts",
+   "status": "passed",
+   "tests": 10,
+   "passed": 10,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-002.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-003.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-004.test.ts",
+   "status": "passed",
+   "tests": 8,
+   "passed": 8,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-005.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-006.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-007.test.ts",
+   "status": "passed",
+   "tests": 9,
+   "passed": 9,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-008.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-010.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-011.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-013.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-014.test.ts",
+   "status": "passed",
+   "tests": 7,
+   "passed": 7,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-015.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-016.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-017.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-018.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-020.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-021.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-022.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-023.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-024.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-025.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-026.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-027.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-029.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-030.test.ts",
+   "status": "passed",
+   "tests": 8,
+   "passed": 8,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-031.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-032.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-033.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-034.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-035.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-036.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-037.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-038.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-039.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-040.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-041.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-042.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-043.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-044.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-045.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-046.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-EXIT-047.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-ROOT-012.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-SCRIPTS-001.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-SCRIPTS-002.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-SCRIPTS-004.test.ts",
+   "status": "passed",
+   "tests": 9,
+   "passed": 9,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-SCRIPTS-011.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-SCRIPTS-012.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-SCRIPTS-013.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-SCRIPTS-014.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-SCRIPTS-015.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-SCRIPTS-016.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-SCRIPTS-017.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-SCRIPTS-018.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-SCRIPTS-019.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TESTI-038.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TESTI-039.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TESTI-040.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TESTI-041.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TESTI-042.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TESTI-043.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-001.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-002.test.ts",
+   "status": "passed",
+   "tests": 24,
+   "passed": 24,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-003.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-006.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-007.test.ts",
+   "status": "passed",
+   "tests": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-008.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-009.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-010.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-011.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-012.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-016.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-018.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-019.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-020.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-021.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-026.test.ts",
+   "status": "passed",
+   "tests": 6,
+   "passed": 6,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-027.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-028.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-029.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-031.test.ts",
+   "status": "passed",
+   "tests": 7,
+   "passed": 7,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-032.test.ts",
+   "status": "passed",
+   "tests": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-033.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-034.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-035.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-036.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-037.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-038.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-039.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-040.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-041.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-042.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-043.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-044.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-045.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-046.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-047.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-048.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-049.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-050.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/triage/AUD-TX-051.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/txSettle.test.ts",
+   "status": "passed",
+   "tests": 18,
+   "passed": 18,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/realpath/wsOwner.test.ts",
+   "status": "passed",
+   "tests": 10,
+   "passed": 10,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/anti-rug/allowlist.test.ts",
+   "status": "passed",
+   "tests": 7,
+   "passed": 7,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/anti-rug/circuitBreaker.test.ts",
+   "status": "passed",
+   "tests": 8,
+   "passed": 8,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/anti-rug/detectorEvaluator.test.ts",
+   "status": "passed",
+   "tests": 20,
+   "passed": 20,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/anti-rug/detectorRegistry.test.ts",
+   "status": "passed",
+   "tests": 11,
+   "passed": 11,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/anti-rug/dryRunTimestamp.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/anti-rug/exitTrigger.test.ts",
+   "status": "passed",
+   "tests": 6,
+   "passed": 6,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/anti-rug/lpBaseline.test.ts",
+   "status": "passed",
+   "tests": 9,
+   "passed": 9,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/anti-rug/raceTelemetry.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/anti-rug/types.test.ts",
+   "status": "passed",
+   "tests": 11,
+   "passed": 11,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/api/antiRug.test.ts",
+   "status": "passed",
+   "tests": 15,
+   "passed": 15,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/bot/buyNonceLock.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/bot/deliberateBuyAffordability.test.ts",
+   "status": "passed",
+   "tests": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/bot/deliberateBuyArmMonitoring.test.ts",
+   "status": "passed",
+   "tests": 6,
+   "passed": 6,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/bot/exitFailedHeldResume.test.ts",
+   "status": "passed",
+   "tests": 6,
+   "passed": 6,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/bot/noDoubleBuyReconcile.test.ts",
+   "status": "passed",
+   "tests": 13,
+   "passed": 13,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/bot/snipeFailClean.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/bot/twoStageSigint.test.ts",
+   "status": "passed",
+   "tests": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/bot/watchdog.test.ts",
+   "status": "passed",
+   "tests": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/bytecodeScan.test.ts",
+   "status": "passed",
+   "tests": 13,
+   "passed": 13,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/chainRegistry.test.ts",
+   "status": "passed",
+   "tests": 16,
+   "passed": 16,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/chainRegistry/antiRugConfig.test.ts",
+   "status": "passed",
+   "tests": 28,
+   "passed": 28,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/chainRestart.test.ts",
+   "status": "passed",
+   "tests": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/ci/rootFileGuard.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/ci/workflowLimits.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/codeQuality.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/commitTaxonomyGate.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/configEnvVar.test.ts",
+   "status": "passed",
+   "tests": 12,
+   "passed": 12,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/dashboard/anti-rug/displayComponents.test.ts",
+   "status": "passed",
+   "tests": 26,
+   "passed": 26,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/dashboard/anti-rug/interactiveComponents.test.ts",
+   "status": "passed",
+   "tests": 38,
+   "passed": 38,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/dashboard/pauseBanner.test.ts",
+   "status": "passed",
+   "tests": 29,
+   "passed": 29,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/db.test.ts",
+   "status": "passed",
+   "tests": 32,
+   "passed": 32,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/db/exitFailedHeldMigration.test.ts",
+   "status": "passed",
+   "tests": 8,
+   "passed": 8,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/db/lpBaselineMigration.test.ts",
+   "status": "passed",
+   "tests": 12,
+   "passed": 12,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/db/pauseStateMigration.test.ts",
+   "status": "passed",
+   "tests": 12,
+   "passed": 12,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/emergencyJob.test.ts",
+   "status": "passed",
+   "tests": 9,
+   "passed": 9,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/envExampleSpecs.test.ts",
+   "status": "passed",
+   "tests": 12,
+   "passed": 12,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/envNumber.test.ts",
+   "status": "passed",
+   "tests": 42,
+   "passed": 42,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/envNumberScan.test.ts",
+   "status": "passed",
+   "tests": 11,
+   "passed": 11,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/ethersV5PatternsAbsent.test.ts",
+   "status": "passed",
+   "tests": 11,
+   "passed": 11,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/ethersV6BigIntArithmetic.test.ts",
+   "status": "passed",
+   "tests": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/ethersV6ToolboxConfig.test.ts",
+   "status": "passed",
+   "tests": 12,
+   "passed": 12,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/exitEngine.test.ts",
+   "status": "passed",
+   "tests": 35,
+   "passed": 35,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/exitEngine/antiRugBounded.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/exitEngine/antiRugReason.test.ts",
+   "status": "passed",
+   "tests": 10,
+   "passed": 10,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/exitEngine/attemptBudget.test.ts",
+   "status": "passed",
+   "tests": 7,
+   "passed": 7,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/exitEngine/exitInclusionLadder.test.ts",
+   "status": "passed",
+   "tests": 8,
+   "passed": 8,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/exitEngine/exitWorker.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/exitEngine/exitWorkerRealPath.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/exitEngine/failedExitBalanceTruth.test.ts",
+   "status": "passed",
+   "tests": 6,
+   "passed": 6,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/exitEngine/noDoubleSellReconcile.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/exitEngine/opEnrichment.test.ts",
+   "status": "passed",
+   "tests": 10,
+   "passed": 10,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/exitEngine/partialSellDecoupled.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/exitEngine/pollTelemetry.test.ts",
+   "status": "passed",
+   "tests": 8,
+   "passed": 8,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/exitEngine/sellNonceLock.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/exitEngineSell.test.ts",
+   "status": "passed",
+   "tests": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/exitEngineZeroBalance.test.ts",
+   "status": "passed",
+   "tests": 7,
+   "passed": 7,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/forkCapture.test.ts",
+   "status": "passed",
+   "tests": 16,
+   "passed": 16,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/forkCaptureRelay.test.ts",
+   "status": "passed",
+   "tests": 6,
+   "passed": 6,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/forkKit.test.ts",
+   "status": "passed",
+   "tests": 30,
+   "passed": 30,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/forkResultsExtract.test.ts",
+   "status": "passed",
+   "tests": 21,
+   "passed": 21,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/guards/singleton.test.ts",
+   "status": "passed",
+   "tests": 29,
+   "passed": 29,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/guards/tsconfigCasing.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/helpers.smoke.test.ts",
+   "status": "passed",
+   "tests": 11,
+   "passed": 11,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/honeypotDispatch.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/honeypotTaxThreshold.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/honeypotTypes.test.ts",
+   "status": "passed",
+   "tests": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/lockShare.test.ts",
+   "status": "passed",
+   "tests": 13,
+   "passed": 13,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/logRange.test.ts",
+   "status": "passed",
+   "tests": 11,
+   "passed": 11,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/mainArgs.test.ts",
+   "status": "passed",
+   "tests": 16,
+   "passed": 16,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/mainEntry.test.ts",
+   "status": "passed",
+   "tests": 9,
+   "passed": 9,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/mevStrategies/attemptRequest.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/mevStrategies/flashbotsBundleHash.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/mevStrategies/flashbotsMultiBuilder.test.ts",
+   "status": "passed",
+   "tests": 7,
+   "passed": 7,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/mevStrategies/gasMultiplier.test.ts",
+   "status": "passed",
+   "tests": 11,
+   "passed": 11,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/mevStrategies/gasPriceCeiling.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/mevStrategies/inclusionReconciliation.test.ts",
+   "status": "passed",
+   "tests": 18,
+   "passed": 18,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/mevStrategies/inclusionReconciliationConfig.test.ts",
+   "status": "passed",
+   "tests": 25,
+   "passed": 25,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/mevStrategies/replacementBid.test.ts",
+   "status": "passed",
+   "tests": 7,
+   "passed": 7,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/mevStrategies/waitPastTargetBlock.test.ts",
+   "status": "passed",
+   "tests": 7,
+   "passed": 7,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/minOut.test.ts",
+   "status": "passed",
+   "tests": 9,
+   "passed": 9,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/positionsHelper.test.ts",
+   "status": "passed",
+   "tests": 11,
+   "passed": 11,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/preflight/antiRugLiveGate.test.ts",
+   "status": "passed",
+   "tests": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/preflight/crossEnvRules.test.ts",
+   "status": "passed",
+   "tests": 10,
+   "passed": 10,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/preflight/exitAffordability.test.ts",
+   "status": "passed",
+   "tests": 15,
+   "passed": 15,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/preflight/honeypotCheckerCode.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/preflight/mevHealth.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/preflight/rpcHealth.test.ts",
+   "status": "passed",
+   "tests": 6,
+   "passed": 6,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/preflight/staleData.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/preflight/walletBalance.test.ts",
+   "status": "passed",
+   "tests": 6,
+   "passed": 6,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/provider.test.ts",
+   "status": "passed",
+   "tests": 8,
+   "passed": 8,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/rails/childRails.test.ts",
+   "status": "passed",
+   "tests": 28,
+   "passed": 28,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/rails/dbTripwireSetup.test.ts",
+   "status": "passed",
+   "tests": 11,
+   "passed": 11,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/rails/dbTripwireSrc.test.ts",
+   "status": "passed",
+   "tests": 8,
+   "passed": 8,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/rails/dotenvSrcSkip.test.ts",
+   "status": "passed",
+   "tests": 12,
+   "passed": 12,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/rails/envExampleSync.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/rails/envSentinel.test.ts",
+   "status": "passed",
+   "tests": 9,
+   "passed": 9,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/rails/forkLedgerProject.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/rails/forkRehearsalParity.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/rails/forkRpcSource.test.ts",
+   "status": "passed",
+   "tests": 9,
+   "passed": 9,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/rails/forkShellOnly.test.ts",
+   "status": "passed",
+   "tests": 9,
+   "passed": 9,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/rails/hardhatChildEnv.test.ts",
+   "status": "passed",
+   "tests": 6,
+   "passed": 6,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/rails/ledgerPidReuse.test.ts",
+   "status": "passed",
+   "tests": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/rails/netDeny.test.ts",
+   "status": "passed",
+   "tests": 18,
+   "passed": 18,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/rails/notifierRefusal.test.ts",
+   "status": "passed",
+   "tests": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/rails/spawnSites.test.ts",
+   "status": "passed",
+   "tests": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/rails/verifyProdRedact.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/rails/vitestEnvFile.test.ts",
+   "status": "passed",
+   "tests": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/realpathMockGate.test.ts",
+   "status": "passed",
+   "tests": 10,
+   "passed": 10,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/receiptDecoder.test.ts",
+   "status": "passed",
+   "tests": 11,
+   "passed": 11,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/recordingsComparedGate.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/redact.test.ts",
+   "status": "passed",
+   "tests": 13,
+   "passed": 13,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/redactForkUrl.test.ts",
+   "status": "passed",
+   "tests": 12,
+   "passed": 12,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/riskManager.test.ts",
+   "status": "passed",
+   "tests": 8,
+   "passed": 8,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/safetyBank/checkTokenMetadataForChain.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/safetyBank/hasMaxWalletOrTxLimitsForChain.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/safetyBank/isLiquidityLockedForChain.test.ts",
+   "status": "passed",
+   "tests": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/safetyBank/isLiquiditySufficientForChain.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/safetyBank/simulateSwapForChain.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/signingCensusGate.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/sourceTextGate.test.ts",
+   "status": "passed",
+   "tests": 7,
+   "passed": 7,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/telegramListener.test.ts",
+   "status": "passed",
+   "tests": 8,
+   "passed": 8,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/thirdPartyHttpFence.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/tokenSafety.test.ts",
+   "status": "passed",
+   "tests": 13,
+   "passed": 13,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/updateRecordingsGate.test.ts",
+   "status": "passed",
+   "tests": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/utils/nonceAuthority.test.ts",
+   "status": "passed",
+   "tests": 5,
+   "passed": 5,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/utils/withTimeout.test.ts",
+   "status": "passed",
+   "tests": 4,
+   "passed": 4,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/v3Abis.test.ts",
+   "status": "passed",
+   "tests": 22,
+   "passed": 22,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/viMockGate.test.ts",
+   "status": "passed",
+   "tests": 9,
+   "passed": 9,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/unit/vitestProjectCoverage.test.ts",
+   "status": "passed",
+   "tests": 3,
+   "passed": 3,
+   "failed": 0,
+   "skipped": 0,
+   "todo": 0
+  }
+ ]
+}

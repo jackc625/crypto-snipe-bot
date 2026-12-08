@@ -33,22 +33,21 @@
 // exit called on the first signal). What the real cleanup never reaches is closed by the harness
 // teardown (setup.ts afterEach, world.ts stopGraphParts); each is named where it happens.
 //
-// Resume order (operator decision 2A, "Pin today's order + log bug"): startMultiChainBot calls
-// resumeMultiChainMonitoring without awaiting it, and that function returns before its balanceOf
-// reads are answered, so the anti-rug resume starts before any exit timer is re-armed, although
-// the comment above the anti-rug resume says exit timers come first. Today's completion order
-// (exit timer armed before the allowlist is verified) holds only because the exit side needs one
-// round trip and the allowlist check four, and AUD-TX-028 makes later reads wait. This is
-// AUD-BUY-038 (registered by this plan). Invocation order and completion order are pinned
-// separately, with no held call (2B was declined): invocation from the plain logs list and the
-// node's callLog on the shared sequence counter, completion as the state when the boot returns.
+// Resume order (operator decision 2A at 23-24 pinned the old order; Phase 24 plan 24-06 fixed it):
+// startMultiChainBot awaits resumeMultiChainMonitoring, which settles only when every position's
+// balanceOf read and exit-monitor start have finished, so the anti-rug resume starts after every
+// exit timer is re-armed, as the comment above the anti-rug resume says (AUD-BUY-038, fixed; its
+// labelled claim is antirug-resume-before-exit-rearmed). Invocation order and completion order are
+// pinned with no held call: from the plain logs list and the node's callLog on the shared sequence
+// counter, and as the state when the boot returns.
 //
 // Known findings that decide what this file observes, each tagged where it does:
 //   AUD-ANTIRUG-024 a fresh database logs one false antirug.backfill.gap-detected error per chain.
 //   AUD-ANTIRUG-025 the resume drops the anti-rug subscription right after the boot returns (its
 //                   own detail is asserted only in triage/AUD-ANTIRUG-025.test.ts).
-//   AUD-EXIT-019    the exit-worker watchdog is installed after the resume.
-//   AUD-TX-028      later reads of a chain's HTTP provider wait on its network check.
+//   AUD-EXIT-019    (fixed) the exit-worker watchdog is installed right after preflight, before any
+//                   listener or resume; its labelled claim watchdog-after-resume is in the third test.
+//   AUD-TX-028      (fixed) the HTTP provider has a static network, so no read waits on a network check.
 //
 // Only the harness mocks are in use (harness/setup.ts). The one spy is vi.spyOn(process, 'exit'),
 // which the AC-02 mock gate permits; it records the code and returns. The API server binds
@@ -62,6 +61,7 @@ import { id, parseEther } from 'ethers';
 import { encodeResult, FakeWebSocket } from '../harness/chain';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
 import { createScenario, createTempDbFile, restartGraph, stepUntil, stepUntilTrue, useFixedClock, stepFor, type Scenario } from '../harness/world';
+import { fixedBug } from '../harness/fixedBug';
 import { buyAndMine, listen, subscribedTo, waitAntiRugArmed } from '../triage/fixtures/AUD-EXIT-002-position';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
@@ -232,8 +232,9 @@ async function withInProcessBoot(sc: Scenario, body: (run: BootRun) => Promise<v
         const addr = server.address() as net.AddressInfo;
         expect(addr.address).toBe('127.0.0.1');
         expect(addr.port).toBeGreaterThan(0);
-        // The bot's own line reports the configured port, 0, not the bound one.
-        expect(firstLog(byMsg('Dashboard API server started'), fromLog, 'the listen callback').obj).toEqual({ host: '127.0.0.1', port: 0 });
+        // Plan 24-09 Task 1 (AUD-DB-001, review L220@0b6e6a0): the bot's own line reports the port
+        // actually bound, not the configured 0 (the old pin asserted port 0 here).
+        expect(firstLog(byMsg('Dashboard API server started'), fromLog, 'the listen callback').obj).toEqual({ host: '127.0.0.1', port: addr.port });
         expect(exitCalls, 'process.exit calls during the boot').toEqual([]);
 
         try {
@@ -313,44 +314,52 @@ async function pinShutdown(sc: Scenario, run: BootRun, armedToken?: string): Pro
     //     getProvider('eth') object the boot's context holds.
     expect(sc.ctx.httpProvider.destroyed).toBe(false);
     //   - the two 5-minute intervals the boot leaves untracked (MEV health check, mid-run wallet
-    //     check), the armed 8 s force-exit timer, and each reconnect loop's delay timer: fake
-    //     timers, cleared by teardown step 2 (vi.clearAllTimers) before any of them fires.
-    //   - the WebSocket reconnect loops: in production exit(0) ends the process inside this same
-    //     synchronous cleanup, before the destroyed socket's close events run. Here process.exit is
-    //     the spy, so once microtasks run each DEX listener and the anti-rug lifecycle see the close
-    //     and start a reconnect loop, which parks on its first delay timer. Teardown step 3 detaches
-    //     the old sockets' listeners and step 2 clears those timers, so no loop ever reconnects.
+    //     check) and the armed 8 s force-exit timer: fake timers, cleared by teardown step 2
+    //     (vi.clearAllTimers) before any of them fires.
+    //   - no WebSocket reconnect: the cleanup destroys the chain's WebSocket owner (Phase 24 plan
+    //     24-07, D-38), so the destroyed socket's close starts nothing. (Was: each DEX listener and
+    //     the anti-rug lifecycle saw the close and started its own reconnect loop, four warn lines,
+    //     each parked on its first delay timer until the teardown cleared it.)
     for (let i = 0; i < 50; i++) await Promise.resolve();
     const afterDrain = recordedLogs().slice(from + lines.length);
-    expect(afterDrain.filter((l) => l.level === 'warn' || l.level === 'error' || l.level === 'fatal').map(label)).toEqual([
-        'WebSocket disconnected, reconnecting',
-        'WebSocket disconnected, reconnecting',
-        'WebSocket disconnected (V3), reconnecting',
-        'op:antirug.ws.disconnected',
-    ]);
-    // Parked, not reconnecting: no new socket was opened and none is open.
+    expect(afterDrain.filter((l) => l.level === 'warn' || l.level === 'error' || l.level === 'fatal').map(label)).toEqual([]);
+    // Not reconnecting: no new socket was opened and none is open.
     expect(sc.node.socketsOpened).toBe(socketsBefore);
     expect(sc.node.openSocketCount).toBe(0);
     expect(run.exitCalls).toEqual([]);
 }
 
-/** The boot steps every in-process start logs up to its listeners, in order (D-06 boot order). */
+/** The boot steps every in-process start logs up to its resume, in order (D-06 boot order). */
 const BOOT_PREFIX = [
     'Starting multi-chain bot',
     'Chain registry built',
+    // the database owner step (D-08, AUD-DB-015 fixed): each test's fresh database is claimed for
+    // the bot's wallet, before preflight and before any resume
+    'op:db.owner.claimed',
     // preflight (src/preflight.ts), with its own MEV check, then its summary
     'Flashbots health check passed',
     'Preflight summary for eth',
     'Preflight passed',
+    // the exit-worker watchdog, before the first listener and before any resume (AUD-EXIT-019 fixed)
+    'op:watchdog.installed',
     // the chain context: startMultiChainBot's per-chain MEV health check, run right after
     // createChainContext (which logs nothing itself)
     'Flashbots health check passed',
-    // one listener per DEX (two V2, one V3), then the per-chain line
-    'Listening for PairCreated events via WebSocket',
-    'Listening for PairCreated events via WebSocket',
-    'Listening for V3 PoolCreated events via WebSocket',
-    'Chain listeners started',
 ];
+
+/**
+ * The DEX listeners' per-chain line. Plan 24-25 Task 3 (AUD-BUY-050, WR-06): they start after the
+ * resume and the intent watchers, right before the API server (were: right after the chain context,
+ * at the end of BOOT_PREFIX).
+ */
+const LISTENER_LINES = ['Chain listeners started'];
+
+/**
+ * Each DEX listener's own line (two V2, one V3). Plan 24-25 (AUD-BUY-058): logged once the node
+ * acknowledged the listener's factory eth_subscribe, so after the boot's own lines (were: in the boot
+ * sequence, before 'Chain listeners started', before the node had answered).
+ */
+const LISTENING_LINES = ['Listening for PairCreated events via WebSocket', 'Listening for PairCreated events via WebSocket', 'Listening for V3 PoolCreated events via WebSocket'];
 
 /**
  * Wait until no eth_subscribe or eth_unsubscribe has reached the node for one virtual second, so
@@ -393,17 +402,20 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
             await withInProcessBoot(sc, async (run) => {
                 const boot = recordedLogs().slice(run.fromLog);
                 const seqOf = (pred: (l: LogLine) => boolean, what: string): number => firstLog(pred, run.fromLog, what).seq;
-                // Every boot line in order, debug excluded. Two lines are left out of the strict
-                // sequence because a known finding decides them and its fix would move them:
-                //   - antirug.backfill.gap-detected (error): SUSPECT(AUD-ANTIRUG-024), the fresh
-                //     database's false gap; checked below as the only error line.
-                //   - the watchdog line: SUSPECT(AUD-EXIT-019), pinned on its own below.
-                const ordered = boot.filter((l) => l.level !== 'debug' && !byOp('antirug.backfill.gap-detected')(l) && !byOp('watchdog.installed')(l)).map(label);
+                // Every boot line in order, debug excluded. One line is left out of the strict
+                // sequence because a known finding decides it and its fix would move it:
+                // antirug.backfill.gap-detected (error): SUSPECT(AUD-ANTIRUG-024), the fresh
+                // database's false gap; checked below as the only error line. The watchdog line is
+                // in the sequence (BOOT_PREFIX), right after preflight (AUD-EXIT-019 fixed).
+                // The DEX listeners' own lines wait for the node's answer (LISTENING_LINES), checked below.
+                const ordered = boot.filter((l) => l.level !== 'debug' && !byOp('antirug.backfill.gap-detected')(l) && !LISTENING_LINES.includes(l.msg ?? '')).map(label);
                 expect(ordered).toEqual([
                     ...BOOT_PREFIX,
                     // the anti-rug resume: allowlist check, then the per-chain lifecycle with no position
                     'Anti-rug allowlist verified at startup',
                     'op:antirug.listener.armed-no-positions',
+                    // the DEX listeners, after the resume (AUD-BUY-050)
+                    ...LISTENER_LINES,
                     // the API server, then the Telegram listener (the setup.ts client fake)
                     'API server started',
                     'Telegram listener connected and listening',
@@ -412,25 +424,35 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                     // the API server's listen callback, after startMultiChainBot's last line
                     'Dashboard API server started',
                 ]);
-                // SUSPECT(AUD-EXIT-019): the exit-worker watchdog is installed after the resume and
-                // the API server. A fix that installs it before the resume moves this line.
+                // The exit-worker watchdog is installed once, before the first DEX listener (was:
+                // after the API server and Telegram, SUSPECT(AUD-EXIT-019); its labelled claim is in
+                // the resume boot test below).
                 const watchdog = seqOf(byOp('watchdog.installed'), 'watchdog.installed');
-                expect(watchdog, 'AUD-EXIT-019: the watchdog is installed after the API server and Telegram (if it moved before the resume, AUD-EXIT-019 looks fixed: update this pin)').toBeGreaterThan(
-                    seqOf(byMsg('Telegram listener integrated into orchestrator'), 'the Telegram line'),
-                );
-                expect(watchdog).toBeLessThan(seqOf(byMsg('Multi-chain bot fully started'), 'the last boot line'));
+                expect(boot.filter(byOp('watchdog.installed'))).toHaveLength(1);
+                expect(watchdog).toBeGreaterThan(seqOf(byMsg('Preflight passed'), 'Preflight passed'));
+                expect(watchdog).toBeLessThan(seqOf(byMsg('Chain listeners started'), 'the DEX listeners started'));
                 // The only error line of the boot: SUSPECT(AUD-ANTIRUG-024), at most one per chain.
                 expect(boot.filter((l) => l.level === 'error' || l.level === 'fatal').map(label).filter((x) => x !== 'op:antirug.backfill.gap-detected')).toEqual([]);
                 expect(boot.filter(byOp('antirug.backfill.gap-detected')).length).toBeLessThanOrEqual(1);
                 expect(boot.filter((l) => l.level === 'warn').map(label)).toEqual([]);
 
                 // The order on the node, on the shared sequence counter: preflight's reads, then the
-                // three DEX subscriptions (ethers sends each eth_subscribe after the listener's
-                // synchronous log lines, so they reach the node after "Chain listeners started"),
-                // then the allowlist reads.
+                // allowlist reads, then the three DEX subscriptions (ethers sends each eth_subscribe
+                // after the listener's synchronous log lines, so they reach the node after "Chain
+                // listeners started"). Plan 24-25 Task 3 (AUD-BUY-050): the listeners now come after
+                // the anti-rug resume (was: the DEX subscriptions before the allowlist reads), at the
+                // end of the boot, so their subscriptions reach the node after it returned: the
+                // traffic settles first.
+                await settleSubscriptionTraffic(sc, 'after the boot');
                 const calls = sc.node.callLog.slice(run.fromCall);
                 const allowlist = allowlistAddresses(sc);
-                const subscribes = calls.filter((c) => c.method === 'eth_subscribe');
+                // The DEX log subscriptions (the chain's WebSocket owner adds its own newHeads health
+                // subscription when the socket opens, before the listeners: Phase 24 plan 24-07, D-38;
+                // pinned separately below).
+                const allSubscribes = calls.filter((c) => c.method === 'eth_subscribe');
+                const subscribes = allSubscribes.filter((c) => (c.params as unknown[])[0] === 'logs');
+                expect(allSubscribes.filter((c) => (c.params as unknown[])[0] === 'newHeads')).toHaveLength(1);
+                expect(allSubscribes).toHaveLength(subscribes.length + 1);
                 const allowlistReads = calls.filter((c) => c.method === 'eth_getCode' && allowlist.has(String((c.params as unknown[])[0]).toLowerCase()));
                 const checkerRead = calls.find((c) => c.method === 'eth_getCode' && String((c.params as unknown[])[0]).toLowerCase() === sc.checker.toLowerCase());
                 expect(subscribes).toHaveLength(3);
@@ -439,11 +461,19 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                 expect(checkerRead!.seq).toBeLessThan(seqOf(byMsg('Preflight passed'), 'Preflight passed'));
                 expect(subscribes[0].seq).toBeGreaterThan(seqOf(byMsg('Preflight passed'), 'Preflight passed'));
                 expect(subscribes[0].seq).toBeGreaterThan(seqOf(byMsg('Chain listeners started'), 'Chain listeners started'));
-                expect(subscribes[2].seq).toBeLessThan(allowlistReads[0].seq);
+                expect(allowlistReads[allowlistReads.length - 1].seq).toBeLessThan(subscribes[0].seq);
                 expect(allowlistReads[allowlistReads.length - 1].seq).toBeLessThan(seqOf(byMsg('Anti-rug allowlist verified at startup'), 'the allowlist line'));
-                // Subscriptions held by the node after the boot: one per DEX, nothing else.
+                // Plan 24-25 (AUD-BUY-058): each listener says it listens once the node acknowledged its
+                // subscription: the three lines, each after the first DEX subscription reached the node.
+                const listening = recordedLogs().slice(run.fromLog).filter((l) => LISTENING_LINES.includes(l.msg ?? ''));
+                expect(listening.map(label).sort()).toEqual([...LISTENING_LINES].sort());
+                for (const l of listening) expect(l.seq).toBeGreaterThan(subscribes[0].seq);
+                // Subscriptions held by the node after the boot: one per DEX and the WebSocket
+                // owner's newHeads health subscription, nothing else (was: 3, before the owner).
                 expectDexSubscriptions(sc);
-                expect(sc.node.subscriptions).toHaveLength(3);
+                expect(sc.node.subscriptions.filter((s) => s.kind === 'logs')).toHaveLength(3);
+                expect(sc.node.subscriptions.filter((s) => s.kind === 'newHeads')).toHaveLength(1);
+                expect(sc.node.subscriptions).toHaveLength(4);
                 expect(sc.node.strays).toEqual([]);
 
                 // The API server answers on its real port over loopback.
@@ -458,8 +488,8 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
     );
 
     it(
-        'a boot that resumes an open position calls the exit-monitor resume first but starts the anti-rug resume before any exit timer is re-armed (AUD-BUY-038); when the boot returns both are armed',
-        async () => {
+        'a boot that resumes an open position finishes the exit-monitor resume (balance read, exit timer re-armed) before the anti-rug resume starts (AUD-BUY-038); when the boot returns both are armed',
+        async (ctx) => {
             const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: BOOT_ENV, db: { file: createTempDbFile() } });
             deployContracts(sc);
             // An open position from the real snipe path (AC-01): the trades, exit_state and
@@ -491,32 +521,35 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                 const resumed = seqOf(byOp('exit.monitor.resumed'), 'exit.monitor.resumed');
                 const verified = seqOf(byMsg('Anti-rug allowlist verified at startup'), 'the allowlist line');
 
-                // Invocation order: the exit-monitor resume is called first, after the listeners.
-                expect(resumeCall.seq).toBeGreaterThan(seqOf(byMsg('Chain listeners started'), 'Chain listeners started'));
+                // Invocation order: the exit-monitor resume is called first, before the listeners (plan 24-25
+                // Task 3, AUD-BUY-050: the DEX listeners start after the resume; was: after the listeners).
+                expect(resumeCall.seq).toBeLessThan(seqOf(byMsg('Chain listeners started'), 'Chain listeners started'));
                 expect(resumeCall.seq).toBeLessThan(firstAllowlistRead!.seq);
-                // SUSPECT(AUD-BUY-038): the anti-rug resume sends its first request before the exit
-                // monitor is re-armed (resumeMultiChainMonitoring returns before its balanceOf is
-                // answered and the boot does not wait). Today it is even sent before the balance read.
-                if (firstAllowlistRead!.seq > resumed) {
-                    throw new Error(
-                        'AUD-BUY-038 looks fixed: the anti-rug resume now starts after the exit monitor was re-armed. ' +
-                            'Update test/realpath/ordering/boot.test.ts to pin the new order (exit.monitor.resumed before the first allowlist read).',
-                    );
-                }
-                expect(firstAllowlistRead!.seq).toBeLessThan(balanceRead!.seq);
+                // closes-finding: AUD-BUY-038
+                // The boot awaits the exit-monitor resume to completion before the anti-rug resume
+                // starts (D-52): the exit monitor is re-armed before the first allowlist read reaches
+                // the node. With the fix reversed the anti-rug resume's first read is sent before the
+                // exit monitor's balanceOf, so this labelled assertion fails first.
+                fixedBug(ctx, 'AUD-BUY-038', {
+                    claim: 'antirug-resume-before-exit-rearmed',
+                    correct: { exitResumedBeforeFirstAllowlistRead: true },
+                    actual: { exitResumedBeforeFirstAllowlistRead: resumed < firstAllowlistRead!.seq },
+                });
+                // The new order on the shared sequence counter (was: the first allowlist read before
+                // the balance read, and the balance read before exit.monitor.resumed): the balance
+                // read, then exit.monitor.resumed, then the first allowlist read.
                 expect(balanceRead!.seq).toBeLessThan(resumed);
+                expect(resumed).toBeLessThan(firstAllowlistRead!.seq);
 
-                // Completion order. SUSPECT(AUD-BUY-038, AUD-TX-028): the exit timer is re-armed
-                // before the allowlist check finishes only because the exit side needs one round trip
-                // and the allowlist four, each waiting on the provider's network check.
+                // Completion order: the exit timer is re-armed before the allowlist check even
+                // starts, so before it finishes.
                 expect(resumed).toBeLessThan(verified);
                 const registered = seqOf(byOp('antirug.register'), 'antirug.register');
                 expect(registered).toBeGreaterThan(verified);
                 expect(registered).toBeLessThan(seqOf(byMsg('API server started'), 'API server started'));
                 // The state when startMultiChainBot returns: the exit timer is armed and the
-                // anti-rug subscription covers the pair. SUSPECT(AUD-ANTIRUG-025): the resume drops
-                // that subscription right after the boot returns, which is why it is read here and
-                // nowhere later (its own detail is asserted only in its own file).
+                // anti-rug subscription covers the pair. (Since plan 24-07 fixed AUD-ANTIRUG-025 the
+                // subscription also survives the boot: pinned after the traffic settles below.)
                 expect(sc.graph.exitManager.hasExitMonitorTimer('eth', token)).toBe(true);
                 expect(subscribedTo(sc, sc.pair)).toBe(true);
                 expect(sc.graph.detector.getRegisteredPositions('eth').some((p) => p.pairOrPoolAddress === sc.pair.toLowerCase())).toBe(true);
@@ -528,7 +561,54 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                 // races an in-flight eth_subscribe or eth_unsubscribe.
                 await settleSubscriptionTraffic(sc, 'after the boot');
                 expect(sc.node.strays).toEqual([]);
+                // The resume's subscription traffic for the pair (Phase 24 plan 24-07, AUD-ANTIRUG-025):
+                // exactly one eth_subscribe covering it and no eth_unsubscribe, and the node still
+                // holds the subscription once the traffic settled (was: dropped right after the boot).
+                const pairTraffic = sc.node.callLog.slice(run.fromCall).filter((c) => (c.method === 'eth_subscribe' || c.method === 'eth_unsubscribe') && JSON.stringify(c.params).toLowerCase().includes(sc.pair.toLowerCase()));
+                expect(pairTraffic.map((c) => c.method)).toEqual(['eth_subscribe']);
+                expect(sc.node.callLog.slice(run.fromCall).filter((c) => c.method === 'eth_unsubscribe')).toEqual([]);
+                expect(subscribedTo(sc, sc.pair)).toBe(true);
 
+                await pinShutdown(sc, run, token);
+            });
+        },
+        BOOT_TEST_TIMEOUT_MS,
+    );
+
+    it(
+        'a boot that resumes an open position installs the exit-worker watchdog before the first exit monitor is resumed (AUD-EXIT-019)',
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: BOOT_ENV, db: { file: createTempDbFile() } });
+            deployContracts(sc);
+            // An open position from the real snipe path, then a process death and the real boot on
+            // the same file, as in the resume boot test above.
+            await listen(sc);
+            await buyAndMine(sc);
+            await waitAntiRugArmed(sc);
+            await restartGraph(sc);
+            const token = sc.token;
+
+            await withInProcessBoot(sc, async (run) => {
+                const seqOf = (pred: (l: LogLine) => boolean, what: string): number => firstLog(pred, run.fromLog, what).seq;
+                const watchdog = seqOf(byOp('watchdog.installed'), 'watchdog.installed');
+                const firstResumed = seqOf(byOp('exit.monitor.resumed'), 'exit.monitor.resumed');
+                // closes-finding: AUD-EXIT-019
+                // The watchdog bounds every exit submit; installed after the resume (the old order,
+                // after the API server and Telegram), a resumed position's first exit could run
+                // unbounded. With the fix reversed this labelled assertion fails first.
+                fixedBug(ctx, 'AUD-EXIT-019', {
+                    claim: 'watchdog-after-resume',
+                    correct: { watchdogBeforeFirstResume: true },
+                    actual: { watchdogBeforeFirstResume: watchdog < firstResumed },
+                });
+                // The new order: the watchdog before the exit-monitor resume is even called, and
+                // before the first DEX listener (a new snipe arms an exit monitor too).
+                expect(watchdog).toBeLessThan(seqOf(byMsg('Resuming exit monitor for pending token'), 'the exit-monitor resume'));
+                expect(watchdog).toBeLessThan(seqOf(byMsg('Listening for PairCreated events via WebSocket'), 'the first DEX listener'));
+                expect(sc.graph.exitManager.hasExitMonitorTimer('eth', token)).toBe(true);
+
+                await settleSubscriptionTraffic(sc, 'after the boot');
+                expect(sc.node.strays).toEqual([]);
                 await pinShutdown(sc, run, token);
             });
         },
@@ -537,13 +617,19 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
 });
 
 /**
- * armPositionMonitoring order on the real path, for each caller separately (the V3 snipe has its
- * own inline wiring, review concern 23-18): the exit_state insert, the exit monitor started, the
- * lp_baseline insert, the anti-rug register and its subscription, from the timeline, then the
- * pair's eth_subscribe on the node. chain_state writes and the backfill line are left out: the
- * fresh database's chain_state insert and false gap belong to SUSPECT(AUD-ANTIRUG-024).
+ * armPositionMonitoring order on the real path, for each caller separately (the V3 snipe had its
+ * own inline wiring, review concern 23-18): the trades insert, the lp_baseline insert, the exit_state
+ * insert, the exit monitor started, the anti-rug register and its subscription, from the timeline,
+ * then the pair's eth_subscribe on the node. chain_state writes and the backfill line are left out:
+ * the fresh database's chain_state insert and false gap belong to SUSPECT(AUD-ANTIRUG-024).
+ *
+ * Plan 24-10 Task 5 (AUD-BUY-020, AUD-ANTIRUG-027; OD-27, D-12, D-66): the LP baseline is read before
+ * the trades row and stored in the row's own transaction (both inserts inside it), so it now comes
+ * before the exit_state insert; was trades, exit_state, exit monitor, lp_baseline. The three test
+ * titles below keep the old wording on purpose: test identity follows titles, and a rename would
+ * report these tests as missing.
  */
-const ARM_STEPS = ['db:trades.insert', 'db:exit_state.insert', 'op:exit.monitor.started', 'db:lp_baseline.insert', 'op:antirug.lp-baseline.snapshot', 'op:antirug.register', 'op:antirug.listener.subscribed'];
+const ARM_STEPS = ['db:trades.insert', 'db:lp_baseline.insert', 'op:antirug.lp-baseline.snapshot', 'db:exit_state.insert', 'op:exit.monitor.started', 'op:antirug.register', 'op:antirug.listener.subscribed'];
 
 function expectArmOrder(sc: Scenario, fromTimeline: number, fromLog: number, fromCall: number): void {
     const arm = sc.timeline.entries
@@ -551,10 +637,21 @@ function expectArmOrder(sc: Scenario, fromTimeline: number, fromLog: number, fro
         .map((e) => (e.kind === 'db' ? `db:${e.table}.${e.op}` : e.kind === 'op' ? `op:${e.op}` : null))
         .filter((x): x is string => x !== null && ARM_STEPS.includes(x));
     expect(arm).toEqual(ARM_STEPS);
+    // The trades row and the LP baseline are written inside one transaction (D-66).
+    const inTx = (table: string): boolean[] =>
+        sc.timeline.entries
+            .slice(fromTimeline)
+            .filter((e) => e.kind === 'db' && e.table === table && e.op === 'insert')
+            .map((e) => (e as { inTransaction?: boolean }).inTransaction === true);
+    expect(inTx('trades')).toEqual([true]);
+    expect(inTx('lp_baseline')).toEqual([true]);
     const subscribed = firstLog(byOp('antirug.listener.subscribed'), fromLog, 'antirug.listener.subscribed');
     const pairSubscribes = sc.node.callLog.slice(fromCall).filter((c) => c.method === 'eth_subscribe' && JSON.stringify(c.params).toLowerCase().includes(sc.pair.toLowerCase()));
     expect(pairSubscribes).toHaveLength(1);
-    expect(pairSubscribes[0].seq).toBeGreaterThan(subscribed.seq);
+    // Plan 24-24 Task 3 (AUD-ANTIRUG-031, WR-18): the subscription counts only once the node acknowledged
+    // the eth_subscribe, so antirug.listener.subscribed is logged after it (was: logged first, before
+    // ethers sent the call).
+    expect(pairSubscribes[0].seq).toBeLessThan(subscribed.seq);
     expect(subscribedTo(sc, sc.pair)).toBe(true);
 }
 
@@ -600,9 +697,11 @@ describe('arm ordering: armPositionMonitoring and its V3 twin, per caller, on th
             sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
             sc.node.autoMine({ confirmations: 3 });
             const at = { t: sc.timeline.entries.length, l: recordedLogs().length, c: sc.node.callLog.length };
+            // Plan 24-12 (AUD-TX-002): the head before the buy is sent, the block the arming's backfill cursor reaches at least.
+            const headBeforeBuy = sc.node.head;
             const landed = await stepUntil(sc.graph.bot.executeDeliberateBuy(sc.ctx, sc.token, parseEther('0.01'), sc.dex), { maxSteps: 20_000 });
             expect(landed).toMatch(/^0x[0-9a-f]{64}$/);
-            await waitAntiRugArmed(sc);
+            await waitAntiRugArmed(sc, { cursorAtLeast: headBeforeBuy });
             expectArmOrder(sc, at.t, at.l, at.c);
             await settleSubscriptionTraffic(sc, 'after the arming');
         },
@@ -613,8 +712,8 @@ describe('arm ordering: armPositionMonitoring and its V3 twin, per caller, on th
 describe('nothing a booted bot started outlives its test', () => {
     it('after the boot tests, ten virtual minutes and real event-loop turns bring no log, alert, socket or signal listener from them', async () => {
         // Runs after the two boot tests in this file (Vitest runs a file's tests in order). Their
-        // reconnect loops were parked on fake timers that the harness teardown cleared, and their
-        // sockets' listeners were detached; a fresh fake clock stepped for ten minutes and real
+        // WebSocket owners were destroyed by the boot's own cleanup (no reconnect loop starts), and
+        // their sockets' listeners were detached; a fresh fake clock stepped for ten minutes and real
         // event-loop turns must show nothing from them.
         expect(recordedLogs()).toEqual([]);
         expect(recordedAlerts()).toEqual([]);

@@ -1,0 +1,114 @@
+{
+  "id": "AUD-EXIT-026",
+  "kind": "finding",
+  "head": "2f2aa57ec2d905d77f15dba9c3162b2e332a402a",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "2f2aa57ec2d905d77f15dba9c3162b2e332a402a"
+  ],
+  "codeCommits": [],
+  "provedAt": "2f2aa57ec2d905d77f15dba9c3162b2e332a402a",
+  "revertedPaths": [
+    "src/exitEngine.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-EXIT-026.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-EXIT-026.test.ts": "d2241fc5734aae03bd3d490d58e56a6b826410d776ab197553f55d3c9334eb88"
+  },
+  "tests": [
+    "slippage-rounded-to-whole-percent: an anti-rug public fallback at 12.4 percent slippage keeps 88 percent of the quote instead of 87.6"
+  ],
+  "claims": [
+    "slippage-rounded-to-whole-percent"
+  ],
+  "assertions": [
+    {
+      "claim": "slippage-rounded-to-whole-percent",
+      "file": "test/realpath/triage/AUD-EXIT-026.test.ts",
+      "testTitle": "slippage-rounded-to-whole-percent: an anti-rug public fallback at 12.4 percent slippage keeps 88 percent of the quote instead of 87.6",
+      "correctSha256": "84b0f2ef790f38d5fc579ef79ff3bc4e49ca17292593e8e805e33532911a3cee",
+      "actualSha256": "9208db285a843033210bdd2b6bb092dfba7131750ce3c21a58f13ecb928a05c1"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T054201-14904-90231f"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "slippage-rounded-to-whole-percent"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T054205-12624-27d8a6"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "slippage-rounded-to-whole-percent"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T054211-14820-55eea7"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261119T054215-19524-2fcd3d"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-19T05:41:31.073Z",
+  "finishedAt": "2026-11-19T05:42:18.904Z"
+}

@@ -18,6 +18,29 @@ const deleteExitStateRun = vi.fn();
 vi.mock('../../src/utils/db', () => ({
     db: {},
     insertTrade: { run: insertTradeRun },
+    // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
+    insertExitAttempt: vi.fn(() => 1),
+    appendExitAttemptHash: vi.fn(),
+    resolveExitAttempt: vi.fn(() => true),
+    markExitAttemptReorgedOut: vi.fn(() => true),
+    getExitAttempt: vi.fn(() => undefined),
+    selectUnresolvedExitAttempts: vi.fn(() => []),
+    hasUnresolvedExitAttempt: vi.fn(() => false),
+    // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): the anti-rug circuit breaker state (schema 16).
+    recordBreakerTrip: vi.fn(),
+    updateBreakerTripEvents: vi.fn(),
+    recordBreakerReset: vi.fn(() => true),
+    selectTrippedBreakers: vi.fn(() => []),
+    getBreakerRow: vi.fn(() => undefined),
+    selectOtherExitAttemptsOnChain: vi.fn(() => []),
+    parseExitAttemptHashes: vi.fn(() => []),
+    runInTransaction: vi.fn((fn: () => unknown) => fn()),
+    recordLandedExitSell: vi.fn((_id: number | null, row: unknown, also?: (rowId: number, inserted: boolean) => void) => {
+        const r = (insertTradeRun as (r: unknown) => unknown)(row) as { lastInsertRowid?: number | bigint } | undefined;
+        const rowId = Number(r?.lastInsertRowid ?? 1);
+        also?.(rowId, true);
+        return { rowId, inserted: true };
+    }),
     updateTradeStatus: { run: updateTradeStatusRun },
     upsertExitState: { run: vi.fn() },
     getExitState: { get: vi.fn() },
@@ -25,6 +48,9 @@ vi.mock('../../src/utils/db', () => ({
     // Phase 21.2-07: executeFullSell's balance-truth teardown persists a
     // still-held failed exit via markExitFailedHeld instead of deleteExitState.
     markExitFailedHeld: { run: vi.fn() },
+    // Plan 24-27 (AUD-EXIT-036, AUD-EXIT-043): the db statements the exit engine added.
+    resetExitFailures: { run: vi.fn() },
+    deleteClosedTradeExitStates: vi.fn(() => []),
     getTradeIdForPendingToken: { get: vi.fn() },
 }));
 
@@ -56,6 +82,9 @@ vi.mock('../../src/config', () => ({
 
 const tryAcquireSellLockMock = vi.fn().mockReturnValue(true);
 vi.mock('../../src/utils/exitManager', () => ({
+    // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
+    requestAntiRugUpgrade: () => null,
+    markAntiRugAttempt: () => {},
     tryAcquireSellLock: tryAcquireSellLockMock,
     releaseSellLock: vi.fn(),
     registerExitMonitor: vi.fn(),
@@ -94,7 +123,12 @@ vi.mock('../../src/utils/mevStrategies/reconciliation', async () => {
 
 // withNonceLock: passthrough wrapper (runs the op) for the nonce-locked submits.
 vi.mock('../../src/utils/nonceAuthority', () => ({
-    withNonceLock: vi.fn(async (_addr: string, op: () => Promise<unknown>) => op()),
+    // Phase 24 plan 24-05 (AUD-EXIT-014): every exit run creates a nonce-lock ticket.
+    createNonceLockTicket: () => ({ promoted: false, promote: () => {}, finish: () => {} }),
+    // Plan 24-12 Task 10 (D-57): every exit acquisition body reads its takeover grant through the lock
+    // scope first; this mocked lock has no scope, so there is no grant (the path these cases test).
+    currentNonceLockScope: () => null,
+    withNonceLock: vi.fn(async (_chain: string, _addr: string, op: () => Promise<unknown>) => op()),
 }));
 
 const decodeReceiptMock = vi.fn();
@@ -147,8 +181,12 @@ const mockCtx = {
     chain: {
         name: 'eth',
         wethAddress: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
-        gas: { maxGasLimit: 300_000n },
+        // Plan 24-12 Task 6 (AUD-TX-016): ETH's tip schedule, which the sell-leg reconcile config carries.
+        gas: { maxGasLimit: 300_000n, priorityFeeStepWei: 1_000_000_000n, priorityFeeFloorWei: 1_000_000_000n },
         mevStrategy: 'flashbots',
+        // Plan 24-16 (AUD-EXIT-001, D-28): the buy gate's maximum sell tax, which a routine V2 sell floor assumes for a position with no measured tax.
+        honeypotChecker: { maxSellTaxBps: 1000 },
+        antiRug: { liveExecute: false },
     },
     httpProvider: {} as any,
     wallet: { address: '0x1234567890abcdef1234567890abcdef12345678' } as any,

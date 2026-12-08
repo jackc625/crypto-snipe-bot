@@ -1,0 +1,119 @@
+{
+  "id": "AUD-API-017",
+  "kind": "finding",
+  "head": "468bdbe1135ca1d84c4b221cc3956a26ec6c68ff",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "468bdbe1135ca1d84c4b221cc3956a26ec6c68ff"
+  ],
+  "codeCommits": [],
+  "provedAt": "468bdbe1135ca1d84c4b221cc3956a26ec6c68ff",
+  "revertedPaths": [
+    "dashboard/src/components/RiskGauge.tsx",
+    "dashboard/src/pages/Overview.tsx",
+    "dashboard/src/pages/RiskExposure.tsx",
+    "dashboard/src/types/api.ts",
+    "src/api/routes/risk.ts",
+    "src/riskManager.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-API-017.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-API-017.test.ts": "fb26aa469bbf236035a14923ecb7468bb4e56f02e699bb37ddd460448bd343a8"
+  },
+  "tests": [
+    "daily-loss-gauge-mixed-units: after a real stop-loss loss on eth, /api/risk/limits reports a summed amount next to a percentage, not eth's loss against its own breaker threshold"
+  ],
+  "claims": [
+    "daily-loss-gauge-mixed-units"
+  ],
+  "assertions": [
+    {
+      "claim": "daily-loss-gauge-mixed-units",
+      "file": "test/realpath/triage/AUD-API-017.test.ts",
+      "testTitle": "daily-loss-gauge-mixed-units: after a real stop-loss loss on eth, /api/risk/limits reports a summed amount next to a percentage, not eth's loss against its own breaker threshold",
+      "correctSha256": "1f0d96de9c827f46fcd25cdacf2978e178d4ce8f84080bdae93687932a8ba065",
+      "actualSha256": "6e4bbc4a9226db5d90cc5a835d2b80cf2592afde30235c2d906dfc878a894c95"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T010715-18676-ba2fc1"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "daily-loss-gauge-mixed-units"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T010719-10176-6c64db"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "daily-loss-gauge-mixed-units"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T010723-4768-506e15"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261117T010727-22852-88fca2"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-17T01:06:59.001Z",
+  "finishedAt": "2026-11-17T01:07:30.251Z"
+}

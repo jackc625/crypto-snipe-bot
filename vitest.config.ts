@@ -67,7 +67,11 @@ export default defineConfig({
                     testTimeout: 120000,
                     environment: 'node',
                     setupFiles: ['test/rails/setup-fork.cjs'],
-                    globalSetup: ['test/fork/setup.ts'],
+                    // Plan 24-04 Task 9 (review L106@0b6e6a0): the rail-ledger run record first, so its
+                    // setup has created this run's project record before Hardhat starts and its
+                    // teardown writes the run summary that verify-prod-untouched --require-ledger
+                    // --expect-projects fork reads; then the Hardhat fork node.
+                    globalSetup: ['test/rails/ledgerRun.ts', 'test/fork/setup.ts'],
                     env: { CSB_RAIL_PROJECT: 'fork' },
                     // All fork test FILES share ONE Hardhat fork node (globalSetup,
                     // port 8545) and transact as the same Hardhat account #0. Running

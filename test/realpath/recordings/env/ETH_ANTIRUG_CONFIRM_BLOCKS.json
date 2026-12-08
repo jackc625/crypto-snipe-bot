@@ -3,12 +3,17 @@
     "0": {
       "changes": {
         "registry": {
-          "value": {
-            "eth": {
-              "antiRug": {
-                "confirmBlocks": 0
-              }
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "ETH_ANTIRUG_CONFIRM_BLOCKS (set to 0) is not valid: expected integer from 1 to 1000 (blocks); leave it empty to use the default 1",
+              "name": "EnvNumberError"
             }
+          },
+          "kind": "threw",
+          "logs": [],
+          "value": {
+            "$absent": true
           }
         }
       },
@@ -19,22 +24,15 @@
     "abc": {
       "changes": {
         "registry": {
-          "code": 1,
-          "kind": "exit",
-          "logs": [
-            {
-              "bindings": {
-                "module": "chainRegistry"
-              },
-              "fields": {
-                "chain": "eth",
-                "key": "ETH_ANTIRUG_CONFIRM_BLOCKS",
-                "value": "abc"
-              },
-              "level": "fatal",
-              "msg": "Anti-rug confirm-blocks must be a non-negative integer"
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "ETH_ANTIRUG_CONFIRM_BLOCKS (set to abc) is not valid: expected integer from 1 to 1000 (blocks); leave it empty to use the default 1",
+              "name": "EnvNumberError"
             }
-          ],
+          },
+          "kind": "threw",
+          "logs": [],
           "value": {
             "$absent": true
           }
@@ -45,17 +43,7 @@
       }
     },
     "empty": {
-      "changes": {
-        "registry": {
-          "value": {
-            "eth": {
-              "antiRug": {
-                "confirmBlocks": 0
-              }
-            }
-          }
-        }
-      },
+      "changes": {},
       "env": {
         "ETH_ANTIRUG_CONFIRM_BLOCKS": ""
       }

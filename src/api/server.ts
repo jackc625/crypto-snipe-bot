@@ -11,7 +11,7 @@ import cors from 'cors';
 import path from 'path';
 import fs from 'fs';
 import type { ChainContext } from '../chainRegistry';
-import { healthRoutes } from './routes/health';
+import { healthDetailRoutes, healthRoutes } from './routes/health';
 import { authRoutes } from './routes/auth';
 import { positionRoutes } from './routes/positions';
 import { tradeRoutes } from './routes/trades';
@@ -25,11 +25,9 @@ import { handleUpgrade } from './ws/handler';
 import { broadcast, getClientCount } from './ws/broadcaster';
 import { buildPositionsWithLivePrices } from './helpers/positions';
 import { logger } from '../utils/logger';
+import { readEnvNumber } from '../utils/envNumber';
 
 const log = logger.child({ module: 'api' });
-
-/** Module-level set tracking which chains have had their listeners stopped */
-const stoppedChains = new Set<string>();
 
 /**
  * Start the Express + WebSocket API server.
@@ -156,9 +154,11 @@ export function startApiServer(
     apiRouter.use('/positions', positionRoutes(contexts));
     apiRouter.use('/trades', tradeRoutes());
     apiRouter.use('/risk', riskRoutes(contexts));
-    apiRouter.use('/chains', chainRoutes(contexts, stoppedChains, onRestart));
+    apiRouter.use('/chains', chainRoutes(contexts, onRestart));
     apiRouter.use('/controls', controlRoutes(contexts));
     apiRouter.use('/anti-rug', antiRugRoutes(contexts));
+    // Plan 24-28 Task 2 (AUD-API-026, IN-36): the anti-rug state and the stuck-wallet quarantine, behind the session.
+    apiRouter.use('/health', healthDetailRoutes(contexts));
     app.use('/api', authMiddleware, apiRouter);
 
     // 4. Static file serving for SPA (D-07)
@@ -206,10 +206,14 @@ export function startApiServer(
 
     // --- Bind to host:port ---
     const host = process.env.DASHBOARD_HOST || '127.0.0.1';
-    const port = parseInt(process.env.DASHBOARD_PORT || '8080', 10);
+    // Plan 24-09 Task 1 (AUD-DB-001, OD-25, D-19, D-20): the port through the one strict parser.
+    // 0 keeps its meaning (the OS picks a free port; review L220@0b6e6a0), so the start log reports
+    // the port actually bound, never the configured 0.
+    const port = readEnvNumber('DASHBOARD_PORT');
 
     server.listen(port, host, () => {
-        log.info({ host, port }, 'Dashboard API server started');
+        const bound = server.address();
+        log.info({ host, port: typeof bound === 'object' && bound !== null ? bound.port : port }, 'Dashboard API server started');
     });
 
     // --- Shutdown ---

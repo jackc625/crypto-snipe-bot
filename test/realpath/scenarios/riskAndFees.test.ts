@@ -14,27 +14,40 @@
 // - fee-gas-eth-v2: a block base fee of 30 gwei (node.mine({ baseFeePerGas })) and a priority fee
 //   of 2 gwei (node.setFees({ maxPriorityFeePerGas })), a 10 ETH wallet. The buy's fee fields are
 //   checked against the real computation: ethers getFeeData (maxFeePerGas = 2 x base + priority),
-//   the strategy's baseFeeWei = maxFeePerGas - maxPriorityFeePerGas (twice the block's base fee,
-//   AUD-TX-007), and the real computeAffordablePriorityFee over the inputs the strategy reads.
-// - fee-gas-eth-v2-reserve-below / -at / -above: the same fees, with the wallet one wei below,
-//   exactly at and one wei above the amount the strategy's affordability clamp
-//   (src/utils/mevStrategies/reconciliation.ts computeAffordablePriorityFee, called at :516) needs:
-//   snipe value + the public-exit reserve + buy gas limit x baseFeeWei. The clamp refuses when the
-//   headroom is <= 0, so below and at are refused before submit (mev.escalation.unaffordable) and
-//   above is submitted with the priority fee the clamp leaves (headroom 1 wei / gas limit = 0).
-//   The boundary is computed with the real exported computePublicExitReserveWei from the fee data
-//   the strategy reads, and checked with the real computeAffordablePriorityFee at all three
-//   balances. The node's gas estimate is 1 000 000 (a token with heavy transfer code, as plan
-//   23-05's AUD-TX-007 strategy test used): the entry gate prices the buy at the chain's
-//   maxGasLimit (300 000), so with an ordinary estimate the gate refuses first and the strategy's
-//   own clamp would never decide; each balance here clears the gate (asserted).
+//   the strategy's base fee, which since AUD-TX-007's fix (plan 24-12, OD-55, D-17) is the latest
+//   block's real baseFeePerGas (latestFeeMarket; before it, maxFeePerGas - maxPriorityFeePerGas,
+//   twice the block's base fee), the submitted maxFeePerGas cap 2 x base + the clamped priority, and
+//   the real computeAffordablePriorityFee over the inputs the strategy reads.
+// - fee-gas-eth-v2-reserve-below / -at / -above: the wallet one wei below, exactly at and one wei
+//   above the amount the strategy's affordability clamp (src/utils/mevStrategies/reconciliation.ts
+//   computeAffordablePriorityFee) needs: snipe value + the public-exit reserve + buy gas limit x the
+//   base fee. The clamp refuses when the headroom is <= 0, so below and at are refused before submit
+//   (mev.escalation.unaffordable) and above is submitted with the priority fee the clamp leaves
+//   (headroom 1 wei / gas limit = 0). The boundary is computed with the real exported
+//   computePublicExitReserveWei at the base fee the strategy reads, and checked with the real
+//   computeAffordablePriorityFee at all three balances. Since plan 24-12 (AUD-TX-027, OD-72, D-18)
+//   the strategy reserves the sell at the chain maxGasLimit, the entry gate's basis, and a buy whose
+//   estimate exceeds maxGasLimit is skipped, so on a steady base fee the entry gate (which also
+//   prices the buy at the full maxFeePerGas) always refuses before the strategy's clamp could. The
+//   clamp still decides when the base fee RISES between the entry gate's read and the strategy's
+//   read, which these scenarios now drive: the gate reads a 10 gwei block, then, while the buy
+//   builder's gas estimate (eth_estimateGas, after the gate passed, inside the wallet lock) is held,
+//   one block with a 40 gwei base fee is mined and the strategy prices at 40 gwei. The estimate is an
+//   ordinary 250 000 gas (under maxGasLimit 300 000). Each balance clears the gate at 10 gwei
+//   (asserted). (Before AUD-TX-027's fix these scenarios used a 1 000 000 gas estimate on a steady
+//   30 gwei block, so that the strategy's reserve at the estimate exceeded the gate's.)
 // - fee-gas-eth-v2-legacy: a legacy-fee node (node.setFees({ legacy: true, gasPrice })): no block
 //   carries baseFeePerGas and eth_maxPriorityFeePerGas is refused as such a node does. The buy is a
-//   type-0 transaction priced by gasPrice alone, with no EIP-1559 fee field anywhere.
+//   type-0 transaction priced by gasPrice alone, with no EIP-1559 fee field anywhere. Since plan
+//   24-12 (AUD-TX-007, review L288@0b6e6a0) the fee market is the chain's CONFIGURED gas type, so the
+//   scenario configures the ETH chain as legacy (an eip1559 chain on such a node refuses the buy:
+//   test/realpath/triage/AUD-TX-007.test.ts); the Flashbots legacy branch AUD-TX-030 names is the
+//   one this reaches.
 //
 // After the buy, the chain moves as in plan 23-20 (buyAndMine: the bundle lands one 12 s slot
 // after it is sent, at a block it targets; then the arming is waited for). Hold points
-// (AUD-TX-028): nothing here holds a call in flight; no provider read, relay call or bundle is
+// (AUD-TX-028): only the reserve scenarios hold a call, the buy builder's eth_estimateGas, which
+// decides nothing (it is released with the node's estimate); no other provider read, relay call or bundle is
 // parked. No scenario restarts the graph, so AUD-ANTIRUG-025 does not apply.
 //
 // Tags (AC-21, AC-46) are chosen from what each timeline shows against the register's confirmed
@@ -47,12 +60,15 @@ import { describe, expect, it } from 'vitest';
 import { Interface, Transaction, Wallet, ethers, getAddress, parseEther } from 'ethers';
 import type { Submitted } from '../harness/chain';
 import { recordedAlerts, recordedLogs, type TimelineEntry } from '../harness/capture';
+import { fixedBug } from '../harness/fixedBug';
 import { serializeTimeline } from '../harness/serializer';
 import type { Scenario } from '../harness/world';
 import { stepFor, stepUntil, stepUntilTrue } from '../harness/world';
 import { V2_ROUTER, buyAndMine, buyRow, listen, opEntries, opLogged, waitAntiRugArmed } from '../triage/fixtures/AUD-EXIT-002-position';
 import { settleAntiRugArming } from '../triage/fixtures/AUD-TX-002-lock';
 import { driveSlots, runScenario } from './driver';
+
+const APPROVE_SELECTOR = new Interface(['function approve(address spender, uint256 amount) returns (bool)']).getFunction('approve')!.selector;
 
 const GWEI = 1_000_000_000n;
 /** The block base fee of every EIP-1559 scenario here. */
@@ -61,8 +77,11 @@ const BASE_FEE = 30n * GWEI;
 const PRIORITY_FEE = 2n * GWEI;
 /** The legacy node's eth_gasPrice answer. */
 const LEGACY_GAS_PRICE = 25n * GWEI;
-/** The node's eth_estimateGas answer in the reserve scenarios (see the header). */
-const HEAVY_ESTIMATE = 1_000_000n;
+/** The node's eth_estimateGas answer in the reserve scenarios: an ordinary swap, under the ETH maxGasLimit (see the header). */
+const RESERVE_ESTIMATE = 250_000n;
+/** The reserve scenarios' base fee at the entry gate's read, and after the rise the strategy reads (see the header). */
+const GATE_BASE_FEE = 10n * GWEI;
+const RISEN_BASE_FEE = 40n * GWEI;
 /** Open positions the risk-gate scenario allows, and seeds. */
 const MAX_OPEN = 2;
 
@@ -94,10 +113,13 @@ function exitGateBuffer(): number {
 }
 
 interface FeeFacts {
-    /** What real ethers getFeeData answers on the node (the strategy's own read). */
+    /** What real ethers getFeeData answers on the node (the strategy reads its priority fee). */
     maxFeePerGas: bigint;
     maxPriorityFeePerGas: bigint;
-    /** flashbots.ts baseFeeWei: maxFeePerGas - maxPriorityFeePerGas. */
+    /**
+     * The base fee the strategy prices its affordability and reserve with: since AUD-TX-007's fix
+     * (plan 24-12) the latest block's real baseFeePerGas (latestFeeMarket), read back here the same way.
+     */
     strategyBaseFeeWei: bigint;
 }
 
@@ -110,11 +132,14 @@ async function setEip1559Fees(sc: Scenario): Promise<FeeFacts> {
     sc.node.setFees({ maxPriorityFeePerGas: PRIORITY_FEE });
     sc.node.mine({ include: [], baseFeePerGas: BASE_FEE });
     const fee = await stepUntil(sc.ctx.httpProvider.getFeeData());
+    const block = await stepUntil(sc.ctx.httpProvider.getBlock('latest'));
     await stepFor(1_000);
     expect(fee.maxPriorityFeePerGas).toBe(PRIORITY_FEE);
     // ethers' EIP-1559 heuristic on the node's real block: 2 x base + priority.
     expect(fee.maxFeePerGas).toBe(2n * BASE_FEE + PRIORITY_FEE);
-    return { maxFeePerGas: fee.maxFeePerGas!, maxPriorityFeePerGas: fee.maxPriorityFeePerGas!, strategyBaseFeeWei: fee.maxFeePerGas! - fee.maxPriorityFeePerGas! };
+    // The strategy's base fee (AUD-TX-007 fixed): the block's real base fee, not maxFee - priority.
+    expect(block?.baseFeePerGas).toBe(BASE_FEE);
+    return { maxFeePerGas: fee.maxFeePerGas!, maxPriorityFeePerGas: fee.maxPriorityFeePerGas!, strategyBaseFeeWei: block!.baseFeePerGas! };
 }
 
 interface Bought {
@@ -176,7 +201,12 @@ async function buyArmed(sc: Scenario<'v2'>, launch?: (sc: Scenario<'v2'>) => Pro
 /** The bot's buy is the scenario's V2 swap, mined, with its row; returns the node's receipt fields. */
 async function assertBuyLanded(sc: Scenario<'v2'>, held: Bought): Promise<{ effectiveGasPrice: bigint; gasUsed: bigint }> {
     const { tx } = held;
-    expect(sc.node.submitted.map((s) => s.route)).toEqual(['bundle']);
+    // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): after the armed buy the bot sends one approval of
+    // the token to its sell router, privately (a bundle too); the buy is the only other transaction
+    // (was: the buy alone, before approve-at-buy).
+    const isApprove = (s: Submitted): boolean => s.tx.data.slice(0, 10) === APPROVE_SELECTOR;
+    expect(sc.node.submitted.filter((s) => !isApprove(s)).map((s) => s.route)).toEqual(['bundle']);
+    expect(sc.node.submitted.filter(isApprove).map((s) => [s.route, getAddress(s.tx.to!)])).toEqual([['bundle', getAddress(sc.token)]]);
     expect(getAddress(tx.to!)).toBe(getAddress(sc.dex.routerAddress));
     expect(tx.value).toBe(parseEther(sc.ctx.chain.snipeAmount));
     const call = V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value })!;
@@ -201,7 +231,7 @@ async function assertBuyLanded(sc: Scenario<'v2'>, held: Bought): Promise<{ effe
 // ---------------------------------------------------------------------------------------------
 
 interface Boundary {
-    /** snipe value + public-exit reserve + buy gas limit x baseFeeWei: the clamp's headroom is balance minus this. */
+    /** snipe value + public-exit reserve + buy gas limit x the strategy's base fee: the clamp's headroom is balance minus this. */
     needed: bigint;
     snipeValue: bigint;
     reserve: bigint;
@@ -209,40 +239,45 @@ interface Boundary {
 }
 
 /**
- * The amount the strategy's clamp needs, from the real exported functions and the fee data the
- * strategy reads, and the entry gate's floor at the same fee data (src/preflight.ts
- * checkEntryExitAffordability, snipe mode). Checks with the real computeAffordablePriorityFee that
- * one wei below and exactly at the amount are refused and one wei above is allowed at fee 0.
+ * The amount the strategy's clamp needs at the risen base fee, from the real exported functions
+ * (the sell reserved at the chain maxGasLimit, AUD-TX-027; the buy at the node's estimate), and the
+ * entry gate's floor at the base fee the gate reads (src/preflight.ts checkEntryExitAffordability,
+ * snipe mode: the buy at maxGasLimit x 2 x base + priority). Checks with the real
+ * computeAffordablePriorityFee that one wei below and exactly at the amount are refused and one wei
+ * above is allowed at fee 0.
  */
-async function affordabilityBoundary(sc: Scenario, fees: FeeFacts): Promise<Boundary> {
+async function affordabilityBoundary(sc: Scenario): Promise<Boundary> {
     const reconciliation: Reconciliation = await import('../../../src/utils/mevStrategies/reconciliation');
     const preflight: Preflight = await import('../../../src/preflight');
     const chain = sc.ctx.chain;
     const snipeValue = parseEther(chain.snipeAmount);
-    // The strategy's sell gas limit is the buy's gas limit (flashbots.ts sellGasLimit = buyGasLimit).
-    const reserve = reconciliation.computePublicExitReserveWei({ baseFeeWei: fees.strategyBaseFeeWei, sellGasLimit: HEAVY_ESTIMATE });
-    const needed = snipeValue + reserve + HEAVY_ESTIMATE * fees.strategyBaseFeeWei;
-    const cfg = reconciliation.buildReconcileConfig(process.env, HEAVY_ESTIMATE);
+    const sellGasLimit = chain.gas.maxGasLimit;
+    const cfg = reconciliation.buildReconcileConfig(process.env, sellGasLimit, 3, 'buy', chain);
+    // AUD-TX-021 fixed (plan 24-12 Task 3): the reserve also counts the sell tip ceiling (no L1 fee on eth).
+    const reserve = reconciliation.computePublicExitReserveWei({ baseFeeWei: RISEN_BASE_FEE, sellGasLimit, sellPriorityFeeWei: cfg.sellPriorityReserveWei, l1FeeWei: 0n });
+    const needed = snipeValue + reserve + RESERVE_ESTIMATE * RISEN_BASE_FEE;
     const clamp = (balance: bigint): { affordable: boolean; priorityFeeWei: bigint } =>
         reconciliation.computeAffordablePriorityFee({
-            desiredPriorityFeeWei: fees.maxPriorityFeePerGas > cfg.priorityFeeStepWei ? fees.maxPriorityFeePerGas : cfg.priorityFeeStepWei,
+            desiredPriorityFeeWei: PRIORITY_FEE > cfg.priorityFeeFloorWei ? PRIORITY_FEE : cfg.priorityFeeFloorWei,
             ceilingWei: cfg.maxPriorityFeeCeilingWei,
             walletBalanceWei: balance,
             snipeValueWei: snipeValue,
-            baseFeeWei: fees.strategyBaseFeeWei,
-            buyGasLimit: HEAVY_ESTIMATE,
+            baseFeeWei: RISEN_BASE_FEE,
+            buyGasLimit: RESERVE_ESTIMATE,
             sellGasLimit: cfg.sellGasLimit,
             reserveSellGas: cfg.reserveSellGas,
+            sellPriorityReserveWei: cfg.sellPriorityReserveWei,
+            l1ExitFeeWei: 0n,
         });
     expect(clamp(needed - 1n).affordable).toBe(false);
     expect(clamp(needed).affordable).toBe(false);
     expect(clamp(needed + 1n)).toEqual({ affordable: true, priorityFeeWei: 0n, affordabilityBoundWei: 0n });
     const gateFloor =
         snipeValue +
-        chain.gas.maxGasLimit * fees.maxFeePerGas +
-        preflight.computeWorstCasePublicExitGas({ baseFeeWei: fees.strategyBaseFeeWei, sellGasLimit: chain.gas.maxGasLimit, sellGasBuffer: exitGateBuffer() }) +
+        chain.gas.maxGasLimit * (2n * GATE_BASE_FEE + PRIORITY_FEE) +
+        preflight.computeWorstCasePublicExitGas({ baseFeeWei: GATE_BASE_FEE, sellGasLimit: chain.gas.maxGasLimit, sellGasBuffer: exitGateBuffer() }) +
         parseEther(chain.gasBuffer);
-    // Every balance of the three scenarios clears the entry gate, so the clamp decides.
+    // Every balance of the three scenarios clears the entry gate at its read, so the clamp decides.
     expect(gateFloor).toBeLessThan(needed - 1n);
     return { needed, snipeValue, reserve, gateFloor };
 }
@@ -253,7 +288,6 @@ const OFFSET: Record<Side, bigint> = { below: -1n, at: 0n, above: 1n };
 /** One of the three reserve scenarios (see the file header). */
 async function reserveScenario(side: Side, tag: string): Promise<void> {
     let boundary!: Boundary;
-    let fees!: FeeFacts;
     let balance = 0n;
     let held: Bought | undefined;
     await runScenario({
@@ -262,23 +296,33 @@ async function reserveScenario(side: Side, tag: string): Promise<void> {
         chain: 'eth',
         dexType: 'v2',
         async steps(sc) {
-            fees = await setEip1559Fees(sc);
-            sc.node.setFees({ estimateGas: HEAVY_ESTIMATE });
-            boundary = await affordabilityBoundary(sc, fees);
+            sc.node.setFees({ maxPriorityFeePerGas: PRIORITY_FEE, estimateGas: RESERVE_ESTIMATE });
+            sc.node.mine({ include: [], baseFeePerGas: GATE_BASE_FEE });
+            await stepFor(1_000);
+            boundary = await affordabilityBoundary(sc);
             balance = boundary.needed + OFFSET[side];
             sc.node.setBalance(sc.wallet.address, balance);
-            // Launch, and wait for the strategy's decision. The boundary above is today's
-            // computation, which AUD-TX-007 (doubled base fee), AUD-TX-021 (no priority fee in the
-            // reserve) and AUD-TX-027 (sell gas at the buy estimate) shape; a fix of any of them
-            // moves it, and this says so instead of failing later on an unrelated assertion.
+            // The base-fee rise between the entry gate and the strategy: the buy builder's gas estimate
+            // (the bot's swap on the router, after the gate passed) is held while one block at the
+            // risen base fee is mined; then one second of fake time passes, out of ethers' 250 ms
+            // request cache, before it is answered with the node's estimate.
+            const swapEstimate = sc.node.hold('eth_estimateGas', { to: sc.dex.routerAddress, selector: 'swapExactETHForTokens(uint256,address[],address,uint256)' });
+            // Launch, and wait for the strategy's decision. The boundary above is today's computation;
+            // a fix that moves it is named by this check instead of failing later on an unrelated
+            // assertion.
             const decide = async (s: Scenario<'v2'>): Promise<number> => {
                 const { block } = await s.fireNewPair();
+                await stepUntilTrue(() => swapEstimate.parkedNow > 0 || opLogged('entry.exit-affordability.refused'), { what: 'the buy builder estimating its gas (the entry gate passed)', maxSteps: 20_000 });
+                if (opLogged('entry.exit-affordability.refused')) throw new Error('The entry gate refused the buy at its 10 gwei read: the gate boundary moved above the strategy boundary; re-derive the reserve scenarios.');
+                s.node.mine({ include: [], baseFeePerGas: RISEN_BASE_FEE });
+                await stepFor(1_000);
+                swapEstimate.release();
                 await stepUntilTrue(() => opLogged('mev.escalation.unaffordable') || s.node.submitted.length > 0, { what: 'the strategy deciding (unaffordable, or the bundle submitted)', maxSteps: 20_000 });
                 const refused = opLogged('mev.escalation.unaffordable');
                 if (refused !== (side !== 'above')) {
                     throw new Error(
                         `The affordability boundary moved: ${{ below: 'one wei below', at: 'exactly at', above: 'one wei above' }[side]} today's boundary the buy was ${refused ? 'refused' : 'submitted'}. ` +
-                            'A fix of AUD-TX-007, AUD-TX-021 or AUD-TX-027 looks landed: re-derive the boundary and re-record the three fee-gas-eth-v2-reserve recordings in a behavior: commit citing that ID.',
+                            'Re-derive the boundary and re-record the three fee-gas-eth-v2-reserve recordings in a behavior: commit citing the finding whose fix moved it.',
                     );
                 }
                 return block;
@@ -300,20 +344,24 @@ async function reserveScenario(side: Side, tag: string): Promise<void> {
             expect(sc.node.callLog.some((c) => c.method === 'eth_estimateGas')).toBe(true);
             if (side !== 'above') {
                 const refused = opEntries('mev.escalation.unaffordable');
+                // AUD-TX-027 fixed (plan 24-12): the buy at its estimate, the sell reserved at maxGasLimit
+                // (was the estimate, 1 000 000, for both).
                 expect(refused.map((e) => [e.attempt, e.walletBalanceWei, e.snipeValueWei, e.buyGasLimit, e.sellGasLimit])).toEqual([
-                    [0, balance.toString(), boundary.snipeValue.toString(), HEAVY_ESTIMATE.toString(), HEAVY_ESTIMATE.toString()],
+                    [0, balance.toString(), boundary.snipeValue.toString(), RESERVE_ESTIMATE.toString(), sc.ctx.chain.gas.maxGasLimit.toString()],
                 ]);
                 expect(String(opEntries('buy.snipe.fail-clean')[0]?.reason)).toContain('MEV submit unaffordable');
                 // AUD-BUY-037 (registered by plan 23-22): the fail-clean line is the fixed text of an
                 // exhausted private inclusion whatever ended the snipe, so this refusal before any
-                // submission reads "hardened private inclusion exhausted" with the 4-attempt budget and
-                // a pointer to Flashbots stats lines that were never logged.
+                // submission reads "hardened private inclusion exhausted" with a pointer to Flashbots
+                // stats lines that were never logged. Its attempts field was the 4-attempt budget until
+                // plan 24-25 fixed AUD-BUY-057: it is now the attempts the escalation signed, 0 here
+                // (refused before any submission), pinned below.
                 const failClean = recordedLogs().filter((l) => l.obj?.op === 'buy.snipe.fail-clean');
                 expect(failClean).toHaveLength(1);
                 const fc = failClean[0];
+                expect(fc.obj!.attempts).toBe(0);
                 const stillFixedText =
                     fc.msg === 'Snipe FAILED CLEAN: hardened private inclusion exhausted — zero ETH spent, no trades row; snipes never auto-go-public' &&
-                    fc.obj!.attempts === 4 &&
                     fc.obj!.statsRef === 'op:flashbots.bundle.stats';
                 if (!stillFixedText) {
                     throw new Error(
@@ -337,12 +385,13 @@ async function reserveScenario(side: Side, tag: string): Promise<void> {
             if (tx.maxPriorityFeePerGas !== 0n) {
                 throw new Error(
                     `The affordability boundary moved: one wei above today's boundary the buy was sent with priority fee ${String(tx.maxPriorityFeePerGas)}, not 0. ` +
-                        'A fix of AUD-TX-007, AUD-TX-021 or AUD-TX-027 looks landed: re-derive the boundary and re-record the three fee-gas-eth-v2-reserve recordings in a behavior: commit citing that ID.',
+                        'Re-derive the boundary and re-record the three fee-gas-eth-v2-reserve recordings in a behavior: commit citing the finding whose fix moved it.',
                 );
             }
-            expect(tx.maxFeePerGas).toBe(fees.strategyBaseFeeWei);
-            expect(tx.gasLimit).toBe(HEAVY_ESTIMATE);
-            expect(landed.effectiveGasPrice).toBe(BASE_FEE);
+            // The submitted cap is 2 x the base fee the strategy read + the clamped priority fee (0).
+            expect(tx.maxFeePerGas).toBe(2n * RISEN_BASE_FEE);
+            expect(tx.gasLimit).toBe(RESERVE_ESTIMATE);
+            expect(landed.effectiveGasPrice).toBe(RISEN_BASE_FEE);
             expect(opLogged('mev.escalation.unaffordable')).toBe(false);
         },
     });
@@ -399,7 +448,7 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
         let held!: Bought;
         await runScenario({
             name: 'fee-gas-eth-v2',
-            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-DB-002,AUD-DB-004,AUD-EXIT-003,AUD-TX-007,AUD-TX-012)',
+            tag: 'SUSPECT(AUD-ANTIRUG-024)',
             chain: 'eth',
             dexType: 'v2',
             async steps(sc) {
@@ -413,9 +462,9 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
                 const estimate = BigInt(String((await sc.node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_estimateGas', params: [{ from: sc.wallet.address, to: tx.to, data: tx.data, value: ethers.toQuantity(tx.value) }] }) as { result: string }).result));
                 // The strategy's fee: the chain priority fee over the 1 gwei step, through the real
                 // clamp with the inputs the strategy reads (10 ETH wallet: the clamp does not bind).
-                const cfg = reconciliation.buildReconcileConfig(process.env, estimate);
+                const cfg = reconciliation.buildReconcileConfig(process.env, estimate, 3, 'buy', sc.ctx.chain);
                 const chosen = reconciliation.computeAffordablePriorityFee({
-                    desiredPriorityFeeWei: fees.maxPriorityFeePerGas > cfg.priorityFeeStepWei ? fees.maxPriorityFeePerGas : cfg.priorityFeeStepWei,
+                    desiredPriorityFeeWei: fees.maxPriorityFeePerGas > cfg.priorityFeeFloorWei ? fees.maxPriorityFeePerGas : cfg.priorityFeeFloorWei,
                     ceilingWei: cfg.maxPriorityFeeCeilingWei,
                     walletBalanceWei: parseEther('10'),
                     snipeValueWei: tx.value,
@@ -423,13 +472,18 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
                     buyGasLimit: estimate,
                     sellGasLimit: cfg.sellGasLimit,
                     reserveSellGas: cfg.reserveSellGas,
+                    sellPriorityReserveWei: cfg.sellPriorityReserveWei,
+                    l1ExitFeeWei: 0n,
                 });
                 expect(chosen.priorityFeeWei).toBe(PRIORITY_FEE);
                 expect(tx.type).toBe(2);
                 expect(tx.maxPriorityFeePerGas).toBe(chosen.priorityFeeWei);
-                // maxFeePerGas = baseFeeWei + priority, where baseFeeWei is twice the block's base fee.
-                expect(fees.strategyBaseFeeWei).toBe(2n * BASE_FEE);
-                expect(tx.maxFeePerGas).toBe(fees.strategyBaseFeeWei + chosen.priorityFeeWei);
+                // AUD-TX-007 fixed (plan 24-12): the strategy prices with the block's real base fee, and
+                // submits maxFeePerGas = 2 x that base fee (ethers' headroom against a rising base fee,
+                // the cap) + the clamped priority. Before the fix the strategy's "base fee" was twice the
+                // block's (asserted here as 2n * BASE_FEE) and the submitted number was the same.
+                expect(fees.strategyBaseFeeWei).toBe(BASE_FEE);
+                expect(tx.maxFeePerGas).toBe(2n * fees.strategyBaseFeeWei + chosen.priorityFeeWei);
                 expect(tx.gasLimit).toBe(estimate);
                 expect(tx.gasPrice).toBeNull();
                 // EIP-1559 charges the block's base fee plus the priority fee.
@@ -439,25 +493,28 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
     });
 
     it('fee-gas-eth-v2-reserve-below: one wei below what the affordability clamp needs, the Flashbots strategy refuses the buy before submitting', async () => {
-        await reserveScenario('below', 'SUSPECT(AUD-BUY-037,AUD-TX-007,AUD-TX-021,AUD-TX-027)');
+        await reserveScenario('below', 'SUSPECT(AUD-BUY-037)');
     });
 
     it('fee-gas-eth-v2-reserve-at: exactly at what the affordability clamp needs (zero headroom), the Flashbots strategy refuses the buy before submitting', async () => {
-        await reserveScenario('at', 'SUSPECT(AUD-BUY-037,AUD-TX-007,AUD-TX-021,AUD-TX-027)');
+        await reserveScenario('at', 'SUSPECT(AUD-BUY-037)');
     });
 
     it('fee-gas-eth-v2-reserve-above: one wei above what the affordability clamp needs, the buy is sent with the priority fee the clamp leaves (zero)', async () => {
-        await reserveScenario('above', 'SUSPECT(AUD-ANTIRUG-024,AUD-DB-002,AUD-DB-004,AUD-EXIT-003,AUD-TX-007,AUD-TX-012,AUD-TX-021,AUD-TX-027)');
+        await reserveScenario('above', 'SUSPECT(AUD-ANTIRUG-024)');
     });
 
-    it('fee-gas-eth-v2-legacy: on a legacy-fee node the ETH V2 Flashbots buy is a type-0 transaction priced by gasPrice, with no EIP-1559 fee field', async () => {
+    it('fee-gas-eth-v2-legacy: on a legacy-fee node the ETH V2 Flashbots buy is a type-0 transaction priced by gasPrice, with no EIP-1559 fee field', async (ctx) => {
         let held!: Bought;
         await runScenario({
             name: 'fee-gas-eth-v2-legacy',
-            tag: 'SUSPECT(AUD-ANTIRUG-024,AUD-DB-002,AUD-DB-004,AUD-EXIT-003,AUD-TX-012,AUD-TX-030)',
+            tag: 'SUSPECT(AUD-ANTIRUG-024)',
             chain: 'eth',
             dexType: 'v2',
             async steps(sc) {
+                // AUD-TX-007 (plan 24-12, review L288@0b6e6a0): the fee market is the chain's configured
+                // gas type; this scenario's chain is configured legacy (see the header).
+                sc.ctx.chain.gas = { ...sc.ctx.chain.gas, type: 'legacy' };
                 sc.node.setFees({ legacy: true, gasPrice: LEGACY_GAS_PRICE });
                 // Real ethers reads the node as a legacy chain: no maxFeePerGas, the set gasPrice.
                 const fee = await stepUntil(sc.ctx.httpProvider.getFeeData());
@@ -474,9 +531,9 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
                 expect(tx.type).toBe(0);
                 // The helper's clamped fee for this buy: no priority field on a legacy node, so the
                 // 1 gwei escalation step, through the real clamp (10 ETH wallet: it does not bind).
-                const cfg = reconciliation.buildReconcileConfig(process.env, tx.gasLimit);
+                const cfg = reconciliation.buildReconcileConfig(process.env, tx.gasLimit, 3, 'buy', sc.ctx.chain);
                 const clamped = reconciliation.computeAffordablePriorityFee({
-                    desiredPriorityFeeWei: cfg.priorityFeeStepWei,
+                    desiredPriorityFeeWei: cfg.priorityFeeFloorWei,
                     ceilingWei: cfg.maxPriorityFeeCeilingWei,
                     walletBalanceWei: parseEther('10'),
                     snipeValueWei: tx.value,
@@ -484,25 +541,32 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
                     buyGasLimit: tx.gasLimit,
                     sellGasLimit: cfg.sellGasLimit,
                     reserveSellGas: cfg.reserveSellGas,
+                    sellPriorityReserveWei: cfg.sellPriorityReserveWei,
+                    l1ExitFeeWei: 0n,
                 });
                 expect(clamped.priorityFeeWei).toBe(GWEI);
-                // AUD-TX-030 (registered by plan 23-22): the Flashbots legacy branch sends the node's
-                // gasPrice (times the gas multiplier, none on a buy) and drops that clamped fee, where
-                // the bloXroute and passthrough legacy branches send base + the clamped fee (26 gwei here).
-                if (tx.gasPrice !== LEGACY_GAS_PRICE) {
-                    throw new Error(
-                        `AUD-TX-030 looks fixed: the legacy Flashbots buy is priced ${String(tx.gasPrice)} wei, not the node's gasPrice ${LEGACY_GAS_PRICE} ` +
-                            `(base + the clamped fee would be ${LEGACY_GAS_PRICE + clamped.priorityFeeWei}). Re-record fee-gas-eth-v2-legacy in a behavior: commit citing AUD-TX-030.`,
-                    );
-                }
+                // AUD-TX-030 (registered by plan 23-22; fixed by plan 24-12 Task 8, D-52): the Flashbots
+                // legacy branch sent the node's gasPrice (times the gas multiplier, none on a buy) and
+                // dropped that clamped fee; it now sends base + the clamped fee (26 gwei here), as the
+                // bloXroute and passthrough legacy branches do. The claim runs before the recording
+                // comparison (runScenario compares after assertComplete), so a reversed fix fails on it.
+                // Old -> new: the scenario's throw-if-fixed pin (the bid is the raw gasPrice) -> this claim.
+                // closes-finding: AUD-TX-030
+                fixedBug(ctx, 'AUD-TX-030', {
+                    claim: 'legacy-branch-raw-gasprice',
+                    correct: { gasPriceWei: (LEGACY_GAS_PRICE + clamped.priorityFeeWei).toString() },
+                    actual: { gasPriceWei: tx.gasPrice === null ? null : String(tx.gasPrice) },
+                });
                 expect(tx.maxFeePerGas).toBeNull();
                 expect(tx.maxPriorityFeePerGas).toBeNull();
-                expect(landed.effectiveGasPrice).toBe(LEGACY_GAS_PRICE);
+                // Counterparts (old -> new): the receipt's effective gas price and the recorded request
+                // carry the clamped bid, 26 gwei (was the raw 25 gwei).
+                expect(landed.effectiveGasPrice).toBe(LEGACY_GAS_PRICE + clamped.priorityFeeWei);
                 // No block and no recorded line carries an EIP-1559 fee field.
                 const head = (await sc.node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_getBlockByNumber', params: ['latest', false] })) as { result: Record<string, unknown> };
                 expect('baseFeePerGas' in head.result).toBe(false);
                 const text = serializeTimeline(sc.timeline.entries.slice(), { scenario: 'fee-gas-eth-v2-legacy', tag: 'KEEP' });
-                expect(text).toContain('"gasPrice":"25000000000"');
+                expect(text).toContain('"gasPrice":"26000000000"');
                 expect(text).not.toMatch(/maxFeePerGas|maxPriorityFeePerGas|baseFeePerGas/);
             },
         });

@@ -1,0 +1,56 @@
+{
+  "id": "AUD-DASH-014",
+  "title": "The dashboard discards GET /pause's fail-closed 503, so a DB read failure shows \"not paused\"",
+  "kind": "finding",
+  "area": "dashboard",
+  "slice": "DASH",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [],
+  "files": [
+    "dashboard/src/hooks/useWebSocket.ts",
+    "src/api/routes/controls.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "dashboard/src/hooks/useWebSocket.ts:99-109@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md WR-45"
+    },
+    {
+      "type": "code",
+      "ref": "src/api/routes/controls.ts:278-285@1fc79b69810783bcdacc319d4094e87588445f47",
+      "note": "cited site; 24-REVIEW.md WR-45"
+    }
+  ],
+  "sibling_sites_checked": "Not searched again at registration: plan 24-22 Task 2 registers the review's finding as written (24-REVIEW.md WR-45, its File: line at 1fc79b69; none of its files has changed since). The reviewer's sibling reading is in that entry; the fix plan 24-28 checks sibling sites with its fix.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital none, graded by the 24-22 executor (slice 1) under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\". Effect: the dashboard discards GET /pause's fail-closed 503, so a DB read failure shows not paused. The bot itself fails closed; the display is wrong. Registered from 24-REVIEW.md WR-45 (24-VERIFICATION.md Code Review Gaps).",
+  "duplicate_of": null,
+  "related": [],
+  "tags": [
+    "phase-24",
+    "code-review-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-65",
+  "recommendation": "In Phase 24 scope by D-254; fixed in plan 24-28 under D-120",
+  "reported_by": [
+    "claude (Phase 24 code review, slice R6, reviewer ID WR-10; 24-REVIEW.md WR-45)",
+    "claude (24-22 executor)"
+  ],
+  "found_date": "2026-11-20",
+  "audited_sha": "1fc79b69810783bcdacc319d4094e87588445f47",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "refreshFromRest applies GET /pause through lib/pauseState.ts pauseStateFromRest (a 503 is paused by unknown); PauseBanner shows Pause state unknown (DB read failed): treat as paused",
+    "test_id": "AUD-DASH-014",
+    "fix_commit": "a82fd7314de7b6ebf3ec22cb26ef04dcf217e908"
+  }
+}

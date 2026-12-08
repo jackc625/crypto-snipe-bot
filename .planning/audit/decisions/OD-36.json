@@ -1,9 +1,21 @@
 {
   "area": "EXIT",
   "capital": true,
-  "status": "open",
+  "status": "decided",
   "keep_current_option_id": "keep-current",
-  "decided": null,
+  "decided": {
+    "date": "2026-11-15",
+    "ruling": "- **D-30 (OD-36; provisional on UFV-09): decimals-aware probe.** The price probe reads decimals once and quotes a fixed small fraction of the held position, persisted with the entry. A 0 or non-finite baseline is rejected and re-probed, so stop-loss and trailing still fire (AC-39), and the urgency exit fires even on a null quote. Threshold equality keeps today's comparison.\n\n- **D-60 (OD-36; fork re-ruling, 2026-11-15):** Operator's words: \"1\". Fork fact: on the three real tokens the fork could test, all 18-decimal (LADYS and BOBO on V2, PEPE on V3), today's fixed 10^16 raw-unit probe tracked the real price after scripted 25 % and 50 % drops to within 0.005 percentage points (largest gap LADYS 0.499607 vs real 0.49956 at the 50 % drop; BOBO 0 at both; PEPE -0.000001 and -0.000002), with no saturation and no coarse quotes; no captured fixture is a low-decimal token, so the decimals case was not tested. The reply selects option 1 as presented to the operator: \"Keep D-30 as written (recommended).\"",
+    "ruling_ids": [
+      "D-30",
+      "D-60"
+    ],
+    "ruling_sha256": "bc318e0a7df1f017499caca6d8911d90c956867b6037a4262bee415a93a62953",
+    "option_ids": [
+      "decimals-aware-probe"
+    ],
+    "ruling_ref": ".planning/phases/24-capital-safety-fixes/24-CONTEXT.md"
+  },
   "id": "OD-36",
   "title": "How the exit engine measures price",
   "options": [

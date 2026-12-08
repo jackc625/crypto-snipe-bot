@@ -3,10 +3,17 @@
     "0": {
       "changes": {
         "registry": {
-          "value": {
-            "eth": {
-              "snipeAmount": "0"
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "ETH_SNIPE_AMOUNT (set to 0) is not valid: expected number from 0 to 1000, not 0, at most 18 decimals (native units); leave it empty to use the default 0.01",
+              "name": "EnvNumberError"
             }
+          },
+          "kind": "threw",
+          "logs": [],
+          "value": {
+            "$absent": true
           }
         }
       },
@@ -17,10 +24,17 @@
     "abc": {
       "changes": {
         "registry": {
-          "value": {
-            "eth": {
-              "snipeAmount": "abc"
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "ETH_SNIPE_AMOUNT (set to abc) is not valid: expected number from 0 to 1000, not 0, at most 18 decimals (native units); leave it empty to use the default 0.01",
+              "name": "EnvNumberError"
             }
+          },
+          "kind": "threw",
+          "logs": [],
+          "value": {
+            "$absent": true
           }
         }
       },

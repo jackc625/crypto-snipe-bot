@@ -1,0 +1,158 @@
+{
+  "id": "AUD-ANTIRUG-008",
+  "kind": "finding",
+  "head": "42267e5638b4dd9892afdebc324b98038bdedd51",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "3fea111abf8164b86aa9851d1cced556d706422d",
+    "150873fbabe14bf728682ec53533d2b8a1d33e16"
+  ],
+  "codeCommits": [],
+  "provedAt": "150873fbabe14bf728682ec53533d2b8a1d33e16",
+  "revertedPaths": [
+    "dashboard/src/components/anti-rug/AntiRugMonitorTile.tsx",
+    "dashboard/src/types/api.ts",
+    "src/anti-rug/allowlist.ts",
+    "src/anti-rug/detector.ts",
+    "src/anti-rug/health.ts",
+    "src/api/routes/chains.ts",
+    "src/api/routes/health.ts",
+    "src/bot.ts",
+    "src/chainRegistry.ts",
+    "src/config.ts",
+    "src/utils/provider.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-ANTIRUG-008.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-ANTIRUG-008.test.ts": "9847503f119296ce698fbfd6289a2e6f79f8259580351992a5c5b070c0ed67ad"
+  },
+  "tests": [
+    "allowlist-rpc-failure-inconsistent: when the boot allowlist check fails on an RPC error, the resumed position is left unregistered with no alert and no retry",
+    "connected-without-subscription: with zero held positions, and on the HTTP fallback before its first poll, the broadcast and the health route say connected although no rug-log subscription or poll exists",
+    "reconnect-alerts-cannot-fire: with the endpoint refusing every connection for 150 s of harness time, neither the 3-failure nor the >60 s alert fires and no disconnected state is broadcast",
+    "skipped-registration-only-logged: a position whose LP baseline could not be taken is left without anti-rug with a log line only, no alert naming its token and chain"
+  ],
+  "claims": [
+    "allowlist-rpc-failure-inconsistent",
+    "connected-without-subscription",
+    "reconnect-alerts-cannot-fire",
+    "skipped-registration-only-logged"
+  ],
+  "assertions": [
+    {
+      "claim": "allowlist-rpc-failure-inconsistent",
+      "file": "test/realpath/triage/AUD-ANTIRUG-008.test.ts",
+      "testTitle": "allowlist-rpc-failure-inconsistent: when the boot allowlist check fails on an RPC error, the resumed position is left unregistered with no alert and no retry",
+      "correctSha256": "ae7e9a9d204c2133032daed10489d77476b8fe22d0a16bf2d4e56aa69bcbf9eb",
+      "actualSha256": "bd59ebf4fb2ce885898ffbde38968ce7e263e5c292e23237b203e697bb3d91a4"
+    },
+    {
+      "claim": "connected-without-subscription",
+      "file": "test/realpath/triage/AUD-ANTIRUG-008.test.ts",
+      "testTitle": "connected-without-subscription: with zero held positions, and on the HTTP fallback before its first poll, the broadcast and the health route say connected although no rug-log subscription or poll exists",
+      "correctSha256": "c0a7d361c7d4e7ba205319b1b12bffe9d064f838e69289b5b669b234fdc6f150",
+      "actualSha256": "6a707f6297b11aa37a18122c814df899ad548e487eb5605cec0cc64adecf65c1"
+    },
+    {
+      "claim": "reconnect-alerts-cannot-fire",
+      "file": "test/realpath/triage/AUD-ANTIRUG-008.test.ts",
+      "testTitle": "reconnect-alerts-cannot-fire: with the endpoint refusing every connection for 150 s of harness time, neither the 3-failure nor the >60 s alert fires and no disconnected state is broadcast",
+      "correctSha256": "c80483b423f4f3c5126d14feca982b309ef9829680ccc0b5c37290cc9911c370",
+      "actualSha256": "2b529349d80cadb50d84e13388d9d9d47aa1cee6e10db6e32d01a3926ba1bd20"
+    },
+    {
+      "claim": "skipped-registration-only-logged",
+      "file": "test/realpath/triage/AUD-ANTIRUG-008.test.ts",
+      "testTitle": "skipped-registration-only-logged: a position whose LP baseline could not be taken is left without anti-rug with a log line only, no alert naming its token and chain",
+      "correctSha256": "8dd3b8413388f4bafc5f21788e81ce7faa7e1bec21e35c19b67508afda9ffd40",
+      "actualSha256": "94c9415d4eb2cffc1eb3ebfcd01279432c081924785543bfa70dc129aa0e0512"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T135551-6216-3f69a8"
+      },
+      "total": 4,
+      "failed": 4,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "reconnect-alerts-cannot-fire",
+        "connected-without-subscription",
+        "allowlist-rpc-failure-inconsistent",
+        "skipped-registration-only-logged"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T135556-18164-9c1b38"
+      },
+      "total": 4,
+      "failed": 4,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "reconnect-alerts-cannot-fire",
+        "connected-without-subscription",
+        "allowlist-rpc-failure-inconsistent",
+        "skipped-registration-only-logged"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T135601-12400-e4cc4a"
+      },
+      "total": 4,
+      "failed": 0,
+      "passed": 4,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T135605-15544-d48061"
+      },
+      "total": 4,
+      "failed": 0,
+      "passed": 4,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T13:55:39.160Z",
+  "finishedAt": "2026-11-16T13:56:08.446Z"
+}

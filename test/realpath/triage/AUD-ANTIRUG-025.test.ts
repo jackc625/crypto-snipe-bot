@@ -27,12 +27,17 @@
 // Fix signal (D-08): awaiting the off() before the on(), or skipping the re-subscribe when the
 // address set is unchanged, both read "looks fixed" (fix-shaped src mutations, restored).
 //
+// Fixed by Phase 24 plan 24-07 (D-52, D-38; card-less): the anti-rug re-arm runs through the chain
+// WebSocket owner's queue, a filter already live on the same provider is not re-armed (the resume's
+// step 4 finds step 3's subscription and leaves it), and any re-subscribe awaits its off() before
+// its on(). The claim is a fixedBug whose correct value is byte-for-byte the RED test's.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { Interface, Wallet, ethers, parseEther } from 'ethers';
 import { recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
+import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
@@ -110,26 +115,29 @@ describe('AUD-ANTIRUG-025: a restart drops the anti-rug WebSocket subscription o
         await lpTransferTo(lockers[1]);
         await stepFor(30_000);
 
-        knownBug(ctx, 'AUD-ANTIRUG-025', {
+        // closes-finding: AUD-ANTIRUG-025
+        fixedBug(ctx, 'AUD-ANTIRUG-025', {
             claim: 'resume-drops-ws-subscription',
             correct: { subscribedAfterRestart: true, lpTransferSeenAfterRestart: true },
-            observed: { subscribedAfterRestart: false, lpTransferSeenAfterRestart: false },
             actual: { subscribedAfterRestart: subscribedTo(sc, pair), lpTransferSeenAfterRestart: allowlistHits(trade.id, lockers[1], fromHit) > 0 },
-            expectedPlain: 'After a restart, every resumed position is watched again: the anti-rug WebSocket subscription covers its pair, so LP removal on it is evaluated.',
-            actualPlain: 'The restart re-registers the position and logs the subscription installed twice, but the re-subscribe drops it: the node holds no subscription for the pair and an LP transfer on it is never evaluated, until some later buy changes the watched set.',
         });
 
-        // Bug details, after the marker: the position still looks protected in the bot's own state.
+        // The fixed shape, after the marker: the position is protected in the bot's own state (kept).
         expect(sc.graph.detector.getRegisteredPositions('eth').some((p) => p.tradeId === trade.id && p.pairOrPoolAddress === pair.toLowerCase())).toBe(true);
         expect(sc.graph.exitManager.hasExitMonitorTimer('eth', token)).toBe(true);
-        // Step 3 (register) and step 4 (per-chain start) each logged the filter as installed.
-        expect(recordedLogs().slice(fromLog).filter((l) => l.obj?.op === 'antirug.listener.subscribed')).toHaveLength(2);
-        // One eth_subscribe for the pair after the restart, then its eth_unsubscribe, and nothing after.
+        // Step 4 (the per-chain arm) installed the filter once; plan 24-24 Task 1 (AUD-ANTIRUG-028):
+        // Step 3 registers without arming, so nothing found it live to leave (was, 24-07: Step 3
+        // installed it and Step 4 logged it unchanged; before that, both logged it installed, 2).
+        expect(recordedLogs().slice(fromLog).filter((l) => l.obj?.op === 'antirug.listener.subscribed')).toHaveLength(1);
+        expect(recordedLogs().slice(fromLog).filter((l) => l.obj?.op === 'antirug.listener.unchanged')).toHaveLength(0);
+        // One eth_subscribe for the pair after the restart and no eth_unsubscribe (was: the
+        // subscribe, then its eth_unsubscribe); the node holds that subscription, the only logs one.
         const afterRestart = node.callLog.slice(fromCall).filter((c) => c.endpoint === 'ws' && (c.method === 'eth_subscribe' || c.method === 'eth_unsubscribe'));
         const pairSubscribes = afterRestart.filter((c) => c.method === 'eth_subscribe' && JSON.stringify(c.params).toLowerCase().includes(pair.toLowerCase()));
         expect(pairSubscribes).toHaveLength(1);
-        expect(afterRestart.filter((c) => c.method === 'eth_unsubscribe')).toHaveLength(1);
-        expect(afterRestart.indexOf(pairSubscribes[0])).toBeLessThan(afterRestart.findIndex((c) => c.method === 'eth_unsubscribe'));
-        expect(node.subscriptions.filter((s) => s.kind === 'logs')).toEqual([]);
+        expect(afterRestart.filter((c) => c.method === 'eth_unsubscribe')).toHaveLength(0);
+        const logsSubs = node.subscriptions.filter((s) => s.kind === 'logs');
+        expect(logsSubs).toHaveLength(1);
+        expect(JSON.stringify(logsSubs[0].filter).toLowerCase()).toContain(pair.toLowerCase());
     });
 });

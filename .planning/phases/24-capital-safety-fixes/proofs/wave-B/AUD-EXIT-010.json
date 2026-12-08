@@ -1,0 +1,131 @@
+{
+  "id": "AUD-EXIT-010",
+  "kind": "finding",
+  "head": "225c871cf4eb157cd7b0a53e7a0cdae788aedf6d",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "225c871cf4eb157cd7b0a53e7a0cdae788aedf6d"
+  ],
+  "codeCommits": [],
+  "provedAt": "225c871cf4eb157cd7b0a53e7a0cdae788aedf6d",
+  "revertedPaths": [
+    "src/exitEngine.ts",
+    "src/utils/mevStrategies/bloxroute.ts",
+    "src/utils/mevStrategies/passthrough.ts",
+    "src/utils/mevStrategies/reconciliation.ts",
+    "src/utils/mevStrategies/types.ts",
+    "src/utils/txManager.ts",
+    "src/utils/txSettle.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-EXIT-010.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-EXIT-010.test.ts": "8e5b1a432ef80c9d2aa70d86a2be661c97305fe77ceb41490c632d518a69e6eb"
+  },
+  "tests": [
+    "exit-repriced-replacement-unclassified: an exit's public fallback sell repriced at the same nonce and mined is reported as a failure instead of our sell under the replacement hash",
+    "exit-status0-receipt-unclassified: an exit's public fallback sell that mines with status 0 falls into the generic catch with nothing naming the reverted transaction"
+  ],
+  "claims": [
+    "exit-repriced-replacement-unclassified",
+    "exit-status0-receipt-unclassified"
+  ],
+  "assertions": [
+    {
+      "claim": "exit-repriced-replacement-unclassified",
+      "file": "test/realpath/triage/AUD-EXIT-010.test.ts",
+      "testTitle": "exit-repriced-replacement-unclassified: an exit's public fallback sell repriced at the same nonce and mined is reported as a failure instead of our sell under the replacement hash",
+      "correctSha256": "f59dbe931e34dfe526d0580a917e96ec95fa2c9e23505aecd6c71a0b84937da1",
+      "actualSha256": "380324298f3e010b2f853b6491c900d16fbfbfd82e3d4d2144fe2ff6ec788372"
+    },
+    {
+      "claim": "exit-status0-receipt-unclassified",
+      "file": "test/realpath/triage/AUD-EXIT-010.test.ts",
+      "testTitle": "exit-status0-receipt-unclassified: an exit's public fallback sell that mines with status 0 falls into the generic catch with nothing naming the reverted transaction",
+      "correctSha256": "72f517b7b52c404e439fcaa513ccfb67ad3d1e8dd1be26885d34ef23c94ebfc5",
+      "actualSha256": "9e2f39588b25a0125079d6c4ab7286f47fea1bb32975737178fef767727ac6ea"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T194552-21184-d87da8"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "exit-repriced-replacement-unclassified",
+        "exit-status0-receipt-unclassified"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T194612-16324-3a6824"
+      },
+      "total": 2,
+      "failed": 2,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "exit-repriced-replacement-unclassified",
+        "exit-status0-receipt-unclassified"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T194630-13620-16f39b"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261118T194648-17000-9a3a69"
+      },
+      "total": 2,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-18T19:45:21.830Z",
+  "finishedAt": "2026-11-18T19:47:03.445Z"
+}

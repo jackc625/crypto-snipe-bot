@@ -1,0 +1,113 @@
+{
+  "id": "AUD-TX-029",
+  "kind": "finding",
+  "head": "d6f323de4aae0736c1956aa7f31c15caf49f8c9a",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "6289a6d2eef10a5a4e1bfd4de9596b03ad9b0535"
+  ],
+  "provedAt": "6289a6d2eef10a5a4e1bfd4de9596b03ad9b0535",
+  "revertedPaths": [
+    "src/utils/mevStrategies/reconciliation.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-TX-029.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-TX-029.test.ts": "c92f6c0e8cfd033ba2e76c696e6a6f87fc1ddb5bfeb6063300a617ff645eb886"
+  },
+  "tests": [
+    "sell-attempt-budget-reported-as-ceiling-hit: a stop-loss whose two private sell attempts both miss inside the sell deadline, at 1 and 2 gwei, is reported as having reached the 25 gwei ceiling"
+  ],
+  "claims": [
+    "sell-attempt-budget-reported-as-ceiling-hit"
+  ],
+  "assertions": [
+    {
+      "claim": "sell-attempt-budget-reported-as-ceiling-hit",
+      "file": "test/realpath/triage/AUD-TX-029.test.ts",
+      "testTitle": "sell-attempt-budget-reported-as-ceiling-hit: a stop-loss whose two private sell attempts both miss inside the sell deadline, at 1 and 2 gwei, is reported as having reached the 25 gwei ceiling",
+      "correctSha256": "9eab787673e70bf909885454c43bd3e69a0f884c6e2623238b2285aa86bd3812",
+      "actualSha256": "4b01a24c170eca41343905acc834ed7785cbb2f4296d9ce304b8cc5630c09656"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T005704-13572-75b77e"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "sell-attempt-budget-reported-as-ceiling-hit"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T005709-23396-cef2d0"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "sell-attempt-budget-reported-as-ceiling-hit"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T005714-23120-aa6fec"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T005718-19304-7ebba5"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T00:56:55.401Z",
+  "finishedAt": "2026-11-16T00:57:21.242Z"
+}

@@ -1,0 +1,114 @@
+{
+  "id": "AUD-ANTIRUG-026",
+  "kind": "finding",
+  "head": "00f8dbb8afcdb7b971603ef034e102cb72503a3d",
+  "frozenAtSha": "a4b64b6fecfd48161264c99ddcab7ad83a3eaa56",
+  "fixCommits": [
+    "00f8dbb8afcdb7b971603ef034e102cb72503a3d"
+  ],
+  "codeCommits": [],
+  "provedAt": "00f8dbb8afcdb7b971603ef034e102cb72503a3d",
+  "revertedPaths": [
+    "src/anti-rug/detector.ts"
+  ],
+  "testFiles": [
+    "test/realpath/triage/AUD-ANTIRUG-026.test.ts"
+  ],
+  "testFileSha256": {
+    "test/realpath/triage/AUD-ANTIRUG-026.test.ts": "e3e36735eb88671cc9017982e5484e83141d8d87396615f6a900cbd3803aef84"
+  },
+  "tests": [
+    "heartbeat-pings-connecting-socket: while the opening handshake of a reconnect is still pending 30 s later, the heartbeat does not ping the connecting socket and nothing throws out of the timer callback"
+  ],
+  "claims": [
+    "heartbeat-pings-connecting-socket"
+  ],
+  "assertions": [
+    {
+      "claim": "heartbeat-pings-connecting-socket",
+      "file": "test/realpath/triage/AUD-ANTIRUG-026.test.ts",
+      "testTitle": "heartbeat-pings-connecting-socket: while the opening handshake of a reconnect is still pending 30 s later, the heartbeat does not ping the connecting socket and nothing throws out of the timer callback",
+      "correctSha256": "5fbc51a10d5c351af5d7a4ebbd5b603c2bb9b1c33fe8c5919727ed7aa3c4129b",
+      "actualSha256": "a2982801ddf66f98799675c06f2653392dd81cc8c20a7f54cbfa4c7028a6427c"
+    }
+  ],
+  "red": [
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T121024-17392-a06b05"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "heartbeat-pings-connecting-socket"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 1,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T121028-5664-e97b2f"
+      },
+      "total": 1,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "labelledClaims": [
+        "heartbeat-pings-connecting-socket"
+      ],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "green": [
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T121031-20880-51558d"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    },
+    {
+      "exitCode": 0,
+      "wrapper": {
+        "verdict": "untouched",
+        "ledgerOk": true,
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "runId": "vpu-20261116T121035-22332-739b2d"
+      },
+      "total": 1,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "labelledClaims": [],
+      "unlabelledFailures": [],
+      "fileErrors": []
+    }
+  ],
+  "result": "pass",
+  "startedAt": "2026-11-16T12:10:13.352Z",
+  "finishedAt": "2026-11-16T12:10:37.661Z"
+}

@@ -73,27 +73,9 @@
       "finding_id": "AUD-SCRIPTS-002",
       "decision_ref": ["ESC-SCRIPTS-01", "OD-68"],
       "note": "Operator recovery script's sell. Card SCRIPTS-01, Phase 29."
-    },
-    {
-      "file": "src/utils/tokenSafety.ts",
-      "enclosing": "simulateSell",
-      "call": "contract.approve",
-      "count": 1,
-      "finding_id": "AUD-BUY-007",
-      "decision_ref": ["ESC-CENSUS-01"],
-      "note": "The dead tokenSafety.simulateSell sends a real approve outside withNonceLock (operator ruling keep-s1). Phase 24 removes it; then this row must come off the list and the floor drop by one (24 to 23 at the Phase 23 review-fix count) in a commit naming AUD-BUY-007."
     }
   ],
   "dead": [
-    {
-      "file": "src/bot.ts",
-      "function": "maybeApproveForChain",
-      "call": "contract.approve",
-      "count": 1,
-      "finding_id": "AUD-BUY-007",
-      "reason": "maybeApproveForChain is not exported and has no reference anywhere in the program (the census proves both), so its approve never runs. AUD-BUY-007 recommends deleting it. Its lock key ctx.wallet.address cannot be tied to the tokenContract runner because nothing calls it (WR-24).",
-      "note": "Operator ruling on the Phase 23 WR-24 escalation, 2026-11-12. When Phase 24 (or Phase 29) deletes the function, remove this row (stale-dead) and lower the floor by one in that commit, naming AUD-BUY-007."
-    }
   ],
   "excluded": [
     {
@@ -102,14 +84,6 @@
       "call": "contract.getPair",
       "count": 1,
       "reason": "getPair is a view function (the Uniswap V2 factory pair getter): an eth_call, no transaction, no nonce. The census cannot read the artifact ABI, so it counts the call.",
-      "evidence_ref": ".planning/audit/census/manual-inventory-head.json"
-    },
-    {
-      "file": "src/bot.ts",
-      "enclosing": "maybeApproveForChain",
-      "call": "contract.allowance",
-      "count": 1,
-      "reason": "allowance is a view function in every ERC-20 ABI in the program, and maybeApproveForChain has no caller, so this line never runs. The census cannot trace the tokenContract parameter, so it counts the call with lock status unknown.",
       "evidence_ref": ".planning/audit/census/manual-inventory-head.json"
     }
   ]

@@ -142,6 +142,8 @@ export interface AntiRugConfig {
     gasMultiplier: number;
     backfillCapBlocks: number;
     maxBackfillBlocks: number;
+    /** Plan 24-19 Task 2 (AUD-ANTIRUG-004, D-40): blocks a failed anti-rug escape is retried for. */
+    retryBlocks: number;
     allowlistV2: AllowlistEntry[];
     allowlistV3: AllowlistEntry[];
 }
@@ -180,11 +182,22 @@ export type AntiRugMonitorState =
  */
 export interface TriggerEvent {
     token: string;
+    /** The position's registered pair (V2) or pool (V3). Plan 24-24 Task 6 (AUD-ANTIRUG-036): was the removal's destination. */
     pair: string;
+    /**
+     * Plan 24-24 Task 6 (AUD-ANTIRUG-036, IN-15): where the removed liquidity went (signals.destination).
+     * Optional: a trip persisted before this field existed (D-43) is read back without it.
+     */
+    destination?: string;
     signals: RugSignals;
     outcome: string;
     timestamp: number;
     chain: string;
+    /**
+     * Phase 24 plan 24-19 Task 1 (AUD-ANTIRUG-003, D-40): the rug event this trigger belongs to
+     * (events.ts rugEventIdOf). The breaker counts one id once in its window.
+     */
+    rugEventId?: string;
 }
 
 /**

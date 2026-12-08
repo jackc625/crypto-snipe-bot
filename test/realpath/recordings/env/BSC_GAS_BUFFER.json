@@ -17,10 +17,31 @@
     "abc": {
       "changes": {
         "registry": {
-          "value": {
-            "bsc": {
-              "gasBuffer": "abc"
+          "error": {
+            "$error": {
+              "code": "ENV_NUMBER_INVALID",
+              "message": "BSC_GAS_BUFFER (set to abc) is not valid: expected number from 0 to 1000, at most 18 decimals (native units); leave it empty to use the default 0.003",
+              "name": "EnvNumberError"
             }
+          },
+          "kind": "threw",
+          "logs": [
+            {
+              "bindings": {
+                "module": "chainRegistry"
+              },
+              "fields": {
+                "chain": "eth",
+                "entryCount": 1,
+                "key": "ETH_ANTIRUG_ALLOWLIST_EXTRA",
+                "op": "antirug.allowlist.deprecated-unified-extra"
+              },
+              "level": "warn",
+              "msg": "Anti-rug ALLOWLIST_EXTRA (unified V2+V3) is DEPRECATED — prefer per-pool-type ALLOWLIST_EXTRA_V2 / ALLOWLIST_EXTRA_V3 to avoid placing V2 lockers in the V3 allowlist (or vice versa)"
+            }
+          ],
+          "value": {
+            "$absent": true
           }
         }
       },

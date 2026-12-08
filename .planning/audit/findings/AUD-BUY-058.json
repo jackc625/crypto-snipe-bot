@@ -1,0 +1,64 @@
+{
+  "id": "AUD-BUY-058",
+  "title": "The WebSocket DEX listener subscribes through ethers' Contract.on(), whose own eth_subscribe request has no handler: a refused subscription, or a socket destroyed before the node answers it (a reconnect, a shutdown), rejects unhandled, and outside a shutdown the process backstop stops the whole bot",
+  "kind": "finding",
+  "area": "src",
+  "slice": "BUY",
+  "severity": "S2",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C11"
+  ],
+  "files": [
+    "src/bot.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/bot.ts:2998@19ee7da924eb9c50b36c41a4b24de1d7a66de730",
+      "note": "dexWsSubscriber attach: `await factory.on(eventName, listener)`. ethers v6 SocketSubscriber.start() stores provider.send('eth_subscribe') with no rejection handler and on() resolves before the node answers, so a refused or cancelled subscribe rejects inside ethers, outside the bot's await (the cause measured for AUD-BUY-054)"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:3006@19ee7da924eb9c50b36c41a4b24de1d7a66de730",
+      "note": "detach: `await factory.off(eventName, listener)`; ethers' SocketSubscriber.stop() chains on the same stored request again, a second unhandled rejection"
+    },
+    {
+      "type": "command",
+      "ref": "node node_modules/vitest/vitest.mjs run --project realpath test/realpath/triage/AUD-BUY-050.test.ts (at 19ee7da9 before the test waited for the factory subscriptions)",
+      "note": "observed: three unhandled rejections 'provider destroyed; cancelled request (operation=\"eth_subscribe\")' from WebSocketProvider.destroy when the controlled shutdown destroyed the socket while the three DEX listeners' eth_subscribe requests were unanswered; test/realpath/globalRejection.test.ts (signal-then-rejection) logged the same three as process.unhandled-rejection.during-shutdown"
+    }
+  ],
+  "sibling_sites_checked": "Registered by the 24-25 slice 2 executor while fixing AUD-BUY-054 (IN-04): src/bot.ts waitForLiquidity now subscribes itself and waits for the node's answer (watchPoolMints, 39202f53), and src/anti-rug/detector.ts subscribeRugLogs already does (24-24, AUD-ANTIRUG-031). The DEX listener's dexWsSubscriber attach/detach (factory.on/off) is the remaining ethers Contract.on() use on a WebSocket provider in src/bot.ts; src/utils/provider.ts (the owner's newHeads) was not re-read here.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital STRAND, graded by the 24-25 slice 2 executor under the operator's standing instruction (2026-11-11), the same grade as its sibling AUD-BUY-054. Effect: an unhandled rejection outside a shutdown starts the controlled shutdown (alert sent), so every position is unmonitored until the operator restarts the bot. Condition: the node refuses the factory eth_subscribe (a subscription limit), or the socket is destroyed before the node answered it (a reconnect during the attach); during a shutdown it is only logged.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-BUY-054",
+    "AUD-ANTIRUG-031"
+  ],
+  "tags": [
+    "phase-24",
+    "capital"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-6",
+  "recommendation": "Phase 24 (sibling of AUD-BUY-054; the orchestrator places it): subscribe the factory logs as watchPoolMints does (send eth_subscribe, await the node's id within RPC_TIMEOUT_MS, _register a handler that wraps and parses the log with the factory Interface, eth_unsubscribe on detach), so a refused or cancelled subscribe is a contained attach failure the owner reports and retries. RED: the node refuses the factory eth_subscribe (failNext) and an unhandled rejection is recorded.",
+  "reported_by": [
+    "claude (24-25 slice 2 executor, observed while fixing AUD-BUY-054 and AUD-BUY-050)"
+  ],
+  "found_date": "2026-11-21",
+  "audited_sha": "19ee7da924eb9c50b36c41a4b24de1d7a66de730",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "24",
+    "note": "the WebSocket DEX listener sends its factory eth_subscribe itself and handles every answer (watchFactoryEvents): a refusal is logged and alerted, a cancelled one is dropped, nothing rejects unhandled",
+    "test_id": "AUD-BUY-058",
+    "fix_commit": "84bf41059d7cea795aa7dd6613ee4310f064846a"
+  }
+}
