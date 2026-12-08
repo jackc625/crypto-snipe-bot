@@ -73,7 +73,8 @@
       "codex": 500000
     },
     "timeouts": {
-      "codex": 3600
+      "codex": 3600,
+      "antigravity": 3600
     }
   }
 }

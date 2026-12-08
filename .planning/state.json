@@ -16,7 +16,7 @@
     {
       "number": "24",
       "name": "Capital-Safety Fixes",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "25",
@@ -61,8 +61,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step",
-    "reason": "Phase 3 of 11 · 9% · executing"
+    "label": "Advance to the next step (plan phase 25)",
+    "reason": "Phase 4 of 11 — needs a plan"
   },
-  "updated_at": "2026-11-14T07:36:56.189Z"
+  "updated_at": "2026-12-08T18:05:13.704Z"
 }

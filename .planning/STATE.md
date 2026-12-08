@@ -6,10 +6,10 @@ current_phase: 25
 current_phase_name: Behavior-Neutral Cleanup & Dependencies
 status: planning
 stopped_at: Phase 24 complete, ready to plan Phase 25
-last_updated: "2026-12-08T18:05:13.603Z"
+last_updated: "2026-12-08T18:19:33.527Z"
 last_activity: 2026-12-08
-last_activity_desc: Phase 24 complete, transitioned to Phase 25
-state_head: 35ae9ff88d498be59ff76cc7b0dce4b97f6886e9
+last_activity_desc: Phase 24 shipped (PR opened from phase-24-capital-safety-fixes)
+state_head: 1c2bf8ed0ee0bcb365c979b211243f4b8dae4b6f
 progress:
   total_phases: 11
   completed_phases: 3
@@ -32,7 +32,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 Phase: 25 — Behavior-Neutral Cleanup & Dependencies
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-08 — Phase 24 complete, transitioned to Phase 25
+Last activity: 2026-12-08 -- Phase 24 shipped (PR opened from phase-24-capital-safety-fixes)
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
 
 ## Milestone Baseline (measured 2026-11-06, cold start after 5 months)
