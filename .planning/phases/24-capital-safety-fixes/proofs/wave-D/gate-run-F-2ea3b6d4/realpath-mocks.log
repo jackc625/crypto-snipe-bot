@@ -1,0 +1,1 @@
+check-realpath-mocks: 94 vi uses (8 mock calls) checked in 415 files (37 reached from outside the root), realpath config vitest.config.ts checked (2 setup files), 0 violations
