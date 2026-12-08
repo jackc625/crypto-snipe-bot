@@ -1,0 +1,64 @@
+{
+  "id": "AUD-TX-054",
+  "title": "Once a settling nonce is consumed by a transaction the settle did not sign, the consumer's attribution has no time bound: a scan with a failed block read only logs and loops, and a failed head read moves no counter, so the settle holds the wallet lock forever and a queued anti-rug sell times out",
+  "kind": "finding",
+  "area": "src",
+  "slice": "TX",
+  "severity": "S1",
+  "capital_impact": "LOSS",
+  "classes": [
+    "C07",
+    "C13"
+  ],
+  "files": [
+    "src/utils/txSettle.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/utils/txSettle.ts:448-462@6e809131c348c6cbad630d352e17d13e09611781",
+      "note": "findConsumer: a failed block read makes the pass 'incomplete' (AUD-TX-042); with no start block (its read failed at the send) each pass reads MAX_SCAN_BLOCKS + 1 blocks (24-REVIEW.md CR-23)"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/txSettle.ts:675-705@6e809131c348c6cbad630d352e17d13e09611781",
+      "note": "the latest > nonce branch: an incomplete scan only logs tx.settle.scan-incomplete and loops; a failed head read leaves scan null and moves no counter; only a complete empty scan counts toward MAX_EMPTY_SCANS; the takeover branch of the same else-if chain is never reached (24-REVIEW.md CR-23; 24-REVIEWS.md Codex HIGH 2)"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-TX-054.test.ts (24-31 slice 4, Node 22.16.0, the realpath harness)",
+      "note": "BSC public approval settled in the real wallet lock, its nonce consumed by the operator's own transaction, an antirug.sell acquisition queued: (a) the consumer's block read failing at every pass with the start-block read failed, (b) every head read failing after consumption: in both the settle never returns in four minutes of fake time and the anti-rug acquisition ends at NONCE_LOCK_PRIORITY_WAIT_MS (knownBug failed-block-read-holds-lock, failed-head-read-holds-lock)"
+    }
+  ],
+  "sibling_sites_checked": "Every settleUnderLock caller (bot.ts buy settle, exitEngine.ts settleExitSend, privateApproval.ts, bloxroute.ts and passthrough.ts) reaches this branch; each already handles nonce-consumed with a null hash (the existing MAX_EMPTY_SCANS outcome).",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S1, capital LOSS, graded by the 24-31 slice 4 executor under the operator's standing instruction (2026-11-11): \"All the bugs are going to get fixed. The S1, 2 or whatever doesn't matter. Don't interrupt sessions to ask me about upgrading or downgrading\"; ordered fixed in plan 24-31 by D-623 and kept by D-669 (round-2 critical CR-23). Effect: the wallet lock is held for as long as one block read or the head read keeps failing; every anti-rug sell on that wallet times out at NONCE_LOCK_PRIORITY_WAIT_MS while its liquidity is pulled, with no stuck mark and no alert. Condition: a nonce of a settling public transaction consumed by a transaction the settle did not sign (an operator's own transaction, a cancel) and a degraded RPC (a lagging or rate-limited block read, or a failing eth_blockNumber).",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TX-042"
+  ],
+  "tags": [
+    "phase-24",
+    "capital"
+  ],
+  "escalation_ref": "ESC-TX-06",
+  "od_ref": "OD-54",
+  "recommendation": "Fix in plan 24-31 Task 6 under D-120 (D-04): record when a check first sees latest > nonce; past that moment plus PUBLIC_TX_WAIT_MS (the settle's own bound, no new setting), return nonce-consumed with no hash (log attribution 'incomplete') whatever the head read or the last pass returned; findConsumer checks the deadline before each block read and still reads past a failed one",
+  "reported_by": [
+    "claude (Phase 24 code review round 2, 24-REVIEW.md CR-23)",
+    "claude (24-31 executor, slice 4)"
+  ],
+  "found_date": "2026-12-08",
+  "audited_sha": "6e809131c348c6cbad630d352e17d13e09611781",
+  "owner_phase": "24",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "a consumed nonce whose consumer a failing block or head read hides is attributed forever with the wallet lock held; a queued anti-rug sell times out",
+    "test_id": "AUD-TX-054"
+  }
+}
