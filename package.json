@@ -26,6 +26,7 @@
     "check:census": "ts-node scripts/check-signing-census.ts",
     "check:commits": "ts-node scripts/check-commit-taxonomy.ts",
     "check:recordings-compared": "ts-node scripts/check-recordings-compared.ts",
+    "check:cycles": "depcruise --config .dependency-cruiser.cjs src scripts",
     "recordings:update": "ts-node scripts/update-recordings.ts",
     "format": "prettier --write \"src/**/*.ts\" \"scripts/**/*.{ts,cjs}\" \"test/**/*.{ts,cjs}\" \"*.{ts,mjs,cjs}\" \"dashboard/src/**/*.{ts,tsx,css}\"",
     "format:check": "prettier --check \"src/**/*.ts\" \"scripts/**/*.{ts,cjs}\" \"test/**/*.{ts,cjs}\" \"*.{ts,mjs,cjs}\" \"dashboard/src/**/*.{ts,tsx,css}\""
