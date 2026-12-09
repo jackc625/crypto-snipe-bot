@@ -29,7 +29,7 @@ import { describe, expect, it } from 'vitest';
 import { encodeResult, REVERT_EMPTY } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
-import { deliverTelegramMessage } from '../harness/telegram';
+import { botAlphaDropHandlers, deliverTelegramMessage } from '../harness/telegram';
 import { createScenario, stepFor, stepUntil, type Scenario } from '../harness/world';
 
 const SENDER = '111222333';
@@ -62,7 +62,7 @@ function checkV3Calls(sc: Scenario<'v3'>): number {
 describe('AUD-BUY-017: a V3 alpha drop is passed block 0 and dropped unless a new Mint arrives within 30 s', () => {
     it('v3-alpha-drop-block-zero: a drop for a token whose V3 pool already holds liquidity is evaluated on that liquidity, not dropped waiting for a new Mint', async (ctx) => {
         const sc = await existingV3Pool();
-        await sc.graph.telegramListener.startTelegramListener([sc.ctx]);
+        await sc.graph.telegramListener.startTelegramListener([sc.ctx], { alphaDropHandlers: botAlphaDropHandlers(sc.graph) });
         await stepUntil(deliverTelegramMessage({ text: `alpha ${sc.token}`, senderId: SENDER, chatId: '-1009876543210' }));
         // Bounded window: well past the handler's 30 s Mint wait.
         await stepFor(60_000);
@@ -87,7 +87,7 @@ describe('AUD-BUY-017: a V3 alpha drop is passed block 0 and dropped unless a ne
         const sc = await existingV3Pool();
         // The pool can no longer quote the threshold-size input: the V3 gate refuses it.
         sc.node.setRead(sc.dex.quoterAddress, 'quoteExactInputSingle((address,address,uint256,uint24,uint160))', REVERT_EMPTY);
-        await sc.graph.telegramListener.startTelegramListener([sc.ctx]);
+        await sc.graph.telegramListener.startTelegramListener([sc.ctx], { alphaDropHandlers: botAlphaDropHandlers(sc.graph) });
         await stepUntil(deliverTelegramMessage({ text: `alpha ${sc.token}`, senderId: SENDER, chatId: '-1009876543210' }));
         await stepFor(60_000);
 

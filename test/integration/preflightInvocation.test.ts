@@ -337,5 +337,13 @@ describe('preflight() invocation', () => {
         expect(preflightMock).toHaveBeenCalledTimes(1);
         expect(exitSpy).not.toHaveBeenCalled();
         expect(createChainContextMock).toHaveBeenCalledTimes(1);
+        // Plan 25-18 (CLEAN-03): the bot passes its own alpha-drop handlers to the listener, the same
+        // function objects it exports (alphaDrop no longer imports the bot to reach them).
+        expect(startTelegramListenerMock).toHaveBeenCalledTimes(1);
+        const handlers = startTelegramListenerMock.mock.calls[0][1].alphaDropHandlers;
+        expect(Object.keys(handlers).sort()).toEqual(['handleNewPairForChain', 'handleNewV3PoolForChain', 'v3LiquidityGate']);
+        expect(handlers.handleNewPairForChain).toBe(bot.handleNewPairForChain);
+        expect(handlers.handleNewV3PoolForChain).toBe(bot.handleNewV3PoolForChain);
+        expect(handlers.v3LiquidityGate).toBe(bot.v3LiquidityGate);
     });
 });

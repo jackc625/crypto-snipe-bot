@@ -6,7 +6,7 @@ import { TelegramClient } from 'telegram';
 import { StringSession } from 'telegram/sessions';
 import { NewMessage, NewMessageEvent } from 'telegram/events';
 import type { ChainContext } from './chainRegistry';
-import { handleAlphaDropForChain, type AlphaRoutingOutcome } from './alphaDrop';
+import { handleAlphaDropForChain, type AlphaDropHandlers, type AlphaRoutingOutcome } from './alphaDrop';
 import { isChainStopped } from './chainStop';
 import { logger } from './utils/logger';
 import { readTelegramAllowMode, telegramListenerConfigured, type TelegramAllowMode } from './utils/envNumber';
@@ -86,10 +86,16 @@ const inFlight = new Set<string>();
 
 const processedKey = (ctx: ChainContext, address: string): string => `${ctx.chain.name}:${address}`;
 
-/** Options a caller (a test) can pass; no env var reaches them. */
+/** Options the caller passes; no env var reaches them. */
 export interface TelegramListenerOptions {
-    /** Bound of the processed set and the cooldown map (default TELEGRAM_PROCESSED_CAP). */
+    /** Bound of the processed set and the cooldown map (default TELEGRAM_PROCESSED_CAP; a test seam). */
     processedCap?: number;
+    /**
+     * The bot's buy handlers each alpha drop routes to (plan 25-18, CLEAN-03): src/bot.ts passes its
+     * own, so alphaDrop never imports the bot. Required, so a start without them is a compile error,
+     * never a listener whose drops go nowhere.
+     */
+    alphaDropHandlers: AlphaDropHandlers;
 }
 
 // ---------------------------------------------------------------------------
@@ -134,7 +140,7 @@ export function telegramSourceAllowed(
  * Plan 24-11 (AUD-BUY-006, D-10): once the listener is configured, TELEGRAM_ALLOW_MODE is required;
  * a missing, blank or unknown value throws EnvRuleError before any connection (the boot refuses).
  */
-export async function startTelegramListener(contexts: ChainContext[], opts: TelegramListenerOptions = {}): Promise<TelegramListenerHandle> {
+export async function startTelegramListener(contexts: ChainContext[], opts: TelegramListenerOptions): Promise<TelegramListenerHandle> {
     // D-14: Missing env vars = graceful skip. The one predicate the TELEGRAM_ALLOW_MODE rule also uses.
     if (!telegramListenerConfigured(process.env)) {
         log.warn('Telegram env vars missing, running in factory-event-only mode');
@@ -248,7 +254,7 @@ export async function startTelegramListener(contexts: ChainContext[], opts: Tele
                         matchingContexts.map(async (ctx): Promise<void> => {
                             let outcome: AlphaRoutingOutcome;
                             try {
-                                outcome = await handleAlphaDropForChain(ctx, address);
+                                outcome = await handleAlphaDropForChain(ctx, address, opts.alphaDropHandlers);
                             } catch (err) {
                                 ctx.log.error({ err, address }, 'Error handling alpha drop for chain');
                                 outcome = 'error';

@@ -32,7 +32,7 @@ import { labelAddress } from '../harness/chain';
 import { encodeResult } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
-import { deliverTelegramMessage, telegramHandlerCount } from '../harness/telegram';
+import { botAlphaDropHandlers, deliverTelegramMessage, telegramHandlerCount } from '../harness/telegram';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
 
 /** A sender and a chat that are on no allowlist in any case below. */
@@ -60,7 +60,7 @@ async function deliverFromStranger(sc: Scenario<'v2'>): Promise<Delivery> {
     await sc.fireNewPair();
     // The live pair, as the real factory answers it (alphaDrop asks getPair(token, weth)).
     node.setRead(dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [pair]));
-    const handle = await sc.graph.telegramListener.startTelegramListener([sc.ctx]);
+    const handle = await sc.graph.telegramListener.startTelegramListener([sc.ctx], { alphaDropHandlers: botAlphaDropHandlers(sc.graph) });
     expect(handle.connected).toBe(true);
     expect(telegramHandlerCount()).toBe(1);
     const submitsBefore = sc.timeline.entries.filter((e) => e.kind === 'submit').length;
@@ -109,7 +109,7 @@ async function decisions(mode: string, senders: string, channels: string): Promi
         dexType: 'v2',
         overrides: { TELEGRAM_ALLOW_MODE: mode, TELEGRAM_ALLOWED_SENDERS: senders, TELEGRAM_ALLOWED_CHANNELS: channels },
     });
-    await sc.graph.telegramListener.startTelegramListener([sc.ctx]);
+    await sc.graph.telegramListener.startTelegramListener([sc.ctx], { alphaDropHandlers: botAlphaDropHandlers(sc.graph) });
     const out = {} as Record<Source, 'accepted' | 'rejected'>;
     for (const source of Object.keys(SOURCES) as Source[]) {
         const address = labelAddress(`telegram.mode.${mode}.${senders.length}.${channels.length}.${source}`).toLowerCase();
@@ -150,7 +150,7 @@ async function expectRefusal(overrides: Record<string, string | undefined>, mess
     expect(recordedLogs().some((l) => /preflight/i.test(l.msg ?? ''))).toBe(false);
     expect(sc.node.callLog).toHaveLength(0);
     // The listener's own start refuses the same way, before it connects or registers a handler.
-    await expect(sc.graph.telegramListener.startTelegramListener([sc.ctx])).rejects.toThrow(message);
+    await expect(sc.graph.telegramListener.startTelegramListener([sc.ctx], { alphaDropHandlers: botAlphaDropHandlers(sc.graph) })).rejects.toThrow(message);
     expect(telegramHandlerCount()).toBe(0);
     await expect(deliverTelegramMessage({ text: `gem ${sc.token}`, ...SOURCES['listed-both'] })).rejects.toThrow('no Telegram handler registered');
     expect(sc.node.submitted).toHaveLength(0);
@@ -272,7 +272,7 @@ describe('AUD-BUY-006: the Telegram allowlist accepts every source unless both l
             // The boot's own rule check (assertEnvRules, run by startMultiChainBot before preflight) passes.
             const { assertEnvRules } = await import('../../../src/utils/envNumber');
             expect(() => assertEnvRules(process.env)).not.toThrow();
-            const handle = await sc.graph.telegramListener.startTelegramListener([sc.ctx]);
+            const handle = await sc.graph.telegramListener.startTelegramListener([sc.ctx], { alphaDropHandlers: botAlphaDropHandlers(sc.graph) });
             expect(handle).toEqual({ client: null, connected: false });
             expect(telegramHandlerCount()).toBe(0);
             expect(logged('Telegram env vars missing, running in factory-event-only mode')).toHaveLength(1);

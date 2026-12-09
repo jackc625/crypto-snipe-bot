@@ -34,7 +34,7 @@ import { getAddress } from 'ethers';
 import { recordedLogs } from '../harness/capture';
 import { encodeResult } from '../harness/chain';
 import { fixedBug } from '../harness/fixedBug';
-import { deliverTelegramMessage } from '../harness/telegram';
+import { botAlphaDropHandlers, deliverTelegramMessage } from '../harness/telegram';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
 import { LOOPBACK_DASHBOARD_ENV, startDashboard, type Dashboard } from './fixtures/AUD-BUY-011-dashboard';
 import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock';
@@ -169,7 +169,7 @@ describe('AUD-BUY-011: dashboard Stop stops buying on the chain', () => {
 
         // A trusted alpha drop for the token, on the live pair.
         node.setRead(dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [pair]));
-        await graph.telegramListener.startTelegramListener([sc.ctx]);
+        await graph.telegramListener.startTelegramListener([sc.ctx], { alphaDropHandlers: botAlphaDropHandlers(graph) });
         await stepUntil(deliverTelegramMessage({ text: `alpha ${token}`, senderId: '111222333', chatId: '-1001112223334' }));
         await stepUntilOrFor(() => node.submitted.length > 0, 60_000);
         // closes-finding: AUD-BUY-011

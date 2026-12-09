@@ -26,7 +26,7 @@ import { describe, expect, it } from 'vitest';
 import { encodeResult, labelAddress, REVERT_EMPTY } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
-import { deliverTelegramMessage } from '../harness/telegram';
+import { botAlphaDropHandlers, deliverTelegramMessage } from '../harness/telegram';
 import { createScenario, stepFor, stepUntil, type Scenario } from '../harness/world';
 
 const SENDER = '111222333';
@@ -55,7 +55,7 @@ describe('AUD-BUY-052: a V3 alpha drop gives up at the first fee tier below the 
         });
         sc.node.setRead(sc.checker, 'checkV3(address,address,address,uint256,uint24)', REVERT_EMPTY);
 
-        await sc.graph.telegramListener.startTelegramListener([sc.ctx]);
+        await sc.graph.telegramListener.startTelegramListener([sc.ctx], { alphaDropHandlers: botAlphaDropHandlers(sc.graph) });
         await stepUntil(deliverTelegramMessage({ text: `alpha ${sc.token}`, senderId: SENDER, chatId: '-1009876543210' }));
         await stepFor(60_000);
 

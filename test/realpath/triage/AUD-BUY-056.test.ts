@@ -28,7 +28,7 @@ import { describe, expect, it } from 'vitest';
 import { encodeResult, REVERT_EMPTY } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
-import { deliverTelegramMessage } from '../harness/telegram';
+import { botAlphaDropHandlers, deliverTelegramMessage } from '../harness/telegram';
 import { createScenario, stepFor, stepUntil, type Scenario } from '../harness/world';
 
 const SENDER = '111222333';
@@ -49,7 +49,7 @@ describe('AUD-BUY-056: an alpha address refused for a transient reason is marked
         sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
         sc.node.setRead(sc.checker, 'checkV2(address,address,uint256)', REVERT_EMPTY);
         const risk = await import('../../../src/riskManager');
-        await sc.graph.telegramListener.startTelegramListener([sc.ctx]);
+        await sc.graph.telegramListener.startTelegramListener([sc.ctx], { alphaDropHandlers: botAlphaDropHandlers(sc.graph) });
 
         // A buy was just submitted on this chain: the risk cooldown runs for 30 s.
         risk.recordSnipe(sc.ctx.chain.name);

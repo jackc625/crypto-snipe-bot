@@ -49,7 +49,16 @@ vi.mock('../../src/utils/logger', () => ({
 
 // Import after mocks are set up (no resetModules needed since env vars are read at call time)
 import { startTelegramListener } from '../../src/telegramListener';
-import { handleAlphaDropForChain } from '../../src/alphaDrop';
+import { handleAlphaDropForChain, type AlphaDropHandlers } from '../../src/alphaDrop';
+
+// Plan 25-18 (CLEAN-03): the bot's alpha-drop handlers are a required listener option. alphaDrop is
+// mocked here, so these fakes are never called; the routing test checks the listener hands this
+// very object to handleAlphaDropForChain.
+const HANDLERS: AlphaDropHandlers = {
+    handleNewPairForChain: vi.fn(),
+    handleNewV3PoolForChain: vi.fn(),
+    v3LiquidityGate: vi.fn(),
+};
 
 describe('startTelegramListener', () => {
     const originalEnv = process.env;
@@ -85,7 +94,7 @@ describe('startTelegramListener', () => {
         delete process.env.TELEGRAM_API_HASH;
         delete process.env.TELEGRAM_SESSION;
 
-        const result = await startTelegramListener([]);
+        const result = await startTelegramListener([], { alphaDropHandlers: HANDLERS });
 
         expect(result.client).toBeNull();
         expect(result.connected).toBe(false);
@@ -98,7 +107,7 @@ describe('startTelegramListener', () => {
 
         connectMock = vi.fn().mockRejectedValue(new Error('Connection refused'));
 
-        const result = await startTelegramListener([]);
+        const result = await startTelegramListener([], { alphaDropHandlers: HANDLERS });
 
         expect(result.client).toBeNull();
         expect(result.connected).toBe(false);
@@ -109,7 +118,7 @@ describe('startTelegramListener', () => {
         process.env.TELEGRAM_API_HASH = 'abc';
         process.env.TELEGRAM_SESSION = 'session';
 
-        const result = await startTelegramListener([]);
+        const result = await startTelegramListener([], { alphaDropHandlers: HANDLERS });
 
         expect(result.connected).toBe(true);
         expect(result.client).not.toBeNull();
@@ -125,7 +134,7 @@ describe('startTelegramListener', () => {
             process.env.TELEGRAM_ALLOWED_SENDERS = '111,222';
             process.env.TELEGRAM_ALLOWED_CHANNELS = '333';
 
-            await startTelegramListener([]);
+            await startTelegramListener([], { alphaDropHandlers: HANDLERS });
 
             // Capture the event handler callback
             expect(addEventHandlerMock).toHaveBeenCalledOnce();
@@ -157,7 +166,7 @@ describe('startTelegramListener', () => {
                 log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
             };
 
-            await startTelegramListener([mockCtx as any]);
+            await startTelegramListener([mockCtx as any], { alphaDropHandlers: HANDLERS });
 
             expect(addEventHandlerMock).toHaveBeenCalledOnce();
             const eventHandler = addEventHandlerMock.mock.calls[0][0];
@@ -188,7 +197,7 @@ describe('startTelegramListener', () => {
                 log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
             };
 
-            await startTelegramListener([mockCtx as any]);
+            await startTelegramListener([mockCtx as any], { alphaDropHandlers: HANDLERS });
 
             expect(addEventHandlerMock).toHaveBeenCalledOnce();
             const eventHandler = addEventHandlerMock.mock.calls[0][0];
@@ -222,7 +231,7 @@ describe('startTelegramListener', () => {
                 log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
             };
 
-            await startTelegramListener([mockCtx as any]);
+            await startTelegramListener([mockCtx as any], { alphaDropHandlers: HANDLERS });
 
             expect(addEventHandlerMock).toHaveBeenCalledOnce();
             const eventHandler = addEventHandlerMock.mock.calls[0][0];
@@ -263,7 +272,7 @@ describe('startTelegramListener', () => {
                 log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
             };
 
-            await startTelegramListener([ethCtx as any, bscCtx as any]);
+            await startTelegramListener([ethCtx as any, bscCtx as any], { alphaDropHandlers: HANDLERS });
 
             expect(addEventHandlerMock).toHaveBeenCalledOnce();
             const eventHandler = addEventHandlerMock.mock.calls[0][0];
@@ -282,7 +291,8 @@ describe('startTelegramListener', () => {
 
             // Only ETH context should trigger handleAlphaDropForChain (BSC returned '0x')
             expect(handleAlphaDropForChain).toHaveBeenCalledOnce();
-            expect(handleAlphaDropForChain).toHaveBeenCalledWith(ethCtx, expect.stringContaining('0xeeee567890abcdef1234567890abcdef12345678'));
+            expect(handleAlphaDropForChain).toHaveBeenCalledWith(ethCtx, expect.stringContaining('0xeeee567890abcdef1234567890abcdef12345678'), HANDLERS);
+            expect(vi.mocked(handleAlphaDropForChain).mock.calls[0][2]).toBe(HANDLERS);
         });
     });
 });

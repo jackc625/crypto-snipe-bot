@@ -4742,7 +4742,8 @@ async function bootFromResume(
 
     // 7.8. Start Telegram listener (D-13, D-14, D-15)
     try {
-        telegramHandle = await startTelegramListener(contexts);
+        // Plan 25-18 (CLEAN-03): the bot passes its own alpha-drop handlers in (alphaDrop never imports the bot).
+        telegramHandle = await startTelegramListener(contexts, { alphaDropHandlers: { handleNewPairForChain, handleNewV3PoolForChain, v3LiquidityGate } });
         shutdown.resources.telegramHandle = telegramHandle;
         if (telegramHandle.connected) {
             mainLog.info('Telegram listener integrated into orchestrator');

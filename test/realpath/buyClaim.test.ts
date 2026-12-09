@@ -45,6 +45,7 @@ import {
     v2AmountOut,
     type Scenario,
 } from './harness/world';
+import { botAlphaDropHandlers } from './harness/telegram';
 import { driveChain, heldPosition, stepUntilOrFor } from './triage/fixtures/AUD-API-001-dashboard-sell';
 import { exitQuotes, listen, subscribedTo } from './triage/fixtures/AUD-EXIT-002-position';
 import { pullLiquidity } from './triage/fixtures/AUD-EXIT-014-rug';
@@ -176,7 +177,8 @@ describe('AC-29: one submission per chain:token whatever detects it (AUD-BUY-004
         const from = recordedLogs().length;
         // The graph's own module instance (the graph loaded src/telegramListener, which imports it).
         const { handleAlphaDropForChain } = await import('../../src/alphaDrop');
-        const drop = handleAlphaDropForChain(sc.ctx, sc.token);
+        // The real bot's handlers on the graph, as src/bot.ts passes them to the listener (plan 25-18).
+        const drop = handleAlphaDropForChain(sc.ctx, sc.token, botAlphaDropHandlers(sc.graph));
         const settled = settledFlag(drop);
         await stepUntilTrue(() => pairEntries(from).detected + pairEntries(from).claimed >= 1, {
             what: 'the alpha drop reaching the handler',

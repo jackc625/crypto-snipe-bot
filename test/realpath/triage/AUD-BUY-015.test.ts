@@ -36,7 +36,7 @@ import { Interface, getAddress, parseEther } from 'ethers';
 import { encodeResult } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
-import { deliverTelegramMessage } from '../harness/telegram';
+import { botAlphaDropHandlers, deliverTelegramMessage } from '../harness/telegram';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
 
 const V3_QUOTER = new Interface([
@@ -164,7 +164,7 @@ describe('AUD-BUY-015: the V3 minimum-liquidity gate only proves the quoter did 
         node.setRead(dex.factoryAddress, 'getPool(address,address,uint24)', ({ args }) =>
             encodeResult(['address'], [Number(args[2]) === sc.feeTier && String(args[0]).toLowerCase() === sc.token.toLowerCase() ? sc.pair : ZERO]),
         );
-        await sc.graph.telegramListener.startTelegramListener([sc.ctx]);
+        await sc.graph.telegramListener.startTelegramListener([sc.ctx], { alphaDropHandlers: botAlphaDropHandlers(sc.graph) });
         await stepUntil(deliverTelegramMessage({ text: `alpha ${sc.token}`, senderId: '111222333', chatId: '-1009876543210' }));
         await stepFor(20_000);
 
