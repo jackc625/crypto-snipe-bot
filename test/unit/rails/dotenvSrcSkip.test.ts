@@ -10,15 +10,20 @@
 // notifier) are replaced by the shared env loader, which every entry point imports first. The loader's
 // VITEST gate is now the src/ site, proven statically (it is the one src/ module that names dotenv)
 // and as a rail (probe target `loader`); the config module and the notifier are shown to read no .env
-// even with VITEST unset. The three script sites (pause, resume, preflight) are unchanged until plan
-// 25-16 switches the scripts to the loader. Modules are found by the symbols they export
-// (test/helpers/sourceGraph.ts), never by a file name.
+// even with VITEST unset. Modules are found by the symbols they export (test/helpers/sourceGraph.ts),
+// never by a file name.
+//
+// Phase 25 plan 25-16 (CLEAN-04, AC-13, AC-15; D-11): pause, resume and preflight no longer call dotenv
+// themselves; each imports an env entry module first, so the gate they pass is the loader's. Case (e)
+// now checks that route statically and keeps the loader's railed case; (c) and (d) still run the three
+// scripts as railed children, with and without VITEST, and show they reach the loader's gate.
 
 import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { loadRepoModules, moduleExporting } from '../../helpers/sourceGraph';
+import * as ts from 'typescript';
+import { loadRepoModules, moduleExporting, resolveSpecifier, type RepoModule } from '../../helpers/sourceGraph';
 import { checkSpawnLimits, REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
 
 const CHILD_TIMEOUT_MS = 110_000;
@@ -158,7 +163,7 @@ describe('dotenv gate at the reachable sites (SAFE-02 src layer, D-01)', () => {
     it('(d) preflight with VITEST set: finishes its report with zero .env read attempts', { timeout: TEST_TIMEOUT_MS }, () => {
         // Runs only with VITEST set: it reaches the DB layer. DASHBOARD_API_KEY stays at its
         // sentinel because the imported src/config module requires it, and an early exit there
-        // would read as a false "0 attempts" for this script's own site.
+        // would read as a false "0 attempts" for the loader's gate the script passes first (plan 25-16).
         const ledgerRunId = newCaseId('preflight');
         const result = spawnRailedChild('npx', ['ts-node', 'scripts/preflight.ts'], { ledgerRunId, timeoutMs: CHILD_TIMEOUT_MS });
         const entries = takeCaseLedger(ledgerRunId);
@@ -169,65 +174,57 @@ describe('dotenv gate at the reachable sites (SAFE-02 src layer, D-01)', () => {
         expectNoOutsideReach(entries);
     });
 
-    // Plan 23-19 (CHAR-06): no longer reads the site files. Each site is loaded in a railed child
-    // with VITEST set, through the probe or script (a)-(d) use, started with ts-node's
-    // transpile-only register (0.4 to 1 s per child instead of a type-checking npx ts-node start),
-    // and its own case ledger must hold zero env-read-blocked entries after the child really
-    // reached the site. A call that loads dotenv outside the gate is attempted, refused by the
-    // setup layer and recorded, so the real .env is never opened. The other half of the gate
-    // (without VITEST the read is attempted) is (b) and (c); scripts/preflight.ts never runs
-    // without VITEST here because it reaches the DB layer. Plan 25-15: the env loader replaces the
-    // config and notifier sites, so four sites remain (the three scripts switch to the loader in 25-16).
+    // Plan 23-19 (CHAR-06): each dotenv site is loaded in a railed child with VITEST set, started with
+    // ts-node's transpile-only register (0.4 to 1 s per child instead of a type-checking npx ts-node
+    // start), and its own case ledger must hold zero env-read-blocked entries after the child really
+    // reached the site. A call that loads dotenv outside the gate is attempted, refused by the setup
+    // layer and recorded, so the real .env is never opened. The other half of the gate (without VITEST
+    // the read is attempted) is (b) and (c). Plan 25-15 replaced the config and notifier sites by the
+    // env loader. Plan 25-16: the three script sites (pause, resume, preflight) are replaced by the
+    // loader's gate. Each script names no dotenv and its first statement is a side-effect import of an
+    // env entry module (a module whose top level calls loadEnvOnce), so the loader is the one site left;
+    // test/unit/env/entryEnvFirst.test.ts checks the same for every entry point.
     it(
-        '(e) each of the four sites loads dotenv only under the VITEST gate: run as a railed child with VITEST set, each makes zero .env read attempts',
+        '(e) the env loader is the one dotenv site and loads dotenv only under the VITEST gate; pause, resume and preflight reach it through their first import',
         { timeout: TEST_TIMEOUT_MS },
         () => {
-            const sites: Array<{ site: string; args: string[]; reached: (r: CliResult) => void; envOverrides?: Record<string, string> }> = [
-                {
-                    site: 'the env loader',
-                    args: ['test/rails/probes/dotenvProbe.ts', 'loader'],
-                    reached: (r) => expect([r.status, lastLine(r.stdout)], 'env loader probe (exit, attempts)').toEqual([0, '0']),
-                },
-                {
-                    site: 'scripts/pause.ts',
-                    args: ['scripts/pause.ts', '--reason', 'probe'],
-                    envOverrides: { DASHBOARD_API_KEY: '' },
-                    reached: (r) =>
-                        expect([r.status, (r.stdout + r.stderr).includes('DASHBOARD_API_KEY not set')], 'scripts/pause.ts (exit, key check)').toEqual([
-                            1,
-                            true,
-                        ]),
-                },
-                {
-                    site: 'scripts/resume.ts',
-                    args: ['scripts/resume.ts'],
-                    envOverrides: { DASHBOARD_API_KEY: '' },
-                    reached: (r) =>
-                        expect([r.status, (r.stdout + r.stderr).includes('DASHBOARD_API_KEY not set')], 'scripts/resume.ts (exit, key check)').toEqual([
-                            1,
-                            true,
-                        ]),
-                },
-                {
-                    site: 'scripts/preflight.ts',
-                    args: ['scripts/preflight.ts'],
-                    // 0 or 1 is a finished preflight report; 2 is an uncaught throw and null a timeout.
-                    reached: (r) => expect([0, 1], 'scripts/preflight.ts exit').toContain(r.status),
-                },
-            ];
-            for (const { site, args, reached, envOverrides } of sites) {
-                const ledgerRunId = newCaseId('site');
-                const result = spawnRailedChild(process.execPath, ['-r', 'ts-node/register/transpile-only', ...args], {
-                    envOverrides,
-                    ledgerRunId,
-                    timeoutMs: CHILD_TIMEOUT_MS,
-                });
-                const entries = takeCaseLedger(ledgerRunId);
-                expect(count(entries, 'env-read-blocked'), `${site} env-read-blocked`).toBe(0);
-                reached(result);
-                expect(count(entries, 'worker-start'), `${site} worker-start`).toBeGreaterThanOrEqual(1);
-                expectNoOutsideReach(entries);
+            const mods = loadRepoModules(['src', 'scripts']);
+            const loader = moduleExporting(mods, 'loadEnvOnce');
+            const callsLoaderAtTopLevel = (m: RepoModule): boolean =>
+                m.imports.includes(loader.file) &&
+                m.sf.statements.some(
+                    (st) =>
+                        ts.isExpressionStatement(st) &&
+                        ts.isCallExpression(st.expression) &&
+                        ts.isIdentifier(st.expression.expression) &&
+                        st.expression.expression.text === 'loadEnvOnce',
+                );
+            for (const script of ['scripts/pause.ts', 'scripts/resume.ts', 'scripts/preflight.ts']) {
+                const m = mods.get(script);
+                expect(m, `${script} exists`).toBeDefined();
+                expect(
+                    m!.specifiers.filter((sp) => sp === 'dotenv' || sp.startsWith('dotenv/')),
+                    `${script} names no dotenv`,
+                ).toEqual([]);
+                const first = m!.sf.statements[0];
+                const firstIsSideEffectImport = first !== undefined && ts.isImportDeclaration(first) && first.importClause === undefined;
+                expect(firstIsSideEffectImport, `${script}: the first statement is a side-effect import`).toBe(true);
+                const target = resolveSpecifier(script, ((first as ts.ImportDeclaration).moduleSpecifier as ts.StringLiteral).text);
+                const entry = target === null ? undefined : mods.get(target);
+                expect(entry !== undefined && callsLoaderAtTopLevel(entry), `${script}: the first import is an env entry module (${String(target)})`).toBe(
+                    true,
+                );
             }
+            const ledgerRunId = newCaseId('site');
+            const result = spawnRailedChild(process.execPath, ['-r', 'ts-node/register/transpile-only', 'test/rails/probes/dotenvProbe.ts', 'loader'], {
+                ledgerRunId,
+                timeoutMs: CHILD_TIMEOUT_MS,
+            });
+            const entries = takeCaseLedger(ledgerRunId);
+            expect(count(entries, 'env-read-blocked'), 'the env loader env-read-blocked').toBe(0);
+            expect([result.status, lastLine(result.stdout)], 'env loader probe (exit, attempts)').toEqual([0, '0']);
+            expect(count(entries, 'worker-start'), 'the env loader worker-start').toBeGreaterThanOrEqual(1);
+            expectNoOutsideReach(entries);
         },
     );
 
