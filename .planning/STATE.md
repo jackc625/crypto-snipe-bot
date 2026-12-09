@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 25
 current_phase_name: Behavior-Neutral Cleanup & Dependencies
 status: executing
-stopped_at: Completed 25-10-PLAN.md
-last_updated: "2026-12-09T15:26:37.381Z"
+stopped_at: Completed 25-11-PLAN.md
+last_updated: "2026-12-09T17:51:44.993Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 25 execution started
-state_head: 1cca2b7eda9a7c94ea552651529a2cd53d2850c3
+state_head: 239f52a87889c3aee253a053371568efb50967a8
 progress:
   total_phases: 11
   completed_phases: 3
   total_plans: 119
-  completed_plans: 103
+  completed_plans: 104
   percent: 27
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 25 (Behavior-Neutral Cleanup & Dependencies) — EXECUTING
-Plan: 11 of 26
+Plan: 12 of 26
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 25 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -220,11 +220,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 25 P08 | 6h41m wall (continuation 45 min) | 2 tasks | 15 files |
 | Phase 25 P09 | 5min | 2 tasks | 24 files |
 | Phase 25 P10 | 13min | 3 tasks | 30 files |
+| Phase 25 P11 | 14 min | 2 tasks | 8 files |
 
 ## Session
 
-**Last session:** 2026-12-09T15:26:36.356Z
-**Stopped at:** Completed 25-10-PLAN.md
+**Last session:** 2026-12-09T17:51:44.005Z
+**Stopped at:** Completed 25-11-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -432,3 +433,6 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 25]: 25-10: the root keeps no Hardhat-family package (18 removed: @openzeppelin/contracts, 8 @nomicfoundation/*, hardhat, @typechain/*, typechain, chai, @types/chai, @types/mocha, hardhat-gas-reporter, solidity-coverage); they live only in contracts/. Root lock rewritten with npm 11.21.3: 463 entries removed, none added or changed (DEPS-04)
 - [Phase 25]: 25-10: the Hardhat fork RPC cache (cache/hardhat-network-fork, gitignored) moved to contracts/cache/ rather than being deleted, so the 25-26 fork run from contracts/ uses the same cached responses as the pre-move runs; root artifacts/, cache/, typechain-types/ deleted (D-ROLLBACK)
 - [Phase 25]: 25-10: CI mythril installs the root (ts-node severity gate) and contracts/ (OpenZeppelin) and caches on both lockfiles; hardhat-compile and slither install only contracts/; reports still land in the root reports/ via ../reports
+- [Phase 25]: 25-11: test/.env.test keys = .env.example keys less the rails essential keys (core.cjs ESSENTIAL_ENV_KEYS, i.e. NODE_ENV, which applyEnv refuses from test/.env.test) plus TEST_ONLY_KEYS (test/helpers/testOnlyEnvKeys.ts); envExampleSync.test.ts, envExampleReadSync.test.ts and the rails selfcheck check this one rule
+- [Phase 25]: 25-11: a REQUIRED_ENV_VARS entry counts as read only behind its spec.required guard, so MEV_SELL/BUY_COINBASE_BRIBE_ENABLED (required: false, read nowhere) left .env.example and test/.env.test; their registry entries stay under AUD-DB-016
+- [Phase 25]: 25-11: OS, CI and test-runner keys and the red-proof CSB_MUTANT_SPEC channel are NOT_SETTINGS (never in .env.example); DELETED_ENV_KEYS keys are read only to warn and must not be listed; a your_.../YOUR_KEY placeholder is not a default, so secrets and required URLs say no default
