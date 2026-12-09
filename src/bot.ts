@@ -33,6 +33,7 @@ import { isMutableTokenForChain } from './utils/honeypot/bytecodeScan';
 // Plan 18-CR-03 fix-along: defense-in-depth sanitizer applied at alert sites
 // for any reason/revert string that flows into Telegram markdown + dashboard WS.
 import { sanitizeReason } from './utils/honeypot/sanitize';
+import { buildV2NewTokenAlert, buildV3NewTokenAlert } from './newTokenAlert';
 import { escapeTelegramMarkdown } from './utils/telegramMarkdown';
 import { redactText } from './utils/redact';
 // BLOCKLIST REMOVED (Phase 24 plan 24-11, AUD-BUY-013, OD-30, D-14): two empty sets nothing filled;
@@ -2601,9 +2602,9 @@ async function snipeNewPair(
     // authoritative honeypot gate (Option D). The third-party API has known
     // false-positive issues that would block legitimate snipes the on-chain
     // probe says are safe; running both gates doubled cost without improving
-    // safety, and a config drift could mask divergence. `isHoneypot` from
-    // here on is hard-coded `false` so the existing log + alert lines that
-    // reference it continue to type-check.
+    // safety, and a config drift could mask divergence. The New-Token alert and
+    // the skip log below report this roundtrip's verdict and method (plan 25-19,
+    // CLEAN-05, OD-76, D-04/D-05; the old hard-coded honeypot constant is gone).
     // STOP-THE-LINE-03 (plan 21.1-03, D-V2-TAX-REMOVE): the
     // hasHighTransferTaxForChain call was REMOVED from this V2 bank — the exact
     // mirror of the V3 removal above. It was redundant (the simulateHoneypotRoundtrip
@@ -2626,7 +2627,6 @@ async function snipeNewPair(
         hasMaxWalletOrTxLimitsForChain(ctx, targetToken),
         isMutableTokenForChain(ctx, targetToken),
     ]);
-    const isHoneypot = false;
 
     const tokenContract = new Contract(targetToken, ERC20_ABI, ctx.httpProvider);
 
@@ -2651,26 +2651,38 @@ async function snipeNewPair(
         ctx.log.debug({ err: e, token: targetToken, pair: pairAddress }, 'Failed to fetch LP reserve data');
     }
 
-    // D-ALERTS (plan 18-10): augment the safe-path "New Token Detected" alert
-    // with BuyTax / SellTax bps from the honeypot roundtrip evidence. The early-
+    // D-ALERTS (plan 18-10): the safe-path "New Token Detected" alert carries
+    // BuyTax / SellTax bps from the honeypot roundtrip evidence. The early-
     // return at the SKIP branch above guarantees that reaching this point means
     // honeypotResult.verdict === 'safe' — the discriminated-union HoneypotResult
     // requires numeric buyTaxBps / sellTaxBps on the 'safe' variant (HONEY-06),
     // so these accesses are type-safe.
+    // Plan 25-19 (CLEAN-05, OD-76, D-04): the honeypot line reports this gating
+    // result: Honeypot check: `passed (<evidence.method>)` (src/newTokenAlert.ts).
     const safeEvidence = honeypotResult.verdict === 'safe' ? honeypotResult.evidence : null;
-    const buyTaxLine = safeEvidence ? `BuyTax: \`${safeEvidence.buyTaxBps}bps\`\n` : '';
-    const sellTaxLine = safeEvidence ? `SellTax: \`${safeEvidence.sellTaxBps}bps\`\n` : '';
     await sendCtxAlert(
         ctx,
-        `*New Token Detected!*\nSymbol: \`${symbol}\`\nDecimals: \`${decimals}\`\nW${ctx.chain.nativeCurrency} LP: \`${nativeLiquidity} ${ctx.chain.nativeCurrency}\`\nLocked: \`${locked ? 'Yes' : 'No'}\`\nHoneypot: \`${isHoneypot ? 'Yes' : 'No'}\`\n${buyTaxLine}${sellTaxLine}Antibot: \`not checked\`\nBlocklist: \`not checked\`\nMaxTx/Wallet: \`${hasLimits ? 'Yes' : 'No'}\`\n\nToken: [\`${targetToken}\`](${ctx.chain.explorerUrl}/token/${targetToken})\nPair: [\`${pairAddress}\`](${ctx.chain.explorerUrl}/address/${pairAddress})`,
+        buildV2NewTokenAlert({
+            symbol,
+            decimals,
+            nativeCurrency: ctx.chain.nativeCurrency,
+            nativeLiquidity,
+            locked,
+            hasLimits,
+            targetToken,
+            pairAddress,
+            explorerUrl: ctx.chain.explorerUrl,
+            honeypot: honeypotResult,
+        }),
     );
 
-    if (isHoneypot || !locked || !sufficientLiquidity || !validMetadata || !canSwap || hasLimits || mutableResult.isMutable) {
+    if (!locked || !sufficientLiquidity || !validMetadata || !canSwap || hasLimits || mutableResult.isMutable) {
         ctx.log.info(
             {
                 token: targetToken,
                 checks: {
-                    isHoneypot,
+                    // Plan 25-19 (CLEAN-05, D-05): the gating roundtrip's verdict and method, in place of the old constant.
+                    honeypot: { verdict: honeypotResult.verdict, method: honeypotResult.evidence.method },
                     antibot: 'not checked',
                     blocklist: 'not checked',
                     locked,
@@ -3072,8 +3084,8 @@ async function snipeNewV3Pool(
     // honeypot.is / GoPlus HTTP API) is intentionally NOT in this V3 bank —
     // the on-chain `simulateHoneypotRoundtrip` gate above (line 459) is the
     // authoritative honeypot gate (Option D). See the V2 handler comment for
-    // the full rationale. `isHoneypot` is hard-coded `false` so the existing
-    // log + alert lines that reference it continue to type-check.
+    // the full rationale. The New-Token alert and the skip log below report this
+    // roundtrip's verdict and method (plan 25-19, CLEAN-05, OD-76, D-04/D-05).
     // STOP-THE-LINE-01 (plan 21.1-03, D-V3-TAX-REMOVE): the V2-only
     // hasHighTransferTaxForChain call was REMOVED from this V3 bank. It passed
     // the V3 SwapRouter into a V2-router ABI (getAmountsOut / swapExactETHForTokens),
@@ -3090,7 +3102,6 @@ async function snipeNewV3Pool(
         hasMaxWalletOrTxLimitsForChain(ctx, targetToken),
         isMutableTokenForChain(ctx, targetToken),
     ]);
-    const isHoneypot = false;
 
     const tokenContract = new Contract(targetToken, ERC20_ABI, ctx.httpProvider);
     let symbol = '?',
@@ -3102,25 +3113,34 @@ async function snipeNewV3Pool(
         ctx.log.debug({ err: e, token: targetToken }, 'Failed to fetch token metadata, using defaults');
     }
 
-    // D-ALERTS (plan 18-10): augment the safe-path "New V3 Token Detected"
-    // alert with BuyTax / SellTax bps from the V3 honeypot roundtrip evidence.
+    // D-ALERTS (plan 18-10): the safe-path "New V3 Token Detected" alert
+    // carries BuyTax / SellTax bps from the V3 honeypot roundtrip evidence.
     // The discriminated-union HoneypotResult requires numeric buyTaxBps /
-    // sellTaxBps on the 'safe' variant (HONEY-06), so these accesses are
-    // type-safe given the verdict !== 'safe' early-return above.
+    // sellTaxBps on the 'safe' variant (HONEY-06), and the verdict !== 'safe'
+    // early-return above means only a safe result reaches here.
+    // Plan 25-19 (CLEAN-05, OD-76, D-04): the honeypot line reports this gating
+    // result: Honeypot check: `passed (<evidence.method>)` (src/newTokenAlert.ts).
     const safeEvidence = honeypotResult.verdict === 'safe' ? honeypotResult.evidence : null;
-    const buyTaxLine = safeEvidence ? `BuyTax: \`${safeEvidence.buyTaxBps}bps\`\n` : '';
-    const sellTaxLine = safeEvidence ? `SellTax: \`${safeEvidence.sellTaxBps}bps\`\n` : '';
     await sendCtxAlert(
         ctx,
-        `*New V3 Token Detected!*\nSymbol: \`${symbol}\`\nFee Tier: \`${feeTier} bps\`\nHoneypot: \`${isHoneypot ? 'Yes' : 'No'}\`\n${buyTaxLine}${sellTaxLine}Antibot: \`not checked\`\nBlocklist: \`not checked\`\nMaxTx/Wallet: \`${hasLimits ? 'Yes' : 'No'}\`\n\nToken: [\`${targetToken}\`](${ctx.chain.explorerUrl}/token/${targetToken})\nPool: [\`${poolAddress}\`](${ctx.chain.explorerUrl}/address/${poolAddress})`,
+        buildV3NewTokenAlert({
+            symbol,
+            feeTier,
+            hasLimits,
+            targetToken,
+            poolAddress,
+            explorerUrl: ctx.chain.explorerUrl,
+            honeypot: honeypotResult,
+        }),
     );
 
-    if (isHoneypot || !validMetadata || hasLimits || mutableResult.isMutable) {
+    if (!validMetadata || hasLimits || mutableResult.isMutable) {
         ctx.log.info(
             {
                 token: targetToken,
                 checks: {
-                    isHoneypot,
+                    // Plan 25-19 (CLEAN-05, D-05): the gating roundtrip's verdict and method, in place of the old constant.
+                    honeypot: { verdict: honeypotResult.verdict, method: honeypotResult.evidence.method },
                     antibot: 'not checked',
                     blocklist: 'not checked',
                     validMetadata,

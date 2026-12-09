@@ -217,8 +217,10 @@ async function launchAndDecide(sc: Scenario<'v2'>, lockUrl: string): Promise<Dec
     const failed = logged('Safety checks failed, skipping')[0] as { checks?: Record<string, unknown> } | undefined;
     if (failed?.checks === undefined) return { lockGatePassed: buySubmitted ? true : null, otherGatesPassed: buySubmitted ? true : null, buySubmitted };
     const c = failed.checks;
+    // Plan 25-19 (CLEAN-05, D-05): the refusal line carries the gating roundtrip's honeypot {verdict, method}
+    // in place of the old constant isHoneypot field.
     const otherGatesPassed =
-        c.isHoneypot === false &&
+        (c.honeypot as { verdict?: unknown } | undefined)?.verdict === 'safe' &&
         c.isBlacklisted !== true &&
         c.sufficientLiquidity === true &&
         c.validMetadata === true &&
