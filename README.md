@@ -254,7 +254,7 @@ All of this lives in the standalone `contracts/` npm package (its own `package.j
 
 ### Observability
 
-- pino ^10.3.1 structured JSON logging with pino-pretty ^13.1.3 in dev.
+- pino ^10.3.1 structured JSON logging. Nothing in the code enables pino-pretty and it is not a dependency; to read the logs locally, pipe them through `npx pino-pretty`.
 - axios 1.10.0 for third-party HTTP (honeypot.is, GoPlus, Unicrypt, Mudra, bloXroute).
 
 ### Persistence
@@ -440,7 +440,7 @@ Adding a new chain is a typed-template addition in `CHAIN_TEMPLATES` plus an env
 
 ### Observability and Failure Modes
 
-Logging is structured JSON via pino, with `pino-pretty` enabled in dev. Every `ChainContext` carries a child logger pre-bound with `{chain: 'eth'}` (or `bsc` / `base` / `arb`), so log lines from different chains never get confused on a single-host operator deploy. The bot also writes a structured `event` field for high-signal lines (e.g. `event: 'snipe_executed'`, `event: 'safety_check_failed'`, `event: 'mev_health_degraded'`) to enable jq-grep style filtering.
+Logging is structured JSON via pino (nothing in the code enables `pino-pretty`; to read the logs locally, pipe them through `npx pino-pretty`). Every `ChainContext` carries a child logger pre-bound with `{chain: 'eth'}` (or `bsc` / `base` / `arb`), so log lines from different chains never get confused on a single-host operator deploy. The bot also writes a structured `event` field for high-signal lines (e.g. `event: 'snipe_executed'`, `event: 'safety_check_failed'`, `event: 'mev_health_degraded'`) to enable jq-grep style filtering.
 
 The Telegram fan-out is the operator's primary push channel. `sendTelegramAlert` formats a message and posts it to the bot's chat ID, while `sendCtxAlert` adds the chain tag. Every alert is also broadcast to the dashboard WebSocket as a `notification` event with `inferSeverity` (`info | warning | error`) and `inferCategory` (`snipe | sell | health | risk | system`) heuristics applied to the message text, so the dashboard's event feed groups and color-codes them.
 
