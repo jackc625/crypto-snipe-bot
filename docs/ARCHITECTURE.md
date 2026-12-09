@@ -30,7 +30,7 @@
                                      │ all pass
                                      ▼
             ┌──────────────────────────────────────────────────────┐
-            │   TX Execution (utils/txManager + gasManager)        │
+            │   TX Execution (utils/txManager)                     │
             │   MEV strategy dispatch:                              │
             │     flashbots (ETH) · bloxroute (BSC) ·              │
             │     passthrough (Base, Arb)                           │
@@ -62,7 +62,7 @@ A typical snipe flows through the system as follows:
 1. A V2 factory `PairCreated` event (or V3 `PoolCreated` event) fires on a WebSocket subscription created in `src/bot.ts`. If WebSocket is unavailable, an HTTP polling fallback is used. Alternatively, `src/telegramListener.ts` receives a contract address from a whitelisted sender and `src/alphaDrop.ts` injects it into the same handler.
 2. The handler builds a candidate `{ chain, token, pair, dex }` record and calls `canSnipe()` in `src/riskManager.ts`. Five rules are evaluated against DB-derived state (open positions, total exposure, daily realized loss, per-chain cooldown, optional per-trade cap). Failures short-circuit before any external API calls are made.
 3. If allowed, the handler invokes the safety pipeline in `src/utils/tokenSafety.ts`. The chain-aware variants (`*ForChain`) route external calls through `src/utils/safetyProviders/` adapters chosen by the chain's `SafetyApiConfig`. The sell simulation runs first as a hard gate; the remaining eight checks run in parallel.
-4. On a clean pass, the bot constructs a swap transaction (V2 router or V3 `SwapRouter02` multicall), applies per-chain gas parameters from `src/utils/gasManager.ts`, and delegates submission to `sendTxWithRetry()` in `src/utils/txManager.ts`. That function selects the chain's MEV strategy via `createMevStrategy()` and calls its `sendTransaction()` method.
+4. On a clean pass, the bot constructs a swap transaction (V2 router or V3 `SwapRouter02` multicall) and delegates submission to `sendTxWithRetry()` in `src/utils/txManager.ts`. That function selects the chain's MEV strategy via `createMevStrategy()` and calls its `sendTransaction()` method, which sets the per-chain gas price within the chain's ceilings.
 5. On a successful receipt, `insertTrade()` writes a `buy` row to the `trades` table (status `pending`) and `recordSnipe()` updates the per-chain cooldown timestamp. `startExitMonitor()` in `src/exitEngine.ts` opens a polling loop for the position and persists the initial `exit_state` row.
 6. The exit monitor polls price every `pollIntervalMs` (default 15s). Trailing stop, stop-loss, partial-sell tiers, and timed-urgency triggers all evaluate against the same price snapshot. The first trigger to fire calls `tryAcquireSellLock()`; only the lock-holder executes a sell, and `clearAllTimersForToken()` cancels any other timers for that `chain:token` key.
 7. Receipts are decoded by `src/utils/receiptDecoder.ts`, the matching trade row is updated to `sold`/`failed`, and a Telegram alert is dispatched via `src/utils/notifier.ts`. Realized P&L is computed on read by the risk manager and the dashboard from the trade ledger; it is not stored.
@@ -110,7 +110,6 @@ src/
     ├── db.ts                   SQLite singleton, schema migrations, prepared statements.
     ├── exitManager.ts          Per-token sell mutex and timer registry.
     ├── flashbots.ts            Flashbots bundle provider wrapper.
-    ├── gasManager.ts           Per-chain gas pricing (EIP-1559 / legacy).
     ├── logger.ts               Pino structured JSON logger with child-logger pattern.
     ├── notifier.ts             Telegram Bot API alert dispatch.
     ├── pairDiscovery.ts        Token → pair address resolution helpers.
