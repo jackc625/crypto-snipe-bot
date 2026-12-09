@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 25
 current_phase_name: Behavior-Neutral Cleanup & Dependencies
 status: executing
-stopped_at: Completed 25-03-PLAN.md
-last_updated: "2026-12-09T06:19:08.301Z"
+stopped_at: Completed 25-04-PLAN.md
+last_updated: "2026-12-09T07:38:48.240Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 25 execution started
-state_head: 19116b4ebe0813b7fff8461d41ee7139002f7bc4
+state_head: 70771320f94c6686b37f045a81558aaa3136f495
 progress:
   total_phases: 11
   completed_phases: 3
   total_plans: 119
-  completed_plans: 96
+  completed_plans: 97
   percent: 27
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 25 (Behavior-Neutral Cleanup & Dependencies) — EXECUTING
-Plan: 4 of 26
+Plan: 5 of 26
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 25 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -212,11 +212,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 25 P01 | 23min | 3 tasks | 7 files |
 | Phase 25 P02 | 3min | 2 tasks | 2 files |
 | Phase 25 P03 | 35min | 3 tasks | 10 files |
+| Phase 25 P04 | 5 min | 2 tasks | 3 files |
 
 ## Session
 
-**Last session:** 2026-12-09T06:19:07.414Z
-**Stopped at:** Completed 25-03-PLAN.md
+**Last session:** 2026-12-09T07:38:47.397Z
+**Stopped at:** Completed 25-04-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -409,3 +410,5 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 25]: Phase 25 wave gate (gate/wave-gate.sh <W1|W2|W3|W4> <outdir> [node dir]) refuses an outdir inside the repo and forces gate_fail 1 when any recorded step failed, the suite report is unreadable or failing, or the census line is missing; optional npm scripts not yet defined are recorded with exit null
 - [Phase 25]: 25-03: backup-state.ts treats a root .bot-state.json.bak as optional (ALLOWED_ABSENT: copied when a regular file, ABSENT when missing, refused when a directory/link/other); dbUpgrade's failed-backup case now removes the chain-1 Ignition journal through tempRepo.ts CHAIN1_JOURNAL_REL
 - [Phase 25]: 25-03: HYG-01 sweep done: .DS_Store and .idea/ untracked (AUD-ROOT-005), .bot-state.json.bak and cookies.txt moved to crypto-snipe-bot-backups/2026-12-08-hyg01 with matching sha256; AC-23 SWEEP-UNTOUCHED from the plan's one-liner run by the orchestrator at the operator's request (before-hashes by the operator)
+- [Phase 25]: 25-04: check-empty-files.sh refuses the commit when the staged listing (git diff --cached --name-only -z) fails, and skips a staged entry with no blob size (a submodule commit) as not a file
+- [Phase 25]: 25-04: the check-empty-files self-test runs Git for Windows' bash located from git --exec-path, never a bare bash (System32 WSL launcher); it exits 2 if none is found
