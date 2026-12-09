@@ -1,0 +1,78 @@
+{
+  "id": "AUD-DB-047",
+  "title": "A start right after the bot is force-killed can pass the boot's \"database free?\" probe and then fail its first database read with SQLITE_IOERR_TRUNCATE (inferred from the W1 gate test failures, not reproduced on the bot; fails safe: the start refuses and nothing is written)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "DB",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [
+    "C13",
+    "C15"
+  ],
+  "files": [
+    "src/main.ts",
+    "src/utils/processLock.ts",
+    "src/utils/dbPath.ts",
+    "src/utils/db.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/main.ts:272@d6c011454e0fc49b0ccf9f9163155295e2fc3f5f",
+      "note": "the boot runs refuseIfDatabaseOpenElsewhere(opts.dbPath) (D-636) before it loads the bot (src/main.ts:302), and so before src/utils/db.ts opens the database"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/processLock.ts:424-430@d6c011454e0fc49b0ccf9f9163155295e2fc3f5f",
+      "note": "openDatabaseExclusively opens the main database file in exclusive locking mode, which keeps the WAL index in its own memory, so the probe takes no lock on <db>-shm and never maps or truncates it. refuseIfDatabaseOpenElsewhere (:471-474) opens it, closes it and reports the database free once no other process holds the main file open"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/dbPath.ts:369-381@d6c011454e0fc49b0ccf9f9163155295e2fc3f5f",
+      "note": "production path: openGuardedDb's read-write open (:369) and its first read, db.pragma('user_version') (:381), the first statement that opens the WAL index in shared mode (SQLite truncates <db>-shm when it is the first connection). By the inference below, this is the statement that fails"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/db.ts:40@d6c011454e0fc49b0ccf9f9163155295e2fc3f5f",
+      "note": "under Vitest openGuardedDb returns at src/utils/dbPath.ts:364 and the first read is db.ts:40 (db.pragma('user_version')). Every failure in the W1 gate runs names db.ts:40:38"
+    },
+    {
+      "type": "command",
+      "ref": "W1 gate runs 1 and 2 (plan 25-08, 2026-12-09, at ba7038ef and 4b538cab, Node 22.16.0): bash .planning/phases/25-behavior-neutral-cleanup-dependencies/gate/wave-gate.sh W1 <outdir outside the repo>",
+      "note": "test/realpath/triage/AUD-SCRIPTS-004.test.ts failed 1 then 2 cases with SqliteError disk I/O error, code SQLITE_IOERR_TRUNCATE, at src/utils/db.ts:40:38 in restartGraph. That ran after withLauncher force-killed the launcher (taskkill /F /T, which also kills the bot it started), after the launcher's close event, and after the test's exclusive-mode probe (openDatabaseExclusively) had opened the database. The file passes alone (9/9). This is the test harness's sequence, not the bot's own boot"
+    },
+    {
+      "type": "command",
+      "ref": "git show d6c011454e0fc49b0ccf9f9163155295e2fc3f5f (test-harness fix) then vitest run --project realpath test/realpath/triage/AUD-SCRIPTS-004.test.ts under scripts/verify-prod-untouched.ts",
+      "note": "with the harness waiting until every process of the killed tree has fully exited (its process object signaled) before the probe and the reopen, the file passed 9/9. That is consistent with the inference but does not prove it: the failure was never reproduced on demand"
+    }
+  ],
+  "sibling_sites_checked": "scripts/db-upgrade.ts:241 holds openDatabaseExclusively's exclusive-mode connection for the whole upgrade, so its WAL index lives in its own memory and it neither maps nor truncates <db>-shm; by the same inference it is not exposed (not run). npm run preflight reads only a probe copy beside the database (src/utils/dbPath.ts probeExistingDb, readPreflightDbFacts), never the live file. In the tests, a force-killed DIRECT child is not exposed: Node's exit event for a direct child fires only once that process has fully exited, so test/realpath/exitAttemptKillPoints.test.ts and test/realpath/triage/AUD-EXIT-017.test.ts (spawn the bot as a direct node child, kill it, restart on its database) passed in both gate runs. The exposed test path was the launcher world (test/realpath/triage/fixtures/deliberateLauncher.ts), where the bot is a grandchild: it is fixed in d6c01145 (watchProcessTree in test/rails/spawnRailedChild.ts). In operation the analog is a start after the operator force-kills the ts-node PID (STATE.md Operating Notes: npx swallows Ctrl+C on Windows with bash).",
+  "status": "candidate",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital none, graded by the 25-08 executor under the operator standing instruction of 2026-11-11 (all bugs get fixed; no severity interrupts); registered on the operator's 25-08 ruling (Option B, \"fix + track it\"). Inferred, not reproduced. If the inference holds, the start fails safe: the boot throws a \"disk I/O error\" at its first database read, before any write, so nothing is bought, sold or written, and a later start succeeds. What it costs: a misleading error right after a probe that said the database was free, and a start that must be repeated. Any open position stays unmonitored until a start succeeds, the same exposure the force-kill already created. The bot is OFF for v7.0. Interim rule (STATE.md): after force-killing the bot, wait a few seconds before starting it again.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-SCRIPTS-020",
+    "AUD-SCRIPTS-004"
+  ],
+  "tags": [
+    "phase-25",
+    "w1-gate",
+    "inferred-not-reproduced",
+    "fails-safe"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Phase 29: first reproduce it on Windows: a bot child with an open WAL database is force-killed, and the boot sequence (refuseIfDatabaseOpenElsewhere, then openGuardedDb) runs at once in a fresh process. If it reproduces, make the boot's \"database free?\" judgment cover the WAL index too. Options: the probe also checks that no process still maps <db>-shm (for example, an exclusive open of the -shm file); or the boot treats SQLITE_IOERR_TRUNCATE / SHMOPEN at its first read as \"the database is still being released by a stopped process\" and refuses with that message and the advice to wait and retry. Either way, never retry silently and never write before the read succeeds. If it does not reproduce, close it NOT-A-BUG with that evidence.",
+  "reported_by": [
+    "claude (25-08 executor, W1 gate)"
+  ],
+  "found_date": "2026-12-09",
+  "audited_sha": "d6c011454e0fc49b0ccf9f9163155295e2fc3f5f",
+  "owner_phase": "29",
+  "found_phase": "25"
+}
