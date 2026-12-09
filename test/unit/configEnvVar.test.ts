@@ -7,11 +7,9 @@ import { logger } from '../../src/utils/logger';
 
 // ---- Mock dependencies ----
 
-// Mock dotenv to prevent .env file from re-injecting env vars we deliberately
-// delete or set to empty string in tests. Tests control env vars via setEnv/delete.
-vi.mock('dotenv', () => ({
-    config: vi.fn(),
-}));
+// Tests control env vars via setEnv/delete. src/config no longer loads .env (Phase 25 plan 25-15:
+// entry points load it first through the shared loader), so nothing re-injects the vars these tests
+// delete or set to empty, and no dotenv mock is needed.
 
 // Mock logger to prevent real logging and capture process.exit calls
 vi.mock('../../src/utils/logger', () => ({
