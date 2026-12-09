@@ -112,7 +112,6 @@ src/
     ├── flashbots.ts            Flashbots bundle provider wrapper.
     ├── logger.ts               Pino structured JSON logger with child-logger pattern.
     ├── notifier.ts             Telegram Bot API alert dispatch.
-    ├── pairDiscovery.ts        Token → pair address resolution helpers.
     ├── provider.ts             Singleton HTTP/WS provider cache.
     ├── receiptDecoder.ts       Transaction receipt parsing (gas cost, swap output).
     ├── retry.ts                Exponential backoff retry wrapper.

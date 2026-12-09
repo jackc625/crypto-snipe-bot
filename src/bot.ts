@@ -2399,7 +2399,7 @@ function recordDeliberateBuy(
 
 /**
  * The deliberate buy's V2 pair through the dex factory (FACTORY_ABI getPair(weth, token), the codebase
- * pattern, e.g. alphaDrop.ts / pairDiscovery.ts); '' when the read fails (logged).
+ * pattern, e.g. alphaDrop.ts); '' when the read fails (logged).
  */
 async function resolveDeliberatePair(ctx: ChainContext, dex: DexConfigV2, targetToken: string, txHash: string | null): Promise<string> {
     try {
@@ -2429,7 +2429,7 @@ async function resolveDeliberatePair(ctx: ChainContext, dex: DexConfigV2, target
 // Steps (mirror the snipe handler's post-buy block; plan 24-10 Task 5, AUD-BUY-020,
 // OD-27, D-12, D-66):
 //   1. resolve the V2 pair via the dex factory getPair(weth, token) (the
-//      codebase pattern, e.g. alphaDrop.ts / pairDiscovery.ts) — the pair the
+//      codebase pattern, e.g. alphaDrop.ts) — the pair the
 //      LP baseline and registerAntiRugPosition need.
 //   2. read the LP baseline and the buy gas (readBuyRecordInputs), then
 //      recordDeliberateBuy writes the trades row with them in ONE transaction and
