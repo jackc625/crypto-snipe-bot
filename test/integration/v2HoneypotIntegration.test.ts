@@ -43,7 +43,6 @@ const loggerErrorMock = vi.fn();
 // All safety-bank functions default to "happy path" so the path under test
 // reaches the gate-under-test. Tests can override per-case via mockReturnValueOnce
 // or by reassigning the resolved value before invoking the handler.
-const checkHoneypotForChainMock = vi.fn().mockResolvedValue(false);
 const isBlacklistedTokenForChainMock = vi.fn().mockResolvedValue(false);
 const isLiquidityLockedForChainMock = vi.fn().mockResolvedValue(true);
 const isLiquiditySufficientForChainMock = vi.fn().mockResolvedValue(true);
@@ -103,19 +102,7 @@ vi.doMock('../../src/utils/honeypot/bytecodeScan', () => ({
 }));
 
 vi.doMock('../../src/utils/tokenSafety', () => ({
-    // Legacy single-chain APIs (unused at the V2 path; still re-exported).
-    checkTokenMetadata: vi.fn(),
-    isLiquidityLocked: vi.fn(),
-    simulateSwap: vi.fn(),
-    checkHoneypot: vi.fn(),
-    isBlacklistedToken: vi.fn(),
-    isLiquiditySufficient: vi.fn(),
-    isKnownBadToken: vi.fn(),
-    hasHighTransferTax: vi.fn(),
-    hasMaxWalletOrTxLimits: vi.fn(),
-    simulateSell: vi.fn(),
     // Chain-aware versions used by handleNewPairForChain.
-    checkHoneypotForChain: checkHoneypotForChainMock,
     isLiquidityLockedForChain: isLiquidityLockedForChainMock,
     simulateSwapForChain: simulateSwapForChainMock,
     isLiquiditySufficientForChain: isLiquiditySufficientForChainMock,
@@ -342,7 +329,6 @@ describe('Phase 18 plan 18-10 — bot.ts V2 honeypot gate wiring (HONEY-07 + HON
         setPauseStateRunMock.mockReset();
         clearPauseStateRunMock.mockReset();
         // Safety-bank function mocks need re-establishing too.
-        checkHoneypotForChainMock.mockReset().mockResolvedValue(false);
         isBlacklistedTokenForChainMock.mockReset().mockResolvedValue(false);
         isLiquidityLockedForChainMock.mockReset().mockResolvedValue(true);
         isLiquiditySufficientForChainMock.mockReset().mockResolvedValue(true);

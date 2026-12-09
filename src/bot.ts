@@ -3,20 +3,6 @@ import './guards/directEntry';
 import { ethers, Contract, WebSocketProvider } from 'ethers';
 import { CONFIG } from './config';
 import {
-    checkTokenMetadata,
-    isLiquidityLocked,
-    simulateSwap,
-    isLiquiditySufficient,
-    isKnownBadToken,
-    // hasHighTransferTax REMOVED (Phase 21.1 review-fix, WR-01): the single-chain
-    // twin was a signer-connected swapExactETHForTokens(0n, …, {value}) WITHOUT
-    // .staticCall — a real on-chain buy inside a "safety check" with broken NaN tax
-    // math. Verified zero live callers; deleted from tokenSafety.ts (D-DELETE-LEGACY).
-    hasMaxWalletOrTxLimits,
-    // simulateSell REMOVED (Phase 24 plan 24-11, AUD-BUY-007, D-52): the dead "simulation" sent a
-    // real approve of the whole balance outside withNonceLock; deleted from tokenSafety.ts.
-} from './utils/tokenSafety';
-import {
     // Plan 18-CR-01b fix-along: `checkHoneypotForChain` was dropped from the
     // V2 + V3 parallel banks because the on-chain `simulateHoneypotRoundtrip`
     // gate (Option D) is now the authoritative honeypot check. The import
@@ -186,23 +172,6 @@ const log = logger.child({ module: 'bot' });
 // ---------------------------------------------------------------------------
 // V3 helper functions (QuoterV2 pricing, liquidity wait, min liquidity check)
 // ---------------------------------------------------------------------------
-
-async function getV3Price(ctx: ChainContext, quoterAddress: string, tokenAddress: string, feeTier: number, amount: bigint): Promise<bigint | null> {
-    const quoter = new Contract(quoterAddress, V3_QUOTER_V2_ABI, ctx.httpProvider);
-    try {
-        const quoteParams = {
-            tokenIn: tokenAddress,
-            tokenOut: ctx.chain.wethAddress,
-            amountIn: amount,
-            fee: feeTier,
-            sqrtPriceLimitX96: 0n,
-        };
-        const [amountOut] = await quoter.quoteExactInputSingle.staticCall(quoteParams);
-        return amountOut;
-    } catch {
-        return null; // Pool illiquid or quoter revert (Pitfall 3)
-    }
-}
 
 export async function waitForLiquidity(ctx: ChainContext, poolAddress: string, blockNumber: number): Promise<boolean> {
     const pool = new Contract(poolAddress, V3_POOL_ABI, ctx.httpProvider);

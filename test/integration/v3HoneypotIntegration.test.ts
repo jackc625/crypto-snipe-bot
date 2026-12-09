@@ -45,7 +45,6 @@ const loggerWarnMock = vi.fn();
 const loggerErrorMock = vi.fn();
 
 // V3 path uses 5 chain-aware safety functions (no pair-lock / liquidity-sufficient).
-const checkHoneypotForChainMock = vi.fn().mockResolvedValue(false);
 const isBlacklistedTokenForChainMock = vi.fn().mockResolvedValue(false);
 const checkTokenMetadataForChainMock = vi.fn().mockResolvedValue(true);
 // hasHighTransferTaxForChainMock removed (plan 21.1-03): the function it mocked
@@ -123,18 +122,7 @@ vi.doMock('../../src/utils/honeypot/bytecodeScan', () => ({
 }));
 
 vi.doMock('../../src/utils/tokenSafety', () => ({
-    checkTokenMetadata: vi.fn(),
-    isLiquidityLocked: vi.fn(),
-    simulateSwap: vi.fn(),
-    checkHoneypot: vi.fn(),
-    isBlacklistedToken: vi.fn(),
-    isLiquiditySufficient: vi.fn(),
-    isKnownBadToken: vi.fn(),
-    hasHighTransferTax: vi.fn(),
-    hasMaxWalletOrTxLimits: vi.fn(),
-    simulateSell: vi.fn(),
     // Chain-aware
-    checkHoneypotForChain: checkHoneypotForChainMock,
     isLiquidityLockedForChain: vi.fn().mockResolvedValue(true),
     simulateSwapForChain: vi.fn().mockResolvedValue(true),
     isLiquiditySufficientForChain: vi.fn().mockResolvedValue(true),
@@ -361,7 +349,6 @@ describe('Phase 18 plan 18-10 — bot.ts V3 honeypot gate wiring (HONEY-08 + HON
         getPauseStateGetMock.mockReset().mockReturnValue({ paused: 0 });
         setPauseStateRunMock.mockReset();
         clearPauseStateRunMock.mockReset();
-        checkHoneypotForChainMock.mockReset().mockResolvedValue(false);
         isBlacklistedTokenForChainMock.mockReset().mockResolvedValue(false);
         checkTokenMetadataForChainMock.mockReset().mockResolvedValue(true);
         hasMaxWalletOrTxLimitsForChainMock.mockReset().mockResolvedValue(false);
