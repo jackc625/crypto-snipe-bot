@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 25
 current_phase_name: Behavior-Neutral Cleanup & Dependencies
 status: executing
-stopped_at: Phase 25 context gathered
-last_updated: "2026-12-09T04:09:24.285Z"
+stopped_at: Completed 25-01-PLAN.md
+last_updated: "2026-12-09T04:36:25.579Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 25 execution started
-state_head: a6c2de98560e33264f425cd0c7db614f7687dace
+state_head: c935fd82bf2e032a07781c890adc01f5aeddeae9
 progress:
   total_phases: 11
   completed_phases: 3
   total_plans: 119
-  completed_plans: 93
+  completed_plans: 94
   percent: 27
 ---
 
@@ -30,8 +30,8 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 25 (Behavior-Neutral Cleanup & Dependencies) — EXECUTING
-Plan: 1 of 26
-Status: Executing Phase 25
+Plan: 2 of 26
+Status: Ready to execute
 Last activity: 2026-12-08 — Phase 25 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
 
@@ -209,12 +209,13 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 24 P14 | 2h18m | 6 tasks | 46 files |
 | Phase 24 P15 | 1h46m | 3 tasks | 62 files |
 | Phase 24 P16 | 20h13m (wall, six agents) | 9 tasks | 114 files |
+| Phase 25 P01 | 23min | 3 tasks | 7 files |
 
 ## Session
 
-**Last session:** 2026-12-09T00:45:22.961Z
-**Stopped at:** Phase 25 context gathered
-**Resume file:** .planning/phases/25-behavior-neutral-cleanup-dependencies/25-CONTEXT.md
+**Last session:** 2026-12-09T04:36:24.738Z
+**Stopped at:** Completed 25-01-PLAN.md
+**Resume file:** None
 
 ## Decisions
 
@@ -400,3 +401,6 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 24]: 24-16 D-101 (executor, Task 9): AUD-TESTI-038 registered (S4, capital none, confirmed, Phase 29): the fork capture relay forwards identical signed bytes once per file, so POSTFIX-APPROVAL's approve-at-buy and the four chain-max-tax exit approvals landed one attempt late at 22/2 gwei in both runs; not fixed here (would need the end gate and a third operator replay), no premise verdict changes.
 - [Phase 24]: D-669 (operator, 2026-12-07): plan 24-31 fixed only the open round-2 criticals; the other 61 round-2 review IDs carried to Phase 29.
 - [Phase 24]: D-670 (operator, 2026-12-08): the phase gates fixed only new criticals; round-3 review WR-102, IN-89..IN-93 carried to Phase 29. Gates closed: Nyquist compliant, review round 3 0 critical, verifier 7/7 with 0 gaps, operator accepted IN-67 as manual-only (24-UAT.md). Phase 24 complete 2026-12-08.
+- [Phase 25]: 25-01: .gitattributes pins LF ('* text=auto eol=lf') with ignition/deployments/** -text; the 430 CRLF/mixed working copies were rewritten by delete-and-checkout-index (checkout-index --force skipped stat-fresh entries); all 10 Ignition files equal the 2026-12-08-2 manifest
+- [Phase 25]: 25-01: revert-proof.ts buildProofFacts uses mergeAwareChain (first-parent spine, each merge preceded by its merged branch's own first-parent commits; MERGE_BASE_JUNCTION for a branch not based on the merge's first parent; octopus not expanded). AC-14 unchanged; --stage phase24 --through-wave D now RESULT PASS fail=0 (was fail=97)
+- [Phase 25]: 25-01: Phase 25 closure record = set-triage.ts --id <ID> --phase 25 --outcome fixed --fix-commit <sha> --note '...' (--test-id optional); judged by d120.ts judgePhase25Fix: fix_commit a non-merge commit of frozen_at_sha..HEAD with the exact line 'Fixes: <ID>' (PROTOCOL.md section 11). AUD-OD21-001 is the first (fix_commit 6cb4be8)
