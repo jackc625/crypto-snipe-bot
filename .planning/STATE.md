@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 25
 current_phase_name: Behavior-Neutral Cleanup & Dependencies
 status: executing
-stopped_at: Completed 25-12-PLAN.md
-last_updated: "2026-12-09T18:09:30.611Z"
+stopped_at: Completed 25-13-PLAN.md
+last_updated: "2026-12-09T19:10:57.696Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 25 execution started
-state_head: 7ce33dada1f650b43578e7a7e3232c22dab0451c
+state_head: ea21f906e3bb08f6664670cdb33e4efc61b8a23d
 progress:
   total_phases: 11
   completed_phases: 3
   total_plans: 119
-  completed_plans: 105
+  completed_plans: 106
   percent: 27
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 25 (Behavior-Neutral Cleanup & Dependencies) — EXECUTING
-Plan: 13 of 26
+Plan: 14 of 26
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 25 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -222,11 +222,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 25 P10 | 13min | 3 tasks | 30 files |
 | Phase 25 P11 | 14 min | 2 tasks | 8 files |
 | Phase 25 P12 | 13min | 3 tasks | 656 files |
+| Phase 25 P13 | 57min | 2 tasks | 18 files |
 
 ## Session
 
-**Last session:** 2026-12-09T18:09:29.604Z
-**Stopped at:** Completed 25-12-PLAN.md
+**Last session:** 2026-12-09T19:10:56.694Z
+**Stopped at:** Completed 25-13-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -440,3 +441,4 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 25]: 25-12: knip installed at 6.55.0 (newest at execution, same maintainer and repo, no install scripts; D-12 covers knip by name) instead of the planned 6.54.0
 - [Phase 25]: 25-12: the one fmt: commit is 20a90da8 (651 files incl. 42 dashboard/src; converged after a second Prettier pass on four test files); listed in .git-blame-ignore-revs (00040bdc); every later plan editing in-scope files must keep npm run format:check green
 - [Phase 25]: 25-12: scripts/red-proof-conversions.ts has 14 of 67 stale find strings after formatting (12 new, 2 pre-existing) in bot.ts, config.ts, exitEngine.ts, tokenSafety.ts; left for Phase 29 HYG-03 per plan
+- [Phase 25]: 25-13: the fmt: commit's break of check.ts --stage phase24 (fail=30, proven fixedBug values reflowed; the proof hash is TypeScript printer output, which keeps multi-line flags and trailing commas) is fixed by restoring each value's exact pre-fmt text under // prettier-ignore (f82d4a54), not by assertion-edit entries or a hash-function change; the 33 prettier-ignore lines in test/realpath/triage must stay, and Phase 26's TypeScript 7 upgrade must re-run check.ts --stage phase24 right after
