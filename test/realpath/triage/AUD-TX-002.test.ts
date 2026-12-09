@@ -632,18 +632,8 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
         // closes-finding: AUD-TX-002
         fixedBug(ctx, 'AUD-TX-002', {
             claim: 'antirug-takes-settling-buy-below-ceiling',
-            correct: {
-                antiRugSignedOnBuyNonce: true,
-                signedWithinOneWake: true,
-                buyReplacementsSignedAfterQueue: 0,
-                maxFeeAtLeast1125: true,
-                tipAtLeast1125: true,
-                maxFeeWithinAntirugCeiling: true,
-                buyOutcome: 'NONCE_LOCK_PREEMPTED:nonce-takeover',
-                intentState: 'not-landed',
-                claimReleased: true,
-                alertsNamingBoth: 1,
-            },
+            // prettier-ignore
+            correct: { antiRugSignedOnBuyNonce: true, signedWithinOneWake: true, buyReplacementsSignedAfterQueue: 0, maxFeeAtLeast1125: true, tipAtLeast1125: true, maxFeeWithinAntirugCeiling: true, buyOutcome: 'NONCE_LOCK_PREEMPTED:nonce-takeover', intentState: 'not-landed', claimReleased: true, alertsNamingBoth: 1 },
             actual: {
                 antiRugSignedOnBuyNonce: r.taker !== undefined,
                 signedWithinOneWake: r.takerSeenAt !== null && r.takerSeenAt <= w.sentAt + SETTLE_WAIT_MS,
@@ -673,15 +663,8 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
         // closes-finding: AUD-TX-002
         fixedBug(ctx, 'AUD-TX-002', {
             claim: 'antirug-takes-settling-buy-below-ceiling-legacy',
-            correct: {
-                antiRugSignedOnBuyNonce: true,
-                signedWithinOneWake: true,
-                buyReplacementsSignedAfterQueue: 0,
-                gasPriceAtLeast1125: true,
-                gasPriceWithinAntirugCeiling: true,
-                intentState: 'not-landed',
-                claimReleased: true,
-            },
+            // prettier-ignore
+            correct: { antiRugSignedOnBuyNonce: true, signedWithinOneWake: true, buyReplacementsSignedAfterQueue: 0, gasPriceAtLeast1125: true, gasPriceWithinAntirugCeiling: true, intentState: 'not-landed', claimReleased: true },
             actual: {
                 antiRugSignedOnBuyNonce: r.taker !== undefined,
                 signedWithinOneWake: r.takerSeenAt !== null && r.takerSeenAt <= w.sentAt + SETTLE_WAIT_MS,
@@ -712,18 +695,8 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
         // closes-finding: AUD-TX-002
         fixedBug(ctx, 'AUD-TX-002', {
             claim: 'antirug-waits-behind-ceiling-stuck-buy',
-            correct: {
-                antiRugSignedOnStuckNonce: true,
-                maxFeeAtLeast1125: true,
-                tipAtLeast1125: true,
-                maxFeeWithinAntirugCeiling: true,
-                buyOutcome: 'NONCE_LOCK_PREEMPTED:nonce-takeover',
-                intentState: 'not-landed',
-                intentReasonIsTakeover: true,
-                claimReleased: true,
-                reservationCounted: false,
-                alertsNamingBoth: 1,
-            },
+            // prettier-ignore
+            correct: { antiRugSignedOnStuckNonce: true, maxFeeAtLeast1125: true, tipAtLeast1125: true, maxFeeWithinAntirugCeiling: true, buyOutcome: 'NONCE_LOCK_PREEMPTED:nonce-takeover', intentState: 'not-landed', intentReasonIsTakeover: true, claimReleased: true, reservationCounted: false, alertsNamingBoth: 1 },
             actual: {
                 antiRugSignedOnStuckNonce: r.taker !== undefined,
                 maxFeeAtLeast1125: bumped(w.buy.tx.maxFeePerGas, r.taker?.tx.maxFeePerGas),
@@ -755,13 +728,8 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
         // closes-finding: AUD-TX-002
         fixedBug(ctx, 'AUD-TX-002', {
             claim: 'antirug-waits-behind-ceiling-stuck-buy-legacy',
-            correct: {
-                antiRugSignedOnStuckNonce: true,
-                gasPriceAtLeast1125: true,
-                gasPriceWithinAntirugCeiling: true,
-                intentState: 'not-landed',
-                claimReleased: true,
-            },
+            // prettier-ignore
+            correct: { antiRugSignedOnStuckNonce: true, gasPriceAtLeast1125: true, gasPriceWithinAntirugCeiling: true, intentState: 'not-landed', claimReleased: true },
             actual: {
                 antiRugSignedOnStuckNonce: r.taker !== undefined,
                 gasPriceAtLeast1125: bumped(w.buy.tx.gasPrice, r.taker?.tx.gasPrice),
@@ -878,14 +846,8 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
             // closes-finding: AUD-TX-002
             fixedBug(ctx, 'AUD-TX-002', {
                 claim: 'antirug-behind-unreplaceable-stuck-nonce-silent',
-                correct: {
-                    takeover: false,
-                    stuckOpHeldLock: true,
-                    blockedAlerts: 1,
-                    blockedAlertNamesNonce: true,
-                    firstDispatch: 'watchdog-aborted',
-                    secondDispatchSignedOnNonce: stuckNonce + 1,
-                },
+                // prettier-ignore
+                correct: { takeover: false, stuckOpHeldLock: true, blockedAlerts: 1, blockedAlertNamesNonce: true, firstDispatch: 'watchdog-aborted', secondDispatchSignedOnNonce: stuckNonce + 1 },
                 actual: {
                     takeover: tFirst.some((s) => s.tx.nonce === stuckNonce),
                     stuckOpHeldLock,
@@ -1301,17 +1263,8 @@ describe('AUD-BUY-025 (D-04, D-05, D-57, D-58): the deliberate public buy settle
         // closes-finding: AUD-BUY-025
         fixedBug(ctx, 'AUD-BUY-025', {
             claim: 'antirug-waits-behind-ceiling-stuck-deliberate-buy',
-            correct: {
-                takerRoute: 'flashbots',
-                bundleTxNonce: w.stuckNonce,
-                antiRugSignedOnStuckNonce: true,
-                maxFeeAtLeast1125: true,
-                tipAtLeast1125: true,
-                maxFeeWithinAntirugCeiling: true,
-                deliberateOutcome: 'NONCE_LOCK_PREEMPTED:nonce-takeover',
-                tradesRows: 0,
-                alertsNamingBoth: 1,
-            },
+            // prettier-ignore
+            correct: { takerRoute: 'flashbots', bundleTxNonce: w.stuckNonce, antiRugSignedOnStuckNonce: true, maxFeeAtLeast1125: true, tipAtLeast1125: true, maxFeeWithinAntirugCeiling: true, deliberateOutcome: 'NONCE_LOCK_PREEMPTED:nonce-takeover', tradesRows: 0, alertsNamingBoth: 1 },
             actual: {
                 takerRoute: taker === undefined ? null : taker.route === 'bundle' ? 'flashbots' : taker.route,
                 bundleTxNonce: taker?.route === 'bundle' ? taker.tx.nonce : null,
@@ -1749,30 +1702,16 @@ describe('AUD-EXIT-009 (D-04, D-05, D-57, D-58): exit public transactions settle
         // closes-finding: AUD-EXIT-009
         fixedBug(ctx, 'AUD-EXIT-009', {
             claim: 'antirug-waits-behind-own-stuck-approval',
-            correct: {
-                approvalResentOnStuckNonce: true,
-                approvalBidAtLeast1125: true,
-                approvalWithinAntirugCeiling: true,
-                sellSignedOnNextNonce: true,
-                sellSettings: 'anti-rug',
-                reentrantErrors: 0,
-                dispatchOutcomes: 1,
-            },
+            // prettier-ignore
+            correct: { approvalResentOnStuckNonce: true, approvalBidAtLeast1125: true, approvalWithinAntirugCeiling: true, sellSignedOnNextNonce: true, sellSettings: 'anti-rug', reentrantErrors: 0, dispatchOutcomes: 1 },
+            // prettier-ignore
             actual: {
                 approvalResentOnStuckNonce: resent !== undefined,
-                approvalBidAtLeast1125:
-                    bumped(approve.tx.maxFeePerGas, resent?.tx.maxFeePerGas) && bumped(approve.tx.maxPriorityFeePerGas, resent?.tx.maxPriorityFeePerGas),
+                approvalBidAtLeast1125: bumped(approve.tx.maxFeePerGas, resent?.tx.maxFeePerGas) && bumped(approve.tx.maxPriorityFeePerGas, resent?.tx.maxPriorityFeePerGas),
                 approvalWithinAntirugCeiling: atMost(resent?.tx.maxFeePerGas, antiRugCeiling),
                 sellSignedOnNextNonce: sell?.tx.nonce === stuckNonce + 1,
-                sellSettings:
-                    sell === undefined || sellDispatch === undefined
-                        ? null
-                        : sellDispatch.obj?.gasMultiplier === sc.ctx.chain.antiRug.gasMultiplier
-                          ? 'anti-rug'
-                          : 'routine',
-                reentrantErrors: recordedLogs().filter((l) =>
-                    JSON.stringify(l.obj ?? {}, (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : v)).includes('NONCE_LOCK_REENTRANT'),
-                ).length,
+                sellSettings: sell === undefined || sellDispatch === undefined ? null : sellDispatch.obj?.gasMultiplier === sc.ctx.chain.antiRug.gasMultiplier ? 'anti-rug' : 'routine',
+                reentrantErrors: recordedLogs().filter((l) => JSON.stringify(l.obj ?? {}, (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : v)).includes('NONCE_LOCK_REENTRANT')).length,
                 dispatchOutcomes: exitFiredSince(d.fromBroadcast, tradeId).length,
             },
         });
@@ -1804,30 +1743,18 @@ describe('AUD-EXIT-009 (D-04, D-05, D-57, D-58): exit public transactions settle
         // closes-finding: AUD-EXIT-009
         fixedBug(ctx, 'AUD-EXIT-009', {
             claim: 'antirug-waits-behind-stuck-routine-fallback',
-            correct: {
-                antiRugSignedOnStuckNonce: true,
-                bidAtLeast1125: true,
-                withinAntirugCeiling: true,
-                routineOutcome: 'preempted-by-antirug',
-                routineFailureCountDelta: 0,
-                breakerSlotsForCancel: 0,
-                routinePositionPendingAndArmed: true,
-                alertsNamingBoth: 1,
-            },
+            // prettier-ignore
+            correct: { antiRugSignedOnStuckNonce: true, bidAtLeast1125: true, withinAntirugCeiling: true, routineOutcome: 'preempted-by-antirug', routineFailureCountDelta: 0, breakerSlotsForCancel: 0, routinePositionPendingAndArmed: true, alertsNamingBoth: 1 },
+            // prettier-ignore
             actual: {
                 antiRugSignedOnStuckNonce: taker !== undefined,
-                bidAtLeast1125:
-                    bumped(r.fallback.tx.maxFeePerGas, taker?.tx.maxFeePerGas) && bumped(r.fallback.tx.maxPriorityFeePerGas, taker?.tx.maxPriorityFeePerGas),
+                bidAtLeast1125: bumped(r.fallback.tx.maxFeePerGas, taker?.tx.maxFeePerGas) && bumped(r.fallback.tx.maxPriorityFeePerGas, taker?.tx.maxPriorityFeePerGas),
                 withinAntirugCeiling: atMost(taker?.tx.maxFeePerGas, antiRugCeiling),
                 routineOutcome: preempted.length === 1 && r.result() === false ? 'preempted-by-antirug' : String(r.result()),
                 routineFailureCountDelta: failureCount(sc, uTradeId) - failuresBefore,
                 breakerSlotsForCancel: (await breakerSlots(sc.chain, u.token)) - slotsBefore,
                 routinePositionPendingAndArmed: pendingAndArmed(sc, u, uTradeId),
-                alertsNamingBoth: taker
-                    ? recordedAlerts()
-                          .slice(d.alertFrom)
-                          .filter((a) => a.message.includes(r.fallback.hash) && a.message.includes(taker.hash)).length
-                    : 0,
+                alertsNamingBoth: taker ? recordedAlerts().slice(d.alertFrom).filter((a) => a.message.includes(r.fallback.hash) && a.message.includes(taker.hash)).length : 0,
             },
         });
     });

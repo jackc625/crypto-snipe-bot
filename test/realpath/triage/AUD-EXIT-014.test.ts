@@ -478,16 +478,8 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
             };
             fixedBug(ctx, 'AUD-EXIT-014', {
                 claim: 'queued-routine-exit-promoted-ahead-of-buy',
-                correct: {
-                    waiterLane: 'priority',
-                    waiterOp: 'antirug.sell',
-                    buyPreempted: true,
-                    buyAttemptsSignedAfterTrigger: 0,
-                    tSellSignedBeforeNextBuyAttempt: true,
-                    sellsAfterTrigger: 1,
-                    settings: 'anti-rug',
-                    dispatchOutcome: 'exit-fired-success',
-                },
+                // prettier-ignore
+                correct: { waiterLane: 'priority', waiterOp: 'antirug.sell', buyPreempted: true, buyAttemptsSignedAfterTrigger: 0, tSellSignedBeforeNextBuyAttempt: true, sellsAfterTrigger: 1, settings: 'anti-rug', dispatchOutcome: 'exit-fired-success' },
                 actual,
             });
             expect(promoted.map((o) => o.fromOp)).toEqual(['exit.sell']);

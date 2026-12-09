@@ -256,11 +256,8 @@ describe('AUD-SCRIPTS-004: the deliberate buy runs no buy guard and asks for no 
             fixedBug(ctx, 'AUD-SCRIPTS-004', {
                 claim: 'guard-changed-during-confirmation-breaker',
                 correct: { breakerTripped: true, buysLanded: 0, refusedGuard: 'circuit-breaker' },
-                actual: {
-                    breakerTripped: tripped,
-                    buysLanded: bBuys(),
-                    refusedGuard: Array.isArray(atSign) && atSign.length === 1 ? atSign[0] : Array.isArray(atSign) ? atSign.join(',') : null,
-                },
+                // prettier-ignore
+                actual: { breakerTripped: tripped, buysLanded: bBuys(), refusedGuard: Array.isArray(atSign) && atSign.length === 1 ? atSign[0] : Array.isArray(atSign) ? atSign.join(',') : null },
             });
         },
     );

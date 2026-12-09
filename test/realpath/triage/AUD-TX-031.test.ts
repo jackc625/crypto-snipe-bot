@@ -264,12 +264,8 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
             // closes-finding: AUD-TX-031
             fixedBug(ctx, 'AUD-TX-031', {
                 claim: 'reorged-partial-sell-repaired',
-                correct: {
-                    whileCouldLand: { rowPresent: true, tierCompleted: true },
-                    after: { rowPresent: false, tierCompleted: false, partialSellResent: true },
-                    reorgAlerts: 1,
-                    removedRowLogged: true,
-                },
+                // prettier-ignore
+                correct: { whileCouldLand: { rowPresent: true, tierCompleted: true }, after: { rowPresent: false, tierCompleted: false, partialSellResent: true }, reorgAlerts: 1, removedRowLogged: true },
                 actual: observedState,
             });
             // Correct-behavior detail: one pending record while it could land, the row removal logged once,
@@ -326,12 +322,8 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
             // closes-finding: AUD-TX-031
             fixedBug(ctx, 'AUD-TX-031', {
                 claim: 'reorged-deliberate-private-buy-ends-failed',
-                correct: {
-                    whileCouldLand: { status: 'pending', monitorArmed: true, antiRugRegistered: true },
-                    final: { status: 'failed', monitorArmed: false, antiRugRegistered: false },
-                    failedLogReason: 'reorged-out',
-                    failedAlert: true,
-                },
+                // prettier-ignore
+                correct: { whileCouldLand: { status: 'pending', monitorArmed: true, antiRugRegistered: true }, final: { status: 'failed', monitorArmed: false, antiRugRegistered: false }, failedLogReason: 'reorged-out', failedAlert: true },
                 actual: observedState,
             });
             // Correct-behavior detail: one failed record for this buy's row and hash.
@@ -398,12 +390,8 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
             // closes-finding: AUD-TX-031
             fixedBug(ctx, 'AUD-TX-031', {
                 claim: 'reorged-deliberate-public-buy-ends-failed',
-                correct: {
-                    whileCouldLand: { status: 'pending', monitorArmed: true, antiRugRegistered: true },
-                    final: { status: 'failed', monitorArmed: false, antiRugRegistered: false },
-                    failedLogReason: 'reorged-out',
-                    failedAlert: true,
-                },
+                // prettier-ignore
+                correct: { whileCouldLand: { status: 'pending', monitorArmed: true, antiRugRegistered: true }, final: { status: 'failed', monitorArmed: false, antiRugRegistered: false }, failedLogReason: 'reorged-out', failedAlert: true },
                 actual: observedState,
             });
             // Correct-behavior detail: one failed record for this buy's row and hash.
@@ -446,15 +434,8 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
             // closes-finding: AUD-TX-031
             fixedBug(ctx, 'AUD-TX-031', {
                 claim: 'reorged-full-sell-row-removed',
-                correct: {
-                    buyRowStatus: 'pending',
-                    monitorArmed: true,
-                    antiRugRegistered: true,
-                    sellRowRemoved: true,
-                    removedRowLogged: true,
-                    alertNamesRemovedRow: true,
-                    reorgAlerts: 1,
-                },
+                // prettier-ignore
+                correct: { buyRowStatus: 'pending', monitorArmed: true, antiRugRegistered: true, sellRowRemoved: true, removedRowLogged: true, alertNamesRemovedRow: true, reorgAlerts: 1 },
                 actual: observedState,
             });
             // Correct-behavior detail: one restore record, exit_state kept, the removal logged once.

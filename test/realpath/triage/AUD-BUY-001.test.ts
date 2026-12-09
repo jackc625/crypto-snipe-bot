@@ -215,12 +215,8 @@ describe('AUD-BUY-001: a landed deliberate buy is monitored by the running bot t
             fixedBug(ctx, 'AUD-BUY-001', {
                 claim: 'monitor-dies-with-script',
                 correct: { buyLanded: true, monitoredByRunningProcess: true, buyingProcessStillRunning: true, rowVisibleToRunningProcess: true },
-                actual: {
-                    buyLanded: r.landed,
-                    monitoredByRunningProcess,
-                    buyingProcessStillRunning: r.stillRunningAfterWindow,
-                    rowVisibleToRunningProcess: r.rowInExitResume,
-                },
+                // prettier-ignore
+                actual: { buyLanded: r.landed, monitoredByRunningProcess, buyingProcessStillRunning: r.stillRunningAfterWindow, rowVisibleToRunningProcess: r.rowInExitResume },
             });
             expectLauncherDetails(r);
             const pollMs = Number(r.lines.find((l) => l.op === 'exit.monitor.started')?.pollMs);
@@ -238,12 +234,8 @@ describe('AUD-BUY-001: a landed deliberate buy is monitored by the running bot t
             fixedBug(ctx, 'AUD-BUY-001', {
                 claim: 'anti-rug-dies-with-script',
                 correct: { buyLanded: true, antiRugHeldByRunningProcess: true, pairSubscriptionLive: true, baselineVisibleToRunningProcess: true },
-                actual: {
-                    buyLanded: r.landed,
-                    antiRugHeldByRunningProcess,
-                    pairSubscriptionLive: r.pairSubscriptionLive,
-                    baselineVisibleToRunningProcess: r.rowInAntiRugResume,
-                },
+                // prettier-ignore
+                actual: { buyLanded: r.landed, antiRugHeldByRunningProcess, pairSubscriptionLive: r.pairSubscriptionLive, baselineVisibleToRunningProcess: r.rowInAntiRugResume },
             });
             expectLauncherDetails(r);
             const installed = r.lines.filter((l) => l.op === 'antirug.listener.subscribed' && l.chain === 'eth' && Number(l.addresses) >= 1);

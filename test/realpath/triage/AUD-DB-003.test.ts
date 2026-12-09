@@ -228,11 +228,8 @@ describe('AUD-DB-003: a still-held position whose exit failed drops out of the r
             // closes-finding: AUD-DB-003
             fixedBug(ctx, 'AUD-DB-003', {
                 claim: 'zero-balance-landed-row-reopened-or-failed',
-                correct: {
-                    zeroBalance: { status: 'sold', zeroBalanceCloseRows: 1, alerts: 1 },
-                    held: { status: 'pending', monitored: true },
-                    openPositions: 1,
-                },
+                // prettier-ignore
+                correct: { zeroBalance: { status: 'sold', zeroBalanceCloseRows: 1, alerts: 1 }, held: { status: 'pending', monitored: true }, openPositions: 1 },
                 actual: {
                     zeroBalance: { status: statusOf(goneId), zeroBalanceCloseRows, alerts: zeroAlerts },
                     held: { status: statusOf(heldId), monitored: sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token) },

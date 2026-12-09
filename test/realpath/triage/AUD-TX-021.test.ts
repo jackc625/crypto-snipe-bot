@@ -101,10 +101,8 @@ describe('AUD-TX-021: the exit reserve counts only the buffered base fee (OD-55,
         fixedBug(ctx, 'AUD-TX-021', {
             claim: 'reserve-omits-priority-fee',
             correct: { refusedAsUnaffordable: true, reservedSellTipWei: sellTipCeiling.toString() },
-            actual: {
-                refusedAsUnaffordable: unaffordable !== undefined,
-                reservedSellTipWei: unaffordable?.sellPriorityReserveWei !== undefined ? String(unaffordable.sellPriorityReserveWei) : null,
-            },
+            // prettier-ignore
+            actual: { refusedAsUnaffordable: unaffordable !== undefined, reservedSellTipWei: unaffordable?.sellPriorityReserveWei !== undefined ? String(unaffordable.sellPriorityReserveWei) : null },
         });
         // Counterparts (old -> new, plan 24-12 Task 3): "one bundle sent" -> nothing sent; the refusal
         // reserves the sell at the chain maxGasLimit and counts no L1 fee on eth.
@@ -140,10 +138,8 @@ describe('AUD-TX-021: the exit reserve counts only the buffered base fee (OD-55,
         fixedBug(ctx, 'AUD-TX-021', {
             claim: 'reserve-omits-l1-fee',
             correct: { refusedAsUnaffordable: true, reservedL1FeeAtLeast: true },
-            actual: {
-                refusedAsUnaffordable: unaffordable !== undefined,
-                reservedL1FeeAtLeast: unaffordable?.l1ExitFeeWei !== undefined && BigInt(String(unaffordable.l1ExitFeeWei)) >= L1_FEE,
-            },
+            // prettier-ignore
+            actual: { refusedAsUnaffordable: unaffordable !== undefined, reservedL1FeeAtLeast: unaffordable?.l1ExitFeeWei !== undefined && BigInt(String(unaffordable.l1ExitFeeWei)) >= L1_FEE },
         });
         // Counterparts (old -> new, plan 24-12 Task 3): "one public transaction sent, the oracle never
         // read" -> nothing sent, the GasPriceOracle read (getL1Fee), and the refusal counts exactly its

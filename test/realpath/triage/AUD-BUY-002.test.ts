@@ -645,11 +645,8 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
             fixedBug(ctx, 'AUD-BUY-002', {
                 claim: 'v2-db-write-error-persistent-rug-sells',
                 correct: { antiRugSellsBroadcast: 1, evaluatedAgainstBaseline: 'memory', identity: 'intent' },
-                actual: {
-                    antiRugSellsBroadcast: sells.length,
-                    evaluatedAgainstBaseline: dispatch ? (typeof dispatch.baselineSource === 'string' ? dispatch.baselineSource : 'stored') : null,
-                    identity: identityOf(dispatch),
-                },
+                // prettier-ignore
+                actual: { antiRugSellsBroadcast: sells.length, evaluatedAgainstBaseline: dispatch ? (typeof dispatch.baselineSource === 'string' ? dispatch.baselineSource : 'stored') : null, identity: identityOf(dispatch) },
             });
             // Counterpart (old: one fail-clean): the landed buy is never called a zero-spend failure.
             expect(opEntries('buy.snipe.fail-clean')).toHaveLength(0);
@@ -714,14 +711,8 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
         // closes-finding: AUD-BUY-002
         fixedBug(ctx, 'AUD-BUY-002', {
             claim: 'v2-db-write-error-persistent-sold-before-row',
-            correct: {
-                pendingRows: 0,
-                buyRowStatus: 'sold',
-                sellRowsLinked: 1,
-                intentState: 'landed',
-                intentReasonPrefix: 'closed-before-row',
-                countedByCanSnipe: false,
-            },
+            // prettier-ignore
+            correct: { pendingRows: 0, buyRowStatus: 'sold', sellRowsLinked: 1, intentState: 'landed', intentReasonPrefix: 'closed-before-row', countedByCanSnipe: false },
             actual: {
                 pendingRows: rows.filter((r) => r.status === 'pending').length,
                 buyRowStatus: buyRowOf?.status ?? null,

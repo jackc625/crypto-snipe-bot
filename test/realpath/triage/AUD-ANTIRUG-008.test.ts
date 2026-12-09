@@ -222,10 +222,8 @@ describe('AUD-ANTIRUG-008: anti-rug health signals do not track protection', () 
             // closes-finding: AUD-ANTIRUG-008
             fixedBug(ctx, 'AUD-ANTIRUG-008', {
                 claim: 'connected-without-subscription',
-                correct: {
-                    zeroPositions: { broadcastSaysConnected: false, healthSaysConnected: false },
-                    httpBeforeFirstPoll: { broadcastSaysConnected: false, healthSaysConnected: false },
-                },
+                // prettier-ignore
+                correct: { zeroPositions: { broadcastSaysConnected: false, healthSaysConnected: false }, httpBeforeFirstPoll: { broadcastSaysConnected: false, healthSaysConnected: false } },
                 actual: { zeroPositions, httpBeforeFirstPoll },
             });
             // The states shown instead (D-44): the HTTP fallback reads 'starting' until its first poll

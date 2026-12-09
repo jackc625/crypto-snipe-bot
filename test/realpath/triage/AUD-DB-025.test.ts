@@ -192,11 +192,8 @@ describe('AUD-DB-025: the startup database probe leaves a copy of the database i
             fixedBug(ctx, 'AUD-DB-025', {
                 claim: 'probe-copy-in-os-temp',
                 correct: { afterReturn: 0, afterThrow: 0, afterKillAndRestart: 0 },
-                actual: {
-                    afterReturn: afterReturn.filter((e) => !e.includes('/')).length,
-                    afterThrow: afterThrow.filter((e) => !e.includes('/')).length,
-                    afterKillAndRestart: afterKillAndRestart.filter((e) => !e.includes('/')).length,
-                },
+                // prettier-ignore
+                actual: { afterReturn: afterReturn.filter((e) => !e.includes('/')).length, afterThrow: afterThrow.filter((e) => !e.includes('/')).length, afterKillAndRestart: afterKillAndRestart.filter((e) => !e.includes('/')).length },
             });
             // Nothing is left beside either database either: the good probe and the throwing one
             // removed their folders, and the restart's sweep removed the killed probe's.

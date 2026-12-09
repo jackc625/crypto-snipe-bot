@@ -390,15 +390,8 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
         const ceiling = sc.ctx.chain.gas.maxGasPriceWei;
         fixedBug(ctx, 'AUD-EXIT-007', {
             claim: 'v3-public-fallback-sells-with-floor',
-            correct: {
-                fallbackSent: true,
-                route: 'public',
-                amountOutMinimum: expectedFloor,
-                amountOutMinimumAboveZero: true,
-                maxFeeWithinLegCeiling: true,
-                tipWithinLegCeiling: true,
-                positionClosed: true,
-            },
+            // prettier-ignore
+            correct: { fallbackSent: true, route: 'public', amountOutMinimum: expectedFloor, amountOutMinimumAboveZero: true, maxFeeWithinLegCeiling: true, tipWithinLegCeiling: true, positionClosed: true },
             actual: {
                 fallbackSent: publicSells.length === 1 && decoded !== null && decoded.call === 'multicall/exactInputSingle',
                 route: publicSells[0]?.route ?? null,

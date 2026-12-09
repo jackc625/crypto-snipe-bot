@@ -215,15 +215,8 @@ describe('AUD-TX-012: inclusion decided at one confirmation, never re-checked', 
             // closes-finding: AUD-TX-012
             fixedBug(ctx, 'AUD-TX-012', {
                 claim: 'reorged-buy-state-repaired',
-                correct: {
-                    firstRowStatus: 'failed',
-                    reorgFailedLogReason: 'reorged-out',
-                    reorgAlertSaysReorgedOut: true,
-                    monitorArmed: false,
-                    antiRugRegistered: false,
-                    alerts: 1,
-                    secondOpCompleted: true,
-                },
+                // prettier-ignore
+                correct: { firstRowStatus: 'failed', reorgFailedLogReason: 'reorged-out', reorgAlertSaysReorgedOut: true, monitorArmed: false, antiRugRegistered: false, alerts: 1, secondOpCompleted: true },
                 actual: { ...observedState, secondOpCompleted },
             });
             // Correct-behavior detail: the repair ran while token B's snipe still held the lock (B had
@@ -272,12 +265,8 @@ describe('AUD-TX-012: inclusion decided at one confirmation, never re-checked', 
             fixedBug(ctx, 'AUD-TX-012', {
                 claim: 'reorged-sell-position-restored',
                 correct: { tradeStatus: 'pending', monitorArmed: true, antiRugRegistered: true, alerts: 1 },
-                actual: {
-                    tradeStatus: buyRow(sc)!.status,
-                    monitorArmed: monitorArmed(sc, pos.tradeId),
-                    antiRugRegistered: registeredWithAntiRug(sc, pos.tradeId),
-                    alerts,
-                },
+                // prettier-ignore
+                actual: { tradeStatus: buyRow(sc)!.status, monitorArmed: monitorArmed(sc, pos.tradeId), antiRugRegistered: registeredWithAntiRug(sc, pos.tradeId), alerts },
             });
             // Correct-behavior detail: the close at depth 1 was pending (since the AUD-EXIT-020 fix the
             // exit_state row waits for the confirmation depth), and the restore undid it (one

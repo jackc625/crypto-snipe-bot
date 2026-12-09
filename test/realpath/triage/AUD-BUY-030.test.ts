@@ -300,15 +300,9 @@ describe('AUD-BUY-030: the deliberate public buy is pinned to the private attemp
             // closes-finding: AUD-BUY-030
             fixedBug(ctx, 'AUD-BUY-030', {
                 claim: 'late-private-landing-beats-antirug-takeover',
-                correct: {
-                    intentState: 'landed',
-                    trackedPositions: 1,
-                    deliberateOutcome: 'landed-private',
-                    antiRugSellNonce: pinned + 1,
-                    antiRugSold: true,
-                    preemptedAlerts: 0,
-                    landedNotOursAlerts: 0,
-                },
+                // prettier-ignore
+                correct: { intentState: 'landed', trackedPositions: 1, deliberateOutcome: 'landed-private', antiRugSellNonce: pinned + 1, antiRugSold: true, preemptedAlerts: 0, landedNotOursAlerts: 0 },
+                // prettier-ignore
                 actual: {
                     intentState: intent?.state ?? null,
                     trackedPositions: tracked,
@@ -316,8 +310,7 @@ describe('AUD-BUY-030: the deliberate public buy is pinned to the private attemp
                     antiRugSellNonce: sells.length > 0 ? sells[sells.length - 1].tx.nonce : null,
                     antiRugSold: exitResult === true,
                     preemptedAlerts: alerts.filter((m) => m.startsWith('*[TX TAKEN OVER BY ANTI-RUG]*')).length,
-                    landedNotOursAlerts: alerts.filter((m) => m.startsWith('*[DELIBERATE BUY → PUBLIC NOT CONFIRMED]*') || m.startsWith('*[BUY NONCE USED]*'))
-                        .length,
+                    landedNotOursAlerts: alerts.filter((m) => m.startsWith('*[DELIBERATE BUY → PUBLIC NOT CONFIRMED]*') || m.startsWith('*[BUY NONCE USED]*')).length,
                 },
             });
             // The public send was at the pinned nonce and never mined.

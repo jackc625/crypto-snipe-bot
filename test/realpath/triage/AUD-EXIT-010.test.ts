@@ -184,11 +184,8 @@ describe('AUD-EXIT-010: wait() errors on exit paths are not classified', () => {
             fixedBug(ctx, 'AUD-EXIT-010', {
                 claim: 'exit-repriced-replacement-unclassified',
                 correct: { sellRecordedUnderHash: replacementHash, reportedAsFailure: false, exitEndedInWindow: true },
-                actual: {
-                    sellRecordedUnderHash: sellRowHash(sc),
-                    reportedAsFailure: opLogged('exit.failed.but-closed', fromLog),
-                    exitEndedInWindow: settled(),
-                },
+                // prettier-ignore
+                actual: { sellRecordedUnderHash: sellRowHash(sc), reportedAsFailure: opLogged('exit.failed.but-closed', fromLog), exitEndedInWindow: settled() },
             });
             // After the claim (each line replaces a pin of the buggy shape): the settle read the wallet nonce
             // (was: never read), found it consumed by our own repriced copy (same target, calldata and value)

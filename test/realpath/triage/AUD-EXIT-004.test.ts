@@ -403,12 +403,8 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the 
         // closes-finding: AUD-EXIT-004
         fixedBug(ctx, 'AUD-EXIT-004', {
             claim: 'approve-at-buy-missing-or-before-arming',
-            correct: {
-                approvalSentAfterBuy: true,
-                monitorArmedBeforeApproval: true,
-                antiRugArmedBeforeApproval: true,
-                buyHandlerReturnedWhileApprovalHeld: true,
-            },
+            // prettier-ignore
+            correct: { approvalSentAfterBuy: true, monitorArmedBeforeApproval: true, antiRugArmedBeforeApproval: true, buyHandlerReturnedWhileApprovalHeld: true },
             actual: {
                 approvalSentAfterBuy: approvalAt > buyAt,
                 monitorArmedBeforeApproval: approvalAt >= 0 && monitorAt >= 0 && monitorAt < approvalAt,

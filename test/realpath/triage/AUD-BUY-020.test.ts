@@ -121,10 +121,8 @@ describe('AUD-BUY-020: the buy bookkeeping links by the latest pending row, not 
             fixedBug(ctx, 'AUD-BUY-020', {
                 claim: 'link-by-latest-pending-row',
                 correct: { secondExitStateFor: second.id, secondRegisteredFor: second.id },
-                actual: {
-                    secondExitStateFor: exitStateIds(sc).includes(second.id) ? second.id : null,
-                    secondRegisteredFor: registered.includes(second.id) ? second.id : null,
-                },
+                // prettier-ignore
+                actual: { secondExitStateFor: exitStateIds(sc).includes(second.id) ? second.id : null, secondRegisteredFor: registered.includes(second.id) ? second.id : null },
             });
             // Counterparts (old: both links went to the first trade, exit_state [first], a registration of
             // the first trade): the second trade has its own exit_state row and exactly one registration, and
