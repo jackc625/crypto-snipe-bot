@@ -415,13 +415,13 @@ Plans:
 **Plans**: 26 plans in four gate-waves (W1 hygiene and fork harness; W2 contracts package, `.env.example`, format; W3 dead code, cycles, env-first, CLEAN-05, knip; W4 better-sqlite3 13, runtime deps, Node 26, clean install)
 
 Plans:
-- [ ] 25-01-PLAN.md — `.gitattributes` + renormalize (AUD-OD21-001); Phase 25 closure record in the audit register
+- [ ] 25-01-PLAN.md — `.gitattributes` + renormalize (AUD-OD21-001); merge-aware AC-14 proof chain (Phase 24 check passes on main after the PR #4 merge); Phase 25 closure record in the audit register
 - [ ] 25-02-PLAN.md — Phase 25 wave-gate script; SPEC traceability (D-07 Boundaries, D-11 note on AC-13)
 - [ ] 25-03-PLAN.md — Repo junk sweep with operator before/after hashes; backup-state no longer requires the root `.bak` (HYG-01)
 - [ ] 25-04-PLAN.md — `check-empty-files.sh` checks the staged blob (AUD-SCRIPTS-010, failing test first)
 - [ ] 25-05-PLAN.md — Hardhat child env without keys; config isolation (AUD-TESTI-017, failing test first)
 - [ ] 25-06-PLAN.md — Fork harness fails closed, zero-executed check, shared tripwire (AUD-TESTI-021/-024, failing test first)
-- [ ] 25-07-PLAN.md — Delete `addLiquidity.ts` and `deploySepoliaTest.ts` (D-07); census 28 → 18
+- [ ] 25-07-PLAN.md — Delete `addLiquidity.ts` and `deploySepoliaTest.ts` (D-07); census 27 → 17, floor 24 → 17
 - [ ] 25-08-PLAN.md — W1 closures (AUD-TESTI-019/-022/-023 to Phase 28) and the W1 gate
 - [ ] 25-09-PLAN.md — `contracts/` package on Hardhat 2: pure rename, exact pins, Ignition hashes and byte-identical bytecode
 - [ ] 25-10-PLAN.md — Root rewiring to the package; Hardhat leaves the root; CI contracts jobs and docs
@@ -437,7 +437,7 @@ Plans:
 - [ ] 25-20-PLAN.md — knip at zero (entry points only); unused root deps and `main` removed
 - [ ] 25-21-PLAN.md — W3 closures and the W3 gate
 - [ ] 25-22-PLAN.md — better-sqlite3 13 verified on the operator's prod-DB copy (DEPS-06)
-- [ ] 25-23-PLAN.md — dotenv 18, runtime deps at latest, two named overrides, `crypto.randomUUID()`; audit 0
+- [ ] 25-23-PLAN.md — Runtime deps at registry latest re-resolved at run time (dotenv 18 and helmet 9 each alone), two named overrides, `crypto.randomUUID()`; audit 0; `npm outdated` check
 - [ ] 25-24-PLAN.md — Node 26.14.0: operator install, shared Node-floor helper, `.nvmrc`, engines, CI
 - [ ] 25-25-PLAN.md — `npm ci` without the legacy peer setting (AUD-ROOT-001); OD-13 ruled in card, ROADMAP, REQUIREMENTS, STATE
 - [ ] 25-26-PLAN.md — Final gate on Node 26, operator fork run and preflight, phase-wide checks, register views

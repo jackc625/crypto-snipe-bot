@@ -80,7 +80,7 @@ Requirement-level map from research; the planner binds each row to task IDs.
 | R5 AC-15/66 | 25-15 T2; 25-16 T2 | `test/unit/rails/dotenvSrcSkip.test.ts` |
 | R5 D-03 | 25-15 T2 | `test/realpath/triage/AUD-DB-005.test.ts` |
 | R5 recordings | 25-15 T1 | `test/realpath/env/envMatrix.test.ts` + gate `check:recordings-compared` |
-| R6 AC-16..19 | 25-19 T1-T3; 25-21 T1 | `test/unit/newTokenAlert.test.ts`, `test/realpath/triage/AUD-BUY-009.test.ts` (RED first), `check:commits` |
+| R6 AC-16..19 | 25-19 T1-T3; 25-21 T1 | `test/unit/newTokenAlert.test.ts`, `test/realpath/triage/AUD-BUY-009.test.ts` and the `test/realpath/harnessCapture.test.ts` alert pin (RED first), `check:commits` |
 | R7 AC-20..23 | 25-03 T1-T3 | `git ls-files`; operator before/after hashes (SWEEP-UNTOUCHED) |
 | R8 AC-24/25 | 25-11 T1-T2 | `test/unit/envExampleReadSync.test.ts` |
 | R9 AC-26 | 25-04 T1-T2 | `test/unit/checkEmptyFiles.test.ts` (RED first) |
@@ -88,10 +88,10 @@ Requirement-level map from research; the planner binds each row to task IDs.
 | R11 AC-32..37 | 25-09 T1-T2; 25-10 T1-T3; 25-26 T2 | bytecode table cmp, manifest hashes, `npm ci` in contracts/, `npm ls hardhat`; operator fork run |
 | R12 AC-38/39 | 25-20 T2; 25-24 T3 | `test/unit/manifest.test.ts` |
 | R13 AC-40..42 | 25-24 T1-T3; 25-25 T2; 25-26 | `test/unit/nodeFloor.test.ts`, `test/integration/dbUpgradeNodeFloor.test.ts`; W4 gate on Node 26; CI at push |
-| R14 AC-43..46 | 25-23 T1-T2 | `npm audit --omit=dev`, `npm ls ethers`, `npm outdated --omit=dev` |
-| R15 AC-47 | 25-25 T1 | `npm ci` on Windows; CI at push |
+| R14 AC-43..46 | 25-23 T1-T2; 25-25 T1; 25-26 T1 | `npm audit --omit=dev`, `npm ls ethers` (one copy, at the pinned version), `npm outdated --omit=dev` (OD-2 the only exception; versions re-resolved with `npm view` at run time); helmet 9 header capture before/after |
+| R15 AC-47 | 25-25 T1; 25-26 T1 | `npm ci` on Windows; CI at push |
 | R16 AC-48/49 | 25-22 T1-T3 | R9 tool and probe on the copy (12 vs 13); operator live-file fingerprints |
-| R17 AC-50..54 | 25-08, 25-13, 25-21, 25-26 | gate script `gate/wave-gate.sh` (check:commits, check:recordings-compared, check:census, check.ts) |
+| R17 AC-50..54 | 25-01 T2; 25-08, 25-13, 25-21, 25-26 | gate script `gate/wave-gate.sh` (check:commits, check:recordings-compared, check:census, check.ts); `revert-proof.ts --self-test` merge cases and `check.ts --stage phase24 --through-wave D` (merge-aware AC-14 chain, 25-01 T2) |
 
 ---
 
