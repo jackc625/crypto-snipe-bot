@@ -37,8 +37,8 @@
 
 **Formatting:**
 - TypeScript with ES2022 target (see `tsconfig.json`: `"target": "ES2022"`)
-- 4-space indentation (inferred from code samples)
-- No external formatter configured (no .prettierrc or .eslintrc found)
+- Prettier enforces the style (Phase 25 plan 25-12, `.prettierrc.json`): root code printWidth 160, 4-space indentation, single quotes, trailing commas, LF; dashboard/src 2-space indentation with Tailwind class order from prettier-plugin-tailwindcss
+- Run `npm run format` before committing; `npm run format:check` must pass
 - Semicolons used consistently throughout
 
 **Linting:**

@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 25
 current_phase_name: Behavior-Neutral Cleanup & Dependencies
 status: executing
-stopped_at: Completed 25-11-PLAN.md
-last_updated: "2026-12-09T17:51:44.993Z"
+stopped_at: Completed 25-12-PLAN.md
+last_updated: "2026-12-09T18:09:30.611Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 25 execution started
-state_head: 239f52a87889c3aee253a053371568efb50967a8
+state_head: 7ce33dada1f650b43578e7a7e3232c22dab0451c
 progress:
   total_phases: 11
   completed_phases: 3
   total_plans: 119
-  completed_plans: 104
+  completed_plans: 105
   percent: 27
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 25 (Behavior-Neutral Cleanup & Dependencies) — EXECUTING
-Plan: 12 of 26
+Plan: 13 of 26
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 25 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -221,11 +221,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 25 P09 | 5min | 2 tasks | 24 files |
 | Phase 25 P10 | 13min | 3 tasks | 30 files |
 | Phase 25 P11 | 14 min | 2 tasks | 8 files |
+| Phase 25 P12 | 13min | 3 tasks | 656 files |
 
 ## Session
 
-**Last session:** 2026-12-09T17:51:44.005Z
-**Stopped at:** Completed 25-11-PLAN.md
+**Last session:** 2026-12-09T18:09:29.604Z
+**Stopped at:** Completed 25-12-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -436,3 +437,6 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 25]: 25-11: test/.env.test keys = .env.example keys less the rails essential keys (core.cjs ESSENTIAL_ENV_KEYS, i.e. NODE_ENV, which applyEnv refuses from test/.env.test) plus TEST_ONLY_KEYS (test/helpers/testOnlyEnvKeys.ts); envExampleSync.test.ts, envExampleReadSync.test.ts and the rails selfcheck check this one rule
 - [Phase 25]: 25-11: a REQUIRED_ENV_VARS entry counts as read only behind its spec.required guard, so MEV_SELL/BUY_COINBASE_BRIBE_ENABLED (required: false, read nowhere) left .env.example and test/.env.test; their registry entries stay under AUD-DB-016
 - [Phase 25]: 25-11: OS, CI and test-runner keys and the red-proof CSB_MUTANT_SPEC channel are NOT_SETTINGS (never in .env.example); DELETED_ENV_KEYS keys are read only to warn and must not be listed; a your_.../YOUR_KEY placeholder is not a default, so secrets and required URLs say no default
+- [Phase 25]: 25-12: knip installed at 6.55.0 (newest at execution, same maintainer and repo, no install scripts; D-12 covers knip by name) instead of the planned 6.54.0
+- [Phase 25]: 25-12: the one fmt: commit is 20a90da8 (651 files incl. 42 dashboard/src; converged after a second Prettier pass on four test files); listed in .git-blame-ignore-revs (00040bdc); every later plan editing in-scope files must keep npm run format:check green
+- [Phase 25]: 25-12: scripts/red-proof-conversions.ts has 14 of 67 stale find strings after formatting (12 new, 2 pre-existing) in bot.ts, config.ts, exitEngine.ts, tokenSafety.ts; left for Phase 29 HYG-03 per plan

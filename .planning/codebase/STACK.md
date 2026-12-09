@@ -32,6 +32,8 @@
 **Build/Dev:**
 - ts-node 10.9.2 - TypeScript execution for scripts
 - TypeChain 6.1.6 (@typechain/hardhat) - Type-safe Ethereum contract bindings
+- Prettier 3.10.2 + prettier-plugin-tailwindcss 0.8.1 - Formatter (Phase 25 plan 25-12): `npm run format` / `npm run format:check` over src, scripts, test, root *.{ts,mjs,cjs} and dashboard/src; config `.prettierrc.json`, exclusions `.prettierignore`; the one `fmt:` commit is listed in `.git-blame-ignore-revs`
+- knip 6.55.0 and dependency-cruiser 18.9.1 - Unused-code and import-cycle checks (installed in 25-12; configured by later Phase 25 plans)
 
 ## Key Dependencies
 
