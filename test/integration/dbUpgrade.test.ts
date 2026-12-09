@@ -28,7 +28,7 @@ import { probeExistingDb } from '../../src/utils/dbPath';
 import { defaultLockDir } from '../../src/utils/processLock';
 import { sentinelWalletAddress, withSentinelWalletMutex } from '../realpath/harness/sentinelWalletMutex';
 import { applyV4Schema } from '../realpath/migrations/fixtures/v4Schema';
-import { makeTempRepo } from './fixtures/tempRepo';
+import { CHAIN1_JOURNAL_REL, makeTempRepo } from './fixtures/tempRepo';
 
 // Each case runs the script (one ts-node child) and, when it backs up, backup-state.ts twice more
 // (build and verify, each a ts-node child running git and tar); measured times are in the SUMMARY.
@@ -237,8 +237,10 @@ describe('npm run db:upgrade (D-54): backup first, never while a bot runs, prove
     it('a failed backup leaves the database untouched (DB_UPGRADE_BACKUP_FAILED)', { timeout: CASE_TIMEOUT_MS }, async () => {
         await withLock(async () => {
             const c = newCase((db) => applyV4Schema(db));
-            // A file the backup always requires is missing, so backup-state.ts fails.
-            fs.rmSync(path.join(c.repo, '.bot-state.json.bak'));
+            // A file the backup always requires is missing, so backup-state.ts fails: the chain-1
+            // Ignition journal is in FIXED_REQUIRED (scripts/backup-state.ts). .bot-state.json.bak is
+            // optional since 25-03, so removing it would no longer fail the backup.
+            fs.rmSync(path.join(c.repo, ...CHAIN1_JOURNAL_REL.split('/')));
             const before = mainPlusWal(c.dbFile);
             const u = upgrade(c, ['--backup-root', c.backupRoot]);
             expect(u.r.status, u.out).toBe(1);

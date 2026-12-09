@@ -2,7 +2,8 @@
 //
 // Phase 22 / Plan 22-01 / SAFE-01 — raw-byte backup of the irreplaceable state:
 // every file under `ignition/deployments/` and `data/`, plus the repo-root
-// `.bot-state.json.bak`. The copy lands in a dated folder OUTSIDE the repo
+// `.bot-state.json.bak` when it exists as a regular file (optional since
+// Phase 25 plan 25-03, HYG-01). The copy lands in a dated folder OUTSIDE the repo
 // under a sorted SHA-256 manifest, and one dated `.tar.gz` archive is built
 // for the off-machine copy (plan 22-03 uploads it).
 //
@@ -12,8 +13,9 @@
 //       build/verify functions against them: missing bot.db / chain-1 journal,
 //       torn snapshot, no-overwrite re-run, flipped byte, forbidden
 //       destination, link inside the tree, missing derived artifact, copy
-//       omission, missing git-tracked file, absent -wal/-shm. Never touches
-//       real state. One PASS/FAIL line per case.
+//       omission, missing git-tracked file, absent -wal/-shm, absent
+//       .bot-state.json.bak, a directory or a link at .bot-state.json.bak.
+//       Never touches real state. One PASS/FAIL line per case.
 //   --source <repo root> --dest <backup root>
 //       Real build. <dest> must already exist and must be outside the repo
 //       and outside C:\Users\jackc\OneDrive (D-09). Writes
@@ -52,10 +54,14 @@
 //     journal.jsonl, deployed_addresses.json, at least one build-info/*.json,
 //     and for every future id key in deployed_addresses.json the Ignition
 //     artifact pair artifacts/<futureId>.json + artifacts/<futureId>.dbg.json
-//     (naming observed on disk 2026-11-06). Plus data/bot.db, the chain-1
-//     journal and .bot-state.json.bak (required) and data/bot.db-wal /
-//     data/bot.db-shm (listed PRESENT or ABSENT — the only paths allowed to be
-//     ABSENT).
+//     (naming observed on disk 2026-11-06). Plus data/bot.db and the chain-1
+//     journal (required) and data/bot.db-wal / data/bot.db-shm /
+//     .bot-state.json.bak (listed PRESENT or ABSENT — the only paths allowed
+//     to be ABSENT).
+//   - .bot-state.json.bak is optional (Phase 25 plan 25-03, HYG-01 relocates
+//     the stale root copy out of the repo) but is copied only as a regular
+//     file: a directory, link or anything else at that path FAILS the backup
+//     and is named, so nothing is ever walked or followed through it.
 //   - After copying, the staging folder is walked the same way and its
 //     inventory must equal the source inventory exactly.
 //
@@ -196,9 +202,11 @@ const DATA_ROOT = 'data';
 const BOT_STATE_BAK = '.bot-state.json.bak';
 const DB_FILE = 'data/bot.db';
 const DB_SET = ['data/bot.db', 'data/bot.db-wal', 'data/bot.db-shm'];
-const ALLOWED_ABSENT = ['data/bot.db-wal', 'data/bot.db-shm'];
+const DB_SIDECARS = ['data/bot.db-wal', 'data/bot.db-shm'];
+// .bot-state.json.bak: optional since 25-03 (HYG-01); copied only when it is a regular file.
+const ALLOWED_ABSENT = [...DB_SIDECARS, BOT_STATE_BAK];
 const CHAIN1_JOURNAL = 'ignition/deployments/chain-1/journal.jsonl';
-const FIXED_REQUIRED = [DB_FILE, CHAIN1_JOURNAL, BOT_STATE_BAK];
+const FIXED_REQUIRED = [DB_FILE, CHAIN1_JOURNAL];
 const MANIFEST_NAME = 'MANIFEST.json';
 const SUMS_NAME = 'SHA256SUMS';
 const ARCHIVE_PREFIX = 'crypto-snipe-bot-state-';
@@ -239,6 +247,21 @@ function lexists(abs: string): boolean {
         if (isErrno(e) && e.code === 'ENOENT') return false;
         throw e;
     }
+}
+
+/** What sits at `abs`, never following a link: a missing path is 'absent'. */
+function pathKind(abs: string): 'absent' | 'file' | 'directory' | 'link' | 'special' {
+    let st: fs.Stats;
+    try {
+        st = fs.lstatSync(abs);
+    } catch (e) {
+        if (isErrno(e) && e.code === 'ENOENT') return 'absent';
+        throw e;
+    }
+    if (st.isSymbolicLink()) return 'link';
+    if (st.isDirectory()) return 'directory';
+    if (st.isFile()) return 'file';
+    return 'special';
 }
 
 /** Resolve through the nearest existing ancestor so a link above a not-yet-created folder is seen. */
@@ -557,7 +580,11 @@ function sourceInventory(sourceCanon: string): SourceInventory {
     const w = newWalk();
     walkInto(sourceCanon, IGNITION_ROOT, w);
     walkInto(sourceCanon, DATA_ROOT, w);
-    walkInto(sourceCanon, BOT_STATE_BAK, w);
+    // .bot-state.json.bak is optional (25-03) but only ever copied as a regular file. A directory
+    // there would otherwise be walked into the backup, so anything that is not a plain file FAILS.
+    const bakKind = pathKind(toAbs(sourceCanon, BOT_STATE_BAK));
+    if (bakKind === 'file') walkInto(sourceCanon, BOT_STATE_BAK, w);
+    else if (bakKind !== 'absent') errors.push(`${BOT_STATE_BAK} exists but is not a regular file (${bakKind}); refused`);
     errors.push(...walkErrors(w, ' in source'));
 
     // (a) every git-tracked path under ignition/deployments
@@ -1259,7 +1286,7 @@ function selfCheck(): number {
             const r = buildBackup(base(f));
             const m = JSON.parse(fs.readFileSync(path.join(r.datedFolder, MANIFEST_NAME), 'utf8')) as Manifest;
             const problems: string[] = [];
-            for (const p of ALLOWED_ABSENT) {
+            for (const p of DB_SIDECARS) {
                 const e = m.entries.find((x) => x.path === p);
                 if (!e || e.status !== 'ABSENT') problems.push(`${p} not listed ABSENT`);
             }
@@ -1267,6 +1294,44 @@ function selfCheck(): number {
             if (verifyFolder(r.datedFolder).errors.length) problems.push('folder does not verify');
             if (verifyArchive(r.archivePath).errors.length) problems.push('archive does not verify');
             return { pass: problems.length === 0, detail: problems.join('; ') || 'wal/shm ABSENT, 14 PRESENT' };
+        });
+
+        // Case (a) is the .bot-state.json.bak-present case (copied and hashed, 16 PRESENT).
+        run('m', 'an absent .bot-state.json.bak is listed ABSENT and the build still verifies (25-03)', () => {
+            const f = makeFixture(selfRoot, 'm');
+            fs.unlinkSync(toAbs(f.source, BOT_STATE_BAK));
+            const r = buildBackup(base(f));
+            const m = JSON.parse(fs.readFileSync(path.join(r.datedFolder, MANIFEST_NAME), 'utf8')) as Manifest;
+            const problems: string[] = [];
+            const e = m.entries.find((x) => x.path === BOT_STATE_BAK);
+            if (!e || e.status !== 'ABSENT') problems.push(`${BOT_STATE_BAK} not listed ABSENT`);
+            if (lexists(toAbs(r.datedFolder, BOT_STATE_BAK))) problems.push(`${BOT_STATE_BAK} exists in the backup`);
+            if (r.absentCount !== 1 || r.presentCount !== 15) problems.push(`counts present=${r.presentCount} absent=${r.absentCount}`);
+            if (verifyFolder(r.datedFolder).errors.length) problems.push('folder does not verify');
+            if (verifyArchive(r.archivePath).errors.length) problems.push('archive does not verify');
+            return { pass: problems.length === 0, detail: problems.join('; ') || `${BOT_STATE_BAK} ABSENT, 15 PRESENT` };
+        });
+
+        run('n', 'a directory at .bot-state.json.bak FAILS (only a regular file is copied)', () => {
+            const f = makeFixture(selfRoot, 'n');
+            const bak = toAbs(f.source, BOT_STATE_BAK);
+            fs.unlinkSync(bak);
+            fs.mkdirSync(bak);
+            fs.writeFileSync(path.join(bak, 'inner.json'), '{}\n');
+            const want = `${BOT_STATE_BAK} exists but is not a regular file (directory); refused`;
+            return expectBuildFailure(base(f), (r) => r === want, want);
+        });
+
+        run('o', `a ${process.platform === 'win32' ? 'directory junction' : 'symlink'} at .bot-state.json.bak FAILS and is never followed`, () => {
+            const f = makeFixture(selfRoot, 'o');
+            const bak = toAbs(f.source, BOT_STATE_BAK);
+            fs.unlinkSync(bak);
+            const target = path.join(f.caseRoot, 'outside-bak');
+            fs.mkdirSync(target);
+            fs.writeFileSync(path.join(target, 'escaped.json'), '{}\n');
+            fs.symlinkSync(target, bak, process.platform === 'win32' ? 'junction' : 'dir');
+            const want = `${BOT_STATE_BAK} exists but is not a regular file (link); refused`;
+            return expectBuildFailure(base(f), (r) => r === want, want);
         });
     } finally {
         removeOwnTree(selfRoot);
@@ -1278,7 +1343,7 @@ function selfCheck(): number {
     const passed = results.filter((r) => r.pass).length;
     const leftover = lexists(selfRoot);
     if (leftover) console.log(`WARNING: self-check temp root still exists: ${selfRoot}`);
-    const ok = passed === results.length && results.length === 12 && !leftover;
+    const ok = passed === results.length && results.length === 15 && !leftover;
     console.log(`SELF-CHECK ${ok ? 'PASSED' : 'FAILED'}: ${passed}/${results.length} cases`);
     return ok ? 0 : 1;
 }
