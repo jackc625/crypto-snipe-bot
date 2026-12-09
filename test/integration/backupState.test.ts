@@ -8,7 +8,9 @@
 import { describe, it, expect } from 'vitest';
 import { spawnRailedChild } from '../rails/spawnRailedChild';
 
-const CASES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l'];
+// m, n and o: the optional .bot-state.json.bak cases plan 25-03 added to the self-check
+// (absent, a directory, a link at that path).
+const CASES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o'];
 
 describe('backup-state.ts --self-check (D-11)', () => {
     it(
