@@ -47,5 +47,10 @@
     "verify_folder_2026_12_08_2": "VERIFY OK folder: 17 entries (17 PRESENT, 0 ABSENT); MANIFEST.json sha256 73d9f1e831266e46e8d32f38039a98f0c3c340b60c4add66958a2bbc4d3511e1",
     "verify_archive_2026_12_08_2": "VERIFY OK archive: sha256 5df4e7ba8c9758fc7fa8707659034bc9c9eb053f32a30338805b464fe6f2323c; 17 entries"
   },
-  "protected_check": "PENDING (Task 3: operator's protected-after.sha256 compared with protected-before.sha256)"
+  "protected_check": "SWEEP-UNTOUCHED (run by the orchestrator at the operator's request, 2026-12-09T06:15:23Z; before-hashes taken by the operator)",
+  "protected_check_files": {
+    "before": "C:/Users/jackc/crypto-snipe-bot-backups/2026-12-08-hyg01/protected-before.sha256",
+    "after": "C:/Users/jackc/crypto-snipe-bot-backups/2026-12-08-hyg01/protected-after.sha256",
+    "note": "the plan's Task 3 one-liner run unchanged (same folder); cmp of the two files passed and printed SWEEP-UNTOUCHED; no hash or file content was shown to any agent"
+  }
 }
