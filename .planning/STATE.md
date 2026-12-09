@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 25
 current_phase_name: Behavior-Neutral Cleanup & Dependencies
 status: executing
-stopped_at: Completed 25-08-PLAN.md
-last_updated: "2026-12-09T15:02:37.605Z"
+stopped_at: Completed 25-09-PLAN.md
+last_updated: "2026-12-09T15:10:14.532Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 25 execution started
-state_head: 7feb92d643093480533bc760eadfee594020cc53
+state_head: cccf457a48b625114831041705b5ecb66d6709d4
 progress:
   total_phases: 11
   completed_phases: 3
   total_plans: 119
-  completed_plans: 101
+  completed_plans: 102
   percent: 27
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 25 (Behavior-Neutral Cleanup & Dependencies) — EXECUTING
-Plan: 9 of 26
+Plan: 10 of 26
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 25 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -218,11 +218,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 25 P06 | 18min | 3 tasks | 17 files |
 | Phase 25 P07 | 7 min | 2 tasks | 10 files |
 | Phase 25 P08 | 6h41m wall (continuation 45 min) | 2 tasks | 15 files |
+| Phase 25 P09 | 5min | 2 tasks | 24 files |
 
 ## Session
 
-**Last session:** 2026-12-09T15:02:36.676Z
-**Stopped at:** Completed 25-08-PLAN.md
+**Last session:** 2026-12-09T15:10:13.440Z
+**Stopped at:** Completed 25-09-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -425,3 +426,5 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 25]: 25-07: AUD-SCRIPTS-001 recorded fixed (phase 25, fix_commit 3653e509) in 25-07 rather than 25-08: deleting its triage test made check.ts --stage partial fail on its confirmed record; same set-triage command 25-08 runs, and a same-outcome re-run merges
 - [Phase 25]: D-07 done: addLiquidity.ts and deploySepoliaTest.ts deleted (3653e509); signing census 17 sites (locked 15, unlocked 2), floor 17; OD-70 stays open for recover-sell-ladys.ts (Phase 29)
 - [Phase 25]: W1 gated on run 3 (GATE_FAIL=0 at 01aac6ac; record b11dba4c). Operator Option B "fix + track it": the launcher harness waits for the force-killed tree to fully exit before the reopen (d6c01145, watchProcessTree in test/rails/spawnRailedChild.ts); AUD-DB-047 registered (S3, candidate, owner Phase 29, inferred, not reproduced, fails safe; ID skips AUD-DB-044..046 pre-assigned by 24-31-PLAN.md to WR-88/WR-89/IN-77)
+- [Phase 25]: 25-09: contracts/ is a standalone Hardhat 2.26.0 package; every pin equals today's root lock version (dotenv 17.2.0 included), so the relocation installs no new code and the bytecode cannot drift (AC-35 byte-identical, 18 contracts)
+- [Phase 25]: 25-09: contracts/scripts/deploy-honeypot-checker.ts keeps its import of the root logger (../../src/utils/logger) as a pure relocation; Phase 30 (Hardhat 3 rework) owns removing that cross-package import
