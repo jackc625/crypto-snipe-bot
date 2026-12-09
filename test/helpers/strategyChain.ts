@@ -82,7 +82,7 @@ export function nonBinding(chain: StrategyChainConfig): StrategyChainConfig {
 }
 
 /** The Base GasPriceOracle predeploy (src/utils/mevStrategies/reconciliation.ts L1_FEE_ORACLES). */
-export const BASE_L1_FEE_ORACLE = '0x420000000000000000000000000000000000000F';
+const BASE_L1_FEE_ORACLE = '0x420000000000000000000000000000000000000F';
 
 /**
  * Plan 24-12 (AUD-TX-021, OD-55, D-17): on Base every strategy reads the exit's L1 data fee from the

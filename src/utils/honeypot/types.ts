@@ -28,7 +28,7 @@ export interface HoneypotProbeResult {
  * Loose evidence container used by `unsafe` / `unknown` verdicts. The
  * `safe` variant intersects this with required tax fields below.
  */
-export interface HoneypotEvidence {
+interface HoneypotEvidence {
     buyTaxBps?: number;
     sellTaxBps?: number;
     revertReason?: string;

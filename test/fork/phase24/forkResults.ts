@@ -33,7 +33,7 @@ import { redactForkError } from '../helpers/redactForkUrl';
 import type {} from 'vitest';
 
 /** One recorded fork answer, as stored on ctx.task.meta.forkResults. */
-export interface ForkResultRecord {
+interface ForkResultRecord {
     id: string;
     forkBlock: number;
     result: unknown;

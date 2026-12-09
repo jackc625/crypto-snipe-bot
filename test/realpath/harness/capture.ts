@@ -47,7 +47,7 @@ import { harnessState, type AlertEntry, type LogSinkEntry, type Violation } from
 // Timeline
 // ---------------------------------------------------------------------------------------------
 
-export type TimelineKind = 'op' | 'submit' | 'relay' | 'db';
+type TimelineKind = 'op' | 'submit' | 'relay' | 'db';
 
 /** A log call whose fields carry `op` (the bot's decision trace). */
 export interface OpEntry {
@@ -77,7 +77,7 @@ export interface SubmitEntry {
 }
 
 /** A request body sent to a relay endpoint, recorded on arrival (before any hold or fault). */
-export interface RelayBodyEntry {
+interface RelayBodyEntry {
     kind: 'relay';
     at: number;
     relay: 'flashbots' | 'bloxroute';
@@ -103,7 +103,7 @@ export interface DbEntry {
 
 export type TimelineEntry = OpEntry | SubmitEntry | RelayBodyEntry | DbEntry;
 /** An entry as a feed hands it over; record() adds `at`. */
-export type TimelineInput = TimelineEntry extends infer E ? (E extends TimelineEntry ? Omit<E, 'at'> : never) : never;
+type TimelineInput = TimelineEntry extends infer E ? (E extends TimelineEntry ? Omit<E, 'at'> : never) : never;
 
 export interface Timeline {
     /**

@@ -46,7 +46,6 @@ const loggerDebugMock = vi.fn();
 const loggerFatalMock = vi.fn();
 
 // Safety-bank spies (all return safe values so the buy path proceeds).
-const isBlacklistedTokenForChainMock = vi.fn();
 const isLiquidityLockedForChainMock = vi.fn();
 const isLiquiditySufficientForChainMock = vi.fn();
 const checkTokenMetadataForChainMock = vi.fn();
@@ -72,23 +71,12 @@ const pairGetReservesMock = vi.fn();
 const v3QuoterStaticCallMock = vi.fn();
 
 vi.doMock('../../src/utils/tokenSafety', () => ({
-    checkTokenMetadata: vi.fn(),
-    isLiquidityLocked: vi.fn(),
-    simulateSwap: vi.fn(),
-    checkHoneypot: vi.fn(),
-    isBlacklistedToken: vi.fn(),
-    isLiquiditySufficient: vi.fn(),
-    isKnownBadToken: vi.fn(),
-    hasHighTransferTax: vi.fn(),
-    hasMaxWalletOrTxLimits: vi.fn(),
-    simulateSell: vi.fn(),
     isLiquidityLockedForChain: isLiquidityLockedForChainMock,
     simulateSwapForChain: simulateSwapForChainMock,
     isLiquiditySufficientForChain: isLiquiditySufficientForChainMock,
     isKnownBadTokenForChain: isKnownBadTokenForChainMock,
     checkTokenMetadataForChain: checkTokenMetadataForChainMock,
     hasMaxWalletOrTxLimitsForChain: hasMaxWalletOrTxLimitsForChainMock,
-    isBlacklistedTokenForChain: isBlacklistedTokenForChainMock,
 }));
 
 vi.doMock('../../src/utils/honeypot', () => ({
@@ -185,7 +173,6 @@ vi.doMock('../../src/utils/provider', () => ({
     }),
     getWallet: vi.fn().mockReturnValue({ address: '0xWallet' }),
     getWsProvider: vi.fn().mockReturnValue(null),
-    removeWsProvider: vi.fn(),
 }));
 
 vi.doMock('../../src/utils/txManager', () => ({
@@ -221,7 +208,6 @@ vi.doMock('../../src/anti-rug/allowlist', () => ({
 vi.doMock('../../src/api/ws/broadcaster', () => ({
     broadcast: broadcastMock,
     addClient: vi.fn(),
-    removeClient: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(0),
 }));
 
@@ -299,7 +285,7 @@ function makeCtx() {
             snipeAmount: '0.01',
             maxCapital: '1.0',
             gasBuffer: '0.005',
-            // ETH chain template (chainRegistry.ts:204 / test/fixtures/chainConfig.ts:62).
+            // ETH chain template (chainRegistry.ts:204).
             // Required by the Plan 21.2-08 buy-time entry affordability gate, which
             // reads chain.gas.maxGasLimit to price the worst-case guaranteed exit.
             gas: { type: 'eip1559', multiplier: 1.2, maxGasLimit: 300_000n },
@@ -377,7 +363,6 @@ function rearmHappyPath() {
         reason: '',
         evidence: { buyTaxBps: 0, sellTaxBps: 0, method: 'exactInputSingle', dexType: 'v2' },
     });
-    isBlacklistedTokenForChainMock.mockReset().mockResolvedValue(false);
     isLiquidityLockedForChainMock.mockReset().mockResolvedValue(true);
     isLiquiditySufficientForChainMock.mockReset().mockResolvedValue(true);
     checkTokenMetadataForChainMock.mockReset().mockResolvedValue(true);

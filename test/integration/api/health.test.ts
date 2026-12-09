@@ -2,7 +2,7 @@
 // Health endpoint tests: 200 ok when connected, 503 degraded when disconnected.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
-import { createMockChainContext, createDisconnectedContext } from '../../fixtures/api.fixtures';
+import { createMockChainContext, createDisconnectedChainContext } from '../../fixtures/api.fixtures';
 
 // Mock db module to avoid SQLite initialization in tests
 vi.mock('../../../src/utils/db', () => ({
@@ -80,7 +80,7 @@ describe('GET /health', () => {
     });
 
     it('returns 503 when chain disconnected', async () => {
-        const ctx = createDisconnectedContext();
+        const ctx = createDisconnectedChainContext();
         const app = express();
         app.use('/health', healthRoutes([ctx]));
 

@@ -53,7 +53,7 @@ export interface LockedShareInput {
     now: number;
 }
 
-export type IgnoredReason = 'amount-not-reported' | 'unlock-time-not-reported' | 'locker-not-reported' | 'expired' | 'custody-not-read';
+type IgnoredReason = 'amount-not-reported' | 'unlock-time-not-reported' | 'locker-not-reported' | 'expired' | 'custody-not-read';
 
 export interface LockedShareResult {
     /** Locked plus burned share of the LP supply in basis points, 0..10000, rounded down. */

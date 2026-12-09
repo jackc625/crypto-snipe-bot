@@ -30,7 +30,7 @@ const REAL_DATE_NOW: () => number = Date.now;
 export const realSleep = (ms: number): Promise<void> => new Promise<void>((resolve) => REAL_SET_TIMEOUT(resolve, ms));
 export const realNowMs = (): number => REAL_DATE_NOW();
 
-export const BUY_CHILD_FIXTURE = 'test/realpath/fixtures/buyKillChild.ts';
+const BUY_CHILD_FIXTURE = 'test/realpath/fixtures/buyKillChild.ts';
 
 interface Forwarded {
     readonly url: string;

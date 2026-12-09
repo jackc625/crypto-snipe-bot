@@ -31,11 +31,11 @@ const REAL_SET_TIMEOUT: (cb: () => void, ms: number) => unknown = globalThis.set
 const REAL_DATE_NOW: () => number = Date.now;
 
 /** The retry step and the longest wait for the mutex (real time). */
-export const SENTINEL_MUTEX_RETRY_MS = 500;
-export const SENTINEL_MUTEX_MAX_WAIT_MS = 10 * 60_000;
+const SENTINEL_MUTEX_RETRY_MS = 500;
+const SENTINEL_MUTEX_MAX_WAIT_MS = 10 * 60_000;
 
 /** The folder of the mutex's lock file (inside the OS temp folder, never the live lock folder). */
-export const SENTINEL_MUTEX_DIR = path.join(os.tmpdir(), 'csb-test-sentinel-mutex');
+const SENTINEL_MUTEX_DIR = path.join(os.tmpdir(), 'csb-test-sentinel-mutex');
 
 function realSleep(ms: number): Promise<void> {
     return new Promise<void>((resolve) => REAL_SET_TIMEOUT(resolve, ms));
@@ -74,7 +74,7 @@ export function sentinelWalletAddress(): string {
 }
 
 /** The mutex lock file for the sentinel wallet. */
-export function sentinelMutexFile(): string {
+function sentinelMutexFile(): string {
     return path.join(SENTINEL_MUTEX_DIR, `${sentinelWalletAddress()}.lock`);
 }
 

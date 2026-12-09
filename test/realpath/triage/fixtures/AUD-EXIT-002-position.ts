@@ -32,7 +32,7 @@ export const ERC20 = new Interface([
 ]);
 
 export const GET_AMOUNTS_OUT = V2_ROUTER.getFunction('getAmountsOut')!.selector;
-export const QUOTE_EXACT_INPUT_SINGLE = V3_QUOTER.getFunction('quoteExactInputSingle')!.selector;
+const QUOTE_EXACT_INPUT_SINGLE = V3_QUOTER.getFunction('quoteExactInputSingle')!.selector;
 
 export function opLogged(op: string, from = 0): boolean {
     return recordedLogs()

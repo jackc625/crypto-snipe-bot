@@ -135,7 +135,7 @@ export function scanRepoRecordings(repoRoot: string): { files: number; violation
 // ---------------------------------------------------------------------------------------------
 
 /** The hash-carrying keys src/ uses in its logs and DB columns (plan 23-20, read 2026-11-09). */
-export const HASH_KEYS: ReadonlySet<string> = new Set([
+const HASH_KEYS: ReadonlySet<string> = new Set([
     'hash',
     'txHash',
     'tx_hash',
@@ -152,7 +152,7 @@ export const HASH_KEYS: ReadonlySet<string> = new Set([
     'transactionHash',
 ]);
 /** The HASH_KEYS that hold a transaction hash (the rest: bundleHash, blockHash, parentHash, relayHash). */
-export const TX_HASH_KEYS: ReadonlySet<string> = new Set([...HASH_KEYS].filter((k) => !['bundleHash', 'blockHash', 'parentHash', 'relayHash'].includes(k)));
+const TX_HASH_KEYS: ReadonlySet<string> = new Set([...HASH_KEYS].filter((k) => !['bundleHash', 'blockHash', 'parentHash', 'relayHash'].includes(k)));
 /** Builder identities in the Flashbots stats log: 48-byte BLS public keys. */
 const BUILDER_KEY_ARRAYS: ReadonlySet<string> = new Set(['consideredByBuilders', 'sealedByBuilders']);
 /** The public hosts src/ itself names; anything else must be loopback. */
@@ -275,7 +275,7 @@ function parseSigned(raw: string): Transaction | null {
 }
 
 /** What one recording file itself proves (WR-33): its signed transactions, bundles and addresses. */
-export interface RecordingFacts {
+interface RecordingFacts {
     /** Lower-case hashes of every signed transaction the file carries (raw, txs, signedTransactions, a bloXroute transaction). */
     txHashes: Set<string>;
     /** Lower-case bundle hashes of every txs / signedTransactions body whose transactions all parse. */
@@ -313,7 +313,7 @@ interface SignedFacts {
 }
 
 /** The facts of one file: `docs` are its parsed lines (or its one .json document), `text` its raw text. */
-export function recordingFacts(docs: unknown[], text: string, s: Sentinels): RecordingFacts {
+function recordingFacts(docs: unknown[], text: string, s: Sentinels): RecordingFacts {
     const facts: RecordingFacts = { txHashes: new Set(), bundleHashes: new Set(), addresses: new Set(sentinelAddresses(s)) };
     for (const m of text.match(ADDRESS_RUN) ?? []) facts.addresses.add(m.toLowerCase());
     // Plan 24-28 (AUD-TESTI-042): one signed transaction appears several times in a file (its submit line, the relay

@@ -85,10 +85,10 @@ export const MUTABLE_SELECTORS: readonly string[] = [
 export const EIP1967_IMPLEMENTATION_SLOT = '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc';
 
 /** EIP-1967: bytes32(uint256(keccak256('eip1967.proxy.admin')) - 1), the upgrade admin of a transparent proxy. */
-export const EIP1967_ADMIN_SLOT = '0xb53127684a568b3173ae13b9f8a6016e243e63b6e8ee1178d6a717850b5d6103';
+const EIP1967_ADMIN_SLOT = '0xb53127684a568b3173ae13b9f8a6016e243e63b6e8ee1178d6a717850b5d6103';
 
 /** EIP-1967: bytes32(uint256(keccak256('eip1967.proxy.beacon')) - 1), the beacon of a beacon proxy. */
-export const EIP1967_BEACON_SLOT = '0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50';
+const EIP1967_BEACON_SLOT = '0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50';
 
 /** UUPS upgrade entry points (no 0x, lowercase): upgradeTo(address), upgradeToAndCall(address,bytes). */
 export const UUPS_UPGRADE_SELECTORS: readonly string[] = ['3659cfe6', '4f1ef286'] as const;
@@ -112,7 +112,7 @@ function bareHex(code: string): string {
  * The implementation an EIP-1167 minimal proxy delegates to (lowercase 0x address), or null when
  * `code` is not exactly one of the EIP1167_FORMS.
  */
-export function eip1167Implementation(code: string): string | null {
+function eip1167Implementation(code: string): string | null {
     const hex = bareHex(code);
     for (const { prefix, suffix } of EIP1167_FORMS) {
         if (hex.length === prefix.length + 40 + suffix.length && hex.startsWith(prefix) && hex.endsWith(suffix)) {
@@ -303,7 +303,7 @@ function foldBinary(op: number, a: bigint, b: bigint): bigint | null {
  * PROOF_STEP_BUDGET steps: not proven (false). Over-approximating the reachable paths can only fail
  * the proof, never pass one that should fail.
  */
-export function delegatesOnlyToImplementationSlot(code: string): boolean {
+function delegatesOnlyToImplementationSlot(code: string): boolean {
     const hex = bareHex(code);
     const size = hex.length / 2;
     const dests = jumpDestinations(hex);

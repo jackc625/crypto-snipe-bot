@@ -154,7 +154,6 @@ vi.doMock('../../src/telegramListener', () => ({
 vi.doMock('../../src/api/ws/broadcaster', () => ({
     broadcast: broadcastMock,
     addClient: vi.fn(),
-    removeClient: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(0),
 }));
 
@@ -167,7 +166,6 @@ vi.doMock('../../src/utils/provider', () => ({
     // test, and since 24-06 (D-08) the boot reads the signing wallet's address for its owner step.
     getWallet: () => ({ address: '0xWallet' }),
     getWsProvider: vi.fn().mockReturnValue(null),
-    removeWsProvider: vi.fn(),
 }));
 
 vi.doMock('../../src/utils/txManager', () => ({

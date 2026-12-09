@@ -167,28 +167,18 @@ vi.mock('../../../src/utils/db', () => ({
 
 // Heavyweight transitive imports — silence them (mirrors botWiring.test.ts).
 vi.mock('../../../src/utils/tokenSafety', () => ({
-    checkTokenMetadata: vi.fn(),
-    isLiquidityLocked: vi.fn(),
-    simulateSwap: vi.fn(),
-    checkHoneypot: vi.fn(),
-    isBlacklistedToken: vi.fn(),
-    isLiquiditySufficient: vi.fn(),
-    isKnownBadToken: vi.fn(),
-    hasMaxWalletOrTxLimits: vi.fn(),
-    simulateSell: vi.fn(),
     isLiquidityLockedForChain: vi.fn(),
     simulateSwapForChain: vi.fn(),
     isLiquiditySufficientForChain: vi.fn(),
     isKnownBadTokenForChain: vi.fn(),
     checkTokenMetadataForChain: vi.fn(),
     hasMaxWalletOrTxLimitsForChain: vi.fn(),
-    isBlacklistedTokenForChain: vi.fn(),
 }));
 vi.mock('../../../src/utils/honeypot', () => ({ simulateHoneypotRoundtrip: vi.fn() }));
 vi.mock('../../../src/utils/honeypot/bytecodeScan', () => ({ isMutableTokenForChain: vi.fn() }));
 vi.mock('../../../src/utils/honeypot/sanitize', () => ({ sanitizeReason: vi.fn().mockReturnValue('sanitized') }));
 vi.mock('../../../src/utils/notifier', () => ({ sendTelegramAlert: vi.fn(), sendCtxAlert: vi.fn().mockResolvedValue(undefined) }));
-vi.mock('../../../src/utils/provider', () => ({ getProvider: vi.fn(), getWallet: vi.fn(), getWsProvider: vi.fn(), removeWsProvider: vi.fn() }));
+vi.mock('../../../src/utils/provider', () => ({ getProvider: vi.fn(), getWallet: vi.fn(), getWsProvider: vi.fn() }));
 vi.mock('../../../src/utils/txManager', () => ({ sendTxWithRetry: vi.fn(), createMevStrategy: vi.fn(), escalatePrivateSell: vi.fn() }));
 vi.mock('../../../src/utils/exitManager', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).

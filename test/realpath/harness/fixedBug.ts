@@ -29,7 +29,7 @@
 import { expect } from 'vitest';
 
 /** One correct-behavior claim that passed, as stored on ctx.task.meta.fixedClaims. */
-export interface FixedClaimRecord {
+interface FixedClaimRecord {
     id: string;
     claim: string;
 }

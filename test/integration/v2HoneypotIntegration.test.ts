@@ -43,7 +43,6 @@ const loggerErrorMock = vi.fn();
 // All safety-bank functions default to "happy path" so the path under test
 // reaches the gate-under-test. Tests can override per-case via mockReturnValueOnce
 // or by reassigning the resolved value before invoking the handler.
-const isBlacklistedTokenForChainMock = vi.fn().mockResolvedValue(false);
 const isLiquidityLockedForChainMock = vi.fn().mockResolvedValue(true);
 const isLiquiditySufficientForChainMock = vi.fn().mockResolvedValue(true);
 const checkTokenMetadataForChainMock = vi.fn().mockResolvedValue(true);
@@ -109,7 +108,6 @@ vi.doMock('../../src/utils/tokenSafety', () => ({
     isKnownBadTokenForChain: isKnownBadTokenForChainMock,
     checkTokenMetadataForChain: checkTokenMetadataForChainMock,
     hasMaxWalletOrTxLimitsForChain: hasMaxWalletOrTxLimitsForChainMock,
-    isBlacklistedTokenForChain: isBlacklistedTokenForChainMock,
 }));
 
 vi.doMock('../../src/utils/notifier', () => ({
@@ -258,7 +256,7 @@ function makeMockCtx() {
             snipeAmount: '0.003',
             maxCapital: '1.0',
             gasBuffer: '0.005',
-            // ETH chain template (chainRegistry.ts:204 / test/fixtures/chainConfig.ts:62).
+            // ETH chain template (chainRegistry.ts:204).
             // Required by the Plan 21.2-08 buy-time entry affordability gate, which
             // reads chain.gas.maxGasLimit + chain.gasBuffer to price the worst-case
             // guaranteed exit just before the buy submit.
@@ -329,7 +327,6 @@ describe('Phase 18 plan 18-10 — bot.ts V2 honeypot gate wiring (HONEY-07 + HON
         setPauseStateRunMock.mockReset();
         clearPauseStateRunMock.mockReset();
         // Safety-bank function mocks need re-establishing too.
-        isBlacklistedTokenForChainMock.mockReset().mockResolvedValue(false);
         isLiquidityLockedForChainMock.mockReset().mockResolvedValue(true);
         isLiquiditySufficientForChainMock.mockReset().mockResolvedValue(true);
         checkTokenMetadataForChainMock.mockReset().mockResolvedValue(true);

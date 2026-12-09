@@ -771,7 +771,7 @@ export function telegramListenerConfigured(env: NodeJS.ProcessEnv = process.env)
 }
 
 /** The Telegram allow modes (D-10): nothing is inferred from which allowlists are set. */
-export const TELEGRAM_ALLOW_MODES = Object.freeze(['sender', 'channel', 'both', 'either'] as const);
+const TELEGRAM_ALLOW_MODES = Object.freeze(['sender', 'channel', 'both', 'either'] as const);
 export type TelegramAllowMode = (typeof TELEGRAM_ALLOW_MODES)[number];
 
 /** Every non-numeric key a rule reads. */
@@ -960,14 +960,14 @@ export function readChainEnvSetting(
 const GWEI_TEXT_RE = /^(\d+)(?:\.(\d{1,9}))?$/;
 
 /** Exact gwei text (at most 9 decimals, no exponent) to wei. Throws on anything else. */
-export function gweiTextToWei(text: string): bigint {
+function gweiTextToWei(text: string): bigint {
     const m = GWEI_TEXT_RE.exec(text.trim());
     if (!m) throw new Error(`envNumber: ${JSON.stringify(text)} is not a gwei amount with at most 9 decimals`);
     return BigInt(m[1]) * 1_000_000_000n + BigInt((m[2] ?? '').padEnd(9, '0'));
 }
 
 /** Wei as gwei text, exact, trailing zeros trimmed (100000000000n -> "100", 1500000000n -> "1.5"). */
-export function weiToGweiText(wei: bigint): string {
+function weiToGweiText(wei: bigint): string {
     const whole = wei / 1_000_000_000n;
     const frac = (wei % 1_000_000_000n).toString().padStart(9, '0').replace(/0+$/, '');
     return frac ? `${whole}.${frac}` : whole.toString();
@@ -1043,7 +1043,7 @@ export interface GlobalCrossKeyRule {
 }
 
 /** Thrown by assertEnvNumbers when a GLOBAL_CROSS_KEY_RULES entry fails; the message names the keys. */
-export class EnvCrossKeyError extends Error {
+class EnvCrossKeyError extends Error {
     readonly code = 'ENV_CROSS_KEY_INVALID' as const;
     readonly keys: string[];
 
@@ -1071,7 +1071,7 @@ function effectiveValues(env: NodeJS.ProcessEnv, keys: string[]): number[] | nul
  * them with every other bad setting. A key whose own value is malformed is not judged here (its own
  * parse error reports it).
  */
-export const GLOBAL_CROSS_KEY_RULES: ReadonlyArray<GlobalCrossKeyRule> = Object.freeze([
+const GLOBAL_CROSS_KEY_RULES: ReadonlyArray<GlobalCrossKeyRule> = Object.freeze([
     {
         // 1. The exit watchdog covers one confirm window plus one RPC bound: an exit abandoned at a
         // shorter budget can never land (CR-17). `>=` because the defaults are exactly
@@ -1145,7 +1145,7 @@ export function assertEnvNumbers(
  * Keys a Phase 24 fix deleted with no alias (AC-69): preflight warns when the operator's .env still
  * sets one, naming what replaced it. A warning, not a failure: the bot reads none of them.
  */
-export const DELETED_ENV_KEYS: ReadonlyArray<{ key: string; replacedBy: string; ruling: string }> = Object.freeze([
+const DELETED_ENV_KEYS: ReadonlyArray<{ key: string; replacedBy: string; ruling: string }> = Object.freeze([
     Object.freeze({ key: 'MEV_MAX_PRIORITY_FEE_GWEI', replacedBy: '<PREFIX>_MAX_GAS_PRICE_GWEI (and <PREFIX>_ANTIRUG_MAX_GAS_PRICE_GWEI)', ruling: 'D-17' }),
     Object.freeze({ key: 'MEV_PRIORITY_FEE_STEP_GWEI', replacedBy: '<PREFIX>_PRIORITY_FEE_STEP_GWEI', ruling: 'D-17' }),
 ]);
@@ -1162,7 +1162,7 @@ export function isSecretSettingName(name: string): boolean {
     return /(?:^|_)(?:KEY|TOKEN|SECRET|PASSWORD|PASSPHRASE|SESSION|HASH|AUTH|MNEMONIC)(?:_|$)/.test(name) || /_URL$/.test(name);
 }
 
-export interface EnvProblem {
+interface EnvProblem {
     /** The key, or for a cross-key rule the keys it reads, joined with ' + '. */
     key: string;
     /** What the operator set ('' when unset; 'set' for a secret-named key). */
@@ -1171,7 +1171,7 @@ export interface EnvProblem {
     message: string;
 }
 
-export interface EnvEffectiveValue {
+interface EnvEffectiveValue {
     key: string;
     /** The value in effect: the operator's text, the default, 'none (...)' for an optional key, or 'set'/'unset' for a secret-named key. */
     value: string;

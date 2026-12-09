@@ -56,7 +56,7 @@ import type { Timeline } from './capture';
 // Shared state
 // ---------------------------------------------------------------------------------------------
 
-export const HARNESS_KEY = Symbol.for('csb.realpath.harness');
+const HARNESS_KEY = Symbol.for('csb.realpath.harness');
 
 export interface LogSinkEntry {
     seq: number;
@@ -91,7 +91,7 @@ export interface Stray {
     detail: string;
 }
 
-export interface HttpRoute {
+interface HttpRoute {
     prefix: string;
     handler: HttpHandler;
 }
@@ -605,7 +605,7 @@ export interface ReadRevert {
     revert: string;
 }
 
-export interface ReadCall {
+interface ReadCall {
     to: string;
     from: string | undefined;
     data: string;
@@ -634,7 +634,7 @@ export interface CallLogEntry {
 }
 
 /** How a transaction reached the node: the public pool, a relay, or a harness-made other actor. */
-export type TxRoute = 'public' | 'bundle' | 'bloxroute' | 'foreign';
+type TxRoute = 'public' | 'bundle' | 'bloxroute' | 'foreign';
 
 /**
  * Where a transaction is now. `accepted` is pending (public pool, next nonce in line) or held by a
@@ -2470,8 +2470,6 @@ export interface HoldHandle {
     describe(): string;
 }
 
-export type { JsonRpcError };
-
 interface Operation {
     method: string;
     params: unknown;
@@ -2728,7 +2726,7 @@ function intrinsicGas(tx: Transaction): bigint {
 }
 
 /** eth_subscribe / eth_getLogs filter: address (one or a list) and positional topics with OR lists. */
-export function logMatches(log: FakeLog, filter: unknown): boolean {
+function logMatches(log: FakeLog, filter: unknown): boolean {
     const f = (filter ?? {}) as { address?: string | string[]; topics?: Array<string | string[] | null> };
     if (f.address !== undefined && f.address !== null) {
         const list = (Array.isArray(f.address) ? f.address : [f.address]).map(lc);

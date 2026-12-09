@@ -127,9 +127,7 @@ vi.mock('../../../src/utils/db', () => ({
     getBreakerRow: vi.fn(() => undefined),
 }));
 
-vi.mock('../../../src/utils/provider', () => ({
-    removeWsProvider: vi.fn(),
-}));
+vi.mock('../../../src/utils/provider', () => ({}));
 
 // Per-Contract mock — same shape as detectorEvaluator.test.ts (the
 // production evaluator imports `Contract` directly from ethers, so the

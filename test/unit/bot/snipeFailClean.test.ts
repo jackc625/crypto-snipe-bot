@@ -26,7 +26,6 @@ const startExitMonitorMock = vi.fn();
 const updateTradeStatusRunMock = vi.fn();
 const sendCtxAlertMock = vi.fn();
 
-const isBlacklistedTokenForChainMock = vi.fn();
 const isLiquidityLockedForChainMock = vi.fn();
 const isLiquiditySufficientForChainMock = vi.fn();
 const checkTokenMetadataForChainMock = vi.fn();
@@ -55,22 +54,12 @@ const loggerDebugMock = vi.fn();
 const checkEntryExitAffordabilityMock = vi.fn();
 
 vi.doMock('../../../src/utils/tokenSafety', () => ({
-    checkTokenMetadata: vi.fn(),
-    isLiquidityLocked: vi.fn(),
-    simulateSwap: vi.fn(),
-    checkHoneypot: vi.fn(),
-    isBlacklistedToken: vi.fn(),
-    isLiquiditySufficient: vi.fn(),
-    isKnownBadToken: vi.fn(),
-    hasMaxWalletOrTxLimits: vi.fn(),
-    simulateSell: vi.fn(),
     isLiquidityLockedForChain: isLiquidityLockedForChainMock,
     simulateSwapForChain: simulateSwapForChainMock,
     isLiquiditySufficientForChain: isLiquiditySufficientForChainMock,
     isKnownBadTokenForChain: isKnownBadTokenForChainMock,
     checkTokenMetadataForChain: checkTokenMetadataForChainMock,
     hasMaxWalletOrTxLimitsForChain: hasMaxWalletOrTxLimitsForChainMock,
-    isBlacklistedTokenForChain: isBlacklistedTokenForChainMock,
 }));
 
 vi.doMock('../../../src/utils/honeypot', () => ({ simulateHoneypotRoundtrip: simulateHoneypotRoundtripMock }));
@@ -135,7 +124,6 @@ vi.doMock('../../../src/utils/provider', () => ({
     getProvider: vi.fn(),
     getWallet: vi.fn(),
     getWsProvider: vi.fn().mockReturnValue(null),
-    removeWsProvider: vi.fn(),
 }));
 
 vi.doMock('../../../src/utils/txManager', () => ({
@@ -168,7 +156,6 @@ vi.doMock('../../../src/anti-rug/allowlist', () => ({ verifyAllowlistAtStartup: 
 vi.doMock('../../../src/api/ws/broadcaster', () => ({
     broadcast: vi.fn(),
     addClient: vi.fn(),
-    removeClient: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(0),
 }));
 vi.doMock('../../../src/riskManager', () => ({
@@ -268,7 +255,6 @@ function rearm() {
         reason: '',
         evidence: { buyTaxBps: 0, sellTaxBps: 0, method: 'exactInputSingle', dexType: 'v2' },
     });
-    isBlacklistedTokenForChainMock.mockReset().mockResolvedValue(false);
     isLiquidityLockedForChainMock.mockReset().mockResolvedValue(true);
     isLiquiditySufficientForChainMock.mockReset().mockResolvedValue(true);
     checkTokenMetadataForChainMock.mockReset().mockResolvedValue(true);

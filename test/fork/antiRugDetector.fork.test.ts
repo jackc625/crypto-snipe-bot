@@ -116,9 +116,7 @@ vi.mock('../../src/utils/db', () => ({
     getAntirugDryRunStarted: { get: vi.fn().mockReturnValue(undefined) },
 }));
 
-vi.mock('../../src/utils/provider', () => ({
-    removeWsProvider: vi.fn(),
-}));
+vi.mock('../../src/utils/provider', () => ({}));
 
 // Per-Contract mock dispatcher (same pattern as detectorEvaluator.test.ts).
 let pairGetReservesMock: ReturnType<typeof vi.fn>;

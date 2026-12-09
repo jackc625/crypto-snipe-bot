@@ -221,7 +221,6 @@ vi.mock('../../src/utils/db', () => ({
 vi.mock('../../src/api/ws/broadcaster', () => ({
     broadcast: broadcastSpy,
     addClient: vi.fn(),
-    removeClient: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(0),
 }));
 
@@ -601,7 +600,6 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
         vi.doMock('../../src/api/ws/broadcaster', () => ({
             broadcast: vi.fn(),
             addClient: vi.fn(),
-            removeClient: vi.fn(),
             getClientCount: vi.fn().mockReturnValue(0),
         }));
         vi.doMock('../../src/utils/provider', () => ({
@@ -611,7 +609,6 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
             }),
             getWallet: vi.fn().mockReturnValue({ address: '0xWallet' }),
             getWsProvider: vi.fn().mockReturnValue(null),
-            removeWsProvider: vi.fn(),
         }));
         vi.doMock('../../src/utils/txManager', () => ({
             sendTxWithRetry: sendTxWithRetrySpy,
@@ -628,16 +625,6 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
         }));
         // Safety-bank: all checks pass so CP1 is the gate that catches the pause.
         vi.doMock('../../src/utils/tokenSafety', () => ({
-            checkTokenMetadata: vi.fn(),
-            isLiquidityLocked: vi.fn(),
-            simulateSwap: vi.fn(),
-            checkHoneypot: vi.fn(),
-            isBlacklistedToken: vi.fn(),
-            isLiquiditySufficient: vi.fn(),
-            isKnownBadToken: vi.fn(),
-            hasHighTransferTax: vi.fn(),
-            hasMaxWalletOrTxLimits: vi.fn(),
-            simulateSell: vi.fn(),
             isLiquidityLockedForChain: vi.fn().mockResolvedValue(true),
             simulateSwapForChain: vi.fn().mockResolvedValue(true),
             isLiquiditySufficientForChain: vi.fn().mockResolvedValue(true),
@@ -646,7 +633,6 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
             // hasHighTransferTaxForChain removed (plan 21.1-03): function deleted
             // from tokenSafety.ts; this mock entry was inert (false = allow).
             hasMaxWalletOrTxLimitsForChain: vi.fn().mockResolvedValue(false),
-            isBlacklistedTokenForChain: vi.fn().mockResolvedValue(false),
         }));
         vi.doMock('../../src/utils/honeypot', () => ({
             simulateHoneypotRoundtrip: vi.fn().mockResolvedValue({

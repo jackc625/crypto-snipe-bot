@@ -225,7 +225,7 @@ export function installSellPath(sc: Scenario, opts: { bought: bigint }): void {
  * the scenario token (sent at any time, before or after a caller's `fromSubmit`): each is mined one
  * slot (12 s) after `firstSeen` first saw it, a bundle only in a block it targets, as a builder would.
  */
-export function landPrivateApprovals(sc: Scenario, firstSeen: Map<string, number>): void {
+function landPrivateApprovals(sc: Scenario, firstSeen: Map<string, number>): void {
     const { node } = sc;
     const wallet = sc.wallet.address.toLowerCase();
     const token = getAddress(sc.token);

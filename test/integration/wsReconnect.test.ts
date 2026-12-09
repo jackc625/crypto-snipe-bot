@@ -11,7 +11,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createMockProvider } from '../helpers/mockProvider';
 
 // ---------------------------------------------------------------------------
-// Provider cache lifecycle (getWsProvider/removeWsProvider)
+// Provider cache lifecycle (getWsProvider; removeWsProvider, which no bot path called since plan
+// 24-07, and its two cases were removed in plan 25-20)
 // ---------------------------------------------------------------------------
 
 describe('WebSocket provider cache lifecycle', () => {
@@ -98,27 +99,6 @@ describe('WebSocket provider cache lifecycle', () => {
         const provider2 = mod.getWsProvider('eth', 'wss://test.io', 1);
 
         expect(provider1).toBe(provider2);
-    });
-
-    it('removeWsProvider removes from cache, next getWsProvider creates NEW instance', async () => {
-        const { mod, mockWsInstances } = await importProvider();
-
-        const provider1 = mod.getWsProvider('eth', 'wss://test.io', 1);
-        expect(mockWsInstances.length).toBe(1);
-
-        mod.removeWsProvider('eth');
-        expect(mockWsInstances[0].destroyed).toBe(true);
-
-        const provider2 = mod.getWsProvider('eth', 'wss://test.io', 1);
-        expect(mockWsInstances.length).toBe(2);
-        expect(provider2).not.toBe(provider1);
-    });
-
-    it('removeWsProvider is safe to call when no provider exists', async () => {
-        const { mod } = await importProvider();
-
-        // Should not throw
-        expect(() => mod.removeWsProvider('nonexistent')).not.toThrow();
     });
 });
 

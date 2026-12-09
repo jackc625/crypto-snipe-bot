@@ -34,7 +34,6 @@ vi.mock('../../../src/api/ws/broadcaster', () => ({
     broadcast: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(1), // Simulate 1 connected client
     addClient: vi.fn(),
-    removeClient: vi.fn(),
 }));
 
 vi.mock('../../../src/api/ws/handler', () => ({

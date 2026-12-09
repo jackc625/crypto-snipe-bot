@@ -14,12 +14,12 @@ import * as path from 'path';
 import { ethers } from 'ethers';
 import { FORK_ONLY_TEST_KEY, requireRealMainnetGate } from '../helpers/realMainnetGate';
 
-export const LOCAL_FORK_URL = 'http://127.0.0.1:8545';
+const LOCAL_FORK_URL = 'http://127.0.0.1:8545';
 
 export const WETH = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
 export const V2_ROUTER = '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D';
 export const V2_FACTORY = '0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f';
-export const V3_FACTORY = '0x1F98431c8aD98523631AE4a59f267346ea31F984';
+const V3_FACTORY = '0x1F98431c8aD98523631AE4a59f267346ea31F984';
 export const V3_NPM = '0xC36442b4a4522E871399CD717aBDD847Ab11FE88';
 export const V3_QUOTER_V2 = '0x61fFE014bA17989E743c5F6cB21bF9697530B21e';
 export const V3_SWAP_ROUTER02 = '0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45';
@@ -29,7 +29,7 @@ export const ROUTINE_SLIPPAGE_BPS = 500n;
 /** Today's per-chain ETH snipe amount (src/chainRegistry.ts eth defaultSnipeAmount '0.01'). */
 export const ETH_SNIPE_AMOUNT_WEI = ethers.parseEther('0.01');
 
-export const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
+const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 export const FIXTURES = path.join(REPO_ROOT, 'test', 'fork', 'fixtures');
 
 export const ERC20_RW_ABI = [
@@ -53,7 +53,7 @@ export const V3_POOL_RW_ABI = [
     'function fee() view returns (uint24)',
     'function tickSpacing() view returns (int24)',
 ];
-export const V3_FACTORY_RW_ABI = ['function getPool(address tokenA, address tokenB, uint24 fee) view returns (address pool)'];
+const V3_FACTORY_RW_ABI = ['function getPool(address tokenA, address tokenB, uint24 fee) view returns (address pool)'];
 export const V3_NPM_ABI = [
     'function createAndInitializePoolIfNecessary(address token0, address token1, uint24 fee, uint160 sqrtPriceX96) payable returns (address pool)',
     'function mint(tuple(address token0, address token1, uint24 fee, int24 tickLower, int24 tickUpper, uint256 amount0Desired, uint256 amount1Desired, uint256 amount0Min, uint256 amount1Min, address recipient, uint256 deadline) params) payable returns (uint256 tokenId, uint128 liquidity, uint256 amount0, uint256 amount1)',
@@ -205,7 +205,7 @@ export interface TxFees {
 }
 
 /** The fee fields of a mined transaction as ethers returns it (type 2 and later carry the EIP-1559 pair). */
-export function txFeesOf(t: { type?: number | null; gasPrice?: bigint | null; maxFeePerGas?: bigint | null; maxPriorityFeePerGas?: bigint | null }): TxFees {
+function txFeesOf(t: { type?: number | null; gasPrice?: bigint | null; maxFeePerGas?: bigint | null; maxPriorityFeePerGas?: bigint | null }): TxFees {
     const eip1559 = t.maxFeePerGas != null && t.maxPriorityFeePerGas != null && (t.type == null || t.type >= 2);
     return eip1559
         ? { gasPrice: null, maxFeePerGas: t.maxFeePerGas as bigint, maxPriorityFeePerGas: t.maxPriorityFeePerGas as bigint }
@@ -328,7 +328,7 @@ export async function deadlineFrom(provider: ethers.JsonRpcProvider): Promise<bi
 }
 
 /** The FakeToken artifact the fork globalSetup compiles into contracts/artifacts/ (npx hardhat compile, cwd contracts/). */
-export function fakeTokenArtifact(): { abi: ethers.InterfaceAbi; bytecode: string } {
+function fakeTokenArtifact(): { abi: ethers.InterfaceAbi; bytecode: string } {
     const p = path.join(REPO_ROOT, 'contracts', 'artifacts', 'contracts', 'FakeToken.sol', 'FakeToken.json');
     if (!fs.existsSync(p)) throw new Error(`FakeToken artifact missing at ${p}: the fork globalSetup compiles contracts first`);
     const a = JSON.parse(fs.readFileSync(p, 'utf8')) as { abi: ethers.InterfaceAbi; bytecode: string };
@@ -642,7 +642,7 @@ export function prefixTimestamps(count: number, originalTs: number, latestTs: nu
     return { prefix: Array.from({ length: count }, (_, i) => start + i), replay: start + count };
 }
 
-export type ReplayMode = 'exact' | 'mins-zeroed' | 'block-prefix' | 'block-prefix-mins-zeroed';
+type ReplayMode = 'exact' | 'mins-zeroed' | 'block-prefix' | 'block-prefix-mins-zeroed';
 
 export interface ReplayResult {
     receipt: ethers.TransactionReceipt;
@@ -761,7 +761,7 @@ export async function replayTx(
 }
 
 /** ETH received by `wallet` in `receipt`: the balance change plus the gas the wallet paid. */
-export async function ethReceived(provider: ethers.JsonRpcProvider, wallet: string, before: bigint, receipt: ethers.TransactionReceipt): Promise<bigint> {
+async function ethReceived(provider: ethers.JsonRpcProvider, wallet: string, before: bigint, receipt: ethers.TransactionReceipt): Promise<bigint> {
     const after = await provider.getBalance(wallet, receipt.blockNumber);
     return after - before + receipt.gasUsed * receipt.gasPrice;
 }

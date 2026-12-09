@@ -27,11 +27,6 @@ vi.mock('axios', () => ({
     default: { get: mockAxiosGet, post: vi.fn() },
 }));
 
-// ---- Mock retry to invoke the inner fn directly ----
-vi.mock('../../../src/utils/retry', () => ({
-    retry: vi.fn((fn: () => Promise<unknown>) => fn()),
-}));
-
 // ---- Mock the module-level logger used inside safetyProviders/unicrypt.ts ----
 vi.mock('../../../src/utils/logger', () => ({
     logger: {

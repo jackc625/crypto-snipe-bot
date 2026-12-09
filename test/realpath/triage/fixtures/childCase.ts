@@ -15,7 +15,7 @@ import { migrateSchema } from '../../../../src/utils/dbSchema';
 import { harnessState } from '../../harness/chain';
 
 export const TS_NODE_BIN = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
-export const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
+const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 
 /** A fresh folder under the OS temp folder, removed after the test. */
 export function tempFolder(label: string): string {

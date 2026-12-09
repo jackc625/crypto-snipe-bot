@@ -75,7 +75,7 @@ class BoundedLru {
 }
 
 /** Default bound of the processed set and the cooldown map (D-11). */
-export const TELEGRAM_PROCESSED_CAP = 10_000;
+const TELEGRAM_PROCESSED_CAP = 10_000;
 const COOLDOWN_MS = 5000; // 5 seconds, per address
 /** chain:address keys whose routing on that chain returned 'routed'. */
 const processedContracts = new BoundedLru(TELEGRAM_PROCESSED_CAP);
@@ -107,7 +107,7 @@ export interface TelegramListenerOptions {
  * the sender list, `channel` the chat on the channel list, `both` both, `either` one of them. A
  * list the mode uses that is empty allows no one; nothing is inferred from which lists are set.
  */
-export function telegramSourceAllowed(
+function telegramSourceAllowed(
     mode: TelegramAllowMode,
     allowedSenders: ReadonlySet<string>,
     allowedChannels: ReadonlySet<string>,

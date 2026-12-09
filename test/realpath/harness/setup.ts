@@ -151,9 +151,6 @@ vi.mock('../../../src/api/ws/broadcaster', () => {
         addClient: (): void => {
             clients += 1;
         },
-        removeClient: (): void => {
-            clients = Math.max(0, clients - 1);
-        },
         getClientCount: (): number => clients,
         broadcast: (type: string, data: unknown): void => {
             const s = state();

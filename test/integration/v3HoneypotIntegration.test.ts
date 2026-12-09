@@ -45,7 +45,6 @@ const loggerWarnMock = vi.fn();
 const loggerErrorMock = vi.fn();
 
 // V3 path uses 5 chain-aware safety functions (no pair-lock / liquidity-sufficient).
-const isBlacklistedTokenForChainMock = vi.fn().mockResolvedValue(false);
 const checkTokenMetadataForChainMock = vi.fn().mockResolvedValue(true);
 // hasHighTransferTaxForChainMock removed (plan 21.1-03): the function it mocked
 // was deleted from tokenSafety.ts. It was inert here anyway — the baseline was
@@ -129,7 +128,6 @@ vi.doMock('../../src/utils/tokenSafety', () => ({
     isKnownBadTokenForChain: isKnownBadTokenForChainMock,
     checkTokenMetadataForChain: checkTokenMetadataForChainMock,
     hasMaxWalletOrTxLimitsForChain: hasMaxWalletOrTxLimitsForChainMock,
-    isBlacklistedTokenForChain: isBlacklistedTokenForChainMock,
 }));
 
 vi.doMock('../../src/utils/notifier', () => ({
@@ -278,7 +276,7 @@ function makeMockCtx() {
             snipeAmount: '0.003',
             maxCapital: '1.0',
             gasBuffer: '0.005',
-            // ETH chain template (chainRegistry.ts:204 / test/fixtures/chainConfig.ts:62).
+            // ETH chain template (chainRegistry.ts:204).
             // Required by the Plan 21.2-08 buy-time entry affordability gate, which
             // reads chain.gas.maxGasLimit + chain.gasBuffer to price the worst-case
             // guaranteed exit just before the V3 buy submit.
@@ -349,7 +347,6 @@ describe('Phase 18 plan 18-10 — bot.ts V3 honeypot gate wiring (HONEY-08 + HON
         getPauseStateGetMock.mockReset().mockReturnValue({ paused: 0 });
         setPauseStateRunMock.mockReset();
         clearPauseStateRunMock.mockReset();
-        isBlacklistedTokenForChainMock.mockReset().mockResolvedValue(false);
         checkTokenMetadataForChainMock.mockReset().mockResolvedValue(true);
         hasMaxWalletOrTxLimitsForChainMock.mockReset().mockResolvedValue(false);
         isKnownBadTokenForChainMock.mockReset().mockResolvedValue(false);

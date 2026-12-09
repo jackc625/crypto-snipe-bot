@@ -26,7 +26,7 @@ import { secondV2Launch, type SecondV2Launch } from './AUD-TX-002-two-tokens';
 import { secondLaunch, type SecondLaunch } from './AUD-TX-003-second-launch';
 import { missBundlesUntil } from './AUD-TX-002-lock';
 
-export function walletPublicSends(sc: Scenario, fromSubmit = 0): Submitted[] {
+function walletPublicSends(sc: Scenario, fromSubmit = 0): Submitted[] {
     const w = sc.wallet.address.toLowerCase();
     return sc.node.submitted.slice(fromSubmit).filter((s) => s.route === 'public' && (s.tx.from ?? '').toLowerCase() === w);
 }
@@ -74,10 +74,8 @@ export async function deliberatePublicSent(
 }
 
 export type TakeoverChain = 'base' | 'bsc';
-export const FEE_PREFIX: Record<TakeoverChain, string> = { base: 'BASE', bsc: 'BSC' };
+const FEE_PREFIX: Record<TakeoverChain, string> = { base: 'BASE', bsc: 'BSC' };
 export const BLOCK_MS: Record<TakeoverChain, number> = { base: 2_000, bsc: 3_000 };
-/** PUBLIC_TX_WAIT_MS in test/.env.test. */
-export const SETTLE_WAIT_MS = 60_000;
 /** The bounded observation window after the anti-rug dispatch: five minutes of fake time. */
 export const TAKEOVER_WINDOW_MS = 5 * 60_000;
 export const GWEI = 1_000_000_000n;
@@ -92,12 +90,6 @@ export const RUG = {
         v2ReservePctBelow: null,
     },
 };
-
-/** Decimal gwei text to wei (at most 9 decimals). */
-export function gweiWei(text: string): bigint {
-    const [i, f = ''] = text.split('.');
-    return BigInt(i) * GWEI + BigInt((f + '000000000').slice(0, 9));
-}
 
 /** The wallet's public transactions the node holds as accepted, but those in `held`. */
 export function walletAccepted(sc: Scenario, held: ReadonlySet<string>): string[] {
@@ -211,13 +203,6 @@ export async function dispatchAntiRug(w: TwoTokenWorld): Promise<Dispatch> {
         () => (result = 'threw'),
     );
     return { from, at, alertFrom, settled: () => result !== undefined, result: () => result };
-}
-
-/** The wallet's transactions for T (its approval or its sell) the node accepted since the dispatch. */
-export function tSends(w: TwoTokenWorld, d: Dispatch): Submitted[] {
-    const wa = w.sc.wallet.address.toLowerCase();
-    const targets = new Set([w.sc.token.toLowerCase(), w.sc.dex.swapRouterAddress.toLowerCase()]);
-    return w.sc.node.submitted.slice(d.from).filter((s) => (s.tx.from ?? '').toLowerCase() === wa && targets.has((s.tx.to ?? '').toLowerCase()));
 }
 
 export const ETH_BLOCK_MS = 12_000;
@@ -350,14 +335,6 @@ export async function dispatchEthAntiRug(w: DeliberateWorld): Promise<Dispatch> 
         () => (result = 'threw'),
     );
     return { from, at, alertFrom, settled: () => result !== undefined, result: () => result };
-}
-
-/** The deliberate buy's outcome, from its log line (a preemption) or its result. */
-export function deliberateOutcome(w: DeliberateWorld): string {
-    const preempted = opEntries('buy.preempted-by-antirug').find((e) => e.kind === 'deliberate');
-    if (preempted) return `NONCE_LOCK_PREEMPTED:${String(preempted.via ?? 'other')}`;
-    const r = w.buyResult();
-    return r === undefined ? 'unsettled' : r === null ? 'null' : r === 'threw' ? 'threw' : 'landed';
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -52,7 +52,6 @@ vi.mock('../../src/utils/db', () => ({
 vi.mock('../../src/api/ws/broadcaster', () => ({
     broadcast: broadcastSpy,
     addClient: vi.fn(),
-    removeClient: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(0),
 }));
 

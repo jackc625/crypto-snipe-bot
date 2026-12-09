@@ -19,13 +19,6 @@ export function addClient(ws: WebSocket): void {
 }
 
 /**
- * Remove a client from the authenticated set.
- */
-export function removeClient(ws: WebSocket): void {
-    authenticatedClients.delete(ws);
-}
-
-/**
  * Get the number of connected authenticated clients.
  */
 export function getClientCount(): number {

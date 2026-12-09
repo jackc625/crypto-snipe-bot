@@ -741,7 +741,7 @@ function migrateSchemaSteps(db: Database.Database): void {
 // This module opens no database: the caller hands its own connection in.
 
 /** The legacy JSON state file's name, looked for in the working folder (as db.ts always did). */
-export const LEGACY_JSON_STATE_FILE = '.bot-state.json';
+const LEGACY_JSON_STATE_FILE = '.bot-state.json';
 
 /**
  * What the legacy upgrade would change on this database, read-only: each item in plain words, an
@@ -776,7 +776,7 @@ export interface LegacyUpgradeResult {
 }
 
 /** Thrown when a legacy JSON file waits for an empty trades table but cannot be read as JSON. */
-export class LegacyJsonUnreadableError extends Error {
+class LegacyJsonUnreadableError extends Error {
     readonly code = 'DB_UPGRADE_LEGACY_JSON_UNREADABLE' as const;
     constructor(file: string, why: string) {
         super(

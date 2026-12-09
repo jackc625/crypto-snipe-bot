@@ -29,7 +29,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { expect } from 'vitest';
 
 /** One proven sub-claim, as stored on ctx.task.meta.knownBugs. */
-export interface KnownBugRecord {
+interface KnownBugRecord {
     id: string;
     claim: string;
     /** What correct behavior would give (`correct`), BigInt as text. */

@@ -16,8 +16,9 @@
 // with no is_honeypot field (the scenario's own GoPlus route, re-answered), honeypot.is (v2
 // IsHoneypot and the legacy v1 TokenInfo) a body with no verdict field (routes this test adds; no buy
 // path asks honeypot.is). Measured, per adapter: "absent" when the module does not export it (or the
-// module is gone), else what it answers on the partial body ("safe-on-partial" when the answer is
-// falsy, which every caller read as "not a honeypot", else "blocked-on-partial").
+// module is gone; for honeypot.is, the module file's absence since plan 25-20), else what it answers
+// on the partial body ("safe-on-partial" when the answer is falsy, which every caller read as "not a
+// honeypot", else "blocked-on-partial").
 //
 // Fixed by plan 24-11 Task 12 (OD-30, D-14): goplusHoneypotCheck, honeypotIs.ts, checkHoneypotForChain
 // and the legacy checkHoneypot are deleted. The claim is a fixedBug call whose correct is the
@@ -25,6 +26,8 @@
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { harnessState, type HttpReply, type HttpRequestInfo } from '../harness/chain';
 import { fixedBug } from '../harness/fixedBug';
@@ -47,19 +50,22 @@ describe('AUD-BUY-032: the unused honeypot adapters read a partial API response 
 
         const goplus = (await import('../../../src/utils/safetyProviders/goplus')) as unknown as Record<string, unknown>;
         const tokenSafety = (await import('../../../src/utils/tokenSafety')) as unknown as Record<string, unknown>;
-        let honeypotIs: Record<string, unknown> | null;
-        try {
-            honeypotIs = (await import('../../../src/utils/safetyProviders/honeypotIs')) as unknown as Record<string, unknown>;
-        } catch {
-            honeypotIs = null;
-        }
+        // honeypot.is: D-14 deleted the whole module, so its adapter is measured as the module's absence
+        // on disk (every file the TypeScript/Node resolution of the old import would have loaded). A
+        // file there again is measured 'module-present', which fails the claim like 'safe-on-partial'
+        // would; plan 25-20 replaced the dynamic import of the deleted module with this check (knip:
+        // no unresolved import).
+        const honeypotIsBase = path.resolve(__dirname, '../../../src/utils/safetyProviders/honeypotIs');
+        const honeypotIsPresent = ['.ts', '.js', path.join(path.sep, 'index.ts'), path.join(path.sep, 'index.js')].some((ext) =>
+            fs.existsSync(honeypotIsBase + ext),
+        );
         const verdict = async (fn: unknown, ...args: unknown[]): Promise<string> => {
             if (typeof fn !== 'function') return 'absent';
             return (await stepUntil((fn as Adapter)(...args))) ? 'blocked-on-partial' : 'safe-on-partial';
         };
         const actual = {
             goplusHoneypotAdapter: await verdict(goplus.goplusHoneypotCheck, sc.ctx, sc.token),
-            honeypotIsAdapter: await verdict(honeypotIs?.honeypotIsCheck, sc.ctx, sc.token),
+            honeypotIsAdapter: honeypotIsPresent ? 'module-present' : 'absent',
             legacyHoneypotCheck: await verdict(tokenSafety.checkHoneypot, sc.token),
         };
         // closes-finding: AUD-BUY-032

@@ -145,7 +145,6 @@ vi.mock('../../../src/api/ws/broadcaster', () => ({
     broadcast: vi.fn(),
 }));
 vi.mock('../../../src/utils/provider', () => ({
-    removeWsProvider: vi.fn(),
     getProvider: vi.fn(),
 }));
 

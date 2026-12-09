@@ -117,7 +117,7 @@ export async function stepUntilTrue(predicate: () => boolean, opts: StepOptions 
 }
 
 /** Recent log lines, node calls and strays, so a stall names where the path stopped. */
-export function describeRecent(n = 12): string {
+function describeRecent(n = 12): string {
     const st = harnessState();
     const logs = st.logs
         .slice(-n)
@@ -251,7 +251,7 @@ function closeGraphDb(graph: Graph | null): void {
 // ---------------------------------------------------------------------------------------------
 
 /** Where a graph's database lives: a fresh :memory: database (the default) or a temp file. */
-export type GraphDb = 'memory' | { file: string };
+type GraphDb = 'memory' | { file: string };
 
 export interface LoadGraphOptions {
     db?: GraphDb;
@@ -679,7 +679,7 @@ type ChainContext = ReturnType<ChainRegistryModule['createChainContext']>;
 type ChainConfig = Parameters<ChainRegistryModule['createChainContext']>[0];
 type DexConfigV2 = Extract<ChainConfig['dexes'][number], { dexType: 'v2' }>;
 type DexConfigV3 = Extract<ChainConfig['dexes'][number], { dexType: 'v3' }>;
-export type ScenarioDex<D extends ScenarioDexType> = D extends 'v3' ? DexConfigV3 : DexConfigV2;
+type ScenarioDex<D extends ScenarioDexType> = D extends 'v3' ? DexConfigV3 : DexConfigV2;
 
 /**
  * What each chain's node looks like (D-04: synthetic, real-shaped). BSC blocks carry a zero base

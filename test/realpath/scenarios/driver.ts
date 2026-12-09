@@ -30,7 +30,7 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const FINDINGS_DIR = path.join(REPO_ROOT, '.planning', 'audit', 'findings');
 
 /** Every ID a tag cites must exist as a finding in the register (AC-21). Throws naming a missing one. */
-export function assertTagInRegister(tag: string): string[] {
+function assertTagInRegister(tag: string): string[] {
     const ids = tagIds(tag);
     const known = new Set(
         fs

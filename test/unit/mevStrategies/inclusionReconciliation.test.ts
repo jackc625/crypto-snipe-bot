@@ -1205,7 +1205,6 @@ function installBotMocks(): void {
         isKnownBadTokenForChain: async () => false,
         checkTokenMetadataForChain: async () => true,
         hasMaxWalletOrTxLimitsForChain: async () => false,
-        isBlacklistedTokenForChain: async () => false,
     }));
     vi.doMock('../../../src/utils/honeypot', () => ({
         simulateHoneypotRoundtrip: async () => ({
@@ -1223,7 +1222,6 @@ function installBotMocks(): void {
         getProvider: noop,
         getWallet: noop,
         getWsProvider: noop,
-        removeWsProvider: noop,
     }));
     vi.doMock('../../../src/utils/txManager', () => ({
         sendTxWithRetry: sendTxWithRetrySpy,

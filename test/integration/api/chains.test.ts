@@ -49,7 +49,6 @@ vi.mock('../../../src/api/ws/broadcaster', () => ({
     broadcast: vi.fn(),
     addClient: vi.fn(),
     getClientCount: vi.fn(() => 1),
-    removeClient: vi.fn(),
 }));
 
 // Helper: create supertest-like request function using raw http

@@ -37,7 +37,7 @@ import { tradeRef } from '../utils/positionRef';
 
 const log = logger.child({ module: 'api:emergency-job' });
 
-export type JobPositionState = 'queued' | 'waiting-for-wallet' | 'blocked' | 'selling' | 'settling' | 'sold' | 'failed-held' | 'skipped';
+type JobPositionState = 'queued' | 'waiting-for-wallet' | 'blocked' | 'selling' | 'settling' | 'sold' | 'failed-held' | 'skipped';
 const ACTIVE: ReadonlySet<JobPositionState> = new Set(['queued', 'waiting-for-wallet', 'blocked', 'selling', 'settling']);
 
 /** A pending buy row the job sells (the controls route selects them: every pending trade, D-23). */
@@ -50,7 +50,7 @@ export interface JobTradeRow {
     dex_name: string | null;
 }
 
-export interface JobPositionView {
+interface JobPositionView {
     tradeId: number;
     chain: string;
     token: string;
@@ -143,7 +143,7 @@ function viewOf(p: JobPosition): JobPositionView {
     };
 }
 
-export function jobView(job: Job): JobView {
+function jobView(job: Job): JobView {
     return { jobId: job.jobId, startedAt: job.startedAt, status: isRunning(job) ? 'running' : 'finished', positions: job.positions.map(viewOf) };
 }
 

@@ -1,6 +1,6 @@
 // test/realpath/triage/fixtures/scriptsStatic.ts
-// Phase 23 plan 23-13 Task 2 (AUDIT-02): the static analysis shared by AUD-SCRIPTS-001.test.ts and
-// AUD-SCRIPTS-002.test.ts. Type information only, through the TypeScript compiler API: nothing here
+// Phase 23 plan 23-13 Task 2 (AUDIT-02): the static analysis of AUD-SCRIPTS-002.test.ts (once shared
+// with AUD-SCRIPTS-001.test.ts, deleted in plan 25-07). Type information only, through the TypeScript compiler API: nothing here
 // executes, imports or loads the code it reads, and no source text is pattern-matched.
 //
 // The files come from a directory walk (walkTs of <root>/scripts) passed to ts.createProgram as its
@@ -9,10 +9,9 @@
 // module resolution, esModuleInterop, resolveJsonModule, strict), so imports resolve as they do for
 // the scripts' own ts-node runs.
 //
-// AUD-SCRIPTS-001: relativeImportSpecifiers / unresolvedRelativeImports list each script's relative
-// module specifiers (import and export declarations, import-equals, require() and import() calls) and
-// resolve each with the compiler's own module resolution (ts.resolveModuleName with the program's
-// options).
+// AUD-SCRIPTS-001's helpers (relativeImportSpecifiers / unresolvedRelativeImports: each script's
+// relative specifiers resolved with ts.resolveModuleName) were removed in plan 25-20 (knip): their only
+// user, AUD-SCRIPTS-001.test.ts, was deleted with the two scripts it checked (plan 25-07, 3653e509).
 //
 // AUD-SCRIPTS-002: SigningAnalysis.
 //   Signing sites are identified as the census (.planning/audit/tools/signing-census.ts) identifies
@@ -70,7 +69,7 @@ function cmp(p: string): string {
 }
 
 /** Every .ts file (not .d.ts) under `dir`, recursively, sorted, as posix paths. */
-export function walkTs(dir: string): string[] {
+function walkTs(dir: string): string[] {
     const out: string[] = [];
     const visit = (d: string): void => {
         for (const e of fs.readdirSync(d, { withFileTypes: true })) {
@@ -85,12 +84,12 @@ export function walkTs(dir: string): string[] {
 }
 
 /** The script's name as the register writes it: the file's base name without .ts. */
-export function scriptName(file: string): string {
+function scriptName(file: string): string {
     return path.basename(file).replace(/\.ts$/, '');
 }
 
 /** tsconfig.json's compiler options, as a fresh program needs them (noEmit; Node types only). */
-export const PROGRAM_OPTIONS: ts.CompilerOptions = Object.freeze({
+const PROGRAM_OPTIONS: ts.CompilerOptions = Object.freeze({
     target: ts.ScriptTarget.ES2022,
     module: ts.ModuleKind.CommonJS,
     moduleResolution: ts.ModuleResolutionKind.Node10,
@@ -120,7 +119,7 @@ export function buildScriptsProgram(root: string, extra: ts.CompilerOptions = {}
 }
 
 /** The program's source file for each walked script, in walk order. */
-export function scriptFiles(run: ScriptsProgram): ts.SourceFile[] {
+function scriptFiles(run: ScriptsProgram): ts.SourceFile[] {
     return run.rootNames.map((f) => {
         const sf = run.program.getSourceFile(f);
         if (!sf) throw new Error(`the program has no source file for walked script ${f}`);
@@ -132,47 +131,11 @@ export function scriptFiles(run: ScriptsProgram): ts.SourceFile[] {
 // AUD-SCRIPTS-001: relative imports and the compiler's module resolution
 // ---------------------------------------------------------------------------------------------
 
-/** Every relative module specifier in the file (import/export declarations, import =, require(), import()). */
-export function relativeImportSpecifiers(sf: ts.SourceFile): string[] {
-    const out: string[] = [];
-    const add = (e: ts.Expression | undefined): void => {
-        if (e && ts.isStringLiteralLike(e) && e.text.startsWith('.')) out.push(e.text);
-    };
-    const visit = (n: ts.Node): void => {
-        if (ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) add(n.moduleSpecifier);
-        else if (ts.isImportEqualsDeclaration(n) && ts.isExternalModuleReference(n.moduleReference)) add(n.moduleReference.expression);
-        else if (ts.isCallExpression(n) && n.arguments.length >= 1) {
-            if (n.expression.kind === ts.SyntaxKind.ImportKeyword) add(n.arguments[0]);
-            else if (ts.isIdentifier(n.expression) && n.expression.text === 'require') add(n.arguments[0]);
-        }
-        ts.forEachChild(n, visit);
-    };
-    visit(sf);
-    return out;
-}
-
-export interface UnresolvedImport {
-    script: string;
-    specifier: string;
-}
-
-/** Each walked script's relative specifiers that the compiler's module resolution cannot resolve. */
-export function unresolvedRelativeImports(run: ScriptsProgram): UnresolvedImport[] {
-    const out: UnresolvedImport[] = [];
-    for (const sf of scriptFiles(run)) {
-        for (const spec of relativeImportSpecifiers(sf)) {
-            const r = ts.resolveModuleName(spec, sf.fileName, run.options, ts.sys);
-            if (!r.resolvedModule) out.push({ script: scriptName(sf.fileName), specifier: spec });
-        }
-    }
-    return out;
-}
-
 // ---------------------------------------------------------------------------------------------
 // AUD-SCRIPTS-002: signing sites, lock lifetime and the pause read
 // ---------------------------------------------------------------------------------------------
 
-export type LockClass = 'holds-lock' | 'status-query-only' | 'none';
+type LockClass = 'holds-lock' | 'status-query-only' | 'none';
 
 export interface ScriptRow {
     script: string;

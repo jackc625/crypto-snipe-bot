@@ -184,7 +184,7 @@ function escapeRegExp(s: string): string {
  * URL part of it, so a short value such as "true" or "1" never masks ordinary words. The keys listed
  * in SECRET_KEYS and the RPC/WS URL keys are registered at any length, as before.
  */
-export const MIN_SECRET_VALUE_LENGTH = 8;
+const MIN_SECRET_VALUE_LENGTH = 8;
 
 /** A hex value of at least 32 digits (a private key, an auth key), with or without its 0x prefix. */
 const HEX_SECRET_RE = /^(?:0x)?[0-9a-f]{32,}$/i;

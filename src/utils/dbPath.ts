@@ -111,7 +111,7 @@ export function assertNotProdDbUnderVitest(p: string, repoRoot: string): void {
 // Read-only probe and the guarded open (SAFE-05: AC-24, AC-26, D-08)
 // ---------------------------------------------------------------------------
 
-export interface DbIdentity {
+interface DbIdentity {
     dev: bigint;
     ino: bigint;
 }
@@ -325,7 +325,7 @@ export function assertDbOpenable(p: string, probe: DbProbe, opts: OpenableCheckO
  * upgrades it after a fresh backup. Under Vitest a version-0 file is a fresh test database and is
  * not judged here (the caller creates it).
  */
-export function assertCurrentAndNoPendingUpgrade(p: string, version: number, current: number, pendingItems: readonly string[]): void {
+function assertCurrentAndNoPendingUpgrade(p: string, version: number, current: number, pendingItems: readonly string[]): void {
     const abs = path.resolve(p);
     const step = 'Stop here and run npm run db:upgrade (it takes a fresh backup first), then start again.';
     if (version < current) {

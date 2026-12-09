@@ -27,7 +27,7 @@ const UNICRYPT_API = 'https://api.unicrypt.network/api/v2/locker/pair/';
  * lockerName starts "Unicrypt " or "UNCX ". null when the chain has none. An operator overlay entry
  * is not used: only the registry's own address decides whose LP balance caps a Unicrypt report.
  */
-export function unicryptV2Locker(ctx: ChainContext): string | null {
+function unicryptV2Locker(ctx: ChainContext): string | null {
     const entry = (ctx.chain.antiRug?.allowlistV2 ?? []).find((e) => e.provenance === 'hardcoded' && /^(Unicrypt|UNCX) /.test(e.lockerName));
     return entry ? entry.address.toLowerCase() : null;
 }

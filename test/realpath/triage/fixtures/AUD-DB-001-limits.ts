@@ -31,7 +31,7 @@ import { settleAntiRugArming } from './AUD-TX-002-lock';
 export type LoadOutcome = { loaded: true; result: RiskCheckResult } | { loaded: false; error: string };
 
 /** The reasons src/riskManager.ts canSnipe returns, one per rule, in the order it checks them. */
-export const RISK_RULE_REASONS = ['position_size', 'daily_loss_limit', 'max_positions', 'cooldown', 'exposure_cap'] as const;
+const RISK_RULE_REASONS = ['position_size', 'daily_loss_limit', 'max_positions', 'cooldown', 'exposure_cap'] as const;
 export type RiskRuleReason = (typeof RISK_RULE_REASONS)[number];
 
 async function closeLeakedConnection(): Promise<void> {

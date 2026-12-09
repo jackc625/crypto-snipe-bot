@@ -71,15 +71,15 @@ function wsModule(): WsModule {
 }
 
 /** Reconnect backoff (copied from the reconnect loops it replaces): 1 s doubling to 60 s. */
-export const WS_RECONNECT_BASE_MS = 1_000;
-export const WS_RECONNECT_MAX_MS = 60_000;
+const WS_RECONNECT_BASE_MS = 1_000;
+const WS_RECONNECT_MAX_MS = 60_000;
 /** The heartbeat interval (moved from the anti-rug detector's setupHeartbeat): ping, and terminate on a missed pong. */
-export const WS_HEARTBEAT_INTERVAL_MS = 30_000;
+const WS_HEARTBEAT_INTERVAL_MS = 30_000;
 /**
  * The block-stream health check runs every max(3 x the chain's block time, this) ms. The floor keeps
  * a fast chain (Arbitrum 250 ms) from probing several times a second.
  */
-export const WS_HEALTH_MIN_STALE_MS = 30_000;
+const WS_HEALTH_MIN_STALE_MS = 30_000;
 /** The WebSocket readyState of an open socket (WHATWG values, which ws uses: CONNECTING 0, OPEN 1, CLOSING 2, CLOSED 3). */
 const WS_READY_STATE_OPEN = 1;
 
@@ -88,7 +88,7 @@ const WS_READY_STATE_OPEN = 1;
  * only shortens it (to between 80% and 100% of the step), so no attempt is ever later than the old
  * loops' schedule and chains that dropped together do not retry in lockstep.
  */
-export function wsReconnectDelayMs(attempt: number, random: () => number = Math.random): number {
+function wsReconnectDelayMs(attempt: number, random: () => number = Math.random): number {
     const step = Math.min(WS_RECONNECT_BASE_MS * 2 ** Math.max(0, attempt - 1), WS_RECONNECT_MAX_MS);
     return Math.round(step * (0.8 + 0.2 * random()));
 }
@@ -116,7 +116,7 @@ export interface WsLifecycleEvent {
 }
 
 /** Undo one attach (remove the listeners it added). Errors are caught and logged by the owner. */
-export type WsDetach = () => void | Promise<void>;
+type WsDetach = () => void | Promise<void>;
 
 /** A consumer of a chain's WebSocket: the DEX listeners and anti-rug (D-38). */
 export interface WsSubscriber {
@@ -427,16 +427,6 @@ export class ChainWsOwner {
             }
             this.#entries = [];
         });
-    }
-
-    /** Forget the current provider without a reconnect (removeWsProvider): the next getWsProvider builds a new one. */
-    async release(): Promise<void> {
-        this.#generation += 1;
-        this.#stopHealth();
-        this.#up = false;
-        const provider = this.#current;
-        this.#current = null;
-        if (provider) await destroyQuietly(provider, this.network);
     }
 
     #enqueue<T>(fn: () => T | Promise<T>): Promise<T> {
@@ -991,11 +981,6 @@ export function getWsOwner(network: string, wsUrl: string, chainId?: number): Ch
     return owner;
 }
 
-/** The chain's existing WebSocket owner, if any (shutdown). */
-export function findWsOwner(network: string): ChainWsOwner | undefined {
-    return wsOwners.get(network);
-}
-
 /**
  * Chain IDs of the keys of the legacy single-chain `rpc` table in src/config.ts, which
  * CONFIG.network is validated against at load. A legacy no-argument getProvider() call (pair
@@ -1060,24 +1045,6 @@ export function getWsProvider(network: string, wsUrl: string | null, chainId?: n
     if (!wsUrl) return null;
     const owner = getWsOwner(network, wsUrl, chainId);
     return owner.current ?? owner.create();
-}
-
-/**
- * Forget a chain's current WebSocket provider (destroyed, no reconnect), so the next getWsProvider
- * builds a new one. No bot path calls it since the owner reconnects by itself (plan 24-07).
- */
-export function removeWsProvider(network: string): void {
-    const owner = wsOwners.get(network);
-    if (owner) void owner.release();
-}
-
-/**
- * Destroy the chain's WebSocket owner for good (bot shutdown): no reconnect starts after it, its
- * current provider is destroyed and its subscribers detached. A chain with no owner is a no-op.
- */
-export function destroyWsOwner(network: string): Promise<void> {
-    const owner = wsOwners.get(network);
-    return owner ? owner.destroy() : Promise.resolve();
 }
 
 /**

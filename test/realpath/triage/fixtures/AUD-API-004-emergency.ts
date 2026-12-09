@@ -22,7 +22,7 @@ export interface Reply {
 }
 
 /** One HTTP request to the real dashboard, answered as real I/O (the caller keeps the clock moving). */
-export function rawRequest(port: number, method: 'GET' | 'POST', urlPath: string, cookie: string): Promise<Reply> {
+function rawRequest(port: number, method: 'GET' | 'POST', urlPath: string, cookie: string): Promise<Reply> {
     return new Promise((resolve, reject) => {
         const body = method === 'POST' ? '{}' : '';
         const headers: Record<string, string | number> = { connection: 'close', cookie };

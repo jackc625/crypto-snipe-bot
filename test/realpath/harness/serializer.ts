@@ -72,7 +72,7 @@ import type { TimelineEntry } from './capture';
 
 export const RECORDINGS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'recordings');
 export const UPDATE_SWITCH = 'VITEST_CSB_UPDATE_RECORDINGS';
-export const UPDATE_COMMAND = 'npm run recordings:update -- <test file or name filter>';
+const UPDATE_COMMAND = 'npm run recordings:update -- <test file or name filter>';
 /** AC-22: the explicit empty list, byte for byte. */
 export const EMPTY_SUBMITTED_LINE = '{"submitted":[]}';
 
@@ -122,7 +122,7 @@ const STACK_LINE_RE = /\r?\n[ \t]+at [^\n]*/g;
 // ethers' library version inside its error text: ", version=6.16.0" or "version=6.16.0".
 const ETHERS_VERSION_RE = /,?[ \t]*version=[0-9][0-9A-Za-z.+-]*/g;
 
-export function normalizeString(s: string): string {
+function normalizeString(s: string): string {
     return s
         .replace(STACK_LINE_RE, '')
         .replace(ETHERS_VERSION_RE, '')
@@ -267,7 +267,7 @@ export interface SerializeOptions {
     tag: string;
 }
 
-export const SCENARIO_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const SCENARIO_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /** The recording text of one scenario (see the file header). */
 export function serializeTimeline(entries: readonly TimelineEntry[], opts: SerializeOptions): string {
@@ -376,7 +376,7 @@ function firstDifference(expected: string, actual: string): string {
 // ---------------------------------------------------------------------------------------------
 
 /** The folder under os.tmpdir() that holds one sub-folder per run id. Outside the rail ledger. */
-export const COMPARED_RECORD_DIRNAME = 'crypto-snipe-bot-recordings-compared';
+const COMPARED_RECORD_DIRNAME = 'crypto-snipe-bot-recordings-compared';
 // The rails' run-id rule (test/rails/core.cjs RUN_ID_RE, test/rails/ledgerRun.ts).
 const RUN_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 // One record file per loaded copy of this module (see the file header).
@@ -389,7 +389,7 @@ let warnedWriteFailed = false;
  * equal), 'written' (an update run wrote them), 'differs', 'absent' (no recording), or 'error' (a
  * refusal, such as a carriage return, or a failed write).
  */
-export type RecordedOutcome = 'match' | 'written' | 'differs' | 'absent' | 'error';
+type RecordedOutcome = 'match' | 'written' | 'differs' | 'absent' | 'error';
 
 function recordCompared(file: string, base: string, result: RecordedOutcome): void {
     // Only the real recordings folder (a `dir` override naming it counts as the real folder).

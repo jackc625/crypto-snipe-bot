@@ -84,7 +84,7 @@ class UsageError extends Error {}
 const REPO_ROOT = path.resolve(__dirname, '..');
 /** The recordings folder, repo-relative with a trailing slash. */
 export const RECORDINGS_PREFIX = 'test/realpath/recordings/';
-/** Must equal COMPARED_RECORD_DIRNAME in test/realpath/harness/serializer.ts (the self-test checks). */
+/** Must equal COMPARED_RECORD_DIRNAME in test/realpath/harness/serializer.ts (the self-test checks, reading its declaration). */
 export const RECORD_DIRNAME = 'crypto-snipe-bot-recordings-compared';
 /** The rails' run-id rule (test/rails/core.cjs, test/rails/ledgerRun.ts). */
 const RUN_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -601,7 +601,6 @@ interface SerializerModule {
     RECORDINGS_DIR: string;
     UPDATE_SWITCH: string;
     UPDATE_TOKEN_PREFIX: string;
-    COMPARED_RECORD_DIRNAME: string;
     compareRecording(relPath: string, text: string, opts?: { dir?: string }): 'match' | 'written';
 }
 
@@ -611,6 +610,33 @@ interface NodeModuleCtor {
 }
 
 const SERIALIZER_REL = path.join('test', 'realpath', 'harness', 'serializer.ts');
+
+/**
+ * The serializer's record folder name, read from its declaration in the real source (a module-local
+ * `const COMPARED_RECORD_DIRNAME = '<name>'`; plan 25-20 dropped its export, which only this check
+ * read, at run time, so knip saw no user). Exactly one top-level declaration with a string literal,
+ * else the self-test fails naming what it found.
+ */
+function serializerRecordDirname(): string {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const ts = require('typescript') as typeof import('typescript');
+    const realFile = path.join(REPO_ROOT, SERIALIZER_REL);
+    const sf = ts.createSourceFile(realFile, fs.readFileSync(realFile, 'utf8'), ts.ScriptTarget.ES2022, true);
+    const values: string[] = [];
+    for (const st of sf.statements) {
+        if (!ts.isVariableStatement(st)) continue;
+        for (const d of st.declarationList.declarations) {
+            if (ts.isIdentifier(d.name) && d.name.text === 'COMPARED_RECORD_DIRNAME')
+                values.push(
+                    d.initializer && ts.isStringLiteralLike(d.initializer)
+                        ? d.initializer.text
+                        : `<not a string literal: ${d.initializer?.getText(sf) ?? 'none'}>`,
+                );
+        }
+    }
+    if (values.length !== 1) return `<${values.length} top-level COMPARED_RECORD_DIRNAME declarations in ${SERIALIZER_REL}>`;
+    return values[0];
+}
 
 /**
  * Compile the real serializer source (read from this repo) as a fresh CommonJS module whose own
@@ -755,8 +781,8 @@ function selfTestCases(): CaseOutcome[] {
             if (JSON.stringify(results) !== JSON.stringify(want)) problems.push(`compare results ${JSON.stringify(results)}, expected ${JSON.stringify(want)}`);
             if (fs.readFileSync(path.join(m.rec, 'a.jsonl'), 'utf8') !== a) problems.push('a.jsonl was rewritten');
             if (fs.readFileSync(path.join(m.rec, 'env', 'NEW.json'), 'utf8') !== '{"new":true}\n') problems.push('the update-mode write did not happen');
-            if (ser.COMPARED_RECORD_DIRNAME !== RECORD_DIRNAME)
-                problems.push(`serializer record folder ${ser.COMPARED_RECORD_DIRNAME} != check ${RECORD_DIRNAME}`);
+            const serDirname = serializerRecordDirname();
+            if (serDirname !== RECORD_DIRNAME) problems.push(`serializer record folder ${serDirname} != check ${RECORD_DIRNAME}`);
             const root = path.join(m.tmp, RECORD_DIRNAME);
             const files = fs.existsSync(path.join(root, runId)) ? fs.readdirSync(path.join(root, runId)) : [];
             const fileRe = new RegExp(`^${process.pid}-[0-9a-f]{8}\\.txt$`);

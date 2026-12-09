@@ -48,7 +48,7 @@ function findDex(ctx: ChainContext, trade: PendingTradeRow, where: string): DexC
 const DEX_UNRESOLVED_ERROR = "The position's stored DEX is missing or not configured on this chain; it is not sold through any other DEX (see the alert)";
 
 /** The paused_by value Emergency Sell All writes (the banner names it, plan 24-18 Task 5). */
-export const EMERGENCY_PAUSED_BY = 'emergency-sell';
+const EMERGENCY_PAUSED_BY = 'emergency-sell';
 
 /**
  * Plan 24-18 Task 5 (AUD-API-015, OD-65, D-48): set the global pause for Emergency Sell All, persisted like

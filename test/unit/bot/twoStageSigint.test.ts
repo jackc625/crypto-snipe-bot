@@ -397,7 +397,6 @@ function installBootMocks(): void {
     vi.doMock('../../../src/api/ws/broadcaster', () => ({
         broadcast: noop,
         addClient: noop,
-        removeClient: noop,
         getClientCount: () => 0,
     }));
     vi.doMock('../../../src/utils/provider', () => ({
@@ -407,7 +406,6 @@ function installBootMocks(): void {
         }),
         getWallet: () => ({ address: '0xWallet' }),
         getWsProvider: () => null,
-        removeWsProvider: noop,
     }));
     const record =
         (level: string) =>

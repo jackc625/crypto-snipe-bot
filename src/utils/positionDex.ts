@@ -36,11 +36,6 @@ export function storedPositionDex(ctx: ChainContext, row: StoredDexRow): DexConf
 /** Positions whose unresolved DEX was already alerted in this process (keyed chain:trade). */
 const dexUnresolvedAlerted = new Set<string>();
 
-/** Test-only: forget which positions were alerted. */
-export function _resetPositionDexForTesting(): void {
-    dexUnresolvedAlerted.clear();
-}
-
 /**
  * A position whose stored DEX is missing or not configured. Logged at error every time (op
  * exit.dex.unresolved, naming where it was found); alerted loudly once per position per process (the

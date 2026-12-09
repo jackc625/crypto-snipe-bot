@@ -293,16 +293,6 @@ vi.mock('../../../src/utils/db', () => ({
 // Heavyweight imports that bot.ts pulls in transitively. The chain-aware checks answer the
 // happy path so a buy handler reaches its buy-success branch.
 vi.mock('../../../src/utils/tokenSafety', () => ({
-    checkTokenMetadata: vi.fn(),
-    isLiquidityLocked: vi.fn(),
-    simulateSwap: vi.fn(),
-    checkHoneypot: vi.fn(),
-    isBlacklistedToken: vi.fn(),
-    isLiquiditySufficient: vi.fn(),
-    isKnownBadToken: vi.fn(),
-    hasHighTransferTax: vi.fn(),
-    hasMaxWalletOrTxLimits: vi.fn(),
-    simulateSell: vi.fn(),
     isLiquidityLockedForChain: async () => true,
     simulateSwapForChain: async () => true,
     isLiquiditySufficientForChain: async () => true,
@@ -311,7 +301,6 @@ vi.mock('../../../src/utils/tokenSafety', () => ({
     // hasHighTransferTaxForChain removed (plan 21.1-03): function deleted from
     // tokenSafety.ts; this mock entry was inert.
     hasMaxWalletOrTxLimitsForChain: async () => false,
-    isBlacklistedTokenForChain: async () => false,
 }));
 
 vi.mock('../../../src/utils/honeypot', () => ({
@@ -341,7 +330,6 @@ vi.mock('../../../src/utils/provider', () => ({
     // step. A plain function: mockReset (vitest.config) would wipe a vi.fn return value.
     getWallet: () => ({ address: '0xWallet' }),
     getWsProvider: vi.fn(),
-    removeWsProvider: vi.fn(),
 }));
 
 // The snipe submit returns a hash; the deliberate buy's private leg lands.

@@ -67,18 +67,17 @@ const TS_NODE = ['-r', 'ts-node/register/transpile-only'];
 const ENTRY = 'test/realpath/triage/fixtures/deliberateLauncherEntry.ts';
 const FORWARD_SEAM = path.resolve(__dirname, 'launcherForwardSeam.cjs');
 /** The chain every launcher world runs on (AUD-EXIT-044: the boot refuses base and arb). */
-export const LAUNCHER_CHAIN = 'eth';
+const LAUNCHER_CHAIN = 'eth';
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 const DEAD = '0x000000000000000000000000000000000000dead';
 const CONTRACT_CODE = '0x608060405234801561001057600080fd5b50600436106100365760003560e01c8063';
 /** An inert dashboard key (the bot's preflight refuses one under 16 characters). */
-export const LAUNCHER_DASHBOARD_KEY = 'aud-scripts-004-test-dashboard-key';
+const LAUNCHER_DASHBOARD_KEY = 'aud-scripts-004-test-dashboard-key';
 export const LANDED_MARKER = '--- RESULT: BUY LANDED ---';
 
 // Real timers, captured when this module loads (before a scenario installs the fake clock).
 const REAL_SET_TIMEOUT: (cb: () => void, ms: number) => unknown = globalThis.setTimeout;
 const REAL_DATE_NOW: () => number = Date.now;
-export const realNow = (): number => REAL_DATE_NOW();
 const realSleep = (ms: number): Promise<void> => new Promise<void>((resolve) => REAL_SET_TIMEOUT(resolve, ms));
 /** How long the bot process may take to release the database after the launcher ended (real time). */
 const DB_RELEASE_MS = 60_000;
