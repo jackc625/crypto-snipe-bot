@@ -44,7 +44,7 @@ const ERC20_CODE = '0x608060405234801561001057600080fd5b50600436106100a957600035
 const PAIR_CODE = '0x608060405234801561001057600080fd5b50600436106101b05760003560e01c80630902f1ac14';
 
 function checkerInterface(): Interface {
-    const file = path.join(REPO_ROOT, 'ignition', 'deployments', 'chain-1', 'artifacts', 'HoneypotCheckerModule#HoneypotChecker.json');
+    const file = path.join(REPO_ROOT, 'contracts', 'ignition', 'deployments', 'chain-1', 'artifacts', 'HoneypotCheckerModule#HoneypotChecker.json');
     return new Interface((JSON.parse(fs.readFileSync(file, 'utf8')) as { abi: ethers.InterfaceAbi }).abi);
 }
 

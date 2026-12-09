@@ -20,6 +20,7 @@ export default tseslint.config(
     },
   },
   {
-    ignores: ['dist/', 'artifacts/', 'cache/', 'typechain-types/', 'node_modules/'],
+    // contracts/ is its own Hardhat package (plan 25-10, R11) with its own tsconfig.
+    ignores: ['dist/', 'artifacts/', 'cache/', 'typechain-types/', 'node_modules/', 'contracts/'],
   },
 );

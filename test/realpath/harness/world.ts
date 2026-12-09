@@ -534,7 +534,7 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 
 /** The deployed HoneypotChecker ABI from the Ignition artifact (the contract's own errors). */
 function checkerInterface(): Interface {
-    const file = path.join(REPO_ROOT, 'ignition', 'deployments', 'chain-1', 'artifacts', 'HoneypotCheckerModule#HoneypotChecker.json');
+    const file = path.join(REPO_ROOT, 'contracts', 'ignition', 'deployments', 'chain-1', 'artifacts', 'HoneypotCheckerModule#HoneypotChecker.json');
     const artifact = JSON.parse(fs.readFileSync(file, 'utf8')) as { abi: ethers.InterfaceAbi };
     return new Interface(artifact.abi);
 }

@@ -10,7 +10,7 @@
     "strict": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
-    "types": ["node", "hardhat", "chai"]
+    "types": ["node"]
   },
-  "include": ["src/**/*", "hardhat.config.ts"]
+  "include": ["src/**/*"]
 }

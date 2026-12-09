@@ -1,11 +1,16 @@
 // scripts/backup-state.ts
 //
 // Phase 22 / Plan 22-01 / SAFE-01 — raw-byte backup of the irreplaceable state:
-// every file under `ignition/deployments/` and `data/`, plus the repo-root
+// every file under `contracts/ignition/deployments/` and `data/`, plus the repo-root
 // `.bot-state.json.bak` when it exists as a regular file (optional since
 // Phase 25 plan 25-03, HYG-01). The copy lands in a dated folder OUTSIDE the repo
 // under a sorted SHA-256 manifest, and one dated `.tar.gz` archive is built
 // for the off-machine copy (plan 22-03 uploads it).
+//
+// Phase 25 plan 25-10 (R11, HH-01): the Ignition record moved with Hardhat into the contracts/
+// package, so a new backup reads it from contracts/ignition/deployments/. --verify works from the
+// MANIFEST it is given and never consults these paths, so archives made before the move (record
+// at its old repo-root location) still verify unchanged.
 //
 // Modes:
 //   --self-check
@@ -49,8 +54,8 @@
 //     junction or other reparse point inside the walked trees FAILS the backup
 //     and is named.
 //   - The expected set is the union of the walk, every `git ls-files` path
-//     under ignition/deployments, and the mandatory per-deployment set derived
-//     from the files themselves: for each ignition/deployments/<chain>/ folder,
+//     under contracts/ignition/deployments, and the mandatory per-deployment set derived
+//     from the files themselves: for each contracts/ignition/deployments/<chain>/ folder,
 //     journal.jsonl, deployed_addresses.json, at least one build-info/*.json,
 //     and for every future id key in deployed_addresses.json the Ignition
 //     artifact pair artifacts/<futureId>.json + artifacts/<futureId>.dbg.json
@@ -197,7 +202,7 @@ class BackupFailure extends Error {
 // ---------------------------------------------------------------------------
 
 const TOOL = 'scripts/backup-state.ts';
-const IGNITION_ROOT = 'ignition/deployments';
+const IGNITION_ROOT = 'contracts/ignition/deployments';
 const DATA_ROOT = 'data';
 const BOT_STATE_BAK = '.bot-state.json.bak';
 const DB_FILE = 'data/bot.db';
@@ -205,7 +210,7 @@ const DB_SET = ['data/bot.db', 'data/bot.db-wal', 'data/bot.db-shm'];
 const DB_SIDECARS = ['data/bot.db-wal', 'data/bot.db-shm'];
 // .bot-state.json.bak: optional since 25-03 (HYG-01); copied only when it is a regular file.
 const ALLOWED_ABSENT = [...DB_SIDECARS, BOT_STATE_BAK];
-const CHAIN1_JOURNAL = 'ignition/deployments/chain-1/journal.jsonl';
+const CHAIN1_JOURNAL = 'contracts/ignition/deployments/chain-1/journal.jsonl';
 const FIXED_REQUIRED = [DB_FILE, CHAIN1_JOURNAL];
 const MANIFEST_NAME = 'MANIFEST.json';
 const SUMS_NAME = 'SHA256SUMS';
@@ -587,8 +592,8 @@ function sourceInventory(sourceCanon: string): SourceInventory {
     else if (bakKind !== 'absent') errors.push(`${BOT_STATE_BAK} exists but is not a regular file (${bakKind}); refused`);
     errors.push(...walkErrors(w, ' in source'));
 
-    // (a) every git-tracked path under ignition/deployments
-    const tracked = gitOrFail(sourceCanon, ['ls-files', '-z', '--', IGNITION_ROOT], 'git ls-files ignition/deployments')
+    // (a) every git-tracked path under contracts/ignition/deployments
+    const tracked = gitOrFail(sourceCanon, ['ls-files', '-z', '--', IGNITION_ROOT], 'git ls-files contracts/ignition/deployments')
         .split('\0')
         .filter((p) => p.length > 0)
         .sort();
@@ -1018,11 +1023,11 @@ const FIXTURE_NOW = new Date(2026, 0, 2, 12, 0, 0);
 const FIXTURE_DATE = localDate(FIXTURE_NOW);
 const FIXTURE_TRACKED = [
     '.planning/baselines/phase-start.json',
-    'ignition/deployments/chain-1/build-info/aaa.json',
-    'ignition/deployments/chain-1/build-info/bbb.json',
-    'ignition/deployments/chain-1/deployed_addresses.json',
-    'ignition/deployments/chain-11155111/build-info/aaa.json',
-    'ignition/deployments/chain-11155111/deployed_addresses.json',
+    'contracts/ignition/deployments/chain-1/build-info/aaa.json',
+    'contracts/ignition/deployments/chain-1/build-info/bbb.json',
+    'contracts/ignition/deployments/chain-1/deployed_addresses.json',
+    'contracts/ignition/deployments/chain-11155111/build-info/aaa.json',
+    'contracts/ignition/deployments/chain-11155111/deployed_addresses.json',
 ];
 
 interface Fixture {
@@ -1248,7 +1253,7 @@ function selfCheck(): number {
             return { pass: problems.length === 0, detail: problems.join('; ') || 'both refused before any write' };
         });
 
-        run('h', `a ${process.platform === 'win32' ? 'directory junction' : 'symlink'} under ignition/deployments/ FAILS and names the link`, () => {
+        run('h', `a ${process.platform === 'win32' ? 'directory junction' : 'symlink'} under contracts/ignition/deployments/ FAILS and names the link`, () => {
             const f = makeFixture(selfRoot, 'h');
             const target = path.join(f.caseRoot, 'outside-target');
             fs.mkdirSync(target);

@@ -3,11 +3,12 @@
 // tests, under the OS temp folder only. scripts/db-upgrade.ts backs up the folder that holds
 // data/bot.db with scripts/backup-state.ts, which needs that folder to be the top of a git work tree
 // with a HEAD commit (git rev-parse --show-toplevel, git rev-parse HEAD, git ls-files) and the files
-// it always backs up (ignition/deployments/chain-1 with its journal, deployed addresses and a
+// it always backs up (contracts/ignition/deployments/chain-1 with its journal, deployed addresses and a
 // build-info JSON; .planning/baselines/phase-start.json; data/bot.db). It also writes
 // .bot-state.json.bak, which backup-state.ts copies when present (optional since 25-03).
 // CHAIN1_JOURNAL_REL is exported so a test can remove a file the backup always requires
-// (FIXED_REQUIRED in scripts/backup-state.ts); 25-10 moves the record path through this constant only.
+// (FIXED_REQUIRED in scripts/backup-state.ts). Since 25-10 (R11, HH-01) the record lives in the
+// contracts/ package, so every record path below is under contracts/ignition/deployments.
 //
 // A test file may not start git (test/unit/rails/spawnSites.test.ts), so the repository is written
 // by hand with Node built-ins: .git/HEAD, a minimal config, and two loose objects (the empty tree and
@@ -21,7 +22,7 @@ import * as path from 'node:path';
 import { deflateSync } from 'node:zlib';
 
 /** The chain-1 Ignition journal, relative to the repo root: always required by scripts/backup-state.ts. */
-export const CHAIN1_JOURNAL_REL = 'ignition/deployments/chain-1/journal.jsonl';
+export const CHAIN1_JOURNAL_REL = 'contracts/ignition/deployments/chain-1/journal.jsonl';
 
 function writeObject(gitDir: string, type: string, body: Buffer): string {
     const raw = Buffer.concat([Buffer.from(`${type} ${body.length}\0`, 'utf8'), body]);
@@ -52,8 +53,8 @@ export function makeTempRepo(root: string): void {
 
     writeRel(root, '.planning/baselines/phase-start.json', `${JSON.stringify({ phase_start_sha: 'f'.repeat(40) })}\n`);
     writeRel(root, CHAIN1_JOURNAL_REL, '{"type":"DEPLOYMENT_INITIALIZE","chainId":1}\n');
-    writeRel(root, 'ignition/deployments/chain-1/deployed_addresses.json', '{}\n');
-    writeRel(root, 'ignition/deployments/chain-1/build-info/aaa.json', '{"id":"aaa"}\n');
+    writeRel(root, 'contracts/ignition/deployments/chain-1/deployed_addresses.json', '{}\n');
+    writeRel(root, 'contracts/ignition/deployments/chain-1/build-info/aaa.json', '{"id":"aaa"}\n');
     writeRel(root, '.bot-state.json.bak', '{"fixture":true}\n');
     fs.mkdirSync(path.join(root, 'data'), { recursive: true });
 }

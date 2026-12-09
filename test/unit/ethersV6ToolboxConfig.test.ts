@@ -2,10 +2,14 @@
 // ETH6-04: Verifies Hardhat v6 toolbox configuration is valid.
 // Checks:
 // (1) ethers 6.16+ is installed (package.json dependency)
-// (2) hardhat.config.ts imports @nomicfoundation/hardhat-toolbox (v6 toolbox)
+// (2) contracts/hardhat.config.ts imports @nomicfoundation/hardhat-toolbox (v6 toolbox)
 // (3) eslint.config.mjs has the restrict-plus-operands rule
 // (4) No @nomiclabs/* packages remain in package.json
 // (5) tsconfig.bot.json targets ES2022 for full BigInt support
+//
+// Phase 25 plan 25-10 (R11, HH-01): Hardhat and its toolbox live in the contracts/ package, so the
+// toolbox and hardhat-ethers version checks read contracts/package.json and the config checks read
+// contracts/hardhat.config.ts. The ethers check stays on the root package.json (the bot's ethers).
 
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
@@ -37,8 +41,8 @@ describe('ETH6-04: Hardhat v6 toolbox configuration is valid', () => {
             expect(ethersVersion).toMatch(/^[\^~]?6\.16\./);
         });
 
-        it('@nomicfoundation/hardhat-toolbox is installed at v6', () => {
-            const pkg = readJson('package.json') as {
+        it('@nomicfoundation/hardhat-toolbox is installed at v6 (contracts/ package)', () => {
+            const pkg = readJson('contracts/package.json') as {
                 devDependencies?: Record<string, string>;
             };
             const toolboxVersion = pkg.devDependencies?.['@nomicfoundation/hardhat-toolbox'];
@@ -48,8 +52,8 @@ describe('ETH6-04: Hardhat v6 toolbox configuration is valid', () => {
             expect(toolboxVersion).toMatch(/^[\^~]?6\./);
         });
 
-        it('@nomicfoundation/hardhat-ethers is installed at v3 (ethers v6 adapter)', () => {
-            const pkg = readJson('package.json') as {
+        it('@nomicfoundation/hardhat-ethers is installed at v3 (ethers v6 adapter, contracts/ package)', () => {
+            const pkg = readJson('contracts/package.json') as {
                 devDependencies?: Record<string, string>;
             };
             const hardhatEthersVersion = pkg.devDependencies?.['@nomicfoundation/hardhat-ethers'];
@@ -103,14 +107,14 @@ describe('ETH6-04: Hardhat v6 toolbox configuration is valid', () => {
         });
     });
 
-    describe('hardhat.config.ts — toolbox import', () => {
+    describe('contracts/hardhat.config.ts — toolbox import', () => {
         it('imports @nomicfoundation/hardhat-toolbox (v6 toolbox)', () => {
-            const content = readFile('hardhat.config.ts');
+            const content = readFile('contracts/hardhat.config.ts');
             expect(content).toContain('@nomicfoundation/hardhat-toolbox');
         });
 
         it('does not import any @nomiclabs/* package', () => {
-            const content = readFile('hardhat.config.ts');
+            const content = readFile('contracts/hardhat.config.ts');
             expect(content).not.toMatch(/@nomiclabs\//);
         });
     });

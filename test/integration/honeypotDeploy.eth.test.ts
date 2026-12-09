@@ -32,7 +32,7 @@ describe('HONEY-03: HoneypotChecker deployed on ETH', () => {
 
     const ignitionPath = path.resolve(
         __dirname,
-        '../../ignition/deployments/chain-1/deployed_addresses.json',
+        '../../contracts/ignition/deployments/chain-1/deployed_addresses.json',
     );
     const hasIgnitionArtifact = fs.existsSync(ignitionPath);
     it.skipIf(!hasIgnitionArtifact || !process.env.ETH_RPC_URL)(
