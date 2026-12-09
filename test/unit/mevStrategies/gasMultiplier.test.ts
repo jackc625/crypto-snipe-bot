@@ -11,8 +11,8 @@ import { PassthroughMevStrategy } from '../../../src/utils/mevStrategies/passthr
 import { BloxrouteMevStrategy } from '../../../src/utils/mevStrategies/bloxroute';
 
 // Pin the MEV fee ceiling/step to a hermetic 5-gwei ceiling so the CR-01 clamp
-// assertions below are independent of the operator's .env (dotenv.config() loads
-// it into process.env at import). The buy-path strategies (passthrough/bloXroute)
+// assertions below are independent of any MEV_* value in the environment (under
+// Vitest .env is never loaded, but a shell value still reaches process.env). The buy-path strategies (passthrough/bloXroute)
 // call buildReconcileConfig with the default 'buy' leg, which reads
 // MEV_BUY_MAX_PRIORITY_FEE_GWEI (21.3 default 25); pin it to 5 here so these tests
 // keep exercising the 5-gwei-ceiling clamp scenario (plan 24-12, AUD-TX-010: the

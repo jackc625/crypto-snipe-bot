@@ -27,16 +27,10 @@
 //   MEV_RESERVE_SELL_GAS      (default true)  — when true, a buy's affordability bound
 //                              reserves the eventual sell (sells reserve nothing).
 //
-// Cited analog: test/unit/configEnvVar.test.ts — the dotenv mock, the logger
-// mock, the REQUIRED_ENV fixture, setEnv/cleanup, and the
+// Cited analog: test/unit/configEnvVar.test.ts — the logger mock, the REQUIRED_ENV fixture, setEnv/cleanup, and the
 // `await import('../../src/config')` re-import idiom under vi.resetModules().
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-
-// Mock dotenv so .env does not re-inject vars we deliberately set/delete.
-vi.mock('dotenv', () => ({
-    config: vi.fn(),
-}));
 
 // Mock logger to prevent real logging and capture process.exit fatal paths.
 vi.mock('../../../src/utils/logger', () => ({

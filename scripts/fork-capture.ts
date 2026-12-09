@@ -7,7 +7,7 @@
 // The operator runs it in their own shell. The archive URL comes from ETH_FORK_RPC_URL through the
 // one shell-only resolver (test/fork/helpers/forkRpcUrl.ts) and is never printed; every error is
 // printed only through redactForkError (test/fork/helpers/redactForkUrl.ts). It never reads .env and
-// imports nothing from src/ (src/config.ts loads dotenv at import outside Vitest).
+// imports nothing from src/ (src/config.ts reads and validates process.env at import).
 //
 // READ-ONLY, enforced: the provider refuses, before sending, every JSON-RPC method outside
 // eth_chainId, eth_blockNumber, eth_getBlockByNumber, eth_getLogs, eth_call, eth_getCode,

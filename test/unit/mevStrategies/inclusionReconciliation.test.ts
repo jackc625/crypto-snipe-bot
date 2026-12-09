@@ -222,8 +222,8 @@ function recordingSubmit(result: (a: AttemptContext) => SubmitResult): { fn: (a:
 const SAVED_ENV: Record<string, string | undefined> = {
     MEV_CONFIRM_WINDOW_MS: process.env.MEV_CONFIRM_WINDOW_MS,
     MEV_CONFIRM_POLL_MS: process.env.MEV_CONFIRM_POLL_MS,
-    // Snapshot the fee ceiling/step too: the operator's .env may set them (dotenv
-    // loads it into process.env at import), which would defeat the hardcoded
+    // Snapshot the fee ceiling/step too: the shell env may set them (under Vitest
+    // .env is never loaded, but a shell value still reaches process.env), which would defeat the hardcoded
     // CEILING_WEI = 5 gwei asserts. The buy leg reads MEV_BUY_MAX_PRIORITY_FEE_GWEI
     // (default 25); it is pinned to 5 for the hermetic CR-01 buy-ceiling asserts.
     MEV_BUY_MAX_PRIORITY_FEE_GWEI: process.env.MEV_BUY_MAX_PRIORITY_FEE_GWEI,
