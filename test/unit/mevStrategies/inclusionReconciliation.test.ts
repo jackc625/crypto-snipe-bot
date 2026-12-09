@@ -1254,7 +1254,6 @@ function installBotMocks(): void {
     vi.doMock('../../../src/telegramListener', () => ({
         startTelegramListener: async () => ({ client: null, connected: false }),
     }));
-    vi.doMock('../../../src/utils/gasManager', () => ({ getGasOptions: noop }));
 }
 
 function uninstallBotMocks(): void {
@@ -1276,7 +1275,6 @@ function uninstallBotMocks(): void {
     vi.doUnmock('../../../src/riskManager');
     vi.doUnmock('../../../src/api/server');
     vi.doUnmock('../../../src/telegramListener');
-    vi.doUnmock('../../../src/utils/gasManager');
 }
 
 // =============================================================================

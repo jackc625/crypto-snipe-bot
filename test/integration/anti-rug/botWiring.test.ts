@@ -415,10 +415,6 @@ vi.mock('../../../src/telegramListener', () => ({
     startTelegramListener: async () => ({ client: null, connected: false }),
 }));
 
-vi.mock('../../../src/utils/gasManager', () => ({
-    getGasOptions: vi.fn(),
-}));
-
 vi.mock('../../../src/config', () => ({
     CONFIG: {
         trailingStopPct: 15,

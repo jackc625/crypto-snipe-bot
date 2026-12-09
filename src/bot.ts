@@ -2,7 +2,6 @@
 import './guards/directEntry';
 import { ethers, Contract, WebSocketProvider } from 'ethers';
 import { CONFIG } from './config';
-import { getGasOptions } from './utils/gasManager';
 import {
     checkTokenMetadata,
     isLiquidityLocked,

@@ -210,7 +210,6 @@ vi.mock('../../../src/riskManager', () => ({ canSnipe: vi.fn(), recordSnipe: vi.
 vi.mock('../../../src/api/server', () => ({ startApiServer: vi.fn().mockReturnValue({ close: vi.fn() }) }));
 vi.mock('../../../src/api/ws/broadcaster', () => ({ broadcast: vi.fn() }));
 vi.mock('../../../src/telegramListener', () => ({ startTelegramListener: vi.fn().mockResolvedValue({ client: null, connected: false }) }));
-vi.mock('../../../src/utils/gasManager', () => ({ getGasOptions: vi.fn() }));
 vi.mock('../../../src/preflight', () => ({ preflight: vi.fn(), checkWalletBalance: vi.fn(), checkEntryExitAffordability: vi.fn() }));
 vi.mock('../../../src/config', () => ({
     CONFIG: {
