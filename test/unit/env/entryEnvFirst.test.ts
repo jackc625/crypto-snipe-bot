@@ -248,7 +248,11 @@ function srcAndScripts(): Map<string, RepoModule> {
     return repoModules;
 }
 
-describe('every env-loading entry imports the shared loader first; env-free scripts are named (AC-13, D-11, D-03)', () => {
+// Whichever case runs first builds the program over src/ and scripts/ (srcAndScripts, once per file
+// run): 3.3 s alone on the operator machine, past the 5 s unit default under a parallel run (plan
+// 25-20 saw it time out in a 122-file batch). An explicit limit, as mainEntry.test.ts gives its
+// program-building cases.
+describe('every env-loading entry imports the shared loader first; env-free scripts are named (AC-13, D-11, D-03)', { timeout: 60_000 }, () => {
     it('the loader and its two entry modules are found by behavior; only the entry modules call loadEnvOnce', () => {
         const mods = srcAndScripts();
         const { loader, entry } = findEnvModules(mods);
