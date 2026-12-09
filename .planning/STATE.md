@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 25
 current_phase_name: Behavior-Neutral Cleanup & Dependencies
 status: executing
-stopped_at: Completed 25-17-PLAN.md
-last_updated: "2026-12-09T21:01:13.377Z"
+stopped_at: Completed 25-18-PLAN.md
+last_updated: "2026-12-09T21:23:03.603Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 25 execution started
-state_head: bb0fc6bdf9dc772686a7d4bdbb788d6b82a70e5d
+state_head: e3dcf3ebf0690c42df88c46f1c44534e8e8c8672
 progress:
   total_phases: 11
   completed_phases: 3
   total_plans: 119
-  completed_plans: 110
+  completed_plans: 111
   percent: 27
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 25 (Behavior-Neutral Cleanup & Dependencies) — EXECUTING
-Plan: 18 of 26
+Plan: 19 of 26
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 25 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -227,11 +227,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 25 P15 | 25min | 2 tasks | 18 files |
 | Phase 25 P16 | 26 min | 2 tasks | 16 files |
 | Phase 25 P17 | 27 min | 2 tasks | 63 files |
+| Phase 25 P18 | 15min | 2 tasks | 16 files |
 
 ## Session
 
-**Last session:** 2026-12-09T21:01:12.207Z
-**Stopped at:** Completed 25-17-PLAN.md
+**Last session:** 2026-12-09T21:23:02.556Z
+**Stopped at:** Completed 25-18-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -452,6 +453,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 25]: 25-16: the contracts package's two env entries (contracts/hardhat.config.ts, contracts/scripts/deploy-honeypot-checker.ts) are the one named D-11 exception: they keep their own dotenv call reading the root .env by explicit path (the shared loader resolves .env from the cwd, contracts/); CONTRACTS_ENV_ENTRIES in test/unit/env/entryEnvFirst.test.ts fails on any other dotenv caller under contracts/
 - [Phase 25]: 25-16: every top-level scripts/*.ts is classified in entryEnvFirst.test.ts (ENV_ENTRIES with its D-03 variant, or ENV_FREE_SCRIPTS with a reason); an env-free script whose import closure reaches a loader module fails, and a new script fails until classified
 - [Phase 25]: 25-17 (CLEAN-03): src/anti-rug/registry.ts is the anti-rug position registry state leaf (registerSingleton antiRugRegistry); exitEngine imports unregisterAntiRugPosition and armAntiRugPosition only from it, so import cycle 1 is gone (depcruise: only alphaDrop remains). The reorg restore's re-arm calls the detector's registerAntiRugPosition through bindAntiRugArm (bound as the detector's last statement); armAntiRugPosition returns the bound function's own promise, and unbound it rejects with code ANTIRUG_ARM_UNBOUND into the existing 'anti-rug NOT re-armed' alert. The registry takes no type import from lpBaseline (that would re-form a cycle under tsPreCompilationDeps).
+- [Phase 25]: 25-18: import cycle 2 broken by composition-root injection; src/bot.ts passes handleNewPairForChain, handleNewV3PoolForChain and v3LiquidityGate as the required TelegramListenerOptions.alphaDropHandlers; alphaDrop.ts declares AlphaDropHandlers structurally with no ./bot import (type-only imports count); npm run check:cycles reports 0 and is a gate step from W3
 
 ### Blockers
 
