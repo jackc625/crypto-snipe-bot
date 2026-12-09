@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 25
 current_phase_name: Behavior-Neutral Cleanup & Dependencies
 status: executing
-stopped_at: Completed 25-05-PLAN.md
-last_updated: "2026-12-09T07:47:09.107Z"
+stopped_at: Completed 25-06-PLAN.md
+last_updated: "2026-12-09T08:09:29.448Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 25 execution started
-state_head: 0f2194f65529aeb700bd0ca44d94c458582ede29
+state_head: b41f39fd8e45e1cbe6deeb0f21db7024adb91f83
 progress:
   total_phases: 11
   completed_phases: 3
   total_plans: 119
-  completed_plans: 98
+  completed_plans: 99
   percent: 27
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 25 (Behavior-Neutral Cleanup & Dependencies) — EXECUTING
-Plan: 6 of 26
+Plan: 7 of 26
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 25 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -214,11 +214,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 25 P03 | 35min | 3 tasks | 10 files |
 | Phase 25 P04 | 5 min | 2 tasks | 3 files |
 | Phase 25 P05 | 5 min | 2 tasks | 6 files |
+| Phase 25 P06 | 18min | 3 tasks | 17 files |
 
 ## Session
 
-**Last session:** 2026-12-09T07:47:08.220Z
-**Stopped at:** Completed 25-05-PLAN.md
+**Last session:** 2026-12-09T08:09:28.589Z
+**Stopped at:** Completed 25-06-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -415,3 +416,6 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 25]: 25-04: the check-empty-files self-test runs Git for Windows' bash located from git --exec-path, never a bare bash (System32 WSL launcher); it exits 2 if none is found
 - [Phase 25]: 25-05: forkShellOnly scan (a) accepts the fallback variable name only as a string element of a top-level const DROPPED_KEYS = Object.freeze([...]) used solely as for-of delete <obj>[k]; any other use withdraws the exemption (Rule 3: the plan's required delete names the key the AC-17 guard bans)
 - [Phase 25]: 25-05: hardhat.config.ts loads dotenv only when globalThis[Symbol.for('crypto-snipe-bot.rails')] is absent (existing rails state, research option (a); no marker env var, D-ROLLBACK)
+- [Phase 25]: 25-06: test:fork runs scripts/run-fork-suite.ts, which fails a run with zero executed tests in node-talking fork files (FORK RUN EXECUTED ZERO TESTS) and passes a non-zero Vitest exit through; the two node-free files never count
+- [Phase 25]: 25-06: every fork file that talks to the node awaits the shared requireRealMainnetGate outside any try-catch (or reaches it through forkKit prepareFork); isHardhatFork deleted; phase24/d42 gained the gate (Rule 2)
+- [Phase 25]: 25-06: no console.warn in any fork test file; mandatory preconditions (ETH_FORK_RPC_URL, compiled artifact, fixture file) throw; an unpinned fixture is ctx.skip with its reason naming Phase 28
