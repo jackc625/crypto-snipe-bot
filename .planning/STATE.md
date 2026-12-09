@@ -4,16 +4,16 @@ milestone: v7.0
 milestone_name: Full Audit & Modernization
 current_phase: 25
 current_phase_name: Behavior-Neutral Cleanup & Dependencies
-status: planning
+status: executing
 stopped_at: Phase 25 context gathered
-last_updated: "2026-12-09T00:45:23.636Z"
+last_updated: "2026-12-09T03:59:02.287Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 24 shipped (PR opened from phase-24-capital-safety-fixes)
-state_head: 6993bef0985a4ea8bc333400074ce0f1e147ef51
+state_head: 4f9c46d2eb8a3ebe02bea71e2d148a233ec49e55
 progress:
   total_phases: 11
   completed_phases: 3
-  total_plans: 93
+  total_plans: 119
   completed_plans: 93
   percent: 27
 ---
@@ -29,9 +29,9 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 
 ## Current Position
 
-Phase: 25 — Behavior-Neutral Cleanup & Dependencies
+Phase: 25 (Behavior-Neutral Cleanup & Dependencies) — READY TO EXECUTE
 Plan: Not started
-Status: Ready to plan
+Status: Ready to execute
 Last activity: 2026-12-08 -- Phase 24 shipped (PR opened from phase-24-capital-safety-fixes)
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
 

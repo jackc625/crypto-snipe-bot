@@ -415,31 +415,70 @@ Plans:
 **Plans**: 26 plans in four gate-waves (W1 hygiene and fork harness; W2 contracts package, `.env.example`, format; W3 dead code, cycles, env-first, CLEAN-05, knip; W4 better-sqlite3 13, runtime deps, Node 26, clean install)
 
 Plans:
+**Wave 1**
 - [ ] 25-01-PLAN.md — `.gitattributes` + renormalize (AUD-OD21-001); merge-aware AC-14 proof chain (Phase 24 check passes on main after the PR #4 merge); Phase 25 closure record in the audit register
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 25-02-PLAN.md — Phase 25 wave-gate script; SPEC traceability (D-07 Boundaries, D-11 note on AC-13)
 - [ ] 25-03-PLAN.md — Repo junk sweep with operator before/after hashes; backup-state no longer requires the root `.bak` (HYG-01)
 - [ ] 25-04-PLAN.md — `check-empty-files.sh` checks the staged blob (AUD-SCRIPTS-010, failing test first)
 - [ ] 25-05-PLAN.md — Hardhat child env without keys; config isolation (AUD-TESTI-017, failing test first)
 - [ ] 25-06-PLAN.md — Fork harness fails closed, zero-executed check, shared tripwire (AUD-TESTI-021/-024, failing test first)
 - [ ] 25-07-PLAN.md — Delete `addLiquidity.ts` and `deploySepoliaTest.ts` (D-07); census 27 → 17, floor 24 → 17
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 25-08-PLAN.md — W1 closures (AUD-TESTI-019/-022/-023 to Phase 28) and the W1 gate
+
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 25-09-PLAN.md — `contracts/` package on Hardhat 2: pure rename, exact pins, Ignition hashes and byte-identical bytecode
+
+**Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 25-10-PLAN.md — Root rewiring to the package; Hardhat leaves the root; CI contracts jobs and docs
 - [ ] 25-11-PLAN.md — `.env.example` two-way sync test and edits (AUD-ROOT-004)
+
+**Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 25-12-PLAN.md — Dev tools (D-12), Prettier config, the one `fmt:` commit, `.git-blame-ignore-revs`
+
+**Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 25-13-PLAN.md — W2 closures, commit-order checks and the W2 gate
+
+**Wave 8** *(blocked on Wave 7 completion)*
 - [ ] 25-14-PLAN.md — Dead code: gasManager, raceTelemetry (OD-9), pairDiscovery, legacy tokenSafety, exitManager overloads
+
+**Wave 9** *(blocked on Wave 8 completion)*
 - [ ] 25-15-PLAN.md — Env loader as the first import in `src/` (D-03 LOG_LEVEL order kept; env matrix unchanged)
+
+**Wave 10** *(blocked on Wave 9 completion)*
 - [ ] 25-16-PLAN.md — Env-loading scripts switch to the loader; AC-13 / D-11 partition test
+
+**Wave 11** *(blocked on Wave 10 completion)*
 - [ ] 25-17-PLAN.md — Cycle 1: anti-rug registry state leaf; dependency-cruiser config (D-09)
+
+**Wave 12** *(blocked on Wave 11 completion)*
 - [ ] 25-18-PLAN.md — Cycle 2: alpha-drop handlers passed in; `check:cycles` at zero
+
+**Wave 13** *(blocked on Wave 12 completion)*
 - [ ] 25-19-PLAN.md — CLEAN-05: card OD-76, failing tests, the one `behavior:` commit (AUD-BUY-009)
+
+**Wave 14** *(blocked on Wave 13 completion)*
 - [ ] 25-20-PLAN.md — knip at zero (entry points only); unused root deps and `main` removed
+
+**Wave 15** *(blocked on Wave 14 completion)*
 - [ ] 25-21-PLAN.md — W3 closures and the W3 gate
+
+**Wave 16** *(blocked on Wave 15 completion)*
 - [ ] 25-22-PLAN.md — better-sqlite3 13 verified on the operator's prod-DB copy (DEPS-06)
+
+**Wave 17** *(blocked on Wave 16 completion)*
 - [ ] 25-23-PLAN.md — Runtime deps at registry latest re-resolved at run time (dotenv 18 and helmet 9 each alone), two named overrides, `crypto.randomUUID()`; audit 0; `npm outdated` check
+
+**Wave 18** *(blocked on Wave 17 completion)*
 - [ ] 25-24-PLAN.md — Node 26.14.0: operator install, shared Node-floor helper, `.nvmrc`, engines, CI
+
+**Wave 19** *(blocked on Wave 18 completion)*
 - [ ] 25-25-PLAN.md — `npm ci` without the legacy peer setting (AUD-ROOT-001); OD-13 ruled in card, ROADMAP, REQUIREMENTS, STATE
+
+**Wave 20** *(blocked on Wave 19 completion)*
 - [ ] 25-26-PLAN.md — Final gate on Node 26, operator fork run and preflight, phase-wide checks, register views
 
 ### Phase 26: Toolchain & ESM
