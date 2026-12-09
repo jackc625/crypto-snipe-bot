@@ -29,7 +29,11 @@ describe('harness: holdAlerts (a notifier that never answers)', () => {
         const a = sendCtxAlert(ctx, 'held one');
         const b = sendChainAlert('[ETH]', 'held two');
         const c = sendTelegramAlert('held three');
-        expect(recordedAlerts().slice(from).map((x) => x.message)).toEqual(['before the hold', 'held one', 'held two', 'held three']);
+        expect(
+            recordedAlerts()
+                .slice(from)
+                .map((x) => x.message),
+        ).toEqual(['before the hold', 'held one', 'held two', 'held three']);
         expect(hold.heldCount).toBe(3);
         expect(await settled(a)).toBe(false);
         expect(await settled(b)).toBe(false);

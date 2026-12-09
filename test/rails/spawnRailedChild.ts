@@ -185,7 +185,12 @@ function isInside(child: string, parent: string): boolean {
 }
 
 function envBasenameBlocked(base: string): boolean {
-    const b = IS_WIN ? base.replace(/:.*$/, '').replace(/[. ]+$/, '').toLowerCase() : base;
+    const b = IS_WIN
+        ? base
+              .replace(/:.*$/, '')
+              .replace(/[. ]+$/, '')
+              .toLowerCase()
+        : base;
     return b === '.env' || (b.startsWith('.env.') && b !== '.env.example');
 }
 
@@ -207,7 +212,8 @@ function checkPathLike(raw: string, base: string, what: string): void {
             }
         }
         const can = canonPath(s, base);
-        if (can === CANON_DATA || isInside(can, CANON_DATA)) refuse('path', `${what} ${JSON.stringify(raw)} points inside the live data folder (${CANON_DATA})`);
+        if (can === CANON_DATA || isInside(can, CANON_DATA))
+            refuse('path', `${what} ${JSON.stringify(raw)} points inside the live data folder (${CANON_DATA})`);
         if (path.dirname(can) === CANON_ROOT && envBasenameBlocked(path.basename(can))) {
             refuse('path', `${what} ${JSON.stringify(raw)} names the repo .env file`);
         }
@@ -251,7 +257,8 @@ export function checkSpawnLimits(cmd: string, args: string[], opts: SpawnRailedO
         if (a.startsWith('--env-file')) refuse('env-file', `${JSON.stringify(a)} — Node reads an env file before any JS preload runs`);
         if (a === '-r' || a === '--require') {
             const v = args[i + 1];
-            if (v === undefined || !ALLOWED_REQUIRES.includes(v)) refuse('require', `${a} ${JSON.stringify(v)} — only ${ALLOWED_REQUIRES.join(' / ')} may be required`);
+            if (v === undefined || !ALLOWED_REQUIRES.includes(v))
+                refuse('require', `${a} ${JSON.stringify(v)} — only ${ALLOWED_REQUIRES.join(' / ')} may be required`);
             i += 1;
             continue;
         }
@@ -260,7 +267,8 @@ export function checkSpawnLimits(cmd: string, args: string[], opts: SpawnRailedO
             if (!ALLOWED_REQUIRES.includes(reqEq[1])) refuse('require', `${JSON.stringify(a)} — only ${ALLOWED_REQUIRES.join(' / ')} may be required`);
             continue;
         }
-        if (/^(?:--import|--loader|--experimental-loader)(?:=|$)/.test(a)) refuse('require', `${JSON.stringify(a)} — no module may be loaded beside the rails entry`);
+        if (/^(?:--import|--loader|--experimental-loader)(?:=|$)/.test(a))
+            refuse('require', `${JSON.stringify(a)} — no module may be loaded beside the rails entry`);
         checkPathLike(a, cwd, 'argument');
     }
 
@@ -395,7 +403,15 @@ export function spawnRailedChild(cmd: string, args: string[], opts: SpawnRailedO
     const p = buildPlan(cmd, args, opts);
     try {
         const r = p.shell
-            ? spawnSync([p.file, ...p.args].map(quoteForCmd).join(' '), { cwd: p.cwd, env: p.env, shell: true, encoding: 'utf8', timeout: p.timeoutMs, input: opts.input, windowsHide: true })
+            ? spawnSync([p.file, ...p.args].map(quoteForCmd).join(' '), {
+                  cwd: p.cwd,
+                  env: p.env,
+                  shell: true,
+                  encoding: 'utf8',
+                  timeout: p.timeoutMs,
+                  input: opts.input,
+                  windowsHide: true,
+              })
             : spawnSync(p.file, p.args, { cwd: p.cwd, env: p.env, encoding: 'utf8', timeout: p.timeoutMs, input: opts.input, windowsHide: true });
         const err = r.error ? `\n[spawnRailedChild] spawn error: ${r.error.message}` : '';
         return { status: r.status, stdout: r.stdout ?? '', stderr: (r.stderr ?? '') + err };
@@ -410,7 +426,14 @@ export function spawnRailedChildAsync(cmd: string, args: string[], opts: SpawnRa
     let child: ChildProcess;
     try {
         child = p.shell
-            ? spawn([p.file, ...p.args].map(quoteForCmd).join(' '), { cwd: p.cwd, env: p.env, shell: true, stdio: 'pipe', windowsHide: true, timeout: p.timeoutMs })
+            ? spawn([p.file, ...p.args].map(quoteForCmd).join(' '), {
+                  cwd: p.cwd,
+                  env: p.env,
+                  shell: true,
+                  stdio: 'pipe',
+                  windowsHide: true,
+                  timeout: p.timeoutMs,
+              })
             : spawn(p.file, p.args, { cwd: p.cwd, env: p.env, stdio: 'pipe', windowsHide: true, timeout: p.timeoutMs });
     } catch (e) {
         cleanup(p.overridesDir);
@@ -474,7 +497,9 @@ export function killProcessTree(pid: number): void {
         const table = posixChildrenTable();
         if (table === null) {
             for (const p of members) signalQuietly(p, 'SIGKILL');
-            throw new Error(`killProcessTree: the process table could not be read (ps -A -o pid=,ppid=), so only ${[...members].join(', ')} was killed and a grandchild of ${pid} may still run`);
+            throw new Error(
+                `killProcessTree: the process table could not be read (ps -A -o pid=,ppid=), so only ${[...members].join(', ')} was killed and a grandchild of ${pid} may still run`,
+            );
         }
         const before = members.size;
         const queue = [...members];
@@ -590,7 +615,7 @@ function win32TreeWatchScript(rootPid: number): string {
         "  Say ('READY ' + (($held | ForEach-Object { $_.Id }) -join ','))",
         '  $null = [Console]::In.ReadLine()',
         '  foreach ($proc in $held) {',
-        '    if ($proc.WaitForExit($capMs)) { Say (\'EXITED \' + $proc.Id) }',
+        "    if ($proc.WaitForExit($capMs)) { Say ('EXITED ' + $proc.Id) }",
         '  }',
         "  Say 'DONE'",
         '} catch {',
@@ -605,7 +630,10 @@ async function watchWin32Tree(pid: number, setupMs: number): Promise<ProcessTree
     const encoded = Buffer.from(win32TreeWatchScript(pid), 'utf16le').toString('base64');
     let ps: ChildProcess;
     try {
-        ps = spawn(exe, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+        ps = spawn(exe, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], {
+            stdio: ['pipe', 'pipe', 'pipe'],
+            windowsHide: true,
+        });
     } catch (e) {
         return failedWatch(`the PowerShell process-tree watch could not be started: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -680,7 +708,8 @@ async function watchWin32Tree(pid: number, setupMs: number): Promise<ProcessTree
             const done = lines.includes('DONE');
             stop();
             if (done && remaining.length === 0) return { exited: true, watched, remaining: [], detail: '' };
-            const reason = why() || (done ? 'the PowerShell process-tree watch reported DONE without an exit for every process' : `not fully exited within ${ms} ms`);
+            const reason =
+                why() || (done ? 'the PowerShell process-tree watch reported DONE without an exit for every process' : `not fully exited within ${ms} ms`);
             return { exited: false, watched, remaining, detail: `${reason}; not known to have fully exited: ${remaining.join(', ') || '(none named)'}` };
         },
     };

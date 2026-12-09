@@ -1,10 +1,10 @@
-import axios from "axios";
-import { CONFIG } from "../config";
-import { JsonRpcProvider, Contract, Wallet, ethers } from "ethers";
-import { retry } from "./retry";
-import { getProvider } from "./provider";
-import { logger } from "./logger";
-import { ERC20_ABI, ROUTER_ABI, PAIR_ABI, TOKEN_LIMITS_ABI } from "./abis";
+import axios from 'axios';
+import { CONFIG } from '../config';
+import { JsonRpcProvider, Contract, Wallet, ethers } from 'ethers';
+import { retry } from './retry';
+import { getProvider } from './provider';
+import { logger } from './logger';
+import { ERC20_ABI, ROUTER_ABI, PAIR_ABI, TOKEN_LIMITS_ABI } from './abis';
 import type { ChainContext } from '../chainRegistry';
 import { goplusLocks } from './safetyProviders/goplus';
 import { unicryptLocks } from './safetyProviders/unicrypt';
@@ -16,13 +16,11 @@ import { withTimeout } from './withTimeout';
 
 const log = logger.child({ module: 'tokenSafety' });
 
-const UNICRYPT_API = "https://api.unicrypt.network/api/v2/locker/pair/";
+const UNICRYPT_API = 'https://api.unicrypt.network/api/v2/locker/pair/';
 
 // DELETED: checkHoneypot (Phase 24 plan 24-11, AUD-BUY-032, OD-30, D-14). The legacy single-chain
 // honeypot.is reader returned data.isHoneypot as is, so an answer with no verdict read as safe; no
 // code called it. The on-chain HoneypotChecker round trip (src/utils/honeypot) is the honeypot gate.
-
-
 
 // Phase 24 plan 24-11 (AUD-BUY-013, OD-30, D-14): the legacy anti-bot selector scan isBlacklistedToken
 // is deleted with its chain-aware twin (it could never match); the alerts say "Antibot: not checked".
@@ -33,11 +31,7 @@ export async function isLiquidityLocked(pairAddress: string): Promise<boolean> {
         // chain-aware Unicrypt check (src/utils/safetyProviders/unicrypt.ts).
         const timeoutMs = rpcTimeoutMs();
         const { data } = await retry(() =>
-            withTimeout(
-                () => axios.get(`${UNICRYPT_API}${pairAddress}?chainId=11155111`, { timeout: timeoutMs }),
-                timeoutMs,
-                'legacy unicrypt lock check',
-            )
+            withTimeout(() => axios.get(`${UNICRYPT_API}${pairAddress}?chainId=11155111`, { timeout: timeoutMs }), timeoutMs, 'legacy unicrypt lock check'),
         );
         const locks = data.locks;
 
@@ -61,7 +55,7 @@ async function fallbackCheckBurned(pairAddress: string): Promise<boolean> {
     const pair = new Contract(pairAddress, PAIR_ABI, provider);
 
     try {
-        const burned = await pair.balanceOf("0x000000000000000000000000000000000000dEaD");
+        const burned = await pair.balanceOf('0x000000000000000000000000000000000000dEaD');
         const total = await pair.totalSupply();
 
         const percentBurned = Number(burned) / Number(total);
@@ -78,10 +72,7 @@ async function fallbackCheckBurned(pairAddress: string): Promise<boolean> {
     }
 }
 
-export async function checkTokenMetadata(
-    tokenAddress: string,
-    provider: JsonRpcProvider
-): Promise<boolean> {
+export async function checkTokenMetadata(tokenAddress: string, provider: JsonRpcProvider): Promise<boolean> {
     const token = new Contract(tokenAddress, ERC20_ABI, provider);
 
     try {
@@ -89,7 +80,7 @@ export async function checkTokenMetadata(
             token.symbol(),
             token.name(),
             token.decimals(),
-            token.tradingEnabled?.().catch(() => true) // default to true if method doesn't exist
+            token.tradingEnabled?.().catch(() => true), // default to true if method doesn't exist
         ]);
 
         // Basic checks
@@ -105,11 +96,7 @@ export async function checkTokenMetadata(
     }
 }
 
-export async function simulateSwap(
-    tokenAddress: string,
-    provider: JsonRpcProvider,
-    walletAddress: string
-): Promise<boolean> {
+export async function simulateSwap(tokenAddress: string, provider: JsonRpcProvider, walletAddress: string): Promise<boolean> {
     const router = new Contract(CONFIG.routerAddress, ROUTER_ABI, provider);
 
     const path = [CONFIG.wethAddress, tokenAddress];
@@ -119,13 +106,7 @@ export async function simulateSwap(
 
     try {
         // Perform a static call to simulate the swap
-        await router.swapExactETHForTokens.staticCall(
-            amountOutMin,
-            path,
-            walletAddress,
-            deadline,
-            { value: amountIn }
-        );
+        await router.swapExactETHForTokens.staticCall(amountOutMin, path, walletAddress, deadline, { value: amountIn });
 
         return true;
     } catch (e: any) {
@@ -134,24 +115,18 @@ export async function simulateSwap(
     }
 }
 
-
 export async function isLiquiditySufficient(pairAddress: string): Promise<boolean> {
     const provider = getProvider();
     const pair = new Contract(pairAddress, PAIR_ABI, provider);
 
     try {
-        const [token0, token1] = await Promise.all([
-            pair.token0(),
-            pair.token1()
-        ]);
+        const [token0, token1] = await Promise.all([pair.token0(), pair.token1()]);
 
         const { reserve0, reserve1 } = await pair.getReserves();
 
-        const wethReserve = token0.toLowerCase() === CONFIG.wethAddress.toLowerCase()
-            ? reserve0
-            : reserve1;
+        const wethReserve = token0.toLowerCase() === CONFIG.wethAddress.toLowerCase() ? reserve0 : reserve1;
 
-        const minRequired = ethers.parseEther("1"); // Require at least 1 ETH in liquidity
+        const minRequired = ethers.parseEther('1'); // Require at least 1 ETH in liquidity
         if (wethReserve < minRequired) {
             log.warn({ pair: pairAddress, wethReserve: wethReserve.toString(), check: 'liquidity' }, 'Insufficient ETH liquidity');
             return false;
@@ -169,7 +144,7 @@ export async function isKnownBadToken(tokenAddress: string): Promise<boolean> {
 
     try {
         const code = await provider.getCode(tokenAddress);
-        if (!code || code === "0x") {
+        if (!code || code === '0x') {
             log.warn({ token: tokenAddress, check: 'knownBad' }, 'No contract found at token address');
             return true;
         }
@@ -196,22 +171,13 @@ export async function isKnownBadToken(tokenAddress: string): Promise<boolean> {
 // authoritative buy+sell tax/honeypot gate is the on-chain simulateHoneypotRoundtrip
 // (bot.ts:253 V2 / :566 V3, HONEY-07/09, fail-closed), unchanged.
 
-export async function hasMaxWalletOrTxLimits(
-    tokenAddress: string,
-    provider: JsonRpcProvider,
-    walletAddress: string
-): Promise<boolean> {
+export async function hasMaxWalletOrTxLimits(tokenAddress: string, provider: JsonRpcProvider, walletAddress: string): Promise<boolean> {
     const token = new Contract(tokenAddress, TOKEN_LIMITS_ABI, provider);
 
     try {
         const totalSupply: bigint = await token.totalSupply();
 
-        const limits: string[] = [
-            "maxWalletAmount",
-            "maxWallet",
-            "maxTxAmount",
-            "maxTransactionAmount"
-        ];
+        const limits: string[] = ['maxWalletAmount', 'maxWallet', 'maxTxAmount', 'maxTransactionAmount'];
 
         for (const fn of limits) {
             try {
@@ -287,7 +253,14 @@ export async function isLiquidityLockedForChain(ctx: ChainContext, tokenAddress:
     const locks = reports.flat();
 
     const pair = new Contract(pairAddress, PAIR_ABI, ctx.httpProvider);
-    const lockers = [...new Set(locks.map((l) => l.locker).filter((l): l is string => l !== null && !LP_BURN_ADDRESSES.includes(l.toLowerCase())).map((l) => l.toLowerCase()))];
+    const lockers = [
+        ...new Set(
+            locks
+                .map((l) => l.locker)
+                .filter((l): l is string => l !== null && !LP_BURN_ADDRESSES.includes(l.toLowerCase()))
+                .map((l) => l.toLowerCase()),
+        ),
+    ];
     const balanceOf = async (who: string): Promise<bigint | null> => {
         try {
             return BigInt(await pair.balanceOf(who));
@@ -331,7 +304,10 @@ export async function isLiquidityLockedForChain(ctx: ChainContext, tokenAddress:
         ctx.log.info(detail, 'Liquidity lock share meets the minimum');
         return true;
     }
-    ctx.log.info({ ...detail, op: 'safety.lock.share-low' }, `Liquidity lock share ${share.shareBps} bps is below the minimum ${minBps} bps; the lock gate refuses`);
+    ctx.log.info(
+        { ...detail, op: 'safety.lock.share-low' },
+        `Liquidity lock share ${share.shareBps} bps is below the minimum ${minBps} bps; the lock gate refuses`,
+    );
     return false;
 }
 
@@ -352,7 +328,7 @@ export async function checkTokenMetadataForChain(ctx: ChainContext, tokenAddress
             token.symbol(),
             token.name(),
             token.decimals(),
-            token.tradingEnabled?.().catch(() => true)
+            token.tradingEnabled?.().catch(() => true),
         ]);
 
         if (!symbol || symbol.length < 2 || symbol.length > 10) return false;
@@ -370,11 +346,7 @@ export async function checkTokenMetadataForChain(ctx: ChainContext, tokenAddress
 /**
  * Chain-aware swap simulation using chain-specific router and WETH.
  */
-export async function simulateSwapForChain(
-    ctx: ChainContext,
-    dexRouter: string,
-    tokenAddress: string
-): Promise<boolean> {
+export async function simulateSwapForChain(ctx: ChainContext, dexRouter: string, tokenAddress: string): Promise<boolean> {
     const router = new Contract(dexRouter, ROUTER_ABI, ctx.httpProvider);
     const path = [ctx.chain.wethAddress, tokenAddress];
     const amountIn = ethers.parseEther(ctx.chain.snipeAmount);
@@ -382,13 +354,7 @@ export async function simulateSwapForChain(
     const deadline = Math.floor(Date.now() / 1000) + 60;
 
     try {
-        await router.swapExactETHForTokens.staticCall(
-            amountOutMin,
-            path,
-            ctx.wallet.address,
-            deadline,
-            { value: amountIn }
-        );
+        await router.swapExactETHForTokens.staticCall(amountOutMin, path, ctx.wallet.address, deadline, { value: amountIn });
         return true;
     } catch (e: any) {
         ctx.log.warn({ err: e, token: tokenAddress, check: 'swapSimulation' }, 'Swap simulation failed');
@@ -412,11 +378,9 @@ export async function isLiquiditySufficientForChain(ctx: ChainContext, pairAddre
 
         const { reserve0, reserve1 } = await pair.getReserves();
 
-        const wethReserve = token0.toLowerCase() === ctx.chain.wethAddress.toLowerCase()
-            ? reserve0
-            : reserve1;
+        const wethReserve = token0.toLowerCase() === ctx.chain.wethAddress.toLowerCase() ? reserve0 : reserve1;
 
-        const minRequired = ethers.parseEther("1");
+        const minRequired = ethers.parseEther('1');
         if (wethReserve < minRequired) {
             ctx.log.warn({ pair: pairAddress, wethReserve: wethReserve.toString(), check: 'liquidity' }, 'Insufficient liquidity');
             return false;
@@ -437,7 +401,7 @@ export async function isLiquiditySufficientForChain(ctx: ChainContext, pairAddre
 export async function isKnownBadTokenForChain(ctx: ChainContext, tokenAddress: string): Promise<boolean> {
     try {
         const code = await ctx.httpProvider.getCode(tokenAddress);
-        if (!code || code === "0x") {
+        if (!code || code === '0x') {
             ctx.log.warn({ token: tokenAddress, check: 'knownBad' }, 'No contract found at token address');
             return true;
         }
@@ -477,21 +441,13 @@ export async function isKnownBadTokenForChain(ctx: ChainContext, tokenAddress: s
 /**
  * Chain-aware max wallet/tx limits check using ctx.httpProvider.
  */
-export async function hasMaxWalletOrTxLimitsForChain(
-    ctx: ChainContext,
-    tokenAddress: string
-): Promise<boolean> {
+export async function hasMaxWalletOrTxLimitsForChain(ctx: ChainContext, tokenAddress: string): Promise<boolean> {
     const token = new Contract(tokenAddress, TOKEN_LIMITS_ABI, ctx.httpProvider);
 
     try {
         const totalSupply: bigint = await token.totalSupply();
 
-        const limits: string[] = [
-            "maxWalletAmount",
-            "maxWallet",
-            "maxTxAmount",
-            "maxTransactionAmount"
-        ];
+        const limits: string[] = ['maxWalletAmount', 'maxWallet', 'maxTxAmount', 'maxTransactionAmount'];
 
         for (const fn of limits) {
             try {

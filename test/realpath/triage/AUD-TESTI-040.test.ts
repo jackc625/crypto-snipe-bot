@@ -66,7 +66,8 @@ function caseFacts(): CaseFacts {
     for (const a of call!.arguments.slice(1)) {
         if (ts.isObjectLiteralExpression(a)) {
             for (const p of a.properties) {
-                if (ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === 'timeout' && ts.isNumericLiteral(p.initializer)) limitMs = Number(p.initializer.text.replace(/_/g, ''));
+                if (ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === 'timeout' && ts.isNumericLiteral(p.initializer))
+                    limitMs = Number(p.initializer.text.replace(/_/g, ''));
             }
         } else if (ts.isArrowFunction(a) || ts.isFunctionExpression(a)) body = a.body;
         else if (ts.isNumericLiteral(a)) limitMs = Number(a.text.replace(/_/g, ''));
@@ -86,25 +87,31 @@ function caseFacts(): CaseFacts {
 }
 
 describe('AUD-TESTI-040: the real-path mock gate case scans the whole tree twice under a fixed 60 s limit', () => {
-    it('gate-case-scans-twice-under-fixed-limit: the case makes one full-tree scan whose recorded full-run time fits in half its limit', { timeout: 120_000 }, (ctx) => {
-        const facts = caseFacts();
-        expect(facts.limitMs, 'the case declares its limit').not.toBeNull();
+    it(
+        'gate-case-scans-twice-under-fixed-limit: the case makes one full-tree scan whose recorded full-run time fits in half its limit',
+        { timeout: 120_000 },
+        (ctx) => {
+            const facts = caseFacts();
+            expect(facts.limitMs, 'the case declares its limit').not.toBeNull();
 
-        // Setup fact and the RED evidence's measurement: one full-tree scan, alone, as the gate makes it.
-        const started = Date.now();
-        const scan = scanRealpathTree(REALPATH_ROOT, REALPATH_CONFIG);
-        const oneScanMs = Date.now() - started;
-        expect(scan.violations).toEqual([]);
-        console.log(`AUD-TESTI-040: one full-tree scan here took ${oneScanMs} ms over ${scan.files.length} files; the case declares ${facts.limitMs} ms and makes ${facts.fullTreeScans} scans`);
+            // Setup fact and the RED evidence's measurement: one full-tree scan, alone, as the gate makes it.
+            const started = Date.now();
+            const scan = scanRealpathTree(REALPATH_ROOT, REALPATH_CONFIG);
+            const oneScanMs = Date.now() - started;
+            expect(scan.violations).toEqual([]);
+            console.log(
+                `AUD-TESTI-040: one full-tree scan here took ${oneScanMs} ms over ${scan.files.length} files; the case declares ${facts.limitMs} ms and makes ${facts.fullTreeScans} scans`,
+            );
 
-        // closes-finding: AUD-TESTI-040
-        fixedBug(ctx, 'AUD-TESTI-040', {
-            claim: 'gate-case-scans-twice-under-fixed-limit',
-            correct: { fullTreeScans: 1, recordedFullRunWithinHalfLimit: true },
-            actual: {
-                fullTreeScans: facts.fullTreeScans,
-                recordedFullRunWithinHalfLimit: facts.fullTreeScans * RECORDED_FULL_RUN_PER_SCAN_MS <= facts.limitMs! / 2,
-            },
-        });
-    });
+            // closes-finding: AUD-TESTI-040
+            fixedBug(ctx, 'AUD-TESTI-040', {
+                claim: 'gate-case-scans-twice-under-fixed-limit',
+                correct: { fullTreeScans: 1, recordedFullRunWithinHalfLimit: true },
+                actual: {
+                    fullTreeScans: facts.fullTreeScans,
+                    recordedFullRunWithinHalfLimit: facts.fullTreeScans * RECORDED_FULL_RUN_PER_SCAN_MS <= facts.limitMs! / 2,
+                },
+            });
+        },
+    );
 });

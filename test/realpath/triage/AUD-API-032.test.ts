@@ -52,61 +52,103 @@ const ETH_BUDGET_MS = 3 * 12_000 + 15_000 + CONFIRM_BOUND_MS + (CONFIRM_BOUND_MS
 function sellsOf(sc: Scenario, from: number, route?: string): Submitted[] {
     const router = sellRouterOf(sc);
     const wallet = sc.wallet.address.toLowerCase();
-    return sc.node.submitted.slice(from).filter((s) => senderOf(s) === wallet && decodeSellRaw(s.raw, router, sc.token) !== null && (route === undefined || s.route === route));
+    return sc.node.submitted
+        .slice(from)
+        .filter((s) => senderOf(s) === wallet && decodeSellRaw(s.raw, router, sc.token) !== null && (route === undefined || s.route === route));
 }
 
 describe('AUD-API-032: the public fallback sell can still be signed after the job gave the position up at its budget', () => {
-    it('fallback-signed-after-budget-expired: a budget that ends while the fallback sell reads the nonce still lets it be signed and sent', { timeout: 600_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV, NONCE_LOCK_PRIORITY_WAIT_MS: String(ETH_BUDGET_MS + 60_000) } })) as Scenario<'v2'>;
-        const pos = await heldPosition(sc);
-        const tradeId = pos.tradeId;
+    it(
+        'fallback-signed-after-budget-expired: a budget that ends while the fallback sell reads the nonce still lets it be signed and sent',
+        { timeout: 600_000 },
+        async (ctx) => {
+            const sc = (await createScenario({
+                chain: 'eth',
+                dexType: 'v2',
+                overrides: { ...LOOPBACK_DASHBOARD_ENV, NONCE_LOCK_PRIORITY_WAIT_MS: String(ETH_BUDGET_MS + 60_000) },
+            })) as Scenario<'v2'>;
+            const pos = await heldPosition(sc);
+            const tradeId = pos.tradeId;
 
-        const d = await openEmergencyDash(sc);
-        const from = sc.node.submitted.length;
-        const fromLog = recordedLogs().length;
-        let pressed = false;
-        // The private leg's strategy fails before it signs anything: its nonce read of the wallet is refused once.
-        const privateNonce = sc.node.failNext('eth_getTransactionCount', { to: sc.wallet.address, times: 1, after: () => pressed });
-        const p = d.press();
-        pressed = true;
-        // The budget's clock starts when the exit's first sell body starts (no approval is needed): right before the
-        // strategy's nonce read.
-        await driveChain(sc, { mode: 'miss', until: () => privateNonce.fired >= 1, what: "the private sell's nonce read refused" });
-        const budgetStart = Date.now();
-        // The private leg misses; the fallback quotes, then reads the router's allowance before its swap lock.
-        const allowanceRead = sc.node.hold('eth_call', { selector: 'allowance(address,address)', to: sc.token, after: () => opEntries('exit.fallback.public.submit', fromLog).length > 0 });
-        await driveChain(sc, { mode: 'miss', until: () => allowanceRead.parkedNow > 0, what: "the fallback's allowance read parked", maxVirtualMs: ETH_BUDGET_MS });
-        // Setup facts: the private leg signed nothing (not landed, no bundle), and the fallback began well inside the
-        // budget.
-        expect(opEntries('exit.private.not-landed', fromLog).length).toBeGreaterThanOrEqual(1);
-        expect(sellsOf(sc, from)).toHaveLength(0);
-        expect(Date.now()).toBeLessThan(budgetStart + ETH_BUDGET_MS - 10_000);
-        const holder = await holdWalletLock(sc);
-        await driveChain(sc, { mode: 'miss', until: () => holder.holding(), what: 'the test op holding the wallet' });
-        allowanceRead.release();
+            const d = await openEmergencyDash(sc);
+            const from = sc.node.submitted.length;
+            const fromLog = recordedLogs().length;
+            let pressed = false;
+            // The private leg's strategy fails before it signs anything: its nonce read of the wallet is refused once.
+            const privateNonce = sc.node.failNext('eth_getTransactionCount', { to: sc.wallet.address, times: 1, after: () => pressed });
+            const p = d.press();
+            pressed = true;
+            // The budget's clock starts when the exit's first sell body starts (no approval is needed): right before the
+            // strategy's nonce read.
+            await driveChain(sc, { mode: 'miss', until: () => privateNonce.fired >= 1, what: "the private sell's nonce read refused" });
+            const budgetStart = Date.now();
+            // The private leg misses; the fallback quotes, then reads the router's allowance before its swap lock.
+            const allowanceRead = sc.node.hold('eth_call', {
+                selector: 'allowance(address,address)',
+                to: sc.token,
+                after: () => opEntries('exit.fallback.public.submit', fromLog).length > 0,
+            });
+            await driveChain(sc, {
+                mode: 'miss',
+                until: () => allowanceRead.parkedNow > 0,
+                what: "the fallback's allowance read parked",
+                maxVirtualMs: ETH_BUDGET_MS,
+            });
+            // Setup facts: the private leg signed nothing (not landed, no bundle), and the fallback began well inside the
+            // budget.
+            expect(opEntries('exit.private.not-landed', fromLog).length).toBeGreaterThanOrEqual(1);
+            expect(sellsOf(sc, from)).toHaveLength(0);
+            expect(Date.now()).toBeLessThan(budgetStart + ETH_BUDGET_MS - 10_000);
+            const holder = await holdWalletLock(sc);
+            await driveChain(sc, { mode: 'miss', until: () => holder.holding(), what: 'the test op holding the wallet' });
+            allowanceRead.release();
 
-        let released = false;
-        const nonceRead = sc.node.hold('eth_getTransactionCount', { to: sc.wallet.address, after: () => released });
-        await driveChain(sc, { mode: 'miss', until: () => Date.now() >= budgetStart + ETH_BUDGET_MS - 6_000, what: 'six seconds before the budget ends', maxVirtualMs: ETH_BUDGET_MS + 10_000 });
-        holder.release();
-        released = true;
-        await driveChain(sc, { mode: 'miss', until: () => nonceRead.parkedNow > 0, what: "the fallback sell's nonce read parked" });
-        const publicBefore = sellsOf(sc, from, 'public').length;
-        await driveChain(sc, { mode: 'miss', until: () => Date.now() >= budgetStart + ETH_BUDGET_MS + 3_000, what: 'three seconds after the budget ended' });
-        const atExpiry = positionOf(await jobOf(d, p.reply()!), tradeId);
-        nonceRead.release();
-        await driveChain(sc, { mode: 'miss', until: () => buyRow(sc)?.status === 'sold' || sellsOf(sc, from, 'public').length > publicBefore, what: 'a fallback sell after the read is answered', maxVirtualMs: 30_000 }).catch(() => undefined);
-        await driveChain(sc, { mode: 'miss', until: () => buyRow(sc)?.status === 'sold', what: 'the late fallback sell landing', maxVirtualMs: 30_000 }).catch(() => undefined);
-        await stepFor(3_000);
-        const after = positionOf(await jobOf(d, p.reply()!), tradeId);
-        // Setup fact: the body that was parked is the fallback's (its submit was logged once).
-        expect(opEntries('exit.fallback.public.submit', fromLog)).toHaveLength(1);
+            let released = false;
+            const nonceRead = sc.node.hold('eth_getTransactionCount', { to: sc.wallet.address, after: () => released });
+            await driveChain(sc, {
+                mode: 'miss',
+                until: () => Date.now() >= budgetStart + ETH_BUDGET_MS - 6_000,
+                what: 'six seconds before the budget ends',
+                maxVirtualMs: ETH_BUDGET_MS + 10_000,
+            });
+            holder.release();
+            released = true;
+            await driveChain(sc, { mode: 'miss', until: () => nonceRead.parkedNow > 0, what: "the fallback sell's nonce read parked" });
+            const publicBefore = sellsOf(sc, from, 'public').length;
+            await driveChain(sc, {
+                mode: 'miss',
+                until: () => Date.now() >= budgetStart + ETH_BUDGET_MS + 3_000,
+                what: 'three seconds after the budget ended',
+            });
+            const atExpiry = positionOf(await jobOf(d, p.reply()!), tradeId);
+            nonceRead.release();
+            await driveChain(sc, {
+                mode: 'miss',
+                until: () => buyRow(sc)?.status === 'sold' || sellsOf(sc, from, 'public').length > publicBefore,
+                what: 'a fallback sell after the read is answered',
+                maxVirtualMs: 30_000,
+            }).catch(() => undefined);
+            await driveChain(sc, {
+                mode: 'miss',
+                until: () => buyRow(sc)?.status === 'sold',
+                what: 'the late fallback sell landing',
+                maxVirtualMs: 30_000,
+            }).catch(() => undefined);
+            await stepFor(3_000);
+            const after = positionOf(await jobOf(d, p.reply()!), tradeId);
+            // Setup fact: the body that was parked is the fallback's (its submit was logged once).
+            expect(opEntries('exit.fallback.public.submit', fromLog)).toHaveLength(1);
 
-        // closes-finding: AUD-API-032
-        fixedBug(ctx, 'AUD-API-032', {
-            claim: 'fallback-signed-after-budget-expired',
-            correct: { atExpiry: ['failed-held', 'budget-expired'], publicSellsAfterExpiry: 0, after: ['failed-held', 'budget-expired'] },
-            actual: { atExpiry: [atExpiry?.state ?? null, atExpiry?.reason ?? null], publicSellsAfterExpiry: sellsOf(sc, from, 'public').length - publicBefore, after: [after?.state ?? null, after?.reason ?? null] },
-        });
-    });
+            // closes-finding: AUD-API-032
+            fixedBug(ctx, 'AUD-API-032', {
+                claim: 'fallback-signed-after-budget-expired',
+                correct: { atExpiry: ['failed-held', 'budget-expired'], publicSellsAfterExpiry: 0, after: ['failed-held', 'budget-expired'] },
+                actual: {
+                    atExpiry: [atExpiry?.state ?? null, atExpiry?.reason ?? null],
+                    publicSellsAfterExpiry: sellsOf(sc, from, 'public').length - publicBefore,
+                    after: [after?.state ?? null, after?.reason ?? null],
+                },
+            });
+        },
+    );
 });

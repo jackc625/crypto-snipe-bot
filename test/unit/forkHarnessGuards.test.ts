@@ -155,8 +155,15 @@ function warnAndReturnGuards(sf: ts.SourceFile): string[] {
     walk(sf, (n) => {
         if (!ts.isCallExpression(n)) return;
         const callee = n.expression;
-        if (ts.isPropertyAccessExpression(callee) && callee.name.text === 'warn' && ts.isIdentifier(callee.expression) && callee.expression.text === 'console') {
-            out.push(`${rel(sf.fileName)}:${lineOf(sf, n)} console.warn guard (a mandatory precondition must throw; any other skip goes through ctx.skip with its reason)`);
+        if (
+            ts.isPropertyAccessExpression(callee) &&
+            callee.name.text === 'warn' &&
+            ts.isIdentifier(callee.expression) &&
+            callee.expression.text === 'console'
+        ) {
+            out.push(
+                `${rel(sf.fileName)}:${lineOf(sf, n)} console.warn guard (a mandatory precondition must throw; any other skip goes through ctx.skip with its reason)`,
+            );
             return;
         }
         const base = baseName(callee);
@@ -227,7 +234,8 @@ function gateProblems(sf: ts.SourceFile): string[] {
     }
     for (const c of gate) {
         if (!isAwaited(c)) out.push(`${r}:${lineOf(sf, c)} requireRealMainnetGate is not awaited`);
-        if (isInsideTryBlock(c)) out.push(`${r}:${lineOf(sf, c)} requireRealMainnetGate inside a try block with a catch: a tripped gate must throw out of the hook`);
+        if (isInsideTryBlock(c))
+            out.push(`${r}:${lineOf(sf, c)} requireRealMainnetGate inside a try block with a catch: a tripped gate must throw out of the hook`);
     }
     return out;
 }
@@ -242,7 +250,11 @@ function predicateProblems(sf: ts.SourceFile): string[] {
         }
         if (ts.isBinaryExpression(n)) {
             const op = n.operatorToken.kind;
-            const cmp = op === ts.SyntaxKind.EqualsEqualsEqualsToken || op === ts.SyntaxKind.ExclamationEqualsEqualsToken || op === ts.SyntaxKind.EqualsEqualsToken || op === ts.SyntaxKind.ExclamationEqualsToken;
+            const cmp =
+                op === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+                op === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
+                op === ts.SyntaxKind.EqualsEqualsToken ||
+                op === ts.SyntaxKind.ExclamationEqualsToken;
             const isOne = (e: ts.Expression) => ts.isNumericLiteral(e) && Number(e.text) === 1;
             const isChainId = (e: ts.Expression) => /chainid/i.test(e.getText(sf));
             if (cmp && ((isOne(n.left) && isChainId(n.right)) || (isOne(n.right) && isChainId(n.left)))) {
@@ -328,7 +340,10 @@ describe('R10 fork harness guards (AUD-TESTI-021, AUD-TESTI-024)', () => {
             testResults: files,
         });
         const nodeFreePassed = () => [
-            file('test/fork/rails/forkRails.fork.test.ts', [1, 2, 3, 4, 5, 6].map((i) => t(`rails ${i}`, 'passed'))),
+            file(
+                'test/fork/rails/forkRails.fork.test.ts',
+                [1, 2, 3, 4, 5, 6].map((i) => t(`rails ${i}`, 'passed')),
+            ),
             file('test/fork/realMainnetGate.fork.test.ts', [t('THROWS when chainId === 1 and ALLOW_REAL_MAINNET is unset', 'passed')]),
         ];
 

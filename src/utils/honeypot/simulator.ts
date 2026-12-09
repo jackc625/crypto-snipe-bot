@@ -13,11 +13,7 @@
 import type { ChainContext, DexConfig } from '../../chainRegistry';
 import type { HoneypotResult } from './types';
 
-export async function simulateViaSimulator(
-    _ctx: ChainContext,
-    _dex: DexConfig,
-    _token: string,
-): Promise<HoneypotResult> {
+export async function simulateViaSimulator(_ctx: ChainContext, _dex: DexConfig, _token: string): Promise<HoneypotResult> {
     return {
         verdict: 'unknown',
         reason: 'NOT_IMPLEMENTED: eth_simulateV1 path is stubbed in Phase 18',

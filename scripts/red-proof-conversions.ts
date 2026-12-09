@@ -57,9 +57,7 @@
 // executed directly (require.main === module).
 
 if (process.versions.modules !== '127') {
-    console.error(
-        `red-proof-conversions requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}).`,
-    );
+    console.error(`red-proof-conversions requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}).`);
     process.exit(2);
 }
 
@@ -204,7 +202,8 @@ const V2_SNAPSHOT = 'if (!baselineStored) await snapshotLpBaseline(ctx, dex, tra
 const V2_REGISTER = 'await registerAntiRugPosition(ctx, dex, tokenAddress, pairAddress, tradeRef(tradeId), feeTier);';
 const V2_EXIT_MONITOR = 'await startExitMonitor(ctx, dex, tokenAddress, feeTier, buyAmountNative, tradeRef(tradeId), originalTokenAmount, sellTaxBps);';
 const V3_WRITE = 'insertedTradeId = writeLandedBuy(v3Intent.id, buyRow, record);';
-const V3_ARM = 'await armPositionMonitoring(ctx, dex, targetToken, poolAddress, insertedTradeId, originalTokenAmount, ctx.chain.snipeAmount, feeTier, record.baseline !== null, safeEvidence?.sellTaxBps);';
+const V3_ARM =
+    'await armPositionMonitoring(ctx, dex, targetToken, poolAddress, insertedTradeId, originalTokenAmount, ctx.chain.snipeAmount, feeTier, record.baseline !== null, safeEvidence?.sellTaxBps);';
 
 export const WIRING_MUTANTS: WiringMutantRow[] = [
     // armPositionMonitoring, the helper the V2 snipe, the V3 snipe and the deliberate buy share.
@@ -223,10 +222,12 @@ export const WIRING_MUTANTS: WiringMutantRow[] = [
     {
         name: 'deliberate-not-armed',
         file: 'src/bot.ts',
-        edits: [{
-            find: '    await armPositionMonitoring(\n        ctx, dex, targetToken, pairAddress, tradeId, originalTokenAmount, ethers.formatEther(amountInWei), null, record.baseline !== null,\n    );',
-            replace: '',
-        }],
+        edits: [
+            {
+                find: '    await armPositionMonitoring(\n        ctx, dex, targetToken, pairAddress, tradeId, originalTokenAmount, ethers.formatEther(amountInWei), null, record.baseline !== null,\n    );',
+                replace: '',
+            },
+        ],
         expected: ['22'],
     },
     // The V3 wiring in handleNewV3PoolForChain (its write and its call of the shared helper).
@@ -308,22 +309,37 @@ const PLANTED_KEY_IN_TEST = 'csb-23-31-dashboard-key-5f0c2e9a';
 function pauseCliMutants(cli: CliName): MutantRow[] {
     const t = pauseTitles(cli);
     // Every test that runs this script, so a mutant failing an unexpected one of them is WRONG-SET.
-    const base = { group: 'cli-pause', project: 'integration', testFile: PAUSE_CLI_TEST, only: `scripts/${cli}\\.ts`, file: `scripts/${cli}.ts`, reach: 'child' as const };
+    const base = {
+        group: 'cli-pause',
+        project: 'integration',
+        testFile: PAUSE_CLI_TEST,
+        only: `scripts/${cli}\\.ts`,
+        file: `scripts/${cli}.ts`,
+        reach: 'child' as const,
+    };
     return [
         {
             ...base,
             name: `${cli}-logs-key`,
-            edits: [{ find: "log.fatal({ status: loginRes.status, body: loginRes.data }, 'Login failed');", replace: "log.fatal({ status: loginRes.status, body: loginRes.data, apiKey }, 'Login failed');" }],
+            edits: [
+                {
+                    find: "log.fatal({ status: loginRes.status, body: loginRes.data }, 'Login failed');",
+                    replace: "log.fatal({ status: loginRes.status, body: loginRes.data, apiKey }, 'Login failed');",
+                },
+            ],
             expected: [t.noLog],
             messageIncludes: `not to contain '${PLANTED_KEY_IN_TEST}'`,
         },
         {
             ...base,
             name: `${cli}-accepts-argv-key`,
-            edits: [{
-                find: 'const apiKey = process.env.DASHBOARD_API_KEY;',
-                replace: "const apiKey = process.env.DASHBOARD_API_KEY || (process.argv.includes('--api-key') ? process.argv[process.argv.indexOf('--api-key') + 1] : undefined);",
-            }],
+            edits: [
+                {
+                    find: 'const apiKey = process.env.DASHBOARD_API_KEY;',
+                    replace:
+                        "const apiKey = process.env.DASHBOARD_API_KEY || (process.argv.includes('--api-key') ? process.argv[process.argv.indexOf('--api-key') + 1] : undefined);",
+                },
+            ],
             expected: [t.notSet],
             messageIncludes: 'expected 2 to be 1',
         },
@@ -351,7 +367,12 @@ function pauseCliMutants(cli: CliName): MutantRow[] {
         {
             ...base,
             name: `${cli}-conn-error-logs-key`,
-            edits: [{ find: '{ url, code: conn.code, cause: conn.detail },', replace: '{ url, code: conn.code, cause: conn.detail, apiKey: process.env.DASHBOARD_API_KEY },' }],
+            edits: [
+                {
+                    find: '{ url, code: conn.code, cause: conn.detail },',
+                    replace: '{ url, code: conn.code, cause: conn.detail, apiKey: process.env.DASHBOARD_API_KEY },',
+                },
+            ],
             expected: [t.connErr],
             messageIncludes: `not to contain '${PLANTED_KEY_IN_TEST}'`,
         },
@@ -393,8 +414,14 @@ const ENTRY_TEST_4_BASE = `${MAIN_ENTRY_SUITE} > (4) src/main.ts imports nothing
 const ENTRY_TEST_5 = `${MAIN_ENTRY_SUITE} > (5) src/bot.ts: the first statement is the direct-entry guard and require.main refuses`;
 const ENTRY_TEST_6 = `${MAIN_ENTRY_SUITE} > (6) directEntry.ts imports only fs and path; neither boot file calls console`;
 // Plan 24-31 Task 2 (D-636): the boot entry also imports the older-build lock check and the database probe.
-const MAIN_LOCK_IMPORT = "import { acquireProcessLock, defaultLockDir, legacyPerUserLockDirs, refuseIfDatabaseOpenElsewhere, refuseIfLegacyPerUserLockHeld } from './utils/processLock';";
-const entryRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile'>): MutantRow => ({ group: 'cli-entry', project: 'unit', testFile: MAIN_ENTRY_TEST, ...row });
+const MAIN_LOCK_IMPORT =
+    "import { acquireProcessLock, defaultLockDir, legacyPerUserLockDirs, refuseIfDatabaseOpenElsewhere, refuseIfLegacyPerUserLockHeld } from './utils/processLock';";
+const entryRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile'>): MutantRow => ({
+    group: 'cli-entry',
+    project: 'unit',
+    testFile: MAIN_ENTRY_TEST,
+    ...row,
+});
 const CLI_ENTRY_MUTANTS: MutantRow[] = [
     ...(['./config', './utils/db', './bot'] as const).map((spec) =>
         entryRow({
@@ -419,10 +446,13 @@ const CLI_ENTRY_MUTANTS: MutantRow[] = [
         // the mutation is unchanged, the start moved before the lock acquisition.
         // Plan 24-31 Task 2 (D-636): the lock is now followed by the older-build lock check and the
         // database probe; the start moves above all three.
-        edits: [{
-            find: '    const { lockFile } = acquireProcessLock(opts.lockDir, address);\n    refuseIfLegacyPerUserLockHeld(opts.legacyLockDirs, address);\n    refuseIfDatabaseOpenElsewhere(opts.dbPath);\n    const started = observeStart(() => opts.startBot(), opts.onStartupFailure ?? escalateStartupFailure);',
-            replace: '    const started = observeStart(() => opts.startBot(), opts.onStartupFailure ?? escalateStartupFailure);\n    const { lockFile } = acquireProcessLock(opts.lockDir, address);\n    refuseIfLegacyPerUserLockHeld(opts.legacyLockDirs, address);\n    refuseIfDatabaseOpenElsewhere(opts.dbPath);',
-        }],
+        edits: [
+            {
+                find: '    const { lockFile } = acquireProcessLock(opts.lockDir, address);\n    refuseIfLegacyPerUserLockHeld(opts.legacyLockDirs, address);\n    refuseIfDatabaseOpenElsewhere(opts.dbPath);\n    const started = observeStart(() => opts.startBot(), opts.onStartupFailure ?? escalateStartupFailure);',
+                replace:
+                    '    const started = observeStart(() => opts.startBot(), opts.onStartupFailure ?? escalateStartupFailure);\n    const { lockFile } = acquireProcessLock(opts.lockDir, address);\n    refuseIfLegacyPerUserLockHeld(opts.legacyLockDirs, address);\n    refuseIfDatabaseOpenElsewhere(opts.dbPath);',
+            },
+        ],
         reach: 'vite',
         expected: [ENTRY_TEST_1],
         messageIncludes: "to contain 'REFUSED PROCESS_LOCK_HELD'",
@@ -431,10 +461,12 @@ const CLI_ENTRY_MUTANTS: MutantRow[] = [
         name: 'bot-guard-not-first',
         file: 'src/bot.ts',
         // Plan 24-20: the ethers import no longer names EventLog (a Wave C change); same mutation on the new text.
-        edits: [{
-            find: 'import \'./guards/directEntry\';\nimport { ethers, Contract, WebSocketProvider } from "ethers";',
-            replace: 'import { ethers, Contract, WebSocketProvider } from "ethers";\nimport \'./guards/directEntry\';',
-        }],
+        edits: [
+            {
+                find: 'import \'./guards/directEntry\';\nimport { ethers, Contract, WebSocketProvider } from "ethers";',
+                replace: 'import { ethers, Contract, WebSocketProvider } from "ethers";\nimport \'./guards/directEntry\';',
+            },
+        ],
         reach: 'worker',
         expected: [ENTRY_TEST_5],
         messageIncludes: 'to be undefined',
@@ -571,7 +603,7 @@ const GAS_LINE = "const gasMultiplier = reason === 'anti-rug' || reason === 'ope
 // flag); the row keeps its mutation (the multiplier not passed), on the new text.
 // Plan 24-20: Wave C renamed the builder (sellBuilder) and gave the call multi-line signed and contest
 // callbacks, so the find is the call's stable head; the mutation (the multiplier not passed) is unchanged.
-const PRIV_LINE = "const priv = await submitPrivateSell(ctx, sellBuilder, attempts, gasMultiplier, onSellFinality,";
+const PRIV_LINE = 'const priv = await submitPrivateSell(ctx, sellBuilder, attempts, gasMultiplier, onSellFinality,';
 const PARTIAL_D10 = '// D-10: Record each partial sell as separate trade row';
 // Tests 2, 3 and 3b each select themselves (Test 3 alone would also match Test 3b).
 const ONLY_T2_T3_T3B = 'Test (2: when reason=|3: when reason !==|3b: gasMultiplier is threaded)';
@@ -613,7 +645,7 @@ const REASON_MUTANTS: MutantRow[] = [
     reasonRow({
         name: 'multiplier-not-threaded',
         only: ONLY_T2_T3_T3B,
-        edits: [{ find: PRIV_LINE, replace: "const priv = await submitPrivateSell(ctx, sellBuilder, attempts, undefined, onSellFinality," }],
+        edits: [{ find: PRIV_LINE, replace: 'const priv = await submitPrivateSell(ctx, sellBuilder, attempts, undefined, onSellFinality,' }],
         reach: 'vite',
         expected: [REASON_T2, REASON_T3B],
         messageIncludes: 'undefined',
@@ -632,7 +664,8 @@ const REASON_MUTANTS: MutantRow[] = [
 // two-stage handler they run. The whole file runs for each row (no `only`), so each mutant is
 // shown to fail exactly its expected tests and no other test of the file.
 const SIGINT_TEST = 'test/unit/bot/twoStageSigint.test.ts';
-const SIGINT_T2 = 'Two-stage SIGINT — second signal forces immediate exit (Test 2) > a second signal while shutting down calls process.exit(130) and does not re-run cleanup';
+const SIGINT_T2 =
+    'Two-stage SIGINT — second signal forces immediate exit (Test 2) > a second signal while shutting down calls process.exit(130) and does not re-run cleanup';
 const SIGINT_T4 = 'Two-stage SIGINT — single force-exit path (Test 4)';
 const SIGINT_LISTENERS = `${SIGINT_T4} > startMultiChainBot registers exactly one SIGINT and one SIGTERM listener that run the two stages with SIGINT_GRACE_MS`;
 const SIGINT_BASE = `${SIGINT_T4} > bot.ts no longer contains the old single-stage gracefulShutdown / 5s force-exit timer`;
@@ -695,7 +728,8 @@ const V3_REAL_HASH_COMMENT =
 const PLACEHOLDER_LINE = "            txHash: 'mev_bundle',";
 const GAS_IMPORT = 'import { getGasOptions } from "./utils/gasManager";';
 const UNICRYPT_LINE = 'const UNICRYPT_API = "https://api.unicrypt.network/api/v2/locker/pair/";';
-const STATIC_SWAP_CALL = '        await router.swapExactETHForTokens.staticCall(\n            amountOutMin,\n            path,\n            ctx.wallet.address,';
+const STATIC_SWAP_CALL =
+    '        await router.swapExactETHForTokens.staticCall(\n            amountOutMin,\n            path,\n            ctx.wallet.address,';
 const inclusionRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile'>): MutantRow => ({
     group: 'inclusion',
     project: 'unit',
@@ -809,12 +843,27 @@ export const MUTANTS: MutantRow[] = [
 ];
 export const CONVERTED_TESTS: ConvertedTestRow[] = [
     ...[
-        { title: `${BOT_WIRING_GUARDS} > Test 22: the shared armPositionMonitoring helper calls snapshotLpBaseline BEFORE registerAntiRugPosition`, mutants: ['v2-arm-order', 'v2-exit-monitor-last', 'deliberate-not-armed'] },
-        { title: `${BOT_WIRING_GUARDS} > Test 23: the shared armPositionMonitoring helper calls registerAntiRugPosition parallel to startExitMonitor`, mutants: ['v2-exit-monitor-last'] },
-        { title: `${BOT_WIRING_GUARDS} > Test 24: V3 buy-success branch calls snapshotLpBaseline + registerAntiRugPosition with feeTier`, mutants: ['v2-exit-monitor-last', 'v3-arm-order', 'v3-fee-tier-dropped'] },
+        {
+            title: `${BOT_WIRING_GUARDS} > Test 22: the shared armPositionMonitoring helper calls snapshotLpBaseline BEFORE registerAntiRugPosition`,
+            mutants: ['v2-arm-order', 'v2-exit-monitor-last', 'deliberate-not-armed'],
+        },
+        {
+            title: `${BOT_WIRING_GUARDS} > Test 23: the shared armPositionMonitoring helper calls registerAntiRugPosition parallel to startExitMonitor`,
+            mutants: ['v2-exit-monitor-last'],
+        },
+        {
+            title: `${BOT_WIRING_GUARDS} > Test 24: V3 buy-success branch calls snapshotLpBaseline + registerAntiRugPosition with feeTier`,
+            mutants: ['v2-exit-monitor-last', 'v3-arm-order', 'v3-fee-tier-dropped'],
+        },
         { title: `${BOT_WIRING_GUARDS} > Test 25: snapshot failure handled via try/catch + 'antirug.baseline-snapshot-failed' log`, mutants: ['v2-arm-order'] },
-        { title: `${BOT_WIRING_GUARDS} > Test 26: startMultiChainBot calls resumeAntiRugMonitoring AFTER resumeMultiChainMonitoring`, mutants: ['boot-resume-order'] },
-        { title: `${BOT_WIRING_RUNTIME} > Test 31: pre-Phase-19 trades (no lp_baseline) are excluded by INNER JOIN`, mutants: ['resume-query-includes-unbaselined'] },
+        {
+            title: `${BOT_WIRING_GUARDS} > Test 26: startMultiChainBot calls resumeAntiRugMonitoring AFTER resumeMultiChainMonitoring`,
+            mutants: ['boot-resume-order'],
+        },
+        {
+            title: `${BOT_WIRING_RUNTIME} > Test 31: pre-Phase-19 trades (no lp_baseline) are excluded by INNER JOIN`,
+            mutants: ['resume-query-includes-unbaselined'],
+        },
     ].map((r) => ({ testFile: BOT_WIRING_TEST, baseTitle: r.title, currentTitle: r.title, mutants: r.mutants })),
     // Plan 23-31. baseTitle is the full title at the phase start; a changed title is also in
     // .planning/audit/inputs/rails-test-edits.json (title_before / title_after).
@@ -842,9 +891,19 @@ export const CONVERTED_TESTS: ConvertedTestRow[] = [
         currentTitle: LOCK_IMPORT_TITLE,
         mutants: CLI_LOCK_MUTANTS.map((m) => m.name),
     },
-    { testFile: MAIN_ENTRY_TEST, baseTitle: ENTRY_TEST_4_BASE, currentTitle: ENTRY_TEST_4, mutants: ['main-imports-config', 'main-imports-db', 'main-imports-bot'] },
+    {
+        testFile: MAIN_ENTRY_TEST,
+        baseTitle: ENTRY_TEST_4_BASE,
+        currentTitle: ENTRY_TEST_4,
+        mutants: ['main-imports-config', 'main-imports-db', 'main-imports-bot'],
+    },
     { testFile: MAIN_ENTRY_TEST, baseTitle: ENTRY_TEST_5, currentTitle: ENTRY_TEST_5, mutants: ['bot-guard-not-first', 'bot-direct-start-does-not-refuse'] },
-    { testFile: MAIN_ENTRY_TEST, baseTitle: ENTRY_TEST_6, currentTitle: ENTRY_TEST_6, mutants: ['guard-imports-config', 'guard-calls-console', 'main-calls-console'] },
+    {
+        testFile: MAIN_ENTRY_TEST,
+        baseTitle: ENTRY_TEST_6,
+        currentTitle: ENTRY_TEST_6,
+        mutants: ['guard-imports-config', 'guard-calls-console', 'main-calls-console'],
+    },
     // Plan 23-30.
     { testFile: API_ANTIRUG_TEST, baseTitle: API_MOUNT_BASE, currentTitle: API_MOUNT_TITLE, mutants: API_MOUNT_MUTANTS.map((m) => m.name) },
     { testFile: ANTIRUG_CONFIG_TEST, baseTitle: ANTIRUG_CONFIG_T19, currentTitle: ANTIRUG_CONFIG_T19, mutants: ['antirug-entries-dropped'] },
@@ -892,8 +951,7 @@ export const GUARD_MUTANTS: GuardMutantRow[] = [
         mutant: 'main-starts-before-lock',
         guardedTitle: ENTRY_TEST_1,
         convertedTitle: ENTRY_TEST_4,
-        reason:
-            "Test (4)'s source-text ordering assertion (acquireProcessLock( before opts.startBot() in runMain's text) is now carried by what test (1) observes: a real second process started inside startBot is refused PROCESS_LOCK_HELD, so the lock is already held when the bot starts.",
+        reason: "Test (4)'s source-text ordering assertion (acquireProcessLock( before opts.startBot() in runMain's text) is now carried by what test (1) observes: a real second process started inside startBot is refused PROCESS_LOCK_HELD, so the lock is already held when the bot starts.",
     },
 ];
 
@@ -932,17 +990,7 @@ export function runMutant(input: MutantRunInput): MutantRun {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-red-proof-run-'));
     const outFile = path.join(tmp, 'report.json');
     try {
-        const args = [
-            VITEST_BIN,
-            'run',
-            '--config',
-            MUTANT_CONFIG,
-            '--project',
-            input.project,
-            input.testFile,
-            '--reporter=json',
-            `--outputFile=${outFile}`,
-        ];
+        const args = [VITEST_BIN, 'run', '--config', MUTANT_CONFIG, '--project', input.project, input.testFile, '--reporter=json', `--outputFile=${outFile}`];
         if (input.only !== undefined) args.push('-t', input.only);
         const env: NodeJS.ProcessEnv = { ...process.env };
         for (const k of Object.keys(env)) if (k.toUpperCase() === SPEC_ENV) delete env[k];
@@ -1004,7 +1052,10 @@ export interface GroupResult {
 }
 
 function sha256(file: string): string {
-    return crypto.createHash('sha256').update(fs.readFileSync(path.join(REPO_ROOT, file))).digest('hex');
+    return crypto
+        .createHash('sha256')
+        .update(fs.readFileSync(path.join(REPO_ROOT, file)))
+        .digest('hex');
 }
 
 function gitStatusSrc(): string {
@@ -1104,7 +1155,11 @@ export function evaluateGroup(rows: MutantRow[]): GroupResult {
         if (hashed) return hashed;
         if (run.reportError) return refuse('BAD-FAILURE', row.name, `${run.reportError} (exit ${run.status})\n${run.outputTail}`);
         if (!markers.includes(row.reach)) {
-            return refuse('NOT-REACHED', row.name, `no ${row.reach} marker (markers: ${JSON.stringify(markers.sort())}); exit ${run.status}, failed ${JSON.stringify(run.failed.map((f) => f.title))}`);
+            return refuse(
+                'NOT-REACHED',
+                row.name,
+                `no ${row.reach} marker (markers: ${JSON.stringify(markers.sort())}); exit ${run.status}, failed ${JSON.stringify(run.failed.map((f) => f.title))}`,
+            );
         }
         if (run.status === 0 && run.failed.length === 0) {
             const none = run.passedCount === 0 ? ': no test was selected (only is a -t regular expression; escape ( ) [ ] . * + ? in titles)' : '';
@@ -1119,8 +1174,10 @@ export function evaluateGroup(rows: MutantRow[]): GroupResult {
         }
         for (const f of run.failed) {
             const forbidden = FORBIDDEN_IN_MESSAGE.find((s) => f.message.includes(s));
-            if (forbidden !== undefined) return refuse('BAD-FAILURE', row.name, `${f.title}: message mentions ${JSON.stringify(forbidden)}: ${f.message.slice(0, 600)}`);
-            if (!f.message.startsWith('AssertionError')) return refuse('BAD-FAILURE', row.name, `${f.title}: not an assertion failure: ${f.message.slice(0, 600)}`);
+            if (forbidden !== undefined)
+                return refuse('BAD-FAILURE', row.name, `${f.title}: message mentions ${JSON.stringify(forbidden)}: ${f.message.slice(0, 600)}`);
+            if (!f.message.startsWith('AssertionError'))
+                return refuse('BAD-FAILURE', row.name, `${f.title}: not an assertion failure: ${f.message.slice(0, 600)}`);
             if (!f.message.includes(row.messageIncludes)) {
                 return refuse('BAD-FAILURE', row.name, `${f.title}: message lacks ${JSON.stringify(row.messageIncludes)}: ${f.message.slice(0, 600)}`);
             }
@@ -1140,7 +1197,9 @@ export function evaluateGroup(rows: MutantRow[]): GroupResult {
         const want = [...new Set(fileRows.flatMap((r) => r.expected))];
         const missing = want.filter((t) => !control.passed.includes(t));
         if (control.reportError || control.status !== 0 || control.failed.length > 0 || control.passedCount === 0 || missing.length > 0) {
-            const why = control.reportError ?? `exit ${control.status}, failed ${JSON.stringify(control.failed.map((f) => f.title))}, not passed ${JSON.stringify(missing)}`;
+            const why =
+                control.reportError ??
+                `exit ${control.status}, failed ${JSON.stringify(control.failed.map((f) => f.title))}, not passed ${JSON.stringify(missing)}`;
             return refuse('CONTROL-FAILED', `${project}:${testFile}`, `${why}\n${control.outputTail}`);
         }
         const hashed = hashCheck(`control ${testFile}`);
@@ -1233,7 +1292,9 @@ const NEGATIVE_MECHANISM_MUTANTS: { row: MutantRow; refusal: Refusal; detailMatc
         row: {
             ...MECH_VITE,
             name: 'mech-stayed-green',
-            edits: [{ find: '// A file that cannot be resolved still compares by its full path.', replace: '// (comment changed by the mech-stayed-green mutant)' }],
+            edits: [
+                { find: '// A file that cannot be resolved still compares by its full path.', replace: '// (comment changed by the mech-stayed-green mutant)' },
+            ],
         },
         refusal: 'STAYED-GREEN',
         detailMatches: /^exit 0/,
@@ -1250,7 +1311,11 @@ const NEGATIVE_MECHANISM_MUTANTS: { row: MutantRow; refusal: Refusal; detailMatc
         // the child would never run. A type error is stripped by Vite and rejected only by the
         // child, which is exactly the case to refuse: the child failed to compile while the same
         // test still failed.
-        row: { ...MECH_CHILD, name: 'mech-compile-error', edits: [{ find: 'process.stderr.write(REFUSAL);', replace: 'process.stderr.write(REFUSAL as number);' }] },
+        row: {
+            ...MECH_CHILD,
+            name: 'mech-compile-error',
+            edits: [{ find: 'process.stderr.write(REFUSAL);', replace: 'process.stderr.write(REFUSAL as number);' }],
+        },
         refusal: 'BAD-FAILURE',
         detailMatches: /TSError|Unable to compile|message lacks/,
     },
@@ -1317,7 +1382,10 @@ function testNumberOf(title: string): string | null {
 
 /** A WIRING_MUTANTS expected entry as a bare number: '22', 'Test 22' and 'Test 22:' are all '22'. */
 function wiringNumber(entry: string): string {
-    return entry.replace(/^Test\s+/, '').replace(/:$/, '').trim();
+    return entry
+        .replace(/^Test\s+/, '')
+        .replace(/:$/, '')
+        .trim();
 }
 
 /** The identifier a call chain starts from: describe for describe.each(x)('t', fn), and so on. */
@@ -1432,11 +1500,13 @@ export function checkManifest(t: ManifestTables, root: string): ManifestResult {
                 p('missing-mutant', `${id} names ${JSON.stringify(name)}`);
             } else if (m !== undefined) {
                 if (m.testFile !== r.testFile) p('mutant-wrong-file', `${name} runs ${m.testFile}, the row is in ${r.testFile}`);
-                if (!Array.isArray(m.expected) || !m.expected.includes(r.currentTitle)) p('mutant-not-expecting-row', `${name} does not list ${JSON.stringify(r.currentTitle)}`);
+                if (!Array.isArray(m.expected) || !m.expected.includes(r.currentTitle))
+                    p('mutant-not-expecting-row', `${name} does not list ${JSON.stringify(r.currentTitle)}`);
             } else if (w !== undefined) {
                 const nn = testNumberOf(r.currentTitle);
                 const listed = Array.isArray(w.expected) ? w.expected.map(wiringNumber) : [];
-                if (nn === null || !listed.includes(nn)) p('mutant-not-expecting-row', `${name} does not list Test ${nn ?? '?'} (${JSON.stringify(r.currentTitle)})`);
+                if (nn === null || !listed.includes(nn))
+                    p('mutant-not-expecting-row', `${name} does not list Test ${nn ?? '?'} (${JSON.stringify(r.currentTitle)})`);
             }
         }
     }
@@ -1460,7 +1530,10 @@ export function checkManifest(t: ManifestTables, root: string): ManifestResult {
         const src = read(m.testFile);
         const found = src === null ? -1 : literalTitlePaths(src, m.testFile).filter((x) => x === g.guardedTitle).length;
         if (found !== 1) {
-            p('guard-title-not-found', `${id}: ${JSON.stringify(g.guardedTitle)} ${found === -1 ? `(cannot read ${m.testFile})` : `occurs ${found} times as a literal describe > it path in ${m.testFile}`}`);
+            p(
+                'guard-title-not-found',
+                `${id}: ${JSON.stringify(g.guardedTitle)} ${found === -1 ? `(cannot read ${m.testFile})` : `occurs ${found} times as a literal describe > it path in ${m.testFile}`}`,
+            );
         }
         if (t.CONVERTED_TESTS.some((r) => r.currentTitle === g.guardedTitle || r.baseTitle === g.guardedTitle)) {
             p('guard-title-is-converted', `${id}: ${JSON.stringify(g.guardedTitle)} is a converted test's title; it belongs in its own row`);
@@ -1639,7 +1712,12 @@ const BASE_SUMMARY = [
 function guardTables(): ManifestTables {
     const t = baseTables();
     t.MUTANTS.push(fakeMutant('m-guard', 'alpha(): number', ['fake suite > behavior guard']));
-    t.GUARD_MUTANTS.push({ mutant: 'm-guard', guardedTitle: 'fake suite > behavior guard', convertedTitle: 'fake suite > converted one', reason: 'the converted test (4) is now carried by what this test observes' });
+    t.GUARD_MUTANTS.push({
+        mutant: 'm-guard',
+        guardedTitle: 'fake suite > behavior guard',
+        convertedTitle: 'fake suite > converted one',
+        reason: 'the converted test (4) is now carried by what this test observes',
+    });
     return t;
 }
 
@@ -1655,7 +1733,14 @@ interface SelfTestCase {
 }
 
 function selfTestCases(): SelfTestCase[] {
-    const c = (name: string, edit: (t: ManifestTables) => void, manifest: string[], summary = BASE_SUMMARY, summaries: string[] = [], from = baseTables): SelfTestCase => {
+    const c = (
+        name: string,
+        edit: (t: ManifestTables) => void,
+        manifest: string[],
+        summary = BASE_SUMMARY,
+        summaries: string[] = [],
+        from = baseTables,
+    ): SelfTestCase => {
         const tables = from();
         edit(tables);
         return { name, tables, summary, manifest, summaries };
@@ -1669,13 +1754,19 @@ function selfTestCases(): SelfTestCase[] {
         // Manifest rules.
         c('a row names a missing mutant', (t) => t.CONVERTED_TESTS[0].mutants?.push('ghost'), ['missing-mutant'], BASE_SUMMARY, ['summary-missing-red-ok']),
         c('a row with neither mutants nor removed', (t) => delete t.CONVERTED_TESTS[1].removed, ['row-no-outcome']),
-        c('a row with both mutants and removed', (t) => (t.CONVERTED_TESTS[1].mutants = ['m-alpha']), ['row-both-outcomes'], BASE_SUMMARY, ['summary-missing-red-ok']),
+        c('a row with both mutants and removed', (t) => (t.CONVERTED_TESTS[1].mutants = ['m-alpha']), ['row-both-outcomes'], BASE_SUMMARY, [
+            'summary-missing-red-ok',
+        ]),
         c('a removed row with an empty reason', (t) => (t.CONVERTED_TESTS[1].removed = '   '), ['removed-empty-reason']),
         c('a duplicate mutant name', (t) => t.MUTANTS.push({ ...t.MUTANTS[0] }), ['duplicate-mutant']),
-        c('a duplicate name across MUTANTS and WIRING_MUTANTS', (t) => t.WIRING_MUTANTS.push({ ...t.WIRING_MUTANTS[0], name: 'm-alpha' }), ['duplicate-mutant']),
+        c('a duplicate name across MUTANTS and WIRING_MUTANTS', (t) => t.WIRING_MUTANTS.push({ ...t.WIRING_MUTANTS[0], name: 'm-alpha' }), [
+            'duplicate-mutant',
+        ]),
         c('a find occurring zero times', (t) => (t.MUTANTS[0].edits = [{ find: 'return 9;', replace: 'x' }]), ['find-not-once']),
         c('a find occurring twice', (t) => (t.MUTANTS[0].edits = [{ find: '// TWICE', replace: 'x' }]), ['find-not-once']),
-        c('a mutant no row names and no guard names', (t) => t.MUTANTS.push(fakeMutant('m-stray', 'beta(): number', ['fake suite > converted one'])), ['unnamed-mutant']),
+        c('a mutant no row names and no guard names', (t) => t.MUTANTS.push(fakeMutant('m-stray', 'beta(): number', ['fake suite > converted one'])), [
+            'unnamed-mutant',
+        ]),
         c('a per-file count that differs', (t) => (t.CONVERTED_COUNTS[FAKE_TEST] = 2), ['count-mismatch']),
         c('a count for a file with no rows', (t) => (t.CONVERTED_COUNTS['test/unit/other.test.ts'] = 1), ['count-mismatch']),
         c('a mutant whose expected lacks the row title', (t) => (t.MUTANTS[0].expected = ['fake suite > converted two']), ['mutant-not-expecting-row']),
@@ -1684,7 +1775,9 @@ function selfTestCases(): SelfTestCase[] {
         // Summary rules.
         c('a summary missing a RED-OK line', () => undefined, [], BASE_SUMMARY.replace(/^RED-OK m-alpha.*$/m, ''), ['summary-missing-red-ok']),
         c('a summary missing an AC-38 removed: line', () => undefined, [], BASE_SUMMARY.replace(/^- AC-38.*$/m, ''), ['summary-missing-removed']),
-        c('an AC-38 line for a longer title only', () => undefined, [], BASE_SUMMARY.replace('AC-38 removed: old two —', 'AC-38 removed: old two extra —'), ['summary-missing-removed']),
+        c('an AC-38 line for a longer title only', () => undefined, [], BASE_SUMMARY.replace('AC-38 removed: old two —', 'AC-38 removed: old two extra —'), [
+            'summary-missing-removed',
+        ]),
         // Guard rules.
         g(
             'a guard naming a missing mutant',
@@ -1697,8 +1790,16 @@ function selfTestCases(): SelfTestCase[] {
             ['summary-guard-unknown'],
         ),
         g('the same mutant in two guard rows', (t) => t.GUARD_MUTANTS.push({ ...t.GUARD_MUTANTS[0] }), ['guard-duplicate']),
-        g('a guard whose mutant a converted row also names', (t) => t.CONVERTED_TESTS[0].mutants?.push('m-guard'), ['guard-mutant-named-by-row', 'mutant-not-expecting-row'], GUARD_SUMMARY, ['summary-missing-red-ok']),
-        g('a guard whose mutant expected differs from [guardedTitle]', (t) => t.MUTANTS[1].expected.push('fake suite > converted one'), ['guard-expected-mismatch']),
+        g(
+            'a guard whose mutant a converted row also names',
+            (t) => t.CONVERTED_TESTS[0].mutants?.push('m-guard'),
+            ['guard-mutant-named-by-row', 'mutant-not-expecting-row'],
+            GUARD_SUMMARY,
+            ['summary-missing-red-ok'],
+        ),
+        g('a guard whose mutant expected differs from [guardedTitle]', (t) => t.MUTANTS[1].expected.push('fake suite > converted one'), [
+            'guard-expected-mismatch',
+        ]),
         g(
             'a guardedTitle misspelled in both the guard and expected (only the AST check sees it)',
             (t) => {
@@ -1735,7 +1836,9 @@ function selfTestCases(): SelfTestCase[] {
             ['guard-title-is-converted'],
             GUARD_SUMMARY.replace('behavior guard`', 'converted one`'),
         ),
-        g('a convertedTitle that is no row of that test file', (t) => (t.GUARD_MUTANTS[0].convertedTitle = 'fake suite > not a row'), ['guard-converted-unknown']),
+        g('a convertedTitle that is no row of that test file', (t) => (t.GUARD_MUTANTS[0].convertedTitle = 'fake suite > not a row'), [
+            'guard-converted-unknown',
+        ]),
         g('a guard with an empty reason', (t) => (t.GUARD_MUTANTS[0].reason = ''), ['guard-empty-reason']),
         g('a summary missing a guard RED-OK line', () => undefined, [], BASE_SUMMARY, ['summary-missing-guard-red-ok']),
     ];
@@ -1773,7 +1876,10 @@ function selfTest(): number {
                         `\n  ${[...m.problems, ...s.problems].map((x) => `${x.code}: ${x.detail}`).join('\n  ')}`,
                 );
             } else {
-                const what = wantM.length + wantS.length === 0 ? `passes (rows ${m.rows} files ${m.files} guards ${m.guards})` : `fails with ${[...wantM, ...wantS].join(', ')}`;
+                const what =
+                    wantM.length + wantS.length === 0
+                        ? `passes (rows ${m.rows} files ${m.files} guards ${m.guards})`
+                        : `fails with ${[...wantM, ...wantS].join(', ')}`;
                 console.log(`case ok: ${tc.name} -> ${what}`);
             }
         }

@@ -98,9 +98,7 @@ describe('Chain Routes', () => {
 
     describe('maskUrl', () => {
         it('extracts hostname from URL', () => {
-            expect(maskUrl('https://eth-mainnet.g.alchemy.com/v2/abc123')).toBe(
-                'eth-mainnet.g.alchemy.com',
-            );
+            expect(maskUrl('https://eth-mainnet.g.alchemy.com/v2/abc123')).toBe('eth-mainnet.g.alchemy.com');
         });
 
         it('returns (invalid url) for malformed input', () => {
@@ -290,15 +288,13 @@ describe('Chain Routes', () => {
             expect(res.body.ok).toBe(true);
 
             // Wait for async fire-and-forget broadcast (.then() pattern)
-            await new Promise(resolve => setTimeout(resolve, 50));
+            await new Promise((resolve) => setTimeout(resolve, 50));
 
             expect(broadcast).toHaveBeenCalledWith(
                 'chain_status_change',
                 expect.objectContaining({
-                    chains: expect.arrayContaining([
-                        expect.objectContaining({ name: 'eth', status: 'stopped' })
-                    ])
-                })
+                    chains: expect.arrayContaining([expect.objectContaining({ name: 'eth', status: 'stopped' })]),
+                }),
             );
         });
 
@@ -312,15 +308,13 @@ describe('Chain Routes', () => {
             expect(res.status).toBe(200);
             expect(res.body.ok).toBe(true);
 
-            await new Promise(resolve => setTimeout(resolve, 50));
+            await new Promise((resolve) => setTimeout(resolve, 50));
 
             expect(broadcast).toHaveBeenCalledWith(
                 'chain_status_change',
                 expect.objectContaining({
-                    chains: expect.arrayContaining([
-                        expect.objectContaining({ name: 'eth', status: 'running' })
-                    ])
-                })
+                    chains: expect.arrayContaining([expect.objectContaining({ name: 'eth', status: 'running' })]),
+                }),
             );
         });
 
@@ -336,16 +330,14 @@ describe('Chain Routes', () => {
             // Chain should still show as running (removed from stopped set before onRestart)
             expect(res.body.warnings[0]).toContain('Restart failed');
 
-            await new Promise(resolve => setTimeout(resolve, 50));
+            await new Promise((resolve) => setTimeout(resolve, 50));
 
             // Broadcast should still happen even on restart failure
             expect(broadcast).toHaveBeenCalledWith(
                 'chain_status_change',
                 expect.objectContaining({
-                    chains: expect.arrayContaining([
-                        expect.objectContaining({ name: 'eth', status: 'running' })
-                    ])
-                })
+                    chains: expect.arrayContaining([expect.objectContaining({ name: 'eth', status: 'running' })]),
+                }),
             );
         });
 
@@ -354,7 +346,7 @@ describe('Chain Routes', () => {
             app.use('/api/chains', chainRoutes([ctx]));
 
             await request(app, 'POST', '/api/chains/eth/stop');
-            await new Promise(resolve => setTimeout(resolve, 50));
+            await new Promise((resolve) => setTimeout(resolve, 50));
 
             // Verify the EXACT event type string
             const calls = (broadcast as ReturnType<typeof vi.fn>).mock.calls;

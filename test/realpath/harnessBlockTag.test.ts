@@ -74,10 +74,12 @@ describe('HARNESS-SELFTEST failNext and hold blockTag narrowing (plan 24-31)', (
         expect(await stepUntil(provider.getBalance(WALLET, 'latest'))).toBe(0n);
         expect(hold.heldCount).toBe(0);
         const pending = provider.getBalance(WALLET, 1);
-        await stepUntil(new Promise<void>((resolve) => {
-            const tick = (): void => (hold.parkedNow === 1 ? resolve() : void setTimeout(tick, 10));
-            tick();
-        }));
+        await stepUntil(
+            new Promise<void>((resolve) => {
+                const tick = (): void => (hold.parkedNow === 1 ? resolve() : void setTimeout(tick, 10));
+                tick();
+            }),
+        );
         hold.release();
         expect(await stepUntil(pending)).toBe(0n);
         expect(hold.heldCount).toBe(1);

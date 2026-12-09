@@ -21,11 +21,5 @@ export function ChainBadge({ chain }: ChainBadgeProps) {
   const bg = chainColors[key] || 'bg-surface-lighter';
   const label = chainLabels[key] || chain.toUpperCase();
 
-  return (
-    <span
-      className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-sans text-white ${bg}`}
-    >
-      {label}
-    </span>
-  );
+  return <span className={`inline-flex items-center rounded-full px-2 py-0.5 font-sans text-xs text-white ${bg}`}>{label}</span>;
 }

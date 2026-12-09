@@ -67,7 +67,16 @@
 import * as fs from 'fs';
 import { JsonRpcProvider, Network } from 'ethers';
 
-const MODES = ['one', 'two', 'signal-then-rejection', 'during-resume', 'uncaught-one', 'uncaught-two', 'rejection-then-uncaught', 'uncaught-during-resume'] as const;
+const MODES = [
+    'one',
+    'two',
+    'signal-then-rejection',
+    'during-resume',
+    'uncaught-one',
+    'uncaught-two',
+    'rejection-then-uncaught',
+    'uncaught-during-resume',
+] as const;
 type Mode = (typeof MODES)[number];
 /** The child must have exited through a shutdown well before this (real time). */
 const EXIT_BOUND_MS = 60_000;

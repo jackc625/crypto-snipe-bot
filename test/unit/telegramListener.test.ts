@@ -8,9 +8,15 @@ let disconnectMock = vi.fn().mockResolvedValue(undefined);
 // Top-level vi.mock (hoisted) -- TelegramClient is a class
 vi.mock('telegram', () => {
     class MockTelegramClient {
-        connect(...args: any[]) { return connectMock(...args); }
-        addEventHandler(...args: any[]) { return addEventHandlerMock(...args); }
-        disconnect(...args: any[]) { return disconnectMock(...args); }
+        connect(...args: any[]) {
+            return connectMock(...args);
+        }
+        addEventHandler(...args: any[]) {
+            return addEventHandlerMock(...args);
+        }
+        disconnect(...args: any[]) {
+            return disconnectMock(...args);
+        }
     }
     return { TelegramClient: MockTelegramClient };
 });
@@ -32,7 +38,13 @@ vi.mock('../../src/alphaDrop', () => ({
 vi.mock('../../src/utils/logger', () => ({
     // info/warn/error/debug at the top too (plan 24-28 Task 4): src/chainStop.ts reads the saved stops from the real test
     // database, whose migration logs through logger itself.
-    logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }) },
+    logger: {
+        info: () => {},
+        warn: () => {},
+        error: () => {},
+        debug: () => {},
+        child: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
+    },
 }));
 
 // Import after mocks are set up (no resetModules needed since env vars are read at call time)
@@ -59,7 +71,7 @@ describe('startTelegramListener', () => {
 
         // Each test gets a time window 30s apart to avoid the 5s cooldown
         testIndex++;
-        const baseTime = 1700000000000 + (testIndex * 30000);
+        const baseTime = 1700000000000 + testIndex * 30000;
         vi.useFakeTimers({ now: baseTime });
     });
 
@@ -270,10 +282,7 @@ describe('startTelegramListener', () => {
 
             // Only ETH context should trigger handleAlphaDropForChain (BSC returned '0x')
             expect(handleAlphaDropForChain).toHaveBeenCalledOnce();
-            expect(handleAlphaDropForChain).toHaveBeenCalledWith(
-                ethCtx,
-                expect.stringContaining('0xeeee567890abcdef1234567890abcdef12345678'),
-            );
+            expect(handleAlphaDropForChain).toHaveBeenCalledWith(ethCtx, expect.stringContaining('0xeeee567890abcdef1234567890abcdef12345678'));
         });
     });
 });

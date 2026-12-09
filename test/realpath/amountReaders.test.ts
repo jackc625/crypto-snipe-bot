@@ -43,14 +43,21 @@ interface StoredRow {
 
 /** A position bought by the real snipe, a quarter sold by the real 2x tier and landed. */
 async function partiallySold(decimals: number): Promise<{ sc: Scenario; buy: StoredRow; partial: StoredRow; original: string }> {
-    const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()), PARTIAL_SELL_TARGETS: '2x:25', SNIPE_COOLDOWN_MS: '1000' } });
+    const sc = await createScenario({
+        chain: 'eth',
+        dexType: 'v2',
+        overrides: { ...(await dashboardOverrides()), PARTIAL_SELL_TARGETS: '2x:25', SNIPE_COOLDOWN_MS: '1000' },
+    });
     sc.node.setRead(sc.token, 'decimals()', encodeResult(['uint8'], [decimals]));
     const pos = await heldPosition(sc);
     const fromSubmit = sc.node.submitted.length;
     await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });
     const { sell } = await landNextSell(sc, { fromSubmit });
     expect(sell.amountIn).toBe((pos.bought * 25n) / 100n);
-    await stepUntilTrue(() => opLogged('exit.partial.executed') && rows(sc).some((r) => r.action === 'partial_sell'), { what: 'the partial sell row', maxSteps: 20_000 });
+    await stepUntilTrue(() => opLogged('exit.partial.executed') && rows(sc).some((r) => r.action === 'partial_sell'), {
+        what: 'the partial sell row',
+        maxSteps: 20_000,
+    });
     const all = rows(sc);
     const buy = all.find((r) => r.action === 'buy')!;
     const partial = all.find((r) => r.action === 'partial_sell')!;
@@ -64,100 +71,122 @@ function rows(sc: Scenario): StoredRow[] {
 }
 
 describe('amount readers: every stored amount is read in its unit and reported in ETH (plan 24-09, D-21, AUD-DB-002)', () => {
-    it('the P&L query and the positions, trades (JSON and CSV), risk and health endpoints report the stored wei / 1e18 after a real buy and partial sell', { timeout: 120_000 }, async () => {
-        const { sc, buy, partial, original } = await partiallySold(18);
-        // The stored units: the buy's cost in wei (the configured 0.01 ETH), the partial's proceeds and gas in wei.
-        expect(buy.amount_in).toBe('10000000000000000');
-        const cost = BigInt(buy.amount_in!);
-        const proceeds = BigInt(partial.amount_out!);
-        const gas = BigInt(partial.gas_cost!);
-        expect(proceeds).toBeGreaterThan(0n);
-        expect(gas).toBeGreaterThan(0n);
-        // Plan 24-09 Task 9 (AUD-DB-013, D-21): the buy's own receipt gas is recorded (buy_gas_wei) and
-        // counted in the position's P&L; the partial is charged its 25% share of the cost and buy gas.
-        const buyGas = await buyGasFromChain(sc, (sc.graph.db.prepare('SELECT tx_hash FROM trades WHERE id = ?').get(buy.id) as { tx_hash: string }).tx_hash);
-        expect(buyGas).toBeGreaterThan(0n);
-        const pnl = proceeds - cost - buyGas - gas;
-        const total = BigInt(original);
-        const sold = BigInt(partial.amount_in!);
-        const eventPnl = proceeds - (cost * sold) / total - (buyGas * sold) / total - gas;
-        const unsoldCost = cost - (cost * sold) / total;
+    it(
+        'the P&L query and the positions, trades (JSON and CSV), risk and health endpoints report the stored wei / 1e18 after a real buy and partial sell',
+        { timeout: 120_000 },
+        async () => {
+            const { sc, buy, partial, original } = await partiallySold(18);
+            // The stored units: the buy's cost in wei (the configured 0.01 ETH), the partial's proceeds and gas in wei.
+            expect(buy.amount_in).toBe('10000000000000000');
+            const cost = BigInt(buy.amount_in!);
+            const proceeds = BigInt(partial.amount_out!);
+            const gas = BigInt(partial.gas_cost!);
+            expect(proceeds).toBeGreaterThan(0n);
+            expect(gas).toBeGreaterThan(0n);
+            // Plan 24-09 Task 9 (AUD-DB-013, D-21): the buy's own receipt gas is recorded (buy_gas_wei) and
+            // counted in the position's P&L; the partial is charged its 25% share of the cost and buy gas.
+            const buyGas = await buyGasFromChain(
+                sc,
+                (sc.graph.db.prepare('SELECT tx_hash FROM trades WHERE id = ?').get(buy.id) as { tx_hash: string }).tx_hash,
+            );
+            expect(buyGas).toBeGreaterThan(0n);
+            const pnl = proceeds - cost - buyGas - gas;
+            const total = BigInt(original);
+            const sold = BigInt(partial.amount_in!);
+            const eventPnl = proceeds - (cost * sold) / total - (buyGas * sold) / total - gas;
+            const unsoldCost = cost - (cost * sold) / total;
 
-        // The P&L query.
-        const [q] = sc.graph.dbModule.getPnL({ chain: 'eth' });
-        expect({ buyCost: q.buy_cost, sellRevenue: q.sell_revenue, sellGas: q.sell_gas, realizedPnl: q.realized_pnl, sellCount: q.sell_count }).toEqual({
-            buyCost: formatEther(cost),
-            sellRevenue: eth(proceeds),
-            sellGas: eth(gas),
-            realizedPnl: eth(pnl),
-            sellCount: 1,
-        });
+            // The P&L query.
+            const [q] = sc.graph.dbModule.getPnL({ chain: 'eth' });
+            expect({ buyCost: q.buy_cost, sellRevenue: q.sell_revenue, sellGas: q.sell_gas, realizedPnl: q.realized_pnl, sellCount: q.sell_count }).toEqual({
+                buyCost: formatEther(cost),
+                sellRevenue: eth(proceeds),
+                sellGas: eth(gas),
+                realizedPnl: eth(pnl),
+                sellCount: 1,
+            });
 
-        const { dash, cookie } = await openDashboard(sc);
-        const get = async (p: string) => {
-            const r = await stepUntil(dash.request('GET', p, { cookie }));
-            expect(r.status, p).toBe(200);
-            return r.body as Record<string, unknown>;
-        };
+            const { dash, cookie } = await openDashboard(sc);
+            const get = async (p: string) => {
+                const r = await stepUntil(dash.request('GET', p, { cookie }));
+                expect(r.status, p).toBe(200);
+                return r.body as Record<string, unknown>;
+            };
 
-        // Trades, JSON.
-        const trades = (await get('/api/trades')).trades as Array<Record<string, unknown>>;
-        expect(trades.map((t) => ({ buyCost: t.buyCost, sellRevenue: t.sellRevenue, sellGas: t.sellGas, pnl: t.pnl, action: t.action }))).toEqual([
-            { buyCost: formatEther(cost), sellRevenue: eth(proceeds), sellGas: eth(gas), pnl: eth(pnl), action: 'open' },
-        ]);
+            // Trades, JSON.
+            const trades = (await get('/api/trades')).trades as Array<Record<string, unknown>>;
+            expect(trades.map((t) => ({ buyCost: t.buyCost, sellRevenue: t.sellRevenue, sellGas: t.sellGas, pnl: t.pnl, action: t.action }))).toEqual([
+                { buyCost: formatEther(cost), sellRevenue: eth(proceeds), sellGas: eth(gas), pnl: eth(pnl), action: 'open' },
+            ]);
 
-        // Trades, CSV.
-        const csv = await stepUntil(dash.request('GET', '/api/trades/export', { cookie }));
-        expect(csv.status).toBe(200);
-        const [header, line] = String(csv.body).trim().split(/\r?\n/);
-        const col = (name: string) => line.split(',')[header.split(',').indexOf(name)];
-        // A value starting with '-' is written quoted with a leading apostrophe (the export's spreadsheet
-        // formula guard), so the loss reads "'-0.006...".
-        expect({ pnl: col('P&L'), buyCost: col('Buy Cost'), sellRevenue: col('Sell Revenue'), sellGas: col('Sell Gas') }).toEqual({
-            pnl: pnl < 0n ? `"'${eth(pnl)}"` : String(eth(pnl)),
-            buyCost: formatEther(cost),
-            sellRevenue: String(eth(proceeds)),
-            sellGas: String(eth(gas)),
-        });
+            // Trades, CSV.
+            const csv = await stepUntil(dash.request('GET', '/api/trades/export', { cookie }));
+            expect(csv.status).toBe(200);
+            const [header, line] = String(csv.body).trim().split(/\r?\n/);
+            const col = (name: string) => line.split(',')[header.split(',').indexOf(name)];
+            // A value starting with '-' is written quoted with a leading apostrophe (the export's spreadsheet
+            // formula guard), so the loss reads "'-0.006...".
+            expect({ pnl: col('P&L'), buyCost: col('Buy Cost'), sellRevenue: col('Sell Revenue'), sellGas: col('Sell Gas') }).toEqual({
+                pnl: pnl < 0n ? `"'${eth(pnl)}"` : String(eth(pnl)),
+                buyCost: formatEther(cost),
+                sellRevenue: String(eth(proceeds)),
+                sellGas: String(eth(gas)),
+            });
 
-        // Positions.
-        const positions = (await get('/api/positions')).positions as Array<Record<string, unknown>>;
-        expect(positions.map((p) => ({ entryPrice: p.entryPrice, sellRevenue: p.sellRevenue, buyCost: p.buyCost }))).toEqual([
-            { entryPrice: eth(cost), sellRevenue: eth(proceeds), buyCost: formatEther(cost) },
-        ]);
+            // Positions.
+            const positions = (await get('/api/positions')).positions as Array<Record<string, unknown>>;
+            expect(positions.map((p) => ({ entryPrice: p.entryPrice, sellRevenue: p.sellRevenue, buyCost: p.buyCost }))).toEqual([
+                { entryPrice: eth(cost), sellRevenue: eth(proceeds), buyCost: formatEther(cost) },
+            ]);
 
-        // Risk: the P&L series (one sell event, charged its 25% share of the cost and buy gas, plan 24-09
-        // Task 9) and the exposure (the cost of the unsold 75%, per chain and per currency).
-        // Plan 24-28 (AUD-API-033, D-21): the series is per native currency.
-        const series = ((await get('/api/risk/pnl?range=all')).seriesByCurrency as Record<string, Array<{ value: number }>>).ETH;
-        expect(series.map((d) => d.value)).toEqual([Math.round(eth(eventPnl) * 1e8) / 1e8]);
-        // Plan 24-28 Task 3 (AUD-API-027, D-21): per chain and per currency, no mixed-currency total.
-        const exposure = await get('/api/risk/exposure');
-        expect(exposure).toEqual({ byChain: { eth: eth(unsoldCost) }, byCurrency: { ETH: eth(unsoldCost) } });
+            // Risk: the P&L series (one sell event, charged its 25% share of the cost and buy gas, plan 24-09
+            // Task 9) and the exposure (the cost of the unsold 75%, per chain and per currency).
+            // Plan 24-28 (AUD-API-033, D-21): the series is per native currency.
+            const series = ((await get('/api/risk/pnl?range=all')).seriesByCurrency as Record<string, Array<{ value: number }>>).ETH;
+            expect(series.map((d) => d.value)).toEqual([Math.round(eth(eventPnl) * 1e8) / 1e8]);
+            // Plan 24-28 Task 3 (AUD-API-027, D-21): per chain and per currency, no mixed-currency total.
+            const exposure = await get('/api/risk/exposure');
+            expect(exposure).toEqual({ byChain: { eth: eth(unsoldCost) }, byCurrency: { ETH: eth(unsoldCost) } });
 
-        // Health: the 24 h realized P&L. Plan 24-28 Task 3 (AUD-API-025, 24-REVIEW.md WR-51): the old pin (the
-        // position's whole realized P&L, its buy made in the window) pinned the bug; its counterpart: what the sell
-        // event of the window realized (its cost-basis share), per currency; and the exposure per currency.
-        const health = await stepUntil(dash.request('GET', '/health', {}));
-        expect((health.body as { positions: Record<string, unknown> }).positions).toEqual({ open: 1, totalExposureByCurrency: { ETH: eth(unsoldCost) }, dailyPnLByCurrency: { ETH: eth(eventPnl) } });
-    });
+            // Health: the 24 h realized P&L. Plan 24-28 Task 3 (AUD-API-025, 24-REVIEW.md WR-51): the old pin (the
+            // position's whole realized P&L, its buy made in the window) pinned the bug; its counterpart: what the sell
+            // event of the window realized (its cost-basis share), per currency; and the exposure per currency.
+            const health = await stepUntil(dash.request('GET', '/health', {}));
+            expect((health.body as { positions: Record<string, unknown> }).positions).toEqual({
+                open: 1,
+                totalExposureByCurrency: { ETH: eth(unsoldCost) },
+                dailyPnLByCurrency: { ETH: eth(eventPnl) },
+            });
+        },
+    );
 
-    it.each([18, 6])('the share sold is soldTokenUnits / original_token_amount for an open position of a %i-decimal token', { timeout: 120_000 }, async (decimals) => {
-        const { partial, original } = await partiallySold(decimals);
-        const amounts = await import('../../src/utils/amounts');
-        const sold = amounts.soldTokenUnits({ ...partial })!;
-        expect(sold).toBe(BigInt(partial.amount_in!));
-        // The tier sold a quarter of the position, in token base units of the same position: exactly the
-        // quarter of original_token_amount the exit engine computes (25 / 100, rounded down).
-        expect(sold).toBe((BigInt(original) * 25n) / 100n);
-        expect(Number((sold * 1_000_000n) / BigInt(original)) / 1e6).toBeCloseTo(0.25, 5);
-    });
+    it.each([18, 6])(
+        'the share sold is soldTokenUnits / original_token_amount for an open position of a %i-decimal token',
+        { timeout: 120_000 },
+        async (decimals) => {
+            const { partial, original } = await partiallySold(decimals);
+            const amounts = await import('../../src/utils/amounts');
+            const sold = amounts.soldTokenUnits({ ...partial })!;
+            expect(sold).toBe(BigInt(partial.amount_in!));
+            // The tier sold a quarter of the position, in token base units of the same position: exactly the
+            // quarter of original_token_amount the exit engine computes (25 / 100, rounded down).
+            expect(sold).toBe((BigInt(original) * 25n) / 100n);
+            expect(Number((sold * 1_000_000n) / BigInt(original)) / 1e6).toBeCloseTo(0.25, 5);
+        },
+    );
 
     it('the readers are action-specific: the sell readers read every sell-side kind and refuse a buy row; buyCostWei refuses a sell-side row', async () => {
         const a = await import('../../src/utils/amounts');
         expect([...a.SELL_SIDE_ACTIONS]).toEqual(['sell', 'partial_sell']);
         const sell = { id: 1, action: 'sell', amount_in: '5000000', amount_out: '4000000000000000', gas_cost: '2000000000000000', close_kind: null };
-        const partialSell = { id: 2, action: 'partial_sell', amount_in: '250000000000000000000', amount_out: '300000000000000000', gas_cost: '1000000000000000', close_kind: null };
+        const partialSell = {
+            id: 2,
+            action: 'partial_sell',
+            amount_in: '250000000000000000000',
+            amount_out: '300000000000000000',
+            gas_cost: '1000000000000000',
+            close_kind: null,
+        };
         const zeroClose = { id: 3, action: 'sell', amount_in: null, amount_out: '0', gas_cost: '0', close_kind: 'zero-balance' };
         const buy = { id: 4, action: 'buy', amount_in: '10000000000000000', amount_out: null, gas_cost: null, close_kind: null };
         expect([sell, partialSell, zeroClose].map((r) => [a.sellProceedsWei(r), a.soldTokenUnits(r), a.gasWei(r)])).toEqual([

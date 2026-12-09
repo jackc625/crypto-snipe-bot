@@ -38,7 +38,14 @@ function forward(base, route, payload) {
     const u = new URL(route, base);
     return new Promise((resolve, reject) => {
         const req = http.request(
-            { host: u.hostname, port: Number(u.port), path: u.pathname, method: 'POST', agent: false, headers: { 'content-type': 'application/json', 'content-length': body.length, connection: 'close' } },
+            {
+                host: u.hostname,
+                port: Number(u.port),
+                path: u.pathname,
+                method: 'POST',
+                agent: false,
+                headers: { 'content-type': 'application/json', 'content-length': body.length, connection: 'close' },
+            },
             (res) => {
                 const chunks = [];
                 res.on('data', (c) => chunks.push(c));
@@ -61,14 +68,19 @@ let installed = false;
 
 /** Install both seams, forwarding to `base` (the parent's loopback forwarding server). Once per process. */
 function install(base) {
-    if (typeof base !== 'string' || !/^http:\/\/127\.0\.0\.1:\d+\/$/.test(base)) throw new Error(`launcherForwardSeam: the forwarding URL is not a loopback URL: ${JSON.stringify(base)}`);
+    if (typeof base !== 'string' || !/^http:\/\/127\.0\.0\.1:\d+\/$/.test(base))
+        throw new Error(`launcherForwardSeam: the forwarding URL is not a loopback URL: ${JSON.stringify(base)}`);
     if (installed) throw new Error('launcherForwardSeam: installed twice');
     installed = true;
     const { FetchRequest } = require('ethers');
     const own = FetchRequest.createGetUrlFunc();
     FetchRequest.registerGetUrl(async (req, signal) => {
         if (isLoopbackUrl(req.url)) return own(req, signal);
-        const answer = await forward(base, '/fetch', { url: req.url, method: req.method || 'GET', body: req.body ? Buffer.from(req.body).toString('base64') : null });
+        const answer = await forward(base, '/fetch', {
+            url: req.url,
+            method: req.method || 'GET',
+            body: req.body ? Buffer.from(req.body).toString('base64') : null,
+        });
         return {
             statusCode: Number(answer.statusCode),
             statusMessage: String(answer.statusMessage ?? ''),
@@ -93,8 +105,21 @@ function install(base) {
                 /* keep the text */
             }
         }
-        const answer = await forward(base, '/axios', { method: (config.method ?? 'get').toLowerCase(), url, data, params: config.params ?? null, headers: { ...(config.headers ?? {}) } });
-        const response = { data: answer.data, status: Number(answer.status), statusText: String(answer.statusText ?? ''), headers: answer.headers ?? {}, config, request: {} };
+        const answer = await forward(base, '/axios', {
+            method: (config.method ?? 'get').toLowerCase(),
+            url,
+            data,
+            params: config.params ?? null,
+            headers: { ...(config.headers ?? {}) },
+        });
+        const response = {
+            data: answer.data,
+            status: Number(answer.status),
+            statusText: String(answer.statusText ?? ''),
+            headers: answer.headers ?? {},
+            config,
+            request: {},
+        };
         if (answer.error) {
             const e = answer.error;
             throw new axios.AxiosError(String(e.message ?? 'forwarded request failed'), e.code, config, {}, answer.status === undefined ? undefined : response);

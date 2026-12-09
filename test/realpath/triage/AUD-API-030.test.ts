@@ -38,35 +38,39 @@ function approvalsOf(sc: Scenario, token: string, from: number): Submitted[] {
 }
 
 describe('AUD-API-030: a job row reads selling while its sell acquisition waits for the wallet', () => {
-    it('selling-while-waiting-after-approval: after the exit-time approval ran, a sell acquisition queued behind another op reads selling', { timeout: 240_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
-        refuseApproveAtBuy(sc);
-        await listen(sc);
-        const { buy } = await buyAndMine(sc);
-        await waitAntiRugArmed(sc, { approveAtBuy: 'leave' });
-        await stepFor(5_000);
-        installSellPath(sc, { bought: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) });
-        expect(opEntries('approval.at-buy.failed').length).toBeGreaterThanOrEqual(1);
-        const tradeId = buyRow(sc)!.id;
+    it(
+        'selling-while-waiting-after-approval: after the exit-time approval ran, a sell acquisition queued behind another op reads selling',
+        { timeout: 240_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+            refuseApproveAtBuy(sc);
+            await listen(sc);
+            const { buy } = await buyAndMine(sc);
+            await waitAntiRugArmed(sc, { approveAtBuy: 'leave' });
+            await stepFor(5_000);
+            installSellPath(sc, { bought: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) });
+            expect(opEntries('approval.at-buy.failed').length).toBeGreaterThanOrEqual(1);
+            const tradeId = buyRow(sc)!.id;
 
-        const d = await openEmergencyDash(sc);
-        const from = sc.node.submitted.length;
-        const p = d.press();
-        await driveChain(sc, { mode: 'land', until: () => approvalsOf(sc, sc.token, from).length > 0, what: 'the exit-time approval' });
-        const holder = await holdWalletLock(sc);
-        await driveChain(sc, { mode: 'land', until: () => holder.holding(), what: 'the test op holding the wallet after the approval' });
-        await driveFor(sc, 3_000, 'three seconds with the sell acquisition queued');
-        const waiting = await jobOf(d, p.reply()!);
-        const row = positionOf(waiting, tradeId);
+            const d = await openEmergencyDash(sc);
+            const from = sc.node.submitted.length;
+            const p = d.press();
+            await driveChain(sc, { mode: 'land', until: () => approvalsOf(sc, sc.token, from).length > 0, what: 'the exit-time approval' });
+            const holder = await holdWalletLock(sc);
+            await driveChain(sc, { mode: 'land', until: () => holder.holding(), what: 'the test op holding the wallet after the approval' });
+            await driveFor(sc, 3_000, 'three seconds with the sell acquisition queued');
+            const waiting = await jobOf(d, p.reply()!);
+            const row = positionOf(waiting, tradeId);
 
-        // closes-finding: AUD-API-030
-        fixedBug(ctx, 'AUD-API-030', {
-            claim: 'selling-while-waiting-after-approval',
-            correct: { state: 'waiting-for-wallet', reason: 'test.holder' },
-            actual: { state: row?.state ?? null, reason: row?.reason ?? null },
-        });
+            // closes-finding: AUD-API-030
+            fixedBug(ctx, 'AUD-API-030', {
+                claim: 'selling-while-waiting-after-approval',
+                correct: { state: 'waiting-for-wallet', reason: 'test.holder' },
+                actual: { state: row?.state ?? null, reason: row?.reason ?? null },
+            });
 
-        holder.release();
-        await driveChain(sc, { mode: 'land', until: () => buyRow(sc)?.status === 'sold', what: 'the position selling after the release' });
-    });
+            holder.release();
+            await driveChain(sc, { mode: 'land', until: () => buyRow(sc)?.status === 'sold', what: 'the position selling after the release' });
+        },
+    );
 });

@@ -176,9 +176,9 @@ function describeSchema(db: Database.Database): SchemaDescription {
     for (const ix of allIndexes) {
         if (!described.has(ix.name)) throw new Error(`index ${ix.name} is not reported by any table's index_list`);
     }
-    const otherObjects = (db.prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE type NOT IN ('table', 'index') ORDER BY type, name").all() as Row[]).map(
-        (o) => ({ ...o, sql: normalizeSql(o.sql as string | null) }),
-    );
+    const otherObjects = (
+        db.prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE type NOT IN ('table', 'index') ORDER BY type, name").all() as Row[]
+    ).map((o) => ({ ...o, sql: normalizeSql(o.sql as string | null) }));
     return {
         user_version: db.pragma('user_version', { simple: true }) as number,
         tables,
@@ -350,7 +350,9 @@ describe('real migrations, golden schema (CHAR-05)', () => {
     it('the recording is the current schema version and holds every production table', () => {
         const rec = loadRecording();
         expect(rec.user_version).toBe(CURRENT_SCHEMA_VERSION);
-        expect(Object.keys(rec.tables)).toEqual(expect.arrayContaining(['trades', 'exit_state', 'lp_baseline', 'chain_state', 'pause_state', 'db_meta', 'buy_intents']));
+        expect(Object.keys(rec.tables)).toEqual(
+            expect.arrayContaining(['trades', 'exit_state', 'lp_baseline', 'chain_state', 'pause_state', 'db_meta', 'buy_intents']),
+        );
         // The failed-held and pause columns production has, which the old hand-written helper
         // did not (AUD-TESTI-001, RC-28).
         const cols = (t: string): unknown[] => rec.tables[t].columns.map((c) => c.name);
@@ -370,7 +372,7 @@ describe('real migrations, golden schema (CHAR-05)', () => {
         const db = new Database(':memory:');
         try {
             expect(userVersion(db)).toBe(0);
-            expect(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master").get()).toEqual({ n: 0 });
+            expect(db.prepare('SELECT COUNT(*) AS n FROM sqlite_master').get()).toEqual({ n: 0 });
 
             migrateSchema(db);
 
@@ -405,7 +407,9 @@ describe('real migrations, golden schema (CHAR-05)', () => {
         try {
             // The fixture really is a version 4 database: none of the version 5 to 8 objects exist.
             expect(userVersion(db)).toBe(4);
-            const tablesAt4 = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
+            const tablesAt4 = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as Array<{ name: string }>).map(
+                (r) => r.name,
+            );
             expect(tablesAt4).toEqual(['exit_state', 'sqlite_sequence', 'trades']);
             const exitColsAt4 = (db.prepare("SELECT name FROM pragma_table_info('exit_state')").all() as Array<{ name: string }>).map((r) => r.name);
             expect(exitColsAt4).not.toContain('exit_failure_count');
@@ -448,11 +452,14 @@ describe('real migrations, golden schema (CHAR-05)', () => {
 
     it.each([
         ['an empty version 0 database migrated to the current version, with rows in every table', populatedV7FromV0],
-        ['the seeded version 4 database upgraded to the current version', (): Database.Database => {
-            const db = seededV4();
-            migrateSchema(db);
-            return db;
-        }],
+        [
+            'the seeded version 4 database upgraded to the current version',
+            (): Database.Database => {
+                const db = seededV4();
+                migrateSchema(db);
+                return db;
+            },
+        ],
     ])('AC-06: running the migrations again on %s leaves schema and rows unchanged', (_label, build) => {
         const db = build();
         try {
@@ -478,7 +485,16 @@ describe('real migrations, golden schema (CHAR-05)', () => {
             const rows = allRows(db);
             expect(rows.pause_state).toEqual([{ id: 1, paused: 1, paused_at: 1700001300, paused_by: 'cli', reason: 'golden test' }]);
             // The row was written after the first run (the version 14 step never saw it), so it is not flagged.
-            expect(rows.exit_state).toEqual([{ ...V4_EXIT_STATE, exit_failure_count: 2, exit_status: 'exit_failed_held', ...V13_NULLS, partial_tiers_completed_targets: null, tiers_legacy: 0 }]);
+            expect(rows.exit_state).toEqual([
+                {
+                    ...V4_EXIT_STATE,
+                    exit_failure_count: 2,
+                    exit_status: 'exit_failed_held',
+                    ...V13_NULLS,
+                    partial_tiers_completed_targets: null,
+                    tiers_legacy: 0,
+                },
+            ]);
             expect(rows.chain_state).toEqual([{ chain: 'eth', last_seen_block: 18000100, last_updated_ts: 1700001200, antirug_dry_run_started: 1699000000 }]);
             expect(rows.trades).toEqual(V4_TRADES.map((r) => ({ ...r, close_kind: null, buy_gas_wei: null, position_token_units: null, buy_trade_id: null })));
             expect(rows.lp_baseline).toHaveLength(1);
@@ -514,7 +530,12 @@ describe('version 9 status lifecycle (Phase 24 plan 24-09 Task 6, D-23, AUD-DB-0
             // Every other value of the two added rows is unchanged (their native amount_in is wei from
             // version 10, as every buy row's is).
             // (version 11 gives the landed one its exit_state total; the failed one keeps NULL).
-            expect(rows.trades[2]).toEqual(atCurrent({ ...V4_TRADES[0], id: 3, token: '0x5555555555555555555555555555555555555555', status: 'pending' }, { position_token_units: V4_EXIT_STATE.original_token_amount }));
+            expect(rows.trades[2]).toEqual(
+                atCurrent(
+                    { ...V4_TRADES[0], id: 3, token: '0x5555555555555555555555555555555555555555', status: 'pending' },
+                    { position_token_units: V4_EXIT_STATE.original_token_amount },
+                ),
+            );
             expect(rows.trades[3]).toEqual(atCurrent({ ...V4_TRADES[0], id: 4, token: '0x6666666666666666666666666666666666666666', status: 'failed' }));
             // The column refuses any close kind but the zero-balance close.
             expect(() => db.prepare("UPDATE trades SET close_kind = 'other' WHERE id = 1").run()).toThrow(/CHECK constraint failed/);
@@ -615,7 +636,8 @@ describe('version 11 buy gas, position totals and buy links (Phase 24 plan 24-09
         insertRow(db, 'exit_state', V11_EXIT_STATE);
         return db;
     }
-    const linkOf = (db: Database.Database, id: number): unknown => (db.prepare('SELECT buy_trade_id AS v FROM trades WHERE id = ?').get(id) as { v: unknown }).v;
+    const linkOf = (db: Database.Database, id: number): unknown =>
+        (db.prepare('SELECT buy_trade_id AS v FROM trades WHERE id = ?').get(id) as { v: unknown }).v;
 
     it('links every sell to the latest landed buy of its token with a lower id (never a failed buy, never a same-second re-buy), totals each landed buy, and changes no other column', () => {
         const db = v10WithHistories();
@@ -628,7 +650,10 @@ describe('version 11 buy gas, position totals and buy links (Phase 24 plan 24-09
             // The backfilled links and totals, exactly the fixture's expected values.
             for (const [sell, buy] of Object.entries(V11_EXPECTED_LINKS)) expect([Number(sell), linkOf(db, Number(sell))]).toEqual([Number(sell), buy]);
             for (const [buy, total] of Object.entries(V11_EXPECTED_TOTALS)) {
-                expect([Number(buy), (db.prepare('SELECT position_token_units AS v FROM trades WHERE id = ?').get(Number(buy)) as { v: unknown }).v]).toEqual([Number(buy), total]);
+                expect([Number(buy), (db.prepare('SELECT position_token_units AS v FROM trades WHERE id = ?').get(Number(buy)) as { v: unknown }).v]).toEqual([
+                    Number(buy),
+                    total,
+                ]);
             }
             // Every pre-existing column byte-identical; buy_gas_wei NULL on every row (old rows record no gas).
             for (let i = 0; i < V11_TRADES.length; i++) {
@@ -638,7 +663,11 @@ describe('version 11 buy gas, position totals and buy links (Phase 24 plan 24-09
             }
             // The rows left NULL: every buy row's gas, and the totals of the failed buy D and the open
             // re-buy F (no exit_state row, no sell); no sell-side row is left unlinked.
-            expect((db.prepare("SELECT id FROM trades WHERE action = 'buy' AND position_token_units IS NULL ORDER BY id").all() as Array<{ id: number }>).map((r) => r.id)).toEqual([16, 20]);
+            expect(
+                (db.prepare("SELECT id FROM trades WHERE action = 'buy' AND position_token_units IS NULL ORDER BY id").all() as Array<{ id: number }>).map(
+                    (r) => r.id,
+                ),
+            ).toEqual([16, 20]);
             expect(db.prepare("SELECT COUNT(*) AS n FROM trades WHERE action IN ('sell', 'partial_sell') AND buy_trade_id IS NULL").get()).toEqual({ n: 0 });
             // R9's independent recompute of the rule passes on the migrated fixture.
             expect(R9_ASSERTIONS[11](db, pre, {})).toEqual([]);
@@ -672,8 +701,26 @@ describe('version 11 buy gas, position totals and buy links (Phase 24 plan 24-09
 
 /** The buy_intents columns of version 12, in order. */
 const BUY_INTENT_COLUMNS = [
-    'id', 'chain', 'token', 'wallet', 'source', 'pool_type', 'dex_name', 'fee_tier', 'pair_or_pool', 'amount_in_wei', 'nonce',
-    'signed_hashes', 'state', 'resolution_reason', 'trade_id', 'created_block', 'valid_until_block', 'valid_until_ts', 'created_ts', 'resolved_ts',
+    'id',
+    'chain',
+    'token',
+    'wallet',
+    'source',
+    'pool_type',
+    'dex_name',
+    'fee_tier',
+    'pair_or_pool',
+    'amount_in_wei',
+    'nonce',
+    'signed_hashes',
+    'state',
+    'resolution_reason',
+    'trade_id',
+    'created_block',
+    'valid_until_block',
+    'valid_until_ts',
+    'created_ts',
+    'resolved_ts',
 ];
 
 describe('version 12 buy intents (Phase 24 plan 24-10 Task 2, D-12, OD-18, OD-27)', () => {
@@ -708,7 +755,9 @@ describe('version 12 buy intents (Phase 24 plan 24-10 Task 2, D-12, OD-18, OD-27
         const db = new Database(':memory:');
         try {
             migrateSchema(db);
-            const ins = db.prepare("INSERT INTO buy_intents (chain, token, wallet, pair_or_pool, amount_in_wei, state, created_block, created_ts) VALUES ('eth', ?, ?, ?, '10000000000000000', ?, 100, 1700000000)");
+            const ins = db.prepare(
+                "INSERT INTO buy_intents (chain, token, wallet, pair_or_pool, amount_in_wei, state, created_block, created_ts) VALUES ('eth', ?, ?, ?, '10000000000000000', ?, 100, 1700000000)",
+            );
             const states = ['claimed', 'signed', 'held-receipt-pending', 'landed', 'not-landed', 'reverted', 'landed-not-ours'];
             for (const s of states) ins.run('0xAbCd000000000000000000000000000000000001', '0xWaLLet', '0xPaIr', s);
             for (const bad of ['resolved', 'failed', '']) expect(() => ins.run('0x01', '0x02', null, bad)).toThrow(/CHECK constraint failed/);
@@ -716,8 +765,20 @@ describe('version 12 buy intents (Phase 24 plan 24-10 Task 2, D-12, OD-18, OD-27
             expect(n('SELECT COUNT(*) AS n FROM buy_intents WHERE token = ?', '0xabcd000000000000000000000000000000000001')).toBe(states.length);
             expect(n('SELECT COUNT(*) AS n FROM buy_intents WHERE wallet = ? AND pair_or_pool = ?', '0xwallet', '0xPAIR')).toBe(states.length);
             expect(n("SELECT COUNT(*) AS n FROM buy_intents WHERE signed_hashes = '[]'")).toBe(states.length);
-            expect(() => db.prepare("INSERT INTO buy_intents (chain, token, wallet, amount_in_wei, state, created_block, created_ts, pool_type) VALUES ('eth', '0x01', '0x02', '1', 'claimed', 1, 1, 'v4')").run()).toThrow(/CHECK constraint failed/);
-            expect(() => db.prepare("INSERT INTO buy_intents (chain, token, wallet, amount_in_wei, state, created_ts) VALUES ('eth', '0x01', '0x02', '1', 'claimed', 1)").run()).toThrow(/NOT NULL constraint failed: buy_intents.created_block/);
+            expect(() =>
+                db
+                    .prepare(
+                        "INSERT INTO buy_intents (chain, token, wallet, amount_in_wei, state, created_block, created_ts, pool_type) VALUES ('eth', '0x01', '0x02', '1', 'claimed', 1, 1, 'v4')",
+                    )
+                    .run(),
+            ).toThrow(/CHECK constraint failed/);
+            expect(() =>
+                db
+                    .prepare(
+                        "INSERT INTO buy_intents (chain, token, wallet, amount_in_wei, state, created_ts) VALUES ('eth', '0x01', '0x02', '1', 'claimed', 1)",
+                    )
+                    .run(),
+            ).toThrow(/NOT NULL constraint failed: buy_intents.created_block/);
         } finally {
             db.close();
         }
@@ -783,7 +844,14 @@ describe('version 13 exit_state rebuild (Phase 24 plan 24-17 Task 1, D-29, D-30,
         try {
             migrateSchema(db);
             insertRow(db, 'trades', V4_TRADES[0]);
-            insertRow(db, 'exit_state', { ...V4_EXIT_STATE, entry_price: null, high_water_mark: null, probe_amount_raw: '123456789000000000', token_decimals: 18, sell_tax_bps: 500 });
+            insertRow(db, 'exit_state', {
+                ...V4_EXIT_STATE,
+                entry_price: null,
+                high_water_mark: null,
+                probe_amount_raw: '123456789000000000',
+                token_decimals: 18,
+                sell_tax_bps: 500,
+            });
             expect(db.prepare('SELECT entry_price, high_water_mark, probe_amount_raw, token_decimals, sell_tax_bps FROM exit_state').get()).toEqual({
                 entry_price: null,
                 high_water_mark: null,
@@ -791,7 +859,9 @@ describe('version 13 exit_state rebuild (Phase 24 plan 24-17 Task 1, D-29, D-30,
                 token_decimals: 18,
                 sell_tax_bps: 500,
             });
-            expect(() => insertRow(db, 'exit_state', { ...V4_EXIT_STATE, trade_id: 2, original_token_amount: null })).toThrow(/NOT NULL constraint failed: exit_state.original_token_amount/);
+            expect(() => insertRow(db, 'exit_state', { ...V4_EXIT_STATE, trade_id: 2, original_token_amount: null })).toThrow(
+                /NOT NULL constraint failed: exit_state.original_token_amount/,
+            );
         } finally {
             db.close();
         }
@@ -805,7 +875,12 @@ describe('version 13 exit_state rebuild (Phase 24 plan 24-17 Task 1, D-29, D-30,
             migrateSchema(db);
             db.prepare('UPDATE exit_state SET high_water_mark = NULL WHERE trade_id = 3').run();
             const failures = R9_ASSERTIONS[13](db, pre, preTables);
-            expect(failures).toEqual(expect.arrayContaining([expect.stringContaining('exit_state row 3 column high_water_mark is null'), expect.stringContaining('NULL entry_price or high_water_mark')]));
+            expect(failures).toEqual(
+                expect.arrayContaining([
+                    expect.stringContaining('exit_state row 3 column high_water_mark is null'),
+                    expect.stringContaining('NULL entry_price or high_water_mark'),
+                ]),
+            );
         } finally {
             db.close();
         }
@@ -840,7 +915,10 @@ describe('version 14 completed tiers by target value (Phase 24 plan 24-17 Task 9
             expect(describeSchema(db)).toEqual(loadRecording());
             const after = allRows(db);
             expect(after.exit_state).toEqual(before.exit_state.map((r) => v14(r)));
-            expect(after.exit_state.map((r) => [r.trade_id, r.partial_tiers_completed, r.tiers_legacy])).toEqual([[1, '[1]', 1], [3, '[]', 0]]);
+            expect(after.exit_state.map((r) => [r.trade_id, r.partial_tiers_completed, r.tiers_legacy])).toEqual([
+                [1, '[1]', 1],
+                [3, '[]', 0],
+            ]);
             const { exit_state: _a, ...restAfter } = after;
             const { exit_state: _b, ...restBefore } = before;
             expect(restAfter).toEqual(restBefore);
@@ -874,7 +952,12 @@ describe('version 14 completed tiers by target value (Phase 24 plan 24-17 Task 9
             db.prepare("UPDATE exit_state SET partial_tiers_completed = '[0]' WHERE trade_id = 1").run();
             db.prepare('UPDATE exit_state SET tiers_legacy = 1 WHERE trade_id = 3').run();
             const failures = R9_ASSERTIONS[14](db, pre, preTables);
-            expect(failures).toEqual(expect.arrayContaining([expect.stringContaining('exit_state row 1 column partial_tiers_completed is "[0]"'), expect.stringContaining('exit_state row 3 has tiers_legacy 1, expected 0')]));
+            expect(failures).toEqual(
+                expect.arrayContaining([
+                    expect.stringContaining('exit_state row 1 column partial_tiers_completed is "[0]"'),
+                    expect.stringContaining('exit_state row 3 has tiers_legacy 1, expected 0'),
+                ]),
+            );
         } finally {
             db.close();
         }
@@ -924,9 +1007,15 @@ describe('version 16 anti-rug circuit breaker state (Phase 24 plan 24-19 Task 9,
         try {
             migrateSchema(db);
             db.prepare('INSERT INTO antirug_breaker (chain, tripped_at) VALUES (?, ?)').run('eth', 1_700_000_000_000);
-            expect(db.prepare('SELECT chain, tripped_at, reset_at, events_json FROM antirug_breaker').all()).toEqual([{ chain: 'eth', tripped_at: 1_700_000_000_000, reset_at: null, events_json: '[]' }]);
-            expect(() => db.prepare('INSERT INTO antirug_breaker (chain, tripped_at) VALUES (?, ?)').run('eth', 1)).toThrow(/UNIQUE constraint failed: antirug_breaker.chain/);
-            expect(() => db.prepare("UPDATE antirug_breaker SET events_json = NULL WHERE chain = 'eth'").run()).toThrow(/NOT NULL constraint failed: antirug_breaker.events_json/);
+            expect(db.prepare('SELECT chain, tripped_at, reset_at, events_json FROM antirug_breaker').all()).toEqual([
+                { chain: 'eth', tripped_at: 1_700_000_000_000, reset_at: null, events_json: '[]' },
+            ]);
+            expect(() => db.prepare('INSERT INTO antirug_breaker (chain, tripped_at) VALUES (?, ?)').run('eth', 1)).toThrow(
+                /UNIQUE constraint failed: antirug_breaker.chain/,
+            );
+            expect(() => db.prepare("UPDATE antirug_breaker SET events_json = NULL WHERE chain = 'eth'").run()).toThrow(
+                /NOT NULL constraint failed: antirug_breaker.events_json/,
+            );
         } finally {
             db.close();
         }
@@ -941,7 +1030,12 @@ describe('version 16 anti-rug circuit breaker state (Phase 24 plan 24-19 Task 9,
             db.prepare('INSERT INTO antirug_breaker (chain, tripped_at) VALUES (?, ?)').run('eth', 1);
             db.prepare('UPDATE trades SET amount_in = ? WHERE id = 1').run('1');
             const failures = R9_ASSERTIONS[16](db, pre, preTables);
-            expect(failures).toEqual(expect.arrayContaining([expect.stringContaining('antirug_breaker holds 1 row(s)'), expect.stringContaining('table trades changed across the version 16 step')]));
+            expect(failures).toEqual(
+                expect.arrayContaining([
+                    expect.stringContaining('antirug_breaker holds 1 row(s)'),
+                    expect.stringContaining('table trades changed across the version 16 step'),
+                ]),
+            );
         } finally {
             db.close();
         }
@@ -965,7 +1059,9 @@ describe('version 17 anti-rug dry-run evidence (Phase 24 plan 24-19 Task 10, D-4
     /** A detection row with the required columns. */
     function insertDetection(db: Database.Database, rugEventId: string | null, chain = 'eth'): number {
         return db
-            .prepare("INSERT OR IGNORE INTO antirug_dryrun_events (chain, token, detected_at, signals_json, verdict, rug_event_id) VALUES (?, '0xAbC', 1, '[]', 'unsafe', ?)")
+            .prepare(
+                "INSERT OR IGNORE INTO antirug_dryrun_events (chain, token, detected_at, signals_json, verdict, rug_event_id) VALUES (?, '0xAbC', 1, '[]', 'unsafe', ?)",
+            )
             .run(chain, rugEventId).changes;
     }
 
@@ -1004,8 +1100,12 @@ describe('version 17 anti-rug dry-run evidence (Phase 24 plan 24-19 Task 10, D-4
             expect(insertDetection(db, null)).toBe(1);
             expect(db.prepare('SELECT COUNT(*) AS c FROM antirug_dryrun_events').get()).toEqual({ c: 4 });
             expect(db.prepare("SELECT COUNT(*) AS c FROM antirug_dryrun_events WHERE token = '0xabc'").get()).toEqual({ c: 4 });
-            expect(() => db.prepare("INSERT INTO antirug_dryrun_events (chain, token, detected_at, signals_json) VALUES ('eth', '0x1', 1, '[]')").run()).toThrow(/NOT NULL constraint failed: antirug_dryrun_events.verdict/);
-            expect(() => db.prepare("INSERT INTO antirug_dryrun_events (chain, token, signals_json, verdict) VALUES ('eth', '0x1', '[]', 'unsafe')").run()).toThrow(/NOT NULL constraint failed: antirug_dryrun_events.detected_at/);
+            expect(() =>
+                db.prepare("INSERT INTO antirug_dryrun_events (chain, token, detected_at, signals_json) VALUES ('eth', '0x1', 1, '[]')").run(),
+            ).toThrow(/NOT NULL constraint failed: antirug_dryrun_events.verdict/);
+            expect(() =>
+                db.prepare("INSERT INTO antirug_dryrun_events (chain, token, signals_json, verdict) VALUES ('eth', '0x1', '[]', 'unsafe')").run(),
+            ).toThrow(/NOT NULL constraint failed: antirug_dryrun_events.detected_at/);
         } finally {
             db.close();
         }
@@ -1020,14 +1120,19 @@ describe('version 17 anti-rug dry-run evidence (Phase 24 plan 24-19 Task 10, D-4
             insertDetection(db, 'trade:1@0xbbbb');
             db.prepare('UPDATE trades SET amount_in = ? WHERE id = 1').run('1');
             const failures = R9_ASSERTIONS[17](db, pre, preTables);
-            expect(failures).toEqual(expect.arrayContaining([expect.stringContaining('antirug_dryrun_events holds 1 row(s)'), expect.stringContaining('table trades changed across the version 17 step')]));
+            expect(failures).toEqual(
+                expect.arrayContaining([
+                    expect.stringContaining('antirug_dryrun_events holds 1 row(s)'),
+                    expect.stringContaining('table trades changed across the version 17 step'),
+                ]),
+            );
         } finally {
             db.close();
         }
     });
 });
 
-describe('version 18 each chain\'s dashboard Stop, saved (Phase 24 plan 24-28 Task 4, D-259, AUD-API-028)', () => {
+describe("version 18 each chain's dashboard Stop, saved (Phase 24 plan 24-28 Task 4, D-259, AUD-API-028)", () => {
     /** A copy at version 17 with rows in trades, exit_state, antirug_breaker and antirug_dryrun_events (the current schema without chain_stop). */
     function v17Populated(): Database.Database {
         const db = new Database(':memory:');
@@ -1035,7 +1140,9 @@ describe('version 18 each chain\'s dashboard Stop, saved (Phase 24 plan 24-28 Ta
         insertRow(db, 'trades', V4_TRADES[0]);
         insertRow(db, 'exit_state', { ...V4_EXIT_STATE, partial_tiers_completed: '[]' });
         db.prepare('INSERT INTO antirug_breaker (chain, tripped_at) VALUES (?, ?)').run('eth', 1_700_000_000_000);
-        db.prepare("INSERT INTO antirug_dryrun_events (chain, token, detected_at, signals_json, verdict, rug_event_id) VALUES ('eth', '0xAbC', 1, '[]', 'unsafe', 'trade:1@0xaaaa')").run();
+        db.prepare(
+            "INSERT INTO antirug_dryrun_events (chain, token, detected_at, signals_json, verdict, rug_event_id) VALUES ('eth', '0xAbC', 1, '[]', 'unsafe', 'trade:1@0xaaaa')",
+        ).run();
         db.exec('DROP TABLE chain_stop');
         db.pragma('user_version = 17');
         return db;
@@ -1070,8 +1177,12 @@ describe('version 18 each chain\'s dashboard Stop, saved (Phase 24 plan 24-28 Ta
             migrateSchema(db);
             db.prepare('INSERT INTO chain_stop (chain, stopped_at) VALUES (?, ?)').run('eth', 1_700_000_000_000);
             expect(db.prepare('SELECT chain, stopped_at FROM chain_stop').all()).toEqual([{ chain: 'eth', stopped_at: 1_700_000_000_000 }]);
-            expect(() => db.prepare('INSERT INTO chain_stop (chain, stopped_at) VALUES (?, ?)').run('eth', 1)).toThrow(/UNIQUE constraint failed: chain_stop.chain/);
-            expect(() => db.prepare('INSERT INTO chain_stop (chain, stopped_at) VALUES (?, NULL)').run('bsc')).toThrow(/NOT NULL constraint failed: chain_stop.stopped_at/);
+            expect(() => db.prepare('INSERT INTO chain_stop (chain, stopped_at) VALUES (?, ?)').run('eth', 1)).toThrow(
+                /UNIQUE constraint failed: chain_stop.chain/,
+            );
+            expect(() => db.prepare('INSERT INTO chain_stop (chain, stopped_at) VALUES (?, NULL)').run('bsc')).toThrow(
+                /NOT NULL constraint failed: chain_stop.stopped_at/,
+            );
         } finally {
             db.close();
         }
@@ -1086,7 +1197,12 @@ describe('version 18 each chain\'s dashboard Stop, saved (Phase 24 plan 24-28 Ta
             db.prepare('INSERT INTO chain_stop (chain, stopped_at) VALUES (?, ?)').run('eth', 1);
             db.prepare('UPDATE trades SET amount_in = ? WHERE id = 1').run('1');
             const failures = R9_ASSERTIONS[18](db, pre, preTables);
-            expect(failures).toEqual(expect.arrayContaining([expect.stringContaining('chain_stop holds 1 row(s)'), expect.stringContaining('table trades changed across the version 18 step')]));
+            expect(failures).toEqual(
+                expect.arrayContaining([
+                    expect.stringContaining('chain_stop holds 1 row(s)'),
+                    expect.stringContaining('table trades changed across the version 18 step'),
+                ]),
+            );
         } finally {
             db.close();
         }

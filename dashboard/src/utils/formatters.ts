@@ -69,10 +69,15 @@ export function pnlColor(value: number | null): string {
  */
 export function severityColor(severity: string): string {
   switch (severity) {
-    case 'success': return 'border-profit';
-    case 'warning': return 'border-warning';
-    case 'error': return 'border-loss';
-    case 'info': return 'border-info';
-    default: return 'border-border';
+    case 'success':
+      return 'border-profit';
+    case 'warning':
+      return 'border-warning';
+    case 'error':
+      return 'border-loss';
+    case 'info':
+      return 'border-info';
+    default:
+      return 'border-border';
   }
 }

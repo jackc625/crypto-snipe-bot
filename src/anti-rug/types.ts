@@ -161,13 +161,7 @@ export interface AntiRugConfig {
  *   'halted'           — circuit breaker tripped on this chain; no exits fire
  *   'unmonitored'      — position has no lp_baseline row (pre-v6.17 or error)
  */
-export type AntiRugMonitorState =
-    | 'live'
-    | 'dry-run'
-    | 'would-have-sold'
-    | 'exit-fired'
-    | 'halted'
-    | 'unmonitored';
+export type AntiRugMonitorState = 'live' | 'dry-run' | 'would-have-sold' | 'exit-fired' | 'halted' | 'unmonitored';
 
 /**
  * Payload emitted at every trigger event (live or dry-run). Consumed by:

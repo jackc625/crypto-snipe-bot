@@ -73,11 +73,15 @@ describe('WR-31: CI job limits and pinned contract tools', () => {
         const pkgs = pipPackages(text);
         // slither-analyzer, solc-select and mythril are installed today: an empty list means the reader is blind.
         expect(pkgs.map((p) => p.spec.split('==')[0])).toEqual(expect.arrayContaining(['slither-analyzer', 'solc-select', 'mythril']));
-        expect(pkgs.filter((p) => !/^[A-Za-z0-9._-]+==\d+(\.\d+)*$/.test(p.spec)).map((p) => `line ${p.line}: ${p.spec}`), 'unpinned pip packages').toEqual([]);
+        expect(
+            pkgs.filter((p) => !/^[A-Za-z0-9._-]+==\d+(\.\d+)*$/.test(p.spec)).map((p) => `line ${p.line}: ${p.spec}`),
+            'unpinned pip packages',
+        ).toEqual([]);
     });
 
     it('the readers catch what the review names: a job with no limit and an unpinned install', () => {
-        const sample = 'jobs:\n  a:\n    runs-on: x\n    timeout-minutes: 5\n  b:\n    runs-on: x\n    steps:\n      - run: |\n          pip install --upgrade pip\n          pip install mythril\n';
+        const sample =
+            'jobs:\n  a:\n    runs-on: x\n    timeout-minutes: 5\n  b:\n    runs-on: x\n    steps:\n      - run: |\n          pip install --upgrade pip\n          pip install mythril\n';
         const jobs = readJobs(sample);
         expect(jobs.map((j) => [j.name, j.lines.some((l) => /^ {4}timeout-minutes:/.test(l))])).toEqual([
             ['a', true],

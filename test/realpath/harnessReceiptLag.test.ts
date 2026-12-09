@@ -50,7 +50,16 @@ async function rpc(node: FakeNode, method: string, params: unknown[] = []): Prom
 }
 
 async function sendSigned(node: FakeNode, nonce: number): Promise<string> {
-    const raw = await ALICE.signTransaction({ chainId: CHAIN_ID, nonce, to: TARGET, value: parseEther('0.01'), gasLimit: 60_000n, type: 2, maxFeePerGas: 50_000_000_000n, maxPriorityFeePerGas: 2_000_000_000n });
+    const raw = await ALICE.signTransaction({
+        chainId: CHAIN_ID,
+        nonce,
+        to: TARGET,
+        value: parseEther('0.01'),
+        gasLimit: 60_000n,
+        type: 2,
+        maxFeePerGas: 50_000_000_000n,
+        maxPriorityFeePerGas: 2_000_000_000n,
+    });
     return (await rpc(node, 'eth_sendRawTransaction', [raw])) as string;
 }
 

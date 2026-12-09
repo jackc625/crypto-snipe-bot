@@ -75,10 +75,16 @@ describe('AUD-TX-020: a Flashbots native confirmation skips the receipt status',
         expect(buy.targetBlocks).toContain(block);
         expect(node.isMined(buy.hash)).toBe(true);
         expect(node.succeeded(buy.hash)).toBe(false);
-        await stepUntilTrue(() => opLogged('flashbots.bundle.included', fromLog) || opLogged('buy.snipe.fail-clean', fromLog) || opLogged('mev.reconcile.mined-but-reverted', fromLog), {
-            what: 'the bot deciding the outcome of its mined buy',
-            maxSteps: 20_000,
-        });
+        await stepUntilTrue(
+            () =>
+                opLogged('flashbots.bundle.included', fromLog) ||
+                opLogged('buy.snipe.fail-clean', fromLog) ||
+                opLogged('mev.reconcile.mined-but-reverted', fromLog),
+            {
+                what: 'the bot deciding the outcome of its mined buy',
+                maxSteps: 20_000,
+            },
+        );
         // Whatever the bot decided, let it finish (arming, if it armed), so nothing is in flight.
         await stepFor(10_000);
         const row = buyRow(sc);

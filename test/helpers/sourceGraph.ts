@@ -74,7 +74,14 @@ function exportedNames(sf: ts.SourceFile): Set<string> {
             continue;
         }
         if (!hasExportModifier(s)) continue;
-        if ((ts.isFunctionDeclaration(s) || ts.isClassDeclaration(s) || ts.isInterfaceDeclaration(s) || ts.isTypeAliasDeclaration(s) || ts.isEnumDeclaration(s)) && s.name) {
+        if (
+            (ts.isFunctionDeclaration(s) ||
+                ts.isClassDeclaration(s) ||
+                ts.isInterfaceDeclaration(s) ||
+                ts.isTypeAliasDeclaration(s) ||
+                ts.isEnumDeclaration(s)) &&
+            s.name
+        ) {
             names.add(s.name.text);
         } else if (ts.isVariableStatement(s)) {
             for (const d of s.declarationList.declarations) if (ts.isIdentifier(d.name)) names.add(d.name.text);
@@ -88,7 +95,11 @@ function specifiers(sf: ts.SourceFile): string[] {
     const visit = (node: ts.Node): void => {
         if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
             out.push(node.moduleSpecifier.text);
-        } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference) && ts.isStringLiteral(node.moduleReference.expression)) {
+        } else if (
+            ts.isImportEqualsDeclaration(node) &&
+            ts.isExternalModuleReference(node.moduleReference) &&
+            ts.isStringLiteral(node.moduleReference.expression)
+        ) {
             out.push(node.moduleReference.expression.text);
         } else if (ts.isCallExpression(node) && node.arguments.length >= 1 && ts.isStringLiteralLike(node.arguments[0])) {
             const callee = node.expression;
@@ -167,7 +178,13 @@ export function reachable(mods: Map<string, RepoModule>, roots: string[]): Map<s
 export function consoleCallCount(sf: ts.SourceFile): number {
     let count = 0;
     const visit = (n: ts.Node): void => {
-        if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && ts.isIdentifier(n.expression.expression) && n.expression.expression.text === 'console') count += 1;
+        if (
+            ts.isCallExpression(n) &&
+            ts.isPropertyAccessExpression(n.expression) &&
+            ts.isIdentifier(n.expression.expression) &&
+            n.expression.expression.text === 'console'
+        )
+            count += 1;
         ts.forEachChild(n, visit);
     };
     visit(sf);

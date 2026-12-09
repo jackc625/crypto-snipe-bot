@@ -27,7 +27,14 @@ function walk(node: ts.Node, visit: (n: ts.Node) => void): void {
 function unwrap(node: ts.Expression): ts.Expression {
     let n = node;
     for (;;) {
-        if (ts.isParenthesizedExpression(n) || ts.isAsExpression(n) || ts.isTypeAssertionExpression(n) || ts.isNonNullExpression(n) || ts.isSatisfiesExpression(n)) n = n.expression;
+        if (
+            ts.isParenthesizedExpression(n) ||
+            ts.isAsExpression(n) ||
+            ts.isTypeAssertionExpression(n) ||
+            ts.isNonNullExpression(n) ||
+            ts.isSatisfiesExpression(n)
+        )
+            n = n.expression;
         else return n;
     }
 }
@@ -43,7 +50,8 @@ function envReads(root: ts.Node): (string | null)[] {
         if (!isProcessEnv(n)) return;
         const parent = n.parent;
         if (ts.isPropertyAccessExpression(parent) && parent.expression === n) reads.push(parent.name.text);
-        else if (ts.isElementAccessExpression(parent) && parent.expression === n && ts.isStringLiteralLike(parent.argumentExpression)) reads.push(parent.argumentExpression.text);
+        else if (ts.isElementAccessExpression(parent) && parent.expression === n && ts.isStringLiteralLike(parent.argumentExpression))
+            reads.push(parent.argumentExpression.text);
         else reads.push(null);
     });
     return reads;
@@ -88,7 +96,14 @@ function dotenvLoadCalls(): ts.CallExpression[] {
         if (ts.isPropertyAccessExpression(callee) && callee.name.text === 'config') {
             const target = unwrap(callee.expression);
             if (ts.isIdentifier(target) && namespaces.has(target.text)) calls.push(n);
-            if (ts.isCallExpression(target) && target.expression.getText(sf) === 'require' && target.arguments.length === 1 && ts.isStringLiteralLike(target.arguments[0]) && target.arguments[0].text === 'dotenv') calls.push(n);
+            if (
+                ts.isCallExpression(target) &&
+                target.expression.getText(sf) === 'require' &&
+                target.arguments.length === 1 &&
+                ts.isStringLiteralLike(target.arguments[0]) &&
+                target.arguments[0].text === 'dotenv'
+            )
+                calls.push(n);
         }
     });
     return calls;

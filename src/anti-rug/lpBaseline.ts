@@ -52,11 +52,7 @@
 import { Contract } from 'ethers';
 import type { ChainContext, DexConfig } from '../chainRegistry';
 import { PAIR_ABI, V3_POOL_ABI } from '../utils/abis';
-import {
-    upsertLpBaseline,
-    getLpBaseline,
-    deleteLpBaseline,
-} from '../utils/db';
+import { upsertLpBaseline, getLpBaseline, deleteLpBaseline } from '../utils/db';
 import type { LpBaselineRow } from './types';
 import { logger } from '../utils/logger';
 
@@ -100,13 +96,7 @@ const log = logger.child({ module: 'antiRug:lpBaseline' });
  * @param pairOrPoolAddress  Pair address (V2) or pool address (V3).
  * @param feeTier            V3 fee tier (e.g. 3000); null for V2.
  */
-export async function snapshotLpBaseline(
-    ctx: ChainContext,
-    dex: DexConfig,
-    tradeId: number,
-    pairOrPoolAddress: string,
-    feeTier: number | null,
-): Promise<void> {
+export async function snapshotLpBaseline(ctx: ChainContext, dex: DexConfig, tradeId: number, pairOrPoolAddress: string, feeTier: number | null): Promise<void> {
     // Phase 24 plan 24-10 Task 4 (AUD-BUY-002, OD-27, D-12): the snapshot is the chain read
     // (readLpBaseline) and the write (persistLpBaseline) in sequence, unchanged for a trade id.
     persistLpBaseline(tradeId, await readLpBaseline(ctx, dex, pairOrPoolAddress, feeTier));
@@ -132,10 +122,7 @@ export async function readLpBaseline(ctx: ChainContext, dex: DexConfig, pairOrPo
 
     if (dex.dexType === 'v2') {
         const pair = new Contract(pairOrPoolAddress, PAIR_ABI, ctx.httpProvider);
-        const [reserves, totalSupply] = await Promise.all([
-            pair.getReserves(),
-            pair.totalSupply(),
-        ]);
+        const [reserves, totalSupply] = await Promise.all([pair.getReserves(), pair.totalSupply()]);
         return {
             poolType: 'v2',
             pairOrPoolAddress: lcAddress,
@@ -152,10 +139,7 @@ export async function readLpBaseline(ctx: ChainContext, dex: DexConfig, pairOrPo
     }
     // V3 path
     const pool = new Contract(pairOrPoolAddress, V3_POOL_ABI, ctx.httpProvider);
-    const [liquidity, slot0] = await Promise.all([
-        pool.liquidity(),
-        pool.slot0(),
-    ]);
+    const [liquidity, slot0] = await Promise.all([pool.liquidity(), pool.slot0()]);
     return {
         poolType: 'v3',
         pairOrPoolAddress: lcAddress,

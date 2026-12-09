@@ -53,7 +53,9 @@ import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path';
 function exitStateWrites(sc: Scenario, tradeId: number, from: number): DbEntry[] {
     return sc.timeline.entries
         .slice(from)
-        .filter((e): e is DbEntry => e.kind === 'db' && e.table === 'exit_state' && (e.op === 'insert' || e.op === 'update') && e.row.trade_id === BigInt(tradeId));
+        .filter(
+            (e): e is DbEntry => e.kind === 'db' && e.table === 'exit_state' && (e.op === 'insert' || e.op === 'update') && e.row.trade_id === BigInt(tradeId),
+        );
 }
 
 function samplesOf(w: DbEntry): number[] {
@@ -95,7 +97,10 @@ describe('AUD-EXIT-005: overlapping exit-poll cycles on one shared state (RC-21)
         const finishedOf = (l: LogSinkEntry): boolean => l.obj?.op === 'exit.poll.cycle' || l.msg === 'Exit engine poll error';
         const events = [
             ...exitQuotes(sc, fromCall).map((q) => ({ seq: q.seq, step: 1 })),
-            ...recordedLogs().slice(fromLog).filter(finishedOf).map((l) => ({ seq: l.seq, step: -1 })),
+            ...recordedLogs()
+                .slice(fromLog)
+                .filter(finishedOf)
+                .map((l) => ({ seq: l.seq, step: -1 })),
         ].sort((a, b) => a.seq - b.seq);
         let inFlight = 0;
         let maxInFlight = 0;

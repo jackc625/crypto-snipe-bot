@@ -119,7 +119,7 @@ function migrateSchemaSteps(db: Database.Database): void {
     if (version < 4) {
         // D-14: Belt-and-suspenders column-existence guard
         const columns = db.prepare("PRAGMA table_info('trades')").all() as Array<{ name: string }>;
-        const hasColumn = columns.some(c => c.name === 'dex_name');
+        const hasColumn = columns.some((c) => c.name === 'dex_name');
         if (!hasColumn) {
             db.exec(`ALTER TABLE trades ADD COLUMN dex_name TEXT DEFAULT NULL`);
         }
@@ -192,7 +192,7 @@ function migrateSchemaSteps(db: Database.Database): void {
             // ALTER guard — clone v3→v4 pattern at db.ts:113-119. If the column already
             // exists (e.g. partial-rerun after a prior crash mid-transaction), skip the ALTER.
             const columns = db.prepare("PRAGMA table_info('chain_state')").all() as Array<{ name: string }>;
-            const hasColumn = columns.some(c => c.name === 'antirug_dry_run_started');
+            const hasColumn = columns.some((c) => c.name === 'antirug_dry_run_started');
             if (!hasColumn) {
                 db.exec(`ALTER TABLE chain_state ADD COLUMN antirug_dry_run_started INTEGER`);
             }
@@ -230,10 +230,10 @@ function migrateSchemaSteps(db: Database.Database): void {
         // columns are always added as a pair, so guarding on the first is sufficient.
         db.transaction(() => {
             const columns = db.prepare("PRAGMA table_info('exit_state')").all() as Array<{ name: string }>;
-            const hasCol = columns.some(c => c.name === 'exit_failure_count');
+            const hasCol = columns.some((c) => c.name === 'exit_failure_count');
             if (!hasCol) {
                 db.exec(`ALTER TABLE exit_state ADD COLUMN exit_failure_count INTEGER NOT NULL DEFAULT 0`);
-                db.exec(`ALTER TABLE exit_state ADD COLUMN exit_status TEXT`);   // 'exit_failed_held' marker
+                db.exec(`ALTER TABLE exit_state ADD COLUMN exit_status TEXT`); // 'exit_failed_held' marker
             }
         })();
         logger.info('Added exit_failure_count + exit_status columns to exit_state (schema version 7)');
@@ -320,16 +320,23 @@ function migrateSchemaSteps(db: Database.Database): void {
         // is half-converted (fail closed; R9 shows it on a copy first). One-way (D-21): the Phase 22
         // newer-schema guard then refuses a version 9 build on this database.
         db.transaction(() => {
-            const rows = db.prepare(`SELECT id, action, amount_in FROM trades WHERE action IN ('buy', 'fail') AND amount_in IS NOT NULL ORDER BY id`).all() as Array<{ id: number; action: string; amount_in: string }>;
+            const rows = db
+                .prepare(`SELECT id, action, amount_in FROM trades WHERE action IN ('buy', 'fail') AND amount_in IS NOT NULL ORDER BY id`)
+                .all() as Array<{ id: number; action: string; amount_in: string }>;
             const update = db.prepare('UPDATE trades SET amount_in = ? WHERE id = ?');
             for (const r of rows) {
                 let wei: bigint;
                 try {
                     wei = ethers.parseEther(r.amount_in);
                 } catch {
-                    throw new Error(`schema version 10 refused: trades row ${r.id} (${r.action}) has amount_in ${JSON.stringify(r.amount_in)}, which is not a native amount parseEther can read; nothing was converted`);
+                    throw new Error(
+                        `schema version 10 refused: trades row ${r.id} (${r.action}) has amount_in ${JSON.stringify(r.amount_in)}, which is not a native amount parseEther can read; nothing was converted`,
+                    );
                 }
-                if (wei < 0n) throw new Error(`schema version 10 refused: trades row ${r.id} (${r.action}) has a negative amount_in ${JSON.stringify(r.amount_in)}; nothing was converted`);
+                if (wei < 0n)
+                    throw new Error(
+                        `schema version 10 refused: trades row ${r.id} (${r.action}) has a negative amount_in ${JSON.stringify(r.amount_in)}; nothing was converted`,
+                    );
                 update.run(wei.toString(), r.id);
             }
         })();
@@ -388,7 +395,9 @@ function migrateSchemaSteps(db: Database.Database): void {
                      WHERE t.action = 'buy' AND t.status <> 'failed' AND t.position_token_units IS NULL ORDER BY t.id`,
                 )
                 .all() as Array<{ id: number; original: string | null }>;
-            const linkedUnits = db.prepare(`SELECT amount_in FROM trades WHERE buy_trade_id = ? AND action IN ('sell', 'partial_sell') AND amount_in IS NOT NULL`);
+            const linkedUnits = db.prepare(
+                `SELECT amount_in FROM trades WHERE buy_trade_id = ? AND action IN ('sell', 'partial_sell') AND amount_in IS NOT NULL`,
+            );
             const setUnits = db.prepare('UPDATE trades SET position_token_units = ? WHERE id = ?');
             for (const b of buys) {
                 let units: bigint | null = null;
@@ -396,7 +405,8 @@ function migrateSchemaSteps(db: Database.Database): void {
                     units = BigInt(b.original);
                 } else {
                     const sold = linkedUnits.all(b.id) as Array<{ amount_in: string }>;
-                    if (sold.length > 0 && sold.every((s) => /^(0|[1-9][0-9]*)$/.test(s.amount_in))) units = sold.reduce((sum, s) => sum + BigInt(s.amount_in), 0n);
+                    if (sold.length > 0 && sold.every((s) => /^(0|[1-9][0-9]*)$/.test(s.amount_in)))
+                        units = sold.reduce((sum, s) => sum + BigInt(s.amount_in), 0n);
                 }
                 if (units !== null && units > 0n) setUnits.run(units.toString(), b.id);
             }
@@ -500,10 +510,16 @@ function migrateSchemaSteps(db: Database.Database): void {
                 // Plan 24-23 Task 2 (AUD-DB-035, 24-REVIEW.md IN-27): exit_state_new declares its foreign key
                 // to trades and better-sqlite3 enforces foreign keys, so an exit_state row with no trades row
                 // would abort the copy with SQLite's bare "FOREIGN KEY constraint failed". Refuse first, by name.
-                const orphans = (db.prepare('SELECT e.trade_id AS id FROM exit_state e LEFT JOIN trades t ON t.id = e.trade_id WHERE t.id IS NULL ORDER BY e.trade_id').all() as Array<{ id: number }>).map((r) => r.id);
+                const orphans = (
+                    db
+                        .prepare('SELECT e.trade_id AS id FROM exit_state e LEFT JOIN trades t ON t.id = e.trade_id WHERE t.id IS NULL ORDER BY e.trade_id')
+                        .all() as Array<{ id: number }>
+                ).map((r) => r.id);
                 if (orphans.length > 0) {
                     const shown = orphans.slice(0, 20).join(', ') + (orphans.length > 20 ? `, and ${orphans.length - 20} more` : '');
-                    throw new Error(`schema version 13 refused: ${orphans.length} exit_state row(s) have no trades row (trade_id ${shown}); nothing was rebuilt and the whole migration was rolled back. Find out why each row has no trades row before changing it, then run the upgrade again`);
+                    throw new Error(
+                        `schema version 13 refused: ${orphans.length} exit_state row(s) have no trades row (trade_id ${shown}); nothing was rebuilt and the whole migration was rolled back. Find out why each row has no trades row before changing it, then run the upgrade again`,
+                    );
                 }
                 db.exec(`
                     CREATE TABLE exit_state_new (
@@ -739,7 +755,8 @@ export function pendingLegacyItems(database: Database.Database, cwd: string): st
     const mainnet = hasTrades ? (database.prepare(`SELECT COUNT(*) AS c FROM trades WHERE chain = 'mainnet'`).get() as { c: number }).c : 0;
     if (mainnet > 0) items.push(`${mainnet} trades row(s) stamped chain 'mainnet' to rewrite to 'eth'`);
     const tradeCount = hasTrades ? (database.prepare('SELECT COUNT(*) AS c FROM trades').get() as { c: number }).c : 0;
-    if (tradeCount === 0 && fs.existsSync(path.join(cwd, LEGACY_JSON_STATE_FILE))) items.push(`${LEGACY_JSON_STATE_FILE} to import into the empty trades table`);
+    if (tradeCount === 0 && fs.existsSync(path.join(cwd, LEGACY_JSON_STATE_FILE)))
+        items.push(`${LEGACY_JSON_STATE_FILE} to import into the empty trades table`);
     return items;
 }
 
@@ -762,7 +779,9 @@ export interface LegacyUpgradeResult {
 export class LegacyJsonUnreadableError extends Error {
     readonly code = 'DB_UPGRADE_LEGACY_JSON_UNREADABLE' as const;
     constructor(file: string, why: string) {
-        super(`DB_UPGRADE_LEGACY_JSON_UNREADABLE: ${file} cannot be read as JSON (${why}); nothing was imported or changed by the legacy upgrade. Move the file out of the working folder (or repair it) and run the upgrade again.`);
+        super(
+            `DB_UPGRADE_LEGACY_JSON_UNREADABLE: ${file} cannot be read as JSON (${why}); nothing was imported or changed by the legacy upgrade. Move the file out of the working folder (or repair it) and run the upgrade again.`,
+        );
         this.name = 'LegacyJsonUnreadableError';
     }
 }
@@ -782,7 +801,9 @@ export function runLegacyDataUpgrade(database: Database.Database, cwd: string): 
         const count = (database.prepare('SELECT COUNT(*) AS c FROM trades').get() as { c: number }).c;
         if (count === 0) {
             try {
-                const state = JSON.parse(fs.readFileSync(jsonPath, 'utf-8')) as { sniped?: Record<string, { txHash?: string; timestamp?: number; status?: string }> };
+                const state = JSON.parse(fs.readFileSync(jsonPath, 'utf-8')) as {
+                    sniped?: Record<string, { txHash?: string; timestamp?: number; status?: string }>;
+                };
                 sniped = state.sniped || {};
             } catch (e) {
                 throw new LegacyJsonUnreadableError(jsonPath, (e as Error).message);
@@ -804,7 +825,12 @@ export function runLegacyDataUpgrade(database: Database.Database, cwd: string): 
             `);
             for (const [token, info] of Object.entries(sniped)) {
                 const status = validStatuses.has(info.status || '') ? info.status! : 'pending';
-                insert.run(token.toLowerCase(), info.txHash || null, info.timestamp ? Math.floor(info.timestamp / 1000) : Math.floor(Date.now() / 1000), status);
+                insert.run(
+                    token.toLowerCase(),
+                    info.txHash || null,
+                    info.timestamp ? Math.floor(info.timestamp / 1000) : Math.floor(Date.now() / 1000),
+                    status,
+                );
                 imported += 1;
             }
         }

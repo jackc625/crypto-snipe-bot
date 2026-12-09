@@ -98,12 +98,10 @@ async function reserves(pair: string): Promise<{ r0: bigint; r1: bigint }> {
 
 describe('OD-14 sell-floor replay (D-28, D-55)', () => {
     it('ladys-routine: the routine sell floored from a fresh quote (500 bps, rounded down) executes', { timeout: CASE_TIMEOUT_MS }, async (ctx) => {
-        const f = validateForkFixture<{ tokenAddress: string; pairAddress: string; routerAddress: string; settledForkBlock: number }>(fixtureFile('realLaunches/eth-v2-tp.json'), [
-            'tokenAddress',
-            'pairAddress',
-            'routerAddress',
-            'settledForkBlock',
-        ]);
+        const f = validateForkFixture<{ tokenAddress: string; pairAddress: string; routerAddress: string; settledForkBlock: number }>(
+            fixtureFile('realLaunches/eth-v2-tp.json'),
+            ['tokenAddress', 'pairAddress', 'routerAddress', 'settledForkBlock'],
+        );
         const forkBlock = await pinFork(provider, f.settledForkBlock, 'OD-14 ladys-routine');
         await prepareFork(provider, wallet);
         const held = await v2Buy(wallet, f.tokenAddress, ETH_SNIPE_AMOUNT_WEI, 'OD-14 ladys-routine');
@@ -142,10 +140,23 @@ describe('OD-14 sell-floor replay (D-28, D-55)', () => {
     });
 
     it('horse-antirug: after the real removal, the anti-rug sell with amountOutMin 0 (recorded; D-59)', { timeout: CASE_TIMEOUT_MS }, async (ctx) => {
-        const f = validateForkFixture<{ tokenAddress: string; pairAddress: string; routerAddress: string; destinationOnBurn: string; lpRemovalTxHash: string; lpRemovalBlock: number; forkBlockNumber: number }>(
-            fixtureFile('rugs/eth-v2-horse.json'),
-            ['tokenAddress', 'pairAddress', 'routerAddress', 'destinationOnBurn', 'lpRemovalTxHash', 'lpRemovalBlock', 'forkBlockNumber'],
-        );
+        const f = validateForkFixture<{
+            tokenAddress: string;
+            pairAddress: string;
+            routerAddress: string;
+            destinationOnBurn: string;
+            lpRemovalTxHash: string;
+            lpRemovalBlock: number;
+            forkBlockNumber: number;
+        }>(fixtureFile('rugs/eth-v2-horse.json'), [
+            'tokenAddress',
+            'pairAddress',
+            'routerAddress',
+            'destinationOnBurn',
+            'lpRemovalTxHash',
+            'lpRemovalBlock',
+            'forkBlockNumber',
+        ]);
         // Read the real removal through the local node while it is pinned at the removal block.
         await pinFork(provider, f.lpRemovalBlock, 'OD-14 horse-antirug (read the removal)');
         const removal = await readRemoteTx(provider, f.lpRemovalTxHash, 'OD-14 horse-antirug');
@@ -201,30 +212,41 @@ describe('OD-14 sell-floor replay (D-28, D-55)', () => {
 
     it('v3-rug: a captured V3 rug, or the operator-acknowledged D-55 gap (never a silent skip)', { timeout: V3_RUG_CASE_TIMEOUT_MS }, async (ctx) => {
         const dir = `${FIXTURES}/rugs`;
-        const captured = fs.readdirSync(dir).filter((n) => /^eth-v3-.*\.json$/.test(n) && n !== 'eth-v3-CANDIDATE.json' && n !== 'eth-v3-gap-acknowledged.json');
+        const captured = fs
+            .readdirSync(dir)
+            .filter((n) => /^eth-v3-.*\.json$/.test(n) && n !== 'eth-v3-CANDIDATE.json' && n !== 'eth-v3-gap-acknowledged.json');
         if (captured.length === 0) {
             const gapFile = `${dir}/eth-v3-gap-acknowledged.json`;
-            const gap = fs.existsSync(gapFile) ? (JSON.parse(fs.readFileSync(gapFile, 'utf8')) as { gapAcknowledged?: { date?: string; words?: string } }).gapAcknowledged : undefined;
+            const gap = fs.existsSync(gapFile)
+                ? (JSON.parse(fs.readFileSync(gapFile, 'utf8')) as { gapAcknowledged?: { date?: string; words?: string } }).gapAcknowledged
+                : undefined;
             if (!gap || typeof gap.words !== 'string' || gap.words.trim() === '' || typeof gap.date !== 'string') {
-                throw new Error('D-55 V3 rug fixture not captured: no test/fork/fixtures/rugs/eth-v3-<name>.json and no eth-v3-gap-acknowledged.json with the operator words');
+                throw new Error(
+                    'D-55 V3 rug fixture not captured: no test/fork/fixtures/rugs/eth-v3-<name>.json and no eth-v3-gap-acknowledged.json with the operator words',
+                );
             }
             // The gap has no V3 rug state to pin; the record carries the HORSE V2 rug pin, the only rug
             // replay the acknowledged gap leaves.
             const horse = validateForkFixture<{ forkBlockNumber: number }>(fixtureFile('rugs/eth-v2-horse.json'), ['forkBlockNumber']);
-            recordForkResult(ctx, { id: 'OD-14', forkBlock: horse.forkBlockNumber, result: { case: 'v3-rug', outcome: 'gap-acknowledged', acknowledgedOn: gap.date }, detail: 'no V3 rug captured; the operator acknowledged the D-55 gap' });
+            recordForkResult(ctx, {
+                id: 'OD-14',
+                forkBlock: horse.forkBlockNumber,
+                result: { case: 'v3-rug', outcome: 'gap-acknowledged', acknowledgedOn: gap.date },
+                detail: 'no V3 rug captured; the operator acknowledged the D-55 gap',
+            });
             expect(ctx.task.meta.forkResults?.length).toBe(1);
             return;
         }
         const results: { file: string; reverted: boolean }[] = [];
         for (const name of captured) {
-            const f = validateForkFixture<{ tokenAddress: string; poolAddress: string; feeTier: number; lpRemovalBlock: number; removalTxHash: string; forkBlockNumber: number }>(`${dir}/${name}`, [
-                'tokenAddress',
-                'poolAddress',
-                'feeTier',
-                'lpRemovalBlock',
-                'removalTxHash',
-                'forkBlockNumber',
-            ]);
+            const f = validateForkFixture<{
+                tokenAddress: string;
+                poolAddress: string;
+                feeTier: number;
+                lpRemovalBlock: number;
+                removalTxHash: string;
+                forkBlockNumber: number;
+            }>(`${dir}/${name}`, ['tokenAddress', 'poolAddress', 'feeTier', 'lpRemovalBlock', 'removalTxHash', 'forkBlockNumber']);
             await pinFork(provider, f.lpRemovalBlock, `OD-14 v3-rug ${name} (read the removal)`);
             const removal = await readRemoteTx(provider, f.removalTxHash, `OD-14 v3-rug ${name}`);
             const forkBlock = await pinFork(provider, f.forkBlockNumber, `OD-14 v3-rug ${name}`);
@@ -238,8 +260,20 @@ describe('OD-14 sell-floor replay (D-28, D-55)', () => {
             await setNextTimestamp(provider, t0 + 2);
             await (await weth.getFunction('approve')(V3_SWAP_ROUTER02, ETH_SNIPE_AMOUNT_WEI)).wait();
             await setNextTimestamp(provider, t0 + 3);
-            const buy = await sendAndWait(() =>
-                router.getFunction('exactInputSingle')({ tokenIn: WETH, tokenOut: f.tokenAddress, fee: f.feeTier, recipient: wallet.address, amountIn: ETH_SNIPE_AMOUNT_WEI, amountOutMinimum: 0n, sqrtPriceLimitX96: 0n }, { gasLimit: 1_500_000n }) as Promise<ethers.TransactionResponse>,
+            const buy = await sendAndWait(
+                () =>
+                    router.getFunction('exactInputSingle')(
+                        {
+                            tokenIn: WETH,
+                            tokenOut: f.tokenAddress,
+                            fee: f.feeTier,
+                            recipient: wallet.address,
+                            amountIn: ETH_SNIPE_AMOUNT_WEI,
+                            amountOutMinimum: 0n,
+                            sqrtPriceLimitX96: 0n,
+                        },
+                        { gasLimit: 1_500_000n },
+                    ) as Promise<ethers.TransactionResponse>,
             );
             if (buy.reverted) throw new Error(`OD-14 v3-rug ${name}: the V3 buy before the removal reverted: ${buy.reason ?? 'status 0'}`);
             const held = (await tok.getFunction('balanceOf')(wallet.address)) as bigint;
@@ -252,19 +286,46 @@ describe('OD-14 sell-floor replay (D-28, D-55)', () => {
             // entirely inside a zero-liquidity region), so a revert here is told apart from a floor revert.
             const poolLiquidityAfterRemoval = (await new ethers.Contract(f.poolAddress, V3_POOL_RW_ABI, provider).getFunction('liquidity')()) as bigint;
             const wethBefore = (await weth.getFunction('balanceOf')(wallet.address)) as bigint;
-            const sell = await sendAndWait(() =>
-                router.getFunction('exactInputSingle')({ tokenIn: f.tokenAddress, tokenOut: WETH, fee: f.feeTier, recipient: wallet.address, amountIn: held, amountOutMinimum: 0n, sqrtPriceLimitX96: 0n }, { gasLimit: 1_500_000n }) as Promise<ethers.TransactionResponse>,
+            const sell = await sendAndWait(
+                () =>
+                    router.getFunction('exactInputSingle')(
+                        {
+                            tokenIn: f.tokenAddress,
+                            tokenOut: WETH,
+                            fee: f.feeTier,
+                            recipient: wallet.address,
+                            amountIn: held,
+                            amountOutMinimum: 0n,
+                            sqrtPriceLimitX96: 0n,
+                        },
+                        { gasLimit: 1_500_000n },
+                    ) as Promise<ethers.TransactionResponse>,
             );
             const wethAfter = (await weth.getFunction('balanceOf')(wallet.address)) as bigint;
             recordForkResult(ctx, {
                 id: 'OD-14',
                 forkBlock,
-                result: { case: 'v3-rug', fixture: name, held, removalReplay: replay.mode, removalReplayFailedAttempts: replay.failedAttempts, removalReplayBlockPrefix: replay.blockPrefix, removalReplayFeeSource: replay.feeSource, poolLiquidityAfterRemoval, antirugZeroFloorReverted: sell.reverted, antirugProceedsWethWei: sell.reverted ? null : wethAfter - wethBefore, antirugRevertReason: sell.reason },
+                result: {
+                    case: 'v3-rug',
+                    fixture: name,
+                    held,
+                    removalReplay: replay.mode,
+                    removalReplayFailedAttempts: replay.failedAttempts,
+                    removalReplayBlockPrefix: replay.blockPrefix,
+                    removalReplayFeeSource: replay.feeSource,
+                    poolLiquidityAfterRemoval,
+                    antirugZeroFloorReverted: sell.reverted,
+                    antirugProceedsWethWei: sell.reverted ? null : wethAfter - wethBefore,
+                    antirugRevertReason: sell.reason,
+                },
                 detail: 'V3 position bought at forkBlockNumber, real removal replayed from its sender, anti-rug exactInputSingle with amountOutMinimum 0',
             });
             results.push({ file: name, reverted: sell.reverted });
         }
         // D-59 (24-27 Task 7): recorded, not asserted; 24-04 recorded every captured V3 rug's sell reverting.
-        expect(results.map((r) => r.file), 'OD-14 v3-rug: every captured V3 rug ran and was recorded').toEqual(captured);
+        expect(
+            results.map((r) => r.file),
+            'OD-14 v3-rug: every captured V3 rug ran and was recorded',
+        ).toEqual(captured);
     });
 });

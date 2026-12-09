@@ -142,7 +142,9 @@ async function runChain(sc: Scenario, until: () => boolean, maxMs: number, what:
         if (Date.now() >= end) throw new Error(`${what} did not happen within ${maxMs} ms of fake time`);
         await stepFor(1_000, 1_000);
         if (Date.now() - lastBlock >= 12_000) {
-            const pending = sc.node.submitted.filter((s) => s.route === 'public' && s.status === 'accepted' && s.tx.from?.toLowerCase() === wallet).map((s) => s.hash);
+            const pending = sc.node.submitted
+                .filter((s) => s.route === 'public' && s.status === 'accepted' && s.tx.from?.toLowerCase() === wallet)
+                .map((s) => s.hash);
             sc.node.mine({ include: pending });
             lastBlock = Date.now();
         }
@@ -151,7 +153,9 @@ async function runChain(sc: Scenario, until: () => boolean, maxMs: number, what:
 
 /** The alerts sent since alert index `from`, as text. */
 function alertsSince(from: number): string[] {
-    return recordedAlerts().slice(from).map((a) => String(a.message));
+    return recordedAlerts()
+        .slice(from)
+        .map((a) => String(a.message));
 }
 
 /** The level of every log line of `op` since log index `from`. */
@@ -197,9 +201,18 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
         expect(opEntries('exit.fallback.unsupported-dex', fromLog)).toEqual([]);
         expect(exitStatusOf(sc, pos.tradeId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: 1 });
         expect(opEntries('exit.failed.held', fromLog).map((o) => o.why)).toEqual(['v3-fallback-no-floor']);
-        expect(alertsSince(fromAlert).filter((m) => m.includes('public fallback not sent') && m.toLowerCase().includes(sc.token.toLowerCase()))).toHaveLength(1);
+        expect(alertsSince(fromAlert).filter((m) => m.includes('public fallback not sent') && m.toLowerCase().includes(sc.token.toLowerCase()))).toHaveLength(
+            1,
+        );
         // Plan 24-18 Task 4 (AUD-EXIT-008, D-47): the reply names the real reason (was 409 "Sell already in progress").
-        expect(reply).toEqual({ status: 409, body: { error: expect.stringMatching(/^Force sell did not sell the position: v3-fallback-no-floor/), reason: expect.stringMatching(/^v3-fallback-no-floor/), closed: false } });
+        expect(reply).toEqual({
+            status: 409,
+            body: {
+                error: expect.stringMatching(/^Force sell did not sell the position: v3-fallback-no-floor/),
+                reason: expect.stringMatching(/^v3-fallback-no-floor/),
+                closed: false,
+            },
+        });
     });
 
     it('unknown-dex-leaves-no-poll: a dashboard force-sell that reaches the unknown-dex return (a V3 row with no fee tier) keeps the position polled and records the failed exit', async (ctx) => {
@@ -215,7 +228,9 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
         const reply = await postDriven(sc, dash, `/api/controls/force-sell/${pos.tradeId}`, cookie, 'miss');
 
         // The unknown-dex return was taken, before any approve or sell.
-        const unknown = recordedLogs().slice(fromLog).filter((l) => l.msg === 'Unknown DEX type for sell');
+        const unknown = recordedLogs()
+            .slice(fromLog)
+            .filter((l) => l.msg === 'Unknown DEX type for sell');
         expect(unknown.map((l) => l.obj?.dexType)).toEqual(['v3']);
         expect(sc.node.submitted.slice(fromSubmit)).toEqual([]);
         const timer = sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token);
@@ -231,7 +246,14 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
         expect(exitStatusOf(sc, pos.tradeId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: 1 });
         expect(opEntries('exit.failed.held', fromLog).map((o) => o.why)).toEqual(['unknown-dex']);
         expect(alertsSince(fromAlert).filter((m) => m.includes('unknown DEX or fee tier'))).toHaveLength(1);
-        expect(reply).toEqual({ status: 409, body: { error: 'Force sell did not sell the position: unknown-dex: uniswap-v3, v3, no fee tier', reason: 'unknown-dex: uniswap-v3, v3, no fee tier', closed: false } });
+        expect(reply).toEqual({
+            status: 409,
+            body: {
+                error: 'Force sell did not sell the position: unknown-dex: uniswap-v3, v3, no fee tier',
+                reason: 'unknown-dex: uniswap-v3, v3, no fee tier',
+                closed: false,
+            },
+        });
     });
 
     it('emergency-sell-v3-not-landed-leaves-no-poll: a dashboard emergency-sell of a V3 position whose private sell does not land and whose public fallback has no floor keeps the position polled', async (ctx) => {
@@ -269,7 +291,9 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
         expect(opEntries('exit.fallback.unsupported-dex', fromLog)).toEqual([]);
         expect(exitStatusOf(sc, pos.tradeId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: 1 });
         expect(opEntries('exit.failed.held', fromLog).map((o) => o.why)).toEqual(['v3-fallback-no-floor']);
-        expect(alertsSince(fromAlert).filter((m) => m.includes('public fallback not sent') && m.toLowerCase().includes(sc.token.toLowerCase()))).toHaveLength(1);
+        expect(alertsSince(fromAlert).filter((m) => m.includes('public fallback not sent') && m.toLowerCase().includes(sc.token.toLowerCase()))).toHaveLength(
+            1,
+        );
         expect(post.status).toBe(200);
         expect(job.positions.map((p) => [p.tradeId, p.state])).toEqual([[pos.tradeId, 'failed-held']]);
         expect(job.positions[0].reason).toMatch(/^v3-fallback-no-floor/);
@@ -299,7 +323,9 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
         // handled; at the finding: the V3 no-fallback return), and triggerAntiRugExit broadcasts its result.
         await driveChain(sc, {
             mode: 'miss',
-            until: () => (opLogged('exit.fallback.unsupported-dex', fromLog) || opLogged('exit.failed.held', fromLog)) && exitFiredSince(fromBroadcast, pos.tradeId).length > 0,
+            until: () =>
+                (opLogged('exit.fallback.unsupported-dex', fromLog) || opLogged('exit.failed.held', fromLog)) &&
+                exitFiredSince(fromBroadcast, pos.tradeId).length > 0,
             what: 'the anti-rug exit ending without a sell',
         });
         // The re-arm (if any) follows the failed exit's log line: bounded, never throws.
@@ -364,7 +390,15 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
         const ceiling = sc.ctx.chain.gas.maxGasPriceWei;
         fixedBug(ctx, 'AUD-EXIT-007', {
             claim: 'v3-public-fallback-sells-with-floor',
-            correct: { fallbackSent: true, route: 'public', amountOutMinimum: expectedFloor, amountOutMinimumAboveZero: true, maxFeeWithinLegCeiling: true, tipWithinLegCeiling: true, positionClosed: true },
+            correct: {
+                fallbackSent: true,
+                route: 'public',
+                amountOutMinimum: expectedFloor,
+                amountOutMinimumAboveZero: true,
+                maxFeeWithinLegCeiling: true,
+                tipWithinLegCeiling: true,
+                positionClosed: true,
+            },
             actual: {
                 fallbackSent: publicSells.length === 1 && decoded !== null && decoded.call === 'multicall/exactInputSingle',
                 route: publicSells[0]?.route ?? null,
@@ -375,7 +409,14 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
                 positionClosed: buyRow(sc)?.status === 'sold',
             },
         });
-        expect(decoded).toEqual(expect.objectContaining({ amountIn: pos.bought, tokenIn: getAddress(sc.token), tokenOut: getAddress(sc.weth), recipient: getAddress(sc.wallet.address) }));
+        expect(decoded).toEqual(
+            expect.objectContaining({
+                amountIn: pos.bought,
+                tokenIn: getAddress(sc.token),
+                tokenOut: getAddress(sc.weth),
+                recipient: getAddress(sc.wallet.address),
+            }),
+        );
         expect(sc.node.statusOf(publicSells[0].hash)).toBe('mined');
         expect(opEntries('exit.fallback.public.mined', fromLog).map((o) => o.dexType)).toEqual(['v3']);
         expect(opEntries('exit.sell.no-floor', fromLog)).toEqual([]);
@@ -408,57 +449,68 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
     // the nonce never consumed), the one failure recorded. RED under the named mutation "the yielded partial
     // sell calls handleNonClosingExit with countsAsFailure true" (the count reads 2; 24-17 SUMMARY).
     // Own limit: about 3 minutes of fake time at most. Measured on Node 22.16.0: 1.4 s alone.
-    it('yielded-partial-records-no-failure: a partial sell that yields to anti-rug before signing records no failure; only the dispatch\'s failed sell counts', { timeout: 60_000 }, async () => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true', PARTIAL_SELL_TARGETS: '2x:25' } });
-        const { node } = sc;
-        const pos = await heldPosition(sc);
-        const withNonceLock = await graphWithNonceLock();
-        // A test op holds the wallet lock (its body awaits a promise the test controls), so the partial's
-        // first acquisition queues.
-        let open!: () => void;
-        const gate = new Promise<void>((resolve) => (open = resolve));
-        const holder = withNonceLock(sc.ctx.chain.name, sc.wallet.address, () => gate, { op: 'test.holder' });
-        const fromSubmit = node.submitted.length;
-        const fromLog = recordedLogs().length;
-        await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });
-        const sellLockHeld = (): boolean => {
-            if (!sc.graph.exitManager.tryAcquireSellLock('eth', sc.token)) return true;
-            sc.graph.exitManager.releaseSellLock('eth', sc.token);
-            return false;
-        };
-        await stepUntilTrue(sellLockHeld, { what: 'the partial sell being dispatched', maxSteps: 20_000 });
-        await stepFor(5_000, 100);
-        const wallet = getAddress(sc.wallet.address);
-        expect(node.submitted.slice(fromSubmit).filter((s) => getAddress(s.tx.from!) === wallet)).toEqual([]);
-        // From here every sell of the token reverts in simulation, in gas estimation and on chain (one read
-        // decides all three), so the dispatch's sell is never included and its nonce never consumed.
-        const router = sellRouterOf(sc);
-        for (const sig of ['swapExactTokensForETH(uint256,uint256,address[],address,uint256)', 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)']) node.setRead(router, sig, REVERT_EMPTY);
-        const fromRugLog = recordedLogs().length;
-        const fromBroadcast = harnessState().broadcasts.length;
-        await pullLiquidity(sc, { removeBps: 9_500n });
-        await stepUntilTrue(() => opLogged('antirug.confirm-gate.scheduled', fromRugLog), { what: 'the anti-rug confirm gate being scheduled', maxSteps: 2_000 });
-        node.mine({ include: [] });
-        await stepUntilTrue(() => opLogged('antirug.exit.dispatch', fromRugLog), { what: 'the anti-rug exit being dispatched', maxSteps: 2_000 });
-        await stepFor(1_000, 100);
-        open();
-        await holder;
-        await driveChain(sc, {
-            mode: 'miss',
-            until: () => exitFiredSince(fromBroadcast, pos.tradeId).length > 0 && opLogged('exit.failed.held', fromRugLog),
-            what: 'the dispatch reporting and its sell failing',
-            maxVirtualMs: 180_000,
-        });
+    it(
+        "yielded-partial-records-no-failure: a partial sell that yields to anti-rug before signing records no failure; only the dispatch's failed sell counts",
+        { timeout: 60_000 },
+        async () => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true', PARTIAL_SELL_TARGETS: '2x:25' } });
+            const { node } = sc;
+            const pos = await heldPosition(sc);
+            const withNonceLock = await graphWithNonceLock();
+            // A test op holds the wallet lock (its body awaits a promise the test controls), so the partial's
+            // first acquisition queues.
+            let open!: () => void;
+            const gate = new Promise<void>((resolve) => (open = resolve));
+            const holder = withNonceLock(sc.ctx.chain.name, sc.wallet.address, () => gate, { op: 'test.holder' });
+            const fromSubmit = node.submitted.length;
+            const fromLog = recordedLogs().length;
+            await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });
+            const sellLockHeld = (): boolean => {
+                if (!sc.graph.exitManager.tryAcquireSellLock('eth', sc.token)) return true;
+                sc.graph.exitManager.releaseSellLock('eth', sc.token);
+                return false;
+            };
+            await stepUntilTrue(sellLockHeld, { what: 'the partial sell being dispatched', maxSteps: 20_000 });
+            await stepFor(5_000, 100);
+            const wallet = getAddress(sc.wallet.address);
+            expect(node.submitted.slice(fromSubmit).filter((s) => getAddress(s.tx.from!) === wallet)).toEqual([]);
+            // From here every sell of the token reverts in simulation, in gas estimation and on chain (one read
+            // decides all three), so the dispatch's sell is never included and its nonce never consumed.
+            const router = sellRouterOf(sc);
+            for (const sig of [
+                'swapExactTokensForETH(uint256,uint256,address[],address,uint256)',
+                'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)',
+            ])
+                node.setRead(router, sig, REVERT_EMPTY);
+            const fromRugLog = recordedLogs().length;
+            const fromBroadcast = harnessState().broadcasts.length;
+            await pullLiquidity(sc, { removeBps: 9_500n });
+            await stepUntilTrue(() => opLogged('antirug.confirm-gate.scheduled', fromRugLog), {
+                what: 'the anti-rug confirm gate being scheduled',
+                maxSteps: 2_000,
+            });
+            node.mine({ include: [] });
+            await stepUntilTrue(() => opLogged('antirug.exit.dispatch', fromRugLog), { what: 'the anti-rug exit being dispatched', maxSteps: 2_000 });
+            await stepFor(1_000, 100);
+            open();
+            await holder;
+            await driveChain(sc, {
+                mode: 'miss',
+                until: () => exitFiredSince(fromBroadcast, pos.tradeId).length > 0 && opLogged('exit.failed.held', fromRugLog),
+                what: 'the dispatch reporting and its sell failing',
+                maxVirtualMs: 180_000,
+            });
 
-        expect(opEntries('exit.partial.yielded-to-antirug', fromLog)).toHaveLength(1);
-        expect(opEntries('exit.partial.executed', fromLog)).toEqual([]);
-        expect(sc.graph.db.prepare('SELECT partial_tiers_completed AS t FROM exit_state WHERE trade_id = ?').get(pos.tradeId)).toEqual({ t: '[]' });
-        expect(exitStatusOf(sc, pos.tradeId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: 1 });
-        expect(opEntries('exit.failed.held', fromLog).map((o) => o.reason)).toEqual(['anti-rug']);
-        const mined = node.submitted.slice(fromSubmit).filter((s) => getAddress(s.tx.from!) === wallet && s.status === 'mined');
-        expect(mined).toEqual([]);
-        expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(true);
-    });
+            expect(opEntries('exit.partial.yielded-to-antirug', fromLog)).toHaveLength(1);
+            expect(opEntries('exit.partial.executed', fromLog)).toEqual([]);
+            expect(sc.graph.db.prepare('SELECT partial_tiers_completed AS t FROM exit_state WHERE trade_id = ?').get(pos.tradeId)).toEqual({ t: '[]' });
+            expect(exitStatusOf(sc, pos.tradeId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: 1 });
+            expect(opEntries('exit.failed.held', fromLog).map((o) => o.reason)).toEqual(['anti-rug']);
+            const mined = node.submitted.slice(fromSubmit).filter((s) => getAddress(s.tx.from!) === wallet && s.status === 'mined');
+            expect(mined).toEqual([]);
+            expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(true);
+        },
+    );
 
     // Case (f), a plain case (round 4 diff check): an unexpected exception before the first signature is
     // a failed exit. A routine V2 position whose allowance is in place (approve-at-buy) and whose private
@@ -467,87 +519,117 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
     // anything is signed. REDs under the named mutations "pre-sign catch passes countsAsFailure false" and
     // "paused refusal re-counts" (24-17 SUMMARY).
     // Own limit: about 32 minutes of fake time in 1 s steps. Measured on Node 22.16.0: 1.0 s alone.
-    it('presign-throw-counted-and-pauses: an exit that throws before signing on every poll is counted, alerted twice in all, routine-paused, and anti-rug still sells', { timeout: 120_000 }, async () => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { MEV_SELL_FALLBACK_ATTEMPTS: '0', ETH_ANTIRUG_LIVE_EXECUTE: 'true' } });
-        const { node } = sc;
-        const maxFailures = Number(process.env.EXIT_ROUTINE_MAX_FAILURES);
-        expect(maxFailures).toBe(5);
-        const pos = await heldPosition(sc);
-        // The allowance is in place, so no exit-time approval is signed (with a 0 private budget the
-        // approve-at-buy is not sent either, so the token's allowance read is answered here).
-        node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
-        const router = sellRouterOf(sc);
-        const SWAP = 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)';
-        node.setRead(router, SWAP, REVERT_EMPTY);
-        const wallet = getAddress(sc.wallet.address);
-        const fromSubmit = node.submitted.length;
-        const fromLog = recordedLogs().length;
-        const fromAlert = recordedAlerts().length;
-        const counted = (): number => opEntries('exit.full.failed', fromLog).length;
-        const pausedPolls = (): number => opEntries('exit.routine.paused-skip', fromLog).length;
-        await runChain(sc, () => counted() >= maxFailures, 60 * 60_000, 'EXIT_ROUTINE_MAX_FAILURES counted urgency polls');
-        const atPause = { status: exitStatusOf(sc, pos.tradeId), paused: sc.graph.exitEngine.isRoutinePaused('eth', sc.token) };
-        await runChain(sc, () => pausedPolls() >= 10, 120_000, 'ten paused polls');
+    it(
+        'presign-throw-counted-and-pauses: an exit that throws before signing on every poll is counted, alerted twice in all, routine-paused, and anti-rug still sells',
+        { timeout: 120_000 },
+        async () => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { MEV_SELL_FALLBACK_ATTEMPTS: '0', ETH_ANTIRUG_LIVE_EXECUTE: 'true' } });
+            const { node } = sc;
+            const maxFailures = Number(process.env.EXIT_ROUTINE_MAX_FAILURES);
+            expect(maxFailures).toBe(5);
+            const pos = await heldPosition(sc);
+            // The allowance is in place, so no exit-time approval is signed (with a 0 private budget the
+            // approve-at-buy is not sent either, so the token's allowance read is answered here).
+            node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
+            const router = sellRouterOf(sc);
+            const SWAP = 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)';
+            node.setRead(router, SWAP, REVERT_EMPTY);
+            const wallet = getAddress(sc.wallet.address);
+            const fromSubmit = node.submitted.length;
+            const fromLog = recordedLogs().length;
+            const fromAlert = recordedAlerts().length;
+            const counted = (): number => opEntries('exit.full.failed', fromLog).length;
+            const pausedPolls = (): number => opEntries('exit.routine.paused-skip', fromLog).length;
+            await runChain(sc, () => counted() >= maxFailures, 60 * 60_000, 'EXIT_ROUTINE_MAX_FAILURES counted urgency polls');
+            const atPause = { status: exitStatusOf(sc, pos.tradeId), paused: sc.graph.exitEngine.isRoutinePaused('eth', sc.token) };
+            await runChain(sc, () => pausedPolls() >= 10, 120_000, 'ten paused polls');
 
-        expect(node.submitted.slice(fromSubmit).filter((s) => getAddress(s.tx.from!) === wallet)).toEqual([]);
-        expect(atPause).toEqual({ status: { exit_status: 'exit_failed_held', exit_failure_count: maxFailures }, paused: true });
-        expect(counted()).toBe(maxFailures);
-        expect(exitStatusOf(sc, pos.tradeId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: maxFailures });
-        const alerts = alertsSince(fromAlert);
-        expect(alerts).toHaveLength(2);
-        expect(alerts[0]).toContain('*urgency-market-sell sell failed:*');
-        expect(opEntries('exit.full.failed', fromLog).every((o) => String((o.err as Error | undefined)?.message ?? o.err).includes('estimateGas') || String((o.err as Error | undefined)?.message ?? o.err).toLowerCase().includes('revert'))).toBe(true);
-        expect(opEntries('exit.fallback.public.submit', fromLog)).toHaveLength(maxFailures);
-        expect(alerts[1]).toContain('[EXIT ROUTINE PAUSED]');
-        expect(opLevels('exit.routine.paused-skip', fromLog).every((l) => l === 'info')).toBe(true);
-        expect(opLevels('exit.routine.paused-skip', fromLog).length).toBeGreaterThanOrEqual(10);
-        expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(true);
+            expect(node.submitted.slice(fromSubmit).filter((s) => getAddress(s.tx.from!) === wallet)).toEqual([]);
+            expect(atPause).toEqual({ status: { exit_status: 'exit_failed_held', exit_failure_count: maxFailures }, paused: true });
+            expect(counted()).toBe(maxFailures);
+            expect(exitStatusOf(sc, pos.tradeId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: maxFailures });
+            const alerts = alertsSince(fromAlert);
+            expect(alerts).toHaveLength(2);
+            expect(alerts[0]).toContain('*urgency-market-sell sell failed:*');
+            expect(
+                opEntries('exit.full.failed', fromLog).every(
+                    (o) =>
+                        String((o.err as Error | undefined)?.message ?? o.err).includes('estimateGas') ||
+                        String((o.err as Error | undefined)?.message ?? o.err)
+                            .toLowerCase()
+                            .includes('revert'),
+                ),
+            ).toBe(true);
+            expect(opEntries('exit.fallback.public.submit', fromLog)).toHaveLength(maxFailures);
+            expect(alerts[1]).toContain('[EXIT ROUTINE PAUSED]');
+            expect(opLevels('exit.routine.paused-skip', fromLog).every((l) => l === 'info')).toBe(true);
+            expect(opLevels('exit.routine.paused-skip', fromLog).length).toBeGreaterThanOrEqual(10);
+            expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(true);
 
-        // Anti-rug fires with eth_estimateGas answering again: its sell is signed and sent (the pause spares it).
-        node.setRead(router, SWAP, encodeResult(['uint256[]'], [[pos.bought, v2AmountOut(pos.bought, sc.reserves.token, sc.reserves.weth)]]));
-        const fromRugLog = recordedLogs().length;
-        const fromRugSubmit = node.submitted.length;
-        await pullLiquidity(sc, { removeBps: 9_500n });
-        await stepUntilTrue(() => opLogged('antirug.confirm-gate.scheduled', fromRugLog), { what: 'the anti-rug confirm gate being scheduled', maxSteps: 2_000 });
-        node.mine({ include: [] });
-        await stepUntilTrue(() => opLogged('antirug.exit.dispatch', fromRugLog), { what: 'the anti-rug exit being dispatched', maxSteps: 2_000 });
-        await stepUntilTrue(() => sellsSince(sc, fromRugSubmit).length > 0, { what: 'the anti-rug sell being sent', maxSteps: 20_000 });
-        expect(opEntries('exit.full.submitted', fromRugLog).map((o) => o.reason)).toEqual(['anti-rug']);
-        expect(sellsSince(sc, fromRugSubmit)[0].route).toBe('bundle');
-    });
+            // Anti-rug fires with eth_estimateGas answering again: its sell is signed and sent (the pause spares it).
+            node.setRead(router, SWAP, encodeResult(['uint256[]'], [[pos.bought, v2AmountOut(pos.bought, sc.reserves.token, sc.reserves.weth)]]));
+            const fromRugLog = recordedLogs().length;
+            const fromRugSubmit = node.submitted.length;
+            await pullLiquidity(sc, { removeBps: 9_500n });
+            await stepUntilTrue(() => opLogged('antirug.confirm-gate.scheduled', fromRugLog), {
+                what: 'the anti-rug confirm gate being scheduled',
+                maxSteps: 2_000,
+            });
+            node.mine({ include: [] });
+            await stepUntilTrue(() => opLogged('antirug.exit.dispatch', fromRugLog), { what: 'the anti-rug exit being dispatched', maxSteps: 2_000 });
+            await stepUntilTrue(() => sellsSince(sc, fromRugSubmit).length > 0, { what: 'the anti-rug sell being sent', maxSteps: 20_000 });
+            expect(opEntries('exit.full.submitted', fromRugLog).map((o) => o.reason)).toEqual(['anti-rug']);
+            expect(sellsSince(sc, fromRugSubmit)[0].route).toBe('bundle');
+        },
+    );
 
     // Case (g), a plain case (round 4 diff check): a D-35 refusal alerts once per streak. A V3 position whose
     // monitor carries no fee tier (armed through startExitMonitor with feeTier null) with its urgency exit
     // due on every poll, polled ten times. RED under the named mutation "alert on every non-closing poll"
     // (24-17 SUMMARY).
     // Own limit: about 31 minutes of fake time in 1 s steps. Measured on Node 22.16.0: 1.6 s alone.
-    it('unknown-dex-alerts-once-per-streak: an unknown-DEX refusal on every poll alerts once, then once for the pause, and the paused polls neither count nor alert', { timeout: 120_000 }, async () => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v3' });
-        const maxFailures = Number(process.env.EXIT_ROUTINE_MAX_FAILURES);
-        expect(maxFailures).toBe(5);
-        const pos = await heldPosition(sc);
-        sc.graph.exitManager.clearAllTimersForToken('eth', sc.token);
-        await sc.graph.exitEngine.startExitMonitor(sc.ctx, sc.dex, sc.token, null, sc.ctx.chain.snipeAmount, { kind: 'trade', tradeId: pos.tradeId }, pos.bought);
-        expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(true);
-        // The price probe cannot quote a V3 position with no fee tier: its null-quote streak alert (D-29)
-        // fires within EXIT_NULL_QUOTE_ALERT_COUNT polls of arming, long before the urgency exit is due.
-        const nullStreakAt = Number(process.env.EXIT_NULL_QUOTE_ALERT_COUNT);
-        await runChain(sc, () => opEntries('exit.quote.null-streak').length >= 1, (nullStreakAt + 2) * 5_000, 'the null-probe streak alert');
-        const fromLog = recordedLogs().length;
-        const fromAlert = recordedAlerts().length;
-        const refusals = (): number => recordedLogs().slice(fromLog).filter((l) => l.msg === 'Unknown DEX type for sell').length;
-        const pausedPolls = (): number => opEntries('exit.routine.paused-skip', fromLog).length;
-        await runChain(sc, () => refusals() + pausedPolls() >= 10, 60 * 60_000, 'ten urgency polls');
+    it(
+        'unknown-dex-alerts-once-per-streak: an unknown-DEX refusal on every poll alerts once, then once for the pause, and the paused polls neither count nor alert',
+        { timeout: 120_000 },
+        async () => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v3' });
+            const maxFailures = Number(process.env.EXIT_ROUTINE_MAX_FAILURES);
+            expect(maxFailures).toBe(5);
+            const pos = await heldPosition(sc);
+            sc.graph.exitManager.clearAllTimersForToken('eth', sc.token);
+            await sc.graph.exitEngine.startExitMonitor(
+                sc.ctx,
+                sc.dex,
+                sc.token,
+                null,
+                sc.ctx.chain.snipeAmount,
+                { kind: 'trade', tradeId: pos.tradeId },
+                pos.bought,
+            );
+            expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(true);
+            // The price probe cannot quote a V3 position with no fee tier: its null-quote streak alert (D-29)
+            // fires within EXIT_NULL_QUOTE_ALERT_COUNT polls of arming, long before the urgency exit is due.
+            const nullStreakAt = Number(process.env.EXIT_NULL_QUOTE_ALERT_COUNT);
+            await runChain(sc, () => opEntries('exit.quote.null-streak').length >= 1, (nullStreakAt + 2) * 5_000, 'the null-probe streak alert');
+            const fromLog = recordedLogs().length;
+            const fromAlert = recordedAlerts().length;
+            const refusals = (): number =>
+                recordedLogs()
+                    .slice(fromLog)
+                    .filter((l) => l.msg === 'Unknown DEX type for sell').length;
+            const pausedPolls = (): number => opEntries('exit.routine.paused-skip', fromLog).length;
+            await runChain(sc, () => refusals() + pausedPolls() >= 10, 60 * 60_000, 'ten urgency polls');
 
-        expect(refusals()).toBe(maxFailures);
-        expect(pausedPolls()).toBe(10 - maxFailures);
-        expect(exitStatusOf(sc, pos.tradeId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: maxFailures });
-        expect(sc.graph.exitEngine.isRoutinePaused('eth', sc.token)).toBe(true);
-        const alerts = alertsSince(fromAlert);
-        expect(alerts).toHaveLength(2);
-        expect(alerts[0]).toContain('unknown DEX or fee tier');
-        expect(alerts[1]).toContain('[EXIT ROUTINE PAUSED]');
-        expect(opLevels('exit.routine.paused-skip', fromLog)).toEqual(Array(10 - maxFailures).fill('info'));
-        expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(true);
-    });
+            expect(refusals()).toBe(maxFailures);
+            expect(pausedPolls()).toBe(10 - maxFailures);
+            expect(exitStatusOf(sc, pos.tradeId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: maxFailures });
+            expect(sc.graph.exitEngine.isRoutinePaused('eth', sc.token)).toBe(true);
+            const alerts = alertsSince(fromAlert);
+            expect(alerts).toHaveLength(2);
+            expect(alerts[0]).toContain('unknown DEX or fee tier');
+            expect(alerts[1]).toContain('[EXIT ROUTINE PAUSED]');
+            expect(opLevels('exit.routine.paused-skip', fromLog)).toEqual(Array(10 - maxFailures).fill('info'));
+            expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(true);
+        },
+    );
 });

@@ -159,7 +159,13 @@ function collect(v: unknown, parts: string[], seen: Set<unknown>, depth: number)
 }
 
 function bufferLike(v: unknown): boolean {
-    return v !== null && typeof v === 'object' && typeof (v as { toString?: unknown }).toString === 'function' && typeof (v as { length?: unknown }).length === 'number' && !Array.isArray(v);
+    return (
+        v !== null &&
+        typeof v === 'object' &&
+        typeof (v as { toString?: unknown }).toString === 'function' &&
+        typeof (v as { length?: unknown }).length === 'number' &&
+        !Array.isArray(v)
+    );
 }
 
 /** One line of error text (message, shortMessage, info, error, cause, first stack line) with the fork URL removed. */

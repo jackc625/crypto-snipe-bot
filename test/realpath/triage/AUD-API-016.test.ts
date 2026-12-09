@@ -71,12 +71,19 @@ describe('AUD-API-016: the dashboard position value falls back to made-up number
     });
 
     it('partial-sold-quotes-full-amount: after a partial sell of a quarter, the position value quotes the whole bought amount', async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()), PARTIAL_SELL_TARGETS: '2x:25', SNIPE_COOLDOWN_MS: '1000' } });
+        const sc = await createScenario({
+            chain: 'eth',
+            dexType: 'v2',
+            overrides: { ...(await dashboardOverrides()), PARTIAL_SELL_TARGETS: '2x:25', SNIPE_COOLDOWN_MS: '1000' },
+        });
         const pos = await heldPosition(sc);
         const fromSubmit = sc.node.submitted.length;
         await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });
         await landNextSell(sc, { fromSubmit });
-        await stepUntilTrue(() => opLogged('exit.partial.executed') && sellSideRows(sc).some((r) => r.action === 'partial_sell'), { what: 'the partial sell row', maxSteps: 20_000 });
+        await stepUntilTrue(() => opLogged('exit.partial.executed') && sellSideRows(sc).some((r) => r.action === 'partial_sell'), {
+            what: 'the partial sell row',
+            maxSteps: 20_000,
+        });
         const [partial] = sellSideRows(sc);
         const held = pos.bought - BigInt(partial.amount_in!);
         // Setup facts: a quarter sold, three quarters still held, the position open.

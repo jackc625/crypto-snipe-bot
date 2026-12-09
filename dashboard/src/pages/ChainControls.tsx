@@ -13,11 +13,7 @@ interface ChainsResponse {
   chains: ChainStatus[];
 }
 
-type DialogState =
-  | { type: 'none' }
-  | { type: 'stop'; chain: ChainStatus }
-  | { type: 'start'; chain: ChainStatus }
-  | { type: 'emergency' };
+type DialogState = { type: 'none' } | { type: 'stop'; chain: ChainStatus } | { type: 'start'; chain: ChainStatus } | { type: 'emergency' };
 
 export function ChainControls() {
   const { data, error, refetch } = useApi<ChainsResponse>('/api/chains');
@@ -93,7 +89,7 @@ export function ChainControls() {
     const chainName = dialog.chain.name;
     setDialog({ type: 'none' });
     setActionError(null);
-    setChainWarnings(prev => {
+    setChainWarnings((prev) => {
       const next = { ...prev };
       delete next[chainName];
       return next;
@@ -112,7 +108,7 @@ export function ChainControls() {
       // ok with a warning; it is shown on the chain's card.
       const data = await res.json().catch(() => ({}));
       if (typeof data.warning === 'string' && data.warning.length > 0) {
-        setChainWarnings(prev => ({ ...prev, [chainName]: [data.warning] }));
+        setChainWarnings((prev) => ({ ...prev, [chainName]: [data.warning] }));
       }
       refetch();
     } catch (err) {
@@ -126,7 +122,7 @@ export function ChainControls() {
     const chainName = dialog.chain.name;
     setDialog({ type: 'none' });
     setActionError(null);
-    setChainWarnings(prev => {
+    setChainWarnings((prev) => {
       const next = { ...prev };
       delete next[chainName];
       return next;
@@ -143,7 +139,7 @@ export function ChainControls() {
       }
       const data = await res.json();
       if (data.warnings?.length > 0) {
-        setChainWarnings(prev => ({ ...prev, [chainName]: data.warnings }));
+        setChainWarnings((prev) => ({ ...prev, [chainName]: data.warnings }));
       }
       refetch();
     } catch (err) {
@@ -171,9 +167,7 @@ export function ChainControls() {
     const decision = startOrReuse(pollingJobId.current, answer);
     // Plan 24-28 Task 5 (AUD-DASH-012, WR-40): the route sells even when its pause failed; buying is then still live,
     // and the operator is told so.
-    const pauseMessage = decision.pauseFailed
-      ? `Buying was NOT paused (${decision.pauseFailed}). Selling continues. Run npm run pause on the host now.`
-      : null;
+    const pauseMessage = decision.pauseFailed ? `Buying was NOT paused (${decision.pauseFailed}). Selling continues. Run npm run pause on the host now.` : null;
     if (decision.error) {
       setEmergencyError([pauseMessage, `Emergency sell encountered errors. ${decision.error}. Check the bot logs immediately.`].filter(Boolean).join(' '));
       return;
@@ -189,7 +183,7 @@ export function ChainControls() {
 
   // D-09: Prefer WS-pushed chain data for real-time updates.
   // D-11: useApi provides initial REST load; WS provides real-time updates after hydration.
-  const chains = wsChainStatuses.length > 0 ? wsChainStatuses : (data?.chains || []);
+  const chains = wsChainStatuses.length > 0 ? wsChainStatuses : data?.chains || [];
 
   // Plan 24-18 Task 2 (AUD-BUY-011, D-46): a stopped chain buys nothing from any source, while anti-rug
   // and the exit engine keep protecting what it holds. N is the chain's open positions from the
@@ -200,11 +194,11 @@ export function ChainControls() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-xl font-bold leading-[1.2]">Chain Controls</h1>
+      <div className="mb-6 flex items-center justify-between">
+        <h1 className="text-xl leading-[1.2] font-bold">Chain Controls</h1>
         <button
           onClick={() => setDialog({ type: 'emergency' })}
-          className="px-6 py-3 rounded text-sm font-bold bg-loss text-white hover:opacity-90 transition-colors"
+          className="rounded bg-loss px-6 py-3 text-sm font-bold text-white transition-colors hover:opacity-90"
         >
           Emergency Sell All
         </button>
@@ -212,24 +206,24 @@ export function ChainControls() {
 
       {/* Error banners */}
       {error && (
-        <div className="p-4 mb-4 border-l-4 border-loss bg-surface-light rounded">
+        <div className="mb-4 rounded border-l-4 border-loss bg-surface-light p-4">
           <p className="text-sm text-text">{error}</p>
         </div>
       )}
       {actionError && (
-        <div className="p-4 mb-4 border-l-4 border-loss bg-surface-light rounded">
+        <div className="mb-4 rounded border-l-4 border-loss bg-surface-light p-4">
           <p className="text-sm text-text">{actionError}</p>
         </div>
       )}
       {jobView && <EmergencyJobPanel view={jobView} onClose={closeJobPanel} />}
       {emergencyError && (
-        <div className="p-4 mb-4 border-l-4 border-loss bg-surface-light rounded">
+        <div className="mb-4 rounded border-l-4 border-loss bg-surface-light p-4">
           <p className="text-sm text-text">{emergencyError}</p>
         </div>
       )}
 
       {/* Chain cards grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
         {chains.map((chain) => (
           <ChainStatusCard
             key={chain.name}
@@ -238,17 +232,19 @@ export function ChainControls() {
             onStart={() => setDialog({ type: 'start', chain })}
             warnings={chainWarnings[chain.name]}
             stoppedNote={stoppedNote(chain.name)}
-            onDismissWarnings={() => setChainWarnings(prev => {
-              const next = { ...prev };
-              delete next[chain.name];
-              return next;
-            })}
+            onDismissWarnings={() =>
+              setChainWarnings((prev) => {
+                const next = { ...prev };
+                delete next[chain.name];
+                return next;
+              })
+            }
           />
         ))}
       </div>
 
       {chains.length === 0 && !error && (
-        <div className="text-center py-16">
+        <div className="py-16 text-center">
           <p className="text-text-muted">No chains configured. Check bot configuration.</p>
         </div>
       )}
@@ -282,11 +278,7 @@ export function ChainControls() {
       )}
 
       {/* Emergency sell dialog */}
-      <EmergencyConfirmDialog
-        open={dialog.type === 'emergency'}
-        onConfirm={handleEmergencySell}
-        onDismiss={() => setDialog({ type: 'none' })}
-      />
+      <EmergencyConfirmDialog open={dialog.type === 'emergency'} onConfirm={handleEmergencySell} onDismiss={() => setDialog({ type: 'none' })} />
     </div>
   );
 }

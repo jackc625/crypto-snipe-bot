@@ -65,39 +65,30 @@ export function EventFeed({ events, maxEvents = 100 }: EventFeedProps) {
   });
 
   return (
-    <div className="bg-surface-light border border-border rounded-lg p-4">
-      <h3 className="text-xl font-bold mb-3">Live Events</h3>
+    <div className="rounded-lg border border-border bg-surface-light p-4">
+      <h3 className="mb-3 text-xl font-bold">Live Events</h3>
 
       {/* Filter chips */}
-      <div className="flex flex-wrap gap-4 mb-3">
+      <div className="mb-3 flex flex-wrap gap-4">
         <FilterChips options={categoryOptions} selected={selectedCategories} onToggle={toggleCategory} />
         <FilterChips options={chainOptions} selected={selectedChains} onToggle={toggleChain} />
       </div>
 
       {/* Overflow indicator */}
-      {events.length >= maxEvents && (
-        <p className="text-xs text-text-muted mb-2">Showing latest 100 events</p>
-      )}
+      {events.length >= maxEvents && <p className="mb-2 text-xs text-text-muted">Showing latest 100 events</p>}
 
       {/* Event list */}
-      <div ref={feedRef} className="max-h-[400px] overflow-y-auto space-y-1">
+      <div ref={feedRef} className="max-h-[400px] space-y-1 overflow-y-auto">
         {filtered.length === 0 ? (
-          <p className="text-sm text-text-muted py-4 text-center">
-            {events.length === 0
-              ? 'No events yet. Events will appear as the bot operates.'
-              : 'No events match the selected filters.'}
+          <p className="py-4 text-center text-sm text-text-muted">
+            {events.length === 0 ? 'No events yet. Events will appear as the bot operates.' : 'No events match the selected filters.'}
           </p>
         ) : (
           filtered.map((evt, i) => (
-            <div
-              key={`${evt.timestamp}-${i}`}
-              className={`flex items-start gap-3 px-3 py-2 rounded border-l-2 ${severityColor(evt.severity)} bg-surface/50`}
-            >
-              <span className="text-xs text-text-muted whitespace-nowrap shrink-0">
-                {formatTimeAgo(evt.timestamp)}
-              </span>
+            <div key={`${evt.timestamp}-${i}`} className={`flex items-start gap-3 rounded border-l-2 px-3 py-2 ${severityColor(evt.severity)} bg-surface/50`}>
+              <span className="shrink-0 text-xs whitespace-nowrap text-text-muted">{formatTimeAgo(evt.timestamp)}</span>
               {evt.chain && <ChainBadge chain={evt.chain} />}
-              <span className="text-sm text-text flex-1">{evt.message}</span>
+              <span className="flex-1 text-sm text-text">{evt.message}</span>
             </div>
           ))
         )}

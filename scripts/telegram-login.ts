@@ -21,8 +21,7 @@ import * as dotenv from 'dotenv';
 dotenv.config();
 
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-const ask = (q: string): Promise<string> =>
-    new Promise((resolve) => rl.question(q, (answer) => resolve(answer.trim())));
+const ask = (q: string): Promise<string> => new Promise((resolve) => rl.question(q, (answer) => resolve(answer.trim())));
 
 async function main(): Promise<void> {
     const apiId = parseInt(process.env.TELEGRAM_API_ID || '', 10);

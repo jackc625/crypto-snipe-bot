@@ -120,7 +120,20 @@ function replacePathForms(text: string, abs: string, placeholder: string): strin
 
 function scrubbedEnv(): NodeJS.ProcessEnv {
     const env: NodeJS.ProcessEnv = {};
-    for (const k of ['SystemRoot', 'ComSpec', 'PATHEXT', 'APPDATA', 'LOCALAPPDATA', 'USERPROFILE', 'HOME', 'TEMP', 'TMP', 'TMPDIR', 'ProgramFiles', 'ProgramData']) {
+    for (const k of [
+        'SystemRoot',
+        'ComSpec',
+        'PATHEXT',
+        'APPDATA',
+        'LOCALAPPDATA',
+        'USERPROFILE',
+        'HOME',
+        'TEMP',
+        'TMP',
+        'TMPDIR',
+        'ProgramFiles',
+        'ProgramData',
+    ]) {
         const v = process.env[k];
         if (typeof v === 'string') env[k] = v;
     }
@@ -563,7 +576,7 @@ function forkCountAt(sha: string): ForkCount {
 function globToRegExp(glob: string): RegExp {
     if (/[?[\]{}!]/.test(glob)) fail(`coverage glob ${JSON.stringify(glob)} uses a pattern this script does not implement`);
     let out = '';
-    for (let i = 0; i < glob.length; ) {
+    for (let i = 0; i < glob.length;) {
         if (glob.startsWith('**/', i)) {
             out += '(?:.*/)?';
             i += 3;
@@ -599,7 +612,8 @@ function coverageGlobs(sha: string): { include: string[]; exclude: string[] } {
     const text = gitShow(`${sha}:vitest.config.ts`);
     const sf = ts.createSourceFile('vitest.config.ts', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
     const find = (node: ts.Node): ts.ObjectLiteralExpression | undefined => {
-        if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name) && node.name.text === 'coverage' && ts.isObjectLiteralExpression(node.initializer)) return node.initializer;
+        if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name) && node.name.text === 'coverage' && ts.isObjectLiteralExpression(node.initializer))
+            return node.initializer;
         return ts.forEachChild(node, find);
     };
     const coverage = find(sf);
@@ -696,7 +710,8 @@ function main(): void {
     const startDb = dbFacts();
     const phaseStartDb = compareWithPhaseStart(startDb);
     writeOut(outDir, 'db-hashes.json', { label: 'live_db', files: startDb, phase_start_manifest: phaseStartDb }, null);
-    if (!phaseStartDb.matches && phase === 'before') failures.push(`NAC-03: live data differs from the phase-start manifest: ${phaseStartDb.differences.join('; ')}`);
+    if (!phaseStartDb.matches && phase === 'before')
+        failures.push(`NAC-03: live data differs from the phase-start manifest: ${phaseStartDb.differences.join('; ')}`);
 
     console.log('step 3: npm ls (read-only)');
     const depCheck = dependencyCheck(phaseStartSha);
@@ -709,7 +724,8 @@ function main(): void {
         {
             label: 'dependency_tree',
             exit_code: npmLs.exit_code,
-            expected_nonzero_reason: 'npm ls exits non-zero with the legacy peer-dependency tree (CI installs with --legacy-peer-deps); the problems list records why.',
+            expected_nonzero_reason:
+                'npm ls exits non-zero with the legacy peer-dependency tree (CI installs with --legacy-peer-deps); the problems list records why.',
             problems: lsProblems,
             dependency_tree_check: depCheck,
             tree: lsParsed,
@@ -719,7 +735,18 @@ function main(): void {
 
     console.log('step 4: npm audit (read-only; the one sanctioned network call)');
     const npmAudit = runNpm(['audit', '--json']);
-    writeOut(outDir, 'npm-audit.json', { label: 'dependency_tree', exit_code: npmAudit.exit_code, time_varying: 'advisory data', dependency_tree_check: depCheck, audit: parseJsonOrFail('npm audit', npmAudit.stdout) }, null);
+    writeOut(
+        outDir,
+        'npm-audit.json',
+        {
+            label: 'dependency_tree',
+            exit_code: npmAudit.exit_code,
+            time_varying: 'advisory data',
+            dependency_tree_check: depCheck,
+            audit: parseJsonOrFail('npm audit', npmAudit.stdout),
+        },
+        null,
+    );
 
     let exportDir: string | null = null;
     try {
@@ -738,7 +765,10 @@ function main(): void {
         const stateMdNote = matchesState
             ? 'phase_start equals the STATE.md milestone-start baseline (npx eslint src: 350 errors / 22 warnings).'
             : `phase_start differs from the STATE.md milestone-start baseline (350 errors / 22 warnings): ${lintStart.total.errors} errors / ${lintStart.total.warnings} warnings. Diagnose before relying on the comparison.`;
-        const countDelta = (from: Record<string, { errors: number; warnings: number }>, to: Record<string, { errors: number; warnings: number }>): Record<string, { errors: number; warnings: number }> => {
+        const countDelta = (
+            from: Record<string, { errors: number; warnings: number }>,
+            to: Record<string, { errors: number; warnings: number }>,
+        ): Record<string, { errors: number; warnings: number }> => {
             const out: Record<string, { errors: number; warnings: number }> = {};
             for (const k of new Set([...Object.keys(from), ...Object.keys(to)])) {
                 const a = from[k] || { errors: 0, warnings: 0 };
@@ -747,9 +777,35 @@ function main(): void {
             }
             return out;
         };
-        const comparison = { state_md_baseline: STATE_MD_LINT_BASELINE, phase_start_matches_state_md: matchesState, phase_start_vs_state_md: stateMdNote, post_rails_delta_vs_phase_start: delta, post_rails_delta_note: 'The delta is the lint effect of the rails\' new or changed src/ files.' };
-        writeOut(outDir, 'eslint-by-rule.json', { phase_start: { rules: lintStart.rules, total: lintStart.total, fatal: lintStart.fatal }, post_rails: { rules: lintPost.rules, total: lintPost.total, fatal: lintPost.fatal }, post_rails_delta_by_rule: countDelta(lintStart.rules, lintPost.rules), ...comparison }, exportDir);
-        writeOut(outDir, 'eslint-by-file.json', { phase_start: { files: lintStart.files, total: lintStart.total }, post_rails: { files: lintPost.files, total: lintPost.total }, post_rails_delta_by_file: countDelta(lintStart.files, lintPost.files), ...comparison }, exportDir);
+        const comparison = {
+            state_md_baseline: STATE_MD_LINT_BASELINE,
+            phase_start_matches_state_md: matchesState,
+            phase_start_vs_state_md: stateMdNote,
+            post_rails_delta_vs_phase_start: delta,
+            post_rails_delta_note: "The delta is the lint effect of the rails' new or changed src/ files.",
+        };
+        writeOut(
+            outDir,
+            'eslint-by-rule.json',
+            {
+                phase_start: { rules: lintStart.rules, total: lintStart.total, fatal: lintStart.fatal },
+                post_rails: { rules: lintPost.rules, total: lintPost.total, fatal: lintPost.fatal },
+                post_rails_delta_by_rule: countDelta(lintStart.rules, lintPost.rules),
+                ...comparison,
+            },
+            exportDir,
+        );
+        writeOut(
+            outDir,
+            'eslint-by-file.json',
+            {
+                phase_start: { files: lintStart.files, total: lintStart.total },
+                post_rails: { files: lintPost.files, total: lintPost.total },
+                post_rails_delta_by_file: countDelta(lintStart.files, lintPost.files),
+                ...comparison,
+            },
+            exportDir,
+        );
 
         console.log('step 6: test counts');
         let preRailCounts: Record<string, number>;
@@ -802,20 +858,26 @@ function main(): void {
                 pre_rail_collection_errors: preRailErrors,
                 pre_rail_tree: 'phase_start',
                 pre_rail_source: preRailSource,
-                pre_rail_method: phase === 'before' ? 'vitest list --project <p> --json in the isolated export, through spawnRailedChild' : `loaded from the committed ${BEFORE_TEST_COUNTS_PATH} (blob ${preRailSource}); never re-collected`,
+                pre_rail_method:
+                    phase === 'before'
+                        ? 'vitest list --project <p> --json in the isolated export, through spawnRailedChild'
+                        : `loaded from the committed ${BEFORE_TEST_COUNTS_PATH} (blob ${preRailSource}); never re-collected`,
                 post_rail: postCounts,
                 post_rail_collection_errors: postErrors,
                 post_rail_tree: 'post_rails',
                 post_rail_method: 'vitest list --project <p> --json in the main checkout (railed by the project setupFiles and the preload)',
-                list_caveat: 'vitest list drops tests whose collected state is skipped (it.skip, it.todo, it.skipIf with a true condition); a file that fails collection makes it write no JSON at all, recorded here as a collection error.',
+                list_caveat:
+                    'vitest list drops tests whose collected state is skipped (it.skip, it.todo, it.skipIf with a true condition); a file that fails collection makes it write no JSON at all, recorded here as a collection error.',
                 fork: {
                     phase_start: forkStart,
                     post_rails: forkPost,
                     method: 'static TypeScript AST count of test/fork/**/*.test.ts at the git tree: every call expression whose callee is it/test or a property chain on it/test (.only .skip .todo .each .skipIf .runIf .concurrent ...); no Hardhat, no network, no import of any test file.',
-                    each_caveat: 'a .each or .skipIf/.runIf call counts once, however many cases it expands to at run time; a fixture alias created with test.extend is not counted.',
+                    each_caveat:
+                        'a .each or .skipIf/.runIf call counts once, however many cases it expands to at run time; a fixture alias created with test.extend is not counted.',
                 },
                 pre_rail_not_in_post_rail: phase === 'before' ? preRailNotInPost : 'not computed in after mode',
-                pre_rail_not_in_post_rail_note: 'file + test title present in the pre-rail count but not in the post-rail list. Every such entry must be a recorded rename or an operator-ruled move in .planning/audit/inputs/test-identity.json; a title absent from a project is not by itself a NAC-04 failure, the count comparison below is.',
+                pre_rail_not_in_post_rail_note:
+                    'file + test title present in the pre-rail count but not in the post-rail list. Every such entry must be a recorded rename or an operator-ruled move in .planning/audit/inputs/test-identity.json; a title absent from a project is not by itself a NAC-04 failure, the count comparison below is.',
                 nac04: { ok: Object.values(nac04Checks).every((c) => c.ok), checks: nac04Checks },
             },
             exportDir,
@@ -855,7 +917,8 @@ function main(): void {
                 captured_at: new Date().toISOString(),
                 time_varying_fields: ['meta.json:captured_at', 'npm-audit.json:advisory data (metadata, vulnerabilities, advisories)'],
                 methods: {
-                    pre_rail_count: 'git archive export of phase_start_sha, junctioned node_modules, no env file but the tracked example and sentinel, no data folder, scrubbed env and rails preload via spawnRailedChild (D-13)',
+                    pre_rail_count:
+                        'git archive export of phase_start_sha, junctioned node_modules, no env file but the tracked example and sentinel, no data folder, scrubbed env and rails preload via spawnRailedChild (D-13)',
                     post_rail_count: 'vitest list per project in the main checkout',
                     eslint: 'node eslint.js src --format json --output-file, per tree, in the export and the checkout',
                     coverage_files: 'tracked files at the tree matching that tree vitest.config.ts coverage include minus exclude; static, no coverage run',
@@ -891,8 +954,21 @@ function main(): void {
         node_modules_unchanged: startManifests.node_modules.sha256 === endManifests.node_modules.sha256,
     };
     const dbUnchanged = JSON.stringify(sortDeep(startDb)) === JSON.stringify(sortDeep(endDb));
-    writeOut(outDir, 'tree-hashes.json', { start: startManifests, end: endManifests, nac08, nac03_db_unchanged: dbUnchanged, node_modules_excluded: CACHE_DIRS_EXCLUDED, node_modules_excluded_reason: CACHE_DIRS_REASON }, null);
-    if (!nac08.package_json_unchanged || !nac08.package_lock_json_unchanged || !nac08.node_modules_unchanged) failures.push(`NAC-08: the capture changed what it measures: ${JSON.stringify(nac08)}`);
+    writeOut(
+        outDir,
+        'tree-hashes.json',
+        {
+            start: startManifests,
+            end: endManifests,
+            nac08,
+            nac03_db_unchanged: dbUnchanged,
+            node_modules_excluded: CACHE_DIRS_EXCLUDED,
+            node_modules_excluded_reason: CACHE_DIRS_REASON,
+        },
+        null,
+    );
+    if (!nac08.package_json_unchanged || !nac08.package_lock_json_unchanged || !nac08.node_modules_unchanged)
+        failures.push(`NAC-08: the capture changed what it measures: ${JSON.stringify(nac08)}`);
     if (!dbUnchanged) failures.push('NAC-03: a live DB file changed during the capture');
 
     if (failures.length > 0) {

@@ -58,7 +58,8 @@ function expectRailedNoNetwork(runId: string): void {
     const kinds: string[] = [];
     for (const name of fs.readdirSync(dir)) {
         if (!name.endsWith('.jsonl')) continue;
-        for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n')) if (line.trim() !== '') kinds.push((JSON.parse(line) as { kind: string }).kind);
+        for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n'))
+            if (line.trim() !== '') kinds.push((JSON.parse(line) as { kind: string }).kind);
     }
     expect(kinds, 'the child ran with the rails').toContain('worker-start');
     expect(kinds.filter((k) => k.startsWith('net-') || /deny|blocked|tripwire/.test(k))).toEqual([]);
@@ -83,7 +84,11 @@ function olderSchemaWithWal(): string {
         applyV4Schema(setup);
         setup.pragma('wal_checkpoint(TRUNCATE)');
         setup.pragma('wal_autocheckpoint = 0');
-        setup.prepare("INSERT INTO trades (token, chain, action, amount_in, tx_hash, status, timestamp) VALUES ('0xtoken1', 'eth', 'buy', '0.01', '0xa1', 'pending', 1000)").run();
+        setup
+            .prepare(
+                "INSERT INTO trades (token, chain, action, amount_in, tx_hash, status, timestamp) VALUES ('0xtoken1', 'eth', 'buy', '0.01', '0xa1', 'pending', 1000)",
+            )
+            .run();
         expect(fs.statSync(`${built}-wal`).size, 'the setup commit is in the -wal').toBeGreaterThan(0);
         fs.copyFileSync(built, target);
         fs.copyFileSync(`${built}-wal`, `${target}-wal`);
@@ -110,7 +115,9 @@ describe('AUD-DB-030: the older-schema refusal checkpoints the database it refus
             ledgerRunId: runId,
             timeoutMs: CHILD_TIMEOUT_MS,
         });
-        onTestFailed(() => console.error(`[AUD-DB-030] status ${String(run.status)}\nstdout:\n${run.stdout.slice(-2000)}\nstderr:\n${run.stderr.slice(-2000)}`));
+        onTestFailed(() =>
+            console.error(`[AUD-DB-030] status ${String(run.status)}\nstdout:\n${run.stdout.slice(-2000)}\nstderr:\n${run.stderr.slice(-2000)}`),
+        );
         // The path check: the child imported the real module on this file and the import threw a
         // database refusal (the fixture reports a throwing import as exit 3 with the message).
         expect(run.status, 'the import threw').toBe(3);

@@ -48,7 +48,9 @@ function refusal(check: () => void): string | null {
 describe('AUD-DB-028: the timing settings accept values that switch off exits', () => {
     it('exit-killing timing values are reported by the settings check and refused by the boot check', (ctx) => {
         expect(collectEnvProblems(process.env).errors, 'test/.env.test itself has no settings problem').toEqual([]);
-        const low = collectEnvProblems({ ...process.env, WATCHDOG_BUDGET_MS: '60', NONCE_LOCK_PRIORITY_WAIT_MS: '1000', NONCE_LOCK_WAIT_MS: '1000' }).errors.map((e) => e.key).sort();
+        const low = collectEnvProblems({ ...process.env, WATCHDOG_BUDGET_MS: '60', NONCE_LOCK_PRIORITY_WAIT_MS: '1000', NONCE_LOCK_WAIT_MS: '1000' })
+            .errors.map((e) => e.key)
+            .sort();
         const underWindowEnv = { ...process.env, WATCHDOG_BUDGET_MS: '55000' };
         const underWindow = collectEnvProblems(underWindowEnv).errors.map((e) => e.key);
         const underWindowBootRefusal = refusal(() => assertEnvNumbers(underWindowEnv));

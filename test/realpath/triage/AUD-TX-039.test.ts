@@ -53,7 +53,12 @@ async function lockedBuySend(sc: Scenario<'v2'>): Promise<{ done(): boolean; val
     const signed: string[] = [];
     let done = false;
     let value: unknown;
-    withNonceLock(sc.ctx.chain.name, sc.wallet.address, () => sendTxWithRetry(buyBuilder(sc), sc.ctx, undefined, undefined, undefined, undefined, { leg: 'buy', onSigned: (a) => signed.push(a.hash) }), { op: 'buy.snipe' }).then(
+    withNonceLock(
+        sc.ctx.chain.name,
+        sc.wallet.address,
+        () => sendTxWithRetry(buyBuilder(sc), sc.ctx, undefined, undefined, undefined, undefined, { leg: 'buy', onSigned: (a) => signed.push(a.hash) }),
+        { op: 'buy.snipe' },
+    ).then(
         (v) => {
             done = true;
             value = v;
@@ -67,66 +72,74 @@ async function lockedBuySend(sc: Scenario<'v2'>): Promise<{ done(): boolean; val
 }
 
 describe('AUD-TX-039: the lock is released while the last transaction can still land at its nonce', () => {
-    it('passthrough-timeout-releases-lock-unsettled: a Base buy whose broadcast times out (then accepted) keeps the lock until it mined', { timeout: 120_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'base', dexType: 'v2' })) as Scenario<'v2'>;
-        const { node } = sc;
-        const send = node.hold('eth_sendRawTransaction');
-        const buy = await lockedBuySend(sc);
-        await stepUntilTrue(() => send.parkedNow === 1, { what: 'the buy broadcast reaching the node', maxSteps: 20_000 });
-        const probe = await probeWalletLock(sc);
-        // Past RPC_TIMEOUT_MS (15 s): the provider gives up; then the node accepts the parked broadcast.
-        await stepFor(16_000, 50);
-        send.release();
-        await stepUntilTrue(() => node.submitted.length === 1, { what: 'the node accepting the buy', maxSteps: 2_000 });
-        const sent = node.submitted[0];
-        await stepFor(20_000, 50);
-        const probeBeforeMined = probe.started();
-        const minedAtProbe = probe.minedAtStart();
-        node.mine({ include: [sent.hash] });
-        const end = Date.now() + 60_000;
-        while (!(buy.done() && probe.started()) && Date.now() < end) {
-            await stepFor(250, 50);
-            if (!buy.done()) node.mine({ include: [] });
-        }
-        const v = buy.value();
-
-        // closes-finding: AUD-TX-039
-        fixedBug(ctx, 'AUD-TX-039', {
-            claim: 'passthrough-timeout-releases-lock-unsettled',
-            correct: { probeStartedWhileNonceOpen: false, sendReturnedMinedHash: true },
-            actual: {
-                probeStartedWhileNonceOpen: probeBeforeMined && minedAtProbe === sent.tx.nonce,
-                sendReturnedMinedHash: v === sent.hash,
-            },
-        });
-    });
-
-    it('bloxroute-final-attempt-releases-lock-unsettled: a BSC buy whose relayed attempts are accepted and never mined keeps the lock after its last attempt while the nonce is open', { timeout: 300_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'bsc', dexType: 'v2' })) as Scenario<'v2'>;
-        const { node } = sc;
-        const buy = await lockedBuySend(sc);
-        await stepUntilTrue(() => node.submitted.length > 0, { what: 'the relay accepting the first attempt', maxSteps: 20_000 });
-        const nonce = node.submitted[0].tx.nonce;
-        const probe = await probeWalletLock(sc);
-        const end = Date.now() + 6 * 60_000;
-        let next = Date.now() + 3_000;
-        while (!probe.started() && Date.now() < end) {
-            await stepFor(250, 50);
-            if (Date.now() >= next) {
-                node.mine({ include: [] });
-                next = Date.now() + 3_000;
+    it(
+        'passthrough-timeout-releases-lock-unsettled: a Base buy whose broadcast times out (then accepted) keeps the lock until it mined',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'base', dexType: 'v2' })) as Scenario<'v2'>;
+            const { node } = sc;
+            const send = node.hold('eth_sendRawTransaction');
+            const buy = await lockedBuySend(sc);
+            await stepUntilTrue(() => send.parkedNow === 1, { what: 'the buy broadcast reaching the node', maxSteps: 20_000 });
+            const probe = await probeWalletLock(sc);
+            // Past RPC_TIMEOUT_MS (15 s): the provider gives up; then the node accepts the parked broadcast.
+            await stepFor(16_000, 50);
+            send.release();
+            await stepUntilTrue(() => node.submitted.length === 1, { what: 'the node accepting the buy', maxSteps: 2_000 });
+            const sent = node.submitted[0];
+            await stepFor(20_000, 50);
+            const probeBeforeMined = probe.started();
+            const minedAtProbe = probe.minedAtStart();
+            node.mine({ include: [sent.hash] });
+            const end = Date.now() + 60_000;
+            while (!(buy.done() && probe.started()) && Date.now() < end) {
+                await stepFor(250, 50);
+                if (!buy.done()) node.mine({ include: [] });
             }
-        }
-        const relayed = node.submitted.filter((s) => s.route === 'bloxroute' && s.tx.nonce === nonce);
+            const v = buy.value();
 
-        // closes-finding: AUD-TX-039
-        fixedBug(ctx, 'AUD-TX-039', {
-            claim: 'bloxroute-final-attempt-releases-lock-unsettled',
-            correct: { relayedAtNonce: true, probeStartedWhileNonceOpen: false },
-            actual: {
-                relayedAtNonce: relayed.length > 0 && relayed.every((s) => node.statusOf(s.hash) !== 'mined'),
-                probeStartedWhileNonceOpen: probe.started() && probe.minedAtStart() === nonce,
-            },
-        });
-    });
+            // closes-finding: AUD-TX-039
+            fixedBug(ctx, 'AUD-TX-039', {
+                claim: 'passthrough-timeout-releases-lock-unsettled',
+                correct: { probeStartedWhileNonceOpen: false, sendReturnedMinedHash: true },
+                actual: {
+                    probeStartedWhileNonceOpen: probeBeforeMined && minedAtProbe === sent.tx.nonce,
+                    sendReturnedMinedHash: v === sent.hash,
+                },
+            });
+        },
+    );
+
+    it(
+        'bloxroute-final-attempt-releases-lock-unsettled: a BSC buy whose relayed attempts are accepted and never mined keeps the lock after its last attempt while the nonce is open',
+        { timeout: 300_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'bsc', dexType: 'v2' })) as Scenario<'v2'>;
+            const { node } = sc;
+            const buy = await lockedBuySend(sc);
+            await stepUntilTrue(() => node.submitted.length > 0, { what: 'the relay accepting the first attempt', maxSteps: 20_000 });
+            const nonce = node.submitted[0].tx.nonce;
+            const probe = await probeWalletLock(sc);
+            const end = Date.now() + 6 * 60_000;
+            let next = Date.now() + 3_000;
+            while (!probe.started() && Date.now() < end) {
+                await stepFor(250, 50);
+                if (Date.now() >= next) {
+                    node.mine({ include: [] });
+                    next = Date.now() + 3_000;
+                }
+            }
+            const relayed = node.submitted.filter((s) => s.route === 'bloxroute' && s.tx.nonce === nonce);
+
+            // closes-finding: AUD-TX-039
+            fixedBug(ctx, 'AUD-TX-039', {
+                claim: 'bloxroute-final-attempt-releases-lock-unsettled',
+                correct: { relayedAtNonce: true, probeStartedWhileNonceOpen: false },
+                actual: {
+                    relayedAtNonce: relayed.length > 0 && relayed.every((s) => node.statusOf(s.hash) !== 'mined'),
+                    probeStartedWhileNonceOpen: probe.started() && probe.minedAtStart() === nonce,
+                },
+            });
+        },
+    );
 });

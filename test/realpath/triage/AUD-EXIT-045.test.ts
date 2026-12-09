@@ -43,36 +43,54 @@ function readOrRefusal<T>(read: () => T): T | string {
 }
 
 describe('AUD-EXIT-045: the Emergency fallback slippage can differ from the private Emergency floor', () => {
-    it('emergency-fallback-slippage-differs: with MEV_SELL_ANTIRUG_SLIPPAGE_PCT=3 the private Emergency floor and its public fallback both use 3 %', { timeout: 300_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV, MEV_SELL_ANTIRUG_SLIPPAGE_PCT: '3' } })) as Scenario<'v2'>;
-        const pos = await heldPosition(sc);
-        const quote = await stepUntil(sc.graph.exitEngine.sellQuoteForFloor(sc.ctx, { dex: sc.dex, tokenAddress: sc.token, feeTier: null, ref: { kind: 'trade', tradeId: pos.tradeId } } as never, pos.bought));
-        if (quote === null) throw new Error('no sell quote for the held position');
-        const d = await openEmergencyDash(sc);
-        const from = sc.node.submitted.length;
-        const fromLog = recordedLogs().length;
-        d.press();
-        // Every bundle misses, so the job's sell reaches its public fallback, which the chain mines.
-        await driveChain(sc, { mode: 'miss', until: () => opEntries('operator.emergency.finished', fromLog).length > 0, what: 'the emergency job finishing' });
-        const router = sellRouterOf(sc);
-        const sells = sellsSince(sc, from);
-        const privateSell = sells.find((s) => s.route === 'bundle');
-        const publicSell = sells.find((s) => s.route === 'public');
-        const submit = opEntries('exit.fallback.public.submit', fromLog)[0];
-        const fallbackMinOut = publicSell ? decodeSellRaw(publicSell.raw, router, sc.token)!.minOut : null;
-        const expectedOut = submit ? BigInt(String(submit.expectedOut)) : null;
+    it(
+        'emergency-fallback-slippage-differs: with MEV_SELL_ANTIRUG_SLIPPAGE_PCT=3 the private Emergency floor and its public fallback both use 3 %',
+        { timeout: 300_000 },
+        async (ctx) => {
+            const sc = (await createScenario({
+                chain: 'eth',
+                dexType: 'v2',
+                overrides: { ...LOOPBACK_DASHBOARD_ENV, MEV_SELL_ANTIRUG_SLIPPAGE_PCT: '3' },
+            })) as Scenario<'v2'>;
+            const pos = await heldPosition(sc);
+            const quote = await stepUntil(
+                sc.graph.exitEngine.sellQuoteForFloor(
+                    sc.ctx,
+                    { dex: sc.dex, tokenAddress: sc.token, feeTier: null, ref: { kind: 'trade', tradeId: pos.tradeId } } as never,
+                    pos.bought,
+                ),
+            );
+            if (quote === null) throw new Error('no sell quote for the held position');
+            const d = await openEmergencyDash(sc);
+            const from = sc.node.submitted.length;
+            const fromLog = recordedLogs().length;
+            d.press();
+            // Every bundle misses, so the job's sell reaches its public fallback, which the chain mines.
+            await driveChain(sc, {
+                mode: 'miss',
+                until: () => opEntries('operator.emergency.finished', fromLog).length > 0,
+                what: 'the emergency job finishing',
+            });
+            const router = sellRouterOf(sc);
+            const sells = sellsSince(sc, from);
+            const privateSell = sells.find((s) => s.route === 'bundle');
+            const publicSell = sells.find((s) => s.route === 'public');
+            const submit = opEntries('exit.fallback.public.submit', fromLog)[0];
+            const fallbackMinOut = publicSell ? decodeSellRaw(publicSell.raw, router, sc.token)!.minOut : null;
+            const expectedOut = submit ? BigInt(String(submit.expectedOut)) : null;
 
-        // closes-finding: AUD-EXIT-045
-        fixedBug(ctx, 'AUD-EXIT-045', {
-            claim: 'emergency-fallback-slippage-differs',
-            correct: { privateFloorAt3Pct: true, fallbackSlippagePct: 3, fallbackMinOutAt3Pct: true },
-            actual: {
-                privateFloorAt3Pct: privateSell !== undefined && decodeSellRaw(privateSell.raw, router, sc.token)!.minOut === floorFromQuote(quote, 300),
-                fallbackSlippagePct: submit?.slippagePct ?? null,
-                fallbackMinOutAt3Pct: fallbackMinOut !== null && expectedOut !== null && fallbackMinOut === (expectedOut * 9_700n) / 10_000n,
-            },
-        });
-    });
+            // closes-finding: AUD-EXIT-045
+            fixedBug(ctx, 'AUD-EXIT-045', {
+                claim: 'emergency-fallback-slippage-differs',
+                correct: { privateFloorAt3Pct: true, fallbackSlippagePct: 3, fallbackMinOutAt3Pct: true },
+                actual: {
+                    privateFloorAt3Pct: privateSell !== undefined && decodeSellRaw(privateSell.raw, router, sc.token)!.minOut === floorFromQuote(quote, 300),
+                    fallbackSlippagePct: submit?.slippagePct ?? null,
+                    fallbackMinOutAt3Pct: fallbackMinOut !== null && expectedOut !== null && fallbackMinOut === (expectedOut * 9_700n) / 10_000n,
+                },
+            });
+        },
+    );
 
     it('emergency-slippage-under-min-accepted: MEV_SELL_ANTIRUG_SLIPPAGE_PCT=0.004 is reported by the settings check and refused by the reader', (ctx) => {
         const env = { ...process.env, MEV_SELL_ANTIRUG_SLIPPAGE_PCT: '0.004' };

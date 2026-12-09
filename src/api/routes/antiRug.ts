@@ -43,12 +43,7 @@
 
 import { Router, Request, Response } from 'express';
 import type { ChainContext } from '../../chainRegistry';
-import {
-    resetCircuitBreaker,
-    isCircuitBreakerTripped,
-    getRecentTriggers,
-    getCircuitBreakerTrip,
-} from '../../anti-rug/circuitBreaker';
+import { resetCircuitBreaker, isCircuitBreakerTripped, getRecentTriggers, getCircuitBreakerTrip } from '../../anti-rug/circuitBreaker';
 import { logger } from '../../utils/logger';
 import { selectDryRunEvents, type DryRunEventRow } from '../../utils/db';
 

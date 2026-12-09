@@ -43,7 +43,9 @@ const LOW_ESTIMATE = 200_000n;
 /** A buy estimate above the ETH maxGasLimit (a token with heavy transfer code). */
 const HEAVY_ESTIMATE = 1_000_000n;
 
-const V2_ROUTER = new Interface(['function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)']);
+const V2_ROUTER = new Interface([
+    'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
+]);
 
 function opEntry(op: string): Record<string, unknown> | undefined {
     return recordedLogs().find((l) => l.obj?.op === op)?.obj;
@@ -52,7 +54,10 @@ function opEntry(op: string): Record<string, unknown> | undefined {
 async function listen(sc: Scenario): Promise<void> {
     await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
     await stepUntilTrue(
-        () => sc.node.subscriptions.some((s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === sc.dex.factoryAddress.toLowerCase()),
+        () =>
+            sc.node.subscriptions.some(
+                (s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === sc.dex.factoryAddress.toLowerCase(),
+            ),
         { what: 'the listener subscribing to the factory' },
     );
 }
@@ -81,7 +86,10 @@ describe('AUD-TX-027: one gas basis, the chain maxGasLimit (OD-72, D-18)', () =>
         const baseFee = block?.baseFeePerGas ?? 0n;
         // Since AUD-TX-021's fix (plan 24-12 Task 3) the reserve also counts the sell tip ceiling.
         const sellTip = reconciliation.buildReconcileConfig(process.env, maxGasLimit, 3, 'sell', sc.ctx.chain).maxPriorityFeeCeilingWei;
-        const needed = (sellGas: bigint): bigint => value + reconciliation.computePublicExitReserveWei({ baseFeeWei: baseFee, sellGasLimit: sellGas, sellPriorityFeeWei: sellTip, l1FeeWei: 0n }) + LOW_ESTIMATE * baseFee;
+        const needed = (sellGas: bigint): bigint =>
+            value +
+            reconciliation.computePublicExitReserveWei({ baseFeeWei: baseFee, sellGasLimit: sellGas, sellPriorityFeeWei: sellTip, l1FeeWei: 0n }) +
+            LOW_ESTIMATE * baseFee;
         expect(needed(LOW_ESTIMATE)).toBeLessThan(needed(maxGasLimit));
         // Covers the reserve at the estimate, not at maxGasLimit.
         node.setBalance(wallet.address, (needed(LOW_ESTIMATE) + needed(maxGasLimit)) / 2n);
@@ -90,12 +98,20 @@ describe('AUD-TX-027: one gas basis, the chain maxGasLimit (OD-72, D-18)', () =>
         const data = V2_ROUTER.encodeFunctionData('swapExactETHForTokens', [1n, [sc.weth, sc.token], wallet.address, deadline]);
         let settled = false;
         void nonceAuthority
-            .withNonceLock(sc.ctx.chain.name, wallet.address, () => txManager.sendTxWithRetry(async () => ({ to: sc.dex.routerAddress, data, value, gasLimit: LOW_ESTIMATE }), sc.ctx), { op: 'buy.snipe' })
+            .withNonceLock(
+                sc.ctx.chain.name,
+                wallet.address,
+                () => txManager.sendTxWithRetry(async () => ({ to: sc.dex.routerAddress, data, value, gasLimit: LOW_ESTIMATE }), sc.ctx),
+                { op: 'buy.snipe' },
+            )
             .then(
                 () => void (settled = true),
                 () => void (settled = true),
             );
-        await stepUntilTrue(() => opEntry('mev.escalation.unaffordable') !== undefined || node.relay.some((r) => r.method === 'eth_sendBundle') || settled, { what: 'the strategy deciding', maxSteps: 20_000 });
+        await stepUntilTrue(() => opEntry('mev.escalation.unaffordable') !== undefined || node.relay.some((r) => r.method === 'eth_sendBundle') || settled, {
+            what: 'the strategy deciding',
+            maxSteps: 20_000,
+        });
         await stepFor(1_000);
 
         const unaffordable = opEntry('mev.escalation.unaffordable');
@@ -121,7 +137,10 @@ describe('AUD-TX-027: one gas basis, the chain maxGasLimit (OD-72, D-18)', () =>
         node.setBalance(sc.wallet.address, parseEther('10'));
         await listen(sc);
         await sc.fireNewPair();
-        await stepUntilTrue(() => node.submitted.length > 0 || opEntry('buy.skip.gas-above-max') !== undefined || opEntry('buy.snipe.fail-clean') !== undefined, { what: 'the snipe deciding', maxSteps: 20_000 });
+        await stepUntilTrue(
+            () => node.submitted.length > 0 || opEntry('buy.skip.gas-above-max') !== undefined || opEntry('buy.snipe.fail-clean') !== undefined,
+            { what: 'the snipe deciding', maxSteps: 20_000 },
+        );
         await stepFor(1_000);
         const sentGasLimit = node.submitted.length > 0 ? Transaction.from(node.submitted[0].raw).gasLimit.toString() : null;
         // closes-finding: AUD-TX-027
@@ -136,9 +155,14 @@ describe('AUD-TX-027: one gas basis, the chain maxGasLimit (OD-72, D-18)', () =>
         // not-landed before anything was signed, no trades row.
         expect(node.submitted).toHaveLength(0);
         expect(node.callLog.some((c) => c.method === 'eth_estimateGas')).toBe(true);
-        expect(recordedLogs().filter((l) => l.obj?.op === 'buy.skip.gas-above-max').map((l) => [l.obj?.estimate, l.obj?.maxGasLimit, l.obj?.route])).toEqual([[HEAVY_ESTIMATE.toString(), '300000', 'snipe-v2']]);
+        expect(
+            recordedLogs()
+                .filter((l) => l.obj?.op === 'buy.skip.gas-above-max')
+                .map((l) => [l.obj?.estimate, l.obj?.maxGasLimit, l.obj?.route]),
+        ).toEqual([[HEAVY_ESTIMATE.toString(), '300000', 'snipe-v2']]);
         expect(opEntry('buy.snipe.fail-clean')).toBeUndefined();
-        const intent = sc.graph.db.prepare('SELECT state, resolution_reason FROM buy_intents').get() as { state: string; resolution_reason: string } | undefined;
+        const intent = sc.graph.db.prepare('SELECT state, resolution_reason FROM buy_intents').get() as
+            { state: string; resolution_reason: string } | undefined;
         expect(intent?.state).toBe('not-landed');
         expect(String(intent?.resolution_reason)).toMatch(/^refused-before-sign: buy skipped: its gas estimate 1000000 exceeds the chain maxGasLimit 300000/);
         expect(sc.graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
@@ -177,7 +201,11 @@ describe('AUD-TX-027: one gas basis, the chain maxGasLimit (OD-72, D-18)', () =>
         expect(node.submitted).toHaveLength(0);
         expect((buyError as Error | undefined)?.name).toBe('DeliberateBuyRefused');
         expect((buyError as Error).message).toBe('gas estimate 1000000 exceeds the chain maxGasLimit 300000; no buy was sent');
-        expect(recordedLogs().filter((l) => l.obj?.op === 'buy.skip.gas-above-max').map((l) => l.obj?.route)).toEqual(['deliberate-private']);
+        expect(
+            recordedLogs()
+                .filter((l) => l.obj?.op === 'buy.skip.gas-above-max')
+                .map((l) => l.obj?.route),
+        ).toEqual(['deliberate-private']);
         expect(opEntry('buy.fallback.public.submit')).toBeUndefined();
         expect(sc.graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
     });
@@ -207,11 +235,18 @@ describe('AUD-TX-027: one gas basis, the chain maxGasLimit (OD-72, D-18)', () =>
         node.setFees({ estimateGas: HEAVY_ESTIMATE });
         await stepFor(12_000);
         node.mine({ include: [] });
-        await stepUntilTrue(() => settled || node.submitted.some((s) => s.route === 'public'), { what: 'the deliberate buy settling (or the public leg sending)', maxSteps: 40_000 });
+        await stepUntilTrue(() => settled || node.submitted.some((s) => s.route === 'public'), {
+            what: 'the deliberate buy settling (or the public leg sending)',
+            maxSteps: 40_000,
+        });
         expect(node.submitted.filter((s) => s.route === 'public')).toHaveLength(0);
         await stepUntilTrue(() => settled, { what: 'the deliberate buy settling', maxSteps: 40_000 });
         expect(buyResult).toBeNull();
-        expect(recordedLogs().filter((l) => l.obj?.op === 'buy.skip.gas-above-max').map((l) => [l.obj?.estimate, l.obj?.route])).toEqual([[HEAVY_ESTIMATE.toString(), 'deliberate-public']]);
+        expect(
+            recordedLogs()
+                .filter((l) => l.obj?.op === 'buy.skip.gas-above-max')
+                .map((l) => [l.obj?.estimate, l.obj?.route]),
+        ).toEqual([[HEAVY_ESTIMATE.toString(), 'deliberate-public']]);
         expect(skipAlerted()).toBe(true);
         expect(opEntry('buy.fallback.public.submit')).toBeUndefined();
         expect(sc.graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();

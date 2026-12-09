@@ -75,9 +75,7 @@ async function main(): Promise<void> {
 
     const deadline = Math.floor(Date.now() / 1000) + 600;
     console.log('Swapping LADYS -> ETH on the public mempool...');
-    const stx = await router.swapExactTokensForETHSupportingFeeOnTransferTokens(
-        bal, minOut, [LADYS, WETH], wallet.address, deadline,
-    );
+    const stx = await router.swapExactTokensForETHSupportingFeeOnTransferTokens(bal, minOut, [LADYS, WETH], wallet.address, deadline);
     console.log('  SELL tx hash:', stx.hash, '(waiting for it to mine)');
     const rec = await stx.wait();
     console.log('  mined in block', rec?.blockNumber, '| status', rec?.status === 1 ? 'SUCCESS' : 'FAILED');

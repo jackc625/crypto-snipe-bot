@@ -110,8 +110,7 @@ function formatReasonDetail(evaluation: RugEvaluation): string {
         return `Anti-rug verdict='${evaluation.verdict}'`;
     }
     const { signals } = evaluation;
-    const slippage =
-        signals.sellSimSlippagePct ?? signals.v2ReservePctBelow ?? 'n/a';
+    const slippage = signals.sellSimSlippagePct ?? signals.v2ReservePctBelow ?? 'n/a';
     return `LP removed ${signals.lpRemovedPct}% by ${signals.destination}; ${slippage}% sell-sim/reserves slippage`;
 }
 
@@ -127,18 +126,19 @@ function makeTriggerEvent(
     outcome: string,
     rugEventId?: string,
 ): TriggerEvent {
-    const signals = 'signals' in evaluation
-        ? evaluation.signals
-        : {
-              // Default fail-closed shape if the verdict variant lacks signals
-              // (e.g. 'unknown'); we should never reach this code path but a
-              // type-safe default keeps callers honest.
-              lpRemovedPct: 0,
-              destination: '0x0000000000000000000000000000000000000000',
-              allowlistHit: 'unknown' as const,
-              sellSimSlippagePct: null,
-              v2ReservePctBelow: null,
-          };
+    const signals =
+        'signals' in evaluation
+            ? evaluation.signals
+            : {
+                  // Default fail-closed shape if the verdict variant lacks signals
+                  // (e.g. 'unknown'); we should never reach this code path but a
+                  // type-safe default keeps callers honest.
+                  lpRemovedPct: 0,
+                  destination: '0x0000000000000000000000000000000000000000',
+                  allowlistHit: 'unknown' as const,
+                  sellSimSlippagePct: null,
+                  v2ReservePctBelow: null,
+              };
     return {
         token: tokenAddress,
         pair: pairAddress,
@@ -243,12 +243,11 @@ export async function dispatchAntiRugExit(
         // [DRY-RUN] Telegram alert per D-DRY-TELEMETRY phrasing.
         const reasonDetail = formatReasonDetail(evaluation);
         // Plan 24-17 Task 4 (AUD-EXIT-021, D-33): not awaited (contained by its catch).
-        void sendCtxAlert(
-            ctx,
-            `*[DRY-RUN] Anti-rug would-have-sold:* \`${tokenAddress}\`\nChain: ${ctx.chain.displayName}\nSignals: ${reasonDetail}`,
-        ).catch((err: unknown) => {
-            log.warn({ err, chain, op: 'antirug.dry-run.alert-failed' }, 'Dry-run alert failed');
-        });
+        void sendCtxAlert(ctx, `*[DRY-RUN] Anti-rug would-have-sold:* \`${tokenAddress}\`\nChain: ${ctx.chain.displayName}\nSignals: ${reasonDetail}`).catch(
+            (err: unknown) => {
+                log.warn({ err, chain, op: 'antirug.dry-run.alert-failed' }, 'Dry-run alert failed');
+            },
+        );
 
         // Dashboard push per UI-SPEC §"Realtime Push Contract".
         // CR-06: send `undefined` (omit field) for the unknown-verdict
@@ -389,10 +388,7 @@ export async function dispatchAntiRugExit(
     // A failed exit still consumed a trigger slot — the breaker protects
     // against rapid-fire false positives regardless of outcome (Test 12).
     const outcome = success ? 'exit-fired-success' : 'exit-fired-failure';
-    incrementCircuitBreaker(
-        ctx,
-        makeTriggerEvent(chain, tokenAddress, pairAddress, evaluation, outcome, opts.rugEventId),
-    );
+    incrementCircuitBreaker(ctx, makeTriggerEvent(chain, tokenAddress, pairAddress, evaluation, outcome, opts.rugEventId));
 
     return success ? 'sold' : 'failed';
 }

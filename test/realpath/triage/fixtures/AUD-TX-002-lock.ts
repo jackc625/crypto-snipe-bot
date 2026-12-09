@@ -130,10 +130,13 @@ export async function missBundlesUntil(sc: Scenario, opts: { until: () => boolea
 /** See the file header. */
 export async function settleAntiRugArming(sc: Scenario, registrations: number): Promise<void> {
     const opCount = (pred: (op: string) => boolean): number => recordedLogs().filter((l) => typeof l.obj?.op === 'string' && pred(l.obj.op as string)).length;
-    await stepUntilTrue(() => opCount((op) => op === 'antirug.register') >= registrations && opCount((op) => op.startsWith('antirug.backfill.')) >= registrations, {
-        what: `${registrations} anti-rug registration(s) and their backfills`,
-        maxSteps: 20_000,
-    });
+    await stepUntilTrue(
+        () => opCount((op) => op === 'antirug.register') >= registrations && opCount((op) => op.startsWith('antirug.backfill.')) >= registrations,
+        {
+            what: `${registrations} anti-rug registration(s) and their backfills`,
+            maxSteps: 20_000,
+        },
+    );
     const traffic = (): number => sc.node.callLog.filter((c) => c.method === 'eth_subscribe' || c.method === 'eth_unsubscribe').length;
     let last = traffic();
     let stableSince = Date.now();

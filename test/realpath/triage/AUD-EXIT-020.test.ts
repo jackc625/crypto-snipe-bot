@@ -49,51 +49,55 @@ function registeredWithAntiRug(sc: Scenario, tradeId: number): boolean {
 }
 
 describe('AUD-EXIT-020: teardown on one confirmation', () => {
-    it('teardown-after-one-confirmation: a sell block reorged out after the bot tore the position down leaves the still-held position unmonitored', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const { node } = sc;
-        const pos = await heldPosition(sc);
-        const fromLog = recordedLogs().length;
-        await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
-        // The sell bundle lands in block N (the head), then 10 s pass with no new block: today the bot
-        // learns of the inclusion on its next block poll and tears down at depth 1 within them; a bot
-        // that waits for a confirmation depth is still waiting.
-        await driveChain(sc, { mode: 'land', until: () => sellsSubmitted(sc).some((s) => node.isMined(s.hash)), what: 'the stop-loss sell landing' });
-        const [sell] = sellsSubmitted(sc).filter((s) => node.isMined(s.hash));
-        const sellBlock = node.submitted.find((s) => s.hash === sell.hash)!.block!;
-        expect(sellBlock).toBe(node.head);
-        await stepFor(10_000);
-        expect(node.head).toBe(sellBlock);
-        const tornDownAtDepth1 = exitStateRow(sc, pos.tradeId) === undefined;
-        const closePendingAtDepth1 = !tornDownAtDepth1 && buyRow(sc)?.status === 'sold' && !registeredWithAntiRug(sc, pos.tradeId);
+    it(
+        'teardown-after-one-confirmation: a sell block reorged out after the bot tore the position down leaves the still-held position unmonitored',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const { node } = sc;
+            const pos = await heldPosition(sc);
+            const fromLog = recordedLogs().length;
+            await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
+            // The sell bundle lands in block N (the head), then 10 s pass with no new block: today the bot
+            // learns of the inclusion on its next block poll and tears down at depth 1 within them; a bot
+            // that waits for a confirmation depth is still waiting.
+            await driveChain(sc, { mode: 'land', until: () => sellsSubmitted(sc).some((s) => node.isMined(s.hash)), what: 'the stop-loss sell landing' });
+            const [sell] = sellsSubmitted(sc).filter((s) => node.isMined(s.hash));
+            const sellBlock = node.submitted.find((s) => s.hash === sell.hash)!.block!;
+            expect(sellBlock).toBe(node.head);
+            await stepFor(10_000);
+            expect(node.head).toBe(sellBlock);
+            const tornDownAtDepth1 = exitStateRow(sc, pos.tradeId) === undefined;
+            const closePendingAtDepth1 = !tornDownAtDepth1 && buyRow(sc)?.status === 'sold' && !registeredWithAntiRug(sc, pos.tradeId);
 
-        // The reorg: block N is replaced by one without the sell; the wallet holds the position again.
-        node.reorg({ fromBlock: sellBlock, drop: [sell.hash] });
-        expect(node.isMined(sell.hash)).toBe(false);
-        for (let i = 0; i < 5; i++) {
+            // The reorg: block N is replaced by one without the sell; the wallet holds the position again.
+            node.reorg({ fromBlock: sellBlock, drop: [sell.hash] });
+            expect(node.isMined(sell.hash)).toBe(false);
+            for (let i = 0; i < 5; i++) {
+                await stepFor(12_000);
+                node.mine({ include: [] });
+            }
             await stepFor(12_000);
-            node.mine({ include: [] });
-        }
-        await stepFor(12_000);
-        const monitored = exitStateRow(sc, pos.tradeId) !== undefined || registeredWithAntiRug(sc, pos.tradeId);
+            const monitored = exitStateRow(sc, pos.tradeId) !== undefined || registeredWithAntiRug(sc, pos.tradeId);
 
-        // closes-finding: AUD-EXIT-020
-        fixedBug(ctx, 'AUD-EXIT-020', {
-            claim: 'teardown-after-one-confirmation',
-            correct: { heldPositionMonitoredAfterReorg: true },
-            actual: { heldPositionMonitoredAfterReorg: monitored },
-        });
-        // Correct-behavior detail (each replaces a pin of the buggy shape): the sell was executed
-        // (exit.full.executed); at depth 1 the close was pending (buy row sold, poll and anti-rug
-        // stopped, exit_state kept until the sell is final at the confirmation depth, D-36), then
-        // restored once the re-check at depth found the sell gone: exit_state exists, the position is
-        // registered with anti-rug again and the buy row is pending.
-        expect(tornDownAtDepth1).toBe(false);
-        expect(closePendingAtDepth1).toBe(true);
-        expect(opLogged('exit.full.close-pending', fromLog)).toBe(true);
-        expect(opLogged('exit.full.executed', fromLog)).toBe(true);
-        expect(exitStateRow(sc, pos.tradeId)).toBeDefined();
-        expect(registeredWithAntiRug(sc, pos.tradeId)).toBe(true);
-        expect(buyRow(sc)?.status).toBe('pending');
-    });
+            // closes-finding: AUD-EXIT-020
+            fixedBug(ctx, 'AUD-EXIT-020', {
+                claim: 'teardown-after-one-confirmation',
+                correct: { heldPositionMonitoredAfterReorg: true },
+                actual: { heldPositionMonitoredAfterReorg: monitored },
+            });
+            // Correct-behavior detail (each replaces a pin of the buggy shape): the sell was executed
+            // (exit.full.executed); at depth 1 the close was pending (buy row sold, poll and anti-rug
+            // stopped, exit_state kept until the sell is final at the confirmation depth, D-36), then
+            // restored once the re-check at depth found the sell gone: exit_state exists, the position is
+            // registered with anti-rug again and the buy row is pending.
+            expect(tornDownAtDepth1).toBe(false);
+            expect(closePendingAtDepth1).toBe(true);
+            expect(opLogged('exit.full.close-pending', fromLog)).toBe(true);
+            expect(opLogged('exit.full.executed', fromLog)).toBe(true);
+            expect(exitStateRow(sc, pos.tradeId)).toBeDefined();
+            expect(registeredWithAntiRug(sc, pos.tradeId)).toBe(true);
+            expect(buyRow(sc)?.status).toBe('pending');
+        },
+    );
 });

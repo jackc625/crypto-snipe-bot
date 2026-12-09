@@ -41,44 +41,55 @@ function reasonKind(reason: string | null | undefined): string | null {
 }
 
 describe('AUD-API-019: one throwing position aborts Emergency Sell All and leaves a zombie running job', () => {
-    it('throwing-position-aborts-job: a position whose sell setup throws stops every later position and leaves the job running for every later press', { timeout: 240_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
-        const a = await heldPosition(sc);
-        const b = secondPendingRow(sc, a.tradeId);
-        await markBlocked(sc);
-        const d = await openEmergencyDash(sc);
+    it(
+        'throwing-position-aborts-job: a position whose sell setup throws stops every later position and leaves the job running for every later press',
+        { timeout: 240_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+            const a = await heldPosition(sc);
+            const b = secondPendingRow(sc, a.tradeId);
+            await markBlocked(sc);
+            const d = await openEmergencyDash(sc);
 
-        const first = await pressed(sc, d);
-        await driveFor(sc, 3_000, 'three seconds after the first press');
-        const blocked = await jobOf(d, first);
-        expect([positionOf(blocked, a.tradeId)?.state, positionOf(blocked, b)?.state]).toEqual(['blocked', 'blocked']);
+            const first = await pressed(sc, d);
+            await driveFor(sc, 3_000, 'three seconds after the first press');
+            const blocked = await jobOf(d, first);
+            expect([positionOf(blocked, a.tradeId)?.state, positionOf(blocked, b)?.state]).toEqual(['blocked', 'blocked']);
 
-        const saved = process.env[BROKEN_KEY];
-        process.env[BROKEN_KEY] = 'not-a-number';
-        try {
-            await clearBlocked(sc);
-            await driveFor(sc, 2_500, 'the job retrying its blocked rows with the key malformed');
-        } finally {
-            if (saved === undefined) delete process.env[BROKEN_KEY];
-            else process.env[BROKEN_KEY] = saved;
-        }
-        await driveFor(sc, 3_000, 'three seconds after the key is restored');
-        const after = await jobOf(d, first);
-        const second = await pressed(sc, d);
-        const secondBody = second.body as { jobId?: string; reused?: boolean };
+            const saved = process.env[BROKEN_KEY];
+            process.env[BROKEN_KEY] = 'not-a-number';
+            try {
+                await clearBlocked(sc);
+                await driveFor(sc, 2_500, 'the job retrying its blocked rows with the key malformed');
+            } finally {
+                if (saved === undefined) delete process.env[BROKEN_KEY];
+                else process.env[BROKEN_KEY] = saved;
+            }
+            await driveFor(sc, 3_000, 'three seconds after the key is restored');
+            const after = await jobOf(d, first);
+            const second = await pressed(sc, d);
+            const secondBody = second.body as { jobId?: string; reused?: boolean };
 
-        // closes-finding: AUD-API-019
-        fixedBug(ctx, 'AUD-API-019', {
-            claim: 'throwing-position-aborts-job',
-            correct: { a: 'failed-held', aReason: 'position error', b: 'failed-held', bReason: 'position error', status: 'finished', laterPressReused: false },
-            actual: {
-                a: positionOf(after, a.tradeId)?.state ?? null,
-                aReason: reasonKind(positionOf(after, a.tradeId)?.reason),
-                b: positionOf(after, b)?.state ?? null,
-                bReason: reasonKind(positionOf(after, b)?.reason),
-                status: after.status,
-                laterPressReused: secondBody.reused ?? null,
-            },
-        });
-    });
+            // closes-finding: AUD-API-019
+            fixedBug(ctx, 'AUD-API-019', {
+                claim: 'throwing-position-aborts-job',
+                correct: {
+                    a: 'failed-held',
+                    aReason: 'position error',
+                    b: 'failed-held',
+                    bReason: 'position error',
+                    status: 'finished',
+                    laterPressReused: false,
+                },
+                actual: {
+                    a: positionOf(after, a.tradeId)?.state ?? null,
+                    aReason: reasonKind(positionOf(after, a.tradeId)?.reason),
+                    b: positionOf(after, b)?.state ?? null,
+                    bReason: reasonKind(positionOf(after, b)?.reason),
+                    status: after.status,
+                    laterPressReused: secondBody.reused ?? null,
+                },
+            });
+        },
+    );
 });

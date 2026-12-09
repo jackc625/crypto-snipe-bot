@@ -63,7 +63,10 @@ function opEntry(op: string): Record<string, unknown> | undefined {
 async function listen(sc: Scenario): Promise<void> {
     await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
     await stepUntilTrue(
-        () => sc.node.subscriptions.some((s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === sc.dex.factoryAddress.toLowerCase()),
+        () =>
+            sc.node.subscriptions.some(
+                (s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === sc.dex.factoryAddress.toLowerCase(),
+            ),
         { what: 'the listener subscribing to the factory' },
     );
 }
@@ -98,7 +101,10 @@ describe('AUD-TX-007: the base fee is doubled in the affordability and reserve m
         const chain = sc.ctx.chain;
         const gasLimit = chain.gas.maxGasLimit;
         const floorAt = (baseFeeWei: bigint): bigint =>
-            parseEther(chain.snipeAmount) + gasLimit * maxFeePerGas + preflight.computeWorstCasePublicExitGas({ baseFeeWei, sellGasLimit: gasLimit, sellGasBuffer: exitGateBuffer() }) + parseEther(chain.gasBuffer);
+            parseEther(chain.snipeAmount) +
+            gasLimit * maxFeePerGas +
+            preflight.computeWorstCasePublicExitGas({ baseFeeWei, sellGasLimit: gasLimit, sellGasBuffer: exitGateBuffer() }) +
+            parseEther(chain.gasBuffer);
         const floorReal = floorAt(BASE_FEE);
         const floorDoubled = floorAt(2n * BASE_FEE);
         expect(floorReal).toBeLessThan(floorDoubled);
@@ -108,7 +114,10 @@ describe('AUD-TX-007: the base fee is doubled in the affordability and reserve m
 
         await listen(sc);
         await sc.fireNewPair();
-        await stepUntilTrue(() => opEntry('entry.exit-affordability.refused') !== undefined || node.submitted.length > 0, { what: 'the entry gate deciding (refusal, or the buy submitted)', maxSteps: 20_000 });
+        await stepUntilTrue(() => opEntry('entry.exit-affordability.refused') !== undefined || node.submitted.length > 0, {
+            what: 'the entry gate deciding (refusal, or the buy submitted)',
+            maxSteps: 20_000,
+        });
         await stepFor(1_000);
 
         const refusal = opEntry('entry.exit-affordability.refused');
@@ -147,13 +156,20 @@ describe('AUD-TX-007: the base fee is doubled in the affordability and reserve m
         // The entry gate's floor at the base fee it reads (10 gwei): the buy at maxGasLimit x
         // (2 x base + priority), the exit at maxGasLimit + the approval gas with the 2x buffer, the
         // cushion. The balance clears it.
-        const gateFloor = snipeValue + gasLimit * (2n * GATE_BASE_FEE + priorityFee) + preflight.computeWorstCasePublicExitGas({ baseFeeWei: GATE_BASE_FEE, sellGasLimit: gasLimit, sellGasBuffer: exitGateBuffer() }) + parseEther(chain.gasBuffer);
+        const gateFloor =
+            snipeValue +
+            gasLimit * (2n * GATE_BASE_FEE + priorityFee) +
+            preflight.computeWorstCasePublicExitGas({ baseFeeWei: GATE_BASE_FEE, sellGasLimit: gasLimit, sellGasBuffer: exitGateBuffer() }) +
+            parseEther(chain.gasBuffer);
         // The strategy refuses when headroom = balance - value - reserve - gasLimit x baseFee <= 0
         // (reconciliation.ts computeAffordablePriorityFee); the buy at the estimate, the sell reserved
         // at the chain maxGasLimit (AUD-TX-027 fixed).
         // Since AUD-TX-021's fix (plan 24-12 Task 3) the reserve also counts the sell tip ceiling.
         const sellTip = reconciliation.buildReconcileConfig(process.env, gasLimit, 3, 'sell', sc.ctx.chain).maxPriorityFeeCeilingWei;
-        const neededAt = (baseFeeWei: bigint): bigint => snipeValue + reconciliation.computePublicExitReserveWei({ baseFeeWei, sellGasLimit: gasLimit, sellPriorityFeeWei: sellTip, l1FeeWei: 0n }) + ESTIMATE * baseFeeWei;
+        const neededAt = (baseFeeWei: bigint): bigint =>
+            snipeValue +
+            reconciliation.computePublicExitReserveWei({ baseFeeWei, sellGasLimit: gasLimit, sellPriorityFeeWei: sellTip, l1FeeWei: 0n }) +
+            ESTIMATE * baseFeeWei;
         const lo = (gateFloor > neededAt(BASE_FEE) ? gateFloor : neededAt(BASE_FEE)) + 1n;
         const hi = neededAt(2n * BASE_FEE);
         expect(lo).toBeLessThan(hi);
@@ -182,11 +198,18 @@ describe('AUD-TX-007: the base fee is doubled in the affordability and reserve m
         const swapEstimate = node.hold('eth_estimateGas', { to: sc.dex.routerAddress, selector: 'swapExactETHForTokens(uint256,address[],address,uint256)' });
         await listen(sc);
         await sc.fireNewPair();
-        await stepUntilTrue(() => swapEstimate.parkedNow > 0 || opEntry('entry.exit-affordability.refused') !== undefined, { what: 'the buy builder estimating its gas (the entry gate passed)', maxSteps: 20_000 });
+        await stepUntilTrue(() => swapEstimate.parkedNow > 0 || opEntry('entry.exit-affordability.refused') !== undefined, {
+            what: 'the buy builder estimating its gas (the entry gate passed)',
+            maxSteps: 20_000,
+        });
         node.mine({ include: [], baseFeePerGas: BASE_FEE });
         await stepFor(1_000);
         swapEstimate.release();
-        await stepUntilTrue(() => opEntry('mev.escalation.unaffordable') !== undefined || node.submitted.length > 0 || opEntry('entry.exit-affordability.refused') !== undefined, { what: 'the strategy deciding (unaffordable, or the bundle submitted)', maxSteps: 20_000 });
+        await stepUntilTrue(
+            () =>
+                opEntry('mev.escalation.unaffordable') !== undefined || node.submitted.length > 0 || opEntry('entry.exit-affordability.refused') !== undefined,
+            { what: 'the strategy deciding (unaffordable, or the bundle submitted)', maxSteps: 20_000 },
+        );
         await stepFor(1_000);
         // Setup facts: the entry gate passed and the bot priced the buy with the node's estimate.
         expect(opEntry('entry.exit-affordability.refused')).toBeUndefined();
@@ -227,7 +250,10 @@ describe('AUD-TX-007 fix: the fee market follows the chain configuration (latest
         const launch = sc.fireNewPair();
         armed = true;
         await launch;
-        await stepUntilTrue(() => opEntry('entry.exit-affordability.refused') !== undefined || node.submitted.length > 0, { what: 'the buy deciding', maxSteps: 20_000 });
+        await stepUntilTrue(() => opEntry('entry.exit-affordability.refused') !== undefined || node.submitted.length > 0, {
+            what: 'the buy deciding',
+            maxSteps: 20_000,
+        });
         await stepFor(1_000);
         expect(fault.fired).toBe(1);
         const unavailable = opEntry('mev.fee.basefee-unavailable');
@@ -237,7 +263,9 @@ describe('AUD-TX-007 fix: the fee market follows the chain configuration (latest
         expect((refusal?.details as Record<string, unknown> | undefined)?.op).toBe('mev.fee.basefee-unavailable');
         expect(node.submitted).toHaveLength(0);
         expect(node.relay).toHaveLength(0);
-        expect(recordedAlerts().some((a) => String(a.message).startsWith('*Entry REFUSED*') && String(a.message).includes('Fee read refused on eth'))).toBe(true);
+        expect(recordedAlerts().some((a) => String(a.message).startsWith('*Entry REFUSED*') && String(a.message).includes('Fee read refused on eth'))).toBe(
+            true,
+        );
     });
 
     it('bsc: a legacy chain whose blocks carry no baseFeePerGas prices its buy from eth_gasPrice and sends it (no fee-read refusal)', async () => {
@@ -245,11 +273,17 @@ describe('AUD-TX-007 fix: the fee market follows the chain configuration (latest
         const { node } = sc;
         node.setFees({ legacy: true, gasPrice: BSC_GAS_PRICE });
         // The node really answers no base fee: its latest block has no baseFeePerGas field.
-        const head = (await node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_getBlockByNumber', params: ['latest', false] })) as { result: Record<string, unknown> };
+        const head = (await node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_getBlockByNumber', params: ['latest', false] })) as {
+            result: Record<string, unknown>;
+        };
         expect('baseFeePerGas' in head.result).toBe(false);
         await listen(sc);
         await sc.fireNewPair();
-        await stepUntilTrue(() => node.submitted.length > 0 || opEntry('mev.fee.gasprice-unavailable') !== undefined || opEntry('entry.exit-affordability.refused') !== undefined, { what: 'the bsc buy deciding', maxSteps: 20_000 });
+        await stepUntilTrue(
+            () =>
+                node.submitted.length > 0 || opEntry('mev.fee.gasprice-unavailable') !== undefined || opEntry('entry.exit-affordability.refused') !== undefined,
+            { what: 'the bsc buy deciding', maxSteps: 20_000 },
+        );
         await stepFor(1_000);
         expect(opEntry('mev.fee.basefee-unavailable')).toBeUndefined();
         expect(opEntry('mev.fee.gasprice-unavailable')).toBeUndefined();
@@ -272,13 +306,18 @@ describe('AUD-TX-007 fix: the fee market follows the chain configuration (latest
         // A misconfigured or wrong-chain RPC from here on: the node now serves blocks with no base
         // fee (and no EIP-1559 fields) on an EIP-1559 chain, before the buy's first fee read.
         node.setFees({ legacy: true, gasPrice: 25n * GWEI });
-        await stepUntilTrue(() => opEntry('mev.fee.basefee-unavailable') !== undefined || node.submitted.length > 0, { what: 'the buy deciding', maxSteps: 20_000 });
+        await stepUntilTrue(() => opEntry('mev.fee.basefee-unavailable') !== undefined || node.submitted.length > 0, {
+            what: 'the buy deciding',
+            maxSteps: 20_000,
+        });
         await stepFor(1_000);
         const unavailable = opEntry('mev.fee.basefee-unavailable');
         expect(unavailable).toEqual(expect.objectContaining({ chain: 'eth', feeMarket: 'eip1559' }));
         expect(String(unavailable?.why)).toMatch(/carries no baseFeePerGas on a chain configured eip1559/);
         expect(node.submitted.filter((s) => s.route === 'bundle')).toHaveLength(0);
         expect(node.relay).toHaveLength(0);
-        expect(recordedAlerts().some((a) => String(a.message).startsWith('*Entry REFUSED*') && String(a.message).includes('carries no baseFeePerGas'))).toBe(true);
+        expect(recordedAlerts().some((a) => String(a.message).startsWith('*Entry REFUSED*') && String(a.message).includes('carries no baseFeePerGas'))).toBe(
+            true,
+        );
     });
 });

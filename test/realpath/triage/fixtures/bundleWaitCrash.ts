@@ -45,7 +45,19 @@
 // poll, with margin.
 
 import { parseEther, type TransactionRequest } from 'ethers';
-import { installContainment, finishAlive, mark, parseMode, runFixture, setupError, sleep, startLoopbackChain, startTicker, until, START_HEAD } from './loopbackChain';
+import {
+    installContainment,
+    finishAlive,
+    mark,
+    parseMode,
+    runFixture,
+    setupError,
+    sleep,
+    startLoopbackChain,
+    startTicker,
+    until,
+    START_HEAD,
+} from './loopbackChain';
 
 const TARGET = START_HEAD + 1;
 const MINE_AFTER_MS = 2_000;

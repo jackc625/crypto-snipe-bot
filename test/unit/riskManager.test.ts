@@ -29,16 +29,36 @@ vi.mock('../../src/utils/db', () => ({
 /** A buy row as positionsForRisk loads it (cost in ETH/BNB, stored in wei). */
 function buyRow(id: number, chain: string, costEth: string, status: 'pending' | 'sold', units: string | null = null) {
     return {
-        id, token: `0x${String(id).padStart(40, '1')}`, chain, action: 'buy', amount_in: parseEther(costEth).toString(), amount_out: null, gas_cost: null,
-        buy_gas_wei: null, position_token_units: units, timestamp: 1_000, pool_type: 'v2', fee_tier: null, dex_name: 'uniswap-v2', status,
+        id,
+        token: `0x${String(id).padStart(40, '1')}`,
+        chain,
+        action: 'buy',
+        amount_in: parseEther(costEth).toString(),
+        amount_out: null,
+        gas_cost: null,
+        buy_gas_wei: null,
+        position_token_units: units,
+        timestamp: 1_000,
+        pool_type: 'v2',
+        fee_tier: null,
+        dex_name: 'uniswap-v2',
+        status,
     };
 }
 
 /** A sell-side row linked to buy `buyId` (sold token units, proceeds in ETH/BNB, stored in wei). */
 function sellRow(id: number, buyId: number, chain: string, action: 'sell' | 'partial_sell', units: string, proceedsEth: string) {
     return {
-        id, token: `0x${String(buyId).padStart(40, '1')}`, chain, action, amount_in: units, amount_out: parseEther(proceedsEth).toString(), gas_cost: '0',
-        timestamp: Math.floor(Date.now() / 1000), close_kind: null, buy_trade_id: buyId,
+        id,
+        token: `0x${String(buyId).padStart(40, '1')}`,
+        chain,
+        action,
+        amount_in: units,
+        amount_out: parseEther(proceedsEth).toString(),
+        gas_cost: '0',
+        timestamp: Math.floor(Date.now() / 1000),
+        close_kind: null,
+        buy_trade_id: buyId,
     };
 }
 
@@ -58,8 +78,8 @@ vi.mock('../../src/utils/logger', () => ({
     },
 }));
 
-let canSnipe: typeof import('../../src/riskManager')['canSnipe'];
-let recordSnipe: typeof import('../../src/riskManager')['recordSnipe'];
+let canSnipe: (typeof import('../../src/riskManager'))['canSnipe'];
+let recordSnipe: (typeof import('../../src/riskManager'))['recordSnipe'];
 
 beforeEach(async () => {
     // Reset mocks

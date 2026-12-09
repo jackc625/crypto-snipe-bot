@@ -167,7 +167,16 @@ async function fireLegacyPair(sc: Scenario<'v2'>): Promise<number> {
     const [token0, token1] = token.toLowerCase() < weth.toLowerCase() ? [token, weth] : [weth, token];
     const deadline = BigInt(Math.floor(Date.now() / 1000) + 600);
     const data = V2_LAUNCH.encodeFunctionData('addLiquidityETH', [token, reserves.token, reserves.token, reserves.weth, deployer.address, deadline]);
-    const raw = await deployer.signTransaction({ chainId: node.chainId, nonce: node.minedCount(deployer.address), to: sc.dex.routerAddress, value: reserves.weth, gasLimit: 4_000_000n, type: 0, gasPrice: LEGACY_GAS_PRICE, data });
+    const raw = await deployer.signTransaction({
+        chainId: node.chainId,
+        nonce: node.minedCount(deployer.address),
+        to: sc.dex.routerAddress,
+        value: reserves.weth,
+        gasLimit: 4_000_000n,
+        type: 0,
+        gasPrice: LEGACY_GAS_PRICE,
+        data,
+    });
     const hash = node.addForeignTransaction(raw);
     const created = V2_LAUNCH.encodeEventLog('PairCreated', [token0, token1, pair, 1n]);
     return node.mine({ include: [hash], logs: [{ address: sc.dex.factoryAddress, topics: created.topics, data: created.data, transactionHash: hash }] });
@@ -254,7 +263,12 @@ async function affordabilityBoundary(sc: Scenario): Promise<Boundary> {
     const sellGasLimit = chain.gas.maxGasLimit;
     const cfg = reconciliation.buildReconcileConfig(process.env, sellGasLimit, 3, 'buy', chain);
     // AUD-TX-021 fixed (plan 24-12 Task 3): the reserve also counts the sell tip ceiling (no L1 fee on eth).
-    const reserve = reconciliation.computePublicExitReserveWei({ baseFeeWei: RISEN_BASE_FEE, sellGasLimit, sellPriorityFeeWei: cfg.sellPriorityReserveWei, l1FeeWei: 0n });
+    const reserve = reconciliation.computePublicExitReserveWei({
+        baseFeeWei: RISEN_BASE_FEE,
+        sellGasLimit,
+        sellPriorityFeeWei: cfg.sellPriorityReserveWei,
+        l1FeeWei: 0n,
+    });
     const needed = snipeValue + reserve + RESERVE_ESTIMATE * RISEN_BASE_FEE;
     const clamp = (balance: bigint): { affordable: boolean; priorityFeeWei: bigint } =>
         reconciliation.computeAffordablePriorityFee({
@@ -306,18 +320,30 @@ async function reserveScenario(side: Side, tag: string): Promise<void> {
             // (the bot's swap on the router, after the gate passed) is held while one block at the
             // risen base fee is mined; then one second of fake time passes, out of ethers' 250 ms
             // request cache, before it is answered with the node's estimate.
-            const swapEstimate = sc.node.hold('eth_estimateGas', { to: sc.dex.routerAddress, selector: 'swapExactETHForTokens(uint256,address[],address,uint256)' });
+            const swapEstimate = sc.node.hold('eth_estimateGas', {
+                to: sc.dex.routerAddress,
+                selector: 'swapExactETHForTokens(uint256,address[],address,uint256)',
+            });
             // Launch, and wait for the strategy's decision. The boundary above is today's computation;
             // a fix that moves it is named by this check instead of failing later on an unrelated
             // assertion.
             const decide = async (s: Scenario<'v2'>): Promise<number> => {
                 const { block } = await s.fireNewPair();
-                await stepUntilTrue(() => swapEstimate.parkedNow > 0 || opLogged('entry.exit-affordability.refused'), { what: 'the buy builder estimating its gas (the entry gate passed)', maxSteps: 20_000 });
-                if (opLogged('entry.exit-affordability.refused')) throw new Error('The entry gate refused the buy at its 10 gwei read: the gate boundary moved above the strategy boundary; re-derive the reserve scenarios.');
+                await stepUntilTrue(() => swapEstimate.parkedNow > 0 || opLogged('entry.exit-affordability.refused'), {
+                    what: 'the buy builder estimating its gas (the entry gate passed)',
+                    maxSteps: 20_000,
+                });
+                if (opLogged('entry.exit-affordability.refused'))
+                    throw new Error(
+                        'The entry gate refused the buy at its 10 gwei read: the gate boundary moved above the strategy boundary; re-derive the reserve scenarios.',
+                    );
                 s.node.mine({ include: [], baseFeePerGas: RISEN_BASE_FEE });
                 await stepFor(1_000);
                 swapEstimate.release();
-                await stepUntilTrue(() => opLogged('mev.escalation.unaffordable') || s.node.submitted.length > 0, { what: 'the strategy deciding (unaffordable, or the bundle submitted)', maxSteps: 20_000 });
+                await stepUntilTrue(() => opLogged('mev.escalation.unaffordable') || s.node.submitted.length > 0, {
+                    what: 'the strategy deciding (unaffordable, or the bundle submitted)',
+                    maxSteps: 20_000,
+                });
                 const refused = opLogged('mev.escalation.unaffordable');
                 if (refused !== (side !== 'above')) {
                     throw new Error(
@@ -411,14 +437,28 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
                 seeded = Array.from({ length: MAX_OPEN }, (_, i) => getAddress(ethers.dataSlice(ethers.id(`realpath.plan-23-22.open-position-${i}`), 12)));
                 for (const [i, token] of seeded.entries()) {
                     sc.graph.dbModule.insertTrade.run({
-                        token: token.toLowerCase(), chain: 'eth', action: 'buy', txHash: ethers.id(`realpath.plan-23-22.open-position-buy-${i}`), block: null,
-                        timestamp: Math.floor(Date.now() / 1000), amountIn: sc.ctx.chain.snipeAmount, amountOut: null, gasCost: null, priceAtAction: null,
-                        status: 'pending', poolType: 'v2', feeTier: null, dexName: sc.dex.name,
+                        token: token.toLowerCase(),
+                        chain: 'eth',
+                        action: 'buy',
+                        txHash: ethers.id(`realpath.plan-23-22.open-position-buy-${i}`),
+                        block: null,
+                        timestamp: Math.floor(Date.now() / 1000),
+                        amountIn: sc.ctx.chain.snipeAmount,
+                        amountOut: null,
+                        gasCost: null,
+                        priceAtAction: null,
+                        status: 'pending',
+                        poolType: 'v2',
+                        feeTier: null,
+                        dexName: sc.dex.name,
                     });
                 }
                 await listen(sc);
                 await sc.fireNewPair();
-                await stepUntilTrue(() => msgEntry('Risk check failed, skipping snipe') !== undefined || sc.node.submitted.length > 0, { what: 'the risk gate deciding', maxSteps: 20_000 });
+                await stepUntilTrue(() => msgEntry('Risk check failed, skipping snipe') !== undefined || sc.node.submitted.length > 0, {
+                    what: 'the risk gate deciding',
+                    maxSteps: 20_000,
+                });
                 const until = Date.now() + 24_000;
                 await driveSlots(sc, { what: 'the 24 s window after the refusal', until: () => Date.now() >= until });
             },
@@ -427,7 +467,12 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
                 expect(getAddress(String(refusal.token))).toBe(getAddress(sc.token));
                 expect(refusal.reason).toBe('max_positions');
                 expect(refusal.details).toBe(`Open positions (${MAX_OPEN}) at limit (${MAX_OPEN})`);
-                expect(recordedAlerts().some((a) => a.via === 'ctx' && a.chain === 'eth' && String(a.message).startsWith(`*Risk: Open positions (${MAX_OPEN}) at limit (${MAX_OPEN})*`))).toBe(true);
+                expect(
+                    recordedAlerts().some(
+                        (a) =>
+                            a.via === 'ctx' && a.chain === 'eth' && String(a.message).startsWith(`*Risk: Open positions (${MAX_OPEN}) at limit (${MAX_OPEN})*`),
+                    ),
+                ).toBe(true);
                 // Refused before the safety bank: no checker read, no quote, nothing sent.
                 expect(checkerReads(sc)).toBe(0);
                 expect(sc.node.submitted).toHaveLength(0);
@@ -435,9 +480,13 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
                 // The timeline: the seeded rows as db entries, no submit entry.
                 const entries = sc.timeline.entries;
                 expect(entries.some((e: TimelineEntry) => e.kind === 'submit')).toBe(false);
-                const inserts = entries.filter((e: TimelineEntry) => e.kind === 'db' && e.table === 'trades' && e.op === 'insert').map((e) => String((e as { row: Record<string, unknown> }).row.token));
+                const inserts = entries
+                    .filter((e: TimelineEntry) => e.kind === 'db' && e.table === 'trades' && e.op === 'insert')
+                    .map((e) => String((e as { row: Record<string, unknown> }).row.token));
                 expect(inserts).toEqual(seeded.map((t) => t.toLowerCase()));
-                const open = sc.graph.db.prepare("SELECT token FROM trades WHERE status = 'pending' AND action = 'buy' ORDER BY id").all() as Array<{ token: string }>;
+                const open = sc.graph.db.prepare("SELECT token FROM trades WHERE status = 'pending' AND action = 'buy' ORDER BY id").all() as Array<{
+                    token: string;
+                }>;
                 expect(open.map((r) => r.token)).toEqual(seeded.map((t) => t.toLowerCase()));
             },
         });
@@ -459,7 +508,18 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
                 const reconciliation: Reconciliation = await import('../../../src/utils/mevStrategies/reconciliation');
                 const landed = await assertBuyLanded(sc, held);
                 const { tx } = held;
-                const estimate = BigInt(String((await sc.node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_estimateGas', params: [{ from: sc.wallet.address, to: tx.to, data: tx.data, value: ethers.toQuantity(tx.value) }] }) as { result: string }).result));
+                const estimate = BigInt(
+                    String(
+                        (
+                            (await sc.node.handle({
+                                jsonrpc: '2.0',
+                                id: 1,
+                                method: 'eth_estimateGas',
+                                params: [{ from: sc.wallet.address, to: tx.to, data: tx.data, value: ethers.toQuantity(tx.value) }],
+                            })) as { result: string }
+                        ).result,
+                    ),
+                );
                 // The strategy's fee: the chain priority fee over the 1 gwei step, through the real
                 // clamp with the inputs the strategy reads (10 ETH wallet: the clamp does not bind).
                 const cfg = reconciliation.buildReconcileConfig(process.env, estimate, 3, 'buy', sc.ctx.chain);
@@ -563,7 +623,9 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
                 // carry the clamped bid, 26 gwei (was the raw 25 gwei).
                 expect(landed.effectiveGasPrice).toBe(LEGACY_GAS_PRICE + clamped.priorityFeeWei);
                 // No block and no recorded line carries an EIP-1559 fee field.
-                const head = (await sc.node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_getBlockByNumber', params: ['latest', false] })) as { result: Record<string, unknown> };
+                const head = (await sc.node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_getBlockByNumber', params: ['latest', false] })) as {
+                    result: Record<string, unknown>;
+                };
                 expect('baseFeePerGas' in head.result).toBe(false);
                 const text = serializeTimeline(sc.timeline.entries.slice(), { scenario: 'fee-gas-eth-v2-legacy', tag: 'KEEP' });
                 expect(text).toContain('"gasPrice":"26000000000"');

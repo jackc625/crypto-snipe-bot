@@ -40,7 +40,9 @@ function schema7BackupWithMainnetRows(): string {
     const db = new Database(path.join(folder, 'data', 'bot.db'));
     try {
         migrateSchema(db);
-        const ins = db.prepare("INSERT INTO trades (token, chain, action, amount_in, tx_hash, status, timestamp, dex_name) VALUES (?, ?, 'buy', ?, ?, ?, ?, 'uniswap-v2')");
+        const ins = db.prepare(
+            "INSERT INTO trades (token, chain, action, amount_in, tx_hash, status, timestamp, dex_name) VALUES (?, ?, 'buy', ?, ?, ?, ?, 'uniswap-v2')",
+        );
         ins.run('0xtoken1', 'mainnet', '0.01', '0xa1', 'pending', 1000);
         ins.run('0xtoken2', 'mainnet', '0.02', '0xa2', 'sold', 1100);
         ins.run('0xtoken3', 'eth', '0.03', '0xa3', 'pending', 1200);
@@ -66,7 +68,8 @@ describe('AUD-SCRIPTS-014: R9 and the db:upgrade sequence', () => {
                 migrate: (db) => {
                     calls += 1;
                     if (calls === 1) firstInTransaction = db.inTransaction;
-                    if (calls === 2) mainnetAtSecondPass = Number((db.prepare("SELECT COUNT(*) AS c FROM trades WHERE chain = 'mainnet'").get() as { c: number }).c);
+                    if (calls === 2)
+                        mainnetAtSecondPass = Number((db.prepare("SELECT COUNT(*) AS c FROM trades WHERE chain = 'mainnet'").get() as { c: number }).c);
                     migrateSchema(db);
                 },
             },

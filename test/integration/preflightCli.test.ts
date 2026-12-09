@@ -121,7 +121,9 @@ describe('npm run preflight CLI (OPS-LIVE-10)', { timeout: 150_000 }, () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-preflight-load-'));
         tempDirs.push(dir);
         const out = path.join(dir, 'loaded.json');
-        const r = spawnRailedChild(process.execPath, ['-r', 'ts-node/register/transpile-only', PROBE, out, 'scripts/preflight.ts', '--run'], { timeoutMs: 110_000 });
+        const r = spawnRailedChild(process.execPath, ['-r', 'ts-node/register/transpile-only', PROBE, out, 'scripts/preflight.ts', '--run'], {
+            timeoutMs: 110_000,
+        });
         const output = r.stdout + r.stderr;
 
         // The CLI ran to its own end: 0 all-pass or 1 a FATAL check, never 2 (a crash) or null.
@@ -130,7 +132,10 @@ describe('npm run preflight CLI (OPS-LIVE-10)', { timeout: 150_000 }, () => {
         expect(fs.existsSync(out), `no load record was written: ${output}`).toBe(true);
         const record = JSON.parse(fs.readFileSync(out, 'utf8')) as LoadRecord;
         // The record covers the real run: the preflight checks themselves were loaded ...
-        expect(record.loaded.some((m) => m.exports.includes('preflightDryRun')), JSON.stringify(record.loaded.map((m) => m.file))).toBe(true);
+        expect(
+            record.loaded.some((m) => m.exports.includes('preflightDryRun')),
+            JSON.stringify(record.loaded.map((m) => m.file)),
+        ).toBe(true);
         // ... and nothing that can start the bot was.
         expect(record.loaded.filter((m) => m.exports.includes('startMultiChainBot')).map((m) => m.file)).toEqual([]);
     });

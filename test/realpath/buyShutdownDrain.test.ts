@@ -37,7 +37,8 @@ const TARGET_BLOCKS = 3;
 
 function deployContracts(sc: Scenario): void {
     sc.node.setCode(sc.checker, CONTRACT_CODE);
-    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3]) if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, CONTRACT_CODE);
+    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3])
+        if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, CONTRACT_CODE);
 }
 
 /** A signal file path inside a fresh temp folder, removed after the test. */
@@ -48,70 +49,86 @@ function signalFilePath(): string {
 }
 
 describe('D-12: the first shutdown signal waits for an in-flight buy to write its row and arm it', () => {
-    it(
-        'a buy in flight after its broadcast when SIGINT arrives writes its trades row and arming records before the database closes, and the bot exits within SIGINT_GRACE_MS',
-        async () => {
-            const file = createTempDbFile();
-            const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file } });
-            deployContracts(sc);
-            vi.setSystemTime(realNowMs());
-            await sc.fireNewPair();
-            const third = await serveThirdParty(sc);
-            const lb = await serveLoopback(sc.node);
-            const runId = newCaseId('AUD-DB-004', 'drain');
-            const signal = signalFilePath();
-            const child = startBuyChild(
-                ['kind=v2', 'mode=drain', `third=${third.url}`, `dex=${sc.dex.name}`, `token0=${sc.token}`, `token1=${sc.weth}`, `pair=${sc.pair}`, `signal=${signal}`],
-                { DB_PATH: file, ENABLED_CHAINS: 'eth', ETH_RPC_URL: lb.httpUrl, ETH_WS_URL: lb.wsUrl, ETH_HONEYPOT_CHECKER_ADDRESS: sc.checker },
-                runId,
-                150_000,
-            );
-            const wallet = sc.wallet.address.toLowerCase();
-            const buys = (): Array<{ hash: string }> => sc.node.submitted.filter((s) => (s.tx.from ?? '').toLowerCase() === wallet);
-            await untilReal(() => childMarker(child, 'BOOTED') !== undefined && childMarker(child, 'CHILD_READY') !== undefined, 90_000, 'the child booting and calling the handler', child);
-            await untilReal(() => sc.node.relay.filter((r) => r.method === 'eth_sendBundle').length >= 1 + TARGET_BLOCKS && buys().length === 1, 90_000, 'the relay accepting the bundle', child);
-            const hash = buys()[0].hash;
-            const hold = sc.node.hold('eth_getTransactionReceipt', { after: () => sc.node.isMined(hash) });
-            sc.node.mine({ include: [hash] });
-            await untilReal(() => hold.parkedNow === 1, 90_000, "the child reading its landed buy's receipt", child);
-            expect(sc.node.succeeded(hash)).toBe(true);
-            // The buy is in flight after its broadcast: the signal now, then the held read is answered.
-            fs.writeFileSync(signal, 'go');
-            await untilReal(() => childMarker(child, 'SIGNAL_EMITTED') !== undefined, 30_000, 'the child sending itself SIGINT', child);
-            hold.release();
-            const end = await child.ended;
-            const out = child.out();
-            expectRailedLoopbackOnly(runId);
-            const exitLine = childMarker(child, 'EXIT_STATE');
-            expect(exitLine, out.slice(-6000)).toBeDefined();
-            const exit = JSON.parse(exitLine!.slice('EXIT_STATE '.length)) as { code: number; dbOpen: boolean; atMs: number; signalAtMs: number };
-            const row = sc.graph.db.prepare("SELECT id, status, tx_hash FROM trades WHERE token = ? AND action = 'buy'").get(sc.token.toLowerCase()) as { id: number; status: string; tx_hash: string } | undefined;
-            const intent = sc.graph.db.prepare('SELECT state, trade_id FROM buy_intents').get() as { state: string; trade_id: number | null } | undefined;
-            const exitState = row ? sc.graph.db.prepare('SELECT trade_id FROM exit_state WHERE trade_id = ?').get(row.id) : undefined;
-            const baseline = row ? sc.graph.db.prepare('SELECT trade_id FROM lp_baseline WHERE trade_id = ?').get(row.id) : undefined;
-            expect(
-                {
-                    tradeRow: row ? { status: row.status, txHash: row.tx_hash } : null,
-                    intent: intent ?? null,
-                    exitStateWritten: exitState !== undefined,
-                    lpBaselineWritten: baseline !== undefined,
-                    controlledExit: { code: exit.code, dbOpenAtExit: exit.dbOpen, status: end.status },
-                    exitedWithinGraceMs: exit.atMs - exit.signalAtMs <= GRACE_MS,
-                },
-                out.slice(-6000),
-            ).toEqual({
-                tradeRow: { status: 'pending', txHash: hash },
-                intent: { state: 'landed', trade_id: row?.id ?? -1 },
-                exitStateWritten: true,
-                lpBaselineWritten: true,
-                controlledExit: { code: 0, dbOpenAtExit: false, status: 0 },
-                exitedWithinGraceMs: true,
-            });
-            // The drain waited for the buy, named it, and did not reach its deadline.
-            expect(out).toContain('"op":"shutdown.drain.in-flight-buys"');
-            expect(out).not.toContain('"op":"shutdown.drain.in-flight-buys-left"');
-            expect(out).toContain('"op":"shutdown.complete"');
-        },
-        180_000,
-    );
+    it('a buy in flight after its broadcast when SIGINT arrives writes its trades row and arming records before the database closes, and the bot exits within SIGINT_GRACE_MS', async () => {
+        const file = createTempDbFile();
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file } });
+        deployContracts(sc);
+        vi.setSystemTime(realNowMs());
+        await sc.fireNewPair();
+        const third = await serveThirdParty(sc);
+        const lb = await serveLoopback(sc.node);
+        const runId = newCaseId('AUD-DB-004', 'drain');
+        const signal = signalFilePath();
+        const child = startBuyChild(
+            [
+                'kind=v2',
+                'mode=drain',
+                `third=${third.url}`,
+                `dex=${sc.dex.name}`,
+                `token0=${sc.token}`,
+                `token1=${sc.weth}`,
+                `pair=${sc.pair}`,
+                `signal=${signal}`,
+            ],
+            { DB_PATH: file, ENABLED_CHAINS: 'eth', ETH_RPC_URL: lb.httpUrl, ETH_WS_URL: lb.wsUrl, ETH_HONEYPOT_CHECKER_ADDRESS: sc.checker },
+            runId,
+            150_000,
+        );
+        const wallet = sc.wallet.address.toLowerCase();
+        const buys = (): Array<{ hash: string }> => sc.node.submitted.filter((s) => (s.tx.from ?? '').toLowerCase() === wallet);
+        await untilReal(
+            () => childMarker(child, 'BOOTED') !== undefined && childMarker(child, 'CHILD_READY') !== undefined,
+            90_000,
+            'the child booting and calling the handler',
+            child,
+        );
+        await untilReal(
+            () => sc.node.relay.filter((r) => r.method === 'eth_sendBundle').length >= 1 + TARGET_BLOCKS && buys().length === 1,
+            90_000,
+            'the relay accepting the bundle',
+            child,
+        );
+        const hash = buys()[0].hash;
+        const hold = sc.node.hold('eth_getTransactionReceipt', { after: () => sc.node.isMined(hash) });
+        sc.node.mine({ include: [hash] });
+        await untilReal(() => hold.parkedNow === 1, 90_000, "the child reading its landed buy's receipt", child);
+        expect(sc.node.succeeded(hash)).toBe(true);
+        // The buy is in flight after its broadcast: the signal now, then the held read is answered.
+        fs.writeFileSync(signal, 'go');
+        await untilReal(() => childMarker(child, 'SIGNAL_EMITTED') !== undefined, 30_000, 'the child sending itself SIGINT', child);
+        hold.release();
+        const end = await child.ended;
+        const out = child.out();
+        expectRailedLoopbackOnly(runId);
+        const exitLine = childMarker(child, 'EXIT_STATE');
+        expect(exitLine, out.slice(-6000)).toBeDefined();
+        const exit = JSON.parse(exitLine!.slice('EXIT_STATE '.length)) as { code: number; dbOpen: boolean; atMs: number; signalAtMs: number };
+        const row = sc.graph.db.prepare("SELECT id, status, tx_hash FROM trades WHERE token = ? AND action = 'buy'").get(sc.token.toLowerCase()) as
+            { id: number; status: string; tx_hash: string } | undefined;
+        const intent = sc.graph.db.prepare('SELECT state, trade_id FROM buy_intents').get() as { state: string; trade_id: number | null } | undefined;
+        const exitState = row ? sc.graph.db.prepare('SELECT trade_id FROM exit_state WHERE trade_id = ?').get(row.id) : undefined;
+        const baseline = row ? sc.graph.db.prepare('SELECT trade_id FROM lp_baseline WHERE trade_id = ?').get(row.id) : undefined;
+        expect(
+            {
+                tradeRow: row ? { status: row.status, txHash: row.tx_hash } : null,
+                intent: intent ?? null,
+                exitStateWritten: exitState !== undefined,
+                lpBaselineWritten: baseline !== undefined,
+                controlledExit: { code: exit.code, dbOpenAtExit: exit.dbOpen, status: end.status },
+                exitedWithinGraceMs: exit.atMs - exit.signalAtMs <= GRACE_MS,
+            },
+            out.slice(-6000),
+        ).toEqual({
+            tradeRow: { status: 'pending', txHash: hash },
+            intent: { state: 'landed', trade_id: row?.id ?? -1 },
+            exitStateWritten: true,
+            lpBaselineWritten: true,
+            controlledExit: { code: 0, dbOpenAtExit: false, status: 0 },
+            exitedWithinGraceMs: true,
+        });
+        // The drain waited for the buy, named it, and did not reach its deadline.
+        expect(out).toContain('"op":"shutdown.drain.in-flight-buys"');
+        expect(out).not.toContain('"op":"shutdown.drain.in-flight-buys-left"');
+        expect(out).toContain('"op":"shutdown.complete"');
+    }, 180_000);
 });

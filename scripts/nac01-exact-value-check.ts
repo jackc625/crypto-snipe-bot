@@ -85,14 +85,7 @@ import { parse as parseEnvFile } from 'dotenv';
 // Key sets and result enum
 // ---------------------------------------------------------------------------
 
-const D22_KEYS = [
-    'PRIVATE_KEY',
-    'TELEGRAM_BOT_TOKEN',
-    'TELEGRAM_SESSION',
-    'TELEGRAM_API_HASH',
-    'FLASHBOTS_AUTH_KEY',
-    'DASHBOARD_API_KEY',
-] as const;
+const D22_KEYS = ['PRIVATE_KEY', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_SESSION', 'TELEGRAM_API_HASH', 'FLASHBOTS_AUTH_KEY', 'DASHBOARD_API_KEY'] as const;
 
 const NAMED_ADDITIONAL = ['DEPLOY_PRIVATE_KEY', 'TEST_WALLET_PRIVATE_KEY', 'BLOXROUTE_AUTH_HEADER'];
 const MIN_VALUE_LENGTH = 8;
@@ -103,13 +96,7 @@ type Kind = 'folder' | 'archive';
 
 function isAdditionalKey(k: string): boolean {
     if ((D22_KEYS as readonly string[]).includes(k)) return false;
-    return (
-        NAMED_ADDITIONAL.includes(k) ||
-        k.endsWith('_API_KEY') ||
-        k.endsWith('_RPC_URL') ||
-        k.endsWith('_WS_URL') ||
-        k === 'ALCHEMY_URL'
-    );
+    return NAMED_ADDITIONAL.includes(k) || k.endsWith('_API_KEY') || k.endsWith('_RPC_URL') || k.endsWith('_WS_URL') || k === 'ALCHEMY_URL';
 }
 
 class Refusal extends Error {}
@@ -228,12 +215,7 @@ function needlesFor(value: string): Needle[] {
     if (/^(?:https?|wss?):\/\//i.test(value)) {
         try {
             const u = new URL(value);
-            const parts = [
-                ...u.pathname.split('/'),
-                ...[...u.searchParams.values()],
-                decodeURIComponent(u.username),
-                decodeURIComponent(u.password),
-            ];
+            const parts = [...u.pathname.split('/'), ...[...u.searchParams.values()], decodeURIComponent(u.username), decodeURIComponent(u.password)];
             for (const part of parts) {
                 if (part.length >= MIN_COMPONENT_LENGTH) out.push({ bytes: Buffer.from(part, 'utf8'), caseInsensitive: false });
             }
@@ -394,10 +376,7 @@ function selfTest(): number {
         };
         const mkArchive = (name: string, files: Record<string, string>): string => {
             const p = path.join(root, name);
-            fs.writeFileSync(
-                p,
-                buildTarGz(Object.entries(files).map(([n, c]) => ({ name: `snapshot/${n}`, data: Buffer.from(c) }))),
-            );
+            fs.writeFileSync(p, buildTarGz(Object.entries(files).map(([n, c]) => ({ name: `snapshot/${n}`, data: Buffer.from(c) }))));
             return p;
         };
         const cleanFiles = { 'data/notes.txt': 'nothing secret here\n', 'data/log.jsonl': '{"event":"start"}\n' };
@@ -406,8 +385,7 @@ function selfTest(): number {
             outputs.push(...r.lines, r.refusal ?? '');
             return r;
         };
-        const lineOf = (r: RunOutcome, key: string, kind: Kind): string | undefined =>
-            r.lines.find((l) => l.startsWith(`${key} ${kind}: `));
+        const lineOf = (r: RunOutcome, key: string, kind: Kind): string | undefined => r.lines.find((l) => l.startsWith(`${key} ${kind}: `));
         const valOf = (r: RunOutcome, key: string, kind: Kind): string | undefined => lineOf(r, key, kind)?.split(': ')[1];
 
         const cleanFolder = mkFolder('clean-folder', cleanFiles);
@@ -433,11 +411,7 @@ function selfTest(): number {
         {
             const r = runOut(envFull, [cleanFolder, cleanArchive]);
             const keyLines = r.lines.filter((l) => / (?:folder|archive): /.test(l));
-            const ok =
-                r.code === 0 &&
-                keyLines.length > 0 &&
-                keyLines.every((l) => l.endsWith(': no')) &&
-                r.lines[r.lines.length - 1] === 'RESULT: clean';
+            const ok = r.code === 0 && keyLines.length > 0 && keyLines.every((l) => l.endsWith(': no')) && r.lines[r.lines.length - 1] === 'RESULT: clean';
             check('clean', ok, `exit ${r.code}, ${keyLines.filter((l) => !l.endsWith(': no')).length} non-no lines`);
         }
         // 3. value only inside the archive -> archive yes, folder no (found only after gunzip)
@@ -445,11 +419,7 @@ function selfTest(): number {
             const a = mkArchive('planted.tar.gz', { ...cleanFiles, 'data/session.txt': `s=${v.TELEGRAM_SESSION}\n` });
             const gzHolds = fs.readFileSync(a).includes(Buffer.from(v.TELEGRAM_SESSION));
             const r = runOut(envFull, [cleanFolder, a]);
-            const ok =
-                r.code === 1 &&
-                valOf(r, 'TELEGRAM_SESSION', 'archive') === 'yes' &&
-                valOf(r, 'TELEGRAM_SESSION', 'folder') === 'no' &&
-                !gzHolds;
+            const ok = r.code === 1 && valOf(r, 'TELEGRAM_SESSION', 'archive') === 'yes' && valOf(r, 'TELEGRAM_SESSION', 'folder') === 'no' && !gzHolds;
             check('archive', ok, `exit ${r.code}, compressed bytes hold the value: ${gzHolds}`);
         }
         // 4. value stored in a SQLite file in the folder -> folder yes (binary case);

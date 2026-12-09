@@ -34,7 +34,14 @@ async function sendAndSettle(sc: Scenario, alert: (msg: string) => Promise<void>
     let done = false;
     let value: unknown;
     lock.withNonceLock(sc.ctx.chain.name, sc.ctx.wallet.address, async () => {
-        const tx = await sc.ctx.wallet.sendTransaction({ to: TARGET, value: parseEther('0.001'), gasLimit: 21_000n, type: 2, maxFeePerGas: 30n * GWEI, maxPriorityFeePerGas: 2n * GWEI });
+        const tx = await sc.ctx.wallet.sendTransaction({
+            to: TARGET,
+            value: parseEther('0.001'),
+            gasLimit: 21_000n,
+            type: 2,
+            maxFeePerGas: 30n * GWEI,
+            maxPriorityFeePerGas: 2n * GWEI,
+        });
         sentResolve(tx);
         return settle.settleUnderLock(tx, sc.ctx.wallet, sc.ctx, 'buy', { alert });
     }).then(
@@ -52,36 +59,40 @@ async function sendAndSettle(sc: Scenario, alert: (msg: string) => Promise<void>
 }
 
 describe('AUD-TX-043: the settle loop awaits its alerts inside the wallet lock', () => {
-    it('settle-alert-hang-stops-loop: with an alert channel that never resolves, a mined replacement still settles the nonce', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const alerts: string[] = [];
-        const run = await sendAndSettle(sc, (msg) => {
-            alerts.push(msg);
-            return new Promise<void>(() => {});
-        });
-        sc.node.neverMine(run.sent.hash);
-        const end = Date.now() + 3 * 60_000;
-        let next = Date.now() + 12_000;
-        while (!run.done() && Date.now() < end) {
-            await stepFor(250, 50);
-            if (Date.now() >= next) {
-                sc.node.mine();
-                next = Date.now() + 12_000;
+    it(
+        'settle-alert-hang-stops-loop: with an alert channel that never resolves, a mined replacement still settles the nonce',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const alerts: string[] = [];
+            const run = await sendAndSettle(sc, (msg) => {
+                alerts.push(msg);
+                return new Promise<void>(() => {});
+            });
+            sc.node.neverMine(run.sent.hash);
+            const end = Date.now() + 3 * 60_000;
+            let next = Date.now() + 12_000;
+            while (!run.done() && Date.now() < end) {
+                await stepFor(250, 50);
+                if (Date.now() >= next) {
+                    sc.node.mine();
+                    next = Date.now() + 12_000;
+                }
             }
-        }
-        const replacement = sc.node.submitted.find((s) => s.hash !== run.sent.hash && s.tx.nonce === run.sent.nonce);
-        const v = run.value() as { kind?: string } | undefined;
+            const replacement = sc.node.submitted.find((s) => s.hash !== run.sent.hash && s.tx.nonce === run.sent.nonce);
+            const v = run.value() as { kind?: string } | undefined;
 
-        // closes-finding: AUD-TX-043
-        fixedBug(ctx, 'AUD-TX-043', {
-            claim: 'settle-alert-hang-stops-loop',
-            correct: { replacedAlerted: true, replacementMined: true, settled: true, kind: 'mined' },
-            actual: {
-                replacedAlerted: alerts.some((m) => m.includes('[TX REPLACED]')),
-                replacementMined: replacement !== undefined && sc.node.statusOf(replacement.hash) === 'mined',
-                settled: run.done(),
-                kind: v?.kind ?? null,
-            },
-        });
-    });
+            // closes-finding: AUD-TX-043
+            fixedBug(ctx, 'AUD-TX-043', {
+                claim: 'settle-alert-hang-stops-loop',
+                correct: { replacedAlerted: true, replacementMined: true, settled: true, kind: 'mined' },
+                actual: {
+                    replacedAlerted: alerts.some((m) => m.includes('[TX REPLACED]')),
+                    replacementMined: replacement !== undefined && sc.node.statusOf(replacement.hash) === 'mined',
+                    settled: run.done(),
+                    kind: v?.kind ?? null,
+                },
+            });
+        },
+    );
 });

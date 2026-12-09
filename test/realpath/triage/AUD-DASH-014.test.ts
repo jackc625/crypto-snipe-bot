@@ -56,13 +56,18 @@ describe("AUD-DASH-014: the dashboard discards GET /pause's fail-closed 503", ()
         const state = pauseStateFromRest({ status: reply.status, body: reply.body });
         const applied = hookUsesModule && state !== null ? { paused: state.paused, pausedBy: state.pausedBy } : null;
         const banner = dashboardSource('components/PauseBanner.tsx');
-        const bannerUsesModule = importsOf(banner, 'pauseBannerVariant').includes('../lib/pauseState') && importsOf(banner, 'UNKNOWN_PAUSE_HEADING').includes('../lib/pauseState');
+        const bannerUsesModule =
+            importsOf(banner, 'pauseBannerVariant').includes('../lib/pauseState') && importsOf(banner, 'UNKNOWN_PAUSE_HEADING').includes('../lib/pauseState');
         const bannerHeading = bannerUsesModule && state !== null && pauseBannerVariant(state) === 'unknown' ? UNKNOWN_PAUSE_HEADING : null;
 
         // closes-finding: AUD-DASH-014
         fixedBug(ctx, 'AUD-DASH-014', {
             claim: 'pause-503-discarded',
-            correct: { status: 503, applied: { paused: true, pausedBy: 'unknown' }, bannerHeading: 'Pause state unknown (DB read failed): treat as paused; see the logs.' },
+            correct: {
+                status: 503,
+                applied: { paused: true, pausedBy: 'unknown' },
+                bannerHeading: 'Pause state unknown (DB read failed): treat as paused; see the logs.',
+            },
             actual: { status: reply.status, applied, bannerHeading },
         });
     });

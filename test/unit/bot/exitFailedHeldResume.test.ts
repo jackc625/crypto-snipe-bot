@@ -165,12 +165,21 @@ vi.mock('../../../src/utils/db', () => ({
 
 // Heavyweight transitive imports — silence them (mirrors botWiring.test.ts).
 vi.mock('../../../src/utils/tokenSafety', () => ({
-    checkTokenMetadata: vi.fn(), isLiquidityLocked: vi.fn(), simulateSwap: vi.fn(),
-    checkHoneypot: vi.fn(), isBlacklistedToken: vi.fn(), isLiquiditySufficient: vi.fn(),
-    isKnownBadToken: vi.fn(), hasMaxWalletOrTxLimits: vi.fn(), simulateSell: vi.fn(),
-    isLiquidityLockedForChain: vi.fn(), simulateSwapForChain: vi.fn(),
-    isLiquiditySufficientForChain: vi.fn(), isKnownBadTokenForChain: vi.fn(),
-    checkTokenMetadataForChain: vi.fn(), hasMaxWalletOrTxLimitsForChain: vi.fn(),
+    checkTokenMetadata: vi.fn(),
+    isLiquidityLocked: vi.fn(),
+    simulateSwap: vi.fn(),
+    checkHoneypot: vi.fn(),
+    isBlacklistedToken: vi.fn(),
+    isLiquiditySufficient: vi.fn(),
+    isKnownBadToken: vi.fn(),
+    hasMaxWalletOrTxLimits: vi.fn(),
+    simulateSell: vi.fn(),
+    isLiquidityLockedForChain: vi.fn(),
+    simulateSwapForChain: vi.fn(),
+    isLiquiditySufficientForChain: vi.fn(),
+    isKnownBadTokenForChain: vi.fn(),
+    checkTokenMetadataForChain: vi.fn(),
+    hasMaxWalletOrTxLimitsForChain: vi.fn(),
     isBlacklistedTokenForChain: vi.fn(),
 }));
 vi.mock('../../../src/utils/honeypot', () => ({ simulateHoneypotRoundtrip: vi.fn() }));
@@ -183,9 +192,14 @@ vi.mock('../../../src/utils/exitManager', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
-    clearAllTimers: vi.fn(), clearAllTimersForToken: vi.fn(), tryAcquireSellLock: vi.fn(),
-    releaseSellLock: vi.fn(), registerExitMonitor: vi.fn(), registerStopLoss: vi.fn(),
-    registerTakeProfit: vi.fn(), registerTimedSell: vi.fn(),
+    clearAllTimers: vi.fn(),
+    clearAllTimersForToken: vi.fn(),
+    tryAcquireSellLock: vi.fn(),
+    releaseSellLock: vi.fn(),
+    registerExitMonitor: vi.fn(),
+    registerStopLoss: vi.fn(),
+    registerTakeProfit: vi.fn(),
+    registerTimedSell: vi.fn(),
 }));
 vi.mock('../../../src/utils/exitWatchdog', () => ({ makeExitWatchdog: vi.fn() }));
 vi.mock('../../../src/chainRegistry', async () => {
@@ -200,9 +214,17 @@ vi.mock('../../../src/utils/gasManager', () => ({ getGasOptions: vi.fn() }));
 vi.mock('../../../src/preflight', () => ({ preflight: vi.fn(), checkWalletBalance: vi.fn(), checkEntryExitAffordability: vi.fn() }));
 vi.mock('../../../src/config', () => ({
     CONFIG: {
-        trailingStopPct: 15, trailingMinPct: 5, trailingMaxPct: 40, stopLossPercent: 25,
-        partialSellTargets: '', exitPollIntervalMs: 5000, urgencyWindowMs: 30 * 60 * 1000,
-        volatilityBaselineCV: 0.03, volatilityMaxSamples: 60, volatilityMinSamples: 12, slippagePercent: 5,
+        trailingStopPct: 15,
+        trailingMinPct: 5,
+        trailingMaxPct: 40,
+        stopLossPercent: 25,
+        partialSellTargets: '',
+        exitPollIntervalMs: 5000,
+        urgencyWindowMs: 30 * 60 * 1000,
+        volatilityBaselineCV: 0.03,
+        volatilityMaxSamples: 60,
+        volatilityMinSamples: 12,
+        slippagePercent: 5,
     },
 }));
 
@@ -232,9 +254,16 @@ function buildChainCtx(chainName = 'eth') {
                 { dexType: 'v3', name: 'uniswap-v3', factoryAddress: '0xfac3', quoterAddress: '0xq', swapRouterAddress: '0xsr' },
             ],
             antiRug: {
-                liveExecute: false, lpRemovalPct: 50, confirmBlocks: 1, circuitBreakerTriggers: 3,
-                circuitBreakerWindowHours: 1, gasMultiplier: 2.0, backfillCapBlocks: 10,
-                maxBackfillBlocks: 7200, allowlistV2: [], allowlistV3: [],
+                liveExecute: false,
+                lpRemovalPct: 50,
+                confirmBlocks: 1,
+                circuitBreakerTriggers: 3,
+                circuitBreakerWindowHours: 1,
+                gasMultiplier: 2.0,
+                backfillCapBlocks: 10,
+                maxBackfillBlocks: 7200,
+                allowlistV2: [],
+                allowlistV3: [],
             },
         },
         httpProvider: {},
@@ -317,9 +346,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
             },
         ]);
         // No additional failed-held ids beyond the one already in the join set.
-        getResumeExitMonitorAllMock.mockReturnValue([
-            { id: 77, is_failed_held: 1 },
-        ]);
+        getResumeExitMonitorAllMock.mockReturnValue([{ id: 77, is_failed_held: 1 }]);
 
         await resumeAntiRugMonitoring([ctx as unknown as Parameters<typeof resumeAntiRugMonitoring>[0][number]]);
 
@@ -427,9 +454,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
         resumeMultiChainMonitoring([ctx as unknown as Parameters<typeof resumeMultiChainMonitoring>[0][number]]);
         await flush();
 
-        const logged = (ctx.log.info as ReturnType<typeof vi.fn>).mock.calls.some(
-            (c) => (c[0] as { op?: string })?.op === 'exit.failed-held.resumed',
-        );
+        const logged = (ctx.log.info as ReturnType<typeof vi.fn>).mock.calls.some((c) => (c[0] as { op?: string })?.op === 'exit.failed-held.resumed');
         expect(logged).toBe(true);
     });
 });

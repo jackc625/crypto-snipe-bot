@@ -39,7 +39,17 @@ import { Interface, Transaction, Wallet, ethers, getAddress } from 'ethers';
 import { encodeResult } from '../harness/chain';
 import type { Scenario } from '../harness/world';
 import { stepFor, stepUntilTrue, v3AmountOut } from '../harness/world';
-import { V3_QUOTER, V3_ROUTER, buyAndMine, buyRow, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from '../triage/fixtures/AUD-EXIT-002-position';
+import {
+    V3_QUOTER,
+    V3_ROUTER,
+    buyAndMine,
+    buyRow,
+    exitStateRow,
+    listen,
+    opEntries,
+    opLogged,
+    waitAntiRugArmed,
+} from '../triage/fixtures/AUD-EXIT-002-position';
 import { foreignTrade, installSellPath, sellsSubmitted, type DecodedSell } from '../triage/fixtures/AUD-EXIT-001-sell-path';
 import { settleAntiRugArming } from '../triage/fixtures/AUD-TX-002-lock';
 import { afterExitPoll, liveGates, liveOverrides } from '../triage/fixtures/AUD-ANTIRUG-003-live';
@@ -92,7 +102,12 @@ const ERC20_EVENTS = new Interface(['event Transfer(address indexed from, addres
 
 /** The pool's active liquidity as the node answers it (read straight from the node, not via ethers). */
 async function poolLiquidity(sc: Scenario<'v3'>): Promise<bigint> {
-    const reply = (await sc.node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: sc.pair, data: POOL.encodeFunctionData('liquidity') }, 'latest'] })) as { result?: string; error?: unknown };
+    const reply = (await sc.node.handle({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'eth_call',
+        params: [{ to: sc.pair, data: POOL.encodeFunctionData('liquidity') }, 'latest'],
+    })) as { result?: string; error?: unknown };
     if (typeof reply.result !== 'string') throw new Error(`poolLiquidity: the pool did not answer liquidity(): ${JSON.stringify(reply.error)}`);
     return POOL.decodeFunctionResult('liquidity', reply.result)[0] as bigint;
 }
@@ -110,8 +125,15 @@ interface V3Pull {
 
 async function signDeployer(sc: Scenario<'v3'>, deployer: Wallet, data: string): Promise<string> {
     return deployer.signTransaction({
-        chainId: sc.node.chainId, nonce: sc.node.minedCount(deployer.address), to: ETH_V3_POSITION_MANAGER, value: 0n, gasLimit: 300_000n, type: 2,
-        maxFeePerGas: 200_000_000_000n, maxPriorityFeePerGas: 2_000_000_000n, data,
+        chainId: sc.node.chainId,
+        nonce: sc.node.minedCount(deployer.address),
+        to: ETH_V3_POSITION_MANAGER,
+        value: 0n,
+        gasLimit: 300_000n,
+        type: 2,
+        maxFeePerGas: 200_000_000_000n,
+        maxPriorityFeePerGas: 2_000_000_000n,
+        data,
     });
 }
 
@@ -193,7 +215,11 @@ async function buyAndArm(sc: Scenario<'v3'>): Promise<Held> {
     expect(inner.map((c) => c.name)).toEqual(['exactInputSingle', 'refundETH']);
     const p = inner[0].args[0] as unknown as { tokenIn: string; tokenOut: string; fee: bigint; recipient: string; amountIn: bigint };
     expect([getAddress(p.tokenIn), getAddress(p.tokenOut), Number(p.fee), getAddress(p.recipient), p.amountIn]).toEqual([
-        getAddress(sc.weth), getAddress(sc.token), sc.feeTier, getAddress(sc.wallet.address), tx.value,
+        getAddress(sc.weth),
+        getAddress(sc.token),
+        sc.feeTier,
+        getAddress(sc.wallet.address),
+        tx.value,
     ]);
     const buyQuotes = sc.node.callLog.filter((c) => {
         if (c.method !== 'eth_call' || !c.data || !c.to || getAddress(c.to) !== getAddress(sc.dex.quoterAddress)) return false;
@@ -223,7 +249,9 @@ interface TradeRowFull {
 /** The scenario token's trades rows of one action. */
 function rowsOf(sc: Scenario<'v3'>, action: 'buy' | 'sell' | 'partial_sell'): TradeRowFull[] {
     return sc.graph.db
-        .prepare('SELECT tx_hash, amount_in, amount_out, price_at_action, status, pool_type, fee_tier FROM trades WHERE token = ? AND chain = ? AND action = ? ORDER BY id')
+        .prepare(
+            'SELECT tx_hash, amount_in, amount_out, price_at_action, status, pool_type, fee_tier FROM trades WHERE token = ? AND chain = ? AND action = ? ORDER BY id',
+        )
         .all(sc.token.toLowerCase(), sc.chain, action) as TradeRowFull[];
 }
 
@@ -253,7 +281,12 @@ async function receiptWethOut(sc: Scenario<'v3'>, hash: string): Promise<bigint>
     const outs = receipt!.logs
         .filter((l) => getAddress(l.address) === getAddress(sc.weth))
         .map((l) => WETH_EVENTS.parseLog(l))
-        .filter((p) => p?.name === 'Transfer' && getAddress(p.args.from as string) === getAddress(sc.pair) && getAddress(p.args.to as string) === getAddress(sc.wallet.address))
+        .filter(
+            (p) =>
+                p?.name === 'Transfer' &&
+                getAddress(p.args.from as string) === getAddress(sc.pair) &&
+                getAddress(p.args.to as string) === getAddress(sc.wallet.address),
+        )
         .map((p) => p!.args.value as bigint);
     expect(outs).toHaveLength(1);
     return outs[0];
@@ -283,7 +316,16 @@ async function assertFullExitComplete(sc: Scenario<'v3'>, held: Held, sell: Deco
     expect(decoded.map((e) => e.amountOut)).toEqual([out.toString()]);
     // The database: a V3 sell row carrying that hash and receipt, the buy row sold, exit_state gone.
     const sold = rowsOf(sc, 'sell');
-    expect(sold).toEqual([expect.objectContaining({ tx_hash: sell.hash, amount_in: held.bought.toString(), amount_out: out.toString(), status: 'sold', pool_type: 'v3', fee_tier: sc.feeTier })]);
+    expect(sold).toEqual([
+        expect.objectContaining({
+            tx_hash: sell.hash,
+            amount_in: held.bought.toString(),
+            amount_out: out.toString(),
+            status: 'sold',
+            pool_type: 'v3',
+            fee_tier: sc.feeTier,
+        }),
+    ]);
     expect(rowsOf(sc, 'buy')[0].status).toBe('sold');
     expect(exitStateRow(sc, held.tradeId)).toBeUndefined();
 }
@@ -349,11 +391,22 @@ describe('golden master: Flashbots V3 buys with each exit type (CHAR-02)', () =>
                 // The partial-sell row carries the receipt the node returns for the sell.
                 const out = await receiptWethOut(sc, sell.hash);
                 const partial = rowsOf(sc, 'partial_sell');
-                expect(partial).toEqual([expect.objectContaining({ tx_hash: sell.hash, amount_in: quarter.toString(), amount_out: out.toString(), status: 'sold', pool_type: 'v3', fee_tier: sc.feeTier })]);
+                expect(partial).toEqual([
+                    expect.objectContaining({
+                        tx_hash: sell.hash,
+                        amount_in: quarter.toString(),
+                        amount_out: out.toString(),
+                        status: 'sold',
+                        pool_type: 'v3',
+                        fee_tier: sc.feeTier,
+                    }),
+                ]);
                 // The position stays open with its tier recorded; no full exit fired.
                 expect(rowsOf(sc, 'buy')[0].status).toBe('pending');
                 // Plan 24-17 Task 9 (AUD-EXIT-025, D-36): the completed tier is stored by target value (was the index '[0]').
-                const st = sc.graph.db.prepare('SELECT partial_tiers_completed, partial_tiers_completed_targets FROM exit_state WHERE trade_id = ?').get(held.tradeId) as { partial_tiers_completed: string; partial_tiers_completed_targets: string } | undefined;
+                const st = sc.graph.db
+                    .prepare('SELECT partial_tiers_completed, partial_tiers_completed_targets FROM exit_state WHERE trade_id = ?')
+                    .get(held.tradeId) as { partial_tiers_completed: string; partial_tiers_completed_targets: string } | undefined;
                 expect(st).toEqual({ partial_tiers_completed: '[]', partial_tiers_completed_targets: '["2"]' });
                 expect(rowsOf(sc, 'sell')).toEqual([]);
                 for (const op of ['exit.trigger.trailing-stop', 'exit.trigger.stop-loss', 'exit.trigger.urgency']) expect(opLogged(op)).toBe(false);
@@ -400,7 +453,12 @@ describe('golden master: Flashbots V3 buys with each exit type (CHAR-02)', () =>
                 expect(sc.graph.exitEngine.exitConfig.urgencyWindowMs).toBe(30 * 60_000);
                 const fromSubmit = sc.node.submitted.length;
                 // The quiet window: a block every 12 s, 1 s steps, until the urgency exit fires.
-                const lastBlockAt = await driveSlots(sc, { until: () => opLogged('exit.trigger.urgency'), what: 'the urgency exit firing', maxVirtualMs: 40 * 60_000, stepMs: 1_000 });
+                const lastBlockAt = await driveSlots(sc, {
+                    until: () => opLogged('exit.trigger.urgency'),
+                    what: 'the urgency exit firing',
+                    maxVirtualMs: 40 * 60_000,
+                    stepMs: 1_000,
+                });
                 // Then the exit itself at the normal step.
                 await driveSlots(sc, { until: () => closed(sc, held), what: 'the urgency exit closing the position', lastBlockAt });
                 sell = onlySell(sc, fromSubmit);

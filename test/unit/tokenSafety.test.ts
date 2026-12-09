@@ -75,7 +75,7 @@ const mockMaxTransactionAmount = vi.fn().mockRejectedValue(new Error('not found'
 
 // Mock ethers module -- intercept Contract constructor
 vi.mock('ethers', async () => {
-    const actual = await vi.importActual('ethers') as Record<string, unknown>;
+    const actual = (await vi.importActual('ethers')) as Record<string, unknown>;
     return {
         ...actual,
         Contract: vi.fn().mockImplementation(function (this: Record<string, unknown>) {
@@ -142,7 +142,7 @@ beforeEach(async () => {
     mockProviderInstance.getCode = vi.fn().mockResolvedValue('0x6080604052');
 
     // Re-register Contract mock implementation (mockReset: true in config clears it)
-    const { Contract, Wallet } = await import('ethers') as Record<string, ReturnType<typeof vi.fn>>;
+    const { Contract, Wallet } = (await import('ethers')) as Record<string, ReturnType<typeof vi.fn>>;
     Contract.mockImplementation(function () {
         return {
             swapExactETHForTokens: Object.assign(mockSwapExactETHForTokens, {
@@ -173,7 +173,7 @@ beforeEach(async () => {
     });
 
     // Re-register getProvider mock
-    const providerMod = await import('../../src/utils/provider') as Record<string, ReturnType<typeof vi.fn>>;
+    const providerMod = (await import('../../src/utils/provider')) as Record<string, ReturnType<typeof vi.fn>>;
     providerMod.getProvider.mockReturnValue(mockProviderInstance);
 
     tokenSafetyModule = await import('../../src/utils/tokenSafety');

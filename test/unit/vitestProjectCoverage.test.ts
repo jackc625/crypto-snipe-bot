@@ -65,7 +65,8 @@ function loadProjects(): Project[] {
     const projects = (config as { test?: { projects?: unknown[] } }).test?.projects;
     if (!Array.isArray(projects)) throw new Error('vitest.config.ts has no test.projects list');
     return projects.map((p, i) => {
-        if (typeof p !== 'object' || p === null) throw new Error(`test.projects[${i}] is not an inline project (a project in another file cannot be checked here)`);
+        if (typeof p !== 'object' || p === null)
+            throw new Error(`test.projects[${i}] is not an inline project (a project in another file cannot be checked here)`);
         const t = (p as { test?: { name?: unknown; include?: unknown; exclude?: unknown } }).test;
         if (!t || typeof t.name !== 'string' || !Array.isArray(t.include) || !t.include.every((g) => typeof g === 'string'))
             throw new Error(`test.projects[${i}] has no test.name and string test.include list`);
@@ -106,12 +107,17 @@ describe('WR-30: every test file under test/ belongs to exactly one Vitest proje
             return o.length === 1 ? [] : [`${f} -> ${o.length ? o.join(', ') : 'no project (never runs)'}`];
         });
         expect(bad, 'test files outside exactly one project').toEqual([]);
-        for (const name of EXPECTED_PROJECTS) expect(files.some((f) => owners(f, projects)[0] === name), `project ${name} owns a file`).toBe(true);
+        for (const name of EXPECTED_PROJECTS)
+            expect(
+                files.some((f) => owners(f, projects)[0] === name),
+                `project ${name} owns a file`,
+            ).toBe(true);
     });
 
     it('the matcher reports the orphans the review names, and accepts the files a project includes', () => {
         const projects = loadProjects();
-        for (const f of ['test/scripts/x.test.ts', 'test/unit/x.spec.ts', 'test/unit/x.test.mts', 'test/unit/x.test.tsx', 'test/x.test.ts']) expect(owners(f, projects), f).toEqual([]);
+        for (const f of ['test/scripts/x.test.ts', 'test/unit/x.spec.ts', 'test/unit/x.test.mts', 'test/unit/x.test.tsx', 'test/x.test.ts'])
+            expect(owners(f, projects), f).toEqual([]);
         expect(owners('test/unit/a/b/x.test.ts', projects)).toEqual(['unit']);
         expect(owners('test/realpath/x.test.ts', projects)).toEqual(['realpath']);
         expect(owners('test/fork/x.test.ts', projects)).toEqual(['fork']);

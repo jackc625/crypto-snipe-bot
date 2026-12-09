@@ -53,36 +53,40 @@ function pageUsesModule(): boolean {
 }
 
 describe('AUD-DASH-013: the Stop note claims anti-rug protection it never checked', () => {
-    it('stop-note-claims-protection: before the positions load, with one position, and with no anti-rug state reported, the note claims protection', { timeout: 120_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } })) as Scenario<'v2'>;
-        await heldPosition(sc);
-        const { dash, cookie } = await openDashboard(sc);
-        const reply = await stepUntil(dash.request('GET', '/api/positions', { cookie }));
-        expect(reply.status).toBe(200);
-        const positions = (reply.body as { positions: Array<{ chain: string }> }).positions;
-        expect(positions.filter((p) => p.chain === 'eth')).toHaveLength(1);
-        const health = harnessState()
-            .broadcasts.filter((b) => b.type === 'chain_ws_health_change' && (b.data as { chain?: string }).chain === 'eth')
-            .map((b) => b.data as { chain: string; state: string })
-            .at(-1);
-        expect(health?.state, "the bot's last anti-rug state for eth").toBe('connected');
+    it(
+        'stop-note-claims-protection: before the positions load, with one position, and with no anti-rug state reported, the note claims protection',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } })) as Scenario<'v2'>;
+            await heldPosition(sc);
+            const { dash, cookie } = await openDashboard(sc);
+            const reply = await stepUntil(dash.request('GET', '/api/positions', { cookie }));
+            expect(reply.status).toBe(200);
+            const positions = (reply.body as { positions: Array<{ chain: string }> }).positions;
+            expect(positions.filter((p) => p.chain === 'eth')).toHaveLength(1);
+            const health = harnessState()
+                .broadcasts.filter((b) => b.type === 'chain_ws_health_change' && (b.data as { chain?: string }).chain === 'eth')
+                .map((b) => b.data as { chain: string; state: string })
+                .at(-1);
+            expect(health?.state, "the bot's last anti-rug state for eth").toBe('connected');
 
-        const wired = pageUsesModule();
-        const note = (list: Array<{ chain: string }>, loaded: boolean, healthMap: Record<string, { state: string } | undefined>): string | null =>
-            wired ? stopNote('eth', list, loaded, healthMap) : null;
-        const beforeLoad = note([], false, { eth: health });
-        const protectedNote = note(positions, true, { eth: health });
-        const healthNotReported = note(positions, true, {});
+            const wired = pageUsesModule();
+            const note = (list: Array<{ chain: string }>, loaded: boolean, healthMap: Record<string, { state: string } | undefined>): string | null =>
+                wired ? stopNote('eth', list, loaded, healthMap) : null;
+            const beforeLoad = note([], false, { eth: health });
+            const protectedNote = note(positions, true, { eth: health });
+            const healthNotReported = note(positions, true, {});
 
-        // closes-finding: AUD-DASH-013
-        fixedBug(ctx, 'AUD-DASH-013', {
-            claim: 'stop-note-claims-protection',
-            correct: {
-                beforeLoad: 'Stopped: no new buys.',
-                protected: 'Stopped: no new buys. Anti-rug still protects 1 held position.',
-                healthNotReported: 'Stopped: no new buys. 1 held position; anti-rug is not reported yet on this chain: check the Anti-Rug Monitor.',
-            },
-            actual: { beforeLoad, protected: protectedNote, healthNotReported },
-        });
-    });
+            // closes-finding: AUD-DASH-013
+            fixedBug(ctx, 'AUD-DASH-013', {
+                claim: 'stop-note-claims-protection',
+                correct: {
+                    beforeLoad: 'Stopped: no new buys.',
+                    protected: 'Stopped: no new buys. Anti-rug still protects 1 held position.',
+                    healthNotReported: 'Stopped: no new buys. 1 held position; anti-rug is not reported yet on this chain: check the Anti-Rug Monitor.',
+                },
+                actual: { beforeLoad, protected: protectedNote, healthNotReported },
+            });
+        },
+    );
 });

@@ -62,25 +62,33 @@ function lineOf(fn: string): number {
 }
 
 describe('AUD-SCRIPTS-021: the signing census checks only the wallet half of the (chain, wallet) lock key', () => {
-    it('wrong-chain-lock-counts-as-locked: a lock naming the wrong chain (a literal, or another context) reads locked and the gate passes', { timeout: 120_000 }, (ctx) => {
-        const dir = writeFixture({ ...baseGateFiles(20), 'src/wrongchain.ts': WRONG_CHAIN_SRC });
-        let res: ReturnType<typeof gateOnRoot>;
-        try {
-            res = gateOnRoot(dir);
-        } finally {
-            fs.rmSync(dir, { recursive: true, force: true });
-        }
-        // Setup facts: the census ran, and it found exactly the two signing sites of the new file.
-        expect(res.run).not.toBeNull();
-        const sites = res.run!.result.sites.filter((s) => s.file === 'src/wrongchain.ts' && s.kind === 'tx-signing');
-        expect(sites.map((s) => s.line).sort((a, b) => a - b)).toEqual([lineOf('wrongChainLiteral'), lineOf('wrongChainCtx')]);
-        const statusOf = (fn: string): string | null => sites.find((s) => s.line === lineOf(fn))?.lock_status ?? null;
+    it(
+        'wrong-chain-lock-counts-as-locked: a lock naming the wrong chain (a literal, or another context) reads locked and the gate passes',
+        { timeout: 120_000 },
+        (ctx) => {
+            const dir = writeFixture({ ...baseGateFiles(20), 'src/wrongchain.ts': WRONG_CHAIN_SRC });
+            let res: ReturnType<typeof gateOnRoot>;
+            try {
+                res = gateOnRoot(dir);
+            } finally {
+                fs.rmSync(dir, { recursive: true, force: true });
+            }
+            // Setup facts: the census ran, and it found exactly the two signing sites of the new file.
+            expect(res.run).not.toBeNull();
+            const sites = res.run!.result.sites.filter((s) => s.file === 'src/wrongchain.ts' && s.kind === 'tx-signing');
+            expect(sites.map((s) => s.line).sort((a, b) => a - b)).toEqual([lineOf('wrongChainLiteral'), lineOf('wrongChainCtx')]);
+            const statusOf = (fn: string): string | null => sites.find((s) => s.line === lineOf(fn))?.lock_status ?? null;
 
-        // closes-finding: AUD-SCRIPTS-021
-        fixedBug(ctx, 'AUD-SCRIPTS-021', {
-            claim: 'wrong-chain-lock-counts-as-locked',
-            correct: { wrongChainLiteral: 'unknown', wrongChainCtx: 'unknown', gateProblems: ['unknown-lock'] },
-            actual: { wrongChainLiteral: statusOf('wrongChainLiteral'), wrongChainCtx: statusOf('wrongChainCtx'), gateProblems: [...new Set(res.problems.map((p) => p.code))].sort() },
-        });
-    });
+            // closes-finding: AUD-SCRIPTS-021
+            fixedBug(ctx, 'AUD-SCRIPTS-021', {
+                claim: 'wrong-chain-lock-counts-as-locked',
+                correct: { wrongChainLiteral: 'unknown', wrongChainCtx: 'unknown', gateProblems: ['unknown-lock'] },
+                actual: {
+                    wrongChainLiteral: statusOf('wrongChainLiteral'),
+                    wrongChainCtx: statusOf('wrongChainCtx'),
+                    gateProblems: [...new Set(res.problems.map((p) => p.code))].sort(),
+                },
+            });
+        },
+    );
 });

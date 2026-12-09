@@ -277,12 +277,7 @@ vi.mock('../../src/utils/logger', () => ({
 
 // Helper: raw http POST/GET against a mounted express app (matches
 // test/integration/api/controls.test.ts pattern).
-async function httpRequest(
-    app: express.Express,
-    method: 'GET' | 'POST',
-    path: string,
-    body?: unknown,
-): Promise<{ status: number; body: any }> {
+async function httpRequest(app: express.Express, method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ status: number; body: any }> {
     return new Promise((resolve, reject) => {
         const http = require('http');
         const server = app.listen(0, '127.0.0.1', () => {
@@ -486,15 +481,18 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
             maxCapital: '1.0',
             gasBuffer: '0.005',
             blockAgeToleranceSec: 300,
-            honeypotChecker: { deployedAddress: '0x0000000000000000000000000000000000000001', method: 'exactInputSingle', maxBuyTaxBps: 1000, maxSellTaxBps: 1000 },
+            honeypotChecker: {
+                deployedAddress: '0x0000000000000000000000000000000000000001',
+                method: 'exactInputSingle',
+                maxBuyTaxBps: 1000,
+                maxSellTaxBps: 1000,
+            },
             antiRug: {},
             allowlist: [],
             explorerUrl: 'https://etherscan.io',
         };
         buildChainRegistrySpy.mockReturnValue(new Map([['eth', chainShape]]));
-        getEnabledChainsSpy.mockImplementation((reg: Map<string, unknown>) =>
-            Array.from(reg.values()).filter((c: any) => c.enabled),
-        );
+        getEnabledChainsSpy.mockImplementation((reg: Map<string, unknown>) => Array.from(reg.values()).filter((c: any) => c.enabled));
         createChainContextSpy.mockImplementation((chain: any) => ({
             chain,
             httpProvider: {
@@ -522,7 +520,9 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
         vi.doMock('../../src/utils/db', () => {
             const stmt = { run: vi.fn(), get: vi.fn(), all: vi.fn().mockReturnValue([]) };
             return {
-                listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
+                listChainStops: { all: () => [] },
+                insertChainStop: { run: () => ({ changes: 1 }) },
+                deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
                 db: { prepare: vi.fn().mockReturnValue(stmt), pragma: vi.fn(), exec: vi.fn(), transaction: vi.fn().mockImplementation((fn: any) => fn) },
                 insertTrade: { run: vi.fn() },
                 // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -713,13 +713,7 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
         const dex = { name: 'uniswap-v2', dexType: 'v2', factoryAddress: '0xFactory', routerAddress: '0xRouter' };
         const targetToken = '0xToken0000000000000000000000000000000000001';
 
-        await (bot as any).handleNewPairForChain(
-            ctx as any,
-            dex as any,
-            ctx.chain.wethAddress,
-            targetToken,
-            '0xPair',
-        );
+        await (bot as any).handleNewPairForChain(ctx as any, dex as any, ctx.chain.wethAddress, targetToken, '0xPair');
 
         // Observable (e): CP1 fires.
         const cp1Log = loggerInfoSpy.mock.calls.find(([fields]: any) => fields && fields.op === 'killswitch.cp1');

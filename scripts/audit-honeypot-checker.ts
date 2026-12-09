@@ -78,7 +78,9 @@ async function main() {
                         console.log(`Total outgoing transactions: ${wdata.result.length}`);
                         console.log(`Most recent transactions (last 5):`);
                         for (const tx of wdata.result.slice(0, 5)) {
-                            console.log(`  ${new Date(Number(tx.timeStamp) * 1000).toISOString()} -> ${tx.to || '(contract creation)'} (${tx.isError === '1' ? 'FAILED' : 'ok'})  tx: ${tx.hash}`);
+                            console.log(
+                                `  ${new Date(Number(tx.timeStamp) * 1000).toISOString()} -> ${tx.to || '(contract creation)'} (${tx.isError === '1' ? 'FAILED' : 'ok'})  tx: ${tx.hash}`,
+                            );
                         }
                     } else {
                         console.log(`(Etherscan returned: ${wdata.message || 'unknown'})`);

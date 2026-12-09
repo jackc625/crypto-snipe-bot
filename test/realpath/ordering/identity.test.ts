@@ -111,37 +111,61 @@ function expectDuplicate(err: DuplicateError | null, mod: GuardedModule): void {
 const IDENTITY_TEST_TIMEOUT_MS = 60_000;
 
 describe('duplicate-load guard (the real registerSingleton) in a scenario graph', () => {
-    it.each(GUARDED)('$name: a second copy in the same epoch is refused with SINGLETON_DUPLICATE', async (mod) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const epoch = await graphEpoch();
-        expectDuplicate(await loadSecondCopy(mod), mod);
-        // The refused copy changed nothing: the graph's own module and epoch are the ones it loaded.
-        expect(await graphEpoch()).toBe(epoch);
-        const graphCopy: Record<string, unknown> = { exitManager: sc.graph.exitManager, exitEngine: sc.graph.exitEngine, antiRugDetector: sc.graph.detector };
-        const first = await mod.load();
-        if (mod.name in graphCopy) expect(first).toBe(graphCopy[mod.name]);
-        expect(await mod.load()).toBe(first);
-    }, IDENTITY_TEST_TIMEOUT_MS);
+    it.each(GUARDED)(
+        '$name: a second copy in the same epoch is refused with SINGLETON_DUPLICATE',
+        async (mod) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const epoch = await graphEpoch();
+            expectDuplicate(await loadSecondCopy(mod), mod);
+            // The refused copy changed nothing: the graph's own module and epoch are the ones it loaded.
+            expect(await graphEpoch()).toBe(epoch);
+            const graphCopy: Record<string, unknown> = {
+                exitManager: sc.graph.exitManager,
+                exitEngine: sc.graph.exitEngine,
+                antiRugDetector: sc.graph.detector,
+            };
+            const first = await mod.load();
+            if (mod.name in graphCopy) expect(first).toBe(graphCopy[mod.name]);
+            expect(await mod.load()).toBe(first);
+        },
+        IDENTITY_TEST_TIMEOUT_MS,
+    );
 
-    it('a whole-graph reset (restartGraph, a new epoch) is allowed, every guarded module loads again, and the guard stays armed in the new epoch', async () => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
-        const before = { epoch: await graphEpoch(), exitManager: sc.graph.exitManager, exitEngine: sc.graph.exitEngine, detector: sc.graph.detector, nonceAuthority: await import('../../../src/utils/nonceAuthority') };
+    it(
+        'a whole-graph reset (restartGraph, a new epoch) is allowed, every guarded module loads again, and the guard stays armed in the new epoch',
+        async () => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
+            const before = {
+                epoch: await graphEpoch(),
+                exitManager: sc.graph.exitManager,
+                exitEngine: sc.graph.exitEngine,
+                detector: sc.graph.detector,
+                nonceAuthority: await import('../../../src/utils/nonceAuthority'),
+            };
 
-        // The reset loads all four guarded modules again; none is refused.
-        await restartGraph(sc);
-        const after = { epoch: await graphEpoch(), exitManager: sc.graph.exitManager, exitEngine: sc.graph.exitEngine, detector: sc.graph.detector, nonceAuthority: await import('../../../src/utils/nonceAuthority') };
-        expect(after.epoch).not.toBe(before.epoch);
-        expect(after.exitManager).not.toBe(before.exitManager);
-        expect(after.exitEngine).not.toBe(before.exitEngine);
-        expect(after.detector).not.toBe(before.detector);
-        expect(after.nonceAuthority).not.toBe(before.nonceAuthority);
-        // The restarted graph works: its registries answer and its database is the same file.
-        expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(false);
-        expect(sc.graph.detector.getRegisteredPositions('eth')).toEqual([]);
-        expect(sc.graph.db.open).toBe(true);
+            // The reset loads all four guarded modules again; none is refused.
+            await restartGraph(sc);
+            const after = {
+                epoch: await graphEpoch(),
+                exitManager: sc.graph.exitManager,
+                exitEngine: sc.graph.exitEngine,
+                detector: sc.graph.detector,
+                nonceAuthority: await import('../../../src/utils/nonceAuthority'),
+            };
+            expect(after.epoch).not.toBe(before.epoch);
+            expect(after.exitManager).not.toBe(before.exitManager);
+            expect(after.exitEngine).not.toBe(before.exitEngine);
+            expect(after.detector).not.toBe(before.detector);
+            expect(after.nonceAuthority).not.toBe(before.nonceAuthority);
+            // The restarted graph works: its registries answer and its database is the same file.
+            expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(false);
+            expect(sc.graph.detector.getRegisteredPositions('eth')).toEqual([]);
+            expect(sc.graph.db.open).toBe(true);
 
-        // In the new epoch a second copy is still refused, for every guarded module.
-        for (const mod of GUARDED) expectDuplicate(await loadSecondCopy(mod), mod);
-        expect(await graphEpoch()).toBe(after.epoch);
-    }, IDENTITY_TEST_TIMEOUT_MS);
+            // In the new epoch a second copy is still refused, for every guarded module.
+            for (const mod of GUARDED) expectDuplicate(await loadSecondCopy(mod), mod);
+            expect(await graphEpoch()).toBe(after.epoch);
+        },
+        IDENTITY_TEST_TIMEOUT_MS,
+    );
 });

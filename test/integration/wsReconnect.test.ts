@@ -26,8 +26,11 @@ describe('WebSocket provider cache lifecycle', () => {
         vi.doMock('../../src/utils/logger', () => ({
             logger: {
                 child: () => ({
-                    info: vi.fn(), warn: vi.fn(), debug: vi.fn(),
-                    error: vi.fn(), fatal: vi.fn(),
+                    info: vi.fn(),
+                    warn: vi.fn(),
+                    debug: vi.fn(),
+                    error: vi.fn(),
+                    fatal: vi.fn(),
                 }),
             },
         }));
@@ -61,7 +64,10 @@ describe('WebSocket provider cache lifecycle', () => {
                         }
                     },
                     Wallet: class MockWallet {
-                        constructor(public key: string, public provider?: any) {}
+                        constructor(
+                            public key: string,
+                            public provider?: any,
+                        ) {}
                     },
                 },
             };
@@ -133,9 +139,7 @@ describe('WebSocket reconnect exponential backoff', () => {
             reconnectDelay = Math.min(reconnectDelay * 2, maxDelay);
         }
 
-        expect(delays).toEqual([
-            1000, 2000, 4000, 8000, 16000, 32000, 60000, 60000,
-        ]);
+        expect(delays).toEqual([1000, 2000, 4000, 8000, 16000, 32000, 60000, 60000]);
     });
 
     it('successful reconnect resets delay to 1000ms', () => {
@@ -200,24 +204,15 @@ describe('RPC disconnect behavior', () => {
     it('provider methods throw after disconnect, caller catches gracefully', async () => {
         // Create a mock provider that simulates disconnected state
         const disconnectedProvider = createMockProvider({
-            getBlockNumber: vi.fn().mockRejectedValue(
-                new Error('WebSocket is not connected')
-            ),
-            call: vi.fn().mockRejectedValue(
-                new Error('WebSocket is not connected')
-            ),
-            getTransactionCount: vi.fn().mockRejectedValue(
-                new Error('could not detect network')
-            ),
+            getBlockNumber: vi.fn().mockRejectedValue(new Error('WebSocket is not connected')),
+            call: vi.fn().mockRejectedValue(new Error('WebSocket is not connected')),
+            getTransactionCount: vi.fn().mockRejectedValue(new Error('could not detect network')),
         });
 
         // Verify methods throw with expected error messages
-        await expect(disconnectedProvider.getBlockNumber())
-            .rejects.toThrow('WebSocket is not connected');
-        await expect(disconnectedProvider.call())
-            .rejects.toThrow('WebSocket is not connected');
-        await expect(disconnectedProvider.getTransactionCount())
-            .rejects.toThrow('could not detect network');
+        await expect(disconnectedProvider.getBlockNumber()).rejects.toThrow('WebSocket is not connected');
+        await expect(disconnectedProvider.call()).rejects.toThrow('WebSocket is not connected');
+        await expect(disconnectedProvider.getTransactionCount()).rejects.toThrow('could not detect network');
 
         // Verify that wrapping in try/catch handles gracefully
         let fallbackUsed = false;
@@ -231,9 +226,7 @@ describe('RPC disconnect behavior', () => {
 
     it('ECONNRESET error is caught and logged without crashing', async () => {
         const errorProvider = createMockProvider({
-            getBlockNumber: vi.fn().mockRejectedValue(
-                new Error('read ECONNRESET')
-            ),
+            getBlockNumber: vi.fn().mockRejectedValue(new Error('read ECONNRESET')),
         });
 
         // Simulate how bot code handles provider errors:

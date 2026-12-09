@@ -55,7 +55,9 @@ import { incomingHolder, stepUntilOrFor } from './fixtures/AUD-API-001-dashboard
 import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock';
 
 const ERC20 = new Interface(['function approve(address spender, uint256 amount) returns (bool)']);
-const ROUTER = new Interface(['function swapExactTokensForETHSupportingFeeOnTransferTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)']);
+const ROUTER = new Interface([
+    'function swapExactTokensForETHSupportingFeeOnTransferTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)',
+]);
 const APPROVE = ERC20.getFunction('approve')!.selector;
 const SWAP = ROUTER.getFunction('swapExactTokensForETHSupportingFeeOnTransferTokens')!;
 
@@ -85,91 +87,110 @@ function decodeSigned(s: Submitted): SignedTx {
 type SimulateSell = (tokenAddress: string, wallet: unknown) => Promise<boolean>;
 
 describe('AUD-BUY-007: the dead simulateSell signs a real approve of the whole balance, outside the nonce lock', () => {
-    it('simulate-sell-signs-approve-outside-nonce-lock: calling simulateSell on a held token signs one approve while the wallet lock is held', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const { CONFIG } = await import('../../../src/config');
-        // The ETH scenario's V2 router is the legacy CONFIG.routerAddress simulateSell uses.
-        expect(getAddress(sc.dex.routerAddress)).toBe(getAddress(CONFIG.routerAddress));
-        expect(getAddress(sc.weth)).toBe(getAddress(CONFIG.wethAddress));
-        const router = getAddress(CONFIG.routerAddress);
-        const wallet = sc.wallet.address.toLowerCase();
-        const fromWallet = (from: number): Submitted[] => sc.node.submitted.slice(from).filter((s) => s.tx.from?.toLowerCase() === wallet);
+    it(
+        'simulate-sell-signs-approve-outside-nonce-lock: calling simulateSell on a held token signs one approve while the wallet lock is held',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const { CONFIG } = await import('../../../src/config');
+            // The ETH scenario's V2 router is the legacy CONFIG.routerAddress simulateSell uses.
+            expect(getAddress(sc.dex.routerAddress)).toBe(getAddress(CONFIG.routerAddress));
+            expect(getAddress(sc.weth)).toBe(getAddress(CONFIG.wethAddress));
+            const router = getAddress(CONFIG.routerAddress);
+            const wallet = sc.wallet.address.toLowerCase();
+            const fromWallet = (from: number): Submitted[] => sc.node.submitted.slice(from).filter((s) => s.tx.from?.toLowerCase() === wallet);
 
-        // A held token: a real transfer from another holder, mined.
-        const holder = incomingHolder(sc, { bought: 0n, holding: HOLDER_BALANCE });
-        const { hash } = await holder.send(HELD);
-        sc.node.mine({ include: [hash] });
-        expect(sc.node.isMined(hash)).toBe(true);
+            // A held token: a real transfer from another holder, mined.
+            const holder = incomingHolder(sc, { bought: 0n, holding: HOLDER_BALANCE });
+            const { hash } = await holder.send(HELD);
+            sc.node.mine({ include: [hash] });
+            expect(sc.node.isMined(hash)).toBe(true);
 
-        // The router's answer to the swap's eth_call, as the real router gives it at the latest
-        // block: transferFrom needs a mined allowance of at least amountIn.
-        const minedAllowance = (): bigint => {
-            let allowance = 0n;
-            for (const s of sc.node.submitted) {
-                if (s.status !== 'mined' || s.tx.from?.toLowerCase() !== wallet || !s.tx.to || getAddress(s.tx.to) !== getAddress(sc.token) || s.tx.data.slice(0, 10) !== APPROVE) continue;
-                const a = ERC20.decodeFunctionData('approve', s.tx.data);
-                if (getAddress(a[0] as string) === router) allowance = a[1] as bigint;
-            }
-            return allowance;
-        };
-        sc.node.setRead(router, SWAP.format('sighash'), ({ args }) => (minedAllowance() < (args[0] as bigint) ? revertReason('TransferHelper: TRANSFER_FROM_FAILED') : '0x'));
+            // The router's answer to the swap's eth_call, as the real router gives it at the latest
+            // block: transferFrom needs a mined allowance of at least amountIn.
+            const minedAllowance = (): bigint => {
+                let allowance = 0n;
+                for (const s of sc.node.submitted) {
+                    if (
+                        s.status !== 'mined' ||
+                        s.tx.from?.toLowerCase() !== wallet ||
+                        !s.tx.to ||
+                        getAddress(s.tx.to) !== getAddress(sc.token) ||
+                        s.tx.data.slice(0, 10) !== APPROVE
+                    )
+                        continue;
+                    const a = ERC20.decodeFunctionData('approve', s.tx.data);
+                    if (getAddress(a[0] as string) === router) allowance = a[1] as bigint;
+                }
+                return allowance;
+            };
+            sc.node.setRead(router, SWAP.format('sighash'), ({ args }) =>
+                minedAllowance() < (args[0] as bigint) ? revertReason('TransferHelper: TRANSFER_FROM_FAILED') : '0x',
+            );
 
-        // Hold the wallet's nonce lock (the graph's own withNonceLock) for the window.
-        const withNonceLock = await graphWithNonceLock();
-        let entered = false;
-        let release!: () => void;
-        const gate = new Promise<void>((r) => {
-            release = r;
-        });
-        const lockHeld = withNonceLock(sc.ctx.chain.name, sc.wallet.address, async () => {
-            entered = true;
-            await gate;
-        });
-        await stepUntilTrue(() => entered, { what: 'the test taking the wallet nonce lock' });
-
-        const fromSubmit = sc.node.submitted.length;
-        const fromLog = recordedLogs().length;
-        const fromCall = sc.node.callLog.length;
-        // The graph's own module instance (loadGraph reset the registry, then imported the graph).
-        const tokenSafety = (await import('../../../src/utils/tokenSafety')) as unknown as Record<string, unknown>;
-        const simulateSell = tokenSafety.simulateSell as SimulateSell | undefined;
-        let settled = false;
-        let returned: boolean | undefined;
-        let signedWhileNonceLockHeld = 0;
-        if (typeof simulateSell === 'function') {
-            const call = simulateSell(sc.token, sc.wallet).then((v) => {
-                settled = true;
-                returned = v;
-                return v;
+            // Hold the wallet's nonce lock (the graph's own withNonceLock) for the window.
+            const withNonceLock = await graphWithNonceLock();
+            let entered = false;
+            let release!: () => void;
+            const gate = new Promise<void>((r) => {
+                release = r;
             });
-            await stepUntilOrFor(() => settled, WINDOW_MS);
-            signedWhileNonceLockHeld = fromWallet(fromSubmit).length;
-            release();
-            await stepUntil(lockHeld);
-            await stepUntil(call);
-        } else {
-            // The recommended fix deleted the function: nothing can sign through it.
-            release();
-            await stepUntil(lockHeld);
-        }
-        const signed = fromWallet(fromSubmit).map(decodeSigned);
+            const lockHeld = withNonceLock(sc.ctx.chain.name, sc.wallet.address, async () => {
+                entered = true;
+                await gate;
+            });
+            await stepUntilTrue(() => entered, { what: 'the test taking the wallet nonce lock' });
 
-        // closes-finding: AUD-BUY-007
-        fixedBug(ctx, 'AUD-BUY-007', {
-            claim: 'simulate-sell-signs-approve-outside-nonce-lock',
-            correct: { signed: [] as SignedTx[], signedWhileNonceLockHeld: 0 },
-            actual: { signed, signedWhileNonceLockHeld },
-        });
+            const fromSubmit = sc.node.submitted.length;
+            const fromLog = recordedLogs().length;
+            const fromCall = sc.node.callLog.length;
+            // The graph's own module instance (loadGraph reset the registry, then imported the graph).
+            const tokenSafety = (await import('../../../src/utils/tokenSafety')) as unknown as Record<string, unknown>;
+            const simulateSell = tokenSafety.simulateSell as SimulateSell | undefined;
+            let settled = false;
+            let returned: boolean | undefined;
+            let signedWhileNonceLockHeld = 0;
+            if (typeof simulateSell === 'function') {
+                const call = simulateSell(sc.token, sc.wallet).then((v) => {
+                    settled = true;
+                    returned = v;
+                    return v;
+                });
+                await stepUntilOrFor(() => settled, WINDOW_MS);
+                signedWhileNonceLockHeld = fromWallet(fromSubmit).length;
+                release();
+                await stepUntil(lockHeld);
+                await stepUntil(call);
+            } else {
+                // The recommended fix deleted the function: nothing can sign through it.
+                release();
+                await stepUntil(lockHeld);
+            }
+            const signed = fromWallet(fromSubmit).map(decodeSigned);
 
-        // Counterparts of the old detail pins (the call settled inside the window, the approve took
-        // the next nonce and stayed pending, the router eth_call reverted, the warning and false):
-        // the graph's tokenSafety module has no simulateSell, nothing was sent, no router swap was
-        // simulated and no "Sell simulation failed" warning was logged.
-        expect(simulateSell).toBeUndefined();
-        expect(sc.node.submitted.length).toBe(fromSubmit);
-        expect(sc.node.callLog.slice(fromCall).filter((c) => c.method === 'eth_call' && c.to === router.toLowerCase() && c.selector === SWAP.selector)).toHaveLength(0);
-        expect(recordedLogs().slice(fromLog).filter((l) => l.msg === 'Sell simulation failed')).toHaveLength(0);
-    });
+            // closes-finding: AUD-BUY-007
+            fixedBug(ctx, 'AUD-BUY-007', {
+                claim: 'simulate-sell-signs-approve-outside-nonce-lock',
+                correct: { signed: [] as SignedTx[], signedWhileNonceLockHeld: 0 },
+                actual: { signed, signedWhileNonceLockHeld },
+            });
+
+            // Counterparts of the old detail pins (the call settled inside the window, the approve took
+            // the next nonce and stayed pending, the router eth_call reverted, the warning and false):
+            // the graph's tokenSafety module has no simulateSell, nothing was sent, no router swap was
+            // simulated and no "Sell simulation failed" warning was logged.
+            expect(simulateSell).toBeUndefined();
+            expect(sc.node.submitted.length).toBe(fromSubmit);
+            expect(
+                sc.node.callLog.slice(fromCall).filter((c) => c.method === 'eth_call' && c.to === router.toLowerCase() && c.selector === SWAP.selector),
+            ).toHaveLength(0);
+            expect(
+                recordedLogs()
+                    .slice(fromLog)
+                    .filter((l) => l.msg === 'Sell simulation failed'),
+            ).toHaveLength(0);
+        },
+    );
 
     it('dead-signing-functions-still-defined: no src module declares, exports or imports simulateSell or maybeApproveForChain', async (ctx) => {
         const NAMES = new Set(['simulateSell', 'maybeApproveForChain']);
@@ -177,12 +198,14 @@ describe('AUD-BUY-007: the dead simulateSell signs a real approve of the whole b
         const imports: string[] = [];
         for (const mod of loadRepoModules(['src']).values()) {
             const visit = (node: ts.Node): void => {
-                const named = (n: ts.Node & { name?: ts.Node }): string | null => (n.name && ts.isIdentifier(n.name) && NAMES.has(n.name.text) ? n.name.text : null);
+                const named = (n: ts.Node & { name?: ts.Node }): string | null =>
+                    n.name && ts.isIdentifier(n.name) && NAMES.has(n.name.text) ? n.name.text : null;
                 if (ts.isFunctionDeclaration(node) || ts.isVariableDeclaration(node) || ts.isMethodDeclaration(node)) {
                     const n = named(node as ts.Node & { name?: ts.Node });
                     if (n) declarations.push(`${mod.file}:${n}`);
                 }
-                if (ts.isImportSpecifier(node) && NAMES.has((node.propertyName ?? node.name).text)) imports.push(`${mod.file}:${(node.propertyName ?? node.name).text}`);
+                if (ts.isImportSpecifier(node) && NAMES.has((node.propertyName ?? node.name).text))
+                    imports.push(`${mod.file}:${(node.propertyName ?? node.name).text}`);
                 ts.forEachChild(node, visit);
             };
             visit(mod.sf);

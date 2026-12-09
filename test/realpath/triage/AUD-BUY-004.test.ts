@@ -48,7 +48,9 @@ import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
 import { listen } from './fixtures/AUD-EXIT-002-position';
 import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
 
-const V2_ROUTER = new Interface(['function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)']);
+const V2_ROUTER = new Interface([
+    'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
+]);
 
 function msgCount(msg: string, token?: string): number {
     return recordedLogs().filter((l) => l.msg === msg && (token === undefined || String(l.obj?.token ?? '').toLowerCase() === token.toLowerCase())).length;
@@ -94,7 +96,10 @@ describe('AUD-BUY-004: the already-sniped check is read once, long before the ro
             () => (secondSettled = true),
             () => (secondSettled = true),
         );
-        await stepUntilTrue(() => msgCount('New pair detected') === 2 || secondSettled, { what: 'the second handler passing (or refusing at) the already-sniped check', maxSteps: 20_000 });
+        await stepUntilTrue(() => msgCount('New pair detected') === 2 || secondSettled, {
+            what: 'the second handler passing (or refusing at) the already-sniped check',
+            maxSteps: 20_000,
+        });
         const passedCheck = msgCount('New pair detected');
         const rowsWhenSecondChecked = tokenRows(sc, token).length;
 

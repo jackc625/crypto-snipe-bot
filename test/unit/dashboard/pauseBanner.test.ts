@@ -107,7 +107,8 @@ describe('Phase 20 — PauseBanner.tsx', () => {
 
     it('Test 6: Resume button uses the solid dashboard button style', () => {
         // 20-10: Resume is now a solid bg-accent button, not underlined text.
-        expect(src).toContain('bg-accent text-white');
+        // Both classes in one class string, in any order (prettier-plugin-tailwindcss sorts classes).
+        expect(src).toMatch(/\bbg-accent\b[^`"]*\btext-white\b|\btext-white\b[^`"]*\bbg-accent\b/);
     });
 
     it('imports a lucide-react pause-family icon for visual parity with CB banner', () => {

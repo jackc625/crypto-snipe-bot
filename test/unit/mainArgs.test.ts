@@ -35,7 +35,10 @@ describe('src/main.ts parseMainArgs (D-24 deliberate-buy instruction)', () => {
         expect(parseMainArgs(['--deliberate-buy', '--chain', 'ETH', '--token', TOKEN, '--amount', '0.01'], ENV)).toEqual({
             deliberateBuy: { chain: 'eth', token: getAddress(TOKEN), amountWei: parseEther('0.01'), amountText: '0.01' },
         });
-        expect(parseMainArgs(['--deliberate-buy', '--chain=base', `--token=${TOKEN}`, '--amount=1'], ENV).deliberateBuy).toMatchObject({ chain: 'base', amountWei: parseEther('1') });
+        expect(parseMainArgs(['--deliberate-buy', '--chain=base', `--token=${TOKEN}`, '--amount=1'], ENV).deliberateBuy).toMatchObject({
+            chain: 'base',
+            amountWei: parseEther('1'),
+        });
     });
 
     it('ENABLED_CHAINS unset means eth only, as the chain registry reads it', () => {

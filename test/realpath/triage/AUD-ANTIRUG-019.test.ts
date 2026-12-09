@@ -87,9 +87,21 @@ function isqrt(n: bigint): bigint {
 /** A real Burn or Collect on the pool, from another actor's transaction, mined in its own block. */
 async function poolEvent(sc: Scenario<'v3'>, kind: 'Burn' | 'Collect', owner: string, [lo, hi]: [number, number]): Promise<number> {
     const { node } = sc;
-    const raw = await ACTOR.signTransaction({ chainId: 1, nonce: node.minedCount(ACTOR.address), to: owner, value: 0n, gasLimit: 200_000n, type: 2, maxFeePerGas: 100_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n });
+    const raw = await ACTOR.signTransaction({
+        chainId: 1,
+        nonce: node.minedCount(ACTOR.address),
+        to: owner,
+        value: 0n,
+        gasLimit: 200_000n,
+        type: 2,
+        maxFeePerGas: 100_000_000_000n,
+        maxPriorityFeePerGas: 1_000_000_000n,
+    });
     const hash = node.addForeignTransaction(raw);
-    const ev = kind === 'Burn' ? V3_POOL.encodeEventLog('Burn', [owner, lo, hi, 10n ** 18n, 10n ** 18n, 10n ** 15n]) : V3_POOL.encodeEventLog('Collect', [owner, owner, lo, hi, 10n ** 15n, 10n ** 12n]);
+    const ev =
+        kind === 'Burn'
+            ? V3_POOL.encodeEventLog('Burn', [owner, lo, hi, 10n ** 18n, 10n ** 18n, 10n ** 15n])
+            : V3_POOL.encodeEventLog('Collect', [owner, owner, lo, hi, 10n ** 15n, 10n ** 12n]);
     return node.mine({ include: [hash], logs: [{ address: sc.pair, topics: ev.topics, data: ev.data, transactionHash: hash }] });
 }
 
@@ -108,7 +120,9 @@ function drain(sc: Scenario<'v3'>, baselineLiquidity: bigint): void {
 
 /** The destinations of every dry-run anti-rug dispatch since `from`, lower-case. */
 function dispatchedFor(from: number): string[] {
-    return opEntries('antirug.dry-run.would-have-sold', from).map((e) => String((e.signals as { destination?: string } | undefined)?.destination ?? '').toLowerCase());
+    return opEntries('antirug.dry-run.would-have-sold', from).map((e) =>
+        String((e.signals as { destination?: string } | undefined)?.destination ?? '').toLowerCase(),
+    );
 }
 
 /** A V3 position bought and armed; returns the baseline liquidity the bot snapshotted. */
@@ -128,97 +142,117 @@ async function armedV3(): Promise<{ sc: Scenario<'v3'>; baselineLiquidity: bigin
 }
 
 describe('AUD-ANTIRUG-019 / AUD-ANTIRUG-020: V3 pending-Burn bookkeeping', () => {
-    it('unrelated-collect-consumes-pending-burn: a Collect of another position deletes the pending Burn of a 99.9 percent rug, which is then never evaluated as its own event', { timeout: 60_000 }, async (ctx) => {
-        const { sc, baselineLiquidity } = await armedV3();
-        const fromLog = recordedLogs().length;
-        drain(sc, baselineLiquidity);
-        const burnBlock = await poolEvent(sc, 'Burn', OWNER_A, RANGE_A);
-        await stepFor(SLOT_MS);
-        const collectBlock = await poolEvent(sc, 'Collect', OWNER_B, RANGE_B);
-        // Ten blocks from A's Burn: past its grace timeout (5) and its confirm block (1), with margin.
-        while (sc.node.head < burnBlock + 10) await nextBlock(sc);
-        await stepFor(SLOT_MS);
-        const destinations = dispatchedFor(fromLog);
-        // Reachability: the detector saw A's Burn and held it.
-        expect(opEntries('antirug.v3-burn-grace-window', fromLog).map((e) => e.burnBlock)).toContain(burnBlock);
+    it(
+        'unrelated-collect-consumes-pending-burn: a Collect of another position deletes the pending Burn of a 99.9 percent rug, which is then never evaluated as its own event',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const { sc, baselineLiquidity } = await armedV3();
+            const fromLog = recordedLogs().length;
+            drain(sc, baselineLiquidity);
+            const burnBlock = await poolEvent(sc, 'Burn', OWNER_A, RANGE_A);
+            await stepFor(SLOT_MS);
+            const collectBlock = await poolEvent(sc, 'Collect', OWNER_B, RANGE_B);
+            // Ten blocks from A's Burn: past its grace timeout (5) and its confirm block (1), with margin.
+            while (sc.node.head < burnBlock + 10) await nextBlock(sc);
+            await stepFor(SLOT_MS);
+            const destinations = dispatchedFor(fromLog);
+            // Reachability: the detector saw A's Burn and held it.
+            expect(opEntries('antirug.v3-burn-grace-window', fromLog).map((e) => e.burnBlock)).toContain(burnBlock);
 
-        // closes-finding: AUD-ANTIRUG-019
-        fixedBug(ctx, 'AUD-ANTIRUG-019', {
-            claim: 'unrelated-collect-consumes-pending-burn',
-            correct: { burnOfOwnerAEvaluated: true },
-            actual: { burnOfOwnerAEvaluated: destinations.includes(OWNER_A.toLowerCase()) },
-        });
-        // Details: B's Collect did not pair with A's Burn (it is logged as unpaired, naming A's
-        // pending Burn block), and both events were evaluated, each as its own.
-        expect(opEntries('antirug.v3-burn-collect-paired', fromLog)).toEqual([]);
-        expect(opEntries('antirug.v3-collect-unpaired', fromLog)).toEqual([expect.objectContaining({ collectBlock, pendingBurnBlocks: [burnBlock] })]);
-        expect([...destinations].sort()).toEqual([OWNER_A.toLowerCase(), OWNER_B.toLowerCase()].sort());
-    });
+            // closes-finding: AUD-ANTIRUG-019
+            fixedBug(ctx, 'AUD-ANTIRUG-019', {
+                claim: 'unrelated-collect-consumes-pending-burn',
+                correct: { burnOfOwnerAEvaluated: true },
+                actual: { burnOfOwnerAEvaluated: destinations.includes(OWNER_A.toLowerCase()) },
+            });
+            // Details: B's Collect did not pair with A's Burn (it is logged as unpaired, naming A's
+            // pending Burn block), and both events were evaluated, each as its own.
+            expect(opEntries('antirug.v3-burn-collect-paired', fromLog)).toEqual([]);
+            expect(opEntries('antirug.v3-collect-unpaired', fromLog)).toEqual([expect.objectContaining({ collectBlock, pendingBurnBlocks: [burnBlock] })]);
+            expect([...destinations].sort()).toEqual([OWNER_A.toLowerCase(), OWNER_B.toLowerCase()].sort());
+        },
+    );
 
-    it('matching-collect-pairs-with-its-burn: a Collect of the SAME position (owner and tick range) consumes the pending Burn; a Collect of the same owner on another range does not', { timeout: 60_000 }, async () => {
-        const { sc, baselineLiquidity } = await armedV3();
-        const fromLog = recordedLogs().length;
-        drain(sc, baselineLiquidity);
-        const burnBlock = await poolEvent(sc, 'Burn', OWNER_A, RANGE_A);
-        await stepFor(SLOT_MS);
-        // Same owner, another range: another position, so it does not pair.
-        const otherRangeBlock = await poolEvent(sc, 'Collect', OWNER_A, RANGE_B);
-        await stepFor(SLOT_MS);
-        const collectBlock = await poolEvent(sc, 'Collect', OWNER_A, RANGE_A);
-        while (sc.node.head < burnBlock + 10) await nextBlock(sc);
-        await stepFor(SLOT_MS);
-        expect(opEntries('antirug.v3-collect-unpaired', fromLog)).toEqual([expect.objectContaining({ collectBlock: otherRangeBlock, pendingBurnBlocks: [burnBlock] })]);
-        expect(opEntries('antirug.v3-burn-collect-paired', fromLog)).toEqual([expect.objectContaining({ burnBlock, collectBlock })]);
-        // Nothing is left pending after the matching Collect, and every dispatch names owner A.
-        expect(sc.graph.detector._getPendingV3BurnForTesting(sc.pair)).toBeUndefined();
-        const destinations = dispatchedFor(fromLog);
-        expect(destinations.length).toBeGreaterThan(0);
-        expect(destinations.every((d) => d === OWNER_A.toLowerCase())).toBe(true);
-    });
+    it(
+        'matching-collect-pairs-with-its-burn: a Collect of the SAME position (owner and tick range) consumes the pending Burn; a Collect of the same owner on another range does not',
+        { timeout: 60_000 },
+        async () => {
+            const { sc, baselineLiquidity } = await armedV3();
+            const fromLog = recordedLogs().length;
+            drain(sc, baselineLiquidity);
+            const burnBlock = await poolEvent(sc, 'Burn', OWNER_A, RANGE_A);
+            await stepFor(SLOT_MS);
+            // Same owner, another range: another position, so it does not pair.
+            const otherRangeBlock = await poolEvent(sc, 'Collect', OWNER_A, RANGE_B);
+            await stepFor(SLOT_MS);
+            const collectBlock = await poolEvent(sc, 'Collect', OWNER_A, RANGE_A);
+            while (sc.node.head < burnBlock + 10) await nextBlock(sc);
+            await stepFor(SLOT_MS);
+            expect(opEntries('antirug.v3-collect-unpaired', fromLog)).toEqual([
+                expect.objectContaining({ collectBlock: otherRangeBlock, pendingBurnBlocks: [burnBlock] }),
+            ]);
+            expect(opEntries('antirug.v3-burn-collect-paired', fromLog)).toEqual([expect.objectContaining({ burnBlock, collectBlock })]);
+            // Nothing is left pending after the matching Collect, and every dispatch names owner A.
+            expect(sc.graph.detector._getPendingV3BurnForTesting(sc.pair)).toBeUndefined();
+            const destinations = dispatchedFor(fromLog);
+            expect(destinations.length).toBeGreaterThan(0);
+            expect(destinations.every((d) => d === OWNER_A.toLowerCase())).toBe(true);
+        },
+    );
 
-    it('repeated-burns-extend-grace: Burns of one owner every 3 blocks keep restarting the 5-block grace window, so nothing is evaluated while they continue', { timeout: 60_000 }, async (ctx) => {
-        const { sc, baselineLiquidity } = await armedV3();
-        const fromLog = recordedLogs().length;
-        drain(sc, baselineLiquidity);
-        const firstBurn = await poolEvent(sc, 'Burn', OWNER_A, RANGE_A);
-        // A Burn every 3 blocks, past the bound and beyond (to block firstBurn + 18): the bound is
-        // 15 blocks from the first Burn (3 x the 5-block grace), then 1 confirm block, then margin.
-        const burns = [firstBurn];
-        while (sc.node.head < firstBurn + BOUND_BLOCKS + 3) {
-            if (sc.node.head - burns[burns.length - 1] >= 2) {
-                await stepFor(SLOT_MS);
-                burns.push(await poolEvent(sc, 'Burn', OWNER_A, RANGE_A));
-            } else await nextBlock(sc);
-        }
-        await stepFor(SLOT_MS);
-        const withinBound = dispatchedFor(fromLog).filter((d) => d === OWNER_A.toLowerCase()).length;
-        expect(burns.length).toBeGreaterThanOrEqual(6);
-        const held = opEntries('antirug.v3-burn-grace-window', fromLog);
-        expect(held.map((e) => e.burnBlock)).toEqual(burns);
+    it(
+        'repeated-burns-extend-grace: Burns of one owner every 3 blocks keep restarting the 5-block grace window, so nothing is evaluated while they continue',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const { sc, baselineLiquidity } = await armedV3();
+            const fromLog = recordedLogs().length;
+            drain(sc, baselineLiquidity);
+            const firstBurn = await poolEvent(sc, 'Burn', OWNER_A, RANGE_A);
+            // A Burn every 3 blocks, past the bound and beyond (to block firstBurn + 18): the bound is
+            // 15 blocks from the first Burn (3 x the 5-block grace), then 1 confirm block, then margin.
+            const burns = [firstBurn];
+            while (sc.node.head < firstBurn + BOUND_BLOCKS + 3) {
+                if (sc.node.head - burns[burns.length - 1] >= 2) {
+                    await stepFor(SLOT_MS);
+                    burns.push(await poolEvent(sc, 'Burn', OWNER_A, RANGE_A));
+                } else await nextBlock(sc);
+            }
+            await stepFor(SLOT_MS);
+            const withinBound = dispatchedFor(fromLog).filter((d) => d === OWNER_A.toLowerCase()).length;
+            expect(burns.length).toBeGreaterThanOrEqual(6);
+            const held = opEntries('antirug.v3-burn-grace-window', fromLog);
+            expect(held.map((e) => e.burnBlock)).toEqual(burns);
 
-        // closes-finding: AUD-ANTIRUG-020
-        fixedBug(ctx, 'AUD-ANTIRUG-020', {
-            claim: 'repeated-burns-extend-grace',
-            correct: { evaluatedWithinBoundOfFirstBurn: true },
-            actual: { evaluatedWithinBoundOfFirstBurn: withinBound > 0 },
-        });
-        // Details: every Burn held while the first was pending names the first Burn's block, and none
-        // of their timeouts passes first Burn + 15; the last one before the bound is capped at it.
-        const fromFirst = held.filter((e) => e.firstBurnBlock === firstBurn);
-        expect(fromFirst.length).toBeGreaterThanOrEqual(5);
-        expect(fromFirst.every((e) => Number(e.timeoutBlock) <= firstBurn + BOUND_BLOCKS && e.boundBlock === firstBurn + BOUND_BLOCKS)).toBe(true);
-        expect(Math.max(...fromFirst.map((e) => Number(e.timeoutBlock)))).toBe(firstBurn + BOUND_BLOCKS);
-    });
+            // closes-finding: AUD-ANTIRUG-020
+            fixedBug(ctx, 'AUD-ANTIRUG-020', {
+                claim: 'repeated-burns-extend-grace',
+                correct: { evaluatedWithinBoundOfFirstBurn: true },
+                actual: { evaluatedWithinBoundOfFirstBurn: withinBound > 0 },
+            });
+            // Details: every Burn held while the first was pending names the first Burn's block, and none
+            // of their timeouts passes first Burn + 15; the last one before the bound is capped at it.
+            const fromFirst = held.filter((e) => e.firstBurnBlock === firstBurn);
+            expect(fromFirst.length).toBeGreaterThanOrEqual(5);
+            expect(fromFirst.every((e) => Number(e.timeoutBlock) <= firstBurn + BOUND_BLOCKS && e.boundBlock === firstBurn + BOUND_BLOCKS)).toBe(true);
+            expect(Math.max(...fromFirst.map((e) => Number(e.timeoutBlock)))).toBe(firstBurn + BOUND_BLOCKS);
+        },
+    );
 
-    it('single-burn-grace-unchanged: one Burn with no Collect is still evaluated at its own 5-block grace timeout, not held to the bound', { timeout: 60_000 }, async () => {
-        const { sc, baselineLiquidity } = await armedV3();
-        const fromLog = recordedLogs().length;
-        drain(sc, baselineLiquidity);
-        const burnBlock = await poolEvent(sc, 'Burn', OWNER_A, RANGE_A);
-        // Grace 5 + confirm 1, plus one block of margin: dispatched for A, well before the bound.
-        while (sc.node.head < burnBlock + 7) await nextBlock(sc);
-        await stepFor(SLOT_MS);
-        expect(opEntries('antirug.v3-burn-grace-window', fromLog)).toEqual([expect.objectContaining({ burnBlock, firstBurnBlock: burnBlock, timeoutBlock: burnBlock + 5, boundBlock: burnBlock + BOUND_BLOCKS })]);
-        expect(dispatchedFor(fromLog)).toEqual([OWNER_A.toLowerCase()]);
-    });
+    it(
+        'single-burn-grace-unchanged: one Burn with no Collect is still evaluated at its own 5-block grace timeout, not held to the bound',
+        { timeout: 60_000 },
+        async () => {
+            const { sc, baselineLiquidity } = await armedV3();
+            const fromLog = recordedLogs().length;
+            drain(sc, baselineLiquidity);
+            const burnBlock = await poolEvent(sc, 'Burn', OWNER_A, RANGE_A);
+            // Grace 5 + confirm 1, plus one block of margin: dispatched for A, well before the bound.
+            while (sc.node.head < burnBlock + 7) await nextBlock(sc);
+            await stepFor(SLOT_MS);
+            expect(opEntries('antirug.v3-burn-grace-window', fromLog)).toEqual([
+                expect.objectContaining({ burnBlock, firstBurnBlock: burnBlock, timeoutBlock: burnBlock + 5, boundBlock: burnBlock + BOUND_BLOCKS }),
+            ]);
+            expect(dispatchedFor(fromLog)).toEqual([OWNER_A.toLowerCase()]);
+        },
+    );
 });

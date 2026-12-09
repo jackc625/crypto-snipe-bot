@@ -15,8 +15,8 @@ import { readEnvNumber, readOptionalEnvNumber } from './utils/envNumber';
 
 export interface RiskCheckResult {
     allowed: boolean;
-    reason?: string;    // 'position_size' | 'daily_loss_limit' | 'max_positions' | 'cooldown' | 'exposure_cap' | 'max-capital' | 'risk_data_unreadable'
-    details?: string;   // Human-readable for Telegram alert
+    reason?: string; // 'position_size' | 'daily_loss_limit' | 'max_positions' | 'cooldown' | 'exposure_cap' | 'max-capital' | 'risk_data_unreadable'
+    details?: string; // Human-readable for Telegram alert
 }
 
 // --- Config (Research Pattern 4: flat env vars with sensible defaults) ---
@@ -282,8 +282,15 @@ function inFlightBuys(exclude: RiskReservation | null, excludeIntentId: number |
  * What canSnipe compares with its caps for a buy on `chainName`: the open positions, the exposure
  * in the chain's currency and the chain's deployed capital, with every in-flight buy counted once.
  */
-export function riskCountedInputs(chainName: string, exclude: RiskReservation | null = null): { openPositions: number; exposureWei: bigint; chainDeployedWei: bigint } {
-    return { openPositions: countedOpenPositions(exclude), exposureWei: countedExposureWei(chainName, exclude), chainDeployedWei: countedChainDeployedWei(chainName, exclude) };
+export function riskCountedInputs(
+    chainName: string,
+    exclude: RiskReservation | null = null,
+): { openPositions: number; exposureWei: bigint; chainDeployedWei: bigint } {
+    return {
+        openPositions: countedOpenPositions(exclude),
+        exposureWei: countedExposureWei(chainName, exclude),
+        chainDeployedWei: countedChainDeployedWei(chainName, exclude),
+    };
 }
 
 // Each part is computed only where canSnipe's check reads it, so the order of its checks is kept (the
@@ -345,7 +352,11 @@ export function canSnipe(chainName: string, amountNative: string, maxCapitalNati
     try {
         return canSnipeChecked(chainName, amountNative, maxCapitalNative, opts.exclude ?? null);
     } catch (err) {
-        const result: RiskCheckResult = { allowed: false, reason: 'risk_data_unreadable', details: `Risk data unreadable: ${err instanceof Error ? err.message : String(err)}` };
+        const result: RiskCheckResult = {
+            allowed: false,
+            reason: 'risk_data_unreadable',
+            details: `Risk data unreadable: ${err instanceof Error ? err.message : String(err)}`,
+        };
         log.error({ chain: chainName, reason: result.reason, err }, 'Risk check failed');
         return result;
     }
@@ -478,7 +489,16 @@ function canSnipeChecked(chainName: string, amountNative: string, maxCapitalNati
 // signing-time safety). A risk read that fails refuses as 'risk-data-unreadable', which no override covers.
 
 /** The guards a deliberate buy runs, by the name an override types. */
-export const DELIBERATE_BUY_GUARDS = ['max-position-size', 'max-open-positions', 'max-total-exposure', 'max-capital', 'cooldown', 'daily-loss', 'circuit-breaker', 'pause'] as const;
+export const DELIBERATE_BUY_GUARDS = [
+    'max-position-size',
+    'max-open-positions',
+    'max-total-exposure',
+    'max-capital',
+    'cooldown',
+    'daily-loss',
+    'circuit-breaker',
+    'pause',
+] as const;
 export type DeliberateBuyGuard = (typeof DELIBERATE_BUY_GUARDS)[number];
 /** A refusal no override covers: the risk data could not be read (fail closed). */
 export const DELIBERATE_GUARD_UNREADABLE = 'risk-data-unreadable';
@@ -520,7 +540,10 @@ export function evaluateDeliberateBuyGuards(
         const lossWei = dailyRealizedLossWei(chainName, Math.floor(Date.now() / 1000) - 86400);
         if (lossWei <= -dailyLossThresholdWei(ctx.chain.maxCapital)) refused.push('daily-loss');
     } catch (err) {
-        log.error({ chain: chainName, err, op: 'deliberate.guards.unreadable' }, 'Deliberate buy guards: the risk data could not be read; refusing (fail closed)');
+        log.error(
+            { chain: chainName, err, op: 'deliberate.guards.unreadable' },
+            'Deliberate buy guards: the risk data could not be read; refusing (fail closed)',
+        );
         refused.push(DELIBERATE_GUARD_UNREADABLE);
     }
     if (opts.state.breakerTripped) refused.push('circuit-breaker');

@@ -45,11 +45,16 @@ function idOf(name: string, v: string | number | bigint | undefined): { toString
 function checkBuilder(entry: TelegramHandlerEntry, index: number): void {
     const b = entry.builder as { constructor?: { name?: string }; params?: unknown } | undefined;
     if (!b || b.constructor?.name !== 'NewMessage') {
-        throw new Error(`deliverTelegramMessage: handler ${index} was registered with ${b?.constructor?.name ?? String(b)}, not a NewMessage builder; this fake delivers only NewMessage events`);
+        throw new Error(
+            `deliverTelegramMessage: handler ${index} was registered with ${b?.constructor?.name ?? String(b)}, not a NewMessage builder; this fake delivers only NewMessage events`,
+        );
     }
     const params = (b.params ?? {}) as Record<string, unknown>;
     const filters = FILTER_KEYS.filter((k) => params[k] !== undefined);
-    if (filters.length > 0) throw new Error(`deliverTelegramMessage: handler ${index}'s NewMessage builder sets ${filters.join(', ')}, which the real library applies and this fake does not`);
+    if (filters.length > 0)
+        throw new Error(
+            `deliverTelegramMessage: handler ${index}'s NewMessage builder sets ${filters.join(', ')}, which the real library applies and this fake does not`,
+        );
 }
 
 /** How many handlers the real listener has registered on the client fake. */
@@ -64,7 +69,10 @@ export function telegramHandlerCount(): number {
 export async function deliverTelegramMessage(input: TelegramMessageInput): Promise<void> {
     if (typeof input?.text !== 'string') throw new Error('deliverTelegramMessage: text must be a string');
     const handlers = [...harnessState().telegram.handlers];
-    if (handlers.length === 0) throw new Error('deliverTelegramMessage: no Telegram handler registered (start the real listener with graph.telegramListener.startTelegramListener first)');
+    if (handlers.length === 0)
+        throw new Error(
+            'deliverTelegramMessage: no Telegram handler registered (start the real listener with graph.telegramListener.startTelegramListener first)',
+        );
     handlers.forEach(checkBuilder);
     const event = {
         message: { message: input.text, senderId: idOf('senderId', input.senderId) },

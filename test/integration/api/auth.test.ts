@@ -45,10 +45,16 @@ function makeRequest(
             },
             (res) => {
                 let data = '';
-                res.on('data', (chunk: Buffer) => { data += chunk; });
+                res.on('data', (chunk: Buffer) => {
+                    data += chunk;
+                });
                 res.on('end', () => {
                     let parsed: Record<string, unknown> = {};
-                    try { parsed = JSON.parse(data); } catch { parsed = { raw: data }; }
+                    try {
+                        parsed = JSON.parse(data);
+                    } catch {
+                        parsed = { raw: data };
+                    }
                     resolve({ status: res.statusCode!, body: parsed, headers: res.headers });
                 });
             },
@@ -85,7 +91,9 @@ describe('POST /api/auth/login', () => {
     afterEach(() => {
         delete process.env.DASHBOARD_API_KEY;
         sessions.clear();
-        return new Promise<void>((resolve) => { server.close(() => resolve()); });
+        return new Promise<void>((resolve) => {
+            server.close(() => resolve());
+        });
     });
 
     it('with valid key returns 200 and sets cookie', async () => {
@@ -110,7 +118,7 @@ describe('POST /api/auth/login', () => {
         });
 
         expect(status).toBe(401);
-        expect((body.error as string)).toContain('Invalid');
+        expect(body.error as string).toContain('Invalid');
     });
 
     it('GET /api/* without session returns 401', async () => {

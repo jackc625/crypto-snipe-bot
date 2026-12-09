@@ -38,7 +38,9 @@ describe('AUD-BUY-032: the unused honeypot adapters read a partial API response 
         // GoPlus: the token's entry with no is_honeypot field.
         const goplusRoute = harnessState().httpRoutes.find((r) => r.prefix.startsWith('https://api.gopluslabs.io/api/v1/token_security/'));
         if (!goplusRoute) throw new Error('the scenario has no GoPlus route');
-        goplusRoute.handler = (_req: HttpRequestInfo): HttpReply => ({ data: { code: 1, message: 'OK', result: { [sc.token.toLowerCase()]: { token_name: 'Realpath Launch Token' } } } });
+        goplusRoute.handler = (_req: HttpRequestInfo): HttpReply => ({
+            data: { code: 1, message: 'OK', result: { [sc.token.toLowerCase()]: { token_name: 'Realpath Launch Token' } } },
+        });
         // honeypot.is (v2 IsHoneypot and the legacy v1 TokenInfo): a body with no verdict.
         routeHttp('https://api.honeypot.is/v2/IsHoneypot', () => ({ data: { simulationSuccess: true, token: { address: sc.token } } }));
         routeHttp('https://api.honeypot.is/v1/TokenInfo/', () => ({ data: { token: { address: sc.token } } }));

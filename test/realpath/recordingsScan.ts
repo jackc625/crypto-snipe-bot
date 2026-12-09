@@ -124,7 +124,10 @@ export function guardPaths(repoRoot: string): GuardPaths {
 /** Every rule over every recording under the repo's recordings folder. Returns the violations (empty when clean). */
 export function scanRepoRecordings(repoRoot: string): { files: number; violations: string[] } {
     const p = guardPaths(repoRoot);
-    return { files: recordingFiles(p.recordingsDir).length, violations: scanRecordingsDir(p.recordingsDir, readSentinels(p.envTestFile), knownFindingIds(p.findingsDir)) };
+    return {
+        files: recordingFiles(p.recordingsDir).length,
+        violations: scanRecordingsDir(p.recordingsDir, readSentinels(p.envTestFile), knownFindingIds(p.findingsDir)),
+    };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -133,8 +136,20 @@ export function scanRepoRecordings(repoRoot: string): { files: number; violation
 
 /** The hash-carrying keys src/ uses in its logs and DB columns (plan 23-20, read 2026-11-09). */
 export const HASH_KEYS: ReadonlySet<string> = new Set([
-    'hash', 'txHash', 'tx_hash', 'signedTxHash', 'prevSignedTxHash', 'lastSignedHash', 'minedTxHash', 'landedHash',
-    'relayHash', 'realHash', 'bundleHash', 'blockHash', 'parentHash', 'transactionHash',
+    'hash',
+    'txHash',
+    'tx_hash',
+    'signedTxHash',
+    'prevSignedTxHash',
+    'lastSignedHash',
+    'minedTxHash',
+    'landedHash',
+    'relayHash',
+    'realHash',
+    'bundleHash',
+    'blockHash',
+    'parentHash',
+    'transactionHash',
 ]);
 /** The HASH_KEYS that hold a transaction hash (the rest: bundleHash, blockHash, parentHash, relayHash). */
 export const TX_HASH_KEYS: ReadonlySet<string> = new Set([...HASH_KEYS].filter((k) => !['bundleHash', 'blockHash', 'parentHash', 'relayHash'].includes(k)));
@@ -142,8 +157,17 @@ export const TX_HASH_KEYS: ReadonlySet<string> = new Set([...HASH_KEYS].filter((
 const BUILDER_KEY_ARRAYS: ReadonlySet<string> = new Set(['consideredByBuilders', 'sealedByBuilders']);
 /** The public hosts src/ itself names; anything else must be loopback. */
 export const PUBLIC_HOSTS: readonly string[] = [
-    'relay.flashbots.net', 'api.blxrbdn.com', 'etherscan.io', 'bscscan.com', 'basescan.org', 'arbiscan.io',
-    'bsc-dataseed.binance.org', 'api.honeypot.is', 'api.gopluslabs.io', 'api.unicrypt.network', 'api.mudra.website',
+    'relay.flashbots.net',
+    'api.blxrbdn.com',
+    'etherscan.io',
+    'bscscan.com',
+    'basescan.org',
+    'arbiscan.io',
+    'bsc-dataseed.binance.org',
+    'api.honeypot.is',
+    'api.gopluslabs.io',
+    'api.unicrypt.network',
+    'api.mudra.website',
 ];
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 const AMOUNT_KEYS: ReadonlySet<string> = new Set(['value', 'gasLimit', 'gasPrice', 'maxFeePerGas', 'maxPriorityFeePerGas']);
@@ -322,7 +346,8 @@ export function recordingFacts(docs: unknown[], text: string, s: Sentinels): Rec
             if (k === 'raw' || (k === 'transaction' && relay === 'bloxroute')) signed(val);
             else if (SIGNED_TX_ARRAYS.has(k) && Array.isArray(val)) {
                 const txs = val.map(signed);
-                if (txs.length > 0 && txs.every((t) => t?.hash)) facts.bundleHashes.add(keccak256(`0x${txs.map((t) => t!.hash!.slice(2)).join('')}`).toLowerCase());
+                if (txs.length > 0 && txs.every((t) => t?.hash))
+                    facts.bundleHashes.add(keccak256(`0x${txs.map((t) => t!.hash!.slice(2)).join('')}`).toLowerCase());
             } else visit(val, relay);
         }
     };
@@ -436,7 +461,7 @@ function checkString(value: string, key: string | null, parent: Record<string, u
     }
     // WR-34: a secret field (the three registry/config fields, or a key named like a secret variable)
     // holds its sentinel (handled above) or one of the env matrix's case values, and nothing else.
-    const secretVar = key === null ? null : SECRET_FIELDS.get(key) ?? (/^[A-Z][A-Z0-9_]*$/.test(key) && SENTINEL_KEY.test(key) ? key : null);
+    const secretVar = key === null ? null : (SECRET_FIELDS.get(key) ?? (/^[A-Z][A-Z0-9_]*$/.test(key) && SENTINEL_KEY.test(key) ? key : null));
     if (secretVar !== null) {
         if (CASE_VALUES.has(value)) return;
         c.out.push(`${at}: a secret field holding a value that is neither its test/.env.test sentinel nor a case value ('', '0', 'abc')`);
@@ -486,7 +511,8 @@ function checkString(value: string, key: string | null, parent: Record<string, u
             }
             // The ABI words after the 4-byte selector.
             for (let i = 10; i + 64 <= value.length; i += 64) {
-                if (keyOfRecordedAddress(`0x${value.slice(i, i + 64)}`, c)) c.out.push(`${at}: a calldata word that is the private key of an address in this recording`);
+                if (keyOfRecordedAddress(`0x${value.slice(i, i + 64)}`, c))
+                    c.out.push(`${at}: a calldata word that is the private key of an address in this recording`);
             }
             return;
         }
@@ -496,8 +522,10 @@ function checkString(value: string, key: string | null, parent: Record<string, u
     if (!HEX64_RUN.test(value)) return;
     if (key !== null && HASH_KEYS.has(key) && HASH_VALUE.test(value)) {
         const lower = value.toLowerCase();
-        if (TX_HASH_KEYS.has(key) && c.kind !== 'db' && !c.facts.txHashes.has(lower)) c.out.push(`${at}: a ${key} value that is not the hash of a signed transaction in this recording`);
-        else if (key === 'bundleHash' && !c.facts.bundleHashes.has(lower)) c.out.push(`${at}: a bundleHash value that is not the bundle hash of a bundle body in this recording`);
+        if (TX_HASH_KEYS.has(key) && c.kind !== 'db' && !c.facts.txHashes.has(lower))
+            c.out.push(`${at}: a ${key} value that is not the hash of a signed transaction in this recording`);
+        else if (key === 'bundleHash' && !c.facts.bundleHashes.has(lower))
+            c.out.push(`${at}: a bundleHash value that is not the bundle hash of a bundle body in this recording`);
         else if (keyOfRecordedAddress(value, c)) c.out.push(`${at}: a ${key} value that is the private key of an address in this recording`);
         return;
     }
@@ -506,7 +534,8 @@ function checkString(value: string, key: string | null, parent: Record<string, u
         return;
     }
     if (inArrayOf !== null && BUILDER_KEY_ARRAYS.has(inArrayOf) && BLS_PUBKEY.test(value)) return;
-    if (key === 'txHash' && c.relayAnswer !== null && parent === c.relayAnswer.obj && BARE_HASH.test(value) && value.toLowerCase() === c.relayAnswer.bare) return;
+    if (key === 'txHash' && c.relayAnswer !== null && parent === c.relayAnswer.obj && BARE_HASH.test(value) && value.toLowerCase() === c.relayAnswer.bare)
+        return;
     c.out.push(`${at}: a 64-hex run outside a named hash field`);
 }
 
@@ -538,7 +567,12 @@ function walk(value: unknown, key: string | null, parent: Record<string, unknown
 
 /** The register's finding IDs: the .json file names under `findingsDir`. */
 export function knownFindingIds(findingsDir: string): Set<string> {
-    return new Set(fs.readdirSync(findingsDir).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -'.json'.length)));
+    return new Set(
+        fs
+            .readdirSync(findingsDir)
+            .filter((f) => f.endsWith('.json'))
+            .map((f) => f.slice(0, -'.json'.length)),
+    );
 }
 
 /** Every rule above over one file's raw bytes. Returns the violations (empty when clean). */
@@ -592,9 +626,12 @@ export function scanRecordingText(rel: string, raw: Buffer, sentinels: Sentinels
             if (keys.length !== 2 || keys[0] !== 'scenario' || keys[1] !== 'tag') out.push(`${rel} ${where}: the header is not {"scenario","tag"}`);
             const tag = String(obj.tag);
             if (!TAG_RE.test(tag)) out.push(`${rel} ${where}: tag ${JSON.stringify(tag)} is not KEEP or SUSPECT(<AUD-ID>[,...])`);
-            else for (const id of tagIds(tag)) if (!findings.has(id)) out.push(`${rel} ${where}: tag cites ${id}, which is not a finding in the register (AC-21)`);
+            else
+                for (const id of tagIds(tag))
+                    if (!findings.has(id)) out.push(`${rel} ${where}: tag cites ${id}, which is not a finding in the register (AC-21)`);
             const name = path.posix.basename(rel, '.jsonl');
-            if (!rel.includes('/') && obj.scenario !== name) out.push(`${rel} ${where}: header scenario ${JSON.stringify(obj.scenario)} is not the file name ${name}`);
+            if (!rel.includes('/') && obj.scenario !== name)
+                out.push(`${rel} ${where}: header scenario ${JSON.stringify(obj.scenario)} is not the file name ${name}`);
         } else if (line === EMPTY_SUBMITTED_LINE) {
             emptyList += 1;
             if (i !== lines.length - 1) out.push(`${rel} ${where}: the empty submitted list is not the last line`);
@@ -602,7 +639,20 @@ export function scanRecordingText(rel: string, raw: Buffer, sentinels: Sentinels
             if (!['op', 'submit', 'relay', 'db'].includes(String(obj.kind))) out.push(`${rel} ${where}: unknown entry kind ${JSON.stringify(obj.kind)}`);
             if (obj.kind === 'submit') submits += 1;
         }
-        walk(entry, null, null, { ...base, where, kind: i === 0 ? null : typeof obj.kind === 'string' ? obj.kind : null, relay: typeof obj.relay === 'string' ? obj.relay : null, relayAnswer: i === 0 ? null : relayAnswerOf(obj), entry: i === 0 ? null : obj }, null);
+        walk(
+            entry,
+            null,
+            null,
+            {
+                ...base,
+                where,
+                kind: i === 0 ? null : typeof obj.kind === 'string' ? obj.kind : null,
+                relay: typeof obj.relay === 'string' ? obj.relay : null,
+                relayAnswer: i === 0 ? null : relayAnswerOf(obj),
+                entry: i === 0 ? null : obj,
+            },
+            null,
+        );
     });
     if (submits === 0 && emptyList !== 1) out.push(`${rel}: a recording with no submit entry must end in ${EMPTY_SUBMITTED_LINE} (AC-22)`);
     if (submits > 0 && emptyList > 0) out.push(`${rel}: a recording with a submit entry holds ${EMPTY_SUBMITTED_LINE}`);

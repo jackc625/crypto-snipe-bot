@@ -79,7 +79,9 @@ vi.doMock('../../../src/utils/honeypot/sanitize', () => ({ sanitizeReason: (r: s
 vi.doMock('../../../src/utils/notifier', () => ({ sendTelegramAlert: vi.fn(), sendCtxAlert: sendCtxAlertMock }));
 
 vi.doMock('../../../src/utils/db', () => ({
-    listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
+    listChainStops: { all: () => [] },
+    insertChainStop: { run: () => ({ changes: 1 }) },
+    deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
     db: { prepare: vi.fn(), pragma: vi.fn(), exec: vi.fn(), transaction: vi.fn() },
     insertTrade: { run: insertTradeRunMock },
     // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -115,7 +117,10 @@ vi.doMock('../../../src/utils/db', () => ({
     appendIntentHash: { run: () => undefined },
     resolveBuyIntent: { run: () => undefined },
     getBuyIntent: { get: () => undefined },
-    insertTradeAndLinkIntent: (_id: number, p: unknown) => { insertTradeRunMock(p); return 1; },
+    insertTradeAndLinkIntent: (_id: number, p: unknown) => {
+        insertTradeRunMock(p);
+        return 1;
+    },
     updateTradeStatus: { run: updateTradeStatusRunMock },
     isTokenSniped: { get: isTokenSnipedGetMock },
     getTradeIdForPendingToken: { get: getTradeIdForPendingTokenGetMock },
@@ -153,17 +158,26 @@ vi.doMock('../../../src/exitEngine', () => ({
 }));
 
 // Plan 24-10 Task 5 (AUD-BUY-020, D-12, D-66): the snipe reads the LP baseline before its trades row and stores it in the row's transaction.
-vi.doMock('../../../src/anti-rug/lpBaseline', () => ({ snapshotLpBaseline: vi.fn(), readLpBaseline: async () => ({ poolType: 'v2', pairOrPoolAddress: 'pair', snapshotBlock: 1 }), persistLpBaseline: () => undefined }));
+vi.doMock('../../../src/anti-rug/lpBaseline', () => ({
+    snapshotLpBaseline: vi.fn(),
+    readLpBaseline: async () => ({ poolType: 'v2', pairOrPoolAddress: 'pair', snapshotBlock: 1 }),
+    persistLpBaseline: () => undefined,
+}));
 vi.doMock('../../../src/anti-rug/detector', () => ({ registerAntiRugPosition: vi.fn(), startChainAntiRugListener: vi.fn() }));
 vi.doMock('../../../src/anti-rug/allowlist', () => ({ verifyAllowlistAtStartup: vi.fn() }));
-vi.doMock('../../../src/api/ws/broadcaster', () => ({ broadcast: vi.fn(), addClient: vi.fn(), removeClient: vi.fn(), getClientCount: vi.fn().mockReturnValue(0) }));
+vi.doMock('../../../src/api/ws/broadcaster', () => ({
+    broadcast: vi.fn(),
+    addClient: vi.fn(),
+    removeClient: vi.fn(),
+    getClientCount: vi.fn().mockReturnValue(0),
+}));
 vi.doMock('../../../src/riskManager', () => ({
     canSnipe: canSnipeMock,
     recordSnipe: recordSnipeMock,
     // Plan 24-10 Task 7 (AUD-BUY-010, D-13): the handlers reserve the risk budget before their first await;
     // the reservation forwards to this file's canSnipe stub, so its answers decide the gate as before.
     reserveRiskBudget: (chain: string, amount: string, cap: string) => {
-        const result = (canSnipeMock)(chain, amount, cap);
+        const result = canSnipeMock(chain, amount, cap);
         return { result, reservation: result.allowed ? { id: 1, chain, wei: 0n, released: false } : null };
     },
     releaseRiskBudget: () => undefined,
@@ -195,16 +209,33 @@ vi.doMock('ethers', async () => {
 function makeCtx() {
     return {
         chain: {
-            chainId: 1, name: 'eth', displayName: '[ETH]', enabled: true, nativeCurrency: 'ETH',
+            chainId: 1,
+            name: 'eth',
+            displayName: '[ETH]',
+            enabled: true,
+            nativeCurrency: 'ETH',
             wethAddress: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
-            httpRpcUrl: 'http://test', wsRpcUrl: null, dexes: [],
-            mevStrategy: 'flashbots', mevConfig: {},
+            httpRpcUrl: 'http://test',
+            wsRpcUrl: null,
+            dexes: [],
+            mevStrategy: 'flashbots',
+            mevConfig: {},
             safetyApis: { honeypot: 'honeypot.is', liquidityLock: 'unicrypt', tokenSecurity: 'goplus' },
-            snipeAmount: '0.01', maxCapital: '1.0', gasBuffer: '0.005',
+            snipeAmount: '0.01',
+            maxCapital: '1.0',
+            gasBuffer: '0.005',
             gas: { type: 'eip1559', multiplier: 1.2, maxGasLimit: 300_000n },
             blockAgeToleranceSec: 300,
-            honeypotChecker: { deployedAddress: '0x0000000000000000000000000000000000000001', method: 'exactInputSingle', maxBuyTaxBps: 1000, maxSellTaxBps: 1000 },
-            antiRug: {}, allowlist: [], explorerUrl: 'https://etherscan.io', minLiquidityThreshold: '0.1',
+            honeypotChecker: {
+                deployedAddress: '0x0000000000000000000000000000000000000001',
+                method: 'exactInputSingle',
+                maxBuyTaxBps: 1000,
+                maxSellTaxBps: 1000,
+            },
+            antiRug: {},
+            allowlist: [],
+            explorerUrl: 'https://etherscan.io',
+            minLiquidityThreshold: '0.1',
         },
         httpProvider: {
             // Plan 24-10 (AUD-DB-004, D-12): the buy reads the head for its intent row's created_block.
@@ -233,7 +264,9 @@ function makeV2Dex() {
 function rearm() {
     getPauseStateGetMock.mockReset().mockReturnValue({ paused: 0 });
     simulateHoneypotRoundtripMock.mockReset().mockResolvedValue({
-        verdict: 'safe', reason: '', evidence: { buyTaxBps: 0, sellTaxBps: 0, method: 'exactInputSingle', dexType: 'v2' },
+        verdict: 'safe',
+        reason: '',
+        evidence: { buyTaxBps: 0, sellTaxBps: 0, method: 'exactInputSingle', dexType: 'v2' },
     });
     isBlacklistedTokenForChainMock.mockReset().mockResolvedValue(false);
     isLiquidityLockedForChainMock.mockReset().mockResolvedValue(true);
@@ -256,9 +289,7 @@ function rearm() {
 
     // THE KEY: the hardened private snipe submit THROWS a ceiling-hit (the strategy's
     // op:'mev.escalation.ceiling-hit' throw bubbles up through submitBuyTx).
-    sendTxWithRetryMock.mockReset().mockRejectedValue(
-        new Error('MEV bundle not included after 4 attempt(s); priority-fee ceiling reached.'),
-    );
+    sendTxWithRetryMock.mockReset().mockRejectedValue(new Error('MEV bundle not included after 4 attempt(s); priority-fee ceiling reached.'));
     insertTradeRunMock.mockReset();
     recordSnipeMock.mockReset();
     startExitMonitorMock.mockReset().mockResolvedValue(undefined);

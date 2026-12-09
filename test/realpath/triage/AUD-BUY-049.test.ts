@@ -31,7 +31,9 @@ import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
 import { opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position';
 
 function pendingBuy(sc: Scenario): { id: number } | undefined {
-    return sc.graph.db.prepare("SELECT id FROM trades WHERE token = ? AND chain = ? AND action = 'buy' AND status = 'pending'").get(sc.token.toLowerCase(), sc.chain) as { id: number } | undefined;
+    return sc.graph.db
+        .prepare("SELECT id FROM trades WHERE token = ? AND chain = ? AND action = 'buy' AND status = 'pending'")
+        .get(sc.token.toLowerCase(), sc.chain) as { id: number } | undefined;
 }
 
 describe('AUD-BUY-049: arming a landed buy skips the exit monitor when its intent recorded no pool', () => {
@@ -41,9 +43,21 @@ describe('AUD-BUY-049: arming a landed buy skips the exit monitor when its inten
         // The factory knows the pair (as AUD-BUY-047 answers it); the fault below fails its read meanwhile.
         node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
         let pairReadFails = true;
-        const pairFault = node.failNext('eth_call', { selector: 'getPair(address,address)', to: sc.dex.factoryAddress, after: () => pairReadFails, times: 1_000, error: { code: -32000, message: 'header not found' } });
+        const pairFault = node.failNext('eth_call', {
+            selector: 'getPair(address,address)',
+            to: sc.dex.factoryAddress,
+            after: () => pairReadFails,
+            times: 1_000,
+            error: { code: -32000, message: 'header not found' },
+        });
         let mined = false;
-        const balanceFault = node.failNext('eth_call', { selector: 'balanceOf(address)', to: sc.token, after: () => mined, times: 1, error: { code: -32000, message: 'header not found' } });
+        const balanceFault = node.failNext('eth_call', {
+            selector: 'balanceOf(address)',
+            to: sc.token,
+            after: () => mined,
+            times: 1,
+            error: { code: -32000, message: 'header not found' },
+        });
         let settled = false;
         sc.graph.bot.executeDeliberateBuy(sc.ctx, sc.token, parseEther('0.01'), sc.dex).then(
             () => (settled = true),
@@ -69,14 +83,24 @@ describe('AUD-BUY-049: arming a landed buy skips the exit monitor when its inten
         fixedBug(ctx, 'AUD-BUY-049', {
             claim: 'no-pool-no-exit-monitor',
             correct: { exitMonitor: true, armFailedEscalated: false },
-            actual: { exitMonitor: sc.graph.exitManager.hasExitMonitorTimer(sc.chain, sc.token.toLowerCase()), armFailedEscalated: opLogged('buy.intent.arm-failed') },
+            actual: {
+                exitMonitor: sc.graph.exitManager.hasExitMonitorTimer(sc.chain, sc.token.toLowerCase()),
+                armFailedEscalated: opLogged('buy.intent.arm-failed'),
+            },
         });
         // Anti-rug waits for the pool: one alert says the position has none yet; once the factory answers
         // again, a later block's retry resolves the pair and registers the position.
-        expect(recordedAlerts().filter((a) => String(a.message).includes('[ANTI-RUG NOT ARMED]') && String(a.message).toLowerCase().includes(sc.token.toLowerCase()))).toHaveLength(1);
+        expect(
+            recordedAlerts().filter(
+                (a) => String(a.message).includes('[ANTI-RUG NOT ARMED]') && String(a.message).toLowerCase().includes(sc.token.toLowerCase()),
+            ),
+        ).toHaveLength(1);
         expect(sc.graph.detector.getRegisteredPositions(sc.chain)).toEqual([]);
         pairReadFails = false;
-        await stepUntilTrue(() => sc.graph.detector.getRegisteredPositions(sc.chain).some((p) => p.pairOrPoolAddress === sc.pair.toLowerCase()), { what: 'the retried arming registering the position with anti-rug', maxSteps: 20_000 });
+        await stepUntilTrue(() => sc.graph.detector.getRegisteredPositions(sc.chain).some((p) => p.pairOrPoolAddress === sc.pair.toLowerCase()), {
+            what: 'the retried arming registering the position with anti-rug',
+            maxSteps: 20_000,
+        });
         await stepUntilTrue(() => subscribedTo(sc, sc.pair), { what: 'the late registration subscribing to the pair', maxSteps: 20_000 });
         await stepFor(3_000);
     });

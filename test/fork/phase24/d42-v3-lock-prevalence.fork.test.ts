@@ -50,15 +50,26 @@ interface Target {
 
 function targets(): Target[] {
     const out: Target[] = [];
-    const trailing = validateForkFixture<{ poolAddress: string; pairCreatedBlock: number; settledForkBlock: number }>(fixtureFile('realLaunches/eth-v3-trailing.json'), [
-        'poolAddress',
-        'pairCreatedBlock',
-        'settledForkBlock',
-    ]);
-    out.push({ file: 'realLaunches/eth-v3-trailing.json', pool: trailing.poolAddress, from: trailing.pairCreatedBlock, to: trailing.settledForkBlock, pinned: trailing.settledForkBlock });
+    const trailing = validateForkFixture<{ poolAddress: string; pairCreatedBlock: number; settledForkBlock: number }>(
+        fixtureFile('realLaunches/eth-v3-trailing.json'),
+        ['poolAddress', 'pairCreatedBlock', 'settledForkBlock'],
+    );
+    out.push({
+        file: 'realLaunches/eth-v3-trailing.json',
+        pool: trailing.poolAddress,
+        from: trailing.pairCreatedBlock,
+        to: trailing.settledForkBlock,
+        pinned: trailing.settledForkBlock,
+    });
     const dir = `${FIXTURES}/rugs`;
-    for (const name of fs.readdirSync(dir).filter((n) => /^eth-v3-.*\.json$/.test(n) && n !== 'eth-v3-CANDIDATE.json' && n !== 'eth-v3-gap-acknowledged.json')) {
-        const f = validateForkFixture<{ poolAddress: string; lpAddBlock: number; forkBlockNumber: number }>(`${dir}/${name}`, ['poolAddress', 'lpAddBlock', 'forkBlockNumber']);
+    for (const name of fs
+        .readdirSync(dir)
+        .filter((n) => /^eth-v3-.*\.json$/.test(n) && n !== 'eth-v3-CANDIDATE.json' && n !== 'eth-v3-gap-acknowledged.json')) {
+        const f = validateForkFixture<{ poolAddress: string; lpAddBlock: number; forkBlockNumber: number }>(`${dir}/${name}`, [
+            'poolAddress',
+            'lpAddBlock',
+            'forkBlockNumber',
+        ]);
         out.push({ file: `rugs/${name}`, pool: f.poolAddress, from: f.lpAddBlock, to: f.forkBlockNumber, pinned: f.forkBlockNumber });
     }
     return out;
@@ -110,7 +121,17 @@ describe('D-42: locker-held V3 positions among the bot fixture pools', () => {
             recordForkResult(ctx, {
                 id: 'D-42',
                 forkBlock,
-                result: { fixture: t.file, pool: t.pool, window: { from: t.from, to: t.to }, mints: mints.length, lockerHeld, notLocker, burned, unmatched, lockerHolders: [...lockerHolders] },
+                result: {
+                    fixture: t.file,
+                    pool: t.pool,
+                    window: { from: t.from, to: t.to },
+                    mints: mints.length,
+                    lockerHeld,
+                    notLocker,
+                    burned,
+                    unmatched,
+                    lockerHolders: [...lockerHolders],
+                },
                 detail: 'positions from the pool Mint logs in the fixture window; holder read at the pinned block',
             });
         }

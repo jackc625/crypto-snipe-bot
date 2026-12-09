@@ -33,14 +33,27 @@ import { Interface, Transaction, Wallet, getAddress, id, parseEther } from 'ethe
 import type { HoldHandle, Submitted } from './harness/chain';
 import { encodeResult } from './harness/chain';
 import { recordedLogs } from './harness/capture';
-import { BASE_L1_FEE_ORACLE, BASE_SCENARIO_L1_FEE, createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, v2AmountOut, type Scenario } from './harness/world';
+import {
+    BASE_L1_FEE_ORACLE,
+    BASE_SCENARIO_L1_FEE,
+    createScenario,
+    createTempDbFile,
+    restartGraph,
+    stepFor,
+    stepUntil,
+    stepUntilTrue,
+    v2AmountOut,
+    type Scenario,
+} from './harness/world';
 import { driveChain, heldPosition, stepUntilOrFor } from './triage/fixtures/AUD-API-001-dashboard-sell';
 import { exitQuotes, listen, subscribedTo } from './triage/fixtures/AUD-EXIT-002-position';
 import { pullLiquidity } from './triage/fixtures/AUD-EXIT-014-rug';
 import { secondLaunch } from './triage/fixtures/AUD-TX-003-second-launch';
 import { missBundlesUntil, settleAntiRugArming } from './triage/fixtures/AUD-TX-002-lock';
 
-const V2_ROUTER = new Interface(['function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)']);
+const V2_ROUTER = new Interface([
+    'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
+]);
 const CASE_TIMEOUT_MS = 120_000;
 
 function msgCount(msg: string): number {
@@ -114,26 +127,46 @@ describe('AC-29: one submission per chain:token whatever detects it (AUD-BUY-004
         const from = recordedLogs().length;
         const { sim } = await firstBuyParked(sc);
         // Two poll intervals pass: the poller's tick reads the launch block and dispatches the pair.
-        await stepUntilTrue(() => pairEntries(from).detected + pairEntries(from).claimed >= 2, { what: 'the HTTP poller dispatching the same pair', maxSteps: 20_000 });
+        await stepUntilTrue(() => pairEntries(from).detected + pairEntries(from).claimed >= 2, {
+            what: 'the HTTP poller dispatching the same pair',
+            maxSteps: 20_000,
+        });
         // Done once every handler that got past its entry has finished its buy (or failed clean).
         const landed = await landAll(sc, sim, () => msgCount('MEV bundle submitted') + opCount('buy.snipe.fail-clean') >= pairEntries(from).detected);
         expect({ landed, entries: pairEntries(from) }).toEqual({ landed: 1, entries: { detected: 1, claimed: 1 } });
     });
 
-    it('V2 + V3: a V3 PoolCreated for the token while its V2 buy is in flight is refused at the V3 handler entry, one buy lands', { timeout: CASE_TIMEOUT_MS }, async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
-        const { sim } = await firstBuyParked(sc);
-        const v3 = sc.ctx.chain.dexes.find((d) => d.dexType === 'v3');
-        expect(v3).toBeDefined();
-        const from = recordedLogs().length;
-        const second = sc.graph.bot.handleNewV3PoolForChain(sc.ctx, v3 as never, sc.weth, sc.token, 3000, '0x00000000000000000000000000000000000c0ffe', sc.node.head);
-        const settled = settledFlag(second);
-        await stepUntilTrue(() => settled() || msgCount('New V3 pool detected') > 0, { what: 'the V3 handler passing or refusing its entry', maxSteps: 20_000 });
-        const v3PassedEntry = recordedLogs().slice(from).some((l) => l.msg === 'New V3 pool detected');
-        const landed = await landAll(sc, sim, settled);
-        await stepUntil(second, { maxSteps: 40_000 });
-        expect({ landed, v3PassedEntry, claimedSkips: opCount('buy.skip.claimed', from) }).toEqual({ landed: 1, v3PassedEntry: false, claimedSkips: 1 });
-    });
+    it(
+        'V2 + V3: a V3 PoolCreated for the token while its V2 buy is in flight is refused at the V3 handler entry, one buy lands',
+        { timeout: CASE_TIMEOUT_MS },
+        async () => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+            const { sim } = await firstBuyParked(sc);
+            const v3 = sc.ctx.chain.dexes.find((d) => d.dexType === 'v3');
+            expect(v3).toBeDefined();
+            const from = recordedLogs().length;
+            const second = sc.graph.bot.handleNewV3PoolForChain(
+                sc.ctx,
+                v3 as never,
+                sc.weth,
+                sc.token,
+                3000,
+                '0x00000000000000000000000000000000000c0ffe',
+                sc.node.head,
+            );
+            const settled = settledFlag(second);
+            await stepUntilTrue(() => settled() || msgCount('New V3 pool detected') > 0, {
+                what: 'the V3 handler passing or refusing its entry',
+                maxSteps: 20_000,
+            });
+            const v3PassedEntry = recordedLogs()
+                .slice(from)
+                .some((l) => l.msg === 'New V3 pool detected');
+            const landed = await landAll(sc, sim, settled);
+            await stepUntil(second, { maxSteps: 40_000 });
+            expect({ landed, v3PassedEntry, claimedSkips: opCount('buy.skip.claimed', from) }).toEqual({ landed: 1, v3PassedEntry: false, claimedSkips: 1 });
+        },
+    );
 
     it('Telegram + factory: the alpha-drop route for the token while its factory buy is in flight, one buy lands', { timeout: CASE_TIMEOUT_MS }, async () => {
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
@@ -145,21 +178,31 @@ describe('AC-29: one submission per chain:token whatever detects it (AUD-BUY-004
         const { handleAlphaDropForChain } = await import('../../src/alphaDrop');
         const drop = handleAlphaDropForChain(sc.ctx, sc.token);
         const settled = settledFlag(drop);
-        await stepUntilTrue(() => pairEntries(from).detected + pairEntries(from).claimed >= 1, { what: 'the alpha drop reaching the handler', maxSteps: 20_000 });
+        await stepUntilTrue(() => pairEntries(from).detected + pairEntries(from).claimed >= 1, {
+            what: 'the alpha drop reaching the handler',
+            maxSteps: 20_000,
+        });
         const landed = await landAll(sc, sim, settled);
         expect({ landed, entries: pairEntries(from) }).toEqual({ landed: 1, entries: { detected: 0, claimed: 1 } });
     });
 
-    it('checksummed + lowercase: the same pair handed to the handler with lowercase addresses while the first buy is in flight, one buy lands', { timeout: CASE_TIMEOUT_MS }, async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
-        const { sim, tokens } = await firstBuyParked(sc);
-        const from = recordedLogs().length;
-        const second = sc.graph.bot.handleNewPairForChain(sc.ctx, sc.dex, tokens[0].toLowerCase(), tokens[1].toLowerCase(), sc.pair.toLowerCase());
-        const settled = settledFlag(second);
-        await stepUntilTrue(() => settled() || pairEntries(from).detected > 0, { what: 'the lowercase call passing or refusing its entry', maxSteps: 20_000 });
-        const landed = await landAll(sc, sim, settled);
-        expect({ landed, entries: pairEntries(from) }).toEqual({ landed: 1, entries: { detected: 0, claimed: 1 } });
-    });
+    it(
+        'checksummed + lowercase: the same pair handed to the handler with lowercase addresses while the first buy is in flight, one buy lands',
+        { timeout: CASE_TIMEOUT_MS },
+        async () => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+            const { sim, tokens } = await firstBuyParked(sc);
+            const from = recordedLogs().length;
+            const second = sc.graph.bot.handleNewPairForChain(sc.ctx, sc.dex, tokens[0].toLowerCase(), tokens[1].toLowerCase(), sc.pair.toLowerCase());
+            const settled = settledFlag(second);
+            await stepUntilTrue(() => settled() || pairEntries(from).detected > 0, {
+                what: 'the lowercase call passing or refusing its entry',
+                maxSteps: 20_000,
+            });
+            const landed = await landAll(sc, sim, settled);
+            expect({ landed, entries: pairEntries(from) }).toEqual({ landed: 1, entries: { detected: 0, claimed: 1 } });
+        },
+    );
 
     it('two chains: the same token on eth and on a second chain buys once on each', { timeout: CASE_TIMEOUT_MS }, async () => {
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
@@ -196,10 +239,23 @@ describe('AC-29: one submission per chain:token whatever detects it (AUD-BUY-004
         const settled = settledFlag(second);
         await stepUntilTrue(() => pairEntries(from).detected > 0 || settled(), { what: 'the second chain passing its entry', maxSteps: 20_000 });
         sim.release();
-        await driveChain(sc, { mode: 'land', until: () => settled() && msgCount('MEV bundle submitted') >= 2, what: 'both chains buying', senders: [sc.wallet.address, secondWallet.address] });
+        await driveChain(sc, {
+            mode: 'land',
+            until: () => settled() && msgCount('MEV bundle submitted') >= 2,
+            what: 'both chains buying',
+            senders: [sc.wallet.address, secondWallet.address],
+        });
         await settleAntiRugArming(sc, msgCount('MEV bundle submitted'));
-        const rows = sc.graph.db.prepare("SELECT chain FROM trades WHERE token = ? AND action = 'buy' ORDER BY id").all(sc.token.toLowerCase()) as Array<{ chain: string }>;
-        expect({ landed: landedBuys(sc, [sc.wallet.address, secondWallet.address]).map((s) => getAddress(s.tx.from!)).sort(), chains: rows.map((r) => r.chain), claimedSkips: opCount('buy.skip.claimed', from) }).toEqual({ landed: [getAddress(sc.wallet.address), getAddress(secondWallet.address)].sort(), chains: ['eth', 'base'], claimedSkips: 0 });
+        const rows = sc.graph.db.prepare("SELECT chain FROM trades WHERE token = ? AND action = 'buy' ORDER BY id").all(sc.token.toLowerCase()) as Array<{
+            chain: string;
+        }>;
+        expect({
+            landed: landedBuys(sc, [sc.wallet.address, secondWallet.address])
+                .map((s) => getAddress(s.tx.from!))
+                .sort(),
+            chains: rows.map((r) => r.chain),
+            claimedSkips: opCount('buy.skip.claimed', from),
+        }).toEqual({ landed: [getAddress(sc.wallet.address), getAddress(secondWallet.address)].sort(), chains: ['eth', 'base'], claimedSkips: 0 });
     });
 });
 
@@ -211,7 +267,16 @@ function insertOpenIntent(sc: Scenario): void {
             `INSERT INTO buy_intents (chain, token, wallet, source, pool_type, dex_name, fee_tier, pair_or_pool, amount_in_wei, nonce, signed_hashes, state, created_block, valid_until_block, created_ts)
              VALUES ('eth', ?, ?, 'snipe-v2', 'v2', ?, NULL, ?, '10000000000000000', 0, ?, 'signed', ?, ?, ?)`,
         )
-        .run(sc.token.toLowerCase(), sc.wallet.address, sc.dex.name, sc.pair.toLowerCase(), JSON.stringify([{ hash: '0x' + 'ab'.repeat(32), nonce: 0, lastTargetBlock: head + 10_000 }]), head, head + 10_000, Math.floor(Date.now() / 1000));
+        .run(
+            sc.token.toLowerCase(),
+            sc.wallet.address,
+            sc.dex.name,
+            sc.pair.toLowerCase(),
+            JSON.stringify([{ hash: '0x' + 'ab'.repeat(32), nonce: 0, lastTargetBlock: head + 10_000 }]),
+            head,
+            head + 10_000,
+            Math.floor(Date.now() / 1000),
+        );
 }
 
 describe('AC-29: an unresolved buy intent of the same chain:token holds the token (AUD-BUY-004, D-13)', () => {
@@ -224,13 +289,21 @@ describe('AC-29: an unresolved buy intent of the same chain:token holds the toke
         await listen(sc);
         const from = recordedLogs().length;
         await sc.fireNewPair();
-        await stepUntilTrue(() => opCount('buy.skip.intent-unresolved', from) > 0 || sc.node.submitted.length > 0, { what: 'the handler skipping or submitting', maxSteps: 20_000 });
+        await stepUntilTrue(() => opCount('buy.skip.intent-unresolved', from) > 0 || sc.node.submitted.length > 0, {
+            what: 'the handler skipping or submitting',
+            maxSteps: 20_000,
+        });
         await stepFor(24_000);
         expect({ submitted: sc.node.submitted.length, skips: opCount('buy.skip.intent-unresolved', from) }).toEqual({ submitted: 0, skips: 1 });
     });
 
     it('the same after a restart: the unresolved intent on disk holds the token for the next start', { timeout: CASE_TIMEOUT_MS }, async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() }, overrides: { SNIPE_COOLDOWN_MS: '0' } })) as Scenario<'v2'>;
+        const sc = (await createScenario({
+            chain: 'eth',
+            dexType: 'v2',
+            db: { file: createTempDbFile() },
+            overrides: { SNIPE_COOLDOWN_MS: '0' },
+        })) as Scenario<'v2'>;
         insertOpenIntent(sc);
         await restartGraph(sc);
         // The boot's reconciliation leaves the intent open (its window has not passed).
@@ -239,31 +312,42 @@ describe('AC-29: an unresolved buy intent of the same chain:token holds the toke
         await listen(sc);
         const from = recordedLogs().length;
         await sc.fireNewPair();
-        await stepUntilTrue(() => opCount('buy.skip.intent-unresolved', from) > 0 || sc.node.submitted.length > 0, { what: 'the handler skipping or submitting', maxSteps: 20_000 });
+        await stepUntilTrue(() => opCount('buy.skip.intent-unresolved', from) > 0 || sc.node.submitted.length > 0, {
+            what: 'the handler skipping or submitting',
+            maxSteps: 20_000,
+        });
         await stepFor(24_000);
         expect({ submitted: sc.node.submitted.length, skips: opCount('buy.skip.intent-unresolved', from) }).toEqual({ submitted: 0, skips: 1 });
     });
 });
 
 describe('TH-BUY-10: each HTTP poller skips a tick while one runs and dispatches a pair once per tick (AUD-BUY-004, D-13)', () => {
-    it('a tick held at its eth_getLogs while the next interval fires: the second tick is skipped and the pair is dispatched once', { timeout: CASE_TIMEOUT_MS }, async () => {
-        // MAX_OPEN_POSITIONS=0 stops a dispatched pair at the risk gate, so no buy is left in flight.
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_WS_URL: '', MAX_OPEN_POSITIONS: '0' } })) as Scenario<'v2'>;
-        await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
-        await stepUntilTrue(() => msgCount('Listening for PairCreated events via HTTP polling') === 1, { what: 'the HTTP poller starting' });
-        const logsHeld = sc.node.hold('eth_getLogs');
-        await sc.fireNewPair();
-        await stepUntilTrue(() => logsHeld.parkedNow >= 1, { what: 'the first tick being held at its eth_getLogs', maxSteps: 20_000 });
-        const from = recordedLogs().length;
-        // Three more intervals pass while the first tick is held.
-        await stepFor(6_500);
-        const parkedWhileHeld = logsHeld.parkedNow;
-        logsHeld.release();
-        await stepUntilTrue(() => pairEntries(from).detected >= 1, { what: 'the held tick dispatching the pair', maxSteps: 20_000 });
-        await stepFor(6_000);
-        const entries = pairEntries(from);
-        expect({ parkedWhileHeld, dispatches: entries.detected + entries.claimed, skippedTicks: opCount('dex.poll.skip-in-flight', 0) >= 1 }).toEqual({ parkedWhileHeld: 1, dispatches: 1, skippedTicks: true });
-    });
+    it(
+        'a tick held at its eth_getLogs while the next interval fires: the second tick is skipped and the pair is dispatched once',
+        { timeout: CASE_TIMEOUT_MS },
+        async () => {
+            // MAX_OPEN_POSITIONS=0 stops a dispatched pair at the risk gate, so no buy is left in flight.
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_WS_URL: '', MAX_OPEN_POSITIONS: '0' } })) as Scenario<'v2'>;
+            await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+            await stepUntilTrue(() => msgCount('Listening for PairCreated events via HTTP polling') === 1, { what: 'the HTTP poller starting' });
+            const logsHeld = sc.node.hold('eth_getLogs');
+            await sc.fireNewPair();
+            await stepUntilTrue(() => logsHeld.parkedNow >= 1, { what: 'the first tick being held at its eth_getLogs', maxSteps: 20_000 });
+            const from = recordedLogs().length;
+            // Three more intervals pass while the first tick is held.
+            await stepFor(6_500);
+            const parkedWhileHeld = logsHeld.parkedNow;
+            logsHeld.release();
+            await stepUntilTrue(() => pairEntries(from).detected >= 1, { what: 'the held tick dispatching the pair', maxSteps: 20_000 });
+            await stepFor(6_000);
+            const entries = pairEntries(from);
+            expect({ parkedWhileHeld, dispatches: entries.detected + entries.claimed, skippedTicks: opCount('dex.poll.skip-in-flight', 0) >= 1 }).toEqual({
+                parkedWhileHeld: 1,
+                dispatches: 1,
+                skippedTicks: true,
+            });
+        },
+    );
 
     it('one tick whose range returns the same pair twice dispatches it once', { timeout: CASE_TIMEOUT_MS }, async () => {
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_WS_URL: '', MAX_OPEN_POSITIONS: '0' } })) as Scenario<'v2'>;
@@ -334,7 +418,9 @@ async function raceTwoTokens(overrides: Record<string, string>): Promise<{ lande
     const finished = (): number => recordedLogs().filter((l) => l.msg === 'MEV bundle submitted' || l.obj?.op === 'buy.snipe.fail-clean').length;
     await driveChain(sc, { mode: 'land', until: () => (bPassed() || bRefused()) && finished() >= buying(), what: "token B's decision and the buys finishing" });
     await settleAntiRugArming(sc, buying());
-    const refusal = recordedLogs().find((l) => l.msg === 'Risk check failed, skipping snipe' && String(l.obj?.token ?? '').toLowerCase() === b.token.toLowerCase());
+    const refusal = recordedLogs().find(
+        (l) => l.msg === 'Risk check failed, skipping snipe' && String(l.obj?.token ?? '').toLowerCase() === b.token.toLowerCase(),
+    );
     return { landed: minedWalletBuys(sc).length, bRefusedBy: refusal === undefined ? null : String(refusal.obj?.reason) };
 }
 
@@ -345,140 +431,213 @@ async function riskModule(): Promise<RiskModule> {
 }
 
 describe('AC-30: concurrent events for different tokens never exceed a risk cap (AUD-BUY-010, D-13)', () => {
-    it('MAX_OPEN_POSITIONS=1 and two concurrent launches of different tokens: one buy, the second refused by max_positions', { timeout: CASE_TIMEOUT_MS }, async () => {
-        expect(await raceTwoTokens({ MAX_OPEN_POSITIONS: '1' })).toEqual({ landed: 1, bRefusedBy: 'max_positions' });
-    });
+    it(
+        'MAX_OPEN_POSITIONS=1 and two concurrent launches of different tokens: one buy, the second refused by max_positions',
+        { timeout: CASE_TIMEOUT_MS },
+        async () => {
+            expect(await raceTwoTokens({ MAX_OPEN_POSITIONS: '1' })).toEqual({ landed: 1, bRefusedBy: 'max_positions' });
+        },
+    );
 
-    it('MAX_TOTAL_EXPOSURE allowing one buy and two concurrent launches: one buy, the second refused by exposure_cap', { timeout: CASE_TIMEOUT_MS }, async () => {
-        expect(await raceTwoTokens({ MAX_TOTAL_EXPOSURE: '0.015' })).toEqual({ landed: 1, bRefusedBy: 'exposure_cap' });
-    });
+    it(
+        'MAX_TOTAL_EXPOSURE allowing one buy and two concurrent launches: one buy, the second refused by exposure_cap',
+        { timeout: CASE_TIMEOUT_MS },
+        async () => {
+            expect(await raceTwoTokens({ MAX_TOTAL_EXPOSURE: '0.015' })).toEqual({ landed: 1, bRefusedBy: 'exposure_cap' });
+        },
+    );
 
     it('ETH_MAX_CAPITAL allowing one buy and two concurrent launches: one buy, the second refused by max-capital', { timeout: CASE_TIMEOUT_MS }, async () => {
         expect(await raceTwoTokens({ ETH_MAX_CAPITAL: '0.015' })).toEqual({ landed: 1, bRefusedBy: 'max-capital' });
     });
 
-    it('the snipe cooldown on and two concurrent launches: one buy, the second refused by cooldown (AUD-BUY-010 names the cooldown too)', { timeout: CASE_TIMEOUT_MS }, async () => {
-        expect(await raceTwoTokens({ SNIPE_COOLDOWN_MS: '30000' })).toEqual({ landed: 1, bRefusedBy: 'cooldown' });
-    });
+    it(
+        'the snipe cooldown on and two concurrent launches: one buy, the second refused by cooldown (AUD-BUY-010 names the cooldown too)',
+        { timeout: CASE_TIMEOUT_MS },
+        async () => {
+            expect(await raceTwoTokens({ SNIPE_COOLDOWN_MS: '30000' })).toEqual({ landed: 1, bRefusedBy: 'cooldown' });
+        },
+    );
 
-    it('hand-over: one buy is counted exactly once as a reservation, as an intent and as a trade, and a second buy reaches a cap of two', { timeout: CASE_TIMEOUT_MS }, async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { MAX_OPEN_POSITIONS: '2', SNIPE_COOLDOWN_MS: '0' } })) as Scenario<'v2'>;
-        const risk = await riskModule();
-        const one = { openPositions: 1, exposureWei: (10n ** 16n).toString(), chainDeployedWei: (10n ** 16n).toString() };
-        const counted = (): { openPositions: number; exposureWei: string; chainDeployedWei: string } => {
-            const r = risk.riskCountedInputs('eth');
-            return { openPositions: r.openPositions, exposureWei: r.exposureWei.toString(), chainDeployedWei: r.chainDeployedWei.toString() };
-        };
-        const rows = (): number => (sc.graph.db.prepare("SELECT COUNT(*) AS n FROM trades WHERE action = 'buy'").get() as { n: number }).n;
-        const intentStates = (): string[] => (sc.graph.db.prepare('SELECT state FROM buy_intents ORDER BY id').all() as Array<{ state: string }>).map((r) => r.state);
-        const b = secondLaunch(sc);
-        // Stage 1: reserved, before its intent (the honeypot round trip, an await after the reservation).
-        const checker = sc.node.hold('eth_call', { to: sc.checker });
-        // Stage 2: intent written and signed, not landed (its Flashbots simulation).
-        const sim = sc.node.hold('eth_callBundle');
-        // Stage 3: landed with its trades row (the arming's balance read after the row).
-        const armed = sc.node.hold('eth_call', { selector: 'balanceOf(address)', to: sc.token, after: () => rows() === 1 });
-        await listen(sc);
-        await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
-        await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
-        await sc.fireNewPair();
-        await stepUntilTrue(() => checker.parkedNow === 1, { what: 'the buy reserved and waiting on its honeypot check', maxSteps: 20_000 });
-        const atReservation = { counted: counted(), intents: intentStates(), rows: rows() };
-        checker.release();
-        await stepUntilTrue(() => sim.parkedNow === 1, { what: 'the buy signed and parked at its simulation', maxSteps: 20_000 });
-        const atIntent = { counted: counted(), intents: intentStates(), rows: rows() };
-        sim.release();
-        await driveChain(sc, { mode: 'land', until: () => armed.parkedNow === 1, what: 'the buy landing and its row written' });
-        const atTrade = { counted: counted(), intents: intentStates(), rows: rows() };
-        armed.release();
-        await settleAntiRugArming(sc, 1);
-        expect({ atReservation, atIntent, atTrade }).toEqual({
-            atReservation: { counted: one, intents: [], rows: 0 },
-            atIntent: { counted: one, intents: ['signed'], rows: 0 },
-            atTrade: { counted: one, intents: ['landed'], rows: 1 },
-        });
-        // A second qualifying event for another token buys: two buys reach the cap of two.
-        await b.fire();
-        await stepUntilOrFor(() => tokenMsgCount('All safety checks passed, buying', b.token) === 1 || tokenMsgCount('Risk check failed, skipping snipe', b.token) === 1, 20_000);
-        await driveChain(sc, { mode: 'land', until: () => minedWalletBuys(sc).length === 2 || tokenMsgCount('Risk check failed, skipping snipe', b.token) === 1, what: "token B's buy landing" });
-        await settleAntiRugArming(sc, 2);
-        expect({ landed: minedWalletBuys(sc).length, counted: risk.riskCountedInputs('eth').openPositions }).toEqual({ landed: 2, counted: 2 });
-    });
+    it(
+        'hand-over: one buy is counted exactly once as a reservation, as an intent and as a trade, and a second buy reaches a cap of two',
+        { timeout: CASE_TIMEOUT_MS },
+        async () => {
+            const sc = (await createScenario({
+                chain: 'eth',
+                dexType: 'v2',
+                overrides: { MAX_OPEN_POSITIONS: '2', SNIPE_COOLDOWN_MS: '0' },
+            })) as Scenario<'v2'>;
+            const risk = await riskModule();
+            const one = { openPositions: 1, exposureWei: (10n ** 16n).toString(), chainDeployedWei: (10n ** 16n).toString() };
+            const counted = (): { openPositions: number; exposureWei: string; chainDeployedWei: string } => {
+                const r = risk.riskCountedInputs('eth');
+                return { openPositions: r.openPositions, exposureWei: r.exposureWei.toString(), chainDeployedWei: r.chainDeployedWei.toString() };
+            };
+            const rows = (): number => (sc.graph.db.prepare("SELECT COUNT(*) AS n FROM trades WHERE action = 'buy'").get() as { n: number }).n;
+            const intentStates = (): string[] =>
+                (sc.graph.db.prepare('SELECT state FROM buy_intents ORDER BY id').all() as Array<{ state: string }>).map((r) => r.state);
+            const b = secondLaunch(sc);
+            // Stage 1: reserved, before its intent (the honeypot round trip, an await after the reservation).
+            const checker = sc.node.hold('eth_call', { to: sc.checker });
+            // Stage 2: intent written and signed, not landed (its Flashbots simulation).
+            const sim = sc.node.hold('eth_callBundle');
+            // Stage 3: landed with its trades row (the arming's balance read after the row).
+            const armed = sc.node.hold('eth_call', { selector: 'balanceOf(address)', to: sc.token, after: () => rows() === 1 });
+            await listen(sc);
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
+            await sc.fireNewPair();
+            await stepUntilTrue(() => checker.parkedNow === 1, { what: 'the buy reserved and waiting on its honeypot check', maxSteps: 20_000 });
+            const atReservation = { counted: counted(), intents: intentStates(), rows: rows() };
+            checker.release();
+            await stepUntilTrue(() => sim.parkedNow === 1, { what: 'the buy signed and parked at its simulation', maxSteps: 20_000 });
+            const atIntent = { counted: counted(), intents: intentStates(), rows: rows() };
+            sim.release();
+            await driveChain(sc, { mode: 'land', until: () => armed.parkedNow === 1, what: 'the buy landing and its row written' });
+            const atTrade = { counted: counted(), intents: intentStates(), rows: rows() };
+            armed.release();
+            await settleAntiRugArming(sc, 1);
+            expect({ atReservation, atIntent, atTrade }).toEqual({
+                atReservation: { counted: one, intents: [], rows: 0 },
+                atIntent: { counted: one, intents: ['signed'], rows: 0 },
+                atTrade: { counted: one, intents: ['landed'], rows: 1 },
+            });
+            // A second qualifying event for another token buys: two buys reach the cap of two.
+            await b.fire();
+            await stepUntilOrFor(
+                () => tokenMsgCount('All safety checks passed, buying', b.token) === 1 || tokenMsgCount('Risk check failed, skipping snipe', b.token) === 1,
+                20_000,
+            );
+            await driveChain(sc, {
+                mode: 'land',
+                until: () => minedWalletBuys(sc).length === 2 || tokenMsgCount('Risk check failed, skipping snipe', b.token) === 1,
+                what: "token B's buy landing",
+            });
+            await settleAntiRugArming(sc, 2);
+            expect({ landed: minedWalletBuys(sc).length, counted: risk.riskCountedInputs('eth').openPositions }).toEqual({ landed: 2, counted: 2 });
+        },
+    );
 
-    it('refused before sign: a buy whose build fails before signing counts nothing right after, its intent reads not-landed refused-before-sign, and the token can be bought again', { timeout: CASE_TIMEOUT_MS }, async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { MAX_OPEN_POSITIONS: '1', SNIPE_COOLDOWN_MS: '0' } })) as Scenario<'v2'>;
-        const risk = await riskModule();
-        const intentRows = (): Array<{ state: string; resolution_reason: string | null }> => sc.graph.db.prepare('SELECT state, resolution_reason FROM buy_intents ORDER BY id').all() as never;
-        // A build error after the intent row exists, before anything is signed (one of D-13's pre-sign refusals).
-        const fault = sc.node.failNext('eth_estimateGas', { after: () => intentRows().length > 0, error: { code: -32000, message: 'execution reverted (injected build error)' } });
-        await listen(sc);
-        const launch = await sc.fireNewPair();
-        await stepUntilTrue(() => opCount('buy.snipe.fail-clean') === 1, { what: 'the buy failing clean before signing', maxSteps: 40_000 });
-        expect(fault.fired).toBe(1);
-        const after = risk.riskCountedInputs('eth');
-        const first = intentRows();
-        // The same token again (the alpha-drop shape): the slot and the token are free.
-        // Past ethers' 250 ms identical-request cache, which would answer the identical build's estimateGas
-        // with the cached injected error.
-        await stepFor(1_000);
-        const [token0, token1] = [launch.log.topics[1], launch.log.topics[2]].map((t) => getAddress('0x' + t.slice(26)));
-        const again = sc.graph.bot.handleNewPairForChain(sc.ctx, sc.dex, token0, token1, sc.pair);
-        const settled = settledFlag(again);
-        await driveChain(sc, { mode: 'land', until: () => settled() && minedWalletBuys(sc).length >= 1, what: 'the second event buying the token' });
-        await settleAntiRugArming(sc, 1);
-        expect({
-            countedAfterRefusal: { openPositions: after.openPositions, exposureWei: after.exposureWei.toString() },
-            firstIntent: { state: first[0]?.state, refusedBeforeSign: String(first[0]?.resolution_reason ?? '').startsWith('refused-before-sign') },
-            landedAfter: minedWalletBuys(sc).length,
-        }).toEqual({ countedAfterRefusal: { openPositions: 0, exposureWei: '0' }, firstIntent: { state: 'not-landed', refusedBeforeSign: true }, landedAfter: 1 });
-    });
+    it(
+        'refused before sign: a buy whose build fails before signing counts nothing right after, its intent reads not-landed refused-before-sign, and the token can be bought again',
+        { timeout: CASE_TIMEOUT_MS },
+        async () => {
+            const sc = (await createScenario({
+                chain: 'eth',
+                dexType: 'v2',
+                overrides: { MAX_OPEN_POSITIONS: '1', SNIPE_COOLDOWN_MS: '0' },
+            })) as Scenario<'v2'>;
+            const risk = await riskModule();
+            const intentRows = (): Array<{ state: string; resolution_reason: string | null }> =>
+                sc.graph.db.prepare('SELECT state, resolution_reason FROM buy_intents ORDER BY id').all() as never;
+            // A build error after the intent row exists, before anything is signed (one of D-13's pre-sign refusals).
+            const fault = sc.node.failNext('eth_estimateGas', {
+                after: () => intentRows().length > 0,
+                error: { code: -32000, message: 'execution reverted (injected build error)' },
+            });
+            await listen(sc);
+            const launch = await sc.fireNewPair();
+            await stepUntilTrue(() => opCount('buy.snipe.fail-clean') === 1, { what: 'the buy failing clean before signing', maxSteps: 40_000 });
+            expect(fault.fired).toBe(1);
+            const after = risk.riskCountedInputs('eth');
+            const first = intentRows();
+            // The same token again (the alpha-drop shape): the slot and the token are free.
+            // Past ethers' 250 ms identical-request cache, which would answer the identical build's estimateGas
+            // with the cached injected error.
+            await stepFor(1_000);
+            const [token0, token1] = [launch.log.topics[1], launch.log.topics[2]].map((t) => getAddress('0x' + t.slice(26)));
+            const again = sc.graph.bot.handleNewPairForChain(sc.ctx, sc.dex, token0, token1, sc.pair);
+            const settled = settledFlag(again);
+            await driveChain(sc, { mode: 'land', until: () => settled() && minedWalletBuys(sc).length >= 1, what: 'the second event buying the token' });
+            await settleAntiRugArming(sc, 1);
+            expect({
+                countedAfterRefusal: { openPositions: after.openPositions, exposureWei: after.exposureWei.toString() },
+                firstIntent: { state: first[0]?.state, refusedBeforeSign: String(first[0]?.resolution_reason ?? '').startsWith('refused-before-sign') },
+                landedAfter: minedWalletBuys(sc).length,
+            }).toEqual({
+                countedAfterRefusal: { openPositions: 0, exposureWei: '0' },
+                firstIntent: { state: 'not-landed', refusedBeforeSign: true },
+                landedAfter: 1,
+            });
+        },
+    );
 });
 
 describe('AC-30 and D-02: a buy preempted by an anti-rug sell releases its slot and its token (AUD-BUY-010, D-13)', () => {
-    it('a snipe that yields the wallet to an anti-rug exit (NONCE_LOCK_PREEMPTED) is no longer counted, and a later event for its token reaches its buy', { timeout: CASE_TIMEOUT_MS }, async () => {
-        // The AUD-TX-003 shape (test/realpath/triage/AUD-TX-003.test.ts): position A held and armed with
-        // live anti-rug; token B's snipe escalates privately (its bundles miss) when A is rugged, so B's
-        // escalation yields the lock to A's anti-rug exit and gives up.
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true', MAX_OPEN_POSITIONS: '2' } })) as Scenario<'v2'>;
-        const b = secondLaunch(sc);
-        await heldPosition(sc);
-        await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
-        await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
-        await stepFor(31_000, 100);
-        const bRouter = getAddress(b.dex.routerAddress);
-        const bBuys = (): string[] => sc.node.submitted.filter((s) => s.route === 'bundle' && s.tx.to !== null && getAddress(s.tx.to) === bRouter).map((s) => s.hash);
-        const launchB = await b.fire();
-        await missBundlesUntil(sc, { until: () => bBuys().length === 1, what: "B's first private buy attempt", maxVirtualMs: 60_000 });
-        const quotesBefore = exitQuotes(sc).length;
-        await missBundlesUntil(sc, { until: () => exitQuotes(sc).length > quotesBefore, what: "one of A's exit-monitor polls", maxVirtualMs: 10_000 });
-        const from = recordedLogs().length;
-        await pullLiquidity(sc, { removeBps: 9_500n });
-        await stepUntilTrue(() => opCount('antirug.confirm-gate.scheduled', from) > 0, { what: 'the anti-rug confirm gate being scheduled', maxSteps: 2_000 });
-        sc.node.mine({ include: [] });
-        await missBundlesUntil(sc, { until: () => opCount('buy.preempted-by-antirug', from) > 0, what: "B's handler reporting the yield", maxVirtualMs: 120_000 });
-        // Settled: B's handler returned (its claim released by its finally).
-        await stepFor(1_000);
-        const risk = await riskModule();
-        const bIntents = (sc.graph.db.prepare('SELECT state FROM buy_intents WHERE token = ? ORDER BY id').all(b.token.toLowerCase()) as Array<{ state: string }>).map((r) => r.state);
-        const countedAfterYield = risk.riskCountedInputs('eth').openPositions;
+    it(
+        'a snipe that yields the wallet to an anti-rug exit (NONCE_LOCK_PREEMPTED) is no longer counted, and a later event for its token reaches its buy',
+        { timeout: CASE_TIMEOUT_MS },
+        async () => {
+            // The AUD-TX-003 shape (test/realpath/triage/AUD-TX-003.test.ts): position A held and armed with
+            // live anti-rug; token B's snipe escalates privately (its bundles miss) when A is rugged, so B's
+            // escalation yields the lock to A's anti-rug exit and gives up.
+            const sc = (await createScenario({
+                chain: 'eth',
+                dexType: 'v2',
+                overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true', MAX_OPEN_POSITIONS: '2' },
+            })) as Scenario<'v2'>;
+            const b = secondLaunch(sc);
+            await heldPosition(sc);
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
+            await stepFor(31_000, 100);
+            const bRouter = getAddress(b.dex.routerAddress);
+            const bBuys = (): string[] =>
+                sc.node.submitted.filter((s) => s.route === 'bundle' && s.tx.to !== null && getAddress(s.tx.to) === bRouter).map((s) => s.hash);
+            const launchB = await b.fire();
+            await missBundlesUntil(sc, { until: () => bBuys().length === 1, what: "B's first private buy attempt", maxVirtualMs: 60_000 });
+            const quotesBefore = exitQuotes(sc).length;
+            await missBundlesUntil(sc, { until: () => exitQuotes(sc).length > quotesBefore, what: "one of A's exit-monitor polls", maxVirtualMs: 10_000 });
+            const from = recordedLogs().length;
+            await pullLiquidity(sc, { removeBps: 9_500n });
+            await stepUntilTrue(() => opCount('antirug.confirm-gate.scheduled', from) > 0, {
+                what: 'the anti-rug confirm gate being scheduled',
+                maxSteps: 2_000,
+            });
+            sc.node.mine({ include: [] });
+            await missBundlesUntil(sc, {
+                until: () => opCount('buy.preempted-by-antirug', from) > 0,
+                what: "B's handler reporting the yield",
+                maxVirtualMs: 120_000,
+            });
+            // Settled: B's handler returned (its claim released by its finally).
+            await stepFor(1_000);
+            const risk = await riskModule();
+            const bIntents = (
+                sc.graph.db.prepare('SELECT state FROM buy_intents WHERE token = ? ORDER BY id').all(b.token.toLowerCase()) as Array<{ state: string }>
+            ).map((r) => r.state);
+            const countedAfterYield = risk.riskCountedInputs('eth').openPositions;
 
-        // A later event for B (the alpha-drop shape on B's own pair): the token and the slot are free.
-        const [token0, token1] = [launchB.log.topics[1], launchB.log.topics[2]].map((t) => getAddress('0x' + t.slice(26)));
-        const fromAgain = recordedLogs().length;
-        const again = sc.graph.bot.handleNewPairForChain(sc.ctx, b.dex, token0, token1, b.pair);
-        const settled = settledFlag(again);
-        await missBundlesUntil(sc, {
-            until: () => recordedLogs().slice(fromAgain).some((l) => l.msg === 'All safety checks passed, buying' && String(l.obj?.token ?? '').toLowerCase() === b.token.toLowerCase()) || settled(),
-            what: "the later event for B passing its gates",
-            maxVirtualMs: 60_000,
-        });
-        const laterReachedBuy = recordedLogs().slice(fromAgain).some((l) => l.msg === 'All safety checks passed, buying' && String(l.obj?.token ?? '').toLowerCase() === b.token.toLowerCase());
-        const laterSkips = recordedLogs()
-            .slice(fromAgain)
-            .filter((l) => l.obj?.op === 'buy.skip.claimed' || l.msg === 'Risk check failed, skipping snipe').length;
-        expect({ bIntents, countedAfterYield, laterReachedBuy, laterSkips }).toEqual({ bIntents: ['not-landed'], countedAfterYield: 1, laterReachedBuy: true, laterSkips: 0 });
-        // Let the later buy and A's exit run to an end before teardown.
-        await driveChain(sc, { mode: 'land', until: () => settled(), what: 'the later event for B returning' });
-        await settleAntiRugArming(sc, recordedLogs().filter((l) => l.obj?.op === 'antirug.register').length);
-    });
+            // A later event for B (the alpha-drop shape on B's own pair): the token and the slot are free.
+            const [token0, token1] = [launchB.log.topics[1], launchB.log.topics[2]].map((t) => getAddress('0x' + t.slice(26)));
+            const fromAgain = recordedLogs().length;
+            const again = sc.graph.bot.handleNewPairForChain(sc.ctx, b.dex, token0, token1, b.pair);
+            const settled = settledFlag(again);
+            await missBundlesUntil(sc, {
+                until: () =>
+                    recordedLogs()
+                        .slice(fromAgain)
+                        .some((l) => l.msg === 'All safety checks passed, buying' && String(l.obj?.token ?? '').toLowerCase() === b.token.toLowerCase()) ||
+                    settled(),
+                what: 'the later event for B passing its gates',
+                maxVirtualMs: 60_000,
+            });
+            const laterReachedBuy = recordedLogs()
+                .slice(fromAgain)
+                .some((l) => l.msg === 'All safety checks passed, buying' && String(l.obj?.token ?? '').toLowerCase() === b.token.toLowerCase());
+            const laterSkips = recordedLogs()
+                .slice(fromAgain)
+                .filter((l) => l.obj?.op === 'buy.skip.claimed' || l.msg === 'Risk check failed, skipping snipe').length;
+            expect({ bIntents, countedAfterYield, laterReachedBuy, laterSkips }).toEqual({
+                bIntents: ['not-landed'],
+                countedAfterYield: 1,
+                laterReachedBuy: true,
+                laterSkips: 0,
+            });
+            // Let the later buy and A's exit run to an end before teardown.
+            await driveChain(sc, { mode: 'land', until: () => settled(), what: 'the later event for B returning' });
+            await settleAntiRugArming(sc, recordedLogs().filter((l) => l.obj?.op === 'antirug.register').length);
+        },
+    );
 });

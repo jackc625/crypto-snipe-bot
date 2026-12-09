@@ -11,9 +11,7 @@ describe('SQLite storage (TEST-02)', () => {
     describe('concurrent writes', () => {
         it('100 rapid sequential inserts produce count=100 (zero data loss)', () => {
             const db = createTestDb();
-            const insert = db.prepare(
-                `INSERT INTO trades (token, chain, action, status, amount_in) VALUES (?, 'eth', 'buy', 'pending', '0.01')`
-            );
+            const insert = db.prepare(`INSERT INTO trades (token, chain, action, status, amount_in) VALUES (?, 'eth', 'buy', 'pending', '0.01')`);
 
             for (let i = 0; i < 100; i++) {
                 insert.run(`0xtoken${i}`);
@@ -28,9 +26,7 @@ describe('SQLite storage (TEST-02)', () => {
     describe('transactions', () => {
         it('transaction with two inserts commits both rows', () => {
             const db = createTestDb();
-            const insert = db.prepare(
-                `INSERT INTO trades (token, chain, action, status, amount_in) VALUES (?, 'eth', 'buy', 'pending', '0.01')`
-            );
+            const insert = db.prepare(`INSERT INTO trades (token, chain, action, status, amount_in) VALUES (?, 'eth', 'buy', 'pending', '0.01')`);
 
             const insertTwo = db.transaction(() => {
                 insert.run('0xtokenA');
@@ -45,11 +41,9 @@ describe('SQLite storage (TEST-02)', () => {
 
         it('transaction with CHECK constraint violation rolls back entirely', () => {
             const db = createTestDb();
-            const insertValid = db.prepare(
-                `INSERT INTO trades (token, chain, action, status, amount_in) VALUES (?, 'eth', 'buy', 'pending', '0.01')`
-            );
+            const insertValid = db.prepare(`INSERT INTO trades (token, chain, action, status, amount_in) VALUES (?, 'eth', 'buy', 'pending', '0.01')`);
             const insertInvalid = db.prepare(
-                `INSERT INTO trades (token, chain, action, status, amount_in) VALUES (?, 'eth', 'INVALID_ACTION', 'pending', '0.01')`
+                `INSERT INTO trades (token, chain, action, status, amount_in) VALUES (?, 'eth', 'INVALID_ACTION', 'pending', '0.01')`,
             );
 
             const insertBoth = db.transaction(() => {
@@ -90,7 +84,7 @@ describe('SQLite storage (TEST-02)', () => {
             db.pragma('foreign_keys = ON');
 
             const insertExit = db.prepare(
-                `INSERT INTO exit_state (trade_id, entry_price, high_water_mark, trailing_activated, original_token_amount, urgency_start_ts) VALUES (?, 1000, 1000, 0, '1000000', ?)`
+                `INSERT INTO exit_state (trade_id, entry_price, high_water_mark, trailing_activated, original_token_amount, urgency_start_ts) VALUES (?, 1000, 1000, 0, '1000000', ?)`,
             );
 
             expect(() => insertExit.run(99999, Date.now())).toThrow();
@@ -102,7 +96,7 @@ describe('SQLite storage (TEST-02)', () => {
         it('trades table has expected columns', () => {
             const db = createTestDb();
             const columns = db.prepare("PRAGMA table_info('trades')").all() as Array<{ name: string }>;
-            const columnNames = columns.map(c => c.name);
+            const columnNames = columns.map((c) => c.name);
 
             expect(columnNames).toContain('token');
             expect(columnNames).toContain('chain');
@@ -124,7 +118,7 @@ describe('SQLite storage (TEST-02)', () => {
         it('exit_state table has expected columns', () => {
             const db = createTestDb();
             const columns = db.prepare("PRAGMA table_info('exit_state')").all() as Array<{ name: string }>;
-            const columnNames = columns.map(c => c.name);
+            const columnNames = columns.map((c) => c.name);
 
             expect(columnNames).toContain('trade_id');
             expect(columnNames).toContain('entry_price');
@@ -142,16 +136,14 @@ describe('SQLite storage (TEST-02)', () => {
         it('dex_name column exists in fresh test DB', () => {
             const db = createTestDb();
             const columns = db.prepare("PRAGMA table_info('trades')").all() as Array<{ name: string }>;
-            const columnNames = columns.map(c => c.name);
+            const columnNames = columns.map((c) => c.name);
             expect(columnNames).toContain('dex_name');
             db.close();
         });
 
         it('dex_name defaults to NULL for inserts that omit it', () => {
             const db = createTestDb();
-            db.prepare(
-                `INSERT INTO trades (token, chain, action, status, amount_in) VALUES ('0xtest', 'eth', 'buy', 'pending', '0.01')`
-            ).run();
+            db.prepare(`INSERT INTO trades (token, chain, action, status, amount_in) VALUES ('0xtest', 'eth', 'buy', 'pending', '0.01')`).run();
             const row = db.prepare('SELECT dex_name FROM trades WHERE token = ?').get('0xtest') as { dex_name: string | null };
             expect(row.dex_name).toBeNull();
             db.close();
@@ -160,7 +152,7 @@ describe('SQLite storage (TEST-02)', () => {
         it('dex_name stores and retrieves non-NULL values', () => {
             const db = createTestDb();
             db.prepare(
-                `INSERT INTO trades (token, chain, action, status, amount_in, pool_type, dex_name) VALUES ('0xtest', 'bsc', 'buy', 'pending', '0.5', 'v3', 'pancakeswap-v3')`
+                `INSERT INTO trades (token, chain, action, status, amount_in, pool_type, dex_name) VALUES ('0xtest', 'bsc', 'buy', 'pending', '0.5', 'v3', 'pancakeswap-v3')`,
             ).run();
             const row = db.prepare('SELECT dex_name FROM trades WHERE token = ?').get('0xtest') as { dex_name: string | null };
             expect(row.dex_name).toBe('pancakeswap-v3');
@@ -284,20 +276,39 @@ describe('SQLite storage (TEST-02)', () => {
         `;
 
         // Helper to insert a trade row
-        function insertTrade(db: ReturnType<typeof createTestDb>, data: {
-            token: string; chain: string; action: string; timestamp: number;
-            amount_in?: string; amount_out?: string; gas_cost?: string;
-            status?: string; pool_type?: string; fee_tier?: number | null;
-            dex_name?: string | null;
-        }) {
-            db.prepare(`
+        function insertTrade(
+            db: ReturnType<typeof createTestDb>,
+            data: {
+                token: string;
+                chain: string;
+                action: string;
+                timestamp: number;
+                amount_in?: string;
+                amount_out?: string;
+                gas_cost?: string;
+                status?: string;
+                pool_type?: string;
+                fee_tier?: number | null;
+                dex_name?: string | null;
+            },
+        ) {
+            db.prepare(
+                `
                 INSERT INTO trades (token, chain, action, timestamp, amount_in, amount_out, gas_cost, status, pool_type, fee_tier, dex_name)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            `).run(
-                data.token, data.chain, data.action, data.timestamp,
-                data.amount_in ?? null, data.amount_out ?? null, data.gas_cost ?? null,
-                data.status ?? 'pending', data.pool_type ?? 'v2', data.fee_tier ?? null,
-                data.dex_name ?? null
+            `,
+            ).run(
+                data.token,
+                data.chain,
+                data.action,
+                data.timestamp,
+                data.amount_in ?? null,
+                data.amount_out ?? null,
+                data.gas_cost ?? null,
+                data.status ?? 'pending',
+                data.pool_type ?? 'v2',
+                data.fee_tier ?? null,
+                data.dex_name ?? null,
             );
         }
 
@@ -307,8 +318,24 @@ describe('SQLite storage (TEST-02)', () => {
 
             // 1 buy + 2 partial_sell + 1 sell for same token/chain
             insertTrade(db, { token: '0xabc', chain: 'eth', action: 'buy', timestamp: now, amount_in: '0.1', gas_cost: '0.001', status: 'sold' });
-            insertTrade(db, { token: '0xabc', chain: 'eth', action: 'partial_sell', timestamp: now + 100, amount_out: '0.03', gas_cost: '0.0005', status: 'sold' });
-            insertTrade(db, { token: '0xabc', chain: 'eth', action: 'partial_sell', timestamp: now + 200, amount_out: '0.04', gas_cost: '0.0005', status: 'sold' });
+            insertTrade(db, {
+                token: '0xabc',
+                chain: 'eth',
+                action: 'partial_sell',
+                timestamp: now + 100,
+                amount_out: '0.03',
+                gas_cost: '0.0005',
+                status: 'sold',
+            });
+            insertTrade(db, {
+                token: '0xabc',
+                chain: 'eth',
+                action: 'partial_sell',
+                timestamp: now + 200,
+                amount_out: '0.04',
+                gas_cost: '0.0005',
+                status: 'sold',
+            });
             insertTrade(db, { token: '0xabc', chain: 'eth', action: 'sell', timestamp: now + 300, amount_out: '0.05', gas_cost: '0.001', status: 'sold' });
 
             const stmt = db.prepare(GET_PNL_SQL);
@@ -344,7 +371,15 @@ describe('SQLite storage (TEST-02)', () => {
             const now = 1700000000;
 
             insertTrade(db, { token: '0xghi', chain: 'eth', action: 'buy', timestamp: now, amount_in: '0.1', gas_cost: '0.001', status: 'pending' });
-            insertTrade(db, { token: '0xghi', chain: 'eth', action: 'partial_sell', timestamp: now + 50, amount_out: '0.06', gas_cost: '0.0005', status: 'sold' });
+            insertTrade(db, {
+                token: '0xghi',
+                chain: 'eth',
+                action: 'partial_sell',
+                timestamp: now + 50,
+                amount_out: '0.06',
+                gas_cost: '0.0005',
+                status: 'sold',
+            });
 
             const stmt = db.prepare(GET_PNL_SQL);
             const rows = stmt.all(null, null, null, null, null, null, null, null) as any[];
@@ -395,7 +430,15 @@ describe('SQLite storage (TEST-02)', () => {
             // buy for 0.1, partial_sell returns only 0.02 (a loss)
             // P&L = 0.02 - 0.1 - 0.001 - 0.0005 = -0.0815 (loss)
             insertTrade(db, { token: '0xpqr', chain: 'eth', action: 'buy', timestamp: now, amount_in: '0.1', gas_cost: '0.001', status: 'pending' });
-            insertTrade(db, { token: '0xpqr', chain: 'eth', action: 'partial_sell', timestamp: now + 50, amount_out: '0.02', gas_cost: '0.0005', status: 'sold' });
+            insertTrade(db, {
+                token: '0xpqr',
+                chain: 'eth',
+                action: 'partial_sell',
+                timestamp: now + 50,
+                amount_out: '0.02',
+                gas_cost: '0.0005',
+                status: 'sold',
+            });
 
             const stmt = db.prepare(GET_DAILY_LOSS_SQL);
             const result = stmt.get('eth', now - 1) as { total_loss: number };
@@ -415,7 +458,15 @@ describe('SQLite storage (TEST-02)', () => {
             insertTrade(db, { token: '0xstu', chain: 'eth', action: 'buy', timestamp: now, amount_in: '0.1', gas_cost: '0.001', status: 'sold' });
             // partial_sell at profit: returns 0.15, gas 0.001
             // P&L = 0.15 - 0.1 - 0.001 - 0.001 = 0.048 (profit, not counted in loss)
-            insertTrade(db, { token: '0xstu', chain: 'eth', action: 'partial_sell', timestamp: now + 50, amount_out: '0.15', gas_cost: '0.001', status: 'sold' });
+            insertTrade(db, {
+                token: '0xstu',
+                chain: 'eth',
+                action: 'partial_sell',
+                timestamp: now + 50,
+                amount_out: '0.15',
+                gas_cost: '0.001',
+                status: 'sold',
+            });
             // final sell at loss: returns 0.01, gas 0.001
             // P&L = 0.01 - 0.1 - 0.001 - 0.001 = -0.092 (loss, counted)
             insertTrade(db, { token: '0xstu', chain: 'eth', action: 'sell', timestamp: now + 100, amount_out: '0.01', gas_cost: '0.001', status: 'sold' });
@@ -435,8 +486,24 @@ describe('SQLite storage (TEST-02)', () => {
 
             // 1 buy + 2 partial_sell + 1 sell
             insertTrade(db, { token: '0xvwx', chain: 'eth', action: 'buy', timestamp: now, amount_in: '0.1', gas_cost: '0.001', status: 'sold' });
-            insertTrade(db, { token: '0xvwx', chain: 'eth', action: 'partial_sell', timestamp: now + 100, amount_out: '0.03', gas_cost: '0.0005', status: 'sold' });
-            insertTrade(db, { token: '0xvwx', chain: 'eth', action: 'partial_sell', timestamp: now + 200, amount_out: '0.04', gas_cost: '0.0005', status: 'sold' });
+            insertTrade(db, {
+                token: '0xvwx',
+                chain: 'eth',
+                action: 'partial_sell',
+                timestamp: now + 100,
+                amount_out: '0.03',
+                gas_cost: '0.0005',
+                status: 'sold',
+            });
+            insertTrade(db, {
+                token: '0xvwx',
+                chain: 'eth',
+                action: 'partial_sell',
+                timestamp: now + 200,
+                amount_out: '0.04',
+                gas_cost: '0.0005',
+                status: 'sold',
+            });
             insertTrade(db, { token: '0xvwx', chain: 'eth', action: 'sell', timestamp: now + 300, amount_out: '0.05', gas_cost: '0.001', status: 'sold' });
 
             const stmt = db.prepare(GET_PNL_CHART_DATA_SQL);
@@ -508,9 +575,10 @@ describe('SQLite storage (TEST-02)', () => {
 describe('legacy chain identifier normalization (Phase 15, CHAIN-02, mainnet → eth)', () => {
     it("rewrites chain='mainnet' rows to chain='eth'", () => {
         const db = createTestDb();
-        db.prepare(
-            `INSERT INTO trades (token, chain, action, status, amount_in, timestamp) VALUES (?, 'mainnet', 'buy', 'pending', '0.01', ?)`
-        ).run('0xaaa0000000000000000000000000000000000001', Math.floor(Date.now() / 1000));
+        db.prepare(`INSERT INTO trades (token, chain, action, status, amount_in, timestamp) VALUES (?, 'mainnet', 'buy', 'pending', '0.01', ?)`).run(
+            '0xaaa0000000000000000000000000000000000001',
+            Math.floor(Date.now() / 1000),
+        );
 
         normalizeLegacyMainnetRows(db);
 
@@ -522,9 +590,10 @@ describe('legacy chain identifier normalization (Phase 15, CHAIN-02, mainnet →
 
     it('is idempotent: a second call is a no-op and does not throw', () => {
         const db = createTestDb();
-        db.prepare(
-            `INSERT INTO trades (token, chain, action, status, amount_in, timestamp) VALUES (?, 'mainnet', 'buy', 'pending', '0.01', ?)`
-        ).run('0xaaa0000000000000000000000000000000000002', Math.floor(Date.now() / 1000));
+        db.prepare(`INSERT INTO trades (token, chain, action, status, amount_in, timestamp) VALUES (?, 'mainnet', 'buy', 'pending', '0.01', ?)`).run(
+            '0xaaa0000000000000000000000000000000000002',
+            Math.floor(Date.now() / 1000),
+        );
 
         normalizeLegacyMainnetRows(db);
         expect(() => normalizeLegacyMainnetRows(db)).not.toThrow();
@@ -537,9 +606,7 @@ describe('legacy chain identifier normalization (Phase 15, CHAIN-02, mainnet →
     it("leaves non-'mainnet' rows unchanged (bsc, base, arb, eth)", () => {
         const db = createTestDb();
         const now = Math.floor(Date.now() / 1000);
-        const insert = db.prepare(
-            `INSERT INTO trades (token, chain, action, status, amount_in, timestamp) VALUES (?, ?, 'buy', 'pending', '0.01', ?)`
-        );
+        const insert = db.prepare(`INSERT INTO trades (token, chain, action, status, amount_in, timestamp) VALUES (?, ?, 'buy', 'pending', '0.01', ?)`);
         insert.run('0xbbb0000000000000000000000000000000000001', 'bsc', now);
         insert.run('0xbbb0000000000000000000000000000000000002', 'base', now);
         insert.run('0xbbb0000000000000000000000000000000000003', 'arb', now);
@@ -547,17 +614,25 @@ describe('legacy chain identifier normalization (Phase 15, CHAIN-02, mainnet →
 
         normalizeLegacyMainnetRows(db);
 
-        expect((db.prepare(`SELECT chain FROM trades WHERE token = ?`).get('0xbbb0000000000000000000000000000000000001') as { chain: string }).chain).toBe('bsc');
-        expect((db.prepare(`SELECT chain FROM trades WHERE token = ?`).get('0xbbb0000000000000000000000000000000000002') as { chain: string }).chain).toBe('base');
-        expect((db.prepare(`SELECT chain FROM trades WHERE token = ?`).get('0xbbb0000000000000000000000000000000000003') as { chain: string }).chain).toBe('arb');
-        expect((db.prepare(`SELECT chain FROM trades WHERE token = ?`).get('0xbbb0000000000000000000000000000000000004') as { chain: string }).chain).toBe('eth');
+        expect((db.prepare(`SELECT chain FROM trades WHERE token = ?`).get('0xbbb0000000000000000000000000000000000001') as { chain: string }).chain).toBe(
+            'bsc',
+        );
+        expect((db.prepare(`SELECT chain FROM trades WHERE token = ?`).get('0xbbb0000000000000000000000000000000000002') as { chain: string }).chain).toBe(
+            'base',
+        );
+        expect((db.prepare(`SELECT chain FROM trades WHERE token = ?`).get('0xbbb0000000000000000000000000000000000003') as { chain: string }).chain).toBe(
+            'arb',
+        );
+        expect((db.prepare(`SELECT chain FROM trades WHERE token = ?`).get('0xbbb0000000000000000000000000000000000004') as { chain: string }).chain).toBe(
+            'eth',
+        );
         db.close();
     });
 
     it("createTestDb() applies schema default 'eth' for the chain column", () => {
         const db = createTestDb();
         const columns = db.prepare(`PRAGMA table_info('trades')`).all() as Array<{ name: string; dflt_value: string | null }>;
-        const chainCol = columns.find(c => c.name === 'chain');
+        const chainCol = columns.find((c) => c.name === 'chain');
         expect(chainCol).toBeDefined();
         expect(chainCol!.dflt_value).toBe("'eth'");
         db.close();
@@ -579,9 +654,11 @@ describe('chain-scoped dedup (INT-DEDUP-NO-CHAIN, CHAIN-02)', () => {
     const TEST_TOKEN = '0xabc0000000000000000000000000000000000001';
 
     function insertSnipeRow(db: ReturnType<typeof createTestDb>, token: string, chain: string): void {
-        db.prepare(
-            `INSERT INTO trades (token, chain, action, status, amount_in, timestamp) VALUES (?, ?, 'buy', 'pending', '0.01', ?)`
-        ).run(token.toLowerCase(), chain, Math.floor(Date.now() / 1000));
+        db.prepare(`INSERT INTO trades (token, chain, action, status, amount_in, timestamp) VALUES (?, ?, 'buy', 'pending', '0.01', ?)`).run(
+            token.toLowerCase(),
+            chain,
+            Math.floor(Date.now() / 1000),
+        );
     }
 
     it('token sniped on bsc returns truthy for bsc bind (production factory)', () => {
@@ -688,15 +765,11 @@ describe('DB-02: storage.ts deleted, all reads go through db.ts', () => {
 describe('Phase 3 harm-prevention: SQLite atomicity prevents partial-row commits on transaction failure', () => {
     it('multi-row transaction with one CHECK violation rolls back ALL rows (post-failure count = 0)', () => {
         const db = createTestDb();
-        const insertValid = db.prepare(
-            `INSERT INTO trades (token, chain, action, status, amount_in) VALUES (?, 'eth', 'buy', 'pending', '0.01')`
-        );
-        const insertInvalid = db.prepare(
-            `INSERT INTO trades (token, chain, action, status, amount_in) VALUES (?, 'eth', 'INVALID_ACTION', 'pending', '0.01')`
-        );
+        const insertValid = db.prepare(`INSERT INTO trades (token, chain, action, status, amount_in) VALUES (?, 'eth', 'buy', 'pending', '0.01')`);
+        const insertInvalid = db.prepare(`INSERT INTO trades (token, chain, action, status, amount_in) VALUES (?, 'eth', 'INVALID_ACTION', 'pending', '0.01')`);
 
         const insertBoth = db.transaction(() => {
-            insertValid.run('0xharm-prev-A');   // would succeed in isolation
+            insertValid.run('0xharm-prev-A'); // would succeed in isolation
             insertInvalid.run('0xharm-prev-B'); // CHECK constraint violation
         });
 

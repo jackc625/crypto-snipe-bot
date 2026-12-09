@@ -152,116 +152,119 @@ export async function startTelegramListener(contexts: ChainContext[], opts: Tele
 
     // Parse whitelists inside function (fresh each call)
     const allowedSenders = new Set(
-        (process.env.TELEGRAM_ALLOWED_SENDERS || '').split(',').map(s => s.trim()).filter(Boolean)
+        (process.env.TELEGRAM_ALLOWED_SENDERS || '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
     );
     const allowedChannels = new Set(
-        (process.env.TELEGRAM_ALLOWED_CHANNELS || '').split(',').map(s => s.trim()).filter(Boolean)
+        (process.env.TELEGRAM_ALLOWED_CHANNELS || '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
     );
 
     try {
-        const client = new TelegramClient(
-            new StringSession(session),
-            parseInt(apiId),
-            apiHash,
-            { connectionRetries: 5 },
-        );
+        const client = new TelegramClient(new StringSession(session), parseInt(apiId), apiHash, { connectionRetries: 5 });
 
         await client.connect();
 
         // D-16, D-17: Event handler with multi-chain routing
-        client.addEventHandler(
-            async (event: NewMessageEvent) => {
-                // --- Allowlist check: the explicit mode (D-10); an empty list the mode uses denies ---
-                const senderId = event.message.senderId?.toString();
-                const chatId = event.chatId?.toString();
+        client.addEventHandler(async (event: NewMessageEvent) => {
+            // --- Allowlist check: the explicit mode (D-10); an empty list the mode uses denies ---
+            const senderId = event.message.senderId?.toString();
+            const chatId = event.chatId?.toString();
 
-                if (!telegramSourceAllowed(allowMode, allowedSenders, allowedChannels, senderId, chatId)) {
-                    log.info({ op: 'telegram.rejected', mode: allowMode, senderId, chatId }, 'Rejected message from non-whitelisted source');
-                    return;
+            if (!telegramSourceAllowed(allowMode, allowedSenders, allowedChannels, senderId, chatId)) {
+                log.info({ op: 'telegram.rejected', mode: allowMode, senderId, chatId }, 'Rejected message from non-whitelisted source');
+                return;
+            }
+
+            const messageText = event.message.message;
+            if (!messageText) return;
+
+            const matches = messageText.match(/0x[a-fA-F0-9]{40}/g);
+            if (!matches) return;
+
+            for (const raw of matches) {
+                const address = raw.toLowerCase();
+                // Plan 24-18 Task 2 (AUD-BUY-011, OD-29, D-46): a chain stopped from the dashboard is
+                // not routed to (and the address is not marked processed on it, so a drop after Start
+                // routes). The buy handler's claim step refuses too, for a Stop pressed after this.
+                const running = contexts.filter((ctx) => {
+                    if (!isChainStopped(ctx.chain.name)) return true;
+                    ctx.log.info(
+                        { op: 'buy.skip.chain-stopped', token: address, chain: ctx.chain.name, source: 'telegram' },
+                        'Chain stopped from the dashboard, alpha drop not routed to it',
+                    );
+                    return false;
+                });
+                // D-11: chains this address was already routed on are not routed again.
+                const pending = running.filter((ctx) => !processedContracts.has(processedKey(ctx, address)));
+                if (pending.length === 0) continue;
+                // A duplicate while this address's routing is still running is skipped.
+                if (inFlight.has(address)) {
+                    log.info({ op: 'telegram.skip.in-flight', address }, 'Alpha address is already being routed, skipping the duplicate');
+                    continue;
                 }
+                // The cooldown is per address: another address is never held back by this one.
+                const now = Date.now();
+                const last = lastTaken.get(address);
+                if (last !== undefined && now - last < COOLDOWN_MS) {
+                    log.info({ op: 'telegram.skip.cooldown', address }, 'Alpha address taken within its cooldown, skipping');
+                    continue;
+                }
+                // Claimed synchronously, before the first await; released when its routing settles.
+                inFlight.add(address);
+                lastTaken.set(address, now);
+                let routingStarted = false;
+                try {
+                    log.info({ address }, 'Found contract address, routing to matching chains');
 
-                const messageText = event.message.message;
-                if (!messageText) return;
-
-                const matches = messageText.match(/0x[a-fA-F0-9]{40}/g);
-                if (!matches) return;
-
-                for (const raw of matches) {
-                    const address = raw.toLowerCase();
-                    // Plan 24-18 Task 2 (AUD-BUY-011, OD-29, D-46): a chain stopped from the dashboard is
-                    // not routed to (and the address is not marked processed on it, so a drop after Start
-                    // routes). The buy handler's claim step refuses too, for a Stop pressed after this.
-                    const running = contexts.filter((ctx) => {
-                        if (!isChainStopped(ctx.chain.name)) return true;
-                        ctx.log.info({ op: 'buy.skip.chain-stopped', token: address, chain: ctx.chain.name, source: 'telegram' }, 'Chain stopped from the dashboard, alpha drop not routed to it');
-                        return false;
-                    });
-                    // D-11: chains this address was already routed on are not routed again.
-                    const pending = running.filter((ctx) => !processedContracts.has(processedKey(ctx, address)));
-                    if (pending.length === 0) continue;
-                    // A duplicate while this address's routing is still running is skipped.
-                    if (inFlight.has(address)) {
-                        log.info({ op: 'telegram.skip.in-flight', address }, 'Alpha address is already being routed, skipping the duplicate');
-                        continue;
-                    }
-                    // The cooldown is per address: another address is never held back by this one.
-                    const now = Date.now();
-                    const last = lastTaken.get(address);
-                    if (last !== undefined && now - last < COOLDOWN_MS) {
-                        log.info({ op: 'telegram.skip.cooldown', address }, 'Alpha address taken within its cooldown, skipping');
-                        continue;
-                    }
-                    // Claimed synchronously, before the first await; released when its routing settles.
-                    inFlight.add(address);
-                    lastTaken.set(address, now);
-                    let routingStarted = false;
-                    try {
-                        log.info({ address }, 'Found contract address, routing to matching chains');
-
-                        // D-17: Multi-chain routing via getCode
-                        const matchingContexts = (await Promise.all(
-                            pending.map(async ctx => {
+                    // D-17: Multi-chain routing via getCode
+                    const matchingContexts = (
+                        await Promise.all(
+                            pending.map(async (ctx) => {
                                 try {
                                     const code = await ctx.httpProvider.getCode(address);
                                     return code !== '0x' ? ctx : null;
                                 } catch {
                                     return null;
                                 }
-                            })
-                        )).filter((c): c is ChainContext => c !== null && !isChainStopped(c.chain.name));
-
-                        if (matchingContexts.length === 0) {
-                            log.warn({ address }, 'Contract not found on any chain');
-                            continue;
-                        }
-
-                        log.info({ address, chains: matchingContexts.map(c => c.chain.name) }, 'Routing alpha drop to chains');
-                        // The routing runs on (the handler does not wait for the buy); its outcome
-                        // decides the processed mark, and only then is the address released.
-                        routingStarted = true;
-                        void Promise.all(
-                            matchingContexts.map(async (ctx): Promise<void> => {
-                                let outcome: AlphaRoutingOutcome;
-                                try {
-                                    outcome = await handleAlphaDropForChain(ctx, address);
-                                } catch (err) {
-                                    ctx.log.error({ err, address }, 'Error handling alpha drop for chain');
-                                    outcome = 'error';
-                                }
-                                // Plan 24-25 Task 6 (AUD-BUY-056): only a drop whose token was judged ('routed') is
-                                // processed; 'skipped-transient' (a held claim, a risk-gate refusal), 'no-pair' and
-                                // 'error' stay retryable on a later message.
-                                if (outcome === 'routed') processedContracts.set(processedKey(ctx, address));
-                                ctx.log.info({ op: 'telegram.routing.outcome', address, outcome }, 'Alpha drop routing finished');
                             }),
-                        ).finally(() => inFlight.delete(address));
-                    } finally {
-                        if (!routingStarted) inFlight.delete(address);
+                        )
+                    ).filter((c): c is ChainContext => c !== null && !isChainStopped(c.chain.name));
+
+                    if (matchingContexts.length === 0) {
+                        log.warn({ address }, 'Contract not found on any chain');
+                        continue;
                     }
+
+                    log.info({ address, chains: matchingContexts.map((c) => c.chain.name) }, 'Routing alpha drop to chains');
+                    // The routing runs on (the handler does not wait for the buy); its outcome
+                    // decides the processed mark, and only then is the address released.
+                    routingStarted = true;
+                    void Promise.all(
+                        matchingContexts.map(async (ctx): Promise<void> => {
+                            let outcome: AlphaRoutingOutcome;
+                            try {
+                                outcome = await handleAlphaDropForChain(ctx, address);
+                            } catch (err) {
+                                ctx.log.error({ err, address }, 'Error handling alpha drop for chain');
+                                outcome = 'error';
+                            }
+                            // Plan 24-25 Task 6 (AUD-BUY-056): only a drop whose token was judged ('routed') is
+                            // processed; 'skipped-transient' (a held claim, a risk-gate refusal), 'no-pair' and
+                            // 'error' stay retryable on a later message.
+                            if (outcome === 'routed') processedContracts.set(processedKey(ctx, address));
+                            ctx.log.info({ op: 'telegram.routing.outcome', address, outcome }, 'Alpha drop routing finished');
+                        }),
+                    ).finally(() => inFlight.delete(address));
+                } finally {
+                    if (!routingStarted) inFlight.delete(address);
                 }
-            },
-            new NewMessage({}),
-        );
+            }
+        }, new NewMessage({}));
 
         log.info('Telegram listener connected and listening');
         return { client, connected: true };

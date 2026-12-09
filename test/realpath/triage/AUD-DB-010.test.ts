@@ -62,33 +62,40 @@ function runMode(mode: 'cli' | 'boot'): { run: CliResult; standIns: StandIns } {
 const holdsKey = (s: string): boolean => s.includes(KEY) || s.includes(encodeURIComponent(KEY));
 
 describe('AUD-DB-010: a failed preflight RPC check leaks the RPC URL and its key', () => {
-    it('rpc-key-in-preflight-failure: neither the CLI nor the boot preflight prints the key, and no Telegram alert carries it', { timeout: TEST_TIMEOUT_MS }, (ctx) => {
-        const cli = runMode('cli');
-        const boot = runMode('boot');
-        // The path checks (AC-09): both children failed preflight on the RPC checks, after asking the
-        // stand-in RPC; the boot path alerted through the stand-in Telegram API.
-        expect(cli.run.status, 'the CLI exited 1 (a FATAL check)').toBe(1);
-        expect(cli.run.stdout, 'the CLI printed the failing RPC check').toContain('FAIL rpc-chainid');
-        expect(cli.standIns.rpcRequests, 'the CLI asked the stand-in RPC').toBeGreaterThan(0);
-        expect(cli.standIns.telegramBodies, 'the CLI sends no Telegram message').toEqual([]);
-        expect(boot.run.status, 'the boot preflight exited 1').toBe(1);
-        expect(boot.standIns.rpcRequests, 'the boot preflight asked the stand-in RPC').toBeGreaterThan(0);
-        const texts = boot.standIns.telegramBodies.map((b) => (typeof b === 'string' ? b : String(b.text ?? '')));
-        expect(texts.some((t) => t.includes('PREFLIGHT FATAL') && t.includes('rpc-chainid')), 'the boot preflight alerted the RPC failure').toBe(true);
+    it(
+        'rpc-key-in-preflight-failure: neither the CLI nor the boot preflight prints the key, and no Telegram alert carries it',
+        { timeout: TEST_TIMEOUT_MS },
+        (ctx) => {
+            const cli = runMode('cli');
+            const boot = runMode('boot');
+            // The path checks (AC-09): both children failed preflight on the RPC checks, after asking the
+            // stand-in RPC; the boot path alerted through the stand-in Telegram API.
+            expect(cli.run.status, 'the CLI exited 1 (a FATAL check)').toBe(1);
+            expect(cli.run.stdout, 'the CLI printed the failing RPC check').toContain('FAIL rpc-chainid');
+            expect(cli.standIns.rpcRequests, 'the CLI asked the stand-in RPC').toBeGreaterThan(0);
+            expect(cli.standIns.telegramBodies, 'the CLI sends no Telegram message').toEqual([]);
+            expect(boot.run.status, 'the boot preflight exited 1').toBe(1);
+            expect(boot.standIns.rpcRequests, 'the boot preflight asked the stand-in RPC').toBeGreaterThan(0);
+            const texts = boot.standIns.telegramBodies.map((b) => (typeof b === 'string' ? b : String(b.text ?? '')));
+            expect(
+                texts.some((t) => t.includes('PREFLIGHT FATAL') && t.includes('rpc-chainid')),
+                'the boot preflight alerted the RPC failure',
+            ).toBe(true);
 
-        const seen = {
-            cliLinesWithKey: outputLines(cli.run).filter(holdsKey).length,
-            bootLinesWithKey: outputLines(boot.run).filter(holdsKey).length,
-            telegramBodiesWithKey: texts.filter(holdsKey).length,
-        };
-        // closes-finding: AUD-DB-010
-        fixedBug(ctx, 'AUD-DB-010', {
-            claim: 'rpc-key-in-preflight-failure',
-            correct: { cliLinesWithKey: 0, bootLinesWithKey: 0, telegramBodiesWithKey: 0 },
-            actual: seen,
-        });
-        // What the failing check still says (was: the whole ethers message with info.requestUrl and the key).
-        expect(cli.run.stdout).toContain('FAIL rpc-chainid: RPC unreachable');
-        expect(cli.run.stdout).toContain('http://127.0.0.1:');
-    });
+            const seen = {
+                cliLinesWithKey: outputLines(cli.run).filter(holdsKey).length,
+                bootLinesWithKey: outputLines(boot.run).filter(holdsKey).length,
+                telegramBodiesWithKey: texts.filter(holdsKey).length,
+            };
+            // closes-finding: AUD-DB-010
+            fixedBug(ctx, 'AUD-DB-010', {
+                claim: 'rpc-key-in-preflight-failure',
+                correct: { cliLinesWithKey: 0, bootLinesWithKey: 0, telegramBodiesWithKey: 0 },
+                actual: seen,
+            });
+            // What the failing check still says (was: the whole ethers message with info.requestUrl and the key).
+            expect(cli.run.stdout).toContain('FAIL rpc-chainid: RPC unreachable');
+            expect(cli.run.stdout).toContain('http://127.0.0.1:');
+        },
+    );
 });

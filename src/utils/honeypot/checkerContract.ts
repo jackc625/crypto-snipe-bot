@@ -119,11 +119,7 @@ function isConfigBugError(e: unknown): boolean {
  * Decode the terminal revert payload from `Interface.parseError`. Returns a
  * normalized ProbeOutcome.
  */
-function decodeTerminalRevert(
-    revertData: string,
-    expectedTerminal: 'RoundtripResult' | 'RoundtripResultV3',
-    fallbackMessage: string,
-): ProbeOutcome {
+function decodeTerminalRevert(revertData: string, expectedTerminal: 'RoundtripResult' | 'RoundtripResultV3', fallbackMessage: string): ProbeOutcome {
     if (!revertData) {
         return { ok: false, reason: fallbackMessage };
     }
@@ -185,13 +181,7 @@ function makeProbeSummary(amountWei: bigint, outcome: ProbeOutcome): HoneypotPro
  * - probeOutcomes[1] and probeOutcomes[2] are gating; probeOutcomes[0] is advisory.
  * - tax thresholds (maxBuyTaxBps / maxSellTaxBps) applied to max(gating tax) per HONEY-09.
  */
-function aggregateProbes(
-    probeOutcomes: ProbeOutcome[],
-    amounts: bigint[],
-    maxBuyTaxBps: number,
-    maxSellTaxBps: number,
-    dexType: 'v2' | 'v3',
-): HoneypotResult {
+function aggregateProbes(probeOutcomes: ProbeOutcome[], amounts: bigint[], maxBuyTaxBps: number, maxSellTaxBps: number, dexType: 'v2' | 'v3'): HoneypotResult {
     const probeResults = probeOutcomes.map((o, i) => makeProbeSummary(amounts[i], o));
 
     const gating = [probeOutcomes[1], probeOutcomes[2]];
@@ -279,12 +269,7 @@ function aggregateProbes(
  * try/catch on body produces a fail-closed `verdict: 'unsafe'` on any
  * unexpected error (PATTERNS.md fail-closed mandate).
  */
-export async function simulateViaContractV2(
-    ctx: ChainContext,
-    dex: DexConfig,
-    token: string,
-    deployedAddress: string,
-): Promise<HoneypotResult> {
+export async function simulateViaContractV2(ctx: ChainContext, dex: DexConfig, token: string, deployedAddress: string): Promise<HoneypotResult> {
     try {
         if (dex.dexType !== 'v2') {
             return {
@@ -319,18 +304,9 @@ export async function simulateViaContractV2(
 
         const probeOutcomes = await Promise.all(amounts.map(runProbeV2));
 
-        return aggregateProbes(
-            probeOutcomes,
-            amounts,
-            ctx.chain.honeypotChecker.maxBuyTaxBps,
-            ctx.chain.honeypotChecker.maxSellTaxBps,
-            'v2',
-        );
+        return aggregateProbes(probeOutcomes, amounts, ctx.chain.honeypotChecker.maxBuyTaxBps, ctx.chain.honeypotChecker.maxSellTaxBps, 'v2');
     } catch (e: unknown) {
-        ctx.log.warn(
-            { err: e, token, check: 'honeypotRoundtripV2' },
-            'V2 honeypot wrapper threw unexpectedly — failing closed',
-        );
+        ctx.log.warn({ err: e, token, check: 'honeypotRoundtripV2' }, 'V2 honeypot wrapper threw unexpectedly — failing closed');
         // Plan 18-CR-03 fix-along: e.message can contain user-controlled
         // RPC error strings or token-revert payloads. Sanitize before it
         // flows into the Telegram markdown alert at bot.ts:251.
@@ -388,13 +364,7 @@ export async function simulateViaContractV3(
         const amounts: bigint[] = [snipeWei / 100n, snipeWei / 2n, snipeWei];
 
         const runProbeV3 = async (amountWei: bigint): Promise<ProbeOutcome> => {
-            const data = iface.encodeFunctionData('checkV3', [
-                v3Dex.swapRouterAddress,
-                v3Dex.quoterAddress,
-                token,
-                amountWei,
-                feeTier,
-            ]);
+            const data = iface.encodeFunctionData('checkV3', [v3Dex.swapRouterAddress, v3Dex.quoterAddress, token, amountWei, feeTier]);
             try {
                 await ctx.httpProvider.call({
                     to: deployedAddress,
@@ -413,18 +383,9 @@ export async function simulateViaContractV3(
 
         const probeOutcomes = await Promise.all(amounts.map(runProbeV3));
 
-        return aggregateProbes(
-            probeOutcomes,
-            amounts,
-            ctx.chain.honeypotChecker.maxBuyTaxBps,
-            ctx.chain.honeypotChecker.maxSellTaxBps,
-            'v3',
-        );
+        return aggregateProbes(probeOutcomes, amounts, ctx.chain.honeypotChecker.maxBuyTaxBps, ctx.chain.honeypotChecker.maxSellTaxBps, 'v3');
     } catch (e: unknown) {
-        ctx.log.warn(
-            { err: e, token, check: 'honeypotRoundtripV3' },
-            'V3 honeypot wrapper threw unexpectedly — failing closed',
-        );
+        ctx.log.warn({ err: e, token, check: 'honeypotRoundtripV3' }, 'V3 honeypot wrapper threw unexpectedly — failing closed');
         // Plan 18-CR-03 fix-along: e.message can contain user-controlled
         // RPC error strings or token-revert payloads. Sanitize before it
         // flows into the Telegram markdown alert at bot.ts:479.

@@ -45,7 +45,12 @@ describe('AUD-SCRIPTS-019: the R9 work-folder sweep and a concurrent run', () =>
         const live = path.join(root, `r9-work-${livePid}-abcd`);
         fs.mkdirSync(live);
         fs.writeFileSync(path.join(live, 'bot.db'), 'a concurrent run working copy');
-        const r = runR9(folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: () => ({ ok: true, detail: 'fixture: verified' }) }, () => undefined);
+        const r = runR9(
+            folder,
+            CURRENT_SCHEMA_VERSION,
+            { allowTempRoot: true, verifyBackup: () => ({ ok: true, detail: 'fixture: verified' }) },
+            () => undefined,
+        );
         // closes-finding: AUD-SCRIPTS-019
         fixedBug(ctx, 'AUD-SCRIPTS-019', {
             claim: 'sweep-deletes-live-run-folder',

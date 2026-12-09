@@ -77,7 +77,17 @@ interface DryRunEventView {
     priceAtDetection?: string | null;
     verdict?: string;
     signals?: Array<{ name?: string; value?: unknown }>;
-    outcome?: { position?: string; sold_at?: unknown; change_pct?: unknown; change_reason?: unknown; price_1h_wei?: unknown; measured_at?: unknown; late_ms?: unknown; status?: unknown; reason?: unknown } | null;
+    outcome?: {
+        position?: string;
+        sold_at?: unknown;
+        change_pct?: unknown;
+        change_reason?: unknown;
+        price_1h_wei?: unknown;
+        measured_at?: unknown;
+        late_ms?: unknown;
+        status?: unknown;
+        reason?: unknown;
+    } | null;
 }
 
 type DryRunModule = typeof import('../../../src/anti-rug/dryRunOutcomes');
@@ -85,7 +95,8 @@ type DryRunModule = typeof import('../../../src/anti-rug/dryRunOutcomes');
 /** Give the checker and every anti-rug allowlist address contract code, as on mainnet. */
 function deployContracts(sc: Scenario): void {
     sc.node.setCode(sc.checker, CONTRACT_CODE);
-    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3]) if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, CONTRACT_CODE);
+    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3])
+        if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, CONTRACT_CODE);
 }
 
 /** A real ETH V2 snipe on a temp-file database, bought and anti-rug armed, dry run. */
@@ -119,7 +130,10 @@ async function rug(sc: Scenario<'v2'>): Promise<{ dryRuns: number; block: number
  * logged-in client returned. The boot's signal and process handlers, the exit spy and the server are
  * undone by a harness disposer.
  */
-async function restartAndBoot(sc: Scenario<'v2'>, opts: { jumpMs?: number } = {}): Promise<{ get: (path: string) => Promise<{ status: number; body: unknown }> }> {
+async function restartAndBoot(
+    sc: Scenario<'v2'>,
+    opts: { jumpMs?: number } = {},
+): Promise<{ get: (path: string) => Promise<{ status: number; body: unknown }> }> {
     const stoppedAt = Date.now();
     await restartGraph(sc);
     // The clock goes on from the stop (a harness restart winds the fake clock back to the scenario
@@ -151,7 +165,13 @@ async function restartAndBoot(sc: Scenario<'v2'>, opts: { jumpMs?: number } = {}
     });
     const fromLog = recordedLogs().length;
     await stepUntil(sc.graph.bot.startMultiChainBot(), { maxSteps: 20_000 });
-    await stepUntilTrue(() => recordedLogs().slice(fromLog).some((l) => l.msg === 'Dashboard API server started'), { what: "the API server's listen callback" });
+    await stepUntilTrue(
+        () =>
+            recordedLogs()
+                .slice(fromLog)
+                .some((l) => l.msg === 'Dashboard API server started'),
+        { what: "the API server's listen callback" },
+    );
     expect(exitCalls, 'process.exit calls during the boot').toEqual([]);
     expect(bound, 'servers that started listening during the boot').toHaveLength(1);
     const dash = await connectDashboard((bound[0].address() as net.AddressInfo).port);
@@ -191,7 +211,9 @@ describe('AUD-DASH-003: the dry-run review has no server record of detections or
                     { token: sc.token.toLowerCase(), verdict: 'unsafe', signals: V2_SIGNAL_NAMES },
                 ],
             },
-            actual: { detections: events.map((e) => ({ token: String(e.token).toLowerCase(), verdict: e.verdict, signals: (e.signals ?? []).map((s) => s.name) })) },
+            actual: {
+                detections: events.map((e) => ({ token: String(e.token).toLowerCase(), verdict: e.verdict, signals: (e.signals ?? []).map((s) => s.name) })),
+            },
         });
         // Details: newest first, each with its pool, its rug block, its trades row, the probe price at
         // detection and its measured signals; no outcome before the hour.
@@ -217,54 +239,63 @@ describe('AUD-DASH-003: the dry-run review has no server record of detections or
         expect((await get('/api/anti-rug/dry-run-events/nochain')).status).toBe(404);
     });
 
-    it('dryrun-outcome-not-recorded: an hour after a detection, with the position still held, no outcome is measured', { timeout: CASE_TIMEOUT_MS }, async (ctx) => {
-        const sc = await heldPosition();
-        const { get } = await restartAndBoot(sc);
-        await stepUntilTrue(() => subscribedTo(sc, sc.pair), { what: 'the booted anti-rug subscription on the pair' });
-        expect((await rug(sc)).dryRuns, 'the pull was a dry-run detection in the booted bot').toBe(1);
+    it(
+        'dryrun-outcome-not-recorded: an hour after a detection, with the position still held, no outcome is measured',
+        { timeout: CASE_TIMEOUT_MS },
+        async (ctx) => {
+            const sc = await heldPosition();
+            const { get } = await restartAndBoot(sc);
+            await stepUntilTrue(() => subscribedTo(sc, sc.pair), { what: 'the booted anti-rug subscription on the pair' });
+            expect((await rug(sc)).dryRuns, 'the pull was a dry-run detection in the booted bot').toBe(1);
 
-        vi.setSystemTime(Date.now() + HOUR_MS);
-        await stepFor(JOB_INTERVAL_MS + 30_000, 100);
-        const held = (sc.graph.db.prepare("SELECT status FROM trades WHERE token = ? AND action = 'buy'").get(sc.token.toLowerCase()) as { status: string }).status;
-        expect(held, 'the position is still held (no block mined, so no sale landed)').toBe('pending');
-        const event = (await dryRunEvents(get))[0];
-        const outcome = event?.outcome ?? null;
-        const late = typeof outcome?.late_ms === 'number' ? outcome.late_ms : null;
+            vi.setSystemTime(Date.now() + HOUR_MS);
+            await stepFor(JOB_INTERVAL_MS + 30_000, 100);
+            const held = (sc.graph.db.prepare("SELECT status FROM trades WHERE token = ? AND action = 'buy'").get(sc.token.toLowerCase()) as { status: string })
+                .status;
+            expect(held, 'the position is still held (no block mined, so no sale landed)').toBe('pending');
+            const event = (await dryRunEvents(get))[0];
+            const outcome = event?.outcome ?? null;
+            const late = typeof outcome?.late_ms === 'number' ? outcome.late_ms : null;
 
-        // closes-finding: AUD-DASH-003
-        fixedBug(ctx, 'AUD-DASH-003', {
-            claim: 'dryrun-outcome-not-recorded',
-            correct: { position: 'held', priceChangeMeasured: true, lateWithinOneInterval: true },
-            actual: {
-                position: outcome?.position ?? null,
-                priceChangeMeasured: typeof outcome?.change_pct === 'number' && typeof outcome?.price_1h_wei === 'string',
-                lateWithinOneInterval: late !== null && late >= 0 && late <= JOB_INTERVAL_MS,
-            },
-        });
-        // Details: no trade moved the pool since the detection, so the price is unchanged; late_ms is
-        // measured_at minus the detection's hour.
-        expect(outcome!.change_pct).toBeCloseTo(0, 9);
-        expect(outcome!.price_1h_wei).toBe(String(Number(event!.priceAtDetection)));
-        expect(outcome!.late_ms).toBe((outcome!.measured_at as number) - (event!.detectedAt! + HOUR_MS));
-        expect(opEntries('antirug.dry-run.outcome')).toHaveLength(1);
-    });
+            // closes-finding: AUD-DASH-003
+            fixedBug(ctx, 'AUD-DASH-003', {
+                claim: 'dryrun-outcome-not-recorded',
+                correct: { position: 'held', priceChangeMeasured: true, lateWithinOneInterval: true },
+                actual: {
+                    position: outcome?.position ?? null,
+                    priceChangeMeasured: typeof outcome?.change_pct === 'number' && typeof outcome?.price_1h_wei === 'string',
+                    lateWithinOneInterval: late !== null && late >= 0 && late <= JOB_INTERVAL_MS,
+                },
+            });
+            // Details: no trade moved the pool since the detection, so the price is unchanged; late_ms is
+            // measured_at minus the detection's hour.
+            expect(outcome!.change_pct).toBeCloseTo(0, 9);
+            expect(outcome!.price_1h_wei).toBe(String(Number(event!.priceAtDetection)));
+            expect(outcome!.late_ms).toBe((outcome!.measured_at as number) - (event!.detectedAt! + HOUR_MS));
+            expect(opEntries('antirug.dry-run.outcome')).toHaveLength(1);
+        },
+    );
 
-    it('dryrun-outcome-after-restart: a detection whose hour passed while the bot was stopped gets no outcome at the next start', { timeout: CASE_TIMEOUT_MS }, async (ctx) => {
-        const sc = await heldPosition();
-        expect((await rug(sc)).dryRuns, 'the pull was a dry-run detection').toBe(1);
+    it(
+        'dryrun-outcome-after-restart: a detection whose hour passed while the bot was stopped gets no outcome at the next start',
+        { timeout: CASE_TIMEOUT_MS },
+        async (ctx) => {
+            const sc = await heldPosition();
+            expect((await rug(sc)).dryRuns, 'the pull was a dry-run detection').toBe(1);
 
-        const { get } = await restartAndBoot(sc, { jumpMs: 2 * HOUR_MS });
-        await stepFor(30_000, 100);
-        const outcome = (await dryRunEvents(get))[0]?.outcome ?? null;
-        const late = typeof outcome?.late_ms === 'number' ? outcome.late_ms : null;
+            const { get } = await restartAndBoot(sc, { jumpMs: 2 * HOUR_MS });
+            await stepFor(30_000, 100);
+            const outcome = (await dryRunEvents(get))[0]?.outcome ?? null;
+            const late = typeof outcome?.late_ms === 'number' ? outcome.late_ms : null;
 
-        // closes-finding: AUD-DASH-003
-        fixedBug(ctx, 'AUD-DASH-003', {
-            claim: 'dryrun-outcome-after-restart',
-            correct: { outcomeWritten: true, lateAtLeastOneHour: true },
-            actual: { outcomeWritten: outcome !== null, lateAtLeastOneHour: late !== null && late >= HOUR_MS },
-        });
-    });
+            // closes-finding: AUD-DASH-003
+            fixedBug(ctx, 'AUD-DASH-003', {
+                claim: 'dryrun-outcome-after-restart',
+                correct: { outcomeWritten: true, lateAtLeastOneHour: true },
+                actual: { outcomeWritten: outcome !== null, lateAtLeastOneHour: late !== null && late >= HOUR_MS },
+            });
+        },
+    );
 
     it('a rug re-detected after a restart (its backfill) is recorded once', { timeout: CASE_TIMEOUT_MS }, async () => {
         const sc = await heldPosition();
@@ -303,24 +334,40 @@ describe('AUD-DASH-003: the dry-run review has no server record of detections or
         expect(typeof outcome.change_pct).toBe('number');
     });
 
-    it("an unknown price at detection gives the later price with change_pct null ('no-price-at-detection'), never 0", { timeout: CASE_TIMEOUT_MS }, async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } })) as Scenario<'v2'>;
-        await sc.fireNewPair();
-        const { insertDryRunEvent, selectDryRunEvents } = sc.graph.dbModule;
-        const detectedAt = Date.now();
-        insertDryRunEvent({
-            chain: 'eth', token: sc.token, pool: sc.pair, block: null, detectedAt, signalsJson: '[]', verdict: 'unsafe', tradeId: null,
-            priceAtDetection: null, rugEventId: 'intent:1@0xabc', dexName: sc.dex.name, feeTier: null, probeAmountRaw: '1000000000000000', tokenDecimals: 18,
-        });
-        const { recordDryRunOutcomes } = await dryRunModule();
-        expect(await stepUntil(recordDryRunOutcomes([sc.ctx], detectedAt + HOUR_MS - 1))).toBe(0);
-        expect(await stepUntil(recordDryRunOutcomes([sc.ctx], detectedAt + HOUR_MS))).toBe(1);
-        const outcome = JSON.parse(selectDryRunEvents('eth', 10)[0].outcome_json!) as Record<string, unknown>;
-        expect(outcome).toMatchObject({ position: 'unknown', change_pct: null, change_reason: 'no-price-at-detection' });
-        expect(Number(outcome.price_1h_wei)).toBeGreaterThan(0);
-        // Written once: a later run changes nothing.
-        expect(await stepUntil(recordDryRunOutcomes([sc.ctx], detectedAt + 2 * HOUR_MS))).toBe(0);
-    });
+    it(
+        "an unknown price at detection gives the later price with change_pct null ('no-price-at-detection'), never 0",
+        { timeout: CASE_TIMEOUT_MS },
+        async () => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } })) as Scenario<'v2'>;
+            await sc.fireNewPair();
+            const { insertDryRunEvent, selectDryRunEvents } = sc.graph.dbModule;
+            const detectedAt = Date.now();
+            insertDryRunEvent({
+                chain: 'eth',
+                token: sc.token,
+                pool: sc.pair,
+                block: null,
+                detectedAt,
+                signalsJson: '[]',
+                verdict: 'unsafe',
+                tradeId: null,
+                priceAtDetection: null,
+                rugEventId: 'intent:1@0xabc',
+                dexName: sc.dex.name,
+                feeTier: null,
+                probeAmountRaw: '1000000000000000',
+                tokenDecimals: 18,
+            });
+            const { recordDryRunOutcomes } = await dryRunModule();
+            expect(await stepUntil(recordDryRunOutcomes([sc.ctx], detectedAt + HOUR_MS - 1))).toBe(0);
+            expect(await stepUntil(recordDryRunOutcomes([sc.ctx], detectedAt + HOUR_MS))).toBe(1);
+            const outcome = JSON.parse(selectDryRunEvents('eth', 10)[0].outcome_json!) as Record<string, unknown>;
+            expect(outcome).toMatchObject({ position: 'unknown', change_pct: null, change_reason: 'no-price-at-detection' });
+            expect(Number(outcome.price_1h_wei)).toBeGreaterThan(0);
+            // Written once: a later run changes nothing.
+            expect(await stepUntil(recordDryRunOutcomes([sc.ctx], detectedAt + 2 * HOUR_MS))).toBe(0);
+        },
+    );
 
     it("a failing quote leaves the outcome pending, and after 24 hours writes 'price-unavailable' with its reason", { timeout: CASE_TIMEOUT_MS }, async () => {
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } })) as Scenario<'v2'>;
@@ -329,8 +376,20 @@ describe('AUD-DASH-003: the dry-run review has no server record of detections or
         const { insertDryRunEvent, selectDryRunEvents } = sc.graph.dbModule;
         const detectedAt = Date.now();
         insertDryRunEvent({
-            chain: 'eth', token: sc.token, pool: sc.pair, block: null, detectedAt, signalsJson: '[]', verdict: 'unsafe', tradeId: null,
-            priceAtDetection: '1000', rugEventId: 'intent:1@0xdef', dexName: sc.dex.name, feeTier: null, probeAmountRaw: '1000000000000000', tokenDecimals: 18,
+            chain: 'eth',
+            token: sc.token,
+            pool: sc.pair,
+            block: null,
+            detectedAt,
+            signalsJson: '[]',
+            verdict: 'unsafe',
+            tradeId: null,
+            priceAtDetection: '1000',
+            rugEventId: 'intent:1@0xdef',
+            dexName: sc.dex.name,
+            feeTier: null,
+            probeAmountRaw: '1000000000000000',
+            tokenDecimals: 18,
         });
         const { recordDryRunOutcomes } = await dryRunModule();
         expect(await stepUntil(recordDryRunOutcomes([sc.ctx], detectedAt + HOUR_MS))).toBe(0);

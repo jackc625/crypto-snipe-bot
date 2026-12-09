@@ -35,9 +35,7 @@
 // main() runs only when the file is executed directly (require.main === module).
 
 if (process.versions.modules !== '127') {
-    console.error(
-        `red-proof-bot-wiring requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}).`,
-    );
+    console.error(`red-proof-bot-wiring requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}).`);
     process.exit(2);
 }
 
@@ -81,7 +79,10 @@ export function testNumberOf(title: string): string | null {
 
 /** A WIRING_MUTANTS expected entry as a bare number: '22', 'Test 22' and 'Test 22:' are all '22'. */
 export function wiringNumber(entry: string): string {
-    return entry.replace(/^Test\s+/, '').replace(/:$/, '').trim();
+    return entry
+        .replace(/^Test\s+/, '')
+        .replace(/:$/, '')
+        .trim();
 }
 
 function sortedUnique(xs: string[]): string[] {
@@ -96,7 +97,10 @@ function sortedUnique(xs: string[]): string[] {
 export function judgeMutantRun(row: WiringMutantRow, run: MutantRun, markers: string[], allTitles: string[]): Verdict | null {
     if (run.reportError) return { refusal: 'BAD-FAILURE', detail: `${run.reportError} (exit ${run.status})\n${run.outputTail}` };
     if (!markers.includes('vite')) {
-        return { refusal: 'NOT-REACHED', detail: `no vite marker (markers: ${JSON.stringify([...markers].sort())}); exit ${run.status}, failed ${JSON.stringify(run.failed.map((f) => f.title))}` };
+        return {
+            refusal: 'NOT-REACHED',
+            detail: `no vite marker (markers: ${JSON.stringify([...markers].sort())}); exit ${run.status}, failed ${JSON.stringify(run.failed.map((f) => f.title))}`,
+        };
     }
     if (run.status === 0 && run.failed.length === 0) return { refusal: 'STAYED-GREEN', detail: `exit 0, ${run.passedCount} passed` };
     if (run.status === 0 || run.failed.length === 0) {
@@ -110,12 +114,17 @@ export function judgeMutantRun(row: WiringMutantRow, run: MutantRun, markers: st
     }
     const seen = sortedUnique([...run.passed, ...failedTitles]);
     if (JSON.stringify(seen) !== JSON.stringify(sortedUnique(allTitles)) || run.passed.length + failedTitles.length !== allTitles.length) {
-        return { refusal: 'WRONG-SET', detail: `the run did not pass or fail every test of the file once: ran ${JSON.stringify(seen)}, file has ${JSON.stringify(sortedUnique(allTitles))}` };
+        return {
+            refusal: 'WRONG-SET',
+            detail: `the run did not pass or fail every test of the file once: ran ${JSON.stringify(seen)}, file has ${JSON.stringify(sortedUnique(allTitles))}`,
+        };
     }
     for (const f of run.failed) {
         const forbidden = FORBIDDEN_IN_MESSAGE.find((s) => f.message.includes(s));
-        if (forbidden !== undefined) return { refusal: 'BAD-FAILURE', detail: `${f.title}: message mentions ${JSON.stringify(forbidden)}: ${f.message.slice(0, 600)}` };
-        if (!f.message.startsWith('AssertionError')) return { refusal: 'BAD-FAILURE', detail: `${f.title}: not an assertion failure: ${f.message.slice(0, 600)}` };
+        if (forbidden !== undefined)
+            return { refusal: 'BAD-FAILURE', detail: `${f.title}: message mentions ${JSON.stringify(forbidden)}: ${f.message.slice(0, 600)}` };
+        if (!f.message.startsWith('AssertionError'))
+            return { refusal: 'BAD-FAILURE', detail: `${f.title}: not an assertion failure: ${f.message.slice(0, 600)}` };
     }
     return null;
 }
@@ -124,14 +133,19 @@ export function judgeMutantRun(row: WiringMutantRow, run: MutantRun, markers: st
 export function judgeControlRun(run: MutantRun, allTitles: string[]): Verdict | null {
     const missing = allTitles.filter((t) => !run.passed.includes(t));
     if (run.reportError || run.status !== 0 || run.failed.length > 0 || missing.length > 0 || run.passed.length !== allTitles.length) {
-        const why = run.reportError ?? `exit ${run.status}, failed ${JSON.stringify(run.failed.map((f) => f.title))}, not passed ${JSON.stringify(missing)}, passed ${run.passed.length} of ${allTitles.length}`;
+        const why =
+            run.reportError ??
+            `exit ${run.status}, failed ${JSON.stringify(run.failed.map((f) => f.title))}, not passed ${JSON.stringify(missing)}, passed ${run.passed.length} of ${allTitles.length}`;
         return { refusal: 'CONTROL-FAILED', detail: `${why}\n${run.outputTail}` };
     }
     return null;
 }
 
 function sha256(rel: string): string {
-    return crypto.createHash('sha256').update(fs.readFileSync(path.join(REPO_ROOT, rel))).digest('hex');
+    return crypto
+        .createHash('sha256')
+        .update(fs.readFileSync(path.join(REPO_ROOT, rel)))
+        .digest('hex');
 }
 
 function gitStatusSrc(): string {
@@ -243,12 +257,32 @@ function selfTest(): number {
         { name: 'every test passed', run: mk({ status: 0, failed: [], passedCount: 4, passed: titles }), want: 'STAYED-GREEN' },
         { name: 'non-zero exit with no failed test', run: mk({ failed: [], passedCount: 4, passed: titles }), want: 'BAD-FAILURE' },
         { name: 'one expected test missing', run: mk({ failed: [{ title: titles[0], message: assertion('x') }], passed: titles.slice(1) }), want: 'WRONG-SET' },
-        { name: 'an extra test failed', run: mk({ failed: [...mk({}).failed, { title: titles[2], message: assertion('x') }], passed: [titles[3]] }), want: 'WRONG-SET' },
-        { name: 'a file error instead of the tests', run: mk({ failed: [{ title: `<file error> ${WIRING_TEST}`, message: 'Error: boom' }], passed: [] }), want: 'WRONG-SET' },
+        {
+            name: 'an extra test failed',
+            run: mk({ failed: [...mk({}).failed, { title: titles[2], message: assertion('x') }], passed: [titles[3]] }),
+            want: 'WRONG-SET',
+        },
+        {
+            name: 'a file error instead of the tests',
+            run: mk({ failed: [{ title: `<file error> ${WIRING_TEST}`, message: 'Error: boom' }], passed: [] }),
+            want: 'WRONG-SET',
+        },
         { name: 'a test of the file neither passed nor failed', run: mk({ passed: [titles[2]] }), want: 'WRONG-SET' },
-        { name: 'a timed-out test', run: mk({ failed: [mk({}).failed[0], { title: titles[1], message: 'AssertionError: x\nError: Test timed out in 15000ms.' }] }), want: 'BAD-FAILURE' },
-        { name: 'a TypeError, not an assertion', run: mk({ failed: [mk({}).failed[0], { title: titles[1], message: 'TypeError: cannot read properties of undefined' }] }), want: 'BAD-FAILURE' },
-        { name: 'a compile error in the message', run: mk({ failed: [mk({}).failed[0], { title: titles[1], message: 'AssertionError: TSError: Unable to compile TypeScript' }] }), want: 'BAD-FAILURE' },
+        {
+            name: 'a timed-out test',
+            run: mk({ failed: [mk({}).failed[0], { title: titles[1], message: 'AssertionError: x\nError: Test timed out in 15000ms.' }] }),
+            want: 'BAD-FAILURE',
+        },
+        {
+            name: 'a TypeError, not an assertion',
+            run: mk({ failed: [mk({}).failed[0], { title: titles[1], message: 'TypeError: cannot read properties of undefined' }] }),
+            want: 'BAD-FAILURE',
+        },
+        {
+            name: 'a compile error in the message',
+            run: mk({ failed: [mk({}).failed[0], { title: titles[1], message: 'AssertionError: TSError: Unable to compile TypeScript' }] }),
+            want: 'BAD-FAILURE',
+        },
     ];
     const controlCases: { name: string; run: MutantRun; want: Refusal | null }[] = [
         { name: 'control: every test passed', run: mk({ status: 0, failed: [], passedCount: 4, passed: titles }), want: null },

@@ -47,7 +47,10 @@ class StateNode implements CaptureNode {
             const tx = ethers.Transaction.from(raw);
             const from = String(tx.from).toLowerCase();
             const next = this.nonces.get(from) ?? 0;
-            if (tx.nonce !== next) throw Object.assign(new Error('could not coalesce error'), { error: { code: -32000, message: `Nonce too low. Expected nonce to be ${next} but got ${tx.nonce}.` } });
+            if (tx.nonce !== next)
+                throw Object.assign(new Error('could not coalesce error'), {
+                    error: { code: -32000, message: `Nonce too low. Expected nonce to be ${next} but got ${tx.nonce}.` },
+                });
             this.nonces.set(from, next + 1);
             this.sent.push(raw);
             this.head += 1;

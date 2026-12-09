@@ -87,6 +87,11 @@ describe('.gitignore keeps the sentinel file committed (one-path negation)', () 
         const next = lines.slice(i + 1).find((l) => l.trim() !== '' && !l.trim().startsWith('#'));
         expect(next?.trim()).toBe('!test/.env.test');
         // A one-path negation only: no broader un-ignore of test env files.
-        expect(lines.filter((l) => /^!.*\.env/.test(l.trim())).map((l) => l.trim()).sort()).toEqual(['!.env.example', '!test/.env.test']);
+        expect(
+            lines
+                .filter((l) => /^!.*\.env/.test(l.trim()))
+                .map((l) => l.trim())
+                .sort(),
+        ).toEqual(['!.env.example', '!test/.env.test']);
     });
 });

@@ -93,17 +93,20 @@ export function startApiServer(
     // If a runtime-reconfiguration feature is ever added, move these reads
     // inside the closure so the change takes effect per request.
     const allowedOrigins = (process.env.DASHBOARD_ALLOWED_ORIGINS || '')
-        .split(',').map(s => s.trim()).filter(Boolean);
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
     const trustProxyProto = process.env.DASHBOARD_TRUST_PROXY_PROTO === '1';
     app.use((req, res, next) => {
         const requestHost = req.headers.host;
         // Scheme from the real socket (not attacker-controllable). Only when the
         // operator opts in do we honor the proxy's X-Forwarded-Proto.
         const socketScheme = (req.socket as { encrypted?: boolean }).encrypted ? 'https' : 'http';
-        const fwdProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
-        const requestScheme = trustProxyProto && (fwdProto === 'https' || fwdProto === 'http')
-            ? fwdProto
-            : socketScheme;
+        const fwdProto = String(req.headers['x-forwarded-proto'] || '')
+            .split(',')[0]
+            .trim()
+            .toLowerCase();
+        const requestScheme = trustProxyProto && (fwdProto === 'https' || fwdProto === 'http') ? fwdProto : socketScheme;
         // Normalize the request's own origin once (host can be malformed → undefined).
         let requestOrigin: string | undefined;
         if (requestHost) {

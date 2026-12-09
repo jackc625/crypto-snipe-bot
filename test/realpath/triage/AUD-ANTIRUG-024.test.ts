@@ -41,7 +41,8 @@ describe('AUD-ANTIRUG-024: the first anti-rug start on a fresh database raises a
     it('first-start-false-gap-alert: boot step 4 on a fresh database alerts that the whole chain history was missed instead of seeding the cursor', async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const { node } = sc;
-        for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3]) if (e.address.toLowerCase() !== DEAD) node.setCode(e.address, LOCKER_CODE);
+        for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3])
+            if (e.address.toLowerCase() !== DEAD) node.setCode(e.address, LOCKER_CODE);
         expect(sc.ctx.wsProvider).not.toBeNull();
         expect(sc.graph.db.prepare('SELECT COUNT(*) AS n FROM chain_state').get()).toEqual({ n: 0 });
         expect(sc.graph.db.prepare("SELECT COUNT(*) AS n FROM trades WHERE action = 'buy'").get()).toEqual({ n: 0 });
@@ -62,17 +63,28 @@ describe('AUD-ANTIRUG-024: the first anti-rug start on a fresh database raises a
             claim: 'first-start-false-gap-alert',
             correct: { gapAlertSent: false, gapEventBroadcast: false, cursorSeeded: true },
             observed: { gapAlertSent: true, gapEventBroadcast: true, cursorSeeded: false },
-            actual: { gapAlertSent: gapAlerts.length > 0, gapEventBroadcast: gapEvents.length > 0, cursorSeeded: opEntries('antirug.backfill.seed', fromLog).length > 0 },
-            expectedPlain: 'The first anti-rug start on a new database seeds the block cursor at the current block quietly; there is no earlier window to review.',
-            actualPlain: 'The first start on a fresh database logged an error, sent the [GAP DETECTED] alert and broadcast a gap-detected event claiming the whole chain history (from block 0) was missed and must be reviewed manually.',
+            actual: {
+                gapAlertSent: gapAlerts.length > 0,
+                gapEventBroadcast: gapEvents.length > 0,
+                cursorSeeded: opEntries('antirug.backfill.seed', fromLog).length > 0,
+            },
+            expectedPlain:
+                'The first anti-rug start on a new database seeds the block cursor at the current block quietly; there is no earlier window to review.',
+            actualPlain:
+                'The first start on a fresh database logged an error, sent the [GAP DETECTED] alert and broadcast a gap-detected event claiming the whole chain history (from block 0) was missed and must be reviewed manually.',
         });
         // Bug details, after the marker: the alert names block 0 as the start of the gap, the row was
         // created by the dry-run stamp with block 0, and the cursor still ends at the head.
         expect(gapAlerts).toHaveLength(1);
-        expect(gapAlerts[0].message).toBe(`*[GAP DETECTED]* eth missed ${node.head} blocks (0-${node.head}); backfill skipped per D-BACKFILL fail-closed; review anti-rug events manually`);
+        expect(gapAlerts[0].message).toBe(
+            `*[GAP DETECTED]* eth missed ${node.head} blocks (0-${node.head}); backfill skipped per D-BACKFILL fail-closed; review anti-rug events manually`,
+        );
         expect(gapEvents.map((b) => (b.data as { fromBlock: number }).fromBlock)).toEqual([0]);
         const gap = opEntries('antirug.backfill.gap-detected', fromLog);
         expect(gap.map((o) => [o.lastSeen, o.currentBlock])).toEqual([[0, node.head]]);
-        expect(sc.graph.db.prepare('SELECT last_seen_block AS b, antirug_dry_run_started AS d FROM chain_state WHERE chain = ?').get('eth')).toEqual({ b: node.head, d: expect.any(Number) });
+        expect(sc.graph.db.prepare('SELECT last_seen_block AS b, antirug_dry_run_started AS d FROM chain_state WHERE chain = ?').get('eth')).toEqual({
+            b: node.head,
+            d: expect.any(Number),
+        });
     });
 });

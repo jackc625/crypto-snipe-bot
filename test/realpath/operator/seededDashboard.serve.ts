@@ -250,19 +250,29 @@ it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database unt
     vi.useFakeTimers({ now: Date.now(), toFake: TO_FAKE as never });
     const apiKey = randomBytes(24).toString('hex');
     const dbFile = createTempDbFile();
-    fs.writeFileSync(path.join(path.dirname(dbFile), OWNER_FILE), JSON.stringify({ pid: process.pid, what: 'test/realpath/operator/seededDashboard.serve.ts' }));
-    const sc = (await createScenario({ chain: 'eth', dexType: 'v2', db: { file: dbFile }, overrides: { ...LOOPBACK_DASHBOARD_ENV, DASHBOARD_API_KEY: apiKey } })) as Scenario<'v2'>;
+    fs.writeFileSync(
+        path.join(path.dirname(dbFile), OWNER_FILE),
+        JSON.stringify({ pid: process.pid, what: 'test/realpath/operator/seededDashboard.serve.ts' }),
+    );
+    const sc = (await createScenario({
+        chain: 'eth',
+        dexType: 'v2',
+        db: { file: dbFile },
+        overrides: { ...LOOPBACK_DASHBOARD_ENV, DASHBOARD_API_KEY: apiKey },
+    })) as Scenario<'v2'>;
     const { graph, node } = sc;
     const db = graph.db;
     const schema = db.pragma('user_version', { simple: true }) as number;
     const { CURRENT_SCHEMA_VERSION } = await import('../../../src/utils/dbSchema');
-    if (schema !== CURRENT_SCHEMA_VERSION) throw new Error(`seeded dashboard: the temp database is at schema ${schema}, not the current ${CURRENT_SCHEMA_VERSION}`);
+    if (schema !== CURRENT_SCHEMA_VERSION)
+        throw new Error(`seeded dashboard: the temp database is at schema ${schema}, not the current ${CURRENT_SCHEMA_VERSION}`);
 
     // The broadcaster must be the real one (the pushes reach the browser), not the harness's recorder.
     const broadcaster = await import('../../../src/api/ws/broadcaster');
     const recordedBefore = harnessState().broadcasts.length;
     broadcaster.broadcast('seeded_dashboard_selfcheck', {});
-    if (harnessState().broadcasts.length !== recordedBefore) throw new Error('seeded dashboard: the broadcaster is still the harness recorder, so nothing would reach the browser');
+    if (harnessState().broadcasts.length !== recordedBefore)
+        throw new Error('seeded dashboard: the broadcaster is still the harness recorder, so nothing would reach the browser');
 
     // --- The two chain contexts ---------------------------------------------------------------------------------
     const ethCtx = sc.ctx;
@@ -279,10 +289,30 @@ it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database unt
 
     // --- Tokens and positions -----------------------------------------------------------------------------------
     const tokenA: TokenSpec = { address: getAddress(sc.token), symbol: 'RPLT', reserves: sc.reserves, pair: sc.pair };
-    const tokenB: TokenSpec = { address: labelAddress('seeded.bsc.token-b'), symbol: 'SDB', reserves: { weth: parseEther('40'), token: parseEther('2000000') }, pair: labelAddress('seeded.bsc.pair-b') };
-    const tokenC: TokenSpec = { address: labelAddress('seeded.eth.token-c-unquotable'), symbol: 'SDC', reserves: null, pair: labelAddress('seeded.eth.pair-c') };
-    const tokenD: TokenSpec = { address: labelAddress('seeded.bsc.token-d-failed-held'), symbol: 'SDD', reserves: { weth: parseEther('25'), token: parseEther('500000') }, pair: labelAddress('seeded.bsc.pair-d') };
-    const tokenE: TokenSpec = { address: labelAddress('seeded.eth.token-e'), symbol: 'SDE', reserves: { weth: parseEther('30'), token: parseEther('900000') }, pair: labelAddress('seeded.eth.pair-e') };
+    const tokenB: TokenSpec = {
+        address: labelAddress('seeded.bsc.token-b'),
+        symbol: 'SDB',
+        reserves: { weth: parseEther('40'), token: parseEther('2000000') },
+        pair: labelAddress('seeded.bsc.pair-b'),
+    };
+    const tokenC: TokenSpec = {
+        address: labelAddress('seeded.eth.token-c-unquotable'),
+        symbol: 'SDC',
+        reserves: null,
+        pair: labelAddress('seeded.eth.pair-c'),
+    };
+    const tokenD: TokenSpec = {
+        address: labelAddress('seeded.bsc.token-d-failed-held'),
+        symbol: 'SDD',
+        reserves: { weth: parseEther('25'), token: parseEther('500000') },
+        pair: labelAddress('seeded.bsc.pair-d'),
+    };
+    const tokenE: TokenSpec = {
+        address: labelAddress('seeded.eth.token-e'),
+        symbol: 'SDE',
+        reserves: { weth: parseEther('30'), token: parseEther('900000') },
+        pair: labelAddress('seeded.eth.pair-e'),
+    };
     const tokens = [tokenA, tokenB, tokenC, tokenD, tokenE];
     const unitsFor = (t: TokenSpec, cost: bigint): bigint => (t.reserves ? v2AmountOut(cost, t.reserves.weth, t.reserves.token) : parseUnits('750000', 18));
     const seed = (chain: 'eth' | 'bsc', token: TokenSpec, cost: string, ageSec: number, role: string, failedAttempts = 0): SeedPosition => {
@@ -290,14 +320,38 @@ it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database unt
         return { chain, token, wallet: chain === 'eth' ? ethWallet : bscWalletLc, costWei, units: unitsFor(token, costWei), ageSec, failedAttempts, role };
     };
     const positions: SeedPosition[] = [
-        seed('eth', tokenA, '0.05', 3 * 3600, "The first of two positions in one token (two rows). Emergency Sell All: \"waiting for wallet\" while a Force Sell of SDE runs, then sold; its sale sells the token's whole balance (AUD-EXIT-028, known)."),
-        seed('eth', tokenA, '0.02', 40 * 60, 'The second position in the same token (two rows). Emergency Sell All: reads "sold" without a sale of its own once the first sells (AUD-EXIT-028, known).'),
-        seed('eth', tokenC, '0.03', 2 * 3600, 'Cannot be quoted: "value unavailable (quote failed)", "P&L unavailable", sorts last. Force Sell fails inside the dialog; Emergency Sell All ends "failed (still held)", no-sell-quote.'),
+        seed(
+            'eth',
+            tokenA,
+            '0.05',
+            3 * 3600,
+            'The first of two positions in one token (two rows). Emergency Sell All: "waiting for wallet" while a Force Sell of SDE runs, then sold; its sale sells the token\'s whole balance (AUD-EXIT-028, known).',
+        ),
+        seed(
+            'eth',
+            tokenA,
+            '0.02',
+            40 * 60,
+            'The second position in the same token (two rows). Emergency Sell All: reads "sold" without a sale of its own once the first sells (AUD-EXIT-028, known).',
+        ),
+        seed(
+            'eth',
+            tokenC,
+            '0.03',
+            2 * 3600,
+            'Cannot be quoted: "value unavailable (quote failed)", "P&L unavailable", sorts last. Force Sell fails inside the dialog; Emergency Sell All ends "failed (still held)", no-sell-quote.',
+        ),
         seed('bsc', tokenB, '0.5', 5 * 3600, 'An ordinary held position: the Force Sell example ("Selling…", a second press sends nothing, success closes).'),
         seed('bsc', tokenD, '0.2', 7 * 3600, 'Exit failed while still held: "Exit failed — still held (3 attempts)".', 3),
         // A second quotable eth token: a Force Sell of it holds the eth wallet while Emergency Sell All's first eth
         // position waits for it (the job panel's "waiting for wallet").
-        seed('eth', tokenE, '0.04', 90 * 60, 'A second quotable eth token: Force Sell it, then press Emergency Sell All within about 5 s, to see "waiting for wallet" on the first RPLT row.'),
+        seed(
+            'eth',
+            tokenE,
+            '0.04',
+            90 * 60,
+            'A second quotable eth token: Force Sell it, then press Emergency Sell All within about 5 s, to see "waiting for wallet" on the first RPLT row.',
+        ),
     ];
     installTokenSide(sc, tokens, positions);
 
@@ -349,7 +403,13 @@ it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database unt
                 token: tokenB.address.toLowerCase(),
                 pair: tokenB.pair.toLowerCase(),
                 destination: labelAddress(`seeded.rug.destination.${tripSerial}`).toLowerCase(),
-                signals: { lpRemovedPct: 90 + k, destination: labelAddress(`seeded.rug.destination.${tripSerial}`).toLowerCase(), allowlistHit: 'unsafe', sellSimSlippagePct: null, v2ReservePctBelow: 12.5 },
+                signals: {
+                    lpRemovedPct: 90 + k,
+                    destination: labelAddress(`seeded.rug.destination.${tripSerial}`).toLowerCase(),
+                    allowlistHit: 'unsafe',
+                    sellSimSlippagePct: null,
+                    v2ReservePctBelow: 12.5,
+                },
                 outcome: k % 2 === 0 ? 'exit-fired-failure' : 'exit-fired-success',
                 timestamp: Date.now() - (threshold - k) * 60_000,
                 chain: 'bsc',
@@ -362,20 +422,61 @@ it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database unt
     const dry = (chain: string, i: number, tradeId: number | null, token: TokenSpec, signalsJson: string, minutesAgo: number, outcome: unknown): void => {
         const detectedAt = Date.now() - minutesAgo * 60_000;
         const r = m.insertDryRunEvent({
-            chain, token: token.address.toLowerCase(), pool: token.pair.toLowerCase(), block: node.head - i, detectedAt, signalsJson,
-            verdict: 'unsafe', tradeId, priceAtDetection: '41000000000000', rugEventId: `seeded-dry-${chain}-${i}`,
-            dexName: sc.dex.name, feeTier: null, probeAmountRaw: '1000000000000000000', tokenDecimals: 18,
+            chain,
+            token: token.address.toLowerCase(),
+            pool: token.pair.toLowerCase(),
+            block: node.head - i,
+            detectedAt,
+            signalsJson,
+            verdict: 'unsafe',
+            tradeId,
+            priceAtDetection: '41000000000000',
+            rugEventId: `seeded-dry-${chain}-${i}`,
+            dexName: sc.dex.name,
+            feeTier: null,
+            probeAmountRaw: '1000000000000000000',
+            tokenDecimals: 18,
         });
-        if (outcome !== undefined && r.id !== null) m.writeDryRunOutcome(r.id, typeof outcome === 'string' ? outcome : JSON.stringify(outcome), detectedAt + 3_600_000);
+        if (outcome !== undefined && r.id !== null)
+            m.writeDryRunOutcome(r.id, typeof outcome === 'string' ? outcome : JSON.stringify(outcome), detectedAt + 3_600_000);
     };
     const signals = (lp: number, k: number): string =>
-        JSON.stringify([{ name: 'lp-removed-pct', value: lp }, { name: 'destination-not-allowlisted', value: labelAddress(`seeded.dry.destination.${k}`).toLowerCase() }, { name: 'v2-reserve-pct-below', value: 18.75 }]);
-    dry('eth', 1, tradeIds[0], tokenA, signals(93.4, 1), 190, { position: 'held', price_1h_wei: '24000000000000', change_pct: -41.46, measured_at: Date.now() - 130 * 60_000, late_ms: 2_000 });
-    dry('eth', 2, tradeIds[1], tokenA, JSON.stringify({ 'lp-removed-pct': 88.1, note: 'a stored signals value that is not an array' }), 150, { position: 'held', price_1h_wei: '39000000000000', change_pct: -4.88, measured_at: Date.now() - 90 * 60_000, late_ms: 0 });
+        JSON.stringify([
+            { name: 'lp-removed-pct', value: lp },
+            { name: 'destination-not-allowlisted', value: labelAddress(`seeded.dry.destination.${k}`).toLowerCase() },
+            { name: 'v2-reserve-pct-below', value: 18.75 },
+        ]);
+    dry('eth', 1, tradeIds[0], tokenA, signals(93.4, 1), 190, {
+        position: 'held',
+        price_1h_wei: '24000000000000',
+        change_pct: -41.46,
+        measured_at: Date.now() - 130 * 60_000,
+        late_ms: 2_000,
+    });
+    dry('eth', 2, tradeIds[1], tokenA, JSON.stringify({ 'lp-removed-pct': 88.1, note: 'a stored signals value that is not an array' }), 150, {
+        position: 'held',
+        price_1h_wei: '39000000000000',
+        change_pct: -4.88,
+        measured_at: Date.now() - 90 * 60_000,
+        late_ms: 0,
+    });
     dry('eth', 3, tradeIds[2], tokenC, signals(71.2, 3), 95, '{"position":"gone","note":"an outcome of an unknown shape"}');
     dry('eth', 4, tradeIds[0], tokenA, signals(64.9, 4), 20, undefined);
-    dry('bsc', 1, tradeIds[3], tokenB, signals(97.3, 5), 240, { position: 'sold', sold_at: nowSec - 3 * 3600, price_1h_wei: '0', change_pct: -100, measured_at: Date.now() - 180 * 60_000, late_ms: 7 * 60_000 });
-    dry('bsc', 2, tradeIds[4], tokenD, signals(81.6, 6), 200, { position: 'held', status: 'price-unavailable', reason: 'no quote for the probe amount', measured_at: Date.now() - 140 * 60_000, late_ms: 0 });
+    dry('bsc', 1, tradeIds[3], tokenB, signals(97.3, 5), 240, {
+        position: 'sold',
+        sold_at: nowSec - 3 * 3600,
+        price_1h_wei: '0',
+        change_pct: -100,
+        measured_at: Date.now() - 180 * 60_000,
+        late_ms: 7 * 60_000,
+    });
+    dry('bsc', 2, tradeIds[4], tokenD, signals(81.6, 6), 200, {
+        position: 'held',
+        status: 'price-unavailable',
+        reason: 'no quote for the probe amount',
+        measured_at: Date.now() - 140 * 60_000,
+        late_ms: 0,
+    });
 
     // --- Anti-rug state per chain: none reported until the control page sets one ---------------------------------
     const health = await import('../../../src/anti-rug/health');
@@ -389,7 +490,10 @@ it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database unt
     // --- The pause write refusal (a TEMP trigger on this connection only) ----------------------------------------
     let refusingPause = false;
     const setRefusePause = (on: boolean): void => {
-        if (on) db.exec("CREATE TEMP TRIGGER IF NOT EXISTS seeded_refuse_pause BEFORE UPDATE OF paused ON pause_state WHEN NEW.paused = 1 BEGIN SELECT RAISE(ABORT, 'seeded dashboard: the pause write was refused on purpose (control page)'); END");
+        if (on)
+            db.exec(
+                "CREATE TEMP TRIGGER IF NOT EXISTS seeded_refuse_pause BEFORE UPDATE OF paused ON pause_state WHEN NEW.paused = 1 BEGIN SELECT RAISE(ABORT, 'seeded dashboard: the pause write was refused on purpose (control page)'); END",
+            );
         else db.exec('DROP TRIGGER IF EXISTS temp.seeded_refuse_pause');
         refusingPause = on;
     };
@@ -471,7 +575,9 @@ ${rows}<hr>
                 } else if (parts[1] === 'stop') {
                     say('control: Stop pressed');
                     stopping = true;
-                    res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }).end('The seeded dashboard is stopping: the servers close and the temp database is deleted. See its window.');
+                    res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }).end(
+                        'The seeded dashboard is stopping: the servers close and the temp database is deleted. See its window.',
+                    );
                     return;
                 } else if (parts[1] === 'refuse-pause') {
                     setRefusePause(parts[2] === 'on');
@@ -550,6 +656,10 @@ ${rows}<hr>
     await disposeScenarios();
     vi.useRealTimers();
     const gone = !fs.existsSync(tempDir);
-    say(gone ? `stopped. The temp database folder is deleted: ${tempDir}` : `stopped, but the temp database folder is still there: ${tempDir} (the next start removes it)`);
+    say(
+        gone
+            ? `stopped. The temp database folder is deleted: ${tempDir}`
+            : `stopped, but the temp database folder is still there: ${tempDir} (the next start removes it)`,
+    );
     if (!gone) throw new Error(`seeded dashboard: ${tempDir} was not deleted`);
 });

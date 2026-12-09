@@ -76,7 +76,11 @@ describe('AUD-BUY-017: a V3 alpha drop is passed block 0 and dropped unless a ne
         });
         expect(sc.node.submitted).toHaveLength(0);
         // The routing outcome the listener saw for it.
-        expect(recordedLogs().filter((l) => l.obj?.op === 'telegram.routing.outcome').map((l) => l.obj?.outcome)).toEqual(['routed']);
+        expect(
+            recordedLogs()
+                .filter((l) => l.obj?.op === 'telegram.routing.outcome')
+                .map((l) => l.obj?.outcome),
+        ).toEqual(['routed']);
     });
 
     it('a V3 alpha drop whose pool is below the V3 liquidity gate is skipped (alpha.v3.liquidity-low) before the handler, and stays retryable', async () => {
@@ -92,7 +96,11 @@ describe('AUD-BUY-017: a V3 alpha drop is passed block 0 and dropped unless a ne
         expect(low[0].obj).toMatchObject({ token: sc.token.toLowerCase(), pool: sc.pair, feeTier: sc.feeTier, reason: expect.any(String) });
         expect(recordedLogs().some((l) => l.msg === 'New V3 pool detected')).toBe(false);
         expect(checkV3Calls(sc)).toBe(0);
-        expect(recordedLogs().filter((l) => l.obj?.op === 'telegram.routing.outcome').map((l) => l.obj?.outcome)).toEqual(['no-pair']);
+        expect(
+            recordedLogs()
+                .filter((l) => l.obj?.op === 'telegram.routing.outcome')
+                .map((l) => l.obj?.outcome),
+        ).toEqual(['no-pair']);
         expect(sc.node.submitted).toHaveLength(0);
     });
 });

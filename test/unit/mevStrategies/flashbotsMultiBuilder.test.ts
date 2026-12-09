@@ -184,9 +184,7 @@ beforeEach(() => {
     // FlashbotsTransactionResponse (bundle.wait + bundleHash + bundleTransactions).
     sendBundleMock.mockResolvedValue({
         bundleHash: STUB_BUNDLE_HASH,
-        bundleTransactions: [
-            { hash: STUB_MINED_HASH, signedTransaction: STUB_SIGNED_TX, account: '0x', nonce: 0 },
-        ],
+        bundleTransactions: [{ hash: STUB_MINED_HASH, signedTransaction: STUB_SIGNED_TX, account: '0x', nonce: 0 }],
         wait: () => Promise.resolve(waitResolution),
         simulate: () => Promise.resolve({}),
         receipts: () => Promise.resolve([]),
@@ -233,9 +231,7 @@ async function runSend(env: Record<string, string | undefined>): Promise<void> {
 // Same as runSend but passes a BroadcastHandle side-channel and captures whether
 // the send threw. WR-01: assert the reconcile hash was written into the handle
 // even when the raw fanout throws mid-loop.
-async function runSendWithBroadcast(
-    env: Record<string, string | undefined>,
-): Promise<{ broadcast: BroadcastHandle; threw: boolean }> {
+async function runSendWithBroadcast(env: Record<string, string | undefined>): Promise<{ broadcast: BroadcastHandle; threw: boolean }> {
     const effectiveEnv: Record<string, string | undefined> = {
         MEV_CONFIRM_WINDOW_MS: '20',
         MEV_CONFIRM_POLL_MS: '5',
@@ -253,11 +249,9 @@ async function runSendWithBroadcast(
         const { FlashbotsMevStrategy } = await import('../../../src/utils/mevStrategies/flashbots');
         const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
         const txReq: TransactionRequest = { to: '0xRouter', data: '0x', gasLimit: 200_000n, value: 0n };
-        await strategy
-            .sendTransaction(txReq, makeWallet(), makeProvider(), 0, undefined, broadcast)
-            .catch(() => {
-                threw = true;
-            });
+        await strategy.sendTransaction(txReq, makeWallet(), makeProvider(), 0, undefined, broadcast).catch(() => {
+            threw = true;
+        });
     } finally {
         for (const k of Object.keys(saved)) {
             if (saved[k] === undefined) delete process.env[k];
@@ -347,11 +341,7 @@ describe('Phase 21.3 — multi-builder eth_sendBundle fanout (STOP-THE-LINE-05-A
         }
 
         // Distinct ASCENDING block numbers: head+1, head+2, head+3 in hex.
-        expect(blockNumbers).toEqual([
-            '0x' + (HEAD_BLOCK + 1).toString(16),
-            '0x' + (HEAD_BLOCK + 2).toString(16),
-            '0x' + (HEAD_BLOCK + 3).toString(16),
-        ]);
+        expect(blockNumbers).toEqual(['0x' + (HEAD_BLOCK + 1).toString(16), '0x' + (HEAD_BLOCK + 2).toString(16), '0x' + (HEAD_BLOCK + 3).toString(16)]);
         // All distinct (no duplicate target).
         expect(new Set(blockNumbers).size).toBe(3);
     });

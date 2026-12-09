@@ -51,7 +51,10 @@ describe('AC-02 real-path mock-list gate', () => {
         const cases = selfTestCases();
         expect(cases.length).toBeGreaterThanOrEqual(20);
         for (const c of cases) {
-            expect(checkSource(c.source).map((v) => v.kind), c.id).toEqual(c.expect);
+            expect(
+                checkSource(c.source).map((v) => v.kind),
+                c.id,
+            ).toEqual(c.expect);
         }
     });
 
@@ -70,11 +73,21 @@ describe('AC-02 real-path mock-list gate', () => {
         expect(checkSource(`import { vi } from 'vitest';\nvi.mock('${logger}');\nvi.mock('${logger}.ts');\n`)).toEqual([]);
         // Another file beside it is another module.
         const repoRoot = posix(REPO_ROOT);
-        expect(checkSource(`import { vi } from 'vitest';\nvi.mock('${repoRoot}/src/utils/db.ts');\nvi.mock('${repoRoot}/src/config');\n`).map((v) => v.kind)).toEqual(['forbidden-mock', 'forbidden-mock']);
+        expect(
+            checkSource(`import { vi } from 'vitest';\nvi.mock('${repoRoot}/src/utils/db.ts');\nvi.mock('${repoRoot}/src/config');\n`).map((v) => v.kind),
+        ).toEqual(['forbidden-mock', 'forbidden-mock']);
     });
 
     it('the allow list is exactly the AC-02 modules, and each resolves to a real file', () => {
-        expect(ALLOWED_MODULES.map(([, s]) => s)).toEqual(['./src/utils/logger', './src/utils/notifier', './src/api/ws/broadcaster', 'axios', 'telegram', 'telegram/sessions', 'telegram/events']);
+        expect(ALLOWED_MODULES.map(([, s]) => s)).toEqual([
+            './src/utils/logger',
+            './src/utils/notifier',
+            './src/api/ws/broadcaster',
+            'axios',
+            'telegram',
+            'telegram/sessions',
+            'telegram/events',
+        ]);
         const allow = loadAllowList();
         expect(allow.byPath.size).toBe(ALLOWED_MODULES.length);
         for (const file of allow.byPath.keys()) expect(fs.statSync(file).isFile()).toBe(true);
@@ -87,19 +100,15 @@ describe('AC-02 real-path mock-list gate', () => {
     // Re-measured 2026-11-14 (Phase 24 baseline, 214 files): 1.7 s alone, 10.5 s under the full
     // parallel run, over half the old 20 s limit; raised to 60 s for the same reason as the WR-26
     // scan test below.
-    it(
-        'passes the real test/realpath folder, and the scan saw the harness mocks in setup.ts',
-        () => {
-            const files = collectRealpathFiles(REALPATH_ROOT);
-            expect(files.map((f) => posix(path.relative(REPO_ROOT, f)))).toContain('test/realpath/harness/setup.ts');
-            const result = checkRealpathMocks(files);
-            expect(result.violations).toEqual([]);
-            // logger, notifier, broadcaster, axios, telegram, telegram/sessions, telegram/events.
-            expect(result.mockCalls).toBeGreaterThanOrEqual(7);
-            expect(result.viUses).toBeGreaterThan(result.mockCalls);
-        },
-        60_000,
-    );
+    it('passes the real test/realpath folder, and the scan saw the harness mocks in setup.ts', () => {
+        const files = collectRealpathFiles(REALPATH_ROOT);
+        expect(files.map((f) => posix(path.relative(REPO_ROOT, f)))).toContain('test/realpath/harness/setup.ts');
+        const result = checkRealpathMocks(files);
+        expect(result.violations).toEqual([]);
+        // logger, notifier, broadcaster, axios, telegram, telegram/sessions, telegram/events.
+        expect(result.mockCalls).toBeGreaterThanOrEqual(7);
+        expect(result.viUses).toBeGreaterThan(result.mockCalls);
+    }, 60_000);
 
     // Phase 23 review WR-26: real-path tests run code from outside test/realpath (helpers, rails,
     // setup files), and vitest.config.ts can swap a bot module with no vi call at all.
@@ -129,7 +138,10 @@ describe('AC-02 real-path mock-list gate', () => {
             try {
                 const { code, lines } = quietRun(['--root', path.join(dir, 'test', 'realpath')]);
                 expect(code, lines.join('\n')).toBe(1);
-                expect(lines.some((l) => /prep\.ts:3 forbidden-mock /.test(l)), lines.join('\n')).toBe(true);
+                expect(
+                    lines.some((l) => /prep\.ts:3 forbidden-mock /.test(l)),
+                    lines.join('\n'),
+                ).toBe(true);
             } finally {
                 fs.rmSync(dir, { recursive: true, force: true });
             }
@@ -145,8 +157,14 @@ describe('AC-02 real-path mock-list gate', () => {
             try {
                 const { code, lines } = quietRun(['--root', path.join(dir, 'test', 'realpath'), '--config', path.join(dir, 'vitest.config.ts')]);
                 expect(code, lines.join('\n')).toBe(1);
-                expect(lines.some((l) => /setup\.ts:2 forbidden-mock /.test(l)), lines.join('\n')).toBe(true);
-                expect(lines.some((l) => / config-alias /.test(l)), lines.join('\n')).toBe(true);
+                expect(
+                    lines.some((l) => /setup\.ts:2 forbidden-mock /.test(l)),
+                    lines.join('\n'),
+                ).toBe(true);
+                expect(
+                    lines.some((l) => / config-alias /.test(l)),
+                    lines.join('\n'),
+                ).toBe(true);
             } finally {
                 fs.rmSync(dir, { recursive: true, force: true });
             }
@@ -160,20 +178,30 @@ describe('AC-02 real-path mock-list gate', () => {
         // specifiers resolved once (the same 338 files reached): measured on Node 22 (2026-11-23, 338 files) 6.0 to
         // 6.4 s alone. 180 s keeps the recorded full-run time of one scan of the old case (32.1 s) under a fifth of
         // the limit while Phase 24 adds real-path tests.
-        it('the real config passes with exactly the ethers alias, and the scan reaches the rails, the setup files and the shared helpers', { timeout: 180_000 }, () => {
-            // The CLI's defaults are this repository's test/realpath and vitest.config.ts.
-            expect([posix(path.relative(REPO_ROOT, REALPATH_ROOT)), posix(path.relative(REPO_ROOT, REALPATH_CONFIG))]).toEqual(['test/realpath', 'vitest.config.ts']);
-            const scan = scanRealpathTree(REALPATH_ROOT, REALPATH_CONFIG);
-            expect(scan.cfg.problems).toEqual([]);
-            expect(scan.cfg.setupFiles.map((f) => posix(path.relative(REPO_ROOT, f)))).toEqual(['test/rails/setup.cjs', 'test/realpath/harness/setup.ts']);
-            const reached = scan.files.map((f) => posix(path.relative(REPO_ROOT, f)));
-            for (const f of ['test/rails/setup.cjs', 'test/rails/spawnRailedChild.ts', 'test/helpers/sourceGraph.ts']) expect(reached, f).toContain(f);
-            expect(reached.some((f) => f.startsWith('src/') || f.includes('node_modules/')), 'src/ and packages are not scanned').toBe(false);
-            const lines: string[] = [];
-            const code = reportTreeScan(scan, { out: (l) => lines.push(l), err: (l) => lines.push(l) });
-            expect(code, lines.join('\n')).toBe(0);
-            expect(lines.at(-1)).toMatch(/ checked in \d+ files .*realpath config vitest\.config\.ts checked \(2 setup files\), 0 violations$/);
-        });
+        it(
+            'the real config passes with exactly the ethers alias, and the scan reaches the rails, the setup files and the shared helpers',
+            { timeout: 180_000 },
+            () => {
+                // The CLI's defaults are this repository's test/realpath and vitest.config.ts.
+                expect([posix(path.relative(REPO_ROOT, REALPATH_ROOT)), posix(path.relative(REPO_ROOT, REALPATH_CONFIG))]).toEqual([
+                    'test/realpath',
+                    'vitest.config.ts',
+                ]);
+                const scan = scanRealpathTree(REALPATH_ROOT, REALPATH_CONFIG);
+                expect(scan.cfg.problems).toEqual([]);
+                expect(scan.cfg.setupFiles.map((f) => posix(path.relative(REPO_ROOT, f)))).toEqual(['test/rails/setup.cjs', 'test/realpath/harness/setup.ts']);
+                const reached = scan.files.map((f) => posix(path.relative(REPO_ROOT, f)));
+                for (const f of ['test/rails/setup.cjs', 'test/rails/spawnRailedChild.ts', 'test/helpers/sourceGraph.ts']) expect(reached, f).toContain(f);
+                expect(
+                    reached.some((f) => f.startsWith('src/') || f.includes('node_modules/')),
+                    'src/ and packages are not scanned',
+                ).toBe(false);
+                const lines: string[] = [];
+                const code = reportTreeScan(scan, { out: (l) => lines.push(l), err: (l) => lines.push(l) });
+                expect(code, lines.join('\n')).toBe(0);
+                expect(lines.at(-1)).toMatch(/ checked in \d+ files .*realpath config vitest\.config\.ts checked \(2 setup files\), 0 violations$/);
+            },
+        );
     });
 
     it('exits 2 on bad arguments and on an empty folder, never 0', () => {
@@ -187,18 +215,14 @@ describe('AC-02 real-path mock-list gate', () => {
         }
     });
 
-    it(
-        '--self-test passes every case when run as a program',
-        () => {
-            const result = spawnRailedChild('npx', ['ts-node', 'scripts/check-realpath-mocks.ts', '--self-test'], { timeoutMs: 110_000 });
-            const output = `${result.stdout}\n${result.stderr}`;
-            expect(result.status, output).toBe(0);
-            const total = selfTestCases().length + 1;
-            expect(result.stdout).toMatch(/^PASS \(mock-src-db-refused\) /m);
-            expect(result.stdout).toMatch(/^PASS \(empty-folder-exits-2\) /m);
-            expect(result.stdout).not.toMatch(/^FAIL \(/m);
-            expect(result.stdout).toMatch(new RegExp(`^SELF-TEST PASSED: ${total}/${total} cases`, 'm'));
-        },
-        120_000,
-    );
+    it('--self-test passes every case when run as a program', () => {
+        const result = spawnRailedChild('npx', ['ts-node', 'scripts/check-realpath-mocks.ts', '--self-test'], { timeoutMs: 110_000 });
+        const output = `${result.stdout}\n${result.stderr}`;
+        expect(result.status, output).toBe(0);
+        const total = selfTestCases().length + 1;
+        expect(result.stdout).toMatch(/^PASS \(mock-src-db-refused\) /m);
+        expect(result.stdout).toMatch(/^PASS \(empty-folder-exits-2\) /m);
+        expect(result.stdout).not.toMatch(/^FAIL \(/m);
+        expect(result.stdout).toMatch(new RegExp(`^SELF-TEST PASSED: ${total}/${total} cases`, 'm'));
+    }, 120_000);
 });

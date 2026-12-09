@@ -92,7 +92,7 @@ async function privateV2Sell(sc: Scenario, move: 'dump' | 'pump'): Promise<{ sub
     expect(sell.route).toBe('bundle');
     const bodies = node.relay
         .filter((r) => r.method === 'eth_sendBundle')
-        .flatMap((r) => ((r.params as Array<{ txs?: string[] }>)[0]?.txs ?? []))
+        .flatMap((r) => (r.params as Array<{ txs?: string[] }>)[0]?.txs ?? [])
         .filter((raw) => Transaction.from(raw).hash === sell.hash);
     expect(bodies.length).toBeGreaterThanOrEqual(1);
     const router = getAddress(sc.dex.routerAddress);
@@ -102,7 +102,11 @@ async function privateV2Sell(sc: Scenario, move: 'dump' | 'pump'): Promise<{ sub
         .map((l) => String(l.obj?.op ?? ''))
         .filter((op) => op === 'exit.full.submitted' || op === 'exit.partial.submitted');
     expect(sell.to).toBe(getAddress(sc.dex.routerAddress));
-    return { submittedCall: v2SellFunction(submitted.raw, router, sc.token)!, relayBodyCall: v2SellFunction(bodies[0], router, sc.token)!, trigger: triggers[0] };
+    return {
+        submittedCall: v2SellFunction(submitted.raw, router, sc.token)!,
+        relayBodyCall: v2SellFunction(bodies[0], router, sc.token)!,
+        trigger: triggers[0],
+    };
 }
 
 describe('AUD-EXIT-006: fee-on-transfer sells (calldata half)', () => {
@@ -138,7 +142,8 @@ describe('AUD-EXIT-006: fee-on-transfer sells (calldata half)', () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v3' });
         const { node } = sc;
         node.setRead(sc.checker, 'checkV3(address,address,address,uint256,uint24)', ({ args }) => {
-            if (String(args[2]).toLowerCase() !== sc.token.toLowerCase() || Number(args[4]) !== sc.feeTier) return revertWith(CHECKER_V3.encodeErrorResult('RoundtripResultV3', [0n, 0n, 0]));
+            if (String(args[2]).toLowerCase() !== sc.token.toLowerCase() || Number(args[4]) !== sc.feeTier)
+                return revertWith(CHECKER_V3.encodeErrorResult('RoundtripResultV3', [0n, 0n, 0]));
             return revertWith(CHECKER_V3.encodeErrorResult('RoundtripResultV3', [0n, 500n, 7]));
         });
         // The setup's fact: the tax is under the chain's maximum, so only a V3-specific rule refuses it.
@@ -169,27 +174,32 @@ describe('AUD-EXIT-006: fee-on-transfer sells (calldata half)', () => {
     // both routine private attempts fail at once and the stop-loss exit goes to the public fallback.
     // Correct: the supporting call. RED under the named mutation "the fallback encodes plain
     // swapExactTokensForETH" (24-16 SUMMARY).
-    it('public-fallback-v2-sell-fot-safe: a V2 stop-loss exit whose private attempts fail sells on the public fallback with the fee-on-transfer-safe call', { timeout: 60_000 }, async () => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const { node } = sc;
-        await listen(sc);
-        const { buy } = await buyAndMine(sc);
-        await waitAntiRugArmed(sc);
-        const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
-        installSellPath(sc, { bought });
-        for (const method of ['eth_callBundle', 'eth_sendBundle']) node.setRelay(method, () => ({ http: { status: 503, body: 'Service Unavailable', statusMessage: 'Service Unavailable' } }));
-        const fromSubmit = node.submitted.length;
-        await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
-        const router = getAddress(sc.dex.routerAddress);
-        const publicSells = (): string[] =>
-            node.submitted
-                .slice(fromSubmit)
-                .filter((x) => x.route === 'public')
-                .map((x) => v2SellFunction(x.raw, router, sc.token))
-                .filter((f): f is string => f !== null);
-        const lastBlockAt = await driveSlots(sc, { until: () => publicSells().length > 0, what: 'the public fallback sell', maxVirtualMs: 120_000 });
-        expect(opEntries('exit.fallback.public.submit').map((o) => o.reason)).toEqual(['stop-loss']);
-        expect(publicSells()).toEqual([FOT_SAFE]);
-        await driveSlots(sc, { until: () => buyRow(sc)?.status === 'sold', what: 'the position closing', maxVirtualMs: 120_000, lastBlockAt });
-    });
+    it(
+        'public-fallback-v2-sell-fot-safe: a V2 stop-loss exit whose private attempts fail sells on the public fallback with the fee-on-transfer-safe call',
+        { timeout: 60_000 },
+        async () => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const { node } = sc;
+            await listen(sc);
+            const { buy } = await buyAndMine(sc);
+            await waitAntiRugArmed(sc);
+            const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
+            installSellPath(sc, { bought });
+            for (const method of ['eth_callBundle', 'eth_sendBundle'])
+                node.setRelay(method, () => ({ http: { status: 503, body: 'Service Unavailable', statusMessage: 'Service Unavailable' } }));
+            const fromSubmit = node.submitted.length;
+            await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
+            const router = getAddress(sc.dex.routerAddress);
+            const publicSells = (): string[] =>
+                node.submitted
+                    .slice(fromSubmit)
+                    .filter((x) => x.route === 'public')
+                    .map((x) => v2SellFunction(x.raw, router, sc.token))
+                    .filter((f): f is string => f !== null);
+            const lastBlockAt = await driveSlots(sc, { until: () => publicSells().length > 0, what: 'the public fallback sell', maxVirtualMs: 120_000 });
+            expect(opEntries('exit.fallback.public.submit').map((o) => o.reason)).toEqual(['stop-loss']);
+            expect(publicSells()).toEqual([FOT_SAFE]);
+            await driveSlots(sc, { until: () => buyRow(sc)?.status === 'sold', what: 'the position closing', maxVirtualMs: 120_000, lastBlockAt });
+        },
+    );
 });

@@ -32,7 +32,12 @@ const FINDINGS_DIR = path.join(REPO_ROOT, '.planning', 'audit', 'findings');
 /** Every ID a tag cites must exist as a finding in the register (AC-21). Throws naming a missing one. */
 export function assertTagInRegister(tag: string): string[] {
     const ids = tagIds(tag);
-    const known = new Set(fs.readdirSync(FINDINGS_DIR).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -'.json'.length)));
+    const known = new Set(
+        fs
+            .readdirSync(FINDINGS_DIR)
+            .filter((f) => f.endsWith('.json'))
+            .map((f) => f.slice(0, -'.json'.length)),
+    );
     for (const id of ids) if (!known.has(id)) throw new Error(`runScenario: tag cites ${id}, which is not a finding in .planning/audit/findings/`);
     return ids;
 }

@@ -92,7 +92,12 @@ function deleteOnlyDropList(sf: ts.SourceFile): ts.ArrayLiteralExpression | null
         for (const decl of stmt.declarationList.declarations) {
             if (!ts.isIdentifier(decl.name) || decl.name.text !== DROP_LIST_NAME || !decl.initializer) continue;
             const init = decl.initializer;
-            if (ts.isCallExpression(init) && init.expression.getText(sf) === 'Object.freeze' && init.arguments.length === 1 && ts.isArrayLiteralExpression(init.arguments[0])) {
+            if (
+                ts.isCallExpression(init) &&
+                init.expression.getText(sf) === 'Object.freeze' &&
+                init.arguments.length === 1 &&
+                ts.isArrayLiteralExpression(init.arguments[0])
+            ) {
                 list = init.arguments[0];
                 declName = decl.name;
             }
@@ -128,7 +133,8 @@ function scanFallback(file: string, source: string): Finding[] {
     const found: Finding[] = [];
     const dropList = deleteOnlyDropList(sf);
     walk(sf, (node) => {
-        if (ts.isIdentifier(node) && node.text === FALLBACK_VARIABLE) found.push({ file, line: lineOf(sf, node), why: 'identifier names the fallback variable' });
+        if (ts.isIdentifier(node) && node.text === FALLBACK_VARIABLE)
+            found.push({ file, line: lineOf(sf, node), why: 'identifier names the fallback variable' });
         if (ts.isStringLiteralLike(node) && node.text.includes(FALLBACK_VARIABLE) && !(dropList && node.parent === dropList)) {
             found.push({ file, line: lineOf(sf, node), why: 'string names the fallback variable' });
         }
@@ -142,7 +148,8 @@ function scanDirectForkUrlReads(file: string, source: string): Finding[] {
     const sf = parse(file, source);
     const found: Finding[] = [];
     walk(sf, (node) => {
-        if (ts.isPropertyAccessExpression(node) && node.name.text === FORK_URL_VARIABLE) found.push({ file, line: lineOf(sf, node), why: `direct read of ${FORK_URL_VARIABLE}` });
+        if (ts.isPropertyAccessExpression(node) && node.name.text === FORK_URL_VARIABLE)
+            found.push({ file, line: lineOf(sf, node), why: `direct read of ${FORK_URL_VARIABLE}` });
         if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && node.argumentExpression.text === FORK_URL_VARIABLE) {
             found.push({ file, line: lineOf(sf, node), why: `direct read of ${FORK_URL_VARIABLE}` });
         }
@@ -160,11 +167,21 @@ function isProcessEnv(node: ts.Expression): boolean {
 function isAssignedOrDeleted(node: ts.Node): boolean {
     const parent = node.parent;
     if (ts.isDeleteExpression(parent)) return true;
-    return ts.isBinaryExpression(parent) && parent.left === node && parent.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && parent.operatorToken.kind <= ts.SyntaxKind.LastAssignment;
+    return (
+        ts.isBinaryExpression(parent) &&
+        parent.left === node &&
+        parent.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+        parent.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+    );
 }
 
 function isAssignment(node: ts.Node): boolean {
-    return ts.isBinaryExpression(node.parent) && node.parent.left === node && node.parent.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.parent.operatorToken.kind <= ts.SyntaxKind.LastAssignment;
+    return (
+        ts.isBinaryExpression(node.parent) &&
+        node.parent.left === node &&
+        node.parent.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+        node.parent.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+    );
 }
 
 function keyOf(node: ts.PropertyAccessExpression | ts.ElementAccessExpression): string | null {
@@ -192,7 +209,8 @@ function scanEnvReads(file: string, source: string): Finding[] {
     const found: Finding[] = [];
     for (const { key, node } of reads) {
         if (key === null) found.push({ file, line: lineOf(sf, node), why: 'non-literal process.env access' });
-        else if (!assigned.has(key) && !SHELL_READS_ALLOWED.includes(key)) found.push({ file, line: lineOf(sf, node), why: `reads process.env.${key}, which this file does not assign and the fork rails replace` });
+        else if (!assigned.has(key) && !SHELL_READS_ALLOWED.includes(key))
+            found.push({ file, line: lineOf(sf, node), why: `reads process.env.${key}, which this file does not assign and the fork rails replace` });
     }
     return found;
 }
@@ -225,13 +243,16 @@ function isErasedImport(node: ts.ImportDeclaration): boolean {
     if (clause === undefined) return false;
     if (clause.isTypeOnly) return true;
     const named = clause.namedBindings;
-    return clause.name === undefined && named !== undefined && ts.isNamedImports(named) && named.elements.length > 0 && named.elements.every((e) => e.isTypeOnly);
+    return (
+        clause.name === undefined && named !== undefined && ts.isNamedImports(named) && named.elements.length > 0 && named.elements.every((e) => e.isTypeOnly)
+    );
 }
 
 function dependenciesOf(sf: ts.SourceFile): Dependency[] {
     const deps: Dependency[] = [];
     walk(sf, (node) => {
-        if (ts.isImportDeclaration(node) && !isErasedImport(node)) deps.push({ spec: ts.isStringLiteralLike(node.moduleSpecifier) ? node.moduleSpecifier.text : null, node });
+        if (ts.isImportDeclaration(node) && !isErasedImport(node))
+            deps.push({ spec: ts.isStringLiteralLike(node.moduleSpecifier) ? node.moduleSpecifier.text : null, node });
         if (ts.isExportDeclaration(node) && node.moduleSpecifier !== undefined && !node.isTypeOnly) {
             deps.push({ spec: ts.isStringLiteralLike(node.moduleSpecifier) ? node.moduleSpecifier.text : null, node });
         }
@@ -253,7 +274,12 @@ function dotenvBindings(sf: ts.SourceFile): { modules: Set<string>; functions: S
     const functions = new Set<string>();
     const isLoader = (name: string): boolean => name === 'config' || name === 'configDotenv';
     walk(sf, (node) => {
-        if (ts.isImportDeclaration(node) && ts.isStringLiteralLike(node.moduleSpecifier) && node.moduleSpecifier.text === 'dotenv' && node.importClause !== undefined) {
+        if (
+            ts.isImportDeclaration(node) &&
+            ts.isStringLiteralLike(node.moduleSpecifier) &&
+            node.moduleSpecifier.text === 'dotenv' &&
+            node.importClause !== undefined
+        ) {
             const clause = node.importClause;
             if (clause.name !== undefined) modules.add(clause.name.text);
             const named = clause.namedBindings;
@@ -265,7 +291,13 @@ function dotenvBindings(sf: ts.SourceFile): { modules: Set<string>; functions: S
         if (ts.isVariableDeclaration(node) && node.initializer !== undefined && ts.isCallExpression(node.initializer)) {
             const call = node.initializer;
             const arg = call.arguments[0];
-            if (ts.isIdentifier(call.expression) && call.expression.text === 'require' && arg !== undefined && ts.isStringLiteralLike(arg) && arg.text === 'dotenv') {
+            if (
+                ts.isIdentifier(call.expression) &&
+                call.expression.text === 'require' &&
+                arg !== undefined &&
+                ts.isStringLiteralLike(arg) &&
+                arg.text === 'dotenv'
+            ) {
                 if (ts.isIdentifier(node.name)) modules.add(node.name.text);
                 if (ts.isObjectBindingPattern(node.name)) {
                     for (const e of node.name.elements) {
@@ -289,7 +321,13 @@ function scanDotenvCalls(file: string, sf: ts.SourceFile): Finding[] {
         if (ts.isPropertyAccessExpression(callee) && (callee.name.text === 'config' || callee.name.text === 'configDotenv')) {
             const receiver = callee.expression;
             const isModule = ts.isIdentifier(receiver) && modules.has(receiver.text);
-            const isInline = ts.isCallExpression(receiver) && ts.isIdentifier(receiver.expression) && receiver.expression.text === 'require' && receiver.arguments[0] !== undefined && ts.isStringLiteralLike(receiver.arguments[0]) && receiver.arguments[0].text === 'dotenv';
+            const isInline =
+                ts.isCallExpression(receiver) &&
+                ts.isIdentifier(receiver.expression) &&
+                receiver.expression.text === 'require' &&
+                receiver.arguments[0] !== undefined &&
+                ts.isStringLiteralLike(receiver.arguments[0]) &&
+                receiver.arguments[0].text === 'dotenv';
             if (isModule || isInline) found.push({ file, line: lineOf(sf, node), why: `calls dotenv ${callee.name.text}()` });
         }
     });
@@ -409,8 +447,8 @@ describe('scanner self-check', () => {
         expect(scanFallback('fixture.ts', `const u = process.env.${FALLBACK_VARIABLE};\n`).length).toBeGreaterThan(0);
         expect(scanDirectForkUrlReads('fixture.ts', `const u = process.env.${FORK_URL_VARIABLE};\n`).length).toBe(1);
         expect(scanEnvReads('fixture.ts', 'const k = process.env.PRIVATE_KEY;\n').length).toBe(1);
-        expect(scanEnvReads('fixture.ts', "const k = process.env[name];\n").length).toBe(1);
-        expect(scanEnvReads('fixture.ts', "const { PRIVATE_KEY } = process.env;\n").length).toBe(1);
+        expect(scanEnvReads('fixture.ts', 'const k = process.env[name];\n').length).toBe(1);
+        expect(scanEnvReads('fixture.ts', 'const { PRIVATE_KEY } = process.env;\n').length).toBe(1);
     });
 
     it('(e) accepts self-assigned keys, ALLOW_REAL_MAINNET and message strings', () => {
@@ -449,17 +487,36 @@ describe('scanner self-check', () => {
             expect(check('g.ts', 'require(name);\n').length).toBeGreaterThan(0);
             expect(check('h.ts', "import { parse } from 'dotenv';\nparse('A=1');\n")).toEqual([]);
             const srcFile = path.join(dir, 'i.ts');
-            const toSrc = path.relative(dir, path.join(REPO_ROOT, 'src', 'config')).split(path.sep).join('/');
+            const toSrc = path
+                .relative(dir, path.join(REPO_ROOT, 'src', 'config'))
+                .split(path.sep)
+                .join('/');
             fs.writeFileSync(srcFile, `import '${toSrc}';\n`, 'utf8');
-            expect(scanClosure([srcFile]).findings.map((x) => x.why).join(' ')).toMatch(/reaches src\//);
+            expect(
+                scanClosure([srcFile])
+                    .findings.map((x) => x.why)
+                    .join(' '),
+            ).toMatch(/reaches src\//);
             // Plan 25-10: the package's config, and any other file in contracts/, is a finding.
-            const toContracts = (rel: string): string => path.relative(dir, path.join(REPO_ROOT, 'contracts', rel)).split(path.sep).join('/');
+            const toContracts = (rel: string): string =>
+                path
+                    .relative(dir, path.join(REPO_ROOT, 'contracts', rel))
+                    .split(path.sep)
+                    .join('/');
             const configFile = path.join(dir, 'j.ts');
             fs.writeFileSync(configFile, `import '${toContracts('hardhat.config')}';\n`, 'utf8');
-            expect(scanClosure([configFile]).findings.map((x) => x.why).join(' ')).toMatch(/imports .*contracts\/hardhat\.config/);
+            expect(
+                scanClosure([configFile])
+                    .findings.map((x) => x.why)
+                    .join(' '),
+            ).toMatch(/imports .*contracts\/hardhat\.config/);
             const moduleFile = path.join(dir, 'k.ts');
             fs.writeFileSync(moduleFile, `import '${toContracts('ignition/modules/HoneypotChecker')}';\n`, 'utf8');
-            expect(scanClosure([moduleFile]).findings.map((x) => x.why).join(' ')).toMatch(/reaches the contracts\/ package/);
+            expect(
+                scanClosure([moduleFile])
+                    .findings.map((x) => x.why)
+                    .join(' '),
+            ).toMatch(/reaches the contracts\/ package/);
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }

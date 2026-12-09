@@ -53,8 +53,7 @@ export function PauseBanner() {
   // Format unix seconds → operator-localised string. Null falls back to a
   // sentinel rather than rendering "Invalid Date" — the GET /api/controls/pause
   // hydration path returns pausedAt: null for not-yet-seeded rows.
-  const formatTs = (ts: number | null) =>
-    ts ? new Date(ts * 1000).toLocaleString() : 'unknown';
+  const formatTs = (ts: number | null) => (ts ? new Date(ts * 1000).toLocaleString() : 'unknown');
 
   async function handleResume() {
     if (button.disabled) return;
@@ -78,42 +77,40 @@ export function PauseBanner() {
   }
 
   return (
-    <div className="bg-surface-light border border-loss border-l-4 rounded-lg p-4 mb-6">
+    <div className="mb-6 rounded-lg border border-l-4 border-loss bg-surface-light p-4">
       <div className="flex items-start gap-3">
-        <PauseCircle className="w-5 h-5 shrink-0 mt-0.5 text-loss" />
+        <PauseCircle className="mt-0.5 h-5 w-5 shrink-0 text-loss" />
         <div className="flex-1">
           {variant === 'unknown' ? (
             <>
-              <h2 className="text-xl font-bold leading-[1.2] text-loss">{UNKNOWN_PAUSE_HEADING}</h2>
-              <p className="text-sm mt-1 text-text-muted">{pauseState.reason ?? 'The pause state could not be read.'}</p>
+              <h2 className="text-xl leading-[1.2] font-bold text-loss">{UNKNOWN_PAUSE_HEADING}</h2>
+              <p className="mt-1 text-sm text-text-muted">{pauseState.reason ?? 'The pause state could not be read.'}</p>
             </>
           ) : variant === 'emergency-sell' ? (
             <>
               {/* Plan 24-18 Task 5 (AUD-API-015, D-48): Emergency Sell All paused buying before it sold. */}
-              <h2 className="text-xl font-bold leading-[1.2] text-loss">BOT PAUSED</h2>
-              <p className="text-sm mt-1 text-text-muted">
-                Paused by Emergency Sell All at {formatTs(pauseState.pausedAt)}; press Resume to buy again
-              </p>
+              <h2 className="text-xl leading-[1.2] font-bold text-loss">BOT PAUSED</h2>
+              <p className="mt-1 text-sm text-text-muted">Paused by Emergency Sell All at {formatTs(pauseState.pausedAt)}; press Resume to buy again</p>
             </>
           ) : (
             <>
-              <h2 className="text-xl font-bold leading-[1.2] text-loss">
+              <h2 className="text-xl leading-[1.2] font-bold text-loss">
                 BOT PAUSED — since {formatTs(pauseState.pausedAt)} by {pauseState.pausedBy ?? 'unknown'}
               </h2>
-              <p className="text-sm mt-1 text-text-muted">{pauseState.reason ?? 'No reason provided.'}</p>
+              <p className="mt-1 text-sm text-text-muted">{pauseState.reason ?? 'No reason provided.'}</p>
             </>
           )}
           <button
             type="button"
             onClick={handleResume}
             disabled={button.disabled}
-            className={`inline-flex items-center gap-2 mt-3 bg-accent text-white rounded px-4 py-2 text-sm hover:opacity-90 transition-colors ${
-              button.disabled ? 'opacity-50 cursor-not-allowed' : ''
+            className={`mt-3 inline-flex items-center gap-2 rounded bg-accent px-4 py-2 text-sm text-white transition-colors hover:opacity-90 ${
+              button.disabled ? 'cursor-not-allowed opacity-50' : ''
             }`}
           >
             {button.label}
           </button>
-          {button.error && <p className="text-sm mt-2 text-loss">{button.error}</p>}
+          {button.error && <p className="mt-2 text-sm text-loss">{button.error}</p>}
         </div>
       </div>
     </div>

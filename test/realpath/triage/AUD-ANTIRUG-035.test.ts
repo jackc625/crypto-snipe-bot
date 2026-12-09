@@ -40,7 +40,13 @@ import { opLogged } from './fixtures/AUD-EXIT-002-position';
 async function boot(sc: Scenario<'v2'>): Promise<void> {
     const fromLog = recordedLogs().length;
     await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
-    await stepUntilTrue(() => recordedLogs().slice(fromLog).some((l) => l.msg === 'Listening for PairCreated events via HTTP polling'), { what: 'the HTTP DEX poller starting' });
+    await stepUntilTrue(
+        () =>
+            recordedLogs()
+                .slice(fromLog)
+                .some((l) => l.msg === 'Listening for PairCreated events via HTTP polling'),
+        { what: 'the HTTP DEX poller starting' },
+    );
     sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
     // Spreads the anti-rug pollers over the poll interval (see the header).
     await stepFor(1_000);
@@ -65,51 +71,61 @@ async function armedOnHttpChain(): Promise<Scenario<'v2'>> {
 }
 
 describe('AUD-ANTIRUG-035: every anti-rug arm on a chain without a WebSocket starts another HTTP poller, and the fallback reads connected forever after one good poll', () => {
-    it('stacked-http-pollers: three arms of the anti-rug listener on an HTTP-only chain send three eth_getLogs for every new block', { timeout: 60_000 }, async (ctx) => {
-        const sc = await armedOnHttpChain();
-        // Spreads the anti-rug pollers over the poll interval (see the header).
-        await stepFor(1_400);
-        await stepUntil(sc.graph.detector.startChainAntiRugListener(sc.ctx));
-        await stepFor(4_000);
+    it(
+        'stacked-http-pollers: three arms of the anti-rug listener on an HTTP-only chain send three eth_getLogs for every new block',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await armedOnHttpChain();
+            // Spreads the anti-rug pollers over the poll interval (see the header).
+            await stepFor(1_400);
+            await stepUntil(sc.graph.detector.startChainAntiRugListener(sc.ctx));
+            await stepFor(4_000);
 
-        const fromCall = sc.node.callLog.length;
-        sc.node.mine();
-        const block = sc.node.head;
-        await stepFor(4_000);
-        const queriesForBlock = logQueriesFor(sc.node, sc.pair, fromCall).filter((q) => q.from <= block && q.to >= block).length;
-
-        // closes-finding: AUD-ANTIRUG-035
-        fixedBug(ctx, 'AUD-ANTIRUG-035', {
-            claim: 'stacked-http-pollers',
-            correct: { queriesForBlock: 1 },
-            actual: { queriesForBlock },
-        });
-    });
-
-    it('failed-polls-read-connected: an HTTP fallback whose every poll fails for 5 intervals still reads connected and nothing alerts', { timeout: 60_000 }, async (ctx) => {
-        const sc = await armedOnHttpChain();
-        expect(await stepUntil(sc.graph.detector.antiRugHealth(sc.ctx))).toBe('connected');
-
-        const fromAlert = recordedAlerts().length;
-        let failing = true;
-        const fault = sc.node.failNext('eth_getLogs', { times: 10_000, after: () => failing });
-        for (let i = 0; i < 5; i++) {
+            const fromCall = sc.node.callLog.length;
             sc.node.mine();
-            await stepFor(2_000, 100);
-        }
-        const health = await stepUntil(sc.graph.detector.antiRugHealth(sc.ctx));
-        const unprotectedAlerts = recordedAlerts().slice(fromAlert).filter((a) => String(a.message).includes('[ANTI-RUG UNPROTECTED]')).length;
-        failing = false;
-        expect(fault.fired).toBeGreaterThanOrEqual(5);
+            const block = sc.node.head;
+            await stepFor(4_000);
+            const queriesForBlock = logQueriesFor(sc.node, sc.pair, fromCall).filter((q) => q.from <= block && q.to >= block).length;
 
-        // closes-finding: AUD-ANTIRUG-035
-        fixedBug(ctx, 'AUD-ANTIRUG-035', {
-            claim: 'failed-polls-read-connected',
-            correct: { health: 'unprotected', unprotectedAlerts: 1 },
-            actual: { health, unprotectedAlerts },
-        });
-        // Detail: once the node answers again, the next good poll ends the streak.
-        await stepFor(4_000, 100);
-        expect(await stepUntil(sc.graph.detector.antiRugHealth(sc.ctx))).toBe('connected');
-    });
+            // closes-finding: AUD-ANTIRUG-035
+            fixedBug(ctx, 'AUD-ANTIRUG-035', {
+                claim: 'stacked-http-pollers',
+                correct: { queriesForBlock: 1 },
+                actual: { queriesForBlock },
+            });
+        },
+    );
+
+    it(
+        'failed-polls-read-connected: an HTTP fallback whose every poll fails for 5 intervals still reads connected and nothing alerts',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await armedOnHttpChain();
+            expect(await stepUntil(sc.graph.detector.antiRugHealth(sc.ctx))).toBe('connected');
+
+            const fromAlert = recordedAlerts().length;
+            let failing = true;
+            const fault = sc.node.failNext('eth_getLogs', { times: 10_000, after: () => failing });
+            for (let i = 0; i < 5; i++) {
+                sc.node.mine();
+                await stepFor(2_000, 100);
+            }
+            const health = await stepUntil(sc.graph.detector.antiRugHealth(sc.ctx));
+            const unprotectedAlerts = recordedAlerts()
+                .slice(fromAlert)
+                .filter((a) => String(a.message).includes('[ANTI-RUG UNPROTECTED]')).length;
+            failing = false;
+            expect(fault.fired).toBeGreaterThanOrEqual(5);
+
+            // closes-finding: AUD-ANTIRUG-035
+            fixedBug(ctx, 'AUD-ANTIRUG-035', {
+                claim: 'failed-polls-read-connected',
+                correct: { health: 'unprotected', unprotectedAlerts: 1 },
+                actual: { health, unprotectedAlerts },
+            });
+            // Detail: once the node answers again, the next good poll ends the streak.
+            await stepFor(4_000, 100);
+            expect(await stepUntil(sc.graph.detector.antiRugHealth(sc.ctx))).toBe('connected');
+        },
+    );
 });

@@ -62,7 +62,10 @@ function findBash(env: NodeJS.ProcessEnv): string {
     if (exec.status !== 0) throw new Error(`git --exec-path failed (exit ${exec.status}): ${exec.stderr.trim()}`);
     // <git root>/<mingw64|ucrt64|...>/libexec/git-core
     const gitRoot = path.resolve(exec.stdout.trim(), '..', '..', '..');
-    for (const rel of [['usr', 'bin', 'bash.exe'], ['bin', 'bash.exe']]) {
+    for (const rel of [
+        ['usr', 'bin', 'bash.exe'],
+        ['bin', 'bash.exe'],
+    ]) {
         const candidate = path.join(gitRoot, ...rel);
         if (fs.existsSync(candidate)) return candidate;
     }
@@ -149,7 +152,8 @@ const CASES: Case[] = [
             const fromSub = runCheck(path.join(repo.dir, 'sub'));
             const problem = expectReported(fromSub, 'sub/empty.txt', 'the subfolder sub/') ?? expectReported(fromRoot, 'sub/empty.txt', 'the repo root');
             if (problem) return problem;
-            if (fromSub.stderr !== fromRoot.stderr) return `subfolder and root reports differ: ${JSON.stringify(fromSub.stderr)} vs ${JSON.stringify(fromRoot.stderr)}`;
+            if (fromSub.stderr !== fromRoot.stderr)
+                return `subfolder and root reports differ: ${JSON.stringify(fromSub.stderr)} vs ${JSON.stringify(fromRoot.stderr)}`;
             return null;
         },
     },

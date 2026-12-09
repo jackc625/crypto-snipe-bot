@@ -186,16 +186,13 @@ vi.mock('../../../src/api/ws/broadcaster', () => ({ broadcast: vi.fn() }));
 // 'not-landed' so the private leg does NOT land); the guard uses it on
 // priv.lastSignedHash (the hash we assert HASH EQUALITY on).
 const reconcileCalls: { hash: string; nonce: number }[] = [];
-let reconcileImpl: (hash: string, nonce: number) => { outcome: string; hash?: string; receipt?: unknown } =
-    () => ({ outcome: 'not-landed' });
+let reconcileImpl: (hash: string, nonce: number) => { outcome: string; hash?: string; receipt?: unknown } = () => ({ outcome: 'not-landed' });
 const reconcileInclusionMock = vi.fn(async (hash: string, nonce: number) => {
     reconcileCalls.push({ hash, nonce });
     return reconcileImpl(hash, nonce);
 });
 vi.mock('../../../src/utils/mevStrategies/reconciliation', async () => {
-    const actual = await vi.importActual<
-        typeof import('../../../src/utils/mevStrategies/reconciliation')
-    >('../../../src/utils/mevStrategies/reconciliation');
+    const actual = await vi.importActual<typeof import('../../../src/utils/mevStrategies/reconciliation')>('../../../src/utils/mevStrategies/reconciliation');
     return { ...actual, reconcileInclusion: reconcileInclusionMock };
 });
 
@@ -223,10 +220,20 @@ const swapFoTEstimateMock = vi.fn().mockResolvedValue(200_000n);
 // method. swapFoTBuyMock stays the public buy's broadcast: populateTransaction records the router call's
 // arguments and the broadcast calls swapFoTBuyMock with them (its result is the sent transaction, as before).
 let lastPublicPopulate: unknown[] = [];
-(swapFoTBuyMock as unknown as { populateTransaction: (...args: unknown[]) => Promise<Record<string, unknown>> }).populateTransaction = async (...args: unknown[]) => {
+(swapFoTBuyMock as unknown as { populateTransaction: (...args: unknown[]) => Promise<Record<string, unknown>> }).populateTransaction = async (
+    ...args: unknown[]
+) => {
     lastPublicPopulate = args;
     const overrides = args[args.length - 1] as Record<string, unknown>;
-    return { to: '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D', data: '0x', value: overrides.value, gasLimit: overrides.gasLimit, ...(overrides.maxFeePerGas !== undefined ? { maxFeePerGas: overrides.maxFeePerGas, maxPriorityFeePerGas: overrides.maxPriorityFeePerGas, type: 2 } : {}) };
+    return {
+        to: '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D',
+        data: '0x',
+        value: overrides.value,
+        gasLimit: overrides.gasLimit,
+        ...(overrides.maxFeePerGas !== undefined
+            ? { maxFeePerGas: overrides.maxFeePerGas, maxPriorityFeePerGas: overrides.maxPriorityFeePerGas, type: 2 }
+            : {}),
+    };
 };
 const broadcastPublicBuy = vi.fn(async () => swapFoTBuyMock(...lastPublicPopulate));
 /** A real signature of the populated public buy (any key: the hash only goes to the stubbed intent row). */
@@ -296,7 +303,12 @@ function buildCtx() {
             mevConfig: {},
             wethAddress: WETH,
             snipeAmount: '0.01',
-            gas: { multiplier: 1.2, maxGasLimit: 500_000n, /* AUD-TX-019: mock fees are not this chain's real ones; the ceiling is not under test here */ ...NON_BINDING_GAS_CEILINGS, /* AUD-TX-016: ETH-sized mock fees, ETH tip schedule */ ...ETH_TIP_SCHEDULE },
+            gas: {
+                multiplier: 1.2,
+                maxGasLimit: 500_000n,
+                /* AUD-TX-019: mock fees are not this chain's real ones; the ceiling is not under test here */ ...NON_BINDING_GAS_CEILINGS,
+                /* AUD-TX-016: ETH-sized mock fees, ETH tip schedule */ ...ETH_TIP_SCHEDULE,
+            },
         },
         wallet: makeWallet(),
         httpProvider: {
@@ -397,9 +409,7 @@ describe('Phase 21.3 — no-double-buy guard (STOP-THE-LINE-05-C) [REAL-PATH]', 
 
     it('reconcile outcome included -> ABORT the public buy (private landed late), record the real hash', async () => {
         reconcileImpl = (hash: string) =>
-            hash === BROADCAST_HASH_H
-                ? { outcome: 'included', hash: BROADCAST_HASH_H, receipt: { status: 1 } }
-                : { outcome: 'not-landed' };
+            hash === BROADCAST_HASH_H ? { outcome: 'included', hash: BROADCAST_HASH_H, receipt: { status: 1 } } : { outcome: 'not-landed' };
 
         const { executeDeliberateBuy } = await import('../../../src/bot');
         const ctx = buildCtx() as unknown as Parameters<typeof executeDeliberateBuy>[0];
@@ -414,8 +424,7 @@ describe('Phase 21.3 — no-double-buy guard (STOP-THE-LINE-05-C) [REAL-PATH]', 
     });
 
     it('reconcile outcome landed-not-ours -> FAIL-CLOSED, do NOT broadcast the public buy', async () => {
-        reconcileImpl = (hash: string) =>
-            hash === BROADCAST_HASH_H ? { outcome: 'landed-not-ours' } : { outcome: 'not-landed' };
+        reconcileImpl = (hash: string) => (hash === BROADCAST_HASH_H ? { outcome: 'landed-not-ours' } : { outcome: 'not-landed' });
         // Even though balanceOf would be 0, the inconclusive reconcile fails closed FIRST.
         tokenBalance = 0n;
 
@@ -430,8 +439,7 @@ describe('Phase 21.3 — no-double-buy guard (STOP-THE-LINE-05-C) [REAL-PATH]', 
     });
 
     it('reconcile outcome reverted -> FAIL-CLOSED, do NOT broadcast the public buy', async () => {
-        reconcileImpl = (hash: string) =>
-            hash === BROADCAST_HASH_H ? { outcome: 'reverted', receipt: { status: 0 } } : { outcome: 'not-landed' };
+        reconcileImpl = (hash: string) => (hash === BROADCAST_HASH_H ? { outcome: 'reverted', receipt: { status: 0 } } : { outcome: 'not-landed' });
 
         const { executeDeliberateBuy } = await import('../../../src/bot');
         const ctx = buildCtx() as unknown as Parameters<typeof executeDeliberateBuy>[0];

@@ -115,9 +115,7 @@ vi.mock('ethers', async () => {
 // wallet address, AND keep the real per-wallet serial-by-construction behavior.
 const withNonceLockCalls: string[] = [];
 vi.mock('../../../src/utils/nonceAuthority', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/nonceAuthority')>(
-        '../../../src/utils/nonceAuthority',
-    );
+    const actual = await vi.importActual<typeof import('../../../src/utils/nonceAuthority')>('../../../src/utils/nonceAuthority');
     return {
         ...actual,
         withNonceLock: vi.fn(async <T>(chain: string, walletAddress: string, op: () => Promise<T>): Promise<T> => {
@@ -150,7 +148,7 @@ const V2_DEX = {
     routerAddress: '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D',
 };
 
-type EnqueueArg = Parameters<typeof import('../../../src/exitEngine')['enqueueExit']>[0];
+type EnqueueArg = Parameters<(typeof import('../../../src/exitEngine'))['enqueueExit']>[0];
 
 function item(overrides: Partial<EnqueueArg> & { tokenAddress: string; reason: EnqueueArg['reason']; tradeId: number }): EnqueueArg {
     return {
@@ -266,12 +264,14 @@ describe('ExitWorker — priority ordering (Test 2)', () => {
 
         // Drain in order.
         records[0].resolve(true);
-        await flush(); await flush();
+        await flush();
+        await flush();
         // Next dequeued should be the anti-rug, NOT the earlier-queued trailing-stop.
         expect(records[1].reason).toBe('anti-rug');
 
         records[1].resolve(true);
-        await flush(); await flush();
+        await flush();
+        await flush();
         expect(records[2].reason).toBe('trailing-stop');
 
         records[2].resolve(true);
@@ -295,7 +295,8 @@ describe('ExitWorker — per-position lock (Test 3)', () => {
         // Settle the sell; the per-position lock must release so a FUTURE genuine
         // re-trigger can enqueue again.
         records[0].resolve(true);
-        await flush(); await flush();
+        await flush();
+        await flush();
 
         mod.enqueueExit(item({ tokenAddress: token, reason: 'anti-rug', tradeId: 6 }));
         await flush();

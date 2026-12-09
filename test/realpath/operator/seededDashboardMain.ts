@@ -23,7 +23,9 @@ export default function setup(): () => void {
     const hold = (): void => {
         presses += 1;
         if (presses === 1) {
-            process.stdout.write('\n[seeded dashboard] Ctrl+C: stopping (the dashboard closes and the temp database is deleted). Press Ctrl+C again to stop at once.\n');
+            process.stdout.write(
+                '\n[seeded dashboard] Ctrl+C: stopping (the dashboard closes and the temp database is deleted). Press Ctrl+C again to stop at once.\n',
+            );
             return;
         }
         process.stdout.write('\n[seeded dashboard] second Ctrl+C: stopping at once (the next start removes a temp database left behind).\n');

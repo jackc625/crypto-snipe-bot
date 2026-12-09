@@ -53,7 +53,8 @@ function declaredLimitMs(): number | null {
     for (const a of found[0].arguments.slice(1)) {
         if (ts.isObjectLiteralExpression(a)) {
             for (const p of a.properties) {
-                if (ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === 'timeout' && ts.isNumericLiteral(p.initializer)) limit = Number(p.initializer.text.replace(/_/g, ''));
+                if (ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === 'timeout' && ts.isNumericLiteral(p.initializer))
+                    limit = Number(p.initializer.text.replace(/_/g, ''));
             }
         } else if (ts.isNumericLiteral(a)) limit = Number(a.text.replace(/_/g, ''));
     }

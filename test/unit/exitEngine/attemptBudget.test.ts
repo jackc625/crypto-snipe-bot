@@ -48,11 +48,7 @@ vi.mock('../../../src/utils/txSettle', async () => {
         settleUnderLock: async (sent: { nonce: number }) => ({ kind: 'nonce-consumed' as const, nonce: sent.nonce, hash: null, receipt: null }),
     };
 });
-import type {
-    AttemptContext,
-    ReconcileConfig,
-    SubmitResult,
-} from '../../../src/utils/mevStrategies/reconciliation';
+import type { AttemptContext, ReconcileConfig, SubmitResult } from '../../../src/utils/mevStrategies/reconciliation';
 
 vi.mock('../../../src/utils/logger', () => ({
     logger: { child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }) },
@@ -66,7 +62,12 @@ function buildCtx(overrides: Record<string, unknown> = {}) {
             name: 'base',
             displayName: '[BASE]',
             mevStrategy: 'passthrough',
-            gas: { multiplier: 1.0, maxGasLimit: 500_000n, /* AUD-TX-019: mock fees are not this chain's real ones; the ceiling is not under test here */ ...NON_BINDING_GAS_CEILINGS, /* AUD-TX-016: ETH-sized mock fees, ETH tip schedule */ ...ETH_TIP_SCHEDULE },
+            gas: {
+                multiplier: 1.0,
+                maxGasLimit: 500_000n,
+                /* AUD-TX-019: mock fees are not this chain's real ones; the ceiling is not under test here */ ...NON_BINDING_GAS_CEILINGS,
+                /* AUD-TX-016: ETH-sized mock fees, ETH tip schedule */ ...ETH_TIP_SCHEDULE,
+            },
         },
         // AUD-TX-039 (24-26): the passthrough strategy signs, then broadcasts through the wallet's provider.
         wallet: signThenBroadcast({
@@ -113,12 +114,10 @@ afterEach(() => {
 // -----------------------------------------------------------------------------
 describe('WR-05 — submitWithReconciliation runs exactly maxRetries+1 submissions', () => {
     async function countSubmissions(maxRetries: number): Promise<number> {
-        const { submitWithReconciliation, buildReconcileConfig } = await import(
-            '../../../src/utils/mevStrategies/reconciliation'
-        );
+        const { submitWithReconciliation, buildReconcileConfig } = await import('../../../src/utils/mevStrategies/reconciliation');
         const provider = createMockProvider({
             getTransactionReceipt: vi.fn().mockResolvedValue(null), // never landed
-            getTransactionCount: vi.fn().mockResolvedValue(42),     // nonce never advances
+            getTransactionCount: vi.fn().mockResolvedValue(42), // nonce never advances
         });
         const cfg: ReconcileConfig = buildReconcileConfig(process.env, 500_000n, maxRetries, 'sell', STRATEGY_CHAIN.eth);
         let calls = 0;
@@ -127,14 +126,17 @@ describe('WR-05 — submitWithReconciliation runs exactly maxRetries+1 submissio
             return { signedTxHash: '0xhash', submittedNonce: 42, nativeConfirmed: false };
         };
         try {
-            await submitWithReconciliation(
-                submit,
-                { address: WALLET } as never,
-                provider as never,
-                cfg,
-                { walletBalanceWei: 10n ** 18n, baseFeeWei: 1n, snipeValueWei: 0n, buyGasLimit: 500_000n, chainPriorityWei: 0n, l1ExitFeeWei: 0n },
-            );
-        } catch { /* exhausts → throws; we only care about the submission count */ }
+            await submitWithReconciliation(submit, { address: WALLET } as never, provider as never, cfg, {
+                walletBalanceWei: 10n ** 18n,
+                baseFeeWei: 1n,
+                snipeValueWei: 0n,
+                buyGasLimit: 500_000n,
+                chainPriorityWei: 0n,
+                l1ExitFeeWei: 0n,
+            });
+        } catch {
+            /* exhausts → throws; we only care about the submission count */
+        }
         return calls;
     }
 
@@ -162,11 +164,7 @@ describe('WR-04 + WR-05 — escalatePrivateSell submission count equals the docu
             wait: vi.fn().mockRejectedValue(new Error('wait timeout')),
         }));
         const txBuilder = async () => ({ to: '0x2222222222222222222222222222222222222222', data: '0xdead', value: 0n, gasLimit: 500_000n });
-        const res = await escalatePrivateSell(
-            txBuilder,
-            ctx as unknown as Parameters<typeof escalatePrivateSell>[1],
-            attempts,
-        );
+        const res = await escalatePrivateSell(txBuilder, ctx as unknown as Parameters<typeof escalatePrivateSell>[1], attempts);
         // Genuinely not-landed → the ladder falls through to the public fallback.
         expect(res.landed).toBe(false);
         return (ctx.wallet.sendTransaction as ReturnType<typeof vi.fn>).mock.calls.length;
@@ -199,12 +197,10 @@ describe('WR-04 — explicit 0 retries is honored; the buy default is unchanged'
         }));
         const txBuilder = async () => ({ to: '0x2222222222222222222222222222222222222222', data: '0xdead', value: 0n, gasLimit: 500_000n });
         try {
-            await sendTxWithRetry(
-                txBuilder,
-                ctx as unknown as Parameters<typeof sendTxWithRetry>[1],
-                retriesArg,
-            );
-        } catch { /* not-landed → throws; count is what matters */ }
+            await sendTxWithRetry(txBuilder, ctx as unknown as Parameters<typeof sendTxWithRetry>[1], retriesArg);
+        } catch {
+            /* not-landed → throws; count is what matters */
+        }
         return (ctx.wallet.sendTransaction as ReturnType<typeof vi.fn>).mock.calls.length;
     }
 

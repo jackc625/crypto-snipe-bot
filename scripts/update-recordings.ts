@@ -113,14 +113,18 @@ export function runUpdate(argv: string[], deps: UpdateDeps): number {
         return 1;
     }
     if (guard.violations.length > 0) {
-        deps.error(`update-recordings: the recording guard found ${guard.violations.length} violation(s) in test/realpath/recordings. Do not commit these files; fix the cause and re-record:`);
+        deps.error(
+            `update-recordings: the recording guard found ${guard.violations.length} violation(s) in test/realpath/recordings. Do not commit these files; fix the cause and re-record:`,
+        );
         for (const v of guard.violations) deps.error(`  ${v}`);
         return 1;
     }
     deps.log(`update-recordings: recording guard: ${guard.files} file(s) scanned, no violation`);
     if (r.signal) return 1;
     if (r.status !== 0) {
-        deps.error(`update-recordings: Vitest exited with status ${r.status ?? 'unknown'}; the re-record is not complete. Review git diff -- test/realpath/recordings and re-run.`);
+        deps.error(
+            `update-recordings: Vitest exited with status ${r.status ?? 'unknown'}; the re-record is not complete. Review git diff -- test/realpath/recordings and re-run.`,
+        );
         return r.status ?? 1;
     }
     deps.log('update-recordings: done. Review every change with git diff -- test/realpath/recordings before committing it as a behavior: commit.');
@@ -148,12 +152,17 @@ function tempRepo(): string {
     return root;
 }
 
-const cleanRecording = (name: string): string => `${JSON.stringify({ scenario: name, tag: 'KEEP' })}\n${JSON.stringify({ kind: 'op', at: 1, level: 'info', op: 'x.y', msg: 'm', fields: {}, bindings: {} })}\n{"submitted":[]}\n`;
+const cleanRecording = (name: string): string =>
+    `${JSON.stringify({ scenario: name, tag: 'KEEP' })}\n${JSON.stringify({ kind: 'op', at: 1, level: 'info', op: 'x.y', msg: 'm', fields: {}, bindings: {} })}\n{"submitted":[]}\n`;
 /** A re-recorded file holding a key-shaped value (random, never printed). */
 const plantedRecording = (name: string): string =>
     `${JSON.stringify({ scenario: name, tag: 'KEEP' })}\n${JSON.stringify({ kind: 'op', at: 1, level: 'info', op: 'x.y', msg: 'm', fields: { note: `0x${crypto.randomBytes(32).toString('hex')}` }, bindings: {} })}\n{"submitted":[]}\n`;
 
-function runCase(argv: string[], env: NodeJS.ProcessEnv, child: (root: string, args: string[], env: NodeJS.ProcessEnv, tmp: string) => VitestRun): { code: number; out: string[]; calls: number; root: string; tmp: string } {
+function runCase(
+    argv: string[],
+    env: NodeJS.ProcessEnv,
+    child: (root: string, args: string[], env: NodeJS.ProcessEnv, tmp: string) => VitestRun,
+): { code: number; out: string[]; calls: number; root: string; tmp: string } {
     const root = tempRepo();
     // The token folder of this case (the real run uses os.tmpdir(), as the serializer does).
     const tmp = path.join(root, 'tmp');
@@ -178,12 +187,28 @@ function runCase(argv: string[], env: NodeJS.ProcessEnv, child: (root: string, a
 /** The update-token files left in a case's token folder. */
 const tokenFiles = (tmp: string): string[] => fs.readdirSync(tmp).filter((n) => n.startsWith(UPDATE_TOKEN_PREFIX));
 
-function expectCase(name: string, r: { code: number; out: string[]; calls: number }, code: number, must: RegExp[], mustNot: RegExp[] = [], calls = 1): CaseOutcome {
+function expectCase(
+    name: string,
+    r: { code: number; out: string[]; calls: number },
+    code: number,
+    must: RegExp[],
+    mustNot: RegExp[] = [],
+    calls = 1,
+): CaseOutcome {
     const text = r.out.join(' | ');
     const missing = must.filter((re) => !r.out.some((l) => re.test(l)));
     const present = mustNot.filter((re) => r.out.some((l) => re.test(l)));
     const ok = r.code === code && missing.length === 0 && present.length === 0 && r.calls === calls;
-    const why = r.code !== code ? `expected exit ${code}, got ${r.code}` : r.calls !== calls ? `expected ${calls} Vitest run(s), got ${r.calls}` : missing.length ? `missing ${missing.join(', ')}` : present.length ? `unexpected ${present.join(', ')}` : '';
+    const why =
+        r.code !== code
+            ? `expected exit ${code}, got ${r.code}`
+            : r.calls !== calls
+              ? `expected ${calls} Vitest run(s), got ${r.calls}`
+              : missing.length
+                ? `missing ${missing.join(', ')}`
+                : present.length
+                  ? `unexpected ${present.join(', ')}`
+                  : '';
     return { name, ok, detail: ok ? `exit ${r.code}: ${text}` : `${why}: ${text}` };
 }
 
@@ -195,7 +220,7 @@ function selfTestCases(): CaseOutcome[] {
         try {
             out.push(fn());
         } catch (e) {
-            out.push({ name, ok: false, detail: `crashed: ${e instanceof Error ? e.stack ?? e.message : String(e)}` });
+            out.push({ name, ok: false, detail: `crashed: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}` });
         } finally {
             for (const r of roots.splice(0)) fs.rmSync(r, { recursive: true, force: true });
         }
@@ -203,102 +228,182 @@ function selfTestCases(): CaseOutcome[] {
     const roots: string[] = [];
     const DONE = /^update-recordings: done\./;
 
-    caseRun('WR-35-a-re-record-holding-a-planted-key-fails-before-commit-naming-the-file', () => {
-        const r = runCase(['--all'], {}, (root) => {
-            fs.writeFileSync(path.join(recordingsOf(root), 'a.jsonl'), plantedRecording('a'));
-            fs.writeFileSync(path.join(recordingsOf(root), 'b.jsonl'), cleanRecording('b'));
-            return { status: 0, signal: null };
-        });
-        roots.push(r.root);
-        return expectCase('WR-35-a-re-record-holding-a-planted-key-fails-before-commit-naming-the-file', r, 1, [/^update-recordings: the recording guard found 1 violation\(s\)/, /^ {2}a\.jsonl line 2 \[note\]: a 64-hex run outside a named hash field$/], [DONE]);
-    }, roots);
+    caseRun(
+        'WR-35-a-re-record-holding-a-planted-key-fails-before-commit-naming-the-file',
+        () => {
+            const r = runCase(['--all'], {}, (root) => {
+                fs.writeFileSync(path.join(recordingsOf(root), 'a.jsonl'), plantedRecording('a'));
+                fs.writeFileSync(path.join(recordingsOf(root), 'b.jsonl'), cleanRecording('b'));
+                return { status: 0, signal: null };
+            });
+            roots.push(r.root);
+            return expectCase(
+                'WR-35-a-re-record-holding-a-planted-key-fails-before-commit-naming-the-file',
+                r,
+                1,
+                [/^update-recordings: the recording guard found 1 violation\(s\)/, /^ {2}a\.jsonl line 2 \[note\]: a 64-hex run outside a named hash field$/],
+                [DONE],
+            );
+        },
+        roots,
+    );
 
-    caseRun('WR-35-a-clean-re-record-passes-the-guard-and-says-done', () => {
-        const r = runCase(['test/realpath/scenarios/x.test.ts'], {}, (root) => {
-            fs.writeFileSync(path.join(recordingsOf(root), 'a.jsonl'), cleanRecording('a'));
-            return { status: 0, signal: null };
-        });
-        roots.push(r.root);
-        return expectCase('WR-35-a-clean-re-record-passes-the-guard-and-says-done', r, 0, [/^update-recordings: recording guard: 1 file\(s\) scanned, no violation$/, DONE]);
-    }, roots);
+    caseRun(
+        'WR-35-a-clean-re-record-passes-the-guard-and-says-done',
+        () => {
+            const r = runCase(['test/realpath/scenarios/x.test.ts'], {}, (root) => {
+                fs.writeFileSync(path.join(recordingsOf(root), 'a.jsonl'), cleanRecording('a'));
+                return { status: 0, signal: null };
+            });
+            roots.push(r.root);
+            return expectCase('WR-35-a-clean-re-record-passes-the-guard-and-says-done', r, 0, [
+                /^update-recordings: recording guard: 1 file\(s\) scanned, no violation$/,
+                DONE,
+            ]);
+        },
+        roots,
+    );
 
-    caseRun('WR-35-a-failed-vitest-run-is-scanned-and-never-reported-done', () => {
-        const r = runCase(['--all'], {}, (root) => {
-            fs.writeFileSync(path.join(recordingsOf(root), 'a.jsonl'), cleanRecording('a'));
-            return { status: 1, signal: null };
-        });
-        roots.push(r.root);
-        return expectCase('WR-35-a-failed-vitest-run-is-scanned-and-never-reported-done', r, 1, [/^update-recordings: recording guard: 1 file\(s\) scanned, no violation$/, /^update-recordings: Vitest exited with status 1; the re-record is not complete/], [DONE]);
-    }, roots);
+    caseRun(
+        'WR-35-a-failed-vitest-run-is-scanned-and-never-reported-done',
+        () => {
+            const r = runCase(['--all'], {}, (root) => {
+                fs.writeFileSync(path.join(recordingsOf(root), 'a.jsonl'), cleanRecording('a'));
+                return { status: 1, signal: null };
+            });
+            roots.push(r.root);
+            return expectCase(
+                'WR-35-a-failed-vitest-run-is-scanned-and-never-reported-done',
+                r,
+                1,
+                [
+                    /^update-recordings: recording guard: 1 file\(s\) scanned, no violation$/,
+                    /^update-recordings: Vitest exited with status 1; the re-record is not complete/,
+                ],
+                [DONE],
+            );
+        },
+        roots,
+    );
 
-    caseRun('WR-35-a-vitest-run-ended-by-a-signal-is-still-scanned', () => {
-        const r = runCase(['--all'], {}, (root) => {
-            fs.writeFileSync(path.join(recordingsOf(root), 'a.jsonl'), plantedRecording('a'));
-            return { status: null, signal: 'SIGTERM' };
-        });
-        roots.push(r.root);
-        return expectCase('WR-35-a-vitest-run-ended-by-a-signal-is-still-scanned', r, 1, [/^update-recordings: Vitest ended on signal SIGTERM/, /^update-recordings: the recording guard found 1 violation\(s\)/], [DONE]);
-    }, roots);
+    caseRun(
+        'WR-35-a-vitest-run-ended-by-a-signal-is-still-scanned',
+        () => {
+            const r = runCase(['--all'], {}, (root) => {
+                fs.writeFileSync(path.join(recordingsOf(root), 'a.jsonl'), plantedRecording('a'));
+                return { status: null, signal: 'SIGTERM' };
+            });
+            roots.push(r.root);
+            return expectCase(
+                'WR-35-a-vitest-run-ended-by-a-signal-is-still-scanned',
+                r,
+                1,
+                [/^update-recordings: Vitest ended on signal SIGTERM/, /^update-recordings: the recording guard found 1 violation\(s\)/],
+                [DONE],
+            );
+        },
+        roots,
+    );
 
-    caseRun('refuses-under-CI-and-without-a-filter-and-never-starts-vitest', () => {
-        const ci = runCase(['--all'], { CI: 'true' }, () => ({ status: 0, signal: null }));
-        roots.push(ci.root);
-        const a = expectCase('ci', ci, 2, [/refused, CI is set/], [DONE], 0);
-        if (!a.ok) return { ...a, name: 'refuses-under-CI-and-without-a-filter-and-never-starts-vitest' };
-        const none = runCase([], {}, () => ({ status: 0, signal: null }));
-        roots.push(none.root);
-        const b = expectCase('refuses-under-CI-and-without-a-filter-and-never-starts-vitest', none, 2, [/give the test file\(s\) or a -t name filter/], [DONE], 0);
-        return b.ok ? { ...b, detail: 'CI set: exit 2; no filter: exit 2; Vitest never started' } : b;
-    }, roots);
+    caseRun(
+        'refuses-under-CI-and-without-a-filter-and-never-starts-vitest',
+        () => {
+            const ci = runCase(['--all'], { CI: 'true' }, () => ({ status: 0, signal: null }));
+            roots.push(ci.root);
+            const a = expectCase('ci', ci, 2, [/refused, CI is set/], [DONE], 0);
+            if (!a.ok) return { ...a, name: 'refuses-under-CI-and-without-a-filter-and-never-starts-vitest' };
+            const none = runCase([], {}, () => ({ status: 0, signal: null }));
+            roots.push(none.root);
+            const b = expectCase(
+                'refuses-under-CI-and-without-a-filter-and-never-starts-vitest',
+                none,
+                2,
+                [/give the test file\(s\) or a -t name filter/],
+                [DONE],
+                0,
+            );
+            return b.ok ? { ...b, detail: 'CI set: exit 2; no filter: exit 2; Vitest never started' } : b;
+        },
+        roots,
+    );
 
-    caseRun('WR-36-the-vitest-run-gets-a-one-run-token-whose-file-exists-only-during-the-run', () => {
-        const name = 'WR-36-the-vitest-run-gets-a-one-run-token-whose-file-exists-only-during-the-run';
-        let seen = { token: '', fileOk: false, record: '' };
-        const r = runCase(['--all'], {}, (root, _args, env, tmp) => {
-            const token = String(env[SWITCH] ?? '');
-            const file = path.join(tmp, `${UPDATE_TOKEN_PREFIX}${token}`);
-            const fileOk = /^[0-9a-f]{32}$/.test(token) && fs.existsSync(file);
-            seen = { token, fileOk, record: fileOk ? fs.readFileSync(file, 'utf8') : '' };
-            fs.writeFileSync(path.join(recordingsOf(root), 'a.jsonl'), cleanRecording('a'));
-            return { status: 0, signal: null };
-        });
-        roots.push(r.root);
-        const problems: string[] = [];
-        if (!/^[0-9a-f]{32}$/.test(seen.token)) problems.push(`the switch was ${JSON.stringify(seen.token)}, not a 32-hex token`);
-        if (!seen.fileOk) problems.push('no token file during the run');
-        let rec: { pid?: unknown; token?: unknown } = {};
-        try {
-            rec = JSON.parse(seen.record) as typeof rec;
-        } catch {
-            problems.push(`the token file is not JSON: ${JSON.stringify(seen.record.slice(0, 80))}`);
-        }
-        if (rec.pid !== process.pid || rec.token !== seen.token) problems.push(`the token file names pid ${String(rec.pid)} and token ${String(rec.token)}`);
-        if (tokenFiles(r.tmp).length) problems.push(`token file(s) left after the run: ${tokenFiles(r.tmp).join(', ')}`);
-        if (seen.token && r.out.some((l) => l.includes(seen.token))) problems.push('the token value was printed');
-        if (r.code !== 0) problems.push(`exit ${r.code}`);
-        return { name, ok: problems.length === 0, detail: problems.length ? `${problems.join('; ')}: ${r.out.join(' | ')}` : 'a 32-hex switch, its file naming this pid during the run, removed after, never printed' };
-    }, roots);
+    caseRun(
+        'WR-36-the-vitest-run-gets-a-one-run-token-whose-file-exists-only-during-the-run',
+        () => {
+            const name = 'WR-36-the-vitest-run-gets-a-one-run-token-whose-file-exists-only-during-the-run';
+            let seen = { token: '', fileOk: false, record: '' };
+            const r = runCase(['--all'], {}, (root, _args, env, tmp) => {
+                const token = String(env[SWITCH] ?? '');
+                const file = path.join(tmp, `${UPDATE_TOKEN_PREFIX}${token}`);
+                const fileOk = /^[0-9a-f]{32}$/.test(token) && fs.existsSync(file);
+                seen = { token, fileOk, record: fileOk ? fs.readFileSync(file, 'utf8') : '' };
+                fs.writeFileSync(path.join(recordingsOf(root), 'a.jsonl'), cleanRecording('a'));
+                return { status: 0, signal: null };
+            });
+            roots.push(r.root);
+            const problems: string[] = [];
+            if (!/^[0-9a-f]{32}$/.test(seen.token)) problems.push(`the switch was ${JSON.stringify(seen.token)}, not a 32-hex token`);
+            if (!seen.fileOk) problems.push('no token file during the run');
+            let rec: { pid?: unknown; token?: unknown } = {};
+            try {
+                rec = JSON.parse(seen.record) as typeof rec;
+            } catch {
+                problems.push(`the token file is not JSON: ${JSON.stringify(seen.record.slice(0, 80))}`);
+            }
+            if (rec.pid !== process.pid || rec.token !== seen.token)
+                problems.push(`the token file names pid ${String(rec.pid)} and token ${String(rec.token)}`);
+            if (tokenFiles(r.tmp).length) problems.push(`token file(s) left after the run: ${tokenFiles(r.tmp).join(', ')}`);
+            if (seen.token && r.out.some((l) => l.includes(seen.token))) problems.push('the token value was printed');
+            if (r.code !== 0) problems.push(`exit ${r.code}`);
+            return {
+                name,
+                ok: problems.length === 0,
+                detail: problems.length
+                    ? `${problems.join('; ')}: ${r.out.join(' | ')}`
+                    : 'a 32-hex switch, its file naming this pid during the run, removed after, never printed',
+            };
+        },
+        roots,
+    );
 
-    caseRun('WR-36-the-token-file-is-removed-when-vitest-fails-or-cannot-run', () => {
-        const name = 'WR-36-the-token-file-is-removed-when-vitest-fails-or-cannot-run';
-        const failed = runCase(['--all'], {}, () => ({ status: 1, signal: null }));
-        roots.push(failed.root);
-        const notStarted = runCase(['--all'], {}, () => ({ status: null, signal: null, error: new Error('spawn failed') }));
-        roots.push(notStarted.root);
-        let threw = '';
-        const root = tempRepo();
-        roots.push(root);
-        const tmp = path.join(root, 'tmp');
-        fs.mkdirSync(tmp);
-        try {
-            runUpdate(['--all'], { repoRoot: root, env: {}, tmpdir: tmp, pid: process.pid, runVitest: () => { throw new Error('the child crashed'); }, log: () => undefined, error: () => undefined });
-        } catch (e) {
-            threw = e instanceof Error ? e.message : String(e);
-        }
-        const left = [...tokenFiles(failed.tmp), ...tokenFiles(notStarted.tmp), ...tokenFiles(tmp)];
-        const ok = failed.code === 1 && notStarted.code === 2 && threw === 'the child crashed' && left.length === 0;
-        return { name, ok, detail: `status 1: exit ${failed.code}; not started: exit ${notStarted.code}; a throw: ${JSON.stringify(threw)}; token files left: ${left.length}` };
-    }, roots);
+    caseRun(
+        'WR-36-the-token-file-is-removed-when-vitest-fails-or-cannot-run',
+        () => {
+            const name = 'WR-36-the-token-file-is-removed-when-vitest-fails-or-cannot-run';
+            const failed = runCase(['--all'], {}, () => ({ status: 1, signal: null }));
+            roots.push(failed.root);
+            const notStarted = runCase(['--all'], {}, () => ({ status: null, signal: null, error: new Error('spawn failed') }));
+            roots.push(notStarted.root);
+            let threw = '';
+            const root = tempRepo();
+            roots.push(root);
+            const tmp = path.join(root, 'tmp');
+            fs.mkdirSync(tmp);
+            try {
+                runUpdate(['--all'], {
+                    repoRoot: root,
+                    env: {},
+                    tmpdir: tmp,
+                    pid: process.pid,
+                    runVitest: () => {
+                        throw new Error('the child crashed');
+                    },
+                    log: () => undefined,
+                    error: () => undefined,
+                });
+            } catch (e) {
+                threw = e instanceof Error ? e.message : String(e);
+            }
+            const left = [...tokenFiles(failed.tmp), ...tokenFiles(notStarted.tmp), ...tokenFiles(tmp)];
+            const ok = failed.code === 1 && notStarted.code === 2 && threw === 'the child crashed' && left.length === 0;
+            return {
+                name,
+                ok,
+                detail: `status 1: exit ${failed.code}; not started: exit ${notStarted.code}; a throw: ${JSON.stringify(threw)}; token files left: ${left.length}`,
+            };
+        },
+        roots,
+    );
 
     return out;
 }

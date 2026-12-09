@@ -67,7 +67,10 @@ async function deliverFromStranger(sc: Scenario<'v2'>): Promise<Delivery> {
 
     await stepUntil(deliverTelegramMessage({ text: `next 100x ${token} aping now`, ...STRANGER }));
     const rejected = (): boolean => logged('Rejected message from non-whitelisted source').length > 0;
-    await stepUntilTrue(() => rejected() || node.submitted.length > 0, { what: 'the bot deciding on the Telegram message (rejected, or a buy sent)', maxSteps: 20_000 });
+    await stepUntilTrue(() => rejected() || node.submitted.length > 0, {
+        what: 'the bot deciding on the Telegram message (rejected, or a buy sent)',
+        maxSteps: 20_000,
+    });
 
     return {
         routedToBuyPipeline: logged('New pair detected').some((o) => String(o?.pair).toLowerCase() === pair.toLowerCase()),
@@ -77,9 +80,13 @@ async function deliverFromStranger(sc: Scenario<'v2'>): Promise<Delivery> {
 
 /** The stranger's message was rejected by the allowlist before any chain call, and nothing was bought. */
 function expectRejectedBeforeAnyChainCall(sc: Scenario<'v2'>, mode: string): void {
-    expect(logged('Rejected message from non-whitelisted source')).toEqual([{ op: 'telegram.rejected', mode, senderId: String(STRANGER.senderId), chatId: STRANGER.chatId }]);
+    expect(logged('Rejected message from non-whitelisted source')).toEqual([
+        { op: 'telegram.rejected', mode, senderId: String(STRANGER.senderId), chatId: STRANGER.chatId },
+    ]);
     expect(logged('Found contract address, routing to matching chains')).toHaveLength(0);
-    expect(sc.node.callLog.filter((c) => c.method === 'eth_getCode' && String((c.params as unknown[])[0]).toLowerCase() === sc.token.toLowerCase())).toHaveLength(0);
+    expect(
+        sc.node.callLog.filter((c) => c.method === 'eth_getCode' && String((c.params as unknown[])[0]).toLowerCase() === sc.token.toLowerCase()),
+    ).toHaveLength(0);
     expect(sc.node.submitted).toHaveLength(0);
 }
 
@@ -97,7 +104,11 @@ const SOURCES: Record<Source, { senderId: string; chatId: string }> = {
  * found on any chain" and buys nothing). Returns, per source, whether the handler accepted it.
  */
 async function decisions(mode: string, senders: string, channels: string): Promise<Record<Source, 'accepted' | 'rejected'>> {
-    const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { TELEGRAM_ALLOW_MODE: mode, TELEGRAM_ALLOWED_SENDERS: senders, TELEGRAM_ALLOWED_CHANNELS: channels } });
+    const sc = await createScenario({
+        chain: 'eth',
+        dexType: 'v2',
+        overrides: { TELEGRAM_ALLOW_MODE: mode, TELEGRAM_ALLOWED_SENDERS: senders, TELEGRAM_ALLOWED_CHANNELS: channels },
+    });
     await sc.graph.telegramListener.startTelegramListener([sc.ctx]);
     const out = {} as Record<Source, 'accepted' | 'rejected'>;
     for (const source of Object.keys(SOURCES) as Source[]) {
@@ -128,7 +139,12 @@ async function expectRefusal(overrides: Record<string, string | undefined>, mess
         (e: unknown) => e,
     )) as { name?: string; code?: string; key?: string; message?: string } | null;
     expect(bootErr, 'the in-process boot refused').not.toBeNull();
-    expect({ name: bootErr!.name, code: bootErr!.code, key: bootErr!.key, message: bootErr!.message }).toEqual({ name: 'EnvRuleError', code: 'ENV_RULE_INVALID', key: 'TELEGRAM_ALLOW_MODE', message });
+    expect({ name: bootErr!.name, code: bootErr!.code, key: bootErr!.key, message: bootErr!.message }).toEqual({
+        name: 'EnvRuleError',
+        code: 'ENV_RULE_INVALID',
+        key: 'TELEGRAM_ALLOW_MODE',
+        message,
+    });
     for (const v of ['sender', 'channel', 'both', 'either']) expect(bootErr!.message).toContain(v);
     // Before preflight: no chain was asked anything.
     expect(recordedLogs().some((l) => /preflight/i.test(l.msg ?? ''))).toBe(false);
@@ -159,7 +175,11 @@ describe('AUD-BUY-006: the Telegram allowlist accepts every source unless both l
     });
 
     it('sender-only-list-accepts-any-sender: with only the sender list set, a message from a sender not on it is still accepted (the empty channel list allows every chat) and a buy is sent', async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { TELEGRAM_ALLOW_MODE: 'sender', TELEGRAM_ALLOWED_SENDERS: '111222333', TELEGRAM_ALLOWED_CHANNELS: '' } });
+        const sc = await createScenario({
+            chain: 'eth',
+            dexType: 'v2',
+            overrides: { TELEGRAM_ALLOW_MODE: 'sender', TELEGRAM_ALLOWED_SENDERS: '111222333', TELEGRAM_ALLOWED_CHANNELS: '' },
+        });
         const result = await deliverFromStranger(sc);
         // closes-finding: AUD-BUY-006
         fixedBug(ctx, 'AUD-BUY-006', {
@@ -173,17 +193,41 @@ describe('AUD-BUY-006: the Telegram allowlist accepts every source unless both l
     });
 
     it('control: with both lists set and neither matching, the same message is rejected before any chain call and nothing is bought', async () => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { TELEGRAM_ALLOWED_SENDERS: '111222333', TELEGRAM_ALLOWED_CHANNELS: '-1001112223334' } });
+        const sc = await createScenario({
+            chain: 'eth',
+            dexType: 'v2',
+            overrides: { TELEGRAM_ALLOWED_SENDERS: '111222333', TELEGRAM_ALLOWED_CHANNELS: '-1001112223334' },
+        });
         const result = await deliverFromStranger(sc);
         expect(result).toEqual({ routedToBuyPipeline: false, buySubmitted: false });
         expectRejectedBeforeAnyChainCall(sc, 'either');
     });
 
     it('the four modes (D-10): sender, channel, both and either decide exactly as ruled over the same four sources', async () => {
-        expect(await decisions('sender', LISTED.senderId, LISTED.chatId)).toEqual({ 'listed-both': 'accepted', 'sender-only': 'accepted', 'channel-only': 'rejected', neither: 'rejected' });
-        expect(await decisions('channel', LISTED.senderId, LISTED.chatId)).toEqual({ 'listed-both': 'accepted', 'sender-only': 'rejected', 'channel-only': 'accepted', neither: 'rejected' });
-        expect(await decisions('both', LISTED.senderId, LISTED.chatId)).toEqual({ 'listed-both': 'accepted', 'sender-only': 'rejected', 'channel-only': 'rejected', neither: 'rejected' });
-        expect(await decisions(' Either ', LISTED.senderId, LISTED.chatId)).toEqual({ 'listed-both': 'accepted', 'sender-only': 'accepted', 'channel-only': 'accepted', neither: 'rejected' });
+        expect(await decisions('sender', LISTED.senderId, LISTED.chatId)).toEqual({
+            'listed-both': 'accepted',
+            'sender-only': 'accepted',
+            'channel-only': 'rejected',
+            neither: 'rejected',
+        });
+        expect(await decisions('channel', LISTED.senderId, LISTED.chatId)).toEqual({
+            'listed-both': 'accepted',
+            'sender-only': 'rejected',
+            'channel-only': 'accepted',
+            neither: 'rejected',
+        });
+        expect(await decisions('both', LISTED.senderId, LISTED.chatId)).toEqual({
+            'listed-both': 'accepted',
+            'sender-only': 'rejected',
+            'channel-only': 'rejected',
+            neither: 'rejected',
+        });
+        expect(await decisions(' Either ', LISTED.senderId, LISTED.chatId)).toEqual({
+            'listed-both': 'accepted',
+            'sender-only': 'accepted',
+            'channel-only': 'accepted',
+            neither: 'rejected',
+        });
     }, 60_000);
 
     it('empty lists deny (AC-32): a list the mode uses that is empty allows no one, in every mode', async () => {
@@ -193,7 +237,12 @@ describe('AUD-BUY-006: the Telegram allowlist accepts every source unless both l
         expect(await decisions('both', LISTED.senderId, '')).toEqual(none);
         expect(await decisions('either', '', '')).toEqual(none);
         // Either with one list empty: the other list still decides.
-        expect(await decisions('either', '', LISTED.chatId)).toEqual({ 'listed-both': 'accepted', 'sender-only': 'rejected', 'channel-only': 'accepted', neither: 'rejected' });
+        expect(await decisions('either', '', LISTED.chatId)).toEqual({
+            'listed-both': 'accepted',
+            'sender-only': 'rejected',
+            'channel-only': 'accepted',
+            neither: 'rejected',
+        });
     }, 60_000);
 
     it('boot refusal: with the listener configured and TELEGRAM_ALLOW_MODE missing, the in-process boot and the listener start refuse naming the key and its four values', async () => {
@@ -206,7 +255,10 @@ describe('AUD-BUY-006: the Telegram allowlist accepts every source unless both l
     });
 
     it('boot refusal: an unknown TELEGRAM_ALLOW_MODE (all) refuses, naming the value', async () => {
-        await expectRefusal({ TELEGRAM_ALLOW_MODE: 'all' }, 'TELEGRAM_ALLOW_MODE (set to all) is not valid: set it to sender, channel, both or either (see .env.example)');
+        await expectRefusal(
+            { TELEGRAM_ALLOW_MODE: 'all' },
+            'TELEGRAM_ALLOW_MODE (set to all) is not valid: set it to sender, channel, both or either (see .env.example)',
+        );
     });
 
     it('listener not configured (D-10: required only then): a missing TELEGRAM_ALLOW_MODE does not refuse; the listener is skipped', async () => {

@@ -87,12 +87,20 @@ vi.mock('../../../src/utils/db', () => ({
     }),
     updateTradeStatus: { run: updateTradeStatusRun },
     upsertExitState: { run: vi.fn() },
-    getExitState: { get: () => ({
-        trade_id: 1, entry_price: 1, high_water_mark: 1, trailing_activated: 0,
-        partial_tiers_completed: '[]', original_token_amount: '1000000',
-        urgency_start_ts: Date.now(), volatility_samples: '[1]',
-        exit_failure_count: 0, exit_status: null,
-    }) },
+    getExitState: {
+        get: () => ({
+            trade_id: 1,
+            entry_price: 1,
+            high_water_mark: 1,
+            trailing_activated: 0,
+            partial_tiers_completed: '[]',
+            original_token_amount: '1000000',
+            urgency_start_ts: Date.now(),
+            volatility_samples: '[1]',
+            exit_failure_count: 0,
+            exit_status: null,
+        }),
+    },
     deleteExitState: { run: deleteExitStateRun },
     markExitFailedHeld: { run: markExitFailedHeldRun },
     // Plan 24-27 (AUD-EXIT-036, AUD-EXIT-043): the db statements the exit engine added.
@@ -185,13 +193,27 @@ const WALLET = '0x1111111111111111111111111111111111111111';
  * sign, broadcast). The broadcast calls swapFeeOnTransferMock with the arguments the swap was populated
  * with, so it is called once per sent fallback sell, exactly where the contract call was before.
  */
-function fallbackSigner(): { provider: { broadcastTransaction: () => Promise<unknown> }; populateTransaction: (req: { swapArgs?: unknown[] }) => Promise<Record<string, unknown>>; signTransaction: () => Promise<string> } {
+function fallbackSigner(): {
+    provider: { broadcastTransaction: () => Promise<unknown> };
+    populateTransaction: (req: { swapArgs?: unknown[] }) => Promise<Record<string, unknown>>;
+    signTransaction: () => Promise<string>;
+} {
     let last: unknown[] = [];
     return {
         provider: { broadcastTransaction: async () => swapFeeOnTransferMock(...last) },
         populateTransaction: async (req) => {
             last = req.swapArgs ?? [];
-            return { type: 2, chainId: 1n, nonce: 7, gasLimit: 300_000n, maxFeePerGas: 1n, maxPriorityFeePerGas: 1n, to: '0x2222222222222222222222222222222222222222', data: '0x', value: 0n };
+            return {
+                type: 2,
+                chainId: 1n,
+                nonce: 7,
+                gasLimit: 300_000n,
+                maxFeePerGas: 1n,
+                maxPriorityFeePerGas: 1n,
+                to: '0x2222222222222222222222222222222222222222',
+                data: '0x',
+                value: 0n,
+            };
         },
         signTransaction: async () => '0x02f8',
     };
@@ -206,7 +228,15 @@ function buildCtx() {
             wethAddress: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
             // AUD-TX-019 (plan 24-12 Task 5): the shipped ETH total gas-price ceilings; the public fallback
             // prices at the calm market below (10 gwei base, 1 gwei tip), well under them.
-            gas: { type: 'eip1559', multiplier: 1.2, maxGasLimit: 500_000n, maxGasPriceWei: 100_000_000_000n, antiRugMaxGasPriceWei: 300_000_000_000n, /* AUD-TX-016: ETH tip schedule */ priorityFeeStepWei: 1_000_000_000n, priorityFeeFloorWei: 1_000_000_000n },
+            gas: {
+                type: 'eip1559',
+                multiplier: 1.2,
+                maxGasLimit: 500_000n,
+                maxGasPriceWei: 100_000_000_000n,
+                antiRugMaxGasPriceWei: 300_000_000_000n,
+                /* AUD-TX-016: ETH tip schedule */ priorityFeeStepWei: 1_000_000_000n,
+                priorityFeeFloorWei: 1_000_000_000n,
+            },
             // Plan 24-16 (AUD-EXIT-001, D-28): the buy gate's maximum sell tax, which a routine V2 sell floor assumes for a position with no measured tax.
             honeypotChecker: { maxSellTaxBps: 1000 },
             antiRug: { liveExecute: true, gasMultiplier: 2.0 },
@@ -229,7 +259,7 @@ const V2_DEX = {
     routerAddress: '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D',
 };
 
-type EnqueueArg = Parameters<typeof import('../../../src/exitEngine')['enqueueExit']>[0];
+type EnqueueArg = Parameters<(typeof import('../../../src/exitEngine'))['enqueueExit']>[0];
 
 function item(overrides: Partial<EnqueueArg> & { tokenAddress: string; reason: EnqueueArg['reason']; tradeId: number }): EnqueueArg {
     // Plan 24-10 Task 4 (AUD-BUY-002): a work item carries its position reference.
@@ -249,12 +279,7 @@ function item(overrides: Partial<EnqueueArg> & { tokenAddress: string; reason: E
  * (the worker's drain finally ran), or reject after `timeoutMs`. A pending
  * (deadlocked) drain never releases the lock, so this rejects → the RED proof.
  */
-function waitForPositionReleased(
-    exitMgr: typeof import('../../../src/utils/exitManager'),
-    chain: string,
-    token: string,
-    timeoutMs: number,
-): Promise<void> {
+function waitForPositionReleased(exitMgr: typeof import('../../../src/utils/exitManager'), chain: string, token: string, timeoutMs: number): Promise<void> {
     return new Promise((resolve, reject) => {
         const deadline = Date.now() + timeoutMs;
         const tick = () => {
@@ -332,9 +357,7 @@ describe('Phase 21.2 / CR-01 — worker exit path does NOT re-entrant-deadlock (
         // short budget. Against the PRE-FIX double-lock the inner approval lock
         // waits on the outer worker lock forever → this rejects (RED). After the
         // fix it resolves well under budget.
-        await expect(
-            waitForPositionReleased(exitMgr, 'eth', TOKEN, 2_000),
-        ).resolves.toBeUndefined();
+        await expect(waitForPositionReleased(exitMgr, 'eth', TOKEN, 2_000)).resolves.toBeUndefined();
 
         // The public-fallback swap actually fired (the submit completed, it did
         // not hang before the swap). Proves we exercised the real signing path.
@@ -346,9 +369,7 @@ describe('Phase 21.2 / CR-01 — worker exit path does NOT re-entrant-deadlock (
     it('after the worker exit settles, a subsequent DIRECT anti-rug exit can acquire the sell-lock (it is not stranded)', async () => {
         mod.enqueueExit(item({ tokenAddress: TOKEN, reason: 'stop-loss', tradeId: 201 }));
 
-        await expect(
-            waitForPositionReleased(exitMgr, 'eth', TOKEN, 2_000),
-        ).resolves.toBeUndefined();
+        await expect(waitForPositionReleased(exitMgr, 'eth', TOKEN, 2_000)).resolves.toBeUndefined();
 
         // The per-token SELL lock (acquired+released INSIDE executeFullSell's
         // finally{releaseSellLock}) must be free now. Against the pre-fix deadlock

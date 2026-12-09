@@ -42,8 +42,7 @@ const UNISWAP_V3_QUOTER = '0x61fFE014bA17989E743c5F6cB21bF9697530B21e';
 const WETH = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
 
 // Hardhat default account #0 — preloaded with 10000 ETH on fork
-const DEPLOYER_PRIVATE_KEY =
-    '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
+const DEPLOYER_PRIVATE_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
 
 const V2_FACTORY_ABI = [
     'function createPair(address tokenA, address tokenB) external returns (address pair)',
@@ -81,23 +80,13 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
         await requireRealMainnetGate(provider);
 
         // Load compiled artifacts.
-        const checkerArtifactPath = path.resolve(
-            __dirname,
-            '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json',
-        );
-        const honeypotArtifactPath = path.resolve(
-            __dirname,
-            '../../contracts/artifacts/test/fixtures/contracts/Honeypot.sol/Honeypot.json',
-        );
+        const checkerArtifactPath = path.resolve(__dirname, '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json');
+        const honeypotArtifactPath = path.resolve(__dirname, '../../contracts/artifacts/test/fixtures/contracts/Honeypot.sol/Honeypot.json');
         checkerArtifact = readArtifact(checkerArtifactPath);
         honeypotArtifact = readArtifact(honeypotArtifactPath);
 
         // Deploy HoneypotChecker once for the whole suite.
-        const checkerFactory = new ethers.ContractFactory(
-            checkerArtifact.abi,
-            checkerArtifact.bytecode,
-            deployer,
-        );
+        const checkerFactory = new ethers.ContractFactory(checkerArtifact.abi, checkerArtifact.bytecode, deployer);
         const checkerDeployed = await checkerFactory.deploy();
         await checkerDeployed.waitForDeployment();
         checkerAddress = await checkerDeployed.getAddress();
@@ -117,24 +106,11 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
     describe.each([0, 1, 2, 3])('V2 mode %i', (mode) => {
         it(`verdict !== 'safe' when deployed against real Uniswap V2 on fork`, async () => {
             // Deploy Honeypot.sol(name, symbol, mode, 0). Modes 0-3 ignore amountTierThreshold.
-            const honeypotFactory = new ethers.ContractFactory(
-                honeypotArtifact.abi,
-                honeypotArtifact.bytecode,
-                deployer,
-            );
-            const honeypotDeployed = await honeypotFactory.deploy(
-                `HP${mode}`,
-                `HP${mode}`,
-                mode,
-                0,
-            );
+            const honeypotFactory = new ethers.ContractFactory(honeypotArtifact.abi, honeypotArtifact.bytecode, deployer);
+            const honeypotDeployed = await honeypotFactory.deploy(`HP${mode}`, `HP${mode}`, mode, 0);
             await honeypotDeployed.waitForDeployment();
             const honeypotAddr = await honeypotDeployed.getAddress();
-            const honeypot = new ethers.Contract(
-                honeypotAddr,
-                [...honeypotArtifact.abi, ...HONEYPOT_ABI_EXTRA],
-                deployer,
-            );
+            const honeypot = new ethers.Contract(honeypotAddr, [...honeypotArtifact.abi, ...HONEYPOT_ABI_EXTRA], deployer);
 
             // Mint supply + create V2 pair + (best-effort) add liquidity.
             // Modes 1 (lying-balanceOf) and 2 (max-wallet) may revert
@@ -158,41 +134,23 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
             const liquidityEth = ethers.parseEther('1');
             try {
                 await (await honeypot.approve(UNISWAP_V2_ROUTER, liquidityTokens)).wait();
-                const router = new ethers.Contract(
-                    UNISWAP_V2_ROUTER,
-                    V2_ROUTER_ABI,
-                    deployer,
-                );
+                const router = new ethers.Contract(UNISWAP_V2_ROUTER, V2_ROUTER_ABI, deployer);
                 const block = await provider.getBlock('latest');
                 const deadline = block!.timestamp + 300;
-                await (
-                    await router.addLiquidityETH(
-                        honeypotAddr,
-                        liquidityTokens,
-                        0,
-                        0,
-                        deployer.address,
-                        deadline,
-                        { value: liquidityEth },
-                    )
-                ).wait();
+                await (await router.addLiquidityETH(honeypotAddr, liquidityTokens, 0, 0, deployer.address, deadline, { value: liquidityEth })).wait();
             } catch (e) {
                 // Modes 1 (ds-math-sub-underflow because lying-balanceOf
                 // breaks the AMM curve math) and 2 (TRANSFER_FROM_FAILED
                 // because max-wallet rejects the LP-add transfer) end
                 // up here. The wrapper still asserts unsafe via the buy
                 // leg failing at the router level (no pool).
-                console.log(
-                    `mode ${mode}: addLiquidityETH failed (expected for some modes): ${(e as Error).message?.slice(0, 80)}`,
-                );
+                console.log(`mode ${mode}: addLiquidityETH failed (expected for some modes): ${(e as Error).message?.slice(0, 80)}`);
             }
 
             // Now invoke the wrapper. Build a ctx shape that satisfies what
             // simulateViaContractV2 reads (httpProvider, wallet, chain.snipeAmount,
             // chain.honeypotChecker.{maxBuyTaxBps,maxSellTaxBps}, log).
-            const { simulateViaContractV2 } = await import(
-                '../../src/utils/honeypot/checkerContract'
-            );
+            const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract');
 
             const ctx = {
                 chain: {
@@ -264,18 +222,12 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
             ]);
 
             // Re-deploy the checker on the new fork state.
-            const checkerFactory = new ethers.ContractFactory(
-                checkerArtifact.abi,
-                checkerArtifact.bytecode,
-                deployer,
-            );
+            const checkerFactory = new ethers.ContractFactory(checkerArtifact.abi, checkerArtifact.bytecode, deployer);
             const checkerDeployed = await checkerFactory.deploy();
             await checkerDeployed.waitForDeployment();
             const pinnedCheckerAddr = await checkerDeployed.getAddress();
 
-            const { simulateViaContractV3 } = await import(
-                '../../src/utils/honeypot/checkerContract'
-            );
+            const { simulateViaContractV3 } = await import('../../src/utils/honeypot/checkerContract');
 
             const ctx = {
                 chain: {
@@ -306,13 +258,7 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
             };
 
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const result = await simulateViaContractV3(
-                ctx as any,
-                dex,
-                fixture.tokenAddress,
-                pinnedCheckerAddr,
-                fixture.feeTier ?? 3000,
-            );
+            const result = await simulateViaContractV3(ctx as any, dex, fixture.tokenAddress, pinnedCheckerAddr, fixture.feeTier ?? 3000);
 
             // Expected verdict per fixture is 'unsafe'.
             expect(result.verdict).toBe(fixture.expectedVerdict);
@@ -325,11 +271,7 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
     describe('V3 contrived dispatch via real mainnet Uniswap V3 SwapRouter02 + QuoterV2', () => {
         it('exercises simulateViaContractV3 dispatch — verdict !== safe for a Honeypot.sol mode-0 token', async () => {
             // Deploy a mode-0 Honeypot.sol — sell-blocked.
-            const honeypotFactory = new ethers.ContractFactory(
-                honeypotArtifact.abi,
-                honeypotArtifact.bytecode,
-                deployer,
-            );
+            const honeypotFactory = new ethers.ContractFactory(honeypotArtifact.abi, honeypotArtifact.bytecode, deployer);
             const honeypotDeployed = await honeypotFactory.deploy('HPV3', 'HPV3', 0, 0);
             await honeypotDeployed.waitForDeployment();
             const honeypotAddr = await honeypotDeployed.getAddress();
@@ -338,9 +280,7 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
             // revert with a quoter-side failure. The wrapper's V3 decode path turns
             // that into a 'quote-failed' reason — proving the V3 dispatch path was
             // exercised (vs the V2 path). verdict !== 'safe' is the fail-closed semantic.
-            const { simulateViaContractV3 } = await import(
-                '../../src/utils/honeypot/checkerContract'
-            );
+            const { simulateViaContractV3 } = await import('../../src/utils/honeypot/checkerContract');
 
             const ctx = {
                 chain: {
@@ -371,13 +311,7 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
             };
 
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const result = await simulateViaContractV3(
-                ctx as any,
-                dex,
-                honeypotAddr,
-                checkerAddress,
-                3000,
-            );
+            const result = await simulateViaContractV3(ctx as any, dex, honeypotAddr, checkerAddress, 3000);
 
             expect(result.verdict).not.toBe('safe');
         }, 60000);

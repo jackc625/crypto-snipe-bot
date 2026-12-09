@@ -38,9 +38,15 @@ import { evalNode, jsxText } from './fixtures/AUD-DASH-016-dashboard-eval';
 function signalsCell(row: Record<string, unknown>): string {
     const panel = dashboardSource('components/anti-rug/FrontrunDistributionPanel.tsx');
     const cell = nodesUnder(panel.file).find(
-        (n): n is ts.JsxExpression => ts.isJsxExpression(n) && n.expression !== undefined && n.parent !== undefined && ts.isJsxElement(n.parent) && n.getText().includes('signals') && n.parent.openingElement.tagName.getText() === 'td',
+        (n): n is ts.JsxExpression =>
+            ts.isJsxExpression(n) &&
+            n.expression !== undefined &&
+            n.parent !== undefined &&
+            ts.isJsxElement(n.parent) &&
+            n.getText().includes('signals') &&
+            n.parent.openingElement.tagName.getText() === 'td',
     );
-    expect(cell, 'the panel\'s signals cell').toBeDefined();
+    expect(cell, "the panel's signals cell").toBeDefined();
     try {
         return jsxText(cell!.expression!, { e: row, signalLines }).trim();
     } catch (err) {
@@ -53,7 +59,9 @@ function outcomeCell(row: Record<string, unknown>): string {
     const panel = dashboardSource('components/anti-rug/FrontrunDistributionPanel.tsx');
     const LATE_SHOWN_MS = evalNode(variableInit(panel, 'LATE_SHOWN_MS')!, {});
     const cell = evalNode(functionNamed(panel, 'OutcomeCell')!, { outcomeCellText, LATE_SHOWN_MS }) as (p: { e: unknown }) => unknown;
-    return String(cell({ e: row })).replace(/\s+/g, ' ').trim();
+    return String(cell({ e: row }))
+        .replace(/\s+/g, ' ')
+        .trim();
 }
 
 /** Whether App.tsx renders an ErrorBoundary element. */

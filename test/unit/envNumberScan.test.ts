@@ -99,7 +99,12 @@ function envAccessesIn(n: ts.Node): ts.Node[] {
 function isNumericParseCall(n: ts.CallExpression): boolean {
     const c = n.expression;
     if (ts.isIdentifier(c)) return c.text === 'parseInt' || c.text === 'parseFloat' || c.text === 'Number';
-    return ts.isPropertyAccessExpression(c) && ts.isIdentifier(c.expression) && c.expression.text === 'Number' && (c.name.text === 'parseInt' || c.name.text === 'parseFloat');
+    return (
+        ts.isPropertyAccessExpression(c) &&
+        ts.isIdentifier(c.expression) &&
+        c.expression.text === 'Number' &&
+        (c.name.text === 'parseInt' || c.name.text === 'parseFloat')
+    );
 }
 
 /** Whether a key names a numeric setting: a spec key, a chain spec suffix, or numeric in .env.example. */
@@ -117,7 +122,11 @@ function isNumericKey(key: string, specKeys: ReadonlySet<string>, chainSuffixes:
 const allowKey = (key: string): string => (key.startsWith('*_') ? key.slice(2) : key);
 
 /** Scans one source text (rules a and b); `isParser` skips rule b in the parser module itself. */
-export function scanSource(file: string, text: string, opts: { isParser: boolean; specKeys: ReadonlySet<string>; chainSuffixes: ReadonlySet<string>; numericEnv: ReadonlySet<string> }): ScanHit[] {
+export function scanSource(
+    file: string,
+    text: string,
+    opts: { isParser: boolean; specKeys: ReadonlySet<string>; chainSuffixes: ReadonlySet<string>; numericEnv: ReadonlySet<string> },
+): ScanHit[] {
     const sf = ts.createSourceFile(file, text, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS);
     const hits: ScanHit[] = [];
     const lineOf = (n: ts.Node): number => sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
@@ -199,7 +208,10 @@ describe('envNumberScan: every numeric setting in src/ goes through the one shar
     it('no numeric env read in src/ is parsed in place or read outside the parser, except the ALLOW list', { timeout: 30_000 }, () => {
         const inv = inventory();
         const offending = inv.hits.filter((h) => !allowed(h)).map((h) => `${h.file}:${h.line} rule (${h.rule}) ${h.key}: ${h.text}`);
-        expect(offending, 'a numeric setting read outside src/utils/envNumber.ts (read it with readEnvNumber / readChainEnvNumber, or add an ALLOW entry with its reason)').toEqual([]);
+        expect(
+            offending,
+            'a numeric setting read outside src/utils/envNumber.ts (read it with readEnvNumber / readChainEnvNumber, or add an ALLOW entry with its reason)',
+        ).toEqual([]);
     });
 
     it('every ALLOW entry matches a read in src/ (a stale entry fails) and carries a reason', { timeout: 30_000 }, () => {
@@ -209,11 +221,17 @@ describe('envNumberScan: every numeric setting in src/ goes through the one shar
         for (const a of ALLOW) expect(a.reason.trim().split(/\s+/).length, `${a.file} ${a.key}: a reason of at least 5 words`).toBeGreaterThanOrEqual(5);
     });
 
-    it('an ALLOW entry without pendingTask never names a spec key (the list holds no risk, config, dashboard, exit or anti-rug number)', { timeout: 30_000 }, () => {
-        const inv = inventory();
-        const bad = ALLOW.filter((a) => a.pendingTask === undefined && (inv.specKeys.has(a.key) || inv.chainSuffixes.has(a.key))).map((a) => `${a.file} ${a.key}`);
-        expect(bad).toEqual([]);
-    });
+    it(
+        'an ALLOW entry without pendingTask never names a spec key (the list holds no risk, config, dashboard, exit or anti-rug number)',
+        { timeout: 30_000 },
+        () => {
+            const inv = inventory();
+            const bad = ALLOW.filter((a) => a.pendingTask === undefined && (inv.specKeys.has(a.key) || inv.chainSuffixes.has(a.key))).map(
+                (a) => `${a.file} ${a.key}`,
+            );
+            expect(bad).toEqual([]);
+        },
+    );
 
     it('the parser module is found by its exported symbol and is excluded from rule (b) only', { timeout: 30_000 }, () => {
         const inv = inventory();
@@ -223,7 +241,12 @@ describe('envNumberScan: every numeric setting in src/ goes through the one shar
 });
 
 describe('envNumberScan self-test: planted source text (the scan is able to fail)', () => {
-    const opts = { isParser: false, specKeys: new Set(['X_KEY']), chainSuffixes: new Set(['SNIPE_AMOUNT']), numericEnv: new Set(['Y_KEY', 'Z_KEY', 'ETH_FROM_EXAMPLE']) };
+    const opts = {
+        isParser: false,
+        specKeys: new Set(['X_KEY']),
+        chainSuffixes: new Set(['SNIPE_AMOUNT']),
+        numericEnv: new Set(['Y_KEY', 'Z_KEY', 'ETH_FROM_EXAMPLE']),
+    };
     const scan = (text: string) => scanSource('planted.ts', text, opts);
 
     it('parseInt(process.env.X) is flagged by rule (a)', () => {

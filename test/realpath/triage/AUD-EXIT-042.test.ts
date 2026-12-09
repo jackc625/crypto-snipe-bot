@@ -41,47 +41,55 @@ import { opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-posit
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
 
 describe('AUD-EXIT-042: a lock wait that ends after a signature is counted as exit-error', () => {
-    it('lock-wait-after-signature-counted-as-exit-error: the public fallback wallet lock wait ending (its caller gave up) after the private sells were signed is counted as exit-error', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const { node } = sc;
-        const b = secondLaunch(sc);
-        const pos = await heldPosition(sc);
-        node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
-        await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
-        await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: "B's listener subscribing to PairCreated" });
+    it(
+        'lock-wait-after-signature-counted-as-exit-error: the public fallback wallet lock wait ending (its caller gave up) after the private sells were signed is counted as exit-error',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const { node } = sc;
+            const b = secondLaunch(sc);
+            const pos = await heldPosition(sc);
+            node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: "B's listener subscribing to PairCreated" });
 
-        const bRouter = getAddress(b.dex.routerAddress);
-        const bBuys = (): string[] => node.submitted.filter((s) => s.tx.to !== null && getAddress(s.tx.to) === bRouter).map((s) => s.hash);
-        const fromLog = recordedLogs().length;
-        const giveUp = new AbortController();
-        let result: boolean | 'threw' | undefined;
-        sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', { kind: 'trade', tradeId: pos.tradeId }, 'triage AUD-EXIT-042', { signal: giveUp.signal }).then(
-            (v) => (result = v),
-            () => (result = 'threw'),
-        );
-        const router = sellRouterOf(sc);
-        const privateSells = (): number => node.submitted.filter((s) => s.route === 'bundle' && decodeSellRaw(s.raw, router, sc.token) !== null).length;
-        await driveChain(sc, { mode: 'miss', until: () => privateSells() === 2, what: "the exit's last private attempt sent" });
-        expect(opLogged('exit.private.not-landed', fromLog)).toBe(false);
-        await b.fire();
-        await driveChain(sc, { mode: 'miss', until: () => bBuys().length > 0, what: "B's first buy bundle" });
-        giveUp.abort();
-        await driveChain(sc, { mode: 'miss', until: () => result !== undefined, what: 'the exit returning' });
+            const bRouter = getAddress(b.dex.routerAddress);
+            const bBuys = (): string[] => node.submitted.filter((s) => s.tx.to !== null && getAddress(s.tx.to) === bRouter).map((s) => s.hash);
+            const fromLog = recordedLogs().length;
+            const giveUp = new AbortController();
+            let result: boolean | 'threw' | undefined;
+            sc.graph.exitEngine
+                .executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', { kind: 'trade', tradeId: pos.tradeId }, 'triage AUD-EXIT-042', {
+                    signal: giveUp.signal,
+                })
+                .then(
+                    (v) => (result = v),
+                    () => (result = 'threw'),
+                );
+            const router = sellRouterOf(sc);
+            const privateSells = (): number => node.submitted.filter((s) => s.route === 'bundle' && decodeSellRaw(s.raw, router, sc.token) !== null).length;
+            await driveChain(sc, { mode: 'miss', until: () => privateSells() === 2, what: "the exit's last private attempt sent" });
+            expect(opLogged('exit.private.not-landed', fromLog)).toBe(false);
+            await b.fire();
+            await driveChain(sc, { mode: 'miss', until: () => bBuys().length > 0, what: "B's first buy bundle" });
+            giveUp.abort();
+            await driveChain(sc, { mode: 'miss', until: () => result !== undefined, what: 'the exit returning' });
 
-        // Preconditions: the exit returned held and its fallback never sold.
-        expect(result).toBe(false);
-        expect(opLogged('exit.fallback.public.mined', fromLog)).toBe(false);
-        const failed = opEntries('exit.failed.held', fromLog);
-        expect(failed).toHaveLength(1);
-        expect(String(failed[0].detail ?? '')).toMatch(/abort/i);
+            // Preconditions: the exit returned held and its fallback never sold.
+            expect(result).toBe(false);
+            expect(opLogged('exit.fallback.public.mined', fromLog)).toBe(false);
+            const failed = opEntries('exit.failed.held', fromLog);
+            expect(failed).toHaveLength(1);
+            expect(String(failed[0].detail ?? '')).toMatch(/abort/i);
 
-        // closes-finding: AUD-EXIT-042
-        fixedBug(ctx, 'AUD-EXIT-042', {
-            claim: 'lock-wait-after-signature-counted-as-exit-error',
-            correct: { why: 'lock-wait-ended', failureCount: 1 },
-            actual: { why: failed[0].why, failureCount: exitStatusOf(sc, pos.tradeId)?.exit_failure_count ?? 0 },
-        });
-        expect(String(failed[0].detail)).toContain('NONCE_LOCK_ABORTED');
-        expect(recordedAlerts().some((a) => String(a.message).includes('its wallet lock wait ended after part of the exit was signed'))).toBe(true);
-    });
+            // closes-finding: AUD-EXIT-042
+            fixedBug(ctx, 'AUD-EXIT-042', {
+                claim: 'lock-wait-after-signature-counted-as-exit-error',
+                correct: { why: 'lock-wait-ended', failureCount: 1 },
+                actual: { why: failed[0].why, failureCount: exitStatusOf(sc, pos.tradeId)?.exit_failure_count ?? 0 },
+            });
+            expect(String(failed[0].detail)).toContain('NONCE_LOCK_ABORTED');
+            expect(recordedAlerts().some((a) => String(a.message).includes('its wallet lock wait ended after part of the exit was signed'))).toBe(true);
+        },
+    );
 });

@@ -37,7 +37,12 @@ import { RUG } from './fixtures/AUD-TX-036-takeover';
 const WINDOW_MS = 20 * 60_000;
 
 function isFallbackSell(sc: Scenario, s: Submitted): boolean {
-    return s.route === 'public' && s.tx.to !== null && getAddress(s.tx.to) === getAddress(sc.dex.routerAddress) && decodeSellRaw(s.raw, sellRouterOf(sc), sc.token) !== null;
+    return (
+        s.route === 'public' &&
+        s.tx.to !== null &&
+        getAddress(s.tx.to) === getAddress(sc.dex.routerAddress) &&
+        decodeSellRaw(s.raw, sellRouterOf(sc), sc.token) !== null
+    );
 }
 
 /**
@@ -84,53 +89,69 @@ async function heldEthV2(): Promise<{ sc: Scenario<'v2'>; tradeId: number }> {
 }
 
 describe('AUD-EXIT-032: with default settings the 60 s exit watchdog makes the public fallback unreachable after a missed private sell', () => {
-    it('antirug-missed-private-fallback-never-signs: an anti-rug exit whose one private attempt misses never signs its public fallback', { timeout: 240_000 }, async (ctx) => {
-        const { sc, tradeId } = await heldEthV2();
-        const fromLog = recordedLogs().length;
-        const fromSubmit = sc.node.submitted.length;
-        const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
-        let result: boolean | 'threw' | undefined;
-        triggerAntiRugExit(sc.ctx, sc.dex, sc.token, null, { kind: 'trade', tradeId }, RUG).then(
-            (v) => (result = v),
-            () => (result = 'threw'),
-        );
-        const fallbackMined = (): boolean => sc.node.submitted.slice(fromSubmit).some((s) => isFallbackSell(sc, s) && sc.node.succeeded(s.hash));
-        await driveMissingBundles(sc, fromSubmit, () => result !== undefined && (result !== true || fallbackMined()));
+    it(
+        'antirug-missed-private-fallback-never-signs: an anti-rug exit whose one private attempt misses never signs its public fallback',
+        { timeout: 240_000 },
+        async (ctx) => {
+            const { sc, tradeId } = await heldEthV2();
+            const fromLog = recordedLogs().length;
+            const fromSubmit = sc.node.submitted.length;
+            const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+            let result: boolean | 'threw' | undefined;
+            triggerAntiRugExit(sc.ctx, sc.dex, sc.token, null, { kind: 'trade', tradeId }, RUG).then(
+                (v) => (result = v),
+                () => (result = 'threw'),
+            );
+            const fallbackMined = (): boolean => sc.node.submitted.slice(fromSubmit).some((s) => isFallbackSell(sc, s) && sc.node.succeeded(s.hash));
+            await driveMissingBundles(sc, fromSubmit, () => result !== undefined && (result !== true || fallbackMined()));
 
-        // closes-finding: AUD-EXIT-032
-        fixedBug(ctx, 'AUD-EXIT-032', {
-            claim: 'antirug-missed-private-fallback-never-signs',
-            correct: { fallbackSigned: true, fallbackMined: true, dispatchSold: true, watchdogAborts: 0 },
-            actual: {
-                fallbackSigned: sc.node.submitted.slice(fromSubmit).some((s) => isFallbackSell(sc, s)),
-                fallbackMined: fallbackMined(),
-                dispatchSold: result ?? null,
-                watchdogAborts: opEntries('antirug.exit.bounded-abort', fromLog).length,
-            },
-        });
-    });
+            // closes-finding: AUD-EXIT-032
+            fixedBug(ctx, 'AUD-EXIT-032', {
+                claim: 'antirug-missed-private-fallback-never-signs',
+                correct: { fallbackSigned: true, fallbackMined: true, dispatchSold: true, watchdogAborts: 0 },
+                actual: {
+                    fallbackSigned: sc.node.submitted.slice(fromSubmit).some((s) => isFallbackSell(sc, s)),
+                    fallbackMined: fallbackMined(),
+                    dispatchSold: result ?? null,
+                    watchdogAborts: opEntries('antirug.exit.bounded-abort', fromLog).length,
+                },
+            });
+        },
+    );
 
-    it('routine-missed-private-fallback-never-signs: a routine exit on the worker whose two private attempts miss never signs its public fallback', { timeout: 240_000 }, async (ctx) => {
-        const { sc, tradeId } = await heldEthV2();
-        sc.graph.bot.installExitWatchdog();
-        const fromLog = recordedLogs().length;
-        const fromSubmit = sc.node.submitted.length;
-        sc.graph.exitEngine.enqueueExit({ ctx: sc.ctx, dex: sc.dex, tokenAddress: sc.token, feeTier: null, ref: { kind: 'trade', tradeId }, reason: 'stop-loss', reasonDetail: 'triage AUD-EXIT-032' });
-        const fallbackMined = (): boolean => sc.node.submitted.slice(fromSubmit).some((s) => isFallbackSell(sc, s) && sc.node.succeeded(s.hash));
-        const ended = (): boolean => opEntries('watchdog.abort', fromLog).length > 0 || fallbackMined();
-        await driveMissingBundles(sc, fromSubmit, ended);
-        // After the give-up (or the landed fallback), two more minutes: a late fallback would show here.
-        await driveMissingBundles(sc, fromSubmit, () => fallbackMined(), 2 * 60_000);
+    it(
+        'routine-missed-private-fallback-never-signs: a routine exit on the worker whose two private attempts miss never signs its public fallback',
+        { timeout: 240_000 },
+        async (ctx) => {
+            const { sc, tradeId } = await heldEthV2();
+            sc.graph.bot.installExitWatchdog();
+            const fromLog = recordedLogs().length;
+            const fromSubmit = sc.node.submitted.length;
+            sc.graph.exitEngine.enqueueExit({
+                ctx: sc.ctx,
+                dex: sc.dex,
+                tokenAddress: sc.token,
+                feeTier: null,
+                ref: { kind: 'trade', tradeId },
+                reason: 'stop-loss',
+                reasonDetail: 'triage AUD-EXIT-032',
+            });
+            const fallbackMined = (): boolean => sc.node.submitted.slice(fromSubmit).some((s) => isFallbackSell(sc, s) && sc.node.succeeded(s.hash));
+            const ended = (): boolean => opEntries('watchdog.abort', fromLog).length > 0 || fallbackMined();
+            await driveMissingBundles(sc, fromSubmit, ended);
+            // After the give-up (or the landed fallback), two more minutes: a late fallback would show here.
+            await driveMissingBundles(sc, fromSubmit, () => fallbackMined(), 2 * 60_000);
 
-        // closes-finding: AUD-EXIT-032
-        fixedBug(ctx, 'AUD-EXIT-032', {
-            claim: 'routine-missed-private-fallback-never-signs',
-            correct: { fallbackSigned: true, fallbackMined: true, watchdogAborts: 0 },
-            actual: {
-                fallbackSigned: sc.node.submitted.slice(fromSubmit).some((s) => isFallbackSell(sc, s)),
-                fallbackMined: fallbackMined(),
-                watchdogAborts: opEntries('watchdog.abort', fromLog).length,
-            },
-        });
-    });
+            // closes-finding: AUD-EXIT-032
+            fixedBug(ctx, 'AUD-EXIT-032', {
+                claim: 'routine-missed-private-fallback-never-signs',
+                correct: { fallbackSigned: true, fallbackMined: true, watchdogAborts: 0 },
+                actual: {
+                    fallbackSigned: sc.node.submitted.slice(fromSubmit).some((s) => isFallbackSell(sc, s)),
+                    fallbackMined: fallbackMined(),
+                    watchdogAborts: opEntries('watchdog.abort', fromLog).length,
+                },
+            });
+        },
+    );
 });

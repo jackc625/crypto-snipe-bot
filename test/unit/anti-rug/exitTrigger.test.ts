@@ -142,7 +142,7 @@ beforeEach(() => {
 // -----------------------------------------------------------------------------
 
 describe('Phase 19 — triggerAntiRugExit bridge', () => {
-    it("Test 8: liveExecute=false logs would-have-sold + sends [DRY-RUN] alert + returns false WITHOUT executeFullSell", async () => {
+    it('Test 8: liveExecute=false logs would-have-sold + sends [DRY-RUN] alert + returns false WITHOUT executeFullSell', async () => {
         const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
 
         const ctx = buildCtx({ liveExecute: false });
@@ -159,11 +159,9 @@ describe('Phase 19 — triggerAntiRugExit bridge', () => {
         expect(executeFullSellMock).not.toHaveBeenCalled();
 
         // Structured log
-        const dryRunLog = logInfo.mock.calls.find(c =>
-            typeof c[0] === 'object' && (c[0] as Record<string, unknown>).op === 'antirug.dry-run.would-have-sold',
-        ) || logWarn.mock.calls.find(c =>
-            typeof c[0] === 'object' && (c[0] as Record<string, unknown>).op === 'antirug.dry-run.would-have-sold',
-        );
+        const dryRunLog =
+            logInfo.mock.calls.find((c) => typeof c[0] === 'object' && (c[0] as Record<string, unknown>).op === 'antirug.dry-run.would-have-sold') ||
+            logWarn.mock.calls.find((c) => typeof c[0] === 'object' && (c[0] as Record<string, unknown>).op === 'antirug.dry-run.would-have-sold');
         expect(dryRunLog).toBeTruthy();
 
         // [DRY-RUN] alert with the verbatim prefix per D-DRY-TELEMETRY
@@ -172,7 +170,7 @@ describe('Phase 19 — triggerAntiRugExit bridge', () => {
         expect(alertMessage).toMatch(/\[DRY-RUN\] Anti-rug/);
     });
 
-    it("Test 9: liveExecute=true + CB tripped logs suppression + returns false WITHOUT executeFullSell", async () => {
+    it('Test 9: liveExecute=true + CB tripped logs suppression + returns false WITHOUT executeFullSell', async () => {
         const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
 
         isCircuitBreakerTrippedMock.mockReturnValue(true);
@@ -188,12 +186,13 @@ describe('Phase 19 — triggerAntiRugExit bridge', () => {
 
         expect(result).toBe(false);
         expect(executeFullSellMock).not.toHaveBeenCalled();
-        const cbSuppressLog = [...logFatal.mock.calls, ...logError.mock.calls, ...logWarn.mock.calls]
-            .find(c => typeof c[0] === 'object' && (c[0] as Record<string, unknown>).op === 'antirug.cb-tripped.exit-suppressed');
+        const cbSuppressLog = [...logFatal.mock.calls, ...logError.mock.calls, ...logWarn.mock.calls].find(
+            (c) => typeof c[0] === 'object' && (c[0] as Record<string, unknown>).op === 'antirug.cb-tripped.exit-suppressed',
+        );
         expect(cbSuppressLog).toBeTruthy();
     });
 
-    it("Test 10: liveExecute=true + CB not tripped calls clearAllTimersForToken FIRST then executeFullSell with reasonDetail", async () => {
+    it('Test 10: liveExecute=true + CB not tripped calls clearAllTimersForToken FIRST then executeFullSell with reasonDetail', async () => {
         const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
 
         isCircuitBreakerTrippedMock.mockReturnValue(false);
@@ -281,8 +280,8 @@ describe('Phase 19 — triggerAntiRugExit bridge', () => {
             106,
             makeEvaluation(),
         );
-        const dryBroadcast = broadcastMock.mock.calls.find(c =>
-            c[0] === 'antirug_state_update' && (c[1] as Record<string, unknown>).state === 'would-have-sold',
+        const dryBroadcast = broadcastMock.mock.calls.find(
+            (c) => c[0] === 'antirug_state_update' && (c[1] as Record<string, unknown>).state === 'would-have-sold',
         );
         expect(dryBroadcast).toBeTruthy();
 
@@ -300,9 +299,7 @@ describe('Phase 19 — triggerAntiRugExit bridge', () => {
             107,
             makeEvaluation(),
         );
-        const liveBroadcast = broadcastMock.mock.calls.find(c =>
-            c[0] === 'antirug_state_update' && (c[1] as Record<string, unknown>).state === 'exit-fired',
-        );
+        const liveBroadcast = broadcastMock.mock.calls.find((c) => c[0] === 'antirug_state_update' && (c[1] as Record<string, unknown>).state === 'exit-fired');
         expect(liveBroadcast).toBeTruthy();
     });
 });

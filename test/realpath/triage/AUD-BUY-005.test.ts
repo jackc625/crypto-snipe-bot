@@ -70,7 +70,18 @@
 import { describe, expect, it, onTestFailed } from 'vitest';
 import { spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
 import { fixedBug } from '../harness/fixedBug';
-import { CHILD_TIMEOUT_MS, CORRECT, TEST_TIMEOUT_MS, actualOf, classify, describeRun, expectRailedLoopbackOnly, hasMarker, newCaseId, stdoutLines } from './fixtures/crashRun';
+import {
+    CHILD_TIMEOUT_MS,
+    CORRECT,
+    TEST_TIMEOUT_MS,
+    actualOf,
+    classify,
+    describeRun,
+    expectRailedLoopbackOnly,
+    hasMarker,
+    newCaseId,
+    stdoutLines,
+} from './fixtures/crashRun';
 
 const FIXTURE = 'test/realpath/triage/fixtures/unhandledRejectionCrash.ts';
 /** The re-targeted V3 trigger's error (plan 24-06): the same database fault as the V2 claim. */
@@ -127,108 +138,136 @@ const DB_CLOSED_MESSAGE = 'The database connection is not open';
 const ALERT_REFUSED = 'Telegram alert error';
 
 describe('AUD-BUY-005: a rejection from the un-awaited V3 pool handler ends the whole process', () => {
-    it('v3-listener-unhandled-rejection-exits: a database read failing at the V3 handler\'s first statement rejects the un-awaited handler on the first pool and the process exits', { timeout: TEST_TIMEOUT_MS }, (ctx) => {
-        const r = runMode('fault');
-        // The path: the real V3 listener armed, the database closed, the pool pushed to its
-        // subscription, no process handler installed, and the failure raised in the V3 handler.
-        expect(r.stdout).toContain('ARMED dex-v3');
-        expect(r.stdout).toContain('DB_CLOSED');
-        expect(r.stdout).toContain('UNHANDLED_LISTENERS 0');
-        expect(r.stdout).toContain('POOL_PUSHED pool-a');
-        expect(r.stdout + r.stderr, 'the failure is raised in handleNewV3PoolForChain').toContain('handleNewV3PoolForChain');
-        // closes-finding: AUD-BUY-005
-        fixedBug(ctx, 'AUD-BUY-005', {
-            claim: 'v3-listener-unhandled-rejection-exits',
-            correct: CORRECT,
-            actual: actualOf(r, SIGNAL),
-        });
-        // Contained at the listener's call: both pools' rejections escalated (error level, the chain
-        // named), so the listener kept dispatching; one alert attempt each; no process handler reached.
-        const esc = escalations(r, 'dex.v3.pool-handler-failed');
-        expect(esc.map(([level, chain, message]) => [level, chain, message])).toEqual([
-            [50, 'eth', DB_CLOSED_MESSAGE],
-            [50, 'eth', DB_CLOSED_MESSAGE],
-        ]);
-        expect(new Set(esc.map((e) => e[3])).size, 'two different pools').toBe(2);
-        expect(childLogs(r).filter((l) => l.op === 'dex.v3.pool-handler-failed').every((l) => (l.msg ?? '').startsWith('V3 POOL HANDLER FAILED for pool '))).toBe(true);
-        expect(count(r, ALERT_REFUSED)).toBe(2);
-        expect(r.stdout).toContain('POOL_PUSHED pool-b');
-        expect(hasMarker(r, 'CONTAINED')).toBe(false);
-    });
+    it(
+        "v3-listener-unhandled-rejection-exits: a database read failing at the V3 handler's first statement rejects the un-awaited handler on the first pool and the process exits",
+        { timeout: TEST_TIMEOUT_MS },
+        (ctx) => {
+            const r = runMode('fault');
+            // The path: the real V3 listener armed, the database closed, the pool pushed to its
+            // subscription, no process handler installed, and the failure raised in the V3 handler.
+            expect(r.stdout).toContain('ARMED dex-v3');
+            expect(r.stdout).toContain('DB_CLOSED');
+            expect(r.stdout).toContain('UNHANDLED_LISTENERS 0');
+            expect(r.stdout).toContain('POOL_PUSHED pool-a');
+            expect(r.stdout + r.stderr, 'the failure is raised in handleNewV3PoolForChain').toContain('handleNewV3PoolForChain');
+            // closes-finding: AUD-BUY-005
+            fixedBug(ctx, 'AUD-BUY-005', {
+                claim: 'v3-listener-unhandled-rejection-exits',
+                correct: CORRECT,
+                actual: actualOf(r, SIGNAL),
+            });
+            // Contained at the listener's call: both pools' rejections escalated (error level, the chain
+            // named), so the listener kept dispatching; one alert attempt each; no process handler reached.
+            const esc = escalations(r, 'dex.v3.pool-handler-failed');
+            expect(esc.map(([level, chain, message]) => [level, chain, message])).toEqual([
+                [50, 'eth', DB_CLOSED_MESSAGE],
+                [50, 'eth', DB_CLOSED_MESSAGE],
+            ]);
+            expect(new Set(esc.map((e) => e[3])).size, 'two different pools').toBe(2);
+            expect(
+                childLogs(r)
+                    .filter((l) => l.op === 'dex.v3.pool-handler-failed')
+                    .every((l) => (l.msg ?? '').startsWith('V3 POOL HANDLER FAILED for pool ')),
+            ).toBe(true);
+            expect(count(r, ALERT_REFUSED)).toBe(2);
+            expect(r.stdout).toContain('POOL_PUSHED pool-b');
+            expect(hasMarker(r, 'CONTAINED')).toBe(false);
+        },
+    );
 
-    it('control (healthy): with a valid minimum both pools are handled and skipped below the minimum, and the process survives', { timeout: TEST_TIMEOUT_MS }, () => {
-        const r = runMode('healthy');
-        expect(r.stdout).toContain(PATH_MARKER);
-        expect(classify(r)).toBe('survived');
-        expect(count(r, 'QUOTER_CALLED')).toBe(2);
-        expect(count(r, 'V3 pool below min liquidity threshold, skipping')).toBe(2);
-        expect(r.stdout).not.toContain('"op":"flashbots.');
-        expect(r.stderr).not.toContain(SIGNAL);
-    });
+    it(
+        'control (healthy): with a valid minimum both pools are handled and skipped below the minimum, and the process survives',
+        { timeout: TEST_TIMEOUT_MS },
+        () => {
+            const r = runMode('healthy');
+            expect(r.stdout).toContain(PATH_MARKER);
+            expect(classify(r)).toBe('survived');
+            expect(count(r, 'QUOTER_CALLED')).toBe(2);
+            expect(count(r, 'V3 pool below min liquidity threshold, skipping')).toBe(2);
+            expect(r.stdout).not.toContain('"op":"flashbots.');
+            expect(r.stderr).not.toContain(SIGNAL);
+        },
+    );
 
-    it('contained: with process handlers installed, both pools are contained at the source, so nothing reaches the handlers, the listener keeps dispatching and the process survives', { timeout: TEST_TIMEOUT_MS }, () => {
-        const r = runMode('contained');
-        expect(r.stdout).toContain('DB_CLOSED');
-        expect(r.stdout).toContain('UNHANDLED_LISTENERS 1');
-        expect(r.stdout).toContain('POOL_PUSHED pool-b');
-        // Old -> new (24-06): "both pools' rejections reach the process handler (two CONTAINED
-        // unhandledRejection lines carrying the signal)" -> no CONTAINED line: both are contained at
-        // the listener's call and escalated there; the process still survives.
-        expect(stdoutLines(r).filter((l) => l.startsWith('CONTAINED '))).toEqual([]);
-        expect(escalations(r, 'dex.v3.pool-handler-failed').map(([level, chain, message]) => [level, chain, message])).toEqual([
-            [50, 'eth', DB_CLOSED_MESSAGE],
-            [50, 'eth', DB_CLOSED_MESSAGE],
-        ]);
-        expect(classify(r)).toBe('survived');
-    });
+    it(
+        'contained: with process handlers installed, both pools are contained at the source, so nothing reaches the handlers, the listener keeps dispatching and the process survives',
+        { timeout: TEST_TIMEOUT_MS },
+        () => {
+            const r = runMode('contained');
+            expect(r.stdout).toContain('DB_CLOSED');
+            expect(r.stdout).toContain('UNHANDLED_LISTENERS 1');
+            expect(r.stdout).toContain('POOL_PUSHED pool-b');
+            // Old -> new (24-06): "both pools' rejections reach the process handler (two CONTAINED
+            // unhandledRejection lines carrying the signal)" -> no CONTAINED line: both are contained at
+            // the listener's call and escalated there; the process still survives.
+            expect(stdoutLines(r).filter((l) => l.startsWith('CONTAINED '))).toEqual([]);
+            expect(escalations(r, 'dex.v3.pool-handler-failed').map(([level, chain, message]) => [level, chain, message])).toEqual([
+                [50, 'eth', DB_CLOSED_MESSAGE],
+                [50, 'eth', DB_CLOSED_MESSAGE],
+            ]);
+            expect(classify(r)).toBe('survived');
+        },
+    );
 });
 
 describe('AUD-BUY-005: a rejection from the un-awaited V2 pair handler ends the whole process', () => {
-    it('v2-listener-unhandled-rejection-exits: a database read failing at the V2 handler\'s first statement rejects the un-awaited handler on the first pair and the process exits', { timeout: TEST_TIMEOUT_MS }, (ctx) => {
-        const r = runMode('fault', 'v2');
-        // The path: the real V2 listener armed, the database closed, the pair pushed to its subscription.
-        expect(r.stdout).toContain('ARMED dex-v2');
-        expect(r.stdout).toContain('DB_CLOSED');
-        expect(r.stdout).toContain('UNHANDLED_LISTENERS 0');
-        expect(r.stdout).toContain('PAIR_PUSHED pair-a');
-        // closes-finding: AUD-BUY-005
-        fixedBug(ctx, 'AUD-BUY-005', {
-            claim: 'v2-listener-unhandled-rejection-exits',
-            correct: CORRECT,
-            actual: actualOf(r, V2_SIGNAL),
-        });
-        // Contained at the listener's call: both pairs' rejections escalated, one alert attempt each.
-        const esc = escalations(r, 'dex.v2.pair-handler-failed');
-        expect(esc.map(([level, chain, message]) => [level, chain, message])).toEqual([
-            [50, 'eth', DB_CLOSED_MESSAGE],
-            [50, 'eth', DB_CLOSED_MESSAGE],
-        ]);
-        expect(new Set(esc.map((e) => e[3])).size, 'two different pairs').toBe(2);
-        expect(count(r, ALERT_REFUSED)).toBe(2);
-        expect(r.stdout).toContain('PAIR_PUSHED pair-b');
-        expect(hasMarker(r, 'CONTAINED')).toBe(false);
-    });
+    it(
+        "v2-listener-unhandled-rejection-exits: a database read failing at the V2 handler's first statement rejects the un-awaited handler on the first pair and the process exits",
+        { timeout: TEST_TIMEOUT_MS },
+        (ctx) => {
+            const r = runMode('fault', 'v2');
+            // The path: the real V2 listener armed, the database closed, the pair pushed to its subscription.
+            expect(r.stdout).toContain('ARMED dex-v2');
+            expect(r.stdout).toContain('DB_CLOSED');
+            expect(r.stdout).toContain('UNHANDLED_LISTENERS 0');
+            expect(r.stdout).toContain('PAIR_PUSHED pair-a');
+            // closes-finding: AUD-BUY-005
+            fixedBug(ctx, 'AUD-BUY-005', {
+                claim: 'v2-listener-unhandled-rejection-exits',
+                correct: CORRECT,
+                actual: actualOf(r, V2_SIGNAL),
+            });
+            // Contained at the listener's call: both pairs' rejections escalated, one alert attempt each.
+            const esc = escalations(r, 'dex.v2.pair-handler-failed');
+            expect(esc.map(([level, chain, message]) => [level, chain, message])).toEqual([
+                [50, 'eth', DB_CLOSED_MESSAGE],
+                [50, 'eth', DB_CLOSED_MESSAGE],
+            ]);
+            expect(new Set(esc.map((e) => e[3])).size, 'two different pairs').toBe(2);
+            expect(count(r, ALERT_REFUSED)).toBe(2);
+            expect(r.stdout).toContain('PAIR_PUSHED pair-b');
+            expect(hasMarker(r, 'CONTAINED')).toBe(false);
+        },
+    );
 
-    it('control (healthy, v2): with the database open both pairs are read by the same statement, skipped as already sniped, and the process survives', { timeout: TEST_TIMEOUT_MS }, () => {
-        const r = runMode('healthy', 'v2');
-        expect(r.stdout).toContain('ARMED dex-v2');
-        expect(r.stdout).toContain('ROWS_INSERTED 2');
-        expect(classify(r)).toBe('survived');
-        expect(count(r, ALREADY_SNIPED)).toBe(2);
-        expect(r.stderr).not.toContain(V2_SIGNAL);
-    });
+    it(
+        'control (healthy, v2): with the database open both pairs are read by the same statement, skipped as already sniped, and the process survives',
+        { timeout: TEST_TIMEOUT_MS },
+        () => {
+            const r = runMode('healthy', 'v2');
+            expect(r.stdout).toContain('ARMED dex-v2');
+            expect(r.stdout).toContain('ROWS_INSERTED 2');
+            expect(classify(r)).toBe('survived');
+            expect(count(r, ALREADY_SNIPED)).toBe(2);
+            expect(r.stderr).not.toContain(V2_SIGNAL);
+        },
+    );
 
-    it('contained (v2): with process handlers installed, both pairs are contained at the source, so nothing reaches the handlers, the listener keeps dispatching and the process survives', { timeout: TEST_TIMEOUT_MS }, () => {
-        const r = runMode('contained', 'v2');
-        expect(r.stdout).toContain('DB_CLOSED');
-        expect(r.stdout).toContain('UNHANDLED_LISTENERS 1');
-        // Old -> new (24-06): two CONTAINED unhandledRejection lines -> none; both escalated at the
-        // listener's call; the process still survives.
-        expect(stdoutLines(r).filter((l) => l.startsWith('CONTAINED '))).toEqual([]);
-        expect(escalations(r, 'dex.v2.pair-handler-failed').map(([level, chain, message]) => [level, chain, message])).toEqual([
-            [50, 'eth', DB_CLOSED_MESSAGE],
-            [50, 'eth', DB_CLOSED_MESSAGE],
-        ]);
-        expect(classify(r)).toBe('survived');
-    });
+    it(
+        'contained (v2): with process handlers installed, both pairs are contained at the source, so nothing reaches the handlers, the listener keeps dispatching and the process survives',
+        { timeout: TEST_TIMEOUT_MS },
+        () => {
+            const r = runMode('contained', 'v2');
+            expect(r.stdout).toContain('DB_CLOSED');
+            expect(r.stdout).toContain('UNHANDLED_LISTENERS 1');
+            // Old -> new (24-06): two CONTAINED unhandledRejection lines -> none; both escalated at the
+            // listener's call; the process still survives.
+            expect(stdoutLines(r).filter((l) => l.startsWith('CONTAINED '))).toEqual([]);
+            expect(escalations(r, 'dex.v2.pair-handler-failed').map(([level, chain, message]) => [level, chain, message])).toEqual([
+                [50, 'eth', DB_CLOSED_MESSAGE],
+                [50, 'eth', DB_CLOSED_MESSAGE],
+            ]);
+            expect(classify(r)).toBe('survived');
+        },
+    );
 });

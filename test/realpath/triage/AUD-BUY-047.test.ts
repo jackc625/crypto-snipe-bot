@@ -60,26 +60,35 @@ describe('AUD-BUY-047: buy escalation attempts after the first are signed withou
         expect(intentStates(sc)).toEqual(['not-landed']);
     });
 
-    it('deliberate-attempt-after-pause: Pause pressed during the deliberate buy\'s first private attempt does not stop its second', { timeout: 120_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { MEV_CONFIRM_WINDOW_MS: '5000' } })) as Scenario<'v2'>;
-        sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
-        let settled = false;
-        sc.graph.bot.executeDeliberateBuy(sc.ctx, sc.token, parseEther('0.01'), sc.dex).then(
-            () => (settled = true),
-            () => (settled = true),
-        );
-        await stepUntilTrue(() => walletBundles(sc) === 1, { what: 'the first private attempt reaching the relay', maxSteps: 20_000 });
-        pause(sc, 'aud-buy-047 pause during the deliberate private leg');
-        await driveChain(sc, { mode: 'miss', until: () => settled, what: 'the deliberate buy settling', maxVirtualMs: 300_000 });
-        // closes-finding: AUD-BUY-047
-        fixedBug(ctx, 'AUD-BUY-047', {
-            claim: 'deliberate-attempt-after-pause',
-            correct: { attemptsSent: 1 },
-            actual: { attemptsSent: walletBundles(sc) },
-        });
-        // The attempt sent before the pause can still land when the buy returns: it is re-checked each
-        // block (watchIntent) and decided not landed once its slot passed.
-        await driveChain(sc, { mode: 'miss', until: () => intentStates(sc)[0] !== 'signed', what: 'the sent private attempt being decided', maxVirtualMs: 120_000 });
-        expect(intentStates(sc)).toEqual(['not-landed']);
-    });
+    it(
+        "deliberate-attempt-after-pause: Pause pressed during the deliberate buy's first private attempt does not stop its second",
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { MEV_CONFIRM_WINDOW_MS: '5000' } })) as Scenario<'v2'>;
+            sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
+            let settled = false;
+            sc.graph.bot.executeDeliberateBuy(sc.ctx, sc.token, parseEther('0.01'), sc.dex).then(
+                () => (settled = true),
+                () => (settled = true),
+            );
+            await stepUntilTrue(() => walletBundles(sc) === 1, { what: 'the first private attempt reaching the relay', maxSteps: 20_000 });
+            pause(sc, 'aud-buy-047 pause during the deliberate private leg');
+            await driveChain(sc, { mode: 'miss', until: () => settled, what: 'the deliberate buy settling', maxVirtualMs: 300_000 });
+            // closes-finding: AUD-BUY-047
+            fixedBug(ctx, 'AUD-BUY-047', {
+                claim: 'deliberate-attempt-after-pause',
+                correct: { attemptsSent: 1 },
+                actual: { attemptsSent: walletBundles(sc) },
+            });
+            // The attempt sent before the pause can still land when the buy returns: it is re-checked each
+            // block (watchIntent) and decided not landed once its slot passed.
+            await driveChain(sc, {
+                mode: 'miss',
+                until: () => intentStates(sc)[0] !== 'signed',
+                what: 'the sent private attempt being decided',
+                maxVirtualMs: 120_000,
+            });
+            expect(intentStates(sc)).toEqual(['not-landed']);
+        },
+    );
 });

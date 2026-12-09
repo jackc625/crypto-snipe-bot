@@ -130,7 +130,14 @@ const norm = (f: string): string => {
 
 function unwrap(e: ts.Expression): ts.Expression {
     let x = e;
-    while (ts.isParenthesizedExpression(x) || ts.isAsExpression(x) || ts.isNonNullExpression(x) || ts.isTypeAssertionExpression(x) || ts.isSatisfiesExpression(x)) x = x.expression;
+    while (
+        ts.isParenthesizedExpression(x) ||
+        ts.isAsExpression(x) ||
+        ts.isNonNullExpression(x) ||
+        ts.isTypeAssertionExpression(x) ||
+        ts.isSatisfiesExpression(x)
+    )
+        x = x.expression;
     return x;
 }
 
@@ -179,7 +186,8 @@ export function scanEnvReads(mods: ScanModule[]): ReadScan {
     host.getSourceFile = (fileName, lang, onError, create) => byName.get(norm(fileName)) ?? defaultGet(fileName, lang, onError, create);
     const program = ts.createProgram({ rootNames: mods.map((m) => m.sf.fileName), options: OPTIONS, host });
     const checker = program.getTypeChecker();
-    const relOf = (sf: ts.SourceFile): string => (mods.find((m) => m.sf === sf) ?? { file: path.relative(REPO_ROOT, sf.fileName).split(path.sep).join('/') }).file;
+    const relOf = (sf: ts.SourceFile): string =>
+        (mods.find((m) => m.sf === sf) ?? { file: path.relative(REPO_ROOT, sf.fileName).split(path.sep).join('/') }).file;
 
     // The declaration an identifier names; an import is followed into the walked module that exports it.
     const declOf = (id: ts.Identifier): ts.Declaration | undefined => {
@@ -246,7 +254,11 @@ export function scanEnvReads(mods: ScanModule[]): ReadScan {
                 const owner = d.parent.parent;
                 let source: ts.Expression | undefined;
                 if (ts.isVariableDeclaration(owner) && ts.isForOfStatement(owner.parent.parent)) source = owner.parent.parent.expression;
-                if (ts.isParameter(owner) && (ts.isArrowFunction(owner.parent) || ts.isFunctionExpression(owner.parent)) && ts.isCallExpression(owner.parent.parent)) {
+                if (
+                    ts.isParameter(owner) &&
+                    (ts.isArrowFunction(owner.parent) || ts.isFunctionExpression(owner.parent)) &&
+                    ts.isCallExpression(owner.parent.parent)
+                ) {
                     const callee = unwrap(owner.parent.parent.expression);
                     if (ts.isPropertyAccessExpression(callee) && ARRAY_CALLBACKS.has(callee.name.text)) source = callee.expression;
                 }
@@ -273,7 +285,8 @@ export function scanEnvReads(mods: ScanModule[]): ReadScan {
         const idx = fn.parameters.indexOf(p);
         if ((ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) && ts.isCallExpression(fn.parent) && fn.parent.arguments.includes(fn)) {
             const callee = unwrap(fn.parent.expression);
-            if (ts.isPropertyAccessExpression(callee) && ARRAY_CALLBACKS.has(callee.name.text)) return idx === 0 ? elements(callee.expression, depth + 1) : null;
+            if (ts.isPropertyAccessExpression(callee) && ARRAY_CALLBACKS.has(callee.name.text))
+                return idx === 0 ? elements(callee.expression, depth + 1) : null;
         }
         const name = fnName(fn);
         if (name === null) return null;
@@ -287,7 +300,7 @@ export function scanEnvReads(mods: ScanModule[]): ReadScan {
         return out.length > 0 ? out : null;
     };
 
-    const concatAll = <T,>(parts: Array<T[] | null>): T[] | null => {
+    const concatAll = <T>(parts: Array<T[] | null>): T[] | null => {
         const out: T[] = [];
         for (const p of parts) {
             if (p === null) return null;
@@ -458,7 +471,13 @@ export function scanEnvReads(mods: ScanModule[]): ReadScan {
         }
         if (ts.isElementAccessExpression(e)) {
             const objs = objects(e.expression, depth + 1);
-            if (objs !== null) return unionAll(objs.map((o) => { const vs = allProps(o, depth + 1); return vs === null ? null : unionAll(vs.map((v) => strings(v, depth + 1))); }));
+            if (objs !== null)
+                return unionAll(
+                    objs.map((o) => {
+                        const vs = allProps(o, depth + 1);
+                        return vs === null ? null : unionAll(vs.map((v) => strings(v, depth + 1)));
+                    }),
+                );
             const els = elements(e.expression, depth + 1);
             return els === null ? null : unionAll(els.map((v) => strings(v, depth + 1)));
         }
@@ -470,8 +489,18 @@ export function scanEnvReads(mods: ScanModule[]): ReadScan {
     const propertyStrings = (e: ts.PropertyAccessExpression, flags: string[], depth: number): Set<string> | null => {
         const objs = objects(e.expression, depth + 1);
         if (objs === null) return null;
-        const kept = objs.filter((o) => flags.every((f) => { const v = prop(o, f, depth + 1); return v !== null && v.length === 1 && v[0].kind === ts.SyntaxKind.TrueKeyword; }));
-        return unionAll(kept.map((o) => { const vs = prop(o, e.name.text, depth + 1); return vs === null ? null : unionAll(vs.map((v) => strings(v, depth + 1))); }));
+        const kept = objs.filter((o) =>
+            flags.every((f) => {
+                const v = prop(o, f, depth + 1);
+                return v !== null && v.length === 1 && v[0].kind === ts.SyntaxKind.TrueKeyword;
+            }),
+        );
+        return unionAll(
+            kept.map((o) => {
+                const vs = prop(o, e.name.text, depth + 1);
+                return vs === null ? null : unionAll(vs.map((v) => strings(v, depth + 1)));
+            }),
+        );
     };
 
     // The `<name>.<flag> &&` guards a read sits behind (`spec.required && !process.env[spec.name]`).
@@ -510,9 +539,18 @@ export function scanEnvReads(mods: ScanModule[]): ReadScan {
     const isWrite = (n: ts.Node): boolean => {
         const p = n.parent;
         if (!p) return false;
-        if (ts.isBinaryExpression(p) && p.left === n && p.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && p.operatorToken.kind <= ts.SyntaxKind.LastAssignment) return true;
+        if (
+            ts.isBinaryExpression(p) &&
+            p.left === n &&
+            p.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+            p.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+        )
+            return true;
         if (ts.isDeleteExpression(p)) return true;
-        return (ts.isPrefixUnaryExpression(p) || ts.isPostfixUnaryExpression(p)) && (p.operator === ts.SyntaxKind.PlusPlusToken || p.operator === ts.SyntaxKind.MinusMinusToken);
+        return (
+            (ts.isPrefixUnaryExpression(p) || ts.isPostfixUnaryExpression(p)) &&
+            (p.operator === ts.SyntaxKind.PlusPlusToken || p.operator === ts.SyntaxKind.MinusMinusToken)
+        );
     };
 
     const keys = new Map<string, string[]>();
@@ -522,7 +560,8 @@ export function scanEnvReads(mods: ScanModule[]): ReadScan {
         const findCandidates = (n: ts.Node): void => {
             if ((ts.isParameter(n) || ts.isVariableDeclaration(n)) && ts.isIdentifier(n.name)) {
                 if (n.initializer && isProcessEnv(unwrap(n.initializer))) candidates.add(n.name.text);
-                if (ts.isParameter(n) && n.type && ts.isTypeReferenceNode(n.type) && n.type.typeName.getText() === 'NodeJS.ProcessEnv') candidates.add(n.name.text);
+                if (ts.isParameter(n) && n.type && ts.isTypeReferenceNode(n.type) && n.type.typeName.getText() === 'NodeJS.ProcessEnv')
+                    candidates.add(n.name.text);
             }
             ts.forEachChild(n, findCandidates);
         };
@@ -531,14 +570,20 @@ export function scanEnvReads(mods: ScanModule[]): ReadScan {
             keys.set(key, [...(keys.get(key) ?? []), where]);
         };
         const visit = (n: ts.Node): void => {
-            if ((ts.isPropertyAccessExpression(n) || ts.isElementAccessExpression(n)) && !isProcessEnv(n) && isEnvObject(n.expression, candidates) && !isWrite(n)) {
+            if (
+                (ts.isPropertyAccessExpression(n) || ts.isElementAccessExpression(n)) &&
+                !isProcessEnv(n) &&
+                isEnvObject(n.expression, candidates) &&
+                !isWrite(n)
+            ) {
                 const line = m.sf.getLineAndCharacterOfPosition(n.getStart(m.sf)).line + 1;
                 const where = `${m.file}:${line}`;
                 if (ts.isPropertyAccessExpression(n)) add(n.name.text, where);
                 else {
                     const arg = unwrap(n.argumentExpression);
                     let found: Set<string> | null;
-                    if (ts.isPropertyAccessExpression(arg) && ts.isIdentifier(arg.expression)) found = propertyStrings(arg, guardFlags(n, arg.expression.text), 0);
+                    if (ts.isPropertyAccessExpression(arg) && ts.isIdentifier(arg.expression))
+                        found = propertyStrings(arg, guardFlags(n, arg.expression.text), 0);
                     else found = strings(arg, 0);
                     if (found === null) unresolved.push({ file: m.file, line, fn: enclosingFn(n), expr: n.argumentExpression.getText(m.sf) });
                     else for (const k of found) add(k, where);
@@ -581,7 +626,10 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** envExampleSpecs' word count: tags and the default clause removed, then whitespace-separated pieces. */
 function descriptionWords(comment: string): number {
-    const text = comment.replace(/\[[^\]]*\]/g, ' ').replace(/\(default:[^)]*\)/g, ' ').trim();
+    const text = comment
+        .replace(/\[[^\]]*\]/g, ' ')
+        .replace(/\(default:[^)]*\)/g, ' ')
+        .trim();
     return text ? text.split(/\s+/).filter(Boolean).length : 0;
 }
 
@@ -610,7 +658,9 @@ export function exampleLineProblems(text: string): string[] {
         if (words < 5) problems.push(`${key}: its description has ${words} word(s); at least 5 are needed`);
         const hasValue = value.trim() !== '' && !isPlaceholder(value.trim());
         if (!hasValue && !/\(default:[^)]*\)/.test(comment) && !/\bno default\b/i.test(comment)) {
-            problems.push(`${key}: ${value.trim() === '' ? 'no value' : 'only a placeholder value'} and no "(default: ...)" clause or "no default" reason (a secret or a required URL)`);
+            problems.push(
+                `${key}: ${value.trim() === '' ? 'no value' : 'only a placeholder value'} and no "(default: ...)" clause or "no default" reason (a secret or a required URL)`,
+            );
         }
     }
     return problems;
@@ -626,14 +676,20 @@ export function syncProblems(readKeys: ReadonlySet<string>, exampleText: string)
 }
 
 /** The lock-step problems between .env.example and test/.env.test texts. */
-export function lockStepProblems(exampleText: string, sentinelText: string, testOnly: Readonly<Record<string, string>>, essential: readonly string[]): string[] {
+export function lockStepProblems(
+    exampleText: string,
+    sentinelText: string,
+    testOnly: Readonly<Record<string, string>>,
+    essential: readonly string[],
+): string[] {
     const example = Object.keys(dotenv.parse(exampleText));
     const sentinels = Object.keys(dotenv.parse(sentinelText));
     const isEssential = (k: string) => essential.some((e) => (process.platform === 'win32' ? e.toUpperCase() === k.toUpperCase() : e === k));
     const problems: string[] = [];
     for (const k of example) if (!isEssential(k) && !sentinels.includes(k)) problems.push(`${k}: in .env.example but not in test/.env.test`);
     for (const k of example) if (isEssential(k) && sentinels.includes(k)) problems.push(`${k}: a rails essential key; test/.env.test may not set it`);
-    for (const k of sentinels) if (!example.includes(k) && !(k in testOnly)) problems.push(`${k}: in test/.env.test but neither in .env.example nor a TEST_ONLY_KEYS key`);
+    for (const k of sentinels)
+        if (!example.includes(k) && !(k in testOnly)) problems.push(`${k}: in test/.env.test but neither in .env.example nor a TEST_ONLY_KEYS key`);
     for (const k of Object.keys(testOnly)) {
         if (example.includes(k)) problems.push(`${k}: a TEST_ONLY_KEYS key is listed in .env.example`);
         if (!sentinels.includes(k)) problems.push(`${k}: a TEST_ONLY_KEYS key is missing from test/.env.test`);
@@ -658,8 +714,14 @@ function repoModules(): ScanModule[] {
     const contractsDir = path.join(REPO_ROOT, 'contracts');
     const isTs = (n: string) => n.endsWith('.ts') && !n.endsWith('.d.ts');
     const contractFiles = [
-        ...fs.readdirSync(contractsDir, { withFileTypes: true }).filter((e) => e.isFile() && isTs(e.name)).map((e) => `contracts/${e.name}`),
-        ...fs.readdirSync(path.join(contractsDir, 'scripts'), { withFileTypes: true }).filter((e) => e.isFile() && isTs(e.name)).map((e) => `contracts/scripts/${e.name}`),
+        ...fs
+            .readdirSync(contractsDir, { withFileTypes: true })
+            .filter((e) => e.isFile() && isTs(e.name))
+            .map((e) => `contracts/${e.name}`),
+        ...fs
+            .readdirSync(path.join(contractsDir, 'scripts'), { withFileTypes: true })
+            .filter((e) => e.isFile() && isTs(e.name))
+            .map((e) => `contracts/scripts/${e.name}`),
     ];
     for (const rel of contractFiles) {
         const abs = path.join(REPO_ROOT, rel);
@@ -703,7 +765,17 @@ describe('AC-24/AC-25: .env.example lists exactly the keys the code reads (R8, D
         expect(files.filter((f) => f.startsWith('contracts/scripts/')).length).toBeGreaterThanOrEqual(1);
         expect(files.some((f) => f.includes('node_modules'))).toBe(false);
         // A literal read, a contracts read, a templated per-chain read, a helper read and a registry read.
-        for (const k of ['NODE_ENV', 'ETH_FORK_RPC_URL', 'DEPLOY_PRIVATE_KEY', 'ARB_HONEYPOT_CHECKER_ADDRESS', 'BASE_ANTIRUG_ALLOWLIST_EXTRA_V3', 'SIGINT_GRACE_MS', 'ARB_CONFIRM_DEPTH', 'TELEGRAM_SESSION']) expect(readKeys.has(k), k).toBe(true);
+        for (const k of [
+            'NODE_ENV',
+            'ETH_FORK_RPC_URL',
+            'DEPLOY_PRIVATE_KEY',
+            'ARB_HONEYPOT_CHECKER_ADDRESS',
+            'BASE_ANTIRUG_ALLOWLIST_EXTRA_V3',
+            'SIGINT_GRACE_MS',
+            'ARB_CONFIRM_DEPTH',
+            'TELEGRAM_SESSION',
+        ])
+            expect(readKeys.has(k), k).toBe(true);
     });
 
     // Each check below runs on its inline fixture first (so it is shown able to fail), then on the real files.
@@ -711,7 +783,10 @@ describe('AC-24/AC-25: .env.example lists exactly the keys the code reads (R8, D
     it('every key the code reads is listed in .env.example (fixture case first, then the real files)', SLOW, () => {
         const fixtureScan = scanEnvReads(fixtureModules({ 'b.ts': 'const a = process.env.FIXTURE_READ_KEY;\nconst b = process.env.FIXTURE_LISTED_KEY;\n' }));
         const fixtureExample = 'FIXTURE_LISTED_KEY=1   # the fixture key that the code reads and lists (default: 1)\n';
-        expect(syncProblems(new Set(fixtureScan.keys.keys()), fixtureExample), 'fixture: a read key missing from the example file').toEqual({ missing: ['FIXTURE_READ_KEY'], unread: [] });
+        expect(syncProblems(new Set(fixtureScan.keys.keys()), fixtureExample), 'fixture: a read key missing from the example file').toEqual({
+            missing: ['FIXTURE_READ_KEY'],
+            unread: [],
+        });
 
         const { missing } = syncProblems(inventory().readKeys, exampleText());
         const where = missing.map((k) => `${k} (read at ${(inventory().scan.keys.get(k) ?? []).slice(0, 3).join(', ')})`);
@@ -720,11 +795,21 @@ describe('AC-24/AC-25: .env.example lists exactly the keys the code reads (R8, D
 
     it('every key .env.example lists is read by the code (fixture case first, then the real files)', SLOW, () => {
         const fixtureScan = scanEnvReads(fixtureModules({ 'c.ts': 'const a = process.env.FIXTURE_LISTED_KEY;\n' }));
-        const fixtureExample = ['FIXTURE_LISTED_KEY=1   # the fixture key that the code reads and lists (default: 1)', 'FIXTURE_UNREAD_KEY=2   # a fixture key that no fixture code ever reads (default: 2)', ''].join('\n');
-        expect(syncProblems(new Set(fixtureScan.keys.keys()), fixtureExample), 'fixture: a listed key no code reads').toEqual({ missing: [], unread: ['FIXTURE_UNREAD_KEY'] });
+        const fixtureExample = [
+            'FIXTURE_LISTED_KEY=1   # the fixture key that the code reads and lists (default: 1)',
+            'FIXTURE_UNREAD_KEY=2   # a fixture key that no fixture code ever reads (default: 2)',
+            '',
+        ].join('\n');
+        expect(syncProblems(new Set(fixtureScan.keys.keys()), fixtureExample), 'fixture: a listed key no code reads').toEqual({
+            missing: [],
+            unread: ['FIXTURE_UNREAD_KEY'],
+        });
 
         const { unread } = syncProblems(inventory().readKeys, exampleText());
-        expect(unread, 'a key .env.example lists is read nowhere in src/, scripts/ or the contracts config and scripts: remove it (a test-only key belongs in test/.env.test and TEST_ONLY_KEYS)').toEqual([]);
+        expect(
+            unread,
+            'a key .env.example lists is read nowhere in src/, scripts/ or the contracts config and scripts: remove it (a test-only key belongs in test/.env.test and TEST_ONLY_KEYS)',
+        ).toEqual([]);
     });
 
     it('every .env.example key has a one-line description and a default or a no-default reason (fixture case first, then the real file)', () => {
@@ -751,7 +836,10 @@ describe('AC-24/AC-25: .env.example lists exactly the keys the code reads (R8, D
     it('test/.env.test holds the .env.example keys (less the rails essential keys) plus exactly TEST_ONLY_KEYS (fixture case first, then the real files)', () => {
         const fixtureExample = 'A_KEY=1\nNODE_ENV=\nB_KEY=2\n';
         const fixtureSentinels = 'A_KEY=1\nNODE_ENV=test\nT_KEY=\nX_KEY=\n';
-        expect(lockStepProblems(fixtureExample, fixtureSentinels, { T_KEY: 'a fixture test-only key', B_KEY: 'listed in both by mistake' }, ['NODE_ENV']), 'fixture: key sets out of lock-step').toEqual([
+        expect(
+            lockStepProblems(fixtureExample, fixtureSentinels, { T_KEY: 'a fixture test-only key', B_KEY: 'listed in both by mistake' }, ['NODE_ENV']),
+            'fixture: key sets out of lock-step',
+        ).toEqual([
             'B_KEY: in .env.example but not in test/.env.test',
             'NODE_ENV: a rails essential key; test/.env.test may not set it',
             'X_KEY: in test/.env.test but neither in .env.example nor a TEST_ONLY_KEYS key',
@@ -761,7 +849,8 @@ describe('AC-24/AC-25: .env.example lists exactly the keys the code reads (R8, D
         expect(lockStepProblems('A_KEY=1\nNODE_ENV=\n', 'A_KEY=1\nT_KEY=\n', { T_KEY: 'a fixture test-only key' }, ['NODE_ENV'])).toEqual([]);
 
         expect(Object.keys(TEST_ONLY_KEYS).length).toBeGreaterThan(0);
-        for (const [k, reason] of Object.entries(TEST_ONLY_KEYS)) expect(reason.trim().split(/\s+/).length, `${k}: a reason of at least 5 words`).toBeGreaterThanOrEqual(5);
+        for (const [k, reason] of Object.entries(TEST_ONLY_KEYS))
+            expect(reason.trim().split(/\s+/).length, `${k}: a reason of at least 5 words`).toBeGreaterThanOrEqual(5);
         expect(lockStepProblems(exampleText(), sentinelText(), TEST_ONLY_KEYS, ESSENTIAL_ENV_KEYS)).toEqual([]);
     });
 
@@ -769,15 +858,22 @@ describe('AC-24/AC-25: .env.example lists exactly the keys the code reads (R8, D
         const { unresolved } = inventory().scan;
         const allowed = (u: UnresolvedRead) => UNRESOLVED_READS.some((a) => a.fn === u.fn && a.expr === u.expr);
         expect(unresolved.filter((u) => !allowed(u)).map((u) => `${u.file}:${u.line} ${u.fn}: process.env[${u.expr}]`)).toEqual([]);
-        expect(UNRESOLVED_READS.filter((a) => !unresolved.some((u) => u.fn === a.fn && u.expr === a.expr)).map((a) => `${a.fn} ${a.expr}`), 'stale UNRESOLVED_READS entries').toEqual([]);
+        expect(
+            UNRESOLVED_READS.filter((a) => !unresolved.some((u) => u.fn === a.fn && u.expr === a.expr)).map((a) => `${a.fn} ${a.expr}`),
+            'stale UNRESOLVED_READS entries',
+        ).toEqual([]);
     });
 
     it('every NOT_SETTINGS key is read, is not listed in .env.example and carries a reason; DELETED_ENV_KEYS keys are not listed', SLOW, () => {
         const { scan, deleted } = inventory();
         const listed = Object.keys(dotenv.parse(exampleText()));
-        expect(Object.keys(NOT_SETTINGS).filter((k) => !scan.keys.has(k)), 'stale NOT_SETTINGS entries').toEqual([]);
+        expect(
+            Object.keys(NOT_SETTINGS).filter((k) => !scan.keys.has(k)),
+            'stale NOT_SETTINGS entries',
+        ).toEqual([]);
         expect(Object.keys(NOT_SETTINGS).filter((k) => listed.includes(k) || k in TEST_ONLY_KEYS)).toEqual([]);
-        for (const [k, reason] of Object.entries(NOT_SETTINGS)) expect(reason.trim().split(/\s+/).length, `${k}: a reason of at least 5 words`).toBeGreaterThanOrEqual(5);
+        for (const [k, reason] of Object.entries(NOT_SETTINGS))
+            expect(reason.trim().split(/\s+/).length, `${k}: a reason of at least 5 words`).toBeGreaterThanOrEqual(5);
         expect(deleted.length).toBeGreaterThan(0);
         expect(deleted.filter((k) => listed.includes(k))).toEqual([]);
     });
@@ -788,20 +884,29 @@ describe('fixture: the read scan on inline source (it is able to fail)', () => {
         const scan = scanEnvReads(
             fixtureModules({
                 'a.ts': [
-                    "const a = process.env.FIXTURE_LITERAL;",
+                    'const a = process.env.FIXTURE_LITERAL;',
                     "const b = process.env['FIXTURE_BRACKET'];",
-                    "export function readFixture(key: string, env: NodeJS.ProcessEnv = process.env): string | undefined { return env[key]; }",
+                    'export function readFixture(key: string, env: NodeJS.ProcessEnv = process.env): string | undefined { return env[key]; }',
                     "const c = readFixture('FIXTURE_HELPER');",
-                    "function chain(prefix: string) { return process.env[`${prefix}_FIXTURE_SUFFIX`]; }",
+                    'function chain(prefix: string) { return process.env[`${prefix}_FIXTURE_SUFFIX`]; }',
                     "const REG = [{ name: 'FIXTURE_REQUIRED', required: true }, { name: 'FIXTURE_OPTIONAL', required: false }];",
-                    "for (const spec of REG) { if (spec.required && !process.env[spec.name]) throw new Error(spec.name); }",
+                    'for (const spec of REG) { if (spec.required && !process.env[spec.name]) throw new Error(spec.name); }',
                     "process.env.FIXTURE_WRITTEN = '1'; delete process.env.FIXTURE_DELETED;",
-                    "const d = process.env[someRuntimeName()];",
+                    'const d = process.env[someRuntimeName()];',
                 ].join('\n'),
             }),
         );
         const got = [...scan.keys.keys()].sort();
-        expect(got).toEqual(['ARB_FIXTURE_SUFFIX', 'BASE_FIXTURE_SUFFIX', 'BSC_FIXTURE_SUFFIX', 'ETH_FIXTURE_SUFFIX', 'FIXTURE_BRACKET', 'FIXTURE_HELPER', 'FIXTURE_LITERAL', 'FIXTURE_REQUIRED']);
+        expect(got).toEqual([
+            'ARB_FIXTURE_SUFFIX',
+            'BASE_FIXTURE_SUFFIX',
+            'BSC_FIXTURE_SUFFIX',
+            'ETH_FIXTURE_SUFFIX',
+            'FIXTURE_BRACKET',
+            'FIXTURE_HELPER',
+            'FIXTURE_LITERAL',
+            'FIXTURE_REQUIRED',
+        ]);
         expect(scan.unresolved.map((u) => u.expr)).toEqual(['someRuntimeName()']);
     });
 });

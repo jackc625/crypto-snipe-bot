@@ -1,8 +1,8 @@
 // SAFE-04 / D-07: must stay the FIRST statement; a direct start refuses here, before any stateful import runs (start via src/main.ts).
 import './guards/directEntry';
-import { ethers, Contract, WebSocketProvider } from "ethers";
-import { CONFIG } from "./config";
-import { getGasOptions } from "./utils/gasManager";
+import { ethers, Contract, WebSocketProvider } from 'ethers';
+import { CONFIG } from './config';
+import { getGasOptions } from './utils/gasManager';
 import {
     checkTokenMetadata,
     isLiquidityLocked,
@@ -16,7 +16,7 @@ import {
     hasMaxWalletOrTxLimits,
     // simulateSell REMOVED (Phase 24 plan 24-11, AUD-BUY-007, D-52): the dead "simulation" sent a
     // real approve of the whole balance outside withNonceLock; deleted from tokenSafety.ts.
-} from "./utils/tokenSafety";
+} from './utils/tokenSafety';
 import {
     // Plan 18-CR-01b fix-along: `checkHoneypotForChain` was dropped from the
     // V2 + V3 parallel banks because the on-chain `simulateHoneypotRoundtrip`
@@ -34,65 +34,106 @@ import {
     hasMaxWalletOrTxLimitsForChain,
     // isBlacklistedTokenForChain REMOVED (Phase 24 plan 24-11, AUD-BUY-013, OD-30, D-14): the anti-bot
     // selector scan could never match; the alerts and logs say "Antibot: not checked".
-} from "./utils/tokenSafety";
+} from './utils/tokenSafety';
 // HONEY-07 / HONEY-08 (plan 18-10): the in-place V2 + V3 gate replacements
 // dispatch through simulateHoneypotRoundtrip in src/utils/honeypot/index.ts.
 // V2 path: 3-arg call (ctx, dex, token); V3 path: 4-arg call passing the
 // runtime feeTier through to simulateViaContractV3 (iter-2 Blocker #1).
-import { simulateHoneypotRoundtrip } from "./utils/honeypot";
+import { simulateHoneypotRoundtrip } from './utils/honeypot';
 // HONEY-12 (plan 18-10): 9th gate on V2 parallel bank (6th on V3 parallel bank).
 // Detects mutable-tax / blacklist / pause / max-wallet setter selectors in the
 // token bytecode — closes the owner-flips-tax-mid-position attack vector that
 // the buy->sell roundtrip cannot catch.
-import { isMutableTokenForChain } from "./utils/honeypot/bytecodeScan";
+import { isMutableTokenForChain } from './utils/honeypot/bytecodeScan';
 // Plan 18-CR-03 fix-along: defense-in-depth sanitizer applied at alert sites
 // for any reason/revert string that flows into Telegram markdown + dashboard WS.
-import { sanitizeReason } from "./utils/honeypot/sanitize";
-import { escapeTelegramMarkdown } from "./utils/telegramMarkdown";
-import { redactText } from "./utils/redact";
+import { sanitizeReason } from './utils/honeypot/sanitize';
+import { escapeTelegramMarkdown } from './utils/telegramMarkdown';
+import { redactText } from './utils/redact';
 // BLOCKLIST REMOVED (Phase 24 plan 24-11, AUD-BUY-013, OD-30, D-14): two empty sets nothing filled;
 // src/utils/blocklist.ts is deleted and the alerts and logs say "Blocklist: not checked".
-import { sendTelegramAlert } from "./utils/notifier";
-import { sendCtxAlert } from "./utils/notifier";
-import { db, insertTradeInTransaction, isTokenSniped, selectOpenBuyOfToken, updateTradeStatusById, getTradeById, upsertExitState, selectClosedBeforeRowIntents, writeClosedBeforeRowRecords, getLpBaseline, getPauseState, setPauseState, forceWalCheckpoint, getResumeExitMonitorTrades, getResumeAntiRugTrades, claimOrCheckDbOwner, closeZeroBalancePosition, hasUnresolvedExitAttempt, setBuyGasWei, insertBuyIntent, appendIntentHash, resolveBuyIntent, selectUnresolvedIntents, getBuyIntent, parseIntentHashes, ownIntentHashes, insertTradeAndLinkIntent, insertTradeAndHoldIntent, resolveHeldIntentLanded, getIntentPoolForTrade, UNRESOLVED_INTENT_STATES } from "./utils/db";
-import type { BuyIntentRow, ClosedSellRecord, InsertTradeParams, IntentSignedHash } from "./utils/db";
-import type { BroadcastHandle, FinalityHandler, SignedAttempt } from "./utils/mevStrategies/types";
-import { BuyGasAboveMaxError } from "./utils/mevStrategies/types";
+import { sendTelegramAlert } from './utils/notifier';
+import { sendCtxAlert } from './utils/notifier';
+import {
+    db,
+    insertTradeInTransaction,
+    isTokenSniped,
+    selectOpenBuyOfToken,
+    updateTradeStatusById,
+    getTradeById,
+    upsertExitState,
+    selectClosedBeforeRowIntents,
+    writeClosedBeforeRowRecords,
+    getLpBaseline,
+    getPauseState,
+    setPauseState,
+    forceWalCheckpoint,
+    getResumeExitMonitorTrades,
+    getResumeAntiRugTrades,
+    claimOrCheckDbOwner,
+    closeZeroBalancePosition,
+    hasUnresolvedExitAttempt,
+    setBuyGasWei,
+    insertBuyIntent,
+    appendIntentHash,
+    resolveBuyIntent,
+    selectUnresolvedIntents,
+    getBuyIntent,
+    parseIntentHashes,
+    ownIntentHashes,
+    insertTradeAndLinkIntent,
+    insertTradeAndHoldIntent,
+    resolveHeldIntentLanded,
+    getIntentPoolForTrade,
+    UNRESOLVED_INTENT_STATES,
+} from './utils/db';
+import type { BuyIntentRow, ClosedSellRecord, InsertTradeParams, IntentSignedHash } from './utils/db';
+import type { BroadcastHandle, FinalityHandler, SignedAttempt } from './utils/mevStrategies/types';
+import { BuyGasAboveMaxError } from './utils/mevStrategies/types';
 // Phase 20 / OPS-LIVE-01 + OPS-LIVE-02 — preflight is called before chain-context
 // creation; checkWalletBalance is reused inside the mid-run setInterval so the
 // floor formula lives in one place (D-BALANCE-FLOOR / W4 fix per Plan 20-02).
-import { preflight, checkWalletBalance, checkEntryExitAffordability } from "./preflight";
+import { preflight, checkWalletBalance, checkEntryExitAffordability } from './preflight';
 // Phase 20 / OPS-LIVE-02 — mid-run undercut broadcasts pause_state_change so the
 // dashboard banner (Plan 20-05/06) reacts within one WS round-trip.
-import { broadcast } from "./api/ws/broadcaster";
-import { logger } from "./utils/logger";
-import { getProvider, getWallet, type WsSubscriber } from "./utils/provider";
-import { chunkRanges, getLogsChunked } from "./utils/logRange";
-import { withinRpcTimeout } from "./utils/boundedRequest";
-import { scanForWalletNonce } from "./utils/walletNonceScan";
-import { FACTORY_ABI, ROUTER_ABI, ERC20_ABI, PAIR_ABI, V3_FACTORY_ABI, V3_POOL_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from "./utils/abis";
-import { sendTxWithRetry, createMevStrategy, escalatePrivateBuy } from "./utils/txManager";
-import type { TransactionReceipt, TransactionRequest } from "ethers";
+import { broadcast } from './api/ws/broadcaster';
+import { logger } from './utils/logger';
+import { getProvider, getWallet, type WsSubscriber } from './utils/provider';
+import { chunkRanges, getLogsChunked } from './utils/logRange';
+import { withinRpcTimeout } from './utils/boundedRequest';
+import { scanForWalletNonce } from './utils/walletNonceScan';
+import { FACTORY_ABI, ROUTER_ABI, ERC20_ABI, PAIR_ABI, V3_FACTORY_ABI, V3_POOL_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './utils/abis';
+import { sendTxWithRetry, createMevStrategy, escalatePrivateBuy } from './utils/txManager';
+import type { TransactionReceipt, TransactionRequest } from 'ethers';
 // Phase 21.3 / Plan 21.3-03 (STOP-THE-LINE-05-B/C): the deliberate buy's
 // no-double-buy guard reconciles the REAL broadcast hash via reconcileInclusion +
 // buildReconcileConfig('buy') (the independent higher buy ceiling + confirm window
 // from plan 01). Plan 24-11 Task 4 (AUD-BUY-003, D-09): both deliberate legs take their floor from
 // the one helper floorFromQuote (src/utils/minOut.ts), not from the exit ladder's computePublicMinOut.
-import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, publicFeeOverrides } from "./utils/mevStrategies/reconciliation";
+import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, publicFeeOverrides } from './utils/mevStrategies/reconciliation';
 // Phase 21.2 Plan 21.2-13 / WR-01 (D-NONCE-AUTHORITY-ALL): the buy entry path
 // joins the bot-wide per-wallet nonce authority. Every signing submit — buys,
 // sells, anti-rug, public fallback, approvals, partial sells — routes through
 // withNonceLock so a buy and a concurrent same-wallet sell/anti-rug can never
 // fetch getTransactionCount('latest') and sign against the SAME nonce.
-import { NonceLockError, assertNonceLockBounds, withNonceLock } from "./utils/nonceAuthority";
+import { NonceLockError, assertNonceLockBounds, withNonceLock } from './utils/nonceAuthority';
 // Phase 24 plan 24-18 Task 2 (AUD-BUY-011, OD-29, D-46): the dashboard per-chain Stop, read by every buy entry point.
-import { chainPoller, isChainStopped, registerChainPoller, stopAllChainPollers, type ChainPollerHandle } from "./chainStop";
-import { settleUnderLock } from "./utils/txSettle";
+import { chainPoller, isChainStopped, registerChainPoller, stopAllChainPollers, type ChainPollerHandle } from './chainStop';
+import { settleUnderLock } from './utils/txSettle';
+import { clearAllTimers, hasExitMonitorTimer } from './utils/exitManager';
 import {
-    clearAllTimers,
-    hasExitMonitorTimer,
-} from "./utils/exitManager";
-import { startExitMonitor, resumeExitMonitor, setExitWorkerWatchdog, exitGiveUpMs, stopMonitoringReorgedBuy, registerIntentPosition, rebindExitPosition, liveExitState, serializeExitState, reconcileExitAttempts, type IntentSellRecord } from './exitEngine';
+    startExitMonitor,
+    resumeExitMonitor,
+    setExitWorkerWatchdog,
+    exitGiveUpMs,
+    stopMonitoringReorgedBuy,
+    registerIntentPosition,
+    rebindExitPosition,
+    liveExitState,
+    serializeExitState,
+    reconcileExitAttempts,
+    type IntentSellRecord,
+} from './exitEngine';
 import { positionDexUnresolved, storedPositionDex } from './utils/positionDex';
 import { approvePrivately } from './utils/privateApproval';
 import { intentRef, positionKey, tradeRef } from './utils/positionRef';
@@ -114,8 +155,8 @@ import {
     createChainContext,
     getEnabledChains,
     isDexV2,
-    isDexV3
-} from "./chainRegistry";
+    isDexV3,
+} from './chainRegistry';
 // Phase 19 / Plan 19-05 — anti-rug wiring imports. snapshotLpBaseline writes
 // the V2/V3 LP baseline at buy success; registerAntiRugPosition hooks the
 // position into the per-chain WS dispatch; verifyAllowlistAtStartup is the
@@ -124,7 +165,15 @@ import {
 import { snapshotLpBaseline, readLpBaseline, persistLpBaseline, type LpBaselineReading } from './anti-rug/lpBaseline';
 import { registerAntiRugPosition, startChainAntiRugListener, rebindAntiRugPosition, getRegisteredPositions, stopAntiRugHttpPollers } from './anti-rug/detector';
 import { findAllowlistEntriesWithoutCode, verifyAllowlistAtStartup } from './anti-rug/allowlist';
-import { canSnipe, recordSnipe, reserveRiskBudget, releaseRiskBudget, evaluateDeliberateBuyGuards, DELIBERATE_BUY_GUARDS, type RiskReservation } from "./riskManager";
+import {
+    canSnipe,
+    recordSnipe,
+    reserveRiskBudget,
+    releaseRiskBudget,
+    evaluateDeliberateBuyGuards,
+    DELIBERATE_BUY_GUARDS,
+    type RiskReservation,
+} from './riskManager';
 import { isCircuitBreakerTripped, restoreCircuitBreakers } from './anti-rug/circuitBreaker';
 import { recordDryRunOutcomes, DRY_RUN_OUTCOME_INTERVAL_MS } from './anti-rug/dryRunOutcomes';
 import * as readline from 'readline';
@@ -139,13 +188,7 @@ const log = logger.child({ module: 'bot' });
 // V3 helper functions (QuoterV2 pricing, liquidity wait, min liquidity check)
 // ---------------------------------------------------------------------------
 
-async function getV3Price(
-    ctx: ChainContext,
-    quoterAddress: string,
-    tokenAddress: string,
-    feeTier: number,
-    amount: bigint
-): Promise<bigint | null> {
+async function getV3Price(ctx: ChainContext, quoterAddress: string, tokenAddress: string, feeTier: number, amount: bigint): Promise<bigint | null> {
     const quoter = new Contract(quoterAddress, V3_QUOTER_V2_ABI, ctx.httpProvider);
     try {
         const quoteParams = {
@@ -162,11 +205,7 @@ async function getV3Price(
     }
 }
 
-export async function waitForLiquidity(
-    ctx: ChainContext,
-    poolAddress: string,
-    blockNumber: number
-): Promise<boolean> {
+export async function waitForLiquidity(ctx: ChainContext, poolAddress: string, blockNumber: number): Promise<boolean> {
     const pool = new Contract(poolAddress, V3_POOL_ABI, ctx.httpProvider);
 
     // D-02: Same-block check first -- atomic launch scripts emit PoolCreated + Mint in one block
@@ -212,7 +251,10 @@ export async function waitForLiquidity(
             },
             (err: unknown) => {
                 if (settled) return;
-                ctx.log.warn({ err, pool: poolAddress, op: 'dex.v3.mint-watch.failed' }, 'The Mint watch could not start (its provider is gone): dropping the opportunity');
+                ctx.log.warn(
+                    { err, pool: poolAddress, op: 'dex.v3.mint-watch.failed' },
+                    'The Mint watch could not start (its provider is gone): dropping the opportunity',
+                );
                 finish(false);
             },
         );
@@ -258,7 +300,10 @@ async function watchPoolMints(ctx: ChainContext, pool: string, onMint: () => voi
         });
         return () => {
             active = false;
-            if (!socket.destroyed) void Promise.resolve().then(() => socket.send('eth_unsubscribe', [id])).catch(() => undefined);
+            if (!socket.destroyed)
+                void Promise.resolve()
+                    .then(() => socket.send('eth_unsubscribe', [id]))
+                    .catch(() => undefined);
         };
     }
     const contract = new Contract(pool, V3_POOL_ABI, ws || ctx.httpProvider);
@@ -409,7 +454,13 @@ async function capBuyGasLimit(ctx: ChainContext, tx: TransactionRequest, token: 
  * shutdown check of its caller, which throws to refuse that attempt's signature. Only a new signature is
  * refused: an attempt already sent still settles, decided from chain truth by the caller.
  */
-function cappedBuyBuilder(ctx: ChainContext, txBuilder: () => Promise<TransactionRequest>, token: string, route: string, refuseAttempt: () => void): () => Promise<TransactionRequest> {
+function cappedBuyBuilder(
+    ctx: ChainContext,
+    txBuilder: () => Promise<TransactionRequest>,
+    token: string,
+    route: string,
+    refuseAttempt: () => void,
+): () => Promise<TransactionRequest> {
     return async () => {
         const tx = await capBuyGasLimit(ctx, await txBuilder(), token, route);
         refuseAttempt();
@@ -431,7 +482,17 @@ function takeoverAppendFailed(
     once: { sent: boolean },
 ): void {
     ctx.log.error(
-        { op: 'tx.takeover.record-failed', where: 'buy-intent', intentId: f.intentId, lenderOp: f.lenderOp, takerOp: f.takerOp, token: f.token, hash: f.hash, nonce: f.nonce, err },
+        {
+            op: 'tx.takeover.record-failed',
+            where: 'buy-intent',
+            intentId: f.intentId,
+            lenderOp: f.lenderOp,
+            takerOp: f.takerOp,
+            token: f.token,
+            hash: f.hash,
+            nonce: f.nonce,
+            err,
+        },
         `Buy intent ${f.intentId} could not record the takeover transaction ${f.hash} of ${f.takerOp} at nonce ${f.nonce}; the takeover is sent anyway`,
     );
     if (once.sent) return;
@@ -440,7 +501,9 @@ function takeoverAppendFailed(
         ctx,
         `*[TAKEOVER NOT RECORDED]* \`${f.token}\` on ${ctx.chain.name}: the buy (intent ${f.intentId}, op ${f.lenderOp}) could not record the anti-rug transaction ${f.hash} (${f.takerOp}) ` +
             `that takes its nonce ${f.nonce} over (${err instanceof Error ? err.message : String(err)}). The anti-rug transaction is sent anyway. If the buy is later reported as a nonce used by another transaction, that transaction is this anti-rug one.`,
-    ).catch((e: unknown) => ctx.log.warn({ err: e, op: 'tx.takeover.alert-failed', intentId: f.intentId }, 'The takeover-not-recorded alert could not be sent'));
+    ).catch((e: unknown) =>
+        ctx.log.warn({ err: e, op: 'tx.takeover.alert-failed', intentId: f.intentId }, 'The takeover-not-recorded alert could not be sent'),
+    );
 }
 
 /**
@@ -467,97 +530,113 @@ export async function submitBuyTx(
     handle.leg = 'buy';
     // Plan 24-12 Task 10 (D-57): the token is named in the buy settle's takeover grant and alerts.
     handle.token = intent.token;
-    return withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
-        // D-12 (plan 24-10, AUD-DB-004; OD-18): the write-ahead intent, inside the nonce lock and before
-        // the strategy runs. better-sqlite3 commits it before the next line, so from here on a crash,
-        // kill or stop leaves a durable record that boot reconciliation checks against the chain.
-        // created_block is the head now: the lower bound of the reconciliation's nonce-identity scan.
-        const createdBlock = await ctx.httpProvider.getBlockNumber();
-        // Plan 24-18 Task 2 (AUD-BUY-011, OD-29, D-46; review concern L425@0b6e6a0): a buy that passed
-        // its entry checks and then waited for this lock while the operator pressed Stop for the chain
-        // (or the global pause) is dropped here, after the last await and before the intent row and the
-        // first signature; its handler then releases the claim and the risk reservation.
-        refuseIfStoppedOrPaused(ctx);
-        // Plan 24-10 Task 6 (AUD-BUY-004, OD-28, D-13): re-checked inside the lock, in the same
-        // synchronous step as the intent insert: a token this chain already holds (its trades row), or
-        // one with an unresolved buy intent (a buy whose outcome is still open, from this process or
-        // an earlier one), is not bought again.
-        refuseIfTokenHeld(ctx, intent.token);
-        // Plan 24-10 Task 7 (AUD-BUY-010, OD-28, D-13): the caps are re-checked inside the lock without
-        // this buy's own reservation, and the reservation is handed to the intent row in the same
-        // synchronous step that inserts it (no await between): from here the intent carries the slot
-        // and the exposure, so the buy is counted exactly once (riskManager.ts, the hand-over rule).
-        const recheck = canSnipe(ctx.chain.name, ctx.chain.snipeAmount, ctx.chain.maxCapital, { exclude: intent.reservation ?? null });
-        if (!recheck.allowed) throw new BuySkipError('buy.skip.risk', `the risk re-check inside the wallet lock refused the buy (${recheck.reason}: ${recheck.details})`);
-        const id = Number(
-            insertBuyIntent.run({
-                chain: ctx.chain.name,
-                token: intent.token,
-                wallet: ctx.wallet.address,
-                source: intent.source,
-                poolType: intent.poolType,
-                dexName: intent.dexName,
-                feeTier: intent.feeTier,
-                pairOrPool: intent.pairOrPool,
-                amountInWei: intent.amountInWei.toString(),
-                createdBlock,
-            }).lastInsertRowid,
-        );
-        intent.id = id;
-        releaseRiskBudget(intent.reservation);
-        // Each attempt's signed hash, nonce and validity window are appended BEFORE its send (the
-        // strategies' onSigned hook): a Flashbots bundle's last target block, else the swap deadline.
-        // Plan 24-12 Task 10 (D-57): an anti-rug transaction that takes this buy's settling nonce over is
-        // appended too, tagged takeover (it extends no window), before it is broadcast. Plan 24-30 Task 2
-        // (AUD-TX-052, D-600): the bloXroute nonce cancel's own transfer is appended tagged cancel, never as a
-        // buy hash (a status-1 receipt of it is not a landed buy).
-        // Plan 24-31 Task 1 (AUD-EXIT-049, 24-REVIEW.md WR-75, D-57): a takeover-tagged hash that cannot be appended is
-        // logged and alerted (takeoverAppendFailed), never thrown to the anti-rug taker; this buy's own hashes still throw.
-        const takeoverAlert = { sent: false };
-        handle.onSigned = (a) => {
-            const el = a.takeover !== undefined
-                ? { hash: a.hash, nonce: a.nonce, takeover: a.takeover }
-                : a.cancel === true
-                  ? { hash: a.hash, nonce: a.nonce, cancel: true as const }
-                  : a.lastTargetBlock !== undefined
-                    ? { hash: a.hash, nonce: a.nonce, lastTargetBlock: a.lastTargetBlock }
-                    : { hash: a.hash, nonce: a.nonce, deadlineTs: intent.deadlineTs };
-            if (a.takeover !== undefined) {
-                try {
-                    appendIntentHash.run(id, el);
-                    inFlightBuys.add(id);
-                } catch (err) {
-                    takeoverAppendFailed(ctx, { intentId: id, lenderOp: 'buy.snipe', token: intent.token, hash: a.hash, nonce: a.nonce, takerOp: a.takeover.by }, err, takeoverAlert);
+    return withNonceLock(
+        ctx.chain.name,
+        ctx.wallet.address,
+        async () => {
+            // D-12 (plan 24-10, AUD-DB-004; OD-18): the write-ahead intent, inside the nonce lock and before
+            // the strategy runs. better-sqlite3 commits it before the next line, so from here on a crash,
+            // kill or stop leaves a durable record that boot reconciliation checks against the chain.
+            // created_block is the head now: the lower bound of the reconciliation's nonce-identity scan.
+            const createdBlock = await ctx.httpProvider.getBlockNumber();
+            // Plan 24-18 Task 2 (AUD-BUY-011, OD-29, D-46; review concern L425@0b6e6a0): a buy that passed
+            // its entry checks and then waited for this lock while the operator pressed Stop for the chain
+            // (or the global pause) is dropped here, after the last await and before the intent row and the
+            // first signature; its handler then releases the claim and the risk reservation.
+            refuseIfStoppedOrPaused(ctx);
+            // Plan 24-10 Task 6 (AUD-BUY-004, OD-28, D-13): re-checked inside the lock, in the same
+            // synchronous step as the intent insert: a token this chain already holds (its trades row), or
+            // one with an unresolved buy intent (a buy whose outcome is still open, from this process or
+            // an earlier one), is not bought again.
+            refuseIfTokenHeld(ctx, intent.token);
+            // Plan 24-10 Task 7 (AUD-BUY-010, OD-28, D-13): the caps are re-checked inside the lock without
+            // this buy's own reservation, and the reservation is handed to the intent row in the same
+            // synchronous step that inserts it (no await between): from here the intent carries the slot
+            // and the exposure, so the buy is counted exactly once (riskManager.ts, the hand-over rule).
+            const recheck = canSnipe(ctx.chain.name, ctx.chain.snipeAmount, ctx.chain.maxCapital, { exclude: intent.reservation ?? null });
+            if (!recheck.allowed)
+                throw new BuySkipError('buy.skip.risk', `the risk re-check inside the wallet lock refused the buy (${recheck.reason}: ${recheck.details})`);
+            const id = Number(
+                insertBuyIntent.run({
+                    chain: ctx.chain.name,
+                    token: intent.token,
+                    wallet: ctx.wallet.address,
+                    source: intent.source,
+                    poolType: intent.poolType,
+                    dexName: intent.dexName,
+                    feeTier: intent.feeTier,
+                    pairOrPool: intent.pairOrPool,
+                    amountInWei: intent.amountInWei.toString(),
+                    createdBlock,
+                }).lastInsertRowid,
+            );
+            intent.id = id;
+            releaseRiskBudget(intent.reservation);
+            // Each attempt's signed hash, nonce and validity window are appended BEFORE its send (the
+            // strategies' onSigned hook): a Flashbots bundle's last target block, else the swap deadline.
+            // Plan 24-12 Task 10 (D-57): an anti-rug transaction that takes this buy's settling nonce over is
+            // appended too, tagged takeover (it extends no window), before it is broadcast. Plan 24-30 Task 2
+            // (AUD-TX-052, D-600): the bloXroute nonce cancel's own transfer is appended tagged cancel, never as a
+            // buy hash (a status-1 receipt of it is not a landed buy).
+            // Plan 24-31 Task 1 (AUD-EXIT-049, 24-REVIEW.md WR-75, D-57): a takeover-tagged hash that cannot be appended is
+            // logged and alerted (takeoverAppendFailed), never thrown to the anti-rug taker; this buy's own hashes still throw.
+            const takeoverAlert = { sent: false };
+            handle.onSigned = (a) => {
+                const el =
+                    a.takeover !== undefined
+                        ? { hash: a.hash, nonce: a.nonce, takeover: a.takeover }
+                        : a.cancel === true
+                          ? { hash: a.hash, nonce: a.nonce, cancel: true as const }
+                          : a.lastTargetBlock !== undefined
+                            ? { hash: a.hash, nonce: a.nonce, lastTargetBlock: a.lastTargetBlock }
+                            : { hash: a.hash, nonce: a.nonce, deadlineTs: intent.deadlineTs };
+                if (a.takeover !== undefined) {
+                    try {
+                        appendIntentHash.run(id, el);
+                        inFlightBuys.add(id);
+                    } catch (err) {
+                        takeoverAppendFailed(
+                            ctx,
+                            { intentId: id, lenderOp: 'buy.snipe', token: intent.token, hash: a.hash, nonce: a.nonce, takerOp: a.takeover.by },
+                            err,
+                            takeoverAlert,
+                        );
+                    }
+                    return;
                 }
-                return;
+                appendIntentHash.run(id, el);
+                inFlightBuys.add(id);
+            };
+            try {
+                return await sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, handle);
+            } catch (e) {
+                // D-13: an intent that never reached 'signed' (a refusal or failure before anything was
+                // signed) is resolved not-landed in this same synchronous step, still inside the lock, so
+                // it holds nothing; a signed one is left to chain truth.
+                const row = getBuyIntent.get(id);
+                if (row && row.state === 'claimed') {
+                    resolveBuyIntent.run({
+                        id,
+                        state: 'not-landed',
+                        reason: `refused-before-sign: ${(e instanceof Error ? e.message : String(e)).slice(0, 300)}`,
+                    });
+                } else if (row && row.state === 'signed' && !isBuyPreempted(e) && handle.sendStarted === true) {
+                    // Plan 24-10 Task 4 (AUD-BUY-002, OD-27, D-12): a signed buy that threw after an attempt's
+                    // send started (the strategy sets the handle's sendStarted right before its first network
+                    // send; a hash that was signed but never sent, such as a bundle whose simulation failed,
+                    // cannot land) while
+                    // one of its recorded windows is still open could still land on this nonce, so the lock
+                    // (and the claim) is kept and the chain re-checked each block until a receipt appears, the
+                    // nonce is used, or every window has passed (bounded by the window itself); the handler
+                    // then decides the outcome from chain truth. AUD-TX-008's bounded relay call keeps freeing
+                    // the lock when nothing was sent.
+                    await holdWhileBuyCanLand(ctx, row, e);
+                }
+                throw e;
             }
-            appendIntentHash.run(id, el);
-            inFlightBuys.add(id);
-        };
-        try {
-            return await sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, handle);
-        } catch (e) {
-            // D-13: an intent that never reached 'signed' (a refusal or failure before anything was
-            // signed) is resolved not-landed in this same synchronous step, still inside the lock, so
-            // it holds nothing; a signed one is left to chain truth.
-            const row = getBuyIntent.get(id);
-            if (row && row.state === 'claimed') {
-                resolveBuyIntent.run({ id, state: 'not-landed', reason: `refused-before-sign: ${(e instanceof Error ? e.message : String(e)).slice(0, 300)}` });
-            } else if (row && row.state === 'signed' && !isBuyPreempted(e) && handle.sendStarted === true) {
-                // Plan 24-10 Task 4 (AUD-BUY-002, OD-27, D-12): a signed buy that threw after an attempt's
-                // send started (the strategy sets the handle's sendStarted right before its first network
-                // send; a hash that was signed but never sent, such as a bundle whose simulation failed,
-                // cannot land) while
-                // one of its recorded windows is still open could still land on this nonce, so the lock
-                // (and the claim) is kept and the chain re-checked each block until a receipt appears, the
-                // nonce is used, or every window has passed (bounded by the window itself); the handler
-                // then decides the outcome from chain truth. AUD-TX-008's bounded relay call keeps freeing
-                // the lock when nothing was sent.
-                await holdWhileBuyCanLand(ctx, row, e);
-            }
-            throw e;
-        }
-    }, { op: 'buy.snipe' });
+        },
+        { op: 'buy.snipe' },
+    );
 }
 
 /**
@@ -600,7 +679,10 @@ function endInFlightBuy(id: number | null): void {
 /** The drain: null when no buy is in flight, else a promise that settles when the last one ends. */
 function drainInFlightBuys(): Promise<void> | null {
     if (inFlightBuys.size === 0) return null;
-    log.info({ op: 'shutdown.drain.in-flight-buys', intents: [...inFlightBuys] }, 'Waiting for in-flight buys to write their trades row and arm the position before closing the database');
+    log.info(
+        { op: 'shutdown.drain.in-flight-buys', intents: [...inFlightBuys] },
+        'Waiting for in-flight buys to write their trades row and arm the position before closing the database',
+    );
     return new Promise<void>((resolve) => inFlightWaiters.push(resolve));
 }
 
@@ -652,7 +734,10 @@ function claimBuy(ctx: ChainContext, token: string, source: string): string | nu
     }
     const key = buyClaimKey(ctx.chain.name, token);
     if (buyClaims.has(key)) {
-        ctx.log.info({ op: 'buy.skip.claimed', token, chain: ctx.chain.name, source }, 'Token already claimed by a buy in progress on this chain, skipping this detection');
+        ctx.log.info(
+            { op: 'buy.skip.claimed', token, chain: ctx.chain.name, source },
+            'Token already claimed by a buy in progress on this chain, skipping this detection',
+        );
         return null;
     }
     buyClaims.add(key);
@@ -719,26 +804,55 @@ interface DeliberateRun {
  * refused) and inside the nonce lock right before the intent row (refuseDeliberateIfHeld, for a snipe that
  * landed while the operator typed). Not one of D-26's guards: it cannot be overridden.
  */
-function deliberateHeldReason(ctx: ChainContext, token: string): { reason: 'open-position' | 'intent-unresolved'; detail: string; tradeId: number | null; intentId: number | null } | null {
+function deliberateHeldReason(
+    ctx: ChainContext,
+    token: string,
+): { reason: 'open-position' | 'intent-unresolved'; detail: string; tradeId: number | null; intentId: number | null } | null {
     const t = token.toLowerCase();
     const open = selectOpenBuyOfToken.get(t, ctx.chain.name) as { id: number; status: string } | undefined;
     if (open) {
-        return { reason: 'open-position', detail: `the chain ${ctx.chain.name} still holds an open position in the token ${t} (trade ${open.id}); a deliberate buy cannot add to an open position`, tradeId: open.id, intentId: null };
+        return {
+            reason: 'open-position',
+            detail: `the chain ${ctx.chain.name} still holds an open position in the token ${t} (trade ${open.id}); a deliberate buy cannot add to an open position`,
+            tradeId: open.id,
+            intentId: null,
+        };
     }
     const intent = selectUnresolvedIntents.all().find((r) => r.chain === ctx.chain.name && r.token.toLowerCase() === t);
     if (intent) {
-        return { reason: 'intent-unresolved', detail: `the token ${t} has an unresolved buy intent (${intent.id}, ${intent.state}) on ${ctx.chain.name}`, tradeId: null, intentId: intent.id };
+        return {
+            reason: 'intent-unresolved',
+            detail: `the token ${t} has an unresolved buy intent (${intent.id}, ${intent.state}) on ${ctx.chain.name}`,
+            tradeId: null,
+            intentId: intent.id,
+        };
     }
     return null;
 }
 
 /** Log (op deliberate.skip.held) and alert a deliberate buy refused because the chain still holds the token (D-70); not awaited. */
-function logDeliberateHeld(ctx: ChainContext, token: string, held: NonNullable<ReturnType<typeof deliberateHeldReason>>, where: 'before-confirmation' | 'in-lock'): void {
+function logDeliberateHeld(
+    ctx: ChainContext,
+    token: string,
+    held: NonNullable<ReturnType<typeof deliberateHeldReason>>,
+    where: 'before-confirmation' | 'in-lock',
+): void {
     ctx.log.warn(
-        { op: 'deliberate.skip.held', token, chain: ctx.chain.name, reason: held.reason, where, tradeId: held.tradeId, intentId: held.intentId, detail: held.detail },
+        {
+            op: 'deliberate.skip.held',
+            token,
+            chain: ctx.chain.name,
+            reason: held.reason,
+            where,
+            tradeId: held.tradeId,
+            intentId: held.intentId,
+            detail: held.detail,
+        },
         `Deliberate buy REFUSED (${where}): ${held.detail}; nothing was sent. The bot keeps running.`,
     );
-    sendCtxAlert(ctx, `*[DELIBERATE BUY REFUSED]* \`${token}\` on ${ctx.chain.name}: ${held.detail}; nothing was sent.`).catch((e: unknown) => ctx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent'));
+    sendCtxAlert(ctx, `*[DELIBERATE BUY REFUSED]* \`${token}\` on ${ctx.chain.name}: ${held.detail}; nothing was sent.`).catch((e: unknown) =>
+        ctx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent'),
+    );
 }
 
 /**
@@ -776,19 +890,33 @@ function deliberateGuardState(ctx: ChainContext): { paused: boolean; breakerTrip
  * the buy's own intent row, left out of the in-flight buys (its amount is counted by itself), so the
  * buy does not refuse itself on the cooldown or the caps.
  */
-function refuseDeliberateAtSign(ctx: ChainContext, token: string, amountWei: bigint, authorization: DeliberateBuyAuthorization | undefined, ownIntentId: number | null = null): void {
+function refuseDeliberateAtSign(
+    ctx: ChainContext,
+    token: string,
+    amountWei: bigint,
+    authorization: DeliberateBuyAuthorization | undefined,
+    ownIntentId: number | null = null,
+): void {
     const refuse = (guards: string[], why: string): never => refuseDeliberateSignature(ctx, token, amountWei, guards, why, 'no buy was sent');
     // Plan 24-25 Task 2 (AUD-BUY-045, CR-04, D-63): a shutdown that began refuses first (no override).
     if (isShuttingDown()) refuse(['shutting-down'], 'a shutdown of the bot began');
     if (isChainStopped(ctx.chain.name)) refuse(['chain-stopped'], `the chain ${ctx.chain.name} was stopped from the dashboard`);
     if (authorization) {
-        const same = authorization.chain === ctx.chain.name && authorization.token.toLowerCase() === token.toLowerCase() && authorization.amountWei === amountWei;
+        const same =
+            authorization.chain === ctx.chain.name && authorization.token.toLowerCase() === token.toLowerCase() && authorization.amountWei === amountWei;
         if (!same) {
-            refuse(['authorization'], `the authorization (${authorization.chain} ${authorization.token} ${authorization.amountWei}) does not match this buy (${ctx.chain.name} ${token} ${amountWei})`);
+            refuse(
+                ['authorization'],
+                `the authorization (${authorization.chain} ${authorization.token} ${authorization.amountWei}) does not match this buy (${ctx.chain.name} ${token} ${amountWei})`,
+            );
         }
     }
     const overridden = new Set(authorization?.overriddenGuards ?? []);
-    const refusing = evaluateDeliberateBuyGuards(ctx, { amountWei }, { excludeReservation: authorization?.reservation ?? null, excludeIntentId: ownIntentId, state: deliberateGuardState(ctx) }).filter((g) => !overridden.has(g));
+    const refusing = evaluateDeliberateBuyGuards(
+        ctx,
+        { amountWei },
+        { excludeReservation: authorization?.reservation ?? null, excludeIntentId: ownIntentId, state: deliberateGuardState(ctx) },
+    ).filter((g) => !overridden.has(g));
     if (refusing.length > 0) refuse(refusing, `${refusing.join(', ')} refused at signing time`);
 }
 
@@ -797,8 +925,13 @@ function refuseDeliberateAtSign(ctx: ChainContext, token: string, amountWei: big
  * awaited, D-33), and thrown as DeliberateBuyRefused('<why>; <outcome>').
  */
 function refuseDeliberateSignature(ctx: ChainContext, token: string, amountWei: bigint, guards: string[], why: string, outcome: string): never {
-    ctx.log.warn({ op: 'deliberate.refused.at-sign', token, chain: ctx.chain.name, guards, amountWei: amountWei.toString(), reason: why }, `Deliberate buy REFUSED at signing time (${why}); ${outcome}`);
-    sendCtxAlert(ctx, `*[DELIBERATE BUY REFUSED AT SIGNING]* \`${token}\` on ${ctx.chain.name}: ${why}; ${outcome}.`).catch((e: unknown) => ctx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent'));
+    ctx.log.warn(
+        { op: 'deliberate.refused.at-sign', token, chain: ctx.chain.name, guards, amountWei: amountWei.toString(), reason: why },
+        `Deliberate buy REFUSED at signing time (${why}); ${outcome}`,
+    );
+    sendCtxAlert(ctx, `*[DELIBERATE BUY REFUSED AT SIGNING]* \`${token}\` on ${ctx.chain.name}: ${why}; ${outcome}.`).catch((e: unknown) =>
+        ctx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent'),
+    );
     throw new DeliberateBuyRefused(`${why}; ${outcome}`);
 }
 
@@ -813,10 +946,13 @@ function refuseDeliberateSignature(ctx: ChainContext, token: string, amountWei: 
 function refuseDeliberateAttempt(ctx: ChainContext, token: string, amountWei: bigint, authorization: DeliberateBuyAuthorization | undefined): void {
     const outcome = 'no further private attempt was signed (an attempt already sent settles from chain truth), and no public buy is sent';
     if (isShuttingDown()) refuseDeliberateSignature(ctx, token, amountWei, ['shutting-down'], 'a shutdown of the bot began', outcome);
-    if (isChainStopped(ctx.chain.name)) refuseDeliberateSignature(ctx, token, amountWei, ['chain-stopped'], `the chain ${ctx.chain.name} was stopped from the dashboard`, outcome);
+    if (isChainStopped(ctx.chain.name))
+        refuseDeliberateSignature(ctx, token, amountWei, ['chain-stopped'], `the chain ${ctx.chain.name} was stopped from the dashboard`, outcome);
     const overridden = new Set(authorization?.overriddenGuards ?? []);
     const state = deliberateGuardState(ctx);
-    const refusing = [state.breakerTripped ? 'circuit-breaker' : null, state.paused ? 'pause' : null].filter((g): g is string => g !== null && !overridden.has(g));
+    const refusing = [state.breakerTripped ? 'circuit-breaker' : null, state.paused ? 'pause' : null].filter(
+        (g): g is string => g !== null && !overridden.has(g),
+    );
     if (refusing.length > 0) refuseDeliberateSignature(ctx, token, amountWei, refusing, `${refusing.join(', ')} refused a further private attempt`, outcome);
 }
 
@@ -834,7 +970,13 @@ function refuseDeliberateIfHeld(ctx: ChainContext, token: string): void {
 
 class BuySkipError extends Error {
     constructor(
-        readonly op: 'buy.skip.sniped' | 'buy.skip.intent-unresolved' | 'buy.skip.risk' | 'buy.skip.chain-stopped-at-sign' | 'buy.skip.paused-at-sign' | 'buy.skip.shutting-down',
+        readonly op:
+            | 'buy.skip.sniped'
+            | 'buy.skip.intent-unresolved'
+            | 'buy.skip.risk'
+            | 'buy.skip.chain-stopped-at-sign'
+            | 'buy.skip.paused-at-sign'
+            | 'buy.skip.shutting-down',
         message: string,
         readonly intentId: number | null = null,
     ) {
@@ -856,9 +998,13 @@ class BuySkipError extends Error {
  * from chain truth (submitBuyTx's catch, settleSnipeAfterError).
  */
 function refuseIfStoppedOrPaused(ctx: ChainContext, at: 'sign' | 'attempt' = 'sign'): void {
-    const when = at === 'sign' ? 'while the buy waited for the wallet; nothing was signed' : 'before this buy attempt was signed; no further attempt is signed (an attempt already sent settles from chain truth)';
+    const when =
+        at === 'sign'
+            ? 'while the buy waited for the wallet; nothing was signed'
+            : 'before this buy attempt was signed; no further attempt is signed (an attempt already sent settles from chain truth)';
     if (isShuttingDown()) throw new BuySkipError('buy.skip.shutting-down', `a shutdown of the bot began ${when}`);
-    if (isChainStopped(ctx.chain.name)) throw new BuySkipError('buy.skip.chain-stopped-at-sign', `the chain ${ctx.chain.name} was stopped from the dashboard ${when}`);
+    if (isChainStopped(ctx.chain.name))
+        throw new BuySkipError('buy.skip.chain-stopped-at-sign', `the chain ${ctx.chain.name} was stopped from the dashboard ${when}`);
     if ((getPauseState.get() as { paused: number }).paused === 1) throw new BuySkipError('buy.skip.paused-at-sign', `the bot was paused ${when}`);
 }
 
@@ -867,7 +1013,12 @@ function refuseIfTokenHeld(ctx: ChainContext, token: string): void {
     const t = token.toLowerCase();
     if (isTokenSniped.get(t, ctx.chain.name)) throw new BuySkipError('buy.skip.sniped', `the token ${t} already has a trades row on ${ctx.chain.name}`);
     const open = selectUnresolvedIntents.all().find((r) => r.chain === ctx.chain.name && r.token.toLowerCase() === t);
-    if (open) throw new BuySkipError('buy.skip.intent-unresolved', `the token ${t} has an unresolved buy intent (${open.id}, ${open.state}) on ${ctx.chain.name}`, open.id);
+    if (open)
+        throw new BuySkipError(
+            'buy.skip.intent-unresolved',
+            `the token ${t} has an unresolved buy intent (${open.id}, ${open.state}) on ${ctx.chain.name}`,
+            open.id,
+        );
 }
 
 /** True for the error a buy escalation gives up with when it yields to an anti-rug exit (D-02). */
@@ -888,7 +1039,15 @@ async function reportBuyPreempted(ctx: ChainContext, token: string, kind: 'snipe
     const cause = err.cause as { via?: string; takeoverHash?: string } | undefined;
     if (cause?.via === 'nonce-takeover') {
         ctx.log.warn(
-            { op: 'buy.preempted-by-antirug', token, chain: ctx.chain.name, kind, via: 'nonce-takeover', takeoverHash: cause.takeoverHash ?? null, reason: err.message },
+            {
+                op: 'buy.preempted-by-antirug',
+                token,
+                chain: ctx.chain.name,
+                kind,
+                via: 'nonce-takeover',
+                takeoverHash: cause.takeoverHash ?? null,
+                reason: err.message,
+            },
             'Buy gave up for an anti-rug exit that took its settling nonce over: nothing was bought, and it is not retried',
         );
         return;
@@ -998,11 +1157,17 @@ function buyFinalityWatch(ctx: ChainContext, tokenAddress: string, deadlineSec: 
             }),
         ]);
         if (tradeId === null) {
-            ctx.log.warn({ token: tokenAddress, hash: info.hash, outcome: outcome.kind, op: 'mev.inclusion.reorged-unbound' }, 'Buy inclusion changed after a reorg, but the buy wrote no trades row; nothing to repair');
+            ctx.log.warn(
+                { token: tokenAddress, hash: info.hash, outcome: outcome.kind, op: 'mev.inclusion.reorged-unbound' },
+                'Buy inclusion changed after a reorg, but the buy wrote no trades row; nothing to repair',
+            );
             return;
         }
         if (outcome.kind === 'relanded') {
-            ctx.log.warn({ token: tokenAddress, tradeId, hash: info.hash, block: outcome.blockNumber, op: 'buy.inclusion.relanded' }, 'Buy relanded in another block after a reorg (a buy row stores no block)');
+            ctx.log.warn(
+                { token: tokenAddress, tradeId, hash: info.hash, block: outcome.blockNumber, op: 'buy.inclusion.relanded' },
+                'Buy relanded in another block after a reorg (a buy row stores no block)',
+            );
             return;
         }
         const token = new Contract(tokenAddress, ERC20_ABI, ctx.wallet);
@@ -1011,14 +1176,27 @@ function buyFinalityWatch(ctx: ChainContext, tokenAddress: string, deadlineSec: 
         for (;;) {
             const receipt = await ctx.httpProvider.getTransactionReceipt(info.hash);
             if (receipt && receipt.status === 1) {
-                ctx.log.warn({ token: tokenAddress, tradeId, hash: info.hash, block: receipt.blockNumber, op: 'mev.inclusion.relanded-after-reorg' }, 'The reorged-out buy landed again; the position stays as recorded');
-                if (pendingAlerted) await sendCtxAlert(ctx, `*[REORG]* \`${tokenAddress}\` buy landed again in block ${receipt.blockNumber} after being reorged out; the position stays recorded and monitored.`);
+                ctx.log.warn(
+                    { token: tokenAddress, tradeId, hash: info.hash, block: receipt.blockNumber, op: 'mev.inclusion.relanded-after-reorg' },
+                    'The reorged-out buy landed again; the position stays as recorded',
+                );
+                if (pendingAlerted)
+                    await sendCtxAlert(
+                        ctx,
+                        `*[REORG]* \`${tokenAddress}\` buy landed again in block ${receipt.blockNumber} after being reorged out; the position stays recorded and monitored.`,
+                    );
                 return;
             }
             const balance: bigint = await token.balanceOf(ctx.wallet.address);
             if (balance > baselineBalance) {
-                ctx.log.warn({ token: tokenAddress, tradeId, hash: info.hash, balance: balance.toString(), op: 'mev.inclusion.reorged-held' }, 'The buy was reorged out, but the wallet holds the token; kept as held');
-                await sendCtxAlert(ctx, `*[REORG]* \`${tokenAddress}\` buy was reorged out of the chain, but the wallet holds ${balance.toString()} of the token: kept as a held position and monitored. Inspect it by hand.`);
+                ctx.log.warn(
+                    { token: tokenAddress, tradeId, hash: info.hash, balance: balance.toString(), op: 'mev.inclusion.reorged-held' },
+                    'The buy was reorged out, but the wallet holds the token; kept as held',
+                );
+                await sendCtxAlert(
+                    ctx,
+                    `*[REORG]* \`${tokenAddress}\` buy was reorged out of the chain, but the wallet holds ${balance.toString()} of the token: kept as a held position and monitored. Inspect it by hand.`,
+                );
                 return;
             }
             const nonce = await ctx.httpProvider.getTransactionCount(ctx.wallet.address, 'latest');
@@ -1028,14 +1206,26 @@ function buyFinalityWatch(ctx: ChainContext, tokenAddress: string, deadlineSec: 
             if (nonceTaken || windowPassed || Date.now() >= end) {
                 updateTradeStatusById.run('failed', tradeId);
                 stopMonitoringReorgedBuy(ctx, tokenAddress, tradeId);
-                ctx.log.error({ token: tokenAddress, tradeId, reason: 'reorged-out', hash: info.hash, nonceTaken, windowPassed, op: 'mev.inclusion.reorged-failed' }, 'Buy reorged out of the chain and can no longer land: recorded failed, monitoring stopped');
-                await sendCtxAlert(ctx, `*[REORG]* \`${tokenAddress}\` buy was reorged out of the chain and did not land again; recorded failed (reorged-out); monitoring stopped.`);
+                ctx.log.error(
+                    { token: tokenAddress, tradeId, reason: 'reorged-out', hash: info.hash, nonceTaken, windowPassed, op: 'mev.inclusion.reorged-failed' },
+                    'Buy reorged out of the chain and can no longer land: recorded failed, monitoring stopped',
+                );
+                await sendCtxAlert(
+                    ctx,
+                    `*[REORG]* \`${tokenAddress}\` buy was reorged out of the chain and did not land again; recorded failed (reorged-out); monitoring stopped.`,
+                );
                 return;
             }
             if (!pendingAlerted) {
                 pendingAlerted = true;
-                ctx.log.warn({ token: tokenAddress, tradeId, hash: info.hash, lastTargetBlock: info.lastTargetBlock, deadlineSec, op: 'mev.inclusion.reorged-pending' }, 'Buy reorged out, but it could still land: kept pending and armed, re-checking each block');
-                await sendCtxAlert(ctx, `*[REORG]* \`${tokenAddress}\` buy was reorged out of the chain; it could still land, so the position stays pending and monitored while the bot re-checks each block.`);
+                ctx.log.warn(
+                    { token: tokenAddress, tradeId, hash: info.hash, lastTargetBlock: info.lastTargetBlock, deadlineSec, op: 'mev.inclusion.reorged-pending' },
+                    'Buy reorged out, but it could still land: kept pending and armed, re-checking each block',
+                );
+                await sendCtxAlert(
+                    ctx,
+                    `*[REORG]* \`${tokenAddress}\` buy was reorged out of the chain; it could still land, so the position stays pending and monitored while the bot re-checks each block.`,
+                );
             }
             await sleepMs(ctx.chain.blockTimeMs ?? 12_000);
         }
@@ -1087,11 +1277,15 @@ async function enforceEntryExitAffordability(ctx: ChainContext, targetToken: str
     // floor against the OPERATOR'S REAL deliberate spend, not chain.snipeAmount. The
     // snipe call sites pass NOTHING → buyValueWei undefined → the gate defaults to
     // parseEther(chain.snipeAmount) → byte-for-byte the pre-21.3-06 snipe floor.
-    const result = await checkEntryExitAffordability({
-        ...ctx.chain,
-        httpProvider: ctx.httpProvider,
-        wallet: ctx.wallet,
-    }, mode, buyValueWei);
+    const result = await checkEntryExitAffordability(
+        {
+            ...ctx.chain,
+            httpProvider: ctx.httpProvider,
+            wallet: ctx.wallet,
+        },
+        mode,
+        buyValueWei,
+    );
     if (result.passed) {
         return true;
     }
@@ -1130,14 +1324,7 @@ async function enforceEntryExitAffordability(ctx: ChainContext, targetToken: str
 // chain, attempts, the error MESSAGE — NEVER the FLASHBOTS_AUTH_KEY or a signed raw
 // tx.
 // ---------------------------------------------------------------------------
-function emitSnipeFailClean(
-    ctx: ChainContext,
-    token: string,
-    poolType: 'v2' | 'v3',
-    feeTier: number | null,
-    err: unknown,
-    attempts: number,
-): void {
+function emitSnipeFailClean(ctx: ChainContext, token: string, poolType: 'v2' | 'v3', feeTier: number | null, err: unknown, attempts: number): void {
     // Plan 24-25 Task 4 (AUD-BUY-057, IN-08): `attempts` is the number of attempts the escalation signed
     // (signedAttempts: the buy intent's recorded hashes), not the budget (was: the constant 4, the
     // default budget of sendTxWithRetry, whatever the escalation ran).
@@ -1153,7 +1340,8 @@ function emitSnipeFailClean(
             // Per-builder inclusion telemetry is in the strategy's structured logs.
             statsRef: 'op:flashbots.bundle.stats',
             reason,
-            remediation: 're-attempt as a deliberate buy (scripts/deliberate-buy.ts) if the token is worth public exposure; or raise MEV_BUY_MAX_PRIORITY_FEE_GWEI / inspect per-builder coverage in the op:flashbots.bundle.stats logs',
+            remediation:
+                're-attempt as a deliberate buy (scripts/deliberate-buy.ts) if the token is worth public exposure; or raise MEV_BUY_MAX_PRIORITY_FEE_GWEI / inspect per-builder coverage in the op:flashbots.bundle.stats logs',
         },
         'Snipe FAILED CLEAN: hardened private inclusion exhausted — zero ETH spent, no trades row; snipes never auto-go-public',
     );
@@ -1264,18 +1452,34 @@ async function armPositionMonitoring(
 async function approveAtBuy(ctx: ChainContext, dex: DexConfig, tokenAddress: string, tradeId: number, amount: bigint): Promise<void> {
     if (amount <= 0n) return;
     const spender = dex.dexType === 'v3' ? dex.swapRouterAddress : dex.routerAddress;
-    ctx.log.info({ op: 'approval.at-buy.start', token: tokenAddress, tradeId, spender, amount: amount.toString() }, 'Approve-at-buy started (the position is armed)');
+    ctx.log.info(
+        { op: 'approval.at-buy.start', token: tokenAddress, tradeId, spender, amount: amount.toString() },
+        'Approve-at-buy started (the position is armed)',
+    );
     const result = await approvePrivately(ctx, tokenAddress, spender, amount, 'sell', { caller: 'bot.approveAtBuy' });
     if (result.kind === 'sent-public') throw new Error('approveAtBuy: the approval was handed back unsettled');
     if (result.kind === 'preempted-by-antirug') {
         const allowance: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.httpProvider).allowance(ctx.wallet.address, spender);
         ctx.log.warn(
-            { op: 'approval.preempted-by-antirug', token: tokenAddress, tradeId, spender, nonce: result.nonce, takenBy: result.takenBy, takeoverHash: result.takeoverHash, allowance: allowance.toString(), short: allowance < amount },
+            {
+                op: 'approval.preempted-by-antirug',
+                token: tokenAddress,
+                tradeId,
+                spender,
+                nonce: result.nonce,
+                takenBy: result.takenBy,
+                takeoverHash: result.takeoverHash,
+                allowance: allowance.toString(),
+                short: allowance < amount,
+            },
             'Approve-at-buy was taken over by an anti-rug op: no failure, no retry; any short allowance is left to the exit-time approval',
         );
         return;
     }
-    ctx.log.info({ op: 'approval.at-buy.settled', token: tokenAddress, tradeId, spender, amount: amount.toString(), hash: result.hash }, 'Approve-at-buy landed');
+    ctx.log.info(
+        { op: 'approval.at-buy.settled', token: tokenAddress, tradeId, spender, amount: amount.toString(), hash: result.hash },
+        'Approve-at-buy landed',
+    );
 }
 
 /**
@@ -1328,9 +1532,15 @@ function writeLandedBuy(intentId: number | null, row: InsertTradeParams, inputs:
 /** After that transaction, with the row id known: a part that could not be read is reported. */
 function reportBuyRecordGaps(ctx: ChainContext, tradeId: number, txHash: string, pairOrPool: string, inputs: BuyRecordInputs): void {
     if (inputs.gasUnrecorded === 'no-receipt') {
-        ctx.log.warn({ tradeId, hash: txHash, op: 'buy.gas.unrecorded', reason: 'no-receipt' }, 'Buy gas not recorded: no receipt for the buy hash; the daily loss counts it as 0');
+        ctx.log.warn(
+            { tradeId, hash: txHash, op: 'buy.gas.unrecorded', reason: 'no-receipt' },
+            'Buy gas not recorded: no receipt for the buy hash; the daily loss counts it as 0',
+        );
     } else if (inputs.gasUnrecorded === 'receipt-read-failed') {
-        ctx.log.warn({ err: inputs.gasErr, tradeId, hash: txHash, op: 'buy.gas.unrecorded', reason: 'receipt-read-failed' }, 'Buy gas not recorded: the receipt read failed; the daily loss counts it as 0');
+        ctx.log.warn(
+            { err: inputs.gasErr, tradeId, hash: txHash, op: 'buy.gas.unrecorded', reason: 'receipt-read-failed' },
+            'Buy gas not recorded: the receipt read failed; the daily loss counts it as 0',
+        );
     }
     if (!inputs.baseline) {
         ctx.log.warn(
@@ -1350,7 +1560,12 @@ function alertAntiRugNotArmed(ctx: ChainContext, tokenAddress: string, tradeId: 
     // plan 24-31 (AUD-DB-042): redacted and bounded first (alertErrorText).
     const reason = alertErrorText(err);
     void Promise.resolve()
-        .then(() => sendCtxAlert(ctx, `*[ANTI-RUG NOT ARMED]* ${ctx.chain.name} — token ${tokenAddress.toLowerCase()} (trade ${tradeId}) has NO anti-rug protection: its LP baseline snapshot or registration failed (${reason}). The exit monitor still runs; check the position.`))
+        .then(() =>
+            sendCtxAlert(
+                ctx,
+                `*[ANTI-RUG NOT ARMED]* ${ctx.chain.name} — token ${tokenAddress.toLowerCase()} (trade ${tradeId}) has NO anti-rug protection: its LP baseline snapshot or registration failed (${reason}). The exit monitor still runs; check the position.`,
+            ),
+        )
         .catch((alertErr: unknown) => ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent'));
 }
 
@@ -1466,19 +1681,39 @@ async function deliberateOutcomeAfterError(ctx: ChainContext, token: string, run
     const reason = errText(err);
     if (run.tradeId !== null) {
         ctx.log.error(
-            { op: 'buy.outcome.bookkeeping-error', kind: 'deliberate', intentId: id, tradeId: run.tradeId, token, reason: err instanceof Error ? err.message : String(err) },
+            {
+                op: 'buy.outcome.bookkeeping-error',
+                kind: 'deliberate',
+                intentId: id,
+                tradeId: run.tradeId,
+                token,
+                reason: err instanceof Error ? err.message : String(err),
+            },
             'The deliberate buy landed and is recorded; a bookkeeping step after it failed: the position is kept open and armed',
         );
-        alertOnce(ctx, id, 'bookkeeping', `*[DELIBERATE BUY LANDED — BOOKKEEPING ERROR]* \`${token}\` on ${ctx.chain.name}: the buy landed (trade ${run.tradeId}); bookkeeping error: ${reason}. The position is kept open and armed (retried each block until armed).`);
+        alertOnce(
+            ctx,
+            id,
+            'bookkeeping',
+            `*[DELIBERATE BUY LANDED — BOOKKEEPING ERROR]* \`${token}\` on ${ctx.chain.name}: the buy landed (trade ${run.tradeId}); bookkeeping error: ${reason}. The position is kept open and armed (retried each block until armed).`,
+        );
         await ensureArmedWithRetry(ctx, getBuyIntent.get(id) ?? row, run.tradeId, run.landedHash);
         return run.landedHash;
     }
     if (!unresolved) throw err;
-    ctx.log.warn({ op: 'buy.outcome.deciding', kind: 'deliberate', intentId: id, token, reason: err instanceof Error ? err.message : String(err) }, 'A signed deliberate buy threw: deciding its outcome from chain truth');
+    ctx.log.warn(
+        { op: 'buy.outcome.deciding', kind: 'deliberate', intentId: id, token, reason: err instanceof Error ? err.message : String(err) },
+        'A signed deliberate buy threw: deciding its outcome from chain truth',
+    );
     const d = await decideIntent(ctx, row, true);
     if (d.kind === 'recovered' || d.kind === 'held') {
         if (d.kind === 'held') watchIntent(ctx, id);
-        alertOnce(ctx, id, 'bookkeeping', `*[DELIBERATE BUY LANDED — BOOKKEEPING ERROR]* \`${token}\` on ${ctx.chain.name}: the buy landed; bookkeeping error: ${reason}. It is recorded from chain truth (trade ${d.tradeId}) and armed.`);
+        alertOnce(
+            ctx,
+            id,
+            'bookkeeping',
+            `*[DELIBERATE BUY LANDED — BOOKKEEPING ERROR]* \`${token}\` on ${ctx.chain.name}: the buy landed; bookkeeping error: ${reason}. It is recorded from chain truth (trade ${d.tradeId}) and armed.`,
+        );
         const trade = getTradeById.get(d.tradeId) as { tx_hash: string | null } | undefined;
         return trade?.tx_hash ?? null;
     }
@@ -1489,7 +1724,12 @@ async function deliberateOutcomeAfterError(ctx: ChainContext, token: string, run
     }
     if (d.kind === 'open') {
         watchIntent(ctx, id);
-        alertOnce(ctx, id, 'outcome-open', `*[DELIBERATE BUY OUTCOME PENDING]* \`${token}\` on ${ctx.chain.name}: the buy threw (${reason}) after it was signed, and the chain does not show yet whether it landed (${d.why}); it is re-checked each block and tracked if it lands.`);
+        alertOnce(
+            ctx,
+            id,
+            'outcome-open',
+            `*[DELIBERATE BUY OUTCOME PENDING]* \`${token}\` on ${ctx.chain.name}: the buy threw (${reason}) after it was signed, and the chain does not show yet whether it landed (${d.why}); it is re-checked each block and tracked if it lands.`,
+        );
     }
     throw err;
 }
@@ -1572,19 +1812,25 @@ async function deliberateBuyBody(
     const intentHook = (a: SignedAttempt): void => {
         const id = run.intentId;
         if (id === null) throw new Error('executeDeliberateBuy: a transaction was signed before the intent row existed; nothing is sent');
-        const el = a.takeover !== undefined
-            ? { hash: a.hash, nonce: a.nonce, takeover: a.takeover }
-            : a.cancel === true
-              ? { hash: a.hash, nonce: a.nonce, cancel: true as const }
-              : a.lastTargetBlock !== undefined
-                ? { hash: a.hash, nonce: a.nonce, lastTargetBlock: a.lastTargetBlock }
-                : { hash: a.hash, nonce: a.nonce, deadlineTs: hookDeadline };
+        const el =
+            a.takeover !== undefined
+                ? { hash: a.hash, nonce: a.nonce, takeover: a.takeover }
+                : a.cancel === true
+                  ? { hash: a.hash, nonce: a.nonce, cancel: true as const }
+                  : a.lastTargetBlock !== undefined
+                    ? { hash: a.hash, nonce: a.nonce, lastTargetBlock: a.lastTargetBlock }
+                    : { hash: a.hash, nonce: a.nonce, deadlineTs: hookDeadline };
         if (a.takeover !== undefined) {
             try {
                 appendIntentHash.run(id, el);
                 inFlightBuys.add(id);
             } catch (err) {
-                takeoverAppendFailed(ctx, { intentId: id, lenderOp: 'buy.deliberate', token: targetToken, hash: a.hash, nonce: a.nonce, takerOp: a.takeover.by }, err, takeoverAlert);
+                takeoverAppendFailed(
+                    ctx,
+                    { intentId: id, lenderOp: 'buy.deliberate', token: targetToken, hash: a.hash, nonce: a.nonce, takerOp: a.takeover.by },
+                    err,
+                    takeoverAlert,
+                );
             }
             return;
         }
@@ -1593,16 +1839,22 @@ async function deliberateBuyBody(
     };
     // AUD-TX-027 (OD-72, D-18): the private leg's gas limit is capped at the chain maxGasLimit; above it
     // the deliberate buy is refused before anything is signed (no public leg).
-    const privBuyTxBuilder = cappedBuyBuilder(ctx, () => {
-        const attemptDeadline = freshSnipeDeadline();
-        privWatch.setDeadline(attemptDeadline);
-        hookDeadline = attemptDeadline;
-        return ctx.wallet.populateTransaction({
-            to: dex.routerAddress,
-            data: router.interface.encodeFunctionData('swapExactETHForTokens', [privMinOut, path, ctx.wallet.address, attemptDeadline]),
-            value: amountInWei,
-        });
-    }, targetToken, 'deliberate-private', () => refuseDeliberateAttempt(ctx, targetToken, amountInWei, authorization));
+    const privBuyTxBuilder = cappedBuyBuilder(
+        ctx,
+        () => {
+            const attemptDeadline = freshSnipeDeadline();
+            privWatch.setDeadline(attemptDeadline);
+            hookDeadline = attemptDeadline;
+            return ctx.wallet.populateTransaction({
+                to: dex.routerAddress,
+                data: router.interface.encodeFunctionData('swapExactETHForTokens', [privMinOut, path, ctx.wallet.address, attemptDeadline]),
+                value: amountInWei,
+            });
+        },
+        targetToken,
+        'deliberate-private',
+        () => refuseDeliberateAttempt(ctx, targetToken, amountInWei, authorization),
+    );
 
     // (1) HARDENED-PRIVATE FIRST (D-DELIBERATE-PRIVATE-FIRST). escalatePrivateBuy
     // normalizes not-landed into a structured result (it does NOT throw) so the
@@ -1652,7 +1904,14 @@ async function deliberateBuyBody(
                 releaseRiskBudget(authorization?.reservation ?? null);
                 // Plan 24-25 Task 2 (AUD-BUY-047): a refused further attempt (DeliberateBuyRefused from the
                 // builder) is rethrown, never normalized into "not landed", which would go on to the public leg.
-                return escalatePrivateBuy(privBuyTxBuilder, ctx, attempts, privWatch.broadcast.onFinality, { onSigned: intentHook, token: targetToken.toLowerCase() }, (e) => e instanceof DeliberateBuyRefused);
+                return escalatePrivateBuy(
+                    privBuyTxBuilder,
+                    ctx,
+                    attempts,
+                    privWatch.broadcast.onFinality,
+                    { onSigned: intentHook, token: targetToken.toLowerCase() },
+                    (e) => e instanceof DeliberateBuyRefused,
+                );
             },
             { op: 'buy.deliberate.private' },
         );
@@ -1693,9 +1952,7 @@ async function deliberateBuyBody(
     // fail-closed posture is enforced by the explicit returns, not a sentinel.
     if (priv.lastSignedHash && priv.lastNonce != null) {
         const rcfg = buildReconcileConfig(process.env, ctx.chain.gas.maxGasLimit, attempts, 'buy', ctx.chain);
-        const recon = await reconcileInclusion(
-            priv.lastSignedHash, priv.lastNonce, ctx.wallet, ctx.httpProvider, rcfg.confirmWindowMs, rcfg.pollMs,
-        );
+        const recon = await reconcileInclusion(priv.lastSignedHash, priv.lastNonce, ctx.wallet, ctx.httpProvider, rcfg.confirmWindowMs, rcfg.pollMs);
         if (recon.outcome === 'included') {
             // The private bundle landed LATE → ABORT the public buy (record the real
             // reconciled hash). A double-spend of ETH is the unrecoverable harm.
@@ -1735,7 +1992,13 @@ async function deliberateBuyBody(
             // hash has no receipt — we CANNOT prove the private buy did NOT land.
             // FAIL-CLOSED for both: do NOT broadcast the public buy.
             ctx.log.warn(
-                { token: targetToken, signedTxHash: priv.lastSignedHash, submittedNonce: priv.lastNonce, outcome: recon.outcome, op: 'buy.fallback.failsafe.inconclusive' },
+                {
+                    token: targetToken,
+                    signedTxHash: priv.lastSignedHash,
+                    submittedNonce: priv.lastNonce,
+                    outcome: recon.outcome,
+                    op: 'buy.fallback.failsafe.inconclusive',
+                },
                 'No-double-buy guard: private inclusion INCONCLUSIVE — failing CLOSED, NOT running the public buy (avoid double-SPEND)',
             );
             await sendCtxAlert(
@@ -1789,8 +2052,8 @@ async function deliberateBuyBody(
         await sendCtxAlert(
             ctx,
             `*[DELIBERATE BUY GUARD]* chain-is-truth ABORT for \`${targetToken}\` — ` +
-            `${tokensReceived !== 0n ? 'this buy received tokens (balanceOf delta != 0)' : 'nonce was consumed (a same-nonce tx landed)'}; ` +
-            `public buy NOT broadcast (avoid double-SPEND).`,
+                `${tokensReceived !== 0n ? 'this buy received tokens (balanceOf delta != 0)' : 'nonce was consumed (a same-nonce tx landed)'}; ` +
+                `public buy NOT broadcast (avoid double-SPEND).`,
         );
         return null;
     }
@@ -1806,11 +2069,7 @@ async function deliberateBuyBody(
     // against the LIVE balance + the REAL amountInWei (mode 'deliberate'). FAIL CLOSED on
     // refusal — never enter a public buy that strands the exit (the only path that
     // actually broadcasts fresh ETH into a position).
-    const reCheck = await checkEntryExitAffordability(
-        { ...ctx.chain, httpProvider: ctx.httpProvider, wallet: ctx.wallet },
-        'deliberate',
-        amountInWei,
-    );
+    const reCheck = await checkEntryExitAffordability({ ...ctx.chain, httpProvider: ctx.httpProvider, wallet: ctx.wallet }, 'deliberate', amountInWei);
     if (!reCheck.passed) {
         ctx.log.error(
             {
@@ -1825,8 +2084,8 @@ async function deliberateBuyBody(
         await sendCtxAlert(
             ctx,
             `*[DELIBERATE BUY → PUBLIC ABORTED]* live affordability re-check failed for \`${targetToken}\` ` +
-            `(a base-fee rise since the entry gate would strand the guaranteed exit) — public buy NOT broadcast (fail-closed). ` +
-            `${sanitizeReason(reCheck.reason ?? 'unaffordable')}`,
+                `(a base-fee rise since the entry gate would strand the guaranteed exit) — public buy NOT broadcast (fail-closed). ` +
+                `${sanitizeReason(reCheck.reason ?? 'unaffordable')}`,
         );
         return null;
     }
@@ -1857,7 +2116,7 @@ async function deliberateBuyBody(
         await sendCtxAlert(
             ctx,
             `*[DELIBERATE BUY → PUBLIC ABORTED]* public price quote (getAmountsOut) failed for \`${targetToken}\` ` +
-            `(pair removed mid-flight or RPC error) — public buy NOT broadcast (fail-closed). ${sanitizeReason((err as Error).message)}`,
+                `(pair removed mid-flight or RPC error) — public buy NOT broadcast (fail-closed). ${sanitizeReason((err as Error).message)}`,
         );
         return null;
     }
@@ -1870,7 +2129,14 @@ async function deliberateBuyBody(
     } catch (err) {
         const code = err instanceof FloorRefused ? err.code : 'quote-zero';
         ctx.log.error(
-            { token: targetToken, amountIn: amountInWei.toString(), expectedOut: String(expectedOut), slippagePct, reason: code, op: 'buy.fallback.floor-refused' },
+            {
+                token: targetToken,
+                amountIn: amountInWei.toString(),
+                expectedOut: String(expectedOut),
+                slippagePct,
+                reason: code,
+                op: 'buy.fallback.floor-refused',
+            },
             'Deliberate public buy ABORTED: the public quote gives no floor — failing closed, NOT broadcasting',
         );
         await sendCtxAlert(
@@ -1901,9 +2167,9 @@ async function deliberateBuyBody(
     // skipped before anything is signed (capBuyGasLimit logged and alerted it).
     let publicGasLimit: bigint;
     try {
-        const estimate = await router.swapExactETHForTokensSupportingFeeOnTransferTokens.estimateGas(
-            minOut, path, ctx.wallet.address, deadline, { value: amountInWei },
-        );
+        const estimate = await router.swapExactETHForTokensSupportingFeeOnTransferTokens.estimateGas(minOut, path, ctx.wallet.address, deadline, {
+            value: amountInWei,
+        });
         const capped = await capBuyGasLimit(ctx, { gasLimit: estimate }, targetToken, 'deliberate-public');
         publicGasLimit = BigInt(capped.gasLimit!);
     } catch (err) {
@@ -1914,8 +2180,11 @@ async function deliberateBuyBody(
 
     ctx.log.info(
         {
-            token: targetToken, amountIn: amountInWei.toString(),
-            expectedOut: expectedOut.toString(), minOut: minOut.toString(), slippagePct,
+            token: targetToken,
+            amountIn: amountInWei.toString(),
+            expectedOut: expectedOut.toString(),
+            minOut: minOut.toString(),
+            slippagePct,
             op: 'buy.fallback.public.submit',
         },
         'Deliberate public-mempool buy (private inclusion did not land; no-double-buy guard cleared)',
@@ -1927,49 +2196,58 @@ async function deliberateBuyBody(
 
     let mined: { hash: string; nonce: number; receipt: TransactionReceipt };
     try {
-        const settled = await withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
-            // Plan 24-25 Task 1 (AUD-BUY-044, CR-03, D-26; AUD-BUY-048, WR-03, D-46): signing-time safety
-            // for the public leg, a separate transaction signed long after the private leg's check. Before
-            // anything is populated or signed, the same check as the private leg runs on the live state:
-            // the dashboard Stop, the authorization, the pause, the circuit breaker and the risk guards (the
-            // buy's own intent left out of the in-flight buys). A refusal throws DeliberateBuyRefused and
-            // nothing public is sent; executeDeliberateBuy then decides the signed private attempts from
-            // chain truth.
-            refuseDeliberateAtSign(ctx, targetToken, amountInWei, authorization, run.intentId);
-            // AUD-TX-019 (OD-55, D-17): the fee ethers would fill, clamped to the buy's total gas-price
-            // ceiling; above it the buy is not sent (alerted). AUD-BUY-029, AUD-TX-049 (D-17): its priority
-            // fee is held at the buy leg's tip ceiling there too (logged tx.public.tip-capped).
-            const feeOverrides = await publicFeeOverrides(ctx, 'buy', { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
-            // Plan 24-13 Task 1 (D-12): signed, its hash appended to the intent row, then broadcast (the
-            // steps the wallet's own sendTransaction runs: populate, drop `from`, sign, broadcast), so a
-            // crash after the send can never lose the hash; a throw from the hook sends nothing.
-            const unsigned = await router.swapExactETHForTokensSupportingFeeOnTransferTokens.populateTransaction(
-                minOut, path, ctx.wallet.address, deadline, { value: amountInWei, gasLimit: publicGasLimit, ...feeOverrides, ...(pinnedNonce !== null ? { nonce: pinnedNonce } : {}) },
-            );
-            const pop = await ctx.wallet.populateTransaction(unsigned);
-            delete pop.from;
-            const signedRaw = await ctx.wallet.signTransaction(ethers.Transaction.from(pop));
-            const signedPublic = ethers.Transaction.from(signedRaw);
-            intentHook({ hash: ethers.keccak256(signedRaw), nonce: signedPublic.nonce });
-            const stx = await ctx.httpProvider.broadcastTransaction(signedRaw);
-            // AUD-BUY-025 (OD-54, OD-17; D-52, D-04, D-05, D-57, D-58): the public leg settles inside this
-            // wallet lock through the one settle helper, never through an unbounded wait(): bounded by
-            // PUBLIC_TX_WAIT_MS per send, decided from chain truth, resent on the same nonce at a valid bump
-            // capped by the buy leg's ceilings while still pending, the wallet quarantined (lock kept) when
-            // the ceiling blocks a valid replacement, and its nonce taken over by a queued anti-rug (from
-            // 24-18, Emergency Sell All) op at any wait. Plan 24-13 Task 1 (D-12, D-05, D-57; review
-            // L290@0b6e6a0): the intent hook goes to the settle, so each same-nonce replacement hash, and a
-            // takeover hash tagged takeover, is in the intent row before it is broadcast.
-            const outcome = await settleUnderLock(stx, ctx.wallet, ctx, 'buy', {
-                kind: 'buy',
-                token: targetToken,
-                deadlineTs: deadline,
-                what: 'deliberate buy',
-                onSigned: (hash, nonce, validity) => intentHook(validity.takeover ? { hash, nonce, takeover: validity.takeover } : { hash, nonce }),
-                priorHashes: privateHashesAtNonce,
-            });
-            return { outcome, nonce: stx.nonce };
-        }, { op: 'buy.deliberate.public' });
+        const settled = await withNonceLock(
+            ctx.chain.name,
+            ctx.wallet.address,
+            async () => {
+                // Plan 24-25 Task 1 (AUD-BUY-044, CR-03, D-26; AUD-BUY-048, WR-03, D-46): signing-time safety
+                // for the public leg, a separate transaction signed long after the private leg's check. Before
+                // anything is populated or signed, the same check as the private leg runs on the live state:
+                // the dashboard Stop, the authorization, the pause, the circuit breaker and the risk guards (the
+                // buy's own intent left out of the in-flight buys). A refusal throws DeliberateBuyRefused and
+                // nothing public is sent; executeDeliberateBuy then decides the signed private attempts from
+                // chain truth.
+                refuseDeliberateAtSign(ctx, targetToken, amountInWei, authorization, run.intentId);
+                // AUD-TX-019 (OD-55, D-17): the fee ethers would fill, clamped to the buy's total gas-price
+                // ceiling; above it the buy is not sent (alerted). AUD-BUY-029, AUD-TX-049 (D-17): its priority
+                // fee is held at the buy leg's tip ceiling there too (logged tx.public.tip-capped).
+                const feeOverrides = await publicFeeOverrides(ctx, 'buy', { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
+                // Plan 24-13 Task 1 (D-12): signed, its hash appended to the intent row, then broadcast (the
+                // steps the wallet's own sendTransaction runs: populate, drop `from`, sign, broadcast), so a
+                // crash after the send can never lose the hash; a throw from the hook sends nothing.
+                const unsigned = await router.swapExactETHForTokensSupportingFeeOnTransferTokens.populateTransaction(
+                    minOut,
+                    path,
+                    ctx.wallet.address,
+                    deadline,
+                    { value: amountInWei, gasLimit: publicGasLimit, ...feeOverrides, ...(pinnedNonce !== null ? { nonce: pinnedNonce } : {}) },
+                );
+                const pop = await ctx.wallet.populateTransaction(unsigned);
+                delete pop.from;
+                const signedRaw = await ctx.wallet.signTransaction(ethers.Transaction.from(pop));
+                const signedPublic = ethers.Transaction.from(signedRaw);
+                intentHook({ hash: ethers.keccak256(signedRaw), nonce: signedPublic.nonce });
+                const stx = await ctx.httpProvider.broadcastTransaction(signedRaw);
+                // AUD-BUY-025 (OD-54, OD-17; D-52, D-04, D-05, D-57, D-58): the public leg settles inside this
+                // wallet lock through the one settle helper, never through an unbounded wait(): bounded by
+                // PUBLIC_TX_WAIT_MS per send, decided from chain truth, resent on the same nonce at a valid bump
+                // capped by the buy leg's ceilings while still pending, the wallet quarantined (lock kept) when
+                // the ceiling blocks a valid replacement, and its nonce taken over by a queued anti-rug (from
+                // 24-18, Emergency Sell All) op at any wait. Plan 24-13 Task 1 (D-12, D-05, D-57; review
+                // L290@0b6e6a0): the intent hook goes to the settle, so each same-nonce replacement hash, and a
+                // takeover hash tagged takeover, is in the intent row before it is broadcast.
+                const outcome = await settleUnderLock(stx, ctx.wallet, ctx, 'buy', {
+                    kind: 'buy',
+                    token: targetToken,
+                    deadlineTs: deadline,
+                    what: 'deliberate buy',
+                    onSigned: (hash, nonce, validity) => intentHook(validity.takeover ? { hash, nonce, takeover: validity.takeover } : { hash, nonce }),
+                    priorHashes: privateHashesAtNonce,
+                });
+                return { outcome, nonce: stx.nonce };
+            },
+            { op: 'buy.deliberate.public' },
+        );
         const settledBuy = settled.outcome;
         if (settledBuy.kind === 'preempted-by-antirug') {
             // D-57: an anti-rug sell took the settling nonce over (the settle sent the ONE alert naming
@@ -2000,7 +2278,7 @@ async function deliberateBuyBody(
             await sendCtxAlert(
                 ctx,
                 `*[DELIBERATE BUY → PUBLIC NOT CONFIRMED]* the public buy of \`${targetToken}\` did not mine: its nonce ${settledBuy.nonce} was consumed by ` +
-                `${settledBuy.hash ?? 'a transaction the bot could not find'}, which is not this buy. Nothing is recorded; inspect the wallet before buying again.`,
+                    `${settledBuy.hash ?? 'a transaction the bot could not find'}, which is not this buy. Nothing is recorded; inspect the wallet before buying again.`,
             );
             return null;
         }
@@ -2016,7 +2294,13 @@ async function deliberateBuyBody(
                 throw new Error(`the late private attempt ${settledBuy.hash} at nonce ${settledBuy.nonce} reverted (status 0): nothing was bought`);
             }
             ctx.log.info(
-                { token: targetToken, txHash: settledBuy.hash, nonce: settledBuy.nonce, blockNumber: settledBuy.receipt.blockNumber, op: 'buy.fallback.public.lost-to-private' },
+                {
+                    token: targetToken,
+                    txHash: settledBuy.hash,
+                    nonce: settledBuy.nonce,
+                    blockNumber: settledBuy.receipt.blockNumber,
+                    op: 'buy.fallback.public.lost-to-private',
+                },
                 'Deliberate buy: the private attempt landed late at the pinned nonce, so the public buy did not happen; recording the private landing',
             );
             await sendCtxAlert(
@@ -2028,7 +2312,13 @@ async function deliberateBuyBody(
             throw new Error(`executeDeliberateBuy: unexpected settle outcome ${settledBuy.kind} (no upgrade signal was passed)`);
         } else {
             ctx.log.info(
-                { token: targetToken, txHash: settledBuy.hash, blockNumber: settledBuy.receipt.blockNumber, replaced: settledBuy.replaced, op: 'buy.fallback.public.mined' },
+                {
+                    token: targetToken,
+                    txHash: settledBuy.hash,
+                    blockNumber: settledBuy.receipt.blockNumber,
+                    replaced: settledBuy.replaced,
+                    op: 'buy.fallback.public.mined',
+                },
                 'Deliberate public-mempool buy mined',
             );
             mined = { hash: settledBuy.hash, nonce: settled.nonce, receipt: settledBuy.receipt };
@@ -2086,22 +2376,26 @@ function recordDeliberateBuy(
 ): number {
     recordSnipe(ctx.chain.name);
     // Plan 24-13 Task 1 (D-12): the trades row and its intent link in one transaction.
-    return writeLandedBuy(intentId, {
-        token: targetToken.toLowerCase(),
-        chain: ctx.chain.name,
-        action: 'buy',
-        txHash: txHash ?? 'mev_bundle',
-        block: null,
-        timestamp: Math.floor(Date.now() / 1000),
-        amountIn: amountInWei.toString(), // Plan 24-09 Task 8 (AUD-DB-002, D-21): native cost in wei
-        amountOut: null,
-        gasCost: null,
-        priceAtAction: null,
-        status: 'pending',
-        poolType: 'v2',
-        feeTier: null,
-        dexName: dex.name,
-    }, inputs);
+    return writeLandedBuy(
+        intentId,
+        {
+            token: targetToken.toLowerCase(),
+            chain: ctx.chain.name,
+            action: 'buy',
+            txHash: txHash ?? 'mev_bundle',
+            block: null,
+            timestamp: Math.floor(Date.now() / 1000),
+            amountIn: amountInWei.toString(), // Plan 24-09 Task 8 (AUD-DB-002, D-21): native cost in wei
+            amountOut: null,
+            gasCost: null,
+            priceAtAction: null,
+            status: 'pending',
+            poolType: 'v2',
+            feeTier: null,
+            dexName: dex.name,
+        },
+        inputs,
+    );
 }
 
 /**
@@ -2181,7 +2475,15 @@ async function recordAndArmDeliberateBuy(
     const originalTokenAmount: bigint = await exitTokenContract.balanceOf(ctx.wallet.address);
 
     await armPositionMonitoring(
-        ctx, dex, targetToken, pairAddress, tradeId, originalTokenAmount, ethers.formatEther(amountInWei), null, record.baseline !== null,
+        ctx,
+        dex,
+        targetToken,
+        pairAddress,
+        tradeId,
+        originalTokenAmount,
+        ethers.formatEther(amountInWei),
+        null,
+        record.baseline !== null,
     );
     return tradeId;
 }
@@ -2197,15 +2499,20 @@ async function recordBuyGas(ctx: ChainContext, tradeId: number, txHash: string):
     try {
         const receipt = await ctx.httpProvider.getTransactionReceipt(txHash);
         if (!receipt) {
-            ctx.log.warn({ tradeId, hash: txHash, op: 'buy.gas.unrecorded', reason: 'no-receipt' }, 'Buy gas not recorded: no receipt for the buy hash; the daily loss counts it as 0');
+            ctx.log.warn(
+                { tradeId, hash: txHash, op: 'buy.gas.unrecorded', reason: 'no-receipt' },
+                'Buy gas not recorded: no receipt for the buy hash; the daily loss counts it as 0',
+            );
             return;
         }
         setBuyGasWei.run((receipt.gasUsed * receipt.gasPrice).toString(), tradeId);
     } catch (err) {
-        ctx.log.warn({ err, tradeId, hash: txHash, op: 'buy.gas.unrecorded', reason: 'receipt-read-failed' }, 'Buy gas not recorded: the receipt read failed; the daily loss counts it as 0');
+        ctx.log.warn(
+            { err, tradeId, hash: txHash, op: 'buy.gas.unrecorded', reason: 'receipt-read-failed' },
+            'Buy gas not recorded: the receipt read failed; the daily loss counts it as 0',
+        );
     }
 }
-
 
 // ---------------------------------------------------------------------------
 // Chain-aware pair handler
@@ -2216,7 +2523,7 @@ export async function handleNewPairForChain(
     dex: DexConfigV2,
     token0: string,
     token1: string,
-    pairAddress: string
+    pairAddress: string,
 ): Promise<BuyHandlerOutcome> {
     // Plan 24-10 Task 6 (AUD-BUY-004, OD-28, D-13): claim chain:token before the first await; the
     // claim is released when the handler returns (see claimBuy).
@@ -2245,8 +2552,7 @@ async function snipeNewPair(
     // Plan 24-11 Task 7 (AUD-BUY-027, OD-30, D-14): only a wrapped-native pair is judged and bought.
     if (skipIfNotWrappedNative(ctx, token0, token1, { pair: pairAddress, dex: dex.name, route: 'v2' })) return;
 
-    const targetToken = token0.toLowerCase() === ctx.chain.wethAddress.toLowerCase()
-        ? token1 : token0;
+    const targetToken = token0.toLowerCase() === ctx.chain.wethAddress.toLowerCase() ? token1 : token0;
 
     if (isTokenSniped.get(targetToken.toLowerCase(), ctx.chain.name)) {
         ctx.log.info({ token: targetToken }, 'Already sniped token, skipping');
@@ -2285,21 +2591,22 @@ async function snipeNewPair(
     // balance=0 hard-block) DELETED in plan 18-09 per D-ROLLBACK.
     const honeypotResult = await simulateHoneypotRoundtrip(ctx, dex, targetToken);
     if (honeypotResult.verdict !== 'safe') {
-        ctx.log.warn({
-            token: targetToken,
-            verdict: honeypotResult.verdict,
-            reason: honeypotResult.reason,
-            buyTaxBps: honeypotResult.evidence.buyTaxBps,
-            sellTaxBps: honeypotResult.evidence.sellTaxBps,
-            method: honeypotResult.evidence.method,
-            dexType: honeypotResult.evidence.dexType,
-        }, 'Honeypot gate blocked V2 snipe');
+        ctx.log.warn(
+            {
+                token: targetToken,
+                verdict: honeypotResult.verdict,
+                reason: honeypotResult.reason,
+                buyTaxBps: honeypotResult.evidence.buyTaxBps,
+                sellTaxBps: honeypotResult.evidence.sellTaxBps,
+                method: honeypotResult.evidence.method,
+                dexType: honeypotResult.evidence.dexType,
+            },
+            'Honeypot gate blocked V2 snipe',
+        );
         // D-ALERTS tiered skip alert
         const evBuy = honeypotResult.evidence.buyTaxBps;
         const evSell = honeypotResult.evidence.sellTaxBps;
-        const taxInfo = (evBuy !== undefined && evSell !== undefined)
-            ? ` tax: buy ${evBuy}bps sell ${evSell}bps`
-            : '';
+        const taxInfo = evBuy !== undefined && evSell !== undefined ? ` tax: buy ${evBuy}bps sell ${evSell}bps` : '';
         // Plan 18-CR-03 fix-along: sanitize at the alert site as defense-in-depth.
         // The wrapper already sanitizes (checkerContract.ts catches), but a future
         // caller into this code path that constructs a HoneypotResult by hand
@@ -2307,7 +2614,7 @@ async function snipeNewPair(
         const safeReason = sanitizeReason(honeypotResult.reason);
         await sendCtxAlert(
             ctx,
-            `*SKIP* \`${targetToken}\` -- ${honeypotResult.verdict} (${safeReason})${taxInfo}\n[Etherscan](${ctx.chain.explorerUrl}/token/${targetToken})`
+            `*SKIP* \`${targetToken}\` -- ${honeypotResult.verdict} (${safeReason})${taxInfo}\n[Etherscan](${ctx.chain.explorerUrl}/token/${targetToken})`,
         );
         return;
     }
@@ -2353,25 +2660,20 @@ async function snipeNewPair(
 
     const tokenContract = new Contract(targetToken, ERC20_ABI, ctx.httpProvider);
 
-    let symbol = "?", name = "?", decimals = 18;
+    let symbol = '?',
+        name = '?',
+        decimals = 18;
     try {
-        [symbol, name, decimals] = await Promise.all([
-            tokenContract.symbol(),
-            tokenContract.name(),
-            tokenContract.decimals(),
-        ]);
+        [symbol, name, decimals] = await Promise.all([tokenContract.symbol(), tokenContract.name(), tokenContract.decimals()]);
     } catch (e) {
         ctx.log.debug({ err: e, token: targetToken }, 'Failed to fetch token metadata, using defaults');
     }
 
     const lp = new Contract(pairAddress, PAIR_ABI, ctx.httpProvider);
 
-    let nativeLiquidity = "?";
+    let nativeLiquidity = '?';
     try {
-        const [token0Addr, reserves] = await Promise.all([
-            lp.token0(),
-            lp.getReserves()
-        ]);
+        const [token0Addr, reserves] = await Promise.all([lp.token0(), lp.getReserves()]);
 
         const wethReserve = token0Addr.toLowerCase() === ctx.chain.wethAddress.toLowerCase() ? reserves.reserve0 : reserves.reserve1;
         nativeLiquidity = ethers.formatEther(wethReserve);
@@ -2388,10 +2690,30 @@ async function snipeNewPair(
     const safeEvidence = honeypotResult.verdict === 'safe' ? honeypotResult.evidence : null;
     const buyTaxLine = safeEvidence ? `BuyTax: \`${safeEvidence.buyTaxBps}bps\`\n` : '';
     const sellTaxLine = safeEvidence ? `SellTax: \`${safeEvidence.sellTaxBps}bps\`\n` : '';
-    await sendCtxAlert(ctx, `*New Token Detected!*\nSymbol: \`${symbol}\`\nDecimals: \`${decimals}\`\nW${ctx.chain.nativeCurrency} LP: \`${nativeLiquidity} ${ctx.chain.nativeCurrency}\`\nLocked: \`${locked ? "Yes" : "No"}\`\nHoneypot: \`${isHoneypot ? "Yes" : "No"}\`\n${buyTaxLine}${sellTaxLine}Antibot: \`not checked\`\nBlocklist: \`not checked\`\nMaxTx/Wallet: \`${hasLimits ? "Yes" : "No"}\`\n\nToken: [\`${targetToken}\`](${ctx.chain.explorerUrl}/token/${targetToken})\nPair: [\`${pairAddress}\`](${ctx.chain.explorerUrl}/address/${pairAddress})`);
+    await sendCtxAlert(
+        ctx,
+        `*New Token Detected!*\nSymbol: \`${symbol}\`\nDecimals: \`${decimals}\`\nW${ctx.chain.nativeCurrency} LP: \`${nativeLiquidity} ${ctx.chain.nativeCurrency}\`\nLocked: \`${locked ? 'Yes' : 'No'}\`\nHoneypot: \`${isHoneypot ? 'Yes' : 'No'}\`\n${buyTaxLine}${sellTaxLine}Antibot: \`not checked\`\nBlocklist: \`not checked\`\nMaxTx/Wallet: \`${hasLimits ? 'Yes' : 'No'}\`\n\nToken: [\`${targetToken}\`](${ctx.chain.explorerUrl}/token/${targetToken})\nPair: [\`${pairAddress}\`](${ctx.chain.explorerUrl}/address/${pairAddress})`,
+    );
 
     if (isHoneypot || !locked || !sufficientLiquidity || !validMetadata || !canSwap || hasLimits || mutableResult.isMutable) {
-        ctx.log.info({ token: targetToken, checks: { isHoneypot, antibot: 'not checked', blocklist: 'not checked', locked, sufficientLiquidity, validMetadata, canSwap, hasLimits, mutable: mutableResult.isMutable, mutableHits: mutableResult.hits } }, 'Safety checks failed, skipping');
+        ctx.log.info(
+            {
+                token: targetToken,
+                checks: {
+                    isHoneypot,
+                    antibot: 'not checked',
+                    blocklist: 'not checked',
+                    locked,
+                    sufficientLiquidity,
+                    validMetadata,
+                    canSwap,
+                    hasLimits,
+                    mutable: mutableResult.isMutable,
+                    mutableHits: mutableResult.hits,
+                },
+            },
+            'Safety checks failed, skipping',
+        );
         return;
     }
 
@@ -2461,7 +2783,18 @@ async function snipeNewPair(
 
     // D-12 (plan 24-10, AUD-DB-004): the buy's write-ahead intent; submitBuyTx writes it inside the
     // nonce lock before the strategy runs and records every signed hash before its send.
-    const intent: BuyIntentHandle = { token: targetToken.toLowerCase(), source: 'snipe-v2', poolType: 'v2', dexName: dex.name, feeTier: null, pairOrPool: pairAddress, amountInWei: amountIn, deadlineTs: deadline, id: null, reservation: attempt.reservation };
+    const intent: BuyIntentHandle = {
+        token: targetToken.toLowerCase(),
+        source: 'snipe-v2',
+        poolType: 'v2',
+        dexName: dex.name,
+        feeTier: null,
+        pairOrPool: pairAddress,
+        amountInWei: amountIn,
+        deadlineTs: deadline,
+        id: null,
+        reservation: attempt.reservation,
+    };
     // AUD-BUY-002 (OD-27, OD-6, D-12): what the catch needs to decide the outcome from chain truth.
     let insertedTradeId: number | null = null;
     let submittedHash: string | null = null;
@@ -2488,12 +2821,7 @@ async function snipeNewPair(
                 finality.setDeadline(attemptDeadline);
                 return ctx.wallet.populateTransaction({
                     to: dex.routerAddress,
-                    data: dexRouter.interface.encodeFunctionData("swapExactETHForTokens", [
-                        minOut,
-                        path,
-                        ctx.wallet.address,
-                        attemptDeadline
-                    ]),
+                    data: dexRouter.interface.encodeFunctionData('swapExactETHForTokens', [minOut, path, ctx.wallet.address, attemptDeadline]),
                     value: amountIn,
                 });
             },
@@ -2508,7 +2836,10 @@ async function snipeNewPair(
         {
             const pauseStateCp3 = getPauseState.get() as { paused: number };
             if (pauseStateCp3.paused === 1) {
-                ctx.log.info({ op: 'killswitch.cp3', token: targetToken, reason: 'global-pause-after-submit' }, 'CP3 pause-check: bundle already submitted, recording trade and arming exit monitor');
+                ctx.log.info(
+                    { op: 'killswitch.cp3', token: targetToken, reason: 'global-pause-after-submit' },
+                    'CP3 pause-check: bundle already submitted, recording trade and arming exit monitor',
+                );
                 // intentionally fall through — do NOT return; pause never panic-sells
             }
         }
@@ -2565,7 +2896,18 @@ async function snipeNewPair(
         // op:'antirug.baseline-snapshot-failed' try/catch — the exit monitor stays
         // armed even if the anti-rug baseline fails. Plan 24-10 Task 5 (AUD-BUY-020):
         // for the row id this handler's own insert returned.
-        await armPositionMonitoring(ctx, dex, targetToken, pairAddress, insertedTradeId, originalTokenAmount, ctx.chain.snipeAmount, null, record.baseline !== null, safeEvidence?.sellTaxBps);
+        await armPositionMonitoring(
+            ctx,
+            dex,
+            targetToken,
+            pairAddress,
+            insertedTradeId,
+            originalTokenAmount,
+            ctx.chain.snipeAmount,
+            null,
+            record.baseline !== null,
+            safeEvidence?.sellTaxBps,
+        );
         // D-12 (AUD-DB-004): the buy stops counting as in flight once it is recorded AND armed, so the
         // shutdown drain never closes the database between the trades row and the arming writes
         // (exit_state, lp_baseline).
@@ -2585,7 +2927,17 @@ async function snipeNewPair(
         // drain never closes the database between its trades row and its arming writes (D-12).
         if (insertedTradeId !== null) finality.bind(insertedTradeId);
         else finality.unbind();
-        await settleSnipeAfterError(ctx, { intent, err: e, poolType: 'v2', feeTier: null, token: targetToken, symbol, tradeId: insertedTradeId, realHash: submittedHash, sendStarted: finality.broadcast.sendStarted === true });
+        await settleSnipeAfterError(ctx, {
+            intent,
+            err: e,
+            poolType: 'v2',
+            feeTier: null,
+            token: targetToken,
+            symbol,
+            tradeId: insertedTradeId,
+            realHash: submittedHash,
+            sendStarted: finality.broadcast.sendStarted === true,
+        });
         endInFlightBuy(intent.id);
     }
 }
@@ -2635,8 +2987,7 @@ async function snipeNewV3Pool(
     // Plan 24-11 Task 7 (AUD-BUY-027, OD-30, D-14): only a wrapped-native pool is judged and bought.
     if (skipIfNotWrappedNative(ctx, token0, token1, { pool: poolAddress, dex: dex.name, route: 'v3', feeTier })) return;
 
-    const targetToken = token0.toLowerCase() === ctx.chain.wethAddress.toLowerCase()
-        ? token1 : token0;
+    const targetToken = token0.toLowerCase() === ctx.chain.wethAddress.toLowerCase() ? token1 : token0;
 
     // D-07: First pool wins dedup -- same isAlreadySniped check as V2, cross-DEX dedup
     if (isTokenSniped.get(targetToken.toLowerCase(), ctx.chain.name)) {
@@ -2670,7 +3021,10 @@ async function snipeNewV3Pool(
     // D-03: Minimum liquidity threshold check, through the one V3 liquidity gate (plan 24-11 Task 3).
     const liquidityVerdict = await v3LiquidityGate(ctx, { address: poolAddress, token: targetToken, dex }, feeTier);
     if (!liquidityVerdict.pass) {
-        ctx.log.info({ token: targetToken, feeTier, threshold: ctx.chain.minLiquidityThreshold, measured: liquidityVerdict.measured, reason: liquidityVerdict.reason }, 'V3 pool below min liquidity threshold, skipping');
+        ctx.log.info(
+            { token: targetToken, feeTier, threshold: ctx.chain.minLiquidityThreshold, measured: liquidityVerdict.measured, reason: liquidityVerdict.reason },
+            'V3 pool below min liquidity threshold, skipping',
+        );
         await sendCtxAlert(ctx, `*V3 pool below min liquidity* \`${targetToken}\``);
         return;
     }
@@ -2694,28 +3048,29 @@ async function snipeNewV3Pool(
     // 18-09 per D-ROLLBACK.
     const honeypotResult = await simulateHoneypotRoundtrip(ctx, dex, targetToken, feeTier);
     if (honeypotResult.verdict !== 'safe') {
-        ctx.log.warn({
-            token: targetToken,
-            verdict: honeypotResult.verdict,
-            reason: honeypotResult.reason,
-            buyTaxBps: honeypotResult.evidence.buyTaxBps,
-            sellTaxBps: honeypotResult.evidence.sellTaxBps,
-            method: honeypotResult.evidence.method,
-            dexType: honeypotResult.evidence.dexType,
-            feeTier,
-        }, 'Honeypot gate blocked V3 snipe');
+        ctx.log.warn(
+            {
+                token: targetToken,
+                verdict: honeypotResult.verdict,
+                reason: honeypotResult.reason,
+                buyTaxBps: honeypotResult.evidence.buyTaxBps,
+                sellTaxBps: honeypotResult.evidence.sellTaxBps,
+                method: honeypotResult.evidence.method,
+                dexType: honeypotResult.evidence.dexType,
+                feeTier,
+            },
+            'Honeypot gate blocked V3 snipe',
+        );
         // D-ALERTS tiered skip alert
         const evBuy = honeypotResult.evidence.buyTaxBps;
         const evSell = honeypotResult.evidence.sellTaxBps;
-        const taxInfo = (evBuy !== undefined && evSell !== undefined)
-            ? ` tax: buy ${evBuy}bps sell ${evSell}bps`
-            : '';
+        const taxInfo = evBuy !== undefined && evSell !== undefined ? ` tax: buy ${evBuy}bps sell ${evSell}bps` : '';
         // Plan 18-CR-03 fix-along: sanitize at the alert site as defense-in-depth.
         // See V2 handler at the corresponding line for full rationale.
         const safeReason = sanitizeReason(honeypotResult.reason);
         await sendCtxAlert(
             ctx,
-            `*SKIP* \`${targetToken}\` -- ${honeypotResult.verdict} (${safeReason})${taxInfo}\n[Etherscan](${ctx.chain.explorerUrl}/token/${targetToken})`
+            `*SKIP* \`${targetToken}\` -- ${honeypotResult.verdict} (${safeReason})${taxInfo}\n[Etherscan](${ctx.chain.explorerUrl}/token/${targetToken})`,
         );
         return;
     }
@@ -2725,8 +3080,14 @@ async function snipeNewV3Pool(
     // V3 routers, so no V3 sell path could exit such a position; on V2 the supporting sell call handles it.
     if (honeypotResult.evidence.buyTaxBps > 0 || honeypotResult.evidence.sellTaxBps > 0) {
         const { buyTaxBps, sellTaxBps } = honeypotResult.evidence;
-        ctx.log.warn({ token: targetToken, feeTier, buyTaxBps, sellTaxBps, reason: 'v3-taxed-token', op: 'buy.skip.v3-taxed-token' }, 'V3 snipe skipped: the token takes a transfer tax, which the V3 routers cannot sell (D-34)');
-        await sendCtxAlert(ctx, `*SKIP* \`${targetToken}\` -- v3-taxed-token (buy tax ${buyTaxBps}bps, sell tax ${sellTaxBps}bps): a fee-on-transfer token cannot be sold through the V3 routers\n[Etherscan](${ctx.chain.explorerUrl}/token/${targetToken})`);
+        ctx.log.warn(
+            { token: targetToken, feeTier, buyTaxBps, sellTaxBps, reason: 'v3-taxed-token', op: 'buy.skip.v3-taxed-token' },
+            'V3 snipe skipped: the token takes a transfer tax, which the V3 routers cannot sell (D-34)',
+        );
+        await sendCtxAlert(
+            ctx,
+            `*SKIP* \`${targetToken}\` -- v3-taxed-token (buy tax ${buyTaxBps}bps, sell tax ${sellTaxBps}bps): a fee-on-transfer token cannot be sold through the V3 routers\n[Etherscan](${ctx.chain.explorerUrl}/token/${targetToken})`,
+        );
         return;
     }
 
@@ -2762,13 +3123,11 @@ async function snipeNewV3Pool(
     const isHoneypot = false;
 
     const tokenContract = new Contract(targetToken, ERC20_ABI, ctx.httpProvider);
-    let symbol = "?", name = "?", decimals = 18;
+    let symbol = '?',
+        name = '?',
+        decimals = 18;
     try {
-        [symbol, name, decimals] = await Promise.all([
-            tokenContract.symbol(),
-            tokenContract.name(),
-            tokenContract.decimals(),
-        ]);
+        [symbol, name, decimals] = await Promise.all([tokenContract.symbol(), tokenContract.name(), tokenContract.decimals()]);
     } catch (e) {
         ctx.log.debug({ err: e, token: targetToken }, 'Failed to fetch token metadata, using defaults');
     }
@@ -2781,10 +3140,27 @@ async function snipeNewV3Pool(
     const safeEvidence = honeypotResult.verdict === 'safe' ? honeypotResult.evidence : null;
     const buyTaxLine = safeEvidence ? `BuyTax: \`${safeEvidence.buyTaxBps}bps\`\n` : '';
     const sellTaxLine = safeEvidence ? `SellTax: \`${safeEvidence.sellTaxBps}bps\`\n` : '';
-    await sendCtxAlert(ctx, `*New V3 Token Detected!*\nSymbol: \`${symbol}\`\nFee Tier: \`${feeTier} bps\`\nHoneypot: \`${isHoneypot ? "Yes" : "No"}\`\n${buyTaxLine}${sellTaxLine}Antibot: \`not checked\`\nBlocklist: \`not checked\`\nMaxTx/Wallet: \`${hasLimits ? "Yes" : "No"}\`\n\nToken: [\`${targetToken}\`](${ctx.chain.explorerUrl}/token/${targetToken})\nPool: [\`${poolAddress}\`](${ctx.chain.explorerUrl}/address/${poolAddress})`);
+    await sendCtxAlert(
+        ctx,
+        `*New V3 Token Detected!*\nSymbol: \`${symbol}\`\nFee Tier: \`${feeTier} bps\`\nHoneypot: \`${isHoneypot ? 'Yes' : 'No'}\`\n${buyTaxLine}${sellTaxLine}Antibot: \`not checked\`\nBlocklist: \`not checked\`\nMaxTx/Wallet: \`${hasLimits ? 'Yes' : 'No'}\`\n\nToken: [\`${targetToken}\`](${ctx.chain.explorerUrl}/token/${targetToken})\nPool: [\`${poolAddress}\`](${ctx.chain.explorerUrl}/address/${poolAddress})`,
+    );
 
     if (isHoneypot || !validMetadata || hasLimits || mutableResult.isMutable) {
-        ctx.log.info({ token: targetToken, checks: { isHoneypot, antibot: 'not checked', blocklist: 'not checked', validMetadata, hasLimits, mutable: mutableResult.isMutable, mutableHits: mutableResult.hits } }, 'Safety checks failed, skipping V3 snipe');
+        ctx.log.info(
+            {
+                token: targetToken,
+                checks: {
+                    isHoneypot,
+                    antibot: 'not checked',
+                    blocklist: 'not checked',
+                    validMetadata,
+                    hasLimits,
+                    mutable: mutableResult.isMutable,
+                    mutableHits: mutableResult.hits,
+                },
+            },
+            'Safety checks failed, skipping V3 snipe',
+        );
         return;
     }
 
@@ -2794,7 +3170,10 @@ async function snipeNewV3Pool(
     {
         const pauseStateCp1 = getPauseState.get() as { paused: number };
         if (pauseStateCp1.paused === 1) {
-            ctx.log.info({ op: 'killswitch.cp1', token: targetToken, feeTier, reason: 'global-pause' }, 'V3 CP1 pause-check: aborting before V3 bundle construction');
+            ctx.log.info(
+                { op: 'killswitch.cp1', token: targetToken, feeTier, reason: 'global-pause' },
+                'V3 CP1 pause-check: aborting before V3 bundle construction',
+            );
             return;
         }
     }
@@ -2840,7 +3219,7 @@ async function snipeNewV3Pool(
             recipient: ctx.wallet.address,
             amountIn: amountIn,
             amountOutMinimum: minOut,
-            sqrtPriceLimitX96: 0n,  // D-05: pass 0, rely on amountOutMinimum for slippage protection
+            sqrtPriceLimitX96: 0n, // D-05: pass 0, rely on amountOutMinimum for slippage protection
         };
 
         // Use multicall for deadline enforcement on SwapRouter02 (Pitfall 1: no deadline in struct)
@@ -2858,7 +3237,10 @@ async function snipeNewV3Pool(
         {
             const pauseStateCp2 = getPauseState.get() as { paused: number };
             if (pauseStateCp2.paused === 1) {
-                ctx.log.info({ op: 'killswitch.cp2', token: targetToken, feeTier, reason: 'global-pause' }, 'V3 CP2 pause-check: discarding V3 bundle before submit');
+                ctx.log.info(
+                    { op: 'killswitch.cp2', token: targetToken, feeTier, reason: 'global-pause' },
+                    'V3 CP2 pause-check: discarding V3 bundle before submit',
+                );
                 return;
             }
         }
@@ -2886,7 +3268,18 @@ async function snipeNewV3Pool(
         // private-only. A snipe NEVER reaches a public buy; on a not-landed/ceiling-hit
         // throw the catch fails clean (no trades row, zero spend) + the fail-clean alert.
         // D-12 (plan 24-10, AUD-DB-004): the buy's write-ahead intent (as on the V2 path).
-        const v3Intent: BuyIntentHandle = { token: targetToken.toLowerCase(), source: 'snipe-v3', poolType: 'v3', dexName: dex.name, feeTier, pairOrPool: poolAddress, amountInWei: amountIn, deadlineTs: deadline, id: null, reservation: attempt.reservation };
+        const v3Intent: BuyIntentHandle = {
+            token: targetToken.toLowerCase(),
+            source: 'snipe-v3',
+            poolType: 'v3',
+            dexName: dex.name,
+            feeTier,
+            pairOrPool: poolAddress,
+            amountInWei: amountIn,
+            deadlineTs: deadline,
+            id: null,
+            reservation: attempt.reservation,
+        };
         intent = v3Intent;
         const realHash = await submitBuyTx(
             ctx,
@@ -2898,7 +3291,7 @@ async function snipeNewV3Pool(
                 return ctx.wallet.populateTransaction({
                     to: dex.swapRouterAddress,
                     data: v3Router.interface.encodeFunctionData('multicall', [attemptDeadline, [swapData, refundData]]),
-                    value: amountIn,  // Pitfall 5: send ETH value since tokenIn is WETH
+                    value: amountIn, // Pitfall 5: send ETH value since tokenIn is WETH
                 });
             },
             finality.broadcast,
@@ -2910,7 +3303,10 @@ async function snipeNewV3Pool(
         {
             const pauseStateCp3 = getPauseState.get() as { paused: number };
             if (pauseStateCp3.paused === 1) {
-                ctx.log.info({ op: 'killswitch.cp3', token: targetToken, feeTier, reason: 'global-pause-after-submit' }, 'V3 CP3 pause-check: bundle already submitted');
+                ctx.log.info(
+                    { op: 'killswitch.cp3', token: targetToken, feeTier, reason: 'global-pause-after-submit' },
+                    'V3 CP3 pause-check: bundle already submitted',
+                );
                 // intentionally fall through — do NOT return; pause never panic-sells
             }
         }
@@ -2960,7 +3356,18 @@ async function snipeNewV3Pool(
         // (and into its snapshot when the pre-row read failed). Baseline failure →
         // log + skip register; position is UNMONITORED but the standard exit
         // monitor remains active. Plan 24-10 Task 5 (AUD-BUY-020): the inserted row id.
-        await armPositionMonitoring(ctx, dex, targetToken, poolAddress, insertedTradeId, originalTokenAmount, ctx.chain.snipeAmount, feeTier, record.baseline !== null, safeEvidence?.sellTaxBps);
+        await armPositionMonitoring(
+            ctx,
+            dex,
+            targetToken,
+            poolAddress,
+            insertedTradeId,
+            originalTokenAmount,
+            ctx.chain.snipeAmount,
+            feeTier,
+            record.baseline !== null,
+            safeEvidence?.sellTaxBps,
+        );
         // D-12 (AUD-DB-004): in flight until recorded AND armed (as on the V2 path).
         endInFlightBuy(v3Intent.id);
     } catch (e) {
@@ -2969,7 +3376,17 @@ async function snipeNewV3Pool(
         // outcome routine has recorded it and made its first arming attempt.
         if (insertedTradeId !== null) finality.bind(insertedTradeId);
         else finality.unbind();
-        await settleSnipeAfterError(ctx, { intent, err: e, poolType: 'v3', feeTier, token: targetToken, symbol, tradeId: insertedTradeId, realHash: submittedHash, sendStarted: finality.broadcast.sendStarted === true });
+        await settleSnipeAfterError(ctx, {
+            intent,
+            err: e,
+            poolType: 'v3',
+            feeTier,
+            token: targetToken,
+            symbol,
+            tradeId: insertedTradeId,
+            realHash: submittedHash,
+            sendStarted: finality.broadcast.sendStarted === true,
+        });
         endInFlightBuy(intent?.id ?? null);
     }
 }
@@ -3053,7 +3470,10 @@ async function watchFactoryEvents(
     const iface = new ethers.Interface(abi);
     const topic = iface.getEvent(eventName)!.topicHash;
     const unsubscribe = (subscriptionId: unknown): void => {
-        if (!socket.destroyed) void Promise.resolve().then(() => socket.send('eth_unsubscribe', [subscriptionId])).catch(() => undefined);
+        if (!socket.destroyed)
+            void Promise.resolve()
+                .then(() => socket.send('eth_unsubscribe', [subscriptionId]))
+                .catch(() => undefined);
     };
     let active = true;
     let id: unknown = null;
@@ -3083,7 +3503,10 @@ async function watchFactoryEvents(
                             log = socket._wrapLog(message, socket._network);
                             parsed = iface.parseLog(log);
                         } catch (err) {
-                            ctx.log.error({ dex: dex.name, err: err instanceof Error ? err.message : String(err), op: 'dex.ws.bad-log' }, 'A DEX factory log could not be read');
+                            ctx.log.error(
+                                { dex: dex.name, err: err instanceof Error ? err.message : String(err), op: 'dex.ws.bad-log' },
+                                'A DEX factory log could not be read',
+                            );
                             return;
                         }
                         if (parsed) onEvent(parsed.args, log);
@@ -3095,27 +3518,40 @@ async function watchFactoryEvents(
                 timedOut = true;
                 if (!active || socket.destroyed) return;
                 const detail = err instanceof Error ? err.message : String(err);
-                ctx.log.error({ dex: dex.name, factory: dex.factoryAddress, err: detail, op: 'dex.ws.subscribe-failed' }, 'The DEX factory subscription was not acknowledged by the node: launches on this DEX are not seen');
-                dexAlertQuietly(ctx, `*[DEX NOT LISTENING]* ${dex.name} on ${ctx.chain.name}: the node refused or did not answer the factory subscription (${escapeTelegramMarkdown(detail.slice(0, 200))}); launches on this DEX are not seen until the WebSocket reconnects`);
+                ctx.log.error(
+                    { dex: dex.name, factory: dex.factoryAddress, err: detail, op: 'dex.ws.subscribe-failed' },
+                    'The DEX factory subscription was not acknowledged by the node: launches on this DEX are not seen',
+                );
+                dexAlertQuietly(
+                    ctx,
+                    `*[DEX NOT LISTENING]* ${dex.name} on ${ctx.chain.name}: the node refused or did not answer the factory subscription (${escapeTelegramMarkdown(detail.slice(0, 200))}); launches on this DEX are not seen until the WebSocket reconnects`,
+                );
             },
         )
-        .catch((err: unknown) => ctx.log.error({ dex: dex.name, err: err instanceof Error ? err.message : String(err), op: 'dex.ws.subscribe-handler-failed' }, 'Handling the DEX factory subscription answer failed'));
+        .catch((err: unknown) =>
+            ctx.log.error(
+                { dex: dex.name, err: err instanceof Error ? err.message : String(err), op: 'dex.ws.subscribe-handler-failed' },
+                'Handling the DEX factory subscription answer failed',
+            ),
+        );
     return () => {
         active = false;
         if (id !== null) unsubscribe(id);
     };
 }
 
-export async function startDexListener(
-    ctx: ChainContext,
-    dex: DexConfig,
-    _registry: Map<string, ChainConfig>
-): Promise<void> {
+export async function startDexListener(ctx: ChainContext, dex: DexConfig, _registry: Map<string, ChainConfig>): Promise<void> {
     const wsProvider = ctx.wsProvider;
     if (!wsProvider) {
         ctx.log.warn({ dex: dex.name }, 'No WebSocket URL configured, using HTTP polling fallback');
         // AUD-BUY-005 (D-01): un-awaited; its first getBlockNumber can reject.
-        contain(startHttpPollingListener(ctx, dex), ctx, 'dex.http-poller.start-failed', `HTTP POLLER NOT STARTED for ${dex.name}: no new pairs are seen on this DEX`, { dex: dex.name });
+        contain(
+            startHttpPollingListener(ctx, dex),
+            ctx,
+            'dex.http-poller.start-failed',
+            `HTTP POLLER NOT STARTED for ${dex.name}: no new pairs are seen on this DEX`,
+            { dex: dex.name },
+        );
         return;
     }
     const subscriber = dexWsSubscriber(ctx, dex);
@@ -3139,12 +3575,24 @@ function dexWsSubscriber(ctx: ChainContext, dex: DexConfig): WsSubscriber {
         const feeTier = Number(fee);
         const blockNumber = event?.log?.blockNumber ?? 0;
         // AUD-BUY-005 (D-01): the handler is un-awaited; contain its rejection here.
-        contain(handleNewV3PoolForChain(ctx, dex as DexConfigV3, token0, token1, feeTier, pool, blockNumber), ctx, 'dex.v3.pool-handler-failed', `V3 POOL HANDLER FAILED for pool ${pool} on ${dex.name}: the pool was skipped, listening continues`, { dex: dex.name, pool, token0, token1, feeTier });
+        contain(
+            handleNewV3PoolForChain(ctx, dex as DexConfigV3, token0, token1, feeTier, pool, blockNumber),
+            ctx,
+            'dex.v3.pool-handler-failed',
+            `V3 POOL HANDLER FAILED for pool ${pool} on ${dex.name}: the pool was skipped, listening continues`,
+            { dex: dex.name, pool, token0, token1, feeTier },
+        );
     };
     // V2: existing PairCreated logic
     const v2Listener = (token0: string, token1: string, pair: string): void => {
         // AUD-BUY-005 (D-01): the handler is un-awaited; contain its rejection here.
-        contain(handleNewPairForChain(ctx, dex as DexConfigV2, token0, token1, pair), ctx, 'dex.v2.pair-handler-failed', `V2 PAIR HANDLER FAILED for pair ${pair} on ${dex.name}: the pair was skipped, listening continues`, { dex: dex.name, pair, token0, token1 });
+        contain(
+            handleNewPairForChain(ctx, dex as DexConfigV2, token0, token1, pair),
+            ctx,
+            'dex.v2.pair-handler-failed',
+            `V2 PAIR HANDLER FAILED for pair ${pair} on ${dex.name}: the pair was skipped, listening continues`,
+            { dex: dex.name, pair, token0, token1 },
+        );
     };
     return {
         name: dexWsSubscriberName(dex),
@@ -3165,10 +3613,16 @@ function dexWsSubscriber(ctx: ChainContext, dex: DexConfig): WsSubscriber {
                 },
                 () => {
                     if (reconnect) {
-                        ctx.log.info({ dex: dex.name }, v3 ? 'WebSocket reconnected, re-subscribed to V3 PoolCreated' : 'WebSocket reconnected, re-subscribed to PairCreated');
+                        ctx.log.info(
+                            { dex: dex.name },
+                            v3 ? 'WebSocket reconnected, re-subscribed to V3 PoolCreated' : 'WebSocket reconnected, re-subscribed to PairCreated',
+                        );
                         dexAlertQuietly(ctx, `WebSocket reconnected for ${dex.name}`);
                     } else {
-                        ctx.log.info({ dex: dex.name, factory: dex.factoryAddress }, v3 ? 'Listening for V3 PoolCreated events via WebSocket' : 'Listening for PairCreated events via WebSocket');
+                        ctx.log.info(
+                            { dex: dex.name, factory: dex.factoryAddress },
+                            v3 ? 'Listening for V3 PoolCreated events via WebSocket' : 'Listening for PairCreated events via WebSocket',
+                        );
                     }
                 },
             ),
@@ -3177,14 +3631,29 @@ function dexWsSubscriber(ctx: ChainContext, dex: DexConfig): WsSubscriber {
             if (missed > ctx.chain.antiRug.maxBackfillBlocks) {
                 // A launch older than the anti-rug backfill bound is not bought late: fail closed and tell
                 // the operator, as the anti-rug backfill does for its own gap.
-                ctx.log.error({ dex: dex.name, fromBlock, toBlock, missed, maxBackfillBlocks: ctx.chain.antiRug.maxBackfillBlocks, op: 'dex.backfill.gap-too-large' }, 'DEX backfill skipped: the WebSocket outage is longer than the backfill bound');
-                dexAlertQuietly(ctx, `*[DEX GAP]* ${dex.name} on ${ctx.chain.name} missed ${missed} blocks (${fromBlock}-${toBlock}) while the WebSocket was down; launches in that window were not replayed`);
+                ctx.log.error(
+                    { dex: dex.name, fromBlock, toBlock, missed, maxBackfillBlocks: ctx.chain.antiRug.maxBackfillBlocks, op: 'dex.backfill.gap-too-large' },
+                    'DEX backfill skipped: the WebSocket outage is longer than the backfill bound',
+                );
+                dexAlertQuietly(
+                    ctx,
+                    `*[DEX GAP]* ${dex.name} on ${ctx.chain.name} missed ${missed} blocks (${fromBlock}-${toBlock}) while the WebSocket was down; launches in that window were not replayed`,
+                );
                 return;
             }
             const iface = new ethers.Interface(abi);
             const topic = iface.getEvent(eventName)!.topicHash;
-            const logs = await getLogsChunked(ctx.httpProvider, { address: dex.factoryAddress, topics: [topic] }, fromBlock, toBlock, ctx.chain.antiRug.backfillCapBlocks);
-            ctx.log.info({ dex: dex.name, fromBlock, toBlock, events: logs.length, op: 'dex.backfill.window' }, 'DEX backfill window replayed after the WebSocket reconnect');
+            const logs = await getLogsChunked(
+                ctx.httpProvider,
+                { address: dex.factoryAddress, topics: [topic] },
+                fromBlock,
+                toBlock,
+                ctx.chain.antiRug.backfillCapBlocks,
+            );
+            ctx.log.info(
+                { dex: dex.name, fromBlock, toBlock, events: logs.length, op: 'dex.backfill.window' },
+                'DEX backfill window replayed after the WebSocket reconnect',
+            );
             for (const log of logs) {
                 const parsed = iface.parseLog(log);
                 if (!parsed) continue;
@@ -3315,7 +3784,13 @@ function createHttpPoller(ctx: ChainContext, dex: DexConfig): ChainPollerHandle 
             const feeTier = Number(args[2]); // fee is the 3rd arg
             if (from === 'rescan') ctx.log.info({ op: 'dex.rescan.found', dex: dex.name, pool, feeTier }, 'Factory rescan found a pool the head read missed');
             // AUD-BUY-005 (D-01): un-awaited dispatch, contained per pool.
-            contain(handleNewV3PoolForChain(ctx, dex as DexConfigV3, String(args[0]), String(args[1]), feeTier, pool, blockNumber), ctx, 'dex.v3.pool-handler-failed', `V3 POOL HANDLER FAILED for pool ${pool} on ${dex.name}: the pool was skipped, polling continues`, { dex: dex.name, pool, feeTier });
+            contain(
+                handleNewV3PoolForChain(ctx, dex as DexConfigV3, String(args[0]), String(args[1]), feeTier, pool, blockNumber),
+                ctx,
+                'dex.v3.pool-handler-failed',
+                `V3 POOL HANDLER FAILED for pool ${pool} on ${dex.name}: the pool was skipped, polling continues`,
+                { dex: dex.name, pool, feeTier },
+            );
             return;
         }
         const pair = String(args[2]);
@@ -3324,12 +3799,21 @@ function createHttpPoller(ctx: ChainContext, dex: DexConfig): ChainPollerHandle 
         evaluated.add(pairKey);
         if (from === 'rescan') ctx.log.info({ op: 'dex.rescan.found', dex: dex.name, pair }, 'Factory rescan found a pair the head read missed');
         // AUD-BUY-005 (D-01): un-awaited dispatch, contained per pair.
-        contain(handleNewPairForChain(ctx, dex as DexConfigV2, String(args[0]), String(args[1]), pair), ctx, 'dex.v2.pair-handler-failed', `V2 PAIR HANDLER FAILED for pair ${pair} on ${dex.name}: the pair was skipped, polling continues`, { dex: dex.name, pair });
+        contain(
+            handleNewPairForChain(ctx, dex as DexConfigV2, String(args[0]), String(args[1]), pair),
+            ctx,
+            'dex.v2.pair-handler-failed',
+            `V2 PAIR HANDLER FAILED for pair ${pair} on ${dex.name}: the pair was skipped, polling continues`,
+            { dex: dex.name, pair },
+        );
     };
 
     const tick = async (gen: number): Promise<void> => {
         if (polling) {
-            ctx.log.debug({ op: 'dex.poll.skip-in-flight', dex: dex.name }, v3 ? 'V3 HTTP poll tick skipped: the previous tick is still running' : 'HTTP poll tick skipped: the previous tick is still running');
+            ctx.log.debug(
+                { op: 'dex.poll.skip-in-flight', dex: dex.name },
+                v3 ? 'V3 HTTP poll tick skipped: the previous tick is still running' : 'HTTP poll tick skipped: the previous tick is still running',
+            );
             return;
         }
         // D-46: a stopped chain's poller has no interval; this holds if a tick still fires. Plan 24-28 Task 4 (AUD-API-028,
@@ -3339,11 +3823,17 @@ function createHttpPoller(ctx: ChainContext, dex: DexConfig): ChainPollerHandle 
         try {
             stoppedNow = isChainStopped(ctx.chain.name);
         } catch (err) {
-            ctx.log.error({ err, op: 'dex.poll.stop-read-failed', chain: ctx.chain.name, dex: dex.name }, 'HTTP poll tick skipped: the saved chain stops could not be read');
+            ctx.log.error(
+                { err, op: 'dex.poll.stop-read-failed', chain: ctx.chain.name, dex: dex.name },
+                'HTTP poll tick skipped: the saved chain stops could not be read',
+            );
             return;
         }
         if (stoppedNow) {
-            ctx.log.info({ op: 'buy.skip.chain-stopped', chain: ctx.chain.name, dex: dex.name, source: 'http-poller' }, 'HTTP poll tick skipped: the chain is stopped from the dashboard');
+            ctx.log.info(
+                { op: 'buy.skip.chain-stopped', chain: ctx.chain.name, dex: dex.name, source: 'http-poller' },
+                'HTTP poll tick skipped: the chain is stopped from the dashboard',
+            );
             return;
         }
         polling = true;
@@ -3355,8 +3845,21 @@ function createHttpPoller(ctx: ChainContext, dex: DexConfig): ChainPollerHandle 
             const before = lastBlock;
             const missed = currentBlock - before;
             if (missed > ctx.chain.antiRug.maxBackfillBlocks) {
-                ctx.log.error({ dex: dex.name, fromBlock: before + 1, toBlock: currentBlock, missed, maxBackfillBlocks: ctx.chain.antiRug.maxBackfillBlocks, op: 'dex.poll.gap-too-large' }, 'HTTP poll catch-up skipped: the gap is longer than the backfill bound');
-                dexAlertQuietly(ctx, `*[DEX GAP]* ${dex.name} on ${ctx.chain.name} missed ${missed} blocks (${before + 1}-${currentBlock}) while the RPC was unreachable; launches in that window were not replayed`);
+                ctx.log.error(
+                    {
+                        dex: dex.name,
+                        fromBlock: before + 1,
+                        toBlock: currentBlock,
+                        missed,
+                        maxBackfillBlocks: ctx.chain.antiRug.maxBackfillBlocks,
+                        op: 'dex.poll.gap-too-large',
+                    },
+                    'HTTP poll catch-up skipped: the gap is longer than the backfill bound',
+                );
+                dexAlertQuietly(
+                    ctx,
+                    `*[DEX GAP]* ${dex.name} on ${ctx.chain.name} missed ${missed} blocks (${before + 1}-${currentBlock}) while the RPC was unreachable; launches in that window were not replayed`,
+                );
                 lastBlock = currentBlock;
                 return;
             }
@@ -3386,7 +3889,10 @@ function createHttpPoller(ctx: ChainContext, dex: DexConfig): ChainPollerHandle 
         const head = await ctx.httpProvider.getBlockNumber();
         // A Stop pressed while the head was read: the poller stays stopped.
         if (isChainStopped(ctx.chain.name)) {
-            ctx.log.info({ op: 'dex.http-poller.start-skipped', dex: dex.name, chain: ctx.chain.name }, 'HTTP poller not started: the chain was stopped from the dashboard while it started');
+            ctx.log.info(
+                { op: 'dex.http-poller.start-skipped', dex: dex.name, chain: ctx.chain.name },
+                'HTTP poller not started: the chain was stopped from the dashboard while it started',
+            );
             return;
         }
         generation += 1;
@@ -3395,7 +3901,10 @@ function createHttpPoller(ctx: ChainContext, dex: DexConfig): ChainPollerHandle 
         if (startedBefore) rescanFloor = head + 1;
         startedBefore = true;
         timer = setInterval(() => void tick(gen), 2000); // poll every 2 seconds
-        ctx.log.info({ dex: dex.name, factory: dex.factoryAddress, startBlock: head }, v3 ? 'Listening for V3 PoolCreated events via HTTP polling' : 'Listening for PairCreated events via HTTP polling');
+        ctx.log.info(
+            { dex: dex.name, factory: dex.factoryAddress, startBlock: head },
+            v3 ? 'Listening for V3 PoolCreated events via HTTP polling' : 'Listening for PairCreated events via HTTP polling',
+        );
     };
 
     return {
@@ -3415,7 +3924,10 @@ function createHttpPoller(ctx: ChainContext, dex: DexConfig): ChainPollerHandle 
             clearInterval(timer);
             timer = null;
             generation += 1;
-            ctx.log.info({ op: 'dex.http-poller.stopped', dex: dex.name, chain: ctx.chain.name }, 'HTTP poller stopped: the chain was stopped from the dashboard');
+            ctx.log.info(
+                { op: 'dex.http-poller.stopped', dex: dex.name, chain: ctx.chain.name },
+                'HTTP poller stopped: the chain was stopped from the dashboard',
+            );
         },
     };
 }
@@ -3524,7 +4036,10 @@ export interface DeliberateBuyGuardVerdict {
  */
 export function checkDeliberateBuyGuards(ctx: ChainContext, instruction: DeliberateBuyInstruction): DeliberateBuyGuardVerdict {
     if (buyClaims.has(buyClaimKey(ctx.chain.name, instruction.token))) {
-        ctx.log.warn({ op: 'deliberate.skip.claimed', token: instruction.token, chain: ctx.chain.name }, 'Deliberate buy REFUSED: a buy of this token is already in progress on this chain; nothing was sent');
+        ctx.log.warn(
+            { op: 'deliberate.skip.claimed', token: instruction.token, chain: ctx.chain.name },
+            'Deliberate buy REFUSED: a buy of this token is already in progress on this chain; nothing was sent',
+        );
         return { passed: false, refusals: ['claimed'], claim: null, reservation: null };
     }
     const held = deliberateHeldReason(ctx, instruction.token);
@@ -3571,7 +4086,9 @@ function logDeliberateRefused(ctx: ChainContext, instruction: DeliberateBuyInstr
         { op: 'deliberate.refused', chain: ctx.chain.name, token: instruction.token, reason, guards: [...guards], detail },
         `Deliberate buy REFUSED (${detail}); nothing was sent. The bot keeps running.`,
     );
-    sendCtxAlert(ctx, `*[DELIBERATE BUY REFUSED]* \`${instruction.token}\` on ${ctx.chain.name}: ${detail}; nothing was sent.`).catch((e: unknown) => ctx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent'));
+    sendCtxAlert(ctx, `*[DELIBERATE BUY REFUSED]* \`${instruction.token}\` on ${ctx.chain.name}: ${detail}; nothing was sent.`).catch((e: unknown) =>
+        ctx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent'),
+    );
 }
 
 /**
@@ -3595,9 +4112,11 @@ export async function confirmDeliberateBuy(
     const chain = ctx.chain;
     const held = verdict ? null : deliberateHeldReason(ctx, instruction.token);
     if (held) logDeliberateHeld(ctx, instruction.token, held, 'before-confirmation');
-    const v: DeliberateBuyGuardVerdict = verdict ?? (held
-        ? { passed: false, refusals: ['held'], claim: null, reservation: null, heldDetail: held.detail }
-        : { passed: true, refusals: evaluateDeliberateBuyGuards(ctx, instruction, { state: deliberateGuardState(ctx) }), claim: null, reservation: null });
+    const v: DeliberateBuyGuardVerdict =
+        verdict ??
+        (held
+            ? { passed: false, refusals: ['held'], claim: null, reservation: null, heldDetail: held.detail }
+            : { passed: true, refusals: evaluateDeliberateBuyGuards(ctx, instruction, { state: deliberateGuardState(ctx) }), claim: null, reservation: null });
     if (v.refusals.includes('claimed')) {
         logDeliberateRefused(ctx, instruction, 'claimed', ['claimed'], 'a buy of this token is already in progress on this chain');
         io.write('\n--- RESULT: DELIBERATE BUY REFUSED ---\n  A buy of this token is already in progress on this chain; nothing was sent.\n');
@@ -3605,7 +4124,9 @@ export async function confirmDeliberateBuy(
     }
     if (v.refusals.includes('held')) {
         // D-70: refused before the banner; logged deliberate.skip.held and alerted by the check itself.
-        io.write(`\n--- RESULT: DELIBERATE BUY REFUSED ---\n  ${v.heldDetail ?? 'the chain still holds this token'}; nothing was sent. Close that position first; a fully closed token can be bought again.\n`);
+        io.write(
+            `\n--- RESULT: DELIBERATE BUY REFUSED ---\n  ${v.heldDetail ?? 'the chain still holds this token'}; nothing was sent. Close that position first; a fully closed token can be bought again.\n`,
+        );
         return null;
     }
     const overriddenGuards: string[] = [];
@@ -3627,8 +4148,14 @@ export async function confirmDeliberateBuy(
             return null;
         }
         overriddenGuards.push(guard);
-        ctx.log.warn({ op: 'deliberate.override', chain: chain.name, token: instruction.token, guard, amountWei: instruction.amountWei.toString() }, `Deliberate buy: the operator overrode the ${guard} guard for this one buy`);
-        sendCtxAlert(ctx, `*[DELIBERATE BUY OVERRIDE]* \`${instruction.token}\` on ${chain.name}: the operator overrode the ${guard} guard (${DELIBERATE_GUARD_TEXT[guard] ?? guard}) for this one buy.`).catch((e: unknown) => ctx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent'));
+        ctx.log.warn(
+            { op: 'deliberate.override', chain: chain.name, token: instruction.token, guard, amountWei: instruction.amountWei.toString() },
+            `Deliberate buy: the operator overrode the ${guard} guard for this one buy`,
+        );
+        sendCtxAlert(
+            ctx,
+            `*[DELIBERATE BUY OVERRIDE]* \`${instruction.token}\` on ${chain.name}: the operator overrode the ${guard} guard (${DELIBERATE_GUARD_TEXT[guard] ?? guard}) for this one buy.`,
+        ).catch((e: unknown) => ctx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent'));
     }
     const net = await ctx.httpProvider.getNetwork();
     const walletBalance = await ctx.httpProvider.getBalance(ctx.wallet.address);
@@ -3660,15 +4187,25 @@ export async function confirmDeliberateBuy(
     const line = await io.readLine();
     const parts = line === null ? [] : line.trim().split(/\s+/);
     const confirmed =
-        parts.length === 4 && parts[0] === 'BUY' && parts[1] === instruction.amountText && parts[2] === chain.name && parts[3].toLowerCase() === instruction.token.toLowerCase();
+        parts.length === 4 &&
+        parts[0] === 'BUY' &&
+        parts[1] === instruction.amountText &&
+        parts[2] === chain.name &&
+        parts[3].toLowerCase() === instruction.token.toLowerCase();
     if (!confirmed) {
         logDeliberateRefused(ctx, instruction, 'confirmation', [], line === null ? 'no confirmation (end of input)' : 'the confirmation line does not match');
         io.write(`  Not confirmed (${line === null ? 'end of input' : 'the line does not match'}); nothing was sent.\n`);
         return null;
     }
-    return { chain: chain.name, token: instruction.token, amountWei: instruction.amountWei, overriddenGuards, confirmedAt: Date.now(), reservation: v.reservation };
+    return {
+        chain: chain.name,
+        token: instruction.token,
+        amountWei: instruction.amountWei,
+        overriddenGuards,
+        confirmedAt: Date.now(),
+        reservation: v.reservation,
+    };
 }
-
 
 /**
  * Plan 24-13 Task 1 (D-24): run the operator's deliberate-buy instruction once the bot is fully started.
@@ -3677,10 +4214,15 @@ export async function confirmDeliberateBuy(
 export async function runDeliberateBuy(contexts: ChainContext[], instruction: DeliberateBuyInstruction, io: DeliberateBuyIo): Promise<void> {
     const ctx = contexts.find((c) => c.chain.name === instruction.chain);
     const refuse = (reason: string, alertCtx: ChainContext | undefined): void => {
-        log.warn({ op: 'deliberate.refused', chain: instruction.chain, token: instruction.token, reason }, `Deliberate buy REFUSED: ${reason}; nothing was sent. The bot keeps running.`);
+        log.warn(
+            { op: 'deliberate.refused', chain: instruction.chain, token: instruction.token, reason },
+            `Deliberate buy REFUSED: ${reason}; nothing was sent. The bot keeps running.`,
+        );
         io.write(`\n--- RESULT: DELIBERATE BUY REFUSED ---\n  ${reason}; nothing was sent. The bot keeps running and monitoring its open positions.\n`);
         if (alertCtx) {
-            sendCtxAlert(alertCtx, `*[DELIBERATE BUY REFUSED]* \`${instruction.token}\`: ${reason}; nothing was sent.`).catch((e: unknown) => alertCtx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent'));
+            sendCtxAlert(alertCtx, `*[DELIBERATE BUY REFUSED]* \`${instruction.token}\`: ${reason}; nothing was sent.`).catch((e: unknown) =>
+                alertCtx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent'),
+            );
         }
     };
     if (!ctx) {
@@ -3707,15 +4249,25 @@ export async function runDeliberateBuy(contexts: ChainContext[], instruction: De
         const txHash = await executeDeliberateBuy(ctx, instruction.token, instruction.amountWei, dex, authorization);
         if (txHash) {
             const explorer = ctx.chain.explorerUrl ? `${ctx.chain.explorerUrl}/tx/${txHash}` : txHash;
-            io.write(`\n--- RESULT: BUY LANDED ---\n  tx hash: ${txHash}\n  explorer: ${explorer}\n  The bot keeps running and monitors this position (exit monitor and anti-rug) with the others.\n`);
-            ctx.log.info({ op: 'deliberate-buy.landed', chain: ctx.chain.name, token: instruction.token, txHash }, 'Deliberate buy landed; the running bot monitors the position');
+            io.write(
+                `\n--- RESULT: BUY LANDED ---\n  tx hash: ${txHash}\n  explorer: ${explorer}\n  The bot keeps running and monitors this position (exit monitor and anti-rug) with the others.\n`,
+            );
+            ctx.log.info(
+                { op: 'deliberate-buy.landed', chain: ctx.chain.name, token: instruction.token, txHash },
+                'Deliberate buy landed; the running bot monitors the position',
+            );
             return;
         }
         // null = the buy was correctly NOT broadcast (the affordability gate refused, or the no-double-buy
         // guard failed closed, or a public-leg check refused); the structured logs and alerts inside
         // executeDeliberateBuy explain which. Capital is safe (no double-spend).
-        io.write('\n--- RESULT: NO BUY BROADCAST (fail-clean / aborted) ---\n  The buy was NOT broadcast — see the op:buy.* structured logs + Telegram for the reason. The bot keeps running.\n');
-        ctx.log.warn({ op: 'deliberate-buy.no-broadcast', chain: ctx.chain.name, token: instruction.token }, 'Deliberate buy did not broadcast (fail-clean / aborted)');
+        io.write(
+            '\n--- RESULT: NO BUY BROADCAST (fail-clean / aborted) ---\n  The buy was NOT broadcast — see the op:buy.* structured logs + Telegram for the reason. The bot keeps running.\n',
+        );
+        ctx.log.warn(
+            { op: 'deliberate-buy.no-broadcast', chain: ctx.chain.name, token: instruction.token },
+            'Deliberate buy did not broadcast (fail-clean / aborted)',
+        );
     } catch (err) {
         if (err instanceof DeliberateBuyRefused) {
             refuse(err.message, ctx);
@@ -3724,17 +4276,31 @@ export async function runDeliberateBuy(contexts: ChainContext[], instruction: De
         if (isBuyPreempted(err) && (err.cause as { via?: string } | undefined)?.via === 'nonce-takeover') {
             // D-57: an anti-rug sell took the settling public buy's nonce over; the settle sent the ONE
             // alert naming both transactions, so none here. Not retried (a new deliberate buy needs a new command).
-            ctx.log.warn({ op: 'deliberate.preempted-by-antirug', chain: ctx.chain.name, token: instruction.token, reason: err.message }, 'Deliberate buy cancelled: an anti-rug sell took its settling nonce over; nothing was bought, it is not retried, and the bot keeps running');
+            ctx.log.warn(
+                { op: 'deliberate.preempted-by-antirug', chain: ctx.chain.name, token: instruction.token, reason: err.message },
+                'Deliberate buy cancelled: an anti-rug sell took its settling nonce over; nothing was bought, it is not retried, and the bot keeps running',
+            );
             io.write('\n--- RESULT: DELIBERATE BUY CANCELLED (anti-rug takeover) ---\n  Nothing was bought and it is not retried. The bot keeps running.\n');
             return;
         }
         if (isBuyPreempted(err)) {
-            ctx.log.warn({ op: 'deliberate.preempted', chain: ctx.chain.name, token: instruction.token, reason: err.message }, 'Deliberate buy gave the wallet up to an anti-rug exit; nothing was bought, it is not retried');
+            ctx.log.warn(
+                { op: 'deliberate.preempted', chain: ctx.chain.name, token: instruction.token, reason: err.message },
+                'Deliberate buy gave the wallet up to an anti-rug exit; nothing was bought, it is not retried',
+            );
             io.write('\n--- RESULT: DELIBERATE BUY CANCELLED (anti-rug exit) ---\n  Nothing was bought and it is not retried. The bot keeps running.\n');
             return;
         }
-        escalate(ctx, 'deliberate.failed', err, `DELIBERATE BUY FAILED for ${instruction.token}: its outcome is decided from chain truth and tracked if it landed; the bot keeps running`, { token: instruction.token });
-        io.write(`\n--- RESULT: DELIBERATE BUY FAILED ---\n  ${err instanceof Error ? err.message : String(err)}\n  A landed buy is tracked from chain truth. The bot keeps running.\n`);
+        escalate(
+            ctx,
+            'deliberate.failed',
+            err,
+            `DELIBERATE BUY FAILED for ${instruction.token}: its outcome is decided from chain truth and tracked if it landed; the bot keeps running`,
+            { token: instruction.token },
+        );
+        io.write(
+            `\n--- RESULT: DELIBERATE BUY FAILED ---\n  ${err instanceof Error ? err.message : String(err)}\n  A landed buy is tracked from chain truth. The bot keeps running.\n`,
+        );
     } finally {
         releaseDeliberateHold(verdict);
         io.close?.();
@@ -3751,7 +4317,9 @@ export async function runDeliberateBuy(contexts: ChainContext[], instruction: De
  * The error names every refused chain and D-28.
  */
 export function assertNoPassthroughChains(registry: Map<string, ChainConfig>): void {
-    const refused = getEnabledChains(registry).filter((c) => c.mevStrategy === 'passthrough').map((c) => c.name);
+    const refused = getEnabledChains(registry)
+        .filter((c) => c.mevStrategy === 'passthrough')
+        .map((c) => c.name);
     if (refused.length === 0) return;
     const keys = refused.map((name) => `"${name}"`).join(', ');
     throw new Error(
@@ -3836,14 +4404,20 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
     // refuses the start (DB_REFUSED_OTHER_WALLET), so a second wallet can never resume, mark or sell
     // the owner's positions. Every chain signs with the same key, so there is exactly one wallet.
     if (walletAddresses.size !== 1) {
-        throw new Error(`Boot refused: expected exactly one wallet across the chain registry, found ${walletAddresses.size}; the database owner cannot be checked`);
+        throw new Error(
+            `Boot refused: expected exactly one wallet across the chain registry, found ${walletAddresses.size}; the database owner cannot be checked`,
+        );
     }
     const [bootWallet] = [...walletAddresses];
     try {
         const owner = claimOrCheckDbOwner(bootWallet);
-        if (owner.claimed) mainLog.info({ op: 'db.owner.claimed', wallet: owner.owner }, 'Database ownership claimed for this wallet (first start on this database)');
+        if (owner.claimed)
+            mainLog.info({ op: 'db.owner.claimed', wallet: owner.owner }, 'Database ownership claimed for this wallet (first start on this database)');
     } catch (err) {
-        mainLog.error({ op: 'db.owner.refused', wallet: bootWallet, err }, 'Boot refused: the database belongs to another wallet or its owner record cannot be read');
+        mainLog.error(
+            { op: 'db.owner.refused', wallet: bootWallet, err },
+            'Boot refused: the database belongs to another wallet or its owner record cannot be read',
+        );
         throw err;
     }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -3885,20 +4459,23 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
     // 5. Periodic MEV health check every 5 minutes (per D-07)
     // AUD-BUY-005 (D-01): a timer callback's rejection is dropped by setInterval; each chain's
     // step is contained, so one chain's failure neither ends the bot nor skips the other chains.
-    setInterval(async () => {
-        for (const ctx of contexts) {
-            try {
-                const strategy = createMevStrategy(ctx.chain);
-                const healthy = await strategy.healthCheck();
-                if (!healthy) {
-                    ctx.log.warn('MEV service unreachable during periodic check');
-                    await sendCtxAlert(ctx, 'MEV service unreachable -- snipes will be rejected');
+    setInterval(
+        async () => {
+            for (const ctx of contexts) {
+                try {
+                    const strategy = createMevStrategy(ctx.chain);
+                    const healthy = await strategy.healthCheck();
+                    if (!healthy) {
+                        ctx.log.warn('MEV service unreachable during periodic check');
+                        await sendCtxAlert(ctx, 'MEV service unreachable -- snipes will be rejected');
+                    }
+                } catch (err) {
+                    escalate(ctx, 'mev.health-check.failed', err, 'PERIODIC MEV HEALTH CHECK FAILED: retried at the next check');
                 }
-            } catch (err) {
-                escalate(ctx, 'mev.health-check.failed', err, 'PERIODIC MEV HEALTH CHECK FAILED: retried at the next check');
             }
-        }
-    }, 5 * 60 * 1000);
+        },
+        5 * 60 * 1000,
+    );
 
     // Phase 20 / D-MID-RUN-CHECK / OPS-LIVE-02 — periodic wallet balance re-check.
     // Reuses the same setInterval pattern as the MEV health check above. On
@@ -3973,7 +4550,10 @@ function failBootAfterResumeBegan(contexts: ChainContext[], err: unknown): void 
     }
     const chains = contexts.map((c) => c.chain.name);
     const chainList = chains.length > 0 ? chains.join(', ') : 'every enabled chain';
-    log.error({ op: 'boot.failed-after-resume-began', err, chains }, 'The boot failed after it began resuming positions: alerting and starting the controlled shutdown');
+    log.error(
+        { op: 'boot.failed-after-resume-began', err, chains },
+        'The boot failed after it began resuming positions: alerting and starting the controlled shutdown',
+    );
     const alert = sendTelegramAlert(
         `*BOT STOPPED* during its start (${alertErrorText(err)}). Positions on ${chainList} are now UNMONITORED: no exit monitor and no anti-rug until you restart the bot with npm start.`,
     ).catch((e: unknown) => log.warn({ err: e, op: 'boot.failed-after-resume-began.alert-failed' }, 'The shutdown alert could not be sent'));
@@ -4003,7 +4583,9 @@ async function bootFromResume(
         await reconcileBuyIntents(contexts);
     } catch (err) {
         for (const ctx of contexts) {
-            escalate(ctx, 'buy.intent.reconcile-failed', err, 'BUY INTENT RECONCILIATION FAILED: unresolved buys are not tracked until the next start', { chain: ctx.chain.name });
+            escalate(ctx, 'buy.intent.reconcile-failed', err, 'BUY INTENT RECONCILIATION FAILED: unresolved buys are not tracked until the next start', {
+                chain: ctx.chain.name,
+            });
         }
     }
     // Plan 24-17 Task 10 (AUD-EXIT-017, OD-42, D-36): every unresolved exit attempt is decided from chain truth
@@ -4015,7 +4597,13 @@ async function bootFromResume(
         await reconcileExitAttempts(contexts);
     } catch (err) {
         for (const ctx of contexts) {
-            escalate(ctx, 'exit.attempt.reconcile-failed', err, 'EXIT ATTEMPT RECONCILIATION FAILED: unresolved exit sells are not recorded until the next start', { chain: ctx.chain.name });
+            escalate(
+                ctx,
+                'exit.attempt.reconcile-failed',
+                err,
+                'EXIT ATTEMPT RECONCILIATION FAILED: unresolved exit sells are not recorded until the next start',
+                { chain: ctx.chain.name },
+            );
         }
     }
     if (stopped('exit-monitor resume')) return;
@@ -4041,7 +4629,13 @@ async function bootFromResume(
         await resumeAntiRugMonitoring(contexts);
     } catch (err) {
         for (const ctx of contexts) {
-            escalate(ctx, 'antirug.resume.failed', err, 'ANTI-RUG RESUME FAILED: the open positions have no anti-rug protection until the next start (their exit monitors run)', { chain: ctx.chain.name });
+            escalate(
+                ctx,
+                'antirug.resume.failed',
+                err,
+                'ANTI-RUG RESUME FAILED: the open positions have no anti-rug protection until the next start (their exit monitors run)',
+                { chain: ctx.chain.name },
+            );
         }
     }
     // Plan 24-19 Task 10 (AUD-DASH-003, OD-67, D-45): the dry-run outcome job (src/anti-rug/dryRunOutcomes.ts),
@@ -4095,7 +4689,11 @@ async function bootFromResume(
         // Stop pressed while Start runs is queued after them and wins.
         // Each queued step's outcome is caught at once (the error, or null), so a rejection while the
         // MEV check below runs is never an unhandled rejection; it is reported per DEX below.
-        const settledOutcome = (p: Promise<void>): Promise<unknown> => p.then(() => null, (err: unknown) => err ?? new Error('rejected'));
+        const settledOutcome = (p: Promise<void>): Promise<unknown> =>
+            p.then(
+                () => null,
+                (err: unknown) => err ?? new Error('rejected'),
+            );
         const wsReattach = new Map<string, Promise<unknown>>();
         // Plan 24-24 Task 6 (AUD-BUY-042, WR-52): a WebSocket chain is told by its owner alone (was: owner
         // AND ctx.wsProvider, its current provider). A missing DEX subscriber is registered on the owner
@@ -4194,7 +4792,7 @@ async function bootFromResume(
     // installed with the shutdown object at the start of the boot (createBootShutdown).
     initMultiChainShutdownHandler(shutdown, apiServer, telegramHandle);
 
-    mainLog.info({ chains: contexts.map(c => c.chain.name) }, 'Multi-chain bot fully started');
+    mainLog.info({ chains: contexts.map((c) => c.chain.name) }, 'Multi-chain bot fully started');
 
     // Plan 24-13 Task 1 (AUD-BUY-001, OD-26, D-24): the operator's one-shot deliberate buy, run only now
     // that every open position is resumed and armed; the bot keeps running afterwards.
@@ -4262,7 +4860,9 @@ function alertOnce(ctx: ChainContext, id: number, key: string, message: string):
     if (!keys) intentAlerted.set(id, (keys = new Set()));
     if (keys.has(key)) return;
     keys.add(key);
-    sendCtxAlert(ctx, message).catch((err: unknown) => ctx.log.warn({ err, op: 'buy.intent.alert-failed', intentId: id }, 'A buy-intent alert could not be sent'));
+    sendCtxAlert(ctx, message).catch((err: unknown) =>
+        ctx.log.warn({ err, op: 'buy.intent.alert-failed', intentId: id }, 'A buy-intent alert could not be sent'),
+    );
 }
 
 /**
@@ -4328,7 +4928,10 @@ async function snapshotRecoveredBaseline(ctx: ChainContext, row: BuyIntentRow, t
     try {
         await snapshotLpBaseline(ctx, dex, tradeId, row.pair_or_pool, row.pool_type === 'v3' ? row.fee_tier : null);
     } catch (err) {
-        ctx.log.error({ err, op: 'antirug.baseline-snapshot-failed', tradeId, pair: row.pair_or_pool, intentId: row.id }, 'Anti-rug baseline snapshot failed for a recovered buy; position UNMONITORED by anti-rug');
+        ctx.log.error(
+            { err, op: 'antirug.baseline-snapshot-failed', tradeId, pair: row.pair_or_pool, intentId: row.id },
+            'Anti-rug baseline snapshot failed for a recovered buy; position UNMONITORED by anti-rug',
+        );
         alertAntiRugNotArmed(ctx, row.token, tradeId, err);
     }
 }
@@ -4341,7 +4944,10 @@ async function decideIntent(ctx: ChainContext, row: BuyIntentRow, live: boolean)
     const wallet = ctx.wallet.address.toLowerCase();
     if (row.state === 'claimed') {
         resolveBuyIntent.run({ id: row.id, state: 'not-landed', reason: 'never-signed: the process ended before the buy signed anything' });
-        ctx.log.info({ op: 'buy.intent.never-signed', intentId: row.id, token: row.token }, 'Buy intent resolved not-landed: nothing was signed before the process ended');
+        ctx.log.info(
+            { op: 'buy.intent.never-signed', intentId: row.id, token: row.token },
+            'Buy intent resolved not-landed: nothing was signed before the process ended',
+        );
         return { kind: 'resolved', state: 'not-landed' };
     }
     let hashes: IntentSignedHash[];
@@ -4354,7 +4960,13 @@ async function decideIntent(ctx: ChainContext, row: BuyIntentRow, live: boolean)
         takeovers = all.filter((h) => h.takeover);
         cancels = all.filter((h) => h.cancel && !h.takeover);
     } catch (err) {
-        escalate(ctx, 'buy.intent.unreadable', err, `BUY INTENT ${row.id} UNREADABLE for ${row.token}: its signed hashes cannot be parsed; check the wallet by hand`, { intentId: row.id });
+        escalate(
+            ctx,
+            'buy.intent.unreadable',
+            err,
+            `BUY INTENT ${row.id} UNREADABLE for ${row.token}: its signed hashes cannot be parsed; check the wallet by hand`,
+            { intentId: row.id },
+        );
         return { kind: 'open', why: 'unreadable' };
     }
     try {
@@ -4365,14 +4977,32 @@ async function decideIntent(ctx: ChainContext, row: BuyIntentRow, live: boolean)
                 const received = receivedInReceipt(receipt, row.token, wallet);
                 if (row.state === 'held-receipt-pending' && row.trade_id !== null) {
                     resolveHeldIntentLanded.run(row.id, null);
-                    ctx.log.info({ op: 'buy.intent.receipt-confirmed', intentId: row.id, tradeId: row.trade_id, hash: h.hash, block: receipt.blockNumber, received: received?.toString() ?? null }, 'The held buy now has its receipt: intent resolved landed (the position was already tracked)');
+                    ctx.log.info(
+                        {
+                            op: 'buy.intent.receipt-confirmed',
+                            intentId: row.id,
+                            tradeId: row.trade_id,
+                            hash: h.hash,
+                            block: receipt.blockNumber,
+                            received: received?.toString() ?? null,
+                        },
+                        'The held buy now has its receipt: intent resolved landed (the position was already tracked)',
+                    );
                     return { kind: 'resolved', state: 'landed' };
                 }
                 return await recordLandedIntent(ctx, row, { hash: h.hash, block: receipt.blockNumber, held: false, received, balance: null }, live);
             }
             resolveBuyIntent.run({ id: row.id, state: 'reverted', reason: `reverted: ${h.hash}` });
-            ctx.log.warn({ op: 'buy.intent.reverted', intentId: row.id, token: row.token, hash: h.hash, block: receipt.blockNumber }, 'The buy reverted on-chain: intent resolved reverted');
-            alertOnce(ctx, row.id, 'reverted', `*[BUY REVERTED]* \`${row.token}\` on ${ctx.chain.name}: the buy ${h.hash} was mined with status 0 (reverted); nothing was bought.`);
+            ctx.log.warn(
+                { op: 'buy.intent.reverted', intentId: row.id, token: row.token, hash: h.hash, block: receipt.blockNumber },
+                'The buy reverted on-chain: intent resolved reverted',
+            );
+            alertOnce(
+                ctx,
+                row.id,
+                'reverted',
+                `*[BUY REVERTED]* \`${row.token}\` on ${ctx.chain.name}: the buy ${h.hash} was mined with status 0 (reverted); nothing was bought.`,
+            );
             return { kind: 'resolved', state: 'reverted' };
         }
         // Plan 24-12 Task 10 (D-57 durability): a receipt (any status) for an anti-rug transaction that
@@ -4383,7 +5013,18 @@ async function decideIntent(ctx: ChainContext, row: BuyIntentRow, live: boolean)
             const receipt = await ctx.httpProvider.getTransactionReceipt(t.hash);
             if (!receipt) continue;
             resolveBuyIntent.run({ id: row.id, state: 'not-landed', reason: `preempted-by-antirug: ${t.hash}` });
-            ctx.log.info({ op: 'buy.intent.preempted-by-antirug', intentId: row.id, token: row.token, nonce: row.nonce, takeoverHash: t.hash, takenBy: t.takeover?.by ?? null, block: receipt.blockNumber }, 'An anti-rug sell took the buy\'s nonce over: intent resolved not-landed, nothing was bought');
+            ctx.log.info(
+                {
+                    op: 'buy.intent.preempted-by-antirug',
+                    intentId: row.id,
+                    token: row.token,
+                    nonce: row.nonce,
+                    takeoverHash: t.hash,
+                    takenBy: t.takeover?.by ?? null,
+                    block: receipt.blockNumber,
+                },
+                "An anti-rug sell took the buy's nonce over: intent resolved not-landed, nothing was bought",
+            );
             return { kind: 'resolved', state: 'not-landed' };
         }
         // Plan 24-30 Task 2 (AUD-TX-052, D-600): a receipt (any status) of the bloXroute nonce cancel's own
@@ -4393,7 +5034,10 @@ async function decideIntent(ctx: ChainContext, row: BuyIntentRow, live: boolean)
             const receipt = await ctx.httpProvider.getTransactionReceipt(c.hash);
             if (!receipt) continue;
             resolveBuyIntent.run({ id: row.id, state: 'not-landed', reason: `cancelled: ${c.hash}` });
-            ctx.log.info({ op: 'buy.intent.cancelled', intentId: row.id, token: row.token, nonce: row.nonce, cancelHash: c.hash, block: receipt.blockNumber }, 'The buy\'s nonce was cancelled by the bot\'s own 0-value transfer: intent resolved not-landed, nothing was bought');
+            ctx.log.info(
+                { op: 'buy.intent.cancelled', intentId: row.id, token: row.token, nonce: row.nonce, cancelHash: c.hash, block: receipt.blockNumber },
+                "The buy's nonce was cancelled by the bot's own 0-value transfer: intent resolved not-landed, nothing was bought",
+            );
             return { kind: 'resolved', state: 'not-landed' };
         }
         if (row.state === 'held-receipt-pending') return { kind: 'open', why: 'held, receipt not yet visible' };
@@ -4413,15 +5057,28 @@ async function decideIntent(ctx: ChainContext, row: BuyIntentRow, live: boolean)
             const scan = await scanForWalletNonce(ctx.httpProvider, scanCursor, row.id, wallet, intentNonce, row.created_block, head);
             if (scan.found && !ours.has(scan.hash.toLowerCase()) && balance === 0n) {
                 resolveBuyIntent.run({ id: row.id, state: 'landed-not-ours', reason: `landed-not-ours: ${scan.hash}` });
-                ctx.log.warn({ op: 'buy.intent.landed-not-ours', intentId: row.id, token: row.token, nonce: intentNonce, foreignHash: scan.hash }, 'The buy nonce was used by another transaction of the wallet and the token is not held: intent resolved landed-not-ours');
-                alertOnce(ctx, row.id, 'not-ours', `*[BUY NONCE USED]* \`${row.token}\` on ${ctx.chain.name}: the buy's nonce ${intentNonce} was used by another transaction (${scan.hash}); the token is not held, nothing was bought.`);
+                ctx.log.warn(
+                    { op: 'buy.intent.landed-not-ours', intentId: row.id, token: row.token, nonce: intentNonce, foreignHash: scan.hash },
+                    'The buy nonce was used by another transaction of the wallet and the token is not held: intent resolved landed-not-ours',
+                );
+                alertOnce(
+                    ctx,
+                    row.id,
+                    'not-ours',
+                    `*[BUY NONCE USED]* \`${row.token}\` on ${ctx.chain.name}: the buy's nonce ${intentNonce} was used by another transaction (${scan.hash}); the token is not held, nothing was bought.`,
+                );
                 return { kind: 'resolved', state: 'landed-not-ours' };
             }
             const depth = ctx.chain.confirmDepth ?? 3;
             const since = unresolvedSince.get(row.id) ?? head;
             unresolvedSince.set(row.id, since);
             if (head - since >= 2 * depth) {
-                alertOnce(ctx, row.id, 'by-hand', `*[BUY UNRESOLVED]* \`${row.token}\` on ${ctx.chain.name}: the buy's nonce ${intentNonce} is used but no receipt of its hashes is visible and the token is not held; the bot keeps checking each block. Check the wallet by hand.`);
+                alertOnce(
+                    ctx,
+                    row.id,
+                    'by-hand',
+                    `*[BUY UNRESOLVED]* \`${row.token}\` on ${ctx.chain.name}: the buy's nonce ${intentNonce} is used but no receipt of its hashes is visible and the token is not held; the bot keeps checking each block. Check the wallet by hand.`,
+                );
             }
             return { kind: 'open', why: scan.found ? 'nonce used by our hash without a receipt' : 'nonce used, transaction not identified yet' };
         }
@@ -4430,14 +5087,42 @@ async function decideIntent(ctx: ChainContext, row: BuyIntentRow, live: boolean)
         const timePassed = row.valid_until_ts === null || (latestBlock !== null && latestBlock.timestamp > row.valid_until_ts);
         if (blockPassed && timePassed) {
             resolveBuyIntent.run({ id: row.id, state: 'not-landed', reason: 'window-passed' });
-            ctx.log.info({ op: 'buy.intent.not-landed', intentId: row.id, token: row.token, head, validUntilBlock: row.valid_until_block, validUntilTs: row.valid_until_ts }, 'Buy intent resolved not-landed: every recorded window passed with no receipt and the nonce unused');
+            ctx.log.info(
+                {
+                    op: 'buy.intent.not-landed',
+                    intentId: row.id,
+                    token: row.token,
+                    head,
+                    validUntilBlock: row.valid_until_block,
+                    validUntilTs: row.valid_until_ts,
+                },
+                'Buy intent resolved not-landed: every recorded window passed with no receipt and the nonce unused',
+            );
             return { kind: 'resolved', state: 'not-landed' };
         }
-        ctx.log.warn({ op: 'buy.intent.may-still-land', intentId: row.id, token: row.token, head, validUntilBlock: row.valid_until_block, validUntilTs: row.valid_until_ts }, 'A recorded buy could still land: left open and re-checked each block');
-        alertOnce(ctx, row.id, 'may-still-land', `*[BUY MAY STILL LAND]* \`${row.token}\` on ${ctx.chain.name}: a buy signed before the restart could still land (its window ends at ${row.valid_until_block !== null ? `block ${row.valid_until_block}` : `time ${String(row.valid_until_ts)}`}); the bot re-checks each block and tracks it if it lands.`);
+        ctx.log.warn(
+            {
+                op: 'buy.intent.may-still-land',
+                intentId: row.id,
+                token: row.token,
+                head,
+                validUntilBlock: row.valid_until_block,
+                validUntilTs: row.valid_until_ts,
+            },
+            'A recorded buy could still land: left open and re-checked each block',
+        );
+        alertOnce(
+            ctx,
+            row.id,
+            'may-still-land',
+            `*[BUY MAY STILL LAND]* \`${row.token}\` on ${ctx.chain.name}: a buy signed before the restart could still land (its window ends at ${row.valid_until_block !== null ? `block ${row.valid_until_block}` : `time ${String(row.valid_until_ts)}`}); the bot re-checks each block and tracks it if it lands.`,
+        );
         return { kind: 'open', why: 'window open' };
     } catch (err) {
-        ctx.log.warn({ err, op: 'buy.intent.inconclusive', intentId: row.id, token: row.token }, 'Buy intent re-check inconclusive (a chain read failed): left open, re-checked at the next block');
+        ctx.log.warn(
+            { err, op: 'buy.intent.inconclusive', intentId: row.id, token: row.token },
+            'Buy intent re-check inconclusive (a chain read failed): left open, re-checked at the next block',
+        );
         return { kind: 'open', why: 'inconclusive' };
     }
 }
@@ -4457,7 +5142,10 @@ export async function reconcileBuyIntents(contexts: ChainContext[]): Promise<voi
     for (const row of rows) {
         const ctx = contexts.find((c) => c.chain.name === row.chain);
         if (!ctx) {
-            log.warn({ op: 'buy.intent.no-chain', intentId: row.id, chain: row.chain, token: row.token }, 'An unresolved buy intent names a chain that is not enabled: left open');
+            log.warn(
+                { op: 'buy.intent.no-chain', intentId: row.id, chain: row.chain, token: row.token },
+                'An unresolved buy intent names a chain that is not enabled: left open',
+            );
             continue;
         }
         const d = await decideIntent(ctx, row, false);
@@ -4584,7 +5272,8 @@ function intentFeeTier(row: BuyIntentRow): number | null {
  */
 async function recordLandedIntent(ctx: ChainContext, row: BuyIntentRow, landed: LandedTruth, live: boolean): Promise<IntentDecision> {
     const tradeRow = recoveredTradeRow(ctx, row, landed.hash, landed.block);
-    const write = (also?: (tradeId: number) => void): number => (landed.held ? insertTradeAndHoldIntent(row.id, tradeRow, also) : insertTradeAndLinkIntent(row.id, tradeRow, also));
+    const write = (also?: (tradeId: number) => void): number =>
+        landed.held ? insertTradeAndHoldIntent(row.id, tradeRow, also) : insertTradeAndLinkIntent(row.id, tradeRow, also);
     const armed = intentArmed.get(row.id);
     if (armed) {
         // The per-block retry of a position armed under its intent identity.
@@ -4592,7 +5281,10 @@ async function recordLandedIntent(ctx: ChainContext, row: BuyIntentRow, landed: 
         try {
             tradeId = write((id) => seedReboundPosition(row.id, id, armed));
         } catch (err) {
-            ctx.log.warn({ err, op: 'buy.intent.trades-retry-failed', intentId: row.id, token: row.token }, 'The trades row of a position armed under its buy intent still cannot be written; retried at the next block');
+            ctx.log.warn(
+                { err, op: 'buy.intent.trades-retry-failed', intentId: row.id, token: row.token },
+                'The trades row of a position armed under its buy intent still cannot be written; retried at the next block',
+            );
             return { kind: 'intent' };
         }
         rebindIntentPosition(ctx, row, tradeId, armed, landed.held);
@@ -4608,7 +5300,10 @@ async function recordLandedIntent(ctx: ChainContext, row: BuyIntentRow, landed: 
         try {
             baseline = await readLpBaseline(ctx, dex, row.pair_or_pool, intentFeeTier(row));
         } catch (err) {
-            ctx.log.warn({ err, op: 'antirug.baseline-read-failed', intentId: row.id, pair: row.pair_or_pool }, 'The LP baseline of a recovered buy could not be read before its trades row was written; the arming takes the snapshot once more');
+            ctx.log.warn(
+                { err, op: 'antirug.baseline-read-failed', intentId: row.id, pair: row.pair_or_pool },
+                'The LP baseline of a recovered buy could not be read before its trades row was written; the arming takes the snapshot once more',
+            );
         }
     }
     const readBaseline = baseline;
@@ -4620,7 +5315,10 @@ async function recordLandedIntent(ctx: ChainContext, row: BuyIntentRow, landed: 
             tradeId = write(storeBaseline);
         } catch (err) {
             lastErr = err;
-            ctx.log.error({ err, op: 'buy.intent.trades-write-failed', intentId: row.id, token: row.token, hash: landed.hash, attempt }, 'The trades row of a landed buy could not be written');
+            ctx.log.error(
+                { err, op: 'buy.intent.trades-write-failed', intentId: row.id, token: row.token, hash: landed.hash, attempt },
+                'The trades row of a landed buy could not be written',
+            );
         }
     }
     if (tradeId === null) {
@@ -4631,16 +5329,42 @@ async function recordLandedIntent(ctx: ChainContext, row: BuyIntentRow, landed: 
     }
     if (landed.held) {
         ctx.log.warn(
-            { op: 'buy.intent.held-receipt-pending', intentId: row.id, tradeId, token: row.token, balance: landed.balance?.toString() ?? null, hash: landed.hash, unconfirmed: true },
+            {
+                op: 'buy.intent.held-receipt-pending',
+                intentId: row.id,
+                tradeId,
+                token: row.token,
+                balance: landed.balance?.toString() ?? null,
+                hash: landed.hash,
+                unconfirmed: true,
+            },
             'The buy nonce is consumed and the token is held, but no receipt is visible yet: tracked and armed from chain truth; the intent stays open until a receipt confirms it',
         );
-        alertOnce(ctx, row.id, 'recovered', `*[BUY RECOVERED]* \`${row.token}\` on ${ctx.chain.name}: the wallet holds ${landed.balance?.toString() ?? 'some'} of the token from a buy whose receipt is not visible yet (last hash ${landed.hash}, unconfirmed); tracked (trade ${tradeId}) and armed, re-checked each block.`);
+        alertOnce(
+            ctx,
+            row.id,
+            'recovered',
+            `*[BUY RECOVERED]* \`${row.token}\` on ${ctx.chain.name}: the wallet holds ${landed.balance?.toString() ?? 'some'} of the token from a buy whose receipt is not visible yet (last hash ${landed.hash}, unconfirmed); tracked (trade ${tradeId}) and armed, re-checked each block.`,
+        );
     } else {
         ctx.log.warn(
-            { op: 'buy.intent.recovered', intentId: row.id, tradeId, token: row.token, hash: landed.hash, block: landed.block, received: landed.received?.toString() ?? null },
+            {
+                op: 'buy.intent.recovered',
+                intentId: row.id,
+                tradeId,
+                token: row.token,
+                hash: landed.hash,
+                block: landed.block,
+                received: landed.received?.toString() ?? null,
+            },
             'A buy that landed with no trades row was recovered from chain truth: trades row written, position armed',
         );
-        alertOnce(ctx, row.id, 'recovered', `*[BUY RECOVERED]* \`${row.token}\` on ${ctx.chain.name}: the buy ${landed.hash} landed in block ${String(landed.block)} while no trades row existed; recorded from chain truth (trade ${tradeId}) and armed.`);
+        alertOnce(
+            ctx,
+            row.id,
+            'recovered',
+            `*[BUY RECOVERED]* \`${row.token}\` on ${ctx.chain.name}: the buy ${landed.hash} landed in block ${String(landed.block)} while no trades row existed; recorded from chain truth (trade ${tradeId}) and armed.`,
+        );
     }
     if (live) await ensureArmedWithRetry(ctx, row, tradeId, landed.held ? null : landed.hash);
     else {
@@ -4662,7 +5386,13 @@ async function armUnderIntent(ctx: ChainContext, row: BuyIntentRow, landed: Land
     const ref = intentRef(row.id);
     const dex = intentDex(ctx, row);
     if (!dex) {
-        escalate(ctx, 'buy.intent.arm-failed', new Error(`no configured DEX ${String(row.dex_name)}`), `LANDED BUY NOT ARMED for ${row.token} (buy intent ${row.id}): its trades row cannot be written and its DEX is unknown; check the wallet by hand`, { intentId: row.id });
+        escalate(
+            ctx,
+            'buy.intent.arm-failed',
+            new Error(`no configured DEX ${String(row.dex_name)}`),
+            `LANDED BUY NOT ARMED for ${row.token} (buy intent ${row.id}): its trades row cannot be written and its DEX is unknown; check the wallet by hand`,
+            { intentId: row.id },
+        );
         return;
     }
     const balance: bigint = landed.balance ?? (await new Contract(row.token, ERC20_ABI, ctx.httpProvider).balanceOf(ctx.wallet.address));
@@ -4675,8 +5405,16 @@ async function armUnderIntent(ctx: ChainContext, row: BuyIntentRow, landed: Land
         pool ??= await factoryPool(ctx, dex, row.token, intentFeeTier(row));
         baseline = await readLpBaseline(ctx, dex, pool, intentFeeTier(row));
     } catch (err) {
-        ctx.log.error({ err, op: 'antirug.baseline-snapshot-failed', intentId: row.id, pair: row.pair_or_pool }, 'Anti-rug baseline read failed for a position armed under its buy intent; position UNMONITORED by anti-rug');
-        alertOnce(ctx, row.id, 'antirug-not-armed', `*[ANTI-RUG NOT ARMED]* ${ctx.chain.name} — token ${row.token.toLowerCase()} (buy intent ${row.id}, no trade row yet) has NO anti-rug protection: its LP baseline could not be read (${errText(err)}). The exit monitor still runs; check the position.`);
+        ctx.log.error(
+            { err, op: 'antirug.baseline-snapshot-failed', intentId: row.id, pair: row.pair_or_pool },
+            'Anti-rug baseline read failed for a position armed under its buy intent; position UNMONITORED by anti-rug',
+        );
+        alertOnce(
+            ctx,
+            row.id,
+            'antirug-not-armed',
+            `*[ANTI-RUG NOT ARMED]* ${ctx.chain.name} — token ${row.token.toLowerCase()} (buy intent ${row.id}, no trade row yet) has NO anti-rug protection: its LP baseline could not be read (${errText(err)}). The exit monitor still runs; check the position.`,
+        );
     }
     const armed: IntentArmed = { ctx, dex, baseline, buyHash: landed.hash, buyBlock: landed.block, originalTokenAmount: balance };
     intentArmed.set(row.id, armed);
@@ -4686,7 +5424,12 @@ async function armUnderIntent(ctx: ChainContext, row: BuyIntentRow, landed: Land
         { op: 'buy.intent.armed-in-memory', intentId: row.id, token: row.token, hash: landed.hash, position: positionKey(ref), reason },
         'A landed buy whose trades row cannot be written: armed under its buy intent (exit monitor and anti-rug in memory); the trades row is retried each block',
     );
-    alertOnce(ctx, row.id, 'bookkeeping', `*[BUY LANDED — RECORD NOT WRITTEN]* \`${row.token}\` on ${ctx.chain.name}: the buy ${landed.hash} landed, but its trades row could not be written (${reason}). The position is monitored in memory under buy intent ${row.id} (exit monitor and anti-rug); the row is retried each block.`);
+    alertOnce(
+        ctx,
+        row.id,
+        'bookkeeping',
+        `*[BUY LANDED — RECORD NOT WRITTEN]* \`${row.token}\` on ${ctx.chain.name}: the buy ${landed.hash} landed, but its trades row could not be written (${reason}). The position is monitored in memory under buy intent ${row.id} (exit monitor and anti-rug); the row is retried each block.`,
+    );
     await startExitMonitor(ctx, dex, row.token, intentFeeTier(row), ctx.chain.snipeAmount, ref, balance);
     if (baseline && pool) await registerAntiRugPosition(ctx, dex, row.token, pool, ref, intentFeeTier(row), baseline);
 }
@@ -4704,8 +5447,16 @@ function rebindIntentPosition(ctx: ChainContext, row: BuyIntentRow, tradeId: num
     const monitor = rebindExitPosition(ctx.chain.name, from, tradeId);
     const antiRug = rebindAntiRugPosition(ctx.chain.name, from, tradeRef(tradeId));
     intentArmed.delete(row.id);
-    ctx.log.warn({ op: 'buy.intent.rebound', intentId: row.id, tradeId, token: row.token, monitor, antiRug, held }, 'The trades row of a position armed under its buy intent is written: exit_state seeded, LP baseline stored, monitor and anti-rug rebound to the trade row');
-    alertOnce(ctx, row.id, 'rebound', `*[BUY RECORDED]* \`${row.token}\` on ${ctx.chain.name}: the trades row of the buy monitored in memory is now written (trade ${tradeId}); exit monitor and anti-rug continue on it.`);
+    ctx.log.warn(
+        { op: 'buy.intent.rebound', intentId: row.id, tradeId, token: row.token, monitor, antiRug, held },
+        'The trades row of a position armed under its buy intent is written: exit_state seeded, LP baseline stored, monitor and anti-rug rebound to the trade row',
+    );
+    alertOnce(
+        ctx,
+        row.id,
+        'rebound',
+        `*[BUY RECORDED]* \`${row.token}\` on ${ctx.chain.name}: the trades row of the buy monitored in memory is now written (trade ${tradeId}); exit monitor and anti-rug continue on it.`,
+    );
     if (!held) void recordBuyGas(ctx, tradeId, armed.buyHash);
 }
 
@@ -4721,7 +5472,13 @@ function ensureArmedWithRetry(ctx: ChainContext, row: BuyIntentRow, tradeId: num
         if (!trade || trade.action !== 'buy' || trade.status !== 'pending') return;
         const dex = intentDex(ctx, row);
         if (!dex) {
-            escalate(ctx, 'buy.intent.arm-failed', new Error(`no configured DEX ${String(row.dex_name)}`), `LANDED BUY NOT ARMED for ${row.token} (trade ${tradeId})`, { intentId: row.id, tradeId });
+            escalate(
+                ctx,
+                'buy.intent.arm-failed',
+                new Error(`no configured DEX ${String(row.dex_name)}`),
+                `LANDED BUY NOT ARMED for ${row.token} (trade ${tradeId})`,
+                { intentId: row.id, tradeId },
+            );
             return;
         }
         // Plan 24-25 Task 4 (AUD-BUY-049, WR-04): the exit monitor needs no pool, so it starts whenever the
@@ -4737,7 +5494,12 @@ function ensureArmedWithRetry(ctx: ChainContext, row: BuyIntentRow, tradeId: num
             try {
                 pool = row.pair_or_pool ?? (await poolForTrade(ctx, dex, tradeId, row.token, intentFeeTier(row)));
             } catch (err) {
-                alertOnce(ctx, row.id, 'antirug-no-pool', `*[ANTI-RUG NOT ARMED]* ${ctx.chain.name} — token ${row.token.toLowerCase()} (trade ${tradeId}) has NO anti-rug protection yet: its pool was not recorded and the factory read failed (${alertErrorText(err)}). The exit monitor runs; the pool is retried each block.`);
+                alertOnce(
+                    ctx,
+                    row.id,
+                    'antirug-no-pool',
+                    `*[ANTI-RUG NOT ARMED]* ${ctx.chain.name} — token ${row.token.toLowerCase()} (trade ${tradeId}) has NO anti-rug protection yet: its pool was not recorded and the factory read failed (${alertErrorText(err)}). The exit monitor runs; the pool is retried each block.`,
+                );
                 throw err;
             }
             if (!getLpBaseline.get(tradeId)) await snapshotLpBaseline(ctx, dex, tradeId, pool, intentFeeTier(row));
@@ -4748,7 +5510,10 @@ function ensureArmedWithRetry(ctx: ChainContext, row: BuyIntentRow, tradeId: num
     };
     const run = (): Promise<void> =>
         attempt().catch((err: unknown) => {
-            ctx.log.warn({ err, op: 'buy.outcome.arm-retry', intentId: row.id, tradeId, token: row.token }, 'Arming the landed buy failed; retried at the next block');
+            ctx.log.warn(
+                { err, op: 'buy.outcome.arm-retry', intentId: row.id, tradeId, token: row.token },
+                'Arming the landed buy failed; retried at the next block',
+            );
             if (isShuttingDown()) return;
             const t = setTimeout(() => void run(), ctx.chain.blockTimeMs ?? 12_000);
             if (t.unref) t.unref();
@@ -4771,14 +5536,28 @@ function onIntentPositionClosed(ctx: ChainContext, intentId: number, sells: Inte
     const reason = `closed-before-row: ${full[full.length - 1] ?? 'no-sell'}${partials.length ? ` partials=${partials.join(',')}` : ''}`;
     resolveBuyIntent.run({ id: intentId, state: 'landed', reason });
     const row = getBuyIntent.get(intentId);
-    ctx.log.warn({ op: 'buy.intent.closed-before-row', intentId, token: row?.token, reason, sells: sells.length }, 'A position monitored under its buy intent closed before its trades row was written: intent resolved; its closed records are written once the trades table accepts them');
+    ctx.log.warn(
+        { op: 'buy.intent.closed-before-row', intentId, token: row?.token, reason, sells: sells.length },
+        'A position monitored under its buy intent closed before its trades row was written: intent resolved; its closed records are written once the trades table accepts them',
+    );
     if (!row || !armed) {
-        escalate(ctx, 'buy.intent.closed-records-unknown', new Error(`intent ${intentId} has no arming record`), `CLOSED POSITION RECORDS NOT WRITTEN for buy intent ${intentId}: check its trades by hand`, { intentId });
+        escalate(
+            ctx,
+            'buy.intent.closed-records-unknown',
+            new Error(`intent ${intentId} has no arming record`),
+            `CLOSED POSITION RECORDS NOT WRITTEN for buy intent ${intentId}: check its trades by hand`,
+            { intentId },
+        );
         return;
     }
     startClosedRecordWriter(ctx, row, async () => {
         const gas = await readBuyGas(ctx, armed.buyHash);
-        return { buyRow: closedBuyRow(ctx, row, armed.buyHash, armed.buyBlock), buyGasWei: gas, units: armed.originalTokenAmount.toString(), sells: sells.map((x) => ({ row: x.row, rowId: x.rowId })) };
+        return {
+            buyRow: closedBuyRow(ctx, row, armed.buyHash, armed.buyBlock),
+            buyGasWei: gas,
+            units: armed.originalTokenAmount.toString(),
+            sells: sells.map((x) => ({ row: x.row, rowId: x.rowId })),
+        };
     });
 }
 
@@ -4819,11 +5598,27 @@ function startClosedRecordWriter(ctx: ChainContext, row: BuyIntentRow, source: (
             const rec = await source();
             const tradeId = writeClosedBeforeRowRecords(row.id, rec.buyRow, rec.buyGasWei, rec.units, rec.sells);
             closedWriters.delete(row.id);
-            ctx.log.warn({ op: 'buy.intent.closed-records-written', intentId: row.id, tradeId, token: row.token, sells: rec.sells.length }, 'The closed records of a position that closed before its trades row was written are written (buy row sold, sell rows linked)');
-            alertOnce(ctx, row.id, 'closed-written', `*[CLOSED POSITION RECORDED]* \`${row.token}\` on ${ctx.chain.name}: the position that closed while its trades could not be written is now recorded (trade ${tradeId}, sold, ${rec.sells.length} sell row(s)).`);
+            ctx.log.warn(
+                { op: 'buy.intent.closed-records-written', intentId: row.id, tradeId, token: row.token, sells: rec.sells.length },
+                'The closed records of a position that closed before its trades row was written are written (buy row sold, sell rows linked)',
+            );
+            alertOnce(
+                ctx,
+                row.id,
+                'closed-written',
+                `*[CLOSED POSITION RECORDED]* \`${row.token}\` on ${ctx.chain.name}: the position that closed while its trades could not be written is now recorded (trade ${tradeId}, sold, ${rec.sells.length} sell row(s)).`,
+            );
         })().catch((err: unknown) => {
-            ctx.log.warn({ err, op: 'buy.intent.closed-records-retry', intentId: row.id, token: row.token }, 'The closed records of a closed-before-row position could not be written; retried at the next block');
-            alertOnce(ctx, row.id, 'closed-write-failed', `*[CLOSED POSITION NOT RECORDED YET]* \`${row.token}\` on ${ctx.chain.name}: the position closed, but its trades rows cannot be written yet (${errText(err)}); retried each block.`);
+            ctx.log.warn(
+                { err, op: 'buy.intent.closed-records-retry', intentId: row.id, token: row.token },
+                'The closed records of a closed-before-row position could not be written; retried at the next block',
+            );
+            alertOnce(
+                ctx,
+                row.id,
+                'closed-write-failed',
+                `*[CLOSED POSITION NOT RECORDED YET]* \`${row.token}\` on ${ctx.chain.name}: the position closed, but its trades rows cannot be written yet (${errText(err)}); retried each block.`,
+            );
             if (isShuttingDown()) return void closedWriters.delete(row.id);
             const t = setTimeout(tick, ctx.chain.blockTimeMs ?? 12_000);
             if (t.unref) t.unref();
@@ -4854,10 +5649,16 @@ function reconcileClosedBeforeRowIntents(contexts: ChainContext[]): void {
     for (const row of selectClosedBeforeRowIntents.all()) {
         const ctx = contexts.find((c) => c.chain.name === row.chain);
         if (!ctx) {
-            log.warn({ op: 'buy.intent.no-chain', intentId: row.id, chain: row.chain, token: row.token }, 'A closed-before-row buy intent names a chain that is not enabled: left as it is');
+            log.warn(
+                { op: 'buy.intent.no-chain', intentId: row.id, chain: row.chain, token: row.token },
+                'A closed-before-row buy intent names a chain that is not enabled: left as it is',
+            );
             continue;
         }
-        log.warn({ op: 'buy.intent.closed-before-row.boot', intentId: row.id, token: row.token, reason: row.resolution_reason }, 'A position closed before its trades row was written: writing its closed records from chain truth');
+        log.warn(
+            { op: 'buy.intent.closed-before-row.boot', intentId: row.id, token: row.token, reason: row.resolution_reason },
+            'A position closed before its trades row was written: writing its closed records from chain truth',
+        );
         startClosedRecordWriter(ctx, row, () => closedRecordsFromChain(ctx, row));
     }
 }
@@ -4902,7 +5703,12 @@ async function closedRecordsFromChain(ctx: ChainContext, row: BuyIntentRow): Pro
             },
         });
     }
-    return { buyRow: closedBuyRow(ctx, row, buy.hash, buy.receipt.blockNumber), buyGasWei: (buy.receipt.gasUsed * buy.receipt.gasPrice).toString(), units: units.toString(), sells };
+    return {
+        buyRow: closedBuyRow(ctx, row, buy.hash, buy.receipt.blockNumber),
+        buyGasWei: (buy.receipt.gasUsed * buy.receipt.gasPrice).toString(),
+        units: units.toString(),
+        sells,
+    };
 }
 
 /**
@@ -4928,7 +5734,15 @@ async function holdWhileBuyCanLand(ctx: ChainContext, row: BuyIntentRow, err: un
             if (!logged) {
                 logged = true;
                 ctx.log.warn(
-                    { op: 'buy.outcome.holding-lock', intentId: row.id, token: row.token, head, validUntilBlock: row.valid_until_block, validUntilTs: row.valid_until_ts, reason: errText(err) },
+                    {
+                        op: 'buy.outcome.holding-lock',
+                        intentId: row.id,
+                        token: row.token,
+                        head,
+                        validUntilBlock: row.valid_until_block,
+                        validUntilTs: row.valid_until_ts,
+                        reason: errText(err),
+                    },
                     'A signed buy threw while it could still land: its nonce lock is kept and the chain re-checked each block until it lands or its window passes',
                 );
             }
@@ -5033,12 +5847,23 @@ async function settleSnipeAfterError(ctx: ChainContext, o: SnipeErrorContext): P
         if (o.tradeId !== null) {
             // Landed and recorded: a bookkeeping step after the row failed. The row stays open (never
             // 'failed') and the position is armed, retried each block until it holds.
-            ctx.log.error({ op: 'buy.outcome.bookkeeping-error', intentId: row.id, tradeId: o.tradeId, token: o.token, reason: fullReason }, 'The buy landed and is recorded; a bookkeeping step after it failed: the position is kept open and armed');
-            alertOnce(ctx, row.id, 'bookkeeping', `*[BUY LANDED — BOOKKEEPING ERROR]* \`${o.token}\` on ${ctx.chain.name}: the buy landed (trade ${o.tradeId}); bookkeeping error: ${reason}. The position is kept open and armed (retried each block until armed).`);
+            ctx.log.error(
+                { op: 'buy.outcome.bookkeeping-error', intentId: row.id, tradeId: o.tradeId, token: o.token, reason: fullReason },
+                'The buy landed and is recorded; a bookkeeping step after it failed: the position is kept open and armed',
+            );
+            alertOnce(
+                ctx,
+                row.id,
+                'bookkeeping',
+                `*[BUY LANDED — BOOKKEEPING ERROR]* \`${o.token}\` on ${ctx.chain.name}: the buy landed (trade ${o.tradeId}); bookkeeping error: ${reason}. The position is kept open and armed (retried each block until armed).`,
+            );
             await ensureArmedWithRetry(ctx, row, o.tradeId, o.realHash);
             return;
         }
-        ctx.log.warn({ op: 'buy.outcome.deciding', intentId: row.id, token: o.token, reason: fullReason }, 'A signed buy threw: deciding its outcome from chain truth');
+        ctx.log.warn(
+            { op: 'buy.outcome.deciding', intentId: row.id, token: o.token, reason: fullReason },
+            'A signed buy threw: deciding its outcome from chain truth',
+        );
         const d = await decideIntent(ctx, row, true);
         if (d.kind === 'resolved') {
             if (d.state === 'not-landed') await zeroSpend();
@@ -5046,14 +5871,30 @@ async function settleSnipeAfterError(ctx: ChainContext, o: SnipeErrorContext): P
         }
         if (d.kind === 'open') {
             watchIntent(ctx, row.id);
-            alertOnce(ctx, row.id, 'outcome-open', `*[BUY OUTCOME PENDING]* \`${o.token}\` on ${ctx.chain.name}: the buy threw (${reason}) after it was signed, and the chain does not show yet whether it landed (${d.why}); it is re-checked each block and tracked if it lands.`);
+            alertOnce(
+                ctx,
+                row.id,
+                'outcome-open',
+                `*[BUY OUTCOME PENDING]* \`${o.token}\` on ${ctx.chain.name}: the buy threw (${reason}) after it was signed, and the chain does not show yet whether it landed (${d.why}); it is re-checked each block and tracked if it lands.`,
+            );
             return;
         }
         // Landed: recorded and armed, or armed under its intent identity (re-checked each block).
         if (d.kind === 'intent' || d.kind === 'held') watchIntent(ctx, row.id);
-        alertOnce(ctx, row.id, 'bookkeeping', `*[BUY LANDED — BOOKKEEPING ERROR]* \`${o.token}\` on ${ctx.chain.name}: the buy landed; bookkeeping error: ${reason}. It is recorded from chain truth and armed.`);
+        alertOnce(
+            ctx,
+            row.id,
+            'bookkeeping',
+            `*[BUY LANDED — BOOKKEEPING ERROR]* \`${o.token}\` on ${ctx.chain.name}: the buy landed; bookkeeping error: ${reason}. It is recorded from chain truth and armed.`,
+        );
     } catch (err) {
-        escalate(ctx, 'buy.outcome.failed', err, `BUY OUTCOME NOT DECIDED for ${o.token}: the boot reconciliation of the next start re-checks it from its intent`, { token: o.token });
+        escalate(
+            ctx,
+            'buy.outcome.failed',
+            err,
+            `BUY OUTCOME NOT DECIDED for ${o.token}: the boot reconciliation of the next start re-checks it from its intent`,
+            { token: o.token },
+        );
     }
 }
 
@@ -5091,7 +5932,9 @@ function contain(p: Promise<unknown>, ctx: ChainContext, op: string, what: strin
             escalate(ctx, op, err, what, fields);
         } catch (e) {
             // The logger itself failed: say so where it cannot fail again, and keep the process up.
-            process.stderr.write(`[${op}] ${what}: ${err instanceof Error ? err.message : String(err)} (escalation failed: ${e instanceof Error ? e.message : String(e)})\n`);
+            process.stderr.write(
+                `[${op}] ${what}: ${err instanceof Error ? err.message : String(err)} (escalation failed: ${e instanceof Error ? e.message : String(e)})\n`,
+            );
         }
     });
 }
@@ -5132,7 +5975,7 @@ export async function resumeMultiChainMonitoring(contexts: ChainContext[]): Prom
 
     for (const trade of pendingTrades) {
         const { token, chain: chainName } = trade;
-        const ctx = contexts.find(c => c.chain.name === chainName);
+        const ctx = contexts.find((c) => c.chain.name === chainName);
         if (!ctx) {
             log.warn({ token, chain: chainName }, 'No active context for chain, skipping resume');
             continue;
@@ -5156,7 +5999,10 @@ export async function resumeMultiChainMonitoring(contexts: ChainContext[]): Prom
                 // Plan 24-17 Task 10 (AUD-EXIT-017, OD-42, D-36): a sell of this position is still unresolved (its
                 // receipt not visible yet): the position is not closed with a zero-proceeds placeholder; the
                 // attempt's per-block re-check records the landed sale from chain truth when its receipt appears.
-                ctx.log.warn({ token, tradeId: trade.id, op: 'resume.zero-balance.exit-attempt-unresolved' }, 'Zero balance at resume while a sell of this position is unresolved: its record waits for chain truth');
+                ctx.log.warn(
+                    { token, tradeId: trade.id, op: 'resume.zero-balance.exit-attempt-unresolved' },
+                    'Zero balance at resume while a sell of this position is unresolved: its record waits for chain truth',
+                );
                 return;
             }
             if (balance === 0n) {
@@ -5171,10 +6017,20 @@ export async function resumeMultiChainMonitoring(contexts: ChainContext[]): Prom
                 // direction: a drained position is a real loss); the alert says why.
                 const closed = closeZeroBalancePosition(trade.id);
                 ctx.log.warn(
-                    { token, tradeId: trade.id, sellRowId: closed.sellRowId, unsoldTokenUnits: closed.unsoldTokenUnits, hadExitState: closed.hadExitState, op: 'resume.closed-zero-balance' },
+                    {
+                        token,
+                        tradeId: trade.id,
+                        sellRowId: closed.sellRowId,
+                        unsoldTokenUnits: closed.unsoldTokenUnits,
+                        hadExitState: closed.hadExitState,
+                        op: 'resume.closed-zero-balance',
+                    },
                     'Zero balance at resume for a held position: recorded closed with zero proceeds (sold or drained outside the bot)',
                 );
-                await sendCtxAlert(ctx, `\`${token}\` on ${chainName} has zero balance at resume (sold or drained outside the bot); recorded closed with zero proceeds; it counts as a loss of its full cost toward today's daily-loss limit.`);
+                await sendCtxAlert(
+                    ctx,
+                    `\`${token}\` on ${chainName} has zero balance at resume (sold or drained outside the bot); recorded closed with zero proceeds; it counts as a loss of its full cost toward today's daily-loss limit.`,
+                );
                 return;
             }
 
@@ -5196,11 +6052,17 @@ export async function resumeMultiChainMonitoring(contexts: ChainContext[]): Prom
     outcomes.forEach((outcome, i) => {
         if (outcome.status !== 'rejected') return;
         const { ctx, token, tradeId } = steps[i];
-        escalate(ctx, 'exit.resume.failed', outcome.reason, `EXIT MONITOR NOT RESUMED for ${token} (trade ${tradeId}); the position is held with no exit monitor`, {
-            token,
-            chain: ctx.chain.name,
-            tradeId,
-        });
+        escalate(
+            ctx,
+            'exit.resume.failed',
+            outcome.reason,
+            `EXIT MONITOR NOT RESUMED for ${token} (trade ${tradeId}); the position is held with no exit monitor`,
+            {
+                token,
+                chain: ctx.chain.name,
+                tradeId,
+            },
+        );
     });
 }
 
@@ -5274,9 +6136,17 @@ async function recheckAllowlist(ctx: ChainContext, lastDelayMs: number): Promise
         }
     }
     const addresses = noCode.map((e) => e.address).join(', ');
-    ctx.log.fatal({ chain, addresses, op: 'antirug.allowlist-recheck-no-code' }, 'Background allowlist re-check found entries with no code; they were removed from the anti-rug allowlist');
+    ctx.log.fatal(
+        { chain, addresses, op: 'antirug.allowlist-recheck-no-code' },
+        'Background allowlist re-check found entries with no code; they were removed from the anti-rug allowlist',
+    );
     void Promise.resolve()
-        .then(() => sendCtxAlert(ctx, `*[ANTI-RUG ALLOWLIST ENTRY WITHOUT CODE]* ${chain} — ${addresses} has no contract code; it was removed from the anti-rug allowlist (an LP transfer to it is now treated as unsafe). Fix the entry before the next start, which refuses it.`))
+        .then(() =>
+            sendCtxAlert(
+                ctx,
+                `*[ANTI-RUG ALLOWLIST ENTRY WITHOUT CODE]* ${chain} — ${addresses} has no contract code; it was removed from the anti-rug allowlist (an LP transfer to it is now treated as unsafe). Fix the entry before the next start, which refuses it.`,
+            ),
+        )
         .catch((alertErr: unknown) => ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent'));
 }
 
@@ -5332,7 +6202,8 @@ function rebaselineAtRestart(ctx: ChainContext, trade: { id: number; token: stri
     // and arms its own registration.
     let duringResume = true;
     const attempt = async (): Promise<void> => {
-        const row = getTradeById.get(trade.id) as { status: string; action: string; dex_name: string | null; pool_type: string | null; fee_tier: number | null } | undefined;
+        const row = getTradeById.get(trade.id) as
+            { status: string; action: string; dex_name: string | null; pool_type: string | null; fee_tier: number | null } | undefined;
         if (!row || row.action !== 'buy' || row.status !== 'pending') return;
         if (getRegisteredPositions(ctx.chain.name).some((p) => positionKey(p.ref) === positionKey(ref))) return;
         const poolType: 'v2' | 'v3' = row.pool_type === 'v3' ? 'v3' : 'v2';
@@ -5370,7 +6241,10 @@ function rebaselineAtRestart(ctx: ChainContext, trade: { id: number; token: stri
     };
     const run = (): Promise<void> =>
         attempt().catch((err: unknown) => {
-            ctx.log.error({ err, op: 'antirug.resume.rebaseline-failed', tradeId: trade.id, token: trade.token }, 'An open position has no LP baseline and a fresh one could not be taken: no anti-rug protection; retried at the next block');
+            ctx.log.error(
+                { err, op: 'antirug.resume.rebaseline-failed', tradeId: trade.id, token: trade.token },
+                'An open position has no LP baseline and a fresh one could not be taken: no anti-rug protection; retried at the next block',
+            );
             if (!failed) {
                 failed = true;
                 alertRebaselineOnce(
@@ -5436,16 +6310,9 @@ async function resumeAntiRugPosition(ctx: ChainContext, trade: ResumeAntiRugTrad
             'Re-registering anti-rug for an exit_failed_held position across restart',
         );
     }
-    await registerAntiRugPosition(
-        ctx,
-        dex,
-        trade.token,
-        trade.pair_or_pool_address,
-        tradeRef(trade.id),
-        trade.fee_tier,
-        undefined,
-        { deferArm: opts.deferArm },
-    );
+    await registerAntiRugPosition(ctx, dex, trade.token, trade.pair_or_pool_address, tradeRef(trade.id), trade.fee_tier, undefined, {
+        deferArm: opts.deferArm,
+    });
 }
 
 /**
@@ -5502,9 +6369,17 @@ function retryResumedRegistration(ctx: ChainContext, tradeId: number): void {
     // Set once this position is registered and the chain's arm subscribed without it.
     let refreshOwed = false;
     const armedLate = (trade: ResumeAntiRugTrade): void => {
-        ctx.log.warn({ op: 'antirug.resume.register-retried', tradeId, token: trade.token, armedLate: true }, 'Anti-rug registration of a resumed position succeeded on a retry');
+        ctx.log.warn(
+            { op: 'antirug.resume.register-retried', tradeId, token: trade.token, armedLate: true },
+            'Anti-rug registration of a resumed position succeeded on a retry',
+        );
         void Promise.resolve()
-            .then(() => sendCtxAlert(ctx, `*[ANTI-RUG ARMED LATE]* ${chain} — token ${trade.token.toLowerCase()} (trade ${tradeId}) is now protected by anti-rug, after its registration failed at this start. A liquidity pull while it was unprotected (the downtime before this start included) was not read: check the position.`))
+            .then(() =>
+                sendCtxAlert(
+                    ctx,
+                    `*[ANTI-RUG ARMED LATE]* ${chain} — token ${trade.token.toLowerCase()} (trade ${tradeId}) is now protected by anti-rug, after its registration failed at this start. A liquidity pull while it was unprotected (the downtime before this start included) was not read: check the position.`,
+                ),
+            )
             .catch((alertErr: unknown) => ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent'));
     };
     const attempt = async (): Promise<void> => {
@@ -5525,7 +6400,10 @@ function retryResumedRegistration(ctx: ChainContext, tradeId: number): void {
                 const arming = resumeArming.get(chain);
                 if (arming) await arming.catch(() => undefined);
                 if (!resumeArmedChains.has(chain)) {
-                    ctx.log.warn({ op: 'antirug.resume.register-retried', tradeId, token: trade.token, armedLate: false }, 'Anti-rug registration of a resumed position succeeded on a retry');
+                    ctx.log.warn(
+                        { op: 'antirug.resume.register-retried', tradeId, token: trade.token, armedLate: false },
+                        'Anti-rug registration of a resumed position succeeded on a retry',
+                    );
                     return;
                 }
                 refreshOwed = true;
@@ -5536,7 +6414,10 @@ function retryResumedRegistration(ctx: ChainContext, tradeId: number): void {
             refreshOwed = false;
             armedLate(trade);
         } catch (err) {
-            ctx.log.error({ err, op: 'antirug.resume.register-retry-failed', tradeId }, 'Anti-rug registration of a resumed position failed again; retried at the next block');
+            ctx.log.error(
+                { err, op: 'antirug.resume.register-retry-failed', tradeId },
+                'Anti-rug registration of a resumed position failed again; retried at the next block',
+            );
             retryEveryBlock(ctx, () => void attempt());
         }
     };
@@ -5553,9 +6434,17 @@ function retryResumedRegistration(ctx: ChainContext, tradeId: number): void {
 function alertAndRetryResumedChainArm(ctx: ChainContext, firstErr: unknown): void {
     const chain = ctx.chain.name;
     const positions = getRegisteredPositions(chain).length;
-    ctx.log.error({ err: firstErr, op: 'antirug.resume.arm-failed', positions }, 'Anti-rug could not be armed on this chain at the resume: no live anti-rug protection; retried at the next block');
+    ctx.log.error(
+        { err: firstErr, op: 'antirug.resume.arm-failed', positions },
+        'Anti-rug could not be armed on this chain at the resume: no live anti-rug protection; retried at the next block',
+    );
     void Promise.resolve()
-        .then(() => sendCtxAlert(ctx, `*[ANTI-RUG NOT ARMED]* ${chain} — anti-rug could not be armed on this chain at this start (${alertErrorText(firstErr)}): its ${positions} open position(s) have NO live anti-rug protection. The exit monitors still run; the arm is retried each block.`))
+        .then(() =>
+            sendCtxAlert(
+                ctx,
+                `*[ANTI-RUG NOT ARMED]* ${chain} — anti-rug could not be armed on this chain at this start (${alertErrorText(firstErr)}): its ${positions} open position(s) have NO live anti-rug protection. The exit monitors still run; the arm is retried each block.`,
+            ),
+        )
         .catch((alertErr: unknown) => ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent'));
     const attempt = async (): Promise<void> => {
         if (isShuttingDown()) return;
@@ -5563,7 +6452,12 @@ function alertAndRetryResumedChainArm(ctx: ChainContext, firstErr: unknown): voi
             await armResumedChain(ctx);
             ctx.log.warn({ op: 'antirug.resume.arm-retried' }, 'Anti-rug armed on this chain on a retry of the resume arm');
             void Promise.resolve()
-                .then(() => sendCtxAlert(ctx, `*[ANTI-RUG ARMED]* ${chain} — anti-rug is now armed on this chain after its start-up arm failed; the restart backfill reads the downtime.`))
+                .then(() =>
+                    sendCtxAlert(
+                        ctx,
+                        `*[ANTI-RUG ARMED]* ${chain} — anti-rug is now armed on this chain after its start-up arm failed; the restart backfill reads the downtime.`,
+                    ),
+                )
                 .catch((alertErr: unknown) => ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent'));
         } catch (err) {
             ctx.log.error({ err, op: 'antirug.resume.arm-retry-failed' }, 'Anti-rug arm of this chain failed again; retried at the next block');
@@ -5598,11 +6492,7 @@ export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise
     const verifiedChains = new Set<string>();
     for (const ctx of contexts) {
         try {
-            await verifyAllowlistAtStartup(
-                ctx,
-                ctx.chain.antiRug.allowlistV2,
-                ctx.chain.antiRug.allowlistV3,
-            );
+            await verifyAllowlistAtStartup(ctx, ctx.chain.antiRug.allowlistV2, ctx.chain.antiRug.allowlistV3);
         } catch (err) {
             ctx.log.error(
                 {
@@ -5614,7 +6504,12 @@ export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise
             );
             const reason = err instanceof Error ? err.message : String(err);
             void Promise.resolve()
-                .then(() => sendCtxAlert(ctx, `*[ANTI-RUG ALLOWLIST CHECK FAILED]* ${ctx.chain.name} — the startup allowlist check could not reach the RPC (${reason}). Anti-rug monitors every position on this chain with the merged allowlist; the check is retried in the background.`))
+                .then(() =>
+                    sendCtxAlert(
+                        ctx,
+                        `*[ANTI-RUG ALLOWLIST CHECK FAILED]* ${ctx.chain.name} — the startup allowlist check could not reach the RPC (${reason}). Anti-rug monitors every position on this chain with the merged allowlist; the check is retried in the background.`,
+                    ),
+                )
                 .catch((alertErr: unknown) => ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent'));
             scheduleAllowlistRecheck(ctx, ALLOWLIST_RECHECK_FIRST_MS);
         }
@@ -5637,15 +6532,13 @@ export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise
     // The exit_failed_held trade_ids that DID survive the lp_baseline INNER JOIN
     // (so we can log which failed-held positions are re-registered, and detect
     // which were EXCLUDED for lacking a baseline — the pre-Phase-19 gap).
-    const resumedFailedHeldIds = new Set(
-        openTrades.filter((t) => t.is_failed_held).map((t) => t.id),
-    );
+    const resumedFailedHeldIds = new Set(openTrades.filter((t) => t.is_failed_held).map((t) => t.id));
     // Any exit_failed_held row absent from the lp_baseline-joined set lacks a
     // baseline → registerAntiRugPosition's loadLpBaseline precondition is unmet.
     // Log it (operator-visible) rather than letting the INNER JOIN drop it silently.
-    const failedHeldIdsNeedingResume = (
-        getResumeExitMonitorTrades.all() as Array<{ id: number; is_failed_held: number }>
-    ).filter((t) => t.is_failed_held).map((t) => t.id);
+    const failedHeldIdsNeedingResume = (getResumeExitMonitorTrades.all() as Array<{ id: number; is_failed_held: number }>)
+        .filter((t) => t.is_failed_held)
+        .map((t) => t.id);
     for (const fhId of failedHeldIdsNeedingResume) {
         if (!resumedFailedHeldIds.has(fhId)) {
             log.warn(
@@ -5669,12 +6562,9 @@ export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise
             );
             continue;
         }
-        const ctx = contexts.find(c => c.chain.name === trade.chain);
+        const ctx = contexts.find((c) => c.chain.name === trade.chain);
         if (!ctx) {
-            log.warn(
-                { tradeId: trade.id, chain: trade.chain, op: 'antirug.resume.no-context' },
-                'Cannot resume anti-rug — no active context for chain',
-            );
+            log.warn({ tradeId: trade.id, chain: trade.chain, op: 'antirug.resume.no-context' }, 'Cannot resume anti-rug — no active context for chain');
             continue;
         }
         // Plan 24-25 Task 3 (AUD-BUY-043, CR-01): contained per position, so one failed registration never
@@ -5682,7 +6572,10 @@ export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise
         try {
             await resumeAntiRugPosition(ctx, trade);
         } catch (err) {
-            ctx.log.error({ err, op: 'antirug.resume.register-failed', tradeId: trade.id, token: trade.token }, 'Anti-rug registration of a resumed position failed: no anti-rug protection; retried at the next block');
+            ctx.log.error(
+                { err, op: 'antirug.resume.register-failed', tradeId: trade.id, token: trade.token },
+                'Anti-rug registration of a resumed position failed: no anti-rug protection; retried at the next block',
+            );
             alertAntiRugNotArmed(ctx, trade.token, trade.id, err);
             retryResumedRegistration(ctx, trade.id);
         }
@@ -5770,7 +6663,10 @@ export function installExitWatchdog(): void {
     // Plan 24-27 Task 1 (AUD-EXIT-032, 24-REVIEW.md CR-07): each exit gives up at its own ladder bound;
     // WATCHDOG_BUDGET_MS is the floor under it.
     setExitWorkerWatchdog(makeExitWatchdog({ budgetMs: WATCHDOG_BUDGET_MS, budgetFor: (item) => exitGiveUpMs(item.ctx, item.reason) }));
-    log.info({ op: 'watchdog.installed', budgetMs: WATCHDOG_BUDGET_MS, floorOnly: true }, 'Exit-worker watchdog armed (each exit gives up at its own ladder bound, never below budgetMs)');
+    log.info(
+        { op: 'watchdog.installed', budgetMs: WATCHDOG_BUDGET_MS, floorOnly: true },
+        'Exit-worker watchdog armed (each exit gives up at its own ladder bound, never below budgetMs)',
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -5884,10 +6780,7 @@ export function createTwoStageShutdown(opts: TwoStageShutdownOptions): TwoStageS
         // completion; if it throws, rejects or parks, the armed grace timer above is the
         // safety net (and a second signal forces exit immediately).
         const failed = (e: unknown): void => {
-            shutdownLog.error(
-                { err: e instanceof Error ? e.message : String(e) },
-                'Error during graceful shutdown cleanup — grace timer will force exit',
-            );
+            shutdownLog.error({ err: e instanceof Error ? e.message : String(e) }, 'Error during graceful shutdown cleanup — grace timer will force exit');
         };
         try {
             const done = cleanup(b);
@@ -5906,19 +6799,13 @@ export function createTwoStageShutdown(opts: TwoStageShutdownOptions): TwoStageS
             return;
         }
 
-        shutdownLog.info(
-            { signal, graceMs },
-            'Graceful shutdown begun (two-stage SIGINT) — send the signal again to force-exit now',
-        );
+        shutdownLog.info({ signal, graceMs }, 'Graceful shutdown begun (two-stage SIGINT) — send the signal again to force-exit now');
         begin({ kind: 'signal', reason: signal, exitCode: 0, pending: [] });
     }
 
     function beginControlledShutdown(reason: string, pending: Promise<unknown>[] = []): boolean {
         if (shuttingDown) return false;
-        shutdownLog.info(
-            { reason, graceMs, op: 'shutdown.controlled.begun' },
-            'Controlled shutdown begun — send SIGINT to force-exit now',
-        );
+        shutdownLog.info({ reason, graceMs, op: 'shutdown.controlled.begun' }, 'Controlled shutdown begun — send SIGINT to force-exit now');
         begin({ kind: 'controlled', reason, exitCode: 1, pending });
         return true;
     }
@@ -6046,7 +6933,7 @@ function runShutdownCleanup(resources: ShutdownResources, graceMs: number, b: Sh
     // Disconnect Telegram client (D-20)
     if (resources.telegramHandle) {
         if (resources.telegramHandle.client) {
-            resources.telegramHandle.client.disconnect().catch(e => {
+            resources.telegramHandle.client.disconnect().catch((e) => {
                 log.warn({ err: e }, 'Error disconnecting Telegram client');
             });
         }
@@ -6073,7 +6960,7 @@ function runShutdownCleanup(resources: ShutdownResources, graceMs: number, b: Sh
                 try {
                     ctx.wsProvider.removeAllListeners();
                     if (ctx.wsOwner) {
-                        ctx.wsOwner.destroy().catch(e => ctx.log.warn({ err: e }, 'Error destroying the WebSocket owner during shutdown'));
+                        ctx.wsOwner.destroy().catch((e) => ctx.log.warn({ err: e }, 'Error destroying the WebSocket owner during shutdown'));
                     } else {
                         ctx.wsProvider.destroy();
                     }
@@ -6155,7 +7042,10 @@ function runShutdownCleanup(resources: ShutdownResources, graceMs: number, b: Sh
  */
 function onUnhandledRejection(reason: unknown): void {
     if (isShuttingDown()) {
-        log.error({ op: 'process.unhandled-rejection.during-shutdown', err: reason }, 'Unhandled rejection during the shutdown: logged only, the shutdown already running goes on');
+        log.error(
+            { op: 'process.unhandled-rejection.during-shutdown', err: reason },
+            'Unhandled rejection during the shutdown: logged only, the shutdown already running goes on',
+        );
         return;
     }
     const chains = (bootShutdown?.resources.contexts ?? []).map((c) => c.chain.name);
@@ -6188,7 +7078,10 @@ function onUnhandledRejection(reason: unknown): void {
  */
 function onUncaughtException(err: unknown, origin: string): void {
     if (isShuttingDown()) {
-        log.error({ op: 'process.uncaught-exception.during-shutdown', err, origin }, 'Uncaught exception during the shutdown: logged only, the shutdown already running goes on');
+        log.error(
+            { op: 'process.uncaught-exception.during-shutdown', err, origin },
+            'Uncaught exception during the shutdown: logged only, the shutdown already running goes on',
+        );
         return;
     }
     const chains = (bootShutdown?.resources.contexts ?? []).map((c) => c.chain.name);
@@ -6234,11 +7127,7 @@ function createBootShutdown(): BootShutdown {
     return bootShutdown;
 }
 
-function initMultiChainShutdownHandler(
-    shutdown: BootShutdown,
-    apiServer?: { close: () => void },
-    telegramHandle?: TelegramListenerHandle,
-): void {
+function initMultiChainShutdownHandler(shutdown: BootShutdown, apiServer?: { close: () => void }, telegramHandle?: TelegramListenerHandle): void {
     // The late resources join the registry the cleanup reads. The signals (Finding B layer 2,
     // D-SIGINT-TWO-STAGE) are on the same object since its creation (createBootShutdown, AUD-BUY-050).
     shutdown.resources.apiServer = apiServer;
@@ -6250,6 +7139,8 @@ function initMultiChainShutdownHandler(
 // ---------------------------------------------------------------------------
 
 if (require.main === module) {
-    process.stderr.write('Refusing to start: start the bot via src/main.ts (npx ts-node src/main.ts or npm start), which takes the single-instance process lock first (SAFE-04).\n');
+    process.stderr.write(
+        'Refusing to start: start the bot via src/main.ts (npx ts-node src/main.ts or npm start), which takes the single-instance process lock first (SAFE-04).\n',
+    );
     process.exit(1);
 }

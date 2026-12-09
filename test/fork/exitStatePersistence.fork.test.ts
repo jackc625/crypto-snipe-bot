@@ -81,10 +81,7 @@ const FORK_RPC = resolveForkRpcUrl();
 const WETH = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
 const UNISWAP_V2_ROUTER = '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D';
 
-const HONEYPOT_CHECKER_ARTIFACT = path.resolve(
-    __dirname,
-    '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json',
-);
+const HONEYPOT_CHECKER_ARTIFACT = path.resolve(__dirname, '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json');
 
 // Reuse the proven BOBO fixture from Plan 21-03's realLaunches replay: an
 // established, liquid ETH V2 token (LP 100% burned at settledForkBlock) that the
@@ -175,18 +172,20 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
      * Plan 21.2-03) so Test 3 can assert the `exit_failed_held` marker survives the
      * restart on disk — not just in the writer's cache.
      */
-    function readExitStateRow(tradeId: number): {
-        trade_id: number;
-        entry_price: number;
-        high_water_mark: number;
-        trailing_activated: number;
-        partial_tiers_completed: string;
-        original_token_amount: string;
-        urgency_start_ts: number;
-        volatility_samples: string;
-        exit_status: string | null;
-        exit_failure_count: number;
-    } | undefined {
+    function readExitStateRow(tradeId: number):
+        | {
+              trade_id: number;
+              entry_price: number;
+              high_water_mark: number;
+              trailing_activated: number;
+              partial_tiers_completed: string;
+              original_token_amount: string;
+              urgency_start_ts: number;
+              volatility_samples: string;
+              exit_status: string | null;
+              exit_failure_count: number;
+          }
+        | undefined {
         return readDb.prepare('SELECT * FROM exit_state WHERE trade_id = ?').get(tradeId) as
             | {
                   trade_id: number;
@@ -262,9 +261,10 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         ctx: any,
     ): { dexType: string; name: string } {
-        return (ctx.chain.dexes as Array<{ dexType: string; name: string }>).find(
-            (d) => d.dexType === 'v2' && d.name === 'uniswap-v2',
-        ) as { dexType: string; name: string };
+        return (ctx.chain.dexes as Array<{ dexType: string; name: string }>).find((d) => d.dexType === 'v2' && d.name === 'uniswap-v2') as {
+            dexType: string;
+            name: string;
+        };
     }
 
     // =====================================================================
@@ -413,21 +413,12 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
 
         // Clean fork at the settled tradeable block; fund the fork-only wallet;
         // interval-mine so passthrough tx.wait(3) confirmations advance.
-        await provider.send('hardhat_reset', [
-            { forking: { jsonRpcUrl: FORK_RPC, blockNumber: forkBlock } },
-        ]);
-        await provider.send('hardhat_setBalance', [
-            wallet.address,
-            '0x' + ethers.parseEther('1000000').toString(16),
-        ]);
+        await provider.send('hardhat_reset', [{ forking: { jsonRpcUrl: FORK_RPC, blockNumber: forkBlock } }]);
+        await provider.send('hardhat_setBalance', [wallet.address, '0x' + ethers.parseEther('1000000').toString(16)]);
         await provider.send('evm_setIntervalMining', [500]);
 
         // Deploy the HoneypotChecker the gate calls.
-        const factory = new ethers.ContractFactory(
-            checkerArtifact.abi as ethers.InterfaceAbi,
-            checkerArtifact.bytecode,
-            wallet,
-        );
+        const factory = new ethers.ContractFactory(checkerArtifact.abi as ethers.InterfaceAbi, checkerArtifact.bytecode, wallet);
         const checker = await factory.deploy();
         await checker.waitForDeployment();
         const checkerAddress = await checker.getAddress();
@@ -438,18 +429,13 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
 
         // REAL handler buy (EXACT bot.ts:909 arg order). NOT a manual swap.
         await bot.handleNewPairForChain(ctx, dex, token, WETH, pair);
-        const buyRow = readDb
-            .prepare("SELECT id FROM trades WHERE token = ? AND action = 'buy' ORDER BY id DESC LIMIT 1")
-            .get(token.toLowerCase()) as { id: number } | undefined;
+        const buyRow = readDb.prepare("SELECT id FROM trades WHERE token = ? AND action = 'buy' ORDER BY id DESC LIMIT 1").get(token.toLowerCase()) as
+            { id: number } | undefined;
         expect(buyRow, 'REAL handler must have produced a buy row').toBeTruthy();
         const tradeId = buyRow!.id;
 
         // Token balance received from the buy = original amount for the monitor.
-        const erc20 = new ethers.Contract(
-            token,
-            ['function balanceOf(address) view returns (uint256)'],
-            provider,
-        );
+        const erc20 = new ethers.Contract(token, ['function balanceOf(address) view returns (uint256)'], provider);
         const balance: bigint = await erc20.balanceOf(wallet.address);
         expect(balance > 0n, 'fork-only wallet must hold the bought token').toBe(true);
 
@@ -461,10 +447,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         // does NOT replace the bot's REAL buy). swapETHForExactTokens removes most
         // of the token reserve, pushing WETH/token price far past 2x.
         const whale = ethers.Wallet.createRandom().connect(provider);
-        await provider.send('hardhat_setBalance', [
-            whale.address,
-            '0x' + ethers.parseEther('5000000').toString(16),
-        ]);
+        await provider.send('hardhat_setBalance', [whale.address, '0x' + ethers.parseEther('5000000').toString(16)]);
         const pairC = new ethers.Contract(
             pair,
             ['function getReserves() view returns (uint112,uint112,uint32)', 'function token0() view returns (address)'],
@@ -472,20 +455,11 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         );
         const reserves = await pairC.getReserves();
         const token0 = (await pairC.token0()) as string;
-        const tokenReserve =
-            token0.toLowerCase() === token.toLowerCase() ? (reserves[0] as bigint) : (reserves[1] as bigint);
-        const router = new ethers.Contract(
-            UNISWAP_V2_ROUTER,
-            ['function swapETHForExactTokens(uint,address[],address,uint) payable returns (uint[])'],
-            whale,
-        );
-        const pumpTx = await router.swapETHForExactTokens(
-            (tokenReserve * 70n) / 100n,
-            [WETH, token],
-            whale.address,
-            Math.floor(Date.now() / 1000) + 600,
-            { value: ethers.parseEther('1000000') },
-        );
+        const tokenReserve = token0.toLowerCase() === token.toLowerCase() ? (reserves[0] as bigint) : (reserves[1] as bigint);
+        const router = new ethers.Contract(UNISWAP_V2_ROUTER, ['function swapETHForExactTokens(uint,address[],address,uint) payable returns (uint[])'], whale);
+        const pumpTx = await router.swapETHForExactTokens((tokenReserve * 70n) / 100n, [WETH, token], whale.address, Math.floor(Date.now() / 1000) + 600, {
+            value: ethers.parseEther('1000000'),
+        });
         await pumpTx.wait();
 
         // Let the REAL poll loop run a few 5s cycles so high_water_mark catches
@@ -641,9 +615,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
             snapshotBlock: fixture.settledForkBlock ?? 1,
             snapshotTs: Math.floor(Date.now() / 1000),
         });
-        const baselineRow = readDb
-            .prepare('SELECT trade_id FROM lp_baseline WHERE trade_id = ?')
-            .get(tradeId) as { trade_id: number } | undefined;
+        const baselineRow = readDb.prepare('SELECT trade_id FROM lp_baseline WHERE trade_id = ?').get(tradeId) as { trade_id: number } | undefined;
         expect(baselineRow, 'lp_baseline row must exist (the anti-rug register precondition)').toBeTruthy();
 
         // --- STEP B: reproduce the failed-held catch OUTCOME on disk via the
@@ -672,10 +644,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         // the durable DB rows (exit_state + trades + lp_baseline) survive.
         exitManager.clearAllTimersForToken('eth', token);
         detector._resetRegistryForTesting(); // wipes positionRegistry + chainState (process death)
-        expect(
-            exitManager.hasExitMonitorTimer('eth', token),
-            'post-death: the poll timer must be gone (in-memory state discarded)',
-        ).toBe(false);
+        expect(exitManager.hasExitMonitorTimer('eth', token), 'post-death: the poll timer must be gone (in-memory state discarded)').toBe(false);
         expect(
             detector.getRegisteredPositions('eth').some((p: { tradeId: number }) => p.tradeId === tradeId),
             'post-death: anti-rug must be unregistered (in-memory registry discarded)',
@@ -707,25 +676,19 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         // failed-held row (the CONFIRMED LADYS-class gap); now they union
         // `exit_status='exit_failed_held'` so the row survives the reboot scan.
         // -----------------------------------------------------------------
-        const prodExitScanHit = (
-            dbMod.getResumeExitMonitorTrades.all() as Array<{ id: number; is_failed_held: number }>
-        ).some((r) => r.id === tradeId && r.is_failed_held === 1);
-        const prodAntiRugScanHit = (
-            dbMod.getResumeAntiRugTrades.all() as Array<{ id: number; is_failed_held: number }>
-        ).some((r) => r.id === tradeId && r.is_failed_held === 1);
+        const prodExitScanHit = (dbMod.getResumeExitMonitorTrades.all() as Array<{ id: number; is_failed_held: number }>).some(
+            (r) => r.id === tradeId && r.is_failed_held === 1,
+        );
+        const prodAntiRugScanHit = (dbMod.getResumeAntiRugTrades.all() as Array<{ id: number; is_failed_held: number }>).some(
+            (r) => r.id === tradeId && r.is_failed_held === 1,
+        );
         // FIXED-BEHAVIOR ASSERTION (S-1 closed): BOTH production reboot scans now
         // re-enter the failed-held row (flagged is_failed_held=1). This is the 21.2-10
         // D.1 placeholder flipped from `false` (documenting the gap) to `true` (proving
         // the fix). Since plan 24-09 (D-23) the row is 'pending' and the scans select
         // pending buys only (no union); is_failed_held still flags it from exit_state.
-        expect(
-            prodExitScanHit,
-            'STOP-THE-LINE-04-D (S-1 fixed): production resumeMultiChainMonitoring scan MUST re-enter the exit_failed_held row',
-        ).toBe(true);
-        expect(
-            prodAntiRugScanHit,
-            'STOP-THE-LINE-04-D (S-1 fixed): production resumeAntiRugMonitoring scan MUST re-enter the exit_failed_held row',
-        ).toBe(true);
+        expect(prodExitScanHit, 'STOP-THE-LINE-04-D (S-1 fixed): production resumeMultiChainMonitoring scan MUST re-enter the exit_failed_held row').toBe(true);
+        expect(prodAntiRugScanHit, 'STOP-THE-LINE-04-D (S-1 fixed): production resumeAntiRugMonitoring scan MUST re-enter the exit_failed_held row').toBe(true);
 
         // -----------------------------------------------------------------
         // D.2 — the engine-level resume WIRING, driven by the SAME production scan
@@ -765,17 +728,9 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         // --- ASSERT (the resume contract, observed from the engine's OWN registries,
         // never an op-log line — D-OP-DB-TRUTH): the failed-held row RE-ENTERED
         // monitoring AND anti-rug was RE-REGISTERED.
-        expect(
-            exitManager.hasExitMonitorTimer('eth', token),
-            'resume MUST re-arm the routine poll timer for the exit_failed_held position',
-        ).toBe(true);
-        const reRegistered = detector
-            .getRegisteredPositions('eth')
-            .some((p: { tradeId: number }) => p.tradeId === tradeId);
-        expect(
-            reRegistered,
-            'resume MUST re-register anti-rug for the exit_failed_held position (the LADYS-class crown-jewel invariant)',
-        ).toBe(true);
+        expect(exitManager.hasExitMonitorTimer('eth', token), 'resume MUST re-arm the routine poll timer for the exit_failed_held position').toBe(true);
+        const reRegistered = detector.getRegisteredPositions('eth').some((p: { tradeId: number }) => p.tradeId === tradeId);
+        expect(reRegistered, 'resume MUST re-register anti-rug for the exit_failed_held position (the LADYS-class crown-jewel invariant)').toBe(true);
 
         // The failed-held marker + failure counter survived the restart on disk
         // (resume does NOT clear them — only a genuine close deleteExitState does).

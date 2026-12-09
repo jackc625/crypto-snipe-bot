@@ -114,11 +114,17 @@ function nodeRpcError(err: unknown): { message?: unknown; data?: unknown } | nul
 
 /** Error(string) or Panic(uint256) return data, decoded; null for anything else. */
 function decodeRevertData(data: unknown): string | null {
-    const hex = typeof data === 'string' ? data : data && typeof data === 'object' && typeof (data as { data?: unknown }).data === 'string' ? (data as { data: string }).data : null;
+    const hex =
+        typeof data === 'string'
+            ? data
+            : data && typeof data === 'object' && typeof (data as { data?: unknown }).data === 'string'
+              ? (data as { data: string }).data
+              : null;
     if (!hex || !/^0x[0-9a-fA-F]*$/.test(hex)) return null;
     try {
         if (hex.startsWith('0x08c379a0')) return `Error(${JSON.stringify(ethers.AbiCoder.defaultAbiCoder().decode(['string'], '0x' + hex.slice(10))[0])})`;
-        if (hex.startsWith('0x4e487b71')) return `Panic(0x${(ethers.AbiCoder.defaultAbiCoder().decode(['uint256'], '0x' + hex.slice(10))[0] as bigint).toString(16)})`;
+        if (hex.startsWith('0x4e487b71'))
+            return `Panic(0x${(ethers.AbiCoder.defaultAbiCoder().decode(['uint256'], '0x' + hex.slice(10))[0] as bigint).toString(16)})`;
     } catch {
         return null;
     }
@@ -159,7 +165,9 @@ export function safeReason(err: unknown): string {
 }
 
 /** Send a transaction and return its receipt, or { reverted: true } when it reverts. */
-export async function sendAndWait(send: () => Promise<ethers.TransactionResponse>): Promise<{ receipt: ethers.TransactionReceipt | null; reverted: boolean; reason: string | null }> {
+export async function sendAndWait(
+    send: () => Promise<ethers.TransactionResponse>,
+): Promise<{ receipt: ethers.TransactionReceipt | null; reverted: boolean; reason: string | null }> {
     try {
         const tx = await send();
         const receipt = await tx.wait();
@@ -222,7 +230,8 @@ export function replayFeeFields(
     nextBaseFee: bigint,
 ): { fields: { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint } | { gasPrice: bigint }; source: 'original' | 'raised' | 'default' } {
     if (fees && fees.maxFeePerGas !== null && fees.maxPriorityFeePerGas !== null) {
-        if (fees.maxFeePerGas >= nextBaseFee) return { fields: { maxFeePerGas: fees.maxFeePerGas, maxPriorityFeePerGas: fees.maxPriorityFeePerGas }, source: 'original' };
+        if (fees.maxFeePerGas >= nextBaseFee)
+            return { fields: { maxFeePerGas: fees.maxFeePerGas, maxPriorityFeePerGas: fees.maxPriorityFeePerGas }, source: 'original' };
         return { fields: { maxFeePerGas: 2n * nextBaseFee + fees.maxPriorityFeePerGas, maxPriorityFeePerGas: fees.maxPriorityFeePerGas }, source: 'raised' };
     }
     if (fees && fees.gasPrice !== null) {
@@ -442,7 +451,15 @@ export function blockPrefixOf(
     return txs
         .filter((t) => t.index < index)
         .sort((a, b) => a.index - b.index)
-        .map((t) => ({ hash: t.hash, from: ethers.getAddress(t.from), to: t.to ? ethers.getAddress(t.to) : null, data: t.data, value: t.value, gasLimit: t.gasLimit, fees: txFeesOf(t) }));
+        .map((t) => ({
+            hash: t.hash,
+            from: ethers.getAddress(t.from),
+            to: t.to ? ethers.getAddress(t.to) : null,
+            data: t.data,
+            value: t.value,
+            gasLimit: t.gasLimit,
+            fees: txFeesOf(t),
+        }));
 }
 
 /**
@@ -454,7 +471,8 @@ export function blockPrefixOf(
 export async function readRemoteTx(provider: ethers.JsonRpcProvider, hash: string, label: string): Promise<RemoteTx> {
     const tx = await provider.getTransaction(hash);
     const receipt = await provider.getTransactionReceipt(hash);
-    if (!tx || !receipt || tx.blockNumber === null || !tx.to) throw new Error(`${label}: the local fork has no mined transaction ${hash} (pin at or after its block first)`);
+    if (!tx || !receipt || tx.blockNumber === null || !tx.to)
+        throw new Error(`${label}: the local fork has no mined transaction ${hash} (pin at or after its block first)`);
     const block = await provider.getBlock(tx.blockNumber);
     if (!block) throw new Error(`${label}: the local fork has no block ${tx.blockNumber}`);
     // The earlier transactions of the block, for the block-prefix replay only: a failure to read them
@@ -464,9 +482,22 @@ export async function readRemoteTx(provider: ethers.JsonRpcProvider, hash: strin
     try {
         const full = await provider.getBlock(tx.blockNumber, true);
         const mined = full?.prefetchedTransactions ?? [];
-        if (!full || mined.length !== full.transactions.length) throw new Error(`block ${tx.blockNumber} came back without its full transactions (${mined.length} of ${full?.transactions.length ?? '?'})`);
+        if (!full || mined.length !== full.transactions.length)
+            throw new Error(`block ${tx.blockNumber} came back without its full transactions (${mined.length} of ${full?.transactions.length ?? '?'})`);
         blockPrefix = blockPrefixOf(
-            mined.map((t) => ({ index: t.index, hash: t.hash, from: t.from, to: t.to, data: t.data, value: t.value, gasLimit: t.gasLimit, type: t.type, gasPrice: t.gasPrice, maxFeePerGas: t.maxFeePerGas, maxPriorityFeePerGas: t.maxPriorityFeePerGas })),
+            mined.map((t) => ({
+                index: t.index,
+                hash: t.hash,
+                from: t.from,
+                to: t.to,
+                data: t.data,
+                value: t.value,
+                gasLimit: t.gasLimit,
+                type: t.type,
+                gasPrice: t.gasPrice,
+                maxFeePerGas: t.maxFeePerGas,
+                maxPriorityFeePerGas: t.maxPriorityFeePerGas,
+            })),
             receipt.index,
         );
     } catch (err) {
@@ -544,7 +575,9 @@ function zeroV3CallMins(data: string): string | null {
     if (p.name === 'decreaseLiquidity') {
         const q = p.args[0] as { tokenId: bigint; liquidity: bigint; amount0Min: bigint; amount1Min: bigint; deadline: bigint };
         if (q.amount0Min === 0n && q.amount1Min === 0n) return null;
-        return V3_NPM_REMOVE_IFACE.encodeFunctionData('decreaseLiquidity', [{ tokenId: q.tokenId, liquidity: q.liquidity, amount0Min: 0n, amount1Min: 0n, deadline: q.deadline }]);
+        return V3_NPM_REMOVE_IFACE.encodeFunctionData('decreaseLiquidity', [
+            { tokenId: q.tokenId, liquidity: q.liquidity, amount0Min: 0n, amount1Min: 0n, deadline: q.deadline },
+        ]);
     }
     if (p.name === 'unwrapWETH9') return p.args[0] === 0n ? null : V3_NPM_REMOVE_IFACE.encodeFunctionData('unwrapWETH9', [0n, p.args[1]]);
     if (p.name === 'sweepToken') return p.args[1] === 0n ? null : V3_NPM_REMOVE_IFACE.encodeFunctionData('sweepToken', [p.args[0], 0n, p.args[2]]);
@@ -568,7 +601,16 @@ export function zeroV3RemovalMins(data: string): string | null {
     if (!parsed) return null;
     if (parsed.name !== 'multicall') return zeroV3CallMins(data);
     const inner = [...(parsed.args[0] as string[])];
-    if (!inner.some((c) => { try { return V3_NPM_REMOVE_IFACE.parseTransaction({ data: c })?.name === 'decreaseLiquidity'; } catch { return false; } })) return null;
+    if (
+        !inner.some((c) => {
+            try {
+                return V3_NPM_REMOVE_IFACE.parseTransaction({ data: c })?.name === 'decreaseLiquidity';
+            } catch {
+                return false;
+            }
+        })
+    )
+        return null;
     let changed = false;
     const out = inner.map((c) => {
         const z = zeroV3CallMins(c);
@@ -685,7 +727,9 @@ export async function replayTx(
                 const s = new ethers.JsonRpcSigner(provider, p.from);
                 const r = await sendAndWait(() =>
                     s.sendTransaction(
-                        p.to === null ? { data: p.data, value: p.value, gasLimit: p.gasLimit, ...fee.fields } : { to: p.to, data: p.data, value: p.value, gasLimit: p.gasLimit, ...fee.fields },
+                        p.to === null
+                            ? { data: p.data, value: p.value, gasLimit: p.gasLimit, ...fee.fields }
+                            : { to: p.to, data: p.data, value: p.value, gasLimit: p.gasLimit, ...fee.fields },
                     ),
                 );
                 if (r.reverted) reverted++;
@@ -708,7 +752,9 @@ export async function replayTx(
                     ? `block prefix unavailable: ${tx.blockPrefixUnavailable ?? 'unknown'}`
                     : 'no earlier transaction in its block',
         ].filter((n): n is string => n !== null);
-        throw new Error(`replay of ${tx.hash} reverted in every mode: ${failedAttempts.map((f) => `${f.mode} (${f.reason})`).join(', ')}${notes.length ? ` [${notes.join('; ')}]` : ''}`);
+        throw new Error(
+            `replay of ${tx.hash} reverted in every mode: ${failedAttempts.map((f) => `${f.mode} (${f.reason})`).join(', ')}${notes.length ? ` [${notes.join('; ')}]` : ''}`,
+        );
     } finally {
         for (const a of impersonated) await stopImpersonating(provider, a);
     }
@@ -798,8 +844,14 @@ export async function v2Sell(
     const fn = variant === 'plain' ? 'swapExactTokensForETH' : 'swapExactTokensForETHSupportingFeeOnTransferTokens';
     const before = await provider.getBalance(wallet.address);
     const deadline = await deadlineFrom(provider);
-    const r = await sendAndWait(() => router.getFunction(fn)(amount, minOut, [token, WETH], wallet.address, deadline, { gasLimit: 1_500_000n }) as Promise<ethers.TransactionResponse>);
-    return { reverted: r.reverted, reason: r.reason, proceedsWei: r.receipt && !r.reverted ? await ethReceived(provider, wallet.address, before, r.receipt) : null };
+    const r = await sendAndWait(
+        () => router.getFunction(fn)(amount, minOut, [token, WETH], wallet.address, deadline, { gasLimit: 1_500_000n }) as Promise<ethers.TransactionResponse>,
+    );
+    return {
+        reverted: r.reverted,
+        reason: r.reason,
+        proceedsWei: r.receipt && !r.reverted ? await ethReceived(provider, wallet.address, before, r.receipt) : null,
+    };
 }
 
 /** getAmountsOut(amount, [token, WETH]) on the V2 router, or null if it reverts. */
@@ -814,7 +866,13 @@ export async function v2QuoteSell(provider: ethers.JsonRpcProvider, token: strin
 }
 
 /** eth_getLogs through the local fork over [from, to] in chunks; a refused range shrinks the chunk down to 10 blocks. */
-export async function getLogsChunked(provider: ethers.JsonRpcProvider, filter: { address?: string; topics?: (string | null)[] }, from: number, to: number, chunk = 2000): Promise<ethers.Log[]> {
+export async function getLogsChunked(
+    provider: ethers.JsonRpcProvider,
+    filter: { address?: string; topics?: (string | null)[] },
+    from: number,
+    to: number,
+    chunk = 2000,
+): Promise<ethers.Log[]> {
     const out: ethers.Log[] = [];
     let size = chunk;
     let start = from;
@@ -835,10 +893,21 @@ export async function getLogsChunked(provider: ethers.JsonRpcProvider, filter: {
 }
 
 /** QuoterV2 quoteExactInputSingle (amountOut only), or null if it reverts. */
-export async function v3QuoteExactIn(provider: ethers.JsonRpcProvider, tokenIn: string, tokenOut: string, fee: number, amountIn: bigint): Promise<bigint | null> {
+export async function v3QuoteExactIn(
+    provider: ethers.JsonRpcProvider,
+    tokenIn: string,
+    tokenOut: string,
+    fee: number,
+    amountIn: bigint,
+): Promise<bigint | null> {
     const q = new ethers.Contract(V3_QUOTER_V2, V3_QUOTER_V2_RW_ABI, provider);
     try {
-        const r = (await q.getFunction('quoteExactInputSingle').staticCall({ tokenIn, tokenOut, amountIn, fee, sqrtPriceLimitX96: 0n })) as [bigint, bigint, bigint, bigint];
+        const r = (await q.getFunction('quoteExactInputSingle').staticCall({ tokenIn, tokenOut, amountIn, fee, sqrtPriceLimitX96: 0n })) as [
+            bigint,
+            bigint,
+            bigint,
+            bigint,
+        ];
         return r[0];
     } catch {
         return null;

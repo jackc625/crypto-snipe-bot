@@ -41,7 +41,8 @@ const DEAD = '0x000000000000000000000000000000000000dead';
 const LOCKER_CODE = '0x608060405234801561001057600080fd5b50600436106100365760003560e01c8063';
 
 function deployLockers(sc: Scenario): void {
-    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3]) if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, LOCKER_CODE);
+    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3])
+        if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, LOCKER_CODE);
 }
 
 function cursor(sc: Scenario): number | undefined {
@@ -57,51 +58,58 @@ async function bootSteps(sc: Scenario): Promise<void> {
 }
 
 describe('AUD-ANTIRUG-033: pending escapes and confirm gates do not hold the checkpoint', () => {
-    it('restart-drops-pending-escape: a stop while the escape of a detected rug keeps failing loses the rug for good: the restart neither re-reads the pull nor sells', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() }, overrides: liveOverrides(TRIGGERS) });
-        const { node } = sc;
-        liveGates(sc, TRIGGERS);
-        deployLockers(sc);
-        refuseApproveAtBuy(sc);
-        const pos = await heldPosition(sc);
+    it(
+        'restart-drops-pending-escape: a stop while the escape of a detected rug keeps failing loses the rug for good: the restart neither re-reads the pull nor sells',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() }, overrides: liveOverrides(TRIGGERS) });
+            const { node } = sc;
+            liveGates(sc, TRIGGERS);
+            deployLockers(sc);
+            refuseApproveAtBuy(sc);
+            const pos = await heldPosition(sc);
 
-        const fromLog = recordedLogs().length;
-        let failing = true;
-        // Every escape attempt's first submission (its private approval) is refused while `failing`.
-        const refusal = node.failNext('eth_callBundle', {
-            times: 1_000,
-            after: () => failing && opLogged('antirug.exit.dispatch', fromLog),
-            error: { code: -32000, message: 'transaction underpriced' },
-        });
-        await afterExitPoll(sc);
-        const pull = await pullLiquidity(sc, { removeBps: 9_500n });
-        await stepUntilTrue(() => opLogged('antirug.confirm-gate.scheduled', fromLog), { what: 'the anti-rug confirm gate being scheduled', maxSteps: 2_000 });
-        node.mine({ include: [] });
-        // Three failed attempts, one per 12 s block: the escape is pending across a 30 s heartbeat.
-        await driveFor(sc, () => opEntries('antirug.escape.retry-pending', fromLog).length >= 3, 120_000);
-        await stepFor(1_000);
-        expect(refusal.fired).toBeGreaterThanOrEqual(3);
-        expect(opLogged('antirug.retry.exhausted', fromLog)).toBe(false);
-        expect(buyRow(sc)!.status).toBe('pending');
-        const checkpointAtStop = cursor(sc)!;
+            const fromLog = recordedLogs().length;
+            let failing = true;
+            // Every escape attempt's first submission (its private approval) is refused while `failing`.
+            const refusal = node.failNext('eth_callBundle', {
+                times: 1_000,
+                after: () => failing && opLogged('antirug.exit.dispatch', fromLog),
+                error: { code: -32000, message: 'transaction underpriced' },
+            });
+            await afterExitPoll(sc);
+            const pull = await pullLiquidity(sc, { removeBps: 9_500n });
+            await stepUntilTrue(() => opLogged('antirug.confirm-gate.scheduled', fromLog), {
+                what: 'the anti-rug confirm gate being scheduled',
+                maxSteps: 2_000,
+            });
+            node.mine({ include: [] });
+            // Three failed attempts, one per 12 s block: the escape is pending across a 30 s heartbeat.
+            await driveFor(sc, () => opEntries('antirug.escape.retry-pending', fromLog).length >= 3, 120_000);
+            await stepFor(1_000);
+            expect(refusal.fired).toBeGreaterThanOrEqual(3);
+            expect(opLogged('antirug.retry.exhausted', fromLog)).toBe(false);
+            expect(buyRow(sc)!.status).toBe('pending');
+            const checkpointAtStop = cursor(sc)!;
 
-        // The bot stops; the relay stops refusing; the next start runs the boot's own steps.
-        await restartGraph(sc);
-        deployLockers(sc);
-        failing = false;
-        const fromRestart = recordedLogs().length;
-        await bootSteps(sc);
-        await driveFor(sc, () => buyRow(sc)!.status === 'sold', 180_000);
-        const pullReReadAfterRestart = opEntries('antirug.backfill.unsafe', fromRestart).some((o) => o.tradeId === pos.tradeId);
-        const antiRugSold = buyRow(sc)!.status === 'sold' && opEntries('exit.full.submitted', fromRestart).some((o) => o.reason === 'anti-rug');
+            // The bot stops; the relay stops refusing; the next start runs the boot's own steps.
+            await restartGraph(sc);
+            deployLockers(sc);
+            failing = false;
+            const fromRestart = recordedLogs().length;
+            await bootSteps(sc);
+            await driveFor(sc, () => buyRow(sc)!.status === 'sold', 180_000);
+            const pullReReadAfterRestart = opEntries('antirug.backfill.unsafe', fromRestart).some((o) => o.tradeId === pos.tradeId);
+            const antiRugSold = buyRow(sc)!.status === 'sold' && opEntries('exit.full.submitted', fromRestart).some((o) => o.reason === 'anti-rug');
 
-        // closes-finding: AUD-ANTIRUG-033
-        fixedBug(ctx, 'AUD-ANTIRUG-033', {
-            claim: 'restart-drops-pending-escape',
-            correct: { pullReReadAfterRestart: true, antiRugSold: true },
-            actual: { pullReReadAfterRestart, antiRugSold },
-        });
-        // Detail: the checkpoint stayed below the pull while the escape was pending.
-        expect(checkpointAtStop).toBeLessThan(pull.block);
-    });
+            // closes-finding: AUD-ANTIRUG-033
+            fixedBug(ctx, 'AUD-ANTIRUG-033', {
+                claim: 'restart-drops-pending-escape',
+                correct: { pullReReadAfterRestart: true, antiRugSold: true },
+                actual: { pullReReadAfterRestart, antiRugSold },
+            });
+            // Detail: the checkpoint stayed below the pull while the escape was pending.
+            expect(checkpointAtStop).toBeLessThan(pull.block);
+        },
+    );
 });

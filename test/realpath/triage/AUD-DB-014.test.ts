@@ -33,7 +33,11 @@ import { riskWeiReaders } from './fixtures/AUD-DB-013-shares';
 
 describe('AUD-DB-014: the per-chain max capital is never enforced as a deployment cap', () => {
     it('max-capital-not-enforced: with 0.02 ETH deployed on eth and ETH_MAX_CAPITAL 0.02, canSnipe allows a third 0.01 ETH buy', async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_MAX_CAPITAL: '0.02', ETH_SNIPE_AMOUNT: '0.01', SNIPE_COOLDOWN_MS: '0' } });
+        const sc = await createScenario({
+            chain: 'eth',
+            dexType: 'v2',
+            overrides: { ETH_MAX_CAPITAL: '0.02', ETH_SNIPE_AMOUNT: '0.01', SNIPE_COOLDOWN_MS: '0' },
+        });
         await openPosition(sc);
         // A second open eth position, as the V2 snipe handler writes its buy row.
         sc.graph.dbModule.insertTrade.run({
@@ -56,7 +60,11 @@ describe('AUD-DB-014: the per-chain max capital is never enforced as a deploymen
         // deployed, the cap), the configured snipe amount and cap, and no other rule in the way.
         expect(sc.ctx.chain.maxCapital).toBe('0.02');
         expect(sc.ctx.chain.snipeAmount).toBe('0.01');
-        expect(tradeRows(sc).filter((r) => r.action === 'buy' && r.status === 'pending').map((r) => r.amount_in)).toEqual([parseEther('0.01').toString(), parseEther('0.01').toString()]);
+        expect(
+            tradeRows(sc)
+                .filter((r) => r.action === 'buy' && r.status === 'pending')
+                .map((r) => r.amount_in),
+        ).toEqual([parseEther('0.01').toString(), parseEther('0.01').toString()]);
         expect((await riskWeiReaders(sc)).exposureWeiByChain().eth).toBe(parseEther('0.02'));
         const result = await canSnipeNow(sc);
 

@@ -39,7 +39,9 @@ function schema7Backup(label: string): string {
     const db = new Database(path.join(folder, 'data', 'bot.db'));
     try {
         migrateSchema(db);
-        const ins = db.prepare("INSERT INTO trades (token, chain, action, amount_in, tx_hash, status, timestamp, dex_name) VALUES (?, 'eth', 'buy', ?, ?, 'pending', ?, 'uniswap-v2')");
+        const ins = db.prepare(
+            "INSERT INTO trades (token, chain, action, amount_in, tx_hash, status, timestamp, dex_name) VALUES (?, 'eth', 'buy', ?, ?, 'pending', ?, 'uniswap-v2')",
+        );
         const buy = ins.run('0xtoken1', '0.01', '0xb1', 1000).lastInsertRowid;
         ins.run('0xtoken2', '0', '0xb2', 1100);
         db.prepare(
@@ -81,7 +83,12 @@ describe('AUD-SCRIPTS-013: R9 on a multi-version range and tables checked by row
             actual: { r9Passes: r.result === 'pass' },
         });
         // Correct-behavior detail: the failure names the table and the declared-changes rule.
-        expect(r.failures.some((f) => f.startsWith(`table lp_baseline changed across the upgrade, and no version in 8..${CURRENT_SCHEMA_VERSION} declares that it changes`)), JSON.stringify(r.failures)).toBe(true);
+        expect(
+            r.failures.some((f) =>
+                f.startsWith(`table lp_baseline changed across the upgrade, and no version in 8..${CURRENT_SCHEMA_VERSION} declares that it changes`),
+            ),
+            JSON.stringify(r.failures),
+        ).toBe(true);
     });
 
     it("a 7 -> current run whose step flips a zero-amount open buy's status fails R9", (ctx) => {
@@ -93,6 +100,9 @@ describe('AUD-SCRIPTS-013: R9 on a multi-version range and tables checked by row
             actual: { r9Passes: r.result === 'pass' },
         });
         // Correct-behavior detail: entry 9's open-position count names the difference.
-        expect(r.failures.some((f) => f.startsWith('R9_ASSERTIONS[9]: open positions 1, expected 2 + 0')), JSON.stringify(r.failures)).toBe(true);
+        expect(
+            r.failures.some((f) => f.startsWith('R9_ASSERTIONS[9]: open positions 1, expected 2 + 0')),
+            JSON.stringify(r.failures),
+        ).toBe(true);
     });
 });

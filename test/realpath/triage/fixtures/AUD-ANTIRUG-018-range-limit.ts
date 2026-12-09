@@ -41,7 +41,10 @@ export function limitLogRange(node: FakeNode, maxBlocks = FREE_TIER_LOG_RANGE): 
         times: 1_000_000,
         after: () => {
             const call = node.callLog[node.callLog.length - 1];
-            if (!call || call.method !== 'eth_getLogs') throw new Error('limitLogRange: the call being matched is not the last call-log entry (the node changed the order it logs and matches calls in)');
+            if (!call || call.method !== 'eth_getLogs')
+                throw new Error(
+                    'limitLogRange: the call being matched is not the last call-log entry (the node changed the order it logs and matches calls in)',
+                );
             const filter = ((Array.isArray(call.params) ? call.params[0] : undefined) ?? {}) as { fromBlock?: unknown; toBlock?: unknown; blockHash?: unknown };
             if (filter.blockHash !== undefined && filter.blockHash !== null) return false;
             return blockOf(filter.toBlock) - blockOf(filter.fromBlock) + 1 > maxBlocks;

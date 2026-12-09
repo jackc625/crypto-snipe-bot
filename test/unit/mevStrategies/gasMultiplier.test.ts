@@ -116,7 +116,16 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
             populateTransaction: vi.fn().mockImplementation(async (tx: TransactionRequest) => ({ ...tx })),
             signTransaction: vi.fn().mockResolvedValue('0xdeadbeefcafe'),
             provider: {
-                broadcastTransaction: vi.fn().mockImplementation(async () => ({ hash: '0xTxHash00', nonce: 42, to: PASSTHROUGH_ROUTER, data: '0x', value: 0n, gasLimit: 200_000n, chainId: 8453n, type: 2 })),
+                broadcastTransaction: vi.fn().mockImplementation(async () => ({
+                    hash: '0xTxHash00',
+                    nonce: 42,
+                    to: PASSTHROUGH_ROUTER,
+                    data: '0x',
+                    value: 0n,
+                    gasLimit: 200_000n,
+                    chainId: 8453n,
+                    type: 2,
+                })),
             },
         } as unknown as Wallet;
     }
@@ -132,18 +141,12 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
     // on the submitted fee, and maxFeePerGas = baseFee + that clamped priority.
     // These tests prove the Phase 19 gasMultiplier still ELEVATES the bid (toward
     // the cap) while NEVER exceeding the load-bearing ceiling.
-    it("Test 7: gasMultiplier=2.0 elevates the bid toward — but never past — the 5-gwei ceiling on EIP-1559 chain", async () => {
+    it('Test 7: gasMultiplier=2.0 elevates the bid toward — but never past — the 5-gwei ceiling on EIP-1559 chain', async () => {
         // chain: maxFee 50 gwei, priority 3 gwei → baseFee = 47 gwei.
         const provider = makeProvider({ maxFeePerGas: 50_000_000_000n, maxPriorityFeePerGas: 3_000_000_000n });
         const wallet = makeWallet();
         const strategy = new PassthroughMevStrategy(nonBinding(STRATEGY_CHAIN.base));
-        await strategy.sendTransaction(
-            { to: PASSTHROUGH_ROUTER, data: '0x', gasLimit: 200_000n },
-            wallet,
-            provider,
-            0,
-            2.0,
-        );
+        await strategy.sendTransaction({ to: PASSTHROUGH_ROUTER, data: '0x', gasLimit: 200_000n }, wallet, provider, 0, 2.0);
         const capturedTx = (wallet.signTransaction as ReturnType<typeof vi.fn>).mock.calls[0][0] as TransactionRequest;
         // desired = max(3gwei×2 = 6gwei multiplier floor, 1gwei step) = 6 gwei, then
         // CLAMPED to min(5gwei ceiling, huge bound) = 5 gwei. The multiplier elevated
@@ -160,7 +163,7 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
         expect((capturedTx.maxPriorityFeePerGas as bigint) <= 5_000_000_000n).toBe(true);
     });
 
-    it("Test 8: gasMultiplier=undefined uses the raw chain priority when it is below the ceiling", async () => {
+    it('Test 8: gasMultiplier=undefined uses the raw chain priority when it is below the ceiling', async () => {
         // chain: maxFee 50 gwei, priority 3 gwei → baseFee = 47 gwei.
         const provider = makeProvider({ maxFeePerGas: 50_000_000_000n, maxPriorityFeePerGas: 3_000_000_000n });
         const wallet = makeWallet();
@@ -184,7 +187,7 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
     // gas type, never inferred from a node that answers no EIP-1559 field (an eip1559 chain whose
     // block has no base fee now refuses). Tests 9 and 9b run the passthrough strategy on a chain
     // configured legacy, which prices from eth_gasPrice.
-    it("Test 9: gasMultiplier=2.0 on the legacy fallback bids baseFee + the ceiling-clamped priority (never the unclamped 2x rate)", async () => {
+    it('Test 9: gasMultiplier=2.0 on the legacy fallback bids baseFee + the ceiling-clamped priority (never the unclamped 2x rate)', async () => {
         // Legacy fallback (no EIP-1559 field). Realistic GWEI-scale chain gasPrice so
         // the multiplier-scaled floor is meaningful (the old 50-WEI fixture made the
         // 1-gwei escalation floor dominate, masking the clamp). chain gasPrice 4 gwei
@@ -196,18 +199,12 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
         const provider = makeProvider({ gasPrice: 4_000_000_000n });
         const wallet = makeWallet();
         const strategy = new PassthroughMevStrategy({ ...nonBinding(STRATEGY_CHAIN.base), gas: { ...nonBinding(STRATEGY_CHAIN.base).gas, type: 'legacy' } });
-        await strategy.sendTransaction(
-            { to: PASSTHROUGH_ROUTER, data: '0x', gasLimit: 200_000n },
-            wallet,
-            provider,
-            0,
-            2.0,
-        );
+        await strategy.sendTransaction({ to: PASSTHROUGH_ROUTER, data: '0x', gasLimit: 200_000n }, wallet, provider, 0, 2.0);
         const capturedTx = (wallet.signTransaction as ReturnType<typeof vi.fn>).mock.calls[0][0] as TransactionRequest;
         expect(capturedTx.gasPrice).toBe(8_000_000_000n);
     });
 
-    it("Test 9b (CR-01): legacy fallback CLAMPS the bid to the ceiling when the 2x chain rate exceeds it", async () => {
+    it('Test 9b (CR-01): legacy fallback CLAMPS the bid to the ceiling when the 2x chain rate exceeds it', async () => {
         // chain gasPrice 50 gwei → ×2 = 100 gwei; legacy floor = 100 - 50 = 50 gwei.
         // desired = max(50gwei floor, 1gwei step) = 50 gwei; CLAMP = min(5gwei ceiling,
         // huge bound) = 5 gwei. gasPrice = baseFee 50gwei + clamped 5gwei = 55 gwei.
@@ -216,13 +213,7 @@ describe('Phase 19 Gap-1 closure — PassthroughMevStrategy applies gasMultiplie
         const provider = makeProvider({ gasPrice: 50_000_000_000n });
         const wallet = makeWallet();
         const strategy = new PassthroughMevStrategy({ ...nonBinding(STRATEGY_CHAIN.base), gas: { ...nonBinding(STRATEGY_CHAIN.base).gas, type: 'legacy' } });
-        await strategy.sendTransaction(
-            { to: PASSTHROUGH_ROUTER, data: '0x', gasLimit: 200_000n },
-            wallet,
-            provider,
-            0,
-            2.0,
-        );
+        await strategy.sendTransaction({ to: PASSTHROUGH_ROUTER, data: '0x', gasLimit: 200_000n }, wallet, provider, 0, 2.0);
         const capturedTx = (wallet.signTransaction as ReturnType<typeof vi.fn>).mock.calls[0][0] as TransactionRequest;
         // baseFee (50 gwei) + ceiling-clamped priority (5 gwei) = 55 gwei, NOT 100 gwei.
         expect(capturedTx.gasPrice).toBe(55_000_000_000n);
@@ -275,7 +266,7 @@ describe('Phase 19 Gap-1 closure — BloxrouteMevStrategy applies gasMultiplier'
         return { wallet, capturedSigned: captured };
     }
 
-    it("Test 10: gasMultiplier=2.0 elevates BSC gasPrice toward the bid but CLAMPS to the 5-gwei ceiling (CR-01)", async () => {
+    it('Test 10: gasMultiplier=2.0 elevates BSC gasPrice toward the bid but CLAMPS to the 5-gwei ceiling (CR-01)', async () => {
         // Phase 21.1 + CR-01 review-fix: bloXroute folds the multiplier-scaled chain
         // gasPrice in as the competitive FLOOR (chainPriorityWei = scaledGasPrice -
         // baseFee) BEFORE the affordability/ceiling clamp, then bids gasPrice =
@@ -290,13 +281,7 @@ describe('Phase 19 Gap-1 closure — BloxrouteMevStrategy applies gasMultiplier'
         const provider = makeProvider(50_000_000_000n);
         const { wallet, capturedSigned } = makeWallet();
         const strategy = new BloxrouteMevStrategy({ authHeader: 'test-header' }, nonBinding(STRATEGY_CHAIN.bsc));
-        await strategy.sendTransaction(
-            { to: '0xRouter000000000000000000000000000000R01', data: '0x', gasLimit: 200_000n },
-            wallet,
-            provider,
-            0,
-            2.0,
-        );
+        await strategy.sendTransaction({ to: '0xRouter000000000000000000000000000000R01', data: '0x', gasLimit: 200_000n }, wallet, provider, 0, 2.0);
         // baseFee (50 gwei) + ceiling-clamped priority (5 gwei) = 55 gwei.
         // CR-01: pre-fix this asserted 100_000_000_000n — the ceiling was bypassed.
         expect(capturedSigned.value?.gasPrice).toBe(55_000_000_000n);

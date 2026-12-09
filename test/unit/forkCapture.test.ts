@@ -63,15 +63,36 @@ describe('fork-capture classifier and resolvers', () => {
     });
 
     it('a removal whose position a V3 locker owns, or whose tokens a locker receives, is not a rug', () => {
-        const owned = classifyV3Removal({ pool: POOL, removal: decodeV3RemovalLogs(removal(1000n, RUGGER)), liquidityBefore: 1000n, tickBefore: 0, positionOwners: [LOCKER], lockers: ETH_V3_LOCKERS });
+        const owned = classifyV3Removal({
+            pool: POOL,
+            removal: decodeV3RemovalLogs(removal(1000n, RUGGER)),
+            liquidityBefore: 1000n,
+            tickBefore: 0,
+            positionOwners: [LOCKER],
+            lockers: ETH_V3_LOCKERS,
+        });
         expect(owned.lockerInvolved).toBe(true);
         expect(owned.isRug).toBe(false);
-        const received = classifyV3Removal({ pool: POOL, removal: decodeV3RemovalLogs(removal(1000n, LOCKER)), liquidityBefore: 1000n, tickBefore: 0, positionOwners: [RUGGER], lockers: ETH_V3_LOCKERS });
+        const received = classifyV3Removal({
+            pool: POOL,
+            removal: decodeV3RemovalLogs(removal(1000n, LOCKER)),
+            liquidityBefore: 1000n,
+            tickBefore: 0,
+            positionOwners: [RUGGER],
+            lockers: ETH_V3_LOCKERS,
+        });
         expect(received.isRug).toBe(false);
     });
 
     it('a 40 % removal is not a rug', () => {
-        const c = classifyV3Removal({ pool: POOL, removal: decodeV3RemovalLogs(removal(400n, RUGGER)), liquidityBefore: 1000n, tickBefore: 0, positionOwners: [RUGGER], lockers: ETH_V3_LOCKERS });
+        const c = classifyV3Removal({
+            pool: POOL,
+            removal: decodeV3RemovalLogs(removal(400n, RUGGER)),
+            liquidityBefore: 1000n,
+            tickBefore: 0,
+            positionOwners: [RUGGER],
+            lockers: ETH_V3_LOCKERS,
+        });
         expect(c.removedBps).toBe(4000);
         expect(c.isRug).toBe(false);
     });
@@ -93,9 +114,15 @@ describe('fork-capture classifier and resolvers', () => {
     it('a v3ScanHits entry needs only its tx hash; a v3RugTxs entry still needs its pool; each fails by name', () => {
         const base = { v2Fixtures: [], v3RugTxs: [], taxedTokens: [], scanWindow: { from: 1, to: 2 } };
         expect(() => parseCandidates({ ...base, v3ScanHits: [{ tx: '0x' + '11'.repeat(32), source: 'on-chain scan' }] })).not.toThrow();
-        expect(() => parseCandidates({ ...base, v3ScanHits: [{ tx: '0x12', source: 'on-chain scan' }] })).toThrow(/capture-candidates: v3ScanHits\[0\]\.tx must be a 0x hash/);
-        expect(() => parseCandidates({ ...base, v3ScanHits: [{ tx: '0x' + '11'.repeat(32), pool: POOL, source: 'on-chain scan' }] })).toThrow(/capture-candidates: v3ScanHits\[0\]\.pool must be absent/);
-        expect(() => parseCandidates({ ...base, v3RugTxs: [{ tx: '0x' + '11'.repeat(32), source: 'x' }] })).toThrow(/capture-candidates: v3RugTxs\[0\]\.pool must be a 0x address/);
+        expect(() => parseCandidates({ ...base, v3ScanHits: [{ tx: '0x12', source: 'on-chain scan' }] })).toThrow(
+            /capture-candidates: v3ScanHits\[0\]\.tx must be a 0x hash/,
+        );
+        expect(() => parseCandidates({ ...base, v3ScanHits: [{ tx: '0x' + '11'.repeat(32), pool: POOL, source: 'on-chain scan' }] })).toThrow(
+            /capture-candidates: v3ScanHits\[0\]\.pool must be absent/,
+        );
+        expect(() => parseCandidates({ ...base, v3RugTxs: [{ tx: '0x' + '11'.repeat(32), source: 'x' }] })).toThrow(
+            /capture-candidates: v3RugTxs\[0\]\.pool must be a 0x address/,
+        );
     });
 
     it('the committed candidates file parses and carries the three scan hits of the first operator run', () => {
@@ -200,7 +227,15 @@ function blockHashOf(block: number): string {
 }
 
 function fakeLog(l: LogLike, block: number, tx: string, index: number) {
-    return { ...l, blockNumber: hexN(block), blockHash: blockHashOf(block), transactionHash: tx, transactionIndex: '0x0', logIndex: hexN(index), removed: false };
+    return {
+        ...l,
+        blockNumber: hexN(block),
+        blockHash: blockHashOf(block),
+        transactionHash: tx,
+        transactionIndex: '0x0',
+        logIndex: hexN(index),
+        removed: false,
+    };
 }
 
 function fakeReceipt(tx: string, block: number, logs: LogLike[]) {
@@ -291,7 +326,11 @@ async function startFakeNode(opts: { symbol: string }): Promise<FakeNode> {
             const addrs: string[] = (Array.isArray(f.address) ? f.address : [f.address]).filter(Boolean).map((a: string) => a.toLowerCase());
             const t0 = f.topics?.[0];
             if (t0 !== mintT) return { result: [] };
-            return { result: mints.filter((l) => Number(l.blockNumber) >= from && Number(l.blockNumber) <= to && (addrs.length === 0 || addrs.includes(l.address.toLowerCase()))) };
+            return {
+                result: mints.filter(
+                    (l) => Number(l.blockNumber) >= from && Number(l.blockNumber) <= to && (addrs.length === 0 || addrs.includes(l.address.toLowerCase())),
+                ),
+            };
         }
         if (method === 'eth_call') {
             const { to, data } = params[0];
@@ -310,7 +349,8 @@ async function startFakeNode(opts: { symbol: string }): Promise<FakeNode> {
             if (eqA(to, V2_FACTORY) && tx.name === 'getPair') return enc([eqA(tx.args[0], FAKE.taxed) ? FAKE.pairT : ethers.ZeroAddress]);
             if (eqA(to, FAKE.pairT) && tx.name === 'token0') return enc([WETH]);
             if (eqA(to, FAKE.pairT) && tx.name === 'getReserves') return enc([ethers.parseEther('5'), 10n ** 24n, 0]);
-            if (eqA(to, V3_FACTORY) && tx.name === 'getPool') return enc([eqA(tx.args[0], FAKE.taxed) && Number(tx.args[2]) === 3000 ? FAKE.poolT3 : ethers.ZeroAddress]);
+            if (eqA(to, V3_FACTORY) && tx.name === 'getPool')
+                return enc([eqA(tx.args[0], FAKE.taxed) && Number(tx.args[2]) === 3000 ? FAKE.poolT3 : ethers.ZeroAddress]);
             if (eqA(to, WETH) && tx.name === 'balanceOf') return enc([eqA(tx.args[0], FAKE.poolT3) ? ethers.parseEther('3') : 0n]);
             return { error: { code: -32000, message: 'execution reverted' } };
         }
@@ -338,7 +378,16 @@ async function runAll(node: FakeNode, v3RugTxs: unknown[], v3ScanHits?: unknown[
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-fork-capture-all-'));
     const cand = path.join(dir, 'candidates.json');
     const outFile = path.join(dir, 'capture.json');
-    fs.writeFileSync(cand, JSON.stringify({ v2Fixtures: [], v3RugTxs, ...(v3ScanHits ? { v3ScanHits } : {}), taxedTokens: [{ token: FAKE.taxed, symbol: 'TAX', source: 'unit test' }], scanWindow: { from: 899_990, to: 899_999 } }));
+    fs.writeFileSync(
+        cand,
+        JSON.stringify({
+            v2Fixtures: [],
+            v3RugTxs,
+            ...(v3ScanHits ? { v3ScanHits } : {}),
+            taxedTokens: [{ token: FAKE.taxed, symbol: 'TAX', source: 'unit test' }],
+            scanWindow: { from: 899_990, to: 899_999 },
+        }),
+    );
     const errors: string[] = [];
     const stdout: string[] = [];
     const origLog = console.log;
@@ -394,7 +443,9 @@ describe('fork-capture all (loopback fake archive node)', () => {
             const r = await runAll(node, [{ tx: FAKE.txRug, pool: FAKE.poolR, source: 'unit test' }]);
             expect(r.code).toBe(0);
             const mintT = V3_POOL_EVENTS.getEvent('Mint')!.topicHash;
-            const served = node.calls.filter((c) => c.method === 'eth_getLogs' && c.params[0].topics?.[0] === mintT && Number(c.params[0].toBlock) - Number(c.params[0].fromBlock) + 1 <= 10);
+            const served = node.calls.filter(
+                (c) => c.method === 'eth_getLogs' && c.params[0].topics?.[0] === mintT && Number(c.params[0].toBlock) - Number(c.params[0].fromBlock) + 1 <= 10,
+            );
             expect(served).toHaveLength(1);
         } finally {
             await node.close();
@@ -407,7 +458,9 @@ describe('fork-capture all (loopback fake archive node)', () => {
             const r = await runAll(node, [{ tx: FAKE.txRug, pool: FAKE.poolR, source: 'unit test' }]);
             expect(r.code).toBe(0);
             expect(r.out.taxed).toEqual([{ token: FAKE.taxed, pair: FAKE.pairT, block: FAKE.head - 64 }]);
-            expect(r.out.taxedV3).toEqual([{ token: FAKE.taxed, pool: FAKE.poolT3, fee: 3000, block: FAKE.head - 64, wethBalance: ethers.parseEther('3').toString() }]);
+            expect(r.out.taxedV3).toEqual([
+                { token: FAKE.taxed, pool: FAKE.poolT3, fee: 3000, block: FAKE.head - 64, wethBalance: ethers.parseEther('3').toString() },
+            ]);
         } finally {
             await node.close();
         }

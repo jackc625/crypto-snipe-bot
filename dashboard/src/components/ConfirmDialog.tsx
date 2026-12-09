@@ -39,9 +39,7 @@ export function ConfirmDialog({
 
   if (!open) return null;
 
-  const confirmDisabled = busy || (requireConfirmText
-    ? inputValue !== requireConfirmText
-    : false);
+  const confirmDisabled = busy || (requireConfirmText ? inputValue !== requireConfirmText : false);
 
   const handleConfirm = () => {
     if (busy) return;
@@ -66,21 +64,16 @@ export function ConfirmDialog({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       {/* Backdrop */}
-      <div
-        className="absolute inset-0 bg-surface/70"
-        onClick={handleDismiss}
-      />
+      <div className="absolute inset-0 bg-surface/70" onClick={handleDismiss} />
 
       {/* Dialog */}
-      <div className="relative bg-surface-light rounded-lg p-6 w-[400px] border border-border shadow-xl">
-        <h2 className="text-xl font-bold leading-[1.2]">{title}</h2>
-        <p className="text-sm mt-3 text-text leading-[1.5]">{body}</p>
+      <div className="relative w-[400px] rounded-lg border border-border bg-surface-light p-6 shadow-xl">
+        <h2 className="text-xl leading-[1.2] font-bold">{title}</h2>
+        <p className="mt-3 text-sm leading-[1.5] text-text">{body}</p>
 
         {requireConfirmText && (
           <div className="mt-4">
-            <label className="block text-xs text-text-muted mb-1">
-              Type CONFIRM to proceed
-            </label>
+            <label className="mb-1 block text-xs text-text-muted">Type CONFIRM to proceed</label>
             <input
               type="text"
               value={inputValue}
@@ -88,32 +81,32 @@ export function ConfirmDialog({
                 setInputValue(e.target.value);
                 setValidationError('');
               }}
-              className="w-full bg-surface border border-border rounded px-3 py-2 text-sm text-text focus:outline-none focus:border-accent"
+              className="w-full rounded border border-border bg-surface px-3 py-2 text-sm text-text focus:border-accent focus:outline-none"
               autoFocus
             />
-            {validationError && (
-              <p className="text-xs text-loss mt-1">{validationError}</p>
-            )}
+            {validationError && <p className="mt-1 text-xs text-loss">{validationError}</p>}
           </div>
         )}
 
         {error && (
-          <p role="alert" className="text-sm text-loss mt-4">{error}</p>
+          <p role="alert" className="mt-4 text-sm text-loss">
+            {error}
+          </p>
         )}
 
-        <div className="flex justify-end gap-3 mt-6">
+        <div className="mt-6 flex justify-end gap-3">
           <button
             onClick={handleDismiss}
             disabled={busy}
-            className={`px-4 py-2 rounded text-sm bg-surface-lighter text-text-muted transition-colors ${busy ? 'opacity-50 cursor-not-allowed' : 'hover:text-text'}`}
+            className={`rounded bg-surface-lighter px-4 py-2 text-sm text-text-muted transition-colors ${busy ? 'cursor-not-allowed opacity-50' : 'hover:text-text'}`}
           >
             {dismissLabel}
           </button>
           <button
             onClick={handleConfirm}
             disabled={confirmDisabled}
-            className={`px-4 py-2 rounded text-sm text-white transition-colors ${confirmBg} ${
-              confirmDisabled ? 'opacity-50 cursor-not-allowed' : 'hover:opacity-90'
+            className={`rounded px-4 py-2 text-sm text-white transition-colors ${confirmBg} ${
+              confirmDisabled ? 'cursor-not-allowed opacity-50' : 'hover:opacity-90'
             }`}
           >
             {busy && busyLabel ? busyLabel : confirmLabel}

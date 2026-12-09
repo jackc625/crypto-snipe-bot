@@ -164,7 +164,9 @@ describe('STOP_LOSS_PCT integration with exitEngine', () => {
             registerExitMonitor: vi.fn(),
         }));
         vi.doMock('../../src/utils/db', () => ({
-            listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
+            listChainStops: { all: () => [] },
+            insertChainStop: { run: () => ({ changes: 1 }) },
+            deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
             insertExitState: { run: vi.fn() },
             getExitState: { get: vi.fn() },
             updateExitState: { run: vi.fn() },
@@ -191,9 +193,9 @@ describe('DASHBOARD_API_KEY env var (INT-DASHBOARD-API-KEY, D-07/D-11, Codex MED
         expect(mockFatal).toHaveBeenCalled();
         expect(mockFatal).toHaveBeenCalledWith(
             expect.objectContaining({
-                missing: expect.arrayContaining([expect.stringContaining('DASHBOARD_API_KEY')])
+                missing: expect.arrayContaining([expect.stringContaining('DASHBOARD_API_KEY')]),
             }),
-            expect.any(String)
+            expect.any(String),
         );
     });
 
@@ -216,9 +218,9 @@ describe('DASHBOARD_API_KEY env var (INT-DASHBOARD-API-KEY, D-07/D-11, Codex MED
         expect(mockFatal).toHaveBeenCalled();
         expect(mockFatal).toHaveBeenCalledWith(
             expect.objectContaining({
-                missing: expect.arrayContaining([expect.stringContaining('DASHBOARD_API_KEY')])
+                missing: expect.arrayContaining([expect.stringContaining('DASHBOARD_API_KEY')]),
             }),
-            expect.any(String)
+            expect.any(String),
         );
     });
 });

@@ -50,7 +50,9 @@ describe('redactForkSecret', () => {
 
     it('removes the percent-encoded URL and each percent-encoded part, in upper and lower case hex', () => {
         const enc = encodeURIComponent(URL_);
-        const text = [enc, enc.toLowerCase(), encodeURIComponent('rpc.example.test/v2/SENTINELKEY0123456789'), encodeURIComponent('user:SENTINELPASS')].join(' | ');
+        const text = [enc, enc.toLowerCase(), encodeURIComponent('rpc.example.test/v2/SENTINELKEY0123456789'), encodeURIComponent('user:SENTINELPASS')].join(
+            ' | ',
+        );
         const out = redactForkSecret(text, URL_);
         expect(out).not.toContain('SENTINEL');
     });

@@ -72,7 +72,15 @@ export async function handleAlphaDropForChain(ctx: ChainContext, tokenAddress: s
                         const verdict = await v3LiquidityGate(ctx, { address: pool, token: tokenAddress, dex }, feeTier);
                         if (!verdict.pass) {
                             log.info(
-                                { op: 'alpha.v3.liquidity-low', token: tokenAddress, chain: ctx.chain.name, pool, feeTier, measured: verdict.measured, reason: verdict.reason },
+                                {
+                                    op: 'alpha.v3.liquidity-low',
+                                    token: tokenAddress,
+                                    chain: ctx.chain.name,
+                                    pool,
+                                    feeTier,
+                                    measured: verdict.measured,
+                                    reason: verdict.reason,
+                                },
                                 'V3 alpha drop skipped: the pool is below the minimum liquidity',
                             );
                             lowPools.push(pool);

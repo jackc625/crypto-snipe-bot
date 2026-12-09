@@ -30,18 +30,12 @@ describe('HONEY-03: HoneypotChecker deployed on ETH', () => {
         resolvedAddress = CHAIN_TEMPLATES.eth.defaultHoneypotCheckerAddress;
     });
 
-    const ignitionPath = path.resolve(
-        __dirname,
-        '../../contracts/ignition/deployments/chain-1/deployed_addresses.json',
-    );
+    const ignitionPath = path.resolve(__dirname, '../../contracts/ignition/deployments/chain-1/deployed_addresses.json');
     const hasIgnitionArtifact = fs.existsSync(ignitionPath);
-    it.skipIf(!hasIgnitionArtifact || !process.env.ETH_RPC_URL)(
-        'resolved address matches Ignition deployment artifact (T-18-25)',
-        () => {
-            const artifact = JSON.parse(fs.readFileSync(ignitionPath, 'utf8'));
-            const artifactAddr = artifact['HoneypotCheckerModule#HoneypotChecker'];
-            expect(artifactAddr).toBeTruthy();
-            expect(resolvedAddress!.toLowerCase()).toBe(String(artifactAddr).toLowerCase());
-        },
-    );
+    it.skipIf(!hasIgnitionArtifact || !process.env.ETH_RPC_URL)('resolved address matches Ignition deployment artifact (T-18-25)', () => {
+        const artifact = JSON.parse(fs.readFileSync(ignitionPath, 'utf8'));
+        const artifactAddr = artifact['HoneypotCheckerModule#HoneypotChecker'];
+        expect(artifactAddr).toBeTruthy();
+        expect(resolvedAddress!.toLowerCase()).toBe(String(artifactAddr).toLowerCase());
+    });
 });

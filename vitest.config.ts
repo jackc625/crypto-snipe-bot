@@ -87,10 +87,7 @@ export default defineConfig({
         coverage: {
             provider: 'v8',
             include: ['src/**/*.ts'],
-            exclude: [
-                'src/dashboard/**',
-                'src/**/*.d.ts',
-            ],
+            exclude: ['src/dashboard/**', 'src/**/*.d.ts'],
             thresholds: {
                 lines: 70,
                 functions: 70,

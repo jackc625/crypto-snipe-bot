@@ -49,7 +49,7 @@ vi.mock('../../../src/utils/logger', () => ({
 const balanceOfMock = vi.fn();
 const totalSupplyMock = vi.fn();
 vi.mock('ethers', async () => {
-    const actual = await vi.importActual('ethers') as Record<string, unknown>;
+    const actual = (await vi.importActual('ethers')) as Record<string, unknown>;
     return {
         ...actual,
         Contract: vi.fn().mockImplementation(function () {
@@ -109,12 +109,16 @@ let tokenSafetyModule: typeof import('../../../src/utils/tokenSafety');
 const UNCX = '0x59d7d55ddc58494fbbbca29904f108ece82ac7fb';
 const NOW_S = () => Math.floor(Date.now() / 1000);
 function withUncx(ctx: ChainContext): ChainContext {
-    (ctx.chain as unknown as { antiRug: unknown }).antiRug = { allowlistV2: [{ address: UNCX, lockerName: 'Unicrypt UniLockerV2 ETH', provenance: 'hardcoded' }] };
+    (ctx.chain as unknown as { antiRug: unknown }).antiRug = {
+        allowlistV2: [{ address: UNCX, lockerName: 'Unicrypt UniLockerV2 ETH', provenance: 'hardcoded' }],
+    };
     return ctx;
 }
 /** Route the mocked axios.get: Unicrypt by its URL, GoPlus by its URL. */
 function answer(unicrypt: () => Promise<unknown>, goplus: () => Promise<unknown>): void {
-    mockAxiosGet.mockImplementation((url: string) => (url.includes('unicrypt') ? unicrypt() : url.includes('gopluslabs') ? goplus() : Promise.reject(new Error(`unexpected ${url}`))));
+    mockAxiosGet.mockImplementation((url: string) =>
+        url.includes('unicrypt') ? unicrypt() : url.includes('gopluslabs') ? goplus() : Promise.reject(new Error(`unexpected ${url}`)),
+    );
 }
 /** LP reads: totalSupply, and balanceOf per holder (lowercase), 0 for anyone else. */
 function lp(totalSupply: bigint, balances: Record<string, bigint>): void {
@@ -140,7 +144,10 @@ beforeEach(async () => {
 
 describe('isLiquidityLockedForChain regression — never returns safe on edge cases', () => {
     it('returns unsafe (false) when the Unicrypt API, GoPlus and the LP totalSupply read all fail', async () => {
-        answer(() => Promise.reject(new Error('Unicrypt 503')), () => Promise.reject(new Error('GoPlus 503')));
+        answer(
+            () => Promise.reject(new Error('Unicrypt 503')),
+            () => Promise.reject(new Error('GoPlus 503')),
+        );
         totalSupplyMock.mockRejectedValue(new Error('eth_call failed'));
         balanceOfMock.mockRejectedValue(new Error('eth_call failed'));
         const result = await tokenSafetyModule.isLiquidityLockedForChain(makeMockCtx(), MOCK_TOKEN, MOCK_PAIR);
@@ -148,21 +155,30 @@ describe('isLiquidityLockedForChain regression — never returns safe on edge ca
     });
 
     it('returns unsafe (false) on an empty Unicrypt answer (no locks array), no GoPlus data and nothing burned', async () => {
-        answer(() => Promise.resolve({ data: {} }), () => Promise.resolve({ data: { code: 1, result: {} } }));
+        answer(
+            () => Promise.resolve({ data: {} }),
+            () => Promise.resolve({ data: { code: 1, result: {} } }),
+        );
         lp(1_000_000n, {});
         const result = await tokenSafetyModule.isLiquidityLockedForChain(makeMockCtx(), MOCK_TOKEN, MOCK_PAIR);
         expect(result).toBe(false);
     });
 
     it('exercises the underlying behavior — the Unicrypt failure warn log is emitted with its check tag (D-04 observable effect)', async () => {
-        answer(() => Promise.reject(new Error('Unicrypt timeout')), () => Promise.resolve({ data: { code: 1, result: {} } }));
+        answer(
+            () => Promise.reject(new Error('Unicrypt timeout')),
+            () => Promise.resolve({ data: { code: 1, result: {} } }),
+        );
         lp(1_000_000n, {});
         await tokenSafetyModule.isLiquidityLockedForChain(makeMockCtx(), MOCK_TOKEN, MOCK_PAIR);
         expect(loggerWarnMock).toHaveBeenCalledWith(expect.objectContaining({ check: 'unicrypt' }), expect.anything());
     });
 
     it('passes a Unicrypt lock of 90 percent held by the registry Unicrypt locker, and refuses the same report when that locker holds only half the LP (custody cap)', async () => {
-        answer(() => Promise.resolve({ data: { locks: [{ id: 1, amount: '900000', unlock_date: NOW_S() + 86_400 }] } }), () => Promise.resolve({ data: { code: 1, result: {} } }));
+        answer(
+            () => Promise.resolve({ data: { locks: [{ id: 1, amount: '900000', unlock_date: NOW_S() + 86_400 }] } }),
+            () => Promise.resolve({ data: { code: 1, result: {} } }),
+        );
         lp(1_000_000n, { [UNCX]: 900_000n });
         expect(await tokenSafetyModule.isLiquidityLockedForChain(withUncx(makeMockCtx()), MOCK_TOKEN, MOCK_PAIR)).toBe(true);
         lp(1_000_000n, { [UNCX]: 500_000n });
@@ -170,10 +186,16 @@ describe('isLiquidityLockedForChain regression — never returns safe on edge ca
     });
 
     it('refuses a Unicrypt lock whose unlock date has passed, and passes an LP supply 80 percent burned with no lock at all', async () => {
-        answer(() => Promise.resolve({ data: { locks: [{ id: 1, amount: '900000', unlock_date: NOW_S() - 1 }] } }), () => Promise.resolve({ data: { code: 1, result: {} } }));
+        answer(
+            () => Promise.resolve({ data: { locks: [{ id: 1, amount: '900000', unlock_date: NOW_S() - 1 }] } }),
+            () => Promise.resolve({ data: { code: 1, result: {} } }),
+        );
         lp(1_000_000n, { [UNCX]: 900_000n });
         expect(await tokenSafetyModule.isLiquidityLockedForChain(withUncx(makeMockCtx()), MOCK_TOKEN, MOCK_PAIR)).toBe(false);
-        answer(() => Promise.resolve({ data: {} }), () => Promise.resolve({ data: { code: 1, result: {} } }));
+        answer(
+            () => Promise.resolve({ data: {} }),
+            () => Promise.resolve({ data: { code: 1, result: {} } }),
+        );
         lp(1_000_000n, { '0x000000000000000000000000000000000000dead': 800_000n });
         expect(await tokenSafetyModule.isLiquidityLockedForChain(makeMockCtx(), MOCK_TOKEN, MOCK_PAIR)).toBe(true);
     });

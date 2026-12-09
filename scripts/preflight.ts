@@ -116,7 +116,7 @@ function printHumanSummary(logger: CliLogger, results: PreflightResult[]): void 
         byChain.set(r.chain, bucket);
     }
     for (const [chain, list] of byChain) {
-        const passed = list.filter(r => r.passed).length;
+        const passed = list.filter((r) => r.passed).length;
         const failed = list.length - passed;
         logger.info({ chain, passed, failed }, `--- ${chain.toUpperCase()} ---`);
         for (const r of list) {
@@ -166,7 +166,7 @@ async function main(): Promise<void> {
     // copy beside it (src/preflight.ts preflightDbStep); this process never loads src/utils/db.ts, so
     // no pragma, version write or migration can reach the live file. Same path rule as db.ts.
     const results = await preflightDryRun(preflightRegistry, { dbPath: preflightDbPath() });
-    const failed = results.filter(r => !r.passed);
+    const failed = results.filter((r) => !r.passed);
 
     if (useJson) {
         // Machine-readable output: print to stdout as a single JSON line so
@@ -177,16 +177,10 @@ async function main(): Promise<void> {
         printEffectiveSettings(log, settings);
         printHumanSummary(log, results);
         if (failed.length > 0) {
-            log.fatal(
-                { failedCount: failed.length, totalChecks: results.length },
-                `Preflight failed: ${failed.length} of ${results.length} checks failed`,
-            );
+            log.fatal({ failedCount: failed.length, totalChecks: results.length }, `Preflight failed: ${failed.length} of ${results.length} checks failed`);
         } else {
-            const chainCount = new Set(results.map(r => r.chain)).size;
-            log.info(
-                { totalChecks: results.length, chainCount },
-                `Preflight passed: ${results.length} checks across ${chainCount} chains`,
-            );
+            const chainCount = new Set(results.map((r) => r.chain)).size;
+            log.info({ totalChecks: results.length, chainCount }, `Preflight passed: ${results.length} checks across ${chainCount} chains`);
         }
     }
 

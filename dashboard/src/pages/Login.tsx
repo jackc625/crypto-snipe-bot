@@ -4,7 +4,5 @@ import { LoginForm } from '../components/LoginForm';
 export function Login() {
   const navigate = useNavigate();
 
-  return (
-    <LoginForm onSuccess={() => navigate('/')} />
-  );
+  return <LoginForm onSuccess={() => navigate('/')} />;
 }

@@ -22,11 +22,9 @@ export function PositionTable({ positions, onForceSell, onAntiRugBadgeClick }: P
 
   if (sorted.length === 0) {
     return (
-      <div className="bg-surface-light border border-border rounded-lg p-8 text-center">
-        <h3 className="text-xl font-bold mb-2">No Open Positions</h3>
-        <p className="text-sm text-text-muted">
-          The bot is running but has not entered any positions yet. New snipes will appear here in real time.
-        </p>
+      <div className="rounded-lg border border-border bg-surface-light p-8 text-center">
+        <h3 className="mb-2 text-xl font-bold">No Open Positions</h3>
+        <p className="text-sm text-text-muted">The bot is running but has not entered any positions yet. New snipes will appear here in real time.</p>
       </div>
     );
   }
@@ -51,18 +49,18 @@ export function PositionTable({ positions, onForceSell, onAntiRugBadgeClick }: P
   };
 
   return (
-    <div className="bg-surface-light border border-border rounded-lg overflow-hidden">
+    <div className="overflow-hidden rounded-lg border border-border bg-surface-light">
       <table className="w-full">
         <thead>
           <tr className="border-b border-border">
-            <th className="text-left text-xs text-text-muted px-4 py-3 font-normal">Token</th>
-            <th className="text-left text-xs text-text-muted px-4 py-3 font-normal">Chain</th>
-            <th className="text-right text-xs text-text-muted px-4 py-3 font-normal">Entry</th>
-            <th className="text-right text-xs text-text-muted px-4 py-3 font-normal">Current</th>
-            <th className="text-right text-xs text-text-muted px-4 py-3 font-normal">P&L</th>
-            <th className="text-left text-xs text-text-muted px-4 py-3 font-normal">Exit Mode</th>
-            <th className="text-left text-xs text-text-muted px-4 py-3 font-normal">Anti-Rug</th>
-            <th className="text-right text-xs text-text-muted px-4 py-3 font-normal">Time Held</th>
+            <th className="px-4 py-3 text-left text-xs font-normal text-text-muted">Token</th>
+            <th className="px-4 py-3 text-left text-xs font-normal text-text-muted">Chain</th>
+            <th className="px-4 py-3 text-right text-xs font-normal text-text-muted">Entry</th>
+            <th className="px-4 py-3 text-right text-xs font-normal text-text-muted">Current</th>
+            <th className="px-4 py-3 text-right text-xs font-normal text-text-muted">P&L</th>
+            <th className="px-4 py-3 text-left text-xs font-normal text-text-muted">Exit Mode</th>
+            <th className="px-4 py-3 text-left text-xs font-normal text-text-muted">Anti-Rug</th>
+            <th className="px-4 py-3 text-right text-xs font-normal text-text-muted">Time Held</th>
             <th className="w-8"></th>
           </tr>
         </thead>
@@ -70,20 +68,16 @@ export function PositionTable({ positions, onForceSell, onAntiRugBadgeClick }: P
           {sorted.map((pos, index) => {
             const tradeId = pos.tradeId;
             return (
-            <PositionRow
-              key={rowKey(pos, index)}
-              position={pos}
-              expanded={expandedRow === rowKey(pos, index)}
-              onToggle={() => toggleRow(rowKey(pos, index))}
-              onForceSell={tradeId !== null ? () => onForceSell(tradeId, pos.token, pos.chain) : undefined}
-              onAntiRugBadgeClick={
-                onAntiRugBadgeClick && tradeId !== null
-                  ? () => onAntiRugBadgeClick(tradeId, pos.token, pos.chain)
-                  : undefined
-              }
-              exitMode={getExitMode(pos)}
-              timeHeld={getTimeHeld(pos)}
-            />
+              <PositionRow
+                key={rowKey(pos, index)}
+                position={pos}
+                expanded={expandedRow === rowKey(pos, index)}
+                onToggle={() => toggleRow(rowKey(pos, index))}
+                onForceSell={tradeId !== null ? () => onForceSell(tradeId, pos.token, pos.chain) : undefined}
+                onAntiRugBadgeClick={onAntiRugBadgeClick && tradeId !== null ? () => onAntiRugBadgeClick(tradeId, pos.token, pos.chain) : undefined}
+                exitMode={getExitMode(pos)}
+                timeHeld={getTimeHeld(pos)}
+              />
             );
           })}
         </tbody>
@@ -104,19 +98,14 @@ interface PositionRowProps {
 }
 
 const antiRugTooltips: Record<string, (chain: string) => string> = {
-  'live': (chain) =>
-    `Anti-rug monitor is live on ${chain.toUpperCase()}. A confirmed rug signal will trigger an exit through executeFullSell.`,
-  'dry-run': (chain) =>
-    `Anti-rug monitor is in dry-run on ${chain.toUpperCase()}. Detections are logged but no exit is fired.`,
-  'would-have-sold': () =>
-    `Dry-run detected a confirmed rug signal. Click for evidence.`,
-  'exit-fired': () =>
-    `Anti-rug exit fired. Click for tx artifacts.`,
+  live: (chain) => `Anti-rug monitor is live on ${chain.toUpperCase()}. A confirmed rug signal will trigger an exit through executeFullSell.`,
+  'dry-run': (chain) => `Anti-rug monitor is in dry-run on ${chain.toUpperCase()}. Detections are logged but no exit is fired.`,
+  'would-have-sold': () => `Dry-run detected a confirmed rug signal. Click for evidence.`,
+  'exit-fired': () => `Anti-rug exit fired. Click for tx artifacts.`,
   // Plan 24-28 (AUD-DASH-028): a trip halts only the anti-rug exits (src/anti-rug/exitTrigger.ts gate 2); detection
   // keeps running. Said in the breaker banner's words.
-  'halted': (chain) => haltedBadgeTooltip(chain),
-  'unmonitored': () =>
-    `No LP baseline recorded for this position. Anti-rug monitoring is not active.`,
+  halted: (chain) => haltedBadgeTooltip(chain),
+  unmonitored: () => `No LP baseline recorded for this position. Anti-rug monitoring is not active.`,
 };
 
 /**
@@ -141,15 +130,7 @@ function antiRugTooltipFor(state: string, chain: string, success?: boolean): str
   return fn(chain);
 }
 
-function PositionRow({
-  position,
-  expanded,
-  onToggle,
-  onForceSell,
-  onAntiRugBadgeClick,
-  exitMode,
-  timeHeld,
-}: PositionRowProps) {
+function PositionRow({ position, expanded, onToggle, onForceSell, onAntiRugBadgeClick, exitMode, timeHeld }: PositionRowProps) {
   const pos = position;
   const arState = pos.antiRugState ?? 'unmonitored';
   // CR-06-FOLLOWUP (iter-2): pass `success` into the tooltip helper so
@@ -158,24 +139,25 @@ function PositionRow({
 
   return (
     <>
-      <tr
-        className="border-b border-border hover:bg-surface-lighter cursor-pointer min-h-[44px] transition-colors"
-        onClick={onToggle}
-      >
-        <td className="px-4 py-3 text-sm font-mono">{formatAddress(pos.token)}</td>
-        <td className="px-4 py-3"><ChainBadge chain={pos.chain} /></td>
-        <td className="px-4 py-3 text-sm text-right font-mono">{formatEth(pos.entryPrice)}</td>
+      <tr className="min-h-[44px] cursor-pointer border-b border-border transition-colors hover:bg-surface-lighter" onClick={onToggle}>
+        <td className="px-4 py-3 font-mono text-sm">{formatAddress(pos.token)}</td>
+        <td className="px-4 py-3">
+          <ChainBadge chain={pos.chain} />
+        </td>
+        <td className="px-4 py-3 text-right font-mono text-sm">{formatEth(pos.entryPrice)}</td>
         <td
-          className={`px-4 py-3 text-sm text-right font-mono ${pos.currentPrice === null ? 'text-warning' : ''}`}
+          className={`px-4 py-3 text-right font-mono text-sm ${pos.currentPrice === null ? 'text-warning' : ''}`}
           title={pos.currentPrice === null ? 'No live value: the bot shows no made-up number when it cannot quote the amount still held.' : undefined}
         >
           {/* Plan 24-09 Task 11 (AUD-API-016, D-21): no fallback value; say why there is none. */}
           {pos.currentPrice === null
-            ? (pos.valueReason === 'position-amount-unknown' ? 'value unavailable (amount unknown)' : 'value unavailable (quote failed)')
+            ? pos.valueReason === 'position-amount-unknown'
+              ? 'value unavailable (amount unknown)'
+              : 'value unavailable (quote failed)'
             : formatEth(pos.currentPrice)}
         </td>
         <td
-          className={`px-4 py-3 text-sm text-right font-mono ${pos.unrealizedPnl === null ? 'text-warning' : pnlColor(pos.unrealizedPnl)}`}
+          className={`px-4 py-3 text-right font-mono text-sm ${pos.unrealizedPnl === null ? 'text-warning' : pnlColor(pos.unrealizedPnl)}`}
           title={pos.unrealizedPnl === null ? 'No live value, so no P&L: the bot shows no made-up number.' : undefined}
         >
           {pnlCellText(pos)}
@@ -185,7 +167,7 @@ function PositionRow({
           {pos.exitStatus === 'exit_failed_held' && (
             // Plan 24-09 (AUD-API-001, D-23): a held position whose exit failed is still OPEN.
             <span
-              className="ml-2 inline-block rounded px-2 py-0.5 text-xs font-medium bg-warning/20 text-warning"
+              className="ml-2 inline-block rounded bg-warning/20 px-2 py-0.5 text-xs font-medium text-warning"
               title="The last sell failed and the wallet still holds this token. The bot keeps monitoring it; Force Sell and Emergency Sell include it."
             >
               {failedHeldBadge(pos.exitFailureCount)}
@@ -201,12 +183,9 @@ function PositionRow({
             success={pos.antiRugLastSuccess}
           />
         </td>
-        <td className="px-4 py-3 text-sm text-right text-text-muted">{timeHeld}</td>
+        <td className="px-4 py-3 text-right text-sm text-text-muted">{timeHeld}</td>
         <td className="px-2 py-3 text-text-muted">
-          <svg
-            className={`w-4 h-4 transition-transform ${expanded ? 'rotate-180' : ''}`}
-            fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}
-          >
+          <svg className={`h-4 w-4 transition-transform ${expanded ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
           </svg>
         </td>
@@ -215,28 +194,19 @@ function PositionRow({
       {/* Expanded detail section -- accordion pattern, only one row at a time */}
       {expanded && (
         <tr className="cursor-pointer" onClick={onToggle}>
-          <td colSpan={9} className="bg-surface px-6 py-4 border-b border-border">
-            <div
-              className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm"
-              style={{ animation: 'slideDown 150ms ease-out' }}
-            >
+          <td colSpan={9} className="border-b border-border bg-surface px-6 py-4">
+            <div className="grid grid-cols-2 gap-4 text-sm md:grid-cols-4" style={{ animation: 'slideDown 150ms ease-out' }}>
               <div>
                 <p className="text-xs text-text-muted">High-Water Mark</p>
-                <p className="font-mono mt-0.5">
-                  {pos.exitState ? formatEth(pos.exitState.highWaterMark) : '--'}
-                </p>
+                <p className="mt-0.5 font-mono">{pos.exitState ? formatEth(pos.exitState.highWaterMark) : '--'}</p>
               </div>
               <div>
                 <p className="text-xs text-text-muted">Partial Sells</p>
-                <p className="font-mono mt-0.5">
-                  {pos.exitState
-                    ? `${pos.exitState.partialTiersCompleted.length} tiers completed`
-                    : '--'}
-                </p>
+                <p className="mt-0.5 font-mono">{pos.exitState ? `${pos.exitState.partialTiersCompleted.length} tiers completed` : '--'}</p>
               </div>
               <div>
                 <p className="text-xs text-text-muted">Volatility</p>
-                <p className="font-mono mt-0.5">
+                <p className="mt-0.5 font-mono">
                   {pos.exitState && pos.exitState.volatilitySamples.length > 0
                     ? pos.exitState.volatilitySamples[pos.exitState.volatilitySamples.length - 1].toFixed(4)
                     : '--'}
@@ -244,35 +214,32 @@ function PositionRow({
               </div>
               <div>
                 <p className="text-xs text-text-muted">Urgency</p>
-                <div className="flex items-center gap-2 mt-0.5">
-                  <div className="flex-1 h-2 bg-surface-lighter rounded-full overflow-hidden">
+                <div className="mt-0.5 flex items-center gap-2">
+                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-lighter">
                     <div
                       className={`h-full rounded-full ${
-                        (pos.exitState?.urgencyPct ?? 0) > 90
-                          ? 'bg-loss'
-                          : (pos.exitState?.urgencyPct ?? 0) > 70
-                          ? 'bg-warning'
-                          : 'bg-accent'
+                        (pos.exitState?.urgencyPct ?? 0) > 90 ? 'bg-loss' : (pos.exitState?.urgencyPct ?? 0) > 70 ? 'bg-warning' : 'bg-accent'
                       }`}
                       style={{ width: `${pos.exitState?.urgencyPct ?? 0}%` }}
                     />
                   </div>
-                  <span className="font-mono text-xs">
-                    {pos.exitState ? `${pos.exitState.urgencyPct.toFixed(0)}%` : '--'}
-                  </span>
+                  <span className="font-mono text-xs">{pos.exitState ? `${pos.exitState.urgencyPct.toFixed(0)}%` : '--'}</span>
                 </div>
               </div>
               <div>
                 <p className="text-xs text-text-muted">Buy Cost</p>
-                <p className="font-mono mt-0.5">{formatEth(pos.buyCost)}</p>
+                <p className="mt-0.5 font-mono">{formatEth(pos.buyCost)}</p>
               </div>
               <div>
                 <p className="text-xs text-text-muted">Gas Cost</p>
-                <p className="font-mono mt-0.5">{formatEth(pos.buyGas)}</p>
+                <p className="mt-0.5 font-mono">{formatEth(pos.buyGas)}</p>
               </div>
               <div>
                 <p className="text-xs text-text-muted">Pool Type</p>
-                <p className="mt-0.5">{pos.poolType.toUpperCase()}{pos.feeTier ? ` (${pos.feeTier / 10000}%)` : ''}</p>
+                <p className="mt-0.5">
+                  {pos.poolType.toUpperCase()}
+                  {pos.feeTier ? ` (${pos.feeTier / 10000}%)` : ''}
+                </p>
               </div>
               <div className="flex items-end">
                 {onForceSell ? (
@@ -281,7 +248,7 @@ function PositionRow({
                       e.stopPropagation();
                       onForceSell();
                     }}
-                    className="bg-loss text-white px-4 py-2 rounded text-sm hover:opacity-90 transition-colors"
+                    className="rounded bg-loss px-4 py-2 text-sm text-white transition-colors hover:opacity-90"
                   >
                     Force Sell
                   </button>

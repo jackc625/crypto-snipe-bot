@@ -45,7 +45,7 @@ function findDex(ctx: ChainContext, trade: PendingTradeRow, where: string): DexC
 }
 
 /** The reply when the position's DEX is missing or not configured (D-37). */
-const DEX_UNRESOLVED_ERROR = 'The position\'s stored DEX is missing or not configured on this chain; it is not sold through any other DEX (see the alert)';
+const DEX_UNRESOLVED_ERROR = "The position's stored DEX is missing or not configured on this chain; it is not sold through any other DEX (see the alert)";
 
 /** The paused_by value Emergency Sell All writes (the banner names it, plan 24-18 Task 5). */
 export const EMERGENCY_PAUSED_BY = 'emergency-sell';
@@ -61,7 +61,10 @@ function pauseForEmergency(emergencyLog: typeof log): { ok: true } | { ok: false
         // Sell All keeps that pause as it is, so paused_at (and the banner's time) stays the time buying stopped.
         const current = getPauseState.get() as { paused: number; paused_at: number | null; paused_by: string | null } | undefined;
         if (current !== undefined && current.paused === 1 && current.paused_by === EMERGENCY_PAUSED_BY) {
-            emergencyLog.info({ pausedAt: current.paused_at, op: 'operator.emergency.already-paused' }, 'Emergency Sell All: buying is already paused by Emergency Sell All; the pause is kept as it is');
+            emergencyLog.info(
+                { pausedAt: current.paused_at, op: 'operator.emergency.already-paused' },
+                'Emergency Sell All: buying is already paused by Emergency Sell All; the pause is kept as it is',
+            );
             return { ok: true };
         }
         const ts = Math.floor(Date.now() / 1000);
@@ -87,12 +90,8 @@ export function controlRoutes(contexts: ChainContext[]): Router {
     const router = Router();
 
     // Prepared statements for trade queries
-    const getPendingTrade = db.prepare(
-        'SELECT id, token, chain, pool_type, fee_tier, dex_name FROM trades WHERE id = ? AND status = ? AND action = ?',
-    );
-    const getAllPendingTrades = db.prepare(
-        'SELECT id, token, chain, pool_type, fee_tier, dex_name FROM trades WHERE status = ? AND action = ?',
-    );
+    const getPendingTrade = db.prepare('SELECT id, token, chain, pool_type, fee_tier, dex_name FROM trades WHERE id = ? AND status = ? AND action = ?');
+    const getAllPendingTrades = db.prepare('SELECT id, token, chain, pool_type, fee_tier, dex_name FROM trades WHERE status = ? AND action = ?');
 
     // ── POST /force-sell/:tradeId ── force sell a specific position (D-16) ──
     router.post('/force-sell/:tradeId', async (req: Request, res: Response) => {
@@ -154,7 +153,10 @@ export function controlRoutes(contexts: ChainContext[]): Router {
                 res.json({ ok: true, tradeId, token: trade.token, chain: trade.chain });
             } else {
                 const why = report.reason ?? 'not sold (see the log)';
-                sellLog.warn({ token: trade.token, chain: trade.chain, reason: why, closed: report.sold === true, op: 'operator.sell.not-sold' }, 'Force sell did not sell the position');
+                sellLog.warn(
+                    { token: trade.token, chain: trade.chain, reason: why, closed: report.sold === true, op: 'operator.sell.not-sold' },
+                    'Force sell did not sell the position',
+                );
                 res.status(409).json({ error: `Force sell did not sell the position: ${why}`, reason: why, closed: report.sold === true });
             }
         } catch (err) {
@@ -182,8 +184,18 @@ export function controlRoutes(contexts: ChainContext[]): Router {
         try {
             // AUD-API-020 (WR-37): a press while a job runs adds the positions opened since to it (addedCount).
             const { job, reused, addedCount } = startEmergencyJob(contexts, () => getAllPendingTrades.all('pending', 'buy') as PendingTradeRow[]);
-            emergencyLog.info({ jobId: job.jobId, reused, addedCount, positionCount: job.positions.length }, reused ? 'Emergency sell: the running job answers this press' : 'Emergency sell job started');
-            res.json({ jobId: job.jobId, reused, addedCount, positionCount: job.positions.length, paused: pause.ok, ...(pause.ok ? {} : { pauseError: pause.error }) });
+            emergencyLog.info(
+                { jobId: job.jobId, reused, addedCount, positionCount: job.positions.length },
+                reused ? 'Emergency sell: the running job answers this press' : 'Emergency sell job started',
+            );
+            res.json({
+                jobId: job.jobId,
+                reused,
+                addedCount,
+                positionCount: job.positions.length,
+                paused: pause.ok,
+                ...(pause.ok ? {} : { pauseError: pause.error }),
+            });
         } catch (err) {
             emergencyLog.error({ err }, 'Emergency sell failed to start');
             res.status(500).json({

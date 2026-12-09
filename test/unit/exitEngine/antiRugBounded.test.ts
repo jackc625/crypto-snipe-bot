@@ -113,18 +113,23 @@ describe('Phase 21.2 / WR-02 — the anti-rug exit is wall-clock-bounded (REAL b
     it('a STALLED anti-rug submit is FREED by the budget — triggerAntiRugExit resolves (does not hang)', async () => {
         vi.useFakeTimers();
         // executeFullSell never resolves — the pre-fix direct await would hang here.
-        executeFullSellMock.mockImplementation(() => new Promise<boolean>(() => { /* never */ }));
+        executeFullSellMock.mockImplementation(
+            () =>
+                new Promise<boolean>(() => {
+                    /* never */
+                }),
+        );
 
         const ctx = buildCtx() as unknown as Parameters<typeof mod.triggerAntiRugExit>[0];
-        const p = mod.triggerAntiRugExit(
-            ctx, V2_DEX as unknown as Parameters<typeof mod.triggerAntiRugExit>[1],
-            TOKEN, null, 42, EVAL,
-        );
+        const p = mod.triggerAntiRugExit(ctx, V2_DEX as unknown as Parameters<typeof mod.triggerAntiRugExit>[1], TOKEN, null, 42, EVAL);
 
         // Settled flag — observable proof the awaiting path was freed.
         let settled = false;
         let value: boolean | undefined;
-        void p.then((v) => { settled = true; value = v; });
+        void p.then((v) => {
+            settled = true;
+            value = v;
+        });
 
         // Before the budget: still pending.
         await vi.advanceTimersByTimeAsync(59_500);
@@ -143,13 +148,15 @@ describe('Phase 21.2 / WR-02 — the anti-rug exit is wall-clock-bounded (REAL b
 
     it('a timed-out anti-rug exit still records toward the circuit breaker (a consumed trigger slot)', async () => {
         vi.useFakeTimers();
-        executeFullSellMock.mockImplementation(() => new Promise<boolean>(() => { /* never */ }));
+        executeFullSellMock.mockImplementation(
+            () =>
+                new Promise<boolean>(() => {
+                    /* never */
+                }),
+        );
 
         const ctx = buildCtx() as unknown as Parameters<typeof mod.triggerAntiRugExit>[0];
-        const p = mod.triggerAntiRugExit(
-            ctx, V2_DEX as unknown as Parameters<typeof mod.triggerAntiRugExit>[1],
-            TOKEN, null, 42, EVAL,
-        );
+        const p = mod.triggerAntiRugExit(ctx, V2_DEX as unknown as Parameters<typeof mod.triggerAntiRugExit>[1], TOKEN, null, 42, EVAL);
         await vi.advanceTimersByTimeAsync(60_200);
         await p;
 
@@ -162,10 +169,7 @@ describe('Phase 21.2 / WR-02 — the anti-rug exit is wall-clock-bounded (REAL b
     it('a FAST anti-rug submit (resolves under budget) passes its value straight through (no false-abort)', async () => {
         executeFullSellMock.mockResolvedValue(true);
         const ctx = buildCtx() as unknown as Parameters<typeof mod.triggerAntiRugExit>[0];
-        const result = await mod.triggerAntiRugExit(
-            ctx, V2_DEX as unknown as Parameters<typeof mod.triggerAntiRugExit>[1],
-            TOKEN, null, 42, EVAL,
-        );
+        const result = await mod.triggerAntiRugExit(ctx, V2_DEX as unknown as Parameters<typeof mod.triggerAntiRugExit>[1], TOKEN, null, 42, EVAL);
         expect(result).toBe(true);
         const evt = incrementCircuitBreakerMock.mock.calls[0][1] as { outcome: string };
         expect(evt.outcome).toBe('exit-fired-success');

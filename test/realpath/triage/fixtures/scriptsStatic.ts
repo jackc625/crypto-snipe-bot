@@ -193,7 +193,14 @@ export interface SigningPoint {
     callee?: ts.SignatureDeclaration;
 }
 
-type FnNode = ts.FunctionDeclaration | ts.MethodDeclaration | ts.ArrowFunction | ts.FunctionExpression | ts.ConstructorDeclaration | ts.GetAccessorDeclaration | ts.SetAccessorDeclaration;
+type FnNode =
+    | ts.FunctionDeclaration
+    | ts.MethodDeclaration
+    | ts.ArrowFunction
+    | ts.FunctionExpression
+    | ts.ConstructorDeclaration
+    | ts.GetAccessorDeclaration
+    | ts.SetAccessorDeclaration;
 type Guard = (n: ts.Node) => boolean;
 
 const SIGN_TX = ['sendTransaction', 'signTransaction'];
@@ -205,7 +212,15 @@ const DB_FILE = 'src/utils/db.ts';
 const MAX_DEPTH = 40;
 
 function isFnLike(n: ts.Node): n is FnNode {
-    return ts.isFunctionDeclaration(n) || ts.isMethodDeclaration(n) || ts.isArrowFunction(n) || ts.isFunctionExpression(n) || ts.isConstructorDeclaration(n) || ts.isGetAccessorDeclaration(n) || ts.isSetAccessorDeclaration(n);
+    return (
+        ts.isFunctionDeclaration(n) ||
+        ts.isMethodDeclaration(n) ||
+        ts.isArrowFunction(n) ||
+        ts.isFunctionExpression(n) ||
+        ts.isConstructorDeclaration(n) ||
+        ts.isGetAccessorDeclaration(n) ||
+        ts.isSetAccessorDeclaration(n)
+    );
 }
 
 /** The census' human-readable ABI fragment parser (name and mutability). */
@@ -305,7 +320,13 @@ export class SigningAnalysis {
             if (!p) continue;
             for (const d of p.getDeclarations() ?? []) {
                 const owner = d.parent;
-                if (owner && (ts.isClassDeclaration(owner) || ts.isInterfaceDeclaration(owner)) && owner.name && /^(BaseContract|Contract)$/.test(owner.name.text)) return true;
+                if (
+                    owner &&
+                    (ts.isClassDeclaration(owner) || ts.isInterfaceDeclaration(owner)) &&
+                    owner.name &&
+                    /^(BaseContract|Contract)$/.test(owner.name.text)
+                )
+                    return true;
                 if (posix(d.getSourceFile().fileName).includes('/ethers/') && !ts.isIndexSignatureDeclaration(d)) return true;
             }
         }
@@ -315,7 +336,15 @@ export class SigningAnalysis {
     private strip(e: ts.Expression): ts.Expression {
         let c = e;
         for (;;) {
-            if (ts.isParenthesizedExpression(c) || ts.isAsExpression(c) || ts.isNonNullExpression(c) || ts.isSatisfiesExpression(c) || ts.isTypeAssertionExpression(c) || ts.isAwaitExpression(c)) c = c.expression;
+            if (
+                ts.isParenthesizedExpression(c) ||
+                ts.isAsExpression(c) ||
+                ts.isNonNullExpression(c) ||
+                ts.isSatisfiesExpression(c) ||
+                ts.isTypeAssertionExpression(c) ||
+                ts.isAwaitExpression(c)
+            )
+                c = c.expression;
             else return c;
         }
     }
@@ -341,10 +370,16 @@ export class SigningAnalysis {
                     if (f) out.push(f);
                 } else if (ts.isObjectLiteralExpression(v)) {
                     const get = (k: string): string | undefined => {
-                        const p = v.properties.find((pp) => ts.isPropertyAssignment(pp) && pp.name.getText().replace(/['"]/g, '') === k) as ts.PropertyAssignment | undefined;
-                        return p && ts.isStringLiteralLike(p.initializer) ? p.initializer.text : p && p.initializer.kind === ts.SyntaxKind.TrueKeyword ? 'true' : undefined;
+                        const p = v.properties.find((pp) => ts.isPropertyAssignment(pp) && pp.name.getText().replace(/['"]/g, '') === k) as
+                            ts.PropertyAssignment | undefined;
+                        return p && ts.isStringLiteralLike(p.initializer)
+                            ? p.initializer.text
+                            : p && p.initializer.kind === ts.SyntaxKind.TrueKeyword
+                              ? 'true'
+                              : undefined;
                     };
-                    if (get('type') === 'function' && get('name')) out.push({ name: get('name')!, mut: get('stateMutability') ?? (get('constant') === 'true' ? 'view' : 'unresolved') });
+                    if (get('type') === 'function' && get('name'))
+                        out.push({ name: get('name')!, mut: get('stateMutability') ?? (get('constant') === 'true' ? 'view' : 'unresolved') });
                 } else return null;
             }
             return out;
@@ -393,13 +428,16 @@ export class SigningAnalysis {
                 const name = x.expression.name.text;
                 const recv = x.expression.expression;
                 const rt = this.typeAt(recv);
-                if (name === 'connect' && (this.isContract(rt) || this.isFactory(rt))) return this.originsOf(recv, depth + 1, seen).map((o) => ({ ...o, runner: this.runnerOf(x.arguments[0]) }));
-                if ((name === 'attach' || name === 'deploy' || name === 'waitForDeployment') && (this.isContract(rt) || this.isFactory(rt))) return this.originsOf(recv, depth + 1, seen);
+                if (name === 'connect' && (this.isContract(rt) || this.isFactory(rt)))
+                    return this.originsOf(recv, depth + 1, seen).map((o) => ({ ...o, runner: this.runnerOf(x.arguments[0]) }));
+                if ((name === 'attach' || name === 'deploy' || name === 'waitForDeployment') && (this.isContract(rt) || this.isFactory(rt)))
+                    return this.originsOf(recv, depth + 1, seen);
             }
             if (ts.isIdentifier(x) || ts.isPropertyAccessExpression(x)) {
                 const out: { runner: string; abi: ts.Expression | undefined }[] = [];
                 for (const d of this.symbolOf(x)?.getDeclarations() ?? []) {
-                    if ((ts.isVariableDeclaration(d) || ts.isPropertyDeclaration(d) || ts.isPropertyAssignment(d)) && d.initializer) out.push(...this.originsOf(d.initializer, depth + 1, seen));
+                    if ((ts.isVariableDeclaration(d) || ts.isPropertyDeclaration(d) || ts.isPropertyAssignment(d)) && d.initializer)
+                        out.push(...this.originsOf(d.initializer, depth + 1, seen));
                     else out.push({ runner: 'unresolved', abi: undefined });
                 }
                 if (out.length) return out;
@@ -442,7 +480,11 @@ export class SigningAnalysis {
         const callee = call.expression;
         if (ts.isIdentifier(callee)) {
             if (!BUNDLE_FNS.includes(callee.text)) return null;
-            return this.symbolOf(callee)?.getDeclarations()?.some((d) => ts.isFunctionDeclaration(d)) ? callee.text : null;
+            return this.symbolOf(callee)
+                ?.getDeclarations()
+                ?.some((d) => ts.isFunctionDeclaration(d))
+                ? callee.text
+                : null;
         }
         let recv: ts.Expression;
         let name: string;
@@ -476,7 +518,8 @@ export class SigningAnalysis {
         for (const d of sym?.getDeclarations() ?? []) {
             let fn: ts.SignatureDeclaration | undefined;
             if ((ts.isFunctionDeclaration(d) || ts.isMethodDeclaration(d)) && d.body) fn = d;
-            else if (ts.isVariableDeclaration(d) && d.initializer && (ts.isArrowFunction(d.initializer) || ts.isFunctionExpression(d.initializer))) fn = d.initializer;
+            else if (ts.isVariableDeclaration(d) && d.initializer && (ts.isArrowFunction(d.initializer) || ts.isFunctionExpression(d.initializer)))
+                fn = d.initializer;
             if (!fn) continue;
             const sf = fn.getSourceFile();
             if (sf.isDeclarationFile) continue;
@@ -517,7 +560,8 @@ export class SigningAnalysis {
     private fnName(fn: ts.Node): string {
         if (ts.isSourceFile(fn)) return '<top level>';
         if ((ts.isFunctionDeclaration(fn) || ts.isMethodDeclaration(fn)) && fn.name) return fn.name.getText();
-        if ((ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) && ts.isVariableDeclaration(fn.parent) && ts.isIdentifier(fn.parent.name)) return fn.parent.name.text;
+        if ((ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) && ts.isVariableDeclaration(fn.parent) && ts.isIdentifier(fn.parent.name))
+            return fn.parent.name.text;
         return '<anonymous>';
     }
 
@@ -587,7 +631,10 @@ export class SigningAnalysis {
     readonly isTryAcquireThenRelease: Guard = (n) => this.processLockCall(n, (x) => x === 'tryAcquireThenRelease');
     private readonly isRelease: Guard = (n) => this.processLockCall(n, (x) => /release/i.test(x) && x !== 'tryAcquireThenRelease');
     readonly isPauseRead: Guard = (n) =>
-        ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'get' && this.resolvesTo(n.expression.expression, 'getPauseState', DB_FILE);
+        ts.isCallExpression(n) &&
+        ts.isPropertyAccessExpression(n.expression) &&
+        n.expression.name.text === 'get' &&
+        this.resolvesTo(n.expression.expression, 'getPauseState', DB_FILE);
 
     private catchAlwaysLeaves(c: ts.CatchClause): boolean {
         const last = c.block.statements[c.block.statements.length - 1];
@@ -608,7 +655,11 @@ export class SigningAnalysis {
             if (isFnLike(parent)) return false;
             if (ts.isIfStatement(parent) && child !== parent.expression) return false;
             if (ts.isConditionalExpression(parent) && child !== parent.condition) return false;
-            if ((ts.isForStatement(parent) || ts.isForInStatement(parent) || ts.isForOfStatement(parent) || ts.isWhileStatement(parent)) && child === parent.statement) return false;
+            if (
+                (ts.isForStatement(parent) || ts.isForInStatement(parent) || ts.isForOfStatement(parent) || ts.isWhileStatement(parent)) &&
+                child === parent.statement
+            )
+                return false;
             if (ts.isCaseClause(parent) || ts.isDefaultClause(parent) || ts.isCatchClause(parent)) return false;
             if (ts.isTryStatement(parent) && child === parent.tryBlock && parent.catchClause && !this.catchAlwaysLeaves(parent.catchClause)) return false;
             if (ts.isBinaryExpression(parent) && child === parent.right) {
@@ -645,7 +696,11 @@ export class SigningAnalysis {
 
     /** Calls of the named function `fn` in its own file. */
     private callersInFile(fn: ts.Node): ts.CallExpression[] {
-        const nameNode = ts.isFunctionDeclaration(fn) ? fn.name : (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) && ts.isVariableDeclaration(fn.parent) ? fn.parent.name : undefined;
+        const nameNode = ts.isFunctionDeclaration(fn)
+            ? fn.name
+            : (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) && ts.isVariableDeclaration(fn.parent)
+              ? fn.parent.name
+              : undefined;
         if (!nameNode || !ts.isIdentifier(nameNode)) return [];
         const target = this.checker.getSymbolAtLocation(nameNode);
         if (!target) return [];
@@ -680,7 +735,14 @@ export class SigningAnalysis {
         inProgress.add(fn);
         try {
             const pts = this.pointsIn(fn);
-            return pts.length > 0 && pts.every((q) => this.reachedBefore(guard, q.call, noRelease, fn) || (q.callee !== undefined && this.calleeGuarded(q.callee, guard, noRelease, inProgress)));
+            return (
+                pts.length > 0 &&
+                pts.every(
+                    (q) =>
+                        this.reachedBefore(guard, q.call, noRelease, fn) ||
+                        (q.callee !== undefined && this.calleeGuarded(q.callee, guard, noRelease, inProgress)),
+                )
+            );
         } finally {
             inProgress.delete(fn);
         }

@@ -127,10 +127,7 @@ function loadFixture(file: string): LaunchFixture {
     return JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, file), 'utf-8'));
 }
 
-const HONEYPOT_CHECKER_ARTIFACT = path.resolve(
-    __dirname,
-    '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json',
-);
+const HONEYPOT_CHECKER_ARTIFACT = path.resolve(__dirname, '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json');
 
 describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (EXIT-LIVE-09)', () => {
     let provider: ethers.JsonRpcProvider;
@@ -237,11 +234,7 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
         };
         const rec = (obj: unknown, msg?: string) => {
             const m = msg ?? (typeof obj === 'string' ? obj : '');
-            if (
-                (m === 'Safety checks failed, skipping' || m === 'Safety checks failed, skipping V3 snipe') &&
-                typeof obj === 'object' &&
-                obj !== null
-            ) {
+            if ((m === 'Safety checks failed, skipping' || m === 'Safety checks failed, skipping V3 snipe') && typeof obj === 'object' && obj !== null) {
                 skipChecks = (obj as { checks?: Record<string, unknown> }).checks ?? null;
             }
         };
@@ -259,33 +252,22 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
 
     /** Re-pin the fork to a block, fund the wallet, enable interval mining. */
     async function repinFundAndMine(forkBlock: number): Promise<void> {
-        await provider.send('hardhat_reset', [
-            { forking: { jsonRpcUrl: FORK_RPC, blockNumber: forkBlock } },
-        ]);
-        await provider.send('hardhat_setBalance', [
-            wallet.address,
-            '0x' + ethers.parseEther('1000000').toString(16),
-        ]);
+        await provider.send('hardhat_reset', [{ forking: { jsonRpcUrl: FORK_RPC, blockNumber: forkBlock } }]);
+        await provider.send('hardhat_setBalance', [wallet.address, '0x' + ethers.parseEther('1000000').toString(16)]);
         // Interval mining so passthrough tx.wait(3) confirmations advance.
         await provider.send('evm_setIntervalMining', [500]);
     }
 
     async function deployChecker(): Promise<string> {
         if (!checkerArtifact) throw new Error('HoneypotChecker artifact not compiled');
-        const factory = new ethers.ContractFactory(
-            checkerArtifact.abi,
-            checkerArtifact.bytecode,
-            wallet,
-        );
+        const factory = new ethers.ContractFactory(checkerArtifact.abi, checkerArtifact.bytecode, wallet);
         const deployed = await factory.deploy();
         await deployed.waitForDeployment();
         return deployed.getAddress();
     }
 
     function countTrades(token: string, action: string): number {
-        const row = readDb
-            .prepare('SELECT COUNT(*) AS n FROM trades WHERE token = ? AND action = ?')
-            .get(token.toLowerCase(), action) as { n: number };
+        const row = readDb.prepare('SELECT COUNT(*) AS n FROM trades WHERE token = ? AND action = ?').get(token.toLowerCase(), action) as { n: number };
         return row.n;
     }
 
@@ -300,39 +282,24 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
      */
     async function pumpV2Pool(token: string, pair: string): Promise<void> {
         const whale = ethers.Wallet.createRandom().connect(provider);
-        await provider.send('hardhat_setBalance', [
-            whale.address,
-            '0x' + ethers.parseEther('5000000').toString(16),
-        ]);
+        await provider.send('hardhat_setBalance', [whale.address, '0x' + ethers.parseEther('5000000').toString(16)]);
         // Buy ~70% of the token-side reserve. Removing most of the token reserve
         // pushes the WETH/token price far past 2x. swapETHForExactTokens lets us
         // target a token amount with a generous ETH cap (the whale is funded
         // with millions of fork ETH).
         const pairC = new ethers.Contract(
             pair,
-            [
-                'function getReserves() view returns (uint112,uint112,uint32)',
-                'function token0() view returns (address)',
-            ],
+            ['function getReserves() view returns (uint112,uint112,uint32)', 'function token0() view returns (address)'],
             provider,
         );
         const reserves = await pairC.getReserves();
         const token0 = (await pairC.token0()) as string;
-        const tokenReserve =
-            token0.toLowerCase() === token.toLowerCase() ? (reserves[0] as bigint) : (reserves[1] as bigint);
+        const tokenReserve = token0.toLowerCase() === token.toLowerCase() ? (reserves[0] as bigint) : (reserves[1] as bigint);
         const targetTokens = (tokenReserve * 70n) / 100n;
-        const router = new ethers.Contract(
-            UNISWAP_V2_ROUTER,
-            ['function swapETHForExactTokens(uint,address[],address,uint) payable returns (uint[])'],
-            whale,
-        );
-        const tx = await router.swapETHForExactTokens(
-            targetTokens,
-            [WETH, token],
-            whale.address,
-            Math.floor(Date.now() / 1000) + 600,
-            { value: ethers.parseEther('1000000') },
-        );
+        const router = new ethers.Contract(UNISWAP_V2_ROUTER, ['function swapETHForExactTokens(uint,address[],address,uint) payable returns (uint[])'], whale);
+        const tx = await router.swapETHForExactTokens(targetTokens, [WETH, token], whale.address, Math.floor(Date.now() / 1000) + 600, {
+            value: ethers.parseEther('1000000'),
+        });
         await tx.wait();
     }
 
@@ -353,23 +320,12 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
      * keccak256(abi.encode(holder, i)), write a sentinel, and check whether
      * balanceOf(holder) reflects it — restoring the original word if not.
      */
-    async function seedTokenBalance(
-        token: string,
-        holder: string,
-        amount: bigint,
-        maxSlot = 20,
-    ): Promise<void> {
-        const erc20 = new ethers.Contract(
-            token,
-            ['function balanceOf(address) view returns (uint256)'],
-            provider,
-        );
+    async function seedTokenBalance(token: string, holder: string, amount: bigint, maxSlot = 20): Promise<void> {
+        const erc20 = new ethers.Contract(token, ['function balanceOf(address) view returns (uint256)'], provider);
         const sentinel = amount;
         const sentinelWord = '0x' + sentinel.toString(16).padStart(64, '0');
         for (let i = 0; i < maxSlot; i++) {
-            const mappingSlot = ethers.keccak256(
-                ethers.AbiCoder.defaultAbiCoder().encode(['address', 'uint256'], [holder, i]),
-            );
+            const mappingSlot = ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(['address', 'uint256'], [holder, i]));
             const original: string = await provider.send('eth_getStorageAt', [token, mappingSlot, 'latest']);
             await provider.send('hardhat_setStorageAt', [token, mappingSlot, sentinelWord]);
             const probed = (await erc20.balanceOf(holder)) as bigint;
@@ -398,20 +354,13 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
      */
     async function dumpV3Pool(token: string, poolAddress: string, feeTier: number): Promise<void> {
         const whale = ethers.Wallet.createRandom().connect(provider);
-        await provider.send('hardhat_setBalance', [
-            whale.address,
-            '0x' + ethers.parseEther('5000000').toString(16),
-        ]);
+        await provider.send('hardhat_setBalance', [whale.address, '0x' + ethers.parseEther('5000000').toString(16)]);
 
         // Size the dump relative to pool depth: read the pool's token balance and
         // sell a large multiple of it so the price drops far past the 30% stop.
         // Selling ~5x the pool's current token reserve into the constant-product
         // curve collapses the token price well below 70% of entry.
-        const tokenC = new ethers.Contract(
-            token,
-            ['function balanceOf(address) view returns (uint256)'],
-            provider,
-        );
+        const tokenC = new ethers.Contract(token, ['function balanceOf(address) view returns (uint256)'], provider);
         const poolTokenReserve = (await tokenC.balanceOf(poolAddress)) as bigint;
         const dumpAmount = poolTokenReserve > 0n ? poolTokenReserve * 5n : ethers.parseUnits('1000000000000', 18);
 
@@ -419,11 +368,7 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
         await seedTokenBalance(token, whale.address, dumpAmount * 2n);
 
         // Approve the V3 router to pull the whale's tokens.
-        const tokenWithSigner = new ethers.Contract(
-            token,
-            ['function approve(address,uint256) returns (bool)'],
-            whale,
-        );
+        const tokenWithSigner = new ethers.Contract(token, ['function approve(address,uint256) returns (bool)'], whale);
         await (await tokenWithSigner.approve(UNISWAP_V3_ROUTER, ethers.MaxUint256)).wait();
 
         // Sell token -> WETH via the original SwapRouter exactInputSingle (struct
@@ -491,9 +436,7 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
             const token = fixture.tokenAddress;
 
             if (fixture.dexType === 'v2') {
-                const dex = (ctx.chain.dexes as Array<{ dexType: string; name: string }>).find(
-                    (d) => d.dexType === 'v2' && d.name === 'uniswap-v2',
-                );
+                const dex = (ctx.chain.dexes as Array<{ dexType: string; name: string }>).find((d) => d.dexType === 'v2' && d.name === 'uniswap-v2');
                 // EXACT bot.ts:909 arg order: handleNewPairForChain(ctx, dex, token0, token1, pair)
                 await bot.handleNewPairForChain(ctx, dex, token, WETH, fixture.pairAddress);
 
@@ -527,22 +470,12 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
                 // no local Flashbots relay), so this proves the buy->register->exit
                 // wiring + passthrough reconciliation, NOT the Flashbots path (which
                 // is unit-proven in 21.1-04, D-FORK-REHEARSAL-21.1).
-                const dex = (ctx.chain.dexes as Array<{ dexType: string; name: string }>).find(
-                    (d) => d.dexType === 'v3' && d.name === 'uniswap-v3',
-                );
+                const dex = (ctx.chain.dexes as Array<{ dexType: string; name: string }>).find((d) => d.dexType === 'v3' && d.name === 'uniswap-v3');
                 // EXACT bot.ts arg order:
                 // handleNewV3PoolForChain(ctx, dex, token0, token1, feeTier, pool, blockNumber)
                 // blockNumber = the historical mintBlock so waitForLiquidity's
                 // same-block Mint query resolves (no 30s timeout).
-                await bot.handleNewV3PoolForChain(
-                    ctx,
-                    dex,
-                    token,
-                    WETH,
-                    fixture.feeTier,
-                    fixture.poolAddress,
-                    fixture.mintBlock,
-                );
+                await bot.handleNewV3PoolForChain(ctx, dex, token, WETH, fixture.feeTier, fixture.poolAddress, fixture.mintBlock);
 
                 // The buy must land — observable D-04 ground truth: a buy row in
                 // trades (the REAL handler ran the full V3 validation + bought).

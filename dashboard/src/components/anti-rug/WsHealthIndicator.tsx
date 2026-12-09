@@ -30,12 +30,7 @@ interface WsHealthIndicatorProps {
   showLabel?: boolean;
 }
 
-function buildTooltip(
-  state: 'connected' | 'reconnecting' | 'disconnected',
-  chain: string,
-  lastPongTs?: number,
-  disconnectedDurationSec?: number,
-): string {
+function buildTooltip(state: 'connected' | 'reconnecting' | 'disconnected', chain: string, lastPongTs?: number, disconnectedDurationSec?: number): string {
   const upper = chain.toUpperCase();
   if (state === 'connected') {
     const ago = lastPongTs ? formatTimeAgo(lastPongTs) : 'unknown';
@@ -60,13 +55,7 @@ const stateLabels: Record<WsHealthIndicatorProps['state'], string> = {
   disconnected: 'Disconnected',
 };
 
-export function WsHealthIndicator({
-  chain,
-  state,
-  lastPongTs,
-  disconnectedDurationSec,
-  showLabel = false,
-}: WsHealthIndicatorProps) {
+export function WsHealthIndicator({ chain, state, lastPongTs, disconnectedDurationSec, showLabel = false }: WsHealthIndicatorProps) {
   const tooltip = buildTooltip(state, chain, lastPongTs, disconnectedDurationSec);
   // UI-SPEC §Color: 🟡 reconnecting uses warning yellow, not accent.
   // StatusDot exposes connected (green animate-pulse), reconnecting (bg-loss
@@ -76,11 +65,7 @@ export function WsHealthIndicator({
   return (
     <span className="inline-flex items-center gap-2" title={tooltip}>
       {state === 'reconnecting' ? (
-        <span
-          className="inline-block w-2 h-2 rounded-full bg-warning"
-          role="status"
-          aria-label="reconnecting"
-        />
+        <span className="inline-block h-2 w-2 rounded-full bg-warning" role="status" aria-label="reconnecting" />
       ) : (
         <StatusDot status={state} />
       )}

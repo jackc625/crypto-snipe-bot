@@ -29,12 +29,16 @@ function sink() {
 
 describe('publicFeeOverrides: the total gas-price ceiling on the public sends (AUD-TX-019)', () => {
     it('below the ceiling it is the fee ethers would fill: 2 x base + the priority fee (eth, buy)', async () => {
-        const fee = await publicFeeOverrides({ chain: STRATEGY_CHAIN.eth, httpProvider: provider({ baseFee: 10n * G, priority: 2n * G }) as never }, 'buy', { logSink: sink() as never });
+        const fee = await publicFeeOverrides({ chain: STRATEGY_CHAIN.eth, httpProvider: provider({ baseFee: 10n * G, priority: 2n * G }) as never }, 'buy', {
+            logSink: sink() as never,
+        });
         expect(fee).toEqual({ type: 2, maxFeePerGas: 22n * G, maxPriorityFeePerGas: 2n * G });
     });
 
     it('2 x base + the priority fee above the ceiling is clamped to it (eth routine sell, base 60 gwei: 122 -> 100)', async () => {
-        const fee = await publicFeeOverrides({ chain: STRATEGY_CHAIN.eth, httpProvider: provider({ baseFee: 60n * G, priority: 2n * G }) as never }, 'sell', { logSink: sink() as never });
+        const fee = await publicFeeOverrides({ chain: STRATEGY_CHAIN.eth, httpProvider: provider({ baseFee: 60n * G, priority: 2n * G }) as never }, 'sell', {
+            logSink: sink() as never,
+        });
         expect(fee).toEqual({ type: 2, maxFeePerGas: 100n * G, maxPriorityFeePerGas: 2n * G });
     });
 
@@ -42,8 +46,16 @@ describe('publicFeeOverrides: the total gas-price ceiling on the public sends (A
         const log = sink();
         const alert = vi.fn(async () => undefined);
         const p = provider({ baseFee: 200n * G, priority: 2n * G });
-        await expect(publicFeeOverrides({ chain: STRATEGY_CHAIN.eth, httpProvider: p as never }, 'sell', { alert, logSink: log as never })).rejects.toBeInstanceOf(GasPriceCeilingError);
-        expect(log.error.mock.calls[0][0]).toMatchObject({ op: 'mev.fee.total-ceiling', leg: 'sell', knob: 'ETH_MAX_GAS_PRICE_GWEI', ceilingWei: (100n * G).toString(), priceWei: (200n * G).toString() });
+        await expect(
+            publicFeeOverrides({ chain: STRATEGY_CHAIN.eth, httpProvider: p as never }, 'sell', { alert, logSink: log as never }),
+        ).rejects.toBeInstanceOf(GasPriceCeilingError);
+        expect(log.error.mock.calls[0][0]).toMatchObject({
+            op: 'mev.fee.total-ceiling',
+            leg: 'sell',
+            knob: 'ETH_MAX_GAS_PRICE_GWEI',
+            ceilingWei: (100n * G).toString(),
+            priceWei: (200n * G).toString(),
+        });
         expect(alert).toHaveBeenCalledTimes(1);
         expect(String((alert.mock.calls[0] as unknown[])[0])).toContain('ETH_MAX_GAS_PRICE_GWEI');
         expect(p.getFeeData).not.toHaveBeenCalled();
@@ -52,10 +64,16 @@ describe('publicFeeOverrides: the total gas-price ceiling on the public sends (A
     });
 
     it('legacy (bsc): the gas price, refused above the ceiling, and a priority fee above the clamped maxFee never exceeds it', async () => {
-        const ok = await publicFeeOverrides({ chain: STRATEGY_CHAIN.bsc, httpProvider: provider({ gasPrice: 3n * G }) as never }, 'buy', { logSink: sink() as never });
+        const ok = await publicFeeOverrides({ chain: STRATEGY_CHAIN.bsc, httpProvider: provider({ gasPrice: 3n * G }) as never }, 'buy', {
+            logSink: sink() as never,
+        });
         expect(ok).toEqual({ type: 0, gasPrice: 3n * G });
-        await expect(publicFeeOverrides({ chain: STRATEGY_CHAIN.bsc, httpProvider: provider({ gasPrice: 21n * G }) as never }, 'buy', { logSink: sink() as never })).rejects.toMatchObject({ code: 'GAS_PRICE_ABOVE_CEILING', knob: 'BSC_MAX_GAS_PRICE_GWEI' });
-        const tip = await publicFeeOverrides({ chain: STRATEGY_CHAIN.base, httpProvider: provider({ baseFee: 1n * G, priority: 9n * G }) as never }, 'buy', { logSink: sink() as never });
+        await expect(
+            publicFeeOverrides({ chain: STRATEGY_CHAIN.bsc, httpProvider: provider({ gasPrice: 21n * G }) as never }, 'buy', { logSink: sink() as never }),
+        ).rejects.toMatchObject({ code: 'GAS_PRICE_ABOVE_CEILING', knob: 'BSC_MAX_GAS_PRICE_GWEI' });
+        const tip = await publicFeeOverrides({ chain: STRATEGY_CHAIN.base, httpProvider: provider({ baseFee: 1n * G, priority: 9n * G }) as never }, 'buy', {
+            logSink: sink() as never,
+        });
         expect(tip).toEqual({ type: 2, maxFeePerGas: 5n * G, maxPriorityFeePerGas: 5n * G });
     });
 });

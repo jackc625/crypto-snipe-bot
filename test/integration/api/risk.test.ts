@@ -12,7 +12,14 @@ vi.mock('../../../src/riskManager', () => ({
     getPortfolioExposure: vi.fn(),
     // Plan 24-09 Task 2 (AUD-API-003, OD-25, D-20): the route asks the risk manager for the limits.
     // Plan 24-09 Task 12 (AUD-API-017, D-21): it also answers each requested chain's daily loss.
-    getRiskLimits: vi.fn(() => ({ maxOpenPositions: 10, maxTotalExposure: 10, dailyLossPct: 10, snipeCooldownMs: 30000, maxPositionSize: null, dailyLoss: {} })),
+    getRiskLimits: vi.fn(() => ({
+        maxOpenPositions: 10,
+        maxTotalExposure: 10,
+        dailyLossPct: 10,
+        snipeCooldownMs: 30000,
+        maxPositionSize: null,
+        dailyLoss: {},
+    })),
     pnlEvents: vi.fn(),
 }));
 
@@ -57,7 +64,7 @@ async function request(app: express.Express, path: string) {
             const addr = server.address() as { port: number };
             http.get(`http://127.0.0.1:${addr.port}${path}`, (res: any) => {
                 let data = '';
-                res.on('data', (chunk: string) => data += chunk);
+                res.on('data', (chunk: string) => (data += chunk));
                 res.on('end', () => {
                     server.close();
                     resolve({
@@ -204,7 +211,14 @@ describe('GET /api/risk/limits', () => {
         (getPortfolioExposure as ReturnType<typeof vi.fn>).mockReturnValue({ total: 1.5, byChain: { eth: 1.5 }, byCurrency: { ETH: 1.5 } });
         const eth = { lossWei: parseEther('0.25').toString(), thresholdWei: parseEther('0.5').toString(), pct: 50 };
         const bsc = { lossWei: '0', thresholdWei: parseEther('0.5').toString(), pct: 0 };
-        (getRiskLimits as ReturnType<typeof vi.fn>).mockReturnValueOnce({ maxOpenPositions: 10, maxTotalExposure: 10, dailyLossPct: 10, snipeCooldownMs: 30000, maxPositionSize: null, dailyLoss: { eth, bsc } });
+        (getRiskLimits as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+            maxOpenPositions: 10,
+            maxTotalExposure: 10,
+            dailyLossPct: 10,
+            snipeCooldownMs: 30000,
+            maxPositionSize: null,
+            dailyLoss: { eth, bsc },
+        });
 
         const app = createTestApp();
         const res = await request(app, '/limits');
@@ -218,7 +232,10 @@ describe('GET /api/risk/limits', () => {
         // Plan 24-09 Task 12 (AUD-API-017, OD-58, D-21): the old pin "daily loss is the sum across chains
         // (-0.25 x 2 = -0.5)" pinned the bug; its counterpart: each enabled chain's loss against its own
         // breaker, asked from the risk manager with the max capital canSnipe uses, and no summed amount.
-        expect(getRiskLimits).toHaveBeenCalledWith([{ name: 'eth', maxCapital: '5.0' }, { name: 'bsc', maxCapital: '5.0' }]);
+        expect(getRiskLimits).toHaveBeenCalledWith([
+            { name: 'eth', maxCapital: '5.0' },
+            { name: 'bsc', maxCapital: '5.0' },
+        ]);
         expect(res.body.dailyLoss).toEqual({ limitPct: 10, byChain: { eth, bsc } });
     });
 
@@ -229,7 +246,14 @@ describe('GET /api/risk/limits', () => {
         process.env.MAX_OPEN_POSITIONS = '20';
         process.env.MAX_TOTAL_EXPOSURE = '50.0';
         process.env.DAILY_LOSS_PCT = '5';
-        (getRiskLimits as ReturnType<typeof vi.fn>).mockReturnValueOnce({ maxOpenPositions: 3, maxTotalExposure: 7.5, dailyLossPct: 2, snipeCooldownMs: 30000, maxPositionSize: null, dailyLoss: {} });
+        (getRiskLimits as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+            maxOpenPositions: 3,
+            maxTotalExposure: 7.5,
+            dailyLossPct: 2,
+            snipeCooldownMs: 30000,
+            maxPositionSize: null,
+            dailyLoss: {},
+        });
 
         (getOpenPositionCount.get as ReturnType<typeof vi.fn>).mockReturnValue({ count: 0 });
         (getPortfolioExposure as ReturnType<typeof vi.fn>).mockReturnValue({ total: 0, byChain: {}, byCurrency: {} });

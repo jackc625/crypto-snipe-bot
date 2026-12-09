@@ -40,7 +40,14 @@ async function sendAndSettle(sc: Scenario, signed: string[]): Promise<{ sent: Tr
     let done = false;
     let value: unknown;
     lock.withNonceLock(sc.ctx.chain.name, sc.ctx.wallet.address, async () => {
-        const tx = await sc.ctx.wallet.sendTransaction({ to: TARGET, value: parseEther('0.001'), gasLimit: 21_000n, type: 2, maxFeePerGas: 30n * GWEI, maxPriorityFeePerGas: 2n * GWEI });
+        const tx = await sc.ctx.wallet.sendTransaction({
+            to: TARGET,
+            value: parseEther('0.001'),
+            gasLimit: 21_000n,
+            type: 2,
+            maxFeePerGas: 30n * GWEI,
+            maxPriorityFeePerGas: 2n * GWEI,
+        });
         sentResolve(tx);
         return settle.settleUnderLock(tx, sc.ctx.wallet, sc.ctx, 'buy', { onSigned: (hash) => signed.push(hash) });
     }).then(
@@ -58,37 +65,51 @@ async function sendAndSettle(sc: Scenario, signed: string[]): Promise<{ sent: Tr
 }
 
 describe('AUD-TX-041: a failed replacement broadcast is retried silently every poll', () => {
-    it('failed-replacement-broadcast-retried-silently: three replacement broadcasts are refused; each hash reaches onSigned once, each refusal is logged, the wallet is marked stuck and the operator is alerted', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const signed: string[] = [];
-        const run = await sendAndSettle(sc, signed);
-        sc.node.neverMine(run.sent.hash);
-        const refusals = sc.node.failNext('eth_sendRawTransaction', { times: REFUSED, error: { code: -32000, message: NODE_ERROR } });
-        const end = Date.now() + 4 * 60_000;
-        let next = Date.now() + 12_000;
-        while (!run.done() && Date.now() < end) {
-            await stepFor(250, 50);
-            if (Date.now() >= next) {
-                sc.node.mine();
-                next = Date.now() + 12_000;
+    it(
+        'failed-replacement-broadcast-retried-silently: three replacement broadcasts are refused; each hash reaches onSigned once, each refusal is logged, the wallet is marked stuck and the operator is alerted',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const signed: string[] = [];
+            const run = await sendAndSettle(sc, signed);
+            sc.node.neverMine(run.sent.hash);
+            const refusals = sc.node.failNext('eth_sendRawTransaction', { times: REFUSED, error: { code: -32000, message: NODE_ERROR } });
+            const end = Date.now() + 4 * 60_000;
+            let next = Date.now() + 12_000;
+            while (!run.done() && Date.now() < end) {
+                await stepFor(250, 50);
+                if (Date.now() >= next) {
+                    sc.node.mine();
+                    next = Date.now() + 12_000;
+                }
             }
-        }
-        const v = run.value() as { kind?: string } | undefined;
-        const alerted = recordedAlerts().map((a) => String(a.message)).filter((m) => m.includes(NODE_ERROR));
+            const v = run.value() as { kind?: string } | undefined;
+            const alerted = recordedAlerts()
+                .map((a) => String(a.message))
+                .filter((m) => m.includes(NODE_ERROR));
 
-        // closes-finding: AUD-TX-041
-        fixedBug(ctx, 'AUD-TX-041', {
-            claim: 'failed-replacement-broadcast-retried-silently',
-            correct: { settled: true, kind: 'mined', refused: REFUSED, duplicateOnSigned: 0, broadcastFailedLogged: REFUSED, stuckRecovered: 1, alerted: 1 },
-            actual: {
-                settled: run.done(),
-                kind: v?.kind ?? null,
-                refused: refusals.fired,
-                duplicateOnSigned: signed.length - new Set(signed).size,
-                broadcastFailedLogged: opEntries('tx.replace.broadcast-failed').length,
-                stuckRecovered: opEntries('tx.stuck.recovered').length,
-                alerted: alerted.length,
-            },
-        });
-    });
+            // closes-finding: AUD-TX-041
+            fixedBug(ctx, 'AUD-TX-041', {
+                claim: 'failed-replacement-broadcast-retried-silently',
+                correct: {
+                    settled: true,
+                    kind: 'mined',
+                    refused: REFUSED,
+                    duplicateOnSigned: 0,
+                    broadcastFailedLogged: REFUSED,
+                    stuckRecovered: 1,
+                    alerted: 1,
+                },
+                actual: {
+                    settled: run.done(),
+                    kind: v?.kind ?? null,
+                    refused: refusals.fired,
+                    duplicateOnSigned: signed.length - new Set(signed).size,
+                    broadcastFailedLogged: opEntries('tx.replace.broadcast-failed').length,
+                    stuckRecovered: opEntries('tx.stuck.recovered').length,
+                    alerted: alerted.length,
+                },
+            });
+        },
+    );
 });

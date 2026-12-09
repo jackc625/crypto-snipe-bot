@@ -53,7 +53,12 @@ async function shown(dash: Dashboard, cookie: string): Promise<Array<[string, st
 
 describe('AUD-API-028: the dashboard Stop does not survive a restart, and a pause that rejects answers 500', () => {
     it('stop-lost-on-restart: a chain stopped from the dashboard buys again after a restart on the same database', { timeout: 180_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() }, overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+        const sc = (await createScenario({
+            chain: 'eth',
+            dexType: 'v2',
+            db: { file: createTempDbFile() },
+            overrides: { ...LOOPBACK_DASHBOARD_ENV },
+        })) as Scenario<'v2'>;
         const before = await dashboardOver([sc.ctx]);
         const stop = await stepUntil(before.dash.request('POST', '/api/chains/eth/stop', { cookie: before.cookie }));
         expect(stop.status).toBe(200);
@@ -79,36 +84,42 @@ describe('AUD-API-028: the dashboard Stop does not survive a restart, and a paus
         expect((restored[0].chains as Array<{ chain: string }>).map((c) => c.chain)).toEqual(['eth']);
     });
 
-    it('pause-reject-500: when pausing the DEX listeners rejects, Stop answers 500 with the chain stopped and broadcasts nothing', { timeout: 120_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
-        const standInOwner = {
-            pause: (): Promise<void> => Promise.reject(new Error('stand-in: pausing the DEX subscribers failed')),
-            resume: (): Promise<void> => Promise.resolve(),
-            isUp: (): boolean => true,
-            subscribers: (): unknown[] => [],
-            destroyed: false,
-        };
-        const standInCtx = { ...sc.ctx, wsOwner: standInOwner };
-        const { dash, cookie } = await dashboardOver([standInCtx]);
-        const fromBroadcast = harnessState().broadcasts.length;
-        const stop = await stepUntil(dash.request('POST', '/api/chains/eth/stop', { cookie }));
-        await stepFor(2_000);
-        const statusShown = await shown(dash, cookie);
-        const body = stop.body as Record<string, unknown> | null;
-        const broadcastsAfter = harnessState().broadcasts.slice(fromBroadcast).filter((b) => b.type === 'chain_status_change').length;
+    it(
+        'pause-reject-500: when pausing the DEX listeners rejects, Stop answers 500 with the chain stopped and broadcasts nothing',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+            const standInOwner = {
+                pause: (): Promise<void> => Promise.reject(new Error('stand-in: pausing the DEX subscribers failed')),
+                resume: (): Promise<void> => Promise.resolve(),
+                isUp: (): boolean => true,
+                subscribers: (): unknown[] => [],
+                destroyed: false,
+            };
+            const standInCtx = { ...sc.ctx, wsOwner: standInOwner };
+            const { dash, cookie } = await dashboardOver([standInCtx]);
+            const fromBroadcast = harnessState().broadcasts.length;
+            const stop = await stepUntil(dash.request('POST', '/api/chains/eth/stop', { cookie }));
+            await stepFor(2_000);
+            const statusShown = await shown(dash, cookie);
+            const body = stop.body as Record<string, unknown> | null;
+            const broadcastsAfter = harnessState()
+                .broadcasts.slice(fromBroadcast)
+                .filter((b) => b.type === 'chain_status_change').length;
 
-        // closes-finding: AUD-API-028
-        fixedBug(ctx, 'AUD-API-028', {
-            claim: 'pause-reject-500',
-            correct: { status: 200, ok: true, stopped: true, warned: true, statusShown: [['eth', 'stopped']], statusBroadcast: true },
-            actual: {
-                status: stop.status,
-                ok: body?.ok === true,
-                stopped: body?.status === 'stopped',
-                warned: typeof body?.warning === 'string',
-                statusShown,
-                statusBroadcast: broadcastsAfter > 0,
-            },
-        });
-    });
+            // closes-finding: AUD-API-028
+            fixedBug(ctx, 'AUD-API-028', {
+                claim: 'pause-reject-500',
+                correct: { status: 200, ok: true, stopped: true, warned: true, statusShown: [['eth', 'stopped']], statusBroadcast: true },
+                actual: {
+                    status: stop.status,
+                    ok: body?.ok === true,
+                    stopped: body?.status === 'stopped',
+                    warned: typeof body?.warning === 'string',
+                    statusShown,
+                    statusBroadcast: broadcastsAfter > 0,
+                },
+            });
+        },
+    );
 });

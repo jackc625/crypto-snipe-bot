@@ -24,7 +24,7 @@ import { createScenario } from '../harness/world';
 import { BOOT_OVERRIDES, deployBootContracts } from './fixtures/AUD-API-002-restart';
 import { bootOnce } from './fixtures/AUD-ANTIRUG-017-boot';
 
-describe('AUD-EXIT-044: a boot with a passthrough chain enabled starts, and that chain\'s anti-rug private sell is a public 0-floor send', () => {
+describe("AUD-EXIT-044: a boot with a passthrough chain enabled starts, and that chain's anti-rug private sell is a public 0-floor send", () => {
     it('passthrough-chain-boots-base: a boot with Base enabled is refused, naming the chain and D-28', { timeout: 120_000 }, async (ctx) => {
         const sc = await createScenario({ chain: 'base', dexType: 'v2', overrides: { ...BOOT_OVERRIDES } });
         expect(sc.ctx.chain.mevStrategy).toBe('passthrough');

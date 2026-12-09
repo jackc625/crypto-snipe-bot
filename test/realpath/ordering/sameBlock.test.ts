@@ -69,13 +69,47 @@ function sortTokens(token: string, weth: string): [string, string] {
 }
 
 /** Sign one launch: the deployer's addLiquidityETH on the DEX's router, and its PairCreated log. */
-async function signLaunch(sc: Scenario, who: { name: 'A' | 'B'; deployer: Wallet; token: string; pair: string; dex: Scenario<'v2'>['dex']; reserves: { weth: bigint; token: bigint }; pairIndex: bigint }): Promise<Launch> {
+async function signLaunch(
+    sc: Scenario,
+    who: {
+        name: 'A' | 'B';
+        deployer: Wallet;
+        token: string;
+        pair: string;
+        dex: Scenario<'v2'>['dex'];
+        reserves: { weth: bigint; token: bigint };
+        pairIndex: bigint;
+    },
+): Promise<Launch> {
     const deadline = Math.floor(Date.now() / 1000) + 600;
-    const data = V2_ROUTER.encodeFunctionData('addLiquidityETH', [who.token, who.reserves.token, who.reserves.token, who.reserves.weth, who.deployer.address, deadline]);
-    const raw = await who.deployer.signTransaction({ chainId: sc.node.chainId, nonce: sc.node.minedCount(who.deployer.address), to: who.dex.routerAddress, value: who.reserves.weth, gasLimit: 4_000_000n, data, ...LAUNCH_FEES });
+    const data = V2_ROUTER.encodeFunctionData('addLiquidityETH', [
+        who.token,
+        who.reserves.token,
+        who.reserves.token,
+        who.reserves.weth,
+        who.deployer.address,
+        deadline,
+    ]);
+    const raw = await who.deployer.signTransaction({
+        chainId: sc.node.chainId,
+        nonce: sc.node.minedCount(who.deployer.address),
+        to: who.dex.routerAddress,
+        value: who.reserves.weth,
+        gasLimit: 4_000_000n,
+        data,
+        ...LAUNCH_FEES,
+    });
     const [token0, token1] = sortTokens(who.token, sc.weth);
     const e = V2_FACTORY.encodeEventLog('PairCreated', [token0, token1, who.pair, who.pairIndex]);
-    return { name: who.name, token: getAddress(who.token), pair: getAddress(who.pair), factory: who.dex.factoryAddress, router: getAddress(who.dex.routerAddress), raw, log: { address: who.dex.factoryAddress, topics: [...e.topics], data: e.data } };
+    return {
+        name: who.name,
+        token: getAddress(who.token),
+        pair: getAddress(who.pair),
+        factory: who.dex.factoryAddress,
+        router: getAddress(who.dex.routerAddress),
+        raw,
+        log: { address: who.dex.factoryAddress, topics: [...e.topics], data: e.data },
+    };
 }
 
 /** Every swap buy the wallet submitted, in submission order, decoded with real ethers. */
@@ -133,9 +167,18 @@ describe.each([
         expect(delivered.map((l) => getAddress(l.address))).toEqual([getAddress(launches[first].factory), getAddress(launches[second].factory)]);
 
         // Both buys land (each bundle at a block it targets), then both positions are armed.
-        const finished = (): number => recordedLogs().slice(fromLog).filter((l) => l.msg === 'MEV bundle submitted' || l.obj?.op === 'buy.snipe.fail-clean').length;
+        const finished = (): number =>
+            recordedLogs()
+                .slice(fromLog)
+                .filter((l) => l.msg === 'MEV bundle submitted' || l.obj?.op === 'buy.snipe.fail-clean').length;
         await driveChain(sc, { mode: 'land', until: () => finished() >= 2, what: 'both buys finishing' });
-        await stepUntilTrue(() => recordedLogs().slice(fromLog).filter((l) => l.obj?.op === 'exit.monitor.started').length >= 2, { what: 'both positions being armed', maxSteps: 20_000 });
+        await stepUntilTrue(
+            () =>
+                recordedLogs()
+                    .slice(fromLog)
+                    .filter((l) => l.obj?.op === 'exit.monitor.started').length >= 2,
+            { what: 'both positions being armed', maxSteps: 20_000 },
+        );
         await settleAntiRugArming(sc, 2);
 
         const order = [launches[first], launches[second]];
@@ -143,7 +186,11 @@ describe.each([
         expect(linesFor('New pair detected', 'pair', fromLog)).toEqual(order.map((l) => l.pair));
         // Both dedup checks run as today and neither skips: the already-sniped check and the risk
         // gate pass for both tokens (different tokens, room under the open-position limit).
-        expect(recordedLogs().slice(fromLog).filter((l) => l.msg === 'Already sniped token, skipping' || l.msg === 'Risk check failed, skipping snipe')).toEqual([]);
+        expect(
+            recordedLogs()
+                .slice(fromLog)
+                .filter((l) => l.msg === 'Already sniped token, skipping' || l.msg === 'Risk check failed, skipping snipe'),
+        ).toEqual([]);
         expect(linesFor('All safety checks passed, buying', 'token', fromLog)).toEqual(order.map((l) => l.token));
         // The first-seen token is bought first, at the wallet's next nonce; the second at the one after.
         const buys = walletBuys(sc);
@@ -157,7 +204,10 @@ describe.each([
             .map((e) => (e.kind === 'db' ? getAddress(String(e.row.token)) : ''));
         expect(tradeInserts).toEqual(order.map((l) => l.token));
         // ... and armed first.
-        const armed = recordedLogs().slice(fromLog).filter((l) => l.obj?.op === 'exit.monitor.started').map((l) => getAddress(String(l.obj?.token)));
+        const armed = recordedLogs()
+            .slice(fromLog)
+            .filter((l) => l.obj?.op === 'exit.monitor.started')
+            .map((l) => getAddress(String(l.obj?.token)));
         expect(armed).toEqual(order.map((l) => l.token));
         // Every warn or error line of the two snipes is a known finding's: one false backfill gap
         // per arming on this fresh database, SUSPECT(AUD-ANTIRUG-024).

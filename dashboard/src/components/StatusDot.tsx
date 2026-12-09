@@ -11,11 +11,5 @@ const statusStyles: Record<StatusDotProps['status'], string> = {
 };
 
 export function StatusDot({ status }: StatusDotProps) {
-  return (
-    <span
-      className={`inline-block w-2 h-2 rounded-full ${statusStyles[status]}`}
-      role="status"
-      aria-label={status}
-    />
-  );
+  return <span className={`inline-block h-2 w-2 rounded-full ${statusStyles[status]}`} role="status" aria-label={status} />;
 }

@@ -44,14 +44,20 @@ const SAFE_EXEC_RECEIVERS = new Set(['db', 'mockDb', 'fileDb', 'mem', 'w', 'atta
 const ALLOWED_FILES = new Map<string, string>([
     ['test/rails/spawnRailedChild.ts', 'the railed spawner itself'],
     ['test/fork/setup.ts', 'the single documented exemption: starts Hardhat, which needs the network; children get buildHardhatChildEnv'],
-    ['test/rails/selfcheck.cjs', 'the plain-Node proof of the rails, run outside Vitest; its only child hashes and deletes a temp fake root with a minimal env built from scratch'],
+    [
+        'test/rails/selfcheck.cjs',
+        'the plain-Node proof of the rails, run outside Vitest; its only child hashes and deletes a temp fake root with a minimal env built from scratch',
+    ],
 ]);
 
 // Repo-relative POSIX paths allowed a plain `require(<computed path>)`, each with the reason.
 // Only that one check is relaxed: a literal banned module, any other computed load form and
 // every spawn call in these files are still flagged.
 const COMPUTED_REQUIRE_FILES = new Map<string, string>([
-    ['test/rails/probes/duplicateLoadProbe.cjs', 'the SAFE-03 probe has to load a guarded module through a casing or junction alias path computed at run time; it runs only as a railed child'],
+    [
+        'test/rails/probes/duplicateLoadProbe.cjs',
+        'the SAFE-03 probe has to load a guarded module through a casing or junction alias path computed at run time; it runs only as a railed child',
+    ],
     [
         'test/integration/fixtures/loadedModulesProbe.ts',
         'plan 23-31 (CHAR-06): the load probe has to load the module a test found by the symbol it exports, a path computed at run time, to record which repo modules that load pulls in; it refuses any path outside src/ and scripts/ and runs only as a railed child',

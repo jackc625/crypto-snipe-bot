@@ -61,7 +61,7 @@ describe('AUD-DASH-020: Chain Controls opens its own socket, and the socket reco
         });
     });
 
-    it('reconnects-after-unmount: the hook\'s onclose schedules a reconnect even after the cleanup closed the socket', { timeout: 120_000 }, async (ctx) => {
+    it("reconnects-after-unmount: the hook's onclose schedules a reconnect even after the cleanup closed the socket", { timeout: 120_000 }, async (ctx) => {
         // The hook opens its socket only through the loop, and its effect cleanup stops the loop.
         const hook = dashboardSource('hooks/useWebSocket.ts');
         const loops = callsOf(hook.file, 'startSocketLoop');
@@ -71,8 +71,10 @@ describe('AUD-DASH-020: Chain Controls opens its own socket, and the socket reco
             importsOf(hook, 'startSocketLoop').includes('../lib/socketLoop') &&
             loops.length === 1 &&
             sockets.length === 1 &&
-            sockets[0].pos >= loops[0].pos && sockets[0].end <= loops[0].end &&
-            effects.length === 1 && callsOf(effects[0], 'stop').length === 1;
+            sockets[0].pos >= loops[0].pos &&
+            sockets[0].end <= loops[0].end &&
+            effects.length === 1 &&
+            callsOf(effects[0], 'stop').length === 1;
 
         // The loop on the real dashboard server's /ws, logged in.
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;

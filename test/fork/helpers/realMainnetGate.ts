@@ -35,8 +35,7 @@ import { ethers } from 'ethers';
  * of an accidental real-mainnet transaction. This constant exists precisely so
  * tests never reach for the prod key.
  */
-export const FORK_ONLY_TEST_KEY =
-    '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
+export const FORK_ONLY_TEST_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
 
 /**
  * Per-test decorator (D-GATE-BOTH-LAYERS layer b).
@@ -53,8 +52,7 @@ export async function requireRealMainnetGate(provider: ethers.JsonRpcProvider): 
     const network = await provider.getNetwork();
     if (Number(network.chainId) === 1 && process.env.ALLOW_REAL_MAINNET !== '1') {
         throw new Error(
-            'Refusing to run against chainId 1 (mainnet) without ALLOW_REAL_MAINNET=1 — ' +
-                'this guard protects the prod wallet from accidental transactions',
+            'Refusing to run against chainId 1 (mainnet) without ALLOW_REAL_MAINNET=1 — ' + 'this guard protects the prod wallet from accidental transactions',
         );
     }
 }

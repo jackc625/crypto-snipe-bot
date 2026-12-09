@@ -95,34 +95,39 @@ describe('AUD-BUY-008: a dashboard restart adds a second reconnect loop per DEX 
         });
     });
 
-    it('restart-stacks-reconnect-loop: after a dashboard Stop and Start on a connected socket, one socket close runs two reconnect loops for the DEX', { timeout: RESTART_TEST_TIMEOUT_MS }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: BOOT_OVERRIDES });
-        deployBootContracts(sc);
-        await withRealBoot(sc, async ({ dash, cookie }) => {
-            expect(await chainRoute(dash, cookie, 'eth', 'stop')).toEqual({ ok: true, chain: 'eth', status: 'stopped' });
-            expect(await chainRoute(dash, cookie, 'eth', 'start')).toEqual({ ok: true, chain: 'eth', status: 'running', warnings: [] });
-            // Start re-attached each factory listener on the still-connected socket (bug and fix alike).
-            for (const dex of sc.ctx.chain.dexes) await stepUntilTrue(() => factorySubscriptions(sc, dex.factoryAddress) === 1, { what: `the ${dex.name} factory listener after Start` });
-            const alertsBefore = recordedAlerts().length;
-            const from = await dropAndWait(sc);
+    it(
+        'restart-stacks-reconnect-loop: after a dashboard Stop and Start on a connected socket, one socket close runs two reconnect loops for the DEX',
+        { timeout: RESTART_TEST_TIMEOUT_MS },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: BOOT_OVERRIDES });
+            deployBootContracts(sc);
+            await withRealBoot(sc, async ({ dash, cookie }) => {
+                expect(await chainRoute(dash, cookie, 'eth', 'stop')).toEqual({ ok: true, chain: 'eth', status: 'stopped' });
+                expect(await chainRoute(dash, cookie, 'eth', 'start')).toEqual({ ok: true, chain: 'eth', status: 'running', warnings: [] });
+                // Start re-attached each factory listener on the still-connected socket (bug and fix alike).
+                for (const dex of sc.ctx.chain.dexes)
+                    await stepUntilTrue(() => factorySubscriptions(sc, dex.factoryAddress) === 1, { what: `the ${dex.name} factory listener after Start` });
+                const alertsBefore = recordedAlerts().length;
+                const from = await dropAndWait(sc);
 
-            // Every DEX of the chain, V2 (handleWsClose) and V3 (handleWsCloseV3), is measured in the one
-            // marker: the ETH chain's three DEXes, named literally so `correct` never comes from `actual`.
-            expect(sc.ctx.chain.dexes.map((d) => `${d.name}:${d.dexType}`)).toEqual(['uniswap-v2:v2', 'sushiswap-v2:v2', 'uniswap-v3:v3']);
-            // closes-finding: AUD-BUY-008
-            fixedBug(ctx, 'AUD-BUY-008', {
-                claim: 'restart-stacks-reconnect-loop',
-                correct: { reconnectLoopsForOneClose: { 'uniswap-v2': 1, 'sushiswap-v2': 1, 'uniswap-v3': 1 } },
-                actual: { reconnectLoopsForOneClose: Object.fromEntries(sc.ctx.chain.dexes.map((d) => [d.name, reconnects(d.name, from)])) },
+                // Every DEX of the chain, V2 (handleWsClose) and V3 (handleWsCloseV3), is measured in the one
+                // marker: the ETH chain's three DEXes, named literally so `correct` never comes from `actual`.
+                expect(sc.ctx.chain.dexes.map((d) => `${d.name}:${d.dexType}`)).toEqual(['uniswap-v2:v2', 'sushiswap-v2:v2', 'uniswap-v3:v3']);
+                // closes-finding: AUD-BUY-008
+                fixedBug(ctx, 'AUD-BUY-008', {
+                    claim: 'restart-stacks-reconnect-loop',
+                    correct: { reconnectLoopsForOneClose: { 'uniswap-v2': 1, 'sushiswap-v2': 1, 'uniswap-v3': 1 } },
+                    actual: { reconnectLoopsForOneClose: Object.fromEntries(sc.ctx.chain.dexes.map((d) => [d.name, reconnects(d.name, from)])) },
+                });
+                // The fixed shape, after the marker (was: each of the two loops sent its own disconnect
+                // alert, two for the DEX): one disconnect alert for the DEX, and each DEX factory is
+                // subscribed once on the new connection.
+                const disconnectAlerts = recordedAlerts()
+                    .slice(alertsBefore)
+                    .filter((a) => a.message === `WebSocket disconnected for ${sc.dex.name}, reconnecting...`);
+                expect(disconnectAlerts).toHaveLength(1);
+                for (const dex of sc.ctx.chain.dexes) expect(factorySubscriptions(sc, dex.factoryAddress)).toBe(1);
             });
-            // The fixed shape, after the marker (was: each of the two loops sent its own disconnect
-            // alert, two for the DEX): one disconnect alert for the DEX, and each DEX factory is
-            // subscribed once on the new connection.
-            const disconnectAlerts = recordedAlerts()
-                .slice(alertsBefore)
-                .filter((a) => a.message === `WebSocket disconnected for ${sc.dex.name}, reconnecting...`);
-            expect(disconnectAlerts).toHaveLength(1);
-            for (const dex of sc.ctx.chain.dexes) expect(factorySubscriptions(sc, dex.factoryAddress)).toBe(1);
-        });
-    });
+        },
+    );
 });

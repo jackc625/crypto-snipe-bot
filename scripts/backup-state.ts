@@ -460,9 +460,7 @@ function runTar(args: string[]): string {
         const v = cp.spawnSync('tar', ['--version'], { encoding: 'utf8', windowsHide: true });
         if (v.error || v.status !== 0 || !/GNU tar/.test(v.stdout)) {
             const seen = v.error ? v.error.message : v.stdout.split('\n')[0];
-            throw new BackupFailure([
-                `GNU tar is required (run from Git Bash so its /usr/bin/tar is first on PATH); found: ${seen}`,
-            ]);
+            throw new BackupFailure([`GNU tar is required (run from Git Bash so its /usr/bin/tar is first on PATH); found: ${seen}`]);
         }
         gnuTarConfirmed = true;
     }
@@ -545,9 +543,7 @@ function checkDestination(dest: string, sourceCanon: string): string {
     const resolved = resolveThroughExisting(dest);
     const reasons: string[] = [];
     if (isInside(resolved, sourceCanon)) {
-        reasons.push(
-            `destination ${resolved} is inside the source repo ${sourceCanon}; backups must live outside the repo (D-09)`,
-        );
+        reasons.push(`destination ${resolved} is inside the source repo ${sourceCanon}; backups must live outside the repo (D-09)`);
     }
     for (const od of oneDriveRoots()) {
         if (isInside(resolved, od)) {
@@ -616,9 +612,7 @@ function sourceInventory(sourceCanon: string): SourceInventory {
         mandatory.add(`${base}/journal.jsonl`);
         mandatory.add(`${base}/deployed_addresses.json`);
         const buildInfoPrefix = `${base}/build-info/`;
-        const hasBuildInfo = walkedPaths.some(
-            (p) => p.startsWith(buildInfoPrefix) && p.endsWith('.json') && !p.slice(buildInfoPrefix.length).includes('/'),
-        );
+        const hasBuildInfo = walkedPaths.some((p) => p.startsWith(buildInfoPrefix) && p.endsWith('.json') && !p.slice(buildInfoPrefix.length).includes('/'));
         if (!hasBuildInfo) {
             missingBuildInfo.push(`${buildInfoPrefix}*.json`);
             errors.push(`required file missing: ${buildInfoPrefix}*.json (no build-info JSON found)`);
@@ -1072,11 +1066,18 @@ function makeFixture(selfRoot: string, name: string, withWalShm = true): Fixture
     gitOrFail(
         source,
         [
-            '-c', 'user.name=backup-state self-check',
-            '-c', 'user.email=self-check@invalid',
-            '-c', 'commit.gpgsign=false',
-            '-c', `core.hooksPath=${fwd(noHooks)}`,
-            'commit', '-q', '-m', 'fixture',
+            '-c',
+            'user.name=backup-state self-check',
+            '-c',
+            'user.email=self-check@invalid',
+            '-c',
+            'commit.gpgsign=false',
+            '-c',
+            `core.hooksPath=${fwd(noHooks)}`,
+            'commit',
+            '-q',
+            '-m',
+            'fixture',
         ],
         'fixture git commit',
     );
@@ -1116,7 +1117,7 @@ function expectBuildFailure(opts: BuildOptions, want: (r: string) => boolean, wa
         return { pass: false, detail: 'build unexpectedly succeeded' };
     } catch (e) {
         if (!(e instanceof BackupFailure)) {
-            return { pass: false, detail: `unexpected crash: ${e instanceof Error ? e.stack ?? e.message : String(e)}` };
+            return { pass: false, detail: `unexpected crash: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}` };
         }
         if (!e.reasons.some(want)) return { pass: false, detail: `failed for the wrong reason (wanted ${wantDesc}): ${e.reasons.join(' | ')}` };
         if (destMustStayEmpty && lexists(opts.dest) && fs.readdirSync(opts.dest).length > 0) {
@@ -1141,7 +1142,7 @@ function selfCheck(): number {
             const r = fn();
             results.push({ id, desc, pass: r.pass, detail: r.detail });
         } catch (e) {
-            results.push({ id, desc, pass: false, detail: `crash: ${e instanceof Error ? e.stack ?? e.message : String(e)}` });
+            results.push({ id, desc, pass: false, detail: `crash: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}` });
         }
     };
     const base = (f: Fixture, hooks?: SelfCheckHooks): BuildOptions => ({ source: f.source, dest: f.dest, now: FIXTURE_NOW, hooks });
@@ -1155,13 +1156,19 @@ function selfCheck(): number {
             const m = JSON.parse(fs.readFileSync(path.join(r.datedFolder, MANIFEST_NAME), 'utf8')) as Manifest;
             const ps = m.entries.map((e) => e.path);
             if (!ps.every((p, i) => i === 0 || ps[i - 1] < p)) problems.push('MANIFEST entries not sorted');
-            const sumsPaths = fs.readFileSync(path.join(r.datedFolder, SUMS_NAME), 'utf8').trim().split('\n').map((l) => l.slice(66));
+            const sumsPaths = fs
+                .readFileSync(path.join(r.datedFolder, SUMS_NAME), 'utf8')
+                .trim()
+                .split('\n')
+                .map((l) => l.slice(66));
             if (!sumsPaths.every((p, i) => i === 0 || sumsPaths[i - 1] < p)) problems.push('SHA256SUMS not sorted');
-            if (sumsPaths.length !== 16 || m.entries.length !== 16) problems.push(`expected 16 entries, got manifest ${m.entries.length} / sums ${sumsPaths.length}`);
+            if (sumsPaths.length !== 16 || m.entries.length !== 16)
+                problems.push(`expected 16 entries, got manifest ${m.entries.length} / sums ${sumsPaths.length}`);
             if (m.entries.some((e) => e.status !== 'PRESENT')) problems.push('an entry is not PRESENT');
             if (m.meta.phase_start_sha !== FIXTURE_PHASE_SHA) problems.push('meta.phase_start_sha not read from phase-start.json');
             if (m.meta.inventory_check.missing.length || m.meta.inventory_check.links.length) problems.push('inventory_check not clean');
-            if (m.meta.inventory_check.git_tracked_ignition.length !== 5) problems.push(`git_tracked_ignition ${m.meta.inventory_check.git_tracked_ignition.length} != 5`);
+            if (m.meta.inventory_check.git_tracked_ignition.length !== 5)
+                problems.push(`git_tracked_ignition ${m.meta.inventory_check.git_tracked_ignition.length} != 5`);
             const fv = verifyFolder(r.datedFolder);
             if (fv.errors.length) problems.push(`verifyFolder: ${fv.errors.join('; ')}`);
             const av = verifyArchive(r.archivePath);
@@ -1208,7 +1215,10 @@ function selfCheck(): number {
             if (hashFile(r1.archivePath) !== a1) problems.push('first archive bytes changed');
             if (fs.readFileSync(`${r1.archivePath}.sha256`, 'utf8') !== s1) problems.push('first .sha256 changed');
             if (verifyFolder(r2.datedFolder).errors.length) problems.push('second folder does not verify');
-            return { pass: problems.length === 0, detail: problems.join('; ') || `${path.basename(r1.datedFolder)} kept, ${path.basename(r2.datedFolder)} created` };
+            return {
+                pass: problems.length === 0,
+                detail: problems.join('; ') || `${path.basename(r1.datedFolder)} kept, ${path.basename(r2.datedFolder)} created`,
+            };
         });
 
         run('f', 'a flipped byte in a copied file makes --verify FAIL (folder and archive)', () => {
@@ -1217,7 +1227,8 @@ function selfCheck(): number {
             const problems: string[] = [];
             flipByte(toAbs(r.datedFolder, DB_FILE), 100);
             const fv = verifyFolder(r.datedFolder);
-            if (!fv.errors.some((e) => e.startsWith(`sha256 mismatch: ${DB_FILE}`))) problems.push(`folder verify did not flag ${DB_FILE}: ${fv.errors.join('; ')}`);
+            if (!fv.errors.some((e) => e.startsWith(`sha256 mismatch: ${DB_FILE}`)))
+                problems.push(`folder verify did not flag ${DB_FILE}: ${fv.errors.join('; ')}`);
             const tampered = path.join(f.caseRoot, 'tampered.tar.gz');
             fs.copyFileSync(r.archivePath, tampered);
             flipByte(tampered, Math.floor(fs.statSync(tampered).size / 2));
@@ -1419,7 +1430,9 @@ function main(): number {
                 for (const e of v.errors) console.error(`VERIFY FAIL: ${e}`);
                 return 1;
             }
-            console.log(`VERIFY OK folder ${abs}: ${v.entryCount} entries (${v.presentCount} PRESENT, ${v.absentCount} ABSENT); MANIFEST.json sha256 ${v.manifestSha256}`);
+            console.log(
+                `VERIFY OK folder ${abs}: ${v.entryCount} entries (${v.presentCount} PRESENT, ${v.absentCount} ABSENT); MANIFEST.json sha256 ${v.manifestSha256}`,
+            );
             return 0;
         }
         if (st.isFile() && abs.endsWith('.tar.gz')) {
@@ -1448,7 +1461,9 @@ function main(): number {
     console.log(`archive sha256:   ${r.archiveSha256}`);
     console.log(`MANIFEST sha256:  ${r.manifestSha256}`);
     console.log(`entries:          ${r.entryCount} (${r.presentCount} PRESENT, ${r.absentCount} ABSENT)`);
-    console.log(`inventory check:  walked ${r.inventory.walked}, git-tracked ${r.inventory.git_tracked_ignition.length}, mandatory ${r.inventory.mandatory_derived.length}, missing ${r.inventory.missing.length}, links ${r.inventory.links.length}`);
+    console.log(
+        `inventory check:  walked ${r.inventory.walked}, git-tracked ${r.inventory.git_tracked_ignition.length}, mandatory ${r.inventory.mandatory_derived.length}, missing ${r.inventory.missing.length}, links ${r.inventory.links.length}`,
+    );
     for (const e of r.dbSet) {
         console.log(`db set:           ${e.path} ${e.status} size=${String(e.size)} sha256=${String(e.sha256)} mtime=${String(e.mtime)}`);
     }
@@ -1463,7 +1478,7 @@ try {
         for (const r of e.reasons) console.error(`backup-state: FAIL: ${r}`);
         process.exitCode = 1;
     } else {
-        console.error(`backup-state: CRASH: ${e instanceof Error ? e.stack ?? e.message : String(e)}`);
+        console.error(`backup-state: CRASH: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
         process.exitCode = 2;
     }
 }

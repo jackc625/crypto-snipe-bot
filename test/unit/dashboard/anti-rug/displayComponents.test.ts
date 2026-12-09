@@ -38,9 +38,10 @@ describe('Phase 19 — AntiRugStateBadge', () => {
     });
 
     it('Test 15: renders 6 distinct badge state variants', () => {
-        // Each of the 6 state keys appears verbatim in stateStyles map
+        // Each of the 6 state keys appears verbatim as a stateStyles map key, quoted or bare
+        // (Prettier keeps quotes only on keys that need them, e.g. 'dry-run').
         for (const state of ['live', 'dry-run', 'would-have-sold', 'exit-fired', 'halted', 'unmonitored']) {
-            expect(src).toContain(`'${state}'`);
+            expect(src).toMatch(new RegExp(`(^|[\\s{,])(['"]?)${state}\\2\\s*:\\s*\\{`, 'm'));
         }
     });
 
@@ -109,9 +110,7 @@ describe('Phase 19 — AntiRugMonitorTile', () => {
         // Plan 24-28 (AUD-DASH-016): the protection sentence comes from dashboard/src/lib/antiRugSurfaces.ts, by state.
         expect(src).toContain('monitorStatusSentence(chain, wsHealth)');
         expect(readDashboardSrc('lib/antiRugSurfaces.ts')).toContain('Anti-rug monitoring is active on');
-        expect(src).toContain(
-            'Confirmed rug signals and allowlist suppressions will appear here as the bot operates.',
-        );
+        expect(src).toContain('Confirmed rug signals and allowlist suppressions will appear here as the bot operates.');
     });
 
     it('Test 37: handles allowlist-suppression row variant', () => {

@@ -38,7 +38,9 @@ import { stepUntilTrue, v2AmountOut, type Scenario } from '../../harness/world';
 import { decodeSellRaw } from './AUD-EXIT-001-sell-path';
 import { subscribedTo } from './AUD-EXIT-002-position';
 
-const V2_ROUTER = new Interface(['function addLiquidityETH(address token, uint256 amountTokenDesired, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline) payable returns (uint256 amountToken, uint256 amountETH, uint256 liquidity)']);
+const V2_ROUTER = new Interface([
+    'function addLiquidityETH(address token, uint256 amountTokenDesired, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline) payable returns (uint256 amountToken, uint256 amountETH, uint256 liquidity)',
+]);
 const V2_FACTORY = new Interface(['event PairCreated(address indexed token0, address indexed token1, address pair, uint256)']);
 /** CREATE2 pair init code hashes of the real factories (the same values world.ts uses). */
 const V2_INIT_CODE_HASH: Record<string, string> = {
@@ -124,7 +126,9 @@ export function secondV2Launch(sc: Scenario<'v3'>): SecondV2Launch {
     for (const sig of ['maxWalletAmount()', 'maxWallet()', 'maxTxAmount()', 'maxTransactionAmount()']) node.setRead(token, sig, REVERT_EMPTY);
     const bought = (): bigint =>
         node.submitted
-            .filter((s) => s.status === 'mined' && s.tx.to?.toLowerCase() === router.toLowerCase() && (s.tx.from ?? '').toLowerCase() === wallet && s.tx.value > 0n)
+            .filter(
+                (s) => s.status === 'mined' && s.tx.to?.toLowerCase() === router.toLowerCase() && (s.tx.from ?? '').toLowerCase() === wallet && s.tx.value > 0n,
+            )
             .reduce((a, s) => a + (quote(s.tx.value, weth, token) ?? 0n), 0n);
     const sold = (): bigint =>
         node.submitted
@@ -147,7 +151,9 @@ export function secondV2Launch(sc: Scenario<'v3'>): SecondV2Launch {
         return encodeResult(['uint112', 'uint112', 'uint32'], [r0, r1, Math.floor(Date.now() / 1000) - 12]);
     });
     node.setRead(pair, 'totalSupply()', encodeResult(['uint256'], [lpSupply]));
-    node.setRead(pair, 'balanceOf(address)', ({ args }) => encodeResult(['uint256'], [String(args[0]).toLowerCase() === sc.lpLockCustodian.toLowerCase() ? lpSupply : 0n]));
+    node.setRead(pair, 'balanceOf(address)', ({ args }) =>
+        encodeResult(['uint256'], [String(args[0]).toLowerCase() === sc.lpLockCustodian.toLowerCase() ? lpSupply : 0n]),
+    );
     node.setRead(router, 'getAmountsOut(uint256,address[])', ({ args }) => {
         const p = (args[1] as string[]).map(String);
         if (p.length !== 2) return revertReason('UniswapV2Library: INVALID_PATH');
@@ -171,7 +177,9 @@ export function secondV2Launch(sc: Scenario<'v3'>): SecondV2Launch {
     node.setRead(token, 'allowance(address,address)', ({ args }) => {
         if (String(args[0]).toLowerCase() !== wallet) return encodeResult(['uint256'], [0n]);
         let allowance = 0n;
-        for (const s of node.submitted.filter((x) => x.status === 'mined' && (x.tx.from ?? '').toLowerCase() === wallet && x.tx.to?.toLowerCase() === token.toLowerCase()).sort((x, y) => x.tx.nonce - y.tx.nonce)) {
+        for (const s of node.submitted
+            .filter((x) => x.status === 'mined' && (x.tx.from ?? '').toLowerCase() === wallet && x.tx.to?.toLowerCase() === token.toLowerCase())
+            .sort((x, y) => x.tx.nonce - y.tx.nonce)) {
             const call = approveIface.parseTransaction({ data: s.tx.data });
             if (call && String(call.args[0]).toLowerCase() === String(args[1]).toLowerCase()) allowance = call.args[1] as bigint;
         }
@@ -181,7 +189,10 @@ export function secondV2Launch(sc: Scenario<'v3'>): SecondV2Launch {
     // A mined sell's receipt carries the WETH Withdrawal(router, out) log the real router emits
     // (src/utils/receiptDecoder.ts reads it), out from the constant product on U's reserves.
     const weth9 = new Interface(['event Withdrawal(address indexed src, uint256 wad)']);
-    const sellIface = new Interface(['function swapExactTokensForETH(uint256,uint256,address[],address,uint256)', 'function swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)']);
+    const sellIface = new Interface([
+        'function swapExactTokensForETH(uint256,uint256,address[],address,uint256)',
+        'function swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)',
+    ]);
     for (const name of ['swapExactTokensForETH', 'swapExactTokensForETHSupportingFeeOnTransferTokens']) {
         node.setReceiptLogs({ to: router, selector: sellIface.getFunction(name)!.selector }, (tx) => {
             const d = decodeSellRaw(tx.serialized, router, token);
@@ -204,18 +215,77 @@ export function secondV2Launch(sc: Scenario<'v3'>): SecondV2Launch {
 
     const lockUntil = (): number => Math.floor(Date.now() / 1000) + 30 * 86_400;
     const lpTokens = formatUnits(lpSupply, 18);
-    wrapRoute(UNICRYPT_PREFIX, (url) => (url.toLowerCase().startsWith(`${UNICRYPT_PREFIX}${pair.toLowerCase()}?`) ? { data: { locks: [{ unlock_date: lockUntil(), amount: lpSupply.toString() }] } } : undefined));
-    wrapRoute(MUDRA_PREFIX, (url) => (url.toLowerCase() === `${MUDRA_PREFIX}${pair.toLowerCase()}` ? { data: { data: { locks: [{ unlockDate: lockUntil(), amount: lpSupply.toString() }] } } } : undefined));
+    wrapRoute(UNICRYPT_PREFIX, (url) =>
+        url.toLowerCase().startsWith(`${UNICRYPT_PREFIX}${pair.toLowerCase()}?`)
+            ? { data: { locks: [{ unlock_date: lockUntil(), amount: lpSupply.toString() }] } }
+            : undefined,
+    );
+    wrapRoute(MUDRA_PREFIX, (url) =>
+        url.toLowerCase() === `${MUDRA_PREFIX}${pair.toLowerCase()}`
+            ? { data: { data: { locks: [{ unlockDate: lockUntil(), amount: lpSupply.toString() }] } } }
+            : undefined,
+    );
     const goplus = `https://api.gopluslabs.io/api/v1/token_security/${node.chainId}`;
     wrapRoute(goplus, (url, req) => {
         if (url !== goplus) return undefined;
         const asked = String((req.config as { params?: Record<string, string> } | undefined)?.params?.contract_addresses ?? '').toLowerCase();
-        const base = { is_honeypot: '0', buy_tax: '0', sell_tax: '0', is_open_source: '1', is_proxy: '0', is_mintable: '0', owner_address: '', total_supply: '' };
+        const base = {
+            is_honeypot: '0',
+            buy_tax: '0',
+            sell_tax: '0',
+            is_open_source: '1',
+            is_proxy: '0',
+            is_mintable: '0',
+            owner_address: '',
+            total_supply: '',
+        };
         if (asked === token.toLowerCase()) {
-            const lpHolder = { address: sc.lpLockCustodian.toLowerCase(), tag: 'locker', is_contract: 1, balance: lpTokens, percent: '1', is_locked: 1, locked_detail: [{ amount: lpTokens, end_time: String(lockUntil()), opt_time: String(Math.floor(Date.now() / 1000)) }] };
-            return { data: { code: 1, message: 'OK', result: { [asked]: { ...base, token_name: 'Realpath Token U', token_symbol: 'RPLU', total_supply: (tokenSupply / 10n ** 18n).toString(), is_in_dex: '1', lp_holder_count: '1', lp_total_supply: lpTokens, lp_holders: [lpHolder], dex: [{ liquidity_type: 'UniV2', name: dex.name, pair: pair.toLowerCase() }] } } } };
+            const lpHolder = {
+                address: sc.lpLockCustodian.toLowerCase(),
+                tag: 'locker',
+                is_contract: 1,
+                balance: lpTokens,
+                percent: '1',
+                is_locked: 1,
+                locked_detail: [{ amount: lpTokens, end_time: String(lockUntil()), opt_time: String(Math.floor(Date.now() / 1000)) }],
+            };
+            return {
+                data: {
+                    code: 1,
+                    message: 'OK',
+                    result: {
+                        [asked]: {
+                            ...base,
+                            token_name: 'Realpath Token U',
+                            token_symbol: 'RPLU',
+                            total_supply: (tokenSupply / 10n ** 18n).toString(),
+                            is_in_dex: '1',
+                            lp_holder_count: '1',
+                            lp_total_supply: lpTokens,
+                            lp_holders: [lpHolder],
+                            dex: [{ liquidity_type: 'UniV2', name: dex.name, pair: pair.toLowerCase() }],
+                        },
+                    },
+                },
+            };
         }
-        if (asked === pair.toLowerCase()) return { data: { code: 1, message: 'OK', result: { [asked]: { ...base, token_name: 'Uniswap V2', token_symbol: 'UNI-V2', total_supply: (lpSupply / 10n ** 18n).toString(), is_in_dex: '0', dex: [] } } } };
+        if (asked === pair.toLowerCase())
+            return {
+                data: {
+                    code: 1,
+                    message: 'OK',
+                    result: {
+                        [asked]: {
+                            ...base,
+                            token_name: 'Uniswap V2',
+                            token_symbol: 'UNI-V2',
+                            total_supply: (lpSupply / 10n ** 18n).toString(),
+                            is_in_dex: '0',
+                            dex: [],
+                        },
+                    },
+                },
+            };
         return undefined;
     });
 
@@ -236,11 +306,19 @@ export function secondV2Launch(sc: Scenario<'v3'>): SecondV2Launch {
         async fire() {
             if (fired) throw new Error('secondV2Launch.fire: token U already launched');
             fired = true;
-            const data = V2_ROUTER.encodeFunctionData('addLiquidityETH', [token, reserves.token, reserves.token, reserves.weth, deployer.address, Math.floor(Date.now() / 1000) + 600]);
+            const data = V2_ROUTER.encodeFunctionData('addLiquidityETH', [
+                token,
+                reserves.token,
+                reserves.token,
+                reserves.weth,
+                deployer.address,
+                Math.floor(Date.now() / 1000) + 600,
+            ]);
             const common = { chainId: node.chainId, nonce: node.minedCount(deployer.address), to: router, value: reserves.weth, gasLimit: 4_000_000n, data };
-            const raw = sc.chain === 'bsc'
-                ? await deployer.signTransaction({ ...common, type: 0, gasPrice: 3_000_000_000n })
-                : await deployer.signTransaction({ ...common, type: 2, maxFeePerGas: 2_000_000_000n, maxPriorityFeePerGas: 1_000_000n });
+            const raw =
+                sc.chain === 'bsc'
+                    ? await deployer.signTransaction({ ...common, type: 0, gasPrice: 3_000_000_000n })
+                    : await deployer.signTransaction({ ...common, type: 2, maxFeePerGas: 2_000_000_000n, maxPriorityFeePerGas: 1_000_000n });
             const hash = node.addForeignTransaction(raw);
             const e = V2_FACTORY.encodeEventLog('PairCreated', [token0, token1, pair, 2n]);
             const block = node.mine({ include: [hash], logs: [{ address: dex.factoryAddress, topics: e.topics, data: e.data, transactionHash: hash }] });

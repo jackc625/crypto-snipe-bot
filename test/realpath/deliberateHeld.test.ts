@@ -56,7 +56,11 @@ function deliberateIntents(sc: Scenario): number {
 }
 
 function openBuyRows(sc: Scenario): number {
-    return (sc.graph.db.prepare("SELECT COUNT(*) AS n FROM trades WHERE lower(token) = lower(?) AND chain = ? AND action = 'buy' AND status = 'pending'").get(sc.token, sc.chain) as { n: number }).n;
+    return (
+        sc.graph.db
+            .prepare("SELECT COUNT(*) AS n FROM trades WHERE lower(token) = lower(?) AND chain = ? AND action = 'buy' AND status = 'pending'")
+            .get(sc.token, sc.chain) as { n: number }
+    ).n;
 }
 
 /** Trade ids whose exit_state the bot wrote since timeline entry `from` (each exit-monitor poll ends with that write). */
@@ -72,45 +76,60 @@ function instructionFor(token: string): { chain: string; token: string; amountWe
 }
 
 describe('D-70: a deliberate buy is refused while the chain still holds the token', () => {
-    it('a deliberate buy of a token with an open position is refused before the typed confirmation: logged deliberate.skip.held and alerted, nothing sent, and the bot keeps monitoring the position', { timeout: 120_000 }, async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
-        const pos = await heldPosition(sc);
-        // Past SNIPE_COOLDOWN_MS (30 s in test/.env.test) since T's buy, so no other guard refuses.
-        await driveChain(sc, { mode: 'land', until: () => false, what: 'past the cooldown', maxVirtualMs: 31_000 }).catch(() => undefined);
-        sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
-        const fromSubmit = sc.node.submitted.length;
-        const fromAlert = recordedAlerts().length;
-        const fromLog = recordedLogs().length;
-        const io = scriptedIo();
-        let done = false;
-        sc.graph.bot.runDeliberateBuy([sc.ctx], instructionFor(sc.token), io.io as never).then(
-            () => (done = true),
-            () => (done = true),
-        );
-        await driveChain(sc, { mode: 'land', until: () => done || io.reads() > 0, what: 'the deliberate step refusing or prompting', maxVirtualMs: 60_000 });
-        const promptReads = io.reads();
-        // A refusing line ends a step that reached a prompt (never read when the step refused at once).
-        io.feed('no');
-        await driveChain(sc, { mode: 'land', until: () => done, what: 'the deliberate step ending', maxVirtualMs: 60_000 });
+    it(
+        'a deliberate buy of a token with an open position is refused before the typed confirmation: logged deliberate.skip.held and alerted, nothing sent, and the bot keeps monitoring the position',
+        { timeout: 120_000 },
+        async () => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+            const pos = await heldPosition(sc);
+            // Past SNIPE_COOLDOWN_MS (30 s in test/.env.test) since T's buy, so no other guard refuses.
+            await driveChain(sc, { mode: 'land', until: () => false, what: 'past the cooldown', maxVirtualMs: 31_000 }).catch(() => undefined);
+            sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
+            const fromSubmit = sc.node.submitted.length;
+            const fromAlert = recordedAlerts().length;
+            const fromLog = recordedLogs().length;
+            const io = scriptedIo();
+            let done = false;
+            sc.graph.bot.runDeliberateBuy([sc.ctx], instructionFor(sc.token), io.io as never).then(
+                () => (done = true),
+                () => (done = true),
+            );
+            await driveChain(sc, {
+                mode: 'land',
+                until: () => done || io.reads() > 0,
+                what: 'the deliberate step refusing or prompting',
+                maxVirtualMs: 60_000,
+            });
+            const promptReads = io.reads();
+            // A refusing line ends a step that reached a prompt (never read when the step refused at once).
+            io.feed('no');
+            await driveChain(sc, { mode: 'land', until: () => done, what: 'the deliberate step ending', maxVirtualMs: 60_000 });
 
-        expect({ promptReads, held: opEntries('deliberate.skip.held', fromLog).map((e) => [e.where, e.reason, e.tradeId]) }).toEqual({
-            promptReads: 0,
-            held: [['before-confirmation', 'open-position', pos.tradeId]],
-        });
-        expect(recordedAlerts().slice(fromAlert).filter((a) => String(a.message).startsWith('*[DELIBERATE BUY REFUSED]*') && String(a.message).toLowerCase().includes(sc.token.toLowerCase()))).toHaveLength(1);
-        expect(walletSubmissions(sc, fromSubmit)).toBe(0);
-        expect(deliberateIntents(sc)).toBe(0);
-        expect(opEntries('deliberate-buy.banner', fromLog)).toEqual([]);
-        // The claim and the forced reservation are released: the risk gate counts the one open position.
-        const { riskCountedInputs } = await import('../../src/riskManager');
-        expect(riskCountedInputs('eth').openPositions).toBe(1);
-        // The bot keeps running and monitoring: the position is open, registered with anti-rug, and polled.
-        expect(openBuyRows(sc)).toBe(1);
-        expect(sc.graph.detector.getRegisteredPositions('eth').some((p) => p.tradeId === pos.tradeId)).toBe(true);
-        const fromTimeline = sc.timeline.entries.length;
-        await stepFor(10_000);
-        expect(exitStateWrites(sc, fromTimeline)).toContain(pos.tradeId);
-    });
+            expect({ promptReads, held: opEntries('deliberate.skip.held', fromLog).map((e) => [e.where, e.reason, e.tradeId]) }).toEqual({
+                promptReads: 0,
+                held: [['before-confirmation', 'open-position', pos.tradeId]],
+            });
+            expect(
+                recordedAlerts()
+                    .slice(fromAlert)
+                    .filter(
+                        (a) => String(a.message).startsWith('*[DELIBERATE BUY REFUSED]*') && String(a.message).toLowerCase().includes(sc.token.toLowerCase()),
+                    ),
+            ).toHaveLength(1);
+            expect(walletSubmissions(sc, fromSubmit)).toBe(0);
+            expect(deliberateIntents(sc)).toBe(0);
+            expect(opEntries('deliberate-buy.banner', fromLog)).toEqual([]);
+            // The claim and the forced reservation are released: the risk gate counts the one open position.
+            const { riskCountedInputs } = await import('../../src/riskManager');
+            expect(riskCountedInputs('eth').openPositions).toBe(1);
+            // The bot keeps running and monitoring: the position is open, registered with anti-rug, and polled.
+            expect(openBuyRows(sc)).toBe(1);
+            expect(sc.graph.detector.getRegisteredPositions('eth').some((p) => p.tradeId === pos.tradeId)).toBe(true);
+            const fromTimeline = sc.timeline.entries.length;
+            await stepFor(10_000);
+            expect(exitStateWrites(sc, fromTimeline)).toContain(pos.tradeId);
+        },
+    );
 
     it('a held position after a failed exit refuses a deliberate buy of its token at the guard step', { timeout: 60_000 }, async () => {
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
@@ -126,83 +145,102 @@ describe('D-70: a deliberate buy is refused while the chain still holds the toke
         });
     });
 
-    it('a deliberate buy of a token with an unresolved buy intent is refused at the guard step, before the typed confirmation', { timeout: 60_000 }, async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
-        // A buy of the token whose outcome is still open (an earlier process's intent, 'claimed').
-        const intentId = Number(
-            sc.graph.dbModule.insertBuyIntent.run({
-                chain: 'eth',
-                token: sc.token.toLowerCase(),
-                wallet: sc.wallet.address,
-                source: 'snipe',
-                poolType: 'v2',
-                dexName: sc.dex.name,
-                feeTier: null,
-                pairOrPool: sc.pair,
-                amountInWei: parseEther('0.01').toString(),
-                createdBlock: sc.node.head,
-            }).lastInsertRowid,
-        );
-        const fromLog = recordedLogs().length;
-        const verdict = sc.graph.bot.checkDeliberateBuyGuards(sc.ctx, instructionFor(sc.token));
-        sc.graph.bot.releaseDeliberateHold(verdict);
-        expect({ refusals: verdict.refusals, held: opEntries('deliberate.skip.held', fromLog).map((e) => [e.where, e.reason, e.intentId]) }).toEqual({
-            refusals: ['held'],
-            held: [['before-confirmation', 'intent-unresolved', intentId]],
-        });
-    });
+    it(
+        'a deliberate buy of a token with an unresolved buy intent is refused at the guard step, before the typed confirmation',
+        { timeout: 60_000 },
+        async () => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+            // A buy of the token whose outcome is still open (an earlier process's intent, 'claimed').
+            const intentId = Number(
+                sc.graph.dbModule.insertBuyIntent.run({
+                    chain: 'eth',
+                    token: sc.token.toLowerCase(),
+                    wallet: sc.wallet.address,
+                    source: 'snipe',
+                    poolType: 'v2',
+                    dexName: sc.dex.name,
+                    feeTier: null,
+                    pairOrPool: sc.pair,
+                    amountInWei: parseEther('0.01').toString(),
+                    createdBlock: sc.node.head,
+                }).lastInsertRowid,
+            );
+            const fromLog = recordedLogs().length;
+            const verdict = sc.graph.bot.checkDeliberateBuyGuards(sc.ctx, instructionFor(sc.token));
+            sc.graph.bot.releaseDeliberateHold(verdict);
+            expect({ refusals: verdict.refusals, held: opEntries('deliberate.skip.held', fromLog).map((e) => [e.where, e.reason, e.intentId]) }).toEqual({
+                refusals: ['held'],
+                held: [['before-confirmation', 'intent-unresolved', intentId]],
+            });
+        },
+    );
 
-    it('a deliberate buy of a token whose earlier buys are all closed or never landed is not refused as held and reaches the typed confirmation', { timeout: 120_000 }, async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
-        sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
-        // Three days ago: one buy of the token fully closed (its buy row 'sold', its sell row) and one buy
-        // that never landed ('failed'). Old enough that no cooldown or daily-loss window sees them.
-        const at = Math.floor(Date.now() / 1000) - 3 * 86_400;
-        const insert = sc.graph.db.prepare('INSERT INTO trades (token, chain, action, tx_hash, timestamp, amount_in, amount_out, status, buy_trade_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
-        const closed = Number(insert.run(sc.token.toLowerCase(), 'eth', 'buy', `0x${'c1'.repeat(32)}`, at, parseEther('0.01').toString(), null, 'sold', null).lastInsertRowid);
-        insert.run(sc.token.toLowerCase(), 'eth', 'sell', `0x${'c2'.repeat(32)}`, at + 600, '1000', parseEther('0.012').toString(), 'sold', closed);
-        insert.run(sc.token.toLowerCase(), 'eth', 'buy', `0x${'c3'.repeat(32)}`, at + 1200, parseEther('0.01').toString(), null, 'failed', null);
-        const fromSubmit = sc.node.submitted.length;
-        const fromLog = recordedLogs().length;
-        const io = scriptedIo();
-        let done = false;
-        sc.graph.bot.runDeliberateBuy([sc.ctx], instructionFor(sc.token), io.io as never).then(
-            () => (done = true),
-            () => (done = true),
-        );
-        await driveChain(sc, { mode: 'land', until: () => done || io.reads() > 0, what: 'the deliberate step reaching its prompt', maxVirtualMs: 60_000 });
-        const promptReads = io.reads();
-        // The operator does not confirm (a line that is not the BUY phrase): nothing is sent.
-        io.feed('no');
-        await driveChain(sc, { mode: 'land', until: () => done, what: 'the deliberate step ending', maxVirtualMs: 60_000 });
-        expect(opEntries('deliberate.skip.held', fromLog)).toEqual([]);
-        expect(promptReads).toBe(1);
-        expect(opEntries('deliberate-buy.banner', fromLog)).toHaveLength(1);
-        expect(opEntries('deliberate.refused', fromLog).map((e) => e.reason)).toEqual(['confirmation']);
-        expect(walletSubmissions(sc, fromSubmit)).toBe(0);
-    });
+    it(
+        'a deliberate buy of a token whose earlier buys are all closed or never landed is not refused as held and reaches the typed confirmation',
+        { timeout: 120_000 },
+        async () => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+            sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
+            // Three days ago: one buy of the token fully closed (its buy row 'sold', its sell row) and one buy
+            // that never landed ('failed'). Old enough that no cooldown or daily-loss window sees them.
+            const at = Math.floor(Date.now() / 1000) - 3 * 86_400;
+            const insert = sc.graph.db.prepare(
+                'INSERT INTO trades (token, chain, action, tx_hash, timestamp, amount_in, amount_out, status, buy_trade_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            );
+            const closed = Number(
+                insert.run(sc.token.toLowerCase(), 'eth', 'buy', `0x${'c1'.repeat(32)}`, at, parseEther('0.01').toString(), null, 'sold', null).lastInsertRowid,
+            );
+            insert.run(sc.token.toLowerCase(), 'eth', 'sell', `0x${'c2'.repeat(32)}`, at + 600, '1000', parseEther('0.012').toString(), 'sold', closed);
+            insert.run(sc.token.toLowerCase(), 'eth', 'buy', `0x${'c3'.repeat(32)}`, at + 1200, parseEther('0.01').toString(), null, 'failed', null);
+            const fromSubmit = sc.node.submitted.length;
+            const fromLog = recordedLogs().length;
+            const io = scriptedIo();
+            let done = false;
+            sc.graph.bot.runDeliberateBuy([sc.ctx], instructionFor(sc.token), io.io as never).then(
+                () => (done = true),
+                () => (done = true),
+            );
+            await driveChain(sc, { mode: 'land', until: () => done || io.reads() > 0, what: 'the deliberate step reaching its prompt', maxVirtualMs: 60_000 });
+            const promptReads = io.reads();
+            // The operator does not confirm (a line that is not the BUY phrase): nothing is sent.
+            io.feed('no');
+            await driveChain(sc, { mode: 'land', until: () => done, what: 'the deliberate step ending', maxVirtualMs: 60_000 });
+            expect(opEntries('deliberate.skip.held', fromLog)).toEqual([]);
+            expect(promptReads).toBe(1);
+            expect(opEntries('deliberate-buy.banner', fromLog)).toHaveLength(1);
+            expect(opEntries('deliberate.refused', fromLog).map((e) => e.reason)).toEqual(['confirmation']);
+            expect(walletSubmissions(sc, fromSubmit)).toBe(0);
+        },
+    );
 
-    it('a direct executeDeliberateBuy call of a token with an open position is refused inside the nonce lock before its intent row, and nothing is sent', { timeout: 180_000 }, async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
-        const pos = await heldPosition(sc);
-        // Past SNIPE_COOLDOWN_MS since T's buy, so the signing-time guards pass and the held check decides.
-        await driveChain(sc, { mode: 'land', until: () => false, what: 'past the cooldown', maxVirtualMs: 31_000 }).catch(() => undefined);
-        sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
-        const fromSubmit = sc.node.submitted.length;
-        const fromLog = recordedLogs().length;
-        let outcome: unknown;
-        sc.graph.bot.executeDeliberateBuy(sc.ctx, sc.token, parseEther('0.01'), sc.dex).then(
-            (v: unknown) => (outcome = v),
-            (e: unknown) => (outcome = e),
-        );
-        await driveChain(sc, { mode: 'land', until: () => outcome !== undefined, what: 'the deliberate buy settling', maxVirtualMs: 300_000 });
-        await settleAntiRugArming(sc, 1);
-        expect({ outcome: (outcome as Error)?.name ?? String(outcome), held: opEntries('deliberate.skip.held', fromLog).map((e) => [e.where, e.reason, e.tradeId]) }).toEqual({
-            outcome: 'DeliberateBuyRefused',
-            held: [['in-lock', 'open-position', pos.tradeId]],
-        });
-        expect(walletSubmissions(sc, fromSubmit)).toBe(0);
-        expect(deliberateIntents(sc)).toBe(0);
-        expect(openBuyRows(sc)).toBe(1);
-    });
+    it(
+        'a direct executeDeliberateBuy call of a token with an open position is refused inside the nonce lock before its intent row, and nothing is sent',
+        { timeout: 180_000 },
+        async () => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+            const pos = await heldPosition(sc);
+            // Past SNIPE_COOLDOWN_MS since T's buy, so the signing-time guards pass and the held check decides.
+            await driveChain(sc, { mode: 'land', until: () => false, what: 'past the cooldown', maxVirtualMs: 31_000 }).catch(() => undefined);
+            sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
+            const fromSubmit = sc.node.submitted.length;
+            const fromLog = recordedLogs().length;
+            let outcome: unknown;
+            sc.graph.bot.executeDeliberateBuy(sc.ctx, sc.token, parseEther('0.01'), sc.dex).then(
+                (v: unknown) => (outcome = v),
+                (e: unknown) => (outcome = e),
+            );
+            await driveChain(sc, { mode: 'land', until: () => outcome !== undefined, what: 'the deliberate buy settling', maxVirtualMs: 300_000 });
+            await settleAntiRugArming(sc, 1);
+            expect({
+                outcome: (outcome as Error)?.name ?? String(outcome),
+                held: opEntries('deliberate.skip.held', fromLog).map((e) => [e.where, e.reason, e.tradeId]),
+            }).toEqual({
+                outcome: 'DeliberateBuyRefused',
+                held: [['in-lock', 'open-position', pos.tradeId]],
+            });
+            expect(walletSubmissions(sc, fromSubmit)).toBe(0);
+            expect(deliberateIntents(sc)).toBe(0);
+            expect(openBuyRows(sc)).toBe(1);
+        },
+    );
 });

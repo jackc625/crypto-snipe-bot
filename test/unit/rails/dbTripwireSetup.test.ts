@@ -83,7 +83,11 @@ function expectRealDbOpenRefused(target: string): void {
 
 function childSha256(file: string): string {
     // A railed child reads the FAKE fixture (its own rails protect only its repo root).
-    const r = spawnRailedChild(process.execPath, ['-e', "process.stdout.write(require('crypto').createHash('sha256').update(require('fs').readFileSync(process.argv[1])).digest('hex'))", file]);
+    const r = spawnRailedChild(process.execPath, [
+        '-e',
+        "process.stdout.write(require('crypto').createHash('sha256').update(require('fs').readFileSync(process.argv[1])).digest('hex'))",
+        file,
+    ]);
     if (r.status !== 0) throw new Error(`child hash failed: ${r.stderr}`);
     return r.stdout.trim();
 }

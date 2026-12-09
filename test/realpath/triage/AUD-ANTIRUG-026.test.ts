@@ -50,32 +50,39 @@ async function stepCatching(ms: number, stepMs: number): Promise<string | null> 
 }
 
 describe('AUD-ANTIRUG-026: the anti-rug heartbeat pings only an open socket, so nothing throws out of its timer', () => {
-    it('heartbeat-pings-connecting-socket: while the opening handshake of a reconnect is still pending 30 s later, the heartbeat does not ping the connecting socket and nothing throws out of the timer callback', { timeout: 120_000 }, async (ctx) => {
-        const uncaughtBefore = process.listenerCount('uncaughtException');
-        const rejectionBefore = process.listenerCount('unhandledRejection');
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        await stepUntil(sc.graph.detector.startChainAntiRugListener(sc.ctx));
-        await stepFor(1_000);
-        // Every new opening handshake stalls; the node closes the live socket from its side.
-        sc.node.hangSocketOpens(true);
-        sc.node.dropSocket();
-        // The bot's reconnect (1 s after the close) builds the next provider; its socket stays
-        // CONNECTING. Reached when a socket of the chain exists that never opened.
-        await stepUntilTrue(() => recordedLogs().some((l) => l.obj?.op === 'antirug.ws.disconnected'), { what: 'the anti-rug reconnect starting' });
-        const thrown = await stepCatching(45_000, 500);
-        // AC-19: no process-level handler was added on the way (the source fix carries the safety).
-        expect({ uncaught: process.listenerCount('uncaughtException'), rejection: process.listenerCount('unhandledRejection') }).toStrictEqual({ uncaught: uncaughtBefore, rejection: rejectionBefore });
+    it(
+        'heartbeat-pings-connecting-socket: while the opening handshake of a reconnect is still pending 30 s later, the heartbeat does not ping the connecting socket and nothing throws out of the timer callback',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const uncaughtBefore = process.listenerCount('uncaughtException');
+            const rejectionBefore = process.listenerCount('unhandledRejection');
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            await stepUntil(sc.graph.detector.startChainAntiRugListener(sc.ctx));
+            await stepFor(1_000);
+            // Every new opening handshake stalls; the node closes the live socket from its side.
+            sc.node.hangSocketOpens(true);
+            sc.node.dropSocket();
+            // The bot's reconnect (1 s after the close) builds the next provider; its socket stays
+            // CONNECTING. Reached when a socket of the chain exists that never opened.
+            await stepUntilTrue(() => recordedLogs().some((l) => l.obj?.op === 'antirug.ws.disconnected'), { what: 'the anti-rug reconnect starting' });
+            const thrown = await stepCatching(45_000, 500);
+            // AC-19: no process-level handler was added on the way (the source fix carries the safety).
+            expect({ uncaught: process.listenerCount('uncaughtException'), rejection: process.listenerCount('unhandledRejection') }).toStrictEqual({
+                uncaught: uncaughtBefore,
+                rejection: rejectionBefore,
+            });
 
-        // closes-finding: AUD-ANTIRUG-026
-        fixedBug(ctx, 'AUD-ANTIRUG-026', {
-            claim: 'heartbeat-pings-connecting-socket',
-            correct: { timerThrewWithin45s: null },
-            actual: { timerThrewWithin45s: thrown },
-        });
+            // closes-finding: AUD-ANTIRUG-026
+            fixedBug(ctx, 'AUD-ANTIRUG-026', {
+                claim: 'heartbeat-pings-connecting-socket',
+                correct: { timerThrewWithin45s: null },
+                actual: { timerThrewWithin45s: thrown },
+            });
 
-        // Let the stalled handshakes complete and the subscription traffic settle before teardown.
-        sc.node.hangSocketOpens(false);
-        await stepCatching(5_000, 500);
-        expect(sc.node.head).toBeGreaterThanOrEqual(0);
-    });
+            // Let the stalled handshakes complete and the subscription traffic settle before teardown.
+            sc.node.hangSocketOpens(false);
+            await stepCatching(5_000, 500);
+            expect(sc.node.head).toBeGreaterThanOrEqual(0);
+        },
+    );
 });

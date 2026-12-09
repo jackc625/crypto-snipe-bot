@@ -55,45 +55,73 @@ function sellsOf(sc: Scenario, from: number): Submitted[] {
 }
 
 describe('AUD-API-022: a sell can still be signed after the job gave the position up at its budget', () => {
-    it('sell-signed-after-budget-expired: a budget that ends while the strategy reads the nonce still lets the sell be signed and sent', { timeout: 300_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV, NONCE_LOCK_PRIORITY_WAIT_MS: String(ETH_BUDGET_MS + 60_000) } })) as Scenario<'v2'>;
-        refuseApproveAtBuy(sc);
-        await listen(sc);
-        const { buy } = await buyAndMine(sc);
-        await waitAntiRugArmed(sc, { approveAtBuy: 'leave' });
-        await stepFor(5_000);
-        installSellPath(sc, { bought: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) });
-        expect(opEntries('approval.at-buy.failed').length).toBeGreaterThanOrEqual(1);
-        const tradeId = buyRow(sc)!.id;
+    it(
+        'sell-signed-after-budget-expired: a budget that ends while the strategy reads the nonce still lets the sell be signed and sent',
+        { timeout: 300_000 },
+        async (ctx) => {
+            const sc = (await createScenario({
+                chain: 'eth',
+                dexType: 'v2',
+                overrides: { ...LOOPBACK_DASHBOARD_ENV, NONCE_LOCK_PRIORITY_WAIT_MS: String(ETH_BUDGET_MS + 60_000) },
+            })) as Scenario<'v2'>;
+            refuseApproveAtBuy(sc);
+            await listen(sc);
+            const { buy } = await buyAndMine(sc);
+            await waitAntiRugArmed(sc, { approveAtBuy: 'leave' });
+            await stepFor(5_000);
+            installSellPath(sc, { bought: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) });
+            expect(opEntries('approval.at-buy.failed').length).toBeGreaterThanOrEqual(1);
+            const tradeId = buyRow(sc)!.id;
 
-        const d = await openEmergencyDash(sc);
-        const from = sc.node.submitted.length;
-        const p = d.press();
-        await driveChain(sc, { mode: 'land', until: () => approvalsOf(sc, sc.token, from).length > 0, what: 'the exit-time approval' });
-        const budgetStart = Date.now();
-        const holder = await holdWalletLock(sc);
-        await driveChain(sc, { mode: 'land', until: () => holder.holding(), what: 'the test op holding the wallet after the approval' });
+            const d = await openEmergencyDash(sc);
+            const from = sc.node.submitted.length;
+            const p = d.press();
+            await driveChain(sc, { mode: 'land', until: () => approvalsOf(sc, sc.token, from).length > 0, what: 'the exit-time approval' });
+            const budgetStart = Date.now();
+            const holder = await holdWalletLock(sc);
+            await driveChain(sc, { mode: 'land', until: () => holder.holding(), what: 'the test op holding the wallet after the approval' });
 
-        let released = false;
-        const nonceRead = sc.node.hold('eth_getTransactionCount', { to: sc.wallet.address, after: () => released });
-        await driveChain(sc, { mode: 'land', until: () => Date.now() >= budgetStart + ETH_BUDGET_MS - 6_000, what: 'six seconds before the budget ends', maxVirtualMs: ETH_BUDGET_MS + 10_000 });
-        holder.release();
-        released = true;
-        await driveChain(sc, { mode: 'land', until: () => nonceRead.parkedNow > 0, what: "the sell's nonce read parked" });
-        const sellsBefore = sellsOf(sc, from).length;
-        await driveChain(sc, { mode: 'land', until: () => Date.now() >= budgetStart + ETH_BUDGET_MS + 3_000, what: 'three seconds after the budget ended' });
-        const atExpiry = positionOf(await jobOf(d, p.reply()!), tradeId);
-        nonceRead.release();
-        await driveChain(sc, { mode: 'land', until: () => buyRow(sc)?.status === 'sold' || sellsOf(sc, from).length > sellsBefore, what: 'a sell after the read is answered', maxVirtualMs: 30_000 }).catch(() => undefined);
-        await driveChain(sc, { mode: 'land', until: () => buyRow(sc)?.status === 'sold', what: 'the late sell landing', maxVirtualMs: 30_000 }).catch(() => undefined);
-        await stepFor(3_000);
-        const after = positionOf(await jobOf(d, p.reply()!), tradeId);
+            let released = false;
+            const nonceRead = sc.node.hold('eth_getTransactionCount', { to: sc.wallet.address, after: () => released });
+            await driveChain(sc, {
+                mode: 'land',
+                until: () => Date.now() >= budgetStart + ETH_BUDGET_MS - 6_000,
+                what: 'six seconds before the budget ends',
+                maxVirtualMs: ETH_BUDGET_MS + 10_000,
+            });
+            holder.release();
+            released = true;
+            await driveChain(sc, { mode: 'land', until: () => nonceRead.parkedNow > 0, what: "the sell's nonce read parked" });
+            const sellsBefore = sellsOf(sc, from).length;
+            await driveChain(sc, {
+                mode: 'land',
+                until: () => Date.now() >= budgetStart + ETH_BUDGET_MS + 3_000,
+                what: 'three seconds after the budget ended',
+            });
+            const atExpiry = positionOf(await jobOf(d, p.reply()!), tradeId);
+            nonceRead.release();
+            await driveChain(sc, {
+                mode: 'land',
+                until: () => buyRow(sc)?.status === 'sold' || sellsOf(sc, from).length > sellsBefore,
+                what: 'a sell after the read is answered',
+                maxVirtualMs: 30_000,
+            }).catch(() => undefined);
+            await driveChain(sc, { mode: 'land', until: () => buyRow(sc)?.status === 'sold', what: 'the late sell landing', maxVirtualMs: 30_000 }).catch(
+                () => undefined,
+            );
+            await stepFor(3_000);
+            const after = positionOf(await jobOf(d, p.reply()!), tradeId);
 
-        // closes-finding: AUD-API-022
-        fixedBug(ctx, 'AUD-API-022', {
-            claim: 'sell-signed-after-budget-expired',
-            correct: { atExpiry: ['failed-held', 'budget-expired'], sellsAfterExpiry: 0, after: ['failed-held', 'budget-expired'] },
-            actual: { atExpiry: [atExpiry?.state ?? null, atExpiry?.reason ?? null], sellsAfterExpiry: sellsOf(sc, from).length - sellsBefore, after: [after?.state ?? null, after?.reason ?? null] },
-        });
-    });
+            // closes-finding: AUD-API-022
+            fixedBug(ctx, 'AUD-API-022', {
+                claim: 'sell-signed-after-budget-expired',
+                correct: { atExpiry: ['failed-held', 'budget-expired'], sellsAfterExpiry: 0, after: ['failed-held', 'budget-expired'] },
+                actual: {
+                    atExpiry: [atExpiry?.state ?? null, atExpiry?.reason ?? null],
+                    sellsAfterExpiry: sellsOf(sc, from).length - sellsBefore,
+                    after: [after?.state ?? null, after?.reason ?? null],
+                },
+            });
+        },
+    );
 });

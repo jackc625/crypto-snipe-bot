@@ -45,61 +45,83 @@ import { ETH_BLOCK_MS, GWEI, TAKEOVER_WINDOW_MS, dispatchEthAntiRug, driveEth, h
 /** The router's fee-on-transfer sell, the V2 public fallback's call (src/exitEngine.ts). */
 const FOT_SELL_SIG = 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)';
 
-describe('AUD-TX-040: a dead Flashbots takeover hash turns off the lender\'s replacement ladder', () => {
-    it('dead-flashbots-taker-hash-stops-replacement-ladder: T\'s takeover bundle misses every target block and the exit ends; the base fee then rises above the lender\'s maxFee and the lender replaces its transaction', { timeout: 300_000 }, async (ctx) => {
-        const w = await heldTAndDeliberatePublic();
-        const { sc } = w;
-        const { node } = sc;
-        const d = await dispatchEthAntiRug(w);
-        const takers = () => sellsSince(sc, d.from).filter((s) => s.route === 'bundle' && s.tx.nonce === w.stuckNonce);
-        const returned = () => opEntries('tx.takeover.returned');
-        const exitEnded = () => recordedLogs().some((l) => l.obj?.op === 'exit.failed.held' || l.obj?.op === 'exit.full.failed');
-        const wallet = sc.wallet.address.toLowerCase();
-        const lenderTarget = String(w.publicSend.tx.to).toLowerCase();
-        const lenderSends = () => node.submitted.filter((s) => s.route === 'public' && s.tx.nonce === w.stuckNonce && senderOf(s) === wallet && String(s.tx.to).toLowerCase() === lenderTarget);
-        // The lender's first transaction and every replacement of it stay out of blocks.
-        const heldLender = { has: (h: string) => w.held.has(h) || lenderSends().some((s) => s.hash === h) } as unknown as ReadonlySet<string>;
-        // T's public fallback sell is refused by the router once the takeover bundle was sent (its own
-        // simulation, before that, executes).
-        sc.node.setRead(sc.dex.routerAddress, FOT_SELL_SIG, () => (takers().length > 0 ? revertReason('UniswapV2: INSUFFICIENT_OUTPUT_AMOUNT') : '0x'));
-        await driveEth(sc, { forMs: Math.max(TAKEOVER_WINDOW_MS, giveUpMs(sc) + 60_000), held: heldLender, mode: 'miss', until: () => d.settled() && exitEnded() && returned().length > 0 });
-        // Setup facts: T took the lender's nonce over with a bundle, which never mined, and the grant came back.
-        expect(takers().length).toBeGreaterThan(0);
-        expect(takers().every((s) => node.statusOf(s.hash) !== 'mined')).toBe(true);
-        expect(node.minedCount(sc.wallet.address)).toBe(w.stuckNonce);
-        const lastTarget = Math.max(...takers().flatMap((s) => s.targetBlocks));
-        // The base fee rises above the lender's maxFee; an empty block every 12 s for 90 s.
-        const lenderMaxFee = w.publicSend.tx.maxFeePerGas!;
-        const baseFee = lenderMaxFee + 5n * GWEI;
-        const end = Date.now() + 90_000;
-        let next = Date.now();
-        while (Date.now() < end) {
-            if (Date.now() >= next) {
-                node.mine({ include: [], baseFeePerGas: baseFee });
-                next = Date.now() + ETH_BLOCK_MS;
+describe("AUD-TX-040: a dead Flashbots takeover hash turns off the lender's replacement ladder", () => {
+    it(
+        "dead-flashbots-taker-hash-stops-replacement-ladder: T's takeover bundle misses every target block and the exit ends; the base fee then rises above the lender's maxFee and the lender replaces its transaction",
+        { timeout: 300_000 },
+        async (ctx) => {
+            const w = await heldTAndDeliberatePublic();
+            const { sc } = w;
+            const { node } = sc;
+            const d = await dispatchEthAntiRug(w);
+            const takers = () => sellsSince(sc, d.from).filter((s) => s.route === 'bundle' && s.tx.nonce === w.stuckNonce);
+            const returned = () => opEntries('tx.takeover.returned');
+            const exitEnded = () => recordedLogs().some((l) => l.obj?.op === 'exit.failed.held' || l.obj?.op === 'exit.full.failed');
+            const wallet = sc.wallet.address.toLowerCase();
+            const lenderTarget = String(w.publicSend.tx.to).toLowerCase();
+            const lenderSends = () =>
+                node.submitted.filter(
+                    (s) => s.route === 'public' && s.tx.nonce === w.stuckNonce && senderOf(s) === wallet && String(s.tx.to).toLowerCase() === lenderTarget,
+                );
+            // The lender's first transaction and every replacement of it stay out of blocks.
+            const heldLender = { has: (h: string) => w.held.has(h) || lenderSends().some((s) => s.hash === h) } as unknown as ReadonlySet<string>;
+            // T's public fallback sell is refused by the router once the takeover bundle was sent (its own
+            // simulation, before that, executes).
+            sc.node.setRead(sc.dex.routerAddress, FOT_SELL_SIG, () => (takers().length > 0 ? revertReason('UniswapV2: INSUFFICIENT_OUTPUT_AMOUNT') : '0x'));
+            await driveEth(sc, {
+                forMs: Math.max(TAKEOVER_WINDOW_MS, giveUpMs(sc) + 60_000),
+                held: heldLender,
+                mode: 'miss',
+                until: () => d.settled() && exitEnded() && returned().length > 0,
+            });
+            // Setup facts: T took the lender's nonce over with a bundle, which never mined, and the grant came back.
+            expect(takers().length).toBeGreaterThan(0);
+            expect(takers().every((s) => node.statusOf(s.hash) !== 'mined')).toBe(true);
+            expect(node.minedCount(sc.wallet.address)).toBe(w.stuckNonce);
+            const lastTarget = Math.max(...takers().flatMap((s) => s.targetBlocks));
+            // The base fee rises above the lender's maxFee; an empty block every 12 s for 90 s.
+            const lenderMaxFee = w.publicSend.tx.maxFeePerGas!;
+            const baseFee = lenderMaxFee + 5n * GWEI;
+            const end = Date.now() + 90_000;
+            let next = Date.now();
+            while (Date.now() < end) {
+                if (Date.now() >= next) {
+                    node.mine({ include: [], baseFeePerGas: baseFee });
+                    next = Date.now() + ETH_BLOCK_MS;
+                }
+                await stepFor(250, 50);
             }
-            await stepFor(250, 50);
-        }
-        const replacements = lenderSends().filter((s) => s.hash !== w.publicSend.hash);
+            const replacements = lenderSends().filter((s) => s.hash !== w.publicSend.hash);
 
-        // closes-finding: AUD-TX-040
-        fixedBug(ctx, 'AUD-TX-040', {
-            claim: 'dead-flashbots-taker-hash-stops-replacement-ladder',
-            correct: { headPastLastTarget: true, lentTo: 'antirug.approve,antirug.sell,antirug.sell', grantReturned: 'unused,unused,unused', lenderReplaced: true, replacedLogged: true },
-            actual: {
-                headPastLastTarget: node.head > lastTarget,
-                lentTo: opEntries('tx.takeover.lend').map((e) => String(e.takenBy)).join(','),
-                grantReturned: returned().map((e) => String(e.status)).join(','),
-                lenderReplaced: replacements.length > 0,
-                replacedLogged: opEntries('tx.replaced.stuck').length > 0,
-            },
-        });
-        // Details: the exit reached its public fallback (lent the nonce, refused at its simulation, nothing
-        // signed) and was not given up at its watchdog.
-        expect(opEntries('exit.fallback.public.submit').map((e) => e.reason)).toEqual(['anti-rug']);
-        expect(opEntries('antirug.exit.bounded-abort')).toEqual([]);
-        expect(d.result()).toBe(false);
-    });
+            // closes-finding: AUD-TX-040
+            fixedBug(ctx, 'AUD-TX-040', {
+                claim: 'dead-flashbots-taker-hash-stops-replacement-ladder',
+                correct: {
+                    headPastLastTarget: true,
+                    lentTo: 'antirug.approve,antirug.sell,antirug.sell',
+                    grantReturned: 'unused,unused,unused',
+                    lenderReplaced: true,
+                    replacedLogged: true,
+                },
+                actual: {
+                    headPastLastTarget: node.head > lastTarget,
+                    lentTo: opEntries('tx.takeover.lend')
+                        .map((e) => String(e.takenBy))
+                        .join(','),
+                    grantReturned: returned()
+                        .map((e) => String(e.status))
+                        .join(','),
+                    lenderReplaced: replacements.length > 0,
+                    replacedLogged: opEntries('tx.replaced.stuck').length > 0,
+                },
+            });
+            // Details: the exit reached its public fallback (lent the nonce, refused at its simulation, nothing
+            // signed) and was not given up at its watchdog.
+            expect(opEntries('exit.fallback.public.submit').map((e) => e.reason)).toEqual(['anti-rug']);
+            expect(opEntries('antirug.exit.bounded-abort')).toEqual([]);
+            expect(d.result()).toBe(false);
+        },
+    );
 });
 
 function giveUpMs(sc: Scenario): number {

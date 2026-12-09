@@ -62,11 +62,7 @@ import type { ChainContext, DexConfigV2, DexConfigV3 } from '../../../src/chainR
 // `vi.mock('../../../src/utils/logger')` factory before the logInfo let is
 // initialized — a TDZ ReferenceError). The runtime functions are pulled in via
 // a lazy `await import(...)` INSIDE each test, mirroring flashbotsBundleHash.test.ts.
-import type {
-    AttemptContext,
-    ReconcileConfig,
-    SubmitResult,
-} from '../../../src/utils/mevStrategies/reconciliation';
+import type { AttemptContext, ReconcileConfig, SubmitResult } from '../../../src/utils/mevStrategies/reconciliation';
 
 // -----------------------------------------------------------------------------
 // Flashbots mock harness (copied from flashbotsBundleHash.test.ts so the GREEN
@@ -211,9 +207,7 @@ function affordableFeeInputs() {
 }
 
 /** A submit closure that records every AttemptContext it was called with. */
-function recordingSubmit(
-    result: (a: AttemptContext) => SubmitResult
-): { fn: (a: AttemptContext) => Promise<SubmitResult>; calls: AttemptContext[] } {
+function recordingSubmit(result: (a: AttemptContext) => SubmitResult): { fn: (a: AttemptContext) => Promise<SubmitResult>; calls: AttemptContext[] } {
     const calls: AttemptContext[] = [];
     const fn = vi.fn(async (a: AttemptContext) => {
         calls.push({ ...a });
@@ -265,9 +259,7 @@ beforeEach(() => {
     waitResolution = 1; // misreport-but-landed default for this file
     sendBundleMock.mockResolvedValue({
         bundleHash: STUB_BUNDLE_HASH,
-        bundleTransactions: [
-            { hash: STUB_MINED_HASH, signedTransaction: STUB_SIGNED_TX, account: '0x', nonce: 42 },
-        ],
+        bundleTransactions: [{ hash: STUB_MINED_HASH, signedTransaction: STUB_SIGNED_TX, account: '0x', nonce: 42 }],
         wait: () => Promise.resolve(waitResolution),
         simulate: () => Promise.resolve({}),
         receipts: () => Promise.resolve([]),
@@ -324,10 +316,7 @@ describe('STOP-THE-LINE-02 — inclusion reconciliation (false-negative harm #1)
         // (op flashbots.bundle.included with the mined hash) and the shared loop returns it after its
         // own receipt check (AUD-TX-020). Before: the library said "not included" and the shared
         // loop's reconcile found the landed tx (op mev.reconcile.included).
-        expect(logInfo).toHaveBeenCalledWith(
-            expect.objectContaining({ op: 'flashbots.bundle.included', minedTxHash: STUB_MINED_HASH }),
-            expect.any(String),
-        );
+        expect(logInfo).toHaveBeenCalledWith(expect.objectContaining({ op: 'flashbots.bundle.included', minedTxHash: STUB_MINED_HASH }), expect.any(String));
     });
 
     it('false-negative-loses-position: flashbots wait()=2 (AccountNonceTooHigh) but receipt.status===1 → returns real hash', async () => {
@@ -376,10 +365,7 @@ describe('STOP-THE-LINE-02 — inclusion reconciliation (false-negative harm #1)
         // NOT trigger a second submit.
         expect(postSpy).toHaveBeenCalledTimes(1);
         // The timeout was logged as a deferral, NOT a failure.
-        expect(logWarn).toHaveBeenCalledWith(
-            expect.objectContaining({ op: 'bloxroute.relay.timeout' }),
-            expect.any(String),
-        );
+        expect(logWarn).toHaveBeenCalledWith(expect.objectContaining({ op: 'bloxroute.relay.timeout' }), expect.any(String));
         postSpy.mockRestore();
     });
 
@@ -407,10 +393,7 @@ describe('STOP-THE-LINE-02 — inclusion reconciliation (false-negative harm #1)
         // helper (src/utils/txSettle.ts), which never reads ethers' wait(): it reads the receipt itself,
         // so the rejecting wait() is never consulted and the landed tx is reported settled 'mined' under
         // its own hash (was: the rejected wait logged as 'passthrough.wait.timeout', then the reconcile).
-        expect(logInfo).toHaveBeenCalledWith(
-            expect.objectContaining({ op: 'tx.settle.settled', outcome: 'mined', hash: STUB_MINED_HASH }),
-            expect.any(String),
-        );
+        expect(logInfo).toHaveBeenCalledWith(expect.objectContaining({ op: 'tx.settle.settled', outcome: 'mined', hash: STUB_MINED_HASH }), expect.any(String));
     });
 });
 
@@ -453,9 +436,9 @@ describe('STOP-THE-LINE-02 — nonce-safe retry (double-spend harm #2)', () => {
         // fired (attempt-0 genuinely not-landed), then status 1 (attempt-1 landed).
         const provider = createMockProvider({
             getTransactionCount: vi.fn().mockResolvedValue(42),
-            getTransactionReceipt: vi.fn().mockImplementation(async () =>
-                sendBundleMock.mock.calls.length >= 2 ? { status: 1, blockNumber: 25182801 } : null
-            ),
+            getTransactionReceipt: vi
+                .fn()
+                .mockImplementation(async () => (sendBundleMock.mock.calls.length >= 2 ? { status: 1, blockNumber: 25182801 } : null)),
         }) as unknown as JsonRpcProvider;
         const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
 
@@ -488,13 +471,8 @@ describe('STOP-THE-LINE-02 — nonce-safe retry (double-spend harm #2)', () => {
         //   probe during attempt-0 reconcile    → null (not yet mined)
         //   probe during nonce-advanced reconcile→ {status:1} (landed)
         const provider = createMockProvider({
-            getTransactionCount: vi.fn()
-                .mockResolvedValueOnce(42)
-                .mockResolvedValueOnce(42)
-                .mockResolvedValue(43),
-            getTransactionReceipt: vi.fn()
-                .mockResolvedValueOnce(null)
-                .mockResolvedValue({ status: 1, blockNumber: 25182801 }),
+            getTransactionCount: vi.fn().mockResolvedValueOnce(42).mockResolvedValueOnce(42).mockResolvedValue(43),
+            getTransactionReceipt: vi.fn().mockResolvedValueOnce(null).mockResolvedValue({ status: 1, blockNumber: 25182801 }),
         }) as unknown as JsonRpcProvider;
 
         const submit = recordingSubmit(() => ({
@@ -503,13 +481,7 @@ describe('STOP-THE-LINE-02 — nonce-safe retry (double-spend harm #2)', () => {
             nativeConfirmed: false, // native confirm lies "not included"
         }));
 
-        const result = await submitWithReconciliation(
-            submit.fn,
-            wallet,
-            provider,
-            tinyCfg(),
-            affordableFeeInputs(),
-        );
+        const result = await submitWithReconciliation(submit.fn, wallet, provider, tinyCfg(), affordableFeeInputs());
 
         // The prior attempt's tx is reconciled as included → real hash returned.
         expect(result).toBe(STUB_MINED_HASH);
@@ -549,25 +521,14 @@ describe('STOP-THE-LINE-02 — mined-but-reverted (false-success harm #4)', () =
         }));
 
         await expect(
-            submitWithReconciliation(
-                submit.fn,
-                wallet,
-                provider,
-                tinyCfg(),
-                affordableFeeInputs(),
-                { info: logInfo, warn: logWarn, error: logError },
-                alert,
-            ),
+            submitWithReconciliation(submit.fn, wallet, provider, tinyCfg(), affordableFeeInputs(), { info: logInfo, warn: logWarn, error: logError }, alert),
         ).rejects.toThrow(/REVERTED/i);
 
         // No same-nonce resubmit: submit fired exactly once.
         expect(submit.fn).toHaveBeenCalledTimes(1);
         // D-ALERTS: a genuine failure raised a structured alert + the dotted op.
         expect(alert).toHaveBeenCalledTimes(1);
-        expect(logError).toHaveBeenCalledWith(
-            expect.objectContaining({ op: 'mev.reconcile.mined-but-reverted' }),
-            expect.any(String),
-        );
+        expect(logError).toHaveBeenCalledWith(expect.objectContaining({ op: 'mev.reconcile.mined-but-reverted' }), expect.any(String));
     });
 
     it('mined-but-reverted false-success: flashbots strategy receipt.status===0 → throws, exactly one sendBundle (per-strategy)', async () => {
@@ -583,9 +544,7 @@ describe('STOP-THE-LINE-02 — mined-but-reverted (false-success harm #4)', () =
         }) as unknown as JsonRpcProvider;
         const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
 
-        await expect(
-            strategy.sendTransaction(STUB_TX_REQ, makeWallet(), provider, 3),
-        ).rejects.toThrow(/REVERTED/i);
+        await expect(strategy.sendTransaction(STUB_TX_REQ, makeWallet(), provider, 3)).rejects.toThrow(/REVERTED/i);
 
         // No same-nonce resubmit: exactly one sendBundle fired.
         expect(sendBundleMock).toHaveBeenCalledTimes(1);
@@ -601,9 +560,7 @@ describe('STOP-THE-LINE-02 — mined-but-reverted (false-success harm #4)', () =
 
 describe('STOP-THE-LINE-02 — fee escalation affordability (stranded-exit harm #5)', () => {
     it('stranded-exit: fee ceiling clamps so walletBalance - buyMaxCost - reservedSellGas >= 0; attempt-0 unaffordable → fails cleanly, no submit (helper-logic, plan 21.1-02)', async () => {
-        const { submitWithReconciliation, computeAffordablePriorityFee } = await import(
-            '../../../src/utils/mevStrategies/reconciliation'
-        );
+        const { submitWithReconciliation, computeAffordablePriorityFee } = await import('../../../src/utils/mevStrategies/reconciliation');
 
         // Part A — the clamp itself (computeAffordablePriorityFee, pure): with a
         // generous balance the escalated fee is clamped to min(ceiling, bound) and
@@ -673,10 +630,7 @@ describe('STOP-THE-LINE-02 — fee escalation affordability (stranded-exit harm 
         // preserved — we never strand an unsellable position).
         expect(submit.fn).not.toHaveBeenCalled();
         expect(alert).toHaveBeenCalledTimes(1);
-        expect(logError).toHaveBeenCalledWith(
-            expect.objectContaining({ op: 'mev.escalation.unaffordable' }),
-            expect.any(String),
-        );
+        expect(logError).toHaveBeenCalledWith(expect.objectContaining({ op: 'mev.escalation.unaffordable' }), expect.any(String));
     });
 });
 
@@ -847,10 +801,7 @@ describe('CR-01 — affordability/ceiling clamp is the final authority on the su
         // Fail-clean: the ceiling-hit alert + dotted op fired (D-ALERTS), and the
         // helper threw rather than bidding above the affordable cap to chase inclusion.
         expect(alert).toHaveBeenCalled();
-        expect(logError).toHaveBeenCalledWith(
-            expect.objectContaining({ op: 'mev.escalation.ceiling-hit' }),
-            expect.any(String),
-        );
+        expect(logError).toHaveBeenCalledWith(expect.objectContaining({ op: 'mev.escalation.ceiling-hit' }), expect.any(String));
     });
 });
 
@@ -918,10 +869,7 @@ describe('D-RECORD-REAL-HASH — buy row records the real hash', () => {
         const insertTrade = { run: insertTradeRun };
 
         // The production buy success path, reduced to its persistence wiring.
-        async function persistBuyRow(
-            sendTxWithRetry: () => Promise<string>,
-            poolType: 'v2' | 'v3',
-        ) {
+        async function persistBuyRow(sendTxWithRetry: () => Promise<string>, poolType: 'v2' | 'v3') {
             const realHash = await sendTxWithRetry();
             insertTrade.run({
                 token: '0xtoken',
@@ -978,7 +926,10 @@ describe('D-RECORD-REAL-HASH — buy row records the real hash', () => {
         const v3 = botCtx();
         await bot.handleNewV3PoolForChain(asCtx(v3), v3.chain.dexes[1] as unknown as DexConfigV3, V3_TOKEN, BOT_WETH, FEE_TIER, V3_POOL, 100);
         const rows = insertTradeRunSpy.mock.calls.map((c) => c[0] as { poolType: string; txHash: string; status: string });
-        expect(rows.map((r) => r.poolType), 'buy rows').toEqual(['v2', 'v3']);
+        expect(
+            rows.map((r) => r.poolType),
+            'buy rows',
+        ).toEqual(['v2', 'v3']);
         expect(rows[0].txHash, 'v2 buy row tx hash').toBe(REAL_HASH);
         expect(rows[1].txHash, 'v3 buy row tx hash').toBe(REAL_HASH);
         expect(rows.map((r) => r.status)).toEqual(['pending', 'pending']);
@@ -986,10 +937,15 @@ describe('D-RECORD-REAL-HASH — buy row records the real hash', () => {
         // sends one private approval through the same tx manager on the 'sell' leg; the buy sends are the
         // ones on the 'buy' leg (was: two sendTxWithRetry calls in all, before approve-at-buy existed).
         const legOf = (c: unknown[]): string | undefined => (c[6] as { leg?: string } | undefined)?.leg;
-        expect(sendTxWithRetrySpy.mock.calls.filter((c) => legOf(c) === 'buy'), 'buy sends').toHaveLength(2);
+        expect(
+            sendTxWithRetrySpy.mock.calls.filter((c) => legOf(c) === 'buy'),
+            'buy sends',
+        ).toHaveLength(2);
         // approve-at-buy is not awaited by the handler (and estimates its approval first, 24-16 Task 5), so
         // the count is taken once both have reached the tx manager.
-        await vi.waitFor(() => expect(sendTxWithRetrySpy.mock.calls.filter((c) => legOf(c) !== 'buy').map(legOf), 'approve-at-buy sends').toEqual(['sell', 'sell']));
+        await vi.waitFor(() =>
+            expect(sendTxWithRetrySpy.mock.calls.filter((c) => legOf(c) !== 'buy').map(legOf), 'approve-at-buy sends').toEqual(['sell', 'sell']),
+        );
 
         // (3) The seam: while another holder has the wallet's real nonce lock (taken with the
         // address in lower case, so the lock is keyed by the wallet's own address), a submit
@@ -1003,7 +959,14 @@ describe('D-RECORD-REAL-HASH — buy row records the real hash', () => {
         // the caller's transaction (a gas limit under the cap stays as built).
         const txBuilder = async (): Promise<TransactionRequest> => ({ to: BOT_WETH, gasLimit: 21_000n });
         let release: () => void = () => undefined;
-        const held = nonceAuthority.withNonceLock('eth', BOT_WALLET.toLowerCase(), () => new Promise<void>((r) => { release = r; }));
+        const held = nonceAuthority.withNonceLock(
+            'eth',
+            BOT_WALLET.toLowerCase(),
+            () =>
+                new Promise<void>((r) => {
+                    release = r;
+                }),
+        );
         try {
             await eventLoopTurn();
             // Plan 24-25 Task 2 (AUD-BUY-053, WR-08): with the buy's write-ahead intent (the intent-less
@@ -1169,7 +1132,9 @@ function installBotMocks(): void {
         clearLpBaseline: noop,
     }));
     vi.doMock('../../../src/utils/db', () => ({
-        listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
+        listChainStops: { all: () => [] },
+        insertChainStop: { run: () => ({ changes: 1 }) },
+        deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
         db: { prepare: () => ({ all: () => [], get: noop, run: noop }) },
         insertTrade: { run: insertTradeRunSpy },
         // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -1203,7 +1168,10 @@ function installBotMocks(): void {
         appendIntentHash: { run: () => undefined },
         resolveBuyIntent: { run: () => undefined },
         getBuyIntent: { get: () => undefined },
-        insertTradeAndLinkIntent: (_id: number, p: unknown) => { insertTradeRunSpy(p); return 1; },
+        insertTradeAndLinkIntent: (_id: number, p: unknown) => {
+            insertTradeRunSpy(p);
+            return 1;
+        },
         isTokenSniped: { get: () => undefined },
         updateTradeStatus: { run: noop },
         getTradeIdForPendingToken: { get: () => ({ id: TRADE_ID }) },
@@ -1329,50 +1297,57 @@ describe('STOP-THE-LINE-03 — V2 safety bank fires no real buy (V2-unsafe-real-
     // walk of every src/ module found by a directory walk (test/helpers/sourceGraph.ts), (3) the
     // real simulateSwapForChain against a fake router. Explicit limit: (2) builds one program over
     // src/ (measured in 23-19-SUMMARY.md).
-    it('V2-unsafe-real-buy (STOP-THE-LINE-03): hasHighTransferTaxForChain is not exported and named by no src/ code, and the real simulateSwapForChain calls swapExactETHForTokens only through staticCall (VALIDATION harm-prevention #6)', { timeout: 60_000 }, async () => {
-        // GREEN (21.1-03): STOP-THE-LINE-03's observables. The authoritative buy+sell-tax gate
-        // is the on-chain simulateHoneypotRoundtrip (HONEY-07/09, fail-closed), unchanged.
+    it(
+        'V2-unsafe-real-buy (STOP-THE-LINE-03): hasHighTransferTaxForChain is not exported and named by no src/ code, and the real simulateSwapForChain calls swapExactETHForTokens only through staticCall (VALIDATION harm-prevention #6)',
+        { timeout: 60_000 },
+        async () => {
+            // GREEN (21.1-03): STOP-THE-LINE-03's observables. The authoritative buy+sell-tax gate
+            // is the on-chain simulateHoneypotRoundtrip (HONEY-07/09, fail-closed), unchanged.
 
-        // (1) The tokenSafety module does not export the removed function.
-        const tokenSafety = (await import('../../../src/utils/tokenSafety')) as Record<string, unknown>;
-        expect(Object.keys(tokenSafety).filter((k) => k === FN), 'tokenSafety exports').toEqual([]);
+            // (1) The tokenSafety module does not export the removed function.
+            const tokenSafety = (await import('../../../src/utils/tokenSafety')) as Record<string, unknown>;
+            expect(
+                Object.keys(tokenSafety).filter((k) => k === FN),
+                'tokenSafety exports',
+            ).toEqual([]);
 
-        // (2) No src/ code names it: every identifier and string literal of every src/ module
-        // (comments are not nodes, so the tombstone comments that name it do not count).
-        const offenders = [...loadRepoModules(['src']).values()].flatMap((m) => linesNaming(m.sf, FN).map((line) => `${m.file}:${line}`));
-        expect(offenders, 'src code naming the removed function').toEqual([]);
+            // (2) No src/ code names it: every identifier and string literal of every src/ module
+            // (comments are not nodes, so the tombstone comments that name it do not count).
+            const offenders = [...loadRepoModules(['src']).values()].flatMap((m) => linesNaming(m.sf, FN).map((line) => `${m.file}:${line}`));
+            expect(offenders, 'src code naming the removed function').toEqual([]);
 
-        // (3) The kept read-only sibling: the real simulateSwapForChain against a router whose
-        // runner answers eth_call and refuses (and records) any sent transaction. It must return
-        // true from one swapExactETHForTokens call and send nothing.
-        const { ROUTER_ABI } = await import('../../../src/utils/abis');
-        const routerIface = new Interface(ROUTER_ABI);
-        const calls: string[] = [];
-        const sent: unknown[] = [];
-        const runner = {
-            provider: null,
-            call: async (tx: { data?: string }): Promise<string> => {
-                calls.push(routerIface.parseTransaction({ data: String(tx.data) })?.name ?? 'unknown');
-                return routerIface.encodeFunctionResult('swapExactETHForTokens', [[parseEther('0.01'), 1_000_000n]]);
-            },
-            sendTransaction: async (tx: unknown): Promise<never> => {
-                sent.push(tx);
-                throw new Error('a real swap transaction was sent');
-            },
-        };
-        const noop = (): void => undefined;
-        const ctx = {
-            chain: { wethAddress: BOT_WETH, snipeAmount: '0.01' },
-            httpProvider: runner,
-            wallet: { address: '0x1111111111111111111111111111111111111111' },
-            log: { info: noop, warn: noop, error: noop, debug: noop },
-        };
-        const simulateSwapForChain = tokenSafety.simulateSwapForChain as (c: unknown, router: string, token: string) => Promise<boolean>;
-        const ok = await simulateSwapForChain(ctx, '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D', V2_TOKEN);
-        expect(sent.length, 'swap transactions sent by the safety simulation').toBe(0);
-        expect(calls).toEqual(['swapExactETHForTokens']);
-        expect(ok).toBe(true);
-    });
+            // (3) The kept read-only sibling: the real simulateSwapForChain against a router whose
+            // runner answers eth_call and refuses (and records) any sent transaction. It must return
+            // true from one swapExactETHForTokens call and send nothing.
+            const { ROUTER_ABI } = await import('../../../src/utils/abis');
+            const routerIface = new Interface(ROUTER_ABI);
+            const calls: string[] = [];
+            const sent: unknown[] = [];
+            const runner = {
+                provider: null,
+                call: async (tx: { data?: string }): Promise<string> => {
+                    calls.push(routerIface.parseTransaction({ data: String(tx.data) })?.name ?? 'unknown');
+                    return routerIface.encodeFunctionResult('swapExactETHForTokens', [[parseEther('0.01'), 1_000_000n]]);
+                },
+                sendTransaction: async (tx: unknown): Promise<never> => {
+                    sent.push(tx);
+                    throw new Error('a real swap transaction was sent');
+                },
+            };
+            const noop = (): void => undefined;
+            const ctx = {
+                chain: { wethAddress: BOT_WETH, snipeAmount: '0.01' },
+                httpProvider: runner,
+                wallet: { address: '0x1111111111111111111111111111111111111111' },
+                log: { info: noop, warn: noop, error: noop, debug: noop },
+            };
+            const simulateSwapForChain = tokenSafety.simulateSwapForChain as (c: unknown, router: string, token: string) => Promise<boolean>;
+            const ok = await simulateSwapForChain(ctx, '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D', V2_TOKEN);
+            expect(sent.length, 'swap transactions sent by the safety simulation').toBe(0);
+            expect(calls).toEqual(['swapExactETHForTokens']);
+            expect(ok).toBe(true);
+        },
+    );
 });
 
 /** Line numbers (1-based) of identifiers and string literals in sf whose text is exactly name. */

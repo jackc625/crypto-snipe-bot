@@ -142,7 +142,9 @@ async function firstQuoteFailure(persistent: boolean): Promise<{ protectedOrOper
             }
             // The poll loop runs: at least one exit quote per poll interval.
             expect(exitQuotes(sc).length - quotesBeforeObservation).toBeGreaterThanOrEqual(6);
-            const observedAlerts = recordedAlerts().slice(fromAlert).map((a) => String(a.message));
+            const observedAlerts = recordedAlerts()
+                .slice(fromAlert)
+                .map((a) => String(a.message));
             if (persistent) {
                 // One alert at EXIT_NULL_QUOTE_ALERT_COUNT consecutive null quotes, about this position, never one per poll.
                 expect(observedAlerts).toHaveLength(1);

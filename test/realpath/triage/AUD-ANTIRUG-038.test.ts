@@ -82,65 +82,90 @@ async function drive(sc: Scenario, opts: { done: () => boolean; windowMs: number
 }
 
 describe('AUD-ANTIRUG-038: an anti-rug attempt that outlasts the retry window and fails is not retried', () => {
-    it('long-failed-attempt-not-retried: an ETH anti-rug retry that fails after more than ETH_ANTIRUG_RETRY_BLOCKS blocks is retried on the next block and sells', { timeout: 300_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...liveOverrides(TRIGGERS), MEV_CONFIRM_WINDOW_MS: String(CONFIRM_WINDOW_MS) } })) as Scenario<'v2'>;
-        const { node } = sc;
-        liveGates(sc, TRIGGERS);
-        const pos = await heldPosition(sc);
-        // The router allowance is in place, so each attempt's first transaction is its sell.
-        node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
+    it(
+        'long-failed-attempt-not-retried: an ETH anti-rug retry that fails after more than ETH_ANTIRUG_RETRY_BLOCKS blocks is retried on the next block and sells',
+        { timeout: 300_000 },
+        async (ctx) => {
+            const sc = (await createScenario({
+                chain: 'eth',
+                dexType: 'v2',
+                overrides: { ...liveOverrides(TRIGGERS), MEV_CONFIRM_WINDOW_MS: String(CONFIRM_WINDOW_MS) },
+            })) as Scenario<'v2'>;
+            const { node } = sc;
+            liveGates(sc, TRIGGERS);
+            const pos = await heldPosition(sc);
+            // The router allowance is in place, so each attempt's first transaction is its sell.
+            node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
 
-        const fromLog = recordedLogs().length;
-        const fromAlerts = recordedAlerts().length;
-        let phase: 1 | 2 | 3 = 1;
-        const dispatched = (): boolean => opLogged('antirug.exit.dispatch', fromLog);
-        const simRefusal = node.failNext('eth_callBundle', { after: () => phase === 1 && dispatched(), error: { code: -32000, message: 'transaction underpriced' } });
-        const sendRefusal = node.failNext('eth_sendRawTransaction', { times: 1_000, after: () => phase < 3 && dispatched(), error: { code: -32000, message: 'transaction underpriced' } });
-        const failures = (): number => opEntries('antirug.escape.retry-pending', fromLog).length;
+            const fromLog = recordedLogs().length;
+            const fromAlerts = recordedAlerts().length;
+            let phase: 1 | 2 | 3 = 1;
+            const dispatched = (): boolean => opLogged('antirug.exit.dispatch', fromLog);
+            const simRefusal = node.failNext('eth_callBundle', {
+                after: () => phase === 1 && dispatched(),
+                error: { code: -32000, message: 'transaction underpriced' },
+            });
+            const sendRefusal = node.failNext('eth_sendRawTransaction', {
+                times: 1_000,
+                after: () => phase < 3 && dispatched(),
+                error: { code: -32000, message: 'transaction underpriced' },
+            });
+            const failures = (): number => opEntries('antirug.escape.retry-pending', fromLog).length;
 
-        await afterExitPoll(sc);
-        const pull = await pullLiquidity(sc, { removeBps: 9_500n });
-        await stepUntilTrue(() => opLogged('antirug.confirm-gate.scheduled', fromLog), { what: 'the anti-rug confirm gate being scheduled', maxSteps: 2_000 });
-        node.mine({ include: [] });
-        await stepUntilTrue(dispatched, { what: 'the anti-rug exit being dispatched', maxSteps: 2_000 });
-        const rugEventId = `trade:${pos.tradeId}@${pull.hash.toLowerCase().slice(0, 18)}`;
-        const ended = (): boolean => opLogged('antirug.retry.exhausted', fromLog) || opEntries('antirug.escape.done', fromLog).some((e) => e.rugEventId === rugEventId);
+            await afterExitPoll(sc);
+            const pull = await pullLiquidity(sc, { removeBps: 9_500n });
+            await stepUntilTrue(() => opLogged('antirug.confirm-gate.scheduled', fromLog), {
+                what: 'the anti-rug confirm gate being scheduled',
+                maxSteps: 2_000,
+            });
+            node.mine({ include: [] });
+            await stepUntilTrue(dispatched, { what: 'the anti-rug exit being dispatched', maxSteps: 2_000 });
+            const rugEventId = `trade:${pos.tradeId}@${pull.hash.toLowerCase().slice(0, 18)}`;
+            const ended = (): boolean =>
+                opLogged('antirug.retry.exhausted', fromLog) || opEntries('antirug.escape.done', fromLog).some((e) => e.rugEventId === rugEventId);
 
-        // Phase 1: the first attempt fails at once.
-        await drive(sc, { done: () => failures() >= 1 || ended(), windowMs: ATTEMPT_MAX_MS, bundlesLand: () => false });
-        phase = 2;
-        // Phase 2: the retry is the long attempt.
-        await drive(sc, { done: () => opEntries('antirug.escape.retry', fromLog).length >= 1 || ended(), windowMs: ATTEMPT_MAX_MS, bundlesLand: () => false });
-        const longStartedAt = Date.now();
-        await drive(sc, { done: () => failures() >= 2 || ended(), windowMs: ATTEMPT_MAX_MS, bundlesLand: () => false });
-        const longAttemptMs = Date.now() - longStartedAt;
-        const headAtLongFailure = node.head;
-        phase = 3;
-        // Phase 3: the network works.
-        const fromRetry = recordedLogs().length;
-        await drive(sc, { done: ended, windowMs: AFTER_FAILURE_MS, bundlesLand: () => true });
-        const retry = opEntries('antirug.escape.retry', fromRetry)[0];
-        const done = opEntries('antirug.escape.done', fromLog).find((e) => e.rugEventId === rugEventId);
+            // Phase 1: the first attempt fails at once.
+            await drive(sc, { done: () => failures() >= 1 || ended(), windowMs: ATTEMPT_MAX_MS, bundlesLand: () => false });
+            phase = 2;
+            // Phase 2: the retry is the long attempt.
+            await drive(sc, {
+                done: () => opEntries('antirug.escape.retry', fromLog).length >= 1 || ended(),
+                windowMs: ATTEMPT_MAX_MS,
+                bundlesLand: () => false,
+            });
+            const longStartedAt = Date.now();
+            await drive(sc, { done: () => failures() >= 2 || ended(), windowMs: ATTEMPT_MAX_MS, bundlesLand: () => false });
+            const longAttemptMs = Date.now() - longStartedAt;
+            const headAtLongFailure = node.head;
+            phase = 3;
+            // Phase 3: the network works.
+            const fromRetry = recordedLogs().length;
+            await drive(sc, { done: ended, windowMs: AFTER_FAILURE_MS, bundlesLand: () => true });
+            const retry = opEntries('antirug.escape.retry', fromRetry)[0];
+            const done = opEntries('antirug.escape.done', fromLog).find((e) => e.rugEventId === rugEventId);
 
-        // closes-finding: AUD-ANTIRUG-038
-        fixedBug(ctx, 'AUD-ANTIRUG-038', {
-            claim: 'long-failed-attempt-not-retried',
-            correct: { retriedOnNextBlock: true, escapeOutcome: 'sold', exhaustedAlerts: 0 },
-            actual: {
-                retriedOnNextBlock: retry !== undefined && Number(retry.block) <= headAtLongFailure + 1,
-                escapeOutcome: done?.outcome ?? null,
-                exhaustedAlerts: recordedAlerts().slice(fromAlerts).filter((a) => /ANTI-RUG RETRY EXHAUSTED/.test(a.message)).length,
-            },
-        });
-        // Details: the premise (the first attempt failed at once, the retry failed with the position held after
-        // more than the window of blocks, no watchdog gave it up) and the default window.
-        expect(sc.ctx.chain.antiRug.retryBlocks).toBe(25);
-        expect(simRefusal.fired).toBe(1);
-        expect(sendRefusal.fired).toBeGreaterThanOrEqual(2);
-        expect(longAttemptMs).toBeGreaterThan(sc.ctx.chain.antiRug.retryBlocks * BLOCK_MS);
-        expect(failures()).toBe(2);
-        expect(opLogged('antirug.exit.bounded-abort', fromLog)).toBe(false);
-        // The trade row agrees with the escape: sold when it sold, still held otherwise.
-        expect(buyRow(sc)!.status).toBe(done?.outcome === 'sold' ? 'sold' : 'pending');
-    });
+            // closes-finding: AUD-ANTIRUG-038
+            fixedBug(ctx, 'AUD-ANTIRUG-038', {
+                claim: 'long-failed-attempt-not-retried',
+                correct: { retriedOnNextBlock: true, escapeOutcome: 'sold', exhaustedAlerts: 0 },
+                actual: {
+                    retriedOnNextBlock: retry !== undefined && Number(retry.block) <= headAtLongFailure + 1,
+                    escapeOutcome: done?.outcome ?? null,
+                    exhaustedAlerts: recordedAlerts()
+                        .slice(fromAlerts)
+                        .filter((a) => /ANTI-RUG RETRY EXHAUSTED/.test(a.message)).length,
+                },
+            });
+            // Details: the premise (the first attempt failed at once, the retry failed with the position held after
+            // more than the window of blocks, no watchdog gave it up) and the default window.
+            expect(sc.ctx.chain.antiRug.retryBlocks).toBe(25);
+            expect(simRefusal.fired).toBe(1);
+            expect(sendRefusal.fired).toBeGreaterThanOrEqual(2);
+            expect(longAttemptMs).toBeGreaterThan(sc.ctx.chain.antiRug.retryBlocks * BLOCK_MS);
+            expect(failures()).toBe(2);
+            expect(opLogged('antirug.exit.bounded-abort', fromLog)).toBe(false);
+            // The trade row agrees with the escape: sold when it sold, still held otherwise.
+            expect(buyRow(sc)!.status).toBe(done?.outcome === 'sold' ? 'sold' : 'pending');
+        },
+    );
 });

@@ -209,16 +209,13 @@ vi.mock('../../../src/anti-rug/detector', () => ({
 // The ONE reconcile spy (mirrors noDoubleBuyReconcile.test.ts). Controls the
 // private-leg / guard outcome. Default 'not-landed' so the public branch runs.
 const reconcileCalls: { hash: string; nonce: number }[] = [];
-let reconcileImpl: (hash: string, nonce: number) => { outcome: string; hash?: string; receipt?: unknown } =
-    () => ({ outcome: 'not-landed' });
+let reconcileImpl: (hash: string, nonce: number) => { outcome: string; hash?: string; receipt?: unknown } = () => ({ outcome: 'not-landed' });
 const reconcileInclusionMock = vi.fn(async (hash: string, nonce: number) => {
     reconcileCalls.push({ hash, nonce });
     return reconcileImpl(hash, nonce);
 });
 vi.mock('../../../src/utils/mevStrategies/reconciliation', async () => {
-    const actual = await vi.importActual<
-        typeof import('../../../src/utils/mevStrategies/reconciliation')
-    >('../../../src/utils/mevStrategies/reconciliation');
+    const actual = await vi.importActual<typeof import('../../../src/utils/mevStrategies/reconciliation')>('../../../src/utils/mevStrategies/reconciliation');
     return { ...actual, reconcileInclusion: reconcileInclusionMock };
 });
 
@@ -249,10 +246,20 @@ const swapFoTEstimateMock = vi.fn().mockResolvedValue(200_000n);
 // method. swapFoTBuyMock stays the public buy's broadcast: populateTransaction records the router call's
 // arguments and the broadcast calls swapFoTBuyMock with them (its result is the sent transaction, as before).
 let lastPublicPopulate: unknown[] = [];
-(swapFoTBuyMock as unknown as { populateTransaction: (...args: unknown[]) => Promise<Record<string, unknown>> }).populateTransaction = async (...args: unknown[]) => {
+(swapFoTBuyMock as unknown as { populateTransaction: (...args: unknown[]) => Promise<Record<string, unknown>> }).populateTransaction = async (
+    ...args: unknown[]
+) => {
     lastPublicPopulate = args;
     const overrides = args[args.length - 1] as Record<string, unknown>;
-    return { to: '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D', data: '0x', value: overrides.value, gasLimit: overrides.gasLimit, ...(overrides.maxFeePerGas !== undefined ? { maxFeePerGas: overrides.maxFeePerGas, maxPriorityFeePerGas: overrides.maxPriorityFeePerGas, type: 2 } : {}) };
+    return {
+        to: '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D',
+        data: '0x',
+        value: overrides.value,
+        gasLimit: overrides.gasLimit,
+        ...(overrides.maxFeePerGas !== undefined
+            ? { maxFeePerGas: overrides.maxFeePerGas, maxPriorityFeePerGas: overrides.maxPriorityFeePerGas, type: 2 }
+            : {}),
+    };
 };
 const broadcastPublicBuy = vi.fn(async () => swapFoTBuyMock(...lastPublicPopulate));
 /** A real signature of the populated public buy (any key: the hash only goes to the stubbed intent row). */
@@ -320,7 +327,12 @@ function buildCtx() {
             mevConfig: {},
             wethAddress: WETH,
             snipeAmount: '0.01',
-            gas: { multiplier: 1.2, maxGasLimit: 500_000n, /* AUD-TX-019: mock fees are not this chain's real ones; the ceiling is not under test here */ ...NON_BINDING_GAS_CEILINGS, /* AUD-TX-016: ETH-sized mock fees, ETH tip schedule */ ...ETH_TIP_SCHEDULE },
+            gas: {
+                multiplier: 1.2,
+                maxGasLimit: 500_000n,
+                /* AUD-TX-019: mock fees are not this chain's real ones; the ceiling is not under test here */ ...NON_BINDING_GAS_CEILINGS,
+                /* AUD-TX-016: ETH-sized mock fees, ETH tip schedule */ ...ETH_TIP_SCHEDULE,
+            },
         },
         wallet: makeWallet(),
         httpProvider: {
@@ -448,11 +460,11 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
         // buyAmountNative='0.01', tradeId, originalTokenAmount=POST_BUY_BALANCE).
         expect(startExitMonitorMock).toHaveBeenCalledTimes(1);
         const exitArgs = startExitMonitorMock.mock.calls[0];
-        expect(exitArgs[2]).toBe(TOKEN);            // tokenAddress
-        expect(exitArgs[3]).toBeNull();             // feeTier (V2)
-        expect(exitArgs[4]).toBe('0.01');           // buyAmountNative (deliberate amount, NOT snipeAmount-by-accident)
+        expect(exitArgs[2]).toBe(TOKEN); // tokenAddress
+        expect(exitArgs[3]).toBeNull(); // feeTier (V2)
+        expect(exitArgs[4]).toBe('0.01'); // buyAmountNative (deliberate amount, NOT snipeAmount-by-accident)
         expect(exitArgs[5]).toEqual({ kind: 'trade', tradeId: RESOLVED_TRADE_ID }); // the position (plan 24-10, AUD-BUY-002)
-        expect(exitArgs[6]).toBe(POST_BUY_BALANCE);  // originalTokenAmount (post-buy balanceOf)
+        expect(exitArgs[6]).toBe(POST_BUY_BALANCE); // originalTokenAmount (post-buy balanceOf)
 
         // ARM #2: the LP baseline (plan 24-10 Task 5, AUD-BUY-020, D-66; was snapshotLpBaseline after the
         // row): read for the resolved pair, feeTier null, before the row, and stored for the inserted
@@ -486,15 +498,15 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
         const { executeDeliberateBuy } = await import('../../../src/bot');
         const ctx = buildCtx() as unknown as Parameters<typeof executeDeliberateBuy>[0];
         // Make the broadcast wait RESOLVE so the private leg lands (landed:true).
-        (ctx.wallet as unknown as { sendTransaction: ReturnType<typeof vi.fn> }).sendTransaction =
-            vi.fn().mockResolvedValue({
-                hash: BROADCAST_HASH_H,
-                wait: vi.fn().mockResolvedValue({ status: 1, blockNumber: 18_000_055, hash: BROADCAST_HASH_H }),
-            });
+        (ctx.wallet as unknown as { sendTransaction: ReturnType<typeof vi.fn> }).sendTransaction = vi.fn().mockResolvedValue({
+            hash: BROADCAST_HASH_H,
+            wait: vi.fn().mockResolvedValue({ status: 1, blockNumber: 18_000_055, hash: BROADCAST_HASH_H }),
+        });
         // Phase 24 plan 24-05 (AUD-TX-020, OD-54, D-04): the native confirmation is checked against the
         // signed hash's receipt; the mined transaction's receipt is the same status-1 one the wait read.
-        (ctx.httpProvider as unknown as { getTransactionReceipt: ReturnType<typeof vi.fn> }).getTransactionReceipt =
-            vi.fn().mockResolvedValue({ status: 1, blockNumber: 18_000_055, blockHash: '0x' + 'b1'.repeat(32), hash: BROADCAST_HASH_H });
+        (ctx.httpProvider as unknown as { getTransactionReceipt: ReturnType<typeof vi.fn> }).getTransactionReceipt = vi
+            .fn()
+            .mockResolvedValue({ status: 1, blockNumber: 18_000_055, blockHash: '0x' + 'b1'.repeat(32), hash: BROADCAST_HASH_H });
 
         const result = await executeDeliberateBuy(ctx, TOKEN, AMOUNT_IN, V2_DEX as never);
 
@@ -517,9 +529,7 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
         // gets 'included' (late land) → ABORT the public buy, record the real hash,
         // AND arm monitoring for the held position.
         reconcileImpl = (hash: string) =>
-            hash === BROADCAST_HASH_H
-                ? { outcome: 'included', hash: BROADCAST_HASH_H, receipt: { status: 1 } }
-                : { outcome: 'not-landed' };
+            hash === BROADCAST_HASH_H ? { outcome: 'included', hash: BROADCAST_HASH_H, receipt: { status: 1 } } : { outcome: 'not-landed' };
         // Late-land: the guard reconcile returns 'included' BEFORE the chain-truth
         // balanceOf guard, so the only balanceOf read is the post-record arming read.
         balanceOfImpl = () => POST_BUY_BALANCE;
@@ -568,8 +578,7 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
     });
 
     it('(d2) inconclusive fail-closed (landed-not-ours) ARMS NOTHING', async () => {
-        reconcileImpl = (hash: string) =>
-            hash === BROADCAST_HASH_H ? { outcome: 'landed-not-ours' } : { outcome: 'not-landed' };
+        reconcileImpl = (hash: string) => (hash === BROADCAST_HASH_H ? { outcome: 'landed-not-ours' } : { outcome: 'not-landed' });
         balanceOfImpl = () => 0n;
 
         const { executeDeliberateBuy } = await import('../../../src/bot');
@@ -591,8 +600,12 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
         latestNonceValue = SUBMITTED_NONCE;
         // The baseline read before the row fails, and so does the arming's own snapshot — the exit
         // monitor must NOT be lost (plan 24-10 Task 5: the row is written without a baseline).
-        readLpBaselineImpl = async () => { throw new Error('reserves RPC failed'); };
-        snapshotLpBaselineImpl = async () => { throw new Error('reserves RPC failed'); };
+        readLpBaselineImpl = async () => {
+            throw new Error('reserves RPC failed');
+        };
+        snapshotLpBaselineImpl = async () => {
+            throw new Error('reserves RPC failed');
+        };
 
         const { executeDeliberateBuy } = await import('../../../src/bot');
         const ctx = buildCtx() as unknown as Parameters<typeof executeDeliberateBuy>[0];
@@ -610,12 +623,10 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
         expect(persistLpBaselineMock).not.toHaveBeenCalled();
         expect(registerAntiRugPositionMock).not.toHaveBeenCalled();
         // The documented baseline-failed error log fired.
-        const loggedFailed = (ctx.log.error as ReturnType<typeof vi.fn>).mock.calls.some(
-            (c: unknown[]) => {
-                const payload = c[0] as { op?: string } | undefined;
-                return payload?.op === 'antirug.baseline-snapshot-failed';
-            },
-        );
+        const loggedFailed = (ctx.log.error as ReturnType<typeof vi.fn>).mock.calls.some((c: unknown[]) => {
+            const payload = c[0] as { op?: string } | undefined;
+            return payload?.op === 'antirug.baseline-snapshot-failed';
+        });
         expect(loggedFailed).toBe(true);
     });
 });

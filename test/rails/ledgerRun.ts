@@ -63,10 +63,7 @@ interface LedgerEntry {
 
 function utcStamp(d: Date): string {
     const p = (n: number) => String(n).padStart(2, '0');
-    return (
-        `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}` +
-        `T${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}`
-    );
+    return `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}` + `T${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}`;
 }
 
 function resolveRunId(): string {
@@ -108,7 +105,9 @@ function readJson<T>(file: string): T | null {
 // Independent of core.cjs classifyHost on purpose: a second opinion on the ledger's own
 // `class` field, so a mis-classification in core.cjs cannot hide a non-loopback allowance.
 function isLoopbackHost(host: unknown): boolean {
-    let s = String(host === undefined || host === null ? '' : host).trim().toLowerCase();
+    let s = String(host === undefined || host === null ? '' : host)
+        .trim()
+        .toLowerCase();
     if (s.startsWith('[') && s.endsWith(']')) s = s.slice(1, -1);
     s = s.replace(/%.*$/, '').replace(/\.+$/, '');
     if (s === 'localhost' || s === '::1' || s === '0:0:0:0:0:0:0:1') return true;
@@ -117,7 +116,10 @@ function isLoopbackHost(host: unknown): boolean {
 }
 
 function isTelegramHost(host: unknown): boolean {
-    const s = String(host === undefined || host === null ? '' : host).trim().toLowerCase().replace(/\.+$/, '');
+    const s = String(host === undefined || host === null ? '' : host)
+        .trim()
+        .toLowerCase()
+        .replace(/\.+$/, '');
     return ['telegram.org', 't.me', 'telegram.me', 'telegram.dog'].some((d) => s === d || s.endsWith('.' + d));
 }
 
@@ -236,8 +238,14 @@ function writeSummary(runId: string, runDir: string, projectsDir: string): { fil
     for (const [label, pids] of Object.entries(workers).sort(([a], [b]) => a.localeCompare(b))) {
         workersByProject[label] = [...pids].sort((a, b) => a - b);
     }
-    const starts = projects.map((p) => p.startedAt).filter((s): s is string => typeof s === 'string').sort();
-    const finishes = projects.map((p) => p.finishedAt).filter((s): s is string => typeof s === 'string').sort();
+    const starts = projects
+        .map((p) => p.startedAt)
+        .filter((s): s is string => typeof s === 'string')
+        .sort();
+    const finishes = projects
+        .map((p) => p.finishedAt)
+        .filter((s): s is string => typeof s === 'string')
+        .sort();
 
     const summary = {
         runId,

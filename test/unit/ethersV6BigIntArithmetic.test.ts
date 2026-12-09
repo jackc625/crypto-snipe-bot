@@ -31,10 +31,7 @@ function collectTsFiles(dir: string): string[] {
     return files;
 }
 
-const SRC_FILES = [
-    ...collectTsFiles(join(ROOT, 'src')),
-    ...collectTsFiles(join(ROOT, 'scripts')),
-];
+const SRC_FILES = [...collectTsFiles(join(ROOT, 'src')), ...collectTsFiles(join(ROOT, 'scripts'))];
 
 describe('ETH6-02 (static): no BigNumber class remains in source or scripts', () => {
     it('BigNumber is not imported or referenced anywhere', () => {
@@ -51,10 +48,7 @@ describe('ETH6-02 (static): no BigNumber class remains in source or scripts', ()
             });
         }
 
-        expect(
-            violations,
-            `BigNumber (v5) still referenced in:\n${violations.join('\n')}`
-        ).toHaveLength(0);
+        expect(violations, `BigNumber (v5) still referenced in:\n${violations.join('\n')}`).toHaveLength(0);
     });
 
     it('no v5 BigNumber-specific methods (.mul, .div, .sub, .isZero, .toNumber, .toBigInt, .toHexString) remain', () => {
@@ -77,10 +71,7 @@ describe('ETH6-02 (static): no BigNumber class remains in source or scripts', ()
             });
         }
 
-        expect(
-            violations,
-            `BigNumber method chain (v5 pattern) found in:\n${violations.join('\n')}`
-        ).toHaveLength(0);
+        expect(violations, `BigNumber method chain (v5 pattern) found in:\n${violations.join('\n')}`).toHaveLength(0);
     });
 });
 

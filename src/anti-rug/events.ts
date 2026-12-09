@@ -36,8 +36,7 @@ import { ethers } from 'ethers';
  * The `to` address (4th param, indexed) is the destination of the burned
  * underlying tokens and is what the signal-2 allowlist check evaluates.
  */
-export const PAIR_BURN_EVENT =
-    'event Burn(address indexed sender, uint256 amount0, uint256 amount1, address indexed to)';
+export const PAIR_BURN_EVENT = 'event Burn(address indexed sender, uint256 amount0, uint256 amount1, address indexed to)';
 
 /**
  * Pair.Transfer (ERC-20) event — used as an alternative V2 rug-detection
@@ -45,8 +44,7 @@ export const PAIR_BURN_EVENT =
  * "burn LP without calling Burn" pattern some projects use. Pair contracts
  * are themselves ERC-20s, so the standard Transfer signature applies.
  */
-export const PAIR_TRANSFER_EVENT =
-    'event Transfer(address indexed from, address indexed to, uint256 value)';
+export const PAIR_TRANSFER_EVENT = 'event Transfer(address indexed from, address indexed to, uint256 value)';
 
 // ---------------------------------------------------------------------------
 // V3 Pool events (IUniswapV3PoolEvents.sol)
@@ -78,21 +76,13 @@ export const POOL_COLLECT_EVENT =
 // failure at unit-test time, not silently as a monitor that never fires.
 // ---------------------------------------------------------------------------
 
-export const PAIR_BURN_TOPIC: string = ethers.id(
-    'Burn(address,uint256,uint256,address)'
-);
+export const PAIR_BURN_TOPIC: string = ethers.id('Burn(address,uint256,uint256,address)');
 
-export const PAIR_TRANSFER_TOPIC: string = ethers.id(
-    'Transfer(address,address,uint256)'
-);
+export const PAIR_TRANSFER_TOPIC: string = ethers.id('Transfer(address,address,uint256)');
 
-export const POOL_BURN_TOPIC: string = ethers.id(
-    'Burn(address,int24,int24,uint128,uint256,uint256)'
-);
+export const POOL_BURN_TOPIC: string = ethers.id('Burn(address,int24,int24,uint128,uint256,uint256)');
 
-export const POOL_COLLECT_TOPIC: string = ethers.id(
-    'Collect(address,address,int24,int24,uint128,uint128)'
-);
+export const POOL_COLLECT_TOPIC: string = ethers.id('Collect(address,address,int24,int24,uint128,uint128)');
 
 // ---------------------------------------------------------------------------
 // Canonical burn destination
@@ -126,6 +116,10 @@ export const DEAD_ADDRESS: string = '0x000000000000000000000000000000000000dead'
  * recordings guard reserves for named hash fields.
  */
 export function rugEventIdOf(positionKey: string, log: { transactionHash?: string | null; blockHash?: string | null; index?: number }): string {
-    const tx = log.transactionHash ? log.transactionHash.toLowerCase().slice(0, 18) : `${String(log.blockHash ?? 'unknown').toLowerCase().slice(0, 18)}#${String(log.index ?? '?')}`;
+    const tx = log.transactionHash
+        ? log.transactionHash.toLowerCase().slice(0, 18)
+        : `${String(log.blockHash ?? 'unknown')
+              .toLowerCase()
+              .slice(0, 18)}#${String(log.index ?? '?')}`;
     return `${positionKey}@${tx}`;
 }

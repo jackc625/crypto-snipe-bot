@@ -38,14 +38,21 @@ describe("AUD-SCRIPTS-024: R9 on a one-version-behind copy holding 'mainnet' row
         const db = new Database(path.join(folder, 'data', 'bot.db'));
         try {
             migrateSchema(db);
-            const ins = db.prepare("INSERT INTO trades (token, chain, action, amount_in, amount_out, gas_cost, tx_hash, status, timestamp, dex_name) VALUES (?, 'mainnet', ?, ?, ?, ?, ?, 'sold', ?, 'uniswap-v2')");
+            const ins = db.prepare(
+                "INSERT INTO trades (token, chain, action, amount_in, amount_out, gas_cost, tx_hash, status, timestamp, dex_name) VALUES (?, 'mainnet', ?, ?, ?, ?, ?, 'sold', ?, 'uniswap-v2')",
+            );
             ins.run('0xtokenm', 'buy', '10000000000000000', null, null, '0xm1', 1000);
             ins.run('0xtokenm', 'sell', '700', '12000000000000000', '1000000000000000', '0xm2', 1100);
             db.pragma(`user_version = ${CURRENT_SCHEMA_VERSION - 1}`);
         } finally {
             db.close();
         }
-        const report = runR9(folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: () => ({ ok: true, detail: 'fixture: verified' }) }, () => undefined);
+        const report = runR9(
+            folder,
+            CURRENT_SCHEMA_VERSION,
+            { allowTempRoot: true, verifyBackup: () => ({ ok: true, detail: 'fixture: verified' }) },
+            () => undefined,
+        );
         // closes-finding: AUD-SCRIPTS-024
         fixedBug(ctx, 'AUD-SCRIPTS-024', {
             claim: 'single-step-mainnet-copy-refused',

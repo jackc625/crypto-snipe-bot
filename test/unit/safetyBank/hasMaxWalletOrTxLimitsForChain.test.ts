@@ -32,7 +32,7 @@ const mockMaxTxAmount = vi.fn();
 const mockMaxTransactionAmount = vi.fn();
 
 vi.mock('ethers', async () => {
-    const actual = await vi.importActual('ethers') as Record<string, unknown>;
+    const actual = (await vi.importActual('ethers')) as Record<string, unknown>;
     return {
         ...actual,
         Contract: vi.fn().mockImplementation(function () {
@@ -133,9 +133,6 @@ describe('hasMaxWalletOrTxLimitsForChain regression — never returns safe on ed
 
         await tokenSafetyModule.hasMaxWalletOrTxLimitsForChain(ctx, MOCK_TOKEN);
 
-        expect(loggerWarnMock).toHaveBeenCalledWith(
-            expect.objectContaining({ check: 'maxLimits' }),
-            expect.anything()
-        );
+        expect(loggerWarnMock).toHaveBeenCalledWith(expect.objectContaining({ check: 'maxLimits' }), expect.anything());
     });
 });

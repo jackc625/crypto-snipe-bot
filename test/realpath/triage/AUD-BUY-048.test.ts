@@ -44,7 +44,11 @@ async function pressStop(sc: Scenario<'v2'>): Promise<void> {
 }
 
 /** A scripted terminal: lines are read in order; once they run out a read waits for feed(). */
-function scriptedIo(): { io: { write(t: string): void; sleep(ms: number): Promise<void>; readLine(): Promise<string | null> }; feed(line: string): void; reads(): number } {
+function scriptedIo(): {
+    io: { write(t: string): void; sleep(ms: number): Promise<void>; readLine(): Promise<string | null> };
+    feed(line: string): void;
+    reads(): number;
+} {
     const lines: string[] = [];
     const waiters: Array<(l: string | null) => void> = [];
     let count = 0;
@@ -107,27 +111,35 @@ async function deliberateStep(sc: Scenario<'v2'>, stopWhileWaiting: boolean): Pr
 }
 
 describe('AUD-BUY-048: the deliberate buy ignores the dashboard Stop', () => {
-    it('stopped-chain-claim-ignored: with the chain stopped from the dashboard, the deliberate step passes its guards and buys', { timeout: 120_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
-        await pressStop(sc);
-        const r = await deliberateStep(sc, false);
-        // closes-finding: AUD-BUY-048
-        fixedBug(ctx, 'AUD-BUY-048', {
-            claim: 'stopped-chain-claim-ignored',
-            correct: { refusals: ['chain-stopped'], sends: 0 },
-            actual: { refusals: r.refusals, sends: r.sends },
-        });
-    });
+    it(
+        'stopped-chain-claim-ignored: with the chain stopped from the dashboard, the deliberate step passes its guards and buys',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+            await pressStop(sc);
+            const r = await deliberateStep(sc, false);
+            // closes-finding: AUD-BUY-048
+            fixedBug(ctx, 'AUD-BUY-048', {
+                claim: 'stopped-chain-claim-ignored',
+                correct: { refusals: ['chain-stopped'], sends: 0 },
+                actual: { refusals: r.refusals, sends: r.sends },
+            });
+        },
+    );
 
-    it('stop-during-confirmation: Stop pressed on the dashboard while the bot waits for the typed BUY line does not stop the deliberate buy', { timeout: 120_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
-        const r = await deliberateStep(sc, true);
-        expect(r.refusals).toEqual([]);
-        // closes-finding: AUD-BUY-048
-        fixedBug(ctx, 'AUD-BUY-048', {
-            claim: 'stop-during-confirmation',
-            correct: { sends: 0, refusedAtSign: ['chain-stopped'] },
-            actual: { sends: r.sends, refusedAtSign: r.refusedAtSign },
-        });
-    });
+    it(
+        'stop-during-confirmation: Stop pressed on the dashboard while the bot waits for the typed BUY line does not stop the deliberate buy',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+            const r = await deliberateStep(sc, true);
+            expect(r.refusals).toEqual([]);
+            // closes-finding: AUD-BUY-048
+            fixedBug(ctx, 'AUD-BUY-048', {
+                claim: 'stop-during-confirmation',
+                correct: { sends: 0, refusedAtSign: ['chain-stopped'] },
+                actual: { sends: r.sends, refusedAtSign: r.refusedAtSign },
+            });
+        },
+    );
 });

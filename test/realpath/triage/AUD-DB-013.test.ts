@@ -66,7 +66,15 @@ import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
 import { heldPosition, type HeldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { canSnipeNow, graphRisk, tradeRows } from './fixtures/AUD-DB-002-risk';
-import { amountsOf, buyGasFromChain, dailyLoss24hWei, expectedCostBasisLoss, riskWeiReaders, seedOldBuildPosition, sellSideRows } from './fixtures/AUD-DB-013-shares';
+import {
+    amountsOf,
+    buyGasFromChain,
+    dailyLoss24hWei,
+    expectedCostBasisLoss,
+    riskWeiReaders,
+    seedOldBuildPosition,
+    sellSideRows,
+} from './fixtures/AUD-DB-013-shares';
 import { foreignTrade, landNextSell } from './fixtures/AUD-EXIT-001-sell-path';
 import { buyRow, exitStateRow, opLogged } from './fixtures/AUD-EXIT-002-position';
 import { runDeliberateUpgrade } from './fixtures/deliberateUpgrade';
@@ -99,7 +107,10 @@ async function boughtPosition(sc: Scenario): Promise<Bought> {
 
 /** The buy row's version 11 columns. */
 function storedPosition(sc: Scenario, tradeId: number): { buy_gas_wei: string | null; position_token_units: string | null } {
-    return sc.graph.db.prepare('SELECT buy_gas_wei, position_token_units FROM trades WHERE id = ?').get(tradeId) as { buy_gas_wei: string | null; position_token_units: string | null };
+    return sc.graph.db.prepare('SELECT buy_gas_wei, position_token_units FROM trades WHERE id = ?').get(tradeId) as {
+        buy_gas_wei: string | null;
+        position_token_units: string | null;
+    };
 }
 
 /** A sell-side row's buy_trade_id (version 11). */
@@ -113,7 +124,10 @@ async function landPartial(sc: Scenario, buyEth: bigint, rowsBefore: number): Pr
     const fromSubmit = sc.node.submitted.length;
     await foreignTrade(sc, { buyEth });
     await landNextSell(sc, { fromSubmit });
-    await stepUntilTrue(() => opLogged('exit.partial.executed', fromLog) && sellSideRows(sc).filter((r) => r.action === 'partial_sell').length === rowsBefore + 1, { what: 'the partial sell row', maxSteps: 20_000 });
+    await stepUntilTrue(
+        () => opLogged('exit.partial.executed', fromLog) && sellSideRows(sc).filter((r) => r.action === 'partial_sell').length === rowsBefore + 1,
+        { what: 'the partial sell row', maxSteps: 20_000 },
+    );
 }
 
 /** Another wallet dumps half the pool's token reserve; the stop-loss full sell lands and closes the position. */
@@ -121,7 +135,10 @@ async function landStopLossClose(sc: Scenario): Promise<void> {
     const fromSubmit = sc.node.submitted.length;
     await foreignTrade(sc, { sellTokens: sc.reserves.token / 2n });
     await landNextSell(sc, { fromSubmit });
-    await stepUntilTrue(() => buyRow(sc)?.status === 'sold' && sellSideRows(sc).some((r) => r.action === 'sell'), { what: 'the sell row and the position closing', maxSteps: 20_000 });
+    await stepUntilTrue(() => buyRow(sc)?.status === 'sold' && sellSideRows(sc).some((r) => r.action === 'sell'), {
+        what: 'the sell row and the position closing',
+        maxSteps: 20_000,
+    });
 }
 
 /** The wallet's token balance reads zero from now on (the tokens left outside the bot). */
@@ -154,63 +171,74 @@ async function untilCloseFinal(sc: Scenario, tradeId: number): Promise<void> {
 /** Run the real resume (after a restart); returns once the zero-balance close row exists. */
 async function resumeZeroBalance(sc: Scenario): Promise<void> {
     await stepUntil(sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]));
-    await stepUntilTrue(() => buyRow(sc)?.status === 'sold' && sellSideRows(sc).some((r) => r.action === 'sell' && r.tx_hash === null), { what: 'the zero-balance close row', maxSteps: 2_000 });
+    await stepUntilTrue(() => buyRow(sc)?.status === 'sold' && sellSideRows(sc).some((r) => r.action === 'sell' && r.tx_hash === null), {
+        what: 'the zero-balance close row',
+        maxSteps: 2_000,
+    });
 }
 
 describe('AUD-DB-013: the daily-loss and exposure formulas are not cost-basis, per-currency or per-position', () => {
-    it('partial-sell-charged-full-cost: one buy and two partial sells at a small loss each; the daily loss charges each partial the full buy cost', { timeout: CLAIM_TIMEOUT_MS }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { PARTIAL_SELL_TARGETS: '1.002x:20,1.05x:20' } });
-        const { pos, cost, buyGas } = await boughtPosition(sc);
-        await landPartial(sc, (sc.reserves.weth * 3n) / 2000n, 0);
-        await landPartial(sc, (sc.reserves.weth * 3n) / 100n, 1);
-        const rows = sellSideRows(sc);
-        // Setup facts: two partial sells of 20% each, the position still open, each row losing on cost basis.
-        expect(rows.map((r) => r.action)).toEqual(['partial_sell', 'partial_sell']);
-        expect(rows.map((r) => BigInt(r.amount_in!))).toEqual([(pos.bought * 20n) / 100n, (pos.bought * 20n) / 100n]);
-        expect(buyRow(sc)?.status).toBe('pending');
-        for (const r of rows) expect(BigInt(r.amount_out!)).toBeLessThan((cost * 20n) / 100n + BigInt(r.gas_cost!));
-        const expected = expectedCostBasisLoss({ cost, buyGas, totalUnits: pos.bought, rows: rows.map(amountsOf), closed: false });
-        const loss = await dailyLoss24hWei(sc);
+    it(
+        'partial-sell-charged-full-cost: one buy and two partial sells at a small loss each; the daily loss charges each partial the full buy cost',
+        { timeout: CLAIM_TIMEOUT_MS },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { PARTIAL_SELL_TARGETS: '1.002x:20,1.05x:20' } });
+            const { pos, cost, buyGas } = await boughtPosition(sc);
+            await landPartial(sc, (sc.reserves.weth * 3n) / 2000n, 0);
+            await landPartial(sc, (sc.reserves.weth * 3n) / 100n, 1);
+            const rows = sellSideRows(sc);
+            // Setup facts: two partial sells of 20% each, the position still open, each row losing on cost basis.
+            expect(rows.map((r) => r.action)).toEqual(['partial_sell', 'partial_sell']);
+            expect(rows.map((r) => BigInt(r.amount_in!))).toEqual([(pos.bought * 20n) / 100n, (pos.bought * 20n) / 100n]);
+            expect(buyRow(sc)?.status).toBe('pending');
+            for (const r of rows) expect(BigInt(r.amount_out!)).toBeLessThan((cost * 20n) / 100n + BigInt(r.gas_cost!));
+            const expected = expectedCostBasisLoss({ cost, buyGas, totalUnits: pos.bought, rows: rows.map(amountsOf), closed: false });
+            const loss = await dailyLoss24hWei(sc);
 
-        // closes-finding: AUD-DB-013
-        fixedBug(ctx, 'AUD-DB-013', {
-            claim: 'partial-sell-charged-full-cost',
-            correct: { eachPartialChargedItsShare: true },
-            actual: { eachPartialChargedItsShare: loss === expected },
-        });
-        // Counterparts of the old pins (each partial charged the whole cost, no buy gas): the loss is
-        // exactly the two 20% shares' cost-basis losses; the buy row stores its receipt gas and the
-        // position total, and each partial row names its buy.
-        expect(loss).toBe(expected);
-        expect(storedPosition(sc, pos.tradeId)).toEqual({ buy_gas_wei: buyGas.toString(), position_token_units: pos.bought.toString() });
-        expect(rows.map((r) => linkOf(sc, r.id))).toEqual([pos.tradeId, pos.tradeId]);
-    });
+            // closes-finding: AUD-DB-013
+            fixedBug(ctx, 'AUD-DB-013', {
+                claim: 'partial-sell-charged-full-cost',
+                correct: { eachPartialChargedItsShare: true },
+                actual: { eachPartialChargedItsShare: loss === expected },
+            });
+            // Counterparts of the old pins (each partial charged the whole cost, no buy gas): the loss is
+            // exactly the two 20% shares' cost-basis losses; the buy row stores its receipt gas and the
+            // position total, and each partial row names its buy.
+            expect(loss).toBe(expected);
+            expect(storedPosition(sc, pos.tradeId)).toEqual({ buy_gas_wei: buyGas.toString(), position_token_units: pos.bought.toString() });
+            expect(rows.map((r) => linkOf(sc, r.id))).toEqual([pos.tradeId, pos.tradeId]);
+        },
+    );
 
-    it('exposure-subtracts-proceeds: after a profitable 2x partial sell of 90%, the position exposure is cost minus proceeds, which is negative', { timeout: CLAIM_TIMEOUT_MS }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { PARTIAL_SELL_TARGETS: '2x:90' } });
-        const { pos, cost } = await boughtPosition(sc);
-        await landPartial(sc, sc.reserves.weth / 2n, 0);
-        const [partial] = sellSideRows(sc);
-        const sold = BigInt(partial.amount_in!);
-        const proceeds = BigInt(partial.amount_out!);
-        // Setup facts: 90% sold at a profit through the real partial path, the position still open.
-        expect(sold).toBe((pos.bought * 90n) / 100n);
-        expect(proceeds).toBeGreaterThan(cost);
-        expect(buyRow(sc)?.status).toBe('pending');
-        const unsoldCost = cost - (cost * sold) / pos.bought;
-        const exposure = (await riskWeiReaders(sc)).exposureWeiByChain()[sc.ctx.chain.name] ?? 0n;
+    it(
+        'exposure-subtracts-proceeds: after a profitable 2x partial sell of 90%, the position exposure is cost minus proceeds, which is negative',
+        { timeout: CLAIM_TIMEOUT_MS },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { PARTIAL_SELL_TARGETS: '2x:90' } });
+            const { pos, cost } = await boughtPosition(sc);
+            await landPartial(sc, sc.reserves.weth / 2n, 0);
+            const [partial] = sellSideRows(sc);
+            const sold = BigInt(partial.amount_in!);
+            const proceeds = BigInt(partial.amount_out!);
+            // Setup facts: 90% sold at a profit through the real partial path, the position still open.
+            expect(sold).toBe((pos.bought * 90n) / 100n);
+            expect(proceeds).toBeGreaterThan(cost);
+            expect(buyRow(sc)?.status).toBe('pending');
+            const unsoldCost = cost - (cost * sold) / pos.bought;
+            const exposure = (await riskWeiReaders(sc)).exposureWeiByChain()[sc.ctx.chain.name] ?? 0n;
 
-        // closes-finding: AUD-DB-013
-        fixedBug(ctx, 'AUD-DB-013', {
-            claim: 'exposure-subtracts-proceeds',
-            correct: { exposureIsUnsoldCost: true },
-            actual: { exposureIsUnsoldCost: exposure === unsoldCost },
-        });
-        // Counterparts of the old pins (cost - proceeds, negative): the unsold 10% of the cost, positive.
-        expect(exposure).toBe(unsoldCost);
-        expect(exposure).toBeGreaterThan(0n);
-        expect(linkOf(sc, partial.id)).toBe(pos.tradeId);
-    });
+            // closes-finding: AUD-DB-013
+            fixedBug(ctx, 'AUD-DB-013', {
+                claim: 'exposure-subtracts-proceeds',
+                correct: { exposureIsUnsoldCost: true },
+                actual: { exposureIsUnsoldCost: exposure === unsoldCost },
+            });
+            // Counterparts of the old pins (cost - proceeds, negative): the unsold 10% of the cost, positive.
+            expect(exposure).toBe(unsoldCost);
+            expect(exposure).toBeGreaterThan(0n);
+            expect(linkOf(sc, partial.id)).toBe(pos.tradeId);
+        },
+    );
 
     it('buy-gas-not-counted: one buy and one stop-loss full sell; the daily loss leaves out the buy gas', { timeout: CLAIM_TIMEOUT_MS }, async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
@@ -235,172 +263,204 @@ describe('AUD-DB-013: the daily-loss and exposure formulas are not cost-basis, p
         expect(storedPosition(sc, pos.tradeId).buy_gas_wei).toBe(buyGas.toString());
     });
 
-    it('currencies-summed: an open ETH position and an open BNB position count against one exposure cap, so the next ETH snipe is refused', { timeout: CLAIM_TIMEOUT_MS }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { MAX_TOTAL_EXPOSURE: '0.025', SNIPE_COOLDOWN_MS: '0' } });
-        const { cost } = await boughtPosition(sc);
-        // An open BSC position, as the BSC snipe handler writes its buy row (cost 0.05 BNB in wei).
-        const bnbCost = parseEther('0.05');
-        sc.graph.dbModule.insertTrade.run({
-            token: labelAddress('realpath.plan-24-09.bsc-position').toLowerCase(),
-            chain: 'bsc',
-            action: 'buy',
-            txHash: `0x${'c3'.repeat(32)}`,
-            block: null,
-            timestamp: Math.floor(Date.now() / 1000),
-            amountIn: bnbCost.toString(),
-            amountOut: null,
-            gasCost: null,
-            priceAtAction: null,
-            status: 'pending',
-            poolType: 'v2',
-            feeTier: null,
-            dexName: 'pancakeswap-v2',
-        });
-        // Setup facts: the ETH exposure plus the next 0.01 ETH snipe is within the 0.025 cap; the ETH
-        // and BNB amounts together are above it.
-        expect(cost + parseEther('0.01')).toBeLessThanOrEqual(parseEther('0.025'));
-        expect(cost + bnbCost + parseEther('0.01')).toBeGreaterThan(parseEther('0.025'));
-        const result = await canSnipeNow(sc);
+    it(
+        'currencies-summed: an open ETH position and an open BNB position count against one exposure cap, so the next ETH snipe is refused',
+        { timeout: CLAIM_TIMEOUT_MS },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { MAX_TOTAL_EXPOSURE: '0.025', SNIPE_COOLDOWN_MS: '0' } });
+            const { cost } = await boughtPosition(sc);
+            // An open BSC position, as the BSC snipe handler writes its buy row (cost 0.05 BNB in wei).
+            const bnbCost = parseEther('0.05');
+            sc.graph.dbModule.insertTrade.run({
+                token: labelAddress('realpath.plan-24-09.bsc-position').toLowerCase(),
+                chain: 'bsc',
+                action: 'buy',
+                txHash: `0x${'c3'.repeat(32)}`,
+                block: null,
+                timestamp: Math.floor(Date.now() / 1000),
+                amountIn: bnbCost.toString(),
+                amountOut: null,
+                gasCost: null,
+                priceAtAction: null,
+                status: 'pending',
+                poolType: 'v2',
+                feeTier: null,
+                dexName: 'pancakeswap-v2',
+            });
+            // Setup facts: the ETH exposure plus the next 0.01 ETH snipe is within the 0.025 cap; the ETH
+            // and BNB amounts together are above it.
+            expect(cost + parseEther('0.01')).toBeLessThanOrEqual(parseEther('0.025'));
+            expect(cost + bnbCost + parseEther('0.01')).toBeGreaterThan(parseEther('0.025'));
+            const result = await canSnipeNow(sc);
 
-        // closes-finding: AUD-DB-013
-        fixedBug(ctx, 'AUD-DB-013', {
-            claim: 'currencies-summed',
-            correct: { bnbCountedAgainstEthCap: false },
-            actual: { bnbCountedAgainstEthCap: result.reason === 'exposure_cap' },
-        });
-        // Counterparts of the old pins (refused with exposure_cap): allowed; the BNB position is kept in
-        // its own currency and chain.
-        expect(result).toEqual({ allowed: true });
-        const risk = (await graphRisk()) as unknown as { exposureWeiByCurrency(): Record<string, bigint> };
-        expect(risk.exposureWeiByCurrency()).toEqual({ ETH: cost, BNB: bnbCost });
-        expect((await riskWeiReaders(sc)).exposureWeiByChain()).toEqual({ eth: cost, bsc: bnbCost });
-    });
+            // closes-finding: AUD-DB-013
+            fixedBug(ctx, 'AUD-DB-013', {
+                claim: 'currencies-summed',
+                correct: { bnbCountedAgainstEthCap: false },
+                actual: { bnbCountedAgainstEthCap: result.reason === 'exposure_cap' },
+            });
+            // Counterparts of the old pins (refused with exposure_cap): allowed; the BNB position is kept in
+            // its own currency and chain.
+            expect(result).toEqual({ allowed: true });
+            const risk = (await graphRisk()) as unknown as { exposureWeiByCurrency(): Record<string, bigint> };
+            expect(risk.exposureWeiByCurrency()).toEqual({ ETH: cost, BNB: bnbCost });
+            expect((await riskWeiReaders(sc)).exposureWeiByChain()).toEqual({ eth: cost, bsc: bnbCost });
+        },
+    );
 
-    it('zero-balance-close-after-partial-charged-wrong: a 40% partial at a small loss, then a resume that closes the position at zero balance; the cost is charged once per row and no buy gas', { timeout: CLAIM_TIMEOUT_MS }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() }, overrides: { PARTIAL_SELL_TARGETS: '1.002x:40' } });
-        const { pos, cost, buyGas } = await boughtPosition(sc);
-        await landPartial(sc, (sc.reserves.weth * 3n) / 2000n, 0);
-        expect(BigInt(sellSideRows(sc)[0].amount_out!)).toBeLessThan((cost * 40n) / 100n + BigInt(sellSideRows(sc)[0].gas_cost!));
-        walletHoldsNothing(sc);
-        await restartKeepingTime(sc);
-        await resumeZeroBalance(sc);
-        const rows = sellSideRows(sc);
-        // Setup facts: the partial row, then the zero-balance close (no hash, zero proceeds and gas) for
-        // the 60% the partial left.
-        expect(rows.map((r) => r.action)).toEqual(['partial_sell', 'sell']);
-        expect(rows[1]).toMatchObject({ tx_hash: null, amount_in: (pos.bought - (pos.bought * 40n) / 100n).toString(), amount_out: '0', gas_cost: '0' });
-        const expected = expectedCostBasisLoss({ cost, buyGas, totalUnits: pos.bought, rows: rows.map(amountsOf), closed: true });
-        const loss = await dailyLoss24hWei(sc);
-        expect(expected).toBe(amountsOf(rows[0]).proceeds - cost - buyGas - amountsOf(rows[0]).gas);
+    it(
+        'zero-balance-close-after-partial-charged-wrong: a 40% partial at a small loss, then a resume that closes the position at zero balance; the cost is charged once per row and no buy gas',
+        { timeout: CLAIM_TIMEOUT_MS },
+        async (ctx) => {
+            const sc = await createScenario({
+                chain: 'eth',
+                dexType: 'v2',
+                db: { file: createTempDbFile() },
+                overrides: { PARTIAL_SELL_TARGETS: '1.002x:40' },
+            });
+            const { pos, cost, buyGas } = await boughtPosition(sc);
+            await landPartial(sc, (sc.reserves.weth * 3n) / 2000n, 0);
+            expect(BigInt(sellSideRows(sc)[0].amount_out!)).toBeLessThan((cost * 40n) / 100n + BigInt(sellSideRows(sc)[0].gas_cost!));
+            walletHoldsNothing(sc);
+            await restartKeepingTime(sc);
+            await resumeZeroBalance(sc);
+            const rows = sellSideRows(sc);
+            // Setup facts: the partial row, then the zero-balance close (no hash, zero proceeds and gas) for
+            // the 60% the partial left.
+            expect(rows.map((r) => r.action)).toEqual(['partial_sell', 'sell']);
+            expect(rows[1]).toMatchObject({ tx_hash: null, amount_in: (pos.bought - (pos.bought * 40n) / 100n).toString(), amount_out: '0', gas_cost: '0' });
+            const expected = expectedCostBasisLoss({ cost, buyGas, totalUnits: pos.bought, rows: rows.map(amountsOf), closed: true });
+            const loss = await dailyLoss24hWei(sc);
+            expect(expected).toBe(amountsOf(rows[0]).proceeds - cost - buyGas - amountsOf(rows[0]).gas);
 
-        // closes-finding: AUD-DB-013
-        fixedBug(ctx, 'AUD-DB-013', {
-            claim: 'zero-balance-close-after-partial-charged-wrong',
-            correct: { costBasisChargedOnce: true },
-            actual: { costBasisChargedOnce: loss === expected },
-        });
-        // Counterparts of the old pins (the cost twice, no buy gas): cost + buy gas once; the close row
-        // names its buy.
-        expect(loss).toBe(expected);
-        expect(rows.map((r) => linkOf(sc, r.id))).toEqual([pos.tradeId, pos.tradeId]);
-    });
+            // closes-finding: AUD-DB-013
+            fixedBug(ctx, 'AUD-DB-013', {
+                claim: 'zero-balance-close-after-partial-charged-wrong',
+                correct: { costBasisChargedOnce: true },
+                actual: { costBasisChargedOnce: loss === expected },
+            });
+            // Counterparts of the old pins (the cost twice, no buy gas): cost + buy gas once; the close row
+            // names its buy.
+            expect(loss).toBe(expected);
+            expect(rows.map((r) => linkOf(sc, r.id))).toEqual([pos.tradeId, pos.tradeId]);
+        },
+    );
 
-    it('zero-balance-close-without-exit-state-charged-wrong: a position with no exit_state row closed at zero balance by the resume; the daily loss leaves out the buy gas', { timeout: CLAIM_TIMEOUT_MS }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
-        const { pos, cost, buyGas } = await boughtPosition(sc);
-        walletHoldsNothing(sc);
-        await restartKeepingTime(sc);
-        // The position has no exit_state row (as a position whose monitor never seeded one).
-        sc.graph.db.prepare('DELETE FROM exit_state WHERE trade_id = ?').run(pos.tradeId);
-        expect(exitStateRow(sc, pos.tradeId)).toBeUndefined();
-        await resumeZeroBalance(sc);
-        const rows = sellSideRows(sc);
-        expect(rows).toEqual([expect.objectContaining({ action: 'sell', tx_hash: null, amount_in: null, amount_out: '0', gas_cost: '0' })]);
-        const loss = await dailyLoss24hWei(sc);
+    it(
+        'zero-balance-close-without-exit-state-charged-wrong: a position with no exit_state row closed at zero balance by the resume; the daily loss leaves out the buy gas',
+        { timeout: CLAIM_TIMEOUT_MS },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
+            const { pos, cost, buyGas } = await boughtPosition(sc);
+            walletHoldsNothing(sc);
+            await restartKeepingTime(sc);
+            // The position has no exit_state row (as a position whose monitor never seeded one).
+            sc.graph.db.prepare('DELETE FROM exit_state WHERE trade_id = ?').run(pos.tradeId);
+            expect(exitStateRow(sc, pos.tradeId)).toBeUndefined();
+            await resumeZeroBalance(sc);
+            const rows = sellSideRows(sc);
+            expect(rows).toEqual([expect.objectContaining({ action: 'sell', tx_hash: null, amount_in: null, amount_out: '0', gas_cost: '0' })]);
+            const loss = await dailyLoss24hWei(sc);
 
-        // closes-finding: AUD-DB-013
-        fixedBug(ctx, 'AUD-DB-013', {
-            claim: 'zero-balance-close-without-exit-state-charged-wrong',
-            correct: { costAndBuyGasCharged: true },
-            actual: { costAndBuyGasCharged: loss === -(cost + buyGas) },
-        });
-        // Counterparts of the old pins (the cost only): cost + buy gas; the close row names its buy.
-        expect(loss).toBe(-(cost + buyGas));
-        expect(linkOf(sc, rows[0].id)).toBe(pos.tradeId);
-    });
+            // closes-finding: AUD-DB-013
+            fixedBug(ctx, 'AUD-DB-013', {
+                claim: 'zero-balance-close-without-exit-state-charged-wrong',
+                correct: { costAndBuyGasCharged: true },
+                actual: { costAndBuyGasCharged: loss === -(cost + buyGas) },
+            });
+            // Counterparts of the old pins (the cost only): cost + buy gas; the close row names its buy.
+            expect(loss).toBe(-(cost + buyGas));
+            expect(linkOf(sc, rows[0].id)).toBe(pos.tradeId);
+        },
+    );
 
-    it('full-sell-after-partial-charged-after-close: a 40% partial, then a stop-loss full sell that closes the position and deletes exit_state; read after the close, the daily loss charges the cost once per row', { timeout: CLAIM_TIMEOUT_MS }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { PARTIAL_SELL_TARGETS: '1.002x:40' } });
-        const { pos, cost, buyGas } = await boughtPosition(sc);
-        await landPartial(sc, (sc.reserves.weth * 3n) / 2000n, 0);
-        await landStopLossClose(sc);
-        await untilCloseFinal(sc, pos.tradeId);
-        const rows = sellSideRows(sc);
-        // Setup facts: the partial sold 40%, the full sell the remaining 60%; the genuine close deleted
-        // exit_state, so the loss below is read after the close.
-        expect(rows.map((r) => [r.action, BigInt(r.amount_in!)])).toEqual([
-            ['partial_sell', (pos.bought * 40n) / 100n],
-            ['sell', pos.bought - (pos.bought * 40n) / 100n],
-        ]);
-        expect(exitStateRow(sc, pos.tradeId)).toBeUndefined();
-        const [p, s] = rows.map(amountsOf);
-        const expected = expectedCostBasisLoss({ cost, buyGas, totalUnits: pos.bought, rows: [p, s], closed: true });
-        expect(expected).toBe(p.proceeds + s.proceeds - cost - buyGas - p.gas - s.gas);
-        const loss = await dailyLoss24hWei(sc);
+    it(
+        'full-sell-after-partial-charged-after-close: a 40% partial, then a stop-loss full sell that closes the position and deletes exit_state; read after the close, the daily loss charges the cost once per row',
+        { timeout: CLAIM_TIMEOUT_MS },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { PARTIAL_SELL_TARGETS: '1.002x:40' } });
+            const { pos, cost, buyGas } = await boughtPosition(sc);
+            await landPartial(sc, (sc.reserves.weth * 3n) / 2000n, 0);
+            await landStopLossClose(sc);
+            await untilCloseFinal(sc, pos.tradeId);
+            const rows = sellSideRows(sc);
+            // Setup facts: the partial sold 40%, the full sell the remaining 60%; the genuine close deleted
+            // exit_state, so the loss below is read after the close.
+            expect(rows.map((r) => [r.action, BigInt(r.amount_in!)])).toEqual([
+                ['partial_sell', (pos.bought * 40n) / 100n],
+                ['sell', pos.bought - (pos.bought * 40n) / 100n],
+            ]);
+            expect(exitStateRow(sc, pos.tradeId)).toBeUndefined();
+            const [p, s] = rows.map(amountsOf);
+            const expected = expectedCostBasisLoss({ cost, buyGas, totalUnits: pos.bought, rows: [p, s], closed: true });
+            expect(expected).toBe(p.proceeds + s.proceeds - cost - buyGas - p.gas - s.gas);
+            const loss = await dailyLoss24hWei(sc);
 
-        // closes-finding: AUD-DB-013
-        fixedBug(ctx, 'AUD-DB-013', {
-            claim: 'full-sell-after-partial-charged-after-close',
-            correct: { costBasisChargedOnce: true },
-            actual: { costBasisChargedOnce: loss === expected },
-        });
-        // Counterparts of the old pins (the cost once per row, no buy gas): the cost and buy gas once,
-        // read after the close from the rows that survive it (the buy row keeps the position total).
-        expect(loss).toBe(expected);
-        expect(storedPosition(sc, pos.tradeId)).toEqual({ buy_gas_wei: buyGas.toString(), position_token_units: pos.bought.toString() });
-    });
+            // closes-finding: AUD-DB-013
+            fixedBug(ctx, 'AUD-DB-013', {
+                claim: 'full-sell-after-partial-charged-after-close',
+                correct: { costBasisChargedOnce: true },
+                actual: { costBasisChargedOnce: loss === expected },
+            });
+            // Counterparts of the old pins (the cost once per row, no buy gas): the cost and buy gas once,
+            // read after the close from the rows that survive it (the buy row keeps the position total).
+            expect(loss).toBe(expected);
+            expect(storedPosition(sc, pos.tradeId)).toEqual({ buy_gas_wei: buyGas.toString(), position_token_units: pos.bought.toString() });
+        },
+    );
 
-    it('repeat-token-sells-matched-to-every-buy: a token bought, sold and closed, then bought again and partially sold; the second position\'s sell is charged against both buys', { timeout: CLAIM_TIMEOUT_MS }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
-        const first = await boughtPosition(sc);
-        await landStopLossClose(sc);
-        const [firstSell] = sellSideRows(sc);
-        // The second position is bought later (a later second than the first position's sell).
-        await stepFor(2_000, 50);
-        // The second position of the same token, as an older build left it (see the file header), a
-        // 40% partial sell at a loss.
-        const costB = parseEther('0.01');
-        const totalB = 2_000n * 10n ** 18n;
-        const soldB = (totalB * 40n) / 100n;
-        const second = seedOldBuildPosition(sc, {
-            token: sc.token, buyHash: `0x${'d4'.repeat(32)}`, sellHash: `0x${'e5'.repeat(32)}`, atSec: Math.floor(Date.now() / 1000),
-            cost: costB, totalUnits: totalB, soldUnits: soldB, proceeds: parseEther('0.003'), sellGas: parseEther('0.0001'),
-        });
-        expect(second.buyId).toBeGreaterThan(firstSell.id);
-        // Restart on that database (version 10, the version that build left). Plan 24-14 (AUD-DB-006,
-        // D-54): a start no longer migrates it (DB_REFUSED_OLDER_SCHEMA), so the deliberate upgrade runs
-        // first, as npm run db:upgrade does (the real version 11 and 12 steps, on its own connection).
-        sc.graph.db.pragma('user_version = 10');
-        runDeliberateUpgrade(sc.graph.db.name);
-        await restartKeepingTime(sc);
-        const rows = sellSideRows(sc);
-        expect(rows.map((r) => r.id)).toEqual([firstSell.id, second.sellId]);
-        const [a, b] = rows.map(amountsOf);
-        const expected =
-            expectedCostBasisLoss({ cost: first.cost, buyGas: first.buyGas, totalUnits: first.pos.bought, rows: [a], closed: true }) +
-            expectedCostBasisLoss({ cost: costB, buyGas: 0n, totalUnits: totalB, rows: [b], closed: false });
-        const loss = await dailyLoss24hWei(sc);
+    it(
+        "repeat-token-sells-matched-to-every-buy: a token bought, sold and closed, then bought again and partially sold; the second position's sell is charged against both buys",
+        { timeout: CLAIM_TIMEOUT_MS },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
+            const first = await boughtPosition(sc);
+            await landStopLossClose(sc);
+            const [firstSell] = sellSideRows(sc);
+            // The second position is bought later (a later second than the first position's sell).
+            await stepFor(2_000, 50);
+            // The second position of the same token, as an older build left it (see the file header), a
+            // 40% partial sell at a loss.
+            const costB = parseEther('0.01');
+            const totalB = 2_000n * 10n ** 18n;
+            const soldB = (totalB * 40n) / 100n;
+            const second = seedOldBuildPosition(sc, {
+                token: sc.token,
+                buyHash: `0x${'d4'.repeat(32)}`,
+                sellHash: `0x${'e5'.repeat(32)}`,
+                atSec: Math.floor(Date.now() / 1000),
+                cost: costB,
+                totalUnits: totalB,
+                soldUnits: soldB,
+                proceeds: parseEther('0.003'),
+                sellGas: parseEther('0.0001'),
+            });
+            expect(second.buyId).toBeGreaterThan(firstSell.id);
+            // Restart on that database (version 10, the version that build left). Plan 24-14 (AUD-DB-006,
+            // D-54): a start no longer migrates it (DB_REFUSED_OLDER_SCHEMA), so the deliberate upgrade runs
+            // first, as npm run db:upgrade does (the real version 11 and 12 steps, on its own connection).
+            sc.graph.db.pragma('user_version = 10');
+            runDeliberateUpgrade(sc.graph.db.name);
+            await restartKeepingTime(sc);
+            const rows = sellSideRows(sc);
+            expect(rows.map((r) => r.id)).toEqual([firstSell.id, second.sellId]);
+            const [a, b] = rows.map(amountsOf);
+            const expected =
+                expectedCostBasisLoss({ cost: first.cost, buyGas: first.buyGas, totalUnits: first.pos.bought, rows: [a], closed: true }) +
+                expectedCostBasisLoss({ cost: costB, buyGas: 0n, totalUnits: totalB, rows: [b], closed: false });
+            const loss = await dailyLoss24hWei(sc);
 
-        // closes-finding: AUD-DB-013
-        fixedBug(ctx, 'AUD-DB-013', {
-            claim: 'repeat-token-sells-matched-to-every-buy',
-            correct: { eachSellChargedToItsOwnBuy: true },
-            actual: { eachSellChargedToItsOwnBuy: loss === expected },
-        });
-        // Counterparts of the old pins (the second partial charged against both buys): each sell row is
-        // linked to its own buy (the version 11 backfill linked the old rows) and charged once.
-        expect(loss).toBe(expected);
-        expect([linkOf(sc, firstSell.id), linkOf(sc, second.sellId)]).toEqual([first.pos.tradeId, second.buyId]);
-        expect(storedPosition(sc, second.buyId).position_token_units).toBe(totalB.toString());
-    });
+            // closes-finding: AUD-DB-013
+            fixedBug(ctx, 'AUD-DB-013', {
+                claim: 'repeat-token-sells-matched-to-every-buy',
+                correct: { eachSellChargedToItsOwnBuy: true },
+                actual: { eachSellChargedToItsOwnBuy: loss === expected },
+            });
+            // Counterparts of the old pins (the second partial charged against both buys): each sell row is
+            // linked to its own buy (the version 11 backfill linked the old rows) and charged once.
+            expect(loss).toBe(expected);
+            expect([linkOf(sc, firstSell.id), linkOf(sc, second.sellId)]).toEqual([first.pos.tradeId, second.buyId]);
+            expect(storedPosition(sc, second.buyId).position_token_units).toBe(totalB.toString());
+        },
+    );
 });

@@ -79,7 +79,8 @@ class Proc {
         for (;;) {
             const line = this.find(prefix);
             if (line !== undefined) return line;
-            if (!this.alive) throw new Error(`process exited (${String(this.exitCode)}) before ${prefix}: ${JSON.stringify(this.lines)} stderr: ${this.stderr}`);
+            if (!this.alive)
+                throw new Error(`process exited (${String(this.exitCode)}) before ${prefix}: ${JSON.stringify(this.lines)} stderr: ${this.stderr}`);
             if (Date.now() > deadline) throw new Error(`timed out waiting for ${prefix}: ${JSON.stringify(this.lines)} stderr: ${this.stderr}`);
             await new Promise((r) => setTimeout(r, 10));
         }
@@ -260,27 +261,26 @@ describe('SAFE-04 single-instance process lock (real holder processes)', () => {
     // the boot entry are the modules that export acquireProcessLock and runMain. Every module the
     // commands reach through their imports, at any depth, is checked, src/preflight.ts included.
     // ts.createProgram over the walk: 1.1 s alone; the 60 s limit the plan sets for a program.
-    it(
-        'preflight, pause and resume reach neither the process lock nor the boot entry through their imports (AC-23d)',
-        () => {
-            const mods = loadRepoModules(['src', 'scripts']);
-            const npmScripts = (JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> }).scripts;
-            const commands = ['preflight', 'pause', 'resume'].map((name) => {
-                const runs = [...mods.keys()].filter((file) => file.startsWith('scripts/') && (npmScripts[name] ?? '').split(/\s+/).includes(file));
-                expect(runs, `npm run ${name}: ${npmScripts[name]}`).toHaveLength(1);
-                return runs[0];
-            });
-            const forbidden = [...modulesExporting(mods, 'acquireProcessLock'), ...modulesExporting(mods, 'runMain')].map((m) => m.file);
-            expect(forbidden, 'the lock module and the boot entry are each found once').toHaveLength(2);
+    it('preflight, pause and resume reach neither the process lock nor the boot entry through their imports (AC-23d)', () => {
+        const mods = loadRepoModules(['src', 'scripts']);
+        const npmScripts = (JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> }).scripts;
+        const commands = ['preflight', 'pause', 'resume'].map((name) => {
+            const runs = [...mods.keys()].filter((file) => file.startsWith('scripts/') && (npmScripts[name] ?? '').split(/\s+/).includes(file));
+            expect(runs, `npm run ${name}: ${npmScripts[name]}`).toHaveLength(1);
+            return runs[0];
+        });
+        const forbidden = [...modulesExporting(mods, 'acquireProcessLock'), ...modulesExporting(mods, 'runMain')].map((m) => m.file);
+        expect(forbidden, 'the lock module and the boot entry are each found once').toHaveLength(2);
 
-            const reached = reachable(mods, commands);
-            // The walk resolves real imports: the preflight command reaches the preflight checks.
-            expect(modulesExporting(mods, 'preflightDryRun').every((m) => reached.has(m.file)), JSON.stringify([...reached.keys()])).toBe(true);
-            const hits = forbidden.filter((f) => reached.has(f)).map((f) => (reached.get(f) as string[]).join(' -> '));
-            expect(hits).toEqual([]);
-        },
-        60_000,
-    );
+        const reached = reachable(mods, commands);
+        // The walk resolves real imports: the preflight command reaches the preflight checks.
+        expect(
+            modulesExporting(mods, 'preflightDryRun').every((m) => reached.has(m.file)),
+            JSON.stringify([...reached.keys()]),
+        ).toBe(true);
+        const hits = forbidden.filter((f) => reached.has(f)).map((f) => (reached.get(f) as string[]).join(' -> '));
+        expect(hits).toEqual([]);
+    }, 60_000);
 
     it(
         'gc: a holder that forces garbage collection keeps refusing a contender (STL-5)',

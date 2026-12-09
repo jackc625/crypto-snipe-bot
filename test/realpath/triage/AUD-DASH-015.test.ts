@@ -51,9 +51,14 @@ async function positionsWithQuoteFailing(sc: Scenario<'v2'>): Promise<Array<Reco
 function pnlCell(pos: Record<string, unknown>, scope: Record<string, unknown> = {}): string {
     const table = dashboardSource('components/PositionTable.tsx');
     const cell = nodesUnder(table.file).find(
-        (n): n is ts.JsxExpression => ts.isJsxExpression(n) && n.parent !== undefined && ts.isJsxElement(n.parent) && n.parent.openingElement.tagName.getText() === 'td' && /formatPnL|pnlCell/.test(n.getText()),
+        (n): n is ts.JsxExpression =>
+            ts.isJsxExpression(n) &&
+            n.parent !== undefined &&
+            ts.isJsxElement(n.parent) &&
+            n.parent.openingElement.tagName.getText() === 'td' &&
+            /formatPnL|pnlCell/.test(n.getText()),
     );
-    expect(cell, 'the table\'s P&L cell').toBeDefined();
+    expect(cell, "the table's P&L cell").toBeDefined();
     return jsxText(cell!.expression!, { pos, formatPnL, ...scope }).trim();
 }
 
@@ -61,28 +66,36 @@ function pnlCell(pos: Record<string, unknown>, scope: Record<string, unknown> = 
 function sortedIds(list: Array<Record<string, unknown>>, scope: Record<string, unknown> = {}): unknown[] {
     const table = dashboardSource('components/PositionTable.tsx');
     const sort = nodesUnder(table.file).find(
-        (n): n is ts.CallExpression => ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'sort' && n.expression.expression.getText() === '[...positions]',
+        (n): n is ts.CallExpression =>
+            ts.isCallExpression(n) &&
+            ts.isPropertyAccessExpression(n.expression) &&
+            n.expression.name.text === 'sort' &&
+            n.expression.expression.getText() === '[...positions]',
     );
-    expect(sort, 'the table\'s sort').toBeDefined();
+    expect(sort, "the table's sort").toBeDefined();
     const compare = evalNode(sort!.arguments[0], scope) as (a: unknown, b: unknown) => number;
     return [...list].sort(compare).map((p) => (p as { tradeId: unknown }).tradeId);
 }
 
 describe('AUD-DASH-015: a position with no live value shows its whole cost as a loss', () => {
-    it('null-pnl-shows-cost-loss: with the quote failing, the P&L cell shows the realized P&L and the position sorts first', { timeout: 60_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } })) as Scenario<'v2'>;
-        await heldPosition(sc);
-        const [p] = await positionsWithQuoteFailing(sc);
-        // Setup facts: no live value, no unrealized P&L, and the realized P&L is the whole cost as a loss.
-        expect(p).toMatchObject({ currentPrice: null, valueReason: 'quote-failed', unrealizedPnl: null });
-        expect(typeof p.pnl === 'number' && p.pnl < 0).toBe(true);
-        const other = { ...p, tradeId: Number(p.tradeId) + 1, unrealizedPnl: (p.pnl as number) - 1 };
+    it(
+        'null-pnl-shows-cost-loss: with the quote failing, the P&L cell shows the realized P&L and the position sorts first',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } })) as Scenario<'v2'>;
+            await heldPosition(sc);
+            const [p] = await positionsWithQuoteFailing(sc);
+            // Setup facts: no live value, no unrealized P&L, and the realized P&L is the whole cost as a loss.
+            expect(p).toMatchObject({ currentPrice: null, valueReason: 'quote-failed', unrealizedPnl: null });
+            expect(typeof p.pnl === 'number' && p.pnl < 0).toBe(true);
+            const other = { ...p, tradeId: Number(p.tradeId) + 1, unrealizedPnl: (p.pnl as number) - 1 };
 
-        // closes-finding: AUD-DASH-015
-        fixedBug(ctx, 'AUD-DASH-015', {
-            claim: 'null-pnl-shows-cost-loss',
-            correct: { pnlCell: 'P&L unavailable', order: [other.tradeId, p.tradeId] },
-            actual: { pnlCell: pnlCell(p, { pnlCellText }), order: sortedIds([p, other], { comparePositionsByPnl }) },
-        });
-    });
+            // closes-finding: AUD-DASH-015
+            fixedBug(ctx, 'AUD-DASH-015', {
+                claim: 'null-pnl-shows-cost-loss',
+                correct: { pnlCell: 'P&L unavailable', order: [other.tradeId, p.tradeId] },
+                actual: { pnlCell: pnlCell(p, { pnlCellText }), order: sortedIds([p, other], { comparePositionsByPnl }) },
+            });
+        },
+    );
 });

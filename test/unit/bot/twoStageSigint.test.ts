@@ -51,9 +51,7 @@ beforeEach(() => {
     log.warn.mockClear();
     log.error.mockClear();
     // Mock process.exit so the handler never actually kills the test runner.
-    exitSpy = vi
-        .spyOn(process, 'exit')
-        .mockImplementation(((_code?: number) => undefined) as unknown as typeof process.exit);
+    exitSpy = vi.spyOn(process, 'exit').mockImplementation(((_code?: number) => undefined) as unknown as typeof process.exit);
 });
 
 afterEach(() => {
@@ -191,7 +189,10 @@ describe('Two-stage SIGINT — single force-exit path (Test 4)', () => {
             const timersBefore = vi.getTimerCount() - 1;
             addedSigint[0]('SIGINT');
             expect(apiServerCloseSpy).toHaveBeenCalledTimes(1);
-            expect(exitSpy.mock.calls.filter((call: unknown[]) => call[0] !== 0), 'forced exits on the first signal').toEqual([]);
+            expect(
+                exitSpy.mock.calls.filter((call: unknown[]) => call[0] !== 0),
+                'forced exits on the first signal',
+            ).toEqual([]);
             expect(vi.getTimerCount(), 'timers after the first signal').toBe(timersBefore + 1);
 
             // The armed timer fires at SIGINT_GRACE_MS (1234 ms), not before.
@@ -220,7 +221,8 @@ describe('Two-stage SIGINT — single force-exit path (Test 4)', () => {
             const sigtermNow = process.listeners('SIGTERM').filter((l) => !sigtermBefore.includes(l));
             for (const l of new Set([...addedSigint, ...sigintNow])) process.removeListener('SIGINT', l);
             for (const l of new Set([...addedSigterm, ...sigtermNow])) process.removeListener('SIGTERM', l);
-            for (const l of process.listeners('unhandledRejection').filter((x) => !rejectionBefore.includes(x))) process.removeListener('unhandledRejection', l);
+            for (const l of process.listeners('unhandledRejection').filter((x) => !rejectionBefore.includes(x)))
+                process.removeListener('unhandledRejection', l);
             for (const l of process.listeners('uncaughtException').filter((x) => !uncaughtBefore.includes(x))) process.removeListener('uncaughtException', l);
             // The boot's intervals (MEV health, mid-run wallet check) are fake timers.
             vi.clearAllTimers();
@@ -314,8 +316,7 @@ function installBootMocks(): void {
         return {
             ...actual,
             buildChainRegistry: () => new Map([['eth', bootChain()]]),
-            getEnabledChains: (registry: Map<string, { enabled: boolean }>) =>
-                Array.from(registry.values()).filter((c) => c.enabled),
+            getEnabledChains: (registry: Map<string, { enabled: boolean }>) => Array.from(registry.values()).filter((c) => c.enabled),
             createChainContext: (chain: ReturnType<typeof bootChain>) => ({
                 chain,
                 httpProvider: {
@@ -329,7 +330,9 @@ function installBootMocks(): void {
         };
     });
     vi.doMock('../../../src/utils/db', () => ({
-        listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
+        listChainStops: { all: () => [] },
+        insertChainStop: { run: () => ({ changes: 1 }) },
+        deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
         db: { prepare: () => stmt, pragma: noop, exec: noop, transaction: (fn: unknown) => fn },
         insertTrade: { run: noop },
         // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -406,9 +409,11 @@ function installBootMocks(): void {
         getWsProvider: () => null,
         removeWsProvider: noop,
     }));
-    const record = (level: string) => (obj: unknown, msg?: unknown): void => {
-        bootLogs.push({ level, msg: msg ?? obj });
-    };
+    const record =
+        (level: string) =>
+        (obj: unknown, msg?: unknown): void => {
+            bootLogs.push({ level, msg: msg ?? obj });
+        };
     const recorder: Record<string, unknown> = {
         trace: record('trace'),
         debug: record('debug'),

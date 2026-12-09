@@ -43,7 +43,10 @@ describe('floorFromQuote(quoteOut, slippageBps)', () => {
 
     it('refuses 0 bps, 10000 bps and anything that is not an integer from 1 to 9999 (slippage-out-of-range)', () => {
         for (const bps of [0, 10_000, -1, 10_001, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
-            expect(refusal(() => floorFromQuote(1_000_000n, bps)), String(bps)).toEqual({ name: 'FloorRefused', code: 'slippage-out-of-range' });
+            expect(
+                refusal(() => floorFromQuote(1_000_000n, bps)),
+                String(bps),
+            ).toEqual({ name: 'FloorRefused', code: 'slippage-out-of-range' });
         }
     });
 
@@ -72,7 +75,10 @@ describe('pctToBps(pct)', () => {
 
     it('refuses NaN and infinities (slippage-out-of-range)', () => {
         for (const v of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
-            expect(refusal(() => pctToBps(v)), String(v)).toEqual({ name: 'FloorRefused', code: 'slippage-out-of-range' });
+            expect(
+                refusal(() => pctToBps(v)),
+                String(v),
+            ).toEqual({ name: 'FloorRefused', code: 'slippage-out-of-range' });
         }
     });
 

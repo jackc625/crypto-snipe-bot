@@ -28,28 +28,35 @@ import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor, stepUntil, stepUntilTrue } from '../harness/world';
 
 describe('AUD-BUY-054: the V3 Mint watch is an un-awaited promise outside contain', () => {
-    it('mint-watch-rejects-unhandled: a Mint wait started on a destroyed WebSocket provider (a reconnect replaced it) rejects unhandled', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v3' });
-        const before = sc.ctx.wsProvider;
-        if (!before) throw new Error('the eth scenario has no WebSocket provider');
-        sc.node.dropSocket();
-        await stepUntilTrue(() => sc.ctx.wsProvider !== null && sc.ctx.wsProvider !== before && before.destroyed, { what: 'the owner replacing and destroying the dropped provider', maxSteps: 5_000 });
+    it(
+        'mint-watch-rejects-unhandled: a Mint wait started on a destroyed WebSocket provider (a reconnect replaced it) rejects unhandled',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v3' });
+            const before = sc.ctx.wsProvider;
+            if (!before) throw new Error('the eth scenario has no WebSocket provider');
+            sc.node.dropSocket();
+            await stepUntilTrue(() => sc.ctx.wsProvider !== null && sc.ctx.wsProvider !== before && before.destroyed, {
+                what: 'the owner replacing and destroying the dropped provider',
+                maxSteps: 5_000,
+            });
 
-        const rejections: unknown[] = [];
-        process.on('unhandledRejection', (reason: unknown) => rejections.push(reason));
-        // The context as a V3 handler that read the provider before the reconnect sees it.
-        const stale = { ...sc.ctx, wsProvider: before } as ChainContext;
-        let verdict: boolean | 'pending' = 'pending';
-        const waited = sc.graph.bot.waitForLiquidity(stale, sc.pair, sc.node.head).then((v) => (verdict = v));
-        await stepFor(1_000);
-        await stepUntil(waited, { maxSteps: 10_000 });
-        await stepFor(1_000);
+            const rejections: unknown[] = [];
+            process.on('unhandledRejection', (reason: unknown) => rejections.push(reason));
+            // The context as a V3 handler that read the provider before the reconnect sees it.
+            const stale = { ...sc.ctx, wsProvider: before } as ChainContext;
+            let verdict: boolean | 'pending' = 'pending';
+            const waited = sc.graph.bot.waitForLiquidity(stale, sc.pair, sc.node.head).then((v) => (verdict = v));
+            await stepFor(1_000);
+            await stepUntil(waited, { maxSteps: 10_000 });
+            await stepFor(1_000);
 
-        // closes-finding: AUD-BUY-054
-        fixedBug(ctx, 'AUD-BUY-054', {
-            claim: 'mint-watch-rejects-unhandled',
-            correct: { unhandledRejections: 0, verdict: false },
-            actual: { unhandledRejections: rejections.length, verdict },
-        });
-    });
+            // closes-finding: AUD-BUY-054
+            fixedBug(ctx, 'AUD-BUY-054', {
+                claim: 'mint-watch-rejects-unhandled',
+                correct: { unhandledRejections: 0, verdict: false },
+                actual: { unhandledRejections: rejections.length, verdict },
+            });
+        },
+    );
 });

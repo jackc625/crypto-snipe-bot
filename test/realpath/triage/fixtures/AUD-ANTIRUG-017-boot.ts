@@ -46,13 +46,22 @@ export async function bootOnce(sc: Scenario): Promise<BootOutcome> {
         } catch (e) {
             refused = e instanceof Error ? e.message : String(e);
         }
-        const installed = recordedLogs().slice(fromLog).find((l) => l.obj?.op === 'watchdog.installed');
+        const installed = recordedLogs()
+            .slice(fromLog)
+            .find((l) => l.obj?.op === 'watchdog.installed');
         const watchdogBudgetMs = typeof installed?.obj?.budgetMs === 'number' ? installed.obj.budgetMs : null;
         if (refused === null) {
             // The bot started: let its listen callback and its DEX subscriptions land, then end it
             // through its own SIGINT listener (the two-stage handler's first stage).
-            await stepUntilTrue(() => recordedLogs().slice(fromLog).some((l) => l.msg === 'Dashboard API server started'), { what: "the API server's listen callback" });
-            for (const dex of sc.ctx.chain.dexes) await stepUntilTrue(() => subscribedTo(sc, dex.factoryAddress), { what: `the booted ${dex.name} listener subscribing to its factory` });
+            await stepUntilTrue(
+                () =>
+                    recordedLogs()
+                        .slice(fromLog)
+                        .some((l) => l.msg === 'Dashboard API server started'),
+                { what: "the API server's listen callback" },
+            );
+            for (const dex of sc.ctx.chain.dexes)
+                await stepUntilTrue(() => subscribedTo(sc, dex.factoryAddress), { what: `the booted ${dex.name} listener subscribing to its factory` });
             const added = process.listeners('SIGINT').filter((l) => !sigintBefore.includes(l));
             for (const l of added) (l as () => void)();
             for (let i = 0; i < 50; i++) await Promise.resolve();

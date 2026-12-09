@@ -36,7 +36,9 @@ const BASE_MARKET_TIP = 1_000_000n;
 /** The Base tip floor the fix ships (BASE_PRIORITY_FEE_FLOOR_GWEI default 0.01 gwei), in wei. */
 const BASE_FLOOR_WEI = 10_000_000n;
 
-const V2_ROUTER = new Interface(['function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)']);
+const V2_ROUTER = new Interface([
+    'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
+]);
 
 function opEntry(op: string): Record<string, unknown> | undefined {
     return recordedLogs().find((l) => l.obj?.op === op)?.obj;
@@ -50,15 +52,23 @@ async function sendBuy(sc: Scenario, value: bigint): Promise<void> {
     const data = V2_ROUTER.encodeFunctionData('swapExactETHForTokens', [1n, [sc.weth, sc.token], sc.wallet.address, deadline]);
     let settled = false;
     void nonceAuthority
-        .withNonceLock(sc.ctx.chain.name, sc.wallet.address, () => txManager.sendTxWithRetry(async () => ({ to: sc.dex.routerAddress, data, value, gasLimit: ESTIMATE }), sc.ctx), { op: 'buy.snipe' })
+        .withNonceLock(
+            sc.ctx.chain.name,
+            sc.wallet.address,
+            () => txManager.sendTxWithRetry(async () => ({ to: sc.dex.routerAddress, data, value, gasLimit: ESTIMATE }), sc.ctx),
+            { op: 'buy.snipe' },
+        )
         .then(
             () => void (settled = true),
             () => void (settled = true),
         );
-    await stepUntilTrue(() => sc.node.submitted.length > 0 || opEntry('mev.escalation.unaffordable') !== undefined || opEntry('mev.fee.total-ceiling') !== undefined || settled, {
-        what: 'the strategy submitting its first attempt',
-        maxSteps: 20_000,
-    });
+    await stepUntilTrue(
+        () => sc.node.submitted.length > 0 || opEntry('mev.escalation.unaffordable') !== undefined || opEntry('mev.fee.total-ceiling') !== undefined || settled,
+        {
+            what: 'the strategy submitting its first attempt',
+            maxSteps: 20_000,
+        },
+    );
     await stepFor(1_000);
 }
 

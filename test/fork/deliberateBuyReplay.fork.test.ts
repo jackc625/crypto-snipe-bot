@@ -217,9 +217,9 @@ describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         ctx: any,
     ): { dexType: string; name: string; routerAddress: string; factoryAddress: string } {
-        return (
-            ctx.chain.dexes as Array<{ dexType: string; name: string; routerAddress: string; factoryAddress: string }>
-        ).find((d) => d.dexType === 'v2' && d.name === 'uniswap-v2') as {
+        return (ctx.chain.dexes as Array<{ dexType: string; name: string; routerAddress: string; factoryAddress: string }>).find(
+            (d) => d.dexType === 'v2' && d.name === 'uniswap-v2',
+        ) as {
             dexType: string;
             name: string;
             routerAddress: string;
@@ -242,10 +242,7 @@ describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork
         // interval-mine so the passthrough strategy's tx.wait(3) confirmations
         // advance (default automine = 1 block/tx would hang the buy on confs 2-3).
         await provider.send('hardhat_reset', [{ forking: { jsonRpcUrl: FORK_RPC, blockNumber: forkBlock } }]);
-        await provider.send('hardhat_setBalance', [
-            wallet.address,
-            '0x' + ethers.parseEther('1000000').toString(16),
-        ]);
+        await provider.send('hardhat_setBalance', [wallet.address, '0x' + ethers.parseEther('1000000').toString(16)]);
         await provider.send('evm_setIntervalMining', [500]);
 
         const { ctx } = buildForkChainContext();
@@ -283,33 +280,23 @@ describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork
                 `SELECT id, tx_hash, action, pool_type FROM trades
                  WHERE token = ? AND action = 'buy' ORDER BY id DESC LIMIT 1`,
             )
-            .get(token.toLowerCase()) as
-            | { id: number; tx_hash: string | null; action: string; pool_type: string | null }
-            | undefined;
+            .get(token.toLowerCase()) as { id: number; tx_hash: string | null; action: string; pool_type: string | null } | undefined;
         expect(buyRow, 'the deliberate buy must have produced a trades buy row').toBeTruthy();
-        expect(buyRow!.tx_hash, 'the trades row must carry the REAL on-chain hash, not a mev_bundle placeholder').toBe(
-            returnedHash,
-        );
+        expect(buyRow!.tx_hash, 'the trades row must carry the REAL on-chain hash, not a mev_bundle placeholder').toBe(returnedHash);
         expect(buyRow!.tx_hash).not.toBe('mev_bundle');
         const tradeId = buyRow!.id;
 
         // (c) The position is REGISTERED for anti-rug (recordAndArmDeliberateBuy ->
         // armPositionMonitoring -> registerAntiRugPosition; the fork pair resolves
         // via the dex factory). Read the engine's OWN registry (the ground truth).
-        const registered = detector
-            .getRegisteredPositions('eth')
-            .some((p: { tradeId: number }) => p.tradeId === tradeId);
-        expect(registered, 'the landed deliberate buy must register the position for anti-rug (tradeId in the registry)').toBe(
-            true,
-        );
+        const registered = detector.getRegisteredPositions('eth').some((p: { tradeId: number }) => p.tradeId === tradeId);
+        expect(registered, 'the landed deliberate buy must register the position for anti-rug (tradeId in the registry)').toBe(true);
 
         // (d) The EXIT MONITOR is ARMED for {chain, token} (armPositionMonitoring ->
         // startExitMonitor). hasExitMonitorTimer reads the live timer registry —
         // the routine poll interval is running on the held position.
         const monitorArmed = exitManager.hasExitMonitorTimer('eth', token);
-        expect(monitorArmed, 'the landed deliberate buy must arm the exit monitor (routine poll timer registered)').toBe(
-            true,
-        );
+        expect(monitorArmed, 'the landed deliberate buy must arm the exit monitor (routine poll timer registered)').toBe(true);
 
         // --- TEARDOWN: stop the live monitor + interval mining and reset the
         // anti-rug registry so no timer / registration / HTTP-poll closure leaks
@@ -326,9 +313,7 @@ describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork
         // the next-snipe getBundleStatsV2 telemetry. The Task-2 operator checkpoint
         // records that posture.
         const usedPassthrough = ctx.chain.mevStrategy === 'passthrough';
-        expect(usedPassthrough, 'fork rehearsal uses passthrough (no relay) — LIVE inclusion closes on the 21-07 retry').toBe(
-            true,
-        );
+        expect(usedPassthrough, 'fork rehearsal uses passthrough (no relay) — LIVE inclusion closes on the 21-07 retry').toBe(true);
     }, 240000);
 
     it('drives the REAL executeDeliberateBuy (not a mock) — handler-export sanity', () => {

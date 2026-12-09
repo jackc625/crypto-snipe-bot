@@ -1,4 +1,4 @@
-import { logger } from "./logger";
+import { logger } from './logger';
 import { EPOCH } from '../guards/epoch';
 import { registerSingleton } from '../guards/singleton';
 import type { NonceLockTicket } from './nonceAuthority';
@@ -62,9 +62,7 @@ interface SellLockEntry {
 const sellingTokens = new Map<string, SellLockEntry>();
 
 function sellLockKey(chainOrToken: string, tokenAddress?: string): string {
-    return tokenAddress
-        ? `${chainOrToken}:${tokenAddress.toLowerCase()}`
-        : chainOrToken.toLowerCase();
+    return tokenAddress ? `${chainOrToken}:${tokenAddress.toLowerCase()}` : chainOrToken.toLowerCase();
 }
 
 export function tryAcquireSellLock(tokenAddress: string): boolean;
@@ -102,7 +100,10 @@ export function releaseSellLock(chainOrToken: string, tokenAddress?: string): Se
     if (up.signal?.aborted) {
         sellingTokens.delete(key);
         up.resolve(false);
-        log.warn({ key, op: 'exit.antirug.upgrade-cancelled' }, 'The in-flight exit ended after the anti-rug dispatch gave up; the sell lock is freed and the in-flight exit keeps the position monitored');
+        log.warn(
+            { key, op: 'exit.antirug.upgrade-cancelled' },
+            'The in-flight exit ended after the anti-rug dispatch gave up; the sell lock is freed and the in-flight exit keeps the position monitored',
+        );
         return 'upgrade-cancelled';
     }
     const handoff: SellLockHandoff = { antiRugAttempted: entry.antiRugAttempted, run: entry.ticket };
@@ -151,7 +152,10 @@ export function requestAntiRugUpgrade(
         if (entry.upgrade.signal?.aborted === true && signal?.aborted !== true) {
             entry.upgrade.handoff = handoff;
             entry.upgrade.signal = signal;
-            log.info({ key, op: 'exit.antirug.upgrade-rejoined' }, 'The anti-rug dispatch that requested the upgrade gave up; the live dispatch takes its handoff');
+            log.info(
+                { key, op: 'exit.antirug.upgrade-rejoined' },
+                'The anti-rug dispatch that requested the upgrade gave up; the live dispatch takes its handoff',
+            );
         }
         return entry.upgrade.promise;
     }
@@ -291,7 +295,11 @@ const timerRegistry = new Map<string, TokenTimers>();
 
 export function registerStopLoss(token: string, interval: ReturnType<typeof setInterval>): void;
 export function registerStopLoss(chainName: string, token: string, interval: ReturnType<typeof setInterval>): void;
-export function registerStopLoss(chainOrToken: string, tokenOrInterval: string | ReturnType<typeof setInterval>, interval?: ReturnType<typeof setInterval>): void {
+export function registerStopLoss(
+    chainOrToken: string,
+    tokenOrInterval: string | ReturnType<typeof setInterval>,
+    interval?: ReturnType<typeof setInterval>,
+): void {
     let key: string;
     let timerHandle: ReturnType<typeof setInterval>;
     if (interval !== undefined && typeof tokenOrInterval === 'string') {
@@ -310,7 +318,11 @@ export function registerStopLoss(chainOrToken: string, tokenOrInterval: string |
 
 export function registerTakeProfit(token: string, interval: ReturnType<typeof setInterval>): void;
 export function registerTakeProfit(chainName: string, token: string, interval: ReturnType<typeof setInterval>): void;
-export function registerTakeProfit(chainOrToken: string, tokenOrInterval: string | ReturnType<typeof setInterval>, interval?: ReturnType<typeof setInterval>): void {
+export function registerTakeProfit(
+    chainOrToken: string,
+    tokenOrInterval: string | ReturnType<typeof setInterval>,
+    interval?: ReturnType<typeof setInterval>,
+): void {
     let key: string;
     let timerHandle: ReturnType<typeof setInterval>;
     if (interval !== undefined && typeof tokenOrInterval === 'string') {
@@ -436,9 +448,7 @@ export function hasExitMonitorTimer(chainName: string, tokenAddress: string, pos
 export function clearAllTimersForToken(token: string): void;
 export function clearAllTimersForToken(chainName: string, token: string): void;
 export function clearAllTimersForToken(chainOrToken: string, token?: string): void {
-    const key = token
-        ? `${chainOrToken}:${token.toLowerCase()}`
-        : chainOrToken.toLowerCase();
+    const key = token ? `${chainOrToken}:${token.toLowerCase()}` : chainOrToken.toLowerCase();
     clearExitMonitorsForKey(key);
     const entry = timerRegistry.get(key);
     if (!entry) return;
@@ -462,4 +472,3 @@ export function clearAllTimers(): void {
         timerRegistry.delete(key);
     }
 }
-

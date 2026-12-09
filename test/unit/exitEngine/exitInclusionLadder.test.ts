@@ -75,12 +75,20 @@ vi.mock('../../../src/utils/db', () => ({
     upsertExitState: { run: vi.fn() },
     // A row with a modest original so the dust threshold is well below the test
     // balances; the post-sell re-fetch returning 0 reads as a genuine close.
-    getExitState: { get: () => ({
-        trade_id: 1, entry_price: 1, high_water_mark: 1, trailing_activated: 0,
-        partial_tiers_completed: '[]', original_token_amount: '1000000',
-        urgency_start_ts: Date.now(), volatility_samples: '[1]',
-        exit_failure_count: 0, exit_status: null,
-    }) },
+    getExitState: {
+        get: () => ({
+            trade_id: 1,
+            entry_price: 1,
+            high_water_mark: 1,
+            trailing_activated: 0,
+            partial_tiers_completed: '[]',
+            original_token_amount: '1000000',
+            urgency_start_ts: Date.now(),
+            volatility_samples: '[1]',
+            exit_failure_count: 0,
+            exit_status: null,
+        }),
+    },
     deleteExitState: { run: deleteExitStateRun },
     markExitFailedHeld: { run: markExitFailedHeldRun },
     // Plan 24-27 (AUD-EXIT-036, AUD-EXIT-043): the db statements the exit engine added.
@@ -162,9 +170,7 @@ vi.mock('../../../src/anti-rug/detector', () => ({
 // the public fallback; Test 1 overrides it to 'included' to assert the ABORT.
 const reconcileInclusionMock = vi.fn();
 vi.mock('../../../src/utils/mevStrategies/reconciliation', async () => {
-    const actual = await vi.importActual<
-        typeof import('../../../src/utils/mevStrategies/reconciliation')
-    >('../../../src/utils/mevStrategies/reconciliation');
+    const actual = await vi.importActual<typeof import('../../../src/utils/mevStrategies/reconciliation')>('../../../src/utils/mevStrategies/reconciliation');
     return {
         ...actual,
         reconcileInclusion: reconcileInclusionMock,
@@ -246,13 +252,27 @@ const WALLET = '0x1111111111111111111111111111111111111111';
  * sign, broadcast). The broadcast calls swapFeeOnTransferMock with the arguments the swap was populated
  * with, so it is called once per sent fallback sell, exactly where the contract call was before.
  */
-function fallbackSigner(): { provider: { broadcastTransaction: () => Promise<unknown> }; populateTransaction: (req: { swapArgs?: unknown[] }) => Promise<Record<string, unknown>>; signTransaction: () => Promise<string> } {
+function fallbackSigner(): {
+    provider: { broadcastTransaction: () => Promise<unknown> };
+    populateTransaction: (req: { swapArgs?: unknown[] }) => Promise<Record<string, unknown>>;
+    signTransaction: () => Promise<string>;
+} {
     let last: unknown[] = [];
     return {
         provider: { broadcastTransaction: async () => swapFeeOnTransferMock(...last) },
         populateTransaction: async (req) => {
             last = req.swapArgs ?? [];
-            return { type: 2, chainId: 1n, nonce: 7, gasLimit: 300_000n, maxFeePerGas: 1n, maxPriorityFeePerGas: 1n, to: '0x2222222222222222222222222222222222222222', data: '0x', value: 0n };
+            return {
+                type: 2,
+                chainId: 1n,
+                nonce: 7,
+                gasLimit: 300_000n,
+                maxFeePerGas: 1n,
+                maxPriorityFeePerGas: 1n,
+                to: '0x2222222222222222222222222222222222222222',
+                data: '0x',
+                value: 0n,
+            };
         },
         signTransaction: async () => '0x02f8',
     };
@@ -266,7 +286,15 @@ function buildCtx() {
             wethAddress: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
             // AUD-TX-019 (plan 24-12 Task 5): the shipped ETH total gas-price ceilings; the public fallback
             // prices at the calm market below (10 gwei base, 1 gwei tip), well under them.
-            gas: { type: 'eip1559', multiplier: 1.2, maxGasLimit: 500_000n, maxGasPriceWei: 100_000_000_000n, antiRugMaxGasPriceWei: 300_000_000_000n, /* AUD-TX-016: ETH tip schedule */ priorityFeeStepWei: 1_000_000_000n, priorityFeeFloorWei: 1_000_000_000n },
+            gas: {
+                type: 'eip1559',
+                multiplier: 1.2,
+                maxGasLimit: 500_000n,
+                maxGasPriceWei: 100_000_000_000n,
+                antiRugMaxGasPriceWei: 300_000_000_000n,
+                /* AUD-TX-016: ETH tip schedule */ priorityFeeStepWei: 1_000_000_000n,
+                priorityFeeFloorWei: 1_000_000_000n,
+            },
             // Plan 24-16 (AUD-EXIT-001, D-28): the buy gate's maximum sell tax, which a routine V2 sell floor assumes for a position with no measured tax.
             honeypotChecker: { maxSellTaxBps: 1000 },
             antiRug: { liveExecute: true, gasMultiplier: 2.0 },
@@ -381,7 +409,11 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
         const result = await executeFullSell(
             buildCtx(),
             V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
-            TOKEN, null, 'trailing-stop', 100, 'trailing stop',
+            TOKEN,
+            null,
+            'trailing-stop',
+            100,
+            'trailing stop',
         );
 
         // The guard ran on the last private attempt.
@@ -406,7 +438,11 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
         const result = await executeFullSell(
             buildCtx(),
             V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
-            TOKEN, null, 'trailing-stop', 101, 'trailing stop',
+            TOKEN,
+            null,
+            'trailing-stop',
+            101,
+            'trailing stop',
         );
 
         expect(result).toBe(true);
@@ -426,7 +462,11 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
         const result = await executeFullSell(
             buildCtx(),
             V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
-            TOKEN, null, 'trailing-stop', 102, 'trailing stop',
+            TOKEN,
+            null,
+            'trailing-stop',
+            102,
+            'trailing stop',
         );
 
         // No public swap on a zero held balance.
@@ -441,11 +481,7 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
 
         // Anti-rug: capture the attempt budget passed to the private escalation
         // (escalatePrivateSell arg slot 3).
-        await executeFullSell(
-            buildCtx(),
-            V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
-            TOKEN, null, 'anti-rug', 103, 'rug',
-        );
+        await executeFullSell(buildCtx(), V2_DEX as unknown as Parameters<typeof executeFullSell>[1], TOKEN, null, 'anti-rug', 103, 'rug');
         const antiRugAttempts = escalatePrivateSellMock.mock.calls[0][2] as number;
         expect(antiRugAttempts).toBeLessThanOrEqual(1);
 
@@ -459,11 +495,7 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
         balanceCallCount = 0;
 
         // Routine: default MEV_SELL_FALLBACK_ATTEMPTS = 2.
-        await executeFullSell(
-            buildCtx(),
-            V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
-            TOKEN, null, 'trailing-stop', 104, 'trailing stop',
-        );
+        await executeFullSell(buildCtx(), V2_DEX as unknown as Parameters<typeof executeFullSell>[1], TOKEN, null, 'trailing-stop', 104, 'trailing stop');
         const routineAttempts = escalatePrivateSellMock.mock.calls[0][2] as number;
         expect(routineAttempts).toBe(2);
     });
@@ -475,11 +507,7 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
         getAmountsOutMock.mockResolvedValue([0n, 1_000_000n]);
 
         // Routine fallback: 5% slippage → minOut = 950_000.
-        await executeFullSell(
-            buildCtx(),
-            V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
-            TOKEN, null, 'trailing-stop', 105, 'trailing stop',
-        );
+        await executeFullSell(buildCtx(), V2_DEX as unknown as Parameters<typeof executeFullSell>[1], TOKEN, null, 'trailing-stop', 105, 'trailing stop');
         const routineMinOut = swapFeeOnTransferMock.mock.calls[0][1] as bigint;
 
         swapFeeOnTransferMock.mockClear();
@@ -489,11 +517,7 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
         balanceCallCount = 0;
 
         // Anti-rug fallback: wider (>=10%) slippage → minOut <= 900_000.
-        await executeFullSell(
-            buildCtx(),
-            V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
-            TOKEN, null, 'anti-rug', 106, 'rug',
-        );
+        await executeFullSell(buildCtx(), V2_DEX as unknown as Parameters<typeof executeFullSell>[1], TOKEN, null, 'anti-rug', 106, 'rug');
         const antiRugMinOut = swapFeeOnTransferMock.mock.calls[0][1] as bigint;
 
         // Anti-rug widens slippage → a LOWER minOut than routine.
@@ -507,11 +531,7 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
     it('Test 6 (nonce-wrapped): the public fallback swap + approval each run inside withNonceLock(ctx.chain.name, ctx.wallet.address, ...)', async () => {
         const { executeFullSell } = await import('../../../src/exitEngine');
 
-        await executeFullSell(
-            buildCtx(),
-            V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
-            TOKEN, null, 'trailing-stop', 107, 'trailing stop',
-        );
+        await executeFullSell(buildCtx(), V2_DEX as unknown as Parameters<typeof executeFullSell>[1], TOKEN, null, 'trailing-stop', 107, 'trailing stop');
 
         // The public swap ran exactly once and the public-fallback approval fired.
         // EVERY signing op (private-leg approval + public-fallback approval + public
@@ -542,12 +562,18 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
         const { executeFullSell } = await import('../../../src/exitEngine');
         allowanceValue = 1_000n;
         const ctx = buildCtx() as unknown as { httpProvider: Record<string, unknown> };
-        ctx.httpProvider.estimateGas = vi.fn().mockRejectedValue(Object.assign(new Error('execution reverted: approve from non-zero'), { code: 'CALL_EXCEPTION' }));
+        ctx.httpProvider.estimateGas = vi
+            .fn()
+            .mockRejectedValue(Object.assign(new Error('execution reverted: approve from non-zero'), { code: 'CALL_EXCEPTION' }));
 
         await executeFullSell(
             ctx as unknown as Parameters<typeof executeFullSell>[0],
             V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
-            TOKEN, null, 'trailing-stop', 108, 'trailing stop',
+            TOKEN,
+            null,
+            'trailing-stop',
+            108,
+            'trailing stop',
         );
 
         // The public fallback's own approvals: 0 first, then the held amount.
@@ -561,16 +587,14 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
     // the private routine sell's floor is taken again from a fresh sell quote after it, right before the
     // sell. Here the pool pays 1,000,000 at the first quote and 800,000 after the approval. RED under the
     // named mutation "the private path keeps its pre-approval floor": 24-16 SUMMARY.
-    it('AUD-EXIT-011: after the private leg\'s exit-time approval the routine floor is taken again from a fresh quote, right before the sell (D-32)', async () => {
+    it("AUD-EXIT-011: after the private leg's exit-time approval the routine floor is taken again from a fresh quote, right before the sell (D-32)", async () => {
         const { executeFullSell } = await import('../../../src/exitEngine');
         getAmountsOutMock.mockReset().mockResolvedValueOnce([0n, 1_000_000n]).mockResolvedValue([0n, 800_000n]);
         const ctx = buildCtx();
-        await executeFullSell(
-            ctx,
-            V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
-            TOKEN, null, 'stop-loss', 109, 'stop loss',
+        await executeFullSell(ctx, V2_DEX as unknown as Parameters<typeof executeFullSell>[1], TOKEN, null, 'stop-loss', 109, 'stop loss');
+        const infos = (ctx.log.info as unknown as { mock: { calls: unknown[][] } }).mock.calls.map(
+            (c) => c[0] as { op?: string; quote?: string; floor?: string },
         );
-        const infos = (ctx.log.info as unknown as { mock: { calls: unknown[][] } }).mock.calls.map((c) => c[0] as { op?: string; quote?: string; floor?: string });
         const first = infos.filter((o) => o?.op === 'exit.sell.floor');
         const again = infos.filter((o) => o?.op === 'exit.sell.floor-requoted');
         expect(first.map((o) => o.quote)).toEqual(['1000000']);

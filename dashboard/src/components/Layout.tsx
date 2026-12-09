@@ -21,8 +21,8 @@ export function Layout({ children }: LayoutProps) {
   const telegramStatus: 'connected' | 'disconnected' | 'not-configured' = healthData?.telegramConnected
     ? 'connected'
     : healthData?.telegramError === 'Not configured' || !healthData
-    ? 'not-configured'
-    : 'disconnected';
+      ? 'not-configured'
+      : 'disconnected';
 
   useEffect(() => {
     localStorage.setItem(SIDEBAR_KEY, String(collapsed));
@@ -30,12 +30,7 @@ export function Layout({ children }: LayoutProps) {
 
   return (
     <div className="flex h-screen overflow-hidden">
-      <Sidebar
-        collapsed={collapsed}
-        onToggle={() => setCollapsed((prev) => !prev)}
-        wsConnected={connected}
-        telegramStatus={telegramStatus}
-      />
+      <Sidebar collapsed={collapsed} onToggle={() => setCollapsed((prev) => !prev)} wsConnected={connected} telegramStatus={telegramStatus} />
       {/* Phase 20 / Plan 20-06 — PauseBanner sits inside the scroll area so it
           is the first thing the operator sees on every dashboard page when the
           bot is globally paused, per D-PAUSE-UI "header banner visible on

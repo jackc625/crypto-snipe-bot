@@ -135,12 +135,14 @@ interface StubChainCtx {
     httpProvider: StubHttpProvider;
 }
 
-function buildCtx(overrides: Partial<{
-    chainName: string;
-    backfillCapBlocks: number;
-    maxBackfillBlocks: number;
-    withWs: boolean;
-}> = {}): StubChainCtx {
+function buildCtx(
+    overrides: Partial<{
+        chainName: string;
+        backfillCapBlocks: number;
+        maxBackfillBlocks: number;
+        withWs: boolean;
+    }> = {},
+): StubChainCtx {
     const withWs = overrides.withWs ?? true;
     return {
         chain: {
@@ -217,14 +219,11 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
         // import of src/anti-rug/detector in its body. Measured 2.5 s in the full parallel run (51%
         // of the 5 s unit testTimeout) and 0.8 s alone. Root fix is Phase 28 (deferred-items.md).
         it('Test 18: registerAntiRugPosition stores entry with loaded baseline; null baseline logs error and skips', { timeout: 20_000 }, async () => {
-            const { registerAntiRugPosition, getRegisteredPositions } =
-                await import('../../../src/anti-rug/detector');
+            const { registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
 
             // Case A: baseline present → registered
             const pairA = '0xAAAaaa00000000000000000000000000000000aa';
-            loadLpBaselineMock.mockReturnValueOnce(
-                makeBaseline('v2', pairA, 1)
-            );
+            loadLpBaselineMock.mockReturnValueOnce(makeBaseline('v2', pairA, 1));
             const ctx = buildCtx();
             await registerAntiRugPosition(
                 ctx as unknown as Parameters<typeof registerAntiRugPosition>[0],
@@ -232,7 +231,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 '0xToken0000000000000000000000000000000000a1',
                 pairA,
                 { kind: 'trade', tradeId: 1 },
-                null
+                null,
             );
 
             const positions = getRegisteredPositions('eth');
@@ -251,23 +250,20 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 '0xToken0000000000000000000000000000000000a2',
                 '0xBBBbbb00000000000000000000000000000000bb',
                 { kind: 'trade', tradeId: 2 },
-                null
+                null,
             );
 
             // Still only the first registration on the chain.
             expect(getRegisteredPositions('eth')).toHaveLength(1);
             expect(logError).toHaveBeenCalled();
-            const errCall = logError.mock.calls.find(
-                (c) => typeof c[1] === 'string' && c[1].toLowerCase().includes('baseline')
-            );
+            const errCall = logError.mock.calls.find((c) => typeof c[1] === 'string' && c[1].toLowerCase().includes('baseline'));
             expect(errCall).toBeTruthy();
             const errFields = errCall![0] as Record<string, unknown>;
             expect(errFields.tradeId).toBe(2);
         });
 
         it('Test 19: unregisterAntiRugPosition removes the matching tradeId; empty inner bucket is deleted', async () => {
-            const { registerAntiRugPosition, unregisterAntiRugPosition, getRegisteredPositions } =
-                await import('../../../src/anti-rug/detector');
+            const { registerAntiRugPosition, unregisterAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
 
             const pair = '0xCCCccc00000000000000000000000000000000cc';
             loadLpBaselineMock.mockReturnValueOnce(makeBaseline('v2', pair, 10));
@@ -279,7 +275,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 '0xTokenC0000000000000000000000000000000000',
                 pair,
                 { kind: 'trade', tradeId: 10 },
-                null
+                null,
             );
             expect(getRegisteredPositions('eth')).toHaveLength(1);
 
@@ -291,17 +287,11 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
         });
 
         it('Test 20: multiple positions on the same pair address are stored in the array; both dispatch when an event fires', async () => {
-            const {
-                registerAntiRugPosition,
-                startChainAntiRugListener,
-                _setEvaluateRugSignalsForTesting,
-                getRegisteredPositions,
-            } = await import('../../../src/anti-rug/detector');
+            const { registerAntiRugPosition, startChainAntiRugListener, _setEvaluateRugSignalsForTesting, getRegisteredPositions } =
+                await import('../../../src/anti-rug/detector');
 
             const pair = '0xDDDddd00000000000000000000000000000000dd';
-            loadLpBaselineMock
-                .mockReturnValueOnce(makeBaseline('v2', pair, 100))
-                .mockReturnValueOnce(makeBaseline('v2', pair, 101));
+            loadLpBaselineMock.mockReturnValueOnce(makeBaseline('v2', pair, 100)).mockReturnValueOnce(makeBaseline('v2', pair, 101));
 
             const ctx = buildCtx();
             await registerAntiRugPosition(
@@ -310,7 +300,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 '0xTokenD1000000000000000000000000000000000',
                 pair,
                 { kind: 'trade', tradeId: 100 },
-                null
+                null,
             );
             await registerAntiRugPosition(
                 ctx as unknown as Parameters<typeof registerAntiRugPosition>[0],
@@ -318,7 +308,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 '0xTokenD2000000000000000000000000000000000',
                 pair,
                 { kind: 'trade', tradeId: 101 },
-                null
+                null,
             );
 
             const positions = getRegisteredPositions('eth');
@@ -332,9 +322,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
             });
             _setEvaluateRugSignalsForTesting(evalSpy);
 
-            await startChainAntiRugListener(
-                ctx as unknown as Parameters<typeof startChainAntiRugListener>[0]
-            );
+            await startChainAntiRugListener(ctx as unknown as Parameters<typeof startChainAntiRugListener>[0]);
             // The most-recent .on(...) call holds the dispatch callback.
             const onCalls = ctx.wsProvider!.on.mock.calls;
             const lastCall = onCalls[onCalls.length - 1];
@@ -350,9 +338,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
 
             // Both positions dispatched.
             expect(evalSpy).toHaveBeenCalledTimes(2);
-            const tradeIdsDispatched = evalSpy.mock.calls
-                .map((c) => (c[1] as { ref: { tradeId: number } }).ref.tradeId)
-                .sort();
+            const tradeIdsDispatched = evalSpy.mock.calls.map((c) => (c[1] as { ref: { tradeId: number } }).ref.tradeId).sort();
             expect(tradeIdsDispatched).toEqual([100, 101]);
         });
     });
@@ -363,11 +349,8 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
 
     describe('startChainAntiRugListener — topic filter union', () => {
         it('Test A1: V2 position only → topics include PAIR_BURN_TOPIC AND PAIR_TRANSFER_TOPIC', async () => {
-            const { registerAntiRugPosition, startChainAntiRugListener } =
-                await import('../../../src/anti-rug/detector');
-            const { PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC } = await import(
-                '../../../src/anti-rug/events'
-            );
+            const { registerAntiRugPosition, startChainAntiRugListener } = await import('../../../src/anti-rug/detector');
+            const { PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC } = await import('../../../src/anti-rug/events');
 
             const pair = '0xE000000000000000000000000000000000000ee1';
             loadLpBaselineMock.mockReturnValueOnce(makeBaseline('v2', pair, 1));
@@ -378,12 +361,10 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 '0xTokenE1000000000000000000000000000000000',
                 pair,
                 { kind: 'trade', tradeId: 1 },
-                null
+                null,
             );
 
-            await startChainAntiRugListener(
-                ctx as unknown as Parameters<typeof startChainAntiRugListener>[0]
-            );
+            await startChainAntiRugListener(ctx as unknown as Parameters<typeof startChainAntiRugListener>[0]);
 
             const onCalls = ctx.wsProvider!.on.mock.calls;
             expect(onCalls.length).toBeGreaterThan(0);
@@ -398,11 +379,8 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
         });
 
         it('Test A2: V3 position only → topics include POOL_BURN_TOPIC AND POOL_COLLECT_TOPIC', async () => {
-            const { registerAntiRugPosition, startChainAntiRugListener } =
-                await import('../../../src/anti-rug/detector');
-            const { POOL_BURN_TOPIC, POOL_COLLECT_TOPIC } = await import(
-                '../../../src/anti-rug/events'
-            );
+            const { registerAntiRugPosition, startChainAntiRugListener } = await import('../../../src/anti-rug/detector');
+            const { POOL_BURN_TOPIC, POOL_COLLECT_TOPIC } = await import('../../../src/anti-rug/events');
 
             const pool = '0xF000000000000000000000000000000000000ff2';
             loadLpBaselineMock.mockReturnValueOnce(makeBaseline('v3', pool, 2));
@@ -413,12 +391,10 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 '0xTokenF1000000000000000000000000000000000',
                 pool,
                 { kind: 'trade', tradeId: 2 },
-                3000
+                3000,
             );
 
-            await startChainAntiRugListener(
-                ctx as unknown as Parameters<typeof startChainAntiRugListener>[0]
-            );
+            await startChainAntiRugListener(ctx as unknown as Parameters<typeof startChainAntiRugListener>[0]);
 
             const onCalls = ctx.wsProvider!.on.mock.calls;
             const filter = onCalls[onCalls.length - 1][0] as {
@@ -431,20 +407,12 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
         });
 
         it('Test A3: V2 + V3 positions on the same chain → topic filter is the UNION of all four topics', async () => {
-            const { registerAntiRugPosition, startChainAntiRugListener } =
-                await import('../../../src/anti-rug/detector');
-            const {
-                PAIR_BURN_TOPIC,
-                PAIR_TRANSFER_TOPIC,
-                POOL_BURN_TOPIC,
-                POOL_COLLECT_TOPIC,
-            } = await import('../../../src/anti-rug/events');
+            const { registerAntiRugPosition, startChainAntiRugListener } = await import('../../../src/anti-rug/detector');
+            const { PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC, POOL_BURN_TOPIC, POOL_COLLECT_TOPIC } = await import('../../../src/anti-rug/events');
 
             const v2Pair = '0xAA00000000000000000000000000000000000aa3';
             const v3Pool = '0xBB00000000000000000000000000000000000bb3';
-            loadLpBaselineMock
-                .mockReturnValueOnce(makeBaseline('v2', v2Pair, 3))
-                .mockReturnValueOnce(makeBaseline('v3', v3Pool, 4));
+            loadLpBaselineMock.mockReturnValueOnce(makeBaseline('v2', v2Pair, 3)).mockReturnValueOnce(makeBaseline('v3', v3Pool, 4));
             const ctx = buildCtx();
             await registerAntiRugPosition(
                 ctx as unknown as Parameters<typeof registerAntiRugPosition>[0],
@@ -452,7 +420,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 '0xTokenAA00000000000000000000000000000000a',
                 v2Pair,
                 { kind: 'trade', tradeId: 3 },
-                null
+                null,
             );
             await registerAntiRugPosition(
                 ctx as unknown as Parameters<typeof registerAntiRugPosition>[0],
@@ -460,12 +428,10 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 '0xTokenBB00000000000000000000000000000000b',
                 v3Pool,
                 { kind: 'trade', tradeId: 4 },
-                3000
+                3000,
             );
 
-            await startChainAntiRugListener(
-                ctx as unknown as Parameters<typeof startChainAntiRugListener>[0]
-            );
+            await startChainAntiRugListener(ctx as unknown as Parameters<typeof startChainAntiRugListener>[0]);
 
             const onCalls = ctx.wsProvider!.on.mock.calls;
             const filter = onCalls[onCalls.length - 1][0] as {
@@ -481,14 +447,11 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
         });
 
         it('Test A4: address filter is the union of all registered pair/pool addresses (lowercased)', async () => {
-            const { registerAntiRugPosition, startChainAntiRugListener } =
-                await import('../../../src/anti-rug/detector');
+            const { registerAntiRugPosition, startChainAntiRugListener } = await import('../../../src/anti-rug/detector');
 
             const pairUpper = '0xCAFE00000000000000000000000000000000Beef';
             const poolUpper = '0xDEAD00000000000000000000000000000000FACE';
-            loadLpBaselineMock
-                .mockReturnValueOnce(makeBaseline('v2', pairUpper, 5))
-                .mockReturnValueOnce(makeBaseline('v3', poolUpper, 6));
+            loadLpBaselineMock.mockReturnValueOnce(makeBaseline('v2', pairUpper, 5)).mockReturnValueOnce(makeBaseline('v3', poolUpper, 6));
             const ctx = buildCtx();
             await registerAntiRugPosition(
                 ctx as unknown as Parameters<typeof registerAntiRugPosition>[0],
@@ -496,7 +459,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 '0xTokenCAFE0000000000000000000000000000000',
                 pairUpper,
                 { kind: 'trade', tradeId: 5 },
-                null
+                null,
             );
             await registerAntiRugPosition(
                 ctx as unknown as Parameters<typeof registerAntiRugPosition>[0],
@@ -504,12 +467,10 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 '0xTokenDEAD0000000000000000000000000000000',
                 poolUpper,
                 { kind: 'trade', tradeId: 6 },
-                500
+                500,
             );
 
-            await startChainAntiRugListener(
-                ctx as unknown as Parameters<typeof startChainAntiRugListener>[0]
-            );
+            await startChainAntiRugListener(ctx as unknown as Parameters<typeof startChainAntiRugListener>[0]);
 
             const onCalls = ctx.wsProvider!.on.mock.calls;
             const filter = onCalls[onCalls.length - 1][0] as {
@@ -517,9 +478,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 topics: string[][];
             };
             // Addresses union, lowercased; order is registration-order.
-            expect(filter.address.sort()).toEqual(
-                [pairUpper.toLowerCase(), poolUpper.toLowerCase()].sort()
-            );
+            expect(filter.address.sort()).toEqual([pairUpper.toLowerCase(), poolUpper.toLowerCase()].sort());
         });
     });
 
@@ -529,19 +488,13 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
 
     describe('dispatchEvent routing', () => {
         it('Test A5: log routes to position(s) at the same address; unknown addresses silently drop', async () => {
-            const {
-                registerAntiRugPosition,
-                startChainAntiRugListener,
-                _setEvaluateRugSignalsForTesting,
-            } = await import('../../../src/anti-rug/detector');
+            const { registerAntiRugPosition, startChainAntiRugListener, _setEvaluateRugSignalsForTesting } = await import('../../../src/anti-rug/detector');
 
             const ourPair = '0xAAAaaa11111111111111111111111111111111aa';
             const otherPair = '0xBBBbbb22222222222222222222222222222222bb';
             const unrelatedAddr = '0xCCCccc33333333333333333333333333333333cc';
 
-            loadLpBaselineMock
-                .mockReturnValueOnce(makeBaseline('v2', ourPair, 50))
-                .mockReturnValueOnce(makeBaseline('v2', otherPair, 51));
+            loadLpBaselineMock.mockReturnValueOnce(makeBaseline('v2', ourPair, 50)).mockReturnValueOnce(makeBaseline('v2', otherPair, 51));
 
             const ctx = buildCtx();
             await registerAntiRugPosition(
@@ -550,7 +503,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 '0xTokenAA00000000000000000000000000000000a',
                 ourPair,
                 { kind: 'trade', tradeId: 50 },
-                null
+                null,
             );
             await registerAntiRugPosition(
                 ctx as unknown as Parameters<typeof registerAntiRugPosition>[0],
@@ -558,7 +511,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 '0xTokenBB00000000000000000000000000000000b',
                 otherPair,
                 { kind: 'trade', tradeId: 51 },
-                null
+                null,
             );
 
             const evalSpy = vi.fn().mockResolvedValue({
@@ -568,13 +521,9 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
             });
             _setEvaluateRugSignalsForTesting(evalSpy);
 
-            await startChainAntiRugListener(
-                ctx as unknown as Parameters<typeof startChainAntiRugListener>[0]
-            );
+            await startChainAntiRugListener(ctx as unknown as Parameters<typeof startChainAntiRugListener>[0]);
             const onCalls = ctx.wsProvider!.on.mock.calls;
-            const dispatchCb = onCalls[onCalls.length - 1][1] as (
-                logEvent: unknown
-            ) => void;
+            const dispatchCb = onCalls[onCalls.length - 1][1] as (logEvent: unknown) => void;
 
             // 1. Event from our pair → dispatch fires.
             await dispatchCb({
@@ -597,9 +546,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 blockNumber: 18_000_201,
             });
             expect(evalSpy).toHaveBeenCalledTimes(2);
-            expect((evalSpy.mock.calls[1][1] as { ref: { tradeId: number } }).ref.tradeId).toBe(
-                51
-            );
+            expect((evalSpy.mock.calls[1][1] as { ref: { tradeId: number } }).ref.tradeId).toBe(51);
 
             // 3. Event from an unrelated address → no dispatch.
             await dispatchCb({
@@ -618,9 +565,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
 
     describe('getLogsForBackfill — chunked iteration', () => {
         it('Test A6: fromBlock=100 toBlock=150 cap=10 → 6 sequential getLogs calls covering [100,109], [110,119], [120,129], [130,139], [140,149], [150,150]', async () => {
-            const { getLogsForBackfill } = await import(
-                '../../../src/anti-rug/detector'
-            );
+            const { getLogsForBackfill } = await import('../../../src/anti-rug/detector');
 
             const ctx = buildCtx({ backfillCapBlocks: 10 });
             // Each chunk returns a synthetic single-entry array tagged with
@@ -630,20 +575,12 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 return [{ chunk: chunkIdx++ }];
             });
 
-            const result = await getLogsForBackfill(
-                ctx as unknown as Parameters<typeof getLogsForBackfill>[0],
-                100,
-                150,
-                ['0xaaa'],
-                [['0xtopicA']]
-            );
+            const result = await getLogsForBackfill(ctx as unknown as Parameters<typeof getLogsForBackfill>[0], 100, 150, ['0xaaa'], [['0xtopicA']]);
 
             // Six calls per the iteration math (chunkStart += cap, cap=10,
             // from 100 inclusive to 150 inclusive → starts at 100,110,120,130,140,150).
             expect(ctx.httpProvider.getLogs).toHaveBeenCalledTimes(6);
-            const calls = ctx.httpProvider.getLogs.mock.calls.map(
-                (c) => c[0] as { fromBlock: number; toBlock: number }
-            );
+            const calls = ctx.httpProvider.getLogs.mock.calls.map((c) => c[0] as { fromBlock: number; toBlock: number });
             expect(calls.map((c) => [c.fromBlock, c.toBlock])).toEqual([
                 [100, 109],
                 [110, 119],
@@ -659,21 +596,17 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
         });
 
         it('Test A7: toBlock - fromBlock < cap → exactly one getLogs call (no chunking)', async () => {
-            const { getLogsForBackfill } = await import(
-                '../../../src/anti-rug/detector'
-            );
+            const { getLogsForBackfill } = await import('../../../src/anti-rug/detector');
 
             const ctx = buildCtx({ backfillCapBlocks: 50 });
-            ctx.httpProvider.getLogs.mockResolvedValue([
-                { single: true } as unknown,
-            ]);
+            ctx.httpProvider.getLogs.mockResolvedValue([{ single: true } as unknown]);
 
             const result = await getLogsForBackfill(
                 ctx as unknown as Parameters<typeof getLogsForBackfill>[0],
                 100,
                 110, // 11-block window; cap=50 → single call
                 ['0xaaa'],
-                [['0xtopicA']]
+                [['0xtopicA']],
             );
 
             expect(ctx.httpProvider.getLogs).toHaveBeenCalledTimes(1);
@@ -690,9 +623,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
         });
 
         it('Test A8: chunk getLogs rejection propagates to caller', async () => {
-            const { getLogsForBackfill } = await import(
-                '../../../src/anti-rug/detector'
-            );
+            const { getLogsForBackfill } = await import('../../../src/anti-rug/detector');
 
             const ctx = buildCtx({ backfillCapBlocks: 10 });
             let callCount = 0;
@@ -704,15 +635,9 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 return [];
             });
 
-            await expect(
-                getLogsForBackfill(
-                    ctx as unknown as Parameters<typeof getLogsForBackfill>[0],
-                    100,
-                    150,
-                    ['0xaaa'],
-                    [['0xtopicA']]
-                )
-            ).rejects.toThrow(/RPC error: getLogs rate-limit hit/);
+            await expect(getLogsForBackfill(ctx as unknown as Parameters<typeof getLogsForBackfill>[0], 100, 150, ['0xaaa'], [['0xtopicA']])).rejects.toThrow(
+                /RPC error: getLogs rate-limit hit/,
+            );
 
             // Only the first chunk plus the rejecting second chunk ran;
             // chunks 3-6 are NOT executed (error propagates immediately).

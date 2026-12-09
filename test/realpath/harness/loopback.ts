@@ -216,7 +216,9 @@ export function runRailedChildToEnd(cmd: string, args: string[], opts: SpawnRail
         if (ended) return;
         if (child.pid !== undefined) killProcessTree(child.pid);
         await done.catch(() => undefined);
-        throw new Error(`runRailedChildToEnd: a railed child (${cmd} ${args.join(' ')}) was still running at teardown and was killed; stdout so far: ${stdout.slice(-400)}`);
+        throw new Error(
+            `runRailedChildToEnd: a railed child (${cmd} ${args.join(' ')}) was still running at teardown and was killed; stdout so far: ${stdout.slice(-400)}`,
+        );
     });
     return done;
 }

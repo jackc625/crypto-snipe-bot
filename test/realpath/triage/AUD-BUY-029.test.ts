@@ -26,47 +26,53 @@ import { missBundlesUntil } from './fixtures/AUD-TX-002-lock';
 
 const GWEI = 10n ** 9n;
 
-describe('AUD-BUY-029: the deliberate public buy pays the node\'s priority fee, outside the buy leg\'s tip ceiling', () => {
-    it('deliberate-public-buy-default-fees: with the node suggesting a 50 gwei priority fee, the deliberate buy\'s public leg pays at most the buy leg\'s 25 gwei tip ceiling within the 100 gwei total ceiling', { timeout: 60_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
-        const { node } = sc;
-        const tipCeiling = BigInt(process.env.MEV_BUY_MAX_PRIORITY_FEE_GWEI!) * GWEI;
-        const totalCeiling = BigInt(process.env.ETH_MAX_GAS_PRICE_GWEI!) * GWEI;
-        // Setup facts: the suggested tip is above the tip ceiling, and 2 x base + tip under the total one.
-        node.setFees({ maxPriorityFeePerGas: 50n * GWEI });
-        expect(tipCeiling).toBe(25n * GWEI);
-        expect(totalCeiling).toBe(100n * GWEI);
-        // A deliberate buy is made on a live pair: the factory answers getPair for it.
-        node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
-        const wallet = sc.wallet.address.toLowerCase();
-        const publicSends = (): Submitted[] => node.submitted.filter((s) => s.route === 'public' && (s.tx.from ?? '').toLowerCase() === wallet);
-        let settled = false;
-        sc.graph.bot.executeDeliberateBuy(sc.ctx, sc.token, parseEther(sc.ctx.chain.snipeAmount), sc.dex).then(
-            () => (settled = true),
-            () => (settled = true),
-        );
-        await missBundlesUntil(sc, { until: () => publicSends().length > 0 || settled, what: 'the deliberate buy reaching its public send' });
-        expect(publicSends().length).toBe(1);
-        const tx = publicSends()[0].tx;
-        const tip = tx.maxPriorityFeePerGas ?? tx.gasPrice ?? 0n;
-        const total = tx.maxFeePerGas ?? tx.gasPrice ?? 0n;
+describe("AUD-BUY-029: the deliberate public buy pays the node's priority fee, outside the buy leg's tip ceiling", () => {
+    it(
+        "deliberate-public-buy-default-fees: with the node suggesting a 50 gwei priority fee, the deliberate buy's public leg pays at most the buy leg's 25 gwei tip ceiling within the 100 gwei total ceiling",
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+            const { node } = sc;
+            const tipCeiling = BigInt(process.env.MEV_BUY_MAX_PRIORITY_FEE_GWEI!) * GWEI;
+            const totalCeiling = BigInt(process.env.ETH_MAX_GAS_PRICE_GWEI!) * GWEI;
+            // Setup facts: the suggested tip is above the tip ceiling, and 2 x base + tip under the total one.
+            node.setFees({ maxPriorityFeePerGas: 50n * GWEI });
+            expect(tipCeiling).toBe(25n * GWEI);
+            expect(totalCeiling).toBe(100n * GWEI);
+            // A deliberate buy is made on a live pair: the factory answers getPair for it.
+            node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
+            const wallet = sc.wallet.address.toLowerCase();
+            const publicSends = (): Submitted[] => node.submitted.filter((s) => s.route === 'public' && (s.tx.from ?? '').toLowerCase() === wallet);
+            let settled = false;
+            sc.graph.bot.executeDeliberateBuy(sc.ctx, sc.token, parseEther(sc.ctx.chain.snipeAmount), sc.dex).then(
+                () => (settled = true),
+                () => (settled = true),
+            );
+            await missBundlesUntil(sc, { until: () => publicSends().length > 0 || settled, what: 'the deliberate buy reaching its public send' });
+            expect(publicSends().length).toBe(1);
+            const tx = publicSends()[0].tx;
+            const tip = tx.maxPriorityFeePerGas ?? tx.gasPrice ?? 0n;
+            const total = tx.maxFeePerGas ?? tx.gasPrice ?? 0n;
 
-        // closes-finding: AUD-BUY-029
-        fixedBug(ctx, 'AUD-BUY-029', {
-            claim: 'deliberate-public-buy-default-fees',
-            correct: { tipWithinBuyTipCeiling: true, totalWithinBuyCeiling: true },
-            actual: { tipWithinBuyTipCeiling: tip <= tipCeiling, totalWithinBuyCeiling: total <= totalCeiling },
-        });
-        // Correct-behavior detail (was: the tip is the node's 50 gwei suggestion): the tip is capped to
-        // exactly the buy leg's tip ceiling, and the cap is logged (since 06a42b80 by publicFeeOverrides, for
-        // every public send: tx.public.tip-capped; it was deliberate.public.tip-capped in bot.ts).
-        expect(tip).toBe(tipCeiling);
-        expect(opEntries('tx.public.tip-capped')).toEqual([expect.objectContaining({ leg: 'buy', suggestedTipWei: (50n * GWEI).toString(), tipCeilingWei: tipCeiling.toString() })]);
-        // Let the buy land and be armed before teardown.
-        node.mine({ include: [publicSends()[0].hash] });
-        node.mine({ include: [] });
-        node.mine({ include: [] });
-        await stepUntilTrue(() => settled, { what: 'the deliberate buy ending', maxSteps: 20_000 });
-        await waitAntiRugArmed(sc);
-    });
+            // closes-finding: AUD-BUY-029
+            fixedBug(ctx, 'AUD-BUY-029', {
+                claim: 'deliberate-public-buy-default-fees',
+                correct: { tipWithinBuyTipCeiling: true, totalWithinBuyCeiling: true },
+                actual: { tipWithinBuyTipCeiling: tip <= tipCeiling, totalWithinBuyCeiling: total <= totalCeiling },
+            });
+            // Correct-behavior detail (was: the tip is the node's 50 gwei suggestion): the tip is capped to
+            // exactly the buy leg's tip ceiling, and the cap is logged (since 06a42b80 by publicFeeOverrides, for
+            // every public send: tx.public.tip-capped; it was deliberate.public.tip-capped in bot.ts).
+            expect(tip).toBe(tipCeiling);
+            expect(opEntries('tx.public.tip-capped')).toEqual([
+                expect.objectContaining({ leg: 'buy', suggestedTipWei: (50n * GWEI).toString(), tipCeilingWei: tipCeiling.toString() }),
+            ]);
+            // Let the buy land and be armed before teardown.
+            node.mine({ include: [publicSends()[0].hash] });
+            node.mine({ include: [] });
+            node.mine({ include: [] });
+            await stepUntilTrue(() => settled, { what: 'the deliberate buy ending', maxSteps: 20_000 });
+            await waitAntiRugArmed(sc);
+        },
+    );
 });

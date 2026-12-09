@@ -29,24 +29,28 @@ function walletBundles(sc: Scenario<'v2'>): number {
 }
 
 describe('AUD-BUY-057: the fail-clean snipe log hard-codes four attempts', () => {
-    it('fail-clean-attempts-hard-coded: a snipe whose escalation ended after one signed attempt is logged as four attempts', { timeout: 120_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
-        const launch = await sc.fireNewPair();
-        const [token0, token1] = [launch.log.topics[1], launch.log.topics[2]].map((t) => getAddress('0x' + t.slice(26)));
-        let settled = false;
-        sc.graph.bot.handleNewPairForChain(sc.ctx, sc.dex, token0, token1, sc.pair).finally(() => (settled = true));
-        await stepUntilTrue(() => walletBundles(sc) === 1, { what: 'the first buy attempt reaching the relay', maxSteps: 20_000 });
-        sc.graph.dbModule.setPauseState.run(Math.floor(Date.now() / 1000), 'manual', 'aud-buy-057 pause while the snipe escalates');
-        await driveChain(sc, { mode: 'miss', until: () => settled, what: 'the snipe settling', maxVirtualMs: 600_000 });
-        await stepUntilTrue(() => opEntries('buy.snipe.fail-clean').length === 1, { what: 'the fail-clean line', maxSteps: 20_000 });
-        // Setup fact: one attempt was signed and sent.
-        expect(walletBundles(sc)).toBe(1);
+    it(
+        'fail-clean-attempts-hard-coded: a snipe whose escalation ended after one signed attempt is logged as four attempts',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+            const launch = await sc.fireNewPair();
+            const [token0, token1] = [launch.log.topics[1], launch.log.topics[2]].map((t) => getAddress('0x' + t.slice(26)));
+            let settled = false;
+            sc.graph.bot.handleNewPairForChain(sc.ctx, sc.dex, token0, token1, sc.pair).finally(() => (settled = true));
+            await stepUntilTrue(() => walletBundles(sc) === 1, { what: 'the first buy attempt reaching the relay', maxSteps: 20_000 });
+            sc.graph.dbModule.setPauseState.run(Math.floor(Date.now() / 1000), 'manual', 'aud-buy-057 pause while the snipe escalates');
+            await driveChain(sc, { mode: 'miss', until: () => settled, what: 'the snipe settling', maxVirtualMs: 600_000 });
+            await stepUntilTrue(() => opEntries('buy.snipe.fail-clean').length === 1, { what: 'the fail-clean line', maxSteps: 20_000 });
+            // Setup fact: one attempt was signed and sent.
+            expect(walletBundles(sc)).toBe(1);
 
-        // closes-finding: AUD-BUY-057
-        fixedBug(ctx, 'AUD-BUY-057', {
-            claim: 'fail-clean-attempts-hard-coded',
-            correct: { attempts: 1 },
-            actual: { attempts: opEntries('buy.snipe.fail-clean')[0].attempts },
-        });
-    });
+            // closes-finding: AUD-BUY-057
+            fixedBug(ctx, 'AUD-BUY-057', {
+                claim: 'fail-clean-attempts-hard-coded',
+                correct: { attempts: 1 },
+                actual: { attempts: opEntries('buy.snipe.fail-clean')[0].attempts },
+            });
+        },
+    );
 });

@@ -38,13 +38,33 @@ type Point = { time: number; value: number };
 
 /** One partial sell of buy row `buyId`, recorded through the graph's own insertTrade (as a landed partial exit). */
 function partialSell(sc: Scenario, buyId: number, n: number): void {
-    const buy = sc.graph.db.prepare('SELECT token, chain, position_token_units, timestamp, pool_type, fee_tier, dex_name FROM trades WHERE id = ?').get(buyId) as {
-        token: string; chain: string; position_token_units: string; timestamp: number; pool_type: string; fee_tier: number | null; dex_name: string | null;
+    const buy = sc.graph.db
+        .prepare('SELECT token, chain, position_token_units, timestamp, pool_type, fee_tier, dex_name FROM trades WHERE id = ?')
+        .get(buyId) as {
+        token: string;
+        chain: string;
+        position_token_units: string;
+        timestamp: number;
+        pool_type: string;
+        fee_tier: number | null;
+        dex_name: string | null;
     };
     sc.graph.dbModule.insertTrade.run({
-        token: buy.token, chain: buy.chain, action: 'partial_sell', txHash: '0x' + String(n).repeat(64).slice(0, 64), block: null, timestamp: buy.timestamp + n,
-        amountIn: String(BigInt(buy.position_token_units) / 4n), amountOut: String(3_000_000_000_000_000n * BigInt(n)), gasCost: '100000000000000', priceAtAction: null,
-        status: 'sold', poolType: buy.pool_type, feeTier: buy.fee_tier, dexName: buy.dex_name, buyTradeId: buyId,
+        token: buy.token,
+        chain: buy.chain,
+        action: 'partial_sell',
+        txHash: '0x' + String(n).repeat(64).slice(0, 64),
+        block: null,
+        timestamp: buy.timestamp + n,
+        amountIn: String(BigInt(buy.position_token_units) / 4n),
+        amountOut: String(3_000_000_000_000_000n * BigInt(n)),
+        gasCost: '100000000000000',
+        priceAtAction: null,
+        status: 'sold',
+        poolType: buy.pool_type,
+        feeTier: buy.fee_tier,
+        dexName: buy.dex_name,
+        buyTradeId: buyId,
     });
 }
 
@@ -79,27 +99,32 @@ async function twoCurrencies(): Promise<{ get: (p: string) => Promise<Record<str
 }
 
 describe('AUD-API-033: the Total P&L card and the P&L series add ETH and BNB', () => {
-    it('total-pnl-card-sums-currencies: the positions carry no currency, and the Overview Total P&L card adds every position\'s P&L into one figure', { timeout: 120_000 }, async (ctx) => {
-        const { get } = await twoCurrencies();
-        const positions = (await get('/api/positions')).positions as Array<{ chain?: string; currency?: unknown }>;
-        const overview = dashboardSource('pages/Overview.tsx');
-        // The card's figure: a reduce over the positions adding each one's pnl.
-        const sumsPnl = callsOf(overview.file, 'reduce').some((c) => nodesUnder(c).some((n) => ts.isPropertyAccessExpression(n) && n.name.text === 'pnl'));
-        // The card is the pure module's text, and that text for the route's real positions names each currency once.
-        const cardUsesModule = importsOf(overview, 'totalPnLCardText').includes('../lib/currencyFigures') && callsOf(overview.file, 'totalPnLCardText').length === 1;
-        const text = totalPnLCardText(positions as Array<{ chain: string; currency?: string; pnl: number | null }>);
-        const cardPerCurrency = cardUsesModule && /^[+-]\d+\.\d{4} BNB · [+-]\d+\.\d{4} ETH$/.test(text);
+    it(
+        "total-pnl-card-sums-currencies: the positions carry no currency, and the Overview Total P&L card adds every position's P&L into one figure",
+        { timeout: 120_000 },
+        async (ctx) => {
+            const { get } = await twoCurrencies();
+            const positions = (await get('/api/positions')).positions as Array<{ chain?: string; currency?: unknown }>;
+            const overview = dashboardSource('pages/Overview.tsx');
+            // The card's figure: a reduce over the positions adding each one's pnl.
+            const sumsPnl = callsOf(overview.file, 'reduce').some((c) => nodesUnder(c).some((n) => ts.isPropertyAccessExpression(n) && n.name.text === 'pnl'));
+            // The card is the pure module's text, and that text for the route's real positions names each currency once.
+            const cardUsesModule =
+                importsOf(overview, 'totalPnLCardText').includes('../lib/currencyFigures') && callsOf(overview.file, 'totalPnLCardText').length === 1;
+            const text = totalPnLCardText(positions as Array<{ chain: string; currency?: string; pnl: number | null }>);
+            const cardPerCurrency = cardUsesModule && /^[+-]\d+\.\d{4} BNB · [+-]\d+\.\d{4} ETH$/.test(text);
 
-        // closes-finding: AUD-API-033
-        fixedBug(ctx, 'AUD-API-033', {
-            claim: 'total-pnl-card-sums-currencies',
-            correct: { currencies: { bsc: 'BNB', eth: 'ETH' }, cardSumsAcrossCurrencies: false },
-            actual: {
-                currencies: Object.fromEntries(positions.map((p) => [String(p.chain), typeof p.currency === 'string' ? p.currency : null]).sort()),
-                cardSumsAcrossCurrencies: sumsPnl || !cardPerCurrency,
-            },
-        });
-    });
+            // closes-finding: AUD-API-033
+            fixedBug(ctx, 'AUD-API-033', {
+                claim: 'total-pnl-card-sums-currencies',
+                correct: { currencies: { bsc: 'BNB', eth: 'ETH' }, cardSumsAcrossCurrencies: false },
+                actual: {
+                    currencies: Object.fromEntries(positions.map((p) => [String(p.chain), typeof p.currency === 'string' ? p.currency : null]).sort()),
+                    cardSumsAcrossCurrencies: sumsPnl || !cardPerCurrency,
+                },
+            });
+        },
+    );
 
     it('pnl-series-sums-currencies: GET /api/risk/pnl publishes one running series over the ETH and the BNB sell events', { timeout: 120_000 }, async (ctx) => {
         const { get, expectedSeries } = await twoCurrencies();

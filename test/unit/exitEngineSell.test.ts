@@ -115,9 +115,7 @@ vi.mock('../../src/utils/txManager', () => ({
 // The no-double-sell guard probe (reconcileInclusion). Default not-landed.
 const reconcileInclusionMock = vi.fn();
 vi.mock('../../src/utils/mevStrategies/reconciliation', async () => {
-    const actual = await vi.importActual<
-        typeof import('../../src/utils/mevStrategies/reconciliation')
-    >('../../src/utils/mevStrategies/reconciliation');
+    const actual = await vi.importActual<typeof import('../../src/utils/mevStrategies/reconciliation')>('../../src/utils/mevStrategies/reconciliation');
     return { ...actual, reconcileInclusion: reconcileInclusionMock };
 });
 
@@ -143,7 +141,10 @@ vi.mock('../../src/utils/receiptDecoder', () => ({
 // re-fetch (the no-double-sell sell-only-held / abort-on-zero paths).
 let mockBalanceSequence: bigint[] = [1000000000000000000n];
 let mockBalanceCall = 0;
-function setBalanceSequence(seq: bigint[]) { mockBalanceSequence = seq; mockBalanceCall = 0; }
+function setBalanceSequence(seq: bigint[]) {
+    mockBalanceSequence = seq;
+    mockBalanceCall = 0;
+}
 vi.mock('ethers', async () => {
     const actual = await vi.importActual<typeof import('ethers')>('ethers');
     class MockContract {
@@ -152,9 +153,15 @@ vi.mock('ethers', async () => {
             mockBalanceCall++;
             return mockBalanceSequence[idx];
         }
-        async allowance() { return 1n << 200n; } // huge allowance, no approval needed
-        async approve() { return { wait: async () => ({}) }; }
-        async getAmountsOut() { return [0n, 1000000000000000n]; }
+        async allowance() {
+            return 1n << 200n;
+        } // huge allowance, no approval needed
+        async approve() {
+            return { wait: async () => ({}) };
+        }
+        async getAmountsOut() {
+            return [0n, 1000000000000000n];
+        }
         async swapExactTokensForETHSupportingFeeOnTransferTokens() {
             return { hash: '0xpublicfallback', wait: async () => ({ status: 1, blockNumber: 1 }) };
         }
@@ -166,8 +173,8 @@ vi.mock('ethers', async () => {
 });
 
 // Import after mocks
-let executeFullSell: typeof import('../../src/exitEngine')['executeFullSell'];
-let executePartialSell: typeof import('../../src/exitEngine')['executePartialSell'];
+let executeFullSell: (typeof import('../../src/exitEngine'))['executeFullSell'];
+let executePartialSell: (typeof import('../../src/exitEngine'))['executePartialSell'];
 
 const mockDex = {
     name: 'uni-v2',
@@ -235,15 +242,7 @@ describe('executeFullSell — receipt decoding integration', () => {
         // position closed and the success path returns true.
         setBalanceSequence([1000000000000000000n, 0n]);
 
-        const ok = await executeFullSell(
-            mockCtx,
-            mockDex,
-            '0xtokenaddress0000000000000000000000000000',
-            null,
-            'trailing-stop',
-            1,
-            'test reason',
-        );
+        const ok = await executeFullSell(mockCtx, mockDex, '0xtokenaddress0000000000000000000000000000', null, 'trailing-stop', 1, 'test reason');
 
         expect(ok).toBe(true);
         expect(decodeReceiptMock).toHaveBeenCalledTimes(1);
@@ -284,15 +283,7 @@ describe('executeFullSell — receipt decoding integration', () => {
             blockNumber: 99999,
         });
 
-        const ok = await executeFullSell(
-            mockCtx,
-            mockDex,
-            '0xtokenaddress0000000000000000000000000000',
-            null,
-            'trailing-stop',
-            1,
-            'test reason',
-        );
+        const ok = await executeFullSell(mockCtx, mockDex, '0xtokenaddress0000000000000000000000000000', null, 'trailing-stop', 1, 'test reason');
 
         expect(ok).toBe(true);
         expect(decodeReceiptMock).not.toHaveBeenCalled();
@@ -329,16 +320,7 @@ describe('executePartialSell — receipt decoding integration', () => {
         };
         const tiers = [{ tier: { multiple: 2, percent: 50 }, index: 0 }];
 
-        const ok = await executePartialSell(
-            mockCtx,
-            mockDex,
-            '0xtokenaddress0000000000000000000000000000',
-            null,
-            500000000000000000n,
-            tiers,
-            state,
-            2.0,
-        );
+        const ok = await executePartialSell(mockCtx, mockDex, '0xtokenaddress0000000000000000000000000000', null, 500000000000000000n, tiers, state, 2.0);
 
         expect(ok).toBe(true);
         expect(decodeReceiptMock).toHaveBeenCalledTimes(1);
@@ -400,9 +382,9 @@ describe('Phase 7 EXIT-01: executeFullSell accepts reason="stop-loss" discrimina
             mockCtx,
             mockDex,
             '0xharmprevtoken000000000000000000000000000',
-            null,             // feeTier
-            'stop-loss',      // EXIT-01 reason discriminant
-            42,               // tradeId
+            null, // feeTier
+            'stop-loss', // EXIT-01 reason discriminant
+            42, // tradeId
             'Stop-loss harm-prevention test reason',
         );
 
@@ -466,9 +448,7 @@ describe('Phase 10 partial-sell: row insertion records non-null amountOut from d
         // Construct a minimal `tiers: { tier: PartialTier, index: number }[]` argument.
         // The PartialTier shape is `{ multiple: number, percent: number }` per exitConfig.partialSellTiers.
         // For this test we use a single-tier 50% sell at the 2x multiple ('tier-2x').
-        const tiers = [
-            { tier: { multiple: 2, percent: 50 }, index: 0 },
-        ];
+        const tiers = [{ tier: { multiple: 2, percent: 50 }, index: 0 }];
 
         // Invoke executePartialSell with the EXACT 8-parameter signature from src/exitEngine.ts:531-540.
         // Order: ctx, dex, tokenAddress, feeTier, sellAmount (bigint), tiers, state, currentMultiple.
@@ -476,18 +456,18 @@ describe('Phase 10 partial-sell: row insertion records non-null amountOut from d
             mockCtx,
             mockDex,
             '0xpartialharmprevtoken00000000000000000000',
-            null,                                  // feeTier (number | null)
-            500_000_000_000_000_000n,              // sellAmount (bigint) — 0.5 ETH worth, matches mock amountOut
-            tiers,                                 // tiers array (per PartialTier shape)
-            state,                                 // ExitStateData (loose cast)
-            2.0,                                   // currentMultiple (number) — at 2x trigger
+            null, // feeTier (number | null)
+            500_000_000_000_000_000n, // sellAmount (bigint) — 0.5 ETH worth, matches mock amountOut
+            tiers, // tiers array (per PartialTier shape)
+            state, // ExitStateData (loose cast)
+            2.0, // currentMultiple (number) — at 2x trigger
         );
 
         // D-04 observable effect 1: insertTrade called with action='partial_sell' AND non-null amountOut
         expect(insertTradeRun).toHaveBeenCalledWith(
             expect.objectContaining({
                 action: 'partial_sell',
-                amountOut: '500000000000000000',  // non-null, matches mock
+                amountOut: '500000000000000000', // non-null, matches mock
                 gasCost: expect.any(String),
                 block: expect.any(Number),
             }),

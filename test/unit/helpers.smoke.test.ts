@@ -11,15 +11,33 @@ import { createMockTxRequest, createMockBundleResponse, createMockFlashbotsProvi
 import { createMockExitStateRow } from '../fixtures/exitEngine.fixtures';
 
 describe('helpers smoke test', () => {
-    it('createMockProvider is a function', () => { expect(typeof createMockProvider).toBe('function'); });
-    it('createMockContract is a function', () => { expect(typeof createMockContract).toBe('function'); });
-    it('createTestDb is a function', () => { expect(typeof createTestDb).toBe('function'); });
-    it('mockHoneypotResponse is a function', () => { expect(typeof mockHoneypotResponse).toBe('function'); });
-    it('mockGoPlusResponse is a function', () => { expect(typeof mockGoPlusResponse).toBe('function'); });
-    it('MOCK_TOKEN_ADDRESS is a string', () => { expect(typeof MOCK_TOKEN_ADDRESS).toBe('string'); });
-    it('createMockTxRequest is a function', () => { expect(typeof createMockTxRequest).toBe('function'); });
-    it('createMockBundleResponse is a function', () => { expect(typeof createMockBundleResponse).toBe('function'); });
-    it('createMockFlashbotsProvider is a function', () => { expect(typeof createMockFlashbotsProvider).toBe('function'); });
+    it('createMockProvider is a function', () => {
+        expect(typeof createMockProvider).toBe('function');
+    });
+    it('createMockContract is a function', () => {
+        expect(typeof createMockContract).toBe('function');
+    });
+    it('createTestDb is a function', () => {
+        expect(typeof createTestDb).toBe('function');
+    });
+    it('mockHoneypotResponse is a function', () => {
+        expect(typeof mockHoneypotResponse).toBe('function');
+    });
+    it('mockGoPlusResponse is a function', () => {
+        expect(typeof mockGoPlusResponse).toBe('function');
+    });
+    it('MOCK_TOKEN_ADDRESS is a string', () => {
+        expect(typeof MOCK_TOKEN_ADDRESS).toBe('string');
+    });
+    it('createMockTxRequest is a function', () => {
+        expect(typeof createMockTxRequest).toBe('function');
+    });
+    it('createMockBundleResponse is a function', () => {
+        expect(typeof createMockBundleResponse).toBe('function');
+    });
+    it('createMockFlashbotsProvider is a function', () => {
+        expect(typeof createMockFlashbotsProvider).toBe('function');
+    });
     // closes-finding: AUD-TESTI-001 (rail test: createTestDb is built by the real migrations, AC-07; RED proof 23-03-ac07-red.txt)
     it('createTestDb returns a working in-memory DB', () => {
         const db = createTestDb();

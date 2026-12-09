@@ -179,10 +179,11 @@ function normalizeInner(value: unknown, stack: object[]): unknown {
     stack.push(obj);
     try {
         if (isErrorLike(obj)) return normalizeError(obj, stack);
-        if (Array.isArray(obj)) return obj.map((v) => {
-            const n = normalizeInner(v, stack);
-            return n === undefined ? null : n;
-        });
+        if (Array.isArray(obj))
+            return obj.map((v) => {
+                const n = normalizeInner(v, stack);
+                return n === undefined ? null : n;
+            });
         if (obj instanceof Date) return Number.isNaN(obj.getTime()) ? { $nonFinite: 'NaN' } : obj.toISOString();
         if (obj instanceof Map) return { $map: [...obj.entries()].map(([k, v]) => [normalizeInner(k, stack) ?? null, normalizeInner(v, stack) ?? null]) };
         if (obj instanceof Set) return { $set: [...obj.values()].map((v) => normalizeInner(v, stack) ?? null) };
@@ -270,7 +271,8 @@ export const SCENARIO_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /** The recording text of one scenario (see the file header). */
 export function serializeTimeline(entries: readonly TimelineEntry[], opts: SerializeOptions): string {
-    if (!SCENARIO_NAME_RE.test(opts.scenario)) throw new Error(`serializeTimeline: scenario name ${JSON.stringify(opts.scenario)} is not lower-case kebab-case`);
+    if (!SCENARIO_NAME_RE.test(opts.scenario))
+        throw new Error(`serializeTimeline: scenario name ${JSON.stringify(opts.scenario)} is not lower-case kebab-case`);
     tagIds(opts.tag);
     const lines: string[] = [recordingLine({ scenario: opts.scenario, tag: opts.tag })];
     let submitted = false;
@@ -347,7 +349,8 @@ export function updateAllowed(env: NodeJS.ProcessEnv = process.env): boolean {
 /** The absolute file a relative recording path names, refusing anything outside `dir`. */
 export function resolveRecordingPath(relPath: string, dir: string = RECORDINGS_DIR): string {
     if (typeof relPath !== 'string' || relPath === '') throw new Error('compareRecording: the recording path is empty');
-    if (path.isAbsolute(relPath) || /^[A-Za-z]:/.test(relPath)) throw new Error(`compareRecording: ${relPath} is absolute; give a path relative to the recordings folder`);
+    if (path.isAbsolute(relPath) || /^[A-Za-z]:/.test(relPath))
+        throw new Error(`compareRecording: ${relPath} is absolute; give a path relative to the recordings folder`);
     if (relPath.includes('\\')) throw new Error(`compareRecording: ${relPath} uses a backslash; use forward slashes`);
     if (!/\.(?:jsonl|json)$/.test(relPath)) throw new Error(`compareRecording: ${relPath} must end in .jsonl (a scenario) or .json (an env-snapshot case)`);
     const base = path.resolve(dir);
@@ -410,7 +413,9 @@ function recordCompared(file: string, base: string, result: RecordedOutcome): vo
     } catch (e) {
         if (!warnedWriteFailed) {
             warnedWriteFailed = true;
-            process.stderr.write(`[AUDIT-06 recordings-compared] could not record the comparison of ${rel} for run ${runId}: ${e instanceof Error ? e.message : String(e)}\n`);
+            process.stderr.write(
+                `[AUDIT-06 recordings-compared] could not record the comparison of ${rel} for run ${runId}: ${e instanceof Error ? e.message : String(e)}\n`,
+            );
         }
     }
 }

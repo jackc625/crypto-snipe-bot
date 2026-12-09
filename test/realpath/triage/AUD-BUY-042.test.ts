@@ -25,36 +25,40 @@ import { createScenario, stepFor, stepUntil } from '../harness/world';
 import { BOOT_OVERRIDES, chainRoute, deployBootContracts, withRealBoot } from './fixtures/AUD-API-002-restart';
 
 describe('AUD-BUY-042: Start on a WebSocket chain whose owner holds no provider starts HTTP DEX pollers', () => {
-    it('start-without-provider-polls-http: the real Start route after the chain WebSocket owner was destroyed starts one HTTP DEX poller per DEX on the WebSocket chain', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: BOOT_OVERRIDES });
-        deployBootContracts(sc);
-        expect(sc.ctx.chain.wsRpcUrl).toBeTruthy();
-        await withRealBoot(
-            sc,
-            async ({ dash, cookie }) => {
-                expect(await chainRoute(dash, cookie, 'eth', 'stop')).toEqual({ ok: true, chain: 'eth', status: 'stopped' });
-                const owner = sc.ctx.wsOwner!;
-                await stepUntil(owner.destroy());
-                expect(owner.current).toBeNull();
+    it(
+        'start-without-provider-polls-http: the real Start route after the chain WebSocket owner was destroyed starts one HTTP DEX poller per DEX on the WebSocket chain',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: BOOT_OVERRIDES });
+            deployBootContracts(sc);
+            expect(sc.ctx.chain.wsRpcUrl).toBeTruthy();
+            await withRealBoot(
+                sc,
+                async ({ dash, cookie }) => {
+                    expect(await chainRoute(dash, cookie, 'eth', 'stop')).toEqual({ ok: true, chain: 'eth', status: 'stopped' });
+                    const owner = sc.ctx.wsOwner!;
+                    await stepUntil(owner.destroy());
+                    expect(owner.current).toBeNull();
 
-                const fromLog = recordedLogs().length;
-                const reply = (await chainRoute(dash, cookie, 'eth', 'start')) as { ok: boolean; status: string; warnings: string[] };
-                await stepFor(3_000);
-                const httpDexPollers = recordedLogs()
-                    .slice(fromLog)
-                    .filter((l) => l.msg === 'No WebSocket URL configured, using HTTP polling fallback').length;
-                expect(reply.status).toBe('running');
+                    const fromLog = recordedLogs().length;
+                    const reply = (await chainRoute(dash, cookie, 'eth', 'start')) as { ok: boolean; status: string; warnings: string[] };
+                    await stepFor(3_000);
+                    const httpDexPollers = recordedLogs()
+                        .slice(fromLog)
+                        .filter((l) => l.msg === 'No WebSocket URL configured, using HTTP polling fallback').length;
+                    expect(reply.status).toBe('running');
 
-                // closes-finding: AUD-BUY-042
-                fixedBug(ctx, 'AUD-BUY-042', {
-                    claim: 'start-without-provider-polls-http',
-                    correct: { httpDexPollers: 0 },
-                    actual: { httpDexPollers },
-                });
-                // Detail: Start answers with a warning that the chain WebSocket was shut down.
-                expect(reply.warnings.some((w) => w.includes('WebSocket was shut down'))).toBe(true);
-            },
-            { wsDestroyedInBody: true },
-        );
-    });
+                    // closes-finding: AUD-BUY-042
+                    fixedBug(ctx, 'AUD-BUY-042', {
+                        claim: 'start-without-provider-polls-http',
+                        correct: { httpDexPollers: 0 },
+                        actual: { httpDexPollers },
+                    });
+                    // Detail: Start answers with a warning that the chain WebSocket was shut down.
+                    expect(reply.warnings.some((w) => w.includes('WebSocket was shut down'))).toBe(true);
+                },
+                { wsDestroyedInBody: true },
+            );
+        },
+    );
 });

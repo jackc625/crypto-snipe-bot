@@ -37,52 +37,70 @@ import { opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-posit
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
 
 describe('AUD-ANTIRUG-031: a refused rug-log subscription leaves the checkpoint advancing with nothing subscribed', () => {
-    it('refused-resubscribe-silent: after a reconnect whose rug-log eth_subscribe the node refuses, nothing alerts, health reads connected and a liquidity pull is never evaluated', { timeout: 90_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const { node } = sc;
-        const pos = await heldPosition(sc);
+    it(
+        'refused-resubscribe-silent: after a reconnect whose rug-log eth_subscribe the node refuses, nothing alerts, health reads connected and a liquidity pull is never evaluated',
+        { timeout: 90_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const { node } = sc;
+            const pos = await heldPosition(sc);
 
-        const rejections: unknown[] = [];
-        process.on('unhandledRejection', (reason: unknown) => rejections.push(reason));
-        const fromLog = recordedLogs().length;
-        const fromAlert = recordedAlerts().length;
-        // The node refuses every rug-log eth_subscribe for the pair from here on (the DEX listener's
-        // factory subscription and the owner's newHeads are answered).
-        const rugSubscribe = (): boolean => {
-            const last = node.callLog[node.callLog.length - 1];
-            return last?.method === 'eth_subscribe' && JSON.stringify(last.params).toLowerCase().includes(sc.pair.toLowerCase());
-        };
-        let refusing = true;
-        const refusal = node.failNext('eth_subscribe', { times: 1_000, after: () => refusing && rugSubscribe(), error: { code: -32000, message: 'subscription limit reached' } });
+            const rejections: unknown[] = [];
+            process.on('unhandledRejection', (reason: unknown) => rejections.push(reason));
+            const fromLog = recordedLogs().length;
+            const fromAlert = recordedAlerts().length;
+            // The node refuses every rug-log eth_subscribe for the pair from here on (the DEX listener's
+            // factory subscription and the owner's newHeads are answered).
+            const rugSubscribe = (): boolean => {
+                const last = node.callLog[node.callLog.length - 1];
+                return last?.method === 'eth_subscribe' && JSON.stringify(last.params).toLowerCase().includes(sc.pair.toLowerCase());
+            };
+            let refusing = true;
+            const refusal = node.failNext('eth_subscribe', {
+                times: 1_000,
+                after: () => refusing && rugSubscribe(),
+                error: { code: -32000, message: 'subscription limit reached' },
+            });
 
-        await afterExitPoll(sc);
-        node.dropSocket();
-        await stepUntilTrue(() => opLogged('antirug.ws.reconnected', fromLog) && refusal.fired >= 1, { what: 'the reconnect and its refused rug-log subscription', maxSteps: 5_000 });
-        // The reconnect's own backfill ends before the pull is mined.
-        await stepFor(5_000);
-        await pullLiquidity(sc, { removeBps: 9_500n });
-        const pullEvaluated = (): boolean => opEntries('antirug.backfill.unsafe', fromLog).some((o) => o.tradeId === pos.tradeId) || opEntries('antirug.confirm-gate.scheduled', fromLog).length > 0;
-        await driveFor(sc, () => false, 90_000);
-        const unprotectedAlerts = recordedAlerts().slice(fromAlert).filter((a) => String(a.message).includes('[ANTI-RUG UNPROTECTED]')).length;
-        const health = await sc.graph.detector.antiRugHealth(sc.ctx);
+            await afterExitPoll(sc);
+            node.dropSocket();
+            await stepUntilTrue(() => opLogged('antirug.ws.reconnected', fromLog) && refusal.fired >= 1, {
+                what: 'the reconnect and its refused rug-log subscription',
+                maxSteps: 5_000,
+            });
+            // The reconnect's own backfill ends before the pull is mined.
+            await stepFor(5_000);
+            await pullLiquidity(sc, { removeBps: 9_500n });
+            const pullEvaluated = (): boolean =>
+                opEntries('antirug.backfill.unsafe', fromLog).some((o) => o.tradeId === pos.tradeId) ||
+                opEntries('antirug.confirm-gate.scheduled', fromLog).length > 0;
+            await driveFor(sc, () => false, 90_000);
+            const unprotectedAlerts = recordedAlerts()
+                .slice(fromAlert)
+                .filter((a) => String(a.message).includes('[ANTI-RUG UNPROTECTED]')).length;
+            const health = await sc.graph.detector.antiRugHealth(sc.ctx);
 
-        // closes-finding: AUD-ANTIRUG-031
-        fixedBug(ctx, 'AUD-ANTIRUG-031', {
-            claim: 'refused-resubscribe-silent',
-            correct: { unprotectedAlerts: 1, health: 'unprotected', pullEvaluated: true },
-            actual: { unprotectedAlerts, health, pullEvaluated: pullEvaluated() },
-        });
-        // Details: the subscription was retried (refused again), and the pull was read over HTTP.
-        expect(refusal.fired).toBeGreaterThanOrEqual(2);
-        expect(opEntries('antirug.backfill.unsafe', fromLog).some((o) => o.tradeId === pos.tradeId)).toBe(true);
-        // The node answers again and the socket drops once more, so the refused subscriber's provider is
-        // destroyed while this test's listener is still installed (before the fix, ethers' stop() of the
-        // refused subscriber rejected again there).
-        refusing = false;
-        node.dropSocket();
-        await stepUntilTrue(() => opEntries('antirug.ws.reconnected', fromLog).length >= 2 && subscribedTo(sc, sc.pair), { what: 'the second reconnect subscribing the pair', maxSteps: 5_000 });
-        await stepFor(3_000);
-        // A refused subscription is handled by the detector: nothing rejects unhandled.
-        expect(rejections).toEqual([]);
-    });
+            // closes-finding: AUD-ANTIRUG-031
+            fixedBug(ctx, 'AUD-ANTIRUG-031', {
+                claim: 'refused-resubscribe-silent',
+                correct: { unprotectedAlerts: 1, health: 'unprotected', pullEvaluated: true },
+                actual: { unprotectedAlerts, health, pullEvaluated: pullEvaluated() },
+            });
+            // Details: the subscription was retried (refused again), and the pull was read over HTTP.
+            expect(refusal.fired).toBeGreaterThanOrEqual(2);
+            expect(opEntries('antirug.backfill.unsafe', fromLog).some((o) => o.tradeId === pos.tradeId)).toBe(true);
+            // The node answers again and the socket drops once more, so the refused subscriber's provider is
+            // destroyed while this test's listener is still installed (before the fix, ethers' stop() of the
+            // refused subscriber rejected again there).
+            refusing = false;
+            node.dropSocket();
+            await stepUntilTrue(() => opEntries('antirug.ws.reconnected', fromLog).length >= 2 && subscribedTo(sc, sc.pair), {
+                what: 'the second reconnect subscribing the pair',
+                maxSteps: 5_000,
+            });
+            await stepFor(3_000);
+            // A refused subscription is handled by the detector: nothing rejects unhandled.
+            expect(rejections).toEqual([]);
+        },
+    );
 });

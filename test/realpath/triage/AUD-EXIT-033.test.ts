@@ -32,44 +32,59 @@ import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path';
 import { buyRow, opLogged } from './fixtures/AUD-EXIT-002-position';
 
 describe('AUD-EXIT-033: a force-sell refused by the sell lock leaves the exit monitor cleared', () => {
-    it('force-sell-during-partial-clears-monitor: a force-sell pressed while a partial sell holds the sell lock leaves the still-held position with no poll', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()), PARTIAL_SELL_TARGETS: '2x:25', MEV_BUY_TARGET_BLOCKS: '6' } });
-        const { node } = sc;
-        const pos = await heldPosition(sc);
-        const { dash, cookie } = await openDashboard(sc);
-        let sim: HoldHandle | undefined;
-        sim = node.hold('eth_callBundle', { after: () => opLogged('exit.partial.submitted') && (sim?.heldCount ?? 0) === 0 });
-        const fromSubmit = node.submitted.length;
-        const fromLog = recordedLogs().length;
-        await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });
-        await stepUntilTrue(
-            () => {
-                const approves = node.submitted.slice(fromSubmit).filter((s) => s.route === 'public' && s.status === 'accepted').map((s) => s.hash);
-                if (approves.length > 0) node.mine({ include: approves });
-                return sim!.parkedNow === 1;
-            },
-            { what: "the partial sell's tier-sell simulation being held", maxSteps: 20_000 },
-        );
-        expect(sc.graph.exitManager.sellLockHolder('eth', sc.token)).toBe('partial-sell');
+    it(
+        'force-sell-during-partial-clears-monitor: a force-sell pressed while a partial sell holds the sell lock leaves the still-held position with no poll',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({
+                chain: 'eth',
+                dexType: 'v2',
+                overrides: { ...(await dashboardOverrides()), PARTIAL_SELL_TARGETS: '2x:25', MEV_BUY_TARGET_BLOCKS: '6' },
+            });
+            const { node } = sc;
+            const pos = await heldPosition(sc);
+            const { dash, cookie } = await openDashboard(sc);
+            let sim: HoldHandle | undefined;
+            sim = node.hold('eth_callBundle', { after: () => opLogged('exit.partial.submitted') && (sim?.heldCount ?? 0) === 0 });
+            const fromSubmit = node.submitted.length;
+            const fromLog = recordedLogs().length;
+            await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });
+            await stepUntilTrue(
+                () => {
+                    const approves = node.submitted
+                        .slice(fromSubmit)
+                        .filter((s) => s.route === 'public' && s.status === 'accepted')
+                        .map((s) => s.hash);
+                    if (approves.length > 0) node.mine({ include: approves });
+                    return sim!.parkedNow === 1;
+                },
+                { what: "the partial sell's tier-sell simulation being held", maxSteps: 20_000 },
+            );
+            expect(sc.graph.exitManager.sellLockHolder('eth', sc.token)).toBe('partial-sell');
 
-        // The operator's force-sell, refused by the sell lock the partial holds.
-        const reply = await postDriven(sc, dash, `/api/controls/force-sell/${pos.tradeId}`, cookie, 'land', 60_000);
-        expect(reply.status).toBe(409);
-        expect(JSON.stringify(reply.body)).toContain('sell lock held by the partial-sell exit');
+            // The operator's force-sell, refused by the sell lock the partial holds.
+            const reply = await postDriven(sc, dash, `/api/controls/force-sell/${pos.tradeId}`, cookie, 'land', 60_000);
+            expect(reply.status).toBe(409);
+            expect(JSON.stringify(reply.body)).toContain('sell lock held by the partial-sell exit');
 
-        // The partial's tier sell lands and the partial sell ends (it gives the sell lock back).
-        sim!.release();
-        await driveChain(sc, { mode: 'land', until: () => opLogged('exit.partial.executed', fromLog) && sc.graph.exitManager.sellLockHolder('eth', sc.token) === null, what: 'the partial sell landing and ending' });
-        await stepFor(5_000, 100);
-        expect(buyRow(sc)?.status).toBe('pending');
+            // The partial's tier sell lands and the partial sell ends (it gives the sell lock back).
+            sim!.release();
+            await driveChain(sc, {
+                mode: 'land',
+                until: () => opLogged('exit.partial.executed', fromLog) && sc.graph.exitManager.sellLockHolder('eth', sc.token) === null,
+                what: 'the partial sell landing and ending',
+            });
+            await stepFor(5_000, 100);
+            expect(buyRow(sc)?.status).toBe('pending');
 
-        // closes-finding: AUD-EXIT-033
-        fixedBug(ctx, 'AUD-EXIT-033', {
-            claim: 'force-sell-during-partial-clears-monitor',
-            correct: { pollArmed: true },
-            actual: { pollArmed: sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token) },
-        });
-        // The partial sell re-armed it once it ended (the refusal leaves a partial holder alone).
-        expect(opLogged('exit.failed.held.rearm-timer', fromLog)).toBe(true);
-    });
+            // closes-finding: AUD-EXIT-033
+            fixedBug(ctx, 'AUD-EXIT-033', {
+                claim: 'force-sell-during-partial-clears-monitor',
+                correct: { pollArmed: true },
+                actual: { pollArmed: sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token) },
+            });
+            // The partial sell re-armed it once it ended (the refusal leaves a partial holder alone).
+            expect(opLogged('exit.failed.held.rearm-timer', fromLog)).toBe(true);
+        },
+    );
 });

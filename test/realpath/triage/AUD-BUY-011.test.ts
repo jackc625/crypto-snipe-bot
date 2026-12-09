@@ -92,7 +92,9 @@ function factoryQueries(sc: Scenario<'v2'>, from: number): Array<{ fromBlock: nu
 }
 
 /** A buy for eth past every gate, waiting behind a test op holding the graph's own nonce lock. */
-async function queuedBuy(sc: Scenario<'v2'>): Promise<{ release: () => void; lockHeld: Promise<void>; handlerSettled: () => boolean; handler: Promise<void>; token0: string; token1: string }> {
+async function queuedBuy(
+    sc: Scenario<'v2'>,
+): Promise<{ release: () => void; lockHeld: Promise<void>; handlerSettled: () => boolean; handler: Promise<void>; token0: string; token1: string }> {
     const withNonceLock = await graphWithNonceLock();
     let entered = false;
     let release!: () => void;
@@ -149,7 +151,13 @@ describe('AUD-BUY-011: dashboard Stop stops buying on the chain', () => {
         });
         const { node, graph, dex, pair, token } = sc;
         await graph.bot.startDexListener(sc.ctx, dex, sc.registry);
-        await stepUntilTrue(() => node.subscriptions.some((s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === dex.factoryAddress.toLowerCase()), { what: 'the factory subscription' });
+        await stepUntilTrue(
+            () =>
+                node.subscriptions.some(
+                    (s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === dex.factoryAddress.toLowerCase(),
+                ),
+            { what: 'the factory subscription' },
+        );
         const { dash, cookie } = await dashboardFor(sc);
         await stopChain(dash, cookie);
 
@@ -210,7 +218,9 @@ describe('AUD-BUY-011: dashboard Stop stops buying on the chain', () => {
         // While the chain is stopped, a new detection is refused at the claim step.
         const fromStopped = recordedLogs().length;
         await stepUntil(graph.bot.handleNewPairForChain(sc.ctx, sc.dex, q.token0, q.token1, sc.pair));
-        expect(opLogged('buy.skip.chain-stopped', fromStopped)).toEqual([{ op: 'buy.skip.chain-stopped', token: getAddress(sc.token), chain: 'eth', source: 'v2:' + sc.dex.name }]);
+        expect(opLogged('buy.skip.chain-stopped', fromStopped)).toEqual([
+            { op: 'buy.skip.chain-stopped', token: getAddress(sc.token), chain: 'eth', source: 'v2:' + sc.dex.name },
+        ]);
 
         // The claim was released: after Start (and with the bot paused so nothing is bought), a new
         // detection of the token gets past the claim step to the pause check.
@@ -222,7 +232,9 @@ describe('AUD-BUY-011: dashboard Stop stops buying on the chain', () => {
         await stepUntil(graph.bot.handleNewPairForChain(sc.ctx, sc.dex, q.token0, q.token1, sc.pair), { maxSteps: 20_000 });
         expect({
             claimed: opLogged('buy.skip.claimed', fromStart).length,
-            detected: recordedLogs().slice(fromStart).filter((l) => l.msg === 'New pair detected').length,
+            detected: recordedLogs()
+                .slice(fromStart)
+                .filter((l) => l.msg === 'New pair detected').length,
             cp1: opLogged('killswitch.cp1', fromStart).length,
             submitted: node.submitted.length,
         }).toEqual({ claimed: 0, detected: 1, cp1: 1, submitted: 0 });

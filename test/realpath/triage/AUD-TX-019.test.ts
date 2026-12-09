@@ -69,7 +69,21 @@ async function privateSell(sc: Scenario, leg: 'sell' | 'antirug-sell', gasMultip
     const before = simulatedTxs(sc).length;
     let settled = false;
     void nonceAuthority
-        .withNonceLock(sc.ctx.chain.name, sc.wallet.address, () => txManager.escalatePrivateSell(async () => ({ to: DEAD, value: 0n, data: '0x', gasLimit: SELL_GAS }), sc.ctx, 1, gasMultiplier, undefined, undefined, leg), { op: 'exit.sell' })
+        .withNonceLock(
+            sc.ctx.chain.name,
+            sc.wallet.address,
+            () =>
+                txManager.escalatePrivateSell(
+                    async () => ({ to: DEAD, value: 0n, data: '0x', gasLimit: SELL_GAS }),
+                    sc.ctx,
+                    1,
+                    gasMultiplier,
+                    undefined,
+                    undefined,
+                    leg,
+                ),
+            { op: 'exit.sell' },
+        )
         .then(
             () => void (settled = true),
             () => void (settled = true),
@@ -89,57 +103,77 @@ async function bootWith(overrides: Record<string, string>): Promise<string | nul
 }
 
 describe('AUD-TX-019: no total ceiling on the gas price (OD-55, D-17)', () => {
-    it('base-fee-spike-uncapped: at a 400 gwei base fee a buy and a routine sell are sent, though the routine ceiling is 100 gwei', { timeout: 300_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        sc.node.mine({ include: [], baseFeePerGas: 400n * GWEI });
-        sc.node.setBalance(sc.wallet.address, parseEther('10'));
-        await stepFor(1_000);
-        // A buy through the real buy seam, run until it settles. Plan 24-25 Task 2 (AUD-BUY-053): with its
-        // write-ahead intent (was: no intent row, the seam's plain path, now deleted).
-        let buySettled = false;
-        void sc.graph.bot.submitBuyTx(sc.ctx, async () => ({ to: DEAD, value: BUY_VALUE, data: '0x', gasLimit: 100_000n }), undefined, seamBuyIntent(sc, BUY_VALUE)).then(
-            () => void (buySettled = true),
-            () => void (buySettled = true),
-        );
-        await stepUntilTrue(() => buySettled, { what: 'the buy settling', maxSteps: 60_000 });
-        await privateSell(sc, 'sell');
-        // closes-finding: AUD-TX-019
-        fixedBug(ctx, 'AUD-TX-019', {
-            claim: 'base-fee-spike-uncapped',
-            correct: { sentLegs: [], ceilingRefusals: ['buy', 'sell'], alertsNamingKnob: 2 },
-            actual: { sentLegs: sentLegs(sc), ceilingRefusals: ceilingRefusals(), alertsNamingKnob: alertsNaming('ETH_MAX_GAS_PRICE_GWEI') },
-        });
-    });
+    it(
+        'base-fee-spike-uncapped: at a 400 gwei base fee a buy and a routine sell are sent, though the routine ceiling is 100 gwei',
+        { timeout: 300_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            sc.node.mine({ include: [], baseFeePerGas: 400n * GWEI });
+            sc.node.setBalance(sc.wallet.address, parseEther('10'));
+            await stepFor(1_000);
+            // A buy through the real buy seam, run until it settles. Plan 24-25 Task 2 (AUD-BUY-053): with its
+            // write-ahead intent (was: no intent row, the seam's plain path, now deleted).
+            let buySettled = false;
+            void sc.graph.bot
+                .submitBuyTx(sc.ctx, async () => ({ to: DEAD, value: BUY_VALUE, data: '0x', gasLimit: 100_000n }), undefined, seamBuyIntent(sc, BUY_VALUE))
+                .then(
+                    () => void (buySettled = true),
+                    () => void (buySettled = true),
+                );
+            await stepUntilTrue(() => buySettled, { what: 'the buy settling', maxSteps: 60_000 });
+            await privateSell(sc, 'sell');
+            // closes-finding: AUD-TX-019
+            fixedBug(ctx, 'AUD-TX-019', {
+                claim: 'base-fee-spike-uncapped',
+                correct: { sentLegs: [], ceilingRefusals: ['buy', 'sell'], alertsNamingKnob: 2 },
+                actual: { sentLegs: sentLegs(sc), ceilingRefusals: ceilingRefusals(), alertsNamingKnob: alertsNaming('ETH_MAX_GAS_PRICE_GWEI') },
+            });
+        },
+    );
 
-    it('antirug-capped-by-routine-ceiling: at a 200 gwei base fee an anti-rug sell is sent above its own 300 gwei ceiling', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        sc.node.mine({ include: [], baseFeePerGas: 200n * GWEI });
-        sc.node.setBalance(sc.wallet.address, parseEther('10'));
-        await stepFor(1_000);
-        // The anti-rug exit's multiplier (ETH_ANTIRUG_GAS_MULTIPLIER default 2) on the anti-rug leg.
-        await privateSell(sc, 'antirug-sell', sc.ctx.chain.antiRug.gasMultiplier);
-        const tx = simulatedTxs(sc)[0];
-        // closes-finding: AUD-TX-019
-        fixedBug(ctx, 'AUD-TX-019', {
-            claim: 'antirug-capped-by-routine-ceiling',
-            correct: { sent: true, maxFeeAtMostAntiRugCeiling: true },
-            actual: { sent: tx !== undefined, maxFeeAtMostAntiRugCeiling: tx?.maxFeePerGas != null && tx.maxFeePerGas <= ETH_ANTIRUG_CEILING_WEI },
-        });
-        // Counterpart (plan 24-12 Task 5): the bid is clamped to the anti-rug ceiling exactly (2 x 200
-        // gwei + the tip is above it), its tip still within it, and no refusal line.
-        expect([tx?.maxFeePerGas, (tx?.maxPriorityFeePerGas ?? 0n) <= ETH_ANTIRUG_CEILING_WEI, ceilingRefusals()]).toEqual([ETH_ANTIRUG_CEILING_WEI, true, []]);
-    });
+    it(
+        'antirug-capped-by-routine-ceiling: at a 200 gwei base fee an anti-rug sell is sent above its own 300 gwei ceiling',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            sc.node.mine({ include: [], baseFeePerGas: 200n * GWEI });
+            sc.node.setBalance(sc.wallet.address, parseEther('10'));
+            await stepFor(1_000);
+            // The anti-rug exit's multiplier (ETH_ANTIRUG_GAS_MULTIPLIER default 2) on the anti-rug leg.
+            await privateSell(sc, 'antirug-sell', sc.ctx.chain.antiRug.gasMultiplier);
+            const tx = simulatedTxs(sc)[0];
+            // closes-finding: AUD-TX-019
+            fixedBug(ctx, 'AUD-TX-019', {
+                claim: 'antirug-capped-by-routine-ceiling',
+                correct: { sent: true, maxFeeAtMostAntiRugCeiling: true },
+                actual: { sent: tx !== undefined, maxFeeAtMostAntiRugCeiling: tx?.maxFeePerGas != null && tx.maxFeePerGas <= ETH_ANTIRUG_CEILING_WEI },
+            });
+            // Counterpart (plan 24-12 Task 5): the bid is clamped to the anti-rug ceiling exactly (2 x 200
+            // gwei + the tip is above it), its tip still within it, and no refusal line.
+            expect([tx?.maxFeePerGas, (tx?.maxPriorityFeePerGas ?? 0n) <= ETH_ANTIRUG_CEILING_WEI, ceilingRefusals()]).toEqual([
+                ETH_ANTIRUG_CEILING_WEI,
+                true,
+                [],
+            ]);
+        },
+    );
 
     // Plain cases (plan 24-12 Task 5): the cross-key rule, defined once in src/utils/envNumber.ts
     // CROSS_KEY_RULES and evaluated by buildChainRegistry for every chain it builds.
-    it('the boot refuses an anti-rug ceiling below 1.125 x the routine one (89 with 80, and 80 with 80), naming both keys and the margin', { timeout: 60_000 }, async () => {
-        for (const antiRug of ['89', '80']) {
-            const refused = await bootWith({ ETH_MAX_GAS_PRICE_GWEI: '80', ETH_ANTIRUG_MAX_GAS_PRICE_GWEI: antiRug });
-            expect({ antiRug, booted: refused === null }).toEqual({ antiRug, booted: false });
-            expect(refused).toContain(`ETH_ANTIRUG_MAX_GAS_PRICE_GWEI (${antiRug} gwei) must be at least 1.125 x ETH_MAX_GAS_PRICE_GWEI (80 gwei), that is at least 90 gwei`);
-            expect(refused).toContain('12.5%');
-        }
-    });
+    it(
+        'the boot refuses an anti-rug ceiling below 1.125 x the routine one (89 with 80, and 80 with 80), naming both keys and the margin',
+        { timeout: 60_000 },
+        async () => {
+            for (const antiRug of ['89', '80']) {
+                const refused = await bootWith({ ETH_MAX_GAS_PRICE_GWEI: '80', ETH_ANTIRUG_MAX_GAS_PRICE_GWEI: antiRug });
+                expect({ antiRug, booted: refused === null }).toEqual({ antiRug, booted: false });
+                expect(refused).toContain(
+                    `ETH_ANTIRUG_MAX_GAS_PRICE_GWEI (${antiRug} gwei) must be at least 1.125 x ETH_MAX_GAS_PRICE_GWEI (80 gwei), that is at least 90 gwei`,
+                );
+                expect(refused).toContain('12.5%');
+            }
+        },
+    );
 
     it('the boot accepts an anti-rug ceiling of exactly 1.125 x the routine one (90 with 80)', { timeout: 60_000 }, async () => {
         expect(await bootWith({ ETH_MAX_GAS_PRICE_GWEI: '80', ETH_ANTIRUG_MAX_GAS_PRICE_GWEI: '90' })).toBeNull();

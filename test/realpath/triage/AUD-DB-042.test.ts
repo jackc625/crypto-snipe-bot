@@ -57,7 +57,8 @@ const BOOT_ENV = { ETH_RPC_URL: KEYED_RPC_URL, DASHBOARD_HOST: '127.0.0.1', DASH
 
 function deployContracts(sc: Scenario): void {
     sc.node.setCode(sc.checker, CONTRACT_CODE);
-    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3]) if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, CONTRACT_CODE);
+    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3])
+        if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, CONTRACT_CODE);
 }
 
 function alertFacts(message: string | undefined): { underTelegramLimit: boolean; holdsKey: boolean } {
@@ -66,91 +67,105 @@ function alertFacts(message: string | undefined): { underTelegramLimit: boolean;
 }
 
 describe('AUD-DB-042: escalation and BOT STOPPED alerts carry the raw ethers message, unbounded and with the RPC key', () => {
-    it('escalate-alert-unbounded-with-key: an RPC 502 at the resume escalates an alert over 4096 characters that holds the RPC key', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: BOOT_ENV, db: { file: createTempDbFile() } });
-        expect(sc.ctx.chain.httpRpcUrl).toBe(KEYED_RPC_URL);
-        deployContracts(sc);
-        await listen(sc);
-        await buyAndMine(sc);
-        await waitAntiRugArmed(sc);
-        const tradeId = buyRow(sc)!.id;
-        await restartGraph(sc);
-        deployContracts(sc);
+    it(
+        'escalate-alert-unbounded-with-key: an RPC 502 at the resume escalates an alert over 4096 characters that holds the RPC key',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: BOOT_ENV, db: { file: createTempDbFile() } });
+            expect(sc.ctx.chain.httpRpcUrl).toBe(KEYED_RPC_URL);
+            deployContracts(sc);
+            await listen(sc);
+            await buyAndMine(sc);
+            await waitAntiRugArmed(sc);
+            const tradeId = buyRow(sc)!.id;
+            await restartGraph(sc);
+            deployContracts(sc);
 
-        // The resume's balance read of the position meets the gateway outage.
-        const outage = sc.node.failNext('eth_call', { selector: BALANCE_OF, to: sc.token, http: OUTAGE });
-        const fromLog = recordedLogs().length;
-        const fromAlert = recordedAlerts().length;
-        await stepUntil(sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]), { maxSteps: 20_000 });
-        await stepFor(1_000);
-        expect(outage.fired).toBe(1);
-        expect(opLogged('exit.resume.failed', fromLog)).toBe(true);
-        const sent = recordedAlerts()
-            .slice(fromAlert)
-            .map((a) => String(a.message))
-            .find((m) => m.includes('EXIT MONITOR NOT RESUMED') && m.includes(`trade ${tradeId}`));
-        // The error is ethers' own SERVER_ERROR for the 502 (its message's start is in the text).
-        expect(sent).toContain('server response 502 Bad Gateway');
-
-        // closes-finding: AUD-DB-042
-        fixedBug(ctx, 'AUD-DB-042', {
-            claim: 'escalate-alert-unbounded-with-key',
-            correct: { underTelegramLimit: true, holdsKey: false },
-            actual: alertFacts(sent),
-        });
-    });
-
-    it('bot-stopped-alert-unbounded-with-key: an RPC 502 reaching the unhandled-rejection backstop sends a BOT STOPPED alert over 4096 characters that holds the RPC key', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: BOOT_ENV, db: { file: createTempDbFile() } });
-        expect(sc.ctx.chain.httpRpcUrl).toBe(KEYED_RPC_URL);
-        deployContracts(sc);
-        // A real SERVER_ERROR from the chain's own provider, before anything else runs on it.
-        sc.node.failNext('eth_blockNumber', { http: OUTAGE });
-        let rpcError: unknown;
-        try {
-            await stepUntil(sc.ctx.httpProvider.getBlockNumber());
-        } catch (e) {
-            rpcError = e;
-        }
-        expect((rpcError as { code?: string } | undefined)?.code).toBe('SERVER_ERROR');
-
-        const sigintBefore = process.listeners('SIGINT');
-        const sigtermBefore = process.listeners('SIGTERM');
-        const rejectionBefore = process.listeners('unhandledRejection');
-        const uncaughtBefore = process.listeners('uncaughtException');
-        const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
-        try {
+            // The resume's balance read of the position meets the gateway outage.
+            const outage = sc.node.failNext('eth_call', { selector: BALANCE_OF, to: sc.token, http: OUTAGE });
             const fromLog = recordedLogs().length;
-            await stepUntil(sc.graph.bot.startMultiChainBot(), { maxSteps: 20_000 });
-            expect(recordedLogs().slice(fromLog).some((l) => l.msg === 'Multi-chain bot fully started')).toBe(true);
-            const backstop = process.listeners('unhandledRejection').find((l) => !rejectionBefore.includes(l));
-            expect(backstop?.name).toBe('onUnhandledRejection');
             const fromAlert = recordedAlerts().length;
-            backstop!(rpcError, Promise.resolve());
-            const botStopped = (): string | undefined =>
-                recordedAlerts()
-                    .slice(fromAlert)
-                    .map((a) => String(a.message))
-                    .find((m) => m.includes('BOT STOPPED'));
-            await stepUntilTrue(() => botStopped() !== undefined, { what: 'the BOT STOPPED alert', maxSteps: 2_000 });
-            expect(opLogged('shutdown.controlled.begun', fromLog)).toBe(true);
-            const sent = botStopped();
+            await stepUntil(sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]), { maxSteps: 20_000 });
+            await stepFor(1_000);
+            expect(outage.fired).toBe(1);
+            expect(opLogged('exit.resume.failed', fromLog)).toBe(true);
+            const sent = recordedAlerts()
+                .slice(fromAlert)
+                .map((a) => String(a.message))
+                .find((m) => m.includes('EXIT MONITOR NOT RESUMED') && m.includes(`trade ${tradeId}`));
+            // The error is ethers' own SERVER_ERROR for the 502 (its message's start is in the text).
+            expect(sent).toContain('server response 502 Bad Gateway');
 
             // closes-finding: AUD-DB-042
             fixedBug(ctx, 'AUD-DB-042', {
-                claim: 'bot-stopped-alert-unbounded-with-key',
+                claim: 'escalate-alert-unbounded-with-key',
                 correct: { underTelegramLimit: true, holdsKey: false },
                 actual: alertFacts(sent),
             });
-            // The alert still names the stop, the unmonitored chain and the restart command.
-            expect(sent).toContain('Positions on eth are now UNMONITORED');
-            expect(sent).toContain('npm start');
-        } finally {
-            for (const l of process.listeners('SIGINT').filter((x) => !sigintBefore.includes(x))) process.removeListener('SIGINT', l);
-            for (const l of process.listeners('SIGTERM').filter((x) => !sigtermBefore.includes(x))) process.removeListener('SIGTERM', l);
-            for (const l of process.listeners('unhandledRejection').filter((x) => !rejectionBefore.includes(x))) process.removeListener('unhandledRejection', l);
-            for (const l of process.listeners('uncaughtException').filter((x) => !uncaughtBefore.includes(x))) process.removeListener('uncaughtException', l);
-            exitSpy.mockRestore();
-        }
-    });
+        },
+    );
+
+    it(
+        'bot-stopped-alert-unbounded-with-key: an RPC 502 reaching the unhandled-rejection backstop sends a BOT STOPPED alert over 4096 characters that holds the RPC key',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: BOOT_ENV, db: { file: createTempDbFile() } });
+            expect(sc.ctx.chain.httpRpcUrl).toBe(KEYED_RPC_URL);
+            deployContracts(sc);
+            // A real SERVER_ERROR from the chain's own provider, before anything else runs on it.
+            sc.node.failNext('eth_blockNumber', { http: OUTAGE });
+            let rpcError: unknown;
+            try {
+                await stepUntil(sc.ctx.httpProvider.getBlockNumber());
+            } catch (e) {
+                rpcError = e;
+            }
+            expect((rpcError as { code?: string } | undefined)?.code).toBe('SERVER_ERROR');
+
+            const sigintBefore = process.listeners('SIGINT');
+            const sigtermBefore = process.listeners('SIGTERM');
+            const rejectionBefore = process.listeners('unhandledRejection');
+            const uncaughtBefore = process.listeners('uncaughtException');
+            const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+            try {
+                const fromLog = recordedLogs().length;
+                await stepUntil(sc.graph.bot.startMultiChainBot(), { maxSteps: 20_000 });
+                expect(
+                    recordedLogs()
+                        .slice(fromLog)
+                        .some((l) => l.msg === 'Multi-chain bot fully started'),
+                ).toBe(true);
+                const backstop = process.listeners('unhandledRejection').find((l) => !rejectionBefore.includes(l));
+                expect(backstop?.name).toBe('onUnhandledRejection');
+                const fromAlert = recordedAlerts().length;
+                backstop!(rpcError, Promise.resolve());
+                const botStopped = (): string | undefined =>
+                    recordedAlerts()
+                        .slice(fromAlert)
+                        .map((a) => String(a.message))
+                        .find((m) => m.includes('BOT STOPPED'));
+                await stepUntilTrue(() => botStopped() !== undefined, { what: 'the BOT STOPPED alert', maxSteps: 2_000 });
+                expect(opLogged('shutdown.controlled.begun', fromLog)).toBe(true);
+                const sent = botStopped();
+
+                // closes-finding: AUD-DB-042
+                fixedBug(ctx, 'AUD-DB-042', {
+                    claim: 'bot-stopped-alert-unbounded-with-key',
+                    correct: { underTelegramLimit: true, holdsKey: false },
+                    actual: alertFacts(sent),
+                });
+                // The alert still names the stop, the unmonitored chain and the restart command.
+                expect(sent).toContain('Positions on eth are now UNMONITORED');
+                expect(sent).toContain('npm start');
+            } finally {
+                for (const l of process.listeners('SIGINT').filter((x) => !sigintBefore.includes(x))) process.removeListener('SIGINT', l);
+                for (const l of process.listeners('SIGTERM').filter((x) => !sigtermBefore.includes(x))) process.removeListener('SIGTERM', l);
+                for (const l of process.listeners('unhandledRejection').filter((x) => !rejectionBefore.includes(x)))
+                    process.removeListener('unhandledRejection', l);
+                for (const l of process.listeners('uncaughtException').filter((x) => !uncaughtBefore.includes(x)))
+                    process.removeListener('uncaughtException', l);
+                exitSpy.mockRestore();
+            }
+        },
+    );
 });

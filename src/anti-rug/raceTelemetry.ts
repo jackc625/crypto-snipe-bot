@@ -84,11 +84,7 @@ export function measureDetectionLatency(start: number, end: number): number {
  * @param signedSellTxHex The 0x-prefixed RLP-encoded signed sell tx.
  * @param targetBlock The block number against which to simulate.
  */
-export async function flashbotsRaceVerdict(
-    ctx: ChainContext,
-    signedSellTxHex: string,
-    targetBlock: number,
-): Promise<'win' | 'loss' | 'skip'> {
+export async function flashbotsRaceVerdict(ctx: ChainContext, signedSellTxHex: string, targetBlock: number): Promise<'win' | 'loss' | 'skip'> {
     if (ctx.chain.name !== 'eth') {
         return 'skip';
     }
@@ -98,13 +94,13 @@ export async function flashbotsRaceVerdict(
         // JSON-RPC envelope as standard ethereum methods. The
         // @flashbots/ethers-provider-bundle package is already a dep; we use
         // the lower-level `provider.send` to keep the surface narrow.
-        const result = await ctx.httpProvider.send('eth_callBundle', [
+        const result = (await ctx.httpProvider.send('eth_callBundle', [
             {
                 txs: [signedSellTxHex],
                 blockNumber: '0x' + targetBlock.toString(16),
                 stateBlockNumber: 'latest',
             },
-        ]) as { coinbaseDiff?: string | bigint; results?: Array<{ error?: string }> };
+        ])) as { coinbaseDiff?: string | bigint; results?: Array<{ error?: string }> };
 
         if (result && Array.isArray(result.results) && result.results[0]?.error) {
             log.warn({ chain: ctx.chain.name, err: result.results[0].error, op: 'antirug.flashbots-sim.tx-error' }, 'eth_callBundle reported tx error');
@@ -159,11 +155,7 @@ export async function postHocReality(
 
     try {
         if (position.baseline.poolType === 'v2') {
-            const pair = new Contract(
-                position.baseline.pairOrPoolAddress,
-                PAIR_ABI,
-                ctx.httpProvider,
-            );
+            const pair = new Contract(position.baseline.pairOrPoolAddress, PAIR_ABI, ctx.httpProvider);
             // Post-block read: reserves at the post-removal block + 2. If the
             // pool is drained, both reserves go to 0 and our position cannot
             // be sold.
@@ -187,9 +179,7 @@ export async function postHocReality(
             // ratio comparison, not a settlement quote): amountOut =
             // amount * rOut / (rIn + amount).
             const tokenIsR0 =
-                position.baseline.v2Token0Reserve != null &&
-                position.tokenAddress.toLowerCase() ===
-                    (position.baseline.pairOrPoolAddress ?? '').toLowerCase()
+                position.baseline.v2Token0Reserve != null && position.tokenAddress.toLowerCase() === (position.baseline.pairOrPoolAddress ?? '').toLowerCase()
                     ? false
                     : false; // Token-direction discrimination is plan-19-07 fork-tested.
             void tokenIsR0;
@@ -204,18 +194,12 @@ export async function postHocReality(
         }
 
         // V3 path — call QuoterV2 against the post-removal state.
-        const v3DexQuoter = ctx.chain.dexes.find(
-            (d) => d.dexType === 'v3',
-        );
+        const v3DexQuoter = ctx.chain.dexes.find((d) => d.dexType === 'v3');
         if (!v3DexQuoter || v3DexQuoter.dexType !== 'v3') {
             log.warn({ chain: ctx.chain.name, op: 'antirug.posthoc.no-v3-quoter' }, 'No V3 quoter available for post-hoc reality');
             return { outcome: 'inconclusive', wethSaved: null };
         }
-        const quoter = new Contract(
-            v3DexQuoter.quoterAddress,
-            V3_QUOTER_V2_ABI,
-            ctx.httpProvider,
-        );
+        const quoter = new Contract(v3DexQuoter.quoterAddress, V3_QUOTER_V2_ABI, ctx.httpProvider);
 
         const feeTier = position.baseline.v3FeeTier ?? 3000;
         const quoteParams = {
@@ -227,10 +211,7 @@ export async function postHocReality(
         };
 
         try {
-            const result = await quoter.quoteExactInputSingle.staticCall(
-                quoteParams,
-                { blockTag: queryBlock },
-            ) as [bigint, bigint, bigint, bigint];
+            const result = (await quoter.quoteExactInputSingle.staticCall(quoteParams, { blockTag: queryBlock })) as [bigint, bigint, bigint, bigint];
             const quotedOut = result[0];
             if (quotedOut === 0n) {
                 return { outcome: 'too-late-already-drained', wethSaved: null };
@@ -242,10 +223,7 @@ export async function postHocReality(
             return { outcome: 'too-late-already-drained', wethSaved: null };
         }
     } catch (err) {
-        log.warn(
-            { err, chain: ctx.chain.name, op: 'antirug.posthoc.error' },
-            'postHocReality query failed — outcome inconclusive',
-        );
+        log.warn({ err, chain: ctx.chain.name, op: 'antirug.posthoc.error' }, 'postHocReality query failed — outcome inconclusive');
         return { outcome: 'inconclusive', wethSaved: null };
     }
 }

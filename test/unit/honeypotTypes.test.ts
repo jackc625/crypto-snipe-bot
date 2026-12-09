@@ -16,14 +16,14 @@ import { describe, it, expect } from 'vitest';
 import type { HoneypotResult } from '../../src/utils/honeypot/types';
 
 describe('HONEY-06: HoneypotResult discriminated union (compile-gate)', () => {
-    it('Test 1: literal { verdict: \'safe\', evidence: {} } fails tsc --noEmit', () => {
+    it("Test 1: literal { verdict: 'safe', evidence: {} } fails tsc --noEmit", () => {
         // @ts-expect-error — vacuous-pass: empty evidence does not satisfy `safe` variant
         const bad: HoneypotResult = { verdict: 'safe', evidence: {} };
         // Touch the var so the linter doesn't strip it before tsc sees the directive.
         expect(bad.verdict).toBe('safe');
     });
 
-    it('Test 2: literal { verdict: \'safe\', evidence: { method: ... } } (missing tax fields) fails tsc --noEmit', () => {
+    it("Test 2: literal { verdict: 'safe', evidence: { method: ... } } (missing tax fields) fails tsc --noEmit", () => {
         // @ts-expect-error — `safe` variant requires buyTaxBps + sellTaxBps as `number` (not optional)
         const bad: HoneypotResult = {
             verdict: 'safe',
@@ -32,7 +32,7 @@ describe('HONEY-06: HoneypotResult discriminated union (compile-gate)', () => {
         expect(bad.verdict).toBe('safe');
     });
 
-    it('Test 3: literal { verdict: \'safe\', evidence: { buyTaxBps, sellTaxBps, method } } compiles cleanly', () => {
+    it("Test 3: literal { verdict: 'safe', evidence: { buyTaxBps, sellTaxBps, method } } compiles cleanly", () => {
         // No @ts-expect-error: this MUST compile. If it stops compiling, the
         // `safe` variant got over-tightened.
         const good: HoneypotResult = {
@@ -42,7 +42,7 @@ describe('HONEY-06: HoneypotResult discriminated union (compile-gate)', () => {
         expect(good.verdict).toBe('safe');
     });
 
-    it('Test 4: literal { verdict: \'unsafe\', evidence: { method: ... } } (missing reason) fails tsc --noEmit', () => {
+    it("Test 4: literal { verdict: 'unsafe', evidence: { method: ... } } (missing reason) fails tsc --noEmit", () => {
         // @ts-expect-error — `unsafe` variant requires `reason: string`
         const bad: HoneypotResult = {
             verdict: 'unsafe',
@@ -51,7 +51,7 @@ describe('HONEY-06: HoneypotResult discriminated union (compile-gate)', () => {
         expect(bad.verdict).toBe('unsafe');
     });
 
-    it('Test 5: narrowing on verdict === \'safe\' exposes buyTaxBps as `number` (not undefined)', () => {
+    it("Test 5: narrowing on verdict === 'safe' exposes buyTaxBps as `number` (not undefined)", () => {
         function asTaxNumber(r: HoneypotResult): number {
             if (r.verdict === 'safe') {
                 // If narrowing failed, `r.evidence.buyTaxBps` would be `number | undefined`

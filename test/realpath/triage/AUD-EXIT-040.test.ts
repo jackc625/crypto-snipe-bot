@@ -56,40 +56,48 @@ function registeredWithAntiRug(sc: Scenario, tradeId: number): boolean {
 }
 
 describe('AUD-EXIT-040: a partial sell that sells the whole remaining balance leaves the position open', () => {
-    it('whole-balance-partial-leaves-position-open: a 50 percent tier clamped to the 40 percent held sells everything and the position stays open', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { PARTIAL_SELL_TARGETS: '2x:50' } });
-        const { node } = sc;
-        const pos = await heldPosition(sc);
-        shrinkHolding(sc, pos.bought, 40n);
-        const fromSubmit = node.submitted.length;
-        const fromLog = recordedLogs().length;
-        await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });
-        await driveChain(sc, { mode: 'land', until: () => opLogged('exit.partial.executed', fromLog) && sc.graph.exitManager.sellLockHolder('eth', sc.token) === null, what: 'the partial sell landing and ending' });
-        await stepFor(5_000, 100);
+    it(
+        'whole-balance-partial-leaves-position-open: a 50 percent tier clamped to the 40 percent held sells everything and the position stays open',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { PARTIAL_SELL_TARGETS: '2x:50' } });
+            const { node } = sc;
+            const pos = await heldPosition(sc);
+            shrinkHolding(sc, pos.bought, 40n);
+            const fromSubmit = node.submitted.length;
+            const fromLog = recordedLogs().length;
+            await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });
+            await driveChain(sc, {
+                mode: 'land',
+                until: () => opLogged('exit.partial.executed', fromLog) && sc.graph.exitManager.sellLockHolder('eth', sc.token) === null,
+                what: 'the partial sell landing and ending',
+            });
+            await stepFor(5_000, 100);
 
-        // Precondition: one partial sell, clamped to the 40 percent held, landed.
-        const sells = sellsSince(sc, fromSubmit).filter((s) => node.isMined(s.hash));
-        expect(sells.map((s) => decodeSellRaw(s.raw, sellRouterOf(sc), sc.token)?.amountIn)).toEqual([(pos.bought * 40n) / 100n]);
-        expect(sc.graph.db.prepare("SELECT action FROM trades WHERE action != 'buy'").all()).toEqual([{ action: 'partial_sell' }]);
+            // Precondition: one partial sell, clamped to the 40 percent held, landed.
+            const sells = sellsSince(sc, fromSubmit).filter((s) => node.isMined(s.hash));
+            expect(sells.map((s) => decodeSellRaw(s.raw, sellRouterOf(sc), sc.token)?.amountIn)).toEqual([(pos.bought * 40n) / 100n]);
+            expect(sc.graph.db.prepare("SELECT action FROM trades WHERE action != 'buy'").all()).toEqual([{ action: 'partial_sell' }]);
 
-        // closes-finding: AUD-EXIT-040
-        fixedBug(ctx, 'AUD-EXIT-040', {
-            claim: 'whole-balance-partial-leaves-position-open',
-            correct: { buyStatus: 'sold', pollArmed: false, antiRugRegistered: false },
-            actual: {
-                buyStatus: buyRow(sc)?.status ?? null,
-                pollArmed: sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token),
-                antiRugRegistered: registeredWithAntiRug(sc, pos.tradeId),
-            },
-        });
-        // The close waits for the confirmation depth (exit_state kept), then the row goes.
-        expect(opLogged('exit.partial.closed-position', fromLog)).toBe(true);
-        expect(exitStateRow(sc, pos.tradeId)).toBeDefined();
-        for (let i = 0; i < 4; i++) {
-            node.mine({ include: [] });
-            await stepFor(12_000, 100);
-        }
-        expect(opLogged('exit.partial.final-teardown', fromLog)).toBe(true);
-        expect(exitStateRow(sc, pos.tradeId)).toBeUndefined();
-    });
+            // closes-finding: AUD-EXIT-040
+            fixedBug(ctx, 'AUD-EXIT-040', {
+                claim: 'whole-balance-partial-leaves-position-open',
+                correct: { buyStatus: 'sold', pollArmed: false, antiRugRegistered: false },
+                actual: {
+                    buyStatus: buyRow(sc)?.status ?? null,
+                    pollArmed: sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token),
+                    antiRugRegistered: registeredWithAntiRug(sc, pos.tradeId),
+                },
+            });
+            // The close waits for the confirmation depth (exit_state kept), then the row goes.
+            expect(opLogged('exit.partial.closed-position', fromLog)).toBe(true);
+            expect(exitStateRow(sc, pos.tradeId)).toBeDefined();
+            for (let i = 0; i < 4; i++) {
+                node.mine({ include: [] });
+                await stepFor(12_000, 100);
+            }
+            expect(opLogged('exit.partial.final-teardown', fromLog)).toBe(true);
+            expect(exitStateRow(sc, pos.tradeId)).toBeUndefined();
+        },
+    );
 });

@@ -26,15 +26,13 @@ function readJson(relPath: string): Record<string, unknown> {
 }
 
 describe('ETH6-04: Hardhat v6 toolbox configuration is valid', () => {
-
     describe('package.json — dependency versions', () => {
         it('ethers is installed at version 6.16.0', () => {
             const pkg = readJson('package.json') as {
                 dependencies?: Record<string, string>;
                 devDependencies?: Record<string, string>;
             };
-            const ethersVersion =
-                pkg.dependencies?.['ethers'] ?? pkg.devDependencies?.['ethers'];
+            const ethersVersion = pkg.dependencies?.['ethers'] ?? pkg.devDependencies?.['ethers'];
 
             expect(ethersVersion).toBeDefined();
             // Must start with 6.16 (exact pin or caret/tilde prefix)
@@ -68,16 +66,10 @@ describe('ETH6-04: Hardhat v6 toolbox configuration is valid', () => {
                 dependencies?: Record<string, string>;
                 devDependencies?: Record<string, string>;
             };
-            const allPackageNames = [
-                ...Object.keys(pkg.dependencies ?? {}),
-                ...Object.keys(pkg.devDependencies ?? {}),
-            ];
-            const v5Packages = allPackageNames.filter(name => name.startsWith('@nomiclabs/'));
+            const allPackageNames = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})];
+            const v5Packages = allPackageNames.filter((name) => name.startsWith('@nomiclabs/'));
 
-            expect(
-                v5Packages,
-                `Found legacy @nomiclabs/* packages: ${v5Packages.join(', ')}`
-            ).toHaveLength(0);
+            expect(v5Packages, `Found legacy @nomiclabs/* packages: ${v5Packages.join(', ')}`).toHaveLength(0);
         });
 
         it('ethereum-waffle is not installed', () => {
@@ -85,10 +77,7 @@ describe('ETH6-04: Hardhat v6 toolbox configuration is valid', () => {
                 dependencies?: Record<string, string>;
                 devDependencies?: Record<string, string>;
             };
-            const allPackageNames = [
-                ...Object.keys(pkg.dependencies ?? {}),
-                ...Object.keys(pkg.devDependencies ?? {}),
-            ];
+            const allPackageNames = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})];
             expect(allPackageNames).not.toContain('ethereum-waffle');
         });
 

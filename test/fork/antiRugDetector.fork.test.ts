@@ -38,15 +38,7 @@
 // detector reads test-controlled values rather than calling the RugPull
 // contract's getReserves (which would revert; RugPull is ERC20-only).
 
-import {
-    describe,
-    it,
-    expect,
-    beforeAll,
-    afterEach,
-    beforeEach,
-    vi,
-} from 'vitest';
+import { describe, it, expect, beforeAll, afterEach, beforeEach, vi } from 'vitest';
 import { ethers } from 'ethers';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -148,8 +140,7 @@ vi.mock('ethers', async () => {
         constructor(address: string, abi: unknown[]) {
             this.address = address;
             const abiStr = JSON.stringify(abi);
-            const mocks = (globalThis as Record<string, unknown>)
-                .__antiRugForkMocks as
+            const mocks = (globalThis as Record<string, unknown>).__antiRugForkMocks as
                 | {
                       pairGetReserves: ReturnType<typeof vi.fn>;
                       pairTotalSupply: ReturnType<typeof vi.fn>;
@@ -193,8 +184,7 @@ const UNISWAP_V2_ROUTER = '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D';
 const WETH = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
 
 // Hardhat default account #0 — preloaded with 10000 ETH on fork.
-const DEPLOYER_PRIVATE_KEY =
-    '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
+const DEPLOYER_PRIVATE_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
 
 // Canonical UNCX UniLockerV2 ETH allowlist anchor.
 const UNCX_LOCKER_ETH = '0x59d7d55ddc58494fbbbca29904f108ece82ac7fb';
@@ -207,12 +197,14 @@ const DEAD_ADDRESS = '0x000000000000000000000000000000000000dEaD';
 type BlockHandler = (blockNumber: number) => void | Promise<void>;
 const blockHandlers: BlockHandler[] = [];
 
-function buildCtx(opts: {
-    liveExecute?: boolean;
-    confirmBlocks?: number;
-    allowlistV2?: Array<{ address: string; lockerName: string; provenance: string }>;
-    allowlistV3?: Array<{ address: string; lockerName: string; provenance: string }>;
-} = {}) {
+function buildCtx(
+    opts: {
+        liveExecute?: boolean;
+        confirmBlocks?: number;
+        allowlistV2?: Array<{ address: string; lockerName: string; provenance: string }>;
+        allowlistV3?: Array<{ address: string; lockerName: string; provenance: string }>;
+    } = {},
+) {
     const onSpy = vi.fn((evt: string, fn: BlockHandler) => {
         if (evt === 'block') blockHandlers.push(fn);
     });
@@ -323,114 +315,68 @@ function makeBaselineV3(addr: string, tradeId: number, feeTier = 3000) {
 }
 
 /** Encode V2 Pair.Burn log shape. */
-function makeV2BurnLog(
-    pairAddress: string,
-    toAddress: string,
-    blockNumber = 18_000_100,
-) {
-    const PAIR_BURN_TOPIC = ethers.id(
-        'Burn(address,uint256,uint256,address)',
-    );
+function makeV2BurnLog(pairAddress: string, toAddress: string, blockNumber = 18_000_100) {
+    const PAIR_BURN_TOPIC = ethers.id('Burn(address,uint256,uint256,address)');
     return {
         address: pairAddress,
         topics: [
             PAIR_BURN_TOPIC,
-            '0x000000000000000000000000' +
-                '1111111111111111111111111111111111111111',
-            '0x000000000000000000000000' +
-                toAddress.slice(2).toLowerCase().padStart(40, '0'),
+            '0x000000000000000000000000' + '1111111111111111111111111111111111111111',
+            '0x000000000000000000000000' + toAddress.slice(2).toLowerCase().padStart(40, '0'),
         ],
-        data: ethers.AbiCoder.defaultAbiCoder().encode(
-            ['uint256', 'uint256'],
-            [BigInt('500000000000000000'), BigInt('1000000000000000000')],
-        ),
+        data: ethers.AbiCoder.defaultAbiCoder().encode(['uint256', 'uint256'], [BigInt('500000000000000000'), BigInt('1000000000000000000')]),
         blockNumber,
     };
 }
 
 /** Encode V2 Pair Transfer log shape (for mode-2 burn-to-dead). */
-function makeV2TransferLog(
-    pairAddress: string,
-    fromAddr: string,
-    toAddress: string,
-    blockNumber = 18_000_101,
-) {
-    const PAIR_TRANSFER_TOPIC = ethers.id(
-        'Transfer(address,address,uint256)',
-    );
+function makeV2TransferLog(pairAddress: string, fromAddr: string, toAddress: string, blockNumber = 18_000_101) {
+    const PAIR_TRANSFER_TOPIC = ethers.id('Transfer(address,address,uint256)');
     return {
         address: pairAddress,
         topics: [
             PAIR_TRANSFER_TOPIC,
-            '0x000000000000000000000000' +
-                fromAddr.slice(2).toLowerCase().padStart(40, '0'),
-            '0x000000000000000000000000' +
-                toAddress.slice(2).toLowerCase().padStart(40, '0'),
+            '0x000000000000000000000000' + fromAddr.slice(2).toLowerCase().padStart(40, '0'),
+            '0x000000000000000000000000' + toAddress.slice(2).toLowerCase().padStart(40, '0'),
         ],
-        data: ethers.AbiCoder.defaultAbiCoder().encode(
-            ['uint256'],
-            [BigInt('1000000000000000000')],
-        ),
+        data: ethers.AbiCoder.defaultAbiCoder().encode(['uint256'], [BigInt('1000000000000000000')]),
         blockNumber,
     };
 }
 
 /** Encode V3 Pool.Burn log shape. */
-function makeV3BurnLog(
-    poolAddress: string,
-    ownerAddress: string,
-    blockNumber = 18_000_200,
-) {
-    const POOL_BURN_TOPIC = ethers.id(
-        'Burn(address,int24,int24,uint128,uint256,uint256)',
-    );
+function makeV3BurnLog(poolAddress: string, ownerAddress: string, blockNumber = 18_000_200) {
+    const POOL_BURN_TOPIC = ethers.id('Burn(address,int24,int24,uint128,uint256,uint256)');
     return {
         address: poolAddress,
         topics: [
             POOL_BURN_TOPIC,
-            '0x000000000000000000000000' +
-                ownerAddress.slice(2).toLowerCase().padStart(40, '0'),
+            '0x000000000000000000000000' + ownerAddress.slice(2).toLowerCase().padStart(40, '0'),
             '0x' + 'f'.repeat(58) + 'f9c',
             '0x' + '0'.repeat(58) + '064',
         ],
         data: ethers.AbiCoder.defaultAbiCoder().encode(
             ['uint128', 'uint256', 'uint256'],
-            [
-                BigInt('1000000000000000000'),
-                BigInt('500000000000000000'),
-                BigInt('500000000000000000'),
-            ],
+            [BigInt('1000000000000000000'), BigInt('500000000000000000'), BigInt('500000000000000000')],
         ),
         blockNumber,
     };
 }
 
 /** Encode V3 Pool.Collect log shape. */
-function makeV3CollectLog(
-    poolAddress: string,
-    ownerAddress: string,
-    recipientAddress: string,
-    blockNumber = 18_000_201,
-) {
-    const POOL_COLLECT_TOPIC = ethers.id(
-        'Collect(address,address,int24,int24,uint128,uint128)',
-    );
+function makeV3CollectLog(poolAddress: string, ownerAddress: string, recipientAddress: string, blockNumber = 18_000_201) {
+    const POOL_COLLECT_TOPIC = ethers.id('Collect(address,address,int24,int24,uint128,uint128)');
     return {
         address: poolAddress,
         topics: [
             POOL_COLLECT_TOPIC,
-            '0x000000000000000000000000' +
-                ownerAddress.slice(2).toLowerCase().padStart(40, '0'),
+            '0x000000000000000000000000' + ownerAddress.slice(2).toLowerCase().padStart(40, '0'),
             '0x' + 'f'.repeat(58) + 'f9c',
             '0x' + '0'.repeat(58) + '064',
         ],
         data: ethers.AbiCoder.defaultAbiCoder().encode(
             ['address', 'uint128', 'uint128'],
-            [
-                recipientAddress,
-                BigInt('500000000000000000'),
-                BigInt('500000000000000000'),
-            ],
+            [recipientAddress, BigInt('500000000000000000'), BigInt('500000000000000000')],
         ),
         blockNumber,
     };
@@ -454,10 +400,7 @@ beforeAll(async () => {
     }
 
     // A missing compiled artifact fails the run (AC-28).
-    const rugArtifactPath = path.resolve(
-        __dirname,
-        '../../contracts/artifacts/test/fixtures/contracts/RugPull.sol/RugPull.json',
-    );
+    const rugArtifactPath = path.resolve(__dirname, '../../contracts/artifacts/test/fixtures/contracts/RugPull.sol/RugPull.json');
     if (!fs.existsSync(rugArtifactPath)) {
         throw new Error(`compiled artifact missing: ${rugArtifactPath} (test/fork/setup.ts compiles before the run)`);
     }
@@ -506,9 +449,7 @@ afterEach(async () => {
     const cb = await import('../../src/anti-rug/circuitBreaker');
     if (typeof cb.resetCircuitBreaker === 'function') {
         const ctx = buildCtx();
-        cb.resetCircuitBreaker(
-            ctx as unknown as Parameters<typeof cb.resetCircuitBreaker>[0],
-        );
+        cb.resetCircuitBreaker(ctx as unknown as Parameters<typeof cb.resetCircuitBreaker>[0]);
     }
 });
 
@@ -555,19 +496,13 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
 
     describe.each([0, 1, 2, 3, 4])('RugPull mode %i', (mode) => {
         it(`detector responds correctly to mode-${mode} event payload`, async () => {
-            const {
-                evaluateRugSignals,
-                registerAntiRugPosition,
-                getRegisteredPositions,
-            } = await import('../../src/anti-rug/detector');
+            const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../src/anti-rug/detector');
 
             // Synthetic "RugPull" address — for tests where we cannot or do not
             // actually deploy, this represents the pair/pool the detector
             // subscribes to. Mode-specific destinations are configured below.
-            const rugPullAddress =
-                '0xAA' + '0'.repeat(2) + String(mode).repeat(36);
-            const eoaDestination =
-                '0xBB' + String(mode).repeat(2) + '0'.repeat(36);
+            const rugPullAddress = '0xAA' + '0'.repeat(2) + String(mode).repeat(36);
+            const eoaDestination = '0xBB' + String(mode).repeat(2) + '0'.repeat(36);
 
             const allowlistV2 = [
                 {
@@ -585,9 +520,7 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
             if (mode <= 2) {
                 // V2 modes
                 const ctx = buildCtx({ liveExecute: false, allowlistV2 });
-                loadLpBaselineMock.mockReturnValueOnce(
-                    makeBaselineV2(rugPullAddress, 1000 + mode),
-                );
+                loadLpBaselineMock.mockReturnValueOnce(makeBaselineV2(rugPullAddress, 1000 + mode));
 
                 await registerAntiRugPosition(
                     ctx as unknown as Parameters<typeof registerAntiRugPosition>[0],
@@ -603,11 +536,7 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
                 // Configure mocks so all three V2 signals trip — destination
                 // discriminates the verdict.
                 pairTotalSupplyMock.mockResolvedValue(BigInt('100000000')); // 90% removed
-                pairGetReservesMock.mockResolvedValue([
-                    BigInt('50000000000000000'),
-                    BigInt('100000000000000000'),
-                    0n,
-                ]);
+                pairGetReservesMock.mockResolvedValue([BigInt('50000000000000000'), BigInt('100000000000000000'), 0n]);
 
                 let log;
                 let expectedVerdict: string;
@@ -621,11 +550,7 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
                     expectedVerdict = 'allowlisted';
                 } else {
                     // mode === 2: v2-burn-to-dead
-                    log = makeV2TransferLog(
-                        rugPullAddress,
-                        rugPullAddress,
-                        DEAD_ADDRESS,
-                    );
+                    log = makeV2TransferLog(rugPullAddress, rugPullAddress, DEAD_ADDRESS);
                     expectedVerdict = 'allowlisted';
                 }
 
@@ -637,9 +562,7 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
 
                 expect(verdict.verdict).toBe(expectedVerdict);
                 if (expectedVerdict === 'allowlisted' && verdict.verdict === 'allowlisted') {
-                    expect(verdict.lockerName).toMatch(
-                        /UniLockerV2|Burn address/,
-                    );
+                    expect(verdict.lockerName).toMatch(/UniLockerV2|Burn address/);
                 }
             } else {
                 // V3 modes (3, 4)
@@ -654,9 +577,7 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
                     liveExecute: false,
                     allowlistV3: v3Allowlist,
                 });
-                loadLpBaselineMock.mockReturnValueOnce(
-                    makeBaselineV3(rugPullAddress, 1000 + mode),
-                );
+                loadLpBaselineMock.mockReturnValueOnce(makeBaselineV3(rugPullAddress, 1000 + mode));
 
                 await registerAntiRugPosition(
                     ctx as unknown as Parameters<typeof registerAntiRugPosition>[0],
@@ -672,20 +593,11 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
                 // V3 signal-1: liquidity dropped > 50%
                 poolLiquidityMock.mockResolvedValue(BigInt('100000000000000000')); // 10% remaining
                 // V3 signal-3: QuoterV2 returns << 50% baseline → trips
-                quoteExactInputSingleMock.mockResolvedValue([
-                    BigInt('100000000000000000'),
-                    0n,
-                    0,
-                    0n,
-                ]);
+                quoteExactInputSingleMock.mockResolvedValue([BigInt('100000000000000000'), 0n, 0, 0n]);
 
                 if (mode === 3) {
                     // v3-burn-collect: Collect arrives in same evaluation
-                    const collectLog = makeV3CollectLog(
-                        rugPullAddress,
-                        eoaDestination,
-                        eoaDestination,
-                    );
+                    const collectLog = makeV3CollectLog(rugPullAddress, eoaDestination, eoaDestination);
                     const verdict = await evaluateRugSignals(
                         ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
                         pos,
@@ -715,9 +627,7 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
 
                     // Held entry exists.
                     if (typeof detector._getPendingV3BurnForTesting === 'function') {
-                        const pending = detector._getPendingV3BurnForTesting(
-                            rugPullAddress,
-                        );
+                        const pending = detector._getPendingV3BurnForTesting(rugPullAddress);
                         expect(pending).toBeDefined();
                     }
                 }
@@ -730,10 +640,7 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
     // ---------------------------------------------------------------------
 
     describe('eth-v2-horse mainnet fork replay', () => {
-        const fixturePath = path.resolve(
-            __dirname,
-            'fixtures/rugs/eth-v2-horse.json',
-        );
+        const fixturePath = path.resolve(__dirname, 'fixtures/rugs/eth-v2-horse.json');
 
         it('HORSE V2 rug fixture: forkBlockNumber resolved → multi-signal unsafe; missing addresses → skipped per Wave-1 follow-up', async () => {
             // Phase 24 plan 24-04 (AC-52): every condition that used to skip this replay and report
@@ -742,9 +649,7 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
             if (!fs.existsSync(fixturePath)) {
                 throw new Error(`HORSE replay cannot run: fixture not found: ${fixturePath}`);
             }
-            const fixture = JSON.parse(
-                fs.readFileSync(fixturePath, 'utf-8'),
-            );
+            const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf-8'));
 
             // Wave-1 backfill gate: tokenAddress + destinationOnBurn are
             // resolved at fork-test run time via provider.getTransactionReceipt
@@ -755,9 +660,7 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
             // precedent).
             const hasArchiveRpc = hasForkRpcUrl();
             if (!hasArchiveRpc) {
-                throw new Error(
-                    'HORSE replay cannot run: ETH_FORK_RPC_URL is not set in the shell (an archive RPC URL is required)',
-                );
+                throw new Error('HORSE replay cannot run: ETH_FORK_RPC_URL is not set in the shell (an archive RPC URL is required)');
             }
 
             const actual = await vi.importActual<typeof import('ethers')>('ethers');
@@ -780,35 +683,22 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
             }
 
             // Resolve token address + destination via the LP-removal tx receipt.
-            const receipt = await provider.getTransactionReceipt(
-                fixture.lpRemovalTxHash,
-            );
+            const receipt = await provider.getTransactionReceipt(fixture.lpRemovalTxHash);
             expect(receipt).toBeTruthy();
 
             // Per the V2 Pair.Burn payload, the destination is in topic[2]
             // (the second indexed field). Find the Burn log emitted by the
             // pair contract.
-            const PAIR_BURN_TOPIC = actual.ethers.id(
-                'Burn(address,uint256,uint256,address)',
-            );
-            const burnLog = receipt!.logs.find(
-                (l) =>
-                    l.address.toLowerCase() === fixture.pairAddress.toLowerCase() &&
-                    l.topics[0] === PAIR_BURN_TOPIC,
-            );
+            const PAIR_BURN_TOPIC = actual.ethers.id('Burn(address,uint256,uint256,address)');
+            const burnLog = receipt!.logs.find((l) => l.address.toLowerCase() === fixture.pairAddress.toLowerCase() && l.topics[0] === PAIR_BURN_TOPIC);
             expect(burnLog).toBeDefined();
             // destination is the lowercased 20-byte tail of topic[2]
-            const resolvedDestination =
-                '0x' + burnLog!.topics[2].slice(26).toLowerCase();
+            const resolvedDestination = '0x' + burnLog!.topics[2].slice(26).toLowerCase();
             expect(resolvedDestination).toMatch(/33b03a$/i);
 
             // Synthesize a baseline + position and assert the evaluator
             // verdict against the captured Burn log.
-            const {
-                evaluateRugSignals,
-                registerAntiRugPosition,
-                getRegisteredPositions,
-            } = await import('../../src/anti-rug/detector');
+            const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../src/anti-rug/detector');
 
             const ctx = buildCtx({
                 liveExecute: false,
@@ -825,9 +715,7 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
                     },
                 ],
             });
-            loadLpBaselineMock.mockReturnValueOnce(
-                makeBaselineV2(fixture.pairAddress, 19_07_001),
-            );
+            loadLpBaselineMock.mockReturnValueOnce(makeBaselineV2(fixture.pairAddress, 19_07_001));
 
             await registerAntiRugPosition(
                 ctx as unknown as Parameters<typeof registerAntiRugPosition>[0],
@@ -848,11 +736,7 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
                 0n,
             ]);
 
-            const syntheticLog = makeV2BurnLog(
-                fixture.pairAddress,
-                resolvedDestination,
-                fixture.lpRemovalBlock,
-            );
+            const syntheticLog = makeV2BurnLog(fixture.pairAddress, resolvedDestination, fixture.lpRemovalBlock);
 
             const verdict = await evaluateRugSignals(
                 ctx as unknown as Parameters<typeof evaluateRugSignals>[0],

@@ -103,9 +103,13 @@ function expectRailedNoNetwork(runId: string): void {
     const entries: Array<{ kind: string }> = [];
     for (const name of fs.readdirSync(dir)) {
         if (!name.endsWith('.jsonl')) continue;
-        for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n')) if (line.trim() !== '') entries.push(JSON.parse(line) as { kind: string });
+        for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n'))
+            if (line.trim() !== '') entries.push(JSON.parse(line) as { kind: string });
     }
-    expect(entries.some((e) => e.kind === 'worker-start'), 'the child ran with the rails').toBe(true);
+    expect(
+        entries.some((e) => e.kind === 'worker-start'),
+        'the child ran with the rails',
+    ).toBe(true);
     expect(entries.filter((e) => e.kind.startsWith('net-') || /deny|blocked|tripwire/.test(e.kind))).toEqual([]);
 }
 

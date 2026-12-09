@@ -80,7 +80,10 @@ export async function unicryptLocks(ctx: ChainContext, pairAddress: string): Pro
         const amount = baseUnits(lock.amount);
         const unlockTs = unixSeconds(lock.unlock_date);
         const id = lock.id;
-        const lockKey = typeof id === 'string' || typeof id === 'number' ? `id:${String(id)}` : `${amount === null ? 'null' : amount.toString()}:${unlockTs === null ? 'null' : String(unlockTs)}`;
+        const lockKey =
+            typeof id === 'string' || typeof id === 'number'
+                ? `id:${String(id)}`
+                : `${amount === null ? 'null' : amount.toString()}:${unlockTs === null ? 'null' : String(unlockTs)}`;
         return { provider: 'unicrypt', locker, lockKey, amount, unlockTs };
     });
 }

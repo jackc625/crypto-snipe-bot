@@ -28,29 +28,42 @@ import { opLogged } from './fixtures/AUD-EXIT-002-position';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
 
 describe("AUD-ANTIRUG-036: a circuit-breaker trigger event's pair is the removal's destination", () => {
-    it('trigger-pair-is-destination: after a live anti-rug exit trips the breaker, the recorded trigger names the Burn destination as its pair', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true', ETH_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS: '1' } });
-        expect(sc.ctx.chain.antiRug.liveExecute).toBe(true);
-        expect(sc.ctx.chain.antiRug.circuitBreakerTriggers).toBe(1);
-        const cb = await import('../../../src/anti-rug/circuitBreaker');
-        await heldPosition(sc);
+    it(
+        'trigger-pair-is-destination: after a live anti-rug exit trips the breaker, the recorded trigger names the Burn destination as its pair',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({
+                chain: 'eth',
+                dexType: 'v2',
+                overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true', ETH_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS: '1' },
+            });
+            expect(sc.ctx.chain.antiRug.liveExecute).toBe(true);
+            expect(sc.ctx.chain.antiRug.circuitBreakerTriggers).toBe(1);
+            const cb = await import('../../../src/anti-rug/circuitBreaker');
+            await heldPosition(sc);
 
-        const fromLog = recordedLogs().length;
-        await pullLiquidity(sc, { removeBps: 9_500n });
-        await driveChain(sc, { mode: 'land', until: () => cb.getRecentTriggers('eth').length > 0, what: "the anti-rug exit recording its trigger", maxVirtualMs: 120_000 });
-        expect(opLogged('antirug.cb-tripped', fromLog)).toBe(true);
-        const trigger = cb.getRecentTriggers('eth')[0];
-        expect(trigger.signals.destination.toLowerCase()).not.toBe(sc.pair.toLowerCase());
-        // Setup fact: removeLiquidityETH burns to the router, which is the Burn's destination.
-        expect(getAddress(trigger.signals.destination)).toBe(getAddress(sc.dex.routerAddress));
+            const fromLog = recordedLogs().length;
+            await pullLiquidity(sc, { removeBps: 9_500n });
+            await driveChain(sc, {
+                mode: 'land',
+                until: () => cb.getRecentTriggers('eth').length > 0,
+                what: 'the anti-rug exit recording its trigger',
+                maxVirtualMs: 120_000,
+            });
+            expect(opLogged('antirug.cb-tripped', fromLog)).toBe(true);
+            const trigger = cb.getRecentTriggers('eth')[0];
+            expect(trigger.signals.destination.toLowerCase()).not.toBe(sc.pair.toLowerCase());
+            // Setup fact: removeLiquidityETH burns to the router, which is the Burn's destination.
+            expect(getAddress(trigger.signals.destination)).toBe(getAddress(sc.dex.routerAddress));
 
-        // closes-finding: AUD-ANTIRUG-036
-        fixedBug(ctx, 'AUD-ANTIRUG-036', {
-            claim: 'trigger-pair-is-destination',
-            correct: { pair: getAddress(sc.pair) },
-            actual: { pair: getAddress(trigger.pair) },
-        });
-        // Detail: the destination is the trigger's own field.
-        expect(getAddress(trigger.destination!)).toBe(getAddress(sc.dex.routerAddress));
-    });
+            // closes-finding: AUD-ANTIRUG-036
+            fixedBug(ctx, 'AUD-ANTIRUG-036', {
+                claim: 'trigger-pair-is-destination',
+                correct: { pair: getAddress(sc.pair) },
+                actual: { pair: getAddress(trigger.pair) },
+            });
+            // Detail: the destination is the trigger's own field.
+            expect(getAddress(trigger.destination!)).toBe(getAddress(sc.dex.routerAddress));
+        },
+    );
 });

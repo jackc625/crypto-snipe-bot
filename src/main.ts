@@ -73,7 +73,10 @@ export function parseMainArgs(argv: readonly string[], env: NodeJS.ProcessEnv): 
     }
     if (v.chain === undefined || v.token === undefined || v.amount === undefined) throw badArgs('--deliberate-buy needs --chain, --token and --amount');
     const chain = v.chain.trim().toLowerCase();
-    const enabled = (env.ENABLED_CHAINS || 'eth').split(',').map((c) => c.trim().toLowerCase()).filter(Boolean);
+    const enabled = (env.ENABLED_CHAINS || 'eth')
+        .split(',')
+        .map((c) => c.trim().toLowerCase())
+        .filter(Boolean);
     if (!enabled.includes(chain)) throw badArgs(`--chain ${JSON.stringify(v.chain)} is not an enabled chain (ENABLED_CHAINS: ${enabled.join(', ')})`);
     let token: string;
     try {
@@ -205,7 +208,9 @@ export function observeStart(start: () => unknown, onFailure: (err: unknown) => 
                 onFailure(err);
             } catch (e) {
                 // The failure handler itself failed: report both where nothing else can fail.
-                process.stderr.write(`The bot could not start: ${err instanceof Error ? err.message : String(err)} (and its escalation failed: ${e instanceof Error ? e.message : String(e)})\n`);
+                process.stderr.write(
+                    `The bot could not start: ${err instanceof Error ? err.message : String(err)} (and its escalation failed: ${e instanceof Error ? e.message : String(e)})\n`,
+                );
             }
         },
     );
@@ -277,7 +282,14 @@ export function runMain(opts: RunMainOptions): { lockFile: string; address: stri
 function refusalText(err: unknown): string {
     const code = (err as { code?: unknown } | null | undefined)?.code;
     const message = err instanceof Error ? err.message : String(err);
-    if (code === 'PROCESS_LOCK_HELD' || code === 'PROCESS_LOCK_MECHANISM' || code === 'DB_OPEN_ELSEWHERE' || code === 'MAIN_NO_WALLET' || code === 'MAIN_VITEST_SET' || code === 'MAIN_BAD_ARGS') {
+    if (
+        code === 'PROCESS_LOCK_HELD' ||
+        code === 'PROCESS_LOCK_MECHANISM' ||
+        code === 'DB_OPEN_ELSEWHERE' ||
+        code === 'MAIN_NO_WALLET' ||
+        code === 'MAIN_VITEST_SET' ||
+        code === 'MAIN_BAD_ARGS'
+    ) {
         return `Refusing to start [${code}]: ${message}\n`;
     }
     // Anything else is a failure while loading the bot, where the stack is what diagnoses it.

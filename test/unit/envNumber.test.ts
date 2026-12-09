@@ -23,7 +23,16 @@ const SPECS: Record<string, EnvNumberSpec> = {
 };
 
 const CHAIN_SPECS: Record<string, ChainEnvNumberSpec> = {
-    WAIT_BLOCKS: { default: 3, defaults: { eth: 3, bsc: 12, base: 18, arb: 120 }, min: 1, max: 1000, integer: true, allowZero: false, unit: 'blocks', description: 'fixture chain key' },
+    WAIT_BLOCKS: {
+        default: 3,
+        defaults: { eth: 3, bsc: 12, base: 18, arb: 120 },
+        min: 1,
+        max: 1000,
+        integer: true,
+        allowZero: false,
+        unit: 'blocks',
+        description: 'fixture chain key',
+    },
 };
 
 const read = (key: string, value: string | undefined) => readEnvNumber(key, value === undefined ? {} : { [key]: value }, SPECS);
@@ -49,7 +58,7 @@ function refused(key: string, value: string, range: string): EnvNumberError {
 describe('readEnvNumber: empty means the documented default (D-19)', () => {
     it('unset gives the default', () => expect(read('INT_KEY', undefined)).toBe(5));
     it("'' gives the default", () => expect(read('INT_KEY', '')).toBe(5));
-    it("whitespace-only gives the default", () => expect(read('INT_KEY', '  ')).toBe(5));
+    it('whitespace-only gives the default', () => expect(read('INT_KEY', '  ')).toBe(5));
 });
 
 describe('readEnvNumber: a present value must be the whole decimal string, in range (AC-31)', () => {
@@ -69,14 +78,15 @@ describe('readEnvNumber: a present value must be the whole decimal string, in ra
     it("'0' with allowZero false is refused", () => refused('POS_KEY', '0', 'expected integer from 0 to 10, not 0 (blocks)'));
     it('the max boundary is accepted', () => expect(read('INT_KEY', '100')).toBe(100));
     it('max + 1 is refused', () => refused('INT_KEY', '101', 'from 0 to 100'));
-    it('the error names the default to fall back to', () => expect(refused('INT_KEY', 'abc', 'from 0 to 100').message).toContain('leave it empty to use the default 5'));
+    it('the error names the default to fall back to', () =>
+        expect(refused('INT_KEY', 'abc', 'from 0 to 100').message).toContain('leave it empty to use the default 5'));
 });
 
 describe('readOptionalEnvNumber: an optional key with no numeric default (review L221)', () => {
     const opt = (value: string | undefined) => readOptionalEnvNumber('OPT_KEY', value === undefined ? {} : { OPT_KEY: value }, SPECS);
     it('unset gives null (no invented default)', () => expect(opt(undefined)).toBeNull());
     it("'' gives null", () => expect(opt('')).toBeNull());
-    it("whitespace-only gives null", () => expect(opt('  ')).toBeNull());
+    it('whitespace-only gives null', () => expect(opt('  ')).toBeNull());
     it('a valid value reads as the number', () => expect(opt('42.5')).toBe(42.5));
     it("'abc' still throws, naming what unset means", () => {
         let caught: unknown;
@@ -86,7 +96,9 @@ describe('readOptionalEnvNumber: an optional key with no numeric default (review
             caught = e;
         }
         expect(caught).toBeInstanceOf(EnvNumberError);
-        expect((caught as Error).message).toBe('OPT_KEY (set to abc) is not valid: expected number from 0 to 100, not 0 (ETH); leave it empty to use the default no extra cap');
+        expect((caught as Error).message).toBe(
+            'OPT_KEY (set to abc) is not valid: expected number from 0 to 100, not 0 (ETH); leave it empty to use the default no extra cap',
+        );
     });
 });
 
@@ -107,7 +119,9 @@ describe('readChainEnvNumber: <PREFIX>_<SUFFIX> with per-chain defaults', () => 
         expect(readChainEnvNumber('BSC', 'WAIT_BLOCKS', {}, CHAIN_SPECS)).toBe(12);
         expect(readChainEnvNumber('ARB', 'WAIT_BLOCKS', { ARB_WAIT_BLOCKS: '' }, CHAIN_SPECS)).toBe(120);
         expect(readChainEnvNumber('ETH', 'WAIT_BLOCKS', { ETH_WAIT_BLOCKS: '7' }, CHAIN_SPECS)).toBe(7);
-        expect(() => readChainEnvNumber('ETH', 'WAIT_BLOCKS', { ETH_WAIT_BLOCKS: '7blocks' }, CHAIN_SPECS)).toThrow(/ETH_WAIT_BLOCKS \(set to 7blocks\) is not valid: expected integer from 1 to 1000 \(blocks\); leave it empty to use the default 3/);
+        expect(() => readChainEnvNumber('ETH', 'WAIT_BLOCKS', { ETH_WAIT_BLOCKS: '7blocks' }, CHAIN_SPECS)).toThrow(
+            /ETH_WAIT_BLOCKS \(set to 7blocks\) is not valid: expected integer from 1 to 1000 \(blocks\); leave it empty to use the default 3/,
+        );
     });
 });
 
@@ -127,7 +141,17 @@ describe('the real spec table', () => {
 // limit for amounts the bot passes to parseEther, and the boot-wide read of every global key.
 describe('readChainEnvSetting, maxDecimals and assertEnvNumbers (plan 24-09 Task 1)', () => {
     const AMOUNT: Record<string, ChainEnvNumberSpec> = {
-        AMOUNT: { default: 0.01, defaults: { eth: 0.01, bsc: 0.05, base: 0.005, arb: 0.005 }, min: 0, max: 1000, integer: false, allowZero: false, maxDecimals: 18, unit: 'native units', description: 'fixture amount key' },
+        AMOUNT: {
+            default: 0.01,
+            defaults: { eth: 0.01, bsc: 0.05, base: 0.005, arb: 0.005 },
+            min: 0,
+            max: 1000,
+            integer: false,
+            allowZero: false,
+            maxDecimals: 18,
+            unit: 'native units',
+            description: 'fixture amount key',
+        },
     };
     it('returns the default with text null when unset or empty, and the trimmed text when set', () => {
         expect(readChainEnvSetting('BSC', 'AMOUNT', {}, AMOUNT)).toEqual({ value: 0.05, text: null });
@@ -170,7 +194,13 @@ describe('collectEnvProblems (plan 24-14, AC-61)', () => {
         const keys = r.effective.map((e) => e.key);
         for (const k of Object.keys(ENV_NUMBER_SPECS)) expect(keys).toContain(k);
         for (const p of CHAIN_PREFIXES) for (const s of Object.keys(CHAIN_ENV_NUMBER_SPECS)) expect(keys).toContain(`${p}_${s}`);
-        expect(r.effective.find((e) => e.key === 'ETH_MAX_GAS_PRICE_GWEI')).toEqual({ key: 'ETH_MAX_GAS_PRICE_GWEI', value: '100', source: 'default', secret: false, confirm: true });
+        expect(r.effective.find((e) => e.key === 'ETH_MAX_GAS_PRICE_GWEI')).toEqual({
+            key: 'ETH_MAX_GAS_PRICE_GWEI',
+            value: '100',
+            source: 'default',
+            secret: false,
+            confirm: true,
+        });
         expect(r.effective.find((e) => e.key === 'MAX_POSITION_SIZE')?.value).toMatch(/^none \(/);
     });
 
@@ -186,10 +216,18 @@ describe('collectEnvProblems (plan 24-14, AC-61)', () => {
             ETH_ANTIRUG_MAX_GAS_PRICE_GWEI: '50',
         });
         expect(r.errors.map((e) => e.key).sort()).toEqual(
-            ['ETH_ANTIRUG_GAS_MULTIPLIER', 'ETH_MAX_GAS_PRICE_GWEI + ETH_ANTIRUG_MAX_GAS_PRICE_GWEI', 'MAX_OPEN_POSITIONS', 'TELEGRAM_ALLOW_MODE', 'TRAILING_STOP_PCT'].sort(),
+            [
+                'ETH_ANTIRUG_GAS_MULTIPLIER',
+                'ETH_MAX_GAS_PRICE_GWEI + ETH_ANTIRUG_MAX_GAS_PRICE_GWEI',
+                'MAX_OPEN_POSITIONS',
+                'TELEGRAM_ALLOW_MODE',
+                'TRAILING_STOP_PCT',
+            ].sort(),
         );
         expect(r.errors.find((e) => e.key === 'MAX_OPEN_POSITIONS')?.message).toContain('(set to ten) is not valid: expected integer from 0 to 1000');
-        expect(r.errors.find((e) => e.key === 'TELEGRAM_ALLOW_MODE')?.message).toBe('TELEGRAM_ALLOW_MODE is required: set it to sender, channel, both or either (see .env.example)');
+        expect(r.errors.find((e) => e.key === 'TELEGRAM_ALLOW_MODE')?.message).toBe(
+            'TELEGRAM_ALLOW_MODE is required: set it to sender, channel, both or either (see .env.example)',
+        );
     });
 
     it('skips a cross-key rule whose prefix already has a per-key error (one bad value is reported once)', async () => {
@@ -198,9 +236,15 @@ describe('collectEnvProblems (plan 24-14, AC-61)', () => {
         expect(r.errors.map((e) => e.key)).toEqual(['ETH_MAX_GAS_PRICE_GWEI']);
     });
 
-    it('names the boot\'s other cross-key checks with the boot\'s words', async () => {
+    it("names the boot's other cross-key checks with the boot's words", async () => {
         const { collectEnvProblems } = await import('../../src/utils/envNumber');
-        const r = collectEnvProblems({ ...BASE, TRAILING_MIN_PCT: '30', TRAILING_MAX_PCT: '20', ETH_ANTIRUG_MAX_BACKFILL_BLOCKS: '50', ETH_ANTIRUG_BACKFILL_CAP_BLOCKS: '100' });
+        const r = collectEnvProblems({
+            ...BASE,
+            TRAILING_MIN_PCT: '30',
+            TRAILING_MAX_PCT: '20',
+            ETH_ANTIRUG_MAX_BACKFILL_BLOCKS: '50',
+            ETH_ANTIRUG_BACKFILL_CAP_BLOCKS: '100',
+        });
         const messages = r.errors.map((e) => e.message);
         expect(messages.some((m) => m.startsWith('TRAILING_MIN_PCT (30) must not exceed TRAILING_MAX_PCT (20)'))).toBe(true);
         expect(messages.some((m) => m.startsWith('ETH_ANTIRUG_MAX_BACKFILL_BLOCKS (50) must be at least ETH_ANTIRUG_BACKFILL_CAP_BLOCKS (100)'))).toBe(true);

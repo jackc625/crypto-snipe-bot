@@ -75,34 +75,84 @@ const FORK_SHELL_ABSENT = Object.freeze({ ETH_FORK_RPC_URL: 'delete', ALLOW_REAL
 // on any uncovered key. `X` comes from a comment in src/preflight.ts:63 and NODE_ENV is an
 // OS/Node essential (listed for parity with the grep; never deleted, see ESSENTIAL_ENV_KEYS).
 const STATIC_SOURCE_ENV_KEYS = Object.freeze([
-    'ALCHEMY_URL', 'BLOXROUTE_AUTH_HEADER', 'BSC_RPC_URL', 'CAPTURE_ARCHIVE_RPC_URL',
-    'DAILY_LOSS_PCT', 'DASHBOARD_ALLOWED_ORIGINS', 'DASHBOARD_API_KEY', 'DASHBOARD_HOST',
-    'DASHBOARD_PORT', 'DASHBOARD_TRUST_PROXY_PROTO', 'DASHBOARD_URL', 'DB_PATH',
-    'DELIBERATE_BUY_GAS_BUFFER', 'DELIBERATE_BUY_PRIVATE_ATTEMPTS', 'DELIBERATE_BUY_SLIPPAGE_PCT',
-    'DEPLOY_PRIVATE_KEY', 'ENABLED_CHAINS', 'ETH_FORK_RPC_URL', 'ETH_RPC_URL', 'ETHERSCAN_API_KEY',
-    'EXIT_DUST_THRESHOLD_BPS', 'EXIT_GATE_SELL_GAS_BUFFER', 'EXIT_ROUTINE_MAX_FAILURES',
-    'FLASHBOTS_AUTH_KEY', 'LOG_LEVEL', 'MAX_OPEN_POSITIONS', 'MAX_POSITION_SIZE', 'MAX_TOTAL_EXPOSURE',
-    'MEV_BUILDERS', 'MEV_BUY_TARGET_BLOCKS', 'MEV_SELL_ANTIRUG_SLIPPAGE_PCT', 'MEV_SELL_FALLBACK_ATTEMPTS',
-    'MEV_STRATEGY', 'MID_RUN_CHECK_INTERVAL_SEC', 'NETWORK', 'NODE_ENV', 'PARTIAL_SELL_TARGETS',
-    'PRIVATE_KEY', 'SIGINT_GRACE_MS', 'SNIPE_COOLDOWN_MS', 'STALE_ERROR_SEC', 'STALE_WARN_SEC',
-    'STOP_LOSS_PCT', 'TELEGRAM_ALLOWED_CHANNELS', 'TELEGRAM_ALLOWED_SENDERS', 'TELEGRAM_API_HASH',
-    'TELEGRAM_API_ID', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID', 'TELEGRAM_SESSION',
-    'TRAILING_MAX_PCT', 'TRAILING_MIN_PCT', 'TRAILING_STOP_PCT', 'WATCHDOG_BUDGET_MS', 'X',
+    'ALCHEMY_URL',
+    'BLOXROUTE_AUTH_HEADER',
+    'BSC_RPC_URL',
+    'CAPTURE_ARCHIVE_RPC_URL',
+    'DAILY_LOSS_PCT',
+    'DASHBOARD_ALLOWED_ORIGINS',
+    'DASHBOARD_API_KEY',
+    'DASHBOARD_HOST',
+    'DASHBOARD_PORT',
+    'DASHBOARD_TRUST_PROXY_PROTO',
+    'DASHBOARD_URL',
+    'DB_PATH',
+    'DELIBERATE_BUY_GAS_BUFFER',
+    'DELIBERATE_BUY_PRIVATE_ATTEMPTS',
+    'DELIBERATE_BUY_SLIPPAGE_PCT',
+    'DEPLOY_PRIVATE_KEY',
+    'ENABLED_CHAINS',
+    'ETH_FORK_RPC_URL',
+    'ETH_RPC_URL',
+    'ETHERSCAN_API_KEY',
+    'EXIT_DUST_THRESHOLD_BPS',
+    'EXIT_GATE_SELL_GAS_BUFFER',
+    'EXIT_ROUTINE_MAX_FAILURES',
+    'FLASHBOTS_AUTH_KEY',
+    'LOG_LEVEL',
+    'MAX_OPEN_POSITIONS',
+    'MAX_POSITION_SIZE',
+    'MAX_TOTAL_EXPOSURE',
+    'MEV_BUILDERS',
+    'MEV_BUY_TARGET_BLOCKS',
+    'MEV_SELL_ANTIRUG_SLIPPAGE_PCT',
+    'MEV_SELL_FALLBACK_ATTEMPTS',
+    'MEV_STRATEGY',
+    'MID_RUN_CHECK_INTERVAL_SEC',
+    'NETWORK',
+    'NODE_ENV',
+    'PARTIAL_SELL_TARGETS',
+    'PRIVATE_KEY',
+    'SIGINT_GRACE_MS',
+    'SNIPE_COOLDOWN_MS',
+    'STALE_ERROR_SEC',
+    'STALE_WARN_SEC',
+    'STOP_LOSS_PCT',
+    'TELEGRAM_ALLOWED_CHANNELS',
+    'TELEGRAM_ALLOWED_SENDERS',
+    'TELEGRAM_API_HASH',
+    'TELEGRAM_API_ID',
+    'TELEGRAM_BOT_TOKEN',
+    'TELEGRAM_CHAT_ID',
+    'TELEGRAM_SESSION',
+    'TRAILING_MAX_PCT',
+    'TRAILING_MIN_PCT',
+    'TRAILING_STOP_PCT',
+    'WATCHDOG_BUDGET_MS',
+    'X',
 ]);
 // Keys D-02 names explicitly that no static grep finds (RESEARCH Runtime State Inventory).
-const EXTRA_SCRUB_KEYS = Object.freeze([
-    'STOP_LOSS_PERCENT', 'MEV_STRATEGY', 'TEST_WALLET_PRIVATE_KEY', ...FORK_SHELL_KEYS,
-]);
+const EXTRA_SCRUB_KEYS = Object.freeze(['STOP_LOSS_PERCENT', 'MEV_STRATEGY', 'TEST_WALLET_PRIVATE_KEY', ...FORK_SHELL_KEYS]);
 // Dynamically built keys (e.g. `${envPrefix}_SNIPE_AMOUNT`, src/chainRegistry.ts:663-674).
-const SCRUB_PREFIX_RE = new RegExp(
-    '^(ETH|BSC|BASE|ARB|SEPOLIA|TELEGRAM|DASHBOARD|MEV|DELIBERATE_BUY|EXIT|CAPTURE|ANTIRUG)_',
-    IS_WIN ? 'i' : '',
-);
+const SCRUB_PREFIX_RE = new RegExp('^(ETH|BSC|BASE|ARB|SEPOLIA|TELEGRAM|DASHBOARD|MEV|DELIBERATE_BUY|EXIT|CAPTURE|ANTIRUG)_', IS_WIN ? 'i' : '');
 const DOTENV_PREFIX_RE = new RegExp('^DOTENV_', IS_WIN ? 'i' : '');
 // Never deleted and never overridable: OS / Node / Vitest essentials and the ledger labels.
 const ESSENTIAL_ENV_KEYS = Object.freeze([
-    'PATH', 'Path', 'SystemRoot', 'ComSpec', 'PATHEXT', 'APPDATA', 'LOCALAPPDATA', 'USERPROFILE',
-    'HOME', 'TEMP', 'TMP', 'TMPDIR', 'NODE_OPTIONS', 'NODE_ENV', 'CI',
+    'PATH',
+    'Path',
+    'SystemRoot',
+    'ComSpec',
+    'PATHEXT',
+    'APPDATA',
+    'LOCALAPPDATA',
+    'USERPROFILE',
+    'HOME',
+    'TEMP',
+    'TMP',
+    'TMPDIR',
+    'NODE_OPTIONS',
+    'NODE_ENV',
+    'CI',
 ]);
 const LABEL_ENV_KEYS = Object.freeze(['CSB_RAIL_RUN_ID', 'CSB_RAIL_PROJECT']);
 const VITEST_PREFIX_RE = new RegExp('^VITEST', IS_WIN ? 'i' : '');
@@ -125,8 +175,13 @@ function ledgerFileName(pid, nonce) {
 // published address ranges (gramjs connects to data-centre IPs directly).
 const TELEGRAM_HOST_SUFFIXES = Object.freeze(['telegram.org', 't.me', 'telegram.me', 'telegram.dog']);
 const TELEGRAM_V4_CIDRS = Object.freeze([
-    '91.108.4.0/22', '91.108.8.0/22', '91.108.12.0/22', '91.108.16.0/22', '91.108.56.0/22',
-    '149.154.160.0/20', '95.161.64.0/20',
+    '91.108.4.0/22',
+    '91.108.8.0/22',
+    '91.108.12.0/22',
+    '91.108.16.0/22',
+    '91.108.56.0/22',
+    '149.154.160.0/20',
+    '95.161.64.0/20',
 ]);
 const TELEGRAM_V6_PREFIXES48 = Object.freeze(['2001:67c:4e8::', '2001:b28:f23d::', '2001:b28:f23f::']);
 
@@ -257,7 +312,10 @@ function normalizeWinSegments(p) {
     if (!IS_WIN) return p;
     const root = path.parse(p).root;
     const rest = p.slice(root.length);
-    const segs = rest.split(/[\\/]+/).map((s) => s.replace(/:.*$/, '').replace(/[. ]+$/, '')).filter((s) => s !== '');
+    const segs = rest
+        .split(/[\\/]+/)
+        .map((s) => s.replace(/:.*$/, '').replace(/[. ]+$/, ''))
+        .filter((s) => s !== '');
     return root + segs.join('\\');
 }
 
@@ -497,7 +555,9 @@ function readLedger(opts) {
     if (!Number.isInteger(pid) || pid <= 0) throw new TypeError('readLedger: invalid pid');
     if (pid !== process.pid) {
         throw new TypeError(
-            "readLedger: refusing pid " + pid + ": only this process's own ledger can be read (another process's file name holds a nonce only that process knows); read the run folder instead",
+            'readLedger: refusing pid ' +
+                pid +
+                ": only this process's own ledger can be read (another process's file name holds a nonce only that process knows); read the run folder instead",
         );
     }
     if (!st) return [];
@@ -540,18 +600,14 @@ function envBlockedError(api, p) {
 }
 
 function dataBlockedError(api, p, dataDir) {
-    const e = new Error(
-        `RAIL_DATA_TRIPWIRE: refused fs.${api}('${p}') — the SAFE-02 test rail protects the live bot data folder (${dataDir})`,
-    );
+    const e = new Error(`RAIL_DATA_TRIPWIRE: refused fs.${api}('${p}') — the SAFE-02 test rail protects the live bot data folder (${dataDir})`);
     e.code = 'RAIL_DATA_TRIPWIRE';
     e.path = p;
     return e;
 }
 
 function dbBlockedError(what, dataDir) {
-    const e = new Error(
-        `RAIL_DB_TRIPWIRE: refused to open SQLite database ${what} — the SAFE-02 test rail protects the live bot DB (${dataDir})`,
-    );
+    const e = new Error(`RAIL_DB_TRIPWIRE: refused to open SQLite database ${what} — the SAFE-02 test rail protects the live bot DB (${dataDir})`);
     e.code = 'RAIL_DB_TRIPWIRE';
     return e;
 }
@@ -581,7 +637,7 @@ function inV4Cidr(ip, cidr) {
     const [base, bitsS] = cidr.split('/');
     const bits = Number(bitsS);
     const mask = bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0;
-    return ((ipv4ToInt(ip) & mask) >>> 0) === ((ipv4ToInt(base) & mask) >>> 0);
+    return (ipv4ToInt(ip) & mask) >>> 0 === (ipv4ToInt(base) & mask) >>> 0;
 }
 
 function expandIPv6(s) {
@@ -604,7 +660,9 @@ function expandIPv6(s) {
 }
 
 function normHost(host) {
-    let s = String(host === undefined || host === null ? '' : host).trim().toLowerCase();
+    let s = String(host === undefined || host === null ? '' : host)
+        .trim()
+        .toLowerCase();
     if (s.startsWith('[') && s.endsWith(']')) s = s.slice(1, -1);
     s = s.replace(/%.*$/, '');
     while (s.endsWith('.')) s = s.slice(0, -1);
@@ -937,21 +995,36 @@ function wrapAddon(addon) {
     for (const m of ['exec', 'prepare', 'backup']) {
         if (typeof proto[m] !== 'function') throw new Error('SAFE-02 rails install failed: addon Database.prototype.' + m + ' missing');
     }
-    replaceMethod(proto, 'exec', (o) =>
-        function railExec(...args) {
-            checkSqlOrThrow(args[0]);
-            return Reflect.apply(o, this, args);
-        }, 'addon.Database.prototype.exec');
-    replaceMethod(proto, 'prepare', (o) =>
-        function railPrepare(...args) {
-            checkSqlOrThrow(args[0]);
-            return Reflect.apply(o, this, args);
-        }, 'addon.Database.prototype.prepare');
-    replaceMethod(proto, 'backup', (o) =>
-        function railBackup(...args) {
-            checkDbFilenameOrThrow(args[2], 'backup');
-            return Reflect.apply(o, this, args);
-        }, 'addon.Database.prototype.backup');
+    replaceMethod(
+        proto,
+        'exec',
+        (o) =>
+            function railExec(...args) {
+                checkSqlOrThrow(args[0]);
+                return Reflect.apply(o, this, args);
+            },
+        'addon.Database.prototype.exec',
+    );
+    replaceMethod(
+        proto,
+        'prepare',
+        (o) =>
+            function railPrepare(...args) {
+                checkSqlOrThrow(args[0]);
+                return Reflect.apply(o, this, args);
+            },
+        'addon.Database.prototype.prepare',
+    );
+    replaceMethod(
+        proto,
+        'backup',
+        (o) =>
+            function railBackup(...args) {
+                checkDbFilenameOrThrow(args[2], 'backup');
+                return Reflect.apply(o, this, args);
+            },
+        'addon.Database.prototype.backup',
+    );
     const wrapped = function Database(...args) {
         if (!new.target) return Reflect.apply(orig, this, args);
         // Native signature (lib/database.js:69): (filename, filenameGiven, anonymous, ...).
@@ -1178,7 +1251,10 @@ function makeUdpSendWrapper(orig) {
         const dest = address === undefined || address === null || address === '' ? udpDefaultAddress(this) : String(address);
         const cls = classifyHost(dest);
         if (hostAllowed(cls, st.mode)) return Reflect.apply(orig, this, args);
-        ledgerAppend({ kind: cls === 'telegram' ? 'telegram-deny' : 'udp-deny', target: { host: dest, port: port === undefined ? null : String(port), api: 'dgram.send' } });
+        ledgerAppend({
+            kind: cls === 'telegram' ? 'telegram-deny' : 'udp-deny',
+            target: { host: dest, port: port === undefined ? null : String(port), api: 'dgram.send' },
+        });
         emitUdpError(this, netDeniedError(cls, dest, port), typeof callback === 'function' ? callback : null);
         return undefined;
     };
@@ -1194,7 +1270,10 @@ function makeUdpConnectWrapper(orig) {
         const dest = address === undefined || address === null || address === '' ? udpDefaultAddress(this) : String(address);
         const cls = classifyHost(dest);
         if (hostAllowed(cls, st.mode)) return Reflect.apply(orig, this, args);
-        ledgerAppend({ kind: cls === 'telegram' ? 'telegram-deny' : 'udp-deny', target: { host: dest, port: port === undefined ? null : String(port), api: 'dgram.connect' } });
+        ledgerAppend({
+            kind: cls === 'telegram' ? 'telegram-deny' : 'udp-deny',
+            target: { host: dest, port: port === undefined ? null : String(port), api: 'dgram.connect' },
+        });
         emitUdpError(this, netDeniedError(cls, dest, port), null);
         return undefined;
     };
@@ -1383,7 +1462,18 @@ function installRails(opts) {
 function railsStatus() {
     const st = getState();
     if (!st) {
-        return { installed: false, mode: null, envInstalled: false, envBlockInstalled: false, dataBlockInstalled: false, dbWrapperInstalled: false, netDenyInstalled: false, dnsDenyInstalled: false, udpDenyInstalled: false, telegramDenyInstalled: false };
+        return {
+            installed: false,
+            mode: null,
+            envInstalled: false,
+            envBlockInstalled: false,
+            dataBlockInstalled: false,
+            dbWrapperInstalled: false,
+            netDenyInstalled: false,
+            dnsDenyInstalled: false,
+            udpDenyInstalled: false,
+            telegramDenyInstalled: false,
+        };
     }
     const general = st.netWrappersInstalled && st.mode === 'full';
     const forkShellKeys = {};

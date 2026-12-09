@@ -81,14 +81,20 @@ describe('AUD-DB-001: a non-numeric risk setting switches its limit off (RC-06)'
         // message (counterpart of the old pin, which asserted preflight's own separate re-parse).
         const preflight = await import('../../../src/preflight');
         const check = await preflight.checkWalletBalance({ ...sc.ctx.chain, httpProvider: sc.ctx.httpProvider, wallet: sc.ctx.wallet } as never);
-        expect(check).toMatchObject({ passed: false, reason: 'MAX_OPEN_POSITIONS (set to abc) is not valid: expected integer from 0 to 1000 (positions); leave it empty to use the default 10' });
+        expect(check).toMatchObject({
+            passed: false,
+            reason: 'MAX_OPEN_POSITIONS (set to abc) is not valid: expected integer from 0 to 1000 (positions); leave it empty to use the default 10',
+        });
     });
 
     it('max-total-exposure-unparsed: with one open 0.01 ETH position, MAX_TOTAL_EXPOSURE 0.015 refuses the next 0.01 ETH snipe and MAX_TOTAL_EXPOSURE=abc allows it', async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() }, overrides: { MAX_TOTAL_EXPOSURE: '0.015' } });
         await openPosition(sc);
         const pair = await limitPair(sc, { variable: 'MAX_TOTAL_EXPOSURE', valid: '0.015', facts: async (s) => ({ exposure: await totalExposure(s) }) });
-        expect(pair.valid).toEqual({ loaded: true, result: { allowed: false, reason: 'exposure_cap', details: 'Total exposure (0.0100 + 0.01) would exceed cap (0.015)' } });
+        expect(pair.valid).toEqual({
+            loaded: true,
+            result: { allowed: false, reason: 'exposure_cap', details: 'Total exposure (0.0100 + 0.01) would exceed cap (0.015)' },
+        });
         expect(otherRuleRefusal(pair.abc, 'exposure_cap')).toBeNull();
         expect(pair.facts).toEqual({ exposure: 0.01 });
 
@@ -106,7 +112,11 @@ describe('AUD-DB-001: a non-numeric risk setting switches its limit off (RC-06)'
     it('daily-loss-pct-unparsed: after a near-total loss, DAILY_LOSS_PCT 0.5 refuses the next snipe and DAILY_LOSS_PCT=abc allows it', async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() }, overrides: { DAILY_LOSS_PCT: '0.5' } });
         await nearTotalLoss(sc);
-        const pair = await limitPair(sc, { variable: 'DAILY_LOSS_PCT', valid: '0.5', facts: async (s) => ({ loss: await realizedLoss24h(s), open: openPositionCount(s) }) });
+        const pair = await limitPair(sc, {
+            variable: 'DAILY_LOSS_PCT',
+            valid: '0.5',
+            facts: async (s) => ({ loss: await realizedLoss24h(s), open: openPositionCount(s) }),
+        });
         expect(pair.valid).toMatchObject({ loaded: true, result: { allowed: false, reason: 'daily_loss_limit' } });
         expect(pair.valid.loaded && pair.valid.result.details).toMatch(/^Daily loss on eth: \d+\.\d{4} exceeds 0\.5% of 1\.0$/);
         expect(otherRuleRefusal(pair.abc, 'daily_loss_limit')).toBeNull();

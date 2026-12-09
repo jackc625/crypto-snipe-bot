@@ -33,7 +33,19 @@ import * as path from 'path';
 import { parse } from 'dotenv';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
-const OS_ESSENTIAL_KEYS = Object.freeze(['SystemRoot', 'ComSpec', 'PATHEXT', 'APPDATA', 'LOCALAPPDATA', 'USERPROFILE', 'HOME', 'TEMP', 'TMP', 'TMPDIR', 'PATH']);
+const OS_ESSENTIAL_KEYS = Object.freeze([
+    'SystemRoot',
+    'ComSpec',
+    'PATHEXT',
+    'APPDATA',
+    'LOCALAPPDATA',
+    'USERPROFILE',
+    'HOME',
+    'TEMP',
+    'TMP',
+    'TMPDIR',
+    'PATH',
+]);
 const SHELL_KEYS = Object.freeze(['ETH_FORK_RPC_URL', 'ALLOW_REAL_MAINNET']);
 // AC-27: never present in a Hardhat child env, whatever test/.env.test or the parent holds.
 const DROPPED_KEYS = Object.freeze(['PRIVATE_KEY', 'DEPLOY_PRIVATE_KEY', 'ALCHEMY_URL']);

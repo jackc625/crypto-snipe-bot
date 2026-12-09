@@ -96,13 +96,7 @@ describe('Phase 18 plan 18-09 Task 1 — honeypot dispatch routing', () => {
 
         expect(v3Spy).toHaveBeenCalledOnce();
         // The V3 wrapper accepts an optional feeTier arg as a 5th parameter per iter-2 Blocker #1.
-        expect(v3Spy).toHaveBeenCalledWith(
-            ctx,
-            dex,
-            token,
-            '0x8243dBeA5caD296B9e72a6ed557D7E0fEBee13eD',
-            feeTier,
-        );
+        expect(v3Spy).toHaveBeenCalledWith(ctx, dex, token, '0x8243dBeA5caD296B9e72a6ed557D7E0fEBee13eD', feeTier);
         expect(v2Spy).not.toHaveBeenCalled();
         expect(result).toEqual(expectedResult);
     });

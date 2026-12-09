@@ -134,7 +134,7 @@ function runFullMigration(db: Database.Database): void {
     if (version < 4) {
         // D-14 belt-and-suspenders guard from src/utils/db.ts:113-119
         const columns = db.prepare("PRAGMA table_info('trades')").all() as Array<{ name: string }>;
-        const hasColumn = columns.some(c => c.name === 'dex_name');
+        const hasColumn = columns.some((c) => c.name === 'dex_name');
         if (!hasColumn) {
             db.exec(`ALTER TABLE trades ADD COLUMN dex_name TEXT DEFAULT NULL`);
         }
@@ -174,9 +174,7 @@ function runFullMigration(db: Database.Database): void {
  * to reference. Returns the inserted row id.
  */
 function insertTradeRow(db: Database.Database, token: string = '0xabc'): number {
-    const result = db.prepare(
-        `INSERT INTO trades (token, chain, action, status, amount_in) VALUES (?, 'eth', 'buy', 'pending', '0.01')`
-    ).run(token);
+    const result = db.prepare(`INSERT INTO trades (token, chain, action, status, amount_in) VALUES (?, 'eth', 'buy', 'pending', '0.01')`).run(token);
     return Number(result.lastInsertRowid);
 }
 
@@ -236,10 +234,8 @@ describe('Phase 19 — Schema v4→v5 lp_baseline + chain_state migration', () =
 
         it("Test 2: sqlite_master includes both 'lp_baseline' AND 'chain_state' after migration", () => {
             runFullMigration(db);
-            const tables = db.prepare(
-                `SELECT name FROM sqlite_master WHERE type='table'`
-            ).all() as Array<{ name: string }>;
-            const tableNames = tables.map(t => t.name);
+            const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type='table'`).all() as Array<{ name: string }>;
+            const tableNames = tables.map((t) => t.name);
             expect(tableNames).toContain('lp_baseline');
             expect(tableNames).toContain('chain_state');
             db.close();
@@ -266,7 +262,8 @@ describe('Phase 19 — Schema v4→v5 lp_baseline + chain_state migration', () =
         });
 
         it("Test 4: lp_baseline accepts a V2 row (pool_type='v2', V2 cols populated, V3 cols NULL)", () => {
-            db.prepare(`
+            db.prepare(
+                `
                 INSERT INTO lp_baseline (
                     trade_id, pool_type, pair_or_pool_address,
                     v2_token0_reserve, v2_token1_reserve, v2_lp_total_supply,
@@ -277,7 +274,8 @@ describe('Phase 19 — Schema v4→v5 lp_baseline + chain_state migration', () =
                         '1000000000000000000', '2000000000000000000', '50000000000',
                         NULL, NULL, NULL, NULL,
                         18000000, 1700000000)
-            `).run(tradeId);
+            `,
+            ).run(tradeId);
 
             const row = db.prepare(`SELECT * FROM lp_baseline WHERE trade_id = ?`).get(tradeId) as Record<string, unknown>;
             expect(row.pool_type).toBe('v2');
@@ -294,7 +292,8 @@ describe('Phase 19 — Schema v4→v5 lp_baseline + chain_state migration', () =
         });
 
         it("Test 5: lp_baseline accepts a V3 row (pool_type='v3', V3 cols populated, V2 cols NULL)", () => {
-            db.prepare(`
+            db.prepare(
+                `
                 INSERT INTO lp_baseline (
                     trade_id, pool_type, pair_or_pool_address,
                     v2_token0_reserve, v2_token1_reserve, v2_lp_total_supply,
@@ -305,14 +304,15 @@ describe('Phase 19 — Schema v4→v5 lp_baseline + chain_state migration', () =
                         NULL, NULL, NULL,
                         '999999999999999999', -887272, NULL, 3000,
                         18000001, 1700000001)
-            `).run(tradeId);
+            `,
+            ).run(tradeId);
 
             const row = db.prepare(`SELECT * FROM lp_baseline WHERE trade_id = ?`).get(tradeId) as Record<string, unknown>;
             expect(row.pool_type).toBe('v3');
             expect(row.v3_active_liquidity).toBe('999999999999999999');
             expect(row.v3_tick_at_snapshot).toBe(-887272);
             expect(row.v3_fee_tier).toBe(3000);
-            expect(row.v3_position_nft_id).toBeNull();   // per Research Open Question #3: v6.17 leaves nft_id NULL
+            expect(row.v3_position_nft_id).toBeNull(); // per Research Open Question #3: v6.17 leaves nft_id NULL
             expect(row.v2_token0_reserve).toBeNull();
             expect(row.v2_token1_reserve).toBeNull();
             expect(row.v2_lp_total_supply).toBeNull();
@@ -323,13 +323,15 @@ describe('Phase 19 — Schema v4→v5 lp_baseline + chain_state migration', () =
 
         it("Test 6: CHECK(pool_type IN ('v2','v3')) — pool_type='v4' throws SQLITE_CONSTRAINT", () => {
             expect(() => {
-                db.prepare(`
+                db.prepare(
+                    `
                     INSERT INTO lp_baseline (
                         trade_id, pool_type, pair_or_pool_address,
                         snapshot_block, snapshot_ts
                     )
                     VALUES (?, 'v4', '0xinvalid000000000000000000000000000000', 18000000, 1700000000)
-                `).run(tradeId);
+                `,
+                ).run(tradeId);
             }).toThrow(/CHECK constraint failed|constraint/i);
             db.close();
         });
@@ -338,22 +340,22 @@ describe('Phase 19 — Schema v4→v5 lp_baseline + chain_state migration', () =
             // Foreign keys must be explicitly enabled per-connection in SQLite
             db.pragma('foreign_keys = ON');
             expect(() => {
-                db.prepare(`
+                db.prepare(
+                    `
                     INSERT INTO lp_baseline (
                         trade_id, pool_type, pair_or_pool_address,
                         snapshot_block, snapshot_ts
                     )
                     VALUES (99999, 'v2', '0xpair000000000000000000000000000000000a', 18000000, 1700000000)
-                `).run();
+                `,
+                ).run();
             }).toThrow(/FOREIGN KEY constraint failed|constraint/i);
             db.close();
         });
 
         it('Test 9: idx_lp_baseline_pool index exists on lp_baseline(pair_or_pool_address)', () => {
-            const indexes = db.prepare(
-                `SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='lp_baseline'`
-            ).all() as Array<{ name: string }>;
-            const indexNames = indexes.map(i => i.name);
+            const indexes = db.prepare(`SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='lp_baseline'`).all() as Array<{ name: string }>;
+            const indexNames = indexes.map((i) => i.name);
             expect(indexNames).toContain('idx_lp_baseline_pool');
             db.close();
         });
@@ -410,10 +412,10 @@ describe('Phase 19 — Schema v4→v5 lp_baseline + chain_state migration', () =
             // Sanity precondition: user_version=3, no dex_name, no lp_baseline, no chain_state
             expect(db.pragma('user_version', { simple: true })).toBe(3);
             const colsBefore = db.prepare("PRAGMA table_info('trades')").all() as Array<{ name: string }>;
-            expect(colsBefore.some(c => c.name === 'dex_name')).toBe(false);
+            expect(colsBefore.some((c) => c.name === 'dex_name')).toBe(false);
             const tablesBefore = db.prepare(`SELECT name FROM sqlite_master WHERE type='table'`).all() as Array<{ name: string }>;
-            expect(tablesBefore.map(t => t.name)).not.toContain('lp_baseline');
-            expect(tablesBefore.map(t => t.name)).not.toContain('chain_state');
+            expect(tablesBefore.map((t) => t.name)).not.toContain('lp_baseline');
+            expect(tablesBefore.map((t) => t.name)).not.toContain('chain_state');
 
             // Run the migration — should apply v4 (dex_name) AND v5 (lp_baseline + chain_state)
             runFullMigration(db);
@@ -421,10 +423,10 @@ describe('Phase 19 — Schema v4→v5 lp_baseline + chain_state migration', () =
             // Post-state asserts
             expect(db.pragma('user_version', { simple: true })).toBe(5);
             const colsAfter = db.prepare("PRAGMA table_info('trades')").all() as Array<{ name: string }>;
-            expect(colsAfter.some(c => c.name === 'dex_name')).toBe(true);
+            expect(colsAfter.some((c) => c.name === 'dex_name')).toBe(true);
             const tablesAfter = db.prepare(`SELECT name FROM sqlite_master WHERE type='table'`).all() as Array<{ name: string }>;
-            expect(tablesAfter.map(t => t.name)).toContain('lp_baseline');
-            expect(tablesAfter.map(t => t.name)).toContain('chain_state');
+            expect(tablesAfter.map((t) => t.name)).toContain('lp_baseline');
+            expect(tablesAfter.map((t) => t.name)).toContain('chain_state');
 
             db.close();
         });

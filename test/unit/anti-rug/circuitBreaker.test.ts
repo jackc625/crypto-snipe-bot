@@ -71,12 +71,14 @@ vi.mock('../../../src/api/ws/broadcaster', () => ({
 // Fixtures
 // -----------------------------------------------------------------------------
 
-function buildCtx(opts: {
-    chain?: string;
-    displayName?: string;
-    triggers?: number;
-    windowHours?: number;
-} = {}) {
+function buildCtx(
+    opts: {
+        chain?: string;
+        displayName?: string;
+        triggers?: number;
+        windowHours?: number;
+    } = {},
+) {
     return {
         chain: {
             name: opts.chain ?? 'eth',
@@ -132,8 +134,7 @@ afterEach(async () => {
 
 describe('Phase 19 — Circuit breaker', () => {
     it('Test 14: incrementCircuitBreaker drops timestamps older than window before counting', async () => {
-        const { incrementCircuitBreaker, isCircuitBreakerTripped } =
-            await import('../../../src/anti-rug/circuitBreaker');
+        const { incrementCircuitBreaker, isCircuitBreakerTripped } = await import('../../../src/anti-rug/circuitBreaker');
 
         const ctx = buildCtx({ triggers: 3, windowHours: 1 });
 
@@ -156,8 +157,7 @@ describe('Phase 19 — Circuit breaker', () => {
     });
 
     it('Test 14b: recentTriggerEvents ring buffer bounded at circuitBreakerTriggers entries (Warning 11)', async () => {
-        const { incrementCircuitBreaker, getRecentTriggers } =
-            await import('../../../src/anti-rug/circuitBreaker');
+        const { incrementCircuitBreaker, getRecentTriggers } = await import('../../../src/anti-rug/circuitBreaker');
 
         const ctx = buildCtx({ triggers: 3, windowHours: 1 });
 
@@ -173,7 +173,7 @@ describe('Phase 19 — Circuit breaker', () => {
 
         const recent = getRecentTriggers('eth');
         expect(recent).toHaveLength(3);
-        const tokens = recent.map(t => t.token);
+        const tokens = recent.map((t) => t.token);
         expect(tokens).not.toContain('0xtok1');
         expect(tokens).toContain('0xtok2');
         expect(tokens).toContain('0xtok3');
@@ -181,8 +181,7 @@ describe('Phase 19 — Circuit breaker', () => {
     });
 
     it('Test 15: when threshold reached, mark tripped + broadcast cb_tripped + sendCtxAlert HALTED', async () => {
-        const { incrementCircuitBreaker, isCircuitBreakerTripped } =
-            await import('../../../src/anti-rug/circuitBreaker');
+        const { incrementCircuitBreaker, isCircuitBreakerTripped } = await import('../../../src/anti-rug/circuitBreaker');
 
         const ctx = buildCtx({ triggers: 3, windowHours: 1 });
 
@@ -202,7 +201,7 @@ describe('Phase 19 — Circuit breaker', () => {
         // previous shape (triggers=count, triggerEvents=array) was a
         // contract mismatch that silently broke the dashboard CB-reset
         // modal.
-        const cbTrippedCall = broadcastMock.mock.calls.find(c => c[0] === 'cb_tripped');
+        const cbTrippedCall = broadcastMock.mock.calls.find((c) => c[0] === 'cb_tripped');
         expect(cbTrippedCall).toBeTruthy();
         const payload = cbTrippedCall![1] as Record<string, unknown>;
         expect(payload.triggerCount).toBe(3);
@@ -216,8 +215,7 @@ describe('Phase 19 — Circuit breaker', () => {
     });
 
     it('Test 16: when history.length < threshold, do NOT trip + do NOT broadcast cb_tripped', async () => {
-        const { incrementCircuitBreaker, isCircuitBreakerTripped } =
-            await import('../../../src/anti-rug/circuitBreaker');
+        const { incrementCircuitBreaker, isCircuitBreakerTripped } = await import('../../../src/anti-rug/circuitBreaker');
 
         const ctx = buildCtx({ triggers: 3, windowHours: 1 });
 
@@ -231,8 +229,7 @@ describe('Phase 19 — Circuit breaker', () => {
     });
 
     it('Test 17: isCircuitBreakerTripped returns true after trip, false after reset', async () => {
-        const { incrementCircuitBreaker, isCircuitBreakerTripped, resetCircuitBreaker } =
-            await import('../../../src/anti-rug/circuitBreaker');
+        const { incrementCircuitBreaker, isCircuitBreakerTripped, resetCircuitBreaker } = await import('../../../src/anti-rug/circuitBreaker');
 
         const ctx = buildCtx({ triggers: 2, windowHours: 1 });
         vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
@@ -246,8 +243,7 @@ describe('Phase 19 — Circuit breaker', () => {
     });
 
     it("Test 18: resetCircuitBreaker clears history + tripped + broadcasts cb_reset + logs op='antirug.cb-reset'", async () => {
-        const { incrementCircuitBreaker, resetCircuitBreaker, getRecentTriggers } =
-            await import('../../../src/anti-rug/circuitBreaker');
+        const { incrementCircuitBreaker, resetCircuitBreaker, getRecentTriggers } = await import('../../../src/anti-rug/circuitBreaker');
 
         const ctx = buildCtx({ triggers: 2, windowHours: 1 });
         vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
@@ -262,15 +258,12 @@ describe('Phase 19 — Circuit breaker', () => {
 
         expect(getRecentTriggers('eth')).toHaveLength(0);
         expect(broadcastMock).toHaveBeenCalledWith('cb_reset', expect.objectContaining({ chain: 'eth' }));
-        const resetLog = logInfo.mock.calls.find(c =>
-            typeof c[0] === 'object' && (c[0] as Record<string, unknown>).op === 'antirug.cb-reset',
-        );
+        const resetLog = logInfo.mock.calls.find((c) => typeof c[0] === 'object' && (c[0] as Record<string, unknown>).op === 'antirug.cb-reset');
         expect(resetLog).toBeTruthy();
     });
 
     it('Test 19: per-chain isolation — tripping ETH does not affect BSC', async () => {
-        const { incrementCircuitBreaker, isCircuitBreakerTripped } =
-            await import('../../../src/anti-rug/circuitBreaker');
+        const { incrementCircuitBreaker, isCircuitBreakerTripped } = await import('../../../src/anti-rug/circuitBreaker');
 
         const ethCtx = buildCtx({ chain: 'eth', triggers: 2, windowHours: 1 });
         const bscCtx = buildCtx({ chain: 'bsc', triggers: 2, windowHours: 1 });
@@ -288,8 +281,7 @@ describe('Phase 19 — Circuit breaker', () => {
     });
 
     it('Test 20: rolling-window — 3 in 1h trips; 3 spread over 2h does NOT trip', async () => {
-        const { incrementCircuitBreaker, isCircuitBreakerTripped } =
-            await import('../../../src/anti-rug/circuitBreaker');
+        const { incrementCircuitBreaker, isCircuitBreakerTripped } = await import('../../../src/anti-rug/circuitBreaker');
 
         const ctx = buildCtx({ triggers: 3, windowHours: 1 });
 

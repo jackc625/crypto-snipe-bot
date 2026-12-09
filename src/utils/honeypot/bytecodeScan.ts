@@ -164,17 +164,64 @@ const UNKNOWN: AbstractWord = { k: 'unknown' };
  * modelled one by one below). An opcode in neither set is not proven: the proof fails closed.
  */
 const PLAIN_EFFECTS: ReadonlyMap<number, readonly [number, number]> = new Map<number, readonly [number, number]>([
-    [0x05, [2, 1]], [0x07, [2, 1]], [0x08, [3, 1]], [0x09, [3, 1]], [0x0b, [2, 1]],
-    [0x12, [2, 1]], [0x13, [2, 1]], [0x1a, [2, 1]], [0x1d, [2, 1]], [0x20, [2, 1]],
-    [0x30, [0, 1]], [0x31, [1, 1]], [0x32, [0, 1]], [0x33, [0, 1]], [0x34, [0, 1]], [0x35, [1, 1]],
-    [0x36, [0, 1]], [0x37, [3, 0]], [0x38, [0, 1]], [0x39, [3, 0]], [0x3a, [0, 1]], [0x3b, [1, 1]],
-    [0x3c, [4, 0]], [0x3d, [0, 1]], [0x3e, [3, 0]], [0x3f, [1, 1]],
-    [0x40, [1, 1]], [0x41, [0, 1]], [0x42, [0, 1]], [0x43, [0, 1]], [0x44, [0, 1]], [0x45, [0, 1]],
-    [0x46, [0, 1]], [0x47, [0, 1]], [0x48, [0, 1]], [0x49, [1, 1]], [0x4a, [0, 1]],
-    [0x50, [1, 0]], [0x51, [1, 1]], [0x52, [2, 0]], [0x53, [2, 0]], [0x55, [2, 0]], [0x58, [0, 1]],
-    [0x59, [0, 1]], [0x5a, [0, 1]], [0x5b, [0, 0]], [0x5c, [1, 1]], [0x5d, [2, 0]], [0x5e, [3, 0]],
-    [0xa0, [2, 0]], [0xa1, [3, 0]], [0xa2, [4, 0]], [0xa3, [5, 0]], [0xa4, [6, 0]],
-    [0xf0, [3, 1]], [0xf1, [7, 1]], [0xf5, [4, 1]], [0xfa, [6, 1]],
+    [0x05, [2, 1]],
+    [0x07, [2, 1]],
+    [0x08, [3, 1]],
+    [0x09, [3, 1]],
+    [0x0b, [2, 1]],
+    [0x12, [2, 1]],
+    [0x13, [2, 1]],
+    [0x1a, [2, 1]],
+    [0x1d, [2, 1]],
+    [0x20, [2, 1]],
+    [0x30, [0, 1]],
+    [0x31, [1, 1]],
+    [0x32, [0, 1]],
+    [0x33, [0, 1]],
+    [0x34, [0, 1]],
+    [0x35, [1, 1]],
+    [0x36, [0, 1]],
+    [0x37, [3, 0]],
+    [0x38, [0, 1]],
+    [0x39, [3, 0]],
+    [0x3a, [0, 1]],
+    [0x3b, [1, 1]],
+    [0x3c, [4, 0]],
+    [0x3d, [0, 1]],
+    [0x3e, [3, 0]],
+    [0x3f, [1, 1]],
+    [0x40, [1, 1]],
+    [0x41, [0, 1]],
+    [0x42, [0, 1]],
+    [0x43, [0, 1]],
+    [0x44, [0, 1]],
+    [0x45, [0, 1]],
+    [0x46, [0, 1]],
+    [0x47, [0, 1]],
+    [0x48, [0, 1]],
+    [0x49, [1, 1]],
+    [0x4a, [0, 1]],
+    [0x50, [1, 0]],
+    [0x51, [1, 1]],
+    [0x52, [2, 0]],
+    [0x53, [2, 0]],
+    [0x55, [2, 0]],
+    [0x58, [0, 1]],
+    [0x59, [0, 1]],
+    [0x5a, [0, 1]],
+    [0x5b, [0, 0]],
+    [0x5c, [1, 1]],
+    [0x5d, [2, 0]],
+    [0x5e, [3, 0]],
+    [0xa0, [2, 0]],
+    [0xa1, [3, 0]],
+    [0xa2, [4, 0]],
+    [0xa3, [5, 0]],
+    [0xa4, [6, 0]],
+    [0xf0, [3, 1]],
+    [0xf1, [7, 1]],
+    [0xf5, [4, 1]],
+    [0xfa, [6, 1]],
 ]);
 
 /** Opcodes that end the path: STOP, RETURN, REVERT, INVALID, SELFDESTRUCT. */
@@ -183,7 +230,7 @@ const HALTS = new Set([0x00, 0xf3, 0xfd, 0xfe, 0xff]);
 /** The valid jump destinations of `hex` (JUMPDEST opcodes outside PUSH data), by byte offset. */
 function jumpDestinations(hex: string): Set<number> {
     const out = new Set<number>();
-    for (let i = 0; i + 2 <= hex.length; ) {
+    for (let i = 0; i + 2 <= hex.length;) {
         const op = parseInt(hex.slice(i, i + 2), 16);
         if (Number.isNaN(op)) break;
         if (op === 0x5b) out.add(i / 2);
@@ -206,21 +253,36 @@ function modPow(base: bigint, exponent: bigint): bigint {
 /** Fold a two-operand arithmetic or bitwise opcode over known words (top of stack first). */
 function foldBinary(op: number, a: bigint, b: bigint): bigint | null {
     switch (op) {
-        case 0x01: return (a + b) % WORD_MOD;
-        case 0x02: return (a * b) % WORD_MOD;
-        case 0x03: return (((a - b) % WORD_MOD) + WORD_MOD) % WORD_MOD;
-        case 0x04: return b === 0n ? 0n : a / b;
-        case 0x06: return b === 0n ? 0n : a % b;
-        case 0x0a: return modPow(a, b);
-        case 0x10: return a < b ? 1n : 0n;
-        case 0x11: return a > b ? 1n : 0n;
-        case 0x14: return a === b ? 1n : 0n;
-        case 0x16: return a & b;
-        case 0x17: return a | b;
-        case 0x18: return a ^ b;
-        case 0x1b: return a >= 256n ? 0n : (b << a) % WORD_MOD; // SHL: shift (top), value
-        case 0x1c: return a >= 256n ? 0n : b >> a; // SHR: shift (top), value
-        default: return null;
+        case 0x01:
+            return (a + b) % WORD_MOD;
+        case 0x02:
+            return (a * b) % WORD_MOD;
+        case 0x03:
+            return (((a - b) % WORD_MOD) + WORD_MOD) % WORD_MOD;
+        case 0x04:
+            return b === 0n ? 0n : a / b;
+        case 0x06:
+            return b === 0n ? 0n : a % b;
+        case 0x0a:
+            return modPow(a, b);
+        case 0x10:
+            return a < b ? 1n : 0n;
+        case 0x11:
+            return a > b ? 1n : 0n;
+        case 0x14:
+            return a === b ? 1n : 0n;
+        case 0x16:
+            return a & b;
+        case 0x17:
+            return a | b;
+        case 0x18:
+            return a ^ b;
+        case 0x1b:
+            return a >= 256n ? 0n : (b << a) % WORD_MOD; // SHL: shift (top), value
+        case 0x1c:
+            return a >= 256n ? 0n : b >> a; // SHR: shift (top), value
+        default:
+            return null;
     }
 }
 
@@ -333,7 +395,17 @@ export function delegatesOnlyToImplementationSlot(code: string): boolean {
                 pc += 1;
                 continue;
             }
-            if ((op >= 0x01 && op <= 0x04) || op === 0x06 || op === 0x0a || op === 0x10 || op === 0x11 || op === 0x14 || (op >= 0x16 && op <= 0x18) || op === 0x1b || op === 0x1c) {
+            if (
+                (op >= 0x01 && op <= 0x04) ||
+                op === 0x06 ||
+                op === 0x0a ||
+                op === 0x10 ||
+                op === 0x11 ||
+                op === 0x14 ||
+                (op >= 0x16 && op <= 0x18) ||
+                op === 0x1b ||
+                op === 0x1c
+            ) {
                 if (stack.length < 2) break;
                 const a = stack.pop()!;
                 const b = stack.pop()!;
@@ -456,10 +528,7 @@ type ProxyKind = 'eip1967' | 'beacon' | 'eip1167';
  * Case-safety: bytecode is lowercased before matching, so mixed-case RPC
  * responses (`'0X632E5BB6FF...'`) still match the lowercase selector table.
  */
-export async function isMutableTokenForChain(
-    ctx: ChainContext,
-    tokenAddress: string,
-): Promise<MutableScanResult> {
+export async function isMutableTokenForChain(ctx: ChainContext, tokenAddress: string): Promise<MutableScanResult> {
     try {
         const code = await ctx.httpProvider.getCode(tokenAddress);
         if (!code || code === '0x') {
@@ -513,27 +582,24 @@ export async function isMutableTokenForChain(
         // targets that slot. A token whose own code can DELEGATECALL or CALLCODE elsewhere (an address the
         // owner can change) while a clean decoy sits in the slot fails closed. Added only when nothing
         // else refused the token, so every refusal that already had a reason keeps its exact hits.
-        if (
-            kind === 'eip1967' &&
-            hits.size === 0 &&
-            markers.length === 0 &&
-            hasDelegatecall(code) &&
-            !delegatesOnlyToImplementationSlot(code)
-        ) {
+        if (kind === 'eip1967' && hits.size === 0 && markers.length === 0 && hasDelegatecall(code) && !delegatesOnlyToImplementationSlot(code)) {
             markers.push('delegatecall-proxy-unscanned');
-            ctx.log.warn({ token: tokenAddress, implementation, proxy: kind, check: 'bytecodeScan' }, 'EIP-1967 slot set, but the token code delegates to an address other than the slot');
+            ctx.log.warn(
+                { token: tokenAddress, implementation, proxy: kind, check: 'bytecodeScan' },
+                'EIP-1967 slot set, but the token code delegates to an address other than the slot',
+            );
         }
         const ordered = MUTABLE_SELECTORS.filter((sel) => hits.has(sel));
         if (markers.length > 0) {
-            ctx.log.warn({ token: tokenAddress, implementation, proxy: kind, markers, check: 'bytecodeScan' }, 'Upgradeable or unscanned proxy: treated as mutable');
+            ctx.log.warn(
+                { token: tokenAddress, implementation, proxy: kind, markers, check: 'bytecodeScan' },
+                'Upgradeable or unscanned proxy: treated as mutable',
+            );
         }
         const all = [...ordered, ...markers];
         return { isMutable: all.length > 0, hits: all };
     } catch (e) {
-        ctx.log.warn(
-            { err: e, token: tokenAddress, check: 'bytecodeScan' },
-            'Bytecode scan failed',
-        );
+        ctx.log.warn({ err: e, token: tokenAddress, check: 'bytecodeScan' }, 'Bytecode scan failed');
         // Fail-closed: treat unreachable RPC as "potentially mutable".
         return { isMutable: true, hits: ['scan-failed'] };
     }

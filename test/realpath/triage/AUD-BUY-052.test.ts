@@ -35,7 +35,7 @@ const LIVE_FEE = 10000;
 const DUST_FEE = 500;
 
 describe('AUD-BUY-052: a V3 alpha drop gives up at the first fee tier below the minimum', () => {
-    it('dust-tier-hides-pool: a dust 0.05% pool stops the routing, and the token\'s live 1% pool is never routed', async (ctx) => {
+    it("dust-tier-hides-pool: a dust 0.05% pool stops the routing, and the token's live 1% pool is never routed", async (ctx) => {
         const sc = (await createScenario({
             chain: 'eth',
             dexType: 'v3',
@@ -62,7 +62,9 @@ describe('AUD-BUY-052: a V3 alpha drop gives up at the first fee tier below the 
         // Setup fact: the dust pool was judged first and refused by the V3 liquidity gate.
         const low = recordedLogs().filter((l) => l.obj?.op === 'alpha.v3.liquidity-low');
         expect(low.map((l) => [l.obj?.pool, l.obj?.feeTier])).toEqual([[dustPool, DUST_FEE]]);
-        const outcomes = recordedLogs().filter((l) => l.obj?.op === 'telegram.routing.outcome').map((l) => l.obj?.outcome);
+        const outcomes = recordedLogs()
+            .filter((l) => l.obj?.op === 'telegram.routing.outcome')
+            .map((l) => l.obj?.outcome);
         const reachedHoneypotGate = sc.node.callLog.some((c) => c.method === 'eth_call' && c.to === sc.checker.toLowerCase());
         expect(sc.node.submitted).toHaveLength(0);
 

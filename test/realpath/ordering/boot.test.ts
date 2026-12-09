@@ -87,7 +87,8 @@ type LogLine = ReturnType<typeof recordedLogs>[number];
 /** Give the checker and every anti-rug allowlist address contract code, as on mainnet. */
 function deployContracts(sc: Scenario): void {
     sc.node.setCode(sc.checker, CONTRACT_CODE);
-    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3]) if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, CONTRACT_CODE);
+    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3])
+        if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, CONTRACT_CODE);
 }
 
 function allowlistAddresses(sc: Scenario): Set<string> {
@@ -105,8 +106,14 @@ function firstLog(pred: (l: LogLine) => boolean, from: number, what: string): Lo
     return l;
 }
 
-const byMsg = (msg: string) => (l: LogLine): boolean => l.msg === msg;
-const byOp = (op: string) => (l: LogLine): boolean => l.obj?.op === op;
+const byMsg =
+    (msg: string) =>
+    (l: LogLine): boolean =>
+        l.msg === msg;
+const byOp =
+    (op: string) =>
+    (l: LogLine): boolean =>
+        l.obj?.op === op;
 
 /** Subscriptions on the node for one event topic, keyed by the factory address they filter on. */
 function factorySubscriptions(sc: Scenario, topic: string): string[] {
@@ -359,7 +366,11 @@ const LISTENER_LINES = ['Chain listeners started'];
  * acknowledged the listener's factory eth_subscribe, so after the boot's own lines (were: in the boot
  * sequence, before 'Chain listeners started', before the node had answered).
  */
-const LISTENING_LINES = ['Listening for PairCreated events via WebSocket', 'Listening for PairCreated events via WebSocket', 'Listening for V3 PoolCreated events via WebSocket'];
+const LISTENING_LINES = [
+    'Listening for PairCreated events via WebSocket',
+    'Listening for PairCreated events via WebSocket',
+    'Listening for V3 PoolCreated events via WebSocket',
+];
 
 /**
  * Wait until no eth_subscribe or eth_unsubscribe has reached the node for one virtual second, so
@@ -385,8 +396,14 @@ async function settleSubscriptionTraffic(sc: Scenario, what: string): Promise<vo
 
 /** Exactly one PairCreated subscription per V2 DEX and one PoolCreated per V3 DEX. */
 function expectDexSubscriptions(sc: Scenario): void {
-    const v2 = sc.ctx.chain.dexes.filter((d) => d.dexType === 'v2').map((d) => d.factoryAddress.toLowerCase()).sort();
-    const v3 = sc.ctx.chain.dexes.filter((d) => d.dexType === 'v3').map((d) => d.factoryAddress.toLowerCase()).sort();
+    const v2 = sc.ctx.chain.dexes
+        .filter((d) => d.dexType === 'v2')
+        .map((d) => d.factoryAddress.toLowerCase())
+        .sort();
+    const v3 = sc.ctx.chain.dexes
+        .filter((d) => d.dexType === 'v3')
+        .map((d) => d.factoryAddress.toLowerCase())
+        .sort();
     expect(v2).toHaveLength(2);
     expect(v3).toHaveLength(1);
     expect(factorySubscriptions(sc, PAIR_CREATED).sort()).toEqual(v2);
@@ -408,7 +425,9 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                 // database's false gap; checked below as the only error line. The watchdog line is
                 // in the sequence (BOOT_PREFIX), right after preflight (AUD-EXIT-019 fixed).
                 // The DEX listeners' own lines wait for the node's answer (LISTENING_LINES), checked below.
-                const ordered = boot.filter((l) => l.level !== 'debug' && !byOp('antirug.backfill.gap-detected')(l) && !LISTENING_LINES.includes(l.msg ?? '')).map(label);
+                const ordered = boot
+                    .filter((l) => l.level !== 'debug' && !byOp('antirug.backfill.gap-detected')(l) && !LISTENING_LINES.includes(l.msg ?? ''))
+                    .map(label);
                 expect(ordered).toEqual([
                     ...BOOT_PREFIX,
                     // the anti-rug resume: allowlist check, then the per-chain lifecycle with no position
@@ -432,7 +451,12 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                 expect(watchdog).toBeGreaterThan(seqOf(byMsg('Preflight passed'), 'Preflight passed'));
                 expect(watchdog).toBeLessThan(seqOf(byMsg('Chain listeners started'), 'the DEX listeners started'));
                 // The only error line of the boot: SUSPECT(AUD-ANTIRUG-024), at most one per chain.
-                expect(boot.filter((l) => l.level === 'error' || l.level === 'fatal').map(label).filter((x) => x !== 'op:antirug.backfill.gap-detected')).toEqual([]);
+                expect(
+                    boot
+                        .filter((l) => l.level === 'error' || l.level === 'fatal')
+                        .map(label)
+                        .filter((x) => x !== 'op:antirug.backfill.gap-detected'),
+                ).toEqual([]);
                 expect(boot.filter(byOp('antirug.backfill.gap-detected')).length).toBeLessThanOrEqual(1);
                 expect(boot.filter((l) => l.level === 'warn').map(label)).toEqual([]);
 
@@ -454,7 +478,9 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                 expect(allSubscribes.filter((c) => (c.params as unknown[])[0] === 'newHeads')).toHaveLength(1);
                 expect(allSubscribes).toHaveLength(subscribes.length + 1);
                 const allowlistReads = calls.filter((c) => c.method === 'eth_getCode' && allowlist.has(String((c.params as unknown[])[0]).toLowerCase()));
-                const checkerRead = calls.find((c) => c.method === 'eth_getCode' && String((c.params as unknown[])[0]).toLowerCase() === sc.checker.toLowerCase());
+                const checkerRead = calls.find(
+                    (c) => c.method === 'eth_getCode' && String((c.params as unknown[])[0]).toLowerCase() === sc.checker.toLowerCase(),
+                );
                 expect(subscribes).toHaveLength(3);
                 expect(allowlistReads).toHaveLength(allowlist.size);
                 expect(checkerRead, "preflight's read of the HoneypotChecker code").toBeDefined();
@@ -462,10 +488,14 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                 expect(subscribes[0].seq).toBeGreaterThan(seqOf(byMsg('Preflight passed'), 'Preflight passed'));
                 expect(subscribes[0].seq).toBeGreaterThan(seqOf(byMsg('Chain listeners started'), 'Chain listeners started'));
                 expect(allowlistReads[allowlistReads.length - 1].seq).toBeLessThan(subscribes[0].seq);
-                expect(allowlistReads[allowlistReads.length - 1].seq).toBeLessThan(seqOf(byMsg('Anti-rug allowlist verified at startup'), 'the allowlist line'));
+                expect(allowlistReads[allowlistReads.length - 1].seq).toBeLessThan(
+                    seqOf(byMsg('Anti-rug allowlist verified at startup'), 'the allowlist line'),
+                );
                 // Plan 24-25 (AUD-BUY-058): each listener says it listens once the node acknowledged its
                 // subscription: the three lines, each after the first DEX subscription reached the node.
-                const listening = recordedLogs().slice(run.fromLog).filter((l) => LISTENING_LINES.includes(l.msg ?? ''));
+                const listening = recordedLogs()
+                    .slice(run.fromLog)
+                    .filter((l) => LISTENING_LINES.includes(l.msg ?? ''));
                 expect(listening.map(label).sort()).toEqual([...LISTENING_LINES].sort());
                 for (const l of listening) expect(l.seq).toBeGreaterThan(subscribes[0].seq);
                 // Subscriptions held by the node after the boot: one per DEX and the WebSocket
@@ -507,7 +537,12 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                 const boot = recordedLogs().slice(run.fromLog);
                 const seqOf = (pred: (l: LogLine) => boolean, what: string): number => firstLog(pred, run.fromLog, what).seq;
                 // The boot steps up to the listeners are the fresh boot's.
-                expect(boot.filter((l) => l.level !== 'debug').map(label).slice(0, BOOT_PREFIX.length)).toEqual(BOOT_PREFIX);
+                expect(
+                    boot
+                        .filter((l) => l.level !== 'debug')
+                        .map(label)
+                        .slice(0, BOOT_PREFIX.length),
+                ).toEqual(BOOT_PREFIX);
                 expectDexSubscriptions(sc);
 
                 const resumeCall = firstLog(byMsg('Resuming exit monitor for pending token'), run.fromLog, 'the exit-monitor resume');
@@ -564,7 +599,13 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                 // The resume's subscription traffic for the pair (Phase 24 plan 24-07, AUD-ANTIRUG-025):
                 // exactly one eth_subscribe covering it and no eth_unsubscribe, and the node still
                 // holds the subscription once the traffic settled (was: dropped right after the boot).
-                const pairTraffic = sc.node.callLog.slice(run.fromCall).filter((c) => (c.method === 'eth_subscribe' || c.method === 'eth_unsubscribe') && JSON.stringify(c.params).toLowerCase().includes(sc.pair.toLowerCase()));
+                const pairTraffic = sc.node.callLog
+                    .slice(run.fromCall)
+                    .filter(
+                        (c) =>
+                            (c.method === 'eth_subscribe' || c.method === 'eth_unsubscribe') &&
+                            JSON.stringify(c.params).toLowerCase().includes(sc.pair.toLowerCase()),
+                    );
                 expect(pairTraffic.map((c) => c.method)).toEqual(['eth_subscribe']);
                 expect(sc.node.callLog.slice(run.fromCall).filter((c) => c.method === 'eth_unsubscribe')).toEqual([]);
                 expect(subscribedTo(sc, sc.pair)).toBe(true);
@@ -629,7 +670,15 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
  * titles below keep the old wording on purpose: test identity follows titles, and a rename would
  * report these tests as missing.
  */
-const ARM_STEPS = ['db:trades.insert', 'db:lp_baseline.insert', 'op:antirug.lp-baseline.snapshot', 'db:exit_state.insert', 'op:exit.monitor.started', 'op:antirug.register', 'op:antirug.listener.subscribed'];
+const ARM_STEPS = [
+    'db:trades.insert',
+    'db:lp_baseline.insert',
+    'op:antirug.lp-baseline.snapshot',
+    'db:exit_state.insert',
+    'op:exit.monitor.started',
+    'op:antirug.register',
+    'op:antirug.listener.subscribed',
+];
 
 function expectArmOrder(sc: Scenario, fromTimeline: number, fromLog: number, fromCall: number): void {
     const arm = sc.timeline.entries
@@ -646,7 +695,9 @@ function expectArmOrder(sc: Scenario, fromTimeline: number, fromLog: number, fro
     expect(inTx('trades')).toEqual([true]);
     expect(inTx('lp_baseline')).toEqual([true]);
     const subscribed = firstLog(byOp('antirug.listener.subscribed'), fromLog, 'antirug.listener.subscribed');
-    const pairSubscribes = sc.node.callLog.slice(fromCall).filter((c) => c.method === 'eth_subscribe' && JSON.stringify(c.params).toLowerCase().includes(sc.pair.toLowerCase()));
+    const pairSubscribes = sc.node.callLog
+        .slice(fromCall)
+        .filter((c) => c.method === 'eth_subscribe' && JSON.stringify(c.params).toLowerCase().includes(sc.pair.toLowerCase()));
     expect(pairSubscribes).toHaveLength(1);
     // Plan 24-24 Task 3 (AUD-ANTIRUG-031, WR-18): the subscription counts only once the node acknowledged
     // the eth_subscribe, so antirug.listener.subscribed is logged after it (was: logged first, before

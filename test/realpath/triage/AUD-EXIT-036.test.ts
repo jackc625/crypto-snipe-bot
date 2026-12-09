@@ -55,50 +55,58 @@ function halfMovingSales(sc: Scenario, bought: bigint): void {
 }
 
 describe('AUD-EXIT-036: exit_failure_count is never reset, so the consecutive-failures pause is cumulative', () => {
-    it('failures-hours-apart-pause-routine-exits: five failed exits an hour apart, with landed sales between them, pause routine exits', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const { node } = sc;
-        const pos = await heldPosition(sc);
-        node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
-        halfMovingSales(sc, pos.bought);
-        const ref = { kind: 'trade' as const, tradeId: pos.tradeId };
-        const fromSubmit = node.submitted.length;
-        const fromLog = recordedLogs().length;
-        const hourApart = async (): Promise<void> => {
-            sc.graph.exitManager.clearAllTimersForToken('eth', sc.token);
-            await stepFor(3_600_000, 60_000);
-        };
-        const failedExit = async (): Promise<void> => {
-            node.failNext('eth_call', { selector: BALANCE_OF, to: sc.token, error: { code: -32000, message: 'header not found' } });
-            await stepUntil(sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', ref, 'triage AUD-EXIT-036 failure'), { maxSteps: 20_000 });
-        };
-        const landedSale = async (): Promise<void> => {
-            let done = false;
-            void sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', ref, 'triage AUD-EXIT-036 sale').finally(() => (done = true));
-            await driveChain(sc, { mode: 'land', until: () => done, what: 'the stop-loss exit ending' });
-        };
-        for (let i = 0; i < 5; i++) {
-            if (i > 0) {
+    it(
+        'failures-hours-apart-pause-routine-exits: five failed exits an hour apart, with landed sales between them, pause routine exits',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const { node } = sc;
+            const pos = await heldPosition(sc);
+            node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
+            halfMovingSales(sc, pos.bought);
+            const ref = { kind: 'trade' as const, tradeId: pos.tradeId };
+            const fromSubmit = node.submitted.length;
+            const fromLog = recordedLogs().length;
+            const hourApart = async (): Promise<void> => {
+                sc.graph.exitManager.clearAllTimersForToken('eth', sc.token);
+                await stepFor(3_600_000, 60_000);
+            };
+            const failedExit = async (): Promise<void> => {
+                node.failNext('eth_call', { selector: BALANCE_OF, to: sc.token, error: { code: -32000, message: 'header not found' } });
+                await stepUntil(sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', ref, 'triage AUD-EXIT-036 failure'), {
+                    maxSteps: 20_000,
+                });
+            };
+            const landedSale = async (): Promise<void> => {
+                let done = false;
+                void sc.graph.exitEngine
+                    .executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', ref, 'triage AUD-EXIT-036 sale')
+                    .finally(() => (done = true));
+                await driveChain(sc, { mode: 'land', until: () => done, what: 'the stop-loss exit ending' });
+            };
+            for (let i = 0; i < 5; i++) {
+                if (i > 0) {
+                    await hourApart();
+                    await landedSale();
+                }
                 await hourApart();
-                await landedSale();
+                await failedExit();
             }
-            await hourApart();
-            await failedExit();
-        }
-        const paused = sc.graph.exitEngine.isRoutinePaused('eth', sc.token);
-        const salesLanded = sellsSince(sc, fromSubmit).filter((s) => node.isMined(s.hash)).length;
-        // Precondition: the first failure was the counted exit-error of a failed balance read.
-        expect(opEntries('exit.failed.held', fromLog)[0]?.why).toBe('exit-error');
+            const paused = sc.graph.exitEngine.isRoutinePaused('eth', sc.token);
+            const salesLanded = sellsSince(sc, fromSubmit).filter((s) => node.isMined(s.hash)).length;
+            // Precondition: the first failure was the counted exit-error of a failed balance read.
+            expect(opEntries('exit.failed.held', fromLog)[0]?.why).toBe('exit-error');
 
-        // closes-finding: AUD-EXIT-036
-        fixedBug(ctx, 'AUD-EXIT-036', {
-            claim: 'failures-hours-apart-pause-routine-exits',
-            correct: { paused: false, failureCount: 1, salesLanded: 4 },
-            actual: { paused, failureCount: exitStatusOf(sc, pos.tradeId)?.exit_failure_count ?? null, salesLanded },
-        });
-        // Every failure counted (five exit-errors), no landed sale counted, and each landed sale that left tokens alerted once.
-        expect(opEntries('exit.failed.held', fromLog).map((o) => o.why)).toEqual(['exit-error', 'exit-error', 'exit-error', 'exit-error', 'exit-error']);
-        expect(opEntries('exit.failed.held', fromLog).map((o) => o.failureCount)).toEqual([1, 1, 1, 1, 1]);
-        expect(recordedAlerts().filter((a) => String(a.message).includes('sell left tokens')).length).toBe(4);
-    });
+            // closes-finding: AUD-EXIT-036
+            fixedBug(ctx, 'AUD-EXIT-036', {
+                claim: 'failures-hours-apart-pause-routine-exits',
+                correct: { paused: false, failureCount: 1, salesLanded: 4 },
+                actual: { paused, failureCount: exitStatusOf(sc, pos.tradeId)?.exit_failure_count ?? null, salesLanded },
+            });
+            // Every failure counted (five exit-errors), no landed sale counted, and each landed sale that left tokens alerted once.
+            expect(opEntries('exit.failed.held', fromLog).map((o) => o.why)).toEqual(['exit-error', 'exit-error', 'exit-error', 'exit-error', 'exit-error']);
+            expect(opEntries('exit.failed.held', fromLog).map((o) => o.failureCount)).toEqual([1, 1, 1, 1, 1]);
+            expect(recordedAlerts().filter((a) => String(a.message).includes('sell left tokens')).length).toBe(4);
+        },
+    );
 });

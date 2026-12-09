@@ -82,7 +82,12 @@ describe('verify-prod-untouched --redact-fork-url (runWrappedRedacted)', () => {
 });
 
 describe('mainRedacted (the --redact-fork-url CLI branch)', () => {
-    const options = { dataDir: path.join(REPO_ROOT, 'no-such-data-folder-for-this-case'), command: ['node', '-e', '0'], runId: 'vpu-20261114T000000-1-aaaaaa', redactUrl: SENTINEL_URL };
+    const options = {
+        dataDir: path.join(REPO_ROOT, 'no-such-data-folder-for-this-case'),
+        command: ['node', '-e', '0'],
+        runId: 'vpu-20261114T000000-1-aaaaaa',
+        redactUrl: SENTINEL_URL,
+    };
 
     it('resolves 2 and logs the crash line, redacted, when the run rejects', async () => {
         const lines: string[] = [];

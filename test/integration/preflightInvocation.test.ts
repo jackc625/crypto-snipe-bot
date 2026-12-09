@@ -69,7 +69,9 @@ vi.doMock('../../src/utils/db', () => {
     const stmt = { run: dbStmtRunMock, get: dbStmtGetMock, all: dbStmtAllMock };
     dbPrepareMock.mockReturnValue(stmt);
     return {
-        listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
+        listChainStops: { all: () => [] },
+        insertChainStop: { run: () => ({ changes: 1 }) },
+        deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
         db: {
             prepare: dbPrepareMock,
             pragma: vi.fn(),
@@ -247,9 +249,7 @@ function rearmAllMocks() {
         registry.set('eth', defaultChain());
         return registry;
     });
-    getEnabledChainsMock.mockReset().mockImplementation((registry: Map<string, unknown>) =>
-        Array.from(registry.values()).filter((c: any) => c.enabled),
-    );
+    getEnabledChainsMock.mockReset().mockImplementation((registry: Map<string, unknown>) => Array.from(registry.values()).filter((c: any) => c.enabled));
     createChainContextMock.mockReset().mockImplementation((chain: any) => {
         callOrder.push('createChainContext');
         return {

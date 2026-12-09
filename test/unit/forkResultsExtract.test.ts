@@ -24,13 +24,17 @@ const VOCAB = 'v3-decrease-liquidity-then-collect';
 const KEY21 = 'Ab3dEf9hIjKlMnOpQrStU';
 const URL21 = `https://eth-mainnet.example.test/v2/${KEY21}`;
 
-describe('output secret scan: the scripts\' own vocabulary', () => {
+describe("output secret scan: the scripts' own vocabulary", () => {
     it('the V3 fixture bugPattern value is not refused', () => {
         expect(refusalReason(VOCAB)).toBeNull();
     });
 
     it('a capture output holding the V3 fixture field set is not refused', () => {
-        const doc = { v3Rugs: [{ tx: '0x' + 'ab'.repeat(32), fixture: { slug: 'eth-v3-rugtkn', bugPattern: VOCAB, poolAddress: '0x' + 'cd'.repeat(20), removedBps: 9800 } }] };
+        const doc = {
+            v3Rugs: [
+                { tx: '0x' + 'ab'.repeat(32), fixture: { slug: 'eth-v3-rugtkn', bugPattern: VOCAB, poolAddress: '0x' + 'cd'.repeat(20), removedBps: 9800 } },
+            ],
+        };
         expect(scanForSecrets(doc)).toEqual([]);
     });
 });
@@ -99,7 +103,11 @@ describe('checkFilesForForkSecret (the operator-shell check of raw fork output f
             },
             (dir) => {
                 const lines: string[] = [];
-                const code = checkFilesForForkSecret(['clean.json', 'dirty.json', 'escaped.json', 'text.log'].map((f) => path.join(dir, f)), URL21, (l) => lines.push(l));
+                const code = checkFilesForForkSecret(
+                    ['clean.json', 'dirty.json', 'escaped.json', 'text.log'].map((f) => path.join(dir, f)),
+                    URL21,
+                    (l) => lines.push(l),
+                );
                 expect(code).toBe(1);
                 const joined = lines.join('\n');
                 expect(joined).not.toContain(KEY21);
@@ -152,7 +160,10 @@ describe('--check-secrets over the four Task 10 fork reports', () => {
             expect(clean).toHaveLength(4);
             for (const f of REPORTS) expect(clean.join('\n')).toContain(`${f}: clean`);
 
-            fs.writeFileSync(path.join(dir, 'phase24-run2.json'), JSON.stringify({ testResults: [{ assertionResults: [{ failureMessages: [`reset failed: ${URL21}`] }] }] }));
+            fs.writeFileSync(
+                path.join(dir, 'phase24-run2.json'),
+                JSON.stringify({ testResults: [{ assertionResults: [{ failureMessages: [`reset failed: ${URL21}`] }] }] }),
+            );
             fs.rmSync(path.join(dir, 'phase22-files.json'));
             const mixed: string[] = [];
             expect(checkFilesForForkSecret(all, URL21, (l) => mixed.push(l))).toBe(1);

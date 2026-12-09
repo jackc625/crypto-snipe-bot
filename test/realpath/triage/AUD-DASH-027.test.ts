@@ -48,7 +48,7 @@ function heldFetch(): { fetch: (url: string, init?: unknown) => Promise<unknown>
 async function twoPresses(scope: Record<string, unknown> = {}): Promise<string[]> {
     const page = dashboardSource('pages/Overview.tsx');
     const handler = variableInit(page, 'handleForceSell');
-    expect(handler, 'the page\'s handleForceSell').not.toBeNull();
+    expect(handler, "the page's handleForceSell").not.toBeNull();
     const f = heldFetch();
     const noop = () => undefined;
     const press = evalNode(handler!, {
@@ -70,10 +70,13 @@ async function twoPresses(scope: Record<string, unknown> = {}): Promise<string[]
 function errorInDialog(): boolean {
     const page = dashboardSource('pages/Overview.tsx');
     const dialog = nodesUnder(page.file).find(
-        (n): n is ts.JsxSelfClosingElement => ts.isJsxSelfClosingElement(n) && n.tagName.getText() === 'ConfirmDialog' && n.attributes.getText().includes('handleForceSell'),
+        (n): n is ts.JsxSelfClosingElement =>
+            ts.isJsxSelfClosingElement(n) && n.tagName.getText() === 'ConfirmDialog' && n.attributes.getText().includes('handleForceSell'),
     );
     expect(dialog, 'the force-sell ConfirmDialog').toBeDefined();
-    return dialog!.attributes.properties.some((p) => ts.isJsxAttribute(p) && p.name.getText() === 'error' && (p.initializer?.getText() ?? '').includes('forceSell'));
+    return dialog!.attributes.properties.some(
+        (p) => ts.isJsxAttribute(p) && p.name.getText() === 'error' && (p.initializer?.getText() ?? '').includes('forceSell'),
+    );
 }
 
 describe('AUD-DASH-027: the Overview Force Sell can be sent twice and its error is off-screen', () => {

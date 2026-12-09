@@ -28,11 +28,15 @@ async function request(app: express.Express, path: string) {
             const addr = server.address() as { port: number };
             http.get(`http://127.0.0.1:${addr.port}${path}`, (res: any) => {
                 let data = '';
-                res.on('data', (chunk: string) => data += chunk);
+                res.on('data', (chunk: string) => (data += chunk));
                 res.on('end', () => {
                     server.close();
                     let body: any;
-                    try { body = JSON.parse(data); } catch { body = null; }
+                    try {
+                        body = JSON.parse(data);
+                    } catch {
+                        body = null;
+                    }
                     resolve({
                         status: res.statusCode,
                         body,
@@ -53,8 +57,8 @@ function createMockTrades(count: number) {
         chain: i % 2 === 0 ? 'eth' : 'bsc',
         buy_cost: '0.05',
         buy_gas: '0.001',
-        sell_revenue: 0.10,      // Now a number, not string
-        sell_gas: 0.001,         // Now a number, not string
+        sell_revenue: 0.1, // Now a number, not string
+        sell_gas: 0.001, // Now a number, not string
         realized_pnl: i % 3 === 0 ? -0.01 : 0.048,
         buy_time: 1700000000 + i * 1000,
         sell_time: 1700001000 + i * 1000,
@@ -78,7 +82,7 @@ describe('GET /api/trades', () => {
                 chain: 'eth',
                 buy_cost: '0.05',
                 buy_gas: '0.001',
-                sell_revenue: 0.10,
+                sell_revenue: 0.1,
                 sell_gas: 0.001,
                 realized_pnl: 0.048,
                 buy_time: 1700000000,
@@ -95,9 +99,7 @@ describe('GET /api/trades', () => {
 
         expect(res.status).toBe(200);
         // Verify getPnL was called with chain filter
-        expect(getPnL).toHaveBeenCalledWith(
-            expect.objectContaining({ chain: 'eth' })
-        );
+        expect(getPnL).toHaveBeenCalledWith(expect.objectContaining({ chain: 'eth' }));
         expect(res.body.trades).toHaveLength(1);
         expect(res.body.trades[0].chain).toBe('eth');
     });
@@ -145,7 +147,7 @@ describe('GET /api/trades', () => {
                 chain: 'eth',
                 buy_cost: '0.05',
                 buy_gas: '0.001',
-                sell_revenue: 0.10,
+                sell_revenue: 0.1,
                 sell_gas: 0.001,
                 realized_pnl: 0.048,
                 buy_time: 1700000000,
@@ -174,7 +176,7 @@ describe('GET /api/trades', () => {
         // Amounts
         expect(trade.buyCost).toBe('0.05');
         expect(trade.buyGas).toBe('0.001');
-        expect(trade.sellRevenue).toBe(0.10);
+        expect(trade.sellRevenue).toBe(0.1);
         expect(trade.sellGas).toBe(0.001);
         // Exit
         expect(trade.poolType).toBe('v3');
@@ -189,7 +191,7 @@ describe('GET /api/trades', () => {
                 chain: 'eth',
                 buy_cost: '0.05',
                 buy_gas: '0.001',
-                sell_revenue: 0.10,
+                sell_revenue: 0.1,
                 sell_gas: 0.001,
                 realized_pnl: 0.048,
                 buy_time: 1700000000,
@@ -220,11 +222,11 @@ describe('GET /api/trades', () => {
                 sell_gas: 0.0005,
                 realized_pnl: -0.0315,
                 buy_time: 1700000000,
-                sell_time: 1700000500,  // non-null from partial sell
+                sell_time: 1700000500, // non-null from partial sell
                 sell_count: 1,
                 pool_type: 'v2',
                 fee_tier: null,
-                buy_status: 'pending',  // Still open!
+                buy_status: 'pending', // Still open!
             },
         ]);
 
@@ -238,8 +240,38 @@ describe('GET /api/trades', () => {
 
     it('filters by outcome profit', async () => {
         (getPnL as ReturnType<typeof vi.fn>).mockReturnValue([
-            { buy_id: 1, token: '0xa', chain: 'eth', buy_cost: '0.05', buy_gas: '0.001', sell_revenue: 0.10, sell_gas: 0.001, realized_pnl: 0.05, buy_time: 1700000000, sell_time: 1700001000, sell_count: 1, pool_type: 'v2', fee_tier: null, buy_status: 'sold' },
-            { buy_id: 2, token: '0xb', chain: 'eth', buy_cost: '0.05', buy_gas: '0.001', sell_revenue: 0.01, sell_gas: 0.001, realized_pnl: -0.04, buy_time: 1700002000, sell_time: 1700003000, sell_count: 1, pool_type: 'v2', fee_tier: null, buy_status: 'sold' },
+            {
+                buy_id: 1,
+                token: '0xa',
+                chain: 'eth',
+                buy_cost: '0.05',
+                buy_gas: '0.001',
+                sell_revenue: 0.1,
+                sell_gas: 0.001,
+                realized_pnl: 0.05,
+                buy_time: 1700000000,
+                sell_time: 1700001000,
+                sell_count: 1,
+                pool_type: 'v2',
+                fee_tier: null,
+                buy_status: 'sold',
+            },
+            {
+                buy_id: 2,
+                token: '0xb',
+                chain: 'eth',
+                buy_cost: '0.05',
+                buy_gas: '0.001',
+                sell_revenue: 0.01,
+                sell_gas: 0.001,
+                realized_pnl: -0.04,
+                buy_time: 1700002000,
+                sell_time: 1700003000,
+                sell_count: 1,
+                pool_type: 'v2',
+                fee_tier: null,
+                buy_status: 'sold',
+            },
         ]);
 
         const app = createTestApp();
@@ -263,7 +295,7 @@ describe('GET /api/trades/export', () => {
                 chain: 'eth',
                 buy_cost: '0.05',
                 buy_gas: '0.001',
-                sell_revenue: 0.10,
+                sell_revenue: 0.1,
                 sell_gas: 0.001,
                 realized_pnl: 0.048,
                 buy_time: 1700000000,

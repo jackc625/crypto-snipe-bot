@@ -32,45 +32,67 @@ import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
 import { ancestorsOf, callsOf, dashboardSource, importsOf, nodesUnder, variableInit } from './fixtures/AUD-DASH-012-dashboard-source';
 
 describe('AUD-DASH-026: the REST hydration at connect can overwrite a newer push', () => {
-    it('rest-snapshot-overwrites-push: a pause snapshot requested before a pause_state_change push and applied after it replaces the push', { timeout: 120_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
-        const { dash, cookie } = await openDashboard(sc);
+    it(
+        'rest-snapshot-overwrites-push: a pause snapshot requested before a pause_state_change push and applied after it replaces the push',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+            const { dash, cookie } = await openDashboard(sc);
 
-        // The hydration's snapshot, then the newer push.
-        const snapshot = await dash.request('GET', '/api/controls/pause', { cookie });
-        expect(snapshot).toMatchObject({ status: 200, body: { paused: false } });
-        const fromBroadcast = harnessState().broadcasts.length;
-        expect((await dash.request('POST', '/api/controls/pause', { cookie, json: { reason: 'AUD-DASH-026', pausedBy: 'dashboard' } })).status).toBe(200);
-        const pushes = harnessState().broadcasts.slice(fromBroadcast).filter((b) => b.type === 'pause_state_change');
-        expect(pushes).toHaveLength(1);
-        const push = pushes[0].data as { paused: boolean };
-        expect(push.paused).toBe(true);
+            // The hydration's snapshot, then the newer push.
+            const snapshot = await dash.request('GET', '/api/controls/pause', { cookie });
+            expect(snapshot).toMatchObject({ status: 200, body: { paused: false } });
+            const fromBroadcast = harnessState().broadcasts.length;
+            expect((await dash.request('POST', '/api/controls/pause', { cookie, json: { reason: 'AUD-DASH-026', pausedBy: 'dashboard' } })).status).toBe(200);
+            const pushes = harnessState()
+                .broadcasts.slice(fromBroadcast)
+                .filter((b) => b.type === 'pause_state_change');
+            expect(pushes).toHaveLength(1);
+            const push = pushes[0].data as { paused: boolean };
+            expect(push.paused).toBe(true);
 
-        const hook = dashboardSource('hooks/useWebSocket.ts');
-        const refresh = variableInit(hook, 'refreshFromRest');
-        expect(refresh, 'useWebSocket refreshFromRest').not.toBeNull();
-        const sets = callsOf(refresh!, 'setPauseState');
-        expect(sets.length, 'refreshFromRest sets the pause state').toBeGreaterThan(0);
-        // The hook's pause set in refreshFromRest is guarded by snapshotIsCurrent(.., 'pause', ..), and its
-        // pause_state_change case stamps the push.
-        const guards = sets.map((c) => ancestorsOf(c, refresh!).filter((a): a is ts.IfStatement => ts.isIfStatement(a)).map((a) => a.expression));
-        const guarded = guards.every((g) => g.some((e) => callsOf(e, 'snapshotIsCurrent').some((c) => c.arguments.length === 3 && ts.isStringLiteral(c.arguments[1]) && c.arguments[1].text === 'pause')));
-        const pauseCase = nodesUnder(hook.file).find((n): n is ts.CaseClause => ts.isCaseClause(n) && ts.isStringLiteral(n.expression) && n.expression.text === 'pause_state_change');
-        const stamped = pauseCase !== undefined && callsOf(pauseCase, 'pushReceived').some((c) => c.arguments.length === 2 && ts.isStringLiteral(c.arguments[1]) && c.arguments[1].text === 'pause');
-        const hookUsesModule = importsOf(hook, 'snapshotIsCurrent').includes('../lib/restHydration') && guarded && stamped;
-        // The race's order through the module: the snapshot is requested, the push arrives, the snapshot is applied.
-        const clock = newHydrationClock();
-        const requestedAt = snapshotRequested(clock);
-        pushReceived(clock, 'pause');
-        // A hook that does not guard its pause set this way applies the late snapshot whatever the module says.
-        const snapshotApplied = !hookUsesModule || snapshotIsCurrent(clock, 'pause', requestedAt);
-        const finalPaused = snapshotApplied ? (snapshot.body as { paused: boolean }).paused : push.paused;
+            const hook = dashboardSource('hooks/useWebSocket.ts');
+            const refresh = variableInit(hook, 'refreshFromRest');
+            expect(refresh, 'useWebSocket refreshFromRest').not.toBeNull();
+            const sets = callsOf(refresh!, 'setPauseState');
+            expect(sets.length, 'refreshFromRest sets the pause state').toBeGreaterThan(0);
+            // The hook's pause set in refreshFromRest is guarded by snapshotIsCurrent(.., 'pause', ..), and its
+            // pause_state_change case stamps the push.
+            const guards = sets.map((c) =>
+                ancestorsOf(c, refresh!)
+                    .filter((a): a is ts.IfStatement => ts.isIfStatement(a))
+                    .map((a) => a.expression),
+            );
+            const guarded = guards.every((g) =>
+                g.some((e) =>
+                    callsOf(e, 'snapshotIsCurrent').some(
+                        (c) => c.arguments.length === 3 && ts.isStringLiteral(c.arguments[1]) && c.arguments[1].text === 'pause',
+                    ),
+                ),
+            );
+            const pauseCase = nodesUnder(hook.file).find(
+                (n): n is ts.CaseClause => ts.isCaseClause(n) && ts.isStringLiteral(n.expression) && n.expression.text === 'pause_state_change',
+            );
+            const stamped =
+                pauseCase !== undefined &&
+                callsOf(pauseCase, 'pushReceived').some(
+                    (c) => c.arguments.length === 2 && ts.isStringLiteral(c.arguments[1]) && c.arguments[1].text === 'pause',
+                );
+            const hookUsesModule = importsOf(hook, 'snapshotIsCurrent').includes('../lib/restHydration') && guarded && stamped;
+            // The race's order through the module: the snapshot is requested, the push arrives, the snapshot is applied.
+            const clock = newHydrationClock();
+            const requestedAt = snapshotRequested(clock);
+            pushReceived(clock, 'pause');
+            // A hook that does not guard its pause set this way applies the late snapshot whatever the module says.
+            const snapshotApplied = !hookUsesModule || snapshotIsCurrent(clock, 'pause', requestedAt);
+            const finalPaused = snapshotApplied ? (snapshot.body as { paused: boolean }).paused : push.paused;
 
-        // closes-finding: AUD-DASH-026
-        fixedBug(ctx, 'AUD-DASH-026', {
-            claim: 'rest-snapshot-overwrites-push',
-            correct: { finalPaused: true },
-            actual: { finalPaused },
-        });
-    });
+            // closes-finding: AUD-DASH-026
+            fixedBug(ctx, 'AUD-DASH-026', {
+                claim: 'rest-snapshot-overwrites-push',
+                correct: { finalPaused: true },
+                actual: { finalPaused },
+            });
+        },
+    );
 });

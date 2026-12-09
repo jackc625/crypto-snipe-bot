@@ -81,7 +81,11 @@ async function pausedPosition(): Promise<{ sc: Scenario; tradeId: number }> {
     const revert = node.failNext('eth_estimateGas', {
         selector: PUBLIC_FALLBACK_SWAP,
         to: sc.dex.routerAddress,
-        error: { code: 3, message: 'execution reverted: TransferHelper: TRANSFER_FROM_FAILED', data: revertReason('TransferHelper: TRANSFER_FROM_FAILED').revert },
+        error: {
+            code: 3,
+            message: 'execution reverted: TransferHelper: TRANSFER_FROM_FAILED',
+            data: revertReason('TransferHelper: TRANSFER_FROM_FAILED').revert,
+        },
     });
     await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
     await driveChain(sc, { mode: 'miss', until: () => opEntries('exit.failed.held.routine-paused').length > 0, what: 'the routine retries pausing' });

@@ -191,9 +191,7 @@ vi.mock('../../../src/preflight', async () => {
 let reconcileImpl: () => { outcome: string; hash?: string } = () => ({ outcome: 'not-landed' });
 const reconcileInclusionMock = vi.fn(async () => reconcileImpl());
 vi.mock('../../../src/utils/mevStrategies/reconciliation', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/mevStrategies/reconciliation')>(
-        '../../../src/utils/mevStrategies/reconciliation',
-    );
+    const actual = await vi.importActual<typeof import('../../../src/utils/mevStrategies/reconciliation')>('../../../src/utils/mevStrategies/reconciliation');
     return { ...actual, reconcileInclusion: reconcileInclusionMock };
 });
 
@@ -213,10 +211,20 @@ const swapFoTEstimateMock = vi.fn().mockResolvedValue(200_000n);
 // method. swapFoTBuyMock stays the public buy's broadcast: populateTransaction records the router call's
 // arguments and the broadcast calls swapFoTBuyMock with them (its result is the sent transaction, as before).
 let lastPublicPopulate: unknown[] = [];
-(swapFoTBuyMock as unknown as { populateTransaction: (...args: unknown[]) => Promise<Record<string, unknown>> }).populateTransaction = async (...args: unknown[]) => {
+(swapFoTBuyMock as unknown as { populateTransaction: (...args: unknown[]) => Promise<Record<string, unknown>> }).populateTransaction = async (
+    ...args: unknown[]
+) => {
     lastPublicPopulate = args;
     const overrides = args[args.length - 1] as Record<string, unknown>;
-    return { to: '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D', data: '0x', value: overrides.value, gasLimit: overrides.gasLimit, ...(overrides.maxFeePerGas !== undefined ? { maxFeePerGas: overrides.maxFeePerGas, maxPriorityFeePerGas: overrides.maxPriorityFeePerGas, type: 2 } : {}) };
+    return {
+        to: '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D',
+        data: '0x',
+        value: overrides.value,
+        gasLimit: overrides.gasLimit,
+        ...(overrides.maxFeePerGas !== undefined
+            ? { maxFeePerGas: overrides.maxFeePerGas, maxPriorityFeePerGas: overrides.maxPriorityFeePerGas, type: 2 }
+            : {}),
+    };
 };
 const broadcastPublicBuy = vi.fn(async () => swapFoTBuyMock(...lastPublicPopulate));
 /** A real signature of the populated public buy (any key: the hash only goes to the stubbed intent row). */
@@ -319,7 +327,13 @@ function buildCtx() {
             wethAddress: WETH,
             snipeAmount: SNIPE_AMOUNT,
             gasBuffer: GAS_BUFFER,
-            gas: { type: 'eip1559', multiplier: 1.2, maxGasLimit: MAX_GAS_LIMIT, /* AUD-TX-019: mock fees are not this chain's real ones; the ceiling is not under test here */ ...NON_BINDING_GAS_CEILINGS, /* AUD-TX-016: ETH-sized mock fees, ETH tip schedule */ ...ETH_TIP_SCHEDULE },
+            gas: {
+                type: 'eip1559',
+                multiplier: 1.2,
+                maxGasLimit: MAX_GAS_LIMIT,
+                /* AUD-TX-019: mock fees are not this chain's real ones; the ceiling is not under test here */ ...NON_BINDING_GAS_CEILINGS,
+                /* AUD-TX-016: ETH-sized mock fees, ETH tip schedule */ ...ETH_TIP_SCHEDULE,
+            },
         },
         wallet: makeWallet(),
         httpProvider: {
@@ -404,25 +418,29 @@ describe('Phase 21.3-06 — deliberate-buy affordability (CR-01 + HI-01) [REAL-P
     // The first test in this file pays the cold import of the module under test inside its body,
     // which runs against testTimeout, not hookTimeout. Measured on Node 22: 1.6 s alone, 3.3 s under the full parallel npm test (wave 6 gate),
     // when several workers compile the same module graph at once. The explicit limit is headroom.
-    it('CR-01: a deliberate amountInWei (0.05) > snipeAmount (0.01) on a thin wallet is REFUSED at the gate — NO private submit, NO public swap', { timeout: 20_000 }, async () => {
-        // Fund the wallet so it covers the DELIBERATE floor priced at the SNIPE
-        // amount (what the pre-fix gate prices) but NOT the floor priced at the
-        // real 0.05 spend. 1 wei below the real deliberate floor → must refuse.
-        balanceWei = deliberateFloorWei(DELIBERATE_AMOUNT_WEI) - 1n;
-        // Sanity: this same balance comfortably covers the snipe-priced floor.
-        expect(balanceWei).toBeGreaterThan(deliberateFloorWei(SNIPE_VALUE_WEI));
+    it(
+        'CR-01: a deliberate amountInWei (0.05) > snipeAmount (0.01) on a thin wallet is REFUSED at the gate — NO private submit, NO public swap',
+        { timeout: 20_000 },
+        async () => {
+            // Fund the wallet so it covers the DELIBERATE floor priced at the SNIPE
+            // amount (what the pre-fix gate prices) but NOT the floor priced at the
+            // real 0.05 spend. 1 wei below the real deliberate floor → must refuse.
+            balanceWei = deliberateFloorWei(DELIBERATE_AMOUNT_WEI) - 1n;
+            // Sanity: this same balance comfortably covers the snipe-priced floor.
+            expect(balanceWei).toBeGreaterThan(deliberateFloorWei(SNIPE_VALUE_WEI));
 
-        const { executeDeliberateBuy } = await import('../../../src/bot');
-        const ctx = buildCtx() as unknown as Parameters<typeof executeDeliberateBuy>[0];
+            const { executeDeliberateBuy } = await import('../../../src/bot');
+            const ctx = buildCtx() as unknown as Parameters<typeof executeDeliberateBuy>[0];
 
-        const result = await executeDeliberateBuy(ctx, TOKEN, DELIBERATE_AMOUNT_WEI, V2_DEX as never);
+            const result = await executeDeliberateBuy(ctx, TOKEN, DELIBERATE_AMOUNT_WEI, V2_DEX as never);
 
-        // Refused at the gate → null, and NEITHER leg ran.
-        expect(result).toBeNull();
-        expect(escalatePrivateBuyMock).not.toHaveBeenCalled();
-        expect(swapFoTBuyMock).not.toHaveBeenCalled();
-        expect(insertTradeRun).not.toHaveBeenCalled();
-    });
+            // Refused at the gate → null, and NEITHER leg ran.
+            expect(result).toBeNull();
+            expect(escalatePrivateBuyMock).not.toHaveBeenCalled();
+            expect(swapFoTBuyMock).not.toHaveBeenCalled();
+            expect(insertTradeRun).not.toHaveBeenCalled();
+        },
+    );
 
     it('CR-01 (counter-case): the SAME wallet balance ALLOWS a buy priced at the snipe amount (proves the divergence is the cause, not a thin wallet)', async () => {
         // Same balance as the refused case, but a deliberate amount == snipe amount

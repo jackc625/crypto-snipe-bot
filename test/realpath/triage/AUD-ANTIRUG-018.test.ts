@@ -64,7 +64,10 @@ import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
-const V2_PAIR = new Interface(['function transfer(address to, uint256 value) returns (bool)', 'event Transfer(address indexed from, address indexed to, uint256 value)']);
+const V2_PAIR = new Interface([
+    'function transfer(address to, uint256 value) returns (bool)',
+    'event Transfer(address indexed from, address indexed to, uint256 value)',
+]);
 /** Runtime code for an allowlisted locker: deployed contracts on mainnet, so getCode is non-empty. */
 const LOCKER_CODE = '0x608060405234801561001057600080fd5b50600436106100365760003560e01c8063';
 
@@ -76,7 +79,13 @@ function cursor(sc: Scenario): number | undefined {
 async function boot(sc: Scenario<'v2'>): Promise<void> {
     const fromLog = recordedLogs().length;
     await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
-    await stepUntilTrue(() => recordedLogs().slice(fromLog).some((l) => l.msg === 'Listening for PairCreated events via HTTP polling'), { what: 'the HTTP DEX poller starting' });
+    await stepUntilTrue(
+        () =>
+            recordedLogs()
+                .slice(fromLog)
+                .some((l) => l.msg === 'Listening for PairCreated events via HTTP polling'),
+        { what: 'the HTTP DEX poller starting' },
+    );
     sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
     await stepUntil(sc.graph.bot.resumeAntiRugMonitoring([sc.ctx]));
     await stepUntilTrue(() => opLogged('antirug.http-polling.started', fromLog), { what: 'the anti-rug HTTP poller starting' });
@@ -87,8 +96,14 @@ async function lpTransferToLocker(sc: Scenario, pair: string, locker: string): P
     const holder = new Wallet(ethers.id('realpath.aud-antirug-018.lp-holder'));
     sc.node.setBalance(holder.address, parseEther('1'));
     const raw = await holder.signTransaction({
-        chainId: 1, nonce: sc.node.minedCount(holder.address), to: pair, value: 0n, gasLimit: 80_000n, type: 2,
-        maxFeePerGas: 60_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n,
+        chainId: 1,
+        nonce: sc.node.minedCount(holder.address),
+        to: pair,
+        value: 0n,
+        gasLimit: 80_000n,
+        type: 2,
+        maxFeePerGas: 60_000_000_000n,
+        maxPriorityFeePerGas: 1_000_000_000n,
         data: V2_PAIR.encodeFunctionData('transfer', [locker, 1_000n]),
     });
     const hash = sc.node.addForeignTransaction(raw);
@@ -110,7 +125,8 @@ describe('AUD-ANTIRUG-018: the HTTP anti-rug poller asks for its whole outstandi
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() }, overrides: { ETH_WS_URL: '' } });
         expect(sc.ctx.wsProvider).toBeNull();
         const limit = limitLogRange(sc.node);
-        for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3]) if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, LOCKER_CODE);
+        for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3])
+            if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, LOCKER_CODE);
 
         // First boot; the anti-rug poller's no-positions tick moves the cursor to the head.
         await boot(sc);
@@ -130,7 +146,9 @@ describe('AUD-ANTIRUG-018: the HTTP anti-rug poller asks for its whole outstandi
         const fromControl = sc.node.callLog.length;
         sc.node.mine();
         sc.node.mine();
-        await stepUntilTrue(() => cursor(sc) === sc.node.head && logQueriesFor(sc.node, sc.pair, fromControl).length > 0, { what: 'the anti-rug poll following the head with the position registered' });
+        await stepUntilTrue(() => cursor(sc) === sc.node.head && logQueriesFor(sc.node, sc.pair, fromControl).length > 0, {
+            what: 'the anti-rug poll following the head with the position registered',
+        });
         const storedBeforeRestart = cursor(sc)!;
         const refusedBeforeRestart = limit.fired;
 
@@ -164,13 +182,20 @@ describe('AUD-ANTIRUG-018: the HTTP anti-rug poller asks for its whole outstandi
             sc.node.mine();
         }
         const evaluated = opEntries('antirug.confirm-gate.scheduled', fromPull).some((o) => o.tradeId === tradeId);
-        const gapLogEvaluated = opEntries('antirug.allowlist-hit', fromRestartLog).some((o) => o.tradeId === tradeId && String(o.destination).toLowerCase() === locker.toLowerCase());
+        const gapLogEvaluated = opEntries('antirug.allowlist-hit', fromRestartLog).some(
+            (o) => o.tradeId === tradeId && String(o.destination).toLowerCase() === locker.toLowerCase(),
+        );
 
         // closes-finding: AUD-ANTIRUG-018
         fixedBug(ctx, 'AUD-ANTIRUG-018', {
             claim: 'restart-gap-blinds-http-poller',
             correct: { gapLogEvaluated: true, rugEvaluated: true, cursorReachedRugBlock: true, healthShown: 'connected' },
-            actual: { gapLogEvaluated, rugEvaluated: evaluated, cursorReachedRugBlock: (cursor(sc) ?? -1) >= pull.block, healthShown: healthShown(fromBroadcast) },
+            actual: {
+                gapLogEvaluated,
+                rugEvaluated: evaluated,
+                cursorReachedRugBlock: (cursor(sc) ?? -1) >= pull.block,
+                healthShown: healthShown(fromBroadcast),
+            },
         });
         // Details: since the restart every anti-rug query fits the provider limit and none was
         // refused; the first one starts right after the pre-restart cursor and the queries cover the
@@ -180,7 +205,12 @@ describe('AUD-ANTIRUG-018: the HTTP anti-rug poller asks for its whole outstandi
         expect(queries.every((q) => q.span <= FREE_TIER_LOG_RANGE)).toBe(true);
         expect(limit.fired - refusedBeforeRestart).toBe(0);
         // Control: the provider limit is live; a request one block wider than it is refused.
-        const control = await stepUntil(sc.ctx.httpProvider.getLogs({ address: sc.pair, fromBlock: sc.node.head - FREE_TIER_LOG_RANGE, toBlock: sc.node.head }).then(() => 'answered', (e: unknown) => String(e)));
+        const control = await stepUntil(
+            sc.ctx.httpProvider.getLogs({ address: sc.pair, fromBlock: sc.node.head - FREE_TIER_LOG_RANGE, toBlock: sc.node.head }).then(
+                () => 'answered',
+                (e: unknown) => String(e),
+            ),
+        );
         expect(control).toContain(`up to a ${FREE_TIER_LOG_RANGE} block range`);
         expect(limit.fired - refusedBeforeRestart).toBe(1);
         expect(queries[0].from).toBe(storedBeforeRestart + 1);

@@ -94,7 +94,9 @@ export interface SellSideRow {
 /** The scenario token's sell-side rows on its chain, in id order, as the real insert sites wrote them. */
 export function sellSideRows(sc: Scenario, token: string = sc.token): SellSideRow[] {
     return sc.graph.db
-        .prepare("SELECT id, action, amount_in, amount_out, gas_cost, tx_hash FROM trades WHERE token = ? AND chain = ? AND action IN ('sell', 'partial_sell') ORDER BY id")
+        .prepare(
+            "SELECT id, action, amount_in, amount_out, gas_cost, tx_hash FROM trades WHERE token = ? AND chain = ? AND action IN ('sell', 'partial_sell') ORDER BY id",
+        )
         .all(token.toLowerCase(), sc.ctx.chain.name) as SellSideRow[];
 }
 
@@ -109,7 +111,20 @@ export function amountsOf(row: SellSideRow): SellSideAmounts {
  * columns the old insert sites fill (src/bot.ts buy insert, src/exitEngine.ts partial insert and
  * exit_state seed), amounts in the wei and token units of schema version 10.
  */
-export function seedOldBuildPosition(sc: Scenario, opts: { token: string; buyHash: string; sellHash: string; atSec: number; cost: bigint; totalUnits: bigint; soldUnits: bigint; proceeds: bigint; sellGas: bigint }): { buyId: number; sellId: number } {
+export function seedOldBuildPosition(
+    sc: Scenario,
+    opts: {
+        token: string;
+        buyHash: string;
+        sellHash: string;
+        atSec: number;
+        cost: bigint;
+        totalUnits: bigint;
+        soldUnits: bigint;
+        proceeds: bigint;
+        sellGas: bigint;
+    },
+): { buyId: number; sellId: number } {
     const db = sc.graph.db;
     const buyId = Number(
         db
@@ -129,7 +144,16 @@ export function seedOldBuildPosition(sc: Scenario, opts: { token: string; buyHas
                 `INSERT INTO trades (token, chain, action, tx_hash, block, timestamp, amount_in, amount_out, gas_cost, price_at_action, status, pool_type, fee_tier, dex_name)
                  VALUES (?, ?, 'partial_sell', ?, NULL, ?, ?, ?, ?, NULL, 'sold', 'v2', NULL, ?)`,
             )
-            .run(opts.token.toLowerCase(), sc.ctx.chain.name, opts.sellHash, opts.atSec, opts.soldUnits.toString(), opts.proceeds.toString(), opts.sellGas.toString(), sc.dex.name).lastInsertRowid,
+            .run(
+                opts.token.toLowerCase(),
+                sc.ctx.chain.name,
+                opts.sellHash,
+                opts.atSec,
+                opts.soldUnits.toString(),
+                opts.proceeds.toString(),
+                opts.sellGas.toString(),
+                sc.dex.name,
+            ).lastInsertRowid,
     );
     return { buyId, sellId };
 }

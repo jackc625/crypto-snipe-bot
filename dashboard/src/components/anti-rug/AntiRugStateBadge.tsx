@@ -51,12 +51,12 @@ interface AntiRugStateBadgeProps {
 }
 
 const stateStyles: Record<AntiRugMonitorState, { bg: string; label: string }> = {
-  'live': { bg: 'bg-profit text-white', label: 'Live' },
+  live: { bg: 'bg-profit text-white', label: 'Live' },
   'dry-run': { bg: 'bg-warning text-white', label: 'Dry-run' },
   'would-have-sold': { bg: 'bg-warning text-text', label: 'Would-have-sold' },
   'exit-fired': { bg: 'bg-loss text-white', label: 'Exit fired' },
-  'halted': { bg: 'bg-[#1f2937] text-white border-l-2 border-loss', label: 'Halted (CB)' },
-  'unmonitored': { bg: 'bg-surface-lighter text-text-disabled', label: 'Unmonitored' },
+  halted: { bg: 'bg-[#1f2937] text-white border-l-2 border-loss', label: 'Halted (CB)' },
+  unmonitored: { bg: 'bg-surface-lighter text-text-disabled', label: 'Unmonitored' },
 };
 
 export function AntiRugStateBadge({ state, onClick, title, success }: AntiRugStateBadgeProps) {
@@ -67,7 +67,8 @@ export function AntiRugStateBadge({ state, onClick, title, success }: AntiRugSta
   // and tests asserting `bg-loss` on this state continue to pass.
   let successSuffix = '';
   if (state === 'exit-fired') {
-    if (success === true) successSuffix = ' ✓';      // ✓
+    if (success === true)
+      successSuffix = ' ✓'; // ✓
     else if (success === false) successSuffix = ' ✗'; // ✗
   }
   return (
@@ -79,9 +80,10 @@ export function AntiRugStateBadge({ state, onClick, title, success }: AntiRugSta
         onClick?.();
       }}
       title={title}
-      className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs ${style.bg}`}
+      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs ${style.bg}`}
     >
-      {style.label}{successSuffix}
+      {style.label}
+      {successSuffix}
     </button>
   );
 }

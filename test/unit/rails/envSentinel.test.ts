@@ -121,7 +121,22 @@ describe('env block (D-04)', () => {
 
 // OS / Node / Vitest essentials the rails never delete (core.cjs ESSENTIAL_ENV_KEYS); a key in
 // this list is reported as essential, never planted.
-const ESSENTIAL = ['PATH', 'SYSTEMROOT', 'COMSPEC', 'PATHEXT', 'APPDATA', 'LOCALAPPDATA', 'USERPROFILE', 'HOME', 'TEMP', 'TMP', 'TMPDIR', 'NODE_OPTIONS', 'NODE_ENV', 'CI'];
+const ESSENTIAL = [
+    'PATH',
+    'SYSTEMROOT',
+    'COMSPEC',
+    'PATHEXT',
+    'APPDATA',
+    'LOCALAPPDATA',
+    'USERPROFILE',
+    'HOME',
+    'TEMP',
+    'TMP',
+    'TMPDIR',
+    'NODE_OPTIONS',
+    'NODE_ENV',
+    'CI',
+];
 
 function collectSourceFiles(dir: string, out: string[] = []): string[] {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -173,7 +188,8 @@ function tableKeys(sf: ts.SourceFile, name: string): string[] {
     if (!ts.isObjectLiteralExpression(init)) throw new Error(`scrub coverage: ${name} is not an object literal in ${sf.fileName}`);
     const out: string[] = [];
     for (const p of init.properties) {
-        if (!ts.isPropertyAssignment(p) || !(ts.isIdentifier(p.name) || ts.isStringLiteral(p.name))) throw new Error(`scrub coverage: ${name} has a property the scan cannot name in ${sf.fileName}`);
+        if (!ts.isPropertyAssignment(p) || !(ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)))
+            throw new Error(`scrub coverage: ${name} has a property the scan cannot name in ${sf.fileName}`);
         out.push(p.name.text);
     }
     if (out.length === 0) throw new Error(`scrub coverage: found no keys of ${name} in ${sf.fileName}`);
@@ -188,7 +204,8 @@ function tableKeys(sf: ts.SourceFile, name: string): string[] {
  */
 function parserTableKeys(files: string[]): { file: string; keys: string[] } {
     const parsers = files.filter((f) => /export\s+const\s+ENV_NUMBER_SPECS\b/.test(fs.readFileSync(f, 'utf8')));
-    if (parsers.length !== 1) throw new Error(`scrub coverage: expected one module exporting ENV_NUMBER_SPECS, found ${parsers.length}: ${JSON.stringify(parsers)}`);
+    if (parsers.length !== 1)
+        throw new Error(`scrub coverage: expected one module exporting ENV_NUMBER_SPECS, found ${parsers.length}: ${JSON.stringify(parsers)}`);
     const file = parsers[0];
     const sf = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
     const prefixesInit = constInitializer(sf, 'CHAIN_PREFIXES');
@@ -241,7 +258,7 @@ describe('scrub coverage (D-02)', () => {
 
     // D-64 self-check: the key set holds every setting in the shared parser's tables, and the
     // parser-table read found keys (it throws, failing this test, on a missing or empty table).
-    it('the key set holds every setting in the shared parser\'s tables (D-64)', () => {
+    it("the key set holds every setting in the shared parser's tables (D-64)", () => {
         const { file, keys: parserKeys } = parserTableKeys(collectSourceFiles(path.join(REPO, 'src')));
         expect(parserKeys.length).toBeGreaterThan(0);
         expect(path.relative(REPO, file).split(path.sep)[0]).toBe('src');
@@ -257,19 +274,25 @@ describe('scrub coverage (D-02)', () => {
             const planted = path.join(dir, 'planted.ts');
             const other = path.join(dir, 'other.ts');
             fs.writeFileSync(other, 'export const NOT_THE_PARSER = 1;\n');
-            fs.writeFileSync(planted, [
-                "export const CHAIN_PREFIXES = ['AA', 'BB'] as const;",
-                'export const ENV_NUMBER_SPECS: Readonly<Record<string, unknown>> = Object.freeze({ G_ONE: { default: 1 }, \'G_TWO\': { default: 2 } });',
-                'export const CHAIN_ENV_NUMBER_SPECS = Object.freeze({ SUF: { default: 3 } });',
-                '',
-            ].join('\n'));
+            fs.writeFileSync(
+                planted,
+                [
+                    "export const CHAIN_PREFIXES = ['AA', 'BB'] as const;",
+                    "export const ENV_NUMBER_SPECS: Readonly<Record<string, unknown>> = Object.freeze({ G_ONE: { default: 1 }, 'G_TWO': { default: 2 } });",
+                    'export const CHAIN_ENV_NUMBER_SPECS = Object.freeze({ SUF: { default: 3 } });',
+                    '',
+                ].join('\n'),
+            );
             expect(parserTableKeys([other, planted]).keys.sort()).toEqual(['AA_SUF', 'BB_SUF', 'G_ONE', 'G_TWO']);
-            fs.writeFileSync(planted, [
-                "export const CHAIN_PREFIXES = ['AA'] as const;",
-                'export const ENV_NUMBER_SPECS = Object.freeze({});',
-                'export const CHAIN_ENV_NUMBER_SPECS = Object.freeze({ SUF: { default: 3 } });',
-                '',
-            ].join('\n'));
+            fs.writeFileSync(
+                planted,
+                [
+                    "export const CHAIN_PREFIXES = ['AA'] as const;",
+                    'export const ENV_NUMBER_SPECS = Object.freeze({});',
+                    'export const CHAIN_ENV_NUMBER_SPECS = Object.freeze({ SUF: { default: 3 } });',
+                    '',
+                ].join('\n'),
+            );
             expect(() => parserTableKeys([other, planted])).toThrow(/found no keys of ENV_NUMBER_SPECS/);
             expect(() => parserTableKeys([other])).toThrow(/expected one module exporting ENV_NUMBER_SPECS, found 0/);
         } finally {

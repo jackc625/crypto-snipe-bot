@@ -53,62 +53,79 @@ function factorySubscribeCalls(sc: Scenario, from: number): number {
 }
 
 describe('AUD-BUY-058: the WebSocket DEX listener subscribes through ethers Contract.on(), whose eth_subscribe rejects unhandled', () => {
-    it('refused-factory-subscribe-unhandled: a factory eth_subscribe the node refuses rejects unhandled, is not reported, and the listener reports itself listening', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const owner = sc.ctx.wsOwner;
-        if (!owner) throw new Error('the eth scenario has no WebSocket owner');
-        const rejections: unknown[] = [];
-        process.on('unhandledRejection', (reason: unknown) => rejections.push(reason));
-        const fromLog = recordedLogs().length;
-        const fromAlert = recordedAlerts().length;
-        const refusal = sc.node.failNext('eth_subscribe', { after: () => factorySubscribeArriving(sc), error: { code: -32000, message: 'subscription limit reached' } });
+    it(
+        'refused-factory-subscribe-unhandled: a factory eth_subscribe the node refuses rejects unhandled, is not reported, and the listener reports itself listening',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const owner = sc.ctx.wsOwner;
+            if (!owner) throw new Error('the eth scenario has no WebSocket owner');
+            const rejections: unknown[] = [];
+            process.on('unhandledRejection', (reason: unknown) => rejections.push(reason));
+            const fromLog = recordedLogs().length;
+            const fromAlert = recordedAlerts().length;
+            const refusal = sc.node.failNext('eth_subscribe', {
+                after: () => factorySubscribeArriving(sc),
+                error: { code: -32000, message: 'subscription limit reached' },
+            });
 
-        await stepUntil(sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry), { maxSteps: 10_000 });
-        await stepUntilTrue(() => refusal.fired >= 1, { what: 'the node refusing the factory eth_subscribe', maxSteps: 5_000 });
-        await stepFor(2_000);
-        const subscriber = `dex:${sc.dex.name}`;
-        // The DEX is removed again (its detach, if the attach returned one, runs).
-        await stepUntil(owner.unregister(subscriber), { maxSteps: 5_000 });
-        await stepFor(2_000);
-        const subscribeFailed = opEntries('dex.ws.subscribe-failed', fromLog).some((o) => o.dex === sc.dex.name);
-        const alerted = recordedAlerts().slice(fromAlert).some((a) => String(a.message).includes('[DEX NOT LISTENING]'));
-        const listening = recordedLogs().slice(fromLog).some((l) => l.msg === 'Listening for PairCreated events via WebSocket');
+            await stepUntil(sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry), { maxSteps: 10_000 });
+            await stepUntilTrue(() => refusal.fired >= 1, { what: 'the node refusing the factory eth_subscribe', maxSteps: 5_000 });
+            await stepFor(2_000);
+            const subscriber = `dex:${sc.dex.name}`;
+            // The DEX is removed again (its detach, if the attach returned one, runs).
+            await stepUntil(owner.unregister(subscriber), { maxSteps: 5_000 });
+            await stepFor(2_000);
+            const subscribeFailed = opEntries('dex.ws.subscribe-failed', fromLog).some((o) => o.dex === sc.dex.name);
+            const alerted = recordedAlerts()
+                .slice(fromAlert)
+                .some((a) => String(a.message).includes('[DEX NOT LISTENING]'));
+            const listening = recordedLogs()
+                .slice(fromLog)
+                .some((l) => l.msg === 'Listening for PairCreated events via WebSocket');
 
-        // closes-finding: AUD-BUY-058
-        fixedBug(ctx, 'AUD-BUY-058', {
-            claim: 'refused-factory-subscribe-unhandled',
-            correct: { unhandledRejections: 0, subscribeFailed: true, alerted: true, listening: false },
-            actual: { unhandledRejections: rejections.length, subscribeFailed, alerted, listening },
-        });
-    });
+            // closes-finding: AUD-BUY-058
+            fixedBug(ctx, 'AUD-BUY-058', {
+                claim: 'refused-factory-subscribe-unhandled',
+                correct: { unhandledRejections: 0, subscribeFailed: true, alerted: true, listening: false },
+                actual: { unhandledRejections: rejections.length, subscribeFailed, alerted, listening },
+            });
+        },
+    );
 
-    it('destroyed-before-answer-unhandled: a shutdown that destroys the socket before the node got the factory eth_subscribe rejects unhandled, and the listener reports itself listening', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const owner = sc.ctx.wsOwner;
-        if (!owner) throw new Error('the eth scenario has no WebSocket owner');
-        const rejections: unknown[] = [];
-        process.on('unhandledRejection', (reason: unknown) => rejections.push(reason));
-        const fromLog = recordedLogs().length;
-        const fromCall = sc.node.callLog.length;
+    it(
+        'destroyed-before-answer-unhandled: a shutdown that destroys the socket before the node got the factory eth_subscribe rejects unhandled, and the listener reports itself listening',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const owner = sc.ctx.wsOwner;
+            if (!owner) throw new Error('the eth scenario has no WebSocket owner');
+            const rejections: unknown[] = [];
+            process.on('unhandledRejection', (reason: unknown) => rejections.push(reason));
+            const fromLog = recordedLogs().length;
+            const fromCall = sc.node.callLog.length;
 
-        // The listener's attach queues its eth_subscribe in ethers' send queue, which ethers drains on a
-        // 0 ms timer; only microtasks run here, so no timer fires and nothing reaches the node.
-        const started = sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
-        for (let i = 0; i < 200; i++) await Promise.resolve();
-        expect(factorySubscribeCalls(sc, fromCall), 'the node has not received the factory eth_subscribe yet').toBe(0);
-        // The bot's shutdown destroys the chain's WebSocket owner, its provider at once.
-        const destroyed = owner.destroy();
-        await stepUntil(started, { maxSteps: 5_000 });
-        await stepUntil(destroyed, { maxSteps: 5_000 });
-        await stepFor(2_000);
-        expect(factorySubscribeCalls(sc, fromCall), 'the node never received the factory eth_subscribe').toBe(0);
-        const listening = recordedLogs().slice(fromLog).some((l) => l.msg === 'Listening for PairCreated events via WebSocket');
+            // The listener's attach queues its eth_subscribe in ethers' send queue, which ethers drains on a
+            // 0 ms timer; only microtasks run here, so no timer fires and nothing reaches the node.
+            const started = sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+            for (let i = 0; i < 200; i++) await Promise.resolve();
+            expect(factorySubscribeCalls(sc, fromCall), 'the node has not received the factory eth_subscribe yet').toBe(0);
+            // The bot's shutdown destroys the chain's WebSocket owner, its provider at once.
+            const destroyed = owner.destroy();
+            await stepUntil(started, { maxSteps: 5_000 });
+            await stepUntil(destroyed, { maxSteps: 5_000 });
+            await stepFor(2_000);
+            expect(factorySubscribeCalls(sc, fromCall), 'the node never received the factory eth_subscribe').toBe(0);
+            const listening = recordedLogs()
+                .slice(fromLog)
+                .some((l) => l.msg === 'Listening for PairCreated events via WebSocket');
 
-        // closes-finding: AUD-BUY-058
-        fixedBug(ctx, 'AUD-BUY-058', {
-            claim: 'destroyed-before-answer-unhandled',
-            correct: { unhandledRejections: 0, listening: false },
-            actual: { unhandledRejections: rejections.length, listening },
-        });
-    });
+            // closes-finding: AUD-BUY-058
+            fixedBug(ctx, 'AUD-BUY-058', {
+                claim: 'destroyed-before-answer-unhandled',
+                correct: { unhandledRejections: 0, listening: false },
+                actual: { unhandledRejections: rejections.length, listening },
+            });
+        },
+    );
 });

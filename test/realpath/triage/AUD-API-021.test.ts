@@ -28,7 +28,7 @@ import { jobOf, markBlocked, pressed, stuckMarks } from './fixtures/AUD-API-019-
 import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
 
 describe('AUD-API-021: a stuck mark on one chain blocks the Emergency Sell All positions of every chain', () => {
-    it('other-chain-mark-blocks-position: a takeoverBlocked mark on bsc leaves the same wallet\'s ETH position blocked', { timeout: 240_000 }, async (ctx) => {
+    it("other-chain-mark-blocks-position: a takeoverBlocked mark on bsc leaves the same wallet's ETH position blocked", { timeout: 240_000 }, async (ctx) => {
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
         const a = await heldPosition(sc);
         await markBlocked(sc, 'bsc');

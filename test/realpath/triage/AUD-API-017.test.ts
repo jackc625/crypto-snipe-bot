@@ -33,33 +33,44 @@ describe('AUD-API-017: the daily-loss gauge mixes an absolute sum with a percent
     // Plan 24-28 slice 4 (AUD-TESTI-042): the file's only case (it carries the scenario's module load). Measured on Node 22
     // (2026-11-23): 3.0 to 5.7 s alone; it reached the realpath project's 15 s default under load (15.05 to 15.17 s,
     // timed out). 60 s keeps four times that.
-    it('daily-loss-gauge-mixed-units: after a real stop-loss loss on eth, /api/risk/limits reports a summed amount next to a percentage, not eth\'s loss against its own breaker threshold', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()), ETH_MAX_CAPITAL: '0.1', DAILY_LOSS_PCT: '10' } });
-        await heldPosition(sc);
-        const fromSubmit = sc.node.submitted.length;
-        await foreignTrade(sc, { sellTokens: sc.reserves.token / 2n });
-        await landNextSell(sc, { fromSubmit });
-        await stepUntilTrue(() => buyRow(sc)?.status === 'sold' && sellSideRows(sc).some((r) => r.action === 'sell'), { what: 'the stop-loss sell row', maxSteps: 20_000 });
-        // Setup facts: a real loss on eth, and eth's breaker threshold of 0.1 x 10 / 100 = 0.01 ETH.
-        const lossWei = -(await dailyLoss24hWei(sc));
-        const thresholdWei = (parseEther('0.1') * 10n) / 100n;
-        expect(lossWei).toBeGreaterThan(0n);
-        expect(sc.ctx.chain.maxCapital).toBe('0.1');
-        const pct = Number((lossWei * 10_000n) / thresholdWei) / 100;
+    it(
+        "daily-loss-gauge-mixed-units: after a real stop-loss loss on eth, /api/risk/limits reports a summed amount next to a percentage, not eth's loss against its own breaker threshold",
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({
+                chain: 'eth',
+                dexType: 'v2',
+                overrides: { ...(await dashboardOverrides()), ETH_MAX_CAPITAL: '0.1', DAILY_LOSS_PCT: '10' },
+            });
+            await heldPosition(sc);
+            const fromSubmit = sc.node.submitted.length;
+            await foreignTrade(sc, { sellTokens: sc.reserves.token / 2n });
+            await landNextSell(sc, { fromSubmit });
+            await stepUntilTrue(() => buyRow(sc)?.status === 'sold' && sellSideRows(sc).some((r) => r.action === 'sell'), {
+                what: 'the stop-loss sell row',
+                maxSteps: 20_000,
+            });
+            // Setup facts: a real loss on eth, and eth's breaker threshold of 0.1 x 10 / 100 = 0.01 ETH.
+            const lossWei = -(await dailyLoss24hWei(sc));
+            const thresholdWei = (parseEther('0.1') * 10n) / 100n;
+            expect(lossWei).toBeGreaterThan(0n);
+            expect(sc.ctx.chain.maxCapital).toBe('0.1');
+            const pct = Number((lossWei * 10_000n) / thresholdWei) / 100;
 
-        const { dash, cookie } = await openDashboard(sc);
-        const r = await stepUntil(dash.request('GET', '/api/risk/limits', { cookie }));
-        expect(r.status).toBe(200);
-        const body = r.body as { dailyLoss: { used?: number; limitPct: number; byChain?: Record<string, unknown> } };
+            const { dash, cookie } = await openDashboard(sc);
+            const r = await stepUntil(dash.request('GET', '/api/risk/limits', { cookie }));
+            expect(r.status).toBe(200);
+            const body = r.body as { dailyLoss: { used?: number; limitPct: number; byChain?: Record<string, unknown> } };
 
-        // closes-finding: AUD-API-017
-        fixedBug(ctx, 'AUD-API-017', {
-            claim: 'daily-loss-gauge-mixed-units',
-            correct: { ethDailyLoss: { lossWei: lossWei.toString(), thresholdWei: thresholdWei.toString(), pct } },
-            actual: { ethDailyLoss: body.dailyLoss.byChain?.eth ?? null },
-        });
-        // Counterpart of the old pin (one summed amount next to the percentage): per chain, in the
-        // breaker's terms, and no summed amount.
-        expect(body.dailyLoss).toEqual({ limitPct: 10, byChain: { eth: { lossWei: lossWei.toString(), thresholdWei: thresholdWei.toString(), pct } } });
-    });
+            // closes-finding: AUD-API-017
+            fixedBug(ctx, 'AUD-API-017', {
+                claim: 'daily-loss-gauge-mixed-units',
+                correct: { ethDailyLoss: { lossWei: lossWei.toString(), thresholdWei: thresholdWei.toString(), pct } },
+                actual: { ethDailyLoss: body.dailyLoss.byChain?.eth ?? null },
+            });
+            // Counterpart of the old pin (one summed amount next to the percentage): per chain, in the
+            // breaker's terms, and no summed amount.
+            expect(body.dailyLoss).toEqual({ limitPct: 10, byChain: { eth: { lossWei: lossWei.toString(), thresholdWei: thresholdWei.toString(), pct } } });
+        },
+    );
 });

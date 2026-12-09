@@ -284,7 +284,10 @@ export class ChainWsOwner {
         return new ethers.WebSocketProvider(() => {
             const ws = new (wsModule().WebSocket)(this.url);
             ws.on('error', (err: unknown) => {
-                wsLog.warn({ chain: this.network, err: errText(err), readyState: ws.readyState, op: 'ws.error' }, 'WebSocket error (handled): the connection is down');
+                wsLog.warn(
+                    { chain: this.network, err: errText(err), readyState: ws.readyState, op: 'ws.error' },
+                    'WebSocket error (handled): the connection is down',
+                );
             });
             return ws as unknown as WebSocketLike;
         }, this.chainId);
@@ -318,7 +321,10 @@ export class ChainWsOwner {
         const timeoutMs = readEnvNumber('RPC_TIMEOUT_MS');
         const timer = setTimeout(() => {
             if (gen !== this.#generation || this.#up || this.#destroyed || provider !== this.#current) return;
-            wsLog.warn({ chain: this.network, generation: gen, timeoutMs, initial: true, op: 'ws.connect.timeout' }, 'The first WebSocket did not open within RPC_TIMEOUT_MS; reconnecting');
+            wsLog.warn(
+                { chain: this.network, generation: gen, timeoutMs, initial: true, op: 'ws.connect.timeout' },
+                'The first WebSocket did not open within RPC_TIMEOUT_MS; reconnecting',
+            );
             this.#generation += 1;
             this.#onDown(gen, false);
         }, timeoutMs);
@@ -351,7 +357,10 @@ export class ChainWsOwner {
             if (!this.#reconnecting && this.#current) {
                 await this.#attachEntry(entry, this.#current, this.#generation, false);
             } else {
-                wsLog.debug({ chain: this.network, subscriber: sub.name, op: 'ws.register.deferred' }, 'Subscriber registered during a reconnect; it is attached on the new connection');
+                wsLog.debug(
+                    { chain: this.network, subscriber: sub.name, op: 'ws.register.deferred' },
+                    'Subscriber registered during a reconnect; it is attached on the new connection',
+                );
             }
         });
     }
@@ -446,7 +455,10 @@ export class ChainWsOwner {
             try {
                 e.sub.onLifecycle(full);
             } catch (err) {
-                wsLog.error({ chain: this.network, subscriber: e.sub.name, event: event.type, err: errText(err), op: 'ws.lifecycle.handler-failed' }, 'A WebSocket lifecycle handler threw (caught)');
+                wsLog.error(
+                    { chain: this.network, subscriber: e.sub.name, event: event.type, err: errText(err), op: 'ws.lifecycle.handler-failed' },
+                    'A WebSocket lifecycle handler threw (caught)',
+                );
             }
         }
     }
@@ -456,12 +468,23 @@ export class ChainWsOwner {
         try {
             detach = await entry.sub.attach(provider, { reconnect, generation: gen });
         } catch (err) {
-            wsLog.error({ chain: this.network, subscriber: entry.sub.name, generation: gen, err: errText(err), op: 'ws.attach.failed' }, 'Attaching a WebSocket subscriber failed');
+            wsLog.error(
+                { chain: this.network, subscriber: entry.sub.name, generation: gen, err: errText(err), op: 'ws.attach.failed' },
+                'Attaching a WebSocket subscriber failed',
+            );
             return;
         }
         if (gen !== this.#generation || this.#destroyed || entry.state !== 'active' || provider !== this.#current || !this.#entries.includes(entry)) {
             wsLog.info(
-                { chain: this.network, subscriber: entry.sub.name, generation: gen, currentGeneration: this.#generation, state: entry.state, destroyed: this.#destroyed, op: 'ws.attach.stale' },
+                {
+                    chain: this.network,
+                    subscriber: entry.sub.name,
+                    generation: gen,
+                    currentGeneration: this.#generation,
+                    state: entry.state,
+                    destroyed: this.#destroyed,
+                    op: 'ws.attach.stale',
+                },
                 'A subscriber attach completed for a replaced connection or a detached subscriber; detached at once',
             );
             await runDetach(detach, this.network, entry.sub.name);
@@ -486,7 +509,10 @@ export class ChainWsOwner {
         let opened = false;
         ws.on('open', () => {
             if (gen !== this.#generation || this.#destroyed || provider !== this.#current) {
-                wsLog.info({ chain: this.network, generation: gen, currentGeneration: this.#generation, op: 'ws.open.stale' }, 'A replaced WebSocket opened late; nothing is attached to it');
+                wsLog.info(
+                    { chain: this.network, generation: gen, currentGeneration: this.#generation, op: 'ws.open.stale' },
+                    'A replaced WebSocket opened late; nothing is attached to it',
+                );
                 return;
             }
             opened = true;
@@ -521,7 +547,10 @@ export class ChainWsOwner {
         this.#reconnecting = true;
         this.#attempts = 0;
         this.#disconnectedAt = Date.now();
-        wsLog.info({ chain: this.network, generation: gen, opened, op: 'ws.disconnected' }, opened ? 'WebSocket connection lost; reconnecting' : 'WebSocket connection failed before it opened; reconnecting');
+        wsLog.info(
+            { chain: this.network, generation: gen, opened, op: 'ws.disconnected' },
+            opened ? 'WebSocket connection lost; reconnecting' : 'WebSocket connection failed before it opened; reconnecting',
+        );
         this.#emit({ type: 'disconnected', attempts: 0, disconnectedMs: 0 });
         void this.#reconnectLoop();
     }
@@ -532,7 +561,8 @@ export class ChainWsOwner {
             await this.#sleepFor(wsReconnectDelayMs(this.#attempts));
             if (this.#destroyed || !this.#reconnecting) return;
             let result: 'opened' | 'retry' | 'stop' = 'retry';
-            let started: { provider: WebSocketProvider; ws: WsWebSocket | null; gen: number; lastLive: number | null; outcome: Promise<OpenOutcome> } | null = null;
+            let started: { provider: WebSocketProvider; ws: WsWebSocket | null; gen: number; lastLive: number | null; outcome: Promise<OpenOutcome> } | null =
+                null;
             try {
                 // Build the attempt's provider in the queue (after the old one is destroyed); wait for
                 // its socket OUTSIDE the queue, so a register, unregister or pause meanwhile is not held
@@ -544,7 +574,10 @@ export class ChainWsOwner {
                 const outcome = await started.outcome;
                 result = await this.#enqueue(() => this.#finishAttempt(provider, ws, gen, outcome));
             } catch (err) {
-                wsLog.error({ chain: this.network, attempt: this.#attempts, err: errText(err), op: 'ws.reconnect.attempt-error' }, 'A WebSocket reconnect attempt threw (caught; the loop retries)');
+                wsLog.error(
+                    { chain: this.network, attempt: this.#attempts, err: errText(err), op: 'ws.reconnect.attempt-error' },
+                    'A WebSocket reconnect attempt threw (caught; the loop retries)',
+                );
                 this.#emit({ type: 'attempt-failed', attempts: this.#attempts, disconnectedMs: Date.now() - this.#disconnectedAt });
                 result = 'retry';
             }
@@ -558,11 +591,22 @@ export class ChainWsOwner {
     }
 
     /** Destroy the old provider and build the attempt's one, in the queue (null: the loop is over). */
-    async #startAttempt(): Promise<{ provider: WebSocketProvider; ws: WsWebSocket | null; gen: number; lastLive: number | null; outcome: Promise<OpenOutcome> } | null> {
+    async #startAttempt(): Promise<{
+        provider: WebSocketProvider;
+        ws: WsWebSocket | null;
+        gen: number;
+        lastLive: number | null;
+        outcome: Promise<OpenOutcome>;
+    } | null> {
         if (this.#destroyed || !this.#reconnecting) return null;
         // The backfill starts after the newest block already covered: delivered live, or read by the
         // previous reconnect's backfill.
-        const lastLive = this.#lastLiveBlock === null ? this.#backfilledThrough : this.#backfilledThrough === null ? this.#lastLiveBlock : Math.max(this.#lastLiveBlock, this.#backfilledThrough);
+        const lastLive =
+            this.#lastLiveBlock === null
+                ? this.#backfilledThrough
+                : this.#backfilledThrough === null
+                  ? this.#lastLiveBlock
+                  : Math.max(this.#lastLiveBlock, this.#backfilledThrough);
         const gen = ++this.#generation;
         const old = this.#current;
         if (old) await destroyQuietly(old, this.network);
@@ -587,7 +631,10 @@ export class ChainWsOwner {
             if (outcome === 'timeout') {
                 // The opening deadline (the generation was invalidated when it fired, so a late
                 // 'open' or the terminated socket's 'close' does nothing): terminate it.
-                wsLog.warn({ chain: this.network, attempt: this.#attempts, timeoutMs: readEnvNumber('RPC_TIMEOUT_MS'), op: 'ws.connect.timeout' }, 'WebSocket did not open within RPC_TIMEOUT_MS; terminated');
+                wsLog.warn(
+                    { chain: this.network, attempt: this.#attempts, timeoutMs: readEnvNumber('RPC_TIMEOUT_MS'), op: 'ws.connect.timeout' },
+                    'WebSocket did not open within RPC_TIMEOUT_MS; terminated',
+                );
             }
             await destroyQuietly(provider, this.network);
             wsLog.warn({ chain: this.network, attempt: this.#attempts, outcome, op: 'ws.reconnect.failed' }, 'WebSocket reconnect attempt failed');
@@ -653,7 +700,10 @@ export class ChainWsOwner {
                 head = await this.#readHead();
             } catch (err) {
                 for (const e of backfillers) this.#owe(e, fromOf(e), 'head-failed');
-                wsLog.warn({ chain: this.network, err: errText(err), op: 'ws.backfill.head-failed' }, 'Reading the head for the reconnect backfill failed; the window is owed and read on the next heartbeat');
+                wsLog.warn(
+                    { chain: this.network, err: errText(err), op: 'ws.backfill.head-failed' },
+                    'Reading the head for the reconnect backfill failed; the window is owed and read on the next heartbeat',
+                );
                 return;
             }
             for (const e of backfillers) {
@@ -671,7 +721,10 @@ export class ChainWsOwner {
                     await e.sub.backfill!(from, head);
                     this.#backfillDone(e, from, head);
                 } catch (err) {
-                    wsLog.error({ chain: this.network, subscriber: e.sub.name, fromBlock: from, toBlock: head, err: errText(err), op: 'ws.backfill.failed' }, 'A subscriber backfill after the reconnect failed; the window is owed and read on the next heartbeat');
+                    wsLog.error(
+                        { chain: this.network, subscriber: e.sub.name, fromBlock: from, toBlock: head, err: errText(err), op: 'ws.backfill.failed' },
+                        'A subscriber backfill after the reconnect failed; the window is owed and read on the next heartbeat',
+                    );
                     this.#owe(e, from, 'failed');
                 }
             }
@@ -687,7 +740,10 @@ export class ChainWsOwner {
     #owe(entry: WsEntry, from: number | null, why: 'failed' | 'head-failed' | 'cut-short' | 'retry-failed'): void {
         if (from === null) return;
         entry.owedFrom = entry.owedFrom === null ? from : Math.min(entry.owedFrom, from);
-        wsLog.warn({ chain: this.network, subscriber: entry.sub.name, owedFrom: entry.owedFrom, why, op: 'ws.backfill.owed' }, 'A subscriber backfill window is owed; it is read again on the next heartbeat');
+        wsLog.warn(
+            { chain: this.network, subscriber: entry.sub.name, owedFrom: entry.owedFrom, why, op: 'ws.backfill.owed' },
+            'A subscriber backfill window is owed; it is read again on the next heartbeat',
+        );
     }
 
     #backfillDone(entry: WsEntry, from: number, head: number): void {
@@ -711,7 +767,10 @@ export class ChainWsOwner {
             try {
                 head = await this.#readHead();
             } catch (err) {
-                wsLog.warn({ chain: this.network, err: errText(err), op: 'ws.backfill.retry-head-failed' }, 'Reading the head for an owed backfill window failed; retried on the next heartbeat');
+                wsLog.warn(
+                    { chain: this.network, err: errText(err), op: 'ws.backfill.retry-head-failed' },
+                    'Reading the head for an owed backfill window failed; retried on the next heartbeat',
+                );
                 return;
             }
             for (const e of owed) {
@@ -722,10 +781,16 @@ export class ChainWsOwner {
                     await e.sub.backfill!(from, head);
                     if (gen !== this.#generation) return;
                     this.#backfillDone(e, from, head);
-                    wsLog.info({ chain: this.network, subscriber: e.sub.name, fromBlock: from, toBlock: head, op: 'ws.backfill.retried' }, 'An owed subscriber backfill window was read');
+                    wsLog.info(
+                        { chain: this.network, subscriber: e.sub.name, fromBlock: from, toBlock: head, op: 'ws.backfill.retried' },
+                        'An owed subscriber backfill window was read',
+                    );
                 } catch (err) {
                     if (gen !== this.#generation) return;
-                    wsLog.error({ chain: this.network, subscriber: e.sub.name, fromBlock: from, toBlock: head, err: errText(err), op: 'ws.backfill.retry-failed' }, 'Reading an owed subscriber backfill window failed; retried on the next heartbeat');
+                    wsLog.error(
+                        { chain: this.network, subscriber: e.sub.name, fromBlock: from, toBlock: head, err: errText(err), op: 'ws.backfill.retry-failed' },
+                        'Reading an owed subscriber backfill window failed; retried on the next heartbeat',
+                    );
                     this.#owe(e, from, 'retry-failed');
                 }
             }
@@ -789,13 +854,19 @@ export class ChainWsOwner {
                 // Plan 24-24 Task 5 (AUD-TX-035, IN-17): read owed backfill windows again (over HTTP).
                 void this.#retryOwed(gen);
                 if (raw.readyState !== WS_READY_STATE_OPEN) {
-                    wsLog.debug({ chain: this.network, readyState: raw.readyState, op: 'ws.heartbeat.not-open' }, 'WebSocket heartbeat skipped: the socket is not open');
+                    wsLog.debug(
+                        { chain: this.network, readyState: raw.readyState, op: 'ws.heartbeat.not-open' },
+                        'WebSocket heartbeat skipped: the socket is not open',
+                    );
                     return;
                 }
                 alive = false;
                 raw.ping();
             } catch (err) {
-                wsLog.error({ chain: this.network, err: errText(err), op: 'ws.heartbeat.tick-failed' }, 'WebSocket heartbeat tick failed (caught; the timer keeps running)');
+                wsLog.error(
+                    { chain: this.network, err: errText(err), op: 'ws.heartbeat.tick-failed' },
+                    'WebSocket heartbeat tick failed (caught; the timer keeps running)',
+                );
             }
         }, WS_HEARTBEAT_INTERVAL_MS);
 
@@ -843,7 +914,10 @@ export class ChainWsOwner {
             );
             ws.terminate();
         } catch (err) {
-            wsLog.warn({ chain: this.network, err: errText(err), op: 'ws.health.check-failed' }, 'The WebSocket health check failed (it runs again next interval)');
+            wsLog.warn(
+                { chain: this.network, err: errText(err), op: 'ws.health.check-failed' },
+                'The WebSocket health check failed (it runs again next interval)',
+            );
         }
     }
 }

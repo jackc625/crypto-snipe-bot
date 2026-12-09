@@ -60,9 +60,13 @@ function expectRailedNoNetwork(runId: string): void {
     const entries: Array<{ kind: string }> = [];
     for (const name of fs.readdirSync(dir)) {
         if (!name.endsWith('.jsonl')) continue;
-        for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n')) if (line.trim() !== '') entries.push(JSON.parse(line) as { kind: string });
+        for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n'))
+            if (line.trim() !== '') entries.push(JSON.parse(line) as { kind: string });
     }
-    expect(entries.some((e) => e.kind === 'worker-start'), 'the child ran with the rails').toBe(true);
+    expect(
+        entries.some((e) => e.kind === 'worker-start'),
+        'the child ran with the rails',
+    ).toBe(true);
     expect(entries.filter((e) => e.kind.startsWith('net-') || /deny|blocked|tripwire/.test(e.kind))).toEqual([]);
 }
 
@@ -78,14 +82,23 @@ describe('AUD-DB-005: LOG_LEVEL in .env is never applied, because the logger is 
         fs.writeFileSync(path.join(cwd, '.env'), 'LOG_LEVEL=debug\n');
 
         const ledgerRunId = newCaseId('order');
-        const r = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE], { cwd, withVitestEnv: false, ledgerRunId, timeoutMs: CHILD_TIMEOUT_MS });
+        const r = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE], {
+            cwd,
+            withVitestEnv: false,
+            ledgerRunId,
+            timeoutMs: CHILD_TIMEOUT_MS,
+        });
         onTestFailed(() => {
             console.error(`[AUD-DB-005] ${describeRun(r)}`);
         });
         // The path check (AC-09): the child ran to its result line under the rails.
         expect(r.stdout, 'the fixture reported no setup error').not.toContain('FIXTURE_SETUP_ERROR');
         expect(r.status, 'the child exited 0').toBe(0);
-        const last = r.stdout.split(/\r?\n/).filter((l) => l.trim() !== '').pop() ?? '';
+        const last =
+            r.stdout
+                .split(/\r?\n/)
+                .filter((l) => l.trim() !== '')
+                .pop() ?? '';
         const result = JSON.parse(last) as { vitest: boolean; levelFromConfigFile: string | null; loggerLevel: string };
         expectRailedNoNetwork(ledgerRunId);
         // The proof is about production: VITEST was unset and src/config really loaded the .env file.

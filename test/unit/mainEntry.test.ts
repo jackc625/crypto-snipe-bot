@@ -275,7 +275,10 @@ describe('SAFE-04 boot entry', () => {
             });
             expect(calls).toContain('process.exit(1)');
             expect(calls.filter((c) => /\bstartMultiChainBot\s*\(/.test(c))).toEqual([]);
-            expect(strings.some((s) => s.includes(entry.file)), JSON.stringify(strings)).toBe(true);
+            expect(
+                strings.some((s) => s.includes(entry.file)),
+                JSON.stringify(strings),
+            ).toBe(true);
         },
         // The walk builds one program over src/ once per file run (whichever of (4)-(6) runs first):
         // 0.5 to 0.6 s alone; an explicit limit because the unit default is 5 s.

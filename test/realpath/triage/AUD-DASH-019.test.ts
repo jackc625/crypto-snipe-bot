@@ -61,44 +61,75 @@ function effectCleanups(root: ts.Node): ts.Node[] {
 }
 
 describe('AUD-DASH-019: the job panel loops on a gone job, cannot be closed, outlives the page and is lost on reload', () => {
-    it('job-404-polls-forever: a job id the restarted bot no longer knows keeps the panel polling and retrying, with no Close and no stop at unmount', { timeout: 120_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV }, db: { file: createTempDbFile() } })) as Scenario<'v2'>;
-        const first = await openDashboard(sc);
-        const press = await first.dash.request('POST', '/api/controls/emergency-sell', { cookie: first.cookie });
-        const jobId = (press.body as { jobId?: unknown }).jobId;
-        expect(typeof jobId).toBe('string');
-        expect((await first.dash.request('GET', `/api/controls/jobs/${String(jobId)}`, { cookie: first.cookie })).status).toBe(200);
+    it(
+        'job-404-polls-forever: a job id the restarted bot no longer knows keeps the panel polling and retrying, with no Close and no stop at unmount',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = (await createScenario({
+                chain: 'eth',
+                dexType: 'v2',
+                overrides: { ...LOOPBACK_DASHBOARD_ENV },
+                db: { file: createTempDbFile() },
+            })) as Scenario<'v2'>;
+            const first = await openDashboard(sc);
+            const press = await first.dash.request('POST', '/api/controls/emergency-sell', { cookie: first.cookie });
+            const jobId = (press.body as { jobId?: unknown }).jobId;
+            expect(typeof jobId).toBe('string');
+            expect((await first.dash.request('GET', `/api/controls/jobs/${String(jobId)}`, { cookie: first.cookie })).status).toBe(200);
 
-        await restartGraph(sc);
-        const second = await openDashboard(sc);
-        const gone = await second.dash.request('GET', `/api/controls/jobs/${String(jobId)}`, { cookie: second.cookie });
-        expect(gone.status, 'the restarted bot no longer knows the job').toBe(404);
+            await restartGraph(sc);
+            const second = await openDashboard(sc);
+            const gone = await second.dash.request('GET', `/api/controls/jobs/${String(jobId)}`, { cookie: second.cookie });
+            expect(gone.status, 'the restarted bot no longer knows the job').toBe(404);
 
-        let view = initialJobView(String(jobId));
-        for (let i = 0; i < 5; i++) view = nextPoll(view, { status: gone.status, body: gone.body });
+            let view = initialJobView(String(jobId));
+            for (let i = 0; i < 5; i++) view = nextPoll(view, { status: gone.status, body: gone.body });
 
-        const panel = dashboardSource('components/EmergencyJobPanel.tsx');
-        // The close button (the element whose onClick is onClose): is it under a `... && (...)` whose left side reads
-        // keepPolling?
-        const closeButtons = nodesUnder(panel.file).filter(
-            (n): n is ts.JsxAttribute => ts.isJsxAttribute(n) && n.name.getText() === 'onClick' && n.initializer !== undefined && /^\{\s*onClose\s*\}$/.test(n.initializer.getText()),
-        );
-        expect(closeButtons.length, 'the panel has a close button').toBe(1);
-        const closeGatedOnPolling = closeButtons.every((t) =>
-            nodesUnder(panel.file).some((n) => ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && /keepPolling/.test(n.left.getText()) && n.right.pos <= t.pos && t.end <= n.right.end),
-        );
-        const page = dashboardSource('pages/ChainControls.tsx');
-        const cleanupClearsId = effectCleanups(page.file).some((c) =>
-            nodesUnder(c).some((n) => ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && n.left.getText() === 'pollingJobId.current' && n.right.kind === ts.SyntaxKind.NullKeyword),
-        );
+            const panel = dashboardSource('components/EmergencyJobPanel.tsx');
+            // The close button (the element whose onClick is onClose): is it under a `... && (...)` whose left side reads
+            // keepPolling?
+            const closeButtons = nodesUnder(panel.file).filter(
+                (n): n is ts.JsxAttribute =>
+                    ts.isJsxAttribute(n) &&
+                    n.name.getText() === 'onClick' &&
+                    n.initializer !== undefined &&
+                    /^\{\s*onClose\s*\}$/.test(n.initializer.getText()),
+            );
+            expect(closeButtons.length, 'the panel has a close button').toBe(1);
+            const closeGatedOnPolling = closeButtons.every((t) =>
+                nodesUnder(panel.file).some(
+                    (n) =>
+                        ts.isBinaryExpression(n) &&
+                        n.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
+                        /keepPolling/.test(n.left.getText()) &&
+                        n.right.pos <= t.pos &&
+                        t.end <= n.right.end,
+                ),
+            );
+            const page = dashboardSource('pages/ChainControls.tsx');
+            const cleanupClearsId = effectCleanups(page.file).some((c) =>
+                nodesUnder(c).some(
+                    (n) =>
+                        ts.isBinaryExpression(n) &&
+                        n.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+                        n.left.getText() === 'pollingJobId.current' &&
+                        n.right.kind === ts.SyntaxKind.NullKeyword,
+                ),
+            );
 
-        // closes-finding: AUD-DASH-019
-        fixedBug(ctx, 'AUD-DASH-019', {
-            claim: 'job-404-polls-forever',
-            correct: { keepPollingAfterFive404s: false, message: GONE_MESSAGE, closeWhileRunning: true, unmountStopsPolling: true },
-            actual: { keepPollingAfterFive404s: view.keepPolling, message: view.error, closeWhileRunning: !closeGatedOnPolling, unmountStopsPolling: cleanupClearsId },
-        });
-    });
+            // closes-finding: AUD-DASH-019
+            fixedBug(ctx, 'AUD-DASH-019', {
+                claim: 'job-404-polls-forever',
+                correct: { keepPollingAfterFive404s: false, message: GONE_MESSAGE, closeWhileRunning: true, unmountStopsPolling: true },
+                actual: {
+                    keepPollingAfterFive404s: view.keepPolling,
+                    message: view.error,
+                    closeWhileRunning: !closeGatedOnPolling,
+                    unmountStopsPolling: cleanupClearsId,
+                },
+            });
+        },
+    );
 
     it('job-lost-on-reload: a running job cannot be read back without its id, so a reloaded page loses the panel', { timeout: 240_000 }, async (ctx) => {
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
@@ -118,7 +149,12 @@ describe('AUD-DASH-019: the job panel loops on a gone job, cannot be closed, out
         // answer into the running job's view.
         const mountEffects = callsOf(page.file, 'useEffect').filter((c) => stringTextsUnder(c).some((t) => t.includes('/api/controls/jobs/current')));
         const reattached = currentJobView({ status: current.status, body: current.body });
-        const readOnMount = mountEffects.length === 1 && callsOf(mountEffects[0], 'currentJobView').length === 1 && reattached !== null && reattached.jobId === jobId && reattached.keepPolling;
+        const readOnMount =
+            mountEffects.length === 1 &&
+            callsOf(mountEffects[0], 'currentJobView').length === 1 &&
+            reattached !== null &&
+            reattached.jobId === jobId &&
+            reattached.keepPolling;
 
         // closes-finding: AUD-DASH-019
         fixedBug(ctx, 'AUD-DASH-019', {

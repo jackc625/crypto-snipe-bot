@@ -45,7 +45,7 @@ export function useApi<T>(url: string, options?: RequestInit): UseApiResult<T> {
           throw new Error(`Failed to load data. Check that the bot is running and try again.`);
         }
 
-        const json = await response.json() as T;
+        const json = (await response.json()) as T;
         if (!cancelled) {
           setData(json);
         }

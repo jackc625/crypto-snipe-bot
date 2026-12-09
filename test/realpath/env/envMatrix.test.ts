@@ -294,7 +294,12 @@ const LOGGED_LEVELS: ReadonlySet<string> = new Set(['warn', 'error', 'fatal']);
  * `raised` holds the errors earlier modules of the same case ended with: the same error object
  * caught again means an import raised that module's failure again, recorded as `from`.
  */
-async function evaluateModule<T>(label: ModuleLabel, raised: Map<unknown, ModuleLabel>, load: () => Promise<T>, observe?: (loaded: T) => unknown): Promise<ModuleOutcome> {
+async function evaluateModule<T>(
+    label: ModuleLabel,
+    raised: Map<unknown, ModuleLabel>,
+    load: () => Promise<T>,
+    observe?: (loaded: T) => unknown,
+): Promise<ModuleOutcome> {
     const start = recordedLogs().length;
     let end: number | null = null;
     const logs = (): LogLine[] =>
@@ -336,20 +341,39 @@ function riskProbes(risk: RiskModule, dbm: DbModule): Record<string, Probe> {
     const now = Math.floor(Date.now() / 1000);
     let n = 0;
     let lastId = 0;
-    const insert = (chain: string, action: 'buy' | 'sell', status: 'pending' | 'sold', amountIn: string | null, amountOut: string | null, token?: string, buyTradeId?: number): string => {
+    const insert = (
+        chain: string,
+        action: 'buy' | 'sell',
+        status: 'pending' | 'sold',
+        amountIn: string | null,
+        amountOut: string | null,
+        token?: string,
+        buyTradeId?: number,
+    ): string => {
         n += 1;
         const t = token ?? testAddress(0x7000 + n).toLowerCase();
-        lastId = Number(dbm.insertTrade.run({
-            // Plan 24-09 Task 8 (AUD-DB-002, D-21): rows store native amounts in wei, as the bot's writers do
-            // (a buy's amount_in, a sell's amount_out); the probe amounts below are given in ETH.
-            token: t, chain, action, txHash: null, block: null, timestamp: now,
-            amountIn: amountIn === null ? null : action === 'buy' ? parseEther(amountIn).toString() : amountIn,
-            amountOut: amountOut === null ? null : parseEther(amountOut).toString(),
-            gasCost: null, priceAtAction: null,
-            status, poolType: 'v2', feeTier: null, dexName: 'uniswap-v2',
-            // Plan 24-09 Task 9 (AUD-DB-013, D-21): a sell row names its buy, as the bot's sell writers do.
-            buyTradeId: buyTradeId ?? null,
-        }).lastInsertRowid);
+        lastId = Number(
+            dbm.insertTrade.run({
+                // Plan 24-09 Task 8 (AUD-DB-002, D-21): rows store native amounts in wei, as the bot's writers do
+                // (a buy's amount_in, a sell's amount_out); the probe amounts below are given in ETH.
+                token: t,
+                chain,
+                action,
+                txHash: null,
+                block: null,
+                timestamp: now,
+                amountIn: amountIn === null ? null : action === 'buy' ? parseEther(amountIn).toString() : amountIn,
+                amountOut: amountOut === null ? null : parseEther(amountOut).toString(),
+                gasCost: null,
+                priceAtAction: null,
+                status,
+                poolType: 'v2',
+                feeTier: null,
+                dexName: 'uniswap-v2',
+                // Plan 24-09 Task 9 (AUD-DB-013, D-21): a sell row names its buy, as the bot's sell writers do.
+                buyTradeId: buyTradeId ?? null,
+            }).lastInsertRowid,
+        );
         return t;
     };
     const clear = (): void => {
@@ -604,8 +628,7 @@ describe('env matrix (CHAR-03: AC-27, AC-28, AC-29, Amendment A-1)', () => {
         }
         const env = Object.fromEntries(b.list.map((k) => [k, validValue(k)]));
         const text = fileText({
-            about:
-                'Plan 23-23 env snapshot (CHAR-03). env: every variable the config module, the chain registry and the risk gate read, at its valid value. outcome: what each module parses from that; risk.value.probes are the real canSnipe under one state per risk setting. Each <VAR>.json varies only VAR and records only the fields that differ from this outcome, at the same path ({"$absent":true} = removed; arrays whole). Written only by npm run recordings:update; see test/realpath/env/envMatrix.test.ts.',
+            about: 'Plan 23-23 env snapshot (CHAR-03). env: every variable the config module, the chain registry and the risk gate read, at its valid value. outcome: what each module parses from that; risk.value.probes are the real canSnipe under one state per risk setting. Each <VAR>.json varies only VAR and records only the fields that differ from this outcome, at the same path ({"$absent":true} = removed; arrays whole). Written only by npm run recordings:update; see test/realpath/env/envMatrix.test.ts.',
             env,
             outcome: b.outcome,
         });
@@ -655,7 +678,9 @@ describe('env matrix (CHAR-03: AC-27, AC-28, AC-29, Amendment A-1)', () => {
         // 24-09 Task 1, AUD-DB-001, D-19; before it, abc parsed to NaN and the rule never fired).
         const exposure = doc((await evaluateCase(b.list, { name: 'MAX_TOTAL_EXPOSURE', value: 'abc' }, b.found)).outcome) as CaseOutcome;
         expect(exposure.risk.kind).toBe('threw');
-        expect(JSON.stringify((exposure.risk as { error: unknown }).error)).toContain('MAX_TOTAL_EXPOSURE (set to abc) is not valid: expected number from 0 to 1000000');
+        expect(JSON.stringify((exposure.risk as { error: unknown }).error)).toContain(
+            'MAX_TOTAL_EXPOSURE (set to abc) is not valid: expected number from 0 to 1000000',
+        );
     });
 
     // Five children in sequence, each ts-node on the config module (about 2 s each). Measured
@@ -668,14 +693,22 @@ describe('env matrix (CHAR-03: AC-27, AC-28, AC-29, Amendment A-1)', () => {
             const runId = `case-env-vitest-${c.key}-${process.pid}-${Math.random().toString(36).slice(2, 10)}`;
             try {
                 fs.writeFileSync(path.join(tmp, '.env'), FAKE_ENV_LINE);
-                const r = spawnRailedChild(process.execPath, [TS_NODE_BIN, FLAG_CHILD, c.key], { cwd: tmp, withVitestEnv: false, timeoutMs: CHILD_TIMEOUT_MS, ledgerRunId: runId });
+                const r = spawnRailedChild(process.execPath, [TS_NODE_BIN, FLAG_CHILD, c.key], {
+                    cwd: tmp,
+                    withVitestEnv: false,
+                    timeoutMs: CHILD_TIMEOUT_MS,
+                    ledgerRunId: runId,
+                });
                 const ledger = takeCaseLedger(runId);
                 expect(r.status, `child ${c.key}: status ${String(r.status)}\nstderr:\n${r.stderr.slice(-2000)}`).toBe(0);
                 // The child ran railed (its preload wrote worker-start) and reached no protected
                 // path: dotenv resolves .env against the cwd, the temp folder, so the repo's .env is
                 // never even attempted and no rail had anything to block (no env-read-blocked, no
                 // deny). Measured 2026-11-12: each child's ledger is exactly one worker-start.
-                expect(ledger.map((e) => e.kind), `child ${c.key} ledger`).toEqual(['worker-start']);
+                expect(
+                    ledger.map((e) => e.kind),
+                    `child ${c.key} ledger`,
+                ).toEqual(['worker-start']);
                 const out = JSON.parse(lastLine(r.stdout)) as { dotenvLoaded: boolean };
                 // When dotenv loads, it loads the one line of the fake file and nothing else.
                 if (out.dotenvLoaded) expect(r.stdout, `child ${c.key} stdout`).toContain('injecting env (1) from .env');

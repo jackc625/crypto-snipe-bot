@@ -42,7 +42,9 @@ function bannerBody(chains: string[]): string {
     );
     expect(body, 'the banner body paragraph').toBeDefined();
     const trips = Object.fromEntries(chains.map((c) => [c, TRIP(c)]));
-    return jsxText(body!, { trips, trippedChains: chains, isSingle: chains.length === 1, single: chains.length === 1 ? trips[chains[0]] : null, breakerBody }).replace(/\s+/g, ' ').trim();
+    return jsxText(body!, { trips, trippedChains: chains, isSingle: chains.length === 1, single: chains.length === 1 ? trips[chains[0]] : null, breakerBody })
+        .replace(/\s+/g, ' ')
+        .trim();
 }
 
 /** How many Anti-Rug Monitor tiles the Overview renders for two enabled chains: one per entry of the list it maps over. */
@@ -52,7 +54,9 @@ function tilesForTwoChains(): number {
         (n) => (ts.isJsxSelfClosingElement(n) || ts.isJsxOpeningElement(n)) && n.tagName.getText() === 'AntiRugMonitorTile',
     );
     expect(tiles, "the Overview's Anti-Rug Monitor tile element").toHaveLength(1);
-    const map = ancestorsOf(tiles[0]).find((a): a is ts.CallExpression => ts.isCallExpression(a) && ts.isPropertyAccessExpression(a.expression) && a.expression.name.text === 'map');
+    const map = ancestorsOf(tiles[0]).find(
+        (a): a is ts.CallExpression => ts.isCallExpression(a) && ts.isPropertyAccessExpression(a.expression) && a.expression.name.text === 'map',
+    );
     if (!map) return 1;
     const listInit = variableInit(page, (map.expression as ts.PropertyAccessExpression).expression.getText());
     const call = listInit ? callsOf(listInit, 'antiRugTileChains')[0] : undefined;
@@ -61,7 +65,7 @@ function tilesForTwoChains(): number {
     return antiRugTileChains([{ name: 'eth' }, { name: 'bsc' }], [], {}, {}).length;
 }
 
-describe('AUD-DASH-024: the breaker banner\'s wording and the Overview\'s single anti-rug chain', () => {
+describe("AUD-DASH-024: the breaker banner's wording and the Overview's single anti-rug chain", () => {
     it('banner-wording-single-chain-tile: the body says "paused" against "HALTED", "this chain" for two chains, and the Overview has one anti-rug tile for two enabled chains', (ctx) => {
         const one = bannerBody(['eth']);
         const two = bannerBody(['eth', 'bsc']);

@@ -3,12 +3,7 @@
 // All .todo stubs from Phase 7 replaced with real test implementations.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import {
-    createMockExitState,
-    createMockTiers,
-    priceSequences,
-    createMockExitStateRow,
-} from '../fixtures/exitEngine.fixtures';
+import { createMockExitState, createMockTiers, priceSequences, createMockExitStateRow } from '../fixtures/exitEngine.fixtures';
 
 // ---- Mock dependencies that exitEngine.ts imports at top level ----
 
@@ -90,15 +85,15 @@ vi.mock('../../src/utils/txManager', () => ({
 }));
 
 // Import after mocks
-let parsePartialSellTargets: typeof import('../../src/exitEngine')['parsePartialSellTargets'];
-let computeUrgencyMultiplier: typeof import('../../src/exitEngine')['computeUrgencyMultiplier'];
-let computeEffectiveTrailingPct: typeof import('../../src/exitEngine')['computeEffectiveTrailingPct'];
-let getUnfilledTiers: typeof import('../../src/exitEngine')['getUnfilledTiers'];
-let calculatePartialSellAmount: typeof import('../../src/exitEngine')['calculatePartialSellAmount'];
-let VolatilityTracker: typeof import('../../src/exitEngine')['VolatilityTracker'];
-let serializeExitState: typeof import('../../src/exitEngine')['serializeExitState'];
-let deserializeExitState: typeof import('../../src/exitEngine')['deserializeExitState'];
-let exitConfig: typeof import('../../src/exitEngine')['exitConfig'];
+let parsePartialSellTargets: (typeof import('../../src/exitEngine'))['parsePartialSellTargets'];
+let computeUrgencyMultiplier: (typeof import('../../src/exitEngine'))['computeUrgencyMultiplier'];
+let computeEffectiveTrailingPct: (typeof import('../../src/exitEngine'))['computeEffectiveTrailingPct'];
+let getUnfilledTiers: (typeof import('../../src/exitEngine'))['getUnfilledTiers'];
+let calculatePartialSellAmount: (typeof import('../../src/exitEngine'))['calculatePartialSellAmount'];
+let VolatilityTracker: (typeof import('../../src/exitEngine'))['VolatilityTracker'];
+let serializeExitState: (typeof import('../../src/exitEngine'))['serializeExitState'];
+let deserializeExitState: (typeof import('../../src/exitEngine'))['deserializeExitState'];
+let exitConfig: (typeof import('../../src/exitEngine'))['exitConfig'];
 
 beforeEach(async () => {
     const mod = await import('../../src/exitEngine');
@@ -363,37 +358,37 @@ describe('State persistence', () => {
         const savedTiers = exitConfig.partialSellTiers;
         exitConfig.partialSellTiers = [{ multiple: 2, percent: 50 }];
         try {
-        const serialized = serializeExitState(state);
-        expect(serialized.tradeId).toBe(42);
-        expect(serialized.trailingActivated).toBe(1);
-        expect(serialized.partialTiersCompleted).toBe('[]');
-        expect(serialized.partialTiersCompletedTargets).toBe('["2"]');
-        expect(serialized.tiersLegacy).toBe(0);
-        expect(serialized.originalTokenAmount).toBe('1000000000000000000');
+            const serialized = serializeExitState(state);
+            expect(serialized.tradeId).toBe(42);
+            expect(serialized.trailingActivated).toBe(1);
+            expect(serialized.partialTiersCompleted).toBe('[]');
+            expect(serialized.partialTiersCompletedTargets).toBe('["2"]');
+            expect(serialized.tiersLegacy).toBe(0);
+            expect(serialized.originalTokenAmount).toBe('1000000000000000000');
 
-        // Deserialize as if from DB
-        const row = {
-            trade_id: serialized.tradeId,
-            entry_price: serialized.entryPrice,
-            high_water_mark: serialized.highWaterMark,
-            trailing_activated: serialized.trailingActivated,
-            partial_tiers_completed: serialized.partialTiersCompleted,
-            partial_tiers_completed_targets: serialized.partialTiersCompletedTargets,
-            tiers_legacy: serialized.tiersLegacy,
-            original_token_amount: serialized.originalTokenAmount,
-            urgency_start_ts: serialized.urgencyStartTs,
-            volatility_samples: serialized.volatilitySamples,
-        };
+            // Deserialize as if from DB
+            const row = {
+                trade_id: serialized.tradeId,
+                entry_price: serialized.entryPrice,
+                high_water_mark: serialized.highWaterMark,
+                trailing_activated: serialized.trailingActivated,
+                partial_tiers_completed: serialized.partialTiersCompleted,
+                partial_tiers_completed_targets: serialized.partialTiersCompletedTargets,
+                tiers_legacy: serialized.tiersLegacy,
+                original_token_amount: serialized.originalTokenAmount,
+                urgency_start_ts: serialized.urgencyStartTs,
+                volatility_samples: serialized.volatilitySamples,
+            };
 
-        const deserialized = deserializeExitState(row);
-        expect(deserialized.tradeId).toBe(42);
-        expect(deserialized.entryPrice).toBe(1000);
-        expect(deserialized.highWaterMark).toBe(2500);
-        expect(deserialized.trailingActivated).toBe(true);
-        expect(deserialized.completedTierIndices.has(0)).toBe(true);
-        expect(deserialized.completedTierIndices.size).toBe(1);
-        expect(deserialized.tiersLegacy).toBe(false);
-        expect(deserialized.originalTokenAmount).toBe(1000000000000000000n);
+            const deserialized = deserializeExitState(row);
+            expect(deserialized.tradeId).toBe(42);
+            expect(deserialized.entryPrice).toBe(1000);
+            expect(deserialized.highWaterMark).toBe(2500);
+            expect(deserialized.trailingActivated).toBe(true);
+            expect(deserialized.completedTierIndices.has(0)).toBe(true);
+            expect(deserialized.completedTierIndices.size).toBe(1);
+            expect(deserialized.tiersLegacy).toBe(false);
+            expect(deserialized.originalTokenAmount).toBe(1000000000000000000n);
         } finally {
             exitConfig.partialSellTiers = savedTiers;
         }

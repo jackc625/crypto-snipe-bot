@@ -34,14 +34,26 @@ describe('getLogsChunked: inclusive chunks of at most chunkSize blocks, in order
     it('chunk size 1: one request per block', async () => {
         const p = recordingProvider();
         const logs = await getLogsChunked(p, FILTER, 100, 103, 1);
-        expect(ranges(p.calls)).toEqual([[100, 100], [101, 101], [102, 102], [103, 103]]);
+        expect(ranges(p.calls)).toEqual([
+            [100, 100],
+            [101, 101],
+            [102, 102],
+            [103, 103],
+        ]);
         expect(logs.map((l) => l.blockNumber)).toEqual([100, 101, 102, 103]);
     });
 
     it('chunk size 10 (the ETH cap): exact boundaries, the last chunk shrinks to toBlock', async () => {
         const p = recordingProvider();
         const logs = await getLogsChunked(p, FILTER, 100, 150, 10);
-        expect(ranges(p.calls)).toEqual([[100, 109], [110, 119], [120, 129], [130, 139], [140, 149], [150, 150]]);
+        expect(ranges(p.calls)).toEqual([
+            [100, 109],
+            [110, 119],
+            [120, 129],
+            [130, 139],
+            [140, 149],
+            [150, 150],
+        ]);
         expect(logs).toHaveLength(51);
         expect(logs.map((l) => l.blockNumber)).toEqual(Array.from({ length: 51 }, (_, i) => 100 + i));
     });
@@ -49,13 +61,20 @@ describe('getLogsChunked: inclusive chunks of at most chunkSize blocks, in order
     it('chunk size 10: a range that ends exactly on a chunk boundary has no extra chunk', async () => {
         const p = recordingProvider();
         await getLogsChunked(p, FILTER, 0, 19, 10);
-        expect(ranges(p.calls)).toEqual([[0, 9], [10, 19]]);
+        expect(ranges(p.calls)).toEqual([
+            [0, 9],
+            [10, 19],
+        ]);
     });
 
-    it('chunk size 500 (the other chains\' cap): exact boundaries', async () => {
+    it("chunk size 500 (the other chains' cap): exact boundaries", async () => {
         const p = recordingProvider();
         const logs = await getLogsChunked(p, FILTER, 1_000, 2_200, 500);
-        expect(ranges(p.calls)).toEqual([[1_000, 1_499], [1_500, 1_999], [2_000, 2_200]]);
+        expect(ranges(p.calls)).toEqual([
+            [1_000, 1_499],
+            [1_500, 1_999],
+            [2_000, 2_200],
+        ]);
         expect(logs).toHaveLength(1_201);
     });
 
@@ -72,7 +91,7 @@ describe('getLogsChunked: inclusive chunks of at most chunkSize blocks, in order
         expect(p.calls).toEqual([]);
     });
 
-    it('every chunk carries the caller\'s address and topics unchanged', async () => {
+    it("every chunk carries the caller's address and topics unchanged", async () => {
         const p = recordingProvider();
         await getLogsChunked(p, FILTER, 1, 25, 10);
         expect(p.calls.every((c) => c.address === FILTER.address && c.topics === FILTER.topics)).toBe(true);
@@ -86,7 +105,11 @@ describe('getLogsChunked: inclusive chunks of at most chunkSize blocks, in order
         );
         expect(err?.message).toBe('getLogsChunked: eth_getLogs for blocks 120-129 failed (chunk 3 of 6, 2 read): query returned more than 10000 results');
         expect((err?.cause as Error | undefined)?.message).toBe('query returned more than 10000 results');
-        expect(ranges(p.calls)).toEqual([[100, 109], [110, 119], [120, 129]]);
+        expect(ranges(p.calls)).toEqual([
+            [100, 109],
+            [110, 119],
+            [120, 129],
+        ]);
     });
 
     it('a request that never answers is bounded by RPC_TIMEOUT_MS and names its range', async () => {
@@ -101,7 +124,9 @@ describe('getLogsChunked: inclusive chunks of at most chunkSize blocks, in order
             );
             await vi.advanceTimersByTimeAsync(999);
             let settled = false;
-            void outcome.then(() => { settled = true; });
+            void outcome.then(() => {
+                settled = true;
+            });
             await vi.advanceTimersByTimeAsync(0);
             expect(settled, 'still waiting just before RPC_TIMEOUT_MS').toBe(false);
             await vi.advanceTimersByTimeAsync(1);
@@ -122,7 +147,14 @@ describe('getLogsChunked: inclusive chunks of at most chunkSize blocks, in order
     });
 
     it('chunkRanges is the same chunking without a provider', () => {
-        expect(chunkRanges(100, 150, 10)).toEqual([[100, 109], [110, 119], [120, 129], [130, 139], [140, 149], [150, 150]]);
+        expect(chunkRanges(100, 150, 10)).toEqual([
+            [100, 109],
+            [110, 119],
+            [120, 129],
+            [130, 139],
+            [140, 149],
+            [150, 150],
+        ]);
         expect(chunkRanges(5, 4, 10)).toEqual([]);
     });
 });

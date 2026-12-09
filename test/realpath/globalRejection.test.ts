@@ -90,7 +90,10 @@ function expectLoopbackOnly(runId: string): void {
         if (!name.endsWith('.jsonl')) continue;
         for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n')) if (line.trim() !== '') entries.push(JSON.parse(line) as LedgerEntry);
     }
-    expect(entries.some((e) => e.kind === 'worker-start'), 'the child ran with the rails').toBe(true);
+    expect(
+        entries.some((e) => e.kind === 'worker-start'),
+        'the child ran with the rails',
+    ).toBe(true);
     const allowed = entries.filter((e) => e.kind === 'net-allow');
     expect(allowed.length, 'the child used the loopback chain').toBeGreaterThan(0);
     expect(allowed.filter((e) => typeof e.target !== 'object' || e.target === null || e.target.class !== 'loopback')).toEqual([]);
@@ -106,7 +109,9 @@ function lines(r: ChildRun): string[] {
 }
 
 function marker(r: ChildRun, name: string): string | undefined {
-    return lines(r).find((l) => l === name || l.startsWith(`${name} `))?.slice(name.length + 1);
+    return lines(r)
+        .find((l) => l === name || l.startsWith(`${name} `))
+        ?.slice(name.length + 1);
 }
 
 interface ChildLog {
@@ -157,7 +162,8 @@ function exitState(r: ChildRun): { code: number; dbOpen: boolean; wsDestroyed: b
 /** The checker and every non-dead anti-rug allowlist address carry contract code, as on mainnet. */
 function deployContracts(sc: Scenario): void {
     sc.node.setCode(sc.checker, CONTRACT_CODE);
-    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3]) if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, CONTRACT_CODE);
+    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3])
+        if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, CONTRACT_CODE);
 }
 
 function startChild(mode: string, url: { httpUrl: string; wsUrl: string }, dbFile: string, token: string | undefined, runId: string): Promise<ChildRun> {
@@ -232,7 +238,10 @@ function expectEveryStageOnce(run: ChildRun, exitCode: number): void {
     expect(byOp(run, 'shutdown.stage.skipped-not-started')).toEqual([]);
     expect(byOp(run, 'shutdown.complete')[0].exitCode).toBe(exitCode);
     const order = logs(run)
-        .filter((l) => l.op !== undefined && (['shutdown.cleanup', 'shutdown.api', 'shutdown.drains', 'shutdown.db', 'shutdown.complete'] as string[]).includes(l.op))
+        .filter(
+            (l) =>
+                l.op !== undefined && (['shutdown.cleanup', 'shutdown.api', 'shutdown.drains', 'shutdown.db', 'shutdown.complete'] as string[]).includes(l.op),
+        )
         .map((l) => l.op);
     expect(order).toEqual(['shutdown.cleanup', 'shutdown.api', 'shutdown.drains', 'shutdown.db', 'shutdown.complete']);
     const state = exitState(run);
@@ -306,7 +315,7 @@ describe('the process-level unhandledRejection backstop (D-01, AC-19, AC-20)', (
     );
 
     it(
-        'a rejection inside the boot\'s exit-monitor resume (before the API server, Telegram and the signal listeners): one alert and one controlled shutdown; created stages run, the others are skipped, and the boot stops',
+        "a rejection inside the boot's exit-monitor resume (before the API server, Telegram and the signal listeners): one alert and one controlled shutdown; created stages run, the others are skipped, and the boot stops",
         async () => {
             const run = await resumeHeldChild('during-resume');
             // The boot was inside the exit-monitor resume.

@@ -70,7 +70,9 @@ const WINDOW_MS = 30 * 60_000;
 const PROBE_BOUND = { NONCE_LOCK_WAIT_MS: '3600000' };
 
 function msgLogged(msg: string, from = 0): boolean {
-    return recordedLogs().slice(from).some((l) => l.msg === msg);
+    return recordedLogs()
+        .slice(from)
+        .some((l) => l.msg === msg);
 }
 
 function walletPublicSends(sc: Scenario, fromSubmit = 0): Submitted[] {
@@ -100,7 +102,8 @@ function deliberateTokenB(sc: Scenario<'v2'>): SecondLaunch {
     sc.node.setRead(b.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [b.pair]));
     sc.node.setRead(b.dex.routerAddress, 'swapExactETHForTokensSupportingFeeOnTransferTokens(uint256,address[],address,uint256)', ({ args, value }) => {
         const p = args[1] as string[];
-        if (p.length !== 2 || p[0].toLowerCase() !== sc.weth.toLowerCase() || p[1].toLowerCase() !== b.token.toLowerCase()) return revertReason('UniswapV2Router: INVALID_PATH');
+        if (p.length !== 2 || p[0].toLowerCase() !== sc.weth.toLowerCase() || p[1].toLowerCase() !== b.token.toLowerCase())
+            return revertReason('UniswapV2Router: INVALID_PATH');
         if ((args[3] as bigint) < BigInt(Math.floor(Date.now() / 1000))) return revertReason('UniswapV2Router: EXPIRED');
         const out = (value * 997n * b.reserves.token) / (b.reserves.weth * 1000n + value * 997n);
         if (out < (args[0] as bigint)) return revertReason('UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT');
@@ -109,7 +112,10 @@ function deliberateTokenB(sc: Scenario<'v2'>): SecondLaunch {
     return b;
 }
 
-async function deliberatePublicSent(sc: Scenario<'v2'>, target?: SecondLaunch): Promise<{ buy: Promise<string | null>; publicSend: Submitted; settled(): boolean }> {
+async function deliberatePublicSent(
+    sc: Scenario<'v2'>,
+    target?: SecondLaunch,
+): Promise<{ buy: Promise<string | null>; publicSend: Submitted; settled(): boolean }> {
     // The pair already exists (a deliberate buy is made on a live pair); the factory answers getPair
     // for it, as the real one does, for the record-and-arm step (deliberateTokenB sets B's).
     if (!target) sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
@@ -210,7 +216,10 @@ describe('AUD-TX-002, AUD-BUY-025, AUD-EXIT-009: a wait() with no timeout inside
         expect(probe.startedAt()!).toBeGreaterThanOrEqual(thirdBlockAt);
         expect(msgLogged('TX confirmed')).toBe(true);
         // The handler goes on to record and arm the position.
-        await stepUntilTrue(() => opLogged('exit.monitor.started') && subscribedTo(sc, sc.pair), { what: 'the base V3 position being armed', maxSteps: 20_000 });
+        await stepUntilTrue(() => opLogged('exit.monitor.started') && subscribedTo(sc, sc.pair), {
+            what: 'the base V3 position being armed',
+            maxSteps: 20_000,
+        });
         expect(buyRow(sc)?.status).toBe('pending');
     });
 
@@ -284,7 +293,15 @@ describe('AUD-TX-002, AUD-BUY-025, AUD-EXIT-009: a wait() with no timeout inside
         refuseApproveAtBuy(sc);
         const pos = await heldPosition(sc);
         const fromSubmit = sc.node.submitted.length;
-        const exit = sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, sc.feeTier, 'stop-loss', { kind: 'trade', tradeId: pos.tradeId }, 'triage AUD-EXIT-009');
+        const exit = sc.graph.exitEngine.executeFullSell(
+            sc.ctx,
+            sc.dex,
+            sc.token,
+            sc.feeTier,
+            'stop-loss',
+            { kind: 'trade', tradeId: pos.tradeId },
+            'triage AUD-EXIT-009',
+        );
         let exitSettled = false;
         exit.then(
             () => (exitSettled = true),
@@ -318,7 +335,9 @@ describe('AUD-TX-002, AUD-BUY-025, AUD-EXIT-009: a wait() with no timeout inside
         const [replacement] = replacements;
         expect(replacement.tx.data).toBe(sc.node.submitted.find((s) => s.hash === approve.hash)!.tx.data);
         expect(replacement.tx.maxFeePerGas! * 8n).toBeGreaterThanOrEqual(sc.node.submitted.find((s) => s.hash === approve.hash)!.tx.maxFeePerGas! * 9n);
-        expect(replacement.tx.maxPriorityFeePerGas! * 8n).toBeGreaterThanOrEqual(sc.node.submitted.find((s) => s.hash === approve.hash)!.tx.maxPriorityFeePerGas! * 9n);
+        expect(replacement.tx.maxPriorityFeePerGas! * 8n).toBeGreaterThanOrEqual(
+            sc.node.submitted.find((s) => s.hash === approve.hash)!.tx.maxPriorityFeePerGas! * 9n,
+        );
         expect(opEntries('tx.replaced.stuck').map((o) => o.hash)).toEqual([replacement.hash]);
         expect(sc.node.statusOf(approve.hash)).toBe('replaced');
         expect(sc.node.statusOf(replacement.hash)).toBe('mined');
@@ -343,7 +362,15 @@ describe('AUD-TX-002, AUD-BUY-025, AUD-EXIT-009: a wait() with no timeout inside
         refuseApproveAtBuy(sc);
         const pos = await heldPosition(sc);
         const fromSubmit = sc.node.submitted.length;
-        const exit = sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, sc.feeTier, 'stop-loss', { kind: 'trade', tradeId: pos.tradeId }, 'triage AUD-EXIT-009 control');
+        const exit = sc.graph.exitEngine.executeFullSell(
+            sc.ctx,
+            sc.dex,
+            sc.token,
+            sc.feeTier,
+            'stop-loss',
+            { kind: 'trade', tradeId: pos.tradeId },
+            'triage AUD-EXIT-009 control',
+        );
         let exitResult: boolean | undefined;
         exit.then((v) => (exitResult = v));
         await stepUntilTrue(() => walletPublicSends(sc, fromSubmit).length > 0, { what: 'the exit sending its approval', maxSteps: 20_000 });
@@ -392,7 +419,13 @@ const GWEI = 1_000_000_000n;
 const RUG = {
     verdict: 'unsafe' as const,
     reason: 'three-signal-trigger' as const,
-    signals: { lpRemovedPct: 80, destination: '0x000000000000000000000000000000000000dead', allowlistHit: 'unsafe' as const, sellSimSlippagePct: 90, v2ReservePctBelow: null },
+    signals: {
+        lpRemovedPct: 80,
+        destination: '0x000000000000000000000000000000000000dead',
+        allowlistHit: 'unsafe' as const,
+        sellSimSlippagePct: 90,
+        v2ReservePctBelow: null,
+    },
 };
 
 /** Decimal gwei text to wei (at most 9 decimals). */
@@ -404,7 +437,9 @@ function gweiWei(text: string): bigint {
 /** The wallet's public transactions the node holds as accepted, but those in `held`. */
 function walletAccepted(sc: Scenario, held: ReadonlySet<string>): string[] {
     const w = sc.wallet.address.toLowerCase();
-    return sc.node.submitted.filter((s) => s.route === 'public' && s.status === 'accepted' && (s.tx.from ?? '').toLowerCase() === w && !held.has(s.hash)).map((s) => s.hash);
+    return sc.node.submitted
+        .filter((s) => s.route === 'public' && s.status === 'accepted' && (s.tx.from ?? '').toLowerCase() === w && !held.has(s.hash))
+        .map((s) => s.hash);
 }
 
 /** Fake time at which the test first saw each accepted transaction (to the block time). */
@@ -415,7 +450,10 @@ const seenAt = new Map<string, number>();
  * block includes every accepted public transaction of the wallet except the `held` ones, as the
  * network would. Returns whether `until` held.
  */
-async function driveBlocks(sc: Scenario, opts: { forMs: number; held: Set<string>; until?: () => boolean; holdIf?: (s: Submitted) => boolean }): Promise<boolean> {
+async function driveBlocks(
+    sc: Scenario,
+    opts: { forMs: number; held: Set<string>; until?: () => boolean; holdIf?: (s: Submitted) => boolean },
+): Promise<boolean> {
     const blockMs = BLOCK_MS[sc.chain as TakeoverChain];
     const end = Date.now() + opts.forMs;
     while (Date.now() < end) {
@@ -535,10 +573,15 @@ async function takeoverReadout(w: TwoTokenWorld, d: Dispatch): Promise<TakeoverR
     const preempted = opEntries('buy.preempted-by-antirug').find((e) => String(e.token).toLowerCase() === u.token.toLowerCase());
     const tradeU = sc.graph.db.prepare('SELECT COUNT(*) AS n FROM trades WHERE token = ?').get(u.token) as { n: number };
     const buyOutcome = preempted ? `NONCE_LOCK_PREEMPTED:${String(preempted.via ?? 'other')}` : tradeU.n > 0 ? 'landed' : 'unsettled';
-    const intent = sc.graph.db.prepare('SELECT state, resolution_reason AS reason FROM buy_intents WHERE token = ? ORDER BY id DESC LIMIT 1').get(u.token) as { state: string; reason: string | null } | undefined;
+    const intent = sc.graph.db.prepare('SELECT state, resolution_reason AS reason FROM buy_intents WHERE token = ? ORDER BY id DESC LIMIT 1').get(u.token) as
+        { state: string; reason: string | null } | undefined;
     const { canSnipe } = await import('../../../src/riskManager');
     const risk = canSnipe(sc.ctx.chain.name, sc.ctx.chain.snipeAmount, sc.ctx.chain.maxCapital);
-    const alertsNamingBoth = taker ? recordedAlerts().slice(d.alertFrom).filter((a) => a.message.includes(w.buy.hash) && a.message.includes(taker.hash)).length : 0;
+    const alertsNamingBoth = taker
+        ? recordedAlerts()
+              .slice(d.alertFrom)
+              .filter((a) => a.message.includes(w.buy.hash) && a.message.includes(taker.hash)).length
+        : 0;
     // The chain:token claim: a second detection of U is refused synchronously while a handler still
     // holds the claim (claimBuy runs before the handler's first await). Read last: a handler that
     // gets the claim goes on to buy U again, and the chain is driven until it returns.
@@ -589,7 +632,18 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
         // closes-finding: AUD-TX-002
         fixedBug(ctx, 'AUD-TX-002', {
             claim: 'antirug-takes-settling-buy-below-ceiling',
-            correct: { antiRugSignedOnBuyNonce: true, signedWithinOneWake: true, buyReplacementsSignedAfterQueue: 0, maxFeeAtLeast1125: true, tipAtLeast1125: true, maxFeeWithinAntirugCeiling: true, buyOutcome: 'NONCE_LOCK_PREEMPTED:nonce-takeover', intentState: 'not-landed', claimReleased: true, alertsNamingBoth: 1 },
+            correct: {
+                antiRugSignedOnBuyNonce: true,
+                signedWithinOneWake: true,
+                buyReplacementsSignedAfterQueue: 0,
+                maxFeeAtLeast1125: true,
+                tipAtLeast1125: true,
+                maxFeeWithinAntirugCeiling: true,
+                buyOutcome: 'NONCE_LOCK_PREEMPTED:nonce-takeover',
+                intentState: 'not-landed',
+                claimReleased: true,
+                alertsNamingBoth: 1,
+            },
             actual: {
                 antiRugSignedOnBuyNonce: r.taker !== undefined,
                 signedWithinOneWake: r.takerSeenAt !== null && r.takerSeenAt <= w.sentAt + SETTLE_WAIT_MS,
@@ -619,7 +673,15 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
         // closes-finding: AUD-TX-002
         fixedBug(ctx, 'AUD-TX-002', {
             claim: 'antirug-takes-settling-buy-below-ceiling-legacy',
-            correct: { antiRugSignedOnBuyNonce: true, signedWithinOneWake: true, buyReplacementsSignedAfterQueue: 0, gasPriceAtLeast1125: true, gasPriceWithinAntirugCeiling: true, intentState: 'not-landed', claimReleased: true },
+            correct: {
+                antiRugSignedOnBuyNonce: true,
+                signedWithinOneWake: true,
+                buyReplacementsSignedAfterQueue: 0,
+                gasPriceAtLeast1125: true,
+                gasPriceWithinAntirugCeiling: true,
+                intentState: 'not-landed',
+                claimReleased: true,
+            },
             actual: {
                 antiRugSignedOnBuyNonce: r.taker !== undefined,
                 signedWithinOneWake: r.takerSeenAt !== null && r.takerSeenAt <= w.sentAt + SETTLE_WAIT_MS,
@@ -650,7 +712,18 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
         // closes-finding: AUD-TX-002
         fixedBug(ctx, 'AUD-TX-002', {
             claim: 'antirug-waits-behind-ceiling-stuck-buy',
-            correct: { antiRugSignedOnStuckNonce: true, maxFeeAtLeast1125: true, tipAtLeast1125: true, maxFeeWithinAntirugCeiling: true, buyOutcome: 'NONCE_LOCK_PREEMPTED:nonce-takeover', intentState: 'not-landed', intentReasonIsTakeover: true, claimReleased: true, reservationCounted: false, alertsNamingBoth: 1 },
+            correct: {
+                antiRugSignedOnStuckNonce: true,
+                maxFeeAtLeast1125: true,
+                tipAtLeast1125: true,
+                maxFeeWithinAntirugCeiling: true,
+                buyOutcome: 'NONCE_LOCK_PREEMPTED:nonce-takeover',
+                intentState: 'not-landed',
+                intentReasonIsTakeover: true,
+                claimReleased: true,
+                reservationCounted: false,
+                alertsNamingBoth: 1,
+            },
             actual: {
                 antiRugSignedOnStuckNonce: r.taker !== undefined,
                 maxFeeAtLeast1125: bumped(w.buy.tx.maxFeePerGas, r.taker?.tx.maxFeePerGas),
@@ -682,7 +755,13 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
         // closes-finding: AUD-TX-002
         fixedBug(ctx, 'AUD-TX-002', {
             claim: 'antirug-waits-behind-ceiling-stuck-buy-legacy',
-            correct: { antiRugSignedOnStuckNonce: true, gasPriceAtLeast1125: true, gasPriceWithinAntirugCeiling: true, intentState: 'not-landed', claimReleased: true },
+            correct: {
+                antiRugSignedOnStuckNonce: true,
+                gasPriceAtLeast1125: true,
+                gasPriceWithinAntirugCeiling: true,
+                intentState: 'not-landed',
+                claimReleased: true,
+            },
             actual: {
                 antiRugSignedOnStuckNonce: r.taker !== undefined,
                 gasPriceAtLeast1125: bumped(w.buy.tx.gasPrice, r.taker?.tx.gasPrice),
@@ -693,96 +772,136 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
         });
     });
 
-    it('antirug-behind-unreplaceable-stuck-nonce-silent: an anti-rug exit queued behind another position\'s anti-rug sell stuck at the anti-rug ceiling (past its wait bound) takes nothing over, is told why (one blocked alert naming the nonce), fails at its watchdog, and signs on the next nonce once the stuck sell mines', { timeout: 60_000 }, async (ctx) => {
-        // Roles: U is the scenario's V3 token (its sell side fully answered), whose anti-rug sell gets
-        // stuck; T is the second token (a mined V2 snipe), whose anti-rug exit queues behind it. The
-        // anti-rug ceiling sits under U's sell normal bid, so the sell is sent clamped at it and no
-        // replacement fits; the routine ceiling is under it by more than 1.125x (the boot rule).
-        // Plan 24-27 (AUD-EXIT-032): T's first dispatch gives up at the anti-rug exit's own ladder bound
-        // (exitGiveUpMs, 597 s on Base at test/.env.test), no longer at the 60 s floor. Both lock wait bounds
-        // are raised past it for this case, so the watchdog, not the lock's wait bound, ends T's first wait,
-        // and the routine probe is still queued when the stuck sell mines.
-        const sc = await createScenario({ chain: 'base', dexType: 'v3', overrides: { BASE_ANTIRUG_LIVE_EXECUTE: 'true', BASE_MAX_GAS_PRICE_GWEI: '0.013', BASE_ANTIRUG_MAX_GAS_PRICE_GWEI: '0.015', NONCE_LOCK_PRIORITY_WAIT_MS: '3600000', NONCE_LOCK_WAIT_MS: '3600000' } });
-        seenAt.clear();
-        const giveUpMs = sc.graph.exitEngine.exitGiveUpMs(sc.ctx, 'anti-rug');
-        const antiRugCeiling = gweiWei('0.015');
-        await listen(sc);
-        const { buy: uBuy } = await buyAndMine(sc);
-        sc.node.mine({ include: [] });
-        sc.node.mine({ include: [] });
-        await waitAntiRugArmed(sc);
-        const uRow = buyRow(sc);
-        if (!uRow || uRow.status !== 'pending') throw new Error(`no pending buy row for U (${JSON.stringify(uRow)})`);
-        installSellPath(sc, { bought: v3AmountOut(uBuy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
-        const t = secondV2Launch(sc);
-        await t.listen();
-        await driveBlocks(sc, { forMs: 31_000, held: new Set() });
-        const fromT = sc.node.submitted.length;
-        await t.fire();
-        await stepUntilTrue(() => uBuySends(sc, t, fromT).length === 1, { what: 'the bot sending its snipe buy of T', maxSteps: 20_000 });
-        const tRowOf = (): { id: number; status: string } | undefined => sc.graph.db.prepare("SELECT id, status FROM trades WHERE token = ? AND action = 'buy'").get(t.token) as { id: number; status: string } | undefined;
-        await driveBlocks(sc, { forMs: 60_000, held: new Set(), until: () => tRowOf() !== undefined && opEntries('exit.monitor.started').length >= 2 });
-        const tRow = tRowOf();
-        if (!tRow || tRow.status !== 'pending') throw new Error(`no pending buy row for T (${JSON.stringify(tRow)})`);
-        const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
-        const held = new Set<string>();
-        const wallet = sc.wallet.address.toLowerCase();
-        const fromU = sc.node.submitted.length;
-        const uSellOf = (): Submitted | undefined => sc.node.submitted.slice(fromU).find((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() === sc.dex.swapRouterAddress.toLowerCase());
-        let uDone: boolean | 'threw' | undefined;
-        triggerAntiRugExit(sc.ctx, sc.dex, sc.token, sc.feeTier, { kind: 'trade', tradeId: uRow.id }, RUG).then((v) => (uDone = v), () => (uDone = 'threw'));
-        // U's approval is mined; U's sell is held unmined from its first block on.
-        await driveBlocks(sc, { forMs: 60_000, held, until: () => uSellOf() !== undefined, holdIf: (s) => s === uSellOf() });
-        const uSell = uSellOf();
-        if (!uSell) throw new Error('U\'s anti-rug sell was not sent');
-        const stuckNonce = uSell.tx.nonce;
-        // Setup facts: U's sell bids exactly the anti-rug ceiling, and its wait bound elapses unmined.
-        expect(uSell.tx.maxFeePerGas).toBe(antiRugCeiling);
-        await driveBlocks(sc, { forMs: SETTLE_WAIT_MS + 6_000, held });
-        expect(sc.node.minedCount(sc.wallet.address)).toBe(stuckNonce);
-        // A later routine operation for the wallet, queued through the real withNonceLock: it starts
-        // only once the stuck sell's body releases the wallet lock.
-        const probe = await probeWalletLock(sc);
-        // First dispatch of T's anti-rug exit, behind the stuck sell.
-        const alertFrom = recordedAlerts().length;
-        const fromT1 = sc.node.submitted.length;
-        let first: boolean | 'threw' | undefined;
-        triggerAntiRugExit(sc.ctx, t.dex, t.token, null, { kind: 'trade', tradeId: tRow.id }, RUG).then((v) => (first = v), () => (first = 'threw'));
-        await driveBlocks(sc, { forMs: giveUpMs + 60_000, held, until: () => first !== undefined });
-        const tFirst = sc.node.submitted.slice(fromT1).filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() !== sc.dex.swapRouterAddress.toLowerCase());
-        const blocked = recordedAlerts().slice(alertFrom).filter((a) => /ANTI-RUG BLOCKED BY STUCK NONCE/.test(a.message));
-        const watchdogAborted = first === false && opLogged('antirug.exit.bounded-abort');
-        const stuckOpHeldLock = sc.node.minedCount(sc.wallet.address) === stuckNonce && !probe.started();
-        // U's stuck sell mines by itself (the next block includes it, standing in for the base fee
-        // falling under its bid), the wallet lock is free again (the probe ran), then T is dispatched again (standing in for 24-19's
-        // D-40 per-block retry).
-        held.delete(uSell.hash);
-        await driveBlocks(sc, { forMs: TAKEOVER_WINDOW_MS, held, until: () => probe.started() && uDone !== undefined });
-        expect(await stepUntil(probe.promise, { maxSteps: 20_000 })).toBe('probe-ran');
-        const fromT2 = sc.node.submitted.length;
-        let second: boolean | 'threw' | undefined;
-        triggerAntiRugExit(sc.ctx, t.dex, t.token, null, { kind: 'trade', tradeId: tRow.id }, RUG).then((v) => (second = v), () => (second = 'threw'));
-        await driveBlocks(sc, { forMs: TAKEOVER_WINDOW_MS, held, until: () => second !== undefined });
-        const tSecond = sc.node.submitted.slice(fromT2).find((s) => (s.tx.from ?? '').toLowerCase() === wallet);
+    it(
+        "antirug-behind-unreplaceable-stuck-nonce-silent: an anti-rug exit queued behind another position's anti-rug sell stuck at the anti-rug ceiling (past its wait bound) takes nothing over, is told why (one blocked alert naming the nonce), fails at its watchdog, and signs on the next nonce once the stuck sell mines",
+        { timeout: 60_000 },
+        async (ctx) => {
+            // Roles: U is the scenario's V3 token (its sell side fully answered), whose anti-rug sell gets
+            // stuck; T is the second token (a mined V2 snipe), whose anti-rug exit queues behind it. The
+            // anti-rug ceiling sits under U's sell normal bid, so the sell is sent clamped at it and no
+            // replacement fits; the routine ceiling is under it by more than 1.125x (the boot rule).
+            // Plan 24-27 (AUD-EXIT-032): T's first dispatch gives up at the anti-rug exit's own ladder bound
+            // (exitGiveUpMs, 597 s on Base at test/.env.test), no longer at the 60 s floor. Both lock wait bounds
+            // are raised past it for this case, so the watchdog, not the lock's wait bound, ends T's first wait,
+            // and the routine probe is still queued when the stuck sell mines.
+            const sc = await createScenario({
+                chain: 'base',
+                dexType: 'v3',
+                overrides: {
+                    BASE_ANTIRUG_LIVE_EXECUTE: 'true',
+                    BASE_MAX_GAS_PRICE_GWEI: '0.013',
+                    BASE_ANTIRUG_MAX_GAS_PRICE_GWEI: '0.015',
+                    NONCE_LOCK_PRIORITY_WAIT_MS: '3600000',
+                    NONCE_LOCK_WAIT_MS: '3600000',
+                },
+            });
+            seenAt.clear();
+            const giveUpMs = sc.graph.exitEngine.exitGiveUpMs(sc.ctx, 'anti-rug');
+            const antiRugCeiling = gweiWei('0.015');
+            await listen(sc);
+            const { buy: uBuy } = await buyAndMine(sc);
+            sc.node.mine({ include: [] });
+            sc.node.mine({ include: [] });
+            await waitAntiRugArmed(sc);
+            const uRow = buyRow(sc);
+            if (!uRow || uRow.status !== 'pending') throw new Error(`no pending buy row for U (${JSON.stringify(uRow)})`);
+            installSellPath(sc, { bought: v3AmountOut(uBuy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
+            const t = secondV2Launch(sc);
+            await t.listen();
+            await driveBlocks(sc, { forMs: 31_000, held: new Set() });
+            const fromT = sc.node.submitted.length;
+            await t.fire();
+            await stepUntilTrue(() => uBuySends(sc, t, fromT).length === 1, { what: 'the bot sending its snipe buy of T', maxSteps: 20_000 });
+            const tRowOf = (): { id: number; status: string } | undefined =>
+                sc.graph.db.prepare("SELECT id, status FROM trades WHERE token = ? AND action = 'buy'").get(t.token) as
+                    { id: number; status: string } | undefined;
+            await driveBlocks(sc, { forMs: 60_000, held: new Set(), until: () => tRowOf() !== undefined && opEntries('exit.monitor.started').length >= 2 });
+            const tRow = tRowOf();
+            if (!tRow || tRow.status !== 'pending') throw new Error(`no pending buy row for T (${JSON.stringify(tRow)})`);
+            const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+            const held = new Set<string>();
+            const wallet = sc.wallet.address.toLowerCase();
+            const fromU = sc.node.submitted.length;
+            const uSellOf = (): Submitted | undefined =>
+                sc.node.submitted
+                    .slice(fromU)
+                    .find((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() === sc.dex.swapRouterAddress.toLowerCase());
+            let uDone: boolean | 'threw' | undefined;
+            triggerAntiRugExit(sc.ctx, sc.dex, sc.token, sc.feeTier, { kind: 'trade', tradeId: uRow.id }, RUG).then(
+                (v) => (uDone = v),
+                () => (uDone = 'threw'),
+            );
+            // U's approval is mined; U's sell is held unmined from its first block on.
+            await driveBlocks(sc, { forMs: 60_000, held, until: () => uSellOf() !== undefined, holdIf: (s) => s === uSellOf() });
+            const uSell = uSellOf();
+            if (!uSell) throw new Error("U's anti-rug sell was not sent");
+            const stuckNonce = uSell.tx.nonce;
+            // Setup facts: U's sell bids exactly the anti-rug ceiling, and its wait bound elapses unmined.
+            expect(uSell.tx.maxFeePerGas).toBe(antiRugCeiling);
+            await driveBlocks(sc, { forMs: SETTLE_WAIT_MS + 6_000, held });
+            expect(sc.node.minedCount(sc.wallet.address)).toBe(stuckNonce);
+            // A later routine operation for the wallet, queued through the real withNonceLock: it starts
+            // only once the stuck sell's body releases the wallet lock.
+            const probe = await probeWalletLock(sc);
+            // First dispatch of T's anti-rug exit, behind the stuck sell.
+            const alertFrom = recordedAlerts().length;
+            const fromT1 = sc.node.submitted.length;
+            let first: boolean | 'threw' | undefined;
+            triggerAntiRugExit(sc.ctx, t.dex, t.token, null, { kind: 'trade', tradeId: tRow.id }, RUG).then(
+                (v) => (first = v),
+                () => (first = 'threw'),
+            );
+            await driveBlocks(sc, { forMs: giveUpMs + 60_000, held, until: () => first !== undefined });
+            const tFirst = sc.node.submitted
+                .slice(fromT1)
+                .filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() !== sc.dex.swapRouterAddress.toLowerCase());
+            const blocked = recordedAlerts()
+                .slice(alertFrom)
+                .filter((a) => /ANTI-RUG BLOCKED BY STUCK NONCE/.test(a.message));
+            const watchdogAborted = first === false && opLogged('antirug.exit.bounded-abort');
+            const stuckOpHeldLock = sc.node.minedCount(sc.wallet.address) === stuckNonce && !probe.started();
+            // U's stuck sell mines by itself (the next block includes it, standing in for the base fee
+            // falling under its bid), the wallet lock is free again (the probe ran), then T is dispatched again (standing in for 24-19's
+            // D-40 per-block retry).
+            held.delete(uSell.hash);
+            await driveBlocks(sc, { forMs: TAKEOVER_WINDOW_MS, held, until: () => probe.started() && uDone !== undefined });
+            expect(await stepUntil(probe.promise, { maxSteps: 20_000 })).toBe('probe-ran');
+            const fromT2 = sc.node.submitted.length;
+            let second: boolean | 'threw' | undefined;
+            triggerAntiRugExit(sc.ctx, t.dex, t.token, null, { kind: 'trade', tradeId: tRow.id }, RUG).then(
+                (v) => (second = v),
+                () => (second = 'threw'),
+            );
+            await driveBlocks(sc, { forMs: TAKEOVER_WINDOW_MS, held, until: () => second !== undefined });
+            const tSecond = sc.node.submitted.slice(fromT2).find((s) => (s.tx.from ?? '').toLowerCase() === wallet);
 
-        // closes-finding: AUD-TX-002
-        fixedBug(ctx, 'AUD-TX-002', {
-            claim: 'antirug-behind-unreplaceable-stuck-nonce-silent',
-            correct: { takeover: false, stuckOpHeldLock: true, blockedAlerts: 1, blockedAlertNamesNonce: true, firstDispatch: 'watchdog-aborted', secondDispatchSignedOnNonce: stuckNonce + 1 },
-            actual: {
-                takeover: tFirst.some((s) => s.tx.nonce === stuckNonce),
-                stuckOpHeldLock,
-                blockedAlerts: blocked.length,
-                blockedAlertNamesNonce: blocked.length > 0 && blocked.every((a) => a.message.includes(`nonce ${stuckNonce}`) && a.message.includes(uSell.hash)),
-                firstDispatch: watchdogAborted ? 'watchdog-aborted' : String(first),
-                secondDispatchSignedOnNonce: tSecond?.tx.nonce ?? null,
-            },
-        });
-    });
+            // closes-finding: AUD-TX-002
+            fixedBug(ctx, 'AUD-TX-002', {
+                claim: 'antirug-behind-unreplaceable-stuck-nonce-silent',
+                correct: {
+                    takeover: false,
+                    stuckOpHeldLock: true,
+                    blockedAlerts: 1,
+                    blockedAlertNamesNonce: true,
+                    firstDispatch: 'watchdog-aborted',
+                    secondDispatchSignedOnNonce: stuckNonce + 1,
+                },
+                actual: {
+                    takeover: tFirst.some((s) => s.tx.nonce === stuckNonce),
+                    stuckOpHeldLock,
+                    blockedAlerts: blocked.length,
+                    blockedAlertNamesNonce:
+                        blocked.length > 0 && blocked.every((a) => a.message.includes(`nonce ${stuckNonce}`) && a.message.includes(uSell.hash)),
+                    firstDispatch: watchdogAborted ? 'watchdog-aborted' : String(first),
+                    secondDispatchSignedOnNonce: tSecond?.tx.nonce ?? null,
+                },
+            });
+        },
+    );
     // Plain cases (24-FIX-PROTOCOL.md section 3 step 4: they guard mechanisms the takeover commit
     // creates; each one's RED under its named mutation is recorded in the 24-12 SUMMARY).
 
-    it('lost race through the real exit path: the settling buy of U mines before the lent nonce is signed; the buy lands with its trades row, T\'s anti-rug exit signs on the next nonce and succeeds, and no preemption or landed-not-ours alert is sent', async () => {
+    it("lost race through the real exit path: the settling buy of U mines before the lent nonce is signed; the buy lands with its trades row, T's anti-rug exit signs on the next nonce and succeeds, and no preemption or landed-not-ours alert is sent", async () => {
         const w = await heldTAndSettlingU('base');
         const { sc } = w;
         await driveBlocks(sc, { forMs: 5_000, held: w.held });
@@ -795,25 +914,33 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
         sc.node.mine({ include: [w.buy.hash] });
         hold.release();
         w.held.clear();
-        await driveBlocks(sc, { forMs: TAKEOVER_WINDOW_MS, held: w.held, until: () => d.settled() && walletAccepted(sc, w.held).length === 0 && exitFiredSince(fromBroadcast, w.tradeId).length > 0 });
+        await driveBlocks(sc, {
+            forMs: TAKEOVER_WINDOW_MS,
+            held: w.held,
+            until: () => d.settled() && walletAccepted(sc, w.held).length === 0 && exitFiredSince(fromBroadcast, w.tradeId).length > 0,
+        });
 
         expect(opEntries('tx.takeover.lend').length).toBe(1);
         expect(opEntries('tx.takeover.lost-race').length).toBe(1);
         expect(sc.node.statusOf(w.buy.hash)).toBe('mined');
         const uTrade = sc.graph.db.prepare("SELECT status FROM trades WHERE token = ? AND action = 'buy'").get(w.u.token) as { status: string } | undefined;
         expect(uTrade?.status).toBe('pending');
-        await stepUntilTrue(() => subscribedTo(sc, w.u.pair), { what: 'U\'s position being armed', maxSteps: 20_000 });
+        await stepUntilTrue(() => subscribedTo(sc, w.u.pair), { what: "U's position being armed", maxSteps: 20_000 });
         const sends = tSends(w, d);
         expect(sends.length).toBeGreaterThan(0);
         expect(sends.every((s) => s.tx.nonce > w.stuckNonce)).toBe(true);
         expect(sends.every((s) => sc.node.statusOf(s.hash) === 'mined')).toBe(true);
         expect(d.result()).toBe(true);
         expect(exitFiredSince(fromBroadcast, w.tradeId).map((e) => e.success)).toEqual([true]);
-        expect(recordedAlerts().slice(d.alertFrom).filter((a) => /TAKEN OVER BY ANTI-RUG|BUY PREEMPTED|landed-not-ours|LANDED NOT OURS/i.test(a.message))).toEqual([]);
+        expect(
+            recordedAlerts()
+                .slice(d.alertFrom)
+                .filter((a) => /TAKEN OVER BY ANTI-RUG|BUY PREEMPTED|landed-not-ours|LANDED NOT OURS/i.test(a.message)),
+        ).toEqual([]);
         expect(opLogged('buy.preempted-by-antirug')).toBe(false);
     });
 
-    it('healthy-antirug-settle-not-blocked: an anti-rug sell of U still settling under the anti-rug ceiling, with an anti-rug exit of T queued behind it, sets no stuck mark and sends no blocked alert; T signs on the next nonce once U\'s sell mines', async () => {
+    it("healthy-antirug-settle-not-blocked: an anti-rug sell of U still settling under the anti-rug ceiling, with an anti-rug exit of T queued behind it, sets no stuck mark and sends no blocked alert; T signs on the next nonce once U's sell mines", async () => {
         // Roles: U is the second token (a mined V2 snipe) whose anti-rug sell settles; T is the
         // scenario's V3 token (its sell side fully answered) whose anti-rug exit queues behind it.
         const sc = await createScenario({ chain: 'base', dexType: 'v3', overrides: { BASE_ANTIRUG_LIVE_EXECUTE: 'true' } });
@@ -830,7 +957,8 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
         const fromU = sc.node.submitted.length;
         await u.fire();
         await stepUntilTrue(() => uBuySends(sc, u, fromU).length === 1, { what: 'the bot sending its snipe buy of U', maxSteps: 20_000 });
-        const uRowOf = (): { id: number; status: string } | undefined => sc.graph.db.prepare("SELECT id, status FROM trades WHERE token = ? AND action = 'buy'").get(u.token) as { id: number; status: string } | undefined;
+        const uRowOf = (): { id: number; status: string } | undefined =>
+            sc.graph.db.prepare("SELECT id, status FROM trades WHERE token = ? AND action = 'buy'").get(u.token) as { id: number; status: string } | undefined;
         await driveBlocks(sc, { forMs: 60_000, held: new Set(), until: () => uRowOf() !== undefined });
         const uRow = uRowOf();
         if (!uRow || uRow.status !== 'pending') throw new Error(`no pending buy row for U (${JSON.stringify(uRow)})`);
@@ -839,12 +967,18 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
         const wallet = sc.wallet.address.toLowerCase();
         const held = new Set<string>();
         const fromSell = sc.node.submitted.length;
-        const uSellOf = (): Submitted | undefined => sc.node.submitted.slice(fromSell).find((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() === u.dex.routerAddress.toLowerCase());
+        const uSellOf = (): Submitted | undefined =>
+            sc.node.submitted
+                .slice(fromSell)
+                .find((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() === u.dex.routerAddress.toLowerCase());
         let uDone: boolean | 'threw' | undefined;
-        triggerAntiRugExit(sc.ctx, u.dex, u.token, null, { kind: 'trade', tradeId: uRow.id }, RUG).then((v) => (uDone = v), () => (uDone = 'threw'));
+        triggerAntiRugExit(sc.ctx, u.dex, u.token, null, { kind: 'trade', tradeId: uRow.id }, RUG).then(
+            (v) => (uDone = v),
+            () => (uDone = 'threw'),
+        );
         await driveBlocks(sc, { forMs: 60_000, held, until: () => uSellOf() !== undefined, holdIf: (s) => s === uSellOf() });
         const uSell = uSellOf();
-        if (!uSell) throw new Error('U\'s anti-rug sell was not sent');
+        if (!uSell) throw new Error("U's anti-rug sell was not sent");
         const uNonce = uSell.tx.nonce;
         // Setup fact: U's sell bids under the anti-rug ceiling (a valid self-replacement would fit).
         expect(uSell.tx.maxFeePerGas! * 2n).toBeLessThan(gweiWei(process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI!));
@@ -852,33 +986,53 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
         const alertFrom = recordedAlerts().length;
         const fromT = sc.node.submitted.length;
         let tDone: boolean | 'threw' | undefined;
-        triggerAntiRugExit(sc.ctx, sc.dex, sc.token, sc.feeTier, { kind: 'trade', tradeId: tRow.id }, RUG).then((v) => (tDone = v), () => (tDone = 'threw'));
+        triggerAntiRugExit(sc.ctx, sc.dex, sc.token, sc.feeTier, { kind: 'trade', tradeId: tRow.id }, RUG).then(
+            (v) => (tDone = v),
+            () => (tDone = 'threw'),
+        );
         // U's sell settles for 30 s (inside its 60 s wait bound) with T's exit queued behind it.
         let stuckSeen = 0;
-        await driveBlocks(sc, { forMs: 30_000, held, until: () => {
-            stuckSeen += getStuckWallets().length;
-            return false;
-        } });
-        const tOnUNonce = sc.node.submitted.slice(fromT).filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.nonce === uNonce && s.hash !== uSell.hash);
+        await driveBlocks(sc, {
+            forMs: 30_000,
+            held,
+            until: () => {
+                stuckSeen += getStuckWallets().length;
+                return false;
+            },
+        });
+        const tOnUNonce = sc.node.submitted
+            .slice(fromT)
+            .filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.nonce === uNonce && s.hash !== uSell.hash);
         // Then the node mines U's sell, before its wait bound.
         held.delete(uSell.hash);
-        await driveBlocks(sc, { forMs: TAKEOVER_WINDOW_MS, held, until: () => uDone !== undefined && tDone !== undefined && walletAccepted(sc, held).length === 0 });
+        await driveBlocks(sc, {
+            forMs: TAKEOVER_WINDOW_MS,
+            held,
+            until: () => uDone !== undefined && tDone !== undefined && walletAccepted(sc, held).length === 0,
+        });
 
         expect(stuckSeen).toBe(0);
         expect(getStuckWallets()).toEqual([]);
         expect(opLogged('tx.stuck.antirug-blocked')).toBe(false);
         expect(opLogged('tx.stuck.ceiling')).toBe(false);
-        expect(recordedAlerts().slice(alertFrom).filter((a) => /ANTI-RUG BLOCKED BY STUCK NONCE|STUCK/i.test(a.message))).toEqual([]);
+        expect(
+            recordedAlerts()
+                .slice(alertFrom)
+                .filter((a) => /ANTI-RUG BLOCKED BY STUCK NONCE|STUCK/i.test(a.message)),
+        ).toEqual([]);
         expect(opLogged('tx.takeover.lend')).toBe(false);
         expect(tOnUNonce).toEqual([]);
         expect(sc.node.statusOf(uSell.hash)).toBe('mined');
-        const tFirst = sc.node.submitted.slice(fromT).filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.hash !== uSell.hash).sort((a, b) => a.tx.nonce - b.tx.nonce)[0];
+        const tFirst = sc.node.submitted
+            .slice(fromT)
+            .filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.hash !== uSell.hash)
+            .sort((a, b) => a.tx.nonce - b.tx.nonce)[0];
         expect(tFirst?.tx.nonce).toBe(uNonce + 1);
         expect(tDone).toBe(true);
         expect(exitFiredSince(fromBroadcast, tRow.id).map((e) => e.success)).toEqual([true]);
     });
 
-    it('promoted-routine-exit-takes-settling-buy: a routine exit of T queued behind a settling snipe buy of U, promoted when anti-rug fires on T, is lent the nonce and signs T\'s first transaction on it at the takeover bid', async () => {
+    it("promoted-routine-exit-takes-settling-buy: a routine exit of T queued behind a settling snipe buy of U, promoted when anti-rug fires on T, is lent the nonce and signs T's first transaction on it at the takeover bid", async () => {
         const w = await heldTAndSettlingU('base');
         const { sc } = w;
         const antiRugCeiling = gweiWei(process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI!);
@@ -886,13 +1040,34 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
         // A routine full exit of T (stop-loss) queues for the wallet lock behind the settling buy.
         const fromBroadcast = harnessState().broadcasts.length;
         let routine: boolean | 'threw' | undefined;
-        sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, sc.feeTier, 'stop-loss', { kind: 'trade', tradeId: w.tradeId }, 'triage AUD-TX-002 promoted routine exit').then((v) => (routine = v), () => (routine = 'threw'));
+        sc.graph.exitEngine
+            .executeFullSell(
+                sc.ctx,
+                sc.dex,
+                sc.token,
+                sc.feeTier,
+                'stop-loss',
+                { kind: 'trade', tradeId: w.tradeId },
+                'triage AUD-TX-002 promoted routine exit',
+            )
+            .then(
+                (v) => (routine = v),
+                () => (routine = 'threw'),
+            );
         await driveBlocks(sc, { forMs: 4_000, held: w.held });
-        expect(tSends(w, { from: 0, at: 0, alertFrom: 0, settled: () => false, result: () => undefined }).filter((s) => s.tx.nonce >= w.stuckNonce)).toEqual([]);
+        expect(tSends(w, { from: 0, at: 0, alertFrom: 0, settled: () => false, result: () => undefined }).filter((s) => s.tx.nonce >= w.stuckNonce)).toEqual(
+            [],
+        );
         const d = await dispatchAntiRug(w);
-        await driveBlocks(sc, { forMs: TAKEOVER_WINDOW_MS, held: w.held, until: () => d.settled() && routine !== undefined && walletAccepted(sc, w.held).length === 0 });
+        await driveBlocks(sc, {
+            forMs: TAKEOVER_WINDOW_MS,
+            held: w.held,
+            until: () => d.settled() && routine !== undefined && walletAccepted(sc, w.held).length === 0,
+        });
         const r = await takeoverReadout(w, d);
-        const tAll = tSends(w, { from: 0, at: 0, alertFrom: 0, settled: () => false, result: () => undefined }).filter((s) => s.tx.nonce >= w.stuckNonce).sort((a, b) => a.tx.nonce - b.tx.nonce);
+        const tAll = tSends(w, { from: 0, at: 0, alertFrom: 0, settled: () => false, result: () => undefined })
+            .filter((s) => s.tx.nonce >= w.stuckNonce)
+            .sort((a, b) => a.tx.nonce - b.tx.nonce);
 
         expect(opEntries('tx.takeover.lend').map((e) => e.takenBy)).toEqual(['antirug.approve']);
         expect(r.taker).toBeDefined();
@@ -1008,7 +1183,7 @@ async function heldTAndDeliberatePublic(overrides: Record<string, string> = {}, 
     // own approve-at-buy once, so the allowance stays short as before approve-at-buy.
     if (opts.allowanceInPlace === false) refuseApproveAtBuy(sc);
     const pos = await heldPosition(sc);
-    const heldBuyHash = (sc.graph.db.prepare("SELECT tx_hash AS h FROM trades WHERE id = ?").get(pos.tradeId) as { h: string }).h;
+    const heldBuyHash = (sc.graph.db.prepare('SELECT tx_hash AS h FROM trades WHERE id = ?').get(pos.tradeId) as { h: string }).h;
     // T's router allowance is in place (see the block header), unless a case needs the approval.
     if (opts.allowanceInPlace !== false) sc.node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
     // Plan 24-13 Task 2 (AUD-SCRIPTS-004, D-26): the deliberate buy runs the bot's buy guards, the snipe
@@ -1024,7 +1199,16 @@ async function heldTAndDeliberatePublic(overrides: Record<string, string> = {}, 
     // Setup fact, true under the bug and every fix: the held public buy holds the wallet's next nonce.
     expect(sc.node.minedCount(sc.wallet.address)).toBe(publicSend.tx.nonce);
     seenAt.set(publicSend.hash, Date.now());
-    return { sc, tradeId: pos.tradeId, heldBuyHash, buy, buyResult: () => buyResult, publicSend, stuckNonce: publicSend.tx.nonce, held: new Set([publicSend.hash]) };
+    return {
+        sc,
+        tradeId: pos.tradeId,
+        heldBuyHash,
+        buy,
+        buyResult: () => buyResult,
+        publicSend,
+        stuckNonce: publicSend.tx.nonce,
+        held: new Set([publicSend.hash]),
+    };
 }
 
 /** T's anti-rug exit through the real src/anti-rug/exitTrigger.ts dispatch. */
@@ -1106,13 +1290,28 @@ describe('AUD-BUY-025 (D-04, D-05, D-57, D-58): the deliberate public buy settle
         // Reachability (true under the bug and every fix): the anti-rug exit of T was dispatched live.
         expect(opEntries('antirug.exit.dispatch').length).toBe(1);
         const taker = sellsSince(w.sc, d.from).find((s) => s.tx.nonce === w.stuckNonce);
-        const alertsNamingBoth = taker ? recordedAlerts().slice(d.alertFrom).filter((a) => a.message.includes(w.publicSend.hash) && a.message.includes(taker.hash)).length : 0;
-        const tradesRows = (w.sc.graph.db.prepare("SELECT COUNT(*) AS n FROM trades WHERE action = 'buy' AND tx_hash != ?").get(w.heldBuyHash) as { n: number }).n;
+        const alertsNamingBoth = taker
+            ? recordedAlerts()
+                  .slice(d.alertFrom)
+                  .filter((a) => a.message.includes(w.publicSend.hash) && a.message.includes(taker.hash)).length
+            : 0;
+        const tradesRows = (w.sc.graph.db.prepare("SELECT COUNT(*) AS n FROM trades WHERE action = 'buy' AND tx_hash != ?").get(w.heldBuyHash) as { n: number })
+            .n;
 
         // closes-finding: AUD-BUY-025
         fixedBug(ctx, 'AUD-BUY-025', {
             claim: 'antirug-waits-behind-ceiling-stuck-deliberate-buy',
-            correct: { takerRoute: 'flashbots', bundleTxNonce: w.stuckNonce, antiRugSignedOnStuckNonce: true, maxFeeAtLeast1125: true, tipAtLeast1125: true, maxFeeWithinAntirugCeiling: true, deliberateOutcome: 'NONCE_LOCK_PREEMPTED:nonce-takeover', tradesRows: 0, alertsNamingBoth: 1 },
+            correct: {
+                takerRoute: 'flashbots',
+                bundleTxNonce: w.stuckNonce,
+                antiRugSignedOnStuckNonce: true,
+                maxFeeAtLeast1125: true,
+                tipAtLeast1125: true,
+                maxFeeWithinAntirugCeiling: true,
+                deliberateOutcome: 'NONCE_LOCK_PREEMPTED:nonce-takeover',
+                tradesRows: 0,
+                alertsNamingBoth: 1,
+            },
             actual: {
                 takerRoute: taker === undefined ? null : taker.route === 'bundle' ? 'flashbots' : taker.route,
                 bundleTxNonce: taker?.route === 'bundle' ? taker.tx.nonce : null,
@@ -1141,7 +1340,12 @@ describe('AUD-BUY-025 (D-04, D-05, D-57, D-58): the deliberate public buy settle
         // exit.failed.held). The missed takeover bundle's grant goes back to the settling deliberate buy
         // unsettled, the buy keeps the lock, and the exit's next attempt, its anti-rug public fallback, is
         // lent the same nonce again and sells.
-        await driveEth(w.sc, { forMs: w.sc.graph.exitEngine.exitGiveUpMs(w.sc.ctx, 'anti-rug') + 60_000, held: w.held, mode: 'miss', until: () => d1.settled() && w.buyResult() !== undefined });
+        await driveEth(w.sc, {
+            forMs: w.sc.graph.exitEngine.exitGiveUpMs(w.sc.ctx, 'anti-rug') + 60_000,
+            held: w.held,
+            mode: 'miss',
+            until: () => d1.settled() && w.buyResult() !== undefined,
+        });
         expect(d1.result()).toBe(true);
         expect(opLogged('antirug.exit.bounded-abort')).toBe(false);
         const sells = sellsSince(w.sc, d1.from);
@@ -1207,7 +1411,9 @@ describe('AUD-BUY-025 (D-04, D-05, D-57, D-58): the deliberate public buy settle
         expect(result).toBe(replacement.hash);
         const tradeRow = sc.graph.db.prepare("SELECT id, tx_hash AS h FROM trades WHERE action = 'buy'").get() as { id: number; h: string };
         expect(tradeRow.h).toBe(replacement.hash);
-        expect(sc.graph.db.prepare("SELECT state, trade_id AS tradeId FROM buy_intents WHERE source = 'deliberate'").all()).toEqual([{ state: 'landed', tradeId: tradeRow.id }]);
+        expect(sc.graph.db.prepare("SELECT state, trade_id AS tradeId FROM buy_intents WHERE source = 'deliberate'").all()).toEqual([
+            { state: 'landed', tradeId: tradeRow.id },
+        ]);
         await settleAntiRugArming(sc, 1);
     });
 
@@ -1222,7 +1428,8 @@ describe('AUD-BUY-025 (D-04, D-05, D-57, D-58): the deliberate public buy settle
         await driveEth(w.sc, { forMs: SETTLE_WAIT_MS + 13_000, held: w.held, mode: 'miss' });
         expect(w.sc.node.minedCount(w.sc.wallet.address)).toBe(w.stuckNonce);
         const intentRow = (): { state: string; reason: string | null; h: string | null } | undefined =>
-            w.sc.graph.db.prepare("SELECT state, resolution_reason AS reason, signed_hashes AS h FROM buy_intents WHERE source = 'deliberate'").get() as { state: string; reason: string | null; h: string | null } | undefined;
+            w.sc.graph.db.prepare("SELECT state, resolution_reason AS reason, signed_hashes AS h FROM buy_intents WHERE source = 'deliberate'").get() as
+                { state: string; reason: string | null; h: string | null } | undefined;
         // The taker's first relay call (its bundle's simulation) is parked; the intent row is read while it is.
         let dispatched = false;
         const takerFirstRelayCall = w.sc.node.hold('eth_callBundle', { after: () => dispatched });
@@ -1236,7 +1443,9 @@ describe('AUD-BUY-025 (D-04, D-05, D-57, D-58): the deliberate public buy settle
         const taker = sellsSince(w.sc, d.from).find((s) => s.tx.nonce === w.stuckNonce);
         expect(taker).toBeDefined();
         expect(w.sc.node.statusOf(taker!.hash)).toBe('mined');
-        const takeoverAtRelay = (JSON.parse(atTakerRelay?.h ?? '[]') as Array<{ hash: string; takeover?: { by: string } }>).filter((x) => x.takeover !== undefined);
+        const takeoverAtRelay = (JSON.parse(atTakerRelay?.h ?? '[]') as Array<{ hash: string; takeover?: { by: string } }>).filter(
+            (x) => x.takeover !== undefined,
+        );
         expect(takeoverAtRelay.map((x) => x.hash)).toEqual([taker!.hash]);
         expect(intentRow()).toMatchObject({ state: 'not-landed', reason: `preempted-by-antirug: ${taker!.hash}` });
         expect(deliberateOutcome(w)).toBe('NONCE_LOCK_PREEMPTED:nonce-takeover');
@@ -1258,7 +1467,12 @@ describe('AUD-BUY-025 (D-04, D-05, D-57, D-58): the deliberate public buy settle
     // where the old probe was a detection of T (which then held the claim).
     it('a confirmed deliberate buy taken over by an anti-rug exit: the startup step logs deliberate.preempted-by-antirug, does not retry, and releases its chain:token claim and its forced reservation', async () => {
         seenAt.clear();
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', dexName: 'sushiswap-v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true', ETH_MAX_GAS_PRICE_GWEI: '15' } })) as Scenario<'v2'>;
+        const sc = (await createScenario({
+            chain: 'eth',
+            dexType: 'v2',
+            dexName: 'sushiswap-v2',
+            overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true', ETH_MAX_GAS_PRICE_GWEI: '15' },
+        })) as Scenario<'v2'>;
         const pos = await heldPosition(sc);
         sc.node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
         // Past SNIPE_COOLDOWN_MS (30 s in test/.env.test) since T's buy: the deliberate buy runs the bot's guards.
@@ -1322,7 +1536,10 @@ const V2_FOT_SELL_SELECTOR = id('swapExactTokensForETHSupportingFeeOnTransferTok
  * Drive the chain one block per block time for `forMs` (or until `until`): each block includes every
  * accepted public or bloXroute transaction of the wallet except the `held` ones (`holdIf` adds to them).
  */
-async function driveWallet(sc: Scenario, opts: { forMs: number; held: Set<string>; until?: () => boolean; holdIf?: (s: Submitted) => boolean }): Promise<boolean> {
+async function driveWallet(
+    sc: Scenario,
+    opts: { forMs: number; held: Set<string>; until?: () => boolean; holdIf?: (s: Submitted) => boolean },
+): Promise<boolean> {
     const blockMs = BLOCK_MS[sc.chain as TakeoverChain];
     const wallet = sc.wallet.address.toLowerCase();
     const end = Date.now() + opts.forMs;
@@ -1377,10 +1594,19 @@ async function heldU(sc: Scenario<'v3'>): Promise<{ u: SecondV2Launch; tradeId: 
     sc.node.setRead(u.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
     await u.fire();
     await stepUntilTrue(() => uBuySends(sc, u, from).length === 1, { what: 'the bot sending its snipe buy of U', maxSteps: 20_000 });
-    const rowOf = (): { id: number; status: string } | undefined => sc.graph.db.prepare("SELECT id, status FROM trades WHERE token = ? AND action = 'buy'").get(u.token) as { id: number; status: string } | undefined;
+    const rowOf = (): { id: number; status: string } | undefined =>
+        sc.graph.db.prepare("SELECT id, status FROM trades WHERE token = ? AND action = 'buy'").get(u.token) as { id: number; status: string } | undefined;
     const approveAtBuyEnded = (tradeId: number): boolean =>
-        recordedLogs().some((l) => ['approval.at-buy.settled', 'approval.preempted-by-antirug', 'approval.at-buy.failed'].includes(String(l.obj?.op)) && l.obj?.tradeId === tradeId);
-    await driveWallet(sc, { forMs: 90_000, held: new Set(), until: () => rowOf() !== undefined && subscribedTo(sc, u.pair) && opEntries('exit.monitor.started').length >= 2 && approveAtBuyEnded(rowOf()!.id) });
+        recordedLogs().some(
+            (l) =>
+                ['approval.at-buy.settled', 'approval.preempted-by-antirug', 'approval.at-buy.failed'].includes(String(l.obj?.op)) &&
+                l.obj?.tradeId === tradeId,
+        );
+    await driveWallet(sc, {
+        forMs: 90_000,
+        held: new Set(),
+        until: () => rowOf() !== undefined && subscribedTo(sc, u.pair) && opEntries('exit.monitor.started').length >= 2 && approveAtBuyEnded(rowOf()!.id),
+    });
     const row = rowOf();
     if (!row || row.status !== 'pending' || !subscribedTo(sc, u.pair)) throw new Error(`heldU: U not bought and armed (${JSON.stringify(row)})`);
     return { u, tradeId: row.id };
@@ -1409,11 +1635,22 @@ async function routineFallbackOfU(sc: Scenario<'v3'>, u: SecondV2Launch, uTradeI
     const wallet = sc.wallet.address.toLowerCase();
     const from = sc.node.submitted.length;
     let result: boolean | 'threw' | undefined;
-    sc.graph.exitEngine.executeFullSell(sc.ctx, u.dex, u.token, null, 'stop-loss', { kind: 'trade', tradeId: uTradeId }, 'triage AUD-EXIT-009 routine fallback').then(
-        (v) => (result = v),
-        () => (result = 'threw'),
-    );
-    const fallbackOf = (): Submitted | undefined => sc.node.submitted.slice(from).find((s) => senderOf(s) === wallet && s.route === 'public' && s.tx.to?.toLowerCase() === u.dex.routerAddress.toLowerCase() && s.tx.data.startsWith(V2_FOT_SELL_SELECTOR));
+    sc.graph.exitEngine
+        .executeFullSell(sc.ctx, u.dex, u.token, null, 'stop-loss', { kind: 'trade', tradeId: uTradeId }, 'triage AUD-EXIT-009 routine fallback')
+        .then(
+            (v) => (result = v),
+            () => (result = 'threw'),
+        );
+    const fallbackOf = (): Submitted | undefined =>
+        sc.node.submitted
+            .slice(from)
+            .find(
+                (s) =>
+                    senderOf(s) === wallet &&
+                    s.route === 'public' &&
+                    s.tx.to?.toLowerCase() === u.dex.routerAddress.toLowerCase() &&
+                    s.tx.data.startsWith(V2_FOT_SELL_SELECTOR),
+            );
     const held = new Set<string>();
     await driveWallet(sc, { forMs: 120_000, held, until: () => fallbackOf() !== undefined || result !== undefined, holdIf: (s) => s === fallbackOf() });
     const fallback = fallbackOf();
@@ -1426,7 +1663,13 @@ async function routineFallbackOfU(sc: Scenario<'v3'>, u: SecondV2Launch, uTradeI
 }
 
 /** An anti-rug exit through the real src/anti-rug/exitTrigger.ts dispatch. */
-async function dispatchExit(sc: Scenario, dex: Scenario['dex'] | SecondV2Launch['dex'], token: string, feeTier: number | null, tradeId: number): Promise<Dispatch & { fromBroadcast: number }> {
+async function dispatchExit(
+    sc: Scenario,
+    dex: Scenario['dex'] | SecondV2Launch['dex'],
+    token: string,
+    feeTier: number | null,
+    tradeId: number,
+): Promise<Dispatch & { fromBroadcast: number }> {
     const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
     const from = sc.node.submitted.length;
     const at = Date.now();
@@ -1452,7 +1695,13 @@ async function breakerSlots(chain: string, token: string): Promise<number> {
 function pendingAndArmed(sc: Scenario, u: SecondV2Launch, tradeId: number): boolean {
     const row = sc.graph.db.prepare('SELECT status FROM trades WHERE id = ?').get(tradeId) as { status: string } | undefined;
     const exitState = sc.graph.db.prepare('SELECT exit_status AS s FROM exit_state WHERE trade_id = ?').get(tradeId) as { s: string | null } | undefined;
-    return row?.status === 'pending' && exitState !== undefined && exitState.s !== 'exit_failed_held' && subscribedTo(sc, u.pair) && sc.graph.exitManager.hasExitMonitorTimer(sc.chain, u.token, `trade:${tradeId}`);
+    return (
+        row?.status === 'pending' &&
+        exitState !== undefined &&
+        exitState.s !== 'exit_failed_held' &&
+        subscribedTo(sc, u.pair) &&
+        sc.graph.exitManager.hasExitMonitorTimer(sc.chain, u.token, `trade:${tradeId}`)
+    );
 }
 
 describe('AUD-EXIT-009 (D-04, D-05, D-57, D-58): exit public transactions settle through the helper; an anti-rug exit takes an exit settling nonce over', () => {
@@ -1467,11 +1716,14 @@ describe('AUD-EXIT-009 (D-04, D-05, D-57, D-58): exit public transactions settle
         const wallet = sc.wallet.address.toLowerCase();
         const from = sc.node.submitted.length;
         let routine: boolean | 'threw' | undefined;
-        sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, sc.feeTier, 'stop-loss', { kind: 'trade', tradeId }, 'triage AUD-EXIT-009 own approval').then(
-            (v) => (routine = v),
-            () => (routine = 'threw'),
-        );
-        const isApproval = (s: Submitted): boolean => senderOf(s) === wallet && s.tx.to?.toLowerCase() === sc.token.toLowerCase() && s.tx.data.startsWith(APPROVE_SELECTOR);
+        sc.graph.exitEngine
+            .executeFullSell(sc.ctx, sc.dex, sc.token, sc.feeTier, 'stop-loss', { kind: 'trade', tradeId }, 'triage AUD-EXIT-009 own approval')
+            .then(
+                (v) => (routine = v),
+                () => (routine = 'threw'),
+            );
+        const isApproval = (s: Submitted): boolean =>
+            senderOf(s) === wallet && s.tx.to?.toLowerCase() === sc.token.toLowerCase() && s.tx.data.startsWith(APPROVE_SELECTOR);
         const firstApproval = (): Submitted | undefined => sc.node.submitted.slice(from).find(isApproval);
         const held = new Set<string>();
         await driveWallet(sc, { forMs: 30_000, held, until: () => firstApproval() !== undefined, holdIf: (s) => s === firstApproval() });
@@ -1489,20 +1741,38 @@ describe('AUD-EXIT-009 (D-04, D-05, D-57, D-58): exit public transactions settle
         expect(opEntries('antirug.exit.dispatch').length).toBe(1);
         const resent = sc.node.submitted.slice(from).find((s) => isApproval(s) && s.tx.nonce === stuckNonce && s.hash !== approve.hash);
         const sell = sc.node.submitted.slice(from).find((s) => senderOf(s) === wallet && s.tx.to?.toLowerCase() === sc.dex.swapRouterAddress.toLowerCase());
-        const dispatches = recordedLogs().slice(logFrom).filter((l) => l.msg === 'Dispatching TX via MEV strategy');
+        const dispatches = recordedLogs()
+            .slice(logFrom)
+            .filter((l) => l.msg === 'Dispatching TX via MEV strategy');
         const sellDispatch = dispatches[dispatches.length - 1];
 
         // closes-finding: AUD-EXIT-009
         fixedBug(ctx, 'AUD-EXIT-009', {
             claim: 'antirug-waits-behind-own-stuck-approval',
-            correct: { approvalResentOnStuckNonce: true, approvalBidAtLeast1125: true, approvalWithinAntirugCeiling: true, sellSignedOnNextNonce: true, sellSettings: 'anti-rug', reentrantErrors: 0, dispatchOutcomes: 1 },
+            correct: {
+                approvalResentOnStuckNonce: true,
+                approvalBidAtLeast1125: true,
+                approvalWithinAntirugCeiling: true,
+                sellSignedOnNextNonce: true,
+                sellSettings: 'anti-rug',
+                reentrantErrors: 0,
+                dispatchOutcomes: 1,
+            },
             actual: {
                 approvalResentOnStuckNonce: resent !== undefined,
-                approvalBidAtLeast1125: bumped(approve.tx.maxFeePerGas, resent?.tx.maxFeePerGas) && bumped(approve.tx.maxPriorityFeePerGas, resent?.tx.maxPriorityFeePerGas),
+                approvalBidAtLeast1125:
+                    bumped(approve.tx.maxFeePerGas, resent?.tx.maxFeePerGas) && bumped(approve.tx.maxPriorityFeePerGas, resent?.tx.maxPriorityFeePerGas),
                 approvalWithinAntirugCeiling: atMost(resent?.tx.maxFeePerGas, antiRugCeiling),
                 sellSignedOnNextNonce: sell?.tx.nonce === stuckNonce + 1,
-                sellSettings: sell === undefined || sellDispatch === undefined ? null : sellDispatch.obj?.gasMultiplier === sc.ctx.chain.antiRug.gasMultiplier ? 'anti-rug' : 'routine',
-                reentrantErrors: recordedLogs().filter((l) => JSON.stringify(l.obj ?? {}, (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : v)).includes('NONCE_LOCK_REENTRANT')).length,
+                sellSettings:
+                    sell === undefined || sellDispatch === undefined
+                        ? null
+                        : sellDispatch.obj?.gasMultiplier === sc.ctx.chain.antiRug.gasMultiplier
+                          ? 'anti-rug'
+                          : 'routine',
+                reentrantErrors: recordedLogs().filter((l) =>
+                    JSON.stringify(l.obj ?? {}, (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : v)).includes('NONCE_LOCK_REENTRANT'),
+                ).length,
                 dispatchOutcomes: exitFiredSince(d.fromBroadcast, tradeId).length,
             },
         });
@@ -1526,22 +1796,38 @@ describe('AUD-EXIT-009 (D-04, D-05, D-57, D-58): exit public transactions settle
         expect(opEntries('antirug.exit.dispatch').length).toBe(1);
         const wallet = sc.wallet.address.toLowerCase();
         const tTargets = new Set([sc.token.toLowerCase(), sc.dex.swapRouterAddress.toLowerCase()]);
-        const taker = sc.node.submitted.slice(d.from).find((s) => senderOf(s) === wallet && tTargets.has((s.tx.to ?? '').toLowerCase()) && s.tx.nonce === r.stuckNonce);
+        const taker = sc.node.submitted
+            .slice(d.from)
+            .find((s) => senderOf(s) === wallet && tTargets.has((s.tx.to ?? '').toLowerCase()) && s.tx.nonce === r.stuckNonce);
         const preempted = opEntries('exit.preempted-by-antirug').filter((e) => String(e.token).toLowerCase() === u.token.toLowerCase());
 
         // closes-finding: AUD-EXIT-009
         fixedBug(ctx, 'AUD-EXIT-009', {
             claim: 'antirug-waits-behind-stuck-routine-fallback',
-            correct: { antiRugSignedOnStuckNonce: true, bidAtLeast1125: true, withinAntirugCeiling: true, routineOutcome: 'preempted-by-antirug', routineFailureCountDelta: 0, breakerSlotsForCancel: 0, routinePositionPendingAndArmed: true, alertsNamingBoth: 1 },
+            correct: {
+                antiRugSignedOnStuckNonce: true,
+                bidAtLeast1125: true,
+                withinAntirugCeiling: true,
+                routineOutcome: 'preempted-by-antirug',
+                routineFailureCountDelta: 0,
+                breakerSlotsForCancel: 0,
+                routinePositionPendingAndArmed: true,
+                alertsNamingBoth: 1,
+            },
             actual: {
                 antiRugSignedOnStuckNonce: taker !== undefined,
-                bidAtLeast1125: bumped(r.fallback.tx.maxFeePerGas, taker?.tx.maxFeePerGas) && bumped(r.fallback.tx.maxPriorityFeePerGas, taker?.tx.maxPriorityFeePerGas),
+                bidAtLeast1125:
+                    bumped(r.fallback.tx.maxFeePerGas, taker?.tx.maxFeePerGas) && bumped(r.fallback.tx.maxPriorityFeePerGas, taker?.tx.maxPriorityFeePerGas),
                 withinAntirugCeiling: atMost(taker?.tx.maxFeePerGas, antiRugCeiling),
                 routineOutcome: preempted.length === 1 && r.result() === false ? 'preempted-by-antirug' : String(r.result()),
                 routineFailureCountDelta: failureCount(sc, uTradeId) - failuresBefore,
                 breakerSlotsForCancel: (await breakerSlots(sc.chain, u.token)) - slotsBefore,
                 routinePositionPendingAndArmed: pendingAndArmed(sc, u, uTradeId),
-                alertsNamingBoth: taker ? recordedAlerts().slice(d.alertFrom).filter((a) => a.message.includes(r.fallback.hash) && a.message.includes(taker.hash)).length : 0,
+                alertsNamingBoth: taker
+                    ? recordedAlerts()
+                          .slice(d.alertFrom)
+                          .filter((a) => a.message.includes(r.fallback.hash) && a.message.includes(taker.hash)).length
+                    : 0,
             },
         });
     });
@@ -1564,7 +1850,9 @@ describe('AUD-EXIT-009 (D-04, D-05, D-57, D-58): exit public transactions settle
         await driveWallet(sc, { forMs: TAKEOVER_WINDOW_MS, held: r.held, until: () => d.settled() && r.result() !== undefined });
         expect(opEntries('antirug.exit.dispatch').length).toBe(1);
         const wallet = sc.wallet.address.toLowerCase();
-        const tSells = sc.node.submitted.slice(d.from).filter((s) => senderOf(s) === wallet && s.tx.to?.toLowerCase() === sc.dex.swapRouterAddress.toLowerCase());
+        const tSells = sc.node.submitted
+            .slice(d.from)
+            .filter((s) => senderOf(s) === wallet && s.tx.to?.toLowerCase() === sc.dex.swapRouterAddress.toLowerCase());
         const taker = tSells.find((s) => s.tx.nonce === r.stuckNonce);
         expect(taker).toBeDefined();
         expect(taker!.route).toBe('bloxroute');
@@ -1577,7 +1865,11 @@ describe('AUD-EXIT-009 (D-04, D-05, D-57, D-58): exit public transactions settle
         expect(opEntries('exit.preempted-by-antirug').filter((e) => String(e.token).toLowerCase() === u.token.toLowerCase())).toHaveLength(1);
         expect(r.result()).toBe(false);
         expect(failureCount(sc, uTradeId)).toBe(failuresBefore);
-        expect(recordedAlerts().slice(d.alertFrom).filter((a) => a.message.includes(r.fallback.hash) && a.message.includes(taker!.hash))).toHaveLength(1);
+        expect(
+            recordedAlerts()
+                .slice(d.alertFrom)
+                .filter((a) => a.message.includes(r.fallback.hash) && a.message.includes(taker!.hash)),
+        ).toHaveLength(1);
         expect(d.result()).toBe(true);
         expect(pendingAndArmed(sc, u, uTradeId)).toBe(true);
     });
@@ -1600,7 +1892,9 @@ describe('AUD-EXIT-009 (D-04, D-05, D-57, D-58): exit public transactions settle
         await driveEth(w.sc, { forMs: TAKEOVER_WINDOW_MS, held: w.held, mode: 'land', until: () => d.settled() && w.buyResult() !== undefined });
         expect(opEntries('antirug.exit.dispatch').length).toBe(1);
         const wallet = w.sc.wallet.address.toLowerCase();
-        const approval = w.sc.node.submitted.slice(d.from).find((s) => senderOf(s) === wallet && s.tx.to?.toLowerCase() === w.sc.token.toLowerCase() && s.tx.data.startsWith(APPROVE_SELECTOR));
+        const approval = w.sc.node.submitted
+            .slice(d.from)
+            .find((s) => senderOf(s) === wallet && s.tx.to?.toLowerCase() === w.sc.token.toLowerCase() && s.tx.data.startsWith(APPROVE_SELECTOR));
         expect(approval).toBeDefined();
         expect(approval!.route).toBe('bundle');
         expect(approval!.tx.nonce).toBe(w.stuckNonce);

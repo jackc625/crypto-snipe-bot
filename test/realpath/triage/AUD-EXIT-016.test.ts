@@ -39,7 +39,10 @@ describe('AUD-EXIT-016: exit settings are not range-checked at boot', () => {
         });
         // Counterpart of the old pins (the exit engine loaded with a NaN trailing percentage): the
         // load refused with the parser's message, naming the key and its range.
-        expect(outcome).toEqual({ loaded: false, error: expect.stringContaining('TRAILING_STOP_PCT (set to abc) is not valid: expected number from 0 to 99, not 0 (percent)') });
+        expect(outcome).toEqual({
+            loaded: false,
+            error: expect.stringContaining('TRAILING_STOP_PCT (set to abc) is not valid: expected number from 0 to 99, not 0 (percent)'),
+        });
     });
 
     it('meaningless-zero-accepted: STOP_LOSS_PCT=0 refuses the load instead of a stop-loss that sells at entry', { timeout: 60_000 }, async (ctx) => {
@@ -52,6 +55,9 @@ describe('AUD-EXIT-016: exit settings are not range-checked at boot', () => {
             actual: { loadRefused: !outcome.loaded },
         });
         // Counterpart of the old pin (loaded with a 0 % stop-loss): the load refused, naming the key.
-        expect(outcome).toEqual({ loaded: false, error: expect.stringContaining('STOP_LOSS_PCT (set to 0) is not valid: expected number from 0 to 99, not 0 (percent)') });
+        expect(outcome).toEqual({
+            loaded: false,
+            error: expect.stringContaining('STOP_LOSS_PCT (set to 0) is not valid: expected number from 0 to 99, not 0 (percent)'),
+        });
     });
 });

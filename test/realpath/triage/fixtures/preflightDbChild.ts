@@ -52,7 +52,9 @@ async function main(): Promise<void> {
     }
     // The CLI's call (scripts/preflight.ts stage 2) on an empty registry: only the database step and
     // the chain-agnostic env rules run.
-    const results = await (mod.preflightDryRun as (r: Map<string, never>, o: { dbPath: string }) => Promise<Array<Record<string, unknown>>>)(new Map(), { dbPath });
+    const results = await (mod.preflightDryRun as (r: Map<string, never>, o: { dbPath: string }) => Promise<Array<Record<string, unknown>>>)(new Map(), {
+        dbPath,
+    });
     const shown = results.map((r) => ({ check: r.check, passed: r.passed, reason: r.reason ?? null, note: r.note ?? null }));
     fs.writeSync(1, `DB_STEP_DONE ${JSON.stringify(shown)}\n`);
     process.exit(0);

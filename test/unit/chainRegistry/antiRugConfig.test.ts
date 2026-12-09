@@ -144,11 +144,9 @@ async function expectRefused(envKey: string, envVal: string, message: string | R
     process.env[envKey] = envVal;
     vi.resetModules();
     const mod = await import('../../../src/chainRegistry');
-    const exitSpy = vi
-        .spyOn(process, 'exit')
-        .mockImplementation(((_code?: number) => {
-            throw new Error('process.exit-called');
-        }) as never);
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(((_code?: number) => {
+        throw new Error('process.exit-called');
+    }) as never);
     try {
         expect(() => mod.buildChainRegistry()).toThrow(message);
         expect(exitSpy).not.toHaveBeenCalled();
@@ -254,7 +252,11 @@ describe('Phase 19 plan 19-02 Task 1 — ChainConfig.antiRug field', () => {
 
     it('Test 12: ETH_ANTIRUG_MAX_BACKFILL_BLOCKS < BACKFILL_CAP_BLOCKS → refused, naming both keys', async () => {
         process.env.ETH_ANTIRUG_BACKFILL_CAP_BLOCKS = '100';
-        await expectRefused('ETH_ANTIRUG_MAX_BACKFILL_BLOCKS', '50', 'ETH_ANTIRUG_MAX_BACKFILL_BLOCKS (50) must be at least ETH_ANTIRUG_BACKFILL_CAP_BLOCKS (100)');
+        await expectRefused(
+            'ETH_ANTIRUG_MAX_BACKFILL_BLOCKS',
+            '50',
+            'ETH_ANTIRUG_MAX_BACKFILL_BLOCKS (50) must be at least ETH_ANTIRUG_BACKFILL_CAP_BLOCKS (100)',
+        );
     });
 
     // Plan 24-09 Task 3 (AUD-ANTIRUG-017, D-19, D-22): empty means the default; the new bounds.
@@ -281,7 +283,7 @@ describe('Phase 19 plan 19-02 Task 1 — ChainConfig.antiRug field', () => {
     it('Test 13: ETH allowlistV2 includes UNCX UniLockerV2 ETH + TeamFinance ETH + PinkLock V2 ETH + 0xdEaD', async () => {
         const registry = await buildRegistry();
         const eth = registry.get('eth')!;
-        const addresses = eth.antiRug.allowlistV2.map(e => e.address.toLowerCase());
+        const addresses = eth.antiRug.allowlistV2.map((e) => e.address.toLowerCase());
         expect(addresses).toContain(UNCX_V2_ETH.toLowerCase());
         expect(addresses).toContain(TEAMFINANCE_V2_ETH.toLowerCase());
         expect(addresses).toContain(PINKLOCK_V2_ETH.toLowerCase());
@@ -291,7 +293,7 @@ describe('Phase 19 plan 19-02 Task 1 — ChainConfig.antiRug field', () => {
     it('Test 14: ETH allowlistV3 includes UNCX V3 Locker ETH + TeamFinance V2+V3 unified proxy (D-V3-ALLOWLIST Task 3 resolution)', async () => {
         const registry = await buildRegistry();
         const eth = registry.get('eth')!;
-        const addresses = eth.antiRug.allowlistV3.map(e => e.address.toLowerCase());
+        const addresses = eth.antiRug.allowlistV3.map((e) => e.address.toLowerCase());
         expect(addresses).toContain(UNCX_V3_ETH.toLowerCase());
         // D-V3-ALLOWLIST Task 3 (2026-05-23): TeamFinance proxy upgraded for V3 NFT
         // support — same address as V2 allowlist; must appear in BOTH lists.
@@ -307,24 +309,24 @@ describe('Phase 19 plan 19-02 Task 1 — ChainConfig.antiRug field', () => {
         // test must be updated alongside the new HARDCODED_V3_ALLOWLIST entry.
         const registry = await buildRegistry();
         const eth = registry.get('eth')!;
-        const addresses = eth.antiRug.allowlistV3.map(e => e.address.toLowerCase());
+        const addresses = eth.antiRug.allowlistV3.map((e) => e.address.toLowerCase());
         expect(addresses).not.toContain(PINKLOCK_V2_ETH.toLowerCase());
     });
 
     it('Test 15: BSC allowlistV2 includes UNCX V2 + PinkLock V2 BSC; allowlistV3 includes UNCX V3 BSC', async () => {
         const registry = await buildRegistry();
         const bsc = registry.get('bsc')!;
-        const v2addresses = bsc.antiRug.allowlistV2.map(e => e.address.toLowerCase());
+        const v2addresses = bsc.antiRug.allowlistV2.map((e) => e.address.toLowerCase());
         expect(v2addresses).toContain(UNCX_V2_BSC.toLowerCase());
         expect(v2addresses).toContain(PINKLOCK_V2_BSC.toLowerCase());
-        const v3addresses = bsc.antiRug.allowlistV3.map(e => e.address.toLowerCase());
+        const v3addresses = bsc.antiRug.allowlistV3.map((e) => e.address.toLowerCase());
         expect(v3addresses).toContain(UNCX_V3_BSC.toLowerCase());
     });
 
     it('Test 16: Arbitrum allowlistV3 includes UNCX V3 Locker Arb AND UNCX V3 Proof-of-Reserves 2 Arb (ANTIRUG-15)', async () => {
         const registry = await buildRegistry();
         const arb = registry.get('arb')!;
-        const addresses = arb.antiRug.allowlistV3.map(e => e.address.toLowerCase());
+        const addresses = arb.antiRug.allowlistV3.map((e) => e.address.toLowerCase());
         expect(addresses).toContain(UNCX_V3_ARB.toLowerCase());
         expect(addresses).toContain(UNCX_V3_POR2_ARB.toLowerCase());
     });
@@ -335,14 +337,14 @@ describe('Phase 19 plan 19-02 Task 1 — ChainConfig.antiRug field', () => {
         process.env.ETH_ANTIRUG_ALLOWLIST_EXTRA = `${extra1},${extra2}`;
         const registry = await buildRegistry();
         const eth = registry.get('eth')!;
-        const v2 = eth.antiRug.allowlistV2.map(e => e.address.toLowerCase());
-        const v3 = eth.antiRug.allowlistV3.map(e => e.address.toLowerCase());
+        const v2 = eth.antiRug.allowlistV2.map((e) => e.address.toLowerCase());
+        const v3 = eth.antiRug.allowlistV3.map((e) => e.address.toLowerCase());
         expect(v2).toContain(extra1.toLowerCase());
         expect(v2).toContain(extra2.toLowerCase());
         expect(v3).toContain(extra1.toLowerCase());
         expect(v3).toContain(extra2.toLowerCase());
         // Provenance is env-overlay for these
-        const extraEntry = eth.antiRug.allowlistV2.find(e => e.address.toLowerCase() === extra1.toLowerCase());
+        const extraEntry = eth.antiRug.allowlistV2.find((e) => e.address.toLowerCase() === extra1.toLowerCase());
         expect(extraEntry?.provenance).toBe('env-overlay');
     });
 
@@ -410,10 +412,8 @@ function requiredEnvVarEntries(): { files: string[]; entries: EnvSpecEntry[] } {
             for (const el of init.elements) {
                 if (!ts.isObjectLiteralExpression(el)) continue;
                 const prop = (key: string) =>
-                    el.properties.find(
-                        (p): p is ts.PropertyAssignment =>
-                            ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === key,
-                    )?.initializer;
+                    el.properties.find((p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === key)
+                        ?.initializer;
                 const name = literalText(prop('name'));
                 if (name !== null) entries.push({ name, description: literalText(prop('description')) });
             }
@@ -468,9 +468,7 @@ describe('Phase 19 plan 19-02 Task 2 — config.ts + .env.example', () => {
         expect(files).toHaveLength(1);
         const antiRug = entries.filter((e) => ANTIRUG_NAME.test(e.name));
         expect(antiRug.length).toBeGreaterThan(0);
-        const offenders = antiRug
-            .filter((e) => e.description === null || e.description.trim().length === 0)
-            .map((e) => e.name);
+        const offenders = antiRug.filter((e) => e.description === null || e.description.trim().length === 0).map((e) => e.name);
         // Names only: Vitest shortens a longer string in an array to Array(1) in the message.
         expect(offenders, 'anti-rug entries whose description is empty or not a string literal').toEqual([]);
     });

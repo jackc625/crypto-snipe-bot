@@ -34,7 +34,10 @@ import { graphRisk } from './fixtures/AUD-DB-002-risk';
 const COST = parseEther('0.01');
 
 /** A pending buy row as the V2 snipe handler writes it, then its one linked partial sell. */
-function pendingPositionWithPartial(sc: Scenario, opts: { chain: string; label: string; hashByte: string; totalUnits: bigint | null; soldUnits: bigint | null }): number {
+function pendingPositionWithPartial(
+    sc: Scenario,
+    opts: { chain: string; label: string; hashByte: string; totalUnits: bigint | null; soldUnits: bigint | null },
+): number {
     const token = labelAddress(`realpath.plan-24-23.${opts.label}`).toLowerCase();
     const now = Math.floor(Date.now() / 1000);
     const buyId = Number(
@@ -55,7 +58,8 @@ function pendingPositionWithPartial(sc: Scenario, opts: { chain: string; label: 
             dexName: sc.dex.name,
         }).lastInsertRowid,
     );
-    if (opts.totalUnits !== null) sc.graph.db.prepare("UPDATE trades SET position_token_units = ? WHERE id = ? AND action = 'buy'").run(opts.totalUnits.toString(), buyId);
+    if (opts.totalUnits !== null)
+        sc.graph.db.prepare("UPDATE trades SET position_token_units = ? WHERE id = ? AND action = 'buy'").run(opts.totalUnits.toString(), buyId);
     sc.graph.dbModule.insertTrade.run({
         token,
         chain: opts.chain,
@@ -83,7 +87,14 @@ describe('AUD-DB-032: a pending position with an unknown token total reads as ze
         const baseBuy = pendingPositionWithPartial(sc, { chain: 'base', label: 'unknown-sold-units', hashByte: 'd2', totalUnits: 10n ** 21n, soldUnits: null });
         // Setup facts, true under the bug and every fix: both buys are pending at 1e16 wei, the eth
         // buy's total is NULL, and each has exactly one linked partial sell.
-        const rows = sc.graph.db.prepare('SELECT id, action, status, amount_in, position_token_units, buy_trade_id FROM trades ORDER BY id').all() as Array<{ id: number; action: string; status: string; amount_in: string | null; position_token_units: string | null; buy_trade_id: number | null }>;
+        const rows = sc.graph.db.prepare('SELECT id, action, status, amount_in, position_token_units, buy_trade_id FROM trades ORDER BY id').all() as Array<{
+            id: number;
+            action: string;
+            status: string;
+            amount_in: string | null;
+            position_token_units: string | null;
+            buy_trade_id: number | null;
+        }>;
         expect(rows.filter((r) => r.action === 'buy').map((r) => [r.id, r.status, r.amount_in, r.position_token_units])).toEqual([
             [ethBuy, 'pending', COST.toString(), null],
             [baseBuy, 'pending', COST.toString(), (10n ** 21n).toString()],

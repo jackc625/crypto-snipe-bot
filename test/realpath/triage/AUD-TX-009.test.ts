@@ -55,7 +55,18 @@
 import { describe, expect, it, onTestFailed } from 'vitest';
 import { spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
 import { fixedBug } from '../harness/fixedBug';
-import { CHILD_TIMEOUT_MS, CORRECT, TEST_TIMEOUT_MS, actualOf, classify, describeRun, expectRailedLoopbackOnly, hasMarker, markerLine, newCaseId } from './fixtures/crashRun';
+import {
+    CHILD_TIMEOUT_MS,
+    CORRECT,
+    TEST_TIMEOUT_MS,
+    actualOf,
+    classify,
+    describeRun,
+    expectRailedLoopbackOnly,
+    hasMarker,
+    markerLine,
+    newCaseId,
+} from './fixtures/crashRun';
 
 const FIXTURE = 'test/realpath/triage/fixtures/bundleWaitCrash.ts';
 const SIGNAL = 'Error: Unable to get block: 101';
@@ -94,28 +105,36 @@ describe('AUD-TX-009: an RPC hiccup during the Flashbots bundle wait ends the wh
         expect(r.stderr).not.toContain(SIGNAL);
     });
 
-    it('control (healthy): the same send with the target block answered survives and sendTransaction returns the broadcast hash', { timeout: TEST_TIMEOUT_MS }, () => {
-        const r = runMode('healthy');
-        expectReached(r);
-        expect(classify(r)).toBe('survived');
-        // Fix-agnostic: before the fix the library's wait resolved "included"; since the fix the bot's
-        // own wait and reconcile find the receipt in block 101; either way the same hash returns.
-        expect(markerLine(r, 'SEND_RESOLVED')).toBe('SEND_RESOLVED broadcast-hash');
-        expect(hasMarker(r, 'BLOCK_101_NULL_SERVED')).toBe(false);
-        expect(r.stderr).not.toContain(SIGNAL);
-        expect(markerLine(r, 'UNHANDLED_LISTENERS')).toBe('UNHANDLED_LISTENERS 0');
-    });
+    it(
+        'control (healthy): the same send with the target block answered survives and sendTransaction returns the broadcast hash',
+        { timeout: TEST_TIMEOUT_MS },
+        () => {
+            const r = runMode('healthy');
+            expectReached(r);
+            expect(classify(r)).toBe('survived');
+            // Fix-agnostic: before the fix the library's wait resolved "included"; since the fix the bot's
+            // own wait and reconcile find the receipt in block 101; either way the same hash returns.
+            expect(markerLine(r, 'SEND_RESOLVED')).toBe('SEND_RESOLVED broadcast-hash');
+            expect(hasMarker(r, 'BLOCK_101_NULL_SERVED')).toBe(false);
+            expect(r.stderr).not.toContain(SIGNAL);
+            expect(markerLine(r, 'UNHANDLED_LISTENERS')).toBe('UNHANDLED_LISTENERS 0');
+        },
+    );
 
-    it('contained: with process handlers the same null answer does not end the process, and the wait recovers on block 102', { timeout: TEST_TIMEOUT_MS }, () => {
-        const r = runMode('contained');
-        expectReached(r);
-        // Since the AUD-TX-009 fix nothing reaches the process handlers: the strategy registers no
-        // block listener and never asks for block 101, so the null answer is never served; the
-        // process lives and the operation finished on block 101's receipt (no block 102 needed).
-        expect(markerLine(r, 'UNHANDLED_LISTENERS')).toBe('UNHANDLED_LISTENERS 1');
-        expect(hasMarker(r, 'BLOCK_101_NULL_SERVED')).toBe(false);
-        expect(hasMarker(r, 'CONTAINED')).toBe(false);
-        expect(classify(r)).toBe('survived');
-        expect(markerLine(r, 'SEND_RESOLVED')).toBe('SEND_RESOLVED broadcast-hash');
-    });
+    it(
+        'contained: with process handlers the same null answer does not end the process, and the wait recovers on block 102',
+        { timeout: TEST_TIMEOUT_MS },
+        () => {
+            const r = runMode('contained');
+            expectReached(r);
+            // Since the AUD-TX-009 fix nothing reaches the process handlers: the strategy registers no
+            // block listener and never asks for block 101, so the null answer is never served; the
+            // process lives and the operation finished on block 101's receipt (no block 102 needed).
+            expect(markerLine(r, 'UNHANDLED_LISTENERS')).toBe('UNHANDLED_LISTENERS 1');
+            expect(hasMarker(r, 'BLOCK_101_NULL_SERVED')).toBe(false);
+            expect(hasMarker(r, 'CONTAINED')).toBe(false);
+            expect(classify(r)).toBe('survived');
+            expect(markerLine(r, 'SEND_RESOLVED')).toBe('SEND_RESOLVED broadcast-hash');
+        },
+    );
 });

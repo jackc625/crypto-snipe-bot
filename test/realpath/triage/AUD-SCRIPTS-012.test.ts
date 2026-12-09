@@ -60,6 +60,8 @@ describe('AUD-SCRIPTS-012: the flip gate and a report Vitest marks failed with n
             actual: { flipsOk: v.code === 0 },
         });
         // Correct-behavior detail: the refusal names Vitest's verdict as a plain failure.
-        expect(v.lines.some((l) => l.startsWith('FAILED (report) > (summary): Vitest marks the run failed (success: false, numFailedTestSuites: 0)'))).toBe(true);
+        expect(v.lines.some((l) => l.startsWith('FAILED (report) > (summary): Vitest marks the run failed (success: false, numFailedTestSuites: 0)'))).toBe(
+            true,
+        );
     });
 });

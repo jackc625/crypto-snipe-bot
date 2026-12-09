@@ -24,19 +24,9 @@
 import { describe, it, expect } from 'vitest';
 import { ethers } from 'ethers';
 
-import type {
-    RugEvaluation,
-    RugSignals,
-    AntiRugMonitorState,
-} from '../../../src/anti-rug/types';
+import type { RugEvaluation, RugSignals, AntiRugMonitorState } from '../../../src/anti-rug/types';
 
-import {
-    PAIR_BURN_TOPIC,
-    PAIR_TRANSFER_TOPIC,
-    POOL_BURN_TOPIC,
-    POOL_COLLECT_TOPIC,
-    DEAD_ADDRESS,
-} from '../../../src/anti-rug/events';
+import { PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC, POOL_BURN_TOPIC, POOL_COLLECT_TOPIC, DEAD_ADDRESS } from '../../../src/anti-rug/events';
 
 // ---------------------------------------------------------------------------
 // Fixture signals — re-used across the four variant tests so the variant
@@ -129,24 +119,18 @@ describe('Phase 19 — events.ts topic hashes', () => {
     });
 
     it("Test 7: POOL_BURN_TOPIC === ethers.id('Burn(address,int24,int24,uint128,uint256,uint256)')", () => {
-        expect(POOL_BURN_TOPIC).toBe(
-            ethers.id('Burn(address,int24,int24,uint128,uint256,uint256)')
-        );
+        expect(POOL_BURN_TOPIC).toBe(ethers.id('Burn(address,int24,int24,uint128,uint256,uint256)'));
     });
 
     it("Test 8: POOL_COLLECT_TOPIC === ethers.id('Collect(address,address,int24,int24,uint128,uint128)')", () => {
-        expect(POOL_COLLECT_TOPIC).toBe(
-            ethers.id('Collect(address,address,int24,int24,uint128,uint128)')
-        );
+        expect(POOL_COLLECT_TOPIC).toBe(ethers.id('Collect(address,address,int24,int24,uint128,uint128)'));
     });
 
     it('Test 9: PAIR_TRANSFER_TOPIC === canonical ERC-20 Transfer topic', () => {
         // The standard ERC-20 Transfer event signature topic hash is
         // 0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef
         // — every ERC-20 emits this same hash.
-        expect(PAIR_TRANSFER_TOPIC).toBe(
-            '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
-        );
+        expect(PAIR_TRANSFER_TOPIC).toBe('0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef');
         // Also verify via ethers.id directly:
         expect(PAIR_TRANSFER_TOPIC).toBe(ethers.id('Transfer(address,address,uint256)'));
     });

@@ -167,7 +167,7 @@ function bundlesForNextBlock(sc: Scenario): string[] {
     const next = node.head + 1;
     const expected = new Map<string, number>();
     const picked: string[] = [];
-    for (let progress = true; progress; ) {
+    for (let progress = true; progress;) {
         progress = false;
         for (const s of node.submitted) {
             if (s.route !== 'bundle' || s.status !== 'accepted' || !s.targetBlocks.includes(next) || picked.includes(s.hash)) continue;
@@ -296,7 +296,10 @@ export async function withLauncher(
         const session: LauncherSession = {
             out: () => out,
             lines: () => childLines(out),
-            ops: () => childLines(out).map((l) => l.op).filter((o): o is string => typeof o === 'string'),
+            ops: () =>
+                childLines(out)
+                    .map((l) => l.op)
+                    .filter((o): o is string => typeof o === 'string'),
             alive: () => running,
             exitStatus: () => exitStatus,
             writeLine: (line) => {
@@ -352,11 +355,23 @@ export async function withLauncher(
 }
 
 /** One JSON request to the child's loopback dashboard (real http, never a mock). */
-function request(port: number, method: string, urlPath: string, body: unknown, cookie: string | null): Promise<{ status: number; body: string; setCookie: string[] }> {
+function request(
+    port: number,
+    method: string,
+    urlPath: string,
+    body: unknown,
+    cookie: string | null,
+): Promise<{ status: number; body: string; setCookie: string[] }> {
     return new Promise((resolve, reject) => {
         const data = body === undefined ? undefined : Buffer.from(JSON.stringify(body));
         const req = http.request(
-            { host: '127.0.0.1', port, method, path: urlPath, headers: { 'content-type': 'application/json', ...(data ? { 'content-length': String(data.length) } : {}), ...(cookie ? { cookie } : {}) } },
+            {
+                host: '127.0.0.1',
+                port,
+                method,
+                path: urlPath,
+                headers: { 'content-type': 'application/json', ...(data ? { 'content-length': String(data.length) } : {}), ...(cookie ? { cookie } : {}) },
+            },
             (res) => {
                 let text = '';
                 res.on('data', (c: Buffer) => (text += c.toString('utf8')));
@@ -384,5 +399,6 @@ export async function pauseThroughDashboard(port: number): Promise<number> {
 /** The wallet's buy transactions to the scenario router the node received (any status). */
 export function walletBuySends(w: LauncherWorld): number {
     const wallet = w.sc.wallet.address.toLowerCase();
-    return w.sc.node.submitted.filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() === w.sc.dex.routerAddress.toLowerCase()).length;
+    return w.sc.node.submitted.filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() === w.sc.dex.routerAddress.toLowerCase())
+        .length;
 }

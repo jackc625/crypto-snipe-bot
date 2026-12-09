@@ -105,10 +105,8 @@ const RECORDING_READERS: Record<string, string> = {
 const ALLOW_LIST: Record<string, string> = {
     'test/unit/dashboard/pauseBanner.test.ts':
         'SPEC Requirement 8 named exception to CHAR-06 (AC-37 "apart from the 3 named dashboard tests"): dashboard component source-text tests, moved to Phase 28 (TEST-07) because converting them needs a browser-simulation test library.',
-    'test/unit/dashboard/anti-rug/displayComponents.test.ts':
-        'SPEC Requirement 8 named exception to CHAR-06, as pauseBanner.test.ts (Phase 28, TEST-07).',
-    'test/unit/dashboard/anti-rug/interactiveComponents.test.ts':
-        'SPEC Requirement 8 named exception to CHAR-06, as pauseBanner.test.ts (Phase 28, TEST-07).',
+    'test/unit/dashboard/anti-rug/displayComponents.test.ts': 'SPEC Requirement 8 named exception to CHAR-06, as pauseBanner.test.ts (Phase 28, TEST-07).',
+    'test/unit/dashboard/anti-rug/interactiveComponents.test.ts': 'SPEC Requirement 8 named exception to CHAR-06, as pauseBanner.test.ts (Phase 28, TEST-07).',
 };
 
 interface ReadSite {
@@ -152,7 +150,14 @@ function namesTopLevelSourceFile(segments: Segments): boolean {
 }
 
 function unwrap(e: ts.Expression): ts.Expression {
-    while (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isNonNullExpression(e) || ts.isTypeAssertionExpression(e) || ts.isSatisfiesExpression(e)) e = e.expression;
+    while (
+        ts.isParenthesizedExpression(e) ||
+        ts.isAsExpression(e) ||
+        ts.isNonNullExpression(e) ||
+        ts.isTypeAssertionExpression(e) ||
+        ts.isSatisfiesExpression(e)
+    )
+        e = e.expression;
     return e;
 }
 
@@ -169,9 +174,11 @@ function calleeName(call: ts.CallExpression, aliases: Map<string, string> = new 
 function readFunctionRef(e: ts.Expression, aliases: Map<string, string>): string | undefined {
     const x = unwrap(e);
     if (ts.isPropertyAccessExpression(x) && PATH_FUNCTIONS.has(x.name.text)) return x.name.text;
-    if (ts.isElementAccessExpression(x) && ts.isStringLiteralLike(x.argumentExpression) && PATH_FUNCTIONS.has(x.argumentExpression.text)) return x.argumentExpression.text;
+    if (ts.isElementAccessExpression(x) && ts.isStringLiteralLike(x.argumentExpression) && PATH_FUNCTIONS.has(x.argumentExpression.text))
+        return x.argumentExpression.text;
     if (ts.isIdentifier(x)) return aliases.get(x.text);
-    if (ts.isCallExpression(x) && ts.isPropertyAccessExpression(x.expression) && x.expression.name.text === 'bind') return readFunctionRef(x.expression.expression, aliases);
+    if (ts.isCallExpression(x) && ts.isPropertyAccessExpression(x.expression) && x.expression.name.text === 'bind')
+        return readFunctionRef(x.expression.expression, aliases);
     return undefined;
 }
 
@@ -259,15 +266,28 @@ function moduleContext(file: string, text: string, base: string): ModuleContext 
             if (key !== undefined && PATH_FUNCTIONS.has(key)) aliases.set(n.name.text, key);
         }
         // import { readFileSync as rd } from 'fs'
-        if (ts.isImportDeclaration(n) && ts.isStringLiteral(n.moduleSpecifier) && READ_MODULES.has(n.moduleSpecifier.text) && n.importClause?.namedBindings && ts.isNamedImports(n.importClause.namedBindings)) {
+        if (
+            ts.isImportDeclaration(n) &&
+            ts.isStringLiteral(n.moduleSpecifier) &&
+            READ_MODULES.has(n.moduleSpecifier.text) &&
+            n.importClause?.namedBindings &&
+            ts.isNamedImports(n.importClause.namedBindings)
+        ) {
             for (const el of n.importClause.namedBindings.elements) {
                 const imported = (el.propertyName ?? el.name).text;
                 if (PATH_FUNCTIONS.has(imported)) aliases.set(el.name.text, imported);
             }
         }
-        if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier && ts.isStringLiteralLike(n.moduleSpecifier)) specifiers.push(n.moduleSpecifier);
-        if (ts.isImportDeclaration(n) && ts.isStringLiteral(n.moduleSpecifier) && n.importClause?.namedBindings && ts.isNamedImports(n.importClause.namedBindings)) {
-            for (const el of n.importClause.namedBindings.elements) imports.set(el.name.text, { spec: n.moduleSpecifier.text, name: (el.propertyName ?? el.name).text });
+        if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier && ts.isStringLiteralLike(n.moduleSpecifier))
+            specifiers.push(n.moduleSpecifier);
+        if (
+            ts.isImportDeclaration(n) &&
+            ts.isStringLiteral(n.moduleSpecifier) &&
+            n.importClause?.namedBindings &&
+            ts.isNamedImports(n.importClause.namedBindings)
+        ) {
+            for (const el of n.importClause.namedBindings.elements)
+                imports.set(el.name.text, { spec: n.moduleSpecifier.text, name: (el.propertyName ?? el.name).text });
         }
         if (ts.isVariableStatement(n) && ts.isSourceFile(n.parent) && (ts.getModifiers(n) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) {
             for (const d of n.declarationList.declarations) if (ts.isIdentifier(d.name) && d.initializer) exportedConsts.set(d.name.text, d.initializer);
@@ -276,13 +296,14 @@ function moduleContext(file: string, text: string, base: string): ModuleContext 
             calls.push(n);
             const callee = n.expression;
             const a0 = n.arguments[0];
-            if (((ts.isIdentifier(callee) && callee.text === 'require') || callee.kind === ts.SyntaxKind.ImportKeyword) && a0 && ts.isStringLiteralLike(a0)) specifiers.push(a0);
+            if (((ts.isIdentifier(callee) && callee.text === 'require') || callee.kind === ts.SyntaxKind.ImportKeyword) && a0 && ts.isStringLiteralLike(a0))
+                specifiers.push(a0);
         }
         ts.forEachChild(n, index);
     };
     index(sf);
     // const read = fs.readFileSync, const r2 = read, fs.readFileSync.bind(fs): to a fixed point.
-    for (let changed = true; changed; ) {
+    for (let changed = true; changed;) {
         changed = false;
         for (const [name, init] of aliasCandidates) {
             const fn = readFunctionRef(init, aliases);
@@ -301,7 +322,8 @@ function moduleContext(file: string, text: string, base: string): ModuleContext 
             if (at < 0) continue;
             let name: string | undefined;
             if (ts.isFunctionDeclaration(p) && p.name) name = p.name.text;
-            else if ((ts.isArrowFunction(p) || ts.isFunctionExpression(p)) && ts.isVariableDeclaration(p.parent) && ts.isIdentifier(p.parent.name)) name = p.parent.name.text;
+            else if ((ts.isArrowFunction(p) || ts.isFunctionExpression(p)) && ts.isVariableDeclaration(p.parent) && ts.isIdentifier(p.parent.name))
+                name = p.parent.name.text;
             if (!name) return [];
             return calls.filter((c) => ts.isIdentifier(c.expression) && c.expression.text === name && c.arguments[at]).map((c) => c.arguments[at]);
         }
@@ -314,22 +336,30 @@ function moduleContext(file: string, text: string, base: string): ModuleContext 
         if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) return [splitSegments(e.text)];
         if (mode === 'rec') {
             // Recordings rule: anchor a path to the reading file's own folder where it says so.
-            if (ts.isIdentifier(e) && !constInits.has(e.text) && (e.text === '__dirname' || e.text === '__filename')) return [[ROOT, ...(e.text === '__dirname' ? dirSegs : fileSegs)]];
+            if (ts.isIdentifier(e) && !constInits.has(e.text) && (e.text === '__dirname' || e.text === '__filename'))
+                return [[ROOT, ...(e.text === '__dirname' ? dirSegs : fileSegs)]];
             if (ts.isPropertyAccessExpression(e) && ts.isMetaProperty(e.expression) && e.expression.keywordToken === ts.SyntaxKind.ImportKeyword) {
                 if (e.name.text === 'url' || e.name.text === 'filename') return [[ROOT, ...fileSegs]];
                 if (e.name.text === 'dirname') return [[ROOT, ...dirSegs]];
             }
             // new URL(lit, base) resolves lit against base's folder.
             if (ts.isNewExpression(e) && ts.isIdentifier(e.expression) && e.expression.text === 'URL' && e.arguments?.[0])
-                return e.arguments[1] ? concat(sub(e.arguments[1]).map((a) => (a.length ? a.slice(0, -1) : a)), sub(e.arguments[0])) : sub(e.arguments[0]);
+                return e.arguments[1]
+                    ? concat(
+                          sub(e.arguments[1]).map((a) => (a.length ? a.slice(0, -1) : a)),
+                          sub(e.arguments[0]),
+                      )
+                    : sub(e.arguments[0]);
             if (ts.isCallExpression(e)) {
                 const name = calleeName(e, aliases) ?? '';
                 if (name === 'dirname' && e.arguments[0]) return sub(e.arguments[0]).map((a) => (a.length ? a.slice(0, -1) : a));
-                if (RECORDING_PATH_FUNCTIONS.has(name) && e.arguments[0]) return concat(e.arguments[1] ? sub(e.arguments[1]) : [[ROOT, ...RECORDINGS_PREFIX]], sub(e.arguments[0]));
+                if (RECORDING_PATH_FUNCTIONS.has(name) && e.arguments[0])
+                    return concat(e.arguments[1] ? sub(e.arguments[1]) : [[ROOT, ...RECORDINGS_PREFIX]], sub(e.arguments[0]));
             }
         }
         // new URL(lit, import.meta.url): the path is lit, relative to the file (WR-29).
-        if (ts.isNewExpression(e) && ts.isIdentifier(e.expression) && e.expression.text === 'URL' && e.arguments?.[0]) return paths(e.arguments[0], level, state, mode);
+        if (ts.isNewExpression(e) && ts.isIdentifier(e.expression) && e.expression.text === 'URL' && e.arguments?.[0])
+            return paths(e.arguments[0], level, state, mode);
         // require.resolve(lit) / import.meta.resolve(lit) names the module file lit resolves to,
         // with or without an extension (WR-29).
         if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === 'resolve' && e.arguments[0]) {
@@ -337,7 +367,9 @@ function moduleContext(file: string, text: string, base: string): ModuleContext 
             const isRequire = ts.isIdentifier(recv) && recv.text === 'require';
             const isImportMeta = ts.isMetaProperty(recv) && recv.keywordToken === ts.SyntaxKind.ImportKeyword;
             if (isRequire || isImportMeta)
-                return paths(e.arguments[0], level, state, mode).map((alt) => (alt.length && !FILE_NAME_SEGMENT.test(alt[alt.length - 1]) ? [...alt.slice(0, -1), `${alt[alt.length - 1]}${RESOLVED_SUFFIX}`] : alt));
+                return paths(e.arguments[0], level, state, mode).map((alt) =>
+                    alt.length && !FILE_NAME_SEGMENT.test(alt[alt.length - 1]) ? [...alt.slice(0, -1), `${alt[alt.length - 1]}${RESOLVED_SUFFIX}`] : alt,
+                );
         }
         if (ts.isTemplateExpression(e)) {
             let acc: Segments[] = [splitSegments(e.head.text)];
@@ -411,7 +443,10 @@ function readSites(file: string, text: string, base: string = REPO_ROOT): ReadSi
                 name = fn;
                 const rest = call.arguments.slice(1);
                 const a0 = rest[0] ? unwrap(rest[0]) : undefined;
-                args = callee.name.text === 'apply' && a0 && ts.isArrayLiteralExpression(a0) ? a0.elements.filter((el): el is ts.Expression => !ts.isSpreadElement(el)) : rest;
+                args =
+                    callee.name.text === 'apply' && a0 && ts.isArrayLiteralExpression(a0)
+                        ? a0.elements.filter((el): el is ts.Expression => !ts.isSpreadElement(el))
+                        : rest;
             }
         }
         if (name === undefined || args.length === 0) continue;
@@ -430,7 +465,10 @@ function readSites(file: string, text: string, base: string = REPO_ROOT): ReadSi
             const state = { temp: false };
             const hit = paths(arg, 0, state).find(namesTopLevelSourceFile);
             const recState = { temp: false };
-            const recording = paths(arg, 0, recState, 'rec').map((alt) => namesRecording(alt, file)).find((r) => r !== null) ?? null;
+            const recording =
+                paths(arg, 0, recState, 'rec')
+                    .map((alt) => namesRecording(alt, file))
+                    .find((r) => r !== null) ?? null;
             sites.push({
                 file,
                 line: lineOf(call),
@@ -476,16 +514,23 @@ describe('AC-37 standing source-text gate (CHAR-06)', () => {
         expect(violations.map(describeSite), 'named src/ or scripts/ reads outside the allow list').toEqual([]);
     });
 
-    it('WR-28 follow-up: no file under test/ reads a named recording apart from the recording readers, and each reader really reads one', { timeout: 60_000 }, () => {
-        const { sites } = scanTree(path.join(REPO_ROOT, 'test'), REPO_ROOT);
-        const reads = sites.filter((s) => s.recording !== null);
-        const violations = reads.filter((s) => !Object.prototype.hasOwnProperty.call(RECORDING_READERS, s.file));
-        expect(violations.map(describeRecordingRead), 'named reads of test/realpath/recordings/ outside RECORDING_READERS').toEqual([]);
-        for (const [file, reason] of Object.entries(RECORDING_READERS)) {
-            expect(reason.length, file).toBeGreaterThan(40);
-            expect(reads.some((s) => s.file === file), `${file} is on RECORDING_READERS but has no named recording read`).toBe(true);
-        }
-    });
+    it(
+        'WR-28 follow-up: no file under test/ reads a named recording apart from the recording readers, and each reader really reads one',
+        { timeout: 60_000 },
+        () => {
+            const { sites } = scanTree(path.join(REPO_ROOT, 'test'), REPO_ROOT);
+            const reads = sites.filter((s) => s.recording !== null);
+            const violations = reads.filter((s) => !Object.prototype.hasOwnProperty.call(RECORDING_READERS, s.file));
+            expect(violations.map(describeRecordingRead), 'named reads of test/realpath/recordings/ outside RECORDING_READERS').toEqual([]);
+            for (const [file, reason] of Object.entries(RECORDING_READERS)) {
+                expect(reason.length, file).toBeGreaterThan(40);
+                expect(
+                    reads.some((s) => s.file === file),
+                    `${file} is on RECORDING_READERS but has no named recording read`,
+                ).toBe(true);
+            }
+        },
+    );
 
     it('every allow-list entry is an existing file with a reason', () => {
         for (const [file, reason] of Object.entries(ALLOW_LIST)) {
@@ -529,18 +574,23 @@ describe('AC-37 standing source-text gate (CHAR-06)', () => {
     it('temp-directory cases: a named read through fs or the compiler API fails; a directory walk, a temp-rooted read and non-source files pass', () => {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-source-text-gate-'));
         try {
-            const header = "import * as fs from 'fs';\nimport * as os from 'os';\nimport * as path from 'path';\nimport * as ts from 'typescript';\nconst ROOT = path.resolve(__dirname, '..');\n";
+            const header =
+                "import * as fs from 'fs';\nimport * as os from 'os';\nimport * as path from 'path';\nimport * as ts from 'typescript';\nconst ROOT = path.resolve(__dirname, '..');\n";
             const cases: Record<string, string> = {
                 // Fail: named reads.
                 'fail-sync.test.ts': "fs.readFileSync(path.join(__dirname, '../src/bot.ts'), 'utf8');\n",
-                'fail-callback-and-promise.test.ts': "fs.readFile(path.join(ROOT, 'scripts', 'pause.ts'), () => undefined);\nvoid fs.promises.readFile('src/config.ts', 'utf8');\n",
+                'fail-callback-and-promise.test.ts':
+                    "fs.readFile(path.join(ROOT, 'scripts', 'pause.ts'), () => undefined);\nvoid fs.promises.readFile('src/config.ts', 'utf8');\n",
                 'fail-create-source-file.test.ts': "ts.createSourceFile(path.join(ROOT, 'src', 'main.ts'), '', ts.ScriptTarget.Latest);\n",
-                'fail-create-program.test.ts': "ts.createProgram([path.join(ROOT, 'src/utils/db.ts')], {});\nts.createProgram({ rootNames: ['scripts/preflight.ts'], options: {} });\n",
-                'fail-helper-and-loop.js': "function read(rel) { return fs.readFileSync(path.join(ROOT, rel), 'utf8'); }\nread('src/bot.ts');\nconst SITES = ['scripts/resume.ts'];\nfor (const site of SITES) fs.readFileSync(path.join(ROOT, site));\n",
+                'fail-create-program.test.ts':
+                    "ts.createProgram([path.join(ROOT, 'src/utils/db.ts')], {});\nts.createProgram({ rootNames: ['scripts/preflight.ts'], options: {} });\n",
+                'fail-helper-and-loop.js':
+                    "function read(rel) { return fs.readFileSync(path.join(ROOT, rel), 'utf8'); }\nread('src/bot.ts');\nconst SITES = ['scripts/resume.ts'];\nfor (const site of SITES) fs.readFileSync(path.join(ROOT, site));\n",
                 // Pass: a directory walk, a temp-rooted read, files outside src/ and scripts/.
                 'pass-directory-walk.test.ts':
                     "function walk(dir: string): string[] { return fs.readdirSync(dir).map((n) => path.join(dir, n)); }\nconst files = walk(path.join(ROOT, 'src'));\nfor (const f of files) fs.readFileSync(f, 'utf8');\nts.createProgram(walk(path.join(ROOT, 'scripts')), {});\nts.createSourceFile(files[0], '', ts.ScriptTarget.Latest);\n",
-                'pass-temp-root.test.ts': "const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'x-'));\nfs.readFileSync(path.join(tmp, 'src', 'bot.ts'), 'utf8');\n",
+                'pass-temp-root.test.ts':
+                    "const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'x-'));\nfs.readFileSync(path.join(tmp, 'src', 'bot.ts'), 'utf8');\n",
                 'pass-other-files.test.ts':
                     "fs.readFileSync(path.join(ROOT, '.env.example'), 'utf8');\nfs.readFileSync(path.join(ROOT, 'package.json'), 'utf8');\nfs.readFileSync(path.join(ROOT, 'tsconfig.json'), 'utf8');\nfs.readFileSync(path.join(ROOT, 'dashboard/src/App.tsx'), 'utf8');\nfs.readFileSync(path.join(__dirname, 'fixtures/src/x.json'), 'utf8');\n",
             };
@@ -549,7 +599,12 @@ describe('AC-37 standing source-text gate (CHAR-06)', () => {
 
             const { files, sites } = scanTree(path.join(root, 'test'), root);
             expect(files).toHaveLength(Object.keys(cases).length);
-            expect(sites.filter((s) => s.named !== null).map((s) => `${s.file} ${s.call}`).sort()).toEqual([
+            expect(
+                sites
+                    .filter((s) => s.named !== null)
+                    .map((s) => `${s.file} ${s.call}`)
+                    .sort(),
+            ).toEqual([
                 'test/fail-callback-and-promise.test.ts readFile',
                 'test/fail-callback-and-promise.test.ts readFile',
                 'test/fail-create-program.test.ts createProgram',
@@ -574,23 +629,37 @@ describe('AC-37 standing source-text gate (CHAR-06)', () => {
         try {
             const header = "import * as fs from 'fs';\nimport * as path from 'path';\n";
             const cases: Record<string, { body: string; named: number }> = {
-                'raw-import.test.ts': { body: "import botText from '../../src/bot.ts?raw';\nimport botUrl from '../../src/bot.ts?url';\nvoid import('../../scripts/pause.ts?raw');\nvoid botText; void botUrl;\n", named: 3 },
+                'raw-import.test.ts': {
+                    body: "import botText from '../../src/bot.ts?raw';\nimport botUrl from '../../src/bot.ts?url';\nvoid import('../../scripts/pause.ts?raw');\nvoid botText; void botUrl;\n",
+                    named: 3,
+                },
                 'new-url.test.ts': { body: "fs.readFileSync(new URL('../../src/bot.ts', import.meta.url), 'utf8');\n", named: 1 },
                 'import-alias.test.ts': { body: "import { readFileSync as rd } from 'fs';\nrd('src/bot.ts');\n", named: 1 },
                 'element-access.test.ts': { body: "fs['readFileSync']('src/bot.ts');\n", named: 1 },
-                'value-alias.test.ts': { body: "const read = fs.readFileSync;\nread('src/bot.ts');\nconst { readFile: rf } = fs;\nrf('scripts/pause.ts', () => undefined);\nconst bound = fs.readFileSync.bind(fs);\nbound('src/config.ts');\n", named: 3 },
+                'value-alias.test.ts': {
+                    body: "const read = fs.readFileSync;\nread('src/bot.ts');\nconst { readFile: rf } = fs;\nrf('scripts/pause.ts', () => undefined);\nconst bound = fs.readFileSync.bind(fs);\nbound('src/config.ts');\n",
+                    named: 3,
+                },
                 'call-apply.test.ts': { body: "fs.readFileSync.call(fs, 'src/bot.ts');\nfs.readFileSync.apply(fs, ['src/bot.ts']);\n", named: 2 },
-                'let-binding.test.ts': { body: "let p = 'src/bot.ts';\nfs.readFileSync(p);\nvar q = 'x';\nq = 'scripts/pause.ts';\nfs.readFileSync(q);\n", named: 2 },
+                'let-binding.test.ts': {
+                    body: "let p = 'src/bot.ts';\nfs.readFileSync(p);\nvar q = 'x';\nq = 'scripts/pause.ts';\nfs.readFileSync(q);\n",
+                    named: 2,
+                },
                 'require-resolve.test.ts': { body: "fs.readFileSync(require.resolve('../../src/bot'));\n", named: 1 },
                 'dotdot.test.ts': { body: "fs.readFileSync(path.join(__dirname, 'fixtures', '..', '..', '..', 'src', 'bot.ts'));\n", named: 1 },
                 // Still passing: a ?raw import of a test fixture, a URL to a temp-free fixture, a read of fixtures/src.
-                'pass.test.ts': { body: "import t from './fixtures/a.txt?raw';\nvoid t;\nfs.readFileSync(new URL('./fixtures/src/x.json', import.meta.url));\nfs.readFileSync(path.join(__dirname, 'fixtures', 'src', 'x.json'));\nlet r = 'package.json';\nfs.readFileSync(r);\n", named: 0 },
+                'pass.test.ts': {
+                    body: "import t from './fixtures/a.txt?raw';\nvoid t;\nfs.readFileSync(new URL('./fixtures/src/x.json', import.meta.url));\nfs.readFileSync(path.join(__dirname, 'fixtures', 'src', 'x.json'));\nlet r = 'package.json';\nfs.readFileSync(r);\n",
+                    named: 0,
+                },
             };
             fs.mkdirSync(path.join(root, 'test', 'unit'), { recursive: true });
             for (const [name, c] of Object.entries(cases)) fs.writeFileSync(path.join(root, 'test', 'unit', name), header + c.body);
             const { sites } = scanTree(path.join(root, 'test'), root);
             const named = (name: string) => sites.filter((s) => s.file === `test/unit/${name}` && s.named !== null).length;
-            expect(Object.fromEntries(Object.keys(cases).map((n) => [n, named(n)]))).toEqual(Object.fromEntries(Object.entries(cases).map(([n, c]) => [n, c.named])));
+            expect(Object.fromEntries(Object.keys(cases).map((n) => [n, named(n)]))).toEqual(
+                Object.fromEntries(Object.entries(cases).map(([n, c]) => [n, c.named])),
+            );
             // Every case had read sites the rule evaluated (the pass case is not an empty scan).
             for (const name of Object.keys(cases)) expect(sites.filter((s) => s.file === `test/unit/${name}`).length, `${name} read sites`).toBeGreaterThan(0);
         } finally {
@@ -605,18 +674,38 @@ describe('AC-37 standing source-text gate (CHAR-06)', () => {
     it('WR-28 follow-up temp-directory cases: a named read of a recording fails, through any read form; a listing of the folder passes', () => {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-source-text-gate-wr28-'));
         try {
-            const header = "import * as fs from 'fs';\nimport * as path from 'path';\nimport { fileURLToPath } from 'node:url';\nimport { RECORDINGS_DIR, compareRecording, resolveRecordingPath } from '../harness/serializer';\nconst ROOT = path.resolve(__dirname, '..', '..', '..');\n";
+            const header =
+                "import * as fs from 'fs';\nimport * as path from 'path';\nimport { fileURLToPath } from 'node:url';\nimport { RECORDINGS_DIR, compareRecording, resolveRecordingPath } from '../harness/serializer';\nconst ROOT = path.resolve(__dirname, '..', '..', '..');\n";
             // The serializer as it is shaped in the repo: its folder constant is the only export the cases use.
-            const serializer = "import * as path from 'node:path';\nimport { fileURLToPath } from 'node:url';\nexport const RECORDINGS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'recordings');\nexport function resolveRecordingPath(rel: string, dir: string = RECORDINGS_DIR): string { return path.resolve(dir, rel); }\nexport function compareRecording(_rel: string, _text: string): void {}\n";
+            const serializer =
+                "import * as path from 'node:path';\nimport { fileURLToPath } from 'node:url';\nexport const RECORDINGS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'recordings');\nexport function resolveRecordingPath(rel: string, dir: string = RECORDINGS_DIR): string { return path.resolve(dir, rel); }\nexport function compareRecording(_rel: string, _text: string): void {}\n";
             const cases: Record<string, { body: string; recordings: number }> = {
                 // The laundering route itself: the old recording's bytes compared with themselves.
-                'launder-imported-dir.test.ts': { body: "const old = fs.readFileSync(path.join(RECORDINGS_DIR, 'old-name.jsonl'), 'utf8');\ncompareRecording('old-name.jsonl', old);\n", recordings: 1 },
-                'launder-dirname.test.ts': { body: "compareRecording('old-name.jsonl', fs.readFileSync(path.join(__dirname, '..', 'recordings', 'old-name.jsonl'), 'utf8'));\n", recordings: 1 },
-                'launder-repo-root.test.ts': { body: "const p = path.join(ROOT, 'test/realpath/recordings/old-name.jsonl');\ncompareRecording('old-name.jsonl', fs.readFileSync(p, 'utf8'));\n", recordings: 1 },
-                'launder-url-and-raw.test.ts': { body: "import oldRaw from '../recordings/old-name.jsonl?raw';\ncompareRecording('old-name.jsonl', oldRaw);\ncompareRecording('env/FOO.json', fs.readFileSync(new URL('../recordings/env/FOO.json', import.meta.url), 'utf8'));\n", recordings: 2 },
-                'launder-resolver.test.ts': { body: "const { readFile: rf } = fs.promises;\nvoid rf(resolveRecordingPath('old-name.jsonl'), 'utf8').then((t) => compareRecording('old-name.jsonl', t));\nlet q = `${RECORDINGS_DIR}/${'old-name'}.jsonl`;\nfs.readFileSync(q);\n", recordings: 2 },
+                'launder-imported-dir.test.ts': {
+                    body: "const old = fs.readFileSync(path.join(RECORDINGS_DIR, 'old-name.jsonl'), 'utf8');\ncompareRecording('old-name.jsonl', old);\n",
+                    recordings: 1,
+                },
+                'launder-dirname.test.ts': {
+                    body: "compareRecording('old-name.jsonl', fs.readFileSync(path.join(__dirname, '..', 'recordings', 'old-name.jsonl'), 'utf8'));\n",
+                    recordings: 1,
+                },
+                'launder-repo-root.test.ts': {
+                    body: "const p = path.join(ROOT, 'test/realpath/recordings/old-name.jsonl');\ncompareRecording('old-name.jsonl', fs.readFileSync(p, 'utf8'));\n",
+                    recordings: 1,
+                },
+                'launder-url-and-raw.test.ts': {
+                    body: "import oldRaw from '../recordings/old-name.jsonl?raw';\ncompareRecording('old-name.jsonl', oldRaw);\ncompareRecording('env/FOO.json', fs.readFileSync(new URL('../recordings/env/FOO.json', import.meta.url), 'utf8'));\n",
+                    recordings: 2,
+                },
+                'launder-resolver.test.ts': {
+                    body: "const { readFile: rf } = fs.promises;\nvoid rf(resolveRecordingPath('old-name.jsonl'), 'utf8').then((t) => compareRecording('old-name.jsonl', t));\nlet q = `${RECORDINGS_DIR}/${'old-name'}.jsonl`;\nfs.readFileSync(q);\n",
+                    recordings: 2,
+                },
                 // Passing: a listing of the folder and reads of what it lists; a fixture outside it.
-                'pass-listing.test.ts': { body: "for (const f of fs.readdirSync(RECORDINGS_DIR)) fs.readFileSync(path.join(RECORDINGS_DIR, f), 'utf8');\nfs.readFileSync(path.join(__dirname, 'fixtures', 'recordings-like.jsonl'), 'utf8');\nfs.readFileSync(path.join(ROOT, 'package.json'), 'utf8');\nvoid fileURLToPath;\n", recordings: 0 },
+                'pass-listing.test.ts': {
+                    body: "for (const f of fs.readdirSync(RECORDINGS_DIR)) fs.readFileSync(path.join(RECORDINGS_DIR, f), 'utf8');\nfs.readFileSync(path.join(__dirname, 'fixtures', 'recordings-like.jsonl'), 'utf8');\nfs.readFileSync(path.join(ROOT, 'package.json'), 'utf8');\nvoid fileURLToPath;\n",
+                    recordings: 0,
+                },
             };
             fs.mkdirSync(path.join(root, 'test', 'realpath', 'scenarios'), { recursive: true });
             fs.mkdirSync(path.join(root, 'test', 'realpath', 'harness'), { recursive: true });
@@ -624,8 +713,11 @@ describe('AC-37 standing source-text gate (CHAR-06)', () => {
             for (const [name, c] of Object.entries(cases)) fs.writeFileSync(path.join(root, 'test', 'realpath', 'scenarios', name), header + c.body);
             const { sites } = scanTree(path.join(root, 'test', 'realpath', 'scenarios'), root);
             const recs = (name: string) => sites.filter((s) => s.file === `test/realpath/scenarios/${name}` && typeof s.recording === 'string').length;
-            expect(Object.fromEntries(Object.keys(cases).map((n) => [n, recs(n)]))).toEqual(Object.fromEntries(Object.entries(cases).map(([n, c]) => [n, c.recordings])));
-            for (const name of Object.keys(cases)) expect(sites.filter((s) => s.file === `test/realpath/scenarios/${name}`).length, `${name} read sites`).toBeGreaterThan(0);
+            expect(Object.fromEntries(Object.keys(cases).map((n) => [n, recs(n)]))).toEqual(
+                Object.fromEntries(Object.entries(cases).map(([n, c]) => [n, c.recordings])),
+            );
+            for (const name of Object.keys(cases))
+                expect(sites.filter((s) => s.file === `test/realpath/scenarios/${name}`).length, `${name} read sites`).toBeGreaterThan(0);
             // Every recording read names a file under the folder, as the violation line shows it.
             expect(sites.filter((s) => s.recording !== null).every((s) => /^test\/realpath\/recordings\/.+\.jsonl?$/.test(s.recording as string))).toBe(true);
         } finally {

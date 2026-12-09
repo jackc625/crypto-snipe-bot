@@ -41,7 +41,10 @@ describe('AUD-ANTIRUG-032: the WebSocket owner writes HTTP heads into lastLiveBl
         node.dropSocket();
         for (let i = 0; i < 3; i++) node.mine();
         const httpHead = node.head;
-        await stepUntilTrue(() => opLogged('ws.reconnected', fromLog) && opLogged('dex.backfill.window', fromLog), { what: "the reconnect and the owner's backfill", maxSteps: 5_000 });
+        await stepUntilTrue(() => opLogged('ws.reconnected', fromLog) && opLogged('dex.backfill.window', fromLog), {
+            what: "the reconnect and the owner's backfill",
+            maxSteps: 5_000,
+        });
         await stepFor(1_000);
         expect(node.head).toBe(httpHead);
 

@@ -55,7 +55,14 @@ describe('AUD-EXIT-027: a V3 exit leaves its proceeds as WETH that the bot never
         await stepFor(60_000, 50);
 
         // Setup facts, true under the bug and either fix: the whole position sold through SwapRouter02.
-        expect(sell).toEqual(expect.objectContaining({ to: getAddress(sc.dex.swapRouterAddress), amountIn: bought, tokenIn: getAddress(sc.token), tokenOut: getAddress(sc.weth) }));
+        expect(sell).toEqual(
+            expect.objectContaining({
+                to: getAddress(sc.dex.swapRouterAddress),
+                amountIn: bought,
+                tokenIn: getAddress(sc.token),
+                tokenOut: getAddress(sc.weth),
+            }),
+        );
         const raw = node.submitted.find((s) => s.hash === sell.hash)!.raw;
         const outer = SWAP_ROUTER_02.parseTransaction({ data: Transaction.from(raw).data })!;
         const inner = (outer.args[1] as string[]).map((d) => SWAP_ROUTER_02.parseTransaction({ data: d })!);
@@ -63,15 +70,23 @@ describe('AUD-EXIT-027: a V3 exit leaves its proceeds as WETH that the bot never
         const sellIndex = node.submitted.findIndex((s) => s.hash === sell.hash);
         const withdrawAfter = node.submitted
             .slice(sellIndex + 1)
-            .some((s) => s.tx.from?.toLowerCase() === sc.wallet.address.toLowerCase() && s.tx.to && getAddress(s.tx.to) === getAddress(sc.weth) && s.tx.data.slice(0, 10) === WETH9.getFunction('withdraw')!.selector);
+            .some(
+                (s) =>
+                    s.tx.from?.toLowerCase() === sc.wallet.address.toLowerCase() &&
+                    s.tx.to &&
+                    getAddress(s.tx.to) === getAddress(sc.weth) &&
+                    s.tx.data.slice(0, 10) === WETH9.getFunction('withdraw')!.selector,
+            );
 
         knownBug(ctx, 'AUD-EXIT-027', {
             claim: 'v3-exit-proceeds-stay-weth',
             correct: { proceedsTurnedIntoEth: true },
             observed: { proceedsTurnedIntoEth: false },
             actual: { proceedsTurnedIntoEth: unwrapInBatch || withdrawAfter },
-            expectedPlain: 'A V3 exit turns its proceeds into native ETH (unwrap in the same batch, or a WETH withdraw after), the currency the bot buys with, pays gas with and checks its wallet floor in.',
-            actualPlain: 'The V3 stop-loss sell paid its proceeds to the wallet as WETH, with no unwrap in the batch and no WETH withdraw afterwards, so the bot\'s native ETH balance never gets the money back.',
+            expectedPlain:
+                'A V3 exit turns its proceeds into native ETH (unwrap in the same batch, or a WETH withdraw after), the currency the bot buys with, pays gas with and checks its wallet floor in.',
+            actualPlain:
+                "The V3 stop-loss sell paid its proceeds to the wallet as WETH, with no unwrap in the batch and no WETH withdraw afterwards, so the bot's native ETH balance never gets the money back.",
         });
         // Bug details: one inner call, exactInputSingle paying WETH straight to the wallet.
         expect(inner.map((c) => c.name)).toEqual(['exactInputSingle']);

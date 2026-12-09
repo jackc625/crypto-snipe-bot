@@ -17,8 +17,8 @@ function shortToken(token: string): string {
 export function EmergencyJobPanel({ view, onClose }: EmergencyJobPanelProps) {
   const s = view.summary;
   return (
-    <div className="p-4 mb-4 border-l-4 border-loss bg-surface-light rounded">
-      <div className="flex items-center justify-between mb-2">
+    <div className="mb-4 rounded border-l-4 border-loss bg-surface-light p-4">
+      <div className="mb-2 flex items-center justify-between">
         <h2 className="text-sm font-bold text-text">
           Emergency Sell All {view.keepPolling ? '— running' : view.gone ? '— no longer known to the bot' : '— finished'}
           {view.jobId ? <span className="ml-2 text-xs text-text-muted">({view.jobId})</span> : null}
@@ -29,9 +29,11 @@ export function EmergencyJobPanel({ view, onClose }: EmergencyJobPanelProps) {
           {view.keepPolling ? 'Hide (the job keeps running)' : 'Close'}
         </button>
       </div>
-      {view.error && <p className="text-xs text-loss mb-2">{view.error}</p>}
+      {view.error && <p className="mb-2 text-xs text-loss">{view.error}</p>}
       {view.rows.length === 0 ? (
-        <p className="text-sm text-text-muted">{view.keepPolling ? 'Starting…' : view.gone ? 'Check the positions page and the bot logs.' : 'No open positions to sell.'}</p>
+        <p className="text-sm text-text-muted">
+          {view.keepPolling ? 'Starting…' : view.gone ? 'Check the positions page and the bot logs.' : 'No open positions to sell.'}
+        </p>
       ) : (
         <table className="w-full text-sm">
           <thead>
@@ -48,7 +50,9 @@ export function EmergencyJobPanel({ view, onClose }: EmergencyJobPanelProps) {
               <tr key={r.tradeId}>
                 <td className="pr-4">{r.tradeId}</td>
                 <td className="pr-4">{r.chain}</td>
-                <td className="pr-4" title={r.token}>{shortToken(r.token)}</td>
+                <td className="pr-4" title={r.token}>
+                  {shortToken(r.token)}
+                </td>
                 <td className="pr-4">{r.label}</td>
                 <td className="text-text-muted">{r.reason ?? ''}</td>
               </tr>
@@ -57,9 +61,9 @@ export function EmergencyJobPanel({ view, onClose }: EmergencyJobPanelProps) {
         </table>
       )}
       {s && (
-        <p className="text-sm mt-2 text-text">
-          Finished: {s.sold} of {s.total} sold{s.soldLate > 0 ? ` (${s.soldLate} late)` : ''}, {s.failed} still held{s.skipped > 0 ? `, ${s.skipped} skipped` : ''}.
-          {s.failed > 0 ? ' Check the positions still held and the bot logs.' : ''}
+        <p className="mt-2 text-sm text-text">
+          Finished: {s.sold} of {s.total} sold{s.soldLate > 0 ? ` (${s.soldLate} late)` : ''}, {s.failed} still held
+          {s.skipped > 0 ? `, ${s.skipped} skipped` : ''}.{s.failed > 0 ? ' Check the positions still held and the bot logs.' : ''}
         </p>
       )}
     </div>

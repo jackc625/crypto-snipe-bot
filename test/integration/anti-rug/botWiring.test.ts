@@ -328,7 +328,6 @@ vi.mock('../../../src/utils/honeypot/sanitize', () => ({
     sanitizeReason: vi.fn().mockReturnValue('sanitized'),
 }));
 
-
 vi.mock('../../../src/utils/notifier', () => ({
     sendTelegramAlert: vi.fn(),
     sendCtxAlert: vi.fn().mockResolvedValue(undefined),
@@ -530,9 +529,7 @@ function clearArming(): void {
 }
 
 beforeEach(() => {
-    [logInfo, logWarn, logError, logFatal, logDebug,
-     ctxLogInfo, ctxLogWarn, ctxLogError, ctxLogFatal, ctxLogDebug]
-        .forEach(m => m.mockClear());
+    [logInfo, logWarn, logError, logFatal, logDebug, ctxLogInfo, ctxLogWarn, ctxLogError, ctxLogFatal, ctxLogDebug].forEach((m) => m.mockClear());
     registerAntiRugPositionMock.mockClear().mockResolvedValue(undefined);
     startChainAntiRugListenerMock.mockClear().mockResolvedValue(undefined);
     verifyAllowlistAtStartupMock.mockClear().mockResolvedValue(undefined);
@@ -601,7 +598,16 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
             expect(armingSequence()).toEqual(ARM_ORDER);
             // Plan 24-16 (AUD-EXIT-001, D-28): a deliberate buy has no honeypot verdict, so no measured sell tax
             // (its V2 sell floor assumes the chain maximum).
-            expect(startExitMonitorMock).toHaveBeenCalledWith(d, dDex, DELIBERATE_TOKEN, null, '0.02', { kind: 'trade', tradeId: TRADE_ID }, ORIGINAL_TOKEN_AMOUNT, undefined);
+            expect(startExitMonitorMock).toHaveBeenCalledWith(
+                d,
+                dDex,
+                DELIBERATE_TOKEN,
+                null,
+                '0.02',
+                { kind: 'trade', tradeId: TRADE_ID },
+                ORIGINAL_TOKEN_AMOUNT,
+                undefined,
+            );
             expect(readLpBaselineMock).toHaveBeenCalledWith(d, dDex, DELIBERATE_PAIR, null);
             expect(persistLpBaselineMock).toHaveBeenCalledWith(TRADE_ID, BASELINE_READING);
             expect(registerAntiRugPositionMock).toHaveBeenCalledWith(d, dDex, DELIBERATE_TOKEN, DELIBERATE_PAIR, { kind: 'trade', tradeId: TRADE_ID }, null);
@@ -667,9 +673,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
             readLpBaselineMock.mockRejectedValueOnce(new Error('baseline RPC down'));
             snapshotLpBaselineMock.mockRejectedValueOnce(new Error('baseline RPC down'));
             const v3 = buildChainCtx('eth');
-            await expect(
-                bot.handleNewV3PoolForChain(asCtx(v3), v3DexOf(v3), V3_TOKEN, WETH, FEE_TIER, V3_POOL, 100),
-            ).resolves.toBe('evaluated');
+            await expect(bot.handleNewV3PoolForChain(asCtx(v3), v3DexOf(v3), V3_TOKEN, WETH, FEE_TIER, V3_POOL, 100)).resolves.toBe('evaluated');
             expect(snapshotLpBaselineMock).toHaveBeenCalledTimes(1);
             expect(ctxLogError).toHaveBeenCalledWith(baselineFailed, expect.any(String));
             expect(registerAntiRugPositionMock).not.toHaveBeenCalled();
@@ -753,7 +757,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
 
             // Both rows registered.
             expect(registerAntiRugPositionMock).toHaveBeenCalledTimes(2);
-            const tradeIds = registerAntiRugPositionMock.mock.calls.map(c => (c[4] as { tradeId: number }).tradeId);
+            const tradeIds = registerAntiRugPositionMock.mock.calls.map((c) => (c[4] as { tradeId: number }).tradeId);
             expect(tradeIds).toContain(1);
             expect(tradeIds).toContain(2);
         });
@@ -797,9 +801,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
             const ethCtx = buildChainCtx('eth');
             allMock.mockReturnValue([]); // no open positions
 
-            await expect(
-                resumeAntiRugMonitoring([ethCtx as unknown as Parameters<typeof resumeAntiRugMonitoring>[0][number]]),
-            ).resolves.not.toThrow();
+            await expect(resumeAntiRugMonitoring([ethCtx as unknown as Parameters<typeof resumeAntiRugMonitoring>[0][number]])).resolves.not.toThrow();
 
             // No register calls (zero rows).
             expect(registerAntiRugPositionMock).not.toHaveBeenCalled();
@@ -838,22 +840,24 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
             try {
                 const now = Math.floor(Date.now() / 1000);
                 const insertBuy = (token: string, status: 'pending' | 'sold'): number =>
-                    Number(realDb.insertTrade.run({
-                        token,
-                        chain: 'eth',
-                        action: 'buy',
-                        txHash: '0x' + token.slice(-2).repeat(32),
-                        block: null,
-                        timestamp: now,
-                        amountIn: '0.01',
-                        amountOut: null,
-                        gasCost: null,
-                        priceAtAction: null,
-                        status,
-                        poolType: 'v2',
-                        feeTier: null,
-                        dexName: 'uniswap-v2',
-                    }).lastInsertRowid);
+                    Number(
+                        realDb.insertTrade.run({
+                            token,
+                            chain: 'eth',
+                            action: 'buy',
+                            txHash: '0x' + token.slice(-2).repeat(32),
+                            block: null,
+                            timestamp: now,
+                            amountIn: '0.01',
+                            amountOut: null,
+                            gasCost: null,
+                            priceAtAction: null,
+                            status,
+                            poolType: 'v2',
+                            feeTier: null,
+                            dexName: 'uniswap-v2',
+                        }).lastInsertRowid,
+                    );
                 const baseline = (tradeId: number, pair: string): void => {
                     realDb.upsertLpBaseline.run({
                         tradeId,

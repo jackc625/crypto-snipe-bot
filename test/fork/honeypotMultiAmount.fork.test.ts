@@ -55,8 +55,7 @@ const WETH = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
 // run fork test files in parallel; sharing the same hardhat account across
 // suites produces NONCE_EXPIRED errors when two suites submit transactions
 // concurrently with overlapping nonces.
-const DEPLOYER_PRIVATE_KEY =
-    '0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d';
+const DEPLOYER_PRIVATE_KEY = '0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d';
 
 const V2_FACTORY_ABI = [
     'function createPair(address tokenA, address tokenB) external returns (address pair)',
@@ -65,10 +64,7 @@ const V2_FACTORY_ABI = [
 const V2_ROUTER_ABI = [
     'function addLiquidityETH(address token, uint amountTokenDesired, uint amountTokenMin, uint amountETHMin, address to, uint deadline) external payable returns (uint amountToken, uint amountETH, uint liquidity)',
 ];
-const HONEYPOT_ABI_EXTRA = [
-    'function mint(address to, uint256 amount) external',
-    'function approve(address spender, uint256 amount) external returns (bool)',
-];
+const HONEYPOT_ABI_EXTRA = ['function mint(address to, uint256 amount) external', 'function approve(address spender, uint256 amount) external returns (bool)'];
 
 describe('Phase 18 plan 18-09 Task 3 — multi-amount fork tests (mode-4 amountTierThreshold)', () => {
     let provider: ethers.JsonRpcProvider;
@@ -86,14 +82,8 @@ describe('Phase 18 plan 18-09 Task 3 — multi-amount fork tests (mode-4 amountT
         // Shared chainId tripwire (plan 25-06, AC-29): throws on a chainId-1 node, before any deploy.
         await requireRealMainnetGate(provider);
 
-        const checkerArtifactPath = path.resolve(
-            __dirname,
-            '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json',
-        );
-        const honeypotArtifactPath = path.resolve(
-            __dirname,
-            '../../contracts/artifacts/test/fixtures/contracts/Honeypot.sol/Honeypot.json',
-        );
+        const checkerArtifactPath = path.resolve(__dirname, '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json');
+        const honeypotArtifactPath = path.resolve(__dirname, '../../contracts/artifacts/test/fixtures/contracts/Honeypot.sol/Honeypot.json');
         // A missing compiled artifact fails the run (plan 25-06, AC-28).
         for (const p of [checkerArtifactPath, honeypotArtifactPath]) {
             if (!fs.existsSync(p)) throw new Error(`compiled artifact missing: ${p} (test/fork/setup.ts compiles before the run)`);
@@ -101,11 +91,7 @@ describe('Phase 18 plan 18-09 Task 3 — multi-amount fork tests (mode-4 amountT
         checkerArtifact = JSON.parse(fs.readFileSync(checkerArtifactPath, 'utf-8'));
         honeypotArtifact = JSON.parse(fs.readFileSync(honeypotArtifactPath, 'utf-8'));
 
-        const checkerFactory = new ethers.ContractFactory(
-            checkerArtifact.abi,
-            checkerArtifact.bytecode,
-            deployer,
-        );
+        const checkerFactory = new ethers.ContractFactory(checkerArtifact.abi, checkerArtifact.bytecode, deployer);
         const checkerDeployed = await checkerFactory.deploy();
         await checkerDeployed.waitForDeployment();
         checkerAddress = await checkerDeployed.getAddress();
@@ -117,24 +103,11 @@ describe('Phase 18 plan 18-09 Task 3 — multi-amount fork tests (mode-4 amountT
      * Returns the honeypot token address.
      */
     async function deployMode4Honeypot(amountTierThreshold: bigint): Promise<string> {
-        const honeypotFactory = new ethers.ContractFactory(
-            honeypotArtifact.abi,
-            honeypotArtifact.bytecode,
-            deployer,
-        );
-        const honeypotDeployed = await honeypotFactory.deploy(
-            'HP4',
-            'HP4',
-            4,
-            amountTierThreshold,
-        );
+        const honeypotFactory = new ethers.ContractFactory(honeypotArtifact.abi, honeypotArtifact.bytecode, deployer);
+        const honeypotDeployed = await honeypotFactory.deploy('HP4', 'HP4', 4, amountTierThreshold);
         await honeypotDeployed.waitForDeployment();
         const honeypotAddr = await honeypotDeployed.getAddress();
-        const honeypot = new ethers.Contract(
-            honeypotAddr,
-            [...honeypotArtifact.abi, ...HONEYPOT_ABI_EXTRA],
-            deployer,
-        );
+        const honeypot = new ethers.Contract(honeypotAddr, [...honeypotArtifact.abi, ...HONEYPOT_ABI_EXTRA], deployer);
 
         const supply = ethers.parseEther('1000000');
         await (await honeypot.mint(deployer.address, supply)).wait();
@@ -149,25 +122,13 @@ describe('Phase 18 plan 18-09 Task 3 — multi-amount fork tests (mode-4 amountT
             const router = new ethers.Contract(UNISWAP_V2_ROUTER, V2_ROUTER_ABI, deployer);
             const block = await provider.getBlock('latest');
             const deadline = block!.timestamp + 300;
-            await (
-                await router.addLiquidityETH(
-                    honeypotAddr,
-                    liquidityTokens,
-                    0,
-                    0,
-                    deployer.address,
-                    deadline,
-                    { value: liquidityEth },
-                )
-            ).wait();
+            await (await router.addLiquidityETH(honeypotAddr, liquidityTokens, 0, 0, deployer.address, deadline, { value: liquidityEth })).wait();
         } catch (e) {
             // Mode-4 with a low threshold may block the LP-add itself
             // (100000 tokens >> 30 token threshold). That's expected;
             // the wrapper still fails-closed at the buy leg because
             // there's no pool to route through.
-            console.log(
-                `mode-4 honeypot addLiquidityETH failed (expected if threshold is low): ${(e as Error).message?.slice(0, 80)}`,
-            );
+            console.log(`mode-4 honeypot addLiquidityETH failed (expected if threshold is low): ${(e as Error).message?.slice(0, 80)}`);
         }
 
         return honeypotAddr;
@@ -214,17 +175,10 @@ describe('Phase 18 plan 18-09 Task 3 — multi-amount fork tests (mode-4 amountT
         const amountTierThreshold = ethers.parseEther('30'); // 30 tokens
         const honeypotAddr = await deployMode4Honeypot(amountTierThreshold);
 
-        const { simulateViaContractV2 } = await import(
-            '../../src/utils/honeypot/checkerContract'
-        );
+        const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract');
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const result = await simulateViaContractV2(
-            makeCtx() as any,
-            v2Dex,
-            honeypotAddr,
-            checkerAddress,
-        );
+        const result = await simulateViaContractV2(makeCtx() as any, v2Dex, honeypotAddr, checkerAddress);
 
         // D-AGGREGATION: any gating probe (50% or 100%) unsafe → overall unsafe.
         expect(result.verdict).not.toBe('safe');
@@ -244,17 +198,10 @@ describe('Phase 18 plan 18-09 Task 3 — multi-amount fork tests (mode-4 amountT
         const amountTierThreshold = ethers.parseEther('1000000'); // 1M tokens — well above any probe
         const honeypotAddr = await deployMode4Honeypot(amountTierThreshold);
 
-        const { simulateViaContractV2 } = await import(
-            '../../src/utils/honeypot/checkerContract'
-        );
+        const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract');
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const result = await simulateViaContractV2(
-            makeCtx() as any,
-            v2Dex,
-            honeypotAddr,
-            checkerAddress,
-        );
+        const result = await simulateViaContractV2(makeCtx() as any, v2Dex, honeypotAddr, checkerAddress);
 
         // All probes pass — D-AGGREGATION returns safe with 3 probe summaries.
         expect(result.verdict).toBe('safe');

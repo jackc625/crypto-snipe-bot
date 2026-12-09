@@ -125,7 +125,9 @@ describe('AUD-BUY-021: one global Telegram cooldown, processed before routing, a
         const sc = await intakeScenario();
         const addrs = ['lru.1', 'lru.2', 'lru.3', 'lru.4'].map((l) => alphaAddress(sc, l));
         // The cap is a function parameter (a test seam no env var reaches); the bot's default is 10 000.
-        await (sc.graph.telegramListener.startTelegramListener as (c: unknown[], o?: { processedCap?: number }) => Promise<unknown>)([sc.ctx], { processedCap: 3 });
+        await (sc.graph.telegramListener.startTelegramListener as (c: unknown[], o?: { processedCap?: number }) => Promise<unknown>)([sc.ctx], {
+            processedCap: 3,
+        });
 
         for (const a of addrs) {
             await send(`gem ${a}`);
@@ -159,7 +161,11 @@ describe('AUD-BUY-021: one global Telegram cooldown, processed before routing, a
         await send(`early ${a}`);
         await stepFor(10_000);
         expect(routings(sc, a)).toBe(1);
-        expect(recordedLogs().filter((l) => l.obj?.op === 'telegram.routing.outcome' && l.obj?.address === a).map((l) => l.obj?.outcome)).toEqual(['no-pair']);
+        expect(
+            recordedLogs()
+                .filter((l) => l.obj?.op === 'telegram.routing.outcome' && l.obj?.address === a)
+                .map((l) => l.obj?.outcome),
+        ).toEqual(['no-pair']);
         expect(recordedLogs().some((l) => l.msg === 'New pair detected')).toBe(false);
 
         // The pair appears; the same address posted again is routed into the buy handler.
@@ -167,7 +173,11 @@ describe('AUD-BUY-021: one global Telegram cooldown, processed before routing, a
         await send(`now ${a}`);
         await stepFor(10_000);
         expect(routings(sc, a)).toBe(2);
-        expect(recordedLogs().filter((l) => l.obj?.op === 'telegram.routing.outcome' && l.obj?.address === a).map((l) => l.obj?.outcome)).toEqual(['no-pair', 'routed']);
+        expect(
+            recordedLogs()
+                .filter((l) => l.obj?.op === 'telegram.routing.outcome' && l.obj?.address === a)
+                .map((l) => l.obj?.outcome),
+        ).toEqual(['no-pair', 'routed']);
         expect(recordedLogs().filter((l) => l.msg === 'New pair detected')).toHaveLength(1);
 
         // Routed once: a third post is not routed again.
@@ -194,7 +204,11 @@ describe('AUD-BUY-021: one global Telegram cooldown, processed before routing, a
         await stepFor(10_000);
         expect(routings(sc, a)).toBe(1);
         expect(recordedLogs().filter((l) => l.msg === 'New pair detected')).toHaveLength(1);
-        expect(recordedLogs().filter((l) => l.obj?.op === 'telegram.routing.outcome' && l.obj?.address === a).map((l) => l.obj?.outcome)).toEqual(['routed']);
+        expect(
+            recordedLogs()
+                .filter((l) => l.obj?.op === 'telegram.routing.outcome' && l.obj?.address === a)
+                .map((l) => l.obj?.outcome),
+        ).toEqual(['routed']);
         expect(sc.node.submitted).toHaveLength(0);
     });
 });

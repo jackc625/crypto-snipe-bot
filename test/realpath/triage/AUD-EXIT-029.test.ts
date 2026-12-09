@@ -30,67 +30,83 @@ const TARGET = labelAddress('aud-exit-029.target');
 const TOKEN = labelAddress('aud-exit-029.token');
 
 describe('AUD-EXIT-029: whenAntiRugUpgradeRequested waiters are never removed', () => {
-    it('stale-upgrade-waiter-fires-later: the waits of a settle that ended normally do not fire on a later upgrade of the same token', { timeout: 120_000 }, async (ctx) => {
-        const sc: Scenario = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const settle = await import('../../../src/utils/txSettle');
-        const lock = await import('../../../src/utils/nonceAuthority');
-        const exits = await import('../../../src/utils/exitManager');
-        const chain = sc.ctx.chain.name;
-        let done = false;
-        let value: unknown;
-        let firedAfterEnd = 0;
-        const antiRugUpgraded = {
-            requested: () => exits.antiRugUpgradeRequested(chain, TOKEN),
-            whenRequested: () => {
-                const w = exits.whenAntiRugUpgradeRequested(chain, TOKEN);
-                void w.promise.then(() => {
-                    if (done) firedAfterEnd += 1;
-                });
-                return w;
-            },
-        };
-        let sentResolve!: (tx: TransactionResponse) => void;
-        const sentP = new Promise<TransactionResponse>((r) => (sentResolve = r));
-        lock.withNonceLock(chain, sc.ctx.wallet.address, async () => {
-            const tx = await sc.ctx.wallet.sendTransaction({ to: TARGET, value: parseEther('0.001'), gasLimit: 21_000n, type: 2, maxFeePerGas: 30n * GWEI, maxPriorityFeePerGas: 2n * GWEI });
-            sentResolve(tx);
-            return settle.settleUnderLock(tx, sc.ctx.wallet, sc.ctx, 'sell', { kind: 'sell', token: TOKEN, antiRugUpgraded });
-        }, { op: 'exit.sell' }).then(
-            (v) => {
-                done = true;
-                value = v;
-            },
-            (e) => {
-                done = true;
-                value = e;
-            },
-        );
-        await stepUntilTrue(() => sc.node.submitted.length > 0, { what: 'the sell reaching the node', maxSteps: 2_000 });
-        await sentP;
-        const end = Date.now() + 2 * 60_000;
-        let next = Date.now() + 12_000;
-        while (!done && Date.now() < end) {
-            await stepFor(250, 50);
-            if (Date.now() >= next) {
-                sc.node.mine();
-                next = Date.now() + 12_000;
+    it(
+        'stale-upgrade-waiter-fires-later: the waits of a settle that ended normally do not fire on a later upgrade of the same token',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc: Scenario = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const settle = await import('../../../src/utils/txSettle');
+            const lock = await import('../../../src/utils/nonceAuthority');
+            const exits = await import('../../../src/utils/exitManager');
+            const chain = sc.ctx.chain.name;
+            let done = false;
+            let value: unknown;
+            let firedAfterEnd = 0;
+            const antiRugUpgraded = {
+                requested: () => exits.antiRugUpgradeRequested(chain, TOKEN),
+                whenRequested: () => {
+                    const w = exits.whenAntiRugUpgradeRequested(chain, TOKEN);
+                    void w.promise.then(() => {
+                        if (done) firedAfterEnd += 1;
+                    });
+                    return w;
+                },
+            };
+            let sentResolve!: (tx: TransactionResponse) => void;
+            const sentP = new Promise<TransactionResponse>((r) => (sentResolve = r));
+            lock.withNonceLock(
+                chain,
+                sc.ctx.wallet.address,
+                async () => {
+                    const tx = await sc.ctx.wallet.sendTransaction({
+                        to: TARGET,
+                        value: parseEther('0.001'),
+                        gasLimit: 21_000n,
+                        type: 2,
+                        maxFeePerGas: 30n * GWEI,
+                        maxPriorityFeePerGas: 2n * GWEI,
+                    });
+                    sentResolve(tx);
+                    return settle.settleUnderLock(tx, sc.ctx.wallet, sc.ctx, 'sell', { kind: 'sell', token: TOKEN, antiRugUpgraded });
+                },
+                { op: 'exit.sell' },
+            ).then(
+                (v) => {
+                    done = true;
+                    value = v;
+                },
+                (e) => {
+                    done = true;
+                    value = e;
+                },
+            );
+            await stepUntilTrue(() => sc.node.submitted.length > 0, { what: 'the sell reaching the node', maxSteps: 2_000 });
+            await sentP;
+            const end = Date.now() + 2 * 60_000;
+            let next = Date.now() + 12_000;
+            while (!done && Date.now() < end) {
+                await stepFor(250, 50);
+                if (Date.now() >= next) {
+                    sc.node.mine();
+                    next = Date.now() + 12_000;
+                }
             }
-        }
-        const v = value as { kind?: string } | undefined;
+            const v = value as { kind?: string } | undefined;
 
-        // A later exit of the same token holds its sell lock with a run ticket; an anti-rug exit upgrades it.
-        exits.tryAcquireSellLock(chain, TOKEN, { ticket: lock.createNonceLockTicket(), holder: 'exit' });
-        const upgrade = exits.requestAntiRugUpgrade(chain, TOKEN, async () => true);
-        await stepFor(1_000, 50);
-        exits.releaseSellLock(chain, TOKEN);
-        await upgrade;
-        await stepFor(1_000, 50);
+            // A later exit of the same token holds its sell lock with a run ticket; an anti-rug exit upgrades it.
+            exits.tryAcquireSellLock(chain, TOKEN, { ticket: lock.createNonceLockTicket(), holder: 'exit' });
+            const upgrade = exits.requestAntiRugUpgrade(chain, TOKEN, async () => true);
+            await stepFor(1_000, 50);
+            exits.releaseSellLock(chain, TOKEN);
+            await upgrade;
+            await stepFor(1_000, 50);
 
-        // closes-finding: AUD-EXIT-029
-        fixedBug(ctx, 'AUD-EXIT-029', {
-            claim: 'stale-upgrade-waiter-fires-later',
-            correct: { settled: true, kind: 'mined', upgradeRequested: true, staleWaitsFired: false },
-            actual: { settled: done, kind: v?.kind ?? null, upgradeRequested: upgrade !== null, staleWaitsFired: firedAfterEnd > 0 },
-        });
-    });
+            // closes-finding: AUD-EXIT-029
+            fixedBug(ctx, 'AUD-EXIT-029', {
+                claim: 'stale-upgrade-waiter-fires-later',
+                correct: { settled: true, kind: 'mined', upgradeRequested: true, staleWaitsFired: false },
+                actual: { settled: done, kind: v?.kind ?? null, upgradeRequested: upgrade !== null, staleWaitsFired: firedAfterEnd > 0 },
+            });
+        },
+    );
 });

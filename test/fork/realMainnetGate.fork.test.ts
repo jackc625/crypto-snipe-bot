@@ -42,9 +42,7 @@ describe('Phase 21 plan 21-02 — EXIT-LIVE-08 real-mainnet gate (D-GATE-BOTH-LA
     describe('requireRealMainnetGate (the per-test decorator)', () => {
         it('THROWS when chainId === 1 and ALLOW_REAL_MAINNET is unset', async () => {
             delete process.env.ALLOW_REAL_MAINNET;
-            await expect(requireRealMainnetGate(stubProvider(1))).rejects.toThrow(
-                /chainId 1 \(mainnet\) without ALLOW_REAL_MAINNET=1/,
-            );
+            await expect(requireRealMainnetGate(stubProvider(1))).rejects.toThrow(/chainId 1 \(mainnet\) without ALLOW_REAL_MAINNET=1/);
         });
 
         it('does NOT throw when chainId is 31337 (the local fork) — gate unset', async () => {
@@ -60,17 +58,13 @@ describe('Phase 21 plan 21-02 — EXIT-LIVE-08 real-mainnet gate (D-GATE-BOTH-LA
         it('STILL throws when chainId === 1 and ALLOW_REAL_MAINNET is set to a non-"1" value', async () => {
             // Only an exact '1' opts in; '0'/'true'/etc. must NOT bypass the guard.
             process.env.ALLOW_REAL_MAINNET = '0';
-            await expect(requireRealMainnetGate(stubProvider(1))).rejects.toThrow(
-                /ALLOW_REAL_MAINNET=1/,
-            );
+            await expect(requireRealMainnetGate(stubProvider(1))).rejects.toThrow(/ALLOW_REAL_MAINNET=1/);
         });
     });
 
     describe('FORK_ONLY_TEST_KEY (D-TEST-WALLET-FORKONLY)', () => {
         it('is the Hardhat default account #0 throwaway key (never the prod wallet)', () => {
-            expect(FORK_ONLY_TEST_KEY).toBe(
-                '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80',
-            );
+            expect(FORK_ONLY_TEST_KEY).toBe('0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80');
         });
     });
 });

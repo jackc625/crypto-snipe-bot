@@ -82,8 +82,10 @@ describe('test/fork/setup.ts child launches (AST, setup() is never called)', () 
         const calls: ts.CallExpression[] = [];
         let parentEnvSpreads = 0;
         const visit = (node: ts.Node): void => {
-            if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && (node.expression.text === 'execSync' || node.expression.text === 'spawn')) calls.push(node);
-            if ((ts.isSpreadAssignment(node) || ts.isSpreadElement(node)) && node.expression.getText(sf).replace(/\s+/g, '') === 'process.env') parentEnvSpreads += 1;
+            if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && (node.expression.text === 'execSync' || node.expression.text === 'spawn'))
+                calls.push(node);
+            if ((ts.isSpreadAssignment(node) || ts.isSpreadElement(node)) && node.expression.getText(sf).replace(/\s+/g, '') === 'process.env')
+                parentEnvSpreads += 1;
             ts.forEachChild(node, visit);
         };
         visit(sf);

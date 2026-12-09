@@ -69,7 +69,11 @@ describe('AUD-ANTIRUG-003: the anti-rug circuit breaker counts each rug once', (
         // Released, the held exit's bundle lands and the position is sold. Then one more second of
         // fake time, so every count of a returned exit has landed.
         sim!.release();
-        await driveChain(sc, { mode: 'land', until: () => buyRow(sc)!.status === 'sold' && noExitInFlight(sc), what: 'the held anti-rug exit selling the position' });
+        await driveChain(sc, {
+            mode: 'land',
+            until: () => buyRow(sc)!.status === 'sold' && noExitInFlight(sc),
+            what: 'the held anti-rug exit selling the position',
+        });
         await stepUntilOrFor(() => false, 1_000);
         expect(atConfirm.dispatches).toBeGreaterThanOrEqual(1);
 
@@ -117,7 +121,11 @@ describe('AUD-ANTIRUG-003: the anti-rug circuit breaker counts each rug once', (
         node.mine({ include: [] });
         await stepUntilTrue(() => opLogged('antirug.exit.dispatch', fromLog), { what: 'the anti-rug exit being dispatched', maxSteps: 2_000 });
         await stepUntilOrFor(() => false, 100);
-        await driveChain(sc, { mode: 'land', until: () => buyRow(sc)!.status === 'sold' && noExitInFlight(sc), what: 'the anti-rug exit selling the position' });
+        await driveChain(sc, {
+            mode: 'land',
+            until: () => buyRow(sc)!.status === 'sold' && noExitInFlight(sc),
+            what: 'the anti-rug exit selling the position',
+        });
         await stepUntilOrFor(() => false, 1_000);
 
         // closes-finding: AUD-ANTIRUG-003
@@ -147,7 +155,11 @@ describe('AUD-ANTIRUG-003: the anti-rug circuit breaker counts each rug once', (
         const headAtDispatch = sc.node.head;
         expect(headAtDispatch).toBe(pull.block);
         expect(opEntries('antirug.exit.dispatch', fromLog)).toHaveLength(1);
-        await driveChain(sc, { mode: 'land', until: () => buyRow(sc)!.status === 'sold' && noExitInFlight(sc), what: 'the anti-rug exit selling the position' });
+        await driveChain(sc, {
+            mode: 'land',
+            until: () => buyRow(sc)!.status === 'sold' && noExitInFlight(sc),
+            what: 'the anti-rug exit selling the position',
+        });
         await stepUntilOrFor(() => false, 1_000);
         expect(opEntries('antirug.exit.dispatch', fromLog)).toHaveLength(1);
     });

@@ -60,7 +60,9 @@ async function stepUntilOrFor(pred: () => boolean, windowMs: number): Promise<vo
 
 /** The pair's LP totalSupply as the scenario's node answers it. */
 async function lpSupply(sc: Scenario<'v2'>): Promise<bigint> {
-    const reply = (await sc.node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: sc.pair, data: '0x18160ddd' }, 'latest'] })) as { result?: string };
+    const reply = (await sc.node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: sc.pair, data: '0x18160ddd' }, 'latest'] })) as {
+        result?: string;
+    };
     return BigInt(reply.result!);
 }
 
@@ -82,7 +84,10 @@ interface LockCase {
 async function programLocks(sc: Scenario<'v2'>, c: LockCase): Promise<bigint> {
     const supply = await lpSupply(sc);
     const now = (): number => Math.floor(Date.now() / 1000);
-    const wrap = (prefix: string, answer: (req: HttpRequestInfo, original: (r: HttpRequestInfo) => HttpReply | Promise<HttpReply>) => HttpReply | Promise<HttpReply>): void => {
+    const wrap = (
+        prefix: string,
+        answer: (req: HttpRequestInfo, original: (r: HttpRequestInfo) => HttpReply | Promise<HttpReply>) => HttpReply | Promise<HttpReply>,
+    ): void => {
         const route = harnessState().httpRoutes.find((r) => r.prefix.startsWith(prefix));
         if (!route) throw new Error(`programLocks: the scenario has no ${prefix} route`);
         const original = route.handler;
@@ -99,7 +104,9 @@ async function programLocks(sc: Scenario<'v2'>, c: LockCase): Promise<bigint> {
     if (c.mudra) {
         const locks = c.mudra;
         wrap(MUDRA, (req, original) =>
-            req.url.toLowerCase() === `${MUDRA}${sc.pair.toLowerCase()}` ? { data: { data: { locks: locks.map((l) => ({ unlockDate: now() + l.unlockInS, amount: share(supply, l.bps).toString() })) } } } : original(req),
+            req.url.toLowerCase() === `${MUDRA}${sc.pair.toLowerCase()}`
+                ? { data: { data: { locks: locks.map((l) => ({ unlockDate: now() + l.unlockInS, amount: share(supply, l.bps).toString() })) } } }
+                : original(req),
         );
     }
     if (c.goplus) {
@@ -112,7 +119,15 @@ async function programLocks(sc: Scenario<'v2'>, c: LockCase): Promise<bigint> {
             const copy = JSON.parse(JSON.stringify(reply.data)) as { result: Record<string, Record<string, unknown>> };
             copy.result[sc.token.toLowerCase()].lp_holders = holders.map((h) => {
                 const amount = formatUnits(share(supply, h.bps), 18);
-                return { address: h.holder.toLowerCase(), tag: 'locker', is_contract: 1, balance: amount, percent: String(h.bps / 10_000), is_locked: 1, locked_detail: [{ amount, end_time: String(now() + h.endInS), opt_time: String(now()) }] };
+                return {
+                    address: h.holder.toLowerCase(),
+                    tag: 'locker',
+                    is_contract: 1,
+                    balance: amount,
+                    percent: String(h.bps / 10_000),
+                    is_locked: 1,
+                    locked_detail: [{ amount, end_time: String(now() + h.endInS), opt_time: String(now()) }],
+                };
             });
             return { ...reply, data: copy };
         });
@@ -128,7 +143,11 @@ async function programLocks(sc: Scenario<'v2'>, c: LockCase): Promise<bigint> {
  * way. Everything else about the answers (shape, unlock date, 404 for other pairs) is the scenario's.
  * Returns the full and the answered amounts the lock route gave for the pair.
  */
-async function lockOnePercent(sc: Scenario<'v2'>, prefix: string, locksOf: (data: unknown) => Array<Record<string, unknown>>): Promise<{ full: bigint; answered: bigint }> {
+async function lockOnePercent(
+    sc: Scenario<'v2'>,
+    prefix: string,
+    locksOf: (data: unknown) => Array<Record<string, unknown>>,
+): Promise<{ full: bigint; answered: bigint }> {
     const route = harnessState().httpRoutes.find((r) => r.prefix === prefix);
     if (!route) throw new Error(`lockOnePercent: the scenario has no ${prefix} route`);
     const original = route.handler;
@@ -150,7 +169,9 @@ async function lockOnePercent(sc: Scenario<'v2'>, prefix: string, locksOf: (data
         const gpOriginal = goplus.handler;
         goplus.handler = async (req: HttpRequestInfo): Promise<HttpReply> => {
             const reply = await gpOriginal(req);
-            const copy = JSON.parse(JSON.stringify(reply.data)) as { result?: Record<string, { lp_holders?: Array<{ locked_detail?: Array<{ amount: string }> }> }> };
+            const copy = JSON.parse(JSON.stringify(reply.data)) as {
+                result?: Record<string, { lp_holders?: Array<{ locked_detail?: Array<{ amount: string }> }> }>;
+            };
             for (const entry of Object.values(copy.result ?? {})) {
                 for (const h of entry.lp_holders ?? []) for (const d of h.locked_detail ?? []) d.amount = formatUnits(parseLp(d.amount) / 100n, 18);
             }
@@ -181,7 +202,13 @@ interface Decision {
 async function launchAndDecide(sc: Scenario<'v2'>, lockUrl: string): Promise<Decision> {
     const { node, dex } = sc;
     await sc.graph.bot.startDexListener(sc.ctx, dex, sc.registry);
-    await stepUntilTrue(() => node.subscriptions.some((s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === dex.factoryAddress.toLowerCase()), { what: 'the factory subscription' });
+    await stepUntilTrue(
+        () =>
+            node.subscriptions.some(
+                (s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === dex.factoryAddress.toLowerCase(),
+            ),
+        { what: 'the factory subscription' },
+    );
     await sc.fireNewPair();
     await stepUntilOrFor(() => node.submitted.length > 0 || logged('Safety checks failed, skipping').length > 0, 60_000);
     // The lock API was asked about this pair (holds for the bug and for a fix).
@@ -191,7 +218,13 @@ async function launchAndDecide(sc: Scenario<'v2'>, lockUrl: string): Promise<Dec
     if (failed?.checks === undefined) return { lockGatePassed: buySubmitted ? true : null, otherGatesPassed: buySubmitted ? true : null, buySubmitted };
     const c = failed.checks;
     const otherGatesPassed =
-        c.isHoneypot === false && c.isBlacklisted !== true && c.sufficientLiquidity === true && c.validMetadata === true && c.canSwap === true && c.hasLimits === false && c.mutable === false;
+        c.isHoneypot === false &&
+        c.isBlacklisted !== true &&
+        c.sufficientLiquidity === true &&
+        c.validMetadata === true &&
+        c.canSwap === true &&
+        c.hasLimits === false &&
+        c.mutable === false;
     return { lockGatePassed: c.locked === true, otherGatesPassed, buySubmitted };
 }
 
@@ -208,9 +241,13 @@ async function finishBuy(sc: Scenario<'v2'>): Promise<void> {
     await stepFor(12_000);
     node.mine({ include: [node.submitted[0].hash] });
     await stepUntilTrue(() => graph.db.prepare('SELECT 1 FROM trades').get() !== undefined, { what: 'the trades row', maxSteps: 20_000 });
-    const cursor = (): number | undefined => (graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get(sc.chain) as { b: number } | undefined)?.b;
+    const cursor = (): number | undefined =>
+        (graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get(sc.chain) as { b: number } | undefined)?.b;
     await stepUntilTrue(
-        () => recordedLogs().some((l) => l.obj?.op === 'exit.monitor.started') && node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(sc.pair.toLowerCase())) && cursor() === node.head,
+        () =>
+            recordedLogs().some((l) => l.obj?.op === 'exit.monitor.started') &&
+            node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(sc.pair.toLowerCase())) &&
+            cursor() === node.head,
         { what: 'the position being armed', maxSteps: 20_000 },
     );
 }
@@ -219,7 +256,7 @@ describe('AUD-BUY-028: the lock gate passes only when at least LP_LOCK_MIN_PCT o
     it('unicrypt-one-percent-lock-passes: on ETH, a Unicrypt lock of 1 percent of the LP supply passes the lock gate and the bot buys', async (ctx) => {
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
         expect(sc.ctx.chain.safetyApis.liquidityLock).toBe('unicrypt');
-        const { full, answered } = await lockOnePercent(sc, UNICRYPT, (d) => ((d as { locks?: Array<Record<string, unknown>> }).locks ?? []));
+        const { full, answered } = await lockOnePercent(sc, UNICRYPT, (d) => (d as { locks?: Array<Record<string, unknown>> }).locks ?? []);
         expect(answered * 100n).toBe(full - (full % 100n));
         const result = await launchAndDecide(sc, `${UNICRYPT}${sc.pair.toLowerCase()}`);
         if (result.buySubmitted) await finishBuy(sc);
@@ -239,7 +276,7 @@ describe('AUD-BUY-028: the lock gate passes only when at least LP_LOCK_MIN_PCT o
     it('mudra-one-percent-lock-passes: on BSC, a Mudra lock of 1 percent of the LP supply passes the lock gate and the bot buys', async (ctx) => {
         const sc = (await createScenario({ chain: 'bsc', dexType: 'v2' })) as Scenario<'v2'>;
         expect(sc.ctx.chain.safetyApis.liquidityLock).toBe('mudra');
-        const { full, answered } = await lockOnePercent(sc, MUDRA, (d) => ((d as { data?: { locks?: Array<Record<string, unknown>> } }).data?.locks ?? []));
+        const { full, answered } = await lockOnePercent(sc, MUDRA, (d) => (d as { data?: { locks?: Array<Record<string, unknown>> } }).data?.locks ?? []);
         expect(answered * 100n).toBe(full - (full % 100n));
         const result = await launchAndDecide(sc, `${MUDRA}${sc.pair.toLowerCase()}`);
         if (result.buySubmitted) await finishBuy(sc);
@@ -250,7 +287,8 @@ describe('AUD-BUY-028: the lock gate passes only when at least LP_LOCK_MIN_PCT o
             actual: { lockedShareOfLpPct: 1, ...result },
         });
         // Mudra names no locker contract, so its record is listed and counted 0; GoPlus's 1 percent counts.
-        const low = recordedLogs().find((l) => l.obj?.op === 'safety.lock.share-low')?.obj as { shareBps?: number; ignored?: Array<{ reason: string; provider: string }> } | undefined;
+        const low = recordedLogs().find((l) => l.obj?.op === 'safety.lock.share-low')?.obj as
+            { shareBps?: number; ignored?: Array<{ reason: string; provider: string }> } | undefined;
         expect(low?.shareBps).toBeGreaterThanOrEqual(99);
         expect(low?.shareBps).toBeLessThanOrEqual(100);
         expect(low?.ignored).toEqual([{ locker: '(not reported)', provider: 'mudra', reason: 'locker-not-reported' }]);
@@ -260,7 +298,11 @@ describe('AUD-BUY-028: the lock gate passes only when at least LP_LOCK_MIN_PCT o
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
         const locker = sc.lpLockCustodian;
         // The locker holds the whole LP supply, so only the cross-provider rule (not the custody cap) decides.
-        await programLocks(sc, { unicrypt: [{ id: 1, bps: 4500, unlockInS: 30 * DAY }], goplus: [{ holder: locker, bps: 4500, endInS: 30 * DAY }], custody: { [locker]: 10_000 } });
+        await programLocks(sc, {
+            unicrypt: [{ id: 1, bps: 4500, unlockInS: 30 * DAY }],
+            goplus: [{ holder: locker, bps: 4500, endInS: 30 * DAY }],
+            custody: { [locker]: 10_000 },
+        });
         const result = await launchAndDecide(sc, `${UNICRYPT}${sc.pair.toLowerCase()}`);
         const shareBps = measuredShareBps();
         if (result.buySubmitted) await finishBuy(sc);
@@ -275,7 +317,14 @@ describe('AUD-BUY-028: the lock gate passes only when at least LP_LOCK_MIN_PCT o
     it('expired-allocations-counted-as-locked: on ETH, the Unicrypt locker holds 90 percent of the LP but only 60 percent is in an unexpired lock and 30 percent in a lock whose unlock time has passed; the share is 60 percent and the token is refused', async (ctx) => {
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
         const locker = sc.lpLockCustodian;
-        await programLocks(sc, { unicrypt: [{ id: 1, bps: 6000, unlockInS: 30 * DAY }, { id: 2, bps: 3000, unlockInS: -DAY }], goplus: [], custody: { [locker]: 9000 } });
+        await programLocks(sc, {
+            unicrypt: [
+                { id: 1, bps: 6000, unlockInS: 30 * DAY },
+                { id: 2, bps: 3000, unlockInS: -DAY },
+            ],
+            goplus: [],
+            custody: { [locker]: 9000 },
+        });
         const result = await launchAndDecide(sc, `${UNICRYPT}${sc.pair.toLowerCase()}`);
         const shareBps = measuredShareBps();
         if (result.buySubmitted) await finishBuy(sc);

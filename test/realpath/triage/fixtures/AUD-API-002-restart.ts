@@ -65,12 +65,17 @@ const REAL_SET_IMMEDIATE: (cb: () => void) => unknown = globalThis.setImmediate;
  * Env overrides for the in-process boot (set before the graph loads): the dashboard on a random
  * free loopback port, and an API key of 27 characters (preflight cross-env rule 5 needs 16+).
  */
-export const BOOT_OVERRIDES: Readonly<Record<string, string>> = { DASHBOARD_HOST: '127.0.0.1', DASHBOARD_PORT: '0', DASHBOARD_API_KEY: 'realpath-restart-triage-key' };
+export const BOOT_OVERRIDES: Readonly<Record<string, string>> = {
+    DASHBOARD_HOST: '127.0.0.1',
+    DASHBOARD_PORT: '0',
+    DASHBOARD_API_KEY: 'realpath-restart-triage-key',
+};
 
 /** Give the checker and every anti-rug allowlist address contract code, as on mainnet. */
 export function deployBootContracts(sc: Scenario): void {
     sc.node.setCode(sc.checker, CONTRACT_CODE);
-    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3]) if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, CONTRACT_CODE);
+    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3])
+        if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, CONTRACT_CODE);
 }
 
 type LogLine = ReturnType<typeof recordedLogs>[number];
@@ -260,7 +265,10 @@ async function endThroughSigint(sc: Scenario, run: BootRun, armedToken: string |
     // handler started a reconnect loop, every warning after the cleanup was such a start, and each
     // parked on its first fake delay timer). Now no warning at all follows the cleanup, and no
     // socket was opened.
-    const after = recordedLogs().slice(from + lines.length).filter((l) => l.level === 'warn' || l.level === 'error' || l.level === 'fatal').map(label);
+    const after = recordedLogs()
+        .slice(from + lines.length)
+        .filter((l) => l.level === 'warn' || l.level === 'error' || l.level === 'fatal')
+        .map(label);
     expect(after, 'warnings after the cleanup (no reconnect starts from the destroyed owner)').toEqual([]);
     expect(sc.node.socketsOpened).toBe(socketsBefore);
     // Not reached by the cleanup: the database (closed by teardown step 4).
@@ -275,7 +283,11 @@ async function endThroughSigint(sc: Scenario, run: BootRun, armedToken: string |
  * removed, the diagnostics channel is unsubscribed and the process.exit spy restored; a server still
  * listening (only when the test failed before the signal) is closed.
  */
-export async function withRealBoot(sc: Scenario, body: (boot: RealBoot) => Promise<void>, opts: { armedToken?: string; wsDestroyedInBody?: boolean } = {}): Promise<void> {
+export async function withRealBoot(
+    sc: Scenario,
+    body: (boot: RealBoot) => Promise<void>,
+    opts: { armedToken?: string; wsDestroyedInBody?: boolean } = {},
+): Promise<void> {
     const sigintBefore = process.listeners('SIGINT');
     const sigtermBefore = process.listeners('SIGTERM');
     const listenOptions = new Map<net.Server, unknown>();
@@ -292,11 +304,21 @@ export async function withRealBoot(sc: Scenario, body: (boot: RealBoot) => Promi
         await stepUntil(sc.graph.bot.startMultiChainBot(), { maxSteps: 20_000 });
         // The listen callback's own log line follows the boot; ethers sends each DEX listener's
         // eth_subscribe after the listener's synchronous lines.
-        await stepUntilTrue(() => recordedLogs().slice(fromLog).some((l) => l.msg === 'Dashboard API server started'), { what: "the API server's listen callback" });
-        for (const dex of sc.ctx.chain.dexes) await stepUntilTrue(() => subscribedTo(sc, dex.factoryAddress), { what: `the booted ${dex.name} listener subscribing to its factory` });
+        await stepUntilTrue(
+            () =>
+                recordedLogs()
+                    .slice(fromLog)
+                    .some((l) => l.msg === 'Dashboard API server started'),
+            { what: "the API server's listen callback" },
+        );
+        for (const dex of sc.ctx.chain.dexes)
+            await stepUntilTrue(() => subscribedTo(sc, dex.factoryAddress), { what: `the booted ${dex.name} listener subscribing to its factory` });
 
         // Setup facts of the boot (they hold under every finding's fix).
-        const added = { sigint: process.listeners('SIGINT').filter((l) => !sigintBefore.includes(l)), sigterm: process.listeners('SIGTERM').filter((l) => !sigtermBefore.includes(l)) };
+        const added = {
+            sigint: process.listeners('SIGINT').filter((l) => !sigintBefore.includes(l)),
+            sigterm: process.listeners('SIGTERM').filter((l) => !sigtermBefore.includes(l)),
+        };
         expect(added.sigint, 'SIGINT listeners the boot added').toHaveLength(1);
         expect(added.sigterm, 'SIGTERM listeners the boot added').toHaveLength(1);
         expect(bound, 'servers that started listening during the boot').toHaveLength(1);
@@ -309,11 +331,23 @@ export async function withRealBoot(sc: Scenario, body: (boot: RealBoot) => Promi
         const boot = recordedLogs().slice(fromLog);
         // No position exists at boot, so nothing is resumed (AUD-ANTIRUG-025 kept out): the anti-rug
         // lifecycle is armed with no position, and the exit monitor resumes nothing.
-        expect(boot.some((l) => l.obj?.op === 'antirug.listener.armed-no-positions'), 'the anti-rug lifecycle armed with no position').toBe(true);
-        expect(boot.some((l) => l.msg === 'Resuming exit monitor for pending token'), 'a position resumed at boot').toBe(false);
+        expect(
+            boot.some((l) => l.obj?.op === 'antirug.listener.armed-no-positions'),
+            'the anti-rug lifecycle armed with no position',
+        ).toBe(true);
+        expect(
+            boot.some((l) => l.msg === 'Resuming exit monitor for pending token'),
+            'a position resumed at boot',
+        ).toBe(false);
         expect(boot.some((l) => l.msg === 'Multi-chain bot fully started')).toBe(true);
         // SUSPECT(AUD-ANTIRUG-024): the fresh database's false gap is the only error line, at most once.
-        expect(boot.filter((l) => l.level === 'error' || l.level === 'fatal').map(label).filter((x) => x !== 'op:antirug.backfill.gap-detected'), 'error lines of the boot').toEqual([]);
+        expect(
+            boot
+                .filter((l) => l.level === 'error' || l.level === 'fatal')
+                .map(label)
+                .filter((x) => x !== 'op:antirug.backfill.gap-detected'),
+            'error lines of the boot',
+        ).toEqual([]);
         expect(boot.filter((l) => l.obj?.op === 'antirug.backfill.gap-detected').length).toBeLessThanOrEqual(1);
         expect(boot.filter((l) => l.level === 'warn').map(label), 'warnings of the boot').toEqual([]);
 

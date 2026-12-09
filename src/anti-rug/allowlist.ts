@@ -69,10 +69,7 @@ const log = logger.child({ module: 'antiRug:allowlist' });
  * @returns { hit: true, lockerName: string } on match;
  *          { hit: false } on miss.
  */
-export function isAddressAllowlisted(
-    allowlist: AllowlistEntry[],
-    address: string,
-): { hit: boolean; lockerName?: string } {
+export function isAddressAllowlisted(allowlist: AllowlistEntry[], address: string): { hit: boolean; lockerName?: string } {
     const lc = address.toLowerCase();
     for (const entry of allowlist) {
         if (entry.address.toLowerCase() === lc) {
@@ -112,11 +109,7 @@ export function isAddressAllowlisted(
  * @param allowlistV2  Merged V2 allowlist (hardcoded + env overlay).
  * @param allowlistV3  Merged V3 allowlist (hardcoded + env overlay).
  */
-export async function verifyAllowlistAtStartup(
-    ctx: ChainContext,
-    allowlistV2: AllowlistEntry[],
-    allowlistV3: AllowlistEntry[],
-): Promise<void> {
+export async function verifyAllowlistAtStartup(ctx: ChainContext, allowlistV2: AllowlistEntry[], allowlistV3: AllowlistEntry[]): Promise<void> {
     // Pair every entry with its poolType tag for the consolidated dump.
     // The verification loop walks both lists; the order is V2 first then V3.
     const tagged: Array<{ entry: AllowlistEntry; poolType: 'v2' | 'v3' }> = [];

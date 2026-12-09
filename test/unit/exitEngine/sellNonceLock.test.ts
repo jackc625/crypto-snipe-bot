@@ -82,8 +82,7 @@ vi.mock('../../../src/anti-rug/detector', () => ({ unregisterAntiRugPosition: vi
 // txManager: mock the WRAPPED PAYLOAD (escalatePrivateSell) so its body can be
 // observed entering/holding the lock. sendTxWithRetry is mocked too (imported by
 // exitEngine but unused on this path).
-let sellSubmitImpl: () => Promise<{ landed: boolean; txHash?: string }> =
-    async () => ({ landed: true, txHash: '0xsellhash' });
+let sellSubmitImpl: () => Promise<{ landed: boolean; txHash?: string }> = async () => ({ landed: true, txHash: '0xsellhash' });
 const escalatePrivateSellMock = vi.fn(() => sellSubmitImpl());
 const sendTxWithRetryMock = vi.fn();
 vi.mock('../../../src/utils/txManager', () => ({
@@ -125,10 +124,12 @@ describe('v6.17 INT-NONCE-SELL — the private sell submit routes through the RE
         // A deferred so the SELL body holds the lock until we release it — long
         // enough that a NON-serialized buy would slip its body in between.
         let releaseSell: (() => void) | undefined;
-        const sellHeld = new Promise<void>((res) => { releaseSell = res; });
+        const sellHeld = new Promise<void>((res) => {
+            releaseSell = res;
+        });
         sellSubmitImpl = async () => {
             order.push('sell:start');
-            await sellHeld;          // hold the lock
+            await sellHeld; // hold the lock
             order.push('sell:end');
             return { landed: true, txHash: '0xsellhash' };
         };

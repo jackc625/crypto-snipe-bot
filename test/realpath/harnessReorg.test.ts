@@ -58,7 +58,17 @@ async function rpc(node: FakeNode, method: string, params: unknown[] = []): Prom
 }
 
 function sign(w: Wallet, nonce: number, value = parseEther('0.01'), data = '0x'): Promise<string> {
-    return w.signTransaction({ chainId: CHAIN_ID, nonce, to: TARGET, value, data, gasLimit: 60_000n, type: 2, maxFeePerGas: 50_000_000_000n, maxPriorityFeePerGas: 2_000_000_000n });
+    return w.signTransaction({
+        chainId: CHAIN_ID,
+        nonce,
+        to: TARGET,
+        value,
+        data,
+        gasLimit: 60_000n,
+        type: 2,
+        maxFeePerGas: 50_000_000_000n,
+        maxPriorityFeePerGas: 2_000_000_000n,
+    });
 }
 
 async function send(node: FakeNode, raw: string): Promise<string> {
@@ -71,7 +81,12 @@ function transferLog(txHash: string, to: string, value: bigint): { address: stri
 }
 
 type Block = { hash: string; parentHash: string; number: string; transactions: string[] };
-type Receipt = { blockHash: string; blockNumber: string; transactionIndex: string; logs: Array<{ blockHash: string; transactionHash: string; logIndex: string }> } | null;
+type Receipt = {
+    blockHash: string;
+    blockNumber: string;
+    transactionIndex: string;
+    logs: Array<{ blockHash: string; transactionHash: string; logIndex: string }>;
+} | null;
 
 const block = async (node: FakeNode, n: number): Promise<Block> => (await rpc(node, 'eth_getBlockByNumber', [ethers.toQuantity(n), false])) as Block;
 const receipt = async (node: FakeNode, h: string): Promise<Receipt> => (await rpc(node, 'eth_getTransactionReceipt', [h])) as Receipt;
@@ -113,7 +128,9 @@ async function transcript(node: FakeNode): Promise<string[]> {
     await call('eth_getTransactionCount', [ALICE.address, ethers.toQuantity(1_001)]);
     await call('eth_getBalance', [ALICE.address, 'latest']);
     await call('eth_getLogs', [{ fromBlock: ethers.toQuantity(1_000), toBlock: 'latest' }]);
-    await call('eth_getLogs', [{ fromBlock: ethers.toQuantity(1_001), toBlock: ethers.toQuantity(1_001), address: TOKEN, topics: [ERC20.getEvent('Transfer')!.topicHash] }]);
+    await call('eth_getLogs', [
+        { fromBlock: ethers.toQuantity(1_001), toBlock: ethers.toQuantity(1_001), address: TOKEN, topics: [ERC20.getEvent('Transfer')!.topicHash] },
+    ]);
     await call('eth_call', [{ to: TOKEN, data: ERC20.encodeFunctionData('balanceOf', [ALICE.address]) }, 'latest']);
     await call('eth_gasPrice');
     return out;
@@ -212,7 +229,12 @@ describe('HARNESS-SELFTEST FakeNode.reorg at the RPC surface (plan 24-03 Task 2)
         expect(((await rpc(node, 'eth_getLogs', range)) as unknown[]).length).toBe(2);
 
         node.reorg({ fromBlock: n, drop: [a0] });
-        const logs = (await rpc(node, 'eth_getLogs', range)) as Array<{ transactionHash: string; blockHash: string; logIndex: string; transactionIndex: string }>;
+        const logs = (await rpc(node, 'eth_getLogs', range)) as Array<{
+            transactionHash: string;
+            blockHash: string;
+            logIndex: string;
+            transactionIndex: string;
+        }>;
         const newHash = (await block(node, n)).hash;
         expect(logs).toHaveLength(1);
         expect(logs[0]).toMatchObject({ transactionHash: b0, blockHash: newHash, logIndex: '0x0', transactionIndex: '0x0' });
@@ -220,7 +242,9 @@ describe('HARNESS-SELFTEST FakeNode.reorg at the RPC surface (plan 24-03 Task 2)
         expect((await receipt(node, b0))?.logs.map((l) => l.blockHash)).toEqual([newHash]);
         // Contract reads stay whatever the scenario table says: a test re-programs them itself.
         node.setRead(TOKEN, 'balanceOf(address)', encodeResult(['uint256'], [42n]));
-        expect(await rpc(node, 'eth_call', [{ to: TOKEN, data: ERC20.encodeFunctionData('balanceOf', [ALICE.address]) }, 'latest'])).toBe(encodeResult(['uint256'], [42n]));
+        expect(await rpc(node, 'eth_call', [{ to: TOKEN, data: ERC20.encodeFunctionData('balanceOf', [ALICE.address]) }, 'latest'])).toBe(
+            encodeResult(['uint256'], [42n]),
+        );
     });
 
     it('HARNESS-SELFTEST reorg: a node that never calls reorg answers a fixed transcript byte for byte as before the capability existed', async () => {

@@ -48,12 +48,15 @@ export function _resetPositionDexForTesting(): void {
  * (exit_status 'exit_failed_held') once, for a manual decision. Nothing quotes, monitors, registers or
  * sells it through another DEX.
  */
-export function positionDexUnresolved(ctx: ChainContext, p: { tradeId: number | null; token: string; dexName: string | null; poolType: string | null; where: string }): void {
+export function positionDexUnresolved(
+    ctx: ChainContext,
+    p: { tradeId: number | null; token: string; dexName: string | null; poolType: string | null; where: string },
+): void {
     const key = `${ctx.chain.name}:${p.tradeId ?? p.token.toLowerCase()}`;
     const first = !dexUnresolvedAlerted.has(key);
     ctx.log.error(
         { token: p.token, tradeId: p.tradeId, dexName: p.dexName, poolType: p.poolType, where: p.where, alerted: first, op: 'exit.dex.unresolved' },
-        'The position\'s stored DEX is missing or not configured: it is not quoted, monitored or sold through any other DEX (never guessed)',
+        "The position's stored DEX is missing or not configured: it is not quoted, monitored or sold through any other DEX (never guessed)",
     );
     if (!first) return;
     dexUnresolvedAlerted.add(key);

@@ -132,7 +132,12 @@ export function startOrReuse(currentJobId: string | null, postResponse: HttpAnsw
   const id = postResponse.status === 200 ? jobIdIn(postResponse.body) : null;
   if (id === null) {
     const msg = (postResponse.body as { error?: unknown } | null | undefined)?.error;
-    return { jobId: currentJobId, startPolling: false, error: typeof msg === 'string' ? msg : `Emergency Sell All failed to start (HTTP ${postResponse.status})`, pauseFailed };
+    return {
+      jobId: currentJobId,
+      startPolling: false,
+      error: typeof msg === 'string' ? msg : `Emergency Sell All failed to start (HTTP ${postResponse.status})`,
+      pauseFailed,
+    };
   }
   return { jobId: id, startPolling: id !== currentJobId, error: null, pauseFailed };
 }

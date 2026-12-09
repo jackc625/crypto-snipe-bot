@@ -74,7 +74,9 @@ function serveBalance(sc: Scenario, position: bigint): void {
         if (who === sc.pair.toLowerCase()) return encodeResult(['uint256'], [sc.reserves.token]);
         if (who !== wallet) return encodeResult(['uint256'], [0n]);
         const bought = mined().some((s) => s.tx.value > 0n && s.tx.to !== null && getAddress(s.tx.to) === getAddress(sc.dex.routerAddress)) ? position : 0n;
-        const sold = mined().map((s) => decodeSellRaw(s.raw, router, sc.token)).reduce((a, d) => a + (d?.amountIn ?? 0n), 0n);
+        const sold = mined()
+            .map((s) => decodeSellRaw(s.raw, router, sc.token))
+            .reduce((a, d) => a + (d?.amountIn ?? 0n), 0n);
         return encodeResult(['uint256'], [bought > sold ? bought - sold : 0n]);
     });
 }
@@ -85,8 +87,17 @@ function serveBalance(sc: Scenario, position: bigint): void {
  * until the catch path decided (still held, or closed). `beforeExit` runs right before the price
  * dump that triggers the exit.
  */
-async function failedExitAfterPartial(position: bigint, beforeExit?: (sc: Scenario) => void, beforePartial?: (sc: Scenario) => void): Promise<{ sc: Scenario; tradeId: number }> {
-    const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() }, overrides: { PARTIAL_SELL_TARGETS: '2x:99', EXIT_ROUTINE_MAX_FAILURES: '1' } });
+async function failedExitAfterPartial(
+    position: bigint,
+    beforeExit?: (sc: Scenario) => void,
+    beforePartial?: (sc: Scenario) => void,
+): Promise<{ sc: Scenario; tradeId: number }> {
+    const sc = await createScenario({
+        chain: 'eth',
+        dexType: 'v2',
+        db: { file: createTempDbFile() },
+        overrides: { PARTIAL_SELL_TARGETS: '2x:99', EXIT_ROUTINE_MAX_FAILURES: '1' },
+    });
     sc.node.setRead(sc.token, 'decimals()', encodeResult(['uint8'], [6]));
     // Plan 24-16 (AUD-EXIT-001, OD-14, D-28): the pool's token reserve is 10^18 raw units (10^12 tokens of this
     // 6-decimal token), so the router's quote of this small position is a real positive amount. At the scenario
@@ -117,7 +128,11 @@ async function failedExitAfterPartial(position: bigint, beforeExit?: (sc: Scenar
     const revert = sc.node.failNext('eth_estimateGas', {
         selector: PUBLIC_FALLBACK_SWAP,
         to: sc.dex.routerAddress,
-        error: { code: 3, message: 'execution reverted: TransferHelper: TRANSFER_FROM_FAILED', data: revertReason('TransferHelper: TRANSFER_FROM_FAILED').revert },
+        error: {
+            code: 3,
+            message: 'execution reverted: TransferHelper: TRANSFER_FROM_FAILED',
+            data: revertReason('TransferHelper: TRANSFER_FROM_FAILED').revert,
+        },
     });
     beforeExit?.(sc);
     await foreignTrade(sc, { sellTokens: (sc.reserves.token * 6n) / 10n });
@@ -132,26 +147,30 @@ async function failedExitAfterPartial(position: bigint, beforeExit?: (sc: Scenar
 }
 
 describe('AUD-EXIT-022: the dust floor is a fixed 1000 raw units whatever the decimals', () => {
-    it('fixed-dust-floor-ignores-decimals: 500 raw units of a 6-decimal token left after a partial sell are torn down as dust when an exit fails', { timeout: 120_000 }, async (ctx) => {
-        const { sc, tradeId } = await failedExitAfterPartial(POSITION);
+    it(
+        'fixed-dust-floor-ignores-decimals: 500 raw units of a 6-decimal token left after a partial sell are torn down as dust when an exit fails',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const { sc, tradeId } = await failedExitAfterPartial(POSITION);
 
-        const tracked = exitStateRow(sc, tradeId) !== undefined && buyRow(sc)?.status !== 'sold';
-        // closes-finding: AUD-EXIT-022
-        fixedBug(ctx, 'AUD-EXIT-022', {
-            claim: 'fixed-dust-floor-ignores-decimals',
-            correct: { positionStillTracked: true },
-            actual: { positionStillTracked: tracked },
-        });
-        // Counterparts of the old pins (torn down as closed with 500 held, marked sold, exit_state
-        // deleted): no close; the catch path kept the still-held position (exit_failed_held, one
-        // counted failure, the routine pause at EXIT_ROUTINE_MAX_FAILURES 1) with 500 raw units held.
-        // The buy row is not 'sold' (its exact status is AUD-DB-003's, plan 24-09 Task 6).
-        expect(opEntries('exit.failed.but-closed')).toEqual([]);
-        expect(opEntries('exit.failed.held').map((o) => o.tradeId)).toEqual([tradeId]);
-        expect(exitStatusOf(sc, tradeId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: 1 });
-        expect(buyRow(sc)?.status).not.toBe('sold');
-        expect(opEntries('exit.dust.decimals-unknown')).toEqual([]);
-    });
+            const tracked = exitStateRow(sc, tradeId) !== undefined && buyRow(sc)?.status !== 'sold';
+            // closes-finding: AUD-EXIT-022
+            fixedBug(ctx, 'AUD-EXIT-022', {
+                claim: 'fixed-dust-floor-ignores-decimals',
+                correct: { positionStillTracked: true },
+                actual: { positionStillTracked: tracked },
+            });
+            // Counterparts of the old pins (torn down as closed with 500 held, marked sold, exit_state
+            // deleted): no close; the catch path kept the still-held position (exit_failed_held, one
+            // counted failure, the routine pause at EXIT_ROUTINE_MAX_FAILURES 1) with 500 raw units held.
+            // The buy row is not 'sold' (its exact status is AUD-DB-003's, plan 24-09 Task 6).
+            expect(opEntries('exit.failed.but-closed')).toEqual([]);
+            expect(opEntries('exit.failed.held').map((o) => o.tradeId)).toEqual([tradeId]);
+            expect(exitStatusOf(sc, tradeId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: 1 });
+            expect(buyRow(sc)?.status).not.toBe('sold');
+            expect(opEntries('exit.dust.decimals-unknown')).toEqual([]);
+        },
+    );
 
     // Plain case (a mechanism the fix creates, so it cannot fail at the fix's parent for the right
     // reason): 50 raw units are left (a 5000-unit position), which the 6-decimal floor of 100 raw
@@ -164,7 +183,12 @@ describe('AUD-EXIT-022: the dust floor is a fixed 1000 raw units whatever the de
         const fromAlert = recordedAlerts().length;
         let decimalsFault: ReturnType<Scenario['node']['failNext']> | undefined;
         const { sc, tradeId } = await failedExitAfterPartial(5_000n, undefined, (s) => {
-            decimalsFault = s.node.failNext('eth_call', { selector: 'decimals()', to: s.token, times: 2, error: { code: 3, message: 'execution reverted', data: '0x' } });
+            decimalsFault = s.node.failNext('eth_call', {
+                selector: 'decimals()',
+                to: s.token,
+                times: 2,
+                error: { code: 3, message: 'execution reverted', data: '0x' },
+            });
         });
         expect(decimalsFault?.fired).toBe(2);
         expect(opEntries('exit.failed.but-closed')).toEqual([]);
@@ -172,7 +196,10 @@ describe('AUD-EXIT-022: the dust floor is a fixed 1000 raw units whatever the de
         expect(exitStateRow(sc, tradeId)).toBeDefined();
         expect(buyRow(sc)?.status).not.toBe('sold');
         expect(opEntries('exit.dust.decimals-unknown').map((o) => o.tradeId)).toEqual([tradeId, tradeId]);
-        const alerts = recordedAlerts().slice(fromAlert).map((a) => String(a.message)).filter((m) => m.includes('decimals could not be read'));
+        const alerts = recordedAlerts()
+            .slice(fromAlert)
+            .map((a) => String(a.message))
+            .filter((m) => m.includes('decimals could not be read'));
         expect(alerts).toHaveLength(1);
         expect(alerts[0]).toContain(sc.token);
     });

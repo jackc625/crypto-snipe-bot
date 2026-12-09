@@ -80,7 +80,8 @@ function expectRailedNoNetwork(runId: string): void {
     const entries: Array<{ kind: string }> = [];
     for (const name of fs.readdirSync(dir)) {
         if (!name.endsWith('.jsonl')) continue;
-        for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n')) if (line.trim() !== '') entries.push(JSON.parse(line) as { kind: string });
+        for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n'))
+            if (line.trim() !== '') entries.push(JSON.parse(line) as { kind: string });
     }
     expect(entries.some((e) => e.kind === 'worker-start')).toBe(true);
     expect(entries.filter((e) => e.kind.startsWith('net-') || /deny|blocked|tripwire/.test(e.kind))).toEqual([]);
@@ -174,58 +175,87 @@ function expectCwdReadingDiffers(rel: string, file: string, base: string, cwdTar
 }
 
 describe('AUD-DB-007 re-measured: a start from another directory opens the anchored database or refuses, never a fresh one', () => {
-    it('relative-db-path-opens-the-anchored-database: from another folder, a relative DB_PATH opens the operator database (paused, one open buy) and creates nothing', { timeout: CHILD_TIMEOUT }, async () => {
-        const a = tempFolder('a');
-        const file = path.join(a, 'bot.db');
-        seedOperatorDatabase(file);
-        const rel = path.relative(REAL_ROOT, file);
-        const { base, cwd, chain, cwdTarget } = childCwdFor(rel);
-        expectCwdReadingDiffers(rel, file, base, cwdTarget);
-        expect(tree(base)).toEqual(chain);
+    it(
+        'relative-db-path-opens-the-anchored-database: from another folder, a relative DB_PATH opens the operator database (paused, one open buy) and creates nothing',
+        { timeout: CHILD_TIMEOUT },
+        async () => {
+            const a = tempFolder('a');
+            const file = path.join(a, 'bot.db');
+            seedOperatorDatabase(file);
+            const rel = path.relative(REAL_ROOT, file);
+            const { base, cwd, chain, cwdTarget } = childCwdFor(rel);
+            expectCwdReadingDiffers(rel, file, base, cwdTarget);
+            expect(tree(base)).toEqual(chain);
 
-        const ledgerRunId = newCaseId('open');
-        const run = await runRailedChildToEnd(process.execPath, ['-e', childScript(OPEN_DB)], { cwd, withVitestEnv: false, envOverrides: { DB_PATH: rel }, ledgerRunId, timeoutMs: CHILD_TIMEOUT });
-        const res = resultOf(run);
-        expect(run.status, JSON.stringify(res)).toBe(0);
-        expect(same(String(res.opened), file)).toBe(true);
-        expect(res).toMatchObject({ version: CURRENT_SCHEMA_VERSION, paused: 1, openBuys: 1 });
-        expect(tree(base)).toEqual(chain);
-        expect(fs.existsSync(cwdTarget)).toBe(false);
-        expectRailedNoNetwork(ledgerRunId);
-    });
+            const ledgerRunId = newCaseId('open');
+            const run = await runRailedChildToEnd(process.execPath, ['-e', childScript(OPEN_DB)], {
+                cwd,
+                withVitestEnv: false,
+                envOverrides: { DB_PATH: rel },
+                ledgerRunId,
+                timeoutMs: CHILD_TIMEOUT,
+            });
+            const res = resultOf(run);
+            expect(run.status, JSON.stringify(res)).toBe(0);
+            expect(same(String(res.opened), file)).toBe(true);
+            expect(res).toMatchObject({ version: CURRENT_SCHEMA_VERSION, paused: 1, openBuys: 1 });
+            expect(tree(base)).toEqual(chain);
+            expect(fs.existsSync(cwdTarget)).toBe(false);
+            expectRailedNoNetwork(ledgerRunId);
+        },
+    );
 
-    it('missing-database-is-refused-and-nothing-created: from another folder, a relative DB_PATH naming no database is refused with the anchored absolute path, and nothing is created', { timeout: CHILD_TIMEOUT }, async () => {
-        const a = tempFolder('a');
-        const file = path.join(a, 'missing.db');
-        const rel = path.relative(REAL_ROOT, file);
-        const { base, cwd, chain, cwdTarget } = childCwdFor(rel);
-        expectCwdReadingDiffers(rel, file, base, cwdTarget);
-        expect(tree(base)).toEqual(chain);
+    it(
+        'missing-database-is-refused-and-nothing-created: from another folder, a relative DB_PATH naming no database is refused with the anchored absolute path, and nothing is created',
+        { timeout: CHILD_TIMEOUT },
+        async () => {
+            const a = tempFolder('a');
+            const file = path.join(a, 'missing.db');
+            const rel = path.relative(REAL_ROOT, file);
+            const { base, cwd, chain, cwdTarget } = childCwdFor(rel);
+            expectCwdReadingDiffers(rel, file, base, cwdTarget);
+            expect(tree(base)).toEqual(chain);
 
-        const ledgerRunId = newCaseId('missing');
-        const run = await runRailedChildToEnd(process.execPath, ['-e', childScript(OPEN_DB)], { cwd, withVitestEnv: false, envOverrides: { DB_PATH: rel }, ledgerRunId, timeoutMs: CHILD_TIMEOUT });
-        const res = resultOf(run);
-        // Checked first: nothing may be created, whatever the child printed.
-        expect(tree(a)).toEqual([]);
-        expect(tree(base)).toEqual(chain);
-        expect(fs.existsSync(cwdTarget)).toBe(false);
-        expect(run.status).toBe(1);
-        expect(res.refused).toBe('DB_REFUSED_MISSING');
-        expect(String(res.message).toLowerCase()).toContain(file.toLowerCase());
-        expect(String(res.message)).toContain('npm run db:init');
-        expectRailedNoNetwork(ledgerRunId);
-    });
+            const ledgerRunId = newCaseId('missing');
+            const run = await runRailedChildToEnd(process.execPath, ['-e', childScript(OPEN_DB)], {
+                cwd,
+                withVitestEnv: false,
+                envOverrides: { DB_PATH: rel },
+                ledgerRunId,
+                timeoutMs: CHILD_TIMEOUT,
+            });
+            const res = resultOf(run);
+            // Checked first: nothing may be created, whatever the child printed.
+            expect(tree(a)).toEqual([]);
+            expect(tree(base)).toEqual(chain);
+            expect(fs.existsSync(cwdTarget)).toBe(false);
+            expect(run.status).toBe(1);
+            expect(res.refused).toBe('DB_REFUSED_MISSING');
+            expect(String(res.message).toLowerCase()).toContain(file.toLowerCase());
+            expect(String(res.message)).toContain('npm run db:init');
+            expectRailedNoNetwork(ledgerRunId);
+        },
+    );
 
-    it('unset-and-shipped-db-path-resolve-under-the-repo-root: from another folder, an unset DB_PATH and ./data/bot.db both resolve to the repo root data folder (text only, nothing opened)', { timeout: CHILD_TIMEOUT }, async () => {
-        const b = tempFolder('b');
-        const ledgerRunId = newCaseId('resolve');
-        const run = await runRailedChildToEnd(process.execPath, ['-e', childScript(RESOLVE)], { cwd: b, withVitestEnv: false, ledgerRunId, timeoutMs: CHILD_TIMEOUT });
-        const res = resultOf(run);
-        expect(run.status).toBe(0);
-        expect(same(String(res.cwd), b)).toBe(true);
-        expect(same(String(res.unset), path.join(REAL_ROOT, 'data', 'bot.db'))).toBe(true);
-        expect(same(String(res.shipped), path.join(REAL_ROOT, 'data', 'bot.db'))).toBe(true);
-        expect(tree(b)).toEqual([]);
-        expectRailedNoNetwork(ledgerRunId);
-    });
+    it(
+        'unset-and-shipped-db-path-resolve-under-the-repo-root: from another folder, an unset DB_PATH and ./data/bot.db both resolve to the repo root data folder (text only, nothing opened)',
+        { timeout: CHILD_TIMEOUT },
+        async () => {
+            const b = tempFolder('b');
+            const ledgerRunId = newCaseId('resolve');
+            const run = await runRailedChildToEnd(process.execPath, ['-e', childScript(RESOLVE)], {
+                cwd: b,
+                withVitestEnv: false,
+                ledgerRunId,
+                timeoutMs: CHILD_TIMEOUT,
+            });
+            const res = resultOf(run);
+            expect(run.status).toBe(0);
+            expect(same(String(res.cwd), b)).toBe(true);
+            expect(same(String(res.unset), path.join(REAL_ROOT, 'data', 'bot.db'))).toBe(true);
+            expect(same(String(res.shipped), path.join(REAL_ROOT, 'data', 'bot.db'))).toBe(true);
+            expect(tree(b)).toEqual([]);
+            expectRailedNoNetwork(ledgerRunId);
+        },
+    );
 });

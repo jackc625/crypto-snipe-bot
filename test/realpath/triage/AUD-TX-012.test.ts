@@ -93,167 +93,201 @@ async function slots(sc: Scenario, opts: { land: boolean; until: () => boolean; 
         nextSlot = Date.now() + 12_000;
         const next = sc.node.head + 1;
         const expected = sc.node.minedCount(sc.wallet.address);
-        const land = opts.land ? waitingBundles(sc).filter((s) => s.tx.nonce === expected && s.targetBlocks.includes(next)).slice(-1) : [];
+        const land = opts.land
+            ? waitingBundles(sc)
+                  .filter((s) => s.tx.nonce === expected && s.targetBlocks.includes(next))
+                  .slice(-1)
+            : [];
         sc.node.mine({ include: land.map((s) => s.hash) });
     }
 }
 
 describe('AUD-TX-012: inclusion decided at one confirmation, never re-checked', () => {
-    it('inclusion-not-rechecked-after-reorg: a landed snipe whose block is reorged out and which lands again in another block is never re-checked', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const { node } = sc;
-        await listen(sc);
-        const { buy } = await buyAndMine(sc, { beforeMine: () => refuseApproveAtBuy(sc) });
-        const buyBlock = node.submitted.find((s) => s.hash === buy.hash)!.block!;
-        await waitAntiRugArmed(sc);
-        const row = buyRow(sc)!;
-        expect(row.status).toBe('pending');
-        expect(node.head).toBe(buyBlock);
-        const fromLog = recordedLogs().length;
-        const fromAlert = harnessState().alerts.length;
+    it(
+        'inclusion-not-rechecked-after-reorg: a landed snipe whose block is reorged out and which lands again in another block is never re-checked',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const { node } = sc;
+            await listen(sc);
+            const { buy } = await buyAndMine(sc, { beforeMine: () => refuseApproveAtBuy(sc) });
+            const buyBlock = node.submitted.find((s) => s.hash === buy.hash)!.block!;
+            await waitAntiRugArmed(sc);
+            const row = buyRow(sc)!;
+            expect(row.status).toBe('pending');
+            expect(node.head).toBe(buyBlock);
+            const fromLog = recordedLogs().length;
+            const fromAlert = harnessState().alerts.length;
 
-        // Block N is replaced by one without the buy; the same signed transaction lands in N + 1.
-        node.reorg({ fromBlock: buyBlock, drop: [buy.hash] });
-        await stepFor(12_000, 50);
-        expect(node.mine({ include: [buy.hash] })).toBe(buyBlock + 1);
-        // Blocks follow every 12 s, well past the confirmation depth of the relanded inclusion.
-        for (let i = 0; i < 5; i++) {
+            // Block N is replaced by one without the buy; the same signed transaction lands in N + 1.
+            node.reorg({ fromBlock: buyBlock, drop: [buy.hash] });
             await stepFor(12_000, 50);
-            node.mine({ include: [] });
-        }
-        await stepFor(12_000, 50);
-        const reorgLogged = opLogged('mev.inclusion.reorged', fromLog);
-        const alerts = reorgAlerts(fromAlert).length;
-
-        // closes-finding: AUD-TX-012
-        fixedBug(ctx, 'AUD-TX-012', {
-            claim: 'inclusion-not-rechecked-after-reorg',
-            correct: { reorgLogged: true, reorgAlerts: 1 },
-            actual: { reorgLogged, reorgAlerts: alerts },
-        });
-        // Correct-behavior detail: one mev.inclusion.reorged record, relanded from block N to N + 1;
-        // the position stays exactly as the inclusion left it (pending, monitored, registered).
-        const reorged = opEntries('mev.inclusion.reorged', fromLog);
-        expect(reorged).toHaveLength(1);
-        expect(reorged[0].outcome).toBe('relanded');
-        expect(reorged[0].fromBlock).toBe(buyBlock);
-        expect(reorged[0].toBlock).toBe(buyBlock + 1);
-        expect(buyRow(sc)!.status).toBe('pending');
-        expect(monitorArmed(sc, row.id)).toBe(true);
-        expect(registeredWithAntiRug(sc, row.id)).toBe(true);
-    });
-
-    it('reorged-buy-state-repaired: a landed snipe reorged out for good while another wallet operation holds the lock stays recorded and armed', { timeout: 90_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
-        const { node } = sc;
-        const b = secondLaunch(sc);
-        await listen(sc);
-        const { buy } = await buyAndMine(sc, { beforeMine: () => refuseApproveAtBuy(sc) });
-        const buyBlock = node.submitted.find((s) => s.hash === buy.hash)!.block!;
-        const lastTarget = Math.max(...buy.targetBlocks);
-        await waitAntiRugArmed(sc);
-        const row = buyRow(sc)!;
-        expect(row.status).toBe('pending');
-        expect(monitorArmed(sc, row.id)).toBe(true);
-        expect(registeredWithAntiRug(sc, row.id)).toBe(true);
-
-        // The second wallet operation: token B launches and the bot's snipe of B takes the wallet's
-        // nonce lock (31 s after the first, past the 30 s snipe cooldown); its bundle is not included,
-        // so the escalation keeps the lock.
-        await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
-        await stepUntilTrue(() => node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(b.dex.factoryAddress.toLowerCase())), {
-            what: 'the listener subscribing to the second factory',
-        });
-        await stepFor(31_000, 100);
-        expect(node.head).toBe(buyBlock);
-        await b.fire();
-        await stepUntilTrue(() => waitingBundles(sc).some((s) => s.tx.to?.toLowerCase() === b.dex.routerAddress.toLowerCase()), { what: 'the snipe of token B sending its bundle' });
-        const bRow = (): unknown => sc.graph.db.prepare("SELECT id FROM trades WHERE token = ? AND action = 'buy'").get(b.token.toLowerCase());
-        const fromLog = recordedLogs().length;
-        const fromAlert = harnessState().alerts.length;
-
-        // The first buy is reorged out; the wallet holds none of token A; the chain moves past the
-        // first bundle's last target block (no block holds token B's bundle).
-        node.reorg({ fromBlock: buyBlock, drop: [buy.hash] });
-        node.setRead(sc.token, 'balanceOf(address)', ({ args }) =>
-            encodeResult(['uint256'], [String(args[0]).toLowerCase() === sc.pair.toLowerCase() ? sc.reserves.token : 0n]),
-        );
-        while (node.head <= lastTarget) node.mine({ include: [] });
-        // A bounded window of fake time while token B's escalation keeps the lock.
-        await slots(sc, { land: false, until: () => opLogged('mev.inclusion.reorged-failed', fromLog), maxMs: 90_000 });
-        const secondStillRunning = bRow() === undefined && !opLogged('buy.snipe.fail-clean', fromLog);
-        const failed = opEntries('mev.inclusion.reorged-failed', fromLog);
-        const alerts = reorgAlerts(fromAlert);
-        const observedState = {
-            firstRowStatus: buyRow(sc)!.status,
-            reorgFailedLogReason: (failed[0]?.reason as string | undefined) ?? null,
-            reorgAlertSaysReorgedOut: alerts.some((m) => /reorged out/i.test(m)),
-            monitorArmed: monitorArmed(sc, row.id),
-            antiRugRegistered: registeredWithAntiRug(sc, row.id),
-            alerts: alerts.length,
-        };
-        // Token B's operation then completes: its next attempt lands.
-        await slots(sc, { land: true, until: () => bRow() !== undefined || opLogged('buy.snipe.fail-clean', fromLog), maxMs: 600_000 });
-        const secondOpCompleted = bRow() !== undefined || opLogged('buy.snipe.fail-clean', fromLog);
-
-        // closes-finding: AUD-TX-012
-        fixedBug(ctx, 'AUD-TX-012', {
-            claim: 'reorged-buy-state-repaired',
-            correct: { firstRowStatus: 'failed', reorgFailedLogReason: 'reorged-out', reorgAlertSaysReorgedOut: true, monitorArmed: false, antiRugRegistered: false, alerts: 1, secondOpCompleted: true },
-            actual: { ...observedState, secondOpCompleted },
-        });
-        // Correct-behavior detail: the repair ran while token B's snipe still held the lock (B had
-        // neither landed nor failed clean); one mev.inclusion.reorged-failed record for this buy's
-        // row and hash; the one alert is the reorged-out one.
-        expect(secondStillRunning).toBe(true);
-        expect(failed).toHaveLength(1);
-        expect(failed[0].tradeId).toBe(row.id);
-        expect(failed[0].hash).toBe(buy.hash);
-        expect(alerts).toHaveLength(1);
-        // Token B's landed buy arms its anti-rug registration (the second after token A's), which
-        // re-subscribes the anti-rug socket; let that traffic settle before teardown destroys the
-        // socket under it (plan notes: settle subscriptions before teardown).
-        if (bRow() !== undefined) await settleAntiRugArming(sc, 2);
-    });
-
-    it('reorged-sell-position-restored: a landed full sell whose block is reorged out leaves the still-held position torn down', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const { node } = sc;
-        const pos = await heldPosition(sc);
-        await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
-        await driveChain(sc, { mode: 'land', until: () => sellsSubmitted(sc).some((s) => node.isMined(s.hash)), what: 'the stop-loss sell landing' });
-        const [sell] = sellsSubmitted(sc).filter((s) => node.isMined(s.hash));
-        const sellBlock = node.submitted.find((s) => s.hash === sell.hash)!.block!;
-        await stepFor(10_000);
-        expect(node.head).toBe(sellBlock);
-        const tornDown = exitStateRow(sc, pos.tradeId) === undefined;
-        const fromAlert = harnessState().alerts.length;
-
-        // The sell block is replaced by one without the sell: the wallet holds the whole position
-        // again (installSellPath's balanceOf counts only mined sells). Blocks follow every 12 s, and
-        // none holds a sell (a re-armed exit's new sell never lands in this window).
-        node.reorg({ fromBlock: sellBlock, drop: [sell.hash] });
-        for (let i = 0; i < 5; i++) {
+            expect(node.mine({ include: [buy.hash] })).toBe(buyBlock + 1);
+            // Blocks follow every 12 s, well past the confirmation depth of the relanded inclusion.
+            for (let i = 0; i < 5; i++) {
+                await stepFor(12_000, 50);
+                node.mine({ include: [] });
+            }
             await stepFor(12_000, 50);
-            node.mine({ include: [] });
-        }
-        await stepFor(12_000, 50);
-        const alerts = reorgAlerts(fromAlert).length;
+            const reorgLogged = opLogged('mev.inclusion.reorged', fromLog);
+            const alerts = reorgAlerts(fromAlert).length;
 
-        // closes-finding: AUD-TX-012
-        fixedBug(ctx, 'AUD-TX-012', {
-            claim: 'reorged-sell-position-restored',
-            correct: { tradeStatus: 'pending', monitorArmed: true, antiRugRegistered: true, alerts: 1 },
-            actual: { tradeStatus: buyRow(sc)!.status, monitorArmed: monitorArmed(sc, pos.tradeId), antiRugRegistered: registeredWithAntiRug(sc, pos.tradeId), alerts },
-        });
-        // Correct-behavior detail: the close at depth 1 was pending (since the AUD-EXIT-020 fix the
-        // exit_state row waits for the confirmation depth), and the restore undid it (one
-        // exit.sell.reorged-restored record; exit_state exists); since the AUD-TX-031 fix
-        // (REORG-REVIEW-01) the reorged-out sell's row is removed, not kept as 'failed'.
-        expect(tornDown).toBe(false);
-        expect(opEntries('exit.sell.reorged-restored')).toHaveLength(1);
-        expect(exitStateRow(sc, pos.tradeId)).toBeDefined();
-        const sellRow = sc.graph.db.prepare('SELECT status FROM trades WHERE tx_hash = ?').get(sell.hash) as { status: string } | undefined;
-        expect(sellRow).toBeUndefined();
-    });
+            // closes-finding: AUD-TX-012
+            fixedBug(ctx, 'AUD-TX-012', {
+                claim: 'inclusion-not-rechecked-after-reorg',
+                correct: { reorgLogged: true, reorgAlerts: 1 },
+                actual: { reorgLogged, reorgAlerts: alerts },
+            });
+            // Correct-behavior detail: one mev.inclusion.reorged record, relanded from block N to N + 1;
+            // the position stays exactly as the inclusion left it (pending, monitored, registered).
+            const reorged = opEntries('mev.inclusion.reorged', fromLog);
+            expect(reorged).toHaveLength(1);
+            expect(reorged[0].outcome).toBe('relanded');
+            expect(reorged[0].fromBlock).toBe(buyBlock);
+            expect(reorged[0].toBlock).toBe(buyBlock + 1);
+            expect(buyRow(sc)!.status).toBe('pending');
+            expect(monitorArmed(sc, row.id)).toBe(true);
+            expect(registeredWithAntiRug(sc, row.id)).toBe(true);
+        },
+    );
+
+    it(
+        'reorged-buy-state-repaired: a landed snipe reorged out for good while another wallet operation holds the lock stays recorded and armed',
+        { timeout: 90_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+            const { node } = sc;
+            const b = secondLaunch(sc);
+            await listen(sc);
+            const { buy } = await buyAndMine(sc, { beforeMine: () => refuseApproveAtBuy(sc) });
+            const buyBlock = node.submitted.find((s) => s.hash === buy.hash)!.block!;
+            const lastTarget = Math.max(...buy.targetBlocks);
+            await waitAntiRugArmed(sc);
+            const row = buyRow(sc)!;
+            expect(row.status).toBe('pending');
+            expect(monitorArmed(sc, row.id)).toBe(true);
+            expect(registeredWithAntiRug(sc, row.id)).toBe(true);
+
+            // The second wallet operation: token B launches and the bot's snipe of B takes the wallet's
+            // nonce lock (31 s after the first, past the 30 s snipe cooldown); its bundle is not included,
+            // so the escalation keeps the lock.
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await stepUntilTrue(
+                () => node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(b.dex.factoryAddress.toLowerCase())),
+                {
+                    what: 'the listener subscribing to the second factory',
+                },
+            );
+            await stepFor(31_000, 100);
+            expect(node.head).toBe(buyBlock);
+            await b.fire();
+            await stepUntilTrue(() => waitingBundles(sc).some((s) => s.tx.to?.toLowerCase() === b.dex.routerAddress.toLowerCase()), {
+                what: 'the snipe of token B sending its bundle',
+            });
+            const bRow = (): unknown => sc.graph.db.prepare("SELECT id FROM trades WHERE token = ? AND action = 'buy'").get(b.token.toLowerCase());
+            const fromLog = recordedLogs().length;
+            const fromAlert = harnessState().alerts.length;
+
+            // The first buy is reorged out; the wallet holds none of token A; the chain moves past the
+            // first bundle's last target block (no block holds token B's bundle).
+            node.reorg({ fromBlock: buyBlock, drop: [buy.hash] });
+            node.setRead(sc.token, 'balanceOf(address)', ({ args }) =>
+                encodeResult(['uint256'], [String(args[0]).toLowerCase() === sc.pair.toLowerCase() ? sc.reserves.token : 0n]),
+            );
+            while (node.head <= lastTarget) node.mine({ include: [] });
+            // A bounded window of fake time while token B's escalation keeps the lock.
+            await slots(sc, { land: false, until: () => opLogged('mev.inclusion.reorged-failed', fromLog), maxMs: 90_000 });
+            const secondStillRunning = bRow() === undefined && !opLogged('buy.snipe.fail-clean', fromLog);
+            const failed = opEntries('mev.inclusion.reorged-failed', fromLog);
+            const alerts = reorgAlerts(fromAlert);
+            const observedState = {
+                firstRowStatus: buyRow(sc)!.status,
+                reorgFailedLogReason: (failed[0]?.reason as string | undefined) ?? null,
+                reorgAlertSaysReorgedOut: alerts.some((m) => /reorged out/i.test(m)),
+                monitorArmed: monitorArmed(sc, row.id),
+                antiRugRegistered: registeredWithAntiRug(sc, row.id),
+                alerts: alerts.length,
+            };
+            // Token B's operation then completes: its next attempt lands.
+            await slots(sc, { land: true, until: () => bRow() !== undefined || opLogged('buy.snipe.fail-clean', fromLog), maxMs: 600_000 });
+            const secondOpCompleted = bRow() !== undefined || opLogged('buy.snipe.fail-clean', fromLog);
+
+            // closes-finding: AUD-TX-012
+            fixedBug(ctx, 'AUD-TX-012', {
+                claim: 'reorged-buy-state-repaired',
+                correct: {
+                    firstRowStatus: 'failed',
+                    reorgFailedLogReason: 'reorged-out',
+                    reorgAlertSaysReorgedOut: true,
+                    monitorArmed: false,
+                    antiRugRegistered: false,
+                    alerts: 1,
+                    secondOpCompleted: true,
+                },
+                actual: { ...observedState, secondOpCompleted },
+            });
+            // Correct-behavior detail: the repair ran while token B's snipe still held the lock (B had
+            // neither landed nor failed clean); one mev.inclusion.reorged-failed record for this buy's
+            // row and hash; the one alert is the reorged-out one.
+            expect(secondStillRunning).toBe(true);
+            expect(failed).toHaveLength(1);
+            expect(failed[0].tradeId).toBe(row.id);
+            expect(failed[0].hash).toBe(buy.hash);
+            expect(alerts).toHaveLength(1);
+            // Token B's landed buy arms its anti-rug registration (the second after token A's), which
+            // re-subscribes the anti-rug socket; let that traffic settle before teardown destroys the
+            // socket under it (plan notes: settle subscriptions before teardown).
+            if (bRow() !== undefined) await settleAntiRugArming(sc, 2);
+        },
+    );
+
+    it(
+        'reorged-sell-position-restored: a landed full sell whose block is reorged out leaves the still-held position torn down',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const { node } = sc;
+            const pos = await heldPosition(sc);
+            await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
+            await driveChain(sc, { mode: 'land', until: () => sellsSubmitted(sc).some((s) => node.isMined(s.hash)), what: 'the stop-loss sell landing' });
+            const [sell] = sellsSubmitted(sc).filter((s) => node.isMined(s.hash));
+            const sellBlock = node.submitted.find((s) => s.hash === sell.hash)!.block!;
+            await stepFor(10_000);
+            expect(node.head).toBe(sellBlock);
+            const tornDown = exitStateRow(sc, pos.tradeId) === undefined;
+            const fromAlert = harnessState().alerts.length;
+
+            // The sell block is replaced by one without the sell: the wallet holds the whole position
+            // again (installSellPath's balanceOf counts only mined sells). Blocks follow every 12 s, and
+            // none holds a sell (a re-armed exit's new sell never lands in this window).
+            node.reorg({ fromBlock: sellBlock, drop: [sell.hash] });
+            for (let i = 0; i < 5; i++) {
+                await stepFor(12_000, 50);
+                node.mine({ include: [] });
+            }
+            await stepFor(12_000, 50);
+            const alerts = reorgAlerts(fromAlert).length;
+
+            // closes-finding: AUD-TX-012
+            fixedBug(ctx, 'AUD-TX-012', {
+                claim: 'reorged-sell-position-restored',
+                correct: { tradeStatus: 'pending', monitorArmed: true, antiRugRegistered: true, alerts: 1 },
+                actual: {
+                    tradeStatus: buyRow(sc)!.status,
+                    monitorArmed: monitorArmed(sc, pos.tradeId),
+                    antiRugRegistered: registeredWithAntiRug(sc, pos.tradeId),
+                    alerts,
+                },
+            });
+            // Correct-behavior detail: the close at depth 1 was pending (since the AUD-EXIT-020 fix the
+            // exit_state row waits for the confirmation depth), and the restore undid it (one
+            // exit.sell.reorged-restored record; exit_state exists); since the AUD-TX-031 fix
+            // (REORG-REVIEW-01) the reorged-out sell's row is removed, not kept as 'failed'.
+            expect(tornDown).toBe(false);
+            expect(opEntries('exit.sell.reorged-restored')).toHaveLength(1);
+            expect(exitStateRow(sc, pos.tradeId)).toBeDefined();
+            const sellRow = sc.graph.db.prepare('SELECT status FROM trades WHERE tx_hash = ?').get(sell.hash) as { status: string } | undefined;
+            expect(sellRow).toBeUndefined();
+        },
+    );
 });

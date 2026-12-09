@@ -38,7 +38,24 @@
 // 'unhandledRejection' listeners (AC-19: 0 outside contained mode).
 
 import { Interface, getAddress, keccak256, toUtf8Bytes } from 'ethers';
-import { abi, addressTopic, finishAlive, installContainment, makeLog, mark, parseMode, runFixture, setupError, sleep, startLoopbackChain, startTicker, until, type LogJson, type Mode, START_HEAD } from './loopbackChain';
+import {
+    abi,
+    addressTopic,
+    finishAlive,
+    installContainment,
+    makeLog,
+    mark,
+    parseMode,
+    runFixture,
+    setupError,
+    sleep,
+    startLoopbackChain,
+    startTicker,
+    until,
+    type LogJson,
+    type Mode,
+    START_HEAD,
+} from './loopbackChain';
 
 const WINDOW_MS = 8_000;
 const SECOND_PUSH_AFTER_MS = 3_000;
@@ -124,7 +141,13 @@ async function main(): Promise<void> {
     }
 
     const poolCreated = (l: Launch, logIndex: number): LogJson =>
-        makeLog(dex.factoryAddress, [POOL_CREATED, addressTopic(cfg.wethAddress), addressTopic(l.token), abi.encode(['uint24'], [3000])], abi.encode(['int24', 'address'], [60, l.pool]), block, logIndex);
+        makeLog(
+            dex.factoryAddress,
+            [POOL_CREATED, addressTopic(cfg.wethAddress), addressTopic(l.token), abi.encode(['uint24'], [3000])],
+            abi.encode(['int24', 'address'], [60, l.pool]),
+            block,
+            logIndex,
+        );
     for (const [i, l] of launches.entries()) {
         mintLogs.set(
             l.pool.toLowerCase(),
@@ -206,8 +229,20 @@ async function mainV2(mode: Mode): Promise<void> {
     if (mode === 'healthy') {
         for (const l of launches) {
             dbm.insertTrade.run({
-                token: l.token.toLowerCase(), chain: 'eth', action: 'buy', txHash: '0x' + '11'.repeat(32), block: null, timestamp: Math.floor(Date.now() / 1000),
-                amountIn: '0.01', amountOut: null, gasCost: null, priceAtAction: null, status: 'pending', poolType: 'v2', feeTier: null, dexName: dex.name,
+                token: l.token.toLowerCase(),
+                chain: 'eth',
+                action: 'buy',
+                txHash: '0x' + '11'.repeat(32),
+                block: null,
+                timestamp: Math.floor(Date.now() / 1000),
+                amountIn: '0.01',
+                amountOut: null,
+                gasCost: null,
+                priceAtAction: null,
+                status: 'pending',
+                poolType: 'v2',
+                feeTier: null,
+                dexName: dex.name,
             });
         }
         mark('ROWS_INSERTED 2');
@@ -217,7 +252,13 @@ async function mainV2(mode: Mode): Promise<void> {
     }
 
     const pairCreated = (l: Launch, logIndex: number): LogJson =>
-        makeLog(dex.factoryAddress, [PAIR_CREATED, addressTopic(cfg.wethAddress), addressTopic(l.token)], abi.encode(['address', 'uint256'], [l.pool, 1n]), block, logIndex);
+        makeLog(
+            dex.factoryAddress,
+            [PAIR_CREATED, addressTopic(cfg.wethAddress), addressTopic(l.token)],
+            abi.encode(['address', 'uint256'], [l.pool, 1n]),
+            block,
+            logIndex,
+        );
     const ticker = startTicker();
     mark(`UNHANDLED_LISTENERS ${process.listenerCount('unhandledRejection')}`);
     const delivered = chain.pushLog(pairCreated(launches[0], 1));

@@ -42,7 +42,8 @@ async function main(): Promise<void> {
     if (process.env.ENABLED_CHAINS !== 'base') fail(2, `ENABLED_CHAINS is not base: ${JSON.stringify(process.env.ENABLED_CHAINS)}`);
     const dbPath = process.env.DB_PATH ?? '';
     const rel = path.relative(fs.realpathSync.native(os.tmpdir()), path.resolve(dbPath));
-    if (!path.isAbsolute(dbPath) || rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) fail(2, `DB_PATH is not a file inside the temp folder: ${JSON.stringify(dbPath)}`);
+    if (!path.isAbsolute(dbPath) || rel === '' || rel.startsWith('..') || path.isAbsolute(rel))
+        fail(2, `DB_PATH is not a file inside the temp folder: ${JSON.stringify(dbPath)}`);
     if (!fs.existsSync(dbPath)) fail(2, `DB_PATH does not exist: ${JSON.stringify(dbPath)}`);
 
     // Imported only after the checks above: db.ts opens the file at import.

@@ -27,27 +27,31 @@ import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-
 type HealthPositions = { dailyPnL?: number; dailyPnLByCurrency?: Record<string, number> };
 
 describe('AUD-API-025: the 24h P&L card counts the open positions bought today as full losses', () => {
-    it('daily-pnl-counts-open-buys: with one position bought today and nothing sold, GET /health publishes its cost and gas as the 24 h P&L', { timeout: 120_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } })) as Scenario<'v2'>;
-        const pos = await heldPosition(sc);
-        const db = await import('../../../src/utils/db');
-        const own = db.getPnL().find((t) => t.buy_id === pos.tradeId);
-        // Setup facts: the position is open, unsold, bought now; its realized P&L is minus its cost and buy gas.
-        expect(own?.buy_status).toBe('pending');
-        expect(own!.realized_pnl).toBeLessThan(0);
+    it(
+        'daily-pnl-counts-open-buys: with one position bought today and nothing sold, GET /health publishes its cost and gas as the 24 h P&L',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } })) as Scenario<'v2'>;
+            const pos = await heldPosition(sc);
+            const db = await import('../../../src/utils/db');
+            const own = db.getPnL().find((t) => t.buy_id === pos.tradeId);
+            // Setup facts: the position is open, unsold, bought now; its realized P&L is minus its cost and buy gas.
+            expect(own?.buy_status).toBe('pending');
+            expect(own!.realized_pnl).toBeLessThan(0);
 
-        const { dash } = await openDashboard(sc);
-        const r = await stepUntil(dash.request('GET', '/health', {}));
-        const p = (r.body as { positions: HealthPositions }).positions;
-        const ethDaily = p.dailyPnLByCurrency !== undefined ? p.dailyPnLByCurrency.ETH : p.dailyPnL;
+            const { dash } = await openDashboard(sc);
+            const r = await stepUntil(dash.request('GET', '/health', {}));
+            const p = (r.body as { positions: HealthPositions }).positions;
+            const ethDaily = p.dailyPnLByCurrency !== undefined ? p.dailyPnLByCurrency.ETH : p.dailyPnL;
 
-        // closes-finding: AUD-API-025
-        fixedBug(ctx, 'AUD-API-025', {
-            claim: 'daily-pnl-counts-open-buys',
-            correct: { ethDailyPnL: 0 },
-            actual: { ethDailyPnL: ethDaily },
-        });
-        // The mixed-currency number is gone: only the per-currency figures are published.
-        expect(p.dailyPnL).toBeUndefined();
-    });
+            // closes-finding: AUD-API-025
+            fixedBug(ctx, 'AUD-API-025', {
+                claim: 'daily-pnl-counts-open-buys',
+                correct: { ethDailyPnL: 0 },
+                actual: { ethDailyPnL: ethDaily },
+            });
+            // The mixed-currency number is gone: only the per-currency figures are published.
+            expect(p.dailyPnL).toBeUndefined();
+        },
+    );
 });

@@ -61,10 +61,15 @@ afterAll(() => {
     provider.destroy();
 });
 
-async function quote(token: string, fee: number): Promise<{ reverted: boolean; amountOut: bigint | null; sqrtPriceX96After: bigint | null; ticksCrossed: number | null; reason: string | null }> {
+async function quote(
+    token: string,
+    fee: number,
+): Promise<{ reverted: boolean; amountOut: bigint | null; sqrtPriceX96After: bigint | null; ticksCrossed: number | null; reason: string | null }> {
     const quoter = new ethers.Contract(V3_QUOTER_V2, V3_QUOTER_V2_RW_ABI, provider);
     try {
-        const r = (await quoter.getFunction('quoteExactInputSingle').staticCall({ tokenIn: WETH, tokenOut: token, amountIn: AMOUNT_IN, fee, sqrtPriceLimitX96: 0n })) as [bigint, bigint, bigint, bigint];
+        const r = (await quoter
+            .getFunction('quoteExactInputSingle')
+            .staticCall({ tokenIn: WETH, tokenOut: token, amountIn: AMOUNT_IN, fee, sqrtPriceLimitX96: 0n })) as [bigint, bigint, bigint, bigint];
         return { reverted: false, amountOut: r[0], sqrtPriceX96After: r[1], ticksCrossed: Number(r[2]), reason: null };
     } catch (err) {
         return { reverted: true, amountOut: null, sqrtPriceX96After: null, ticksCrossed: null, reason: safeReason(err) };
@@ -103,7 +108,15 @@ describe('UFV-07: QuoterV2 on a V3 pool far thinner than the 0.5 ETH quote (AUD-
         const before = (await weth.getFunction('balanceOf')(wallet.address)) as bigint;
         const router = new ethers.Contract(V3_SWAP_ROUTER02, V3_ROUTER02_ABI, wallet);
         await (
-            await router.getFunction('exactInputSingle')({ tokenIn: WETH, tokenOut: tokenAddress, fee: THIN_FEE, recipient: wallet.address, amountIn: AMOUNT_IN, amountOutMinimum: 0n, sqrtPriceLimitX96: 0n })
+            await router.getFunction('exactInputSingle')({
+                tokenIn: WETH,
+                tokenOut: tokenAddress,
+                fee: THIN_FEE,
+                recipient: wallet.address,
+                amountIn: AMOUNT_IN,
+                amountOutMinimum: 0n,
+                sqrtPriceLimitX96: 0n,
+            })
         ).wait();
         const after = (await weth.getFunction('balanceOf')(wallet.address)) as bigint;
 
@@ -130,12 +143,10 @@ describe('UFV-07: QuoterV2 on a V3 pool far thinner than the 0.5 ETH quote (AUD-
     });
 
     it('launch-pool: the PEPE 1 % pool at its mint block, quoted for 0.5 ETH (data only)', async (ctx) => {
-        const f = validateForkFixture<{ tokenAddress: string; poolAddress: string; feeTier: number; mintBlock: number }>(fixtureFile('realLaunches/eth-v3-trailing.json'), [
-            'tokenAddress',
-            'poolAddress',
-            'feeTier',
-            'mintBlock',
-        ]);
+        const f = validateForkFixture<{ tokenAddress: string; poolAddress: string; feeTier: number; mintBlock: number }>(
+            fixtureFile('realLaunches/eth-v3-trailing.json'),
+            ['tokenAddress', 'poolAddress', 'feeTier', 'mintBlock'],
+        );
         const forkBlock = await pinFork(provider, f.mintBlock, 'UFV-07 launch-pool');
         await prepareFork(provider, wallet);
         const depth = await poolDepth(f.poolAddress, f.tokenAddress);

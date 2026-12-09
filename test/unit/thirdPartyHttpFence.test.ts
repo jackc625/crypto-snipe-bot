@@ -43,7 +43,9 @@ describe('thirdPartyHttpFence (24-04 repair: fork tests make no live third-party
     it('refuses a non-loopback axios request with THIRD_PARTY_HTTP_REFUSED before any connection, and records the host', async () => {
         const fence = fenceThirdPartyHttp(axios);
         try {
-            await expect(axios.get('https://api.unicrypt.network/api/v2/locker/pair/0x0000000000000000000000000000000000000001?chainId=1')).rejects.toThrow(THIRD_PARTY_HTTP_REFUSED);
+            await expect(axios.get('https://api.unicrypt.network/api/v2/locker/pair/0x0000000000000000000000000000000000000001?chainId=1')).rejects.toThrow(
+                THIRD_PARTY_HTTP_REFUSED,
+            );
             await expect(axios.get('/v1/x', { baseURL: 'https://api.gopluslabs.io/api' })).rejects.toThrow(THIRD_PARTY_HTTP_REFUSED);
             expect(fence.refused).toEqual(['api.unicrypt.network', 'api.gopluslabs.io']);
         } finally {
@@ -84,7 +86,11 @@ describe('thirdPartyHttpFence (24-04 repair: fork tests make no live third-party
             },
         };
         const log = { warn: () => undefined, info: () => undefined, debug: () => undefined, error: () => undefined };
-        const ctx = { chain: { chainId: 1, safetyApis: { liquidityLock: 'unicrypt', tokenSecurity: 'goplus', honeypot: 'honeypot.is' } }, httpProvider: runner, log } as unknown as Parameters<typeof isLiquidityLockedForChain>[0];
+        const ctx = {
+            chain: { chainId: 1, safetyApis: { liquidityLock: 'unicrypt', tokenSecurity: 'goplus', honeypot: 'honeypot.is' } },
+            httpProvider: runner,
+            log,
+        } as unknown as Parameters<typeof isLiquidityLockedForChain>[0];
         const fence = fenceThirdPartyHttp(axios);
         vi.useFakeTimers();
         try {

@@ -114,7 +114,7 @@ const HELP = [
     'run, when any call in the run ended in another outcome (differs, absent, written, error), or when',
     'the run compared a path git does not track there. Judges exactly one run:',
     '  --run-id <id>     the run with that CSB_RAIL_RUN_ID',
-    '  --run-log <file>  the one run named by a vitest invocation\'s captured output (the realpath',
+    "  --run-log <file>  the one run named by a vitest invocation's captured output (the realpath",
     '                    project must start and finish in it)',
     '  --sole-run        CI only: the record folder must hold exactly one run',
     `Records: <os.tmpdir()>/${RECORD_DIRNAME}/<run id>/<pid>-<token>.txt.`,
@@ -181,7 +181,9 @@ export function trackedRecordings(repoRoot: string, gitEnv: NodeJS.ProcessEnv): 
     if (top.status !== 0) throw new UsageError(`${repoRoot} is not a git working tree: ${top.stderr.trim()}`);
     const exact = lsFiles(repoRoot, `:(top,literal)${RECORDINGS_PREFIX}`, gitEnv).filter((p) => p.startsWith(RECORDINGS_PREFIX));
     const exactSet = new Set(exact);
-    const caseVariants = lsFiles(repoRoot, `:(top,icase)${RECORDINGS_PREFIX}`, gitEnv).filter((p) => !exactSet.has(p)).sort();
+    const caseVariants = lsFiles(repoRoot, `:(top,icase)${RECORDINGS_PREFIX}`, gitEnv)
+        .filter((p) => !exactSet.has(p))
+        .sort();
     const recordings: string[] = [];
     const others: string[] = [];
     for (const p of exact) {
@@ -207,7 +209,8 @@ export interface RunRecord {
 }
 
 function validRunId(id: string, what: string): string {
-    if (typeof id !== 'string' || !RUN_ID_RE.test(id)) throw new UsageError(`${what} ${JSON.stringify(id)} is not a valid run id ([A-Za-z0-9._-], max 128, starting with a letter or digit)`);
+    if (typeof id !== 'string' || !RUN_ID_RE.test(id))
+        throw new UsageError(`${what} ${JSON.stringify(id)} is not a valid run id ([A-Za-z0-9._-], max 128, starting with a letter or digit)`);
     return id;
 }
 
@@ -230,7 +233,7 @@ export function readRunRecord(root: string, runId: string): RunRecord {
     if (!st || !st.isDirectory()) {
         throw new UsageError(
             `no comparison record for run ${runId} (${dir} does not exist): that run made no compareRecording call against the real recordings folder ` +
-                '(not a realpath run, a run without the rails\' CSB_RAIL_RUN_ID, or a filtered run that compared nothing). Records of other runs are never used.',
+                "(not a realpath run, a run without the rails' CSB_RAIL_RUN_ID, or a filtered run that compared nothing). Records of other runs are never used.",
         );
     }
     const names = fs.readdirSync(dir, { withFileTypes: true });
@@ -239,7 +242,8 @@ export function readRunRecord(root: string, runId: string): RunRecord {
     let files = 0;
     let calls = 0;
     for (const e of names.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
-        if (!e.isFile() || !RECORD_FILE_RE.test(e.name)) throw new UsageError(`unexpected entry ${JSON.stringify(e.name)} in the record of run ${runId} (only <pid>-<token>.txt files belong there)`);
+        if (!e.isFile() || !RECORD_FILE_RE.test(e.name))
+            throw new UsageError(`unexpected entry ${JSON.stringify(e.name)} in the record of run ${runId} (only <pid>-<token>.txt files belong there)`);
         const text = fs.readFileSync(path.join(dir, e.name), 'utf8');
         if (text === '') throw new UsageError(`record file ${e.name} of run ${runId} is empty`);
         if (!text.endsWith('\n')) throw new UsageError(`record file ${e.name} of run ${runId} ends in an incomplete line`);
@@ -256,10 +260,15 @@ export function readRunRecord(root: string, runId: string): RunRecord {
             const rec = v as { path?: unknown; result?: unknown } | null;
             const keys = rec !== null && typeof rec === 'object' && !Array.isArray(rec) ? Object.keys(rec).sort().join(',') : '';
             if (keys !== 'path,result' || typeof rec!.result !== 'string' || !(OUTCOMES as readonly string[]).includes(rec!.result)) {
-                throw new UsageError(`record file ${e.name} of run ${runId}, line ${i + 1}: ${JSON.stringify(line.slice(0, 120))} is not a {path, result} record (result one of ${OUTCOMES.join(', ')})`);
+                throw new UsageError(
+                    `record file ${e.name} of run ${runId}, line ${i + 1}: ${JSON.stringify(line.slice(0, 120))} is not a {path, result} record (result one of ${OUTCOMES.join(', ')})`,
+                );
             }
             const p = rec!.path;
-            if (typeof p !== 'string' || !safeRecordedPath(p)) throw new UsageError(`record file ${e.name} of run ${runId}, line ${i + 1}: ${JSON.stringify(line.slice(0, 120))} is not a recording path relative to the folder`);
+            if (typeof p !== 'string' || !safeRecordedPath(p))
+                throw new UsageError(
+                    `record file ${e.name} of run ${runId}, line ${i + 1}: ${JSON.stringify(line.slice(0, 120))} is not a recording path relative to the folder`,
+                );
             const result = rec!.result as Outcome;
             paths.set(p, (paths.get(p) ?? 0) + 1);
             const byResult = outcomes.get(p) ?? new Map<Outcome, number>();
@@ -301,18 +310,27 @@ export function runIdFromLog(file: string): string {
     }
     // Any other "[SAFE-02 rails] run <id>" mention also counts towards the one-run rule.
     for (const m of text.matchAll(/\[SAFE-02 rails\] run (\S+)/g)) ids.add(m[1]);
-    if (ids.size === 0) throw new UsageError(`--run-log ${JSON.stringify(file)} names no run (no "[SAFE-02 rails] run <id>" line): not the output of a railed vitest invocation`);
-    if (ids.size > 1) throw new UsageError(`--run-log ${JSON.stringify(file)} names ${ids.size} runs (${[...ids].sort().join(', ')}); it must be the output of one vitest invocation`);
+    if (ids.size === 0)
+        throw new UsageError(
+            `--run-log ${JSON.stringify(file)} names no run (no "[SAFE-02 rails] run <id>" line): not the output of a railed vitest invocation`,
+        );
+    if (ids.size > 1)
+        throw new UsageError(
+            `--run-log ${JSON.stringify(file)} names ${ids.size} runs (${[...ids].sort().join(', ')}); it must be the output of one vitest invocation`,
+        );
     const [id] = [...ids];
     if (!started) throw new UsageError(`--run-log ${JSON.stringify(file)}: run ${id} did not run the realpath project (no "project realpath" start line)`);
-    if (!finished) throw new UsageError(`--run-log ${JSON.stringify(file)}: the realpath project of run ${id} did not finish (no "project realpath finished" line)`);
+    if (!finished)
+        throw new UsageError(`--run-log ${JSON.stringify(file)}: the realpath project of run ${id} did not finish (no "project realpath finished" line)`);
     return validRunId(id, `--run-log ${JSON.stringify(file)} run id`);
 }
 
 /** CI only: the record folder must hold exactly one run. */
 export function soleRunId(root: string, env: NodeJS.ProcessEnv): string {
     if (env.CI === undefined || env.CI === '') {
-        throw new UsageError('--sole-run is for a CI job only (CI is not set): outside CI the record folder keeps earlier runs, so give --run-id <id> or --run-log <file>');
+        throw new UsageError(
+            '--sole-run is for a CI job only (CI is not set): outside CI the record folder keeps earlier runs, so give --run-id <id> or --run-log <file>',
+        );
     }
     let entries: fs.Dirent[];
     try {
@@ -324,7 +342,9 @@ export function soleRunId(root: string, env: NodeJS.ProcessEnv): string {
     if (strays.length) throw new UsageError(`--sole-run: unexpected non-folder entries in ${root}: ${strays.map((s) => JSON.stringify(s)).join(', ')}`);
     const runs = entries.map((e) => e.name).sort();
     if (runs.length !== 1) {
-        throw new UsageError(`--sole-run needs exactly one run in ${root}, found ${runs.length}${runs.length ? ` (${runs.join(', ')})` : ''}; give --run-id <id> to judge one`);
+        throw new UsageError(
+            `--sole-run needs exactly one run in ${root}, found ${runs.length}${runs.length ? ` (${runs.join(', ')})` : ''}; give --run-id <id> to judge one`,
+        );
     }
     return validRunId(runs[0], `--sole-run run folder`);
 }
@@ -364,7 +384,15 @@ export function judge(repoRoot: string, root: string, runId: string, gitEnv: Nod
     }
     const matched = tracked.recordings.filter((r) => (record.outcomes.get(r)?.get('match') ?? 0) > 0).length;
     const notTracked = [...record.paths.keys()].filter((p) => !trackedSet.has(p)).sort();
-    return { tracked, record, neverCompared, notMatched, matched, notTracked, violations: neverCompared.length + notMatched.length + notTracked.length + tracked.caseVariants.length };
+    return {
+        tracked,
+        record,
+        neverCompared,
+        notMatched,
+        matched,
+        notTracked,
+        violations: neverCompared.length + notMatched.length + notTracked.length + tracked.caseVariants.length,
+    };
 }
 
 interface Say {
@@ -384,7 +412,9 @@ function parseSelection(argv: string[], io: GateIo): Selection {
     if (argv.length === 2 && argv[0] === '--run-id') return { runId: validRunId(argv[1], '--run-id'), how: '--run-id' };
     if (argv.length === 2 && argv[0] === '--run-log') return { runId: runIdFromLog(argv[1]), how: `--run-log ${JSON.stringify(argv[1])}` };
     if (argv.length === 1 && argv[0] === '--sole-run') return { runId: soleRunId(io.recordsRoot, io.env), how: '--sole-run (the only run in this CI job)' };
-    throw new UsageError(`give exactly one of --run-id <id>, --run-log <file>, --sole-run (got ${JSON.stringify(argv)}); the check never guesses which run to judge\n${HELP}`);
+    throw new UsageError(
+        `give exactly one of --run-id <id>, --run-log <file>, --sole-run (got ${JSON.stringify(argv)}); the check never guesses which run to judge\n${HELP}`,
+    );
 }
 
 /** The gate: returns the exit code. A UsageError (exit 2) propagates to the caller. */
@@ -399,15 +429,26 @@ export function gate(argv: string[], io: GateIo): number {
     const other = j.tracked.recordings.length - scen - envFiles;
     say.log(`record: ${j.record.dir} (${j.record.files} worker file(s), ${j.record.calls} compareRecording call(s))`);
     say.log(`tracked recordings: ${j.tracked.recordings.length} (${scen} scenario .jsonl, ${envFiles} env/*.json${other ? `, ${other} other` : ''})`);
-    say.log(`not recordings (cannot be compared, not judged): ${j.tracked.others.length}${j.tracked.others.length ? ` (${j.tracked.others.map((o) => JSON.stringify(o)).join(', ')})` : ''}`);
+    say.log(
+        `not recordings (cannot be compared, not judged): ${j.tracked.others.length}${j.tracked.others.length ? ` (${j.tracked.others.map((o) => JSON.stringify(o)).join(', ')})` : ''}`,
+    );
     say.log(`compared paths: ${j.record.paths.size} distinct`);
     const tally = OUTCOMES.map((o) => `${o} ${[...j.record.outcomes.values()].reduce((n, m) => n + (m.get(o) ?? 0), 0)}`).join(', ');
     say.log(`outcomes: ${tally}; tracked recordings matched: ${j.matched} of ${j.tracked.recordings.length}`);
-    for (const p of j.neverCompared) say.error(`NEVER COMPARED ${JSON.stringify(p)}: tracked under ${RECORDINGS_PREFIX} but no test compared it in run ${sel.runId}`);
-    for (const m of j.notMatched) say.error(`${NOT_A_MATCH[m.outcome].label} ${JSON.stringify(m.path)}: ${m.calls} call(s) in run ${sel.runId} ended in ${m.outcome}: ${NOT_A_MATCH[m.outcome].why}`);
-    for (const p of j.notTracked) say.error(`NOT TRACKED ${JSON.stringify(p)}: compared in run ${sel.runId} (${j.record.paths.get(p)} call(s)) but git does not track ${RECORDINGS_PREFIX}${p}`);
+    for (const p of j.neverCompared)
+        say.error(`NEVER COMPARED ${JSON.stringify(p)}: tracked under ${RECORDINGS_PREFIX} but no test compared it in run ${sel.runId}`);
+    for (const m of j.notMatched)
+        say.error(
+            `${NOT_A_MATCH[m.outcome].label} ${JSON.stringify(m.path)}: ${m.calls} call(s) in run ${sel.runId} ended in ${m.outcome}: ${NOT_A_MATCH[m.outcome].why}`,
+        );
+    for (const p of j.notTracked)
+        say.error(
+            `NOT TRACKED ${JSON.stringify(p)}: compared in run ${sel.runId} (${j.record.paths.get(p)} call(s)) but git does not track ${RECORDINGS_PREFIX}${p}`,
+        );
     for (const p of j.tracked.caseVariants) say.error(`CASE VARIANT ${JSON.stringify(p)}: tracked under a letter-case variant of ${RECORDINGS_PREFIX}`);
-    say.log(j.violations ? `RESULT FAIL (${j.violations} violation(s))` : `RESULT PASS (tracked ${j.tracked.recordings.length}, compared ${j.record.paths.size})`);
+    say.log(
+        j.violations ? `RESULT FAIL (${j.violations} violation(s))` : `RESULT PASS (tracked ${j.tracked.recordings.length}, compared ${j.record.paths.size})`,
+    );
     return j.violations ? 1 : 0;
 }
 
@@ -516,7 +557,10 @@ function writeRecord(root: string, runId: string, files: Record<string, (string 
     const dir = path.join(root, runId);
     fs.mkdirSync(dir, { recursive: true });
     for (const [name, lines] of Object.entries(files)) {
-        fs.writeFileSync(path.join(dir, name), lines.map((l) => `${JSON.stringify(typeof l === 'string' ? { path: l, result: 'match' } : { path: l[0], result: l[1] })}\n`).join(''));
+        fs.writeFileSync(
+            path.join(dir, name),
+            lines.map((l) => `${JSON.stringify(typeof l === 'string' ? { path: l, result: 'match' } : { path: l[0], result: l[1] })}\n`).join(''),
+        );
     }
 }
 
@@ -540,7 +584,14 @@ function expectRun(name: string, r: { code: number; out: string[] }, code: numbe
     const missing = must.filter((re) => !r.out.some((l) => re.test(l)));
     const present = mustNot.filter((re) => r.out.some((l) => re.test(l)));
     const ok = r.code === code && missing.length === 0 && present.length === 0;
-    const why = r.code !== code ? `expected exit ${code}, got ${r.code}` : missing.length ? `missing ${missing.join(', ')}` : present.length ? `unexpected ${present.join(', ')}` : '';
+    const why =
+        r.code !== code
+            ? `expected exit ${code}, got ${r.code}`
+            : missing.length
+              ? `missing ${missing.join(', ')}`
+              : present.length
+                ? `unexpected ${present.join(', ')}`
+                : '';
     return { name, ok, detail: ok ? `exit ${r.code}: ${text}` : `${why}: ${text}` };
 }
 
@@ -583,7 +634,10 @@ function loadSerializer(mirrorRoot: string): SerializerModule {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
         reportDiagnostics: true,
     });
-    if (out.diagnostics && out.diagnostics.length) throw new Error(`self-test: serializer.ts does not transpile: ${out.diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, ' ')).join('; ')}`);
+    if (out.diagnostics && out.diagnostics.length)
+        throw new Error(
+            `self-test: serializer.ts does not transpile: ${out.diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, ' ')).join('; ')}`,
+        );
     const code = `"use strict";\nconst __csbSelfTestModuleUrl = require('url').pathToFileURL(__filename).href;\n${out.outputText}`;
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const NodeModule = require('module') as NodeModuleCtor;
@@ -663,7 +717,7 @@ function selfTestCases(): CaseOutcome[] {
         try {
             out.push(fn());
         } catch (e) {
-            out.push({ name, ok: false, detail: `crashed: ${e instanceof Error ? e.stack ?? e.message : String(e)}` });
+            out.push({ name, ok: false, detail: `crashed: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}` });
         }
     };
     const realRoot = defaultRecordsRoot();
@@ -701,7 +755,8 @@ function selfTestCases(): CaseOutcome[] {
             if (JSON.stringify(results) !== JSON.stringify(want)) problems.push(`compare results ${JSON.stringify(results)}, expected ${JSON.stringify(want)}`);
             if (fs.readFileSync(path.join(m.rec, 'a.jsonl'), 'utf8') !== a) problems.push('a.jsonl was rewritten');
             if (fs.readFileSync(path.join(m.rec, 'env', 'NEW.json'), 'utf8') !== '{"new":true}\n') problems.push('the update-mode write did not happen');
-            if (ser.COMPARED_RECORD_DIRNAME !== RECORD_DIRNAME) problems.push(`serializer record folder ${ser.COMPARED_RECORD_DIRNAME} != check ${RECORD_DIRNAME}`);
+            if (ser.COMPARED_RECORD_DIRNAME !== RECORD_DIRNAME)
+                problems.push(`serializer record folder ${ser.COMPARED_RECORD_DIRNAME} != check ${RECORD_DIRNAME}`);
             const root = path.join(m.tmp, RECORD_DIRNAME);
             const files = fs.existsSync(path.join(root, runId)) ? fs.readdirSync(path.join(root, runId)) : [];
             const fileRe = new RegExp(`^${process.pid}-[0-9a-f]{8}\\.txt$`);
@@ -710,20 +765,49 @@ function selfTestCases(): CaseOutcome[] {
             const lines = files.length ? fs.readFileSync(path.join(root, runId, expectFile), 'utf8') : '';
             // WR-28: each call's outcome, recorded after the compare decided (a throw included).
             const wantRecords: [string, Outcome][] = [
-                ['a.jsonl', 'match'], ['a.jsonl', 'match'], ['env/_baseline.json', 'match'], ['a.jsonl', 'differs'],
-                ['c.jsonl', 'absent'], ['a.jsonl', 'match'], ['env/NEW.json', 'written'], ['a.jsonl', 'differs'],
+                ['a.jsonl', 'match'],
+                ['a.jsonl', 'match'],
+                ['env/_baseline.json', 'match'],
+                ['a.jsonl', 'differs'],
+                ['c.jsonl', 'absent'],
+                ['a.jsonl', 'match'],
+                ['env/NEW.json', 'written'],
+                ['a.jsonl', 'differs'],
             ];
             const wantLines = wantRecords.map(([p, result]) => `${JSON.stringify({ path: p, result })}\n`).join('');
             if (lines !== wantLines) problems.push(`record text ${JSON.stringify(lines)}, expected ${JSON.stringify(wantLines)}`);
             // The check reads the serializer's own record: the formats agree.
             const rec = readRunRecord(root, runId);
             const got = JSON.stringify([...rec.paths.entries()].sort());
-            const wantPaths = JSON.stringify([['a.jsonl', 5], ['c.jsonl', 1], ['env/NEW.json', 1], ['env/_baseline.json', 1]]);
+            const wantPaths = JSON.stringify([
+                ['a.jsonl', 5],
+                ['c.jsonl', 1],
+                ['env/NEW.json', 1],
+                ['env/_baseline.json', 1],
+            ]);
             const gotOutcomes = JSON.stringify([...rec.outcomes.entries()].sort().map(([p, m]) => [p, [...m.entries()].sort()]));
-            const wantOutcomes = JSON.stringify([['a.jsonl', [['differs', 2], ['match', 3]]], ['c.jsonl', [['absent', 1]]], ['env/NEW.json', [['written', 1]]], ['env/_baseline.json', [['match', 1]]]]);
-            if (got !== wantPaths || gotOutcomes !== wantOutcomes || rec.calls !== 8 || rec.files !== 1) problems.push(`check read ${got} ${gotOutcomes} (${rec.calls} calls, ${rec.files} files), expected ${wantPaths} ${wantOutcomes}`);
+            const wantOutcomes = JSON.stringify([
+                [
+                    'a.jsonl',
+                    [
+                        ['differs', 2],
+                        ['match', 3],
+                    ],
+                ],
+                ['c.jsonl', [['absent', 1]]],
+                ['env/NEW.json', [['written', 1]]],
+                ['env/_baseline.json', [['match', 1]]],
+            ]);
+            if (got !== wantPaths || gotOutcomes !== wantOutcomes || rec.calls !== 8 || rec.files !== 1)
+                problems.push(`check read ${got} ${gotOutcomes} (${rec.calls} calls, ${rec.files} files), expected ${wantPaths} ${wantOutcomes}`);
             if (!realRunDirAbsent(runId)) problems.push('the real record folder got this run');
-            return { name, ok: problems.length === 0, detail: problems.length ? problems.join('; ') : `8 calls recorded in order as ${expectFile}; results ${JSON.stringify(results)}; the check reads the same 4 paths` };
+            return {
+                name,
+                ok: problems.length === 0,
+                detail: problems.length
+                    ? problems.join('; ')
+                    : `8 calls recorded in order as ${expectFile}; results ${JSON.stringify(results)}; the check reads the same 4 paths`,
+            };
         } finally {
             fs.rmSync(m.base, { recursive: true, force: true });
         }
@@ -753,7 +837,13 @@ function selfTestCases(): CaseOutcome[] {
             const root = path.join(m.tmp, RECORD_DIRNAME);
             if (fs.existsSync(root)) problems.push(`a record was written: ${JSON.stringify(fs.readdirSync(root, { recursive: true }))}`);
             if (!realRunDirAbsent(runId)) problems.push('the real record folder got this run');
-            return { name, ok: problems.length === 0, detail: problems.length ? problems.join('; ') : `4 calls against ${posix(path.basename(other))} (compare, differ, absent, update write), results ${JSON.stringify(results)}, no record folder` };
+            return {
+                name,
+                ok: problems.length === 0,
+                detail: problems.length
+                    ? problems.join('; ')
+                    : `4 calls against ${posix(path.basename(other))} (compare, differ, absent, update write), results ${JSON.stringify(results)}, no record folder`,
+            };
         } finally {
             fs.rmSync(m.base, { recursive: true, force: true });
             fs.rmSync(other, { recursive: true, force: true });
@@ -785,7 +875,11 @@ function selfTestCases(): CaseOutcome[] {
             const root = path.join(m.tmp, RECORD_DIRNAME);
             if (fs.existsSync(root)) problems.push(`a record was written: ${JSON.stringify(fs.readdirSync(root, { recursive: true }))}`);
             if (!realRunDirAbsent('escape')) problems.push('the real record folder got a run');
-            return { name, ok: problems.length === 0, detail: problems.length ? problems.join('; ') : `${notes.join(', ')}; two calls each still match; no record folder` };
+            return {
+                name,
+                ok: problems.length === 0,
+                detail: problems.length ? problems.join('; ') : `${notes.join(', ')}; two calls each still match; no record folder`,
+            };
         } finally {
             fs.rmSync(m.base, { recursive: true, force: true });
         }
@@ -814,7 +908,13 @@ function selfTestCases(): CaseOutcome[] {
                 }
             });
             if (!realRunDirAbsent(runId)) return { name, ok: false, detail: 'the real record folder got this run' };
-            return expectRun(name, runCase(fx, path.join(tmp, RECORD_DIRNAME), ['--run-id', runId]), 1, [/^DIFFERS "b\.jsonl": /, /^RESULT FAIL \(1 violation\(s\)\)$/], [/"a\.jsonl"/, /NEVER COMPARED/]);
+            return expectRun(
+                name,
+                runCase(fx, path.join(tmp, RECORD_DIRNAME), ['--run-id', runId]),
+                1,
+                [/^DIFFERS "b\.jsonl": /, /^RESULT FAIL \(1 violation\(s\)\)$/],
+                [/"a\.jsonl"/, /NEVER COMPARED/],
+            );
         } finally {
             fx.cleanup();
             fs.rmSync(tmp, { recursive: true, force: true });
@@ -827,7 +927,10 @@ function selfTestCases(): CaseOutcome[] {
         const fx = standardRepo('pass');
         const root = tempRoot('pass-root');
         try {
-            writeRecord(root, 'run-pass', { '101-0000000a.txt': ['a.jsonl', 'env/_baseline.json'], '102-0000000b.txt': ['b.jsonl', 'env/FOO.json', 'a.jsonl'] });
+            writeRecord(root, 'run-pass', {
+                '101-0000000a.txt': ['a.jsonl', 'env/_baseline.json'],
+                '102-0000000b.txt': ['b.jsonl', 'env/FOO.json', 'a.jsonl'],
+            });
             return expectRun('all-tracked-recordings-compared-passes-and-prints-equal-counts', runCase(fx, root, ['--run-id', 'run-pass']), 0, [
                 /^tracked recordings: 4 \(2 scenario \.jsonl, 2 env\/\*\.json\)$/,
                 /^not recordings \(cannot be compared, not judged\): 1 \("\.gitattributes"\)$/,
@@ -846,7 +949,13 @@ function selfTestCases(): CaseOutcome[] {
         const root = tempRoot('scen-root');
         try {
             writeRecord(root, 'run-scen', { '101-0000000a.txt': ['a.jsonl', 'env/_baseline.json', 'env/FOO.json'] });
-            return expectRun('a-tracked-scenario-never-compared-fails-naming-it', runCase(fx, root, ['--run-id', 'run-scen']), 1, [/^NEVER COMPARED "b\.jsonl": /, /^RESULT FAIL \(1 violation\(s\)\)$/], [/NEVER COMPARED "a\.jsonl"/]);
+            return expectRun(
+                'a-tracked-scenario-never-compared-fails-naming-it',
+                runCase(fx, root, ['--run-id', 'run-scen']),
+                1,
+                [/^NEVER COMPARED "b\.jsonl": /, /^RESULT FAIL \(1 violation\(s\)\)$/],
+                [/NEVER COMPARED "a\.jsonl"/],
+            );
         } finally {
             fx.cleanup();
             fs.rmSync(root, { recursive: true, force: true });
@@ -858,7 +967,10 @@ function selfTestCases(): CaseOutcome[] {
         const root = tempRoot('env-root');
         try {
             writeRecord(root, 'run-env', { '101-0000000a.txt': ['a.jsonl', 'b.jsonl', 'env/FOO.json'] });
-            return expectRun('an-env-snapshot-file-never-compared-fails-naming-it', runCase(fx, root, ['--run-id', 'run-env']), 1, [/^NEVER COMPARED "env\/_baseline\.json": /, /^RESULT FAIL \(1 violation\(s\)\)$/]);
+            return expectRun('an-env-snapshot-file-never-compared-fails-naming-it', runCase(fx, root, ['--run-id', 'run-env']), 1, [
+                /^NEVER COMPARED "env\/_baseline\.json": /,
+                /^RESULT FAIL \(1 violation\(s\)\)$/,
+            ]);
         } finally {
             fx.cleanup();
             fs.rmSync(root, { recursive: true, force: true });
@@ -900,11 +1012,18 @@ function selfTestCases(): CaseOutcome[] {
             const taxonomy = require('./check-commit-taxonomy') as typeof import('./check-commit-taxonomy');
             const history = taxonomy.judgeHistory(fx.dir, fx.env);
             if (history.violations.length !== 0 || history.judged.length !== 1 || history.judged[0] !== swap) {
-                return { name, ok: false, detail: `expected the commit check to judge only the swap and pass it, got judged ${JSON.stringify(history.judged)}, ${history.violations.length} violation(s)` };
+                return {
+                    name,
+                    ok: false,
+                    detail: `expected the commit check to judge only the swap and pass it, got judged ${JSON.stringify(history.judged)}, ${history.violations.length} violation(s)`,
+                };
             }
             // The run after the swap compares only the new name.
             writeRecord(root, 'run-after-swap', { '101-0000000a.txt': ['flashbots-v2-trailing-b.jsonl'] });
-            const r = expectRun(name, runCase(fx, root, ['--run-id', 'run-after-swap']), 1, [/^NEVER COMPARED "flashbots-v2-trailing\.jsonl": /, /^RESULT FAIL \(1 violation\(s\)\)$/]);
+            const r = expectRun(name, runCase(fx, root, ['--run-id', 'run-after-swap']), 1, [
+                /^NEVER COMPARED "flashbots-v2-trailing\.jsonl": /,
+                /^RESULT FAIL \(1 violation\(s\)\)$/,
+            ]);
             return r.ok ? { ...r, detail: `commit check passes ${swap.slice(0, 12)} (1 judged, 0 violations); here ${r.detail}` } : r;
         } finally {
             fx.cleanup();
@@ -919,13 +1038,19 @@ function selfTestCases(): CaseOutcome[] {
         try {
             // Every tracked recording matched once, but one call on b.jsonl differed and one on a missing file was absent.
             writeRecord(root, 'run-differs', { '101-0000000a.txt': [...ALL_STANDARD, ['b.jsonl', 'differs'], ['gone.jsonl', 'absent']] });
-            return expectRun(name, runCase(fx, root, ['--run-id', 'run-differs']), 1, [
-                /^outcomes: match 4, written 0, differs 1, absent 1, error 0; tracked recordings matched: 4 of 4$/,
-                /^DIFFERS "b\.jsonl": 1 call\(s\) in run run-differs ended in differs: /,
-                /^ABSENT "gone\.jsonl": 1 call\(s\) in run run-differs ended in absent: /,
-                /^NOT TRACKED "gone\.jsonl": /,
-                /^RESULT FAIL \(3 violation\(s\)\)$/,
-            ], [/NEVER COMPARED/]);
+            return expectRun(
+                name,
+                runCase(fx, root, ['--run-id', 'run-differs']),
+                1,
+                [
+                    /^outcomes: match 4, written 0, differs 1, absent 1, error 0; tracked recordings matched: 4 of 4$/,
+                    /^DIFFERS "b\.jsonl": 1 call\(s\) in run run-differs ended in differs: /,
+                    /^ABSENT "gone\.jsonl": 1 call\(s\) in run run-differs ended in absent: /,
+                    /^NOT TRACKED "gone\.jsonl": /,
+                    /^RESULT FAIL \(3 violation\(s\)\)$/,
+                ],
+                [/NEVER COMPARED/],
+            );
         } finally {
             fx.cleanup();
             fs.rmSync(root, { recursive: true, force: true });
@@ -937,13 +1062,21 @@ function selfTestCases(): CaseOutcome[] {
         const fx = standardRepo('written');
         const root = tempRoot('written-root');
         try {
-            writeRecord(root, 'run-written', { '101-0000000a.txt': ['a.jsonl', 'env/_baseline.json', 'env/FOO.json', ['b.jsonl', 'written'], ['b.jsonl', 'error']] });
-            return expectRun(name, runCase(fx, root, ['--run-id', 'run-written']), 1, [
-                /^outcomes: match 3, written 1, differs 0, absent 0, error 1; tracked recordings matched: 3 of 4$/,
-                /^WRITTEN "b\.jsonl": 1 call\(s\) in run run-written ended in written: re-recorded in this run/,
-                /^ERROR "b\.jsonl": 1 call\(s\) in run run-written ended in error: /,
-                /^RESULT FAIL \(2 violation\(s\)\)$/,
-            ], [/NEVER COMPARED/, /RESULT PASS/]);
+            writeRecord(root, 'run-written', {
+                '101-0000000a.txt': ['a.jsonl', 'env/_baseline.json', 'env/FOO.json', ['b.jsonl', 'written'], ['b.jsonl', 'error']],
+            });
+            return expectRun(
+                name,
+                runCase(fx, root, ['--run-id', 'run-written']),
+                1,
+                [
+                    /^outcomes: match 3, written 1, differs 0, absent 0, error 1; tracked recordings matched: 3 of 4$/,
+                    /^WRITTEN "b\.jsonl": 1 call\(s\) in run run-written ended in written: re-recorded in this run/,
+                    /^ERROR "b\.jsonl": 1 call\(s\) in run run-written ended in error: /,
+                    /^RESULT FAIL \(2 violation\(s\)\)$/,
+                ],
+                [/NEVER COMPARED/, /RESULT PASS/],
+            );
         } finally {
             fx.cleanup();
             fs.rmSync(root, { recursive: true, force: true });
@@ -956,12 +1089,20 @@ function selfTestCases(): CaseOutcome[] {
         const root = tempRoot('stale-root');
         try {
             writeRecord(root, 'run-old', { '101-0000000a.txt': ALL_STANDARD });
-            const none = expectRun(name, runCase(fx, root, ['--run-id', 'run-new']), 2, [/no comparison record for run run-new /, /^RESULT BROKEN \(exit 2\)$/], [/RESULT PASS/]);
+            const none = expectRun(
+                name,
+                runCase(fx, root, ['--run-id', 'run-new']),
+                2,
+                [/no comparison record for run run-new /, /^RESULT BROKEN \(exit 2\)$/],
+                [/RESULT PASS/],
+            );
             if (!none.ok) return none;
             // The new run's partial record is judged alone: the old complete one is not merged in.
             writeRecord(root, 'run-new', { '201-0000000c.txt': ['a.jsonl', 'env/_baseline.json', 'env/FOO.json'] });
             const partial = expectRun(name, runCase(fx, root, ['--run-id', 'run-new']), 1, [/^NEVER COMPARED "b\.jsonl": /], [/RESULT PASS/]);
-            return partial.ok ? { name, ok: true, detail: `only run-old recorded: exit 2; run-new partial: exit 1 naming b.jsonl although run-old is complete` } : partial;
+            return partial.ok
+                ? { name, ok: true, detail: `only run-old recorded: exit 2; run-new partial: exit 1 naming b.jsonl although run-old is complete` }
+                : partial;
         } finally {
             fx.cleanup();
             fs.rmSync(root, { recursive: true, force: true });
@@ -987,14 +1128,23 @@ function selfTestCases(): CaseOutcome[] {
             writeRecord(root, 'run-20261112T203014-16016-a8301d', { '201-0000000c.txt': ['a.jsonl', 'env/_baseline.json', 'env/FOO.json'] });
             const log = path.join(root, 'vitest.log');
             fs.writeFileSync(log, LOG_OK('run-20261112T203014-16016-a8301d'));
-            const partial = expectRun(name, runCase(fx, root, ['--run-log', log]), 1, [/^check-recordings-compared: run run-20261112T203014-16016-a8301d chosen by --run-log /, /^NEVER COMPARED "b\.jsonl": /]);
+            const partial = expectRun(name, runCase(fx, root, ['--run-log', log]), 1, [
+                /^check-recordings-compared: run run-20261112T203014-16016-a8301d chosen by --run-log /,
+                /^NEVER COMPARED "b\.jsonl": /,
+            ]);
             if (!partial.ok) return partial;
             fs.writeFileSync(log, LOG_OK('run-unrecorded'));
             const none = expectRun(name, runCase(fx, root, ['--run-log', log]), 2, [/no comparison record for run run-unrecorded /], [/RESULT PASS/]);
             if (!none.ok) return none;
             fs.writeFileSync(log, LOG_OK('run-old'));
             const old = expectRun(name, runCase(fx, root, ['--run-log', log]), 0, [/^RESULT PASS \(tracked 4, compared 4\)$/]);
-            return old.ok ? { name, ok: true, detail: 'the named run is judged (partial: exit 1 naming b.jsonl; unrecorded: exit 2; complete: exit 0); no other run is read' } : old;
+            return old.ok
+                ? {
+                      name,
+                      ok: true,
+                      detail: 'the named run is judged (partial: exit 1 naming b.jsonl; unrecorded: exit 2; complete: exit 0); no other run is read',
+                  }
+                : old;
         } finally {
             fx.cleanup();
             fs.rmSync(root, { recursive: true, force: true });
@@ -1011,8 +1161,22 @@ function selfTestCases(): CaseOutcome[] {
             const log = path.join(root, 'vitest.log');
             const variants: [string, string, RegExp][] = [
                 ['two runs', `${LOG_OK('run-a')}${LOG_OK('run-b')}`, /names 2 runs \(run-a, run-b\)/],
-                ['no realpath project', LOG_OK('run-a').split('\n').filter((l) => !l.includes('realpath')).join('\n'), /did not run the realpath project/],
-                ['realpath never finished', LOG_OK('run-a').split('\n').filter((l) => !l.includes('realpath finished')).join('\n'), /realpath project of run run-a did not finish/],
+                [
+                    'no realpath project',
+                    LOG_OK('run-a')
+                        .split('\n')
+                        .filter((l) => !l.includes('realpath'))
+                        .join('\n'),
+                    /did not run the realpath project/,
+                ],
+                [
+                    'realpath never finished',
+                    LOG_OK('run-a')
+                        .split('\n')
+                        .filter((l) => !l.includes('realpath finished'))
+                        .join('\n'),
+                    /realpath project of run run-a did not finish/,
+                ],
                 ['no rails line', ' ✓ test/realpath/x.test.ts\n', /names no run/],
             ];
             for (const [label, text, re] of variants) {
@@ -1021,7 +1185,9 @@ function selfTestCases(): CaseOutcome[] {
                 if (!r.ok) return r;
             }
             const missing = expectRun(`${name} (missing file)`, runCase(fx, root, ['--run-log', path.join(root, 'absent.log')]), 2, [/cannot be read/]);
-            return missing.ok ? { name, ok: true, detail: 'two runs, no realpath project, realpath not finished, no rails line, and an unreadable log: each exit 2' } : missing;
+            return missing.ok
+                ? { name, ok: true, detail: 'two runs, no realpath project, realpath not finished, no rails line, and an unreadable log: each exit 2' }
+                : missing;
         } finally {
             fx.cleanup();
             fs.rmSync(root, { recursive: true, force: true });
@@ -1039,10 +1205,19 @@ function selfTestCases(): CaseOutcome[] {
             const missing = expectRun(name, runCase(fx, recRoot, ['--sole-run'], { CI: 'true' }), 2, [/--sole-run: no record folder/]);
             if (!missing.ok) return missing;
             writeRecord(recRoot, 'run-ci', { '101-0000000a.txt': ALL_STANDARD });
-            const one = expectRun(name, runCase(fx, recRoot, ['--sole-run'], { CI: 'true' }), 0, [/chosen by --sole-run/, /^RESULT PASS \(tracked 4, compared 4\)$/]);
+            const one = expectRun(name, runCase(fx, recRoot, ['--sole-run'], { CI: 'true' }), 0, [
+                /chosen by --sole-run/,
+                /^RESULT PASS \(tracked 4, compared 4\)$/,
+            ]);
             if (!one.ok) return one;
             writeRecord(recRoot, 'run-ci-2', { '101-0000000a.txt': ['a.jsonl'] });
-            const two = expectRun(name, runCase(fx, recRoot, ['--sole-run'], { CI: 'true' }), 2, [/--sole-run needs exactly one run in .*, found 2 \(run-ci, run-ci-2\)/], [/RESULT PASS/]);
+            const two = expectRun(
+                name,
+                runCase(fx, recRoot, ['--sole-run'], { CI: 'true' }),
+                2,
+                [/--sole-run needs exactly one run in .*, found 2 \(run-ci, run-ci-2\)/],
+                [/RESULT PASS/],
+            );
             return two.ok ? { name, ok: true, detail: 'CI unset: exit 2; no folder: exit 2; one run: exit 0; two runs: exit 2' } : two;
         } finally {
             fx.cleanup();
@@ -1063,12 +1238,36 @@ function selfTestCases(): CaseOutcome[] {
                 // WR-28: {path, result} exactly; a bare path (the format before WR-28) cannot be judged.
                 ['a bare path (no outcome)', (d) => fs.writeFileSync(path.join(d, '1-0000000d.txt'), '"a.jsonl"\n'), /is not a \{path, result\} record/],
                 ['no result', (d) => fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":"a.jsonl"}\n'), /is not a \{path, result\} record/],
-                ['an unknown result', (d) => fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":"a.jsonl","result":"ok"}\n'), /is not a \{path, result\} record/],
-                ['an extra key', (d) => fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":"a.jsonl","result":"match","note":1}\n'), /is not a \{path, result\} record/],
-                ['a path that is not a string', (d) => fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":1,"result":"match"}\n'), /is not a recording path/],
-                ['escaping path', (d) => fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":"../a.jsonl","result":"match"}\n'), /is not a recording path/],
-                ['backslash path', (d) => fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":"env\\\\FOO.json","result":"match"}\n'), /is not a recording path/],
-                ['wrong extension', (d) => fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":".gitattributes","result":"match"}\n'), /is not a recording path/],
+                [
+                    'an unknown result',
+                    (d) => fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":"a.jsonl","result":"ok"}\n'),
+                    /is not a \{path, result\} record/,
+                ],
+                [
+                    'an extra key',
+                    (d) => fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":"a.jsonl","result":"match","note":1}\n'),
+                    /is not a \{path, result\} record/,
+                ],
+                [
+                    'a path that is not a string',
+                    (d) => fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":1,"result":"match"}\n'),
+                    /is not a recording path/,
+                ],
+                [
+                    'escaping path',
+                    (d) => fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":"../a.jsonl","result":"match"}\n'),
+                    /is not a recording path/,
+                ],
+                [
+                    'backslash path',
+                    (d) => fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":"env\\\\FOO.json","result":"match"}\n'),
+                    /is not a recording path/,
+                ],
+                [
+                    'wrong extension',
+                    (d) => fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":".gitattributes","result":"match"}\n'),
+                    /is not a recording path/,
+                ],
                 ['stray file', (d) => fs.writeFileSync(path.join(d, 'notes.md'), 'x\n'), /unexpected entry "notes\.md"/],
                 ['file name not <pid>-<token>.txt', (d) => fs.writeFileSync(path.join(d, '1-0.txt'), '"a.jsonl"\n'), /unexpected entry "1-0\.txt"/],
             ];
@@ -1077,7 +1276,13 @@ function selfTestCases(): CaseOutcome[] {
                 fs.rmSync(dir, { recursive: true, force: true });
                 fs.mkdirSync(dir, { recursive: true });
                 make(dir);
-                const r = expectRun(`${name} (${label})`, runCase(fx, root, ['--run-id', 'run-broken']), 2, [re, /^RESULT BROKEN \(exit 2\)$/], [/RESULT PASS/]);
+                const r = expectRun(
+                    `${name} (${label})`,
+                    runCase(fx, root, ['--run-id', 'run-broken']),
+                    2,
+                    [re, /^RESULT BROKEN \(exit 2\)$/],
+                    [/RESULT PASS/],
+                );
                 if (!r.ok) return r;
             }
             return { name, ok: true, detail: `${variants.map((v) => v[0]).join(', ')}: each exit 2` };
@@ -1094,7 +1299,13 @@ function selfTestCases(): CaseOutcome[] {
             fx.put('src/app.ts', 'export const a = 1;\n');
             fx.commit('chore: start');
             writeRecord(root, 'run-norec', { '101-0000000a.txt': ['a.jsonl'] });
-            return expectRun('no-tracked-recording-exits-2', runCase(fx, root, ['--run-id', 'run-norec']), 2, [/git tracks no recording under test\/realpath\/recordings\//], [/RESULT PASS/]);
+            return expectRun(
+                'no-tracked-recording-exits-2',
+                runCase(fx, root, ['--run-id', 'run-norec']),
+                2,
+                [/git tracks no recording under test\/realpath\/recordings\//],
+                [/RESULT PASS/],
+            );
         } finally {
             fx.cleanup();
             fs.rmSync(root, { recursive: true, force: true });
@@ -1166,7 +1377,7 @@ if (require.main === module) {
     try {
         process.exitCode = main(process.argv.slice(2));
     } catch (e) {
-        console.error(`check-recordings-compared: crash: ${e instanceof Error ? e.stack ?? e.message : String(e)}`);
+        console.error(`check-recordings-compared: crash: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
         process.exitCode = 2;
     }
 }

@@ -25,14 +25,7 @@ import type { ChainContext, DexConfig } from '../chainRegistry';
 import type { RugEvaluation } from './types';
 import { liveExitState, probePricePerToken } from '../exitEngine';
 import { asTradeId, positionLogFields, type PositionRef } from '../utils/positionRef';
-import {
-    getExitState,
-    insertDryRunEvent,
-    selectPendingDryRunEvents,
-    writeDryRunOutcome,
-    getDryRunPositionFacts,
-    type DryRunEventRow,
-} from '../utils/db';
+import { getExitState, insertDryRunEvent, selectPendingDryRunEvents, writeDryRunOutcome, getDryRunPositionFacts, type DryRunEventRow } from '../utils/db';
 import { logger } from '../utils/logger';
 import { readEnvNumber } from '../utils/envNumber';
 import { withTimeout } from '../utils/withTimeout';
@@ -85,19 +78,37 @@ export function firedSignals(evaluation: RugEvaluation): FiredSignal[] {
     const s = evaluation.signals;
     const v3 = s.sellSimSlippagePct !== null;
     const out: FiredSignal[] = [{ name: 'lp-removed-pct', value: s.lpRemovedPct }];
-    if (s.destination) out.push({ name: v3 ? 'destination-v3-no-lock-check' : s.allowlistHit === 'unsafe' ? 'destination-not-allowlisted' : `destination-${s.allowlistHit}`, value: s.destination.toLowerCase() });
+    if (s.destination)
+        out.push({
+            name: v3 ? 'destination-v3-no-lock-check' : s.allowlistHit === 'unsafe' ? 'destination-not-allowlisted' : `destination-${s.allowlistHit}`,
+            value: s.destination.toLowerCase(),
+        });
     if (s.v2ReservePctBelow !== null) out.push({ name: 'v2-reserve-pct-below', value: s.v2ReservePctBelow });
     if (s.sellSimSlippagePct !== null) out.push({ name: 'v3-sell-value-loss-pct', value: s.sellSimSlippagePct });
     return out;
 }
 
 /** The exit monitor's probe price (WETH wei per whole token), bounded by RPC_TIMEOUT_MS; null when it fails. */
-async function probePrice(ctx: ChainContext, dex: DexConfig, token: string, feeTier: number | null, probeAmountRaw: bigint, decimals: number): Promise<number | null> {
+async function probePrice(
+    ctx: ChainContext,
+    dex: DexConfig,
+    token: string,
+    feeTier: number | null,
+    probeAmountRaw: bigint,
+    decimals: number,
+): Promise<number | null> {
     try {
-        const p = await withTimeout(() => probePricePerToken(ctx, dex, token, feeTier, probeAmountRaw, decimals), readEnvNumber('RPC_TIMEOUT_MS'), 'antirug.dry-run.quote');
+        const p = await withTimeout(
+            () => probePricePerToken(ctx, dex, token, feeTier, probeAmountRaw, decimals),
+            readEnvNumber('RPC_TIMEOUT_MS'),
+            'antirug.dry-run.quote',
+        );
         return p !== null && Number.isFinite(p) ? p : null;
     } catch (err) {
-        log.warn({ err: err instanceof Error ? err.message : String(err), chain: ctx.chain.name, token, op: 'antirug.dry-run.quote-failed' }, 'Dry-run probe quote failed or timed out');
+        log.warn(
+            { err: err instanceof Error ? err.message : String(err), chain: ctx.chain.name, token, op: 'antirug.dry-run.quote-failed' },
+            'Dry-run probe quote failed or timed out',
+        );
         return null;
     }
 }
@@ -109,7 +120,8 @@ function probeBasisOf(position: PositionRef): { probeAmountRaw: bigint; decimals
     const tradeId = asTradeId(position);
     if (tradeId === null) return null;
     const row = getExitState.get(tradeId) as { probe_amount_raw?: string | null; token_decimals?: number | null } | undefined;
-    if (!row || row.probe_amount_raw === null || row.probe_amount_raw === undefined || row.token_decimals === null || row.token_decimals === undefined) return null;
+    if (!row || row.probe_amount_raw === null || row.probe_amount_raw === undefined || row.token_decimals === null || row.token_decimals === undefined)
+        return null;
     return { probeAmountRaw: BigInt(row.probe_amount_raw), decimals: row.token_decimals };
 }
 
@@ -149,11 +161,29 @@ export async function recordDryRunDetection(ctx: ChainContext, d: DryRunDetectio
             tokenDecimals: basis ? basis.decimals : null,
         });
         log.info(
-            { chain, ...positionLogFields(d.position), token: d.tokenAddress, rugEventId: d.rugEventId, id: r.id, inserted: r.inserted, priceAtDetection: price, op: r.inserted ? 'antirug.dry-run.recorded' : 'antirug.dry-run.already-recorded' },
+            {
+                chain,
+                ...positionLogFields(d.position),
+                token: d.tokenAddress,
+                rugEventId: d.rugEventId,
+                id: r.id,
+                inserted: r.inserted,
+                priceAtDetection: price,
+                op: r.inserted ? 'antirug.dry-run.recorded' : 'antirug.dry-run.already-recorded',
+            },
             r.inserted ? 'Dry-run detection recorded' : 'Dry-run detection of this rug event was already recorded',
         );
     } catch (err) {
-        log.error({ err: err instanceof Error ? err.message : String(err), chain, ...positionLogFields(d.position), token: d.tokenAddress, op: 'antirug.dry-run.record-failed' }, 'Dry-run detection could not be recorded');
+        log.error(
+            {
+                err: err instanceof Error ? err.message : String(err),
+                chain,
+                ...positionLogFields(d.position),
+                token: d.tokenAddress,
+                op: 'antirug.dry-run.record-failed',
+            },
+            'Dry-run detection could not be recorded',
+        );
     }
 }
 
@@ -184,7 +214,10 @@ export async function recordDryRunOutcomes(contexts: ChainContext[], now: number
             try {
                 if (await recordOutcome(row, contexts, now)) written += 1;
             } catch (err) {
-                log.warn({ err: err instanceof Error ? err.message : String(err), id: row.id, chain: row.chain, op: 'antirug.dry-run.outcome-failed' }, 'Dry-run outcome could not be measured; retried at the next run');
+                log.warn(
+                    { err: err instanceof Error ? err.message : String(err), id: row.id, chain: row.chain, op: 'antirug.dry-run.outcome-failed' },
+                    'Dry-run outcome could not be measured; retried at the next run',
+                );
             }
         }
     } finally {
@@ -199,7 +232,13 @@ async function recordOutcome(row: DryRunEventRow, contexts: ChainContext[], now:
     const dex = ctx?.chain.dexes.find((x) => x.name === row.dex_name);
     const unavailable = (reason: string): boolean => {
         const measuredAt = Date.now();
-        const outcome: DryRunOutcome = { ...positionNow(row), status: 'price-unavailable', reason, measured_at: measuredAt, late_ms: measuredAt - (row.detected_at + DRY_RUN_OUTCOME_DELAY_MS) };
+        const outcome: DryRunOutcome = {
+            ...positionNow(row),
+            status: 'price-unavailable',
+            reason,
+            measured_at: measuredAt,
+            late_ms: measuredAt - (row.detected_at + DRY_RUN_OUTCOME_DELAY_MS),
+        };
         return write(row, outcome, measuredAt);
     };
     if (row.probe_amount_raw === null || row.token_decimals === null) return unavailable('no probe basis was recorded at detection');
@@ -210,7 +249,10 @@ async function recordOutcome(row: DryRunEventRow, contexts: ChainContext[], now:
     const price = await probePrice(ctx, dex, row.token, row.fee_tier, BigInt(row.probe_amount_raw), row.token_decimals);
     if (price === null) {
         if (overdue) return unavailable('the probe quote failed for 24 hours after the detection');
-        log.warn({ id: row.id, chain: row.chain, token: row.token, op: 'antirug.dry-run.outcome.quote-failed' }, 'Dry-run outcome quote failed; retried at the next run');
+        log.warn(
+            { id: row.id, chain: row.chain, token: row.token, op: 'antirug.dry-run.outcome.quote-failed' },
+            'Dry-run outcome quote failed; retried at the next run',
+        );
         return false;
     }
     const measuredAt = Date.now();

@@ -66,7 +66,11 @@ function pinError(label: string, block: unknown, reason: string): Error {
  */
 export async function pinFork(provider: ForkRpc, blockNumber: number | null | undefined, label: string): Promise<number> {
     if (typeof blockNumber !== 'number' || !Number.isSafeInteger(blockNumber) || blockNumber <= 0) {
-        throw pinError(label, blockNumber, `the block number is ${blockNumber === null ? 'null' : typeof blockNumber === 'number' ? 'not a positive integer' : 'missing'}`);
+        throw pinError(
+            label,
+            blockNumber,
+            `the block number is ${blockNumber === null ? 'null' : typeof blockNumber === 'number' ? 'not a positive integer' : 'missing'}`,
+        );
     }
     let url: string;
     try {
@@ -96,7 +100,8 @@ export async function pinFork(provider: ForkRpc, blockNumber: number | null | un
 function jsonSafe(v: unknown, path: string): unknown {
     if (typeof v === 'bigint') return v.toString();
     if (typeof v === 'string') {
-        if (/:\/\//.test(v) || /^https?:/i.test(v) || /^wss?:/i.test(v)) throw new Error(`recordForkResult: ${path} looks like a URL; a fork result never holds one`);
+        if (/:\/\//.test(v) || /^https?:/i.test(v) || /^wss?:/i.test(v))
+            throw new Error(`recordForkResult: ${path} looks like a URL; a fork result never holds one`);
         return v;
     }
     if (v === null || typeof v === 'number' || typeof v === 'boolean') {
@@ -115,11 +120,14 @@ function jsonSafe(v: unknown, path: string): unknown {
 
 /** Record one fork answer on the test's meta (AC-53). */
 export function recordForkResult(ctx: ForkResultContext, rec: { id: string; forkBlock: number; result: unknown; detail?: string }): void {
-    if (!ctx || !ctx.task || typeof ctx.task.meta !== 'object' || ctx.task.meta === null) throw new Error('recordForkResult: the first argument must be the test context');
+    if (!ctx || !ctx.task || typeof ctx.task.meta !== 'object' || ctx.task.meta === null)
+        throw new Error('recordForkResult: the first argument must be the test context');
     // Plan 24-16 Task 7: a segment after the first may hold lower-case letters (the post-fix replay's
     // case ids, e.g. POSTFIX-LADYS-routine, as 24-16 Task 9 reads them); the 24-04 ids still match.
-    if (typeof rec.id !== 'string' || !/^[A-Z][A-Z0-9]*(?:-[A-Za-z0-9+]+)+$/.test(rec.id)) throw new Error(`recordForkResult: bad id ${JSON.stringify(rec.id)}`);
-    if (typeof rec.forkBlock !== 'number' || !Number.isSafeInteger(rec.forkBlock) || rec.forkBlock <= 0) throw new Error(`recordForkResult(${rec.id}): forkBlock must be the pinned block (a positive integer)`);
+    if (typeof rec.id !== 'string' || !/^[A-Z][A-Z0-9]*(?:-[A-Za-z0-9+]+)+$/.test(rec.id))
+        throw new Error(`recordForkResult: bad id ${JSON.stringify(rec.id)}`);
+    if (typeof rec.forkBlock !== 'number' || !Number.isSafeInteger(rec.forkBlock) || rec.forkBlock <= 0)
+        throw new Error(`recordForkResult(${rec.id}): forkBlock must be the pinned block (a positive integer)`);
     const out: ForkResultRecord = { id: rec.id, forkBlock: rec.forkBlock, result: jsonSafe(rec.result, 'result') };
     if (rec.detail !== undefined) out.detail = jsonSafe(rec.detail, 'detail') as string;
     (ctx.task.meta.forkResults ??= []).push(out);
@@ -146,7 +154,10 @@ function checkField(file: string, where: string, field: string, value: unknown):
         (kind === 'hash' && !(typeof value === 'string' && HASH_RE.test(value))) ||
         (kind === 'block' && !(typeof value === 'number' && Number.isSafeInteger(value) && value > 0)) ||
         (kind === 'value' && typeof value === 'string' && value.trim() === '');
-    if (bad) throw new Error(`${label}: malformed (expected ${kind === 'address' ? 'a 0x address of 40 hex' : kind === 'hash' ? 'a 0x hash of 64 hex' : kind === 'block' ? 'a positive integer block' : 'a non-empty value'})`);
+    if (bad)
+        throw new Error(
+            `${label}: malformed (expected ${kind === 'address' ? 'a 0x address of 40 hex' : kind === 'hash' ? 'a 0x hash of 64 hex' : kind === 'block' ? 'a positive integer block' : 'a non-empty value'})`,
+        );
 }
 
 /** Read `file` and check every required field (element by element for an array). Returns the parsed JSON. */
@@ -161,7 +172,8 @@ export function validateForkFixture<T = any>(file: string, requiredFields: reado
     if (Array.isArray(data)) {
         if (data.length === 0) throw new Error(`FORK_FIXTURE_INVALID ${file} (top level): empty list`);
         data.forEach((el, i) => {
-            if (el === null || typeof el !== 'object' || Array.isArray(el)) throw new Error(`FORK_FIXTURE_INVALID ${file} [${i}]: malformed (expected an object)`);
+            if (el === null || typeof el !== 'object' || Array.isArray(el))
+                throw new Error(`FORK_FIXTURE_INVALID ${file} [${i}]: malformed (expected an object)`);
             for (const f of requiredFields) checkField(file, `[${i}].`, f, (el as Record<string, unknown>)[f]);
         });
     } else {

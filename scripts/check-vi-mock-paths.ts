@@ -43,9 +43,7 @@
 // when the file is executed directly (require.main === module).
 
 if (process.versions.modules !== '127') {
-    console.error(
-        `check-vi-mock-paths requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}).`,
-    );
+    console.error(`check-vi-mock-paths requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}).`);
     process.exit(2);
 }
 
@@ -189,11 +187,7 @@ export function mockMethodOf(callee: ts.Expression, bindings: ViBindings): strin
     if (ts.isPropertyAccessExpression(callee) && isViReceiver(callee.expression, bindings)) {
         return MOCK_METHODS.has(callee.name.text) ? callee.name.text : undefined;
     }
-    if (
-        ts.isElementAccessExpression(callee) &&
-        isViReceiver(callee.expression, bindings) &&
-        ts.isStringLiteralLike(callee.argumentExpression)
-    ) {
+    if (ts.isElementAccessExpression(callee) && isViReceiver(callee.expression, bindings) && ts.isStringLiteralLike(callee.argumentExpression)) {
         return MOCK_METHODS.has(callee.argumentExpression.text) ? callee.argumentExpression.text : undefined;
     }
     return undefined;

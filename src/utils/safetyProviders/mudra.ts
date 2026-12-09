@@ -43,9 +43,10 @@ export async function mudraLocks(ctx: ChainContext, pairAddress: string): Promis
     try {
         const timeoutMs = rpcTimeoutMs();
         ({ data } = await withTimeout(
-            () => axios.get(`https://api.mudra.website/api/v1/locker/pair/${pairAddress}`, {
-                timeout: timeoutMs,
-            }),
+            () =>
+                axios.get(`https://api.mudra.website/api/v1/locker/pair/${pairAddress}`, {
+                    timeout: timeoutMs,
+                }),
             timeoutMs,
             'mudra lock check',
         ));
@@ -61,6 +62,12 @@ export async function mudraLocks(ctx: ChainContext, pairAddress: string): Promis
     return locks.map((lock): LockRecord => {
         const amount = baseUnits(lock.amount);
         const unlockTs = unixSeconds(lock.unlockDate);
-        return { provider: 'mudra', locker: null, lockKey: `${amount === null ? 'null' : amount.toString()}:${unlockTs === null ? 'null' : String(unlockTs)}`, amount, unlockTs };
+        return {
+            provider: 'mudra',
+            locker: null,
+            lockKey: `${amount === null ? 'null' : amount.toString()}:${unlockTs === null ? 'null' : String(unlockTs)}`,
+            amount,
+            unlockTs,
+        };
     });
 }

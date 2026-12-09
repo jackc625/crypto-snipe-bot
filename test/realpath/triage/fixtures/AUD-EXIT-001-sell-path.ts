@@ -84,7 +84,16 @@ function decodeSwapRaw(raw: string, router: string): Omit<DecodedSell, 'hash' | 
         if (tx.data.slice(0, 10) !== V2_ROUTER.getFunction(name)!.selector) continue;
         const a = V2_ROUTER.decodeFunctionData(name, tx.data);
         const path = (a[2] as string[]).map((p) => getAddress(p));
-        return { nonce: tx.nonce, to: getAddress(tx.to), call: name, amountIn: a[0] as bigint, minOut: a[1] as bigint, tokenIn: path[0], tokenOut: path[path.length - 1], recipient: getAddress(a[3] as string) };
+        return {
+            nonce: tx.nonce,
+            to: getAddress(tx.to),
+            call: name,
+            amountIn: a[0] as bigint,
+            minOut: a[1] as bigint,
+            tokenIn: path[0],
+            tokenOut: path[path.length - 1],
+            recipient: getAddress(a[3] as string),
+        };
     }
     const outer = (() => {
         try {
@@ -97,7 +106,16 @@ function decodeSwapRaw(raw: string, router: string): Omit<DecodedSell, 'hash' | 
         const inner = V3_ROUTER.parseTransaction({ data: (outer.args[1] as string[])[0] });
         if (inner?.name === 'exactInputSingle') {
             const p = inner.args[0] as unknown as Result & { tokenIn: string; tokenOut: string; recipient: string; amountIn: bigint; amountOutMinimum: bigint };
-            return { nonce: tx.nonce, to: getAddress(tx.to), call: 'multicall/exactInputSingle', amountIn: p.amountIn, minOut: p.amountOutMinimum, tokenIn: getAddress(p.tokenIn), tokenOut: getAddress(p.tokenOut), recipient: getAddress(p.recipient) };
+            return {
+                nonce: tx.nonce,
+                to: getAddress(tx.to),
+                call: 'multicall/exactInputSingle',
+                amountIn: p.amountIn,
+                minOut: p.amountOutMinimum,
+                tokenIn: getAddress(p.tokenIn),
+                tokenOut: getAddress(p.tokenOut),
+                recipient: getAddress(p.recipient),
+            };
         }
     }
     return null;
@@ -140,7 +158,9 @@ export function approvalsSubmitted(sc: Scenario): DecodedApprove[] {
 
 /** The wallet's mined transactions, in nonce order. */
 function minedFromWallet(sc: Scenario): Submitted[] {
-    return sc.node.submitted.filter((s) => s.status === 'mined' && s.tx.from?.toLowerCase() === sc.wallet.address.toLowerCase()).sort((a, b) => a.tx.nonce - b.tx.nonce);
+    return sc.node.submitted
+        .filter((s) => s.status === 'mined' && s.tx.from?.toLowerCase() === sc.wallet.address.toLowerCase())
+        .sort((a, b) => a.tx.nonce - b.tx.nonce);
 }
 
 /** Install the sell-side answers. `bought` is the position the bot's buy received. */
@@ -211,7 +231,13 @@ export function landPrivateApprovals(sc: Scenario, firstSeen: Map<string, number
     const token = getAddress(sc.token);
     // Cheap fields first: Transaction.from recovers the sender on every read.
     const waiting = node.submitted.filter(
-        (s) => s.status === 'accepted' && (s.route === 'bundle' || s.route === 'bloxroute') && s.tx.data.slice(0, 10) === APPROVE && !!s.tx.to && getAddress(s.tx.to) === token && s.tx.from?.toLowerCase() === wallet,
+        (s) =>
+            s.status === 'accepted' &&
+            (s.route === 'bundle' || s.route === 'bloxroute') &&
+            s.tx.data.slice(0, 10) === APPROVE &&
+            !!s.tx.to &&
+            getAddress(s.tx.to) === token &&
+            s.tx.from?.toLowerCase() === wallet,
     );
     for (const s of waiting) if (!firstSeen.has(s.hash)) firstSeen.set(s.hash, Date.now());
     const next = node.head + 1;
@@ -244,7 +270,9 @@ export async function landNextSell(sc: Scenario, opts: { fromSubmit: number; max
         const sell = sellOf();
         if (sell) break;
         // A public transaction (the approve) before the sell: the next block includes it.
-        const pending = fresh().filter((s) => s.route === 'public' && s.status === 'accepted').map((s) => s.hash);
+        const pending = fresh()
+            .filter((s) => s.route === 'public' && s.status === 'accepted')
+            .map((s) => s.hash);
         node.mine({ include: pending });
     }
     const sell = sellOf()!;
@@ -259,7 +287,10 @@ export async function landNextSell(sc: Scenario, opts: { fromSubmit: number; max
         node.mine({ include: sameBundle });
     }
     const d = decodeSellRaw(sell.raw, router, sc.token)!;
-    return { sell: { hash: sell.hash, route: sell.route, ...d }, approvals: approvalsSubmitted(sc).filter((a) => node.submitted.findIndex((s) => s.hash === a.hash) >= from) };
+    return {
+        sell: { hash: sell.hash, route: sell.route, ...d },
+        approvals: approvalsSubmitted(sc).filter((a) => node.submitted.findIndex((s) => s.hash === a.hash) >= from),
+    };
 }
 
 /**
@@ -295,7 +326,9 @@ const PAIR_EVENTS = new Interface([
     'event Sync(uint112 reserve0, uint112 reserve1)',
     'event Swap(address indexed sender, uint256 amount0In, uint256 amount1In, uint256 amount0Out, uint256 amount1Out, address indexed to)',
 ]);
-const POOL_EVENTS = new Interface(['event Swap(address indexed sender, address indexed recipient, int256 amount0, int256 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick)']);
+const POOL_EVENTS = new Interface([
+    'event Swap(address indexed sender, address indexed recipient, int256 amount0, int256 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick)',
+]);
 
 /**
  * Another wallet trades the token on the scenario's DEX: a real signed router call (V2
@@ -309,7 +342,8 @@ export async function foreignTrade(sc: Scenario, trade: { buyEth: bigint } | { s
     sc.node.setBalance(trader.address, parseEther('100'));
     const { reserves, weth, token } = sc;
     const fee = sc.feeTier;
-    const quote = (amountIn: bigint, rin: bigint, rout: bigint): bigint => (sc.dex.dexType === 'v2' ? v2AmountOut(amountIn, rin, rout) : v3AmountOut(amountIn, rin, rout, fee!));
+    const quote = (amountIn: bigint, rin: bigint, rout: bigint): bigint =>
+        sc.dex.dexType === 'v2' ? v2AmountOut(amountIn, rin, rout) : v3AmountOut(amountIn, rin, rout, fee!);
     const buying = 'buyEth' in trade;
     const amountIn = buying ? trade.buyEth : trade.sellTokens;
     const out = buying ? quote(amountIn, reserves.weth, reserves.token) : quote(amountIn, reserves.token, reserves.weth);
@@ -326,8 +360,15 @@ export async function foreignTrade(sc: Scenario, trade: { buyEth: bigint } | { s
         data = V3_ROUTER.encodeFunctionData('exactInputSingle', [[buying ? weth : token, buying ? token : weth, fee!, trader.address, amountIn, 0n, 0n]]);
     }
     const raw = await trader.signTransaction({
-        chainId: sc.node.chainId, nonce: sc.node.minedCount(trader.address), to, value: buying ? amountIn : 0n, gasLimit: 250_000n, type: 2,
-        maxFeePerGas: 200_000_000_000n, maxPriorityFeePerGas: 2_000_000_000n, data,
+        chainId: sc.node.chainId,
+        nonce: sc.node.minedCount(trader.address),
+        to,
+        value: buying ? amountIn : 0n,
+        gasLimit: 250_000n,
+        type: 2,
+        maxFeePerGas: 200_000_000_000n,
+        maxPriorityFeePerGas: 2_000_000_000n,
+        data,
     });
     const hash = sc.node.addForeignTransaction(raw);
     if (buying) {

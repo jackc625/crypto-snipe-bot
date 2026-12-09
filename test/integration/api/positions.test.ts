@@ -36,7 +36,7 @@ async function request(app: express.Express, path: string) {
             const addr = server.address() as { port: number };
             http.get(`http://127.0.0.1:${addr.port}${path}`, (res: any) => {
                 let data = '';
-                res.on('data', (chunk: string) => data += chunk);
+                res.on('data', (chunk: string) => (data += chunk));
                 res.on('end', () => {
                     server.close();
                     resolve({

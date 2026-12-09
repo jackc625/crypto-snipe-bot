@@ -184,7 +184,13 @@ async function v3Case(ctx: Parameters<typeof recordForkResult>[0], f: Launch): P
     const tokenSourceFailures: string[] = [];
     for (const src of sources) {
         const holder = await impersonate(provider, src.from);
-        const t = await sendAndWait(() => new ethers.Contract(f.tokenAddress, ERC20_RW_ABI, holder).getFunction('transfer')(wallet.address, src.amount) as Promise<ethers.TransactionResponse>);
+        const t = await sendAndWait(
+            () =>
+                new ethers.Contract(f.tokenAddress, ERC20_RW_ABI, holder).getFunction('transfer')(
+                    wallet.address,
+                    src.amount,
+                ) as Promise<ethers.TransactionResponse>,
+        );
         await stopImpersonating(provider, src.from);
         if (!t.reverted) {
             tokenSource = src.name;
@@ -213,8 +219,12 @@ async function v3Case(ctx: Parameters<typeof recordForkResult>[0], f: Launch): P
     for (const drop of DROPS) {
         const snap = await evmSnapshot(provider);
         const limit = v3TargetSqrtPrice(sqrtBefore, tokenIsToken0, drop);
-        const s = await sendAndWait(() =>
-            router.getFunction('exactInputSingle')({ tokenIn: f.tokenAddress, tokenOut: WETH, fee, recipient: wallet.address, amountIn: held, amountOutMinimum: 0n, sqrtPriceLimitX96: limit }, { gasLimit: 5_000_000n }) as Promise<ethers.TransactionResponse>,
+        const s = await sendAndWait(
+            () =>
+                router.getFunction('exactInputSingle')(
+                    { tokenIn: f.tokenAddress, tokenOut: WETH, fee, recipient: wallet.address, amountIn: held, amountOutMinimum: 0n, sqrtPriceLimitX96: limit },
+                    { gasLimit: 5_000_000n },
+                ) as Promise<ethers.TransactionResponse>,
         );
         if (s.reverted) throw new Error(`UFV-09 ${f.tokenSymbol}: the scripted V3 price drop reverted: ${s.reason ?? 'status 0'}`);
         const after = (await pc.getFunction('slot0')()) as [bigint, bigint];
@@ -226,7 +236,17 @@ async function v3Case(ctx: Parameters<typeof recordForkResult>[0], f: Launch): P
     recordForkResult(ctx, {
         id: 'UFV-09',
         forkBlock,
-        result: { token: f.tokenSymbol, dex: 'v3', fee, decimals, probeRaw: PROBE, tokenSource, tokenSourceFailures, priceBeforeWethPerRaw: priceBefore, drops: rows },
+        result: {
+            token: f.tokenSymbol,
+            dex: 'v3',
+            fee,
+            decimals,
+            probeRaw: PROBE,
+            tokenSource,
+            tokenSourceFailures,
+            priceBeforeWethPerRaw: priceBefore,
+            drops: rows,
+        },
         detail: 'V3: tokens taken by impersonation (tokenSource: the V2 pair, else the V3 pool balance); scripted drops by selling into the pool to a sqrtPriceLimitX96',
     });
 }

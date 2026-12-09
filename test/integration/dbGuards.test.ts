@@ -93,7 +93,9 @@ describe('AC-24 schema version guard', () => {
         // Hash first: a refused newer DB must never be written, whatever the child printed.
         expect(sha(p)).toBe(before);
         expect(r.status, r.out).toBe(1);
-        expect(refusedLine(r.out)).toMatch(new RegExp(`^REFUSED DB_REFUSED_NEWER_SCHEMA .*schema version ${CURRENT_SCHEMA_VERSION + 1}.*up to ${CURRENT_SCHEMA_VERSION}`));
+        expect(refusedLine(r.out)).toMatch(
+            new RegExp(`^REFUSED DB_REFUSED_NEWER_SCHEMA .*schema version ${CURRENT_SCHEMA_VERSION + 1}.*up to ${CURRENT_SCHEMA_VERSION}`),
+        );
     });
 });
 
@@ -237,7 +239,10 @@ describe('the probe itself leaves no trace (no new files, no changed bytes)', ()
         buildWalWriter(p).close();
         // Plan 24-06 (D-51, AUD-DB-025): the copy the failed cleanup leaves is beside the database,
         // never in the OS temp folder, and this test removes what it forces to stay behind.
-        const tempProbesBefore = fs.readdirSync(os.tmpdir()).filter((n) => n.includes('csb-db-probe-')).sort();
+        const tempProbesBefore = fs
+            .readdirSync(os.tmpdir())
+            .filter((n) => n.includes('csb-db-probe-'))
+            .sort();
         const rm = vi.spyOn(fsDefault, 'rmSync').mockImplementation(() => {
             throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
         });
@@ -249,7 +254,13 @@ describe('the probe itself leaves no trace (no new files, no changed bytes)', ()
         }
         const leftBeside = fs.readdirSync(dir).filter((n) => n.startsWith(`.csb-db-probe-${process.pid}-`));
         expect(leftBeside, 'the failed cleanup left its probe folder beside the database').toHaveLength(1);
-        expect(fs.readdirSync(os.tmpdir()).filter((n) => n.includes('csb-db-probe-')).sort(), 'and nothing in the OS temp folder').toEqual(tempProbesBefore);
+        expect(
+            fs
+                .readdirSync(os.tmpdir())
+                .filter((n) => n.includes('csb-db-probe-'))
+                .sort(),
+            'and nothing in the OS temp folder',
+        ).toEqual(tempProbesBefore);
         fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     });
 
@@ -353,7 +364,11 @@ describe('D-54: an existing database is never upgraded or rewritten at import (A
 
     /** The boot child from `cwd` (a throwaway folder: the legacy JSON is looked for there). */
     function bootIn(cwd: string, dbPath: string): { status: number | null; out: string } {
-        const r = spawnRailedChild(process.execPath, [TS_NODE, '--transpile-only', CHILD_ABS, 'boot', dbPath], { cwd, withVitestEnv: false, timeoutMs: CHILD_TIMEOUT });
+        const r = spawnRailedChild(process.execPath, [TS_NODE, '--transpile-only', CHILD_ABS, 'boot', dbPath], {
+            cwd,
+            withVitestEnv: false,
+            timeoutMs: CHILD_TIMEOUT,
+        });
         return { status: r.status, out: `${r.stdout}\n${r.stderr}` };
     }
 

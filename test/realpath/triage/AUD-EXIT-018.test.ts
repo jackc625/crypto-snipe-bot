@@ -51,7 +51,11 @@ const DEAD = '0x000000000000000000000000000000000000dead';
 const LOCKER_CODE = '0x608060405234801561001057600080fd5b50600436106100365760003560e01c8063';
 
 function openBuyIds(sc: Scenario): number[] {
-    return (sc.graph.db.prepare("SELECT id FROM trades WHERE token = ? AND chain = ? AND action = 'buy' AND status = 'pending' ORDER BY id").all(sc.token.toLowerCase(), sc.chain) as Array<{ id: number }>).map((r) => r.id);
+    return (
+        sc.graph.db
+            .prepare("SELECT id FROM trades WHERE token = ? AND chain = ? AND action = 'buy' AND status = 'pending' ORDER BY id")
+            .all(sc.token.toLowerCase(), sc.chain) as Array<{ id: number }>
+    ).map((r) => r.id);
 }
 
 /** Trade ids whose exit_state the bot wrote since timeline entry `from` (the poll's step-8 persist). */
@@ -73,49 +77,67 @@ function copyRow(sc: Scenario, table: string, where: string, arg: number, set: R
 }
 
 describe('AUD-EXIT-018: one exit monitor per chain:token', () => {
-    it('second-trade-replaces-first-monitor: with two open trades of one token resumed at boot, the second trade\'s exit monitor replaces the first one\'s, which is then never polled', { timeout: 60_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } })) as Scenario<'v2'>;
-        for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3]) if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, LOCKER_CODE);
-        await listen(sc);
-        await buyAndMine(sc);
-        await waitAntiRugArmed(sc);
-        const [first] = openBuyIds(sc);
-        const firstState = exitStateRow(sc, first);
-        expect(firstState).toBeDefined();
+    it(
+        "second-trade-replaces-first-monitor: with two open trades of one token resumed at boot, the second trade's exit monitor replaces the first one's, which is then never polled",
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } })) as Scenario<'v2'>;
+            for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3])
+                if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, LOCKER_CODE);
+            await listen(sc);
+            await buyAndMine(sc);
+            await waitAntiRugArmed(sc);
+            const [first] = openBuyIds(sc);
+            const firstState = exitStateRow(sc, first);
+            expect(firstState).toBeDefined();
 
-        // Trade 2: a second open buy row of the same token, as an older build left it (a deliberate buy
-        // of the held token before D-70), with its own exit_state and LP-baseline rows.
-        const second = copyRow(sc, 'trades', 'id = ?', first, { tx_hash: `0x${'2b'.repeat(32)}`, timestamp: (sc.graph.db.prepare('SELECT timestamp FROM trades WHERE id = ?').get(first) as { timestamp: number }).timestamp + 60 }, ['id']);
-        copyRow(sc, 'exit_state', 'trade_id = ?', first, { trade_id: second });
-        copyRow(sc, 'lp_baseline', 'trade_id = ?', first, { trade_id: second });
-        expect(openBuyIds(sc)).toEqual([first, second]);
+            // Trade 2: a second open buy row of the same token, as an older build left it (a deliberate buy
+            // of the held token before D-70), with its own exit_state and LP-baseline rows.
+            const second = copyRow(
+                sc,
+                'trades',
+                'id = ?',
+                first,
+                {
+                    tx_hash: `0x${'2b'.repeat(32)}`,
+                    timestamp: (sc.graph.db.prepare('SELECT timestamp FROM trades WHERE id = ?').get(first) as { timestamp: number }).timestamp + 60,
+                },
+                ['id'],
+            );
+            copyRow(sc, 'exit_state', 'trade_id = ?', first, { trade_id: second });
+            copyRow(sc, 'lp_baseline', 'trade_id = ?', first, { trade_id: second });
+            expect(openBuyIds(sc)).toEqual([first, second]);
 
-        // The bot stops; the next start runs on the same database file and runs the boot's own steps.
-        await restartGraph(sc);
-        await stepUntil(sc.graph.bot.reconcileBuyIntents([sc.ctx]), { maxSteps: 20_000 });
-        await stepUntil(sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]), { maxSteps: 20_000 });
-        await stepUntil(sc.graph.bot.resumeAntiRugMonitoring([sc.ctx]), { maxSteps: 20_000 });
-        // Both positions registered with anti-rug by the resume and the subscription settled (the
-        // fixture's op counts span both sides of the restart, so the registrations are read from the
-        // restarted detector itself; the fixture's count of 1 is then the settle step alone).
-        await stepUntilTrue(() => [first, second].every((id) => sc.graph.detector.getRegisteredPositions('eth').some((p) => p.tradeId === id)), { what: 'both resumed positions registered with anti-rug', maxSteps: 20_000 });
-        await settleAntiRugArming(sc, 1);
-        const open = openBuyIds(sc);
+            // The bot stops; the next start runs on the same database file and runs the boot's own steps.
+            await restartGraph(sc);
+            await stepUntil(sc.graph.bot.reconcileBuyIntents([sc.ctx]), { maxSteps: 20_000 });
+            await stepUntil(sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]), { maxSteps: 20_000 });
+            await stepUntil(sc.graph.bot.resumeAntiRugMonitoring([sc.ctx]), { maxSteps: 20_000 });
+            // Both positions registered with anti-rug by the resume and the subscription settled (the
+            // fixture's op counts span both sides of the restart, so the registrations are read from the
+            // restarted detector itself; the fixture's count of 1 is then the settle step alone).
+            await stepUntilTrue(() => [first, second].every((id) => sc.graph.detector.getRegisteredPositions('eth').some((p) => p.tradeId === id)), {
+                what: 'both resumed positions registered with anti-rug',
+                maxSteps: 20_000,
+            });
+            await settleAntiRugArming(sc, 1);
+            const open = openBuyIds(sc);
 
-        const fromTimeline = sc.timeline.entries.length;
-        await stepFor(30_000);
-        const polled = new Set(exitStateWrites(sc, fromTimeline));
+            const fromTimeline = sc.timeline.entries.length;
+            await stepFor(30_000);
+            const polled = new Set(exitStateWrites(sc, fromTimeline));
 
-        // closes-finding: AUD-EXIT-018
-        fixedBug(ctx, 'AUD-EXIT-018', {
-            claim: 'second-trade-replaces-first-monitor',
-            correct: { everyOpenTradePolled: true },
-            actual: { everyOpenTradePolled: open.length > 0 && open.every((id) => polled.has(id)) },
-        });
-        // Counterparts (old -> new): two open trades, only the second polled and the first's state
-        // frozen -> two open trades, each polled by its own monitor (its own exit_state rows written).
-        expect(open).toHaveLength(2);
-        expect([...polled].sort((a, b) => a - b)).toEqual(open);
-        expect(firstState).toBeDefined();
-    });
+            // closes-finding: AUD-EXIT-018
+            fixedBug(ctx, 'AUD-EXIT-018', {
+                claim: 'second-trade-replaces-first-monitor',
+                correct: { everyOpenTradePolled: true },
+                actual: { everyOpenTradePolled: open.length > 0 && open.every((id) => polled.has(id)) },
+            });
+            // Counterparts (old -> new): two open trades, only the second polled and the first's state
+            // frozen -> two open trades, each polled by its own monitor (its own exit_state rows written).
+            expect(open).toHaveLength(2);
+            expect([...polled].sort((a, b) => a - b)).toEqual(open);
+            expect(firstState).toBeDefined();
+        },
+    );
 });

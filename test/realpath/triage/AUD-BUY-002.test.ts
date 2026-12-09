@@ -79,7 +79,9 @@ import { afterExitPoll, liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
 import { driveSlots } from '../scenarios/driver';
 
-const V2_ROUTER = new Interface(['function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)']);
+const V2_ROUTER = new Interface([
+    'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
+]);
 const ERC20 = new Interface(['function balanceOf(address) view returns (uint256)']);
 
 /** A breaker threshold the one rug's dispatches cannot reach (AUD-ANTIRUG-003 counts each one). */
@@ -89,7 +91,9 @@ const ANTIRUG_BREAKER_TRIGGERS = 10;
 const WRITE_FAULT = 'injected write fault';
 
 function opLogged(op: string, from = 0): boolean {
-    return recordedLogs().slice(from).some((l) => l.obj?.op === op);
+    return recordedLogs()
+        .slice(from)
+        .some((l) => l.obj?.op === op);
 }
 
 function opEntries(op: string, from = 0): Array<Record<string, unknown>> {
@@ -103,7 +107,10 @@ function opEntries(op: string, from = 0): Array<Record<string, unknown>> {
 async function listen(sc: Scenario): Promise<void> {
     await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
     await stepUntilTrue(
-        () => sc.node.subscriptions.some((s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === sc.dex.factoryAddress.toLowerCase()),
+        () =>
+            sc.node.subscriptions.some(
+                (s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === sc.dex.factoryAddress.toLowerCase(),
+            ),
         { what: 'the listener subscribing to the factory' },
     );
 }
@@ -121,7 +128,9 @@ interface TradeRow {
 }
 
 function tradeRows(sc: Scenario): TradeRow[] {
-    return sc.graph.db.prepare('SELECT id, status, action, tx_hash FROM trades WHERE token = ? AND chain = ?').all(sc.token.toLowerCase(), sc.chain) as TradeRow[];
+    return sc.graph.db
+        .prepare('SELECT id, status, action, tx_hash FROM trades WHERE token = ? AND chain = ?')
+        .all(sc.token.toLowerCase(), sc.chain) as TradeRow[];
 }
 
 /** The alert text the bot sends to say the buy failed, if it sent one after the buy-sent alert (V2 or V3). */
@@ -187,7 +196,9 @@ function lastOp(op: string, from = 0): Record<string, unknown> | undefined {
 
 /** The scenario's buy intents (D-12, plan 24-10 Task 3). */
 function intentRows(sc: Scenario): Array<{ id: number; state: string; resolution_reason: string | null; trade_id: number | null }> {
-    return sc.graph.db.prepare('SELECT id, state, resolution_reason, trade_id FROM buy_intents WHERE token = ? AND chain = ? ORDER BY id').all(sc.token.toLowerCase(), sc.chain) as Array<{
+    return sc.graph.db
+        .prepare('SELECT id, state, resolution_reason, trade_id FROM buy_intents WHERE token = ? AND chain = ? ORDER BY id')
+        .all(sc.token.toLowerCase(), sc.chain) as Array<{
         id: number;
         state: string;
         resolution_reason: string | null;
@@ -246,7 +257,13 @@ async function balanceFaultBuy(dexType: 'v2' | 'v3'): Promise<BalanceFaultBuy> {
     if (dexType === 'v2') expect(decodeBuy(buy).to).toBe(getAddress(sc.dex.routerAddress));
 
     let decisionWindow = true;
-    const balanceRead = node.failNext('eth_call', { selector: 'balanceOf(address)', to: sc.token, after: () => decisionWindow && node.isMined(buy.hash), times: 1_000, error: { code: -32000, message: 'header not found' } });
+    const balanceRead = node.failNext('eth_call', {
+        selector: 'balanceOf(address)',
+        to: sc.token,
+        after: () => decisionWindow && node.isMined(buy.hash),
+        times: 1_000,
+        error: { code: -32000, message: 'header not found' },
+    });
 
     await stepFor(12_000);
     expect(node.mine({ include: [buy.hash] })).toBe(launched.block + 1);
@@ -290,7 +307,10 @@ function expectBalanceOfBookkeepingError(sc: Scenario): void {
 }
 
 /** The real snipe with the trades write fault installed after boot; returns once the buy is mined. */
-async function faultedBuy(dexType: 'v2' | 'v3', overrides?: Record<string, string>): Promise<{ sc: Scenario; buy: Submitted; fromLog: number; fromAlert: number }> {
+async function faultedBuy(
+    dexType: 'v2' | 'v3',
+    overrides?: Record<string, string>,
+): Promise<{ sc: Scenario; buy: Submitted; fromLog: number; fromAlert: number }> {
     const sc = await createScenario({ chain: 'eth', dexType, db: { file: createTempDbFile() }, overrides });
     const { node } = sc;
     await listen(sc);
@@ -407,7 +427,10 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
         // A builder includes attempt 0 at a block it was still targeting (it is still accepted).
         expect(attempt0.targetBlocks).toContain(launched.block + 2);
         expect(node.mine({ include: [attempt0.hash] })).toBe(launched.block + 2);
-        await stepUntilTrue(() => failAlertAfterBuySent() !== null || tradeRows(sc).length > 0, { what: 'the snipe handler finishing after attempt 0 landed', maxSteps: 20_000 });
+        await stepUntilTrue(() => failAlertAfterBuySent() !== null || tradeRows(sc).length > 0, {
+            what: 'the snipe handler finishing after attempt 0 landed',
+            maxSteps: 20_000,
+        });
         await stepFor(1_000);
 
         // node.history: both hashes accepted at one nonce, attempt 0 mined, attempt 1 dropped by it.
@@ -454,7 +477,10 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
         // A builder includes the bundle already sent for the first target block.
         await stepFor(12_000);
         expect(node.mine({ include: [buy.hash] })).toBe(launched.block + 1);
-        await stepUntilTrue(() => failAlertAfterBuySent() !== null || tradeRows(sc).length > 0, { what: 'the snipe handler finishing after the bundle landed', maxSteps: 20_000 });
+        await stepUntilTrue(() => failAlertAfterBuySent() !== null || tradeRows(sc).length > 0, {
+            what: 'the snipe handler finishing after the bundle landed',
+            maxSteps: 20_000,
+        });
         await stepFor(5_000);
         expect(third.fired).toBe(1);
         expect(await heldTokens(sc)).toBeGreaterThan(0n);
@@ -469,7 +495,9 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
         // Counterparts (old: the catch called the refused send zero spend, "TX failed", no monitor):
         // the outcome routine names the same strategy error, no fail-clean line, no "TX failed", and the
         // landed bundle is recorded and armed.
-        expect(String(opEntries('buy.outcome.deciding')[0]?.reason)).toBe(`Flashbots eth_sendBundle error (block ${launched.block + 2}): realpath harness: injected fault on eth_sendBundle`);
+        expect(String(opEntries('buy.outcome.deciding')[0]?.reason)).toBe(
+            `Flashbots eth_sendBundle error (block ${launched.block + 2}): realpath harness: injected fault on eth_sendBundle`,
+        );
         expect(harnessState().logs.some((l) => l.msg?.startsWith('Snipe FAILED CLEAN'))).toBe(false);
         expect(failAlertAfterBuySent()).toBeNull();
         expect(opLogged('exit.monitor.started')).toBe(true);
@@ -485,7 +513,10 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
         const fourth = node.failNext('eth_sendBundle', { after: () => sendBundles() === 4 });
         const launched = await sc.fireNewPair();
         await stepUntilTrue(() => fourth.fired === 1, { what: 'the relay refusing the fanout send for the third target block' });
-        await stepUntilTrue(() => opLogged('buy.snipe.fail-clean') || opLogged('buy.intent.may-still-land') || node.submitted.length > 1, { what: 'the strategy throw reaching the handler', maxSteps: 2_000 }).catch(() => undefined);
+        await stepUntilTrue(() => opLogged('buy.snipe.fail-clean') || opLogged('buy.intent.may-still-land') || node.submitted.length > 1, {
+            what: 'the strategy throw reaching the handler',
+            maxSteps: 2_000,
+        }).catch(() => undefined);
         expect(node.submitted).toHaveLength(1);
         const last = node.submitted[0];
         // Setup facts: the relay accepted the bundle for the first two target blocks; it misses the
@@ -560,7 +591,8 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
         await emptyBlocks(sc, 1);
         await stepUntilOrFor(() => tradeRows(sc).length > 0 && armed(sc).antiRugRegistered, 20_000);
         const row = tradeRows(sc).find((r) => r.action === 'buy');
-        const registered = sc.graph.detector.getRegisteredPositions(sc.chain).find((p) => p.pairOrPoolAddress === sc.pair.toLowerCase()) as { tradeId?: unknown; ref?: { kind?: unknown } } | undefined;
+        const registered = sc.graph.detector.getRegisteredPositions(sc.chain).find((p) => p.pairOrPoolAddress === sc.pair.toLowerCase()) as
+            { tradeId?: unknown; ref?: { kind?: unknown } } | undefined;
         const afterFault = {
             tradeRowStatus: row?.status ?? null,
             exitStateSeeded: row ? sc.graph.db.prepare('SELECT 1 FROM exit_state WHERE trade_id = ?').get(row.id) !== undefined : false,
@@ -582,58 +614,78 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
 
     // Measured 10.9 s alone today (the bounded 120 s drive at 50 ms steps runs to its end: nothing sells);
     // above half the 15 s realpath limit, so it carries its own limit.
-    it('v2-db-write-error-persistent-rug-sells: with every trades insert failing and live anti-rug, an LP removal on the pair fires no anti-rug sell for the landed position', { timeout: 60_000 }, async (ctx) => {
-        const { sc, buy, fromLog } = await faultedBuy('v2', liveOverrides(ANTIRUG_BREAKER_TRIGGERS));
-        liveGates(sc, ANTIRUG_BREAKER_TRIGGERS);
-        await stepUntilOrFor(() => armed(sc).antiRugRegistered, 5_000);
-        await emptyBlocks(sc, 2);
-        await stepUntilOrFor(() => armed(sc).antiRugRegistered, 20_000);
-        expect(sc.node.isMined(buy.hash)).toBe(true);
-        expect(await heldTokens(sc)).toBeGreaterThan(0n);
-        // Right after an exit poll when one runs (a bounded wait: no monitor polls today), the
-        // deployer pulls 95 percent of the liquidity through the real router (fixtures/AUD-EXIT-014-rug.ts).
-        // The sell side the anti-rug sell reads (allowance, sell quotes), as the scenario family
-        // installs it once the position is armed (fixtures/AUD-EXIT-001-sell-path.ts).
-        installSellPath(sc, { bought: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) });
-        await afterExitPoll(sc).catch(() => undefined);
-        const fromSubmit = sc.node.submitted.length;
-        await pullLiquidity(sc, { removeBps: 9_500n });
-        // The chain moves at the network's cadence; bounded, so a fix that never sells is measured.
-        await driveSlots(sc, { until: () => sellsSubmitted(sc).some((s) => sc.node.submitted.findIndex((x) => x.hash === s.hash) >= fromSubmit), what: 'an anti-rug sell', maxVirtualMs: 120_000 }).catch(() => undefined);
-        const sells = sellsSubmitted(sc).filter((s) => sc.node.submitted.findIndex((x) => x.hash === s.hash) >= fromSubmit);
-        const dispatch = lastOp('antirug.exit.dispatch', fromLog);
-        // closes-finding: AUD-BUY-002
-        fixedBug(ctx, 'AUD-BUY-002', {
-            claim: 'v2-db-write-error-persistent-rug-sells',
-            correct: { antiRugSellsBroadcast: 1, evaluatedAgainstBaseline: 'memory', identity: 'intent' },
-            actual: { antiRugSellsBroadcast: sells.length, evaluatedAgainstBaseline: dispatch ? (typeof dispatch.baselineSource === 'string' ? dispatch.baselineSource : 'stored') : null, identity: identityOf(dispatch) },
-        });
-        // Counterpart (old: one fail-clean): the landed buy is never called a zero-spend failure.
-        expect(opEntries('buy.snipe.fail-clean')).toHaveLength(0);
-    });
+    it(
+        'v2-db-write-error-persistent-rug-sells: with every trades insert failing and live anti-rug, an LP removal on the pair fires no anti-rug sell for the landed position',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const { sc, buy, fromLog } = await faultedBuy('v2', liveOverrides(ANTIRUG_BREAKER_TRIGGERS));
+            liveGates(sc, ANTIRUG_BREAKER_TRIGGERS);
+            await stepUntilOrFor(() => armed(sc).antiRugRegistered, 5_000);
+            await emptyBlocks(sc, 2);
+            await stepUntilOrFor(() => armed(sc).antiRugRegistered, 20_000);
+            expect(sc.node.isMined(buy.hash)).toBe(true);
+            expect(await heldTokens(sc)).toBeGreaterThan(0n);
+            // Right after an exit poll when one runs (a bounded wait: no monitor polls today), the
+            // deployer pulls 95 percent of the liquidity through the real router (fixtures/AUD-EXIT-014-rug.ts).
+            // The sell side the anti-rug sell reads (allowance, sell quotes), as the scenario family
+            // installs it once the position is armed (fixtures/AUD-EXIT-001-sell-path.ts).
+            installSellPath(sc, { bought: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) });
+            await afterExitPoll(sc).catch(() => undefined);
+            const fromSubmit = sc.node.submitted.length;
+            await pullLiquidity(sc, { removeBps: 9_500n });
+            // The chain moves at the network's cadence; bounded, so a fix that never sells is measured.
+            await driveSlots(sc, {
+                until: () => sellsSubmitted(sc).some((s) => sc.node.submitted.findIndex((x) => x.hash === s.hash) >= fromSubmit),
+                what: 'an anti-rug sell',
+                maxVirtualMs: 120_000,
+            }).catch(() => undefined);
+            const sells = sellsSubmitted(sc).filter((s) => sc.node.submitted.findIndex((x) => x.hash === s.hash) >= fromSubmit);
+            const dispatch = lastOp('antirug.exit.dispatch', fromLog);
+            // closes-finding: AUD-BUY-002
+            fixedBug(ctx, 'AUD-BUY-002', {
+                claim: 'v2-db-write-error-persistent-rug-sells',
+                correct: { antiRugSellsBroadcast: 1, evaluatedAgainstBaseline: 'memory', identity: 'intent' },
+                actual: {
+                    antiRugSellsBroadcast: sells.length,
+                    evaluatedAgainstBaseline: dispatch ? (typeof dispatch.baselineSource === 'string' ? dispatch.baselineSource : 'stored') : null,
+                    identity: identityOf(dispatch),
+                },
+            });
+            // Counterpart (old: one fail-clean): the landed buy is never called a zero-spend failure.
+            expect(opEntries('buy.snipe.fail-clean')).toHaveLength(0);
+        },
+    );
 
     // Measured 10.5 s alone today (the bounded 120 s drive runs to its end); its own limit, as above.
-    it('v2-db-write-error-persistent-stoploss-sells: with every trades insert failing, a price fall past the stop-loss fires no routine sell for the landed position', { timeout: 60_000 }, async (ctx) => {
-        const { sc, buy, fromLog } = await faultedBuy('v2');
-        await stepUntilOrFor(() => armed(sc).monitorArmed, 5_000);
-        await emptyBlocks(sc, 2);
-        expect(sc.node.isMined(buy.hash)).toBe(true);
-        expect(await heldTokens(sc)).toBeGreaterThan(0n);
-        installSellPath(sc, { bought: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) });
-        // Another wallet dumps 30 percent of the pool's tokens: the price falls about 41 percent.
-        const fromSubmit = sc.node.submitted.length;
-        await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
-        await driveSlots(sc, { until: () => sellsSubmitted(sc).some((s) => sc.node.submitted.findIndex((x) => x.hash === s.hash) >= fromSubmit), what: 'a stop-loss sell', maxVirtualMs: 120_000 }).catch(() => undefined);
-        const sells = sellsSubmitted(sc).filter((s) => sc.node.submitted.findIndex((x) => x.hash === s.hash) >= fromSubmit);
-        // closes-finding: AUD-BUY-002
-        fixedBug(ctx, 'AUD-BUY-002', {
-            claim: 'v2-db-write-error-persistent-stoploss-sells',
-            correct: { routineSellsBroadcast: 1, identity: 'intent' },
-            actual: { routineSellsBroadcast: sells.length, identity: identityOf(lastOp('exit.trigger.stop-loss', fromLog)) },
-        });
-        // Counterpart (old: one fail-clean): the landed buy is never called a zero-spend failure.
-        expect(opEntries('buy.snipe.fail-clean')).toHaveLength(0);
-    });
+    it(
+        'v2-db-write-error-persistent-stoploss-sells: with every trades insert failing, a price fall past the stop-loss fires no routine sell for the landed position',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const { sc, buy, fromLog } = await faultedBuy('v2');
+            await stepUntilOrFor(() => armed(sc).monitorArmed, 5_000);
+            await emptyBlocks(sc, 2);
+            expect(sc.node.isMined(buy.hash)).toBe(true);
+            expect(await heldTokens(sc)).toBeGreaterThan(0n);
+            installSellPath(sc, { bought: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) });
+            // Another wallet dumps 30 percent of the pool's tokens: the price falls about 41 percent.
+            const fromSubmit = sc.node.submitted.length;
+            await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
+            await driveSlots(sc, {
+                until: () => sellsSubmitted(sc).some((s) => sc.node.submitted.findIndex((x) => x.hash === s.hash) >= fromSubmit),
+                what: 'a stop-loss sell',
+                maxVirtualMs: 120_000,
+            }).catch(() => undefined);
+            const sells = sellsSubmitted(sc).filter((s) => sc.node.submitted.findIndex((x) => x.hash === s.hash) >= fromSubmit);
+            // closes-finding: AUD-BUY-002
+            fixedBug(ctx, 'AUD-BUY-002', {
+                claim: 'v2-db-write-error-persistent-stoploss-sells',
+                correct: { routineSellsBroadcast: 1, identity: 'intent' },
+                actual: { routineSellsBroadcast: sells.length, identity: identityOf(lastOp('exit.trigger.stop-loss', fromLog)) },
+            });
+            // Counterpart (old: one fail-clean): the landed buy is never called a zero-spend failure.
+            expect(opEntries('buy.snipe.fail-clean')).toHaveLength(0);
+        },
+    );
 
     it('v2-db-write-error-persistent-sold-before-row: with every trades insert failing, a landed position that would be sold before its row exists leaves no closed records once the fault is gone', async (ctx) => {
         const { sc, buy } = await faultedBuy('v2');
@@ -645,7 +697,11 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
         await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
         // The routine sell lands and the position closes (bounded: today nothing sells).
         const intentId = intentRows(sc)[0]?.id ?? -1;
-        await driveSlots(sc, { until: () => intentRows(sc)[0]?.resolution_reason?.startsWith('closed-before-row') === true, what: 'the position closing before its trades row exists', maxVirtualMs: 180_000 }).catch(() => undefined);
+        await driveSlots(sc, {
+            until: () => intentRows(sc)[0]?.resolution_reason?.startsWith('closed-before-row') === true,
+            what: 'the position closing before its trades row exists',
+            maxVirtualMs: 180_000,
+        }).catch(() => undefined);
         // The fault ends; two blocks pass.
         dropTradesFault(sc);
         await emptyBlocks(sc, 2);
@@ -658,7 +714,14 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
         // closes-finding: AUD-BUY-002
         fixedBug(ctx, 'AUD-BUY-002', {
             claim: 'v2-db-write-error-persistent-sold-before-row',
-            correct: { pendingRows: 0, buyRowStatus: 'sold', sellRowsLinked: 1, intentState: 'landed', intentReasonPrefix: 'closed-before-row', countedByCanSnipe: false },
+            correct: {
+                pendingRows: 0,
+                buyRowStatus: 'sold',
+                sellRowsLinked: 1,
+                intentState: 'landed',
+                intentReasonPrefix: 'closed-before-row',
+                countedByCanSnipe: false,
+            },
             actual: {
                 pendingRows: rows.filter((r) => r.status === 'pending').length,
                 buyRowStatus: buyRowOf?.status ?? null,
@@ -676,68 +739,90 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
     // itself creates (the boot-time arming under the intent identity, the closed-before-row boot pass),
     // so their RED runs are recorded under named mutations in the 24-10 SUMMARY.
 
-    it('a restart while the trades fault still holds arms the landed position under its intent identity again, and a rug still fires one anti-rug sell', { timeout: 60_000 }, async () => {
-        const { sc, buy } = await faultedBuy('v2', liveOverrides(ANTIRUG_BREAKER_TRIGGERS));
-        await stepUntilOrFor(() => armed(sc).antiRugRegistered, 5_000);
-        await emptyBlocks(sc, 1);
-        expect(armed(sc)).toEqual({ monitorArmed: true, antiRugRegistered: true });
-        const [intent] = intentRows(sc);
-        expect(intent.state).toBe('signed');
-        // The process is replaced; the trigger lives in the database file, so the fault still holds.
-        await restartGraph(sc);
-        liveGates(sc, ANTIRUG_BREAKER_TRIGGERS);
-        const fromLog = recordedLogs().length;
-        await stepUntil(sc.graph.bot.reconcileBuyIntents([sc.ctx]), { maxSteps: 20_000 });
-        await stepUntilOrFor(() => armed(sc).antiRugRegistered, 5_000);
-        expect(armed(sc)).toEqual({ monitorArmed: true, antiRugRegistered: true });
-        expect(identityOf(lastOp('exit.monitor.started', fromLog))).toBe('intent');
-        expect(tradeRows(sc)).toEqual([]);
-        installSellPath(sc, { bought: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) });
-        await afterExitPoll(sc);
-        const fromSubmit = sc.node.submitted.length;
-        await pullLiquidity(sc, { removeBps: 9_500n });
-        await driveSlots(sc, { until: () => sellsSubmitted(sc).some((x) => sc.node.submitted.findIndex((y) => y.hash === x.hash) >= fromSubmit), what: 'the anti-rug sell after the restart', maxVirtualMs: 120_000 });
-        const dispatch = lastOp('antirug.exit.dispatch', fromLog);
-        expect(identityOf(dispatch)).toBe('intent');
-        expect(dispatch?.baselineSource).toBe('memory');
-        expect(sellsSubmitted(sc).filter((x) => sc.node.submitted.findIndex((y) => y.hash === x.hash) >= fromSubmit)).toHaveLength(1);
-    });
+    it(
+        'a restart while the trades fault still holds arms the landed position under its intent identity again, and a rug still fires one anti-rug sell',
+        { timeout: 60_000 },
+        async () => {
+            const { sc, buy } = await faultedBuy('v2', liveOverrides(ANTIRUG_BREAKER_TRIGGERS));
+            await stepUntilOrFor(() => armed(sc).antiRugRegistered, 5_000);
+            await emptyBlocks(sc, 1);
+            expect(armed(sc)).toEqual({ monitorArmed: true, antiRugRegistered: true });
+            const [intent] = intentRows(sc);
+            expect(intent.state).toBe('signed');
+            // The process is replaced; the trigger lives in the database file, so the fault still holds.
+            await restartGraph(sc);
+            liveGates(sc, ANTIRUG_BREAKER_TRIGGERS);
+            const fromLog = recordedLogs().length;
+            await stepUntil(sc.graph.bot.reconcileBuyIntents([sc.ctx]), { maxSteps: 20_000 });
+            await stepUntilOrFor(() => armed(sc).antiRugRegistered, 5_000);
+            expect(armed(sc)).toEqual({ monitorArmed: true, antiRugRegistered: true });
+            expect(identityOf(lastOp('exit.monitor.started', fromLog))).toBe('intent');
+            expect(tradeRows(sc)).toEqual([]);
+            installSellPath(sc, { bought: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) });
+            await afterExitPoll(sc);
+            const fromSubmit = sc.node.submitted.length;
+            await pullLiquidity(sc, { removeBps: 9_500n });
+            await driveSlots(sc, {
+                until: () => sellsSubmitted(sc).some((x) => sc.node.submitted.findIndex((y) => y.hash === x.hash) >= fromSubmit),
+                what: 'the anti-rug sell after the restart',
+                maxVirtualMs: 120_000,
+            });
+            const dispatch = lastOp('antirug.exit.dispatch', fromLog);
+            expect(identityOf(dispatch)).toBe('intent');
+            expect(dispatch?.baselineSource).toBe('memory');
+            expect(sellsSubmitted(sc).filter((x) => sc.node.submitted.findIndex((y) => y.hash === x.hash) >= fromSubmit)).toHaveLength(1);
+        },
+    );
 
-    it('a position closed before its trades row (killed with the fault still holding) gets its closed records from chain truth at the next boot, never a pending row', { timeout: 60_000 }, async () => {
-        const { sc, buy } = await faultedBuy('v2');
-        await stepUntilOrFor(() => armed(sc).monitorArmed, 5_000);
-        await emptyBlocks(sc, 2);
-        installSellPath(sc, { bought: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) });
-        await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
-        await driveSlots(sc, { until: () => intentRows(sc)[0]?.resolution_reason?.startsWith('closed-before-row') === true, what: 'the position closing before its trades row exists', maxVirtualMs: 180_000 });
-        // The state a kill at this moment leaves: the intent landed closed-before-row, no trade_id, no
-        // trades rows (the fault still holds, so the closed-record writer has not succeeded). The
-        // process is replaced; the fault is gone at the next start.
-        const [closedIntent] = intentRows(sc);
-        expect(closedIntent).toMatchObject({ state: 'landed', trade_id: null });
-        expect(tradeRows(sc)).toEqual([]);
-        await restartGraph(sc);
-        dropTradesFault(sc);
-        await stepUntil(sc.graph.bot.reconcileBuyIntents([sc.ctx]), { maxSteps: 20_000 });
-        await stepUntilOrFor(() => intentRows(sc)[0]?.trade_id !== null, 20_000);
-        const rows = sc.graph.db
-            .prepare('SELECT id, action, status, buy_trade_id, tx_hash FROM trades WHERE token = ? AND chain = ? ORDER BY id')
-            .all(sc.token.toLowerCase(), sc.chain) as Array<{ id: number; action: string; status: string; buy_trade_id: number | null; tx_hash: string | null }>;
-        const buyRowOf = rows.find((r) => r.action === 'buy');
-        const sellHash = /^closed-before-row: (\S+)/.exec(closedIntent.resolution_reason ?? '')?.[1];
-        expect({
-            pendingRows: rows.filter((r) => r.status === 'pending').length,
-            buyRowStatus: buyRowOf?.status ?? null,
-            buyHash: buyRowOf?.tx_hash ?? null,
-            sellRowsLinked: buyRowOf ? rows.filter((r) => r.action === 'sell' && r.buy_trade_id === buyRowOf.id && r.tx_hash === sellHash).length : 0,
-            intentTradeId: intentRows(sc)[0].trade_id === buyRowOf?.id,
-            counted: intentCounted(sc, closedIntent.id),
-        }).toEqual({ pendingRows: 0, buyRowStatus: 'sold', buyHash: buy.hash, sellRowsLinked: 1, intentTradeId: true, counted: false });
-        expect(opEntries('buy.intent.landed-not-ours')).toHaveLength(0);
-        // A second boot writes nothing more (the intent now has its trade_id).
-        await restartGraph(sc);
-        await stepUntil(sc.graph.bot.reconcileBuyIntents([sc.ctx]), { maxSteps: 20_000 });
-        await stepFor(2_000);
-        expect(tradeRows(sc)).toHaveLength(rows.length);
-    });
+    it(
+        'a position closed before its trades row (killed with the fault still holding) gets its closed records from chain truth at the next boot, never a pending row',
+        { timeout: 60_000 },
+        async () => {
+            const { sc, buy } = await faultedBuy('v2');
+            await stepUntilOrFor(() => armed(sc).monitorArmed, 5_000);
+            await emptyBlocks(sc, 2);
+            installSellPath(sc, { bought: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) });
+            await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
+            await driveSlots(sc, {
+                until: () => intentRows(sc)[0]?.resolution_reason?.startsWith('closed-before-row') === true,
+                what: 'the position closing before its trades row exists',
+                maxVirtualMs: 180_000,
+            });
+            // The state a kill at this moment leaves: the intent landed closed-before-row, no trade_id, no
+            // trades rows (the fault still holds, so the closed-record writer has not succeeded). The
+            // process is replaced; the fault is gone at the next start.
+            const [closedIntent] = intentRows(sc);
+            expect(closedIntent).toMatchObject({ state: 'landed', trade_id: null });
+            expect(tradeRows(sc)).toEqual([]);
+            await restartGraph(sc);
+            dropTradesFault(sc);
+            await stepUntil(sc.graph.bot.reconcileBuyIntents([sc.ctx]), { maxSteps: 20_000 });
+            await stepUntilOrFor(() => intentRows(sc)[0]?.trade_id !== null, 20_000);
+            const rows = sc.graph.db
+                .prepare('SELECT id, action, status, buy_trade_id, tx_hash FROM trades WHERE token = ? AND chain = ? ORDER BY id')
+                .all(sc.token.toLowerCase(), sc.chain) as Array<{
+                id: number;
+                action: string;
+                status: string;
+                buy_trade_id: number | null;
+                tx_hash: string | null;
+            }>;
+            const buyRowOf = rows.find((r) => r.action === 'buy');
+            const sellHash = /^closed-before-row: (\S+)/.exec(closedIntent.resolution_reason ?? '')?.[1];
+            expect({
+                pendingRows: rows.filter((r) => r.status === 'pending').length,
+                buyRowStatus: buyRowOf?.status ?? null,
+                buyHash: buyRowOf?.tx_hash ?? null,
+                sellRowsLinked: buyRowOf ? rows.filter((r) => r.action === 'sell' && r.buy_trade_id === buyRowOf.id && r.tx_hash === sellHash).length : 0,
+                intentTradeId: intentRows(sc)[0].trade_id === buyRowOf?.id,
+                counted: intentCounted(sc, closedIntent.id),
+            }).toEqual({ pendingRows: 0, buyRowStatus: 'sold', buyHash: buy.hash, sellRowsLinked: 1, intentTradeId: true, counted: false });
+            expect(opEntries('buy.intent.landed-not-ours')).toHaveLength(0);
+            // A second boot writes nothing more (the intent now has its trade_id).
+            await restartGraph(sc);
+            await stepUntil(sc.graph.bot.reconcileBuyIntents([sc.ctx]), { maxSteps: 20_000 });
+            await stepFor(2_000);
+            expect(tradeRows(sc)).toHaveLength(rows.length);
+        },
+    );
 });

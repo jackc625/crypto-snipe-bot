@@ -48,11 +48,7 @@ export function loginHandler(req: Request, res: Response): void {
         return;
     }
 
-    if (
-        !apiKey ||
-        apiKey.length !== expected.length ||
-        !timingSafeEqual(Buffer.from(apiKey), Buffer.from(expected))
-    ) {
+    if (!apiKey || apiKey.length !== expected.length || !timingSafeEqual(Buffer.from(apiKey), Buffer.from(expected))) {
         log.warn('Failed login attempt');
         res.status(401).json({ error: 'Invalid API key. Check DASHBOARD_API_KEY in your .env file.' });
         return;

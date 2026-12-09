@@ -1,5 +1,5 @@
-import { JsonRpcProvider } from "ethers";
-import { CONFIG } from "../config";
+import { JsonRpcProvider } from 'ethers';
+import { CONFIG } from '../config';
 import type { ChainContext } from '../chainRegistry';
 
 /**
@@ -13,16 +13,14 @@ export async function getGasOptionsForChain(ctx: ChainContext) {
 
     if (gasConfig.type === 'eip1559' && feeData.maxFeePerGas) {
         return {
-            maxFeePerGas: feeData.maxFeePerGas * BigInt(Math.round(gasConfig.multiplier * 100)) / 100n,
+            maxFeePerGas: (feeData.maxFeePerGas * BigInt(Math.round(gasConfig.multiplier * 100))) / 100n,
             maxPriorityFeePerGas: feeData.maxPriorityFeePerGas,
             gasLimit: gasConfig.maxGasLimit,
         };
     }
 
     // Legacy gas pricing (BSC)
-    const gasPrice = feeData.gasPrice
-        ? feeData.gasPrice * BigInt(Math.round(gasConfig.multiplier * 100)) / 100n
-        : undefined;
+    const gasPrice = feeData.gasPrice ? (feeData.gasPrice * BigInt(Math.round(gasConfig.multiplier * 100))) / 100n : undefined;
 
     return {
         gasPrice,
@@ -37,9 +35,7 @@ export async function getGasOptionsForChain(ctx: ChainContext) {
 export async function getGasOptions(provider: JsonRpcProvider) {
     const feeData = await provider.getFeeData();
 
-    const gasPrice = feeData.gasPrice
-        ? feeData.gasPrice * BigInt(Math.round(CONFIG.gasMultiplier * 100)) / 100n
-        : undefined;
+    const gasPrice = feeData.gasPrice ? (feeData.gasPrice * BigInt(Math.round(CONFIG.gasMultiplier * 100))) / 100n : undefined;
 
     return {
         gasPrice,

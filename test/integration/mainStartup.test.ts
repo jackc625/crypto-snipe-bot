@@ -40,7 +40,10 @@ function run(mode: 'async-reject' | 'sync-throw' | 'default-async'): CliResult {
     // Plan 24-31 (D-636): runMain's older-build lock folder and the database it probes (a file name that does not exist).
     const checksDir = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-main-startup-checks-'));
     lockDirs.push(checksDir);
-    return spawnRailedChild(process.execPath, ['-r', 'ts-node/register/transpile-only', FIXTURE, lockDir, mode, checksDir, path.join(checksDir, 'absent.db')], { timeoutMs: CHILD_TIMEOUT_MS, withVitestEnv: false });
+    return spawnRailedChild(process.execPath, ['-r', 'ts-node/register/transpile-only', FIXTURE, lockDir, mode, checksDir, path.join(checksDir, 'absent.db')], {
+        timeoutMs: CHILD_TIMEOUT_MS,
+        withVitestEnv: false,
+    });
 }
 
 function describeRun(r: CliResult): string {
@@ -58,9 +61,13 @@ function expectEscalated(r: CliResult, code: number, reason: string): void {
 }
 
 describe('runMain owns the asynchronous start (D-01)', () => {
-    it('an asynchronous rejection of the start reaches the injected startup-failure escalation (exit 7), never Node\'s unhandled-rejection crash', { timeout: TEST_TIMEOUT_MS }, () => {
-        expectEscalated(run('async-reject'), 7, 'startup-probe async rejection');
-    });
+    it(
+        "an asynchronous rejection of the start reaches the injected startup-failure escalation (exit 7), never Node's unhandled-rejection crash",
+        { timeout: TEST_TIMEOUT_MS },
+        () => {
+            expectEscalated(run('async-reject'), 7, 'startup-probe async rejection');
+        },
+    );
 
     it('a synchronous throw of the start reaches the same escalation (exit 7)', { timeout: TEST_TIMEOUT_MS }, () => {
         expectEscalated(run('sync-throw'), 7, 'startup-probe sync throw');

@@ -92,17 +92,16 @@ vi.mock('ethers', async () => {
         constructor(address: string, abi: unknown[]) {
             this.address = address;
             const abiStr = JSON.stringify(abi);
-            const mocks = (globalThis as Record<string, unknown>)
-                .__antiRugLpBaselineMocks as {
-                pairGetReserves: ReturnType<typeof vi.fn>;
-                pairTotalSupply: ReturnType<typeof vi.fn>;
-                poolLiquidity: ReturnType<typeof vi.fn>;
-                poolSlot0: ReturnType<typeof vi.fn>;
-            } | undefined;
+            const mocks = (globalThis as Record<string, unknown>).__antiRugLpBaselineMocks as
+                | {
+                      pairGetReserves: ReturnType<typeof vi.fn>;
+                      pairTotalSupply: ReturnType<typeof vi.fn>;
+                      poolLiquidity: ReturnType<typeof vi.fn>;
+                      poolSlot0: ReturnType<typeof vi.fn>;
+                  }
+                | undefined;
             if (!mocks) {
-                throw new Error(
-                    'lpBaseline.test.ts: mocks not initialised — did beforeEach run?'
-                );
+                throw new Error('lpBaseline.test.ts: mocks not initialised — did beforeEach run?');
             }
             if (abiStr.includes('liquidity') && abiStr.includes('slot0')) {
                 this.liquidity = mocks.poolLiquidity;
@@ -177,9 +176,7 @@ afterEach(() => {
 describe('Phase 19 — lpBaseline module', () => {
     describe('snapshotLpBaseline — V2 path', () => {
         it('Test 1: V2 dex — calls getReserves + totalSupply; row has poolType=v2, V2 fields populated, V3 fields null', async () => {
-            const { snapshotLpBaseline } = await import(
-                '../../../src/anti-rug/lpBaseline'
-            );
+            const { snapshotLpBaseline } = await import('../../../src/anti-rug/lpBaseline');
 
             // V2 returns: reserves array-like [reserve0, reserve1, blockTimestampLast]
             // (production code reads index 0 and 1; the ethers v6 array-style is
@@ -197,7 +194,7 @@ describe('Phase 19 — lpBaseline module', () => {
                 V2_DEX as unknown as Parameters<typeof snapshotLpBaseline>[1],
                 123,
                 '0xPair0000000000000000000000000000000000Aa',
-                null
+                null,
             );
 
             expect(pairGetReservesMock).toHaveBeenCalledTimes(1);
@@ -219,9 +216,7 @@ describe('Phase 19 — lpBaseline module', () => {
 
     describe('snapshotLpBaseline — V3 path', () => {
         it('Test 2: V3 dex — calls liquidity + slot0; row has poolType=v3, V3 fields populated, V2 fields null', async () => {
-            const { snapshotLpBaseline } = await import(
-                '../../../src/anti-rug/lpBaseline'
-            );
+            const { snapshotLpBaseline } = await import('../../../src/anti-rug/lpBaseline');
 
             poolLiquidityMock.mockResolvedValue(999999999999999999n);
             // slot0 returns the tuple shape declared in V3_POOL_ABI; production
@@ -242,7 +237,7 @@ describe('Phase 19 — lpBaseline module', () => {
                 V3_DEX as unknown as Parameters<typeof snapshotLpBaseline>[1],
                 456,
                 '0xPool0000000000000000000000000000000000Bb',
-                3000
+                3000,
             );
 
             expect(poolLiquidityMock).toHaveBeenCalledTimes(1);
@@ -263,9 +258,7 @@ describe('Phase 19 — lpBaseline module', () => {
 
     describe('snapshotLpBaseline — common fields', () => {
         it('Test 3: snapshot reads block from ctx.httpProvider.getBlockNumber() and writes unix ts', async () => {
-            const { snapshotLpBaseline } = await import(
-                '../../../src/anti-rug/lpBaseline'
-            );
+            const { snapshotLpBaseline } = await import('../../../src/anti-rug/lpBaseline');
             pairGetReservesMock.mockResolvedValue([1n, 2n, 0]);
             pairTotalSupplyMock.mockResolvedValue(3n);
 
@@ -276,7 +269,7 @@ describe('Phase 19 — lpBaseline module', () => {
                 V2_DEX as unknown as Parameters<typeof snapshotLpBaseline>[1],
                 1,
                 '0x' + 'a'.repeat(40),
-                null
+                null,
             );
             const afterTs = Math.floor(Date.now() / 1000);
 
@@ -288,9 +281,7 @@ describe('Phase 19 — lpBaseline module', () => {
         });
 
         it('Test 4: pair_or_pool_address is lowercased before persisting (matches lp_baseline COLLATE NOCASE)', async () => {
-            const { snapshotLpBaseline } = await import(
-                '../../../src/anti-rug/lpBaseline'
-            );
+            const { snapshotLpBaseline } = await import('../../../src/anti-rug/lpBaseline');
             pairGetReservesMock.mockResolvedValue([1n, 2n, 0]);
             pairTotalSupplyMock.mockResolvedValue(3n);
 
@@ -301,7 +292,7 @@ describe('Phase 19 — lpBaseline module', () => {
                 V2_DEX as unknown as Parameters<typeof snapshotLpBaseline>[1],
                 1,
                 mixedCase,
-                null
+                null,
             );
 
             const row = upsertRun.mock.calls[0][0] as Record<string, unknown>;
@@ -309,9 +300,7 @@ describe('Phase 19 — lpBaseline module', () => {
         });
 
         it("Test 5: structured pino log emitted with op:'antirug.lp-baseline.snapshot'", async () => {
-            const { snapshotLpBaseline } = await import(
-                '../../../src/anti-rug/lpBaseline'
-            );
+            const { snapshotLpBaseline } = await import('../../../src/anti-rug/lpBaseline');
             pairGetReservesMock.mockResolvedValue([1n, 2n, 0]);
             pairTotalSupplyMock.mockResolvedValue(3n);
 
@@ -321,7 +310,7 @@ describe('Phase 19 — lpBaseline module', () => {
                 V2_DEX as unknown as Parameters<typeof snapshotLpBaseline>[1],
                 42,
                 '0x' + 'b'.repeat(40),
-                null
+                null,
             );
 
             expect(logInfo).toHaveBeenCalledTimes(1);
@@ -333,9 +322,7 @@ describe('Phase 19 — lpBaseline module', () => {
         });
 
         it('Test 6: RPC error from pair.getReserves() propagates (no silent swallow)', async () => {
-            const { snapshotLpBaseline } = await import(
-                '../../../src/anti-rug/lpBaseline'
-            );
+            const { snapshotLpBaseline } = await import('../../../src/anti-rug/lpBaseline');
 
             const rpcErr = new Error('RPC: unreachable');
             pairGetReservesMock.mockRejectedValue(rpcErr);
@@ -348,8 +335,8 @@ describe('Phase 19 — lpBaseline module', () => {
                     V2_DEX as unknown as Parameters<typeof snapshotLpBaseline>[1],
                     1,
                     '0x' + 'c'.repeat(40),
-                    null
-                )
+                    null,
+                ),
             ).rejects.toThrow('RPC: unreachable');
 
             // upsertLpBaseline.run must NOT have been called when RPC failed
@@ -359,9 +346,7 @@ describe('Phase 19 — lpBaseline module', () => {
 
     describe('loadLpBaseline', () => {
         it('Test 7: returns null when no row exists', async () => {
-            const { loadLpBaseline } = await import(
-                '../../../src/anti-rug/lpBaseline'
-            );
+            const { loadLpBaseline } = await import('../../../src/anti-rug/lpBaseline');
 
             // better-sqlite3 .get() returns undefined when no row matches.
             getGet.mockReturnValue(undefined);
@@ -372,9 +357,7 @@ describe('Phase 19 — lpBaseline module', () => {
         });
 
         it('Test 8: returns camelCase LpBaselineRow when row exists', async () => {
-            const { loadLpBaseline } = await import(
-                '../../../src/anti-rug/lpBaseline'
-            );
+            const { loadLpBaseline } = await import('../../../src/anti-rug/lpBaseline');
 
             // DB returns snake_case columns; loadLpBaseline maps to camelCase
             getGet.mockReturnValue({
@@ -409,9 +392,7 @@ describe('Phase 19 — lpBaseline module', () => {
 
     describe('clearLpBaseline', () => {
         it('Test 9: returns the changes count (0 or 1) from deleteLpBaseline.run', async () => {
-            const { clearLpBaseline } = await import(
-                '../../../src/anti-rug/lpBaseline'
-            );
+            const { clearLpBaseline } = await import('../../../src/anti-rug/lpBaseline');
 
             // First call: row existed, changes=1
             deleteRun.mockReturnValueOnce({ changes: 1 });

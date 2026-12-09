@@ -32,7 +32,10 @@ function opLogged(op: string): boolean {
 async function listen(sc: Scenario): Promise<void> {
     await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
     await stepUntilTrue(
-        () => sc.node.subscriptions.some((s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === sc.dex.factoryAddress.toLowerCase()),
+        () =>
+            sc.node.subscriptions.some(
+                (s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === sc.dex.factoryAddress.toLowerCase(),
+            ),
         { what: 'the listener subscribing to the factory' },
     );
 }
@@ -43,9 +46,13 @@ async function finishBuy(sc: Scenario): Promise<void> {
     await stepFor(12_000);
     node.mine({ include: [node.submitted[0].hash] });
     await stepUntilTrue(() => graph.db.prepare('SELECT 1 FROM trades').get() !== undefined, { what: 'the trades row for the buy', maxSteps: 20_000 });
-    const cursor = (): number | undefined => (graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get(sc.chain) as { b: number } | undefined)?.b;
+    const cursor = (): number | undefined =>
+        (graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get(sc.chain) as { b: number } | undefined)?.b;
     await stepUntilTrue(
-        () => opLogged('exit.monitor.started') && node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(sc.pair.toLowerCase())) && cursor() === node.head,
+        () =>
+            opLogged('exit.monitor.started') &&
+            node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(sc.pair.toLowerCase())) &&
+            cursor() === node.head,
         { what: 'the position being armed', maxSteps: 20_000 },
     );
 }
@@ -76,7 +83,10 @@ describe('AUD-BUY-009: the New-Token alert prints a constant honeypot field', ()
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         await listen(sc);
         await sc.fireNewPair();
-        await stepUntilTrue(() => recordedAlerts().some((a) => String(a.message).startsWith('*New Token Detected!*')), { what: 'the New Token alert', maxSteps: 20_000 });
+        await stepUntilTrue(() => recordedAlerts().some((a) => String(a.message).startsWith('*New Token Detected!*')), {
+            what: 'the New Token alert',
+            maxSteps: 20_000,
+        });
         // The buy lands and is armed whatever the alert says (holds for the bug and for a fix).
         await stepUntilTrue(() => sc.node.submitted.length === 1, { what: 'the buy being sent', maxSteps: 20_000 });
         await finishBuy(sc);
@@ -99,7 +109,10 @@ describe('AUD-BUY-009: the New-Token alert prints a constant honeypot field', ()
         const sc = await createScenario({ chain: 'eth', dexType: 'v3' });
         await listen(sc);
         await sc.fireNewPool();
-        await stepUntilTrue(() => recordedAlerts().some((a) => String(a.message).startsWith('*New V3 Token Detected!*')), { what: 'the New V3 Token alert', maxSteps: 20_000 });
+        await stepUntilTrue(() => recordedAlerts().some((a) => String(a.message).startsWith('*New V3 Token Detected!*')), {
+            what: 'the New V3 Token alert',
+            maxSteps: 20_000,
+        });
         await stepUntilTrue(() => sc.node.submitted.length === 1, { what: 'the V3 buy being sent', maxSteps: 20_000 });
         await finishBuy(sc);
         const { m, field } = measure(sc, '*New V3 Token Detected!*');

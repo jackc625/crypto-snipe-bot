@@ -67,7 +67,13 @@ function throwawayRepo(root: string): string {
 /** A Vitest JSON report whose one failed test is the knownBug fix signal of FLIP_ID. */
 function flipReport(root: string): string {
     const file = path.join(root, 'flip-report.json');
-    const t = (title: string, status: string, msg?: string) => ({ ancestorTitles: ['fixture'], title, fullName: `fixture ${title}`, status, failureMessages: msg ? [msg] : [] });
+    const t = (title: string, status: string, msg?: string) => ({
+        ancestorTitles: ['fixture'],
+        title,
+        fullName: `fixture ${title}`,
+        status,
+        failureMessages: msg ? [msg] : [],
+    });
     fs.writeFileSync(
         file,
         JSON.stringify({
@@ -79,7 +85,10 @@ function flipReport(root: string): string {
                     name: path.join(REPO_ROOT, 'test', 'realpath', 'triage', `${FLIP_ID}.test.ts`),
                     status: 'failed',
                     message: '',
-                    assertionResults: [t('flips', 'failed', `Error: ${FLIP_ID} now behaves correctly: remove this marker (it looks fixed)`), t('control', 'passed')],
+                    assertionResults: [
+                        t('flips', 'failed', `Error: ${FLIP_ID} now behaves correctly: remove this marker (it looks fixed)`),
+                        t('control', 'passed'),
+                    ],
                 },
             ],
         }),
@@ -93,11 +102,15 @@ describe('AUD-SCRIPTS-017: the flip gate HEAD-only path and a caller GIT_DIR', (
         const gitDir = throwawayRepo(root);
         const report = flipReport(root);
         const ledgerRunId = newCaseId('scripts017');
-        const run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', path.join(REPO_ROOT, 'scripts', 'check-knownbug-flips.ts'), '--report', report], {
-            inheritedEnv: { GIT_DIR: gitDir },
-            ledgerRunId,
-            timeoutMs: CHILD_TIMEOUT_MS,
-        });
+        const run = spawnRailedChild(
+            process.execPath,
+            [TS_NODE_BIN, '--transpile-only', path.join(REPO_ROOT, 'scripts', 'check-knownbug-flips.ts'), '--report', report],
+            {
+                inheritedEnv: { GIT_DIR: gitDir },
+                ledgerRunId,
+                timeoutMs: CHILD_TIMEOUT_MS,
+            },
+        );
         onTestFailed(() => {
             console.error(`[AUD-SCRIPTS-017] ${describeRun(run)}`);
         });

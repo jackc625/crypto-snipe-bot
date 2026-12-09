@@ -89,9 +89,7 @@ describe('validateCrossEnvRules', () => {
         // FLASHBOTS_AUTH_KEY intentionally unset
         const { validateCrossEnvRules } = await import('../../../src/preflight');
         const results = validateCrossEnvRules();
-        const flashbotsViolation = results.find(
-            r => r.passed === false && /FLASHBOTS_AUTH_KEY/.test(r.reason || ''),
-        );
+        const flashbotsViolation = results.find((r) => r.passed === false && /FLASHBOTS_AUTH_KEY/.test(r.reason || ''));
         expect(flashbotsViolation).toBeDefined();
         expect(flashbotsViolation?.check).toBe('cross-env-rule');
     });
@@ -103,9 +101,7 @@ describe('validateCrossEnvRules', () => {
         process.env.FLASHBOTS_AUTH_KEY = 'k';
         const { validateCrossEnvRules } = await import('../../../src/preflight');
         const results = validateCrossEnvRules();
-        const bloxrouteViolation = results.find(
-            r => r.passed === false && /BLOXROUTE_AUTH_HEADER/.test(r.reason || ''),
-        );
+        const bloxrouteViolation = results.find((r) => r.passed === false && /BLOXROUTE_AUTH_HEADER/.test(r.reason || ''));
         expect(bloxrouteViolation).toBeDefined();
     });
 
@@ -119,9 +115,7 @@ describe('validateCrossEnvRules', () => {
         // TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID intentionally absent
         const { validateCrossEnvRules } = await import('../../../src/preflight');
         const results = validateCrossEnvRules();
-        const telegramViolation = results.find(
-            r => r.passed === false && /TELEGRAM_API_ID/.test(r.reason || ''),
-        );
+        const telegramViolation = results.find((r) => r.passed === false && /TELEGRAM_API_ID/.test(r.reason || ''));
         expect(telegramViolation).toBeDefined();
         // Reason should name the missing fields
         expect(telegramViolation?.reason).toMatch(/BOT_TOKEN/);
@@ -134,9 +128,7 @@ describe('validateCrossEnvRules', () => {
         // ETH_RPC_URL intentionally unset
         const { validateCrossEnvRules } = await import('../../../src/preflight');
         const results = validateCrossEnvRules();
-        const rpcViolation = results.find(
-            r => r.passed === false && /ETH_RPC_URL/.test(r.reason || ''),
-        );
+        const rpcViolation = results.find((r) => r.passed === false && /ETH_RPC_URL/.test(r.reason || ''));
         expect(rpcViolation).toBeDefined();
     });
 
@@ -156,7 +148,7 @@ describe('validateCrossEnvRules', () => {
         process.env.DASHBOARD_API_KEY = 'a-strong-random-key-32-characters-long';
         const { validateCrossEnvRules } = await import('../../../src/preflight');
         const results = validateCrossEnvRules();
-        const failed = results.filter(r => !r.passed);
+        const failed = results.filter((r) => !r.passed);
         expect(failed).toEqual([]);
     });
 
@@ -167,9 +159,7 @@ describe('validateCrossEnvRules', () => {
         // ETH_RPC_URL absent → should produce a violation
         const { validateCrossEnvRules } = await import('../../../src/preflight');
         const results = validateCrossEnvRules();
-        const rpcViolation = results.find(
-            r => r.passed === false && /ETH_RPC_URL/.test(r.reason || ''),
-        );
+        const rpcViolation = results.find((r) => r.passed === false && /ETH_RPC_URL/.test(r.reason || ''));
         expect(rpcViolation).toBeDefined();
     });
 
@@ -179,9 +169,7 @@ describe('validateCrossEnvRules', () => {
     // just the dashboard-api-key rule so each case asserts on its own failure.
     describe('Rule 5: DASHBOARD_API_KEY placeholder / weak-key guard', () => {
         const dashboardKeyFailures = (results: { passed: boolean; details?: Record<string, unknown> }[]) =>
-            results.filter(
-                r => r.passed === false && r.details?.rule === 'dashboard-api-key',
-            );
+            results.filter((r) => r.passed === false && r.details?.rule === 'dashboard-api-key');
 
         it('(a) fails with cause "placeholder" when DASHBOARD_API_KEY is the shipped placeholder', async () => {
             process.env.DASHBOARD_API_KEY = 'your-secret-dashboard-api-key-here';

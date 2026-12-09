@@ -56,7 +56,11 @@ describe('AUD-BUY-056: an alpha address refused for a transient reason is marked
         await send(`alpha ${sc.token}`);
         await stepFor(40_000);
         // Setup fact: the first routing reached the handler and the risk gate refused it with cooldown.
-        expect(recordedLogs().filter((l) => l.msg === 'Risk check failed, skipping snipe').map((l) => l.obj?.reason)).toEqual(['cooldown']);
+        expect(
+            recordedLogs()
+                .filter((l) => l.msg === 'Risk check failed, skipping snipe')
+                .map((l) => l.obj?.reason),
+        ).toEqual(['cooldown']);
 
         await send(`alpha again ${sc.token}`);
         await stepFor(20_000);

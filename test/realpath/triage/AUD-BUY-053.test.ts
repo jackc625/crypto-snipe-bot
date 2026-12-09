@@ -29,7 +29,12 @@ describe('AUD-BUY-053: the exported submitBuyTx signs a buy with no intent row',
     it('intent-less-buy-signed: submitBuyTx called with no intent signs and sends a buy and writes no buy intent', { timeout: 60_000 }, async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         let outcome: 'returned' | 'threw' | undefined;
-        (sc.graph.bot.submitBuyTx as (...a: unknown[]) => Promise<string>)(sc.ctx, async () => ({ to: DEAD, value: parseEther('0.01'), data: '0x', gasLimit: 100_000n })).then(
+        (sc.graph.bot.submitBuyTx as (...a: unknown[]) => Promise<string>)(sc.ctx, async () => ({
+            to: DEAD,
+            value: parseEther('0.01'),
+            data: '0x',
+            gasLimit: 100_000n,
+        })).then(
             () => (outcome = 'returned'),
             () => (outcome = 'threw'),
         );

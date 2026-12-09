@@ -83,7 +83,10 @@ describe('non-loopback TCP / TLS deny to 192.0.2.1 (AC-15)', () => {
         ['fetch https to 192.0.2.1', (ok, bad) => void fetch(`https://${TEST_NET}/`).then(bad, ok)],
         ['net.connect to 192.0.2.1', (ok, bad) => net.connect(80, TEST_NET).on('error', ok).on('connect', bad)],
         ['net.createConnection to 192.0.2.1', (ok, bad) => net.createConnection({ host: TEST_NET, port: 80 }).on('error', ok).on('connect', bad)],
-        ['tls.connect to 192.0.2.1', (ok, bad) => tls.connect({ host: TEST_NET, port: 443, servername: 'rail-probe.invalid' }).on('error', ok).on('secureConnect', bad)],
+        [
+            'tls.connect to 192.0.2.1',
+            (ok, bad) => tls.connect({ host: TEST_NET, port: 443, servername: 'rail-probe.invalid' }).on('error', ok).on('secureConnect', bad),
+        ],
         ['axios to 192.0.2.1', (ok, bad) => void axios.get(`http://${TEST_NET}/`, { timeout: DENY_MS }).then(bad, ok)],
         ['ws wss://192.0.2.1', (ok, bad) => new WebSocket(`wss://${TEST_NET}`).on('error', ok).on('open', bad)],
         [
@@ -213,7 +216,12 @@ describe('rail ledger', () => {
         const server = net.createServer((s) => s.end());
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
         const port = (server.address() as net.AddressInfo).port;
-        await new Promise<void>((resolve) => net.connect(port, '127.0.0.1').on('close', () => resolve()).on('error', () => resolve()));
+        await new Promise<void>((resolve) =>
+            net
+                .connect(port, '127.0.0.1')
+                .on('close', () => resolve())
+                .on('error', () => resolve()),
+        );
         await new Promise<void>((r) => server.close(() => r()));
 
         const kinds = new Set(core.readLedger().map((e) => e.kind));

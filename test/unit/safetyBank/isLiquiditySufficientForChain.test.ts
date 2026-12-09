@@ -32,7 +32,7 @@ const token1Mock = vi.fn();
 const getReservesMock = vi.fn();
 
 vi.mock('ethers', async () => {
-    const actual = await vi.importActual('ethers') as Record<string, unknown>;
+    const actual = (await vi.importActual('ethers')) as Record<string, unknown>;
     return {
         ...actual,
         Contract: vi.fn().mockImplementation(function () {
@@ -132,9 +132,6 @@ describe('isLiquiditySufficientForChain regression — never returns safe on edg
 
         await tokenSafetyModule.isLiquiditySufficientForChain(ctx, MOCK_PAIR);
 
-        expect(loggerWarnMock).toHaveBeenCalledWith(
-            expect.objectContaining({ check: 'liquidity' }),
-            expect.anything()
-        );
+        expect(loggerWarnMock).toHaveBeenCalledWith(expect.objectContaining({ check: 'liquidity' }), expect.anything());
     });
 });
