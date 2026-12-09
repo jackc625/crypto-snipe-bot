@@ -1,0 +1,51 @@
+{
+  "plan": "25-03",
+  "requirement": "HYG-01",
+  "finding": "AUD-ROOT-005",
+  "recorded_at": "2026-12-09T05:50:00Z",
+  "backup_folder": "C:/Users/jackc/crypto-snipe-bot-backups/2026-12-08-hyg01",
+  "backup_folder_note": "folder named 2026-12-08-hyg01 when Task 1 ran; kept for the whole plan although the sweep ran on 2026-12-09",
+  "copied": [
+    {
+      "file": ".bot-state.json.bak",
+      "size": 89,
+      "sha256": "e591072ed5901576b70ebbd9c189ff165974aaf5c16fe75ab47e792f9bfa7177",
+      "copy_matches_source": true,
+      "also_in": "2026-12-08-2 backup MANIFEST.json (same size and sha256)"
+    },
+    {
+      "file": "cookies.txt",
+      "size": 226,
+      "sha256": "f1ec027088c9f4d0cac15c2beb51c32d9bfd67857c0e3ebcde12b3f1feaebba7",
+      "copy_matches_source": true,
+      "note": "copied by bytes with cp -p; content never printed"
+    }
+  ],
+  "copied_hash_file": "C:/Users/jackc/crypto-snipe-bot-backups/2026-12-08-hyg01/stale-root-files.sha256",
+  "removed_from_repo_root": [".bot-state.json.bak", "cookies.txt"],
+  "untracked": [
+    ".DS_Store",
+    ".idea/.gitignore",
+    ".idea/crypto-snipe-bot.iml",
+    ".idea/modules.xml",
+    ".idea/vcs.xml"
+  ],
+  "untracked_still_ignored": {
+    ".DS_Store": ".gitignore:66",
+    ".idea/": ".gitignore:15"
+  },
+  "worktrees": {
+    "claude_worktrees_dir": ".claude/worktrees/ exists and is empty (no agent-* folder)",
+    "git_worktree_list": ["C:/Users/jackc/WebstormProjects/crypto-snipe-bot (phase-25-behavior-neutral-cleanup-dependencies)"],
+    "agent_branches": [],
+    "with_uncommitted_or_unmerged_work": [],
+    "removed": []
+  },
+  "ignition": "IGNITION OK 10 (all 10 ignition/deployments files equal the 2026-12-08-2 MANIFEST.json)",
+  "backup_state_checks": {
+    "self_check": "SELF-CHECK PASSED: 15/15 cases",
+    "verify_folder_2026_12_08_2": "VERIFY OK folder: 17 entries (17 PRESENT, 0 ABSENT); MANIFEST.json sha256 73d9f1e831266e46e8d32f38039a98f0c3c340b60c4add66958a2bbc4d3511e1",
+    "verify_archive_2026_12_08_2": "VERIFY OK archive: sha256 5df4e7ba8c9758fc7fa8707659034bc9c9eb053f32a30338805b464fe6f2323c; 17 entries"
+  },
+  "protected_check": "PENDING (Task 3: operator's protected-after.sha256 compared with protected-before.sha256)"
+}
