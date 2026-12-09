@@ -13,6 +13,14 @@
 // L. RED twice (every claim fails on its own label "<ID> <claim>: correct behavior"), then, with the
 // reversal undone, GREEN twice. Later commits never affect the proof.
 //
+// The chain AC-14 is judged on follows merged branches (plan 25-01). Since the PR #4 merge (fa85a230)
+// the Phase 24 commits sit on a merge's second parent, so a plain first-parent listing of
+// <frozen_at_sha>..HEAD skipped them all. The chain is the first-parent chain with each merge preceded by
+// its merged branch's own first-parent commits in the range (mergeAwareChain). AC-14 is unchanged and is
+// judged on the branch the fixes were made on: fix commits are consecutive only when nothing sat between
+// them there; a commit, a merge, or the junction onto a first parent the branch was not based on still
+// separates them. The frozen_at_sha anchor is unchanged.
+//
 // The late-flip rule (D-61; 24-FIX-PROTOCOL.md section 3 "How the proof works"): when an earlier
 // commit A's code fixed finding B and the per-task flip gate found it after A stopped being HEAD,
 // a follow-up commit F converts B's test, records B, carries "Fixes: B" and one trailer line
@@ -290,11 +298,23 @@ export interface RunRecord extends RunClass {
     wrapper: WrapperFacts;
 }
 
+/**
+ * Plan 25-01: a ProofFacts.firstParent entry that is not a commit. It stands where a merged branch that
+ * was not based on its merge's first parent begins, followed by that merge's full SHA, so the commit
+ * before it and the branch's first commit are never adjacent (consecutiveProblem reports it as
+ * "separated by the merge base of <merge>").
+ */
+export const MERGE_BASE_JUNCTION = 'merge-base-junction:';
+
 /** What validateProofRecord needs from a repository (a thin git adapter builds it; the self-tests inject their own). */
 export interface ProofFacts {
     frozenAtSha: string;
     headSha: string;
-    /** First-parent commits of <frozen>..HEAD, oldest first. */
+    /**
+     * The AC-14 chain of <frozen>..HEAD, oldest first (mergeAwareChain): the first-parent commits, each
+     * merge preceded by its merged branch's own first-parent commits in the range (plan 25-01, since the
+     * PR #4 merge). It may hold MERGE_BASE_JUNCTION entries, which are not commits.
+     */
     firstParent: string[];
     /** Every non-merge commit of the range -> its full message body. */
     bodies: Map<string, string>;
@@ -387,6 +407,7 @@ export function consecutiveProblem(facts: ProofFacts, commits: string[]): string
     for (let i = 1; i < pos.length; i++)
         if (pos[i] !== pos[i - 1] + 1) {
             const between = facts.firstParent[pos[i - 1] + 1];
+            if (between.startsWith(MERGE_BASE_JUNCTION)) return `separated by the merge base of ${between.slice(MERGE_BASE_JUNCTION.length, MERGE_BASE_JUNCTION.length + 7)}`;
             const subject = (facts.bodies.get(between) ?? '').split(/\r?\n/)[0];
             return `separated by ${between.slice(0, 7)} ${subject}`;
         }
@@ -564,6 +585,42 @@ export function validateProofRecord(record: any, facts: ProofFacts, expectId?: s
     return out;
 }
 
+/**
+ * Plan 25-01: the AC-14 chain of <frozen>..HEAD, oldest first. The spine is the first-parent chain
+ * (`rev-list --first-parent --reverse`). Immediately before each two-parent merge M on it come the merged
+ * branch's own first-parent commits in the range (`rev-list --first-parent --reverse M^2 ^M^1 ^<frozen>`),
+ * with merges inside that list expanded the same way (the outer first parents stay excluded). When
+ * merge-base(M^1, M^2) is not M^1, the branch was not based on M's first parent, so a junction entry
+ * (MERGE_BASE_JUNCTION + M) goes before the branch's commits and they never join the commit before them.
+ * A linear range gives exactly the first-parent chain. An octopus merge is not expanded: its branches'
+ * commits stay off the chain, which fails AC-14 by name instead of guessing an order.
+ */
+export function mergeAwareChain(repo: string, frozen: string): string[] {
+    const parentsOf = new Map<string, string[]>();
+    for (const l of lines(git(repo, ['rev-list', '--merges', '--parents', `${frozen}..HEAD`]))) {
+        const [m, ...ps] = l.split(/\s+/);
+        parentsOf.set(m, ps);
+    }
+    const chain: string[] = [];
+    const placed = new Set<string>();
+    const walk = (tip: string, exclude: string[]) => {
+        for (const sha of lines(git(repo, ['rev-list', '--first-parent', '--reverse', tip, ...exclude.map((e) => `^${e}`)]))) {
+            if (placed.has(sha)) continue;
+            const ps = parentsOf.get(sha);
+            if (ps && ps.length === 2) {
+                const [p1, p2] = ps;
+                const base = gitRaw(repo, ['merge-base', p1, p2]);
+                if (base.status !== 0 || base.stdout.toString('utf8').trim() !== p1) chain.push(`${MERGE_BASE_JUNCTION}${sha}`);
+                walk(p2, [p1, ...exclude]);
+            }
+            placed.add(sha);
+            chain.push(sha);
+        }
+    };
+    walk('HEAD', [frozen]);
+    return chain;
+}
+
 /** The real repository adapter for validateProofRecord, anchored at the population's frozen_at_sha. */
 export function buildProofFacts(repo: string): ProofFacts {
     const popAbs = path.join(repo, ...POPULATION_REL.split('/'));
@@ -576,7 +633,7 @@ export function buildProofFacts(repo: string): ProofFacts {
     if (!/^[0-9a-f]{40}$/.test(frozen)) throw new UsageError(`${POPULATION_REL} frozen_at_sha is not a 40-hex SHA`);
     if (git(repo, ['rev-parse', '--is-shallow-repository']).trim() === 'true') throw new UsageError('refusing a shallow clone: commit discovery needs the whole range');
     const headSha = git(repo, ['rev-parse', 'HEAD']).trim();
-    const firstParent = lines(git(repo, ['rev-list', '--first-parent', '--reverse', `${frozen}..HEAD`]));
+    const firstParent = mergeAwareChain(repo, frozen);
     const bodies = new Map<string, string>();
     for (const sha of lines(git(repo, ['rev-list', '--no-merges', '--reverse', `${frozen}..HEAD`]))) bodies.set(sha, git(repo, ['log', '-1', '--format=%B', sha]).replace(/\r\n/g, '\n'));
     const cache = new Map<string, Buffer | null>();
