@@ -1480,6 +1480,144 @@ function selfTest(): number {
             const r2 = run('the same two claims in two tests each fail RED on their own label in both runs', C, () => proveFinding('AUD-TX-003', { repo: C, runner: fakeRunner(), log: quiet().log }), (x) => x.code === 0 && x.record.red.every((r: RunRecord) => JSON.stringify([...r.labelledClaims].sort()) === '["other-is-two","value-is-two"]'));
             void r2;
         }
+        // Plan 25-01 (AC-14 merge): PR #4's merge fa85a230 put the Phase 24 commits on its second parent.
+        // The chain follows merged branches, and a finding's fix commits count as consecutive only when they
+        // were consecutive on the branch they were made on. Each case records FAIL instead of crashing the run.
+        {
+            const ID = 'AUD-TX-003';
+            const short = (s: string) => s.slice(0, 7);
+            const guarded = (label: string, fn: () => [boolean, string]) => {
+                try {
+                    const [ok, detail] = fn();
+                    rec(label, ok, detail);
+                } catch (e) {
+                    rec(label, false, e instanceof Error ? e.message : String(e));
+                }
+            };
+            type Step = (dir: string, c: (msg: string) => string, s: Record<string, string>) => void;
+            /** Phase 24 shape: a branch from P1 holds the frozen commit (the population names it), then `onBranch`; main merges it with --no-ff (M), then `afterMerge`. */
+            const p24Shape = (onBranch: Step, afterMerge: Step) => {
+                const s: Record<string, string> = {};
+                const dir = repoWith((d, c) => {
+                    s.P1 = sh(d, ['rev-parse', 'HEAD']);
+                    sh(d, ['checkout', '-q', '-b', 'phase']);
+                    put(d, 'frozen.md', 'frozen\n');
+                    s.frozen = c('chore(24-01): the frozen commit');
+                    put(d, POPULATION_REL, JSON.stringify({ frozen_at_sha: s.frozen }) + '\n');
+                    c('chore(24-01): population anchored at the frozen commit');
+                    onBranch(d, c, s);
+                    sh(d, ['checkout', '-q', 'main']);
+                    sh(d, ['merge', '-q', '--no-ff', '-m', 'Merge pull request #4 from phase', 'phase']);
+                    s.M = sh(d, ['rev-parse', 'HEAD']);
+                    afterMerge(d, c, s);
+                });
+                return { dir, s };
+            };
+            const mainCommitAfter: Step = (d, c, s) => {
+                put(d, 'after.md', 'after\n');
+                s.Y = c('docs(24-21): a main commit after the merge');
+            };
+            guarded('AC-14 merge: two fix commits back to back on a merged branch are on the chain, in branch order, and consecutive', () => {
+                const { dir, s } = p24Shape((d, c, x) => {
+                    put(d, 'src/value.ts', 'export const value = 2; // part 1\n');
+                    x.f1 = c(fixBody(ID));
+                    put(d, 'src/other.ts', 'export const other = 2; // part 2\n');
+                    x.f2 = c(fixBody(ID));
+                }, mainCommitAfter);
+                const f = buildProofFacts(dir);
+                const fx = fixCommitsFor(f, ID);
+                const i1 = f.firstParent.indexOf(s.f1);
+                const i2 = f.firstParent.indexOf(s.f2);
+                const problem = consecutiveProblem(f, fx);
+                return [JSON.stringify(fx) === JSON.stringify([s.f1, s.f2]) && i1 >= 0 && i2 === i1 + 1 && problem === null, `fixCommits=${fx.map(short).join(',')} positions=${i1},${i2} problem=${problem}`];
+            });
+            guarded('AC-14 merge: an unrelated commit between two fix commits on the merged branch separates them', () => {
+                const { dir, s } = p24Shape((d, c, x) => {
+                    put(d, 'src/value.ts', 'export const value = 2; // part 1\n');
+                    x.f1 = c(fixBody(ID));
+                    put(d, 'between.md', 'between\n');
+                    x.U = c('docs(24-05): a commit between the two fix commits');
+                    put(d, 'src/other.ts', 'export const other = 2; // part 2\n');
+                    x.f2 = c(fixBody(ID));
+                }, mainCommitAfter);
+                const problem = consecutiveProblem(buildProofFacts(dir), [s.f1, s.f2]);
+                return [problem === `separated by ${short(s.U)} docs(24-05): a commit between the two fix commits`, `problem=${problem}`];
+            });
+            guarded('AC-14 merge: a fix commit on the merged branch and one on main after the merge are separated by the merge', () => {
+                const { dir, s } = p24Shape(
+                    (d, c, x) => {
+                        put(d, 'src/value.ts', 'export const value = 2; // part 1\n');
+                        x.f1 = c(fixBody(ID));
+                    },
+                    (d, c, x) => {
+                        put(d, 'src/other.ts', 'export const other = 2; // part 2, after the merge\n');
+                        x.f2 = c(fixBody(ID));
+                    },
+                );
+                const f = buildProofFacts(dir);
+                const fx = fixCommitsFor(f, ID);
+                const problem = consecutiveProblem(f, [s.f1, s.f2]);
+                return [JSON.stringify(fx) === JSON.stringify([s.f1, s.f2]) && problem !== null && problem.startsWith(`separated by ${short(s.M)}`), `fixCommits=${fx.map(short).join(',')} problem=${problem}`];
+            });
+            guarded('AC-14 merge: a branch not based on the merge\'s first parent does not join it (separated by the merge base)', () => {
+                const s: Record<string, string> = {};
+                const dir = repoWith((d, c) => {
+                    sh(d, ['checkout', '-q', '-b', 'side']);
+                    put(d, 'src/value.ts', 'export const value = 2; // the branch\'s first commit\n');
+                    s.B1 = c(fixBody(ID));
+                    sh(d, ['checkout', '-q', 'main']);
+                    put(d, 'src/other.ts', 'export const other = 2; // main advanced after the branch point\n');
+                    s.X = c(fixBody(ID));
+                    sh(d, ['merge', '-q', '--no-ff', '-m', 'Merge branch side', 'side']);
+                    s.M = sh(d, ['rev-parse', 'HEAD']);
+                });
+                const problem = consecutiveProblem(buildProofFacts(dir), [s.X, s.B1]);
+                return [problem === `separated by the merge base of ${short(s.M)}`, `problem=${problem}`];
+            });
+            guarded('AC-14 merge: a merge inside the merged branch is expanded the same way (chain P1, B1, S1, N, B2, M)', () => {
+                const s: Record<string, string> = {};
+                const dir = repoWith((d, c) => {
+                    s.P1 = sh(d, ['rev-parse', 'HEAD']);
+                    sh(d, ['checkout', '-q', '-b', 'feat']);
+                    put(d, 'src/value.ts', 'export const value = 2; // part 1\n');
+                    s.B1 = c(fixBody(ID));
+                    sh(d, ['checkout', '-q', '-b', 'sub']);
+                    put(d, 'src/other.ts', 'export const other = 2; // part 2, on a sub-branch\n');
+                    s.S1 = c(fixBody(ID));
+                    sh(d, ['checkout', '-q', 'feat']);
+                    sh(d, ['merge', '-q', '--no-ff', '-m', 'Merge branch sub into feat', 'sub']);
+                    s.N = sh(d, ['rev-parse', 'HEAD']);
+                    put(d, 'after.md', 'after\n');
+                    s.B2 = c('docs(24-05): after the inner merge');
+                    sh(d, ['checkout', '-q', 'main']);
+                    sh(d, ['merge', '-q', '--no-ff', '-m', 'Merge branch feat', 'feat']);
+                    s.M = sh(d, ['rev-parse', 'HEAD']);
+                });
+                const f = buildProofFacts(dir);
+                const want = [s.P1, s.B1, s.S1, s.N, s.B2, s.M];
+                const problem = consecutiveProblem(f, fixCommitsFor(f, ID));
+                return [JSON.stringify(f.firstParent) === JSON.stringify(want) && problem === null, `chain=${f.firstParent.map(short).join(',')} want=${want.map(short).join(',')} problem=${problem}`];
+            });
+            guarded('AC-14 merge: linear history (no merge) gives exactly the first-parent chain and today\'s AC-14 results', () => {
+                const s: Record<string, string> = {};
+                const dir = repoWith((d, c) => {
+                    s.base = sh(d, ['rev-list', '--max-parents=0', 'HEAD']);
+                    put(d, 'src/value.ts', 'export const value = 2;\n');
+                    s.f1 = c(fixBody(ID));
+                    put(d, 'between.md', 'between\n');
+                    s.U = c('docs(24-05): a commit between');
+                    put(d, 'src/other.ts', 'export const other = 2;\n');
+                    s.f2 = c(fixBody(ID));
+                    put(d, 'src/legacy.ts', 'export const legacy = 2;\n');
+                    s.f3 = c(fixBody(ID));
+                });
+                const f = buildProofFacts(dir);
+                const want = lines(sh(dir, ['rev-list', '--first-parent', '--reverse', `${s.base}..HEAD`]));
+                const apart = consecutiveProblem(f, [s.f1, s.f2]);
+                const together = consecutiveProblem(f, [s.f2, s.f3]);
+                return [JSON.stringify(f.firstParent) === JSON.stringify(want) && apart === `separated by ${short(s.U)} docs(24-05): a commit between` && together === null, `chain=${f.firstParent.map(short).join(',')} apart=${apart} together=${together}`];
+            });
+        }
         // D-61 late-flip rule: commit X fixes AUD-TX-008 and, with the same code, AUD-TX-011; a later
         // follow-up commit F converts AUD-TX-011's test and carries "Fixes: AUD-TX-011" and "Fix-code-in: <X>".
         {
