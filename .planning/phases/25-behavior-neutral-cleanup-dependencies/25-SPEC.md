@@ -182,6 +182,7 @@ Measured on `main` at c479c493 (2026-12-08), after Phase 24 merged:
 - Root runtime dependencies at latest, one major per commit; `uuid` → `crypto.randomUUID()`; `npm audit --omit=dev` 0; one ethers
 - `npm ci` without `--legacy-peer-deps` (`.npmrc` and CI flags removed)
 - better-sqlite3 13 verified on a prod-DB copy (DEPS-06)
+- Deleting scripts/addLiquidity.ts and scripts/deploySepoliaTest.ts (AUD-SCRIPTS-001; D-07, 25-CONTEXT.md)
 
 **Out of scope:**
 - `LOG_LEVEL` from `.env` (CLEAN-04's second half): moved to Phase 29 by D-53, after the OD-57 logger redaction
@@ -191,7 +192,7 @@ Measured on `main` at c479c493 (2026-12-08), after Phase 24 merged:
 - Hardhat 3, OpenZeppelin above 5.4.0, the keystore deployer key, removing real networks from the Hardhat config (AUD-CONTRACTS-001): Phase 30 (HH-02..HH-05, OD-1, OD-22)
 - Vitest 5, ESLint 10, TypeScript 7, `@types/node` major, ESM, the CI matrix, SHA-pinned actions: Phase 26 (TOOL-*, CI-04 build-out); Phase 25 only changes CI's Node version and install flag
 - Dashboard dependencies, audit, knip and hardening: Phase 29 (DASH); Phase 25 only formats `dashboard/src`
-- The legacy scripts `addLiquidity.ts` and `deploySepoliaTest.ts` (AUD-SCRIPTS-001) and the scripts audit: Phase 29 (HYG-03)
+- The scripts audit (HYG-03) and scripts/recover-sell-ladys.ts: Phase 29; addLiquidity.ts and deploySepoliaTest.ts moved into scope by D-07
 - Domain restructure, `src/utils/` removal, dependency-cruiser rules, a single config module, the env schema (OD-63): Phase 27
 - Blocking CI gates (format, knip, audit, gitleaks, Dependabot): Phase 31; Phase 25 does not make any gate blocking in CI
 - Any live or mainnet action, or any Ignition deploy or verify: Phases 30 and 32 (D-EVIDENCE-BAR: submission-path bumps are not live-proven until Phase 32)
@@ -239,6 +240,7 @@ R4 — import cycles
 
 R5 — env loading
 - [ ] AC-13: Every entry point (`src/main.ts` and each runnable `scripts/*.ts`) loads env as its first import. No other module in `src/` or `scripts/` calls dotenv.
+  - Note (D-11, 25-CONTEXT.md, operator 2026-12-08): "every entry point" means every entry point that loads env today; it does so as its first import, through the one shared loader. Scripts that never read .env today (for example backup-state, verify-prod-untouched, forensic-db and the check-* gate tools) keep not reading it, and a test lists them by name.
 - [ ] AC-14: A test shows that a second env load in the same process does nothing.
 - [ ] AC-15: The real `.env` is never loaded under test runs: the SAFE-02 rails dotenv probe passes.
 
