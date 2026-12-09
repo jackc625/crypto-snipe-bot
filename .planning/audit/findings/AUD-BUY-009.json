@@ -38,7 +38,7 @@
     }
   ],
   "sibling_sites_checked": "Both handlers checked. The research line hint :1000 does not hold at the base (bot.ts:1000 is a blank line after the LP contract); the re-measured sites are :984, :1319, printed at :1023/:1341. The \"Blacklist Function\" field in the same alerts is also always No, for a different reason (AUD-BUY-013).",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "research-candidate",
   "rc": [
     "RC-24"
@@ -61,9 +61,10 @@
   "found_date": "2026-11-06",
   "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
   "triage": {
-    "outcome": "confirmed",
-    "phase": "23",
-    "note": "Real path: ordinary ETH V2 and V3 launches through the real listener and safety bank; the on-chain HoneypotChecker roundtrip ran (checker eth_calls) and the exact sendCtxAlert text prints a bare Honeypot No from the hard-coded constant (claims v2-alert-honeypot-field-is-constant, v3-alert-honeypot-field-is-constant); printing the roundtrip verdict, or removing the V2 field, reads looks fixed",
-    "test_id": "AUD-BUY-009"
+    "outcome": "fixed",
+    "phase": "25",
+    "note": "CLEAN-05 (OD-76, D-04/D-05/D-06): both New-Token alerts print Honeypot check: passed (<method>) from the gating roundtrip and the skip log carries honeypot {verdict, method}; the triage-zone test asserts the fixed alert on the real path",
+    "test_id": "AUD-BUY-009",
+    "fix_commit": "46011787805278cbd917665e32791a98c11bc81d"
   }
 }
