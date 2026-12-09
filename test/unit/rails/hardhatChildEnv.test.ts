@@ -3,6 +3,10 @@
 // a sanitized env, so hardhat.config.ts's dotenv.config() (hardhat.config.ts:9) is blocked and
 // the real deploy key and RPC values never enter it. Never calls setup() and never starts
 // Hardhat: the first real launch is obligation UFV-04 (owner Phase 25).
+//
+// Phase 25 plan 25-05 (R10, AC-27, AUD-TESTI-017): the built env holds no PRIVATE_KEY,
+// DEPLOY_PRIVATE_KEY or ALCHEMY_URL key at all, whatever the parent sets. Inside the child the
+// unchanged fork rails still install the inert test/.env.test sentinels (case (b)).
 
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
@@ -12,12 +16,15 @@ import { buildHardhatChildEnv } from '../../fork/helpers/hardhatChildEnv';
 import { readSentinels, REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild';
 
 const SETUP_FORK = path.join(REPO_ROOT, 'test', 'rails', 'setup-fork.cjs');
+// AC-27: the three secret-shaped keys no Hardhat child env may hold, sentinel or not.
+const DROPPED_KEYS = Object.freeze(['PRIVATE_KEY', 'DEPLOY_PRIVATE_KEY', 'ALCHEMY_URL']);
 
 describe('buildHardhatChildEnv', () => {
     const sentinels = readSentinels();
     const planted: NodeJS.ProcessEnv = {
         ETH_FORK_RPC_URL: 'http://127.0.0.1:9/hh-marker',
         ALLOW_REAL_MAINNET: '1',
+        PRIVATE_KEY: 'planted-private-key-not-sentinel',
         DEPLOY_PRIVATE_KEY: 'planted-not-sentinel',
         ALCHEMY_URL: 'http://127.0.0.1:9/alchemy-planted',
         SOME_OTHER_VAR: 'x',
@@ -26,10 +33,9 @@ describe('buildHardhatChildEnv', () => {
         TEMP: '/planted/temp',
     };
 
-    it('(a) replaces app keys with sentinels, keeps the two shell keys, drops anything else, and loads the fork rails', () => {
+    it('AC-27: (a) holds no PRIVATE_KEY, DEPLOY_PRIVATE_KEY or ALCHEMY_URL whatever the parent sets, keeps the two shell keys, drops anything else, and loads the fork rails', () => {
         const env = buildHardhatChildEnv(planted);
-        expect(env.DEPLOY_PRIVATE_KEY).toBe(sentinels.DEPLOY_PRIVATE_KEY);
-        expect(env.ALCHEMY_URL).toBe(sentinels.ALCHEMY_URL);
+        for (const key of DROPPED_KEYS) expect(key in env, key).toBe(false);
         expect(env.ETH_FORK_RPC_URL).toBe('http://127.0.0.1:9/hh-marker');
         expect(env.ALLOW_REAL_MAINNET).toBe('1');
         expect('SOME_OTHER_VAR' in env).toBe(false);
@@ -39,9 +45,11 @@ describe('buildHardhatChildEnv', () => {
         expect(path.isAbsolute(SETUP_FORK)).toBe(true);
     });
 
-    it('(a) contains every test/.env.test key and leaves the shell keys at their sentinels when the shell has none', () => {
+    it('AC-27: (a) contains every test/.env.test key except PRIVATE_KEY, DEPLOY_PRIVATE_KEY and ALCHEMY_URL, and leaves the shell keys at their sentinels when the shell has none', () => {
+        // The sentinel file must define the three keys, or the absence check below proves nothing.
+        for (const key of DROPPED_KEYS) expect(key in sentinels, key).toBe(true);
         const env = buildHardhatChildEnv({ PATH: '/planted/path' });
-        for (const key of Object.keys(sentinels)) expect(key in env).toBe(true);
+        for (const key of Object.keys(sentinels)) expect(key in env, key).toBe(!DROPPED_KEYS.includes(key));
         expect(env.ETH_FORK_RPC_URL).toBe(sentinels.ETH_FORK_RPC_URL);
         expect(env.ALLOW_REAL_MAINNET).toBe(sentinels.ALLOW_REAL_MAINNET);
     });
