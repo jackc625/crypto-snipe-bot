@@ -1763,5 +1763,106 @@
     "census_tx_signing": 23,
     "missing_from_census": [],
     "missing_from_manual": []
-  }
+  },
+  "removed_after_audit": [
+    {
+      "id": "SIG-001",
+      "file": "scripts/addLiquidity.ts",
+      "enclosing": "main",
+      "api": "contract.mint",
+      "removed_in": "3653e5096b6c726894679bd882d7106bd7df9d5b",
+      "ruling": "D-07",
+      "finding": "AUD-SCRIPTS-001"
+    },
+    {
+      "id": "SIG-002",
+      "file": "scripts/addLiquidity.ts",
+      "enclosing": "main",
+      "api": "contract.deposit",
+      "removed_in": "3653e5096b6c726894679bd882d7106bd7df9d5b",
+      "ruling": "D-07",
+      "finding": "AUD-SCRIPTS-001"
+    },
+    {
+      "id": "SIG-003",
+      "file": "scripts/addLiquidity.ts",
+      "enclosing": "main",
+      "api": "contract.approve",
+      "removed_in": "3653e5096b6c726894679bd882d7106bd7df9d5b",
+      "ruling": "D-07",
+      "finding": "AUD-SCRIPTS-001"
+    },
+    {
+      "id": "SIG-004",
+      "file": "scripts/addLiquidity.ts",
+      "enclosing": "main",
+      "api": "contract.approve",
+      "removed_in": "3653e5096b6c726894679bd882d7106bd7df9d5b",
+      "ruling": "D-07",
+      "finding": "AUD-SCRIPTS-001"
+    },
+    {
+      "id": "SIG-005",
+      "file": "scripts/addLiquidity.ts",
+      "enclosing": "main",
+      "api": "contract.addLiquidity",
+      "removed_in": "3653e5096b6c726894679bd882d7106bd7df9d5b",
+      "ruling": "D-07",
+      "finding": "AUD-SCRIPTS-001"
+    },
+    {
+      "id": "SIG-006",
+      "file": "scripts/addLiquidity.ts",
+      "enclosing": "main",
+      "api": "contract.getPair",
+      "removed_in": "3653e5096b6c726894679bd882d7106bd7df9d5b",
+      "ruling": "D-07",
+      "finding": "AUD-SCRIPTS-001"
+    },
+    {
+      "id": "SIG-007",
+      "file": "scripts/deploySepoliaTest.ts",
+      "enclosing": "main",
+      "api": "ContractFactory.deploy",
+      "removed_in": "3653e5096b6c726894679bd882d7106bd7df9d5b",
+      "ruling": "D-07",
+      "finding": "AUD-SCRIPTS-001"
+    },
+    {
+      "id": "SIG-008",
+      "file": "scripts/deploySepoliaTest.ts",
+      "enclosing": "main",
+      "api": "ContractFactory.deploy",
+      "removed_in": "3653e5096b6c726894679bd882d7106bd7df9d5b",
+      "ruling": "D-07",
+      "finding": "AUD-SCRIPTS-001"
+    },
+    {
+      "id": "SIG-009",
+      "file": "scripts/deploySepoliaTest.ts",
+      "enclosing": "main",
+      "api": "ContractFactory.deploy",
+      "removed_in": "3653e5096b6c726894679bd882d7106bd7df9d5b",
+      "ruling": "D-07",
+      "finding": "AUD-SCRIPTS-001"
+    },
+    {
+      "id": "SIG-010",
+      "file": "scripts/deploySepoliaTest.ts",
+      "enclosing": "main",
+      "api": "ContractFactory.deploy",
+      "removed_in": "3653e5096b6c726894679bd882d7106bd7df9d5b",
+      "ruling": "D-07",
+      "finding": "AUD-SCRIPTS-001"
+    },
+    {
+      "id": "SIG-011",
+      "file": "scripts/deploySepoliaTest.ts",
+      "enclosing": "main",
+      "api": "contract.createPair",
+      "removed_in": "3653e5096b6c726894679bd882d7106bd7df9d5b",
+      "ruling": "D-07",
+      "finding": "AUD-SCRIPTS-001"
+    }
+  ]
 }
