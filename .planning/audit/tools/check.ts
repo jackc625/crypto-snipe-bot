@@ -133,6 +133,7 @@ import {
     PHASE24_ONLY_OUTCOMES,
     ASSERTION_EDIT_KEYS,
     ASSERTION_EDIT_VERDICTS,
+    ASSERTION_EDIT_REVIEWER_RE,
     AREAS,
     CLASS_IDS,
     RC_IDS,
@@ -546,7 +547,7 @@ function checkTriageField(R: Reg, file: string, d: any): void {
                 for (const k of ['proof_correct_sha256', 'proof_actual_sha256', 'head_correct_sha256', 'head_actual_sha256']) if (!/^[0-9a-f]{64}$/.test(String(x[k]))) add(`${at}.${k}`, 'must be a 64-hex sha256');
                 if (!Array.isArray(x.commits) || !x.commits.length || x.commits.some((c: unknown) => !ID_RE.sha.test(String(c)))) add(`${at}.commits`, 'must be a non-empty array of 40-hex commit SHAs');
                 if (!ASSERTION_EDIT_VERDICTS.includes(x.verdict)) add(`${at}.verdict`, `must be ${ASSERTION_EDIT_VERDICTS.join(' or ')} (a weaker assertion is never recorded)`);
-                if (!/^wave-[A-D] gate$/.test(String(x.reviewed_by))) add(`${at}.reviewed_by`, 'must be "wave-<W> gate" (an independent gate reviewer, never the fix author)');
+                if (!ASSERTION_EDIT_REVIEWER_RE.test(String(x.reviewed_by))) add(`${at}.reviewed_by`, 'must be "wave-<W> gate", W one of A-D (Phase 24) or W1-W4 (Phase 25): an independent gate reviewer, never the fix author');
                 if (!isStr(x.note)) add(`${at}.note`, 'must be a non-empty note');
             });
     }
@@ -4442,6 +4443,38 @@ function selfTest(io: Io): number {
                     '123 (xv) --assertion-edit with verdict weaker is refused and writes nothing; a stricter entry is appended in key order and passes --stage triage',
                     weak.code === 2 && weak.lines.some((l) => l.includes('a weaker assertion is diagnosed and returned as a gap')) && untouched && strict.code === 0 && Array.isArray(edits) && edits.length === 1 && Object.keys(edits[0]).join(',') === ASSERTION_EDIT_KEYS.join(',') && passes(tri24),
                     `weak=${weak.code} untouched=${untouched} strict=${strict.code} ${strict.lines.join(' ')} edits=${JSON.stringify(edits)} triage=${tri24.code} ${firstFail(tri24, 'FAIL')}`,
+                );
+            }
+            // (xv-b) reviewer label: a Phase 25 wave gate (W1-W4) may record an edit; any other label is refused and writes nothing
+            {
+                const root = p24Root('123w', fixSrcb);
+                const entry = (reviewed_by: string) => ({
+                    claim: 'fixture-claim',
+                    proof_correct_sha256: 'a'.repeat(64),
+                    proof_actual_sha256: 'b'.repeat(64),
+                    head_correct_sha256: 'a'.repeat(64),
+                    head_actual_sha256: 'c'.repeat(64),
+                    commits: ['d'.repeat(40)],
+                    verdict: 'equivalent',
+                    reviewed_by,
+                    note: 'fixture: a rename to the same moved function',
+                });
+                const before = fs.readFileSync(path.join(root, 'findings', 'AUD-SRCB-002.json'));
+                const refused = ['wave-W5 gate', 'wave-E gate', 'wave-W3', '25-17 executor'].map((label, i) => {
+                    const f = path.join(fx.tmp, `edit-label-${i}.json`);
+                    fs.writeFileSync(f, JSON.stringify(entry(label)));
+                    return st(root, ['--id', 'AUD-SRCB-002', '--phase', '24', '--outcome', 'fixed', '--assertion-edit', f]);
+                });
+                const untouched = fs.readFileSync(path.join(root, 'findings', 'AUD-SRCB-002.json')).equals(before);
+                const w3File = path.join(fx.tmp, 'edit-label-w3.json');
+                fs.writeFileSync(w3File, JSON.stringify(entry('wave-W3 gate')));
+                const w3 = st(root, ['--id', 'AUD-SRCB-002', '--phase', '24', '--outcome', 'fixed', '--assertion-edit', w3File]);
+                const edits = getJson(root, 'findings/AUD-SRCB-002.json').triage.assertion_edits;
+                const tri = withFiles(p24Files(P24_VALID), () => runCheckIn(root, repo, 'triage'));
+                record(
+                    '123w (xv-b) --assertion-edit accepts reviewed_by "wave-W3 gate" (Phase 25) and refuses wave-W5, wave-E, an unlabelled wave and a fix author, writing nothing',
+                    refused.every((r) => r.code === 2 && r.lines.some((l) => l.includes('reviewed_by must be "wave-<W> gate"'))) && untouched && w3.code === 0 && Array.isArray(edits) && edits.length === 1 && edits[0].reviewed_by === 'wave-W3 gate' && passes(tri),
+                    `refused=${refused.map((r) => r.code).join(',')} untouched=${untouched} w3=${w3.code} ${w3.lines.join(' ')} edits=${JSON.stringify(edits)} triage=${tri.code} ${firstFail(tri, 'FAIL')}`,
                 );
             }
             // 124. set-triage.ts --phase 24 refusals and writes (run on throwaway fixture copies, never a real finding)

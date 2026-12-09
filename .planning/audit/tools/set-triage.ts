@@ -86,6 +86,7 @@ import {
     PHASE24_PROOFS_DIR,
     ASSERTION_EDIT_KEYS,
     ASSERTION_EDIT_VERDICTS,
+    ASSERTION_EDIT_REVIEWER_RE,
     repoToplevel,
 } from './lib';
 import { validateProofRecord, judgeProofRecordFile, ProofFacts } from '../../../scripts/revert-proof';
@@ -340,7 +341,7 @@ export function run(argv: string[], io: Io = consoleIo, hooks: SetTriageHooks = 
             for (const k of ['proof_correct_sha256', 'proof_actual_sha256', 'head_correct_sha256', 'head_actual_sha256'])
                 if (!/^[0-9a-f]{64}$/.test(String(entry[k]))) throw new UsageError(`--assertion-edit ${k} must be a 64-hex sha256`);
             if (!Array.isArray(entry.commits) || !entry.commits.length || entry.commits.some((c: unknown) => !ID_RE.sha.test(String(c)))) throw new UsageError('--assertion-edit commits must be a non-empty array of 40-hex SHAs');
-            if (!/^wave-[A-D] gate$/.test(String(entry.reviewed_by))) throw new UsageError('--assertion-edit reviewed_by must be "wave-<W> gate" (an independent gate reviewer, never the fix author)');
+            if (!ASSERTION_EDIT_REVIEWER_RE.test(String(entry.reviewed_by))) throw new UsageError('--assertion-edit reviewed_by must be "wave-<W> gate", W one of A-D (Phase 24) or W1-W4 (Phase 25): an independent gate reviewer, never the fix author');
             if (!isStr(entry.note)) throw new UsageError('--assertion-edit note must be non-empty');
             const ordered: Record<string, unknown> = {};
             for (const k of ASSERTION_EDIT_KEYS) ordered[k] = entry[k];
