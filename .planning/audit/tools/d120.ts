@@ -17,6 +17,9 @@
 //     one of them; (b) a test( commit that is an ancestor of the first such fix commit adds or
 //     changes a test file (test/**/*.test.ts[x]) whose content at that commit cites <id> (the
 //     failing-test-first evidence).
+//   - judgePhase25Fix(id, fixCommit, facts) is the Phase 25 closure record (plan 25-01, PROTOCOL.md
+//     section 11): fix_commit is a non-merge commit of the same reading whose message has the line
+//     "Fixes: <id>".
 //   - d120GitFacts(repo, from, sw) reads those facts from git (argument arrays, never a shell).
 // The self-tests inject the anchor and the facts by function parameter only (check.ts
 // CheckHooks, set-triage.ts SetTriageHooks); no flag, env var or file can reach them.
@@ -121,6 +124,21 @@ export function judgeD120Fix(id: string, fixCommit: unknown, facts: D120Facts): 
     if (!red && !preexisting.length)
         problems.push(`no test( commit before its first fix commit ${short(first.sha)} adds or changes a test file citing ${id}, and no test file before it holds a knownBug call naming ${id} (the failing-test-first evidence, D-120)`);
     return problems;
+}
+
+/**
+ * Phase 25 closure record (plan 25-01; PROTOCOL.md section 11): fixed finding id names fix_commit, the
+ * commit that completes its fix. Judged over the same commit reading as the D-120 closure (facts.commits,
+ * the non-merge commits of frozen_at_sha..HEAD, so a listed commit is in HEAD's history): fix_commit must
+ * be the full 40-hex SHA of one of them, and its message must have the exact line "Fixes: <id>".
+ * Returns the problems; empty means the record stands.
+ */
+export function judgePhase25Fix(id: string, fixCommit: unknown, facts: Pick<D120Facts, 'commits'>): string[] {
+    if (typeof fixCommit !== 'string' || !SHA40.test(fixCommit)) return [`triage.fix_commit must be the full 40-hex SHA of the commit that completes the fix of ${id} (Phase 25 closure record)`];
+    const c = facts.commits.find((x) => x.sha === fixCommit);
+    if (!c) return [`triage.fix_commit ${fixCommit.slice(0, 7)} is not a non-merge commit in HEAD's history after the Phase 24 freeze (Phase 25 closure record)`];
+    if (!fixesOf(c.body).includes(id)) return [`triage.fix_commit ${fixCommit.slice(0, 7)} has no line "Fixes: ${id}" in its message (Phase 25 closure record)`];
+    return [];
 }
 
 /** The real adapter: git plumbing over from..HEAD, every answer cached. */

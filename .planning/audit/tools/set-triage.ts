@@ -47,6 +47,12 @@
 // the D-120 commit carries "Fixes: <ID>" (none at or before it does) and --fix-commit is
 // one of them, and a test( commit before the first of them adds or changes a test file
 // citing the ID.
+//
+// Phase 25 (plan 25-01; PROTOCOL.md section 11 "Phase 25 closure record"): --phase 25 is
+// accepted only with --outcome fixed --fix-commit <40-hex SHA> and a --note (--test-id is
+// optional; no other record flag). It writes {outcome fixed, phase "25", note, fix_commit
+// [, test_id]} only when d120.ts judgePhase25Fix accepts the commit: a non-merge commit in
+// HEAD's history after the Phase 24 freeze whose message has the line "Fixes: <ID>".
 
 if (process.versions.modules !== '127') {
     process.stderr.write(
@@ -83,7 +89,10 @@ import {
     repoToplevel,
 } from './lib';
 import { validateProofRecord, judgeProofRecordFile, ProofFacts } from '../../../scripts/revert-proof';
-import { D120_ANCHOR, D120Facts, d120Switch, d120GitFacts, judgeD120Fix } from './d120';
+import { D120_ANCHOR, D120Facts, d120Switch, d120GitFacts, judgeD120Fix, judgePhase25Fix } from './d120';
+
+/** Plan 25-01: the record flags a Phase 25 closure record does not carry (it is {outcome fixed, phase "25", note, fix_commit[, test_id]}). */
+const PHASE25_REFUSED_FLAGS = ['proof', 'rail-test', 'ruling', 'needs-fork', 'fork-question', 'fork-ref', 'manual-evidence', 'proven-claim', 'open-claim', 'evidence', 'duplicate-of', 'assertion-edit'];
 
 /** Self-test seams (function parameter only, never a flag): the facts a proof record and a D-120 fix are judged against. */
 export interface SetTriageHooks {
@@ -118,14 +127,16 @@ const SPEC = {
 
 const USAGE = [
     'usage: set-triage.ts --id AUD-<SLICE>-NNN --outcome confirmed|NOT-A-BUG|fixed|unreproduced|duplicate [options] [--root <register dir>] [--repo <dir>]',
-    '  --phase <23|24>            the phase recording the outcome (default 23); --phase 24 writes phase "24" (plan 24-02)',
+    '  --phase <23|24|25>         the phase recording the outcome (default 23); --phase 24 writes phase "24" (plan 24-02);',
+    '                             --phase 25 only with --outcome fixed --fix-commit <sha> (Phase 25 closure record, plan 25-01)',
     '  --note <text>              one-line note (required unless the same-outcome block already has one)',
     '  --test-id <finding ID>     the finding ID of the triage test file that asserts this entry (confirmed: required by check.ts)',
     '  --proof <text>             fixed: the rail test and its RED proof; with --phase 24 the R2 proof record path under',
     '                             .planning/phases/24-capital-safety-fixes/proofs/ (required, with --test-id; no --rail-test)',
     '  --rail-test <title>        fixed: the rail test\'s exact full title path (describe > test)',
     '  --fix-commit <sha>         --phase 24 --outcome fixed, a finding fixed after the D-120 commit: the full SHA of its fix commit',
-    '                             (in place of --proof; refused unless a test( commit before its first Fixes: commit cites the ID)',
+    '                             (in place of --proof; refused unless a test( commit before its first Fixes: commit cites the ID);',
+    '                             with --phase 25: the commit that completes the fix (refused unless its message has "Fixes: <ID>")',
     '  --ruling <review ID>       ruling_ref: the operator review record (reviews/<ID>.json) holding the ruling for this finding',
     '  --needs-fork               the item truly needs a fork run (AC-16); then --fork-question and --fork-ref',
     '  --fork-question <text>     the question the fork run must answer',
@@ -192,7 +203,14 @@ export function run(argv: string[], io: Io = consoleIo, hooks: SetTriageHooks = 
         if (!outcome) throw new UsageError('--outcome is required');
         if (!TRIAGE_OUTCOMES.includes(outcome)) throw new UsageError(`unknown outcome '${outcome}' (one of ${TRIAGE_OUTCOMES.join(', ')})`);
         const phase = str(flags, 'phase') ?? '23';
-        if (phase !== '23' && phase !== '24') throw new UsageError(`--phase must be 23 or 24, got ${phase}`);
+        if (phase !== '23' && phase !== '24' && phase !== '25') throw new UsageError(`--phase must be 23, 24 or 25, got ${phase}`);
+        if (phase === '25') {
+            // Plan 25-01 (PROTOCOL.md section 11): a Phase 25 closure record only.
+            if (outcome !== 'fixed' || flags['fix-commit'] === undefined) throw new UsageError('--phase 25 is accepted only with --outcome fixed --fix-commit <sha> (the Phase 25 closure record, PROTOCOL.md section 11)');
+            const extra = PHASE25_REFUSED_FLAGS.filter((k) => flags[k] !== undefined);
+            if (extra.length) throw new UsageError(`a Phase 25 closure record carries only --fix-commit, --note and --test-id; refused: ${extra.map((k) => `--${k}`).join(', ')}`);
+            if (flags.status !== undefined) throw new UsageError('--status is not accepted with --phase 25 (a Phase 25 closure record is written fixed)');
+        }
         if (PHASE24_ONLY_OUTCOMES.includes(outcome) && phase !== '24') throw new UsageError(`outcome ${outcome} is valid only with --phase 24`);
         for (const k of ['duplicate-of', 'assertion-edit'])
             if (flags[k] !== undefined && phase !== '24') throw new UsageError(`--${k} is valid only with --phase 24`);
@@ -208,7 +226,8 @@ export function run(argv: string[], io: Io = consoleIo, hooks: SetTriageHooks = 
         if (d.id !== id) throw new Error(`${rel} holds id ${String(d.id)}, not ${id}`);
 
         const prev = isObj(d.triage) ? d.triage : null;
-        const merged: Record<string, unknown> = prev && prev.outcome === outcome ? { ...prev } : {};
+        // A Phase 25 closure record never inherits another phase's fixed block (its proof or rail_test).
+        const merged: Record<string, unknown> = prev && prev.outcome === outcome && (phase !== '25' || prev.phase === '25') ? { ...prev } : {};
         merged.outcome = outcome;
         merged.phase = phase;
         const set = (key: string, value: unknown) => {
@@ -221,7 +240,7 @@ export function run(argv: string[], io: Io = consoleIo, hooks: SetTriageHooks = 
         set('proof', str(flags, 'proof'));
         const fixCommit = str(flags, 'fix-commit');
         if (fixCommit !== undefined) {
-            if (phase !== '24' || outcome !== 'fixed') throw new UsageError('--fix-commit is valid only with --phase 24 --outcome fixed (D-120)');
+            if (phase !== '25' && (phase !== '24' || outcome !== 'fixed')) throw new UsageError('--fix-commit is valid only with --phase 24 --outcome fixed (D-120)');
             if (!ID_RE.sha.test(fixCommit)) throw new UsageError(`--fix-commit ${fixCommit} must be a full 40-hex commit SHA`);
         }
         set('fix_commit', fixCommit);
@@ -249,18 +268,26 @@ export function run(argv: string[], io: Io = consoleIo, hooks: SetTriageHooks = 
         if (ev !== undefined) merged.evidence = ev.map(parseEvidence);
         if (!isStr(merged.note)) throw new UsageError('--note is required (a one-line note), unless the existing triage block with this outcome already has one');
         const repoOf = () => (typeof flags.repo === 'string' ? path.resolve(flags.repo) : repoToplevel(root));
+        // The commits since the Phase 24 freeze (d120.ts's one reading), or the reason they cannot be read.
+        const commitFacts = (): D120Facts | string => {
+            if (hooks.d120Facts) return hooks.d120Facts;
+            const pop = readJson(path.join(root, 'inputs', 'phase24-population.json'), 'inputs/phase24-population.json');
+            const frozen = !pop.error && isObj(pop.data) && ID_RE.sha.test(String(pop.data.frozen_at_sha)) ? String(pop.data.frozen_at_sha) : null;
+            if (!frozen) return 'inputs/phase24-population.json has no frozen_at_sha to read the Phase 24 commits from';
+            const repo = repoOf();
+            return d120GitFacts(repo, frozen, d120Switch(repo, D120_ANCHOR));
+        };
         // D-120: the fix and failing-test commits of a fix_commit record, judged by the one shared rule.
         const d120Problems = (): string[] => {
-            let facts = hooks.d120Facts;
-            if (!facts) {
-                const pop = readJson(path.join(root, 'inputs', 'phase24-population.json'), 'inputs/phase24-population.json');
-                const frozen = !pop.error && isObj(pop.data) && ID_RE.sha.test(String(pop.data.frozen_at_sha)) ? String(pop.data.frozen_at_sha) : null;
-                if (!frozen) return ['inputs/phase24-population.json has no frozen_at_sha to read the Phase 24 commits from'];
-                const repo = repoOf();
-                facts = d120GitFacts(repo, frozen, d120Switch(repo, D120_ANCHOR));
-            }
-            return judgeD120Fix(id, merged.fix_commit, facts);
+            const facts = commitFacts();
+            return typeof facts === 'string' ? [facts] : judgeD120Fix(id, merged.fix_commit, facts);
         };
+        if (phase === '25') {
+            // Plan 25-01: the same rule check.ts --stage triage applies (d120.ts judgePhase25Fix).
+            const facts = commitFacts();
+            const problems = typeof facts === 'string' ? [facts] : judgePhase25Fix(id, merged.fix_commit, facts);
+            if (problems.length) throw new UsageError(`fix_commit refused (Phase 25 closure record): ${problems.join('; ')}`);
+        }
         if (phase === '24') {
             if (outcome === 'confirmed' && !isStr(merged.test_id)) throw new UsageError('a phase-24 confirmed outcome needs --test-id (the finding ID of the test that asserts it)');
             if (outcome === 'fixed') {
