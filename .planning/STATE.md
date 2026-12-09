@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 25
 current_phase_name: Behavior-Neutral Cleanup & Dependencies
 status: executing
-stopped_at: Completed 25-16-PLAN.md
-last_updated: "2026-12-09T20:28:53.965Z"
+stopped_at: Completed 25-17-PLAN.md
+last_updated: "2026-12-09T21:01:13.377Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 25 execution started
-state_head: e4d15c9b3de241a1243ad26e3cad702ddb1a07c9
+state_head: bb0fc6bdf9dc772686a7d4bdbb788d6b82a70e5d
 progress:
   total_phases: 11
   completed_phases: 3
   total_plans: 119
-  completed_plans: 109
+  completed_plans: 110
   percent: 27
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 25 (Behavior-Neutral Cleanup & Dependencies) — EXECUTING
-Plan: 17 of 26
+Plan: 18 of 26
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 25 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -226,11 +226,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 25 P14 | 14 min | 3 tasks | 17 files |
 | Phase 25 P15 | 25min | 2 tasks | 18 files |
 | Phase 25 P16 | 26 min | 2 tasks | 16 files |
+| Phase 25 P17 | 27 min | 2 tasks | 63 files |
 
 ## Session
 
-**Last session:** 2026-12-09T20:28:52.879Z
-**Stopped at:** Completed 25-16-PLAN.md
+**Last session:** 2026-12-09T21:01:12.207Z
+**Stopped at:** Completed 25-17-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -450,3 +451,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 25]: 25-15: src/ has one dotenv caller, loadEnvOnce in src/env/loadEnv.ts (Symbol.for once-guard set before the VITEST gate, explicit path/override:false/quiet:true, shell wins); src/main.ts first imports src/env/loadLegacyLogOrder.ts, which holds LOG_LEVEL back (D-03), so .env LOG_LEVEL now also stays out of process.env for the whole bot process (nothing reads it after load). Scripts switch in 25-16 (legacy variant for pause/resume/db-init/db-upgrade/capture-launch/deploy-honeypot-checker; plain for preflight/audit-honeypot-checker/telegram-login/recover-sell-ladys).
 - [Phase 25]: 25-16: the contracts package's two env entries (contracts/hardhat.config.ts, contracts/scripts/deploy-honeypot-checker.ts) are the one named D-11 exception: they keep their own dotenv call reading the root .env by explicit path (the shared loader resolves .env from the cwd, contracts/); CONTRACTS_ENV_ENTRIES in test/unit/env/entryEnvFirst.test.ts fails on any other dotenv caller under contracts/
 - [Phase 25]: 25-16: every top-level scripts/*.ts is classified in entryEnvFirst.test.ts (ENV_ENTRIES with its D-03 variant, or ENV_FREE_SCRIPTS with a reason); an env-free script whose import closure reaches a loader module fails, and a new script fails until classified
+- [Phase 25]: 25-17 (CLEAN-03): src/anti-rug/registry.ts is the anti-rug position registry state leaf (registerSingleton antiRugRegistry); exitEngine imports unregisterAntiRugPosition and armAntiRugPosition only from it, so import cycle 1 is gone (depcruise: only alphaDrop remains). The reorg restore's re-arm calls the detector's registerAntiRugPosition through bindAntiRugArm (bound as the detector's last statement); armAntiRugPosition returns the bound function's own promise, and unbound it rejects with code ANTIRUG_ARM_UNBOUND into the existing 'anti-rug NOT re-armed' alert. The registry takes no type import from lpBaseline (that would re-form a cycle under tsPreCompilationDeps).
+
+### Blockers
+
+- Plan 25-17: check.ts --stage phase24 --through-wave D is fail=1. AUD-ANTIRUG-008's proven fixedBug claim allowlist-rpc-failure-inconsistent (proof 150873f) had its actual text changed by the planned rename sc.graph.detector.getRegisteredPositions -> sc.graph.registry.getRegisteredPositions (commit 081e7eb2; the plan's own verify and D-ROLLBACK require it). Only an independent gate reviewer may record the assertion edit (set-triage --id AUD-ANTIRUG-008 --phase 24 --outcome fixed --assertion-edit, verdict equivalent proposed; the four hashes are in 25-17-SUMMARY.md Issues Encountered). The W3 gate (25-21) expects this stage to pass.
