@@ -2,4 +2,4 @@
 # GSD intel files are hash-tracked (.last-refresh.json); keep LF so checkouts do not fake drift
 .planning/intel/** text eol=lf
 # AUD-OD21-001: the Ignition deployment record is stored and checked out byte-for-byte (no line-ending conversion)
-ignition/deployments/** -text
+contracts/ignition/deployments/** -text
