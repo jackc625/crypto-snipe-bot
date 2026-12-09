@@ -104,7 +104,6 @@ interface LaunchFixture {
 describe('Phase 21 plan 21-04 — exit_state persists identically across a restart (EXIT-LIVE-02)', () => {
     let provider: ethers.JsonRpcProvider;
     let wallet: ethers.Wallet;
-    let chainGuardOk = false;
     let thirdPartyFence: ThirdPartyHttpFence | null = null;
     let checkerArtifact: { abi: unknown[]; bytecode: string } | null = null;
 
@@ -124,22 +123,17 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
 
         // D-GATE-BOTH-LAYERS layer b: guard BEFORE any transaction. NEVER run
         // against real mainnet without ALLOW_REAL_MAINNET=1.
-        try {
-            await requireRealMainnetGate(provider);
-            chainGuardOk = true;
-        } catch (err) {
-            // eslint-disable-next-line no-console
-            console.warn(`realMainnetGate blocked: ${(err as Error).message}`);
-            chainGuardOk = false;
-            return;
-        }
+        // Plan 25-06 (AC-29): a tripped gate throws out of this hook, failing the file.
+        await requireRealMainnetGate(provider);
 
         // Fork-only signer (D-TEST-WALLET-FORKONLY). NEVER the prod wallet key.
         wallet = new ethers.Wallet(FORK_ONLY_TEST_KEY, provider);
 
-        if (fs.existsSync(HONEYPOT_CHECKER_ARTIFACT)) {
-            checkerArtifact = JSON.parse(fs.readFileSync(HONEYPOT_CHECKER_ARTIFACT, 'utf-8'));
+        // A missing compiled artifact fails the run (plan 25-06, AC-28).
+        if (!fs.existsSync(HONEYPOT_CHECKER_ARTIFACT)) {
+            throw new Error(`compiled artifact missing: ${HONEYPOT_CHECKER_ARTIFACT} (test/fork/setup.ts compiles before the run)`);
         }
+        checkerArtifact = JSON.parse(fs.readFileSync(HONEYPOT_CHECKER_ARTIFACT, 'utf-8'));
 
         // Plan 24-04 repair (AUD-TESTI-017's live third-party API leg): the real V2 handler's safety
         // bank calls the public Unicrypt lock API through axios; in the operator's first fork run that
@@ -289,11 +283,6 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
     // adds the higher-fidelity real-poll-loop variant.
     // =====================================================================
     it('reloads identical high_water_mark / trailing_activated / partial_tiers_completed after a module-level restart', async () => {
-        if (!chainGuardOk) {
-            console.warn('chainGuardOk=false — skipping (real-mainnet gate).');
-            return;
-        }
-
         // A real `trades` row so exit_state.trade_id satisfies its FK -> trades(id).
         // NOTE: since plan 24-09 Task 8 (AUD-DB-002, D-21, schema version 10) a buy's
         // amount_in is stored in WEI, matching the real buy path (src/bot.ts records
@@ -414,14 +403,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
     // documents and exercises the genuine poll-loop write path.
     // =====================================================================
     it('reloads identical columns when state was advanced by the REAL exit-monitor poll loop', async () => {
-        if (!chainGuardOk) {
-            console.warn('chainGuardOk=false — skipping (real-mainnet gate).');
-            return;
-        }
-        if (!checkerArtifact) {
-            console.warn('HoneypotChecker artifact not compiled — skipping live-buy variant.');
-            return;
-        }
+        if (!checkerArtifact) throw new Error(`compiled artifact missing: ${HONEYPOT_CHECKER_ARTIFACT}`);
 
         const fixture: LaunchFixture = JSON.parse(fs.readFileSync(BOBO_FIXTURE, 'utf-8'));
         const forkBlock = fixture.settledForkBlock ?? fixture.forkBlockNumber;
@@ -588,11 +570,6 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
     // from the DB row via the separate read-only connection — never an op-log line.
     // =====================================================================
     it('a restart resumes an exit_failed_held row into monitoring + re-registers anti-rug', async () => {
-        if (!chainGuardOk) {
-            console.warn('chainGuardOk=false — skipping (real-mainnet gate).');
-            return;
-        }
-
         const fixture: LaunchFixture = JSON.parse(fs.readFileSync(BOBO_FIXTURE, 'utf-8'));
         const token = fixture.tokenAddress;
         const pair = fixture.pairAddress as string;

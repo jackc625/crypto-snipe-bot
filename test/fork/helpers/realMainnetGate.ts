@@ -2,7 +2,9 @@
 // Phase 21 plan 21-02 Task 1 — EXIT-LIVE-08 test-safety gate (D-GATE-BOTH-LAYERS layer b).
 //
 // Centralizes the chainId===1 / ALLOW_REAL_MAINNET=1 guard that previously
-// lived inline in honeypotChecker.fork.test.ts:57-63 (`isHardhatFork`). This is
+// lived inline in honeypotChecker.fork.test.ts:57-63. Plan 25-06 deleted the
+// boolean predicate that resolved false instead of throwing (D-ROLLBACK: no
+// caller was left once every fork file used the throwing gate). This is
 // PURE test infrastructure (D-ROLLBACK): there is no production-code change and
 // no bypass beyond the explicit ALLOW_REAL_MAINNET=1 opt-in.
 //
@@ -14,7 +16,7 @@
 //       reports 31337, so this layer passes for that node; a node already on
 //       127.0.0.1:8545 makes the spawn fail with EADDRINUSE instead); and
 //   (b) every fork test file that talks to the node calls it, awaited, in its
-//       before-hook and outside any try block, so a node answering chainId 1
+//       before-hook and outside any try-catch, so a node answering chainId 1
 //       fails that file (test/unit/forkHarnessGuards.test.ts checks every file
 //       statically and the gate against a loopback chainId-1 node).
 // No fork file holds its own chainId predicate. CI NEVER sets ALLOW_REAL_MAINNET.
@@ -35,25 +37,6 @@ import { ethers } from 'ethers';
  */
 export const FORK_ONLY_TEST_KEY =
     '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
-
-/**
- * The centralized fork predicate (D-GATE-BOTH-LAYERS).
- *
- * Copied verbatim from honeypotChecker.fork.test.ts:57-63 so there is a single
- * source of truth for the gate logic.
- *
- * Resolves `true` when it is safe to transact — i.e. the connected provider is
- * NOT real mainnet (chainId !== 1), OR the operator has explicitly opted in via
- * ALLOW_REAL_MAINNET=1. Resolves `false` when the provider reports chainId 1 and
- * the gate is unset.
- */
-export function isHardhatFork(provider: ethers.JsonRpcProvider): Promise<boolean> {
-    return provider.getNetwork().then((n) => {
-        // hardhat node default chainId is 31337; mainnet is 1.
-        // Per Pitfall F: only allow chainId !== 1 OR ALLOW_REAL_MAINNET=1.
-        return Number(n.chainId) !== 1 || process.env.ALLOW_REAL_MAINNET === '1';
-    });
-}
 
 /**
  * Per-test decorator (D-GATE-BOTH-LAYERS layer b).

@@ -27,6 +27,7 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { JsonRpcProvider } from 'ethers';
+import { requireRealMainnetGate } from './helpers/realMainnetGate';
 
 /** The local Hardhat fork node test/fork/setup.ts starts (loopback; the only node this file talks to). */
 const LOCAL_FORK_URL = 'http://127.0.0.1:8545';
@@ -42,6 +43,10 @@ describe('HONEY-03: HoneypotChecker deployed on ETH', () => {
 
     beforeAll(async () => {
         provider = new JsonRpcProvider(LOCAL_FORK_URL);
+        // Shared chainId tripwire (plan 25-06, AC-29; AUD-TESTI-024): the local fork reports 31337;
+        // a node answering chainId 1 throws here, so this file fails. (The forkedNetwork chain id 1
+        // asserted below is the network the fork copies, read through hardhat_metadata.)
+        await requireRealMainnetGate(provider);
         const { buildChainRegistry } = await import('../../src/chainRegistry');
         resolvedAddress = buildChainRegistry().get('eth')?.honeypotChecker.deployedAddress ?? null;
     });

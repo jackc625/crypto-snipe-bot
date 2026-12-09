@@ -58,7 +58,7 @@
 // V3 honeypot unit/integration tests, e.g. v3HoneypotIntegration.test.ts).
 // =====================================================================
 
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, type TestContext } from 'vitest';
 import { ethers } from 'ethers';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -135,7 +135,6 @@ const HONEYPOT_CHECKER_ARTIFACT = path.resolve(
 describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (EXIT-LIVE-09)', () => {
     let provider: ethers.JsonRpcProvider;
     let wallet: ethers.Wallet;
-    let chainGuardOk = false;
     let thirdPartyFence: ThirdPartyHttpFence | null = null;
     let checkerArtifact: { abi: unknown[]; bytecode: string } | null = null;
     // Imported lazily AFTER DB_PATH is set (so they bind to the temp DB).
@@ -152,22 +151,17 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
         provider = new ethers.JsonRpcProvider(PROVIDER_URL, undefined, { cacheTimeout: -1 });
 
         // D-GATE-BOTH-LAYERS layer b: guard BEFORE any transaction.
-        try {
-            await requireRealMainnetGate(provider);
-            chainGuardOk = true;
-        } catch (err) {
-            // eslint-disable-next-line no-console
-            console.warn(`realMainnetGate blocked: ${(err as Error).message}`);
-            chainGuardOk = false;
-            return;
-        }
+        // Plan 25-06 (AC-29): a tripped gate throws out of this hook, failing the file.
+        await requireRealMainnetGate(provider);
 
         // Fork-only signer (D-TEST-WALLET-FORKONLY). NEVER process.env.PRIVATE_KEY.
         wallet = new ethers.Wallet(FORK_ONLY_TEST_KEY, provider);
 
-        if (fs.existsSync(HONEYPOT_CHECKER_ARTIFACT)) {
-            checkerArtifact = JSON.parse(fs.readFileSync(HONEYPOT_CHECKER_ARTIFACT, 'utf-8'));
+        // A missing compiled artifact fails the run (plan 25-06, AC-28).
+        if (!fs.existsSync(HONEYPOT_CHECKER_ARTIFACT)) {
+            throw new Error(`compiled artifact missing: ${HONEYPOT_CHECKER_ARTIFACT} (test/fork/setup.ts compiles before the run)`);
         }
+        checkerArtifact = JSON.parse(fs.readFileSync(HONEYPOT_CHECKER_ARTIFACT, 'utf-8'));
 
         // Plan 24-04 repair (AUD-TESTI-017's live third-party API leg): the real V2 handler's safety
         // bank calls the public Unicrypt lock API through axios; in the operator's first fork run that
@@ -477,21 +471,13 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
         const fixture = loadFixture(file);
         const forkBlock = fixture.settledForkBlock ?? fixture.forkBlockNumber;
 
-        it(`${fixture.slug} (${fixture.dexType}, ${fixture.expectedExitPath}) drives the REAL handler`, async () => {
-            if (!chainGuardOk) {
-                console.warn(`${fixture.slug}: chainGuardOk=false — skipping (real-mainnet gate).`);
-                return;
-            }
-
+        it(`${fixture.slug} (${fixture.dexType}, ${fixture.expectedExitPath}) drives the REAL handler`, async (testCtx: TestContext) => {
             // A null fork pin would mean an archive-RPC block-pin failure; the
             // Task-2 precheck PASSED and all fixtures carry resolved pins, so this
-            // is not expected. A null pin is skipped ONLY when the archive-RPC
-            // blocker is recorded in the README (never silently).
+            // is not expected. A null pin is a Vitest skip with its reason, never a
+            // silent pass (plan 25-06, AC-28).
             if (forkBlock === null) {
-                console.warn(
-                    `${fixture.slug}: fork block is null — skip per README Outstanding tracker / recorded archive-RPC blocker.`,
-                );
-                return;
+                testCtx.skip(`${fixture.slug}: fork block is null — skip per README Outstanding tracker / recorded archive-RPC blocker.`);
             }
 
             await repinFundAndMine(forkBlock);
@@ -581,10 +567,6 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
     }
 
     it('drives the REAL handler (not a manual swap) — handler-export sanity', () => {
-        if (!chainGuardOk) {
-            console.warn('chainGuardOk=false — skipping handler-export sanity.');
-            return;
-        }
         expect(typeof bot.handleNewPairForChain).toBe('function');
         expect(typeof bot.handleNewV3PoolForChain).toBe('function');
     });

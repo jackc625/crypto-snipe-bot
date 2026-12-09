@@ -11,7 +11,7 @@
 //         form has no reason slot, so it is refused);
 //       - every file that builds a provider for the fork node calls the one shared
 //         requireRealMainnetGate from test/fork/helpers/realMainnetGate (or reaches it through
-//         phase24/forkKit's prepareFork), awaited and outside any try block, so a tripped gate
+//         phase24/forkKit's prepareFork), awaited and outside any try-catch, so a tripped gate
 //         throws out of the hook; and no file holds its own chainId predicate;
 //       - the files that talk to no node are the named NODE_FREE list below, each with its reason.
 //   (b) `AC-28 zero-executed:` — scripts/run-fork-suite.ts judgeForkReport on synthetic Vitest JSON
@@ -106,9 +106,10 @@ function importsOf(sf: ts.SourceFile): Map<string, { from: string; name: string 
     return out;
 }
 
+/** True when the node sits in the try block of a try that has a catch (a try/finally lets the throw out). */
 function isInsideTryBlock(node: ts.Node): boolean {
     for (let n: ts.Node = node; n.parent; n = n.parent) {
-        if (ts.isTryStatement(n.parent) && n.parent.tryBlock === n) return true;
+        if (ts.isTryStatement(n.parent) && n.parent.tryBlock === n && n.parent.catchClause) return true;
         if (ts.isFunctionLike(n.parent)) return false;
     }
     return false;
@@ -226,7 +227,7 @@ function gateProblems(sf: ts.SourceFile): string[] {
     }
     for (const c of gate) {
         if (!isAwaited(c)) out.push(`${r}:${lineOf(sf, c)} requireRealMainnetGate is not awaited`);
-        if (isInsideTryBlock(c)) out.push(`${r}:${lineOf(sf, c)} requireRealMainnetGate inside a try block: a tripped gate must throw out of the hook`);
+        if (isInsideTryBlock(c)) out.push(`${r}:${lineOf(sf, c)} requireRealMainnetGate inside a try block with a catch: a tripped gate must throw out of the hook`);
     }
     return out;
 }
@@ -286,11 +287,11 @@ describe('R10 fork harness guards (AUD-TESTI-021, AUD-TESTI-024)', () => {
             }
         });
 
-        it('AC-29 static: every node-talking fork file calls the shared requireRealMainnetGate, awaited and outside any try block', () => {
+        it('AC-29 static: every node-talking fork file calls the shared requireRealMainnetGate, awaited and outside any try-catch', () => {
             expectNone(sources.flatMap(gateProblems));
         });
 
-        it('AC-29 static: forkKit prepareFork reaches the shared gate, awaited and outside any try block', () => {
+        it('AC-29 static: forkKit prepareFork reaches the shared gate, awaited and outside any try-catch', () => {
             const kit = parse(path.join(REPO, FORK_KIT));
             const calls = importedCalls(kit, GATE_HELPER, 'requireRealMainnetGate').filter((c) => {
                 for (let p: ts.Node = c; p.parent; p = p.parent) {

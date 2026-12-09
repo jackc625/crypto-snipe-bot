@@ -10,13 +10,14 @@
 //   6.   HORSE V2 mainnet fork replay (eth-v2-horse.json) — fork-pin to
 //        forkBlockNumber, inject synthetic baseline, replay lpRemovalBlock
 //        via provider.send('hardhat_mine'), assert evaluator returns
-//        verdict='unsafe' with all 3 signals tripped. Default-SKIPPED unless
-//        ALLOW_REAL_MAINNET=1 AND an archive RPC URL is configured.
+//        verdict='unsafe' with all 3 signals tripped. Fails by name (never
+//        skips) when ETH_FORK_RPC_URL is unset or the fork cannot be re-pinned.
 //
-// Pitfall F (Phase 18 honeypotChecker.fork.test.ts:57-63): chainId guard.
-// Tests do NOT run against real mainnet without explicit ALLOW_REAL_MAINNET=1
-// env gate. The hardhat node defaults to chainId 31337 even when forking
-// mainnet, so the local fork passes the guard naturally.
+// chainId tripwire (plan 25-06, AC-29): beforeAll calls the shared
+// requireRealMainnetGate (test/fork/helpers/realMainnetGate.ts), which throws
+// on a node reporting chainId 1 without ALLOW_REAL_MAINNET=1, so this file
+// fails. The local hardhat fork reports 31337 and passes. A missing RugPull
+// artifact also throws in beforeAll (AC-28).
 //
 // All RugPull mode tests follow the same shape:
 //   1. Deploy RugPull(name, symbol, mode, rugDestination).
@@ -51,6 +52,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { resolveForkRpcUrl, hasForkRpcUrl } from './helpers/forkRpcUrl';
 import { redactForkError } from './helpers/redactForkUrl';
+import { requireRealMainnetGate } from './helpers/realMainnetGate';
 
 // ---------------------------------------------------------------------------
 // Module-level state + mocks
@@ -183,26 +185,7 @@ vi.mock('ethers', async () => {
     };
 });
 
-// ---------------------------------------------------------------------------
-// chainGuard helper — Phase 18 pattern (honeypotChecker.fork.test.ts:57-63).
-// ---------------------------------------------------------------------------
-
 const PROVIDER_URL = 'http://127.0.0.1:8545';
-
-async function isHardhatFork(): Promise<boolean> {
-    // Lazy import of the REAL ethers (the vi.mock above only re-exports the
-    // Contract class; JsonRpcProvider is from `...actual`).
-    const actual = await vi.importActual<typeof import('ethers')>('ethers');
-    const probeProvider = new actual.ethers.JsonRpcProvider(PROVIDER_URL);
-    try {
-        const network = await probeProvider.getNetwork();
-        const chainId = Number(network.chainId);
-        return chainId !== 1 || process.env.ALLOW_REAL_MAINNET === '1';
-    } catch {
-        // Hardhat node not running → cannot run fork tests; skip gracefully.
-        return false;
-    }
-}
 
 // Real Uniswap V2 mainnet addresses available on the fork.
 const UNISWAP_V2_FACTORY = '0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f';
@@ -457,22 +440,28 @@ function makeV3CollectLog(
 // Lifecycle
 // ---------------------------------------------------------------------------
 
-let chainGuardOk = false;
 let rugArtifact: { abi: unknown[]; bytecode: string };
 
 beforeAll(async () => {
-    chainGuardOk = await isHardhatFork();
+    // Shared chainId tripwire (plan 25-06, AC-29): throws on a chainId-1 node, so the file fails.
+    // The REAL ethers JsonRpcProvider (the vi.mock above replaces only Contract).
+    const actual = await vi.importActual<typeof import('ethers')>('ethers');
+    const probeProvider = new actual.ethers.JsonRpcProvider(PROVIDER_URL);
+    try {
+        await requireRealMainnetGate(probeProvider);
+    } finally {
+        probeProvider.destroy();
+    }
 
-    // Load RugPull.sol artifact regardless of chainGuard (so the array dispatch
-    // in describe.each can reference it; tests that need a deployed instance
-    // bail out early on chainGuardOk=false).
+    // A missing compiled artifact fails the run (AC-28).
     const rugArtifactPath = path.resolve(
         __dirname,
         '../../artifacts/test/fixtures/contracts/RugPull.sol/RugPull.json',
     );
-    if (fs.existsSync(rugArtifactPath)) {
-        rugArtifact = JSON.parse(fs.readFileSync(rugArtifactPath, 'utf-8'));
+    if (!fs.existsSync(rugArtifactPath)) {
+        throw new Error(`compiled artifact missing: ${rugArtifactPath} (test/fork/setup.ts compiles before the run)`);
     }
+    rugArtifact = JSON.parse(fs.readFileSync(rugArtifactPath, 'utf-8'));
 }, 90000);
 
 beforeEach(() => {
@@ -533,11 +522,6 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
     // ---------------------------------------------------------------------
 
     it('Task-1 smoke: RugPull.json artifact loaded with abi + bytecode', () => {
-        if (!chainGuardOk) {
-            console.warn(
-                'chainGuardOk=false (hardhat node not running OR chainId=1 without ALLOW_REAL_MAINNET=1) — skipping deploy assertion',
-            );
-        }
         expect(rugArtifact).toBeDefined();
         expect(rugArtifact.abi).toBeDefined();
         expect(rugArtifact.bytecode).toBeDefined();
@@ -563,7 +547,7 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
     // For modes 3-4 (V3), the test relies on the Contract mock dispatching
     // to poolLiquidity + quoteExactInputSingle.staticCall.
     //
-    // The RugPull artifact load + chainGuard establishes that the contract
+    // The RugPull artifact load + the shared gate establish that the contract
     // would compile and could be deployed against the hardhat fork; the
     // tests assert the END-TO-END behaviour without requiring an actual
     // deploy + executeRug round-trip (which the Contract mocking precludes).
@@ -753,12 +737,8 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
 
         it('HORSE V2 rug fixture: forkBlockNumber resolved → multi-signal unsafe; missing addresses → skipped per Wave-1 follow-up', async () => {
             // Phase 24 plan 24-04 (AC-52): every condition that used to skip this replay and report
-            // green now fails it by name.
-            if (!chainGuardOk) {
-                throw new Error(
-                    'HORSE replay cannot run: the fork node is not usable (no Hardhat node on 127.0.0.1:8545, or it reports chainId 1 without ALLOW_REAL_MAINNET=1)',
-                );
-            }
+            // green now fails it by name. An unusable or chainId-1 node already failed beforeAll's
+            // shared gate (plan 25-06).
             if (!fs.existsSync(fixturePath)) {
                 throw new Error(`HORSE replay cannot run: fixture not found: ${fixturePath}`);
             }

@@ -20,6 +20,7 @@ import { ethers } from 'ethers';
 import { HARDCODED_V3_ALLOWLIST } from '../../../src/chainRegistry';
 import { pinFork, recordForkResult, validateForkFixture } from './forkResults';
 import { V3_NPM, V3_NPM_ABI, localForkProvider, fixtureFile, getLogsChunked, FIXTURES } from './forkKit';
+import { requireRealMainnetGate } from '../helpers/realMainnetGate';
 
 const POOL_EVENTS = new ethers.Interface([
     'event Mint(address sender, address indexed owner, int24 indexed tickLower, int24 indexed tickUpper, uint128 amount, uint256 amount0, uint256 amount1)',
@@ -28,8 +29,11 @@ const NPM_IFACE = new ethers.Interface(V3_NPM_ABI);
 
 let provider: ethers.JsonRpcProvider;
 
-beforeAll(() => {
+beforeAll(async () => {
     provider = localForkProvider();
+    // Shared chainId tripwire (plan 25-06, AC-29): this file only reads, but every file that talks
+    // to the fork node refuses a chainId-1 node the same way.
+    await requireRealMainnetGate(provider);
 });
 
 afterAll(() => {

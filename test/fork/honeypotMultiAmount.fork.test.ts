@@ -35,12 +35,16 @@
 //   (D-AGGREGATION semantic is identical between mock and fork — the
 //   aggregation logic doesn't care about the source of the ProbeOutcome).
 //
-// chainId guard per Pitfall F is inherited from the fork suite scaffolding.
+// chainId tripwire (plan 25-06, AC-29): beforeAll calls the shared
+// requireRealMainnetGate (test/fork/helpers/realMainnetGate.ts), which throws
+// on a node reporting chainId 1 without ALLOW_REAL_MAINNET=1, so this file
+// fails. A missing compiled artifact also throws (AC-28).
 
 import { describe, it, expect, beforeAll } from 'vitest';
 import { ethers } from 'ethers';
 import * as fs from 'fs';
 import * as path from 'path';
+import { requireRealMainnetGate } from './helpers/realMainnetGate';
 
 const UNISWAP_V2_FACTORY = '0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f';
 const UNISWAP_V2_ROUTER = '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D';
@@ -72,7 +76,6 @@ describe('Phase 18 plan 18-09 Task 3 — multi-amount fork tests (mode-4 amountT
     let checkerArtifact: { abi: unknown[]; bytecode: string };
     let honeypotArtifact: { abi: unknown[]; bytecode: string };
     let checkerAddress: string;
-    let chainGuardOk = false;
 
     beforeAll(async () => {
         provider = new ethers.JsonRpcProvider('http://127.0.0.1:8545', undefined, {
@@ -80,9 +83,8 @@ describe('Phase 18 plan 18-09 Task 3 — multi-amount fork tests (mode-4 amountT
         });
         deployer = new ethers.Wallet(DEPLOYER_PRIVATE_KEY, provider);
 
-        const net = await provider.getNetwork();
-        chainGuardOk = Number(net.chainId) !== 1 || process.env.ALLOW_REAL_MAINNET === '1';
-        if (!chainGuardOk) return;
+        // Shared chainId tripwire (plan 25-06, AC-29): throws on a chainId-1 node, before any deploy.
+        await requireRealMainnetGate(provider);
 
         const checkerArtifactPath = path.resolve(
             __dirname,
@@ -92,6 +94,10 @@ describe('Phase 18 plan 18-09 Task 3 — multi-amount fork tests (mode-4 amountT
             __dirname,
             '../../artifacts/test/fixtures/contracts/Honeypot.sol/Honeypot.json',
         );
+        // A missing compiled artifact fails the run (plan 25-06, AC-28).
+        for (const p of [checkerArtifactPath, honeypotArtifactPath]) {
+            if (!fs.existsSync(p)) throw new Error(`compiled artifact missing: ${p} (test/fork/setup.ts compiles before the run)`);
+        }
         checkerArtifact = JSON.parse(fs.readFileSync(checkerArtifactPath, 'utf-8'));
         honeypotArtifact = JSON.parse(fs.readFileSync(honeypotArtifactPath, 'utf-8'));
 
@@ -159,7 +165,7 @@ describe('Phase 18 plan 18-09 Task 3 — multi-amount fork tests (mode-4 amountT
             // (100000 tokens >> 30 token threshold). That's expected;
             // the wrapper still fails-closed at the buy leg because
             // there's no pool to route through.
-            console.warn(
+            console.log(
                 `mode-4 honeypot addLiquidityETH failed (expected if threshold is low): ${(e as Error).message?.slice(0, 80)}`,
             );
         }
@@ -197,11 +203,6 @@ describe('Phase 18 plan 18-09 Task 3 — multi-amount fork tests (mode-4 amountT
     };
 
     it('Test 7: amountTierThreshold between 1% and 50% probe sizes → 50%+100% probes revert → overall unsafe', async () => {
-        if (!chainGuardOk) {
-            console.warn('chainGuardOk=false — skipping');
-            return;
-        }
-
         // The threshold applies to TOKEN-side transfers during the V2 router swap
         // (router → checker contract → router → pair → checker on the sell back).
         // For a 1 ETH-paired 100k-token pool, snipeAmount=0.003 ETH buys roughly
@@ -232,11 +233,6 @@ describe('Phase 18 plan 18-09 Task 3 — multi-amount fork tests (mode-4 amountT
     }, 60000);
 
     it('Test 8 (tightened): amountTierThreshold ABOVE 100% probe → no probe reverts → overall safe', async () => {
-        if (!chainGuardOk) {
-            console.warn('chainGuardOk=false — skipping');
-            return;
-        }
-
         // Per the file-header note, Test 8 as literally written in the plan
         // ("1%-only reverts, 50%/100% safe → advisory") cannot be expressed
         // with mode-4 since any threshold below the 1% probe is also below

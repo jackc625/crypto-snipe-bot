@@ -111,7 +111,6 @@ interface LaunchFixture {
 describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork wiring (STOP-THE-LINE-05-B)', () => {
     let provider: ethers.JsonRpcProvider;
     let wallet: ethers.Wallet;
-    let chainGuardOk = false;
 
     // Imported lazily AFTER DB_PATH is set (so they bind to the temp DB).
     /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -127,15 +126,8 @@ describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork
 
         // D-GATE-BOTH-LAYERS layer b: guard BEFORE any transaction. NEVER run
         // against real mainnet without ALLOW_REAL_MAINNET=1.
-        try {
-            await requireRealMainnetGate(provider);
-            chainGuardOk = true;
-        } catch (err) {
-            // eslint-disable-next-line no-console
-            console.warn(`realMainnetGate blocked: ${(err as Error).message}`);
-            chainGuardOk = false;
-            return;
-        }
+        // Plan 25-06 (AC-29): a tripped gate throws out of this hook, failing the file.
+        await requireRealMainnetGate(provider);
 
         // Fork-only signer (D-TEST-WALLET-FORKONLY): the throwaway Hardhat
         // account #0 key, NEVER the funded prod wallet key.
@@ -241,14 +233,6 @@ describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork
     // (c) the position registered for anti-rug, (d) the exit monitor armed.
     // =====================================================================
     it('deliberate buy LANDS on the fork and wires register -> monitor: real hash + trades row + anti-rug registered + exit monitor armed', async () => {
-        if (!chainGuardOk) {
-            // env condition (the captureRehearsal precedent): the fork node was
-            // unavailable / reported chainId 1 without the opt-in. NOT a code
-            // regression — the test body is correct and runs when a fork RPC is up.
-            console.warn('chainGuardOk=false — skipping (real-mainnet gate / fork RPC unavailable).');
-            return;
-        }
-
         const fixture: LaunchFixture = JSON.parse(fs.readFileSync(LADYS_FIXTURE, 'utf-8'));
         const forkBlock = fixture.settledForkBlock ?? fixture.forkBlockNumber;
         expect(forkBlock, 'LADYS fixture must carry a resolved fork pin').not.toBeNull();
@@ -348,10 +332,6 @@ describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork
     }, 240000);
 
     it('drives the REAL executeDeliberateBuy (not a mock) — handler-export sanity', () => {
-        if (!chainGuardOk) {
-            console.warn('chainGuardOk=false — skipping handler-export sanity.');
-            return;
-        }
         // The wiring proof drives the REAL exported engine path. This guards the
         // acceptance criterion that executeDeliberateBuy (the real bot.ts path) is
         // the buy mechanism under rehearsal — not a mock / manual swap.

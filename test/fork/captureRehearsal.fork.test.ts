@@ -139,7 +139,6 @@ interface OpEntry {
 describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D-FORK-REHEARSAL)', () => {
     let provider: ethers.JsonRpcProvider;
     let wallet: ethers.Wallet;
-    let chainGuardOk = false;
     let thirdPartyFence: ThirdPartyHttpFence | null = null;
     let checkerArtifact: { abi: unknown[]; bytecode: string } | null = null;
 
@@ -160,23 +159,18 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
 
         // D-GATE-BOTH-LAYERS layer b: guard BEFORE any transaction. NEVER run
         // against real mainnet without ALLOW_REAL_MAINNET=1.
-        try {
-            await requireRealMainnetGate(provider);
-            chainGuardOk = true;
-        } catch (err) {
-            // eslint-disable-next-line no-console
-            console.warn(`realMainnetGate blocked: ${(err as Error).message}`);
-            chainGuardOk = false;
-            return;
-        }
+        // Plan 25-06 (AC-29): a tripped gate throws out of this hook, failing the file.
+        await requireRealMainnetGate(provider);
 
         // Fork-only signer (D-TEST-WALLET-FORKONLY): the throwaway Hardhat
         // account #0 key, NEVER the funded prod wallet key.
         wallet = new ethers.Wallet(FORK_ONLY_TEST_KEY, provider);
 
-        if (fs.existsSync(HONEYPOT_CHECKER_ARTIFACT)) {
-            checkerArtifact = JSON.parse(fs.readFileSync(HONEYPOT_CHECKER_ARTIFACT, 'utf-8'));
+        // A missing compiled artifact fails the run (plan 25-06, AC-28).
+        if (!fs.existsSync(HONEYPOT_CHECKER_ARTIFACT)) {
+            throw new Error(`compiled artifact missing: ${HONEYPOT_CHECKER_ARTIFACT} (test/fork/setup.ts compiles before the run)`);
         }
+        checkerArtifact = JSON.parse(fs.readFileSync(HONEYPOT_CHECKER_ARTIFACT, 'utf-8'));
 
         // Plan 24-04 repair (AUD-TESTI-017's live third-party API leg): the real V2 handler's safety
         // bank calls the public Unicrypt lock API through axios; in the operator's first fork run that
@@ -324,14 +318,7 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
     // non-null trades.amount_out (via decodeReceipt), end-to-end, on a V2 token.
     // =====================================================================
     it('bot-buys a V2 token, a tight stop fires the engine poll loop sell, and trades.amount_out is non-null', async () => {
-        if (!chainGuardOk) {
-            console.warn('chainGuardOk=false — skipping (real-mainnet gate).');
-            return;
-        }
-        if (!checkerArtifact) {
-            console.warn('HoneypotChecker artifact not compiled — skipping rehearsal.');
-            return;
-        }
+        if (!checkerArtifact) throw new Error(`compiled artifact missing: ${HONEYPOT_CHECKER_ARTIFACT}`);
 
         const fixture: LaunchFixture = JSON.parse(fs.readFileSync(LADYS_FIXTURE, 'utf-8'));
         const forkBlock = fixture.settledForkBlock ?? fixture.forkBlockNumber;
@@ -573,10 +560,6 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
     }, 240000);
 
     it('drives the REAL handler (not a manual swap) — handler-export sanity', () => {
-        if (!chainGuardOk) {
-            console.warn('chainGuardOk=false — skipping handler-export sanity.');
-            return;
-        }
         // The rehearsal obtains the position via the REAL buy path. This guards
         // the acceptance criterion that the handler (not a manual swapExact* call)
         // is the buy mechanism under rehearsal.
