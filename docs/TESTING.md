@@ -23,7 +23,7 @@ The `--legacy-peer-deps` flag matches the install step used by CI (`.github/work
 
 ### Fork-test prerequisites
 
-The `fork` project requires a JSON-RPC URL pointing to a real Ethereum mainnet node (Alchemy, Infura, etc.). Set **either** `ETH_FORK_RPC_URL` **or** `ALCHEMY_URL` in your environment before invoking `npm run test:fork`; the global setup hook in `test/fork/setup.ts` throws if neither is present. The setup hook also runs `npx hardhat compile --quiet` to produce contract artifacts and then spawns `npx hardhat node --fork <rpc> --port 8545`, waiting up to 30 s for the `Started HTTP` log line.
+The `fork` project requires a JSON-RPC URL pointing to a real Ethereum mainnet node (Alchemy, Infura, etc.). Set `ETH_FORK_RPC_URL` in your shell before invoking `npm run test:fork`; it is read from the shell only (never from `.env`, and there is no fallback to any other variable), and the global setup hook in `test/fork/setup.ts` throws if it is missing. The setup hook also runs `npx hardhat compile --quiet` to produce contract artifacts and then spawns `npx hardhat node --fork <rpc> --port 8545`, waiting up to 30 s for the `Started HTTP` log line.
 
 ## Running Tests
 

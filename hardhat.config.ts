@@ -6,7 +6,10 @@ import * as path from "path";
 import * as fs from "fs";
 import * as dotenv from "dotenv";
 
-dotenv.config();
+// R10, AC-27: the fork rails preload installs this state in every harness Hardhat child, which must never read .env.
+if (!(globalThis as Record<symbol, unknown>)[Symbol.for('crypto-snipe-bot.rails')]) {
+  dotenv.config();
+}
 
 // Plan 18-01 Task 1 (Rule 3 — blocking fix): the contrived 5-mode honeypot
 // fixture lives at test/fixtures/contracts/Honeypot.sol per the plan's pinned
@@ -95,8 +98,8 @@ const config: HardhatUserConfig = {
       : {}),
     hardhat: {
       forking: {
-        url: process.env.ETH_FORK_RPC_URL || process.env.ALCHEMY_URL || '',
-        enabled: !!process.env.ETH_FORK_RPC_URL || !!process.env.ALCHEMY_URL,
+        url: process.env.ETH_FORK_RPC_URL || '',
+        enabled: !!process.env.ETH_FORK_RPC_URL,
       },
     },
   },

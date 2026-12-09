@@ -4,7 +4,8 @@
 //
 // TypeScript compiler API over source text only: no fork test file is imported, setup() is never
 // called and Hardhat is never started. The checks:
-//   (a) no .ts file under test/fork names the old fallback variable;
+//   (a) no .ts file under test/fork names the old fallback variable (sole exemption, 25-05 AC-27:
+//       an element of a delete-only DROPPED_KEYS list, which removes it from a child env);
 //   (b) ETH_FORK_RPC_URL is read only by test/fork/helpers/forkRpcUrl.ts (and the rails tests);
 //   (c) outside test/fork/rails/, every process.env.<KEY> read is a key the same file assigns,
 //       or ALLOW_REAL_MAINNET (a FORK_SHELL_KEY). A test cannot silently depend on a value the
@@ -75,12 +76,62 @@ function isRailsFile(rel: string): boolean {
 
 // ---- (a) ---------------------------------------------------------------------------------
 
+// Phase 25 plan 25-05 (AC-27): test/fork/helpers/hardhatChildEnv.ts must name the fallback
+// variable to remove it from the Hardhat child env. The one accepted form is a string element of a
+// top-level `const DROPPED_KEYS = Object.freeze([...])` whose every other use in the file is
+// `for (const k of DROPPED_KEYS) delete <obj>[k];`. Any other use of DROPPED_KEYS withdraws the
+// exemption, so the list can only ever delete, never read.
+const DROP_LIST_NAME = 'DROPPED_KEYS';
+
+/** The DROPPED_KEYS array literal when the file uses it only as a delete list, else null. */
+function deleteOnlyDropList(sf: ts.SourceFile): ts.ArrayLiteralExpression | null {
+    let list: ts.ArrayLiteralExpression | null = null;
+    let declName: ts.Identifier | null = null;
+    for (const stmt of sf.statements) {
+        if (!ts.isVariableStatement(stmt) || !(stmt.declarationList.flags & ts.NodeFlags.Const)) continue;
+        for (const decl of stmt.declarationList.declarations) {
+            if (!ts.isIdentifier(decl.name) || decl.name.text !== DROP_LIST_NAME || !decl.initializer) continue;
+            const init = decl.initializer;
+            if (ts.isCallExpression(init) && init.expression.getText(sf) === 'Object.freeze' && init.arguments.length === 1 && ts.isArrayLiteralExpression(init.arguments[0])) {
+                list = init.arguments[0];
+                declName = decl.name;
+            }
+        }
+    }
+    if (!list || !declName) return null;
+    let deleteOnly = true;
+    walk(sf, (node) => {
+        if (!ts.isIdentifier(node) || node.text !== DROP_LIST_NAME || node === declName) return;
+        const loop = node.parent;
+        const ok =
+            ts.isForOfStatement(loop) &&
+            loop.expression === node &&
+            ts.isVariableDeclarationList(loop.initializer) &&
+            loop.initializer.declarations.length === 1 &&
+            ts.isIdentifier(loop.initializer.declarations[0].name) &&
+            isDeleteOf(loop.statement, loop.initializer.declarations[0].name.text);
+        if (!ok) deleteOnly = false;
+    });
+    return deleteOnly ? list : null;
+}
+
+/** True for `delete <obj>[<loopVar>];`, alone or as the only statement of a block. */
+function isDeleteOf(stmt: ts.Statement, loopVar: string): boolean {
+    const only = ts.isBlock(stmt) ? (stmt.statements.length === 1 ? stmt.statements[0] : null) : stmt;
+    if (!only || !ts.isExpressionStatement(only) || !ts.isDeleteExpression(only.expression)) return false;
+    const target = only.expression.expression;
+    return ts.isElementAccessExpression(target) && ts.isIdentifier(target.argumentExpression) && target.argumentExpression.text === loopVar;
+}
+
 function scanFallback(file: string, source: string): Finding[] {
     const sf = parse(file, source);
     const found: Finding[] = [];
+    const dropList = deleteOnlyDropList(sf);
     walk(sf, (node) => {
         if (ts.isIdentifier(node) && node.text === FALLBACK_VARIABLE) found.push({ file, line: lineOf(sf, node), why: 'identifier names the fallback variable' });
-        if (ts.isStringLiteralLike(node) && node.text.includes(FALLBACK_VARIABLE)) found.push({ file, line: lineOf(sf, node), why: 'string names the fallback variable' });
+        if (ts.isStringLiteralLike(node) && node.text.includes(FALLBACK_VARIABLE) && !(dropList && node.parent === dropList)) {
+            found.push({ file, line: lineOf(sf, node), why: 'string names the fallback variable' });
+        }
     });
     return found;
 }
@@ -361,6 +412,18 @@ describe('scanner self-check', () => {
         expect(scanEnvReads('fixture.ts', "const g = process.env.ALLOW_REAL_MAINNET === '1';\n")).toEqual([]);
         expect(scanEnvReads('fixture.ts', 'delete process.env.SOMETHING;\n')).toEqual([]);
         expect(scanDirectForkUrlReads('fixture.ts', `const m = '${FORK_URL_VARIABLE} is required';\n`)).toEqual([]);
+    });
+
+    it('(e) accepts the fallback name only in a delete-only DROPPED_KEYS list (AC-27)', () => {
+        const list = `const DROPPED_KEYS = Object.freeze(['PRIVATE_KEY', '${FALLBACK_VARIABLE}']);\n`;
+        expect(scanFallback('fixture.ts', `${list}for (const key of DROPPED_KEYS) delete env[key];\n`)).toEqual([]);
+        expect(scanFallback('fixture.ts', `${list}for (const key of DROPPED_KEYS) { delete env[key]; }\n`)).toEqual([]);
+        // Any other use of the list withdraws the exemption.
+        expect(scanFallback('fixture.ts', `${list}for (const key of DROPPED_KEYS) delete env[key];\nconst u = process.env[DROPPED_KEYS[1]];\n`).length).toBe(1);
+        expect(scanFallback('fixture.ts', `${list}for (const key of DROPPED_KEYS) env[key] = process.env[key];\n`).length).toBe(1);
+        // Not the accepted shape: a mutable list, or a string outside the list.
+        expect(scanFallback('fixture.ts', `let DROPPED_KEYS = ['${FALLBACK_VARIABLE}'];\nfor (const key of DROPPED_KEYS) delete env[key];\n`).length).toBe(1);
+        expect(scanFallback('fixture.ts', `${list}for (const key of DROPPED_KEYS) delete env[key];\nconst m = '${FALLBACK_VARIABLE}';\n`).length).toBe(1);
     });
 
     it('(e) the closure scanner flags dotenv/config, dotenv config calls, src/ and hardhat', () => {
