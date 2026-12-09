@@ -87,5 +87,6 @@
     "eth-v2-partial (v2, trailing-stop) drives the REAL handler",
     "eth-v3-trailing (v3, stop-loss) drives the REAL handler"
   ],
-  "escaped_regression": "Break the 2x partial-sell tier in pollExitStrategy (for example skip getUnfilledTiers): the LADYS replay still passes because the trailing stop or the 30-minute urgency exit later writes a sell row, so a release that never takes profit at 2x ships green."
+  "escaped_regression": "Break the 2x partial-sell tier in pollExitStrategy (for example skip getUnfilledTiers): the LADYS replay still passes because the trailing stop or the 30-minute urgency exit later writes a sell row, so a release that never takes profit at 2x ships green.",
+  "owner_phase": "28"
 }

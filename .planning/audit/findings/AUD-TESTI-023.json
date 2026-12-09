@@ -72,5 +72,6 @@
     "Test 7: amountTierThreshold between 1% and 50% probe sizes → 50%+100% probes revert → overall unsafe",
     "exercises simulateViaContractV3 dispatch — verdict !== safe for a Honeypot.sol mode-0 token"
   ],
-  "escaped_regression": "Remove the amount-tier detection from HoneypotChecker.sol: Test 7 stays green because its token never gets a pool and the checker reverts on the missing pool."
+  "escaped_regression": "Remove the amount-tier detection from HoneypotChecker.sol: Test 7 stays green because its token never gets a pool and the checker reverts on the missing pool.",
+  "owner_phase": "28"
 }

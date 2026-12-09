@@ -84,5 +84,6 @@
     "RugPull mode 0..4: detector responds correctly to mode-N event payload",
     "HORSE V2 rug fixture: forkBlockNumber resolved → multi-signal unsafe; missing addresses → skipped per Wave-1 follow-up"
   ],
-  "escaped_regression": "Change the V2 evaluator to read reserves from the wrong pair address (for example the token address): every mode case and the HORSE case stay green because the Contract mock returns the scripted reserves for any address."
+  "escaped_regression": "Change the V2 evaluator to read reserves from the wrong pair address (for example the token address): every mode case and the HORSE case stay green because the Contract mock returns the scripted reserves for any address.",
+  "owner_phase": "28"
 }

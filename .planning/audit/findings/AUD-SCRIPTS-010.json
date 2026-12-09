@@ -39,11 +39,17 @@
     }
   ],
   "sibling_sites_checked": "package.json scripts (:7-18) and .github/workflows/test.yml: neither runs it. The tracked 0-byte file at the base is reports/.gitkeep (allow-listed); .DS_Store is 6148 bytes (AUD-ROOT-005).",
-  "status": "confirmed",
+  "status": "fixed",
   "severity_rationale": "S4 hygiene: a guard that does not guard; no capital path.",
   "related": [
     "AUD-ROOT-005"
   ],
   "tags": [],
-  "recommendation": "Phase 25 (cleanup) or Phase 31 (CI gates): check the staged blob size (git cat-file -s :<path>), cd to the repo root first, and run it as a CI step if it is kept."
+  "recommendation": "Phase 25 (cleanup) or Phase 31 (CI gates): check the staged blob size (git cat-file -s :<path>), cd to the repo root first, and run it as a CI step if it is kept.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "25",
+    "note": "check-empty-files.sh cds to the repo root and sizes each staged path with git cat-file -s :<path> (the staged blob), names read NUL-delimited (plan 25-04)",
+    "fix_commit": "0c9eb281232a5f99f3d4c2eb64dba727f992ec74"
+  }
 }
