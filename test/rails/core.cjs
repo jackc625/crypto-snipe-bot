@@ -1425,4 +1425,8 @@ module.exports = {
     readLedger,
     applyChildOverrides,
     FORK_SHELL_KEYS,
+    // Plan 25-11 (AC-25): the env-file lock-step tests leave these out of the sentinel key set,
+    // because applyEnv never deletes one and refuses a test/.env.test that sets one (NODE_ENV is
+    // documented in .env.example but comes from the OS or Vitest under test).
+    ESSENTIAL_ENV_KEYS,
 };
