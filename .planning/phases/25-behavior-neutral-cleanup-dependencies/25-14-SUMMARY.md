@@ -200,10 +200,17 @@ None.
 
 ## Next Phase Readiness
 
-- **25-21 should also record AUD-BUY-024** (`set-triage.ts --id AUD-BUY-024 --phase 25 --outcome fixed --fix-commit cf065a5446e47dcdde8549439ecb3913ee4b5d0e`). Its Task 1 lists only AUD-TX-013, AUD-ANTIRUG-014, AUD-BUY-026 and AUD-EXIT-012 (+ AUD-BUY-009). Full SHAs: b788a777 = `b788a777` (AUD-TX-013), e689c7f5 (AUD-ANTIRUG-014), 8647b965 (AUD-BUY-026), 5a4ce074 (AUD-EXIT-012); resolve each with `git rev-parse`.
+- **25-21 should also record AUD-BUY-024** (`set-triage.ts --id AUD-BUY-024 --phase 25 --outcome fixed --fix-commit cf065a5446e47dcdde8549439ecb3913ee4b5d0e`). Its Task 1 lists only AUD-TX-013, AUD-ANTIRUG-014, AUD-BUY-026 and AUD-EXIT-012 (+ AUD-BUY-009). Fix commits (each message has the exact `Fixes: <ID>` line): AUD-TX-013 `b788a77720cc46a55b123feee09884df16b6b85e`, AUD-ANTIRUG-014 `e689c7f53ad5343b63083c103c4075f556fbfb4c`, AUD-BUY-024 `cf065a5446e47dcdde8549439ecb3913ee4b5d0e`, AUD-BUY-026 `8647b9651c4c4683fce965ebfef4ec77f2cc373b`, AUD-EXIT-012 `5a4ce07486fb8d2447a655fbfcb4733e11b51a0a`.
 - For knip at zero (25-20): every file, export and mock this plan made dead was removed. The inert mock-factory keys in botWiring, killswitchCheckpoints and pauseFlow are listed in deferred-items.md. knip does not read them.
 - W3 continues with 25-15.
 
 ---
 *Phase: 25-behavior-neutral-cleanup-dependencies*
 *Completed: 2026-12-09*
+
+## Self-Check: PASSED
+
+- FOUND (ancestors of HEAD): b788a777, 29f6fab2, e689c7f5, cf065a54, 8647b965, 5a4ce074, 0aa394dc, 71eee7c4
+- GONE: src/utils/gasManager.ts, src/anti-rug/raceTelemetry.ts, src/utils/pairDiscovery.ts, test/unit/anti-rug/raceTelemetry.test.ts, test/unit/tokenSafety.test.ts (every deletion intended)
+- Exact `Fixes:` lines found for AUD-TX-013, AUD-ANTIRUG-014, AUD-BUY-024, AUD-BUY-026 and AUD-EXIT-012
+- Task 1 and Task 3 verify exit 0 as written; Task 2 verify exit 0 with helpers.smoke.test.ts in place of the deleted test (deviation 2); format:check and check:commits pass
