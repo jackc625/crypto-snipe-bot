@@ -133,7 +133,7 @@ None - no external service configuration required.
 ## Next Phase Readiness
 - 25-08 runs the gate first, for W1: `bash .planning/phases/25-behavior-neutral-cleanup-dependencies/gate/wave-gate.sh W1 "$TEMP/gate-25-W1"`.
 - Before 25-24, the third argument must stay at its Node 22.16.0 default. `scripts/verify-prod-untouched.ts` (lines 69-72) and the other ABI-127 guards refuse any other Node, so on Node 26 the suite step would fail until 25-24 replaces those guards with `scripts/lib/nodeFloor.ts`, as that plan already specifies. After 25-24, pass `/c/Users/jackc/AppData/Local/nvm/v26.14.0`.
-- `check-signing-census --check-floor-history` needs full git history. It refuses a shallow clone with exit 2, which is expected in this local checkout.
+- `check-signing-census --check-floor-history` needs full git history. It refuses a shallow clone with exit 2. This local checkout is a full clone, so the check can pass here; a shallow CI checkout would need fetch-depth 0.
 
 ---
 *Phase: 25-behavior-neutral-cleanup-dependencies*
