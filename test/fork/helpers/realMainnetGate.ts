@@ -6,16 +6,18 @@
 // PURE test infrastructure (D-ROLLBACK): there is no production-code change and
 // no bypass beyond the explicit ALLOW_REAL_MAINNET=1 opt-in.
 //
-// Two layers enforce the guard (D-GATE-BOTH-LAYERS):
-//   (a) a GLOBAL tripwire in test/fork/setup.ts that aborts the whole fork run
-//       if the spawned node reports chainId 1 without ALLOW_REAL_MAINNET=1
-//       (protects every test, including future ones that forget to opt in); and
-//   (b) the per-test decorator `requireRealMainnetGate()` exported here, an
-//       explicit intent marker any deliberate real-mainnet test must call.
-//
-// The local `hardhat node --fork` reports chainId 31337 (NOT 1) even when
-// forking mainnet, so both layers pass naturally in CI; the guard only fires
-// against a misconfigured real-mainnet RPC. CI NEVER sets ALLOW_REAL_MAINNET.
+// Plan 25-06 (R10, AC-29; AUD-TESTI-024): the single source of truth is
+// `requireRealMainnetGate()`, which THROWS when tripped (a node reporting
+// chainId 1 without ALLOW_REAL_MAINNET=1). It is used in two layers
+// (D-GATE-BOTH-LAYERS):
+//   (a) test/fork/setup.ts calls it on the node that run spawned (a local fork
+//       reports 31337, so this layer passes for that node; a node already on
+//       127.0.0.1:8545 makes the spawn fail with EADDRINUSE instead); and
+//   (b) every fork test file that talks to the node calls it, awaited, in its
+//       before-hook and outside any try block, so a node answering chainId 1
+//       fails that file (test/unit/forkHarnessGuards.test.ts checks every file
+//       statically and the gate against a loopback chainId-1 node).
+// No fork file holds its own chainId predicate. CI NEVER sets ALLOW_REAL_MAINNET.
 
 import { ethers } from 'ethers';
 

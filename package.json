@@ -11,7 +11,7 @@
     "test:unit": "vitest run --project unit --reporter=verbose",
     "test:integration": "vitest run --project integration --reporter=verbose",
     "test:realpath": "vitest run --project realpath --reporter=verbose",
-    "test:fork": "vitest run --project fork --reporter=verbose",
+    "test:fork": "ts-node scripts/run-fork-suite.ts",
     "test:all": "vitest run --reporter=verbose",
     "test:coverage": "vitest run --coverage --project unit --project integration --reporter=verbose",
     "backup:state": "ts-node scripts/backup-state.ts",

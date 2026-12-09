@@ -10,6 +10,9 @@ export { resolveForkRpcUrl } from './helpers/forkRpcUrl';
 let hardhatProcess: ChildProcess;
 
 export async function setup() {
+    // Plan 25-06 (R10, AC-28): a missing ETH_FORK_RPC_URL fails the run here, with an Error naming
+    // the variable, before any Hardhat process (compile or node) is started. `npm run test:fork`
+    // (scripts/run-fork-suite.ts) passes that non-zero Vitest exit through.
     const rpcUrl = resolveForkRpcUrl();
 
     // Compile contracts so artifacts exist for deployment
@@ -44,16 +47,18 @@ export async function setup() {
         });
     });
 
-    // EXIT-LIVE-08 global tripwire (D-GATE-BOTH-LAYERS layer a): the node is up;
-    // read its chainId and abort the ENTIRE fork run if it reports real-mainnet
-    // chainId 1 without ALLOW_REAL_MAINNET=1. This protects EVERY fork test
-    // (including future ones that forget the per-test decorator) from accidentally
-    // transacting on real mainnet against the funded prod wallet.
-    //
-    // The local `hardhat node --fork` reports chainId 31337, so this NEVER fires
-    // in CI — it guards against a misconfigured ETH_FORK_RPC_URL
-    // pointing at a real-mainnet node. We reuse requireRealMainnetGate() rather
-    // than re-implementing the predicate, so there is a single source of truth.
+    // EXIT-LIVE-08 global layer (D-GATE-BOTH-LAYERS layer a), as re-documented by plan 25-06
+    // (R10, AC-29; AUD-TESTI-024). What this layer checks: the node THIS run spawned, through
+    // requireRealMainnetGate (the single source of truth, which throws when tripped). A local
+    // `hardhat node --fork` reports chainId 31337 whatever it forks, so for the node spawned here
+    // this check passes; it is not what catches a stray node. The stray-node cases are covered as
+    // follows:
+    //   - a node already listening on 127.0.0.1:8545 makes the spawn above fail with EADDRINUSE,
+    //     which rejects this setup, so no test runs; and
+    //   - every fork file that talks to the node calls requireRealMainnetGate itself (awaited, in
+    //     its before-hook, outside any try block), so a node answering chainId 1 without
+    //     ALLOW_REAL_MAINNET=1 throws in that file (test/unit/forkHarnessGuards.test.ts checks
+    //     every file statically and the gate against a loopback chainId-1 node).
     const provider = new ethers.JsonRpcProvider('http://127.0.0.1:8545');
     try {
         await requireRealMainnetGate(provider);
