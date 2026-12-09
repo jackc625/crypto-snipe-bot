@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 25
 current_phase_name: Behavior-Neutral Cleanup & Dependencies
 status: executing
-stopped_at: Completed 25-09-PLAN.md
-last_updated: "2026-12-09T15:10:14.532Z"
+stopped_at: Completed 25-10-PLAN.md
+last_updated: "2026-12-09T15:26:37.381Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 25 execution started
-state_head: cccf457a48b625114831041705b5ecb66d6709d4
+state_head: 1cca2b7eda9a7c94ea552651529a2cd53d2850c3
 progress:
   total_phases: 11
   completed_phases: 3
   total_plans: 119
-  completed_plans: 102
+  completed_plans: 103
   percent: 27
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 25 (Behavior-Neutral Cleanup & Dependencies) — EXECUTING
-Plan: 10 of 26
+Plan: 11 of 26
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 25 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -219,11 +219,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 25 P07 | 7 min | 2 tasks | 10 files |
 | Phase 25 P08 | 6h41m wall (continuation 45 min) | 2 tasks | 15 files |
 | Phase 25 P09 | 5min | 2 tasks | 24 files |
+| Phase 25 P10 | 13min | 3 tasks | 30 files |
 
 ## Session
 
-**Last session:** 2026-12-09T15:10:13.440Z
-**Stopped at:** Completed 25-09-PLAN.md
+**Last session:** 2026-12-09T15:26:36.356Z
+**Stopped at:** Completed 25-10-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -428,3 +429,6 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 25]: W1 gated on run 3 (GATE_FAIL=0 at 01aac6ac; record b11dba4c). Operator Option B "fix + track it": the launcher harness waits for the force-killed tree to fully exit before the reopen (d6c01145, watchProcessTree in test/rails/spawnRailedChild.ts); AUD-DB-047 registered (S3, candidate, owner Phase 29, inferred, not reproduced, fails safe; ID skips AUD-DB-044..046 pre-assigned by 24-31-PLAN.md to WR-88/WR-89/IN-77)
 - [Phase 25]: 25-09: contracts/ is a standalone Hardhat 2.26.0 package; every pin equals today's root lock version (dotenv 17.2.0 included), so the relocation installs no new code and the bytecode cannot drift (AC-35 byte-identical, 18 contracts)
 - [Phase 25]: 25-09: contracts/scripts/deploy-honeypot-checker.ts keeps its import of the root logger (../../src/utils/logger) as a pure relocation; Phase 30 (Hardhat 3 rework) owns removing that cross-package import
+- [Phase 25]: 25-10: the root keeps no Hardhat-family package (18 removed: @openzeppelin/contracts, 8 @nomicfoundation/*, hardhat, @typechain/*, typechain, chai, @types/chai, @types/mocha, hardhat-gas-reporter, solidity-coverage); they live only in contracts/. Root lock rewritten with npm 11.21.3: 463 entries removed, none added or changed (DEPS-04)
+- [Phase 25]: 25-10: the Hardhat fork RPC cache (cache/hardhat-network-fork, gitignored) moved to contracts/cache/ rather than being deleted, so the 25-26 fork run from contracts/ uses the same cached responses as the pre-move runs; root artifacts/, cache/, typechain-types/ deleted (D-ROLLBACK)
+- [Phase 25]: 25-10: CI mythril installs the root (ts-node severity gate) and contracts/ (OpenZeppelin) and caches on both lockfiles; hardhat-compile and slither install only contracts/; reports still land in the root reports/ via ../reports
