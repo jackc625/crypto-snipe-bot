@@ -365,9 +365,6 @@ vi.mock('../../../src/utils/exitManager', () => ({
     tryAcquireSellLock: vi.fn(),
     releaseSellLock: vi.fn(),
     registerExitMonitor: vi.fn(),
-    registerStopLoss: vi.fn(),
-    registerTakeProfit: vi.fn(),
-    registerTimedSell: vi.fn(),
 }));
 
 const startExitMonitorMock = vi.fn().mockResolvedValue(undefined);

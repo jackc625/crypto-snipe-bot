@@ -197,9 +197,6 @@ vi.mock('../../../src/utils/exitManager', () => ({
     tryAcquireSellLock: vi.fn(),
     releaseSellLock: vi.fn(),
     registerExitMonitor: vi.fn(),
-    registerStopLoss: vi.fn(),
-    registerTakeProfit: vi.fn(),
-    registerTimedSell: vi.fn(),
 }));
 vi.mock('../../../src/utils/exitWatchdog', () => ({ makeExitWatchdog: vi.fn() }));
 vi.mock('../../../src/chainRegistry', async () => {
