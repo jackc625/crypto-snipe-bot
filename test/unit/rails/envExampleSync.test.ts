@@ -6,15 +6,23 @@
 // Read with fs only. A test may not run git: the 22-11 spawn gate allows no child process
 // outside spawnRailedChild, whose commands are Node / npx only. The plan-level verify in
 // 22-05 proved with `git check-ignore` that the file stays committed.
+//
+// Plan 25-11 (AC-25): the key set is .env.example's keys, less the rails' essential keys (NODE_ENV,
+// which core.cjs applyEnv refuses from test/.env.test), plus exactly TEST_ONLY_KEYS: the keys only
+// tests read, which .env.example no longer lists (test/unit/envExampleReadSync.test.ts).
 
 import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { createRequire } from 'node:module';
 import * as dotenv from 'dotenv';
+import { TEST_ONLY_KEYS } from '../../helpers/testOnlyEnvKeys';
 
 const REPO = path.resolve(__dirname, '..', '..', '..');
 const example = dotenv.parse(fs.readFileSync(path.join(REPO, '.env.example')));
 const sentinels = dotenv.parse(fs.readFileSync(path.join(REPO, 'test', '.env.test')));
+const req = createRequire(import.meta.url);
+const ESSENTIAL_ENV_KEYS = (req('../../rails/core.cjs') as { ESSENTIAL_ENV_KEYS: readonly string[] }).ESSENTIAL_ENV_KEYS;
 
 // Hardhat account #0 — a public, well-known key. A sentinel must never equal it (D-02).
 const HARDHAT_0 = 'ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
@@ -35,11 +43,17 @@ const isSecretLikeName = (k: string) => /TOKEN|SESSION|HASH|SECRET|PASSWORD|AUTH
 const isPrivateKeyShaped = (k: string, v: string) => /PRIVATE_KEY|FLASHBOTS_AUTH_KEY/.test(k) || /^(0x)?[0-9a-fA-F]{64}$/.test(v);
 
 describe('test/.env.test is in sync with .env.example (D-02, D-ENV-EXAMPLE)', () => {
-    it('the two files have exactly the same key set', () => {
-        const a = Object.keys(example).sort();
+    it('test/.env.test holds the .env.example keys (less the rails essential keys) plus exactly TEST_ONLY_KEYS', () => {
+        const a = Object.keys(example);
         const b = Object.keys(sentinels).sort();
         expect(a.length).toBeGreaterThan(100);
-        expect(b).toEqual(a);
+        const testOnly = Object.keys(TEST_ONLY_KEYS);
+        expect(testOnly.length).toBeGreaterThan(0);
+        // A test-only key is never also an .env.example key, and the rails' essential keys are never sentinels.
+        expect(testOnly.filter((k) => a.includes(k))).toEqual([]);
+        expect(b.filter((k) => ESSENTIAL_ENV_KEYS.includes(k))).toEqual([]);
+        expect(b).toEqual([...a.filter((k) => !ESSENTIAL_ENV_KEYS.includes(k)), ...testOnly].sort());
+        expect(a).toContain('NODE_ENV');
         expect(b).toContain('ETH_FORK_RPC_URL');
     });
 

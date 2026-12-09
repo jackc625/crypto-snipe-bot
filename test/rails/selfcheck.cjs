@@ -160,7 +160,15 @@ async function main() {
             }
             const mismatched = Object.keys(sentinels).filter((k) => process.env[k] !== sentinels[k]);
             if (mismatched.length) problems.push('env != sentinel for ' + mismatched.join(','));
-            const a = Object.keys(example).sort();
+            // Plan 25-11 (AC-25): the sentinel key set is .env.example's keys less the rails' essential
+            // keys (NODE_ENV) plus the test-only keys named in test/helpers/testOnlyEnvKeys.ts (read as
+            // text here: this proof runs under plain Node, which loads no .ts).
+            const essential = rails.ESSENTIAL_ENV_KEYS || [];
+            const testOnlyText = fs.readFileSync(path.join(REPO, 'test', 'helpers', 'testOnlyEnvKeys.ts'), 'utf8');
+            const testOnly = [...testOnlyText.matchAll(/^\s+([A-Z][A-Z0-9_]*):\s*'/gm)].map((m) => m[1]);
+            if (essential.indexOf('NODE_ENV') === -1) problems.push('core.cjs does not export ESSENTIAL_ENV_KEYS with NODE_ENV');
+            if (testOnly.length === 0) problems.push('no TEST_ONLY_KEYS found in test/helpers/testOnlyEnvKeys.ts');
+            const a = Object.keys(example).filter((x) => essential.indexOf(x) === -1).concat(testOnly).sort();
             const b = Object.keys(sentinels).sort();
             const diff = a.filter((x) => !b.includes(x)).concat(b.filter((x) => !a.includes(x)));
             if (diff.length) problems.push('key sets differ: ' + diff.join(','));
@@ -175,7 +183,7 @@ async function main() {
                 .filter(([k, v]) => v && /(TOKEN|SESSION|HASH|SECRET|PASSWORD|AUTH|API_KEY|_KEY$)/.test(k) && !small.test(v) && entropy(v) > 3.0)
                 .map(([k]) => k);
             if (hi.length) problems.push('high-entropy sentinel: ' + hi.join(','));
-            record(2, `planted TELEGRAM_BOT_TOKEN replaced; PRIVATE_KEY/ETH_RPC_URL and all ${b.length} keys at sentinel; key set == .env.example; small keys; entropy <= 3.0`, problems.length === 0, problems.join('; '));
+            record(2, `planted TELEGRAM_BOT_TOKEN replaced; PRIVATE_KEY/ETH_RPC_URL and all ${b.length} keys at sentinel; key set == .env.example lock-step; small keys; entropy <= 3.0`, problems.length === 0, problems.join('; '));
         }
 
         // ---- (3) .env block on the fake root (real .env never touched) ----

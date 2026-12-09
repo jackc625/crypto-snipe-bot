@@ -73,6 +73,9 @@ describe('sentinel env (D-02, AC-13)', () => {
         expect(exampleKeys.length).toBeGreaterThan(100);
         const wrong: string[] = [];
         for (const k of exampleKeys) {
+            // Plan 25-11: NODE_ENV is documented in .env.example but is a rails essential key (never
+            // deleted, never set from test/.env.test); under test it comes from the OS or Vitest.
+            if (ESSENTIAL.includes(k.toUpperCase())) continue;
             if (process.env[k] !== sentinels[k]) wrong.push(k);
         }
         expect(wrong).toEqual([]);
