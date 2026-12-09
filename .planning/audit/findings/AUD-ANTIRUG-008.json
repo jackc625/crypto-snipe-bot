@@ -105,6 +105,21 @@
     "phase": "24",
     "note": "two consecutive commits: the WebSocket owner (reconnect alerts fire from real attempt outcomes), then D-44 (truthful anti-rug health, monitor-all on an allowlist RPC failure with alert and background re-check, skipped-registration alert)",
     "test_id": "AUD-ANTIRUG-008",
-    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-A/AUD-ANTIRUG-008.json"
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-A/AUD-ANTIRUG-008.json",
+    "assertion_edits": [
+      {
+        "claim": "allowlist-rpc-failure-inconsistent",
+        "proof_correct_sha256": "ae7e9a9d204c2133032daed10489d77476b8fe22d0a16bf2d4e56aa69bcbf9eb",
+        "proof_actual_sha256": "bd59ebf4fb2ce885898ffbde38968ce7e263e5c292e23237b203e697bb3d91a4",
+        "head_correct_sha256": "ae7e9a9d204c2133032daed10489d77476b8fe22d0a16bf2d4e56aa69bcbf9eb",
+        "head_actual_sha256": "4edf715fd1910efb8732acff8b71a06ba8c740058e3236e4ecf81cdd9c8c6d91",
+        "commits": [
+          "081e7eb2025855ec25ea0b06d91827096cf21869"
+        ],
+        "verdict": "equivalent",
+        "reviewed_by": "wave-W3 gate",
+        "note": "Phase 25 W3 gate review of plan 25-17 (CLEAN-03): the actual property resumedPositionRegistered changed only from sc.graph.detector.getRegisteredPositions('eth') to sc.graph.registry.getRegisteredPositions('eth'), the rest of the expression and correct unchanged. getRegisteredPositions moved unchanged (body byte-identical, detector.ts at 081e7eb2^ vs src/anti-rug/registry.ts) and reads positionRegistry, now exported by the registry, which the detector imports and writes in registerAntiRugPosition (detector.ts imports it from ./registry); the harness graph loads the same registry module the detector imports (registerSingleton('antiRugRegistry') refuses a second instance), so the assertion reads the same state through the same function. Hashes recomputed with fixed-bug-scan at 150873f, 081e7eb2^, 081e7eb2 and HEAD: only this claim's actual hash changed, only at 081e7eb2."
+      }
+    ]
   }
 }
