@@ -1,5 +1,5 @@
 {
-  "source": "24-01-PLAN.md card mapping",
+  "source": "24-01-PLAN.md card mapping; OD-76 from 25-CONTEXT.md (plan 25-19, D-04, D-05, D-06)",
   "cards": {
     "OD-6": [
       "D-01"
@@ -165,6 +165,11 @@
     ],
     "OD-75": [
       "D-120"
+    ],
+    "OD-76": [
+      "D-04",
+      "D-05",
+      "D-06"
     ]
   }
 }

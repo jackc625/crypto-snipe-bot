@@ -53,7 +53,7 @@
     "telemetry"
   ],
   "escalation_ref": null,
-  "od_ref": null,
+  "od_ref": "OD-76",
   "recommendation": "Remove the constant and print the roundtrip verdict and tax figures that actually gated the buy (alert text only, no trading behaviour change). Phase 29.",
   "reported_by": [
     "claude (22-17 executor)"

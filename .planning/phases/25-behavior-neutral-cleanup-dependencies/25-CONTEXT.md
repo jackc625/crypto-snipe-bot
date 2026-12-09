@@ -75,8 +75,8 @@ Downstream agents MUST read `25-SPEC.md` before planning or implementing. Requir
   - `<method>` is the gating result's `evidence.method` (`on-chain-contract` or `eth_simulateV1`).
   - The alert builder renders `failed (<method>)` for `unsafe` and `unknown (<method>)` for `unknown`, so AC-17's test can pass each verdict.
   - It replaces `Honeypot: Yes/No`. The BuyTax/SellTax lines are unchanged.
-- **D-05:** The decision log carries the same verdict and method as the alert. Its exact shape is the planner's call: nothing outside `src/bot.ts` and its tests reads `isHoneypot`. The `isHoneypot ||` term in both skip conditions (`src/bot.ts:2393`, `:2786`) goes with the constant.
-- **D-06:** The CLEAN-05 decision card (new, in `.planning/audit/decisions/`) records D-04 and D-05 as the operator's ruling of 2026-12-08.
+- **D-05 (2026-12-08):** The decision log carries the same verdict and method as the alert. Its exact shape is the planner's call: nothing outside `src/bot.ts` and its tests reads `isHoneypot`. The `isHoneypot ||` term in both skip conditions (`src/bot.ts:2393`, `:2786`) goes with the constant.
+- **D-06 (2026-12-08):** The CLEAN-05 decision card (new, in `.planning/audit/decisions/`) records D-04 and D-05 as the operator's ruling of 2026-12-08.
   - Fact (grep, 2026-12-08): the golden-master recordings under `test/realpath/recordings/` contain neither the alert text nor `isHoneypot`. "Honeypot" appears only in three `env/*_HONEYPOT_CHECKER_ADDRESS.json` files.
   - So the `behavior:` commit is expected to change no recording, and AC-17's new test carries the proof.
 
