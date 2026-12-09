@@ -412,7 +412,7 @@ Plans:
 **Conventions**: D-STOP-THE-LINE (a cleanup or bump that moves the trace on a money path, or any change to the Ignition record or bytecode during relocation, halts the wave and is re-surfaced); D-ROLLBACK (dead paths deleted outright; no shims at the old Hardhat paths); D-NONCE-AUTHORITY-ALL (census unchanged except for deleted dead signing sites, including across the ethers bump); D-EVIDENCE-BAR (submission-path bumps are not live-proven until Phase 32).
 **Operator decisions**: OD-9 (ruled in Phase 24, D-53: delete-after-audit) applies in Wave 3, plus the CLEAN-05 alert-text card. OD-1 is resolved (OpenZeppelin stays at 5.4.0). OD-3 defaults to keeping axios 1.21. OD-2 interim: keep the Flashbots library with `overrides` until Phase 29. OD-13 floor: `engines` ≥ 24.12.
 **Research flag**: No (mechanical; the versions and the `allowScripts` fix are verified). The relocation needs care around Ignition state paths and the fork-harness spawn path.
-**Plans**: 18/26 plans executed in four gate-waves (W1 hygiene and fork harness; W2 contracts package, `.env.example`, format; W3 dead code, cycles, env-first, CLEAN-05, knip; W4 better-sqlite3 13, runtime deps, Node 26, clean install)
+**Plans**: 19/26 plans executed in four gate-waves (W1 hygiene and fork harness; W2 contracts package, `.env.example`, format; W3 dead code, cycles, env-first, CLEAN-05, knip; W4 better-sqlite3 13, runtime deps, Node 26, clean install)
 
 Plans:
 **Wave 1**
@@ -458,7 +458,7 @@ Plans:
 - [x] 25-18-PLAN.md — Cycle 2: alpha-drop handlers passed in; `check:cycles` at zero
 
 **Wave 13** *(blocked on Wave 12 completion)*
-- [ ] 25-19-PLAN.md — CLEAN-05: card OD-76, failing tests, the one `behavior:` commit (AUD-BUY-009)
+- [x] 25-19-PLAN.md — CLEAN-05: card OD-76, failing tests, the one `behavior:` commit (AUD-BUY-009)
 
 **Wave 14** *(blocked on Wave 13 completion)*
 - [ ] 25-20-PLAN.md — knip at zero (entry points only); unused root deps and `main` removed
@@ -719,7 +719,7 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 | 22. Safety Rails & Audit | 29/29 | Complete | 2026-11-09 |
 | 23. Test Safety Net (Harness, Triage, Characterization) | 33/33 | In Progress | - |
 | 24. Capital-Safety Fixes | 31/31 | Complete    | 2026-12-08 |
-| 25. Behavior-Neutral Cleanup & Dependencies | 18/26 | In Progress | - |
+| 25. Behavior-Neutral Cleanup & Dependencies | 19/26 | In Progress | - |
 | 26. Toolchain & ESM | 0/TBD | Not started | - |
 | 27. Domain Restructure & Runtime Seams | 0/TBD | Not started | - |
 | 28. Lint-Zero & Real-Path Test Quality | 0/TBD | Not started | - |

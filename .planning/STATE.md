@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 25
 current_phase_name: Behavior-Neutral Cleanup & Dependencies
 status: executing
-stopped_at: Completed 25-18-PLAN.md
-last_updated: "2026-12-09T21:23:03.603Z"
+stopped_at: Completed 25-19-PLAN.md
+last_updated: "2026-12-09T22:00:09.989Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 25 execution started
-state_head: e3dcf3ebf0690c42df88c46f1c44534e8e8c8672
+state_head: 8faccdee76bf3a4bcf29994e8e2b11d1af8b65c5
 progress:
   total_phases: 11
   completed_phases: 3
   total_plans: 119
-  completed_plans: 111
+  completed_plans: 112
   percent: 27
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 25 (Behavior-Neutral Cleanup & Dependencies) — EXECUTING
-Plan: 19 of 26
+Plan: 20 of 26
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 25 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -228,11 +228,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 25 P16 | 26 min | 2 tasks | 16 files |
 | Phase 25 P17 | 27 min | 2 tasks | 63 files |
 | Phase 25 P18 | 15min | 2 tasks | 16 files |
+| Phase 25 P19 | 34 min | 3 tasks | 10 files |
 
 ## Session
 
-**Last session:** 2026-12-09T21:23:02.556Z
-**Stopped at:** Completed 25-18-PLAN.md
+**Last session:** 2026-12-09T22:00:08.780Z
+**Stopped at:** Completed 25-19-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -454,6 +455,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 25]: 25-16: every top-level scripts/*.ts is classified in entryEnvFirst.test.ts (ENV_ENTRIES with its D-03 variant, or ENV_FREE_SCRIPTS with a reason); an env-free script whose import closure reaches a loader module fails, and a new script fails until classified
 - [Phase 25]: 25-17 (CLEAN-03): src/anti-rug/registry.ts is the anti-rug position registry state leaf (registerSingleton antiRugRegistry); exitEngine imports unregisterAntiRugPosition and armAntiRugPosition only from it, so import cycle 1 is gone (depcruise: only alphaDrop remains). The reorg restore's re-arm calls the detector's registerAntiRugPosition through bindAntiRugArm (bound as the detector's last statement); armAntiRugPosition returns the bound function's own promise, and unbound it rejects with code ANTIRUG_ARM_UNBOUND into the existing 'anti-rug NOT re-armed' alert. The registry takes no type import from lpBaseline (that would re-form a cycle under tsPreCompilationDeps).
 - [Phase 25]: 25-18: import cycle 2 broken by composition-root injection; src/bot.ts passes handleNewPairForChain, handleNewV3PoolForChain and v3LiquidityGate as the required TelegramListenerOptions.alphaDropHandlers; alphaDrop.ts declares AlphaDropHandlers structurally with no ./bot import (type-only imports count); npm run check:cycles reports 0 and is a gate step from W3
+- [Phase 25]: 25-19 (CLEAN-05): New-Token alerts print Honeypot check: `passed (<method>)` from the gating HoneypotResult and the skip log carries checks.honeypot {verdict, method}; the phase's single behavior: commit is 46011787 (card OD-76, D-04/D-05/D-06, Fixes: AUD-BUY-009), no recording changed; safeEvidence kept because it also feeds the arming sell tax
+- [Phase 25]: 25-19: AUD-BUY-009's Phase 25 closure record (fixed, fix_commit 46011787, test_id AUD-BUY-009) is written in 25-19, not 25-21, because converting its triage test from knownBug to plain assertions made the old confirmed record fail check.ts at every stage; 25-21's set-triage run for it is a same-outcome merge
+- [Phase 25]: 25-19: 25-CONTEXT.md D-05 and D-06 bullets got the date label (2026-12-08) so set-ruling.ts extracts them (it needs '- **<ID> '); no ruling word changed
 
 ### Blockers
 
