@@ -406,7 +406,7 @@ The most load-bearing domain types are concentrated in three files. `src/chainRe
 
 ### Auxiliary State
 
-The legacy `.bot-state.json` (single-chain JSON snapshot) is migrated into SQLite once on first boot and renamed to `.bak`. The current repo carries `.bot-state.json.bak` from 2026-03-22, confirming the migration ran. Session storage is an in-memory `Map<token, {createdAt}>` with 24h TTL and hourly cleanup; sessions intentionally do not survive restart. Snipe-cooldown timestamps are also in-memory and reset on restart by design (RISK-04 D-09).
+The legacy `.bot-state.json` (single-chain JSON snapshot) is migrated into SQLite once on first boot and renamed to `.bak`. The migration's `.bot-state.json.bak` from 2026-03-22 was moved out of the repo into the operator's backups folder in Phase 25 (HYG-01); `scripts/backup-state.ts` copies a root `.bot-state.json.bak` only when one exists. Session storage is an in-memory `Map<token, {createdAt}>` with 24h TTL and hourly cleanup; sessions intentionally do not survive restart. Snipe-cooldown timestamps are also in-memory and reset on restart by design (RISK-04 D-09).
 
 ## Chain & DEX Support
 
