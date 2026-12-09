@@ -1,6 +1,6 @@
 // test/unit/hardhatConfigIsolation.test.ts
-// Phase 25 plan 25-05 (R10, AC-27, AUD-TESTI-017): hardhat.config.ts must not let a harness
-// Hardhat child pick up the operator's RPC or .env.
+// Phase 25 plan 25-05 (R10, AC-27, AUD-TESTI-017): the Hardhat config (contracts/hardhat.config.ts
+// since plan 25-10) must not let a harness Hardhat child pick up the operator's RPC or .env.
 //   - no ALCHEMY_URL fallback anywhere: the hardhat network forks from ETH_FORK_RPC_URL only;
 //   - dotenv loads only when the SAFE-02 rails state (globalThis[Symbol.for('crypto-snipe-bot.rails')],
 //     installed by the fork rails preload in every harness Hardhat child) is absent.
@@ -12,7 +12,8 @@ import * as path from 'path';
 import * as ts from 'typescript';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
-const CONFIG_FILE = path.join(REPO_ROOT, 'hardhat.config.ts');
+// Plan 25-10 (R11, HH-01): the config moved into the contracts/ package with Hardhat.
+const CONFIG_FILE = path.join(REPO_ROOT, 'contracts', 'hardhat.config.ts');
 const RAILS_SYMBOL = 'crypto-snipe-bot.rails';
 
 const sf = ts.createSourceFile(CONFIG_FILE, fs.readFileSync(CONFIG_FILE, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -60,7 +61,7 @@ function forkingObject(): ts.ObjectLiteralExpression {
         const owner = n.parent.parent;
         if (ts.isPropertyAssignment(owner) && owner.name.getText(sf) === 'hardhat' && ts.isObjectLiteralExpression(n.initializer)) found = n.initializer;
     });
-    if (!found) throw new Error('hardhat.config.ts: no networks.hardhat.forking object literal');
+    if (!found) throw new Error('contracts/hardhat.config.ts: no networks.hardhat.forking object literal');
     return found;
 }
 
@@ -116,7 +117,7 @@ function inThenBranch(stmt: ts.IfStatement, node: ts.Node): boolean {
     return node.pos >= stmt.thenStatement.pos && node.end <= stmt.thenStatement.end;
 }
 
-describe('hardhat.config.ts isolation (AST; Hardhat is never loaded)', () => {
+describe('contracts/hardhat.config.ts isolation (AST; Hardhat is never loaded)', () => {
     it('AC-27: names no ALCHEMY_URL env read anywhere', () => {
         const reads = envReads(sf);
         expect(reads.filter((k) => k === 'ALCHEMY_URL')).toEqual([]);

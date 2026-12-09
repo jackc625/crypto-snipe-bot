@@ -88,11 +88,11 @@ describe('Phase 18 plan 18-09 Task 3 — multi-amount fork tests (mode-4 amountT
 
         const checkerArtifactPath = path.resolve(
             __dirname,
-            '../../artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json',
+            '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json',
         );
         const honeypotArtifactPath = path.resolve(
             __dirname,
-            '../../artifacts/test/fixtures/contracts/Honeypot.sol/Honeypot.json',
+            '../../contracts/artifacts/test/fixtures/contracts/Honeypot.sol/Honeypot.json',
         );
         // A missing compiled artifact fails the run (plan 25-06, AC-28).
         for (const p of [checkerArtifactPath, honeypotArtifactPath]) {

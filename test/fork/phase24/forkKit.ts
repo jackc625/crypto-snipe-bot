@@ -318,9 +318,9 @@ export async function deadlineFrom(provider: ethers.JsonRpcProvider): Promise<bi
     return BigInt(Math.max(block?.timestamp ?? 0, Math.floor(Date.now() / 1000)) + 3600);
 }
 
-/** The FakeToken artifact compiled by the fork globalSetup (npx hardhat compile). */
+/** The FakeToken artifact the fork globalSetup compiles into contracts/artifacts/ (npx hardhat compile, cwd contracts/). */
 export function fakeTokenArtifact(): { abi: ethers.InterfaceAbi; bytecode: string } {
-    const p = path.join(REPO_ROOT, 'artifacts', 'contracts', 'FakeToken.sol', 'FakeToken.json');
+    const p = path.join(REPO_ROOT, 'contracts', 'artifacts', 'contracts', 'FakeToken.sol', 'FakeToken.json');
     if (!fs.existsSync(p)) throw new Error(`FakeToken artifact missing at ${p}: the fork globalSetup compiles contracts first`);
     const a = JSON.parse(fs.readFileSync(p, 'utf8')) as { abi: ethers.InterfaceAbi; bytecode: string };
     return { abi: a.abi, bytecode: a.bytecode };

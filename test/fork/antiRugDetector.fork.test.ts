@@ -456,7 +456,7 @@ beforeAll(async () => {
     // A missing compiled artifact fails the run (AC-28).
     const rugArtifactPath = path.resolve(
         __dirname,
-        '../../artifacts/test/fixtures/contracts/RugPull.sol/RugPull.json',
+        '../../contracts/artifacts/test/fixtures/contracts/RugPull.sol/RugPull.json',
     );
     if (!fs.existsSync(rugArtifactPath)) {
         throw new Error(`compiled artifact missing: ${rugArtifactPath} (test/fork/setup.ts compiles before the run)`);

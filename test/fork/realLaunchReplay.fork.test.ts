@@ -129,7 +129,7 @@ function loadFixture(file: string): LaunchFixture {
 
 const HONEYPOT_CHECKER_ARTIFACT = path.resolve(
     __dirname,
-    '../../artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json',
+    '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json',
 );
 
 describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (EXIT-LIVE-09)', () => {

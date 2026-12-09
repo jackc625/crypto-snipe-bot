@@ -56,7 +56,7 @@ describe('Snipe Lifecycle on Forked Mainnet (TEST-05)', () => {
 
     it('should deploy FakeToken and mint supply', async () => {
         // Load compiled artifact
-        const artifactPath = path.resolve(__dirname, '../../artifacts/contracts/FakeToken.sol/FakeToken.json');
+        const artifactPath = path.resolve(__dirname, '../../contracts/artifacts/contracts/FakeToken.sol/FakeToken.json');
         // A missing compiled artifact fails the run (plan 25-06, AC-28).
         if (!fs.existsSync(artifactPath)) throw new Error(`compiled artifact missing: ${artifactPath} (test/fork/setup.ts compiles before the run)`);
         const artifact = JSON.parse(fs.readFileSync(artifactPath, 'utf-8'));

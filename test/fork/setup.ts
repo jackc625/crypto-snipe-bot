@@ -1,4 +1,5 @@
 import { spawn, execSync, ChildProcess } from 'child_process';
+import * as path from 'path';
 import { ethers } from 'ethers';
 import { requireRealMainnetGate } from './helpers/realMainnetGate';
 import { resolveForkRpcUrl } from './helpers/forkRpcUrl';
@@ -15,11 +16,17 @@ export async function setup() {
     // (scripts/run-fork-suite.ts) passes that non-zero Vitest exit through.
     const rpcUrl = resolveForkRpcUrl();
 
-    // Compile contracts so artifacts exist for deployment
+    // Compile contracts so contracts/artifacts/ exists for deployment. Plan 25-10 (R11, HH-01): Hardhat
+    // lives in the contracts/ package, so both launches run with cwd contracts/ (its config, its
+    // node_modules, its artifacts/); the env stays buildHardhatChildEnv.
     // Plan 24-04 (Pitfall 9): a compile failure's text (its captured stdout and stderr included) is
     // redacted before it can reach the operator.
     try {
-        execSync('npx hardhat compile --quiet', { stdio: 'pipe', env: buildHardhatChildEnv(process.env) });
+        execSync('npx hardhat compile --quiet', {
+            stdio: 'pipe',
+            cwd: path.resolve(__dirname, '..', '..', 'contracts'),
+            env: buildHardhatChildEnv(process.env),
+        });
     } catch (err) {
         throw new Error(`Hardhat compile error: ${redactForkError(err, rpcUrl)}`);
     }
@@ -27,6 +34,7 @@ export async function setup() {
     hardhatProcess = spawn('npx', ['hardhat', 'node', '--fork', rpcUrl, '--port', '8545'], {
         stdio: 'pipe',
         shell: true,
+        cwd: path.resolve(__dirname, '..', '..', 'contracts'),
         env: buildHardhatChildEnv(process.env),
     });
 

@@ -1,8 +1,8 @@
 // test/unit/rails/hardhatChildEnv.test.ts
 // Phase 22 plan 22-11 — SAFE-02 D-03 / AC-17: the exempt Hardhat child is launched railed, with
-// a sanitized env, so hardhat.config.ts's dotenv.config() (hardhat.config.ts:9) is blocked and
-// the real deploy key and RPC values never enter it. Never calls setup() and never starts
-// Hardhat: the first real launch is obligation UFV-04 (owner Phase 25).
+// a sanitized env, so the Hardhat config's dotenv.config() (contracts/hardhat.config.ts since plan
+// 25-10) is blocked and the real deploy key and RPC values never enter it. Never calls setup() and
+// never starts Hardhat: the first real launch is obligation UFV-04 (owner Phase 25).
 //
 // Phase 25 plan 25-05 (R10, AC-27, AUD-TESTI-017): the built env holds no PRIVATE_KEY,
 // DEPLOY_PRIVATE_KEY or ALCHEMY_URL key at all, whatever the parent sets. Inside the child the
@@ -108,5 +108,23 @@ describe('test/fork/setup.ts child launches (AST, setup() is never called)', () 
 
     it('(c) no object in the file spreads the parent env', () => {
         expect(collect().parentEnvSpreads).toBe(0);
+    });
+
+    // Plan 25-10 (R11, HH-01): Hardhat lives in the contracts/ package, so the compile and the
+    // node both run with cwd path.resolve(__dirname, '..', '..', 'contracts') (setup.ts is in
+    // test/fork/, so that is <repo>/contracts).
+    it('(d) the compile and the node launch both run with cwd contracts/', () => {
+        const { calls } = collect();
+        const hardhatCalls = calls.filter((c) => !c.arguments[0].getText(sf).includes('taskkill'));
+        const launches = hardhatCalls.map((c) => c.getText(sf).replace(/\s+/g, ' '));
+        expect(launches.some((t) => t.startsWith("execSync('npx hardhat compile"))).toBe(true);
+        expect(launches.some((t) => t.startsWith("spawn('npx', ['hardhat', 'node'"))).toBe(true);
+        for (const call of hardhatCalls) {
+            const opts = call.arguments[call.arguments.length - 1] as ts.ObjectLiteralExpression;
+            const cwdProp = opts.properties.find((p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && p.name.getText(sf) === 'cwd');
+            expect(cwdProp, call.getText(sf)).toBeDefined();
+            expect(cwdProp!.initializer.getText(sf).replace(/\s+/g, '')).toBe("path.resolve(__dirname,'..','..','contracts')");
+        }
+        expect(path.resolve(path.dirname(file), '..', '..', 'contracts')).toBe(path.join(REPO_ROOT, 'contracts'));
     });
 });

@@ -108,7 +108,7 @@ const UNISWAP_V2_ROUTER = '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D';
 
 const HONEYPOT_CHECKER_ARTIFACT = path.resolve(
     __dirname,
-    '../../artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json',
+    '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json',
 );
 
 // Reuse the proven LADYS V2 fixture from Plan 21-03's realLaunches replay: an

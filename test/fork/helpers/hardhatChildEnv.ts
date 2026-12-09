@@ -5,8 +5,8 @@
 // Closure safety and child-process safety are separate claims:
 //   - The Vitest main-process import-closure scan (test/unit/rails/forkShellOnly.test.ts) proves
 //     the MAIN process loads no .env. It cannot see what a spawned process reads.
-//   - hardhat.config.ts:9 calls dotenv.config(), so a Hardhat child given the parent env (or no
-//     rails) would load the real deploy key and RPC values from .env.
+//   - contracts/hardhat.config.ts calls dotenv.config() on the root .env, so a Hardhat child given
+//     the parent env (or no rails) would load the real deploy key and RPC values from .env.
 //
 // So every Hardhat child gets this env, built from scratch: every key of test/.env.test (inert
 // sentinels) except PRIVATE_KEY, DEPLOY_PRIVATE_KEY and ALCHEMY_URL; the OS essentials;
@@ -19,8 +19,11 @@
 // Phase 25 plan 25-05 (R10, AC-27, AUD-TESTI-017): the three secret-shaped keys are removed from
 // the built env, sentinel or not, so no Hardhat child is handed a key-shaped value or an RPC
 // fallback. Inside the child the unchanged fork rails still install the inert test/.env.test
-// sentinels; hardhat.config.ts skips dotenv when the rails state is present and forks from
-// ETH_FORK_RPC_URL only.
+// sentinels; contracts/hardhat.config.ts skips dotenv when the rails state is present and forks
+// from ETH_FORK_RPC_URL only.
+//
+// Phase 25 plan 25-10 (R11, HH-01): Hardhat lives in the contracts/ package, and setup.ts starts
+// both Hardhat children (compile and node) with cwd contracts/ and this env.
 //
 // The first real Hardhat launch under this env is obligation UFV-04 (owner Phase 25): Phase 22
 // starts no Hardhat, so test/unit/rails/hardhatChildEnv.test.ts proves it without one.

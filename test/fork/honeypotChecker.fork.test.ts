@@ -83,11 +83,11 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
         // Load compiled artifacts.
         const checkerArtifactPath = path.resolve(
             __dirname,
-            '../../artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json',
+            '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json',
         );
         const honeypotArtifactPath = path.resolve(
             __dirname,
-            '../../artifacts/test/fixtures/contracts/Honeypot.sol/Honeypot.json',
+            '../../contracts/artifacts/test/fixtures/contracts/Honeypot.sol/Honeypot.json',
         );
         checkerArtifact = readArtifact(checkerArtifactPath);
         honeypotArtifact = readArtifact(honeypotArtifactPath);

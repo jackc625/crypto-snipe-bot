@@ -301,6 +301,10 @@ function scanClosure(startFiles: string[]): { closure: string[]; findings: Findi
     const findings: Finding[] = [];
     const queue = [...startFiles];
     const srcRoot = path.join(REPO_ROOT, 'src') + path.sep;
+    // Plan 25-10 (R11, HH-01): Hardhat lives in the contracts/ package, so its config is
+    // contracts/hardhat.config.ts. Importing that config, or anything else in the package, from
+    // the Vitest main process is a finding; the basename test still catches a config anywhere else.
+    const contractsRoot = path.join(REPO_ROOT, 'contracts') + path.sep;
     while (queue.length > 0) {
         const file = queue.pop() as string;
         if (seen.has(file)) continue;
@@ -321,6 +325,8 @@ function scanClosure(startFiles: string[]): { closure: string[]; findings: Findi
                     findings.push({ file: label, line, why: `reaches src/ through ${spec}` });
                 } else if (/^hardhat\.config/.test(path.basename(resolved))) {
                     findings.push({ file: label, line, why: `imports ${spec}` });
+                } else if (resolved.startsWith(contractsRoot)) {
+                    findings.push({ file: label, line, why: `reaches the contracts/ package through ${spec}` });
                 } else {
                     queue.push(resolved);
                 }
@@ -446,6 +452,14 @@ describe('scanner self-check', () => {
             const toSrc = path.relative(dir, path.join(REPO_ROOT, 'src', 'config')).split(path.sep).join('/');
             fs.writeFileSync(srcFile, `import '${toSrc}';\n`, 'utf8');
             expect(scanClosure([srcFile]).findings.map((x) => x.why).join(' ')).toMatch(/reaches src\//);
+            // Plan 25-10: the package's config, and any other file in contracts/, is a finding.
+            const toContracts = (rel: string): string => path.relative(dir, path.join(REPO_ROOT, 'contracts', rel)).split(path.sep).join('/');
+            const configFile = path.join(dir, 'j.ts');
+            fs.writeFileSync(configFile, `import '${toContracts('hardhat.config')}';\n`, 'utf8');
+            expect(scanClosure([configFile]).findings.map((x) => x.why).join(' ')).toMatch(/imports .*contracts\/hardhat\.config/);
+            const moduleFile = path.join(dir, 'k.ts');
+            fs.writeFileSync(moduleFile, `import '${toContracts('ignition/modules/HoneypotChecker')}';\n`, 'utf8');
+            expect(scanClosure([moduleFile]).findings.map((x) => x.why).join(' ')).toMatch(/reaches the contracts\/ package/);
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }
