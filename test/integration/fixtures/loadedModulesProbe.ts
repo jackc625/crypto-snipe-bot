@@ -64,8 +64,8 @@ process.on('exit', () => {
     fs.writeFileSync(outFile, JSON.stringify({ loaded }), 'utf8');
 });
 
-// The one computed require in test/ besides the SAFE-03 probe (test/unit/rails/spawnSites.test.ts
-// lists both): only a TypeScript module under src/ or scripts/ may be loaded.
+// One of the computed requires test/unit/rails/spawnSites.test.ts allows by name (COMPUTED_REQUIRE_FILES):
+// only a TypeScript module under src/ or scripts/ may be loaded.
 const targetFile = path.resolve(REPO_ROOT, target);
 const targetRel = repoRelative(targetFile);
 if (targetRel === null || !/^(src|scripts)\/.+\.ts$/.test(targetRel)) {

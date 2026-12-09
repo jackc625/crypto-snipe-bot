@@ -62,6 +62,10 @@ const COMPUTED_REQUIRE_FILES = new Map<string, string>([
         'test/integration/fixtures/loadedModulesProbe.ts',
         'plan 23-31 (CHAR-06): the load probe has to load the module a test found by the symbol it exports, a path computed at run time, to record which repo modules that load pulls in; it refuses any path outside src/ and scripts/ and runs only as a railed child',
     ],
+    [
+        'test/unit/env/fixtures/loadEnvProbe.ts',
+        'plan 25-15 (CLEAN-04, AC-14): the env-loader probe has to load the loader and the two env entry modules a test found by what they export and call, paths computed at run time, so it names no source file; it refuses any path that is not a .ts file under src/ and runs only as a railed child',
+    ],
 ]);
 
 interface Offence {

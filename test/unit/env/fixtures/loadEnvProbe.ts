@@ -17,14 +17,19 @@
 //      module instance) is loaded and called.
 // The last stdout line is JSON: { firstAdded, values, secondAdded }: the keys step 1 added (sorted),
 // FAKE_ENV_PROBE_KEY and LOG_LEVEL right after step 1 (null when unset), and the keys step 3 added.
-//   exit 2  bad arguments
+// Each module path is resolved against the repo root and must name a .ts file under src/, or the
+// probe refuses it before loading anything (the path confinement test/unit/rails/spawnSites.test.ts
+// requires for its computed require, as test/integration/fixtures/loadedModulesProbe.ts has).
+//   exit 2  bad arguments, including a module path that is not a .ts file under src/
 //   exit 3  the setup-layer .env block is not installed in this process
 //   exit 4  a module failed to import
 
-export {};
+import * as path from 'path';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const core = require('../../../rails/core.cjs') as { railsStatus(): { envBlockInstalled: boolean } };
+
+const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 
 const VITEST_CASES: Readonly<Record<string, string | undefined>> = { unset: undefined, empty: '', '0': '0', abc: 'abc', true: 'true' };
 const WATCHED = ['FAKE_ENV_PROBE_KEY', 'LOG_LEVEL'] as const;
@@ -43,11 +48,25 @@ function load(id: string): unknown {
     }
 }
 
-const [loaderPath, firstPath, secondPath, vitestCase, ...flags] = process.argv.slice(2);
-if (!loaderPath || !firstPath || !secondPath || vitestCase === undefined || !Object.prototype.hasOwnProperty.call(VITEST_CASES, vitestCase)) {
+/** The absolute path of a .ts module under src/, resolved against the repo root; any other path exits 2. */
+function srcModule(arg: string): string {
+    const file = path.resolve(REPO_ROOT, arg);
+    const rel = path.relative(REPO_ROOT, file);
+    const parts = rel.split(path.sep);
+    if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel) || parts.includes('node_modules') || !/^src\/.+\.ts$/.test(parts.join('/'))) {
+        return fail(2, `refusing ${JSON.stringify(arg)}: only a .ts module under src/ may be loaded`);
+    }
+    return file;
+}
+
+const [loaderArg, firstArg, secondArg, vitestCase, ...flags] = process.argv.slice(2);
+if (!loaderArg || !firstArg || !secondArg || vitestCase === undefined || !Object.prototype.hasOwnProperty.call(VITEST_CASES, vitestCase)) {
     fail(2, `usage: <loader> <first> <second> <unset|empty|0|abc|true> [--drop-log-level], got ${JSON.stringify(process.argv.slice(2))}`);
 }
 if (flags.some((f) => f !== '--drop-log-level')) fail(2, `unknown flag in ${JSON.stringify(flags)}`);
+const loaderPath = srcModule(loaderArg);
+const firstPath = srcModule(firstArg);
+const secondPath = srcModule(secondArg);
 if (!core.railsStatus().envBlockInstalled) fail(3, 'the .env block is not installed');
 
 const flag = VITEST_CASES[vitestCase];
