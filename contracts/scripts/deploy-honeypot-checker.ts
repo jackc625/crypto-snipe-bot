@@ -31,11 +31,12 @@
 // contract address became canonical at which commit (T-18-23 mitigation).
 
 import { spawnSync } from 'child_process';
+import * as path from 'path';
 import * as dotenv from 'dotenv';
 
-import { logger } from '../src/utils/logger';
+import { logger } from '../../src/utils/logger';
 
-dotenv.config();
+dotenv.config({ path: path.resolve(__dirname, '..', '..', '.env') });
 
 const log = logger.child({ module: 'deploy-honeypot-checker' });
 
@@ -93,6 +94,7 @@ const result = spawnSync(
     ['hardhat', 'ignition', 'deploy', 'ignition/modules/HoneypotChecker.ts', '--network', network],
     {
         stdio: 'inherit',
+        cwd: path.resolve(__dirname, '..'),
         env: { ...process.env },
         // shell: true is required on Windows to resolve `npx` (a .cmd shim
         // on Windows) without an ENOENT spawn error. POSIX shells resolve

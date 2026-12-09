@@ -8,7 +8,7 @@ import * as dotenv from "dotenv";
 
 // R10, AC-27: the fork rails preload installs this state in every harness Hardhat child, which must never read .env.
 if (!(globalThis as Record<symbol, unknown>)[Symbol.for('crypto-snipe-bot.rails')]) {
-  dotenv.config();
+  dotenv.config({ path: path.resolve(__dirname, '..', '.env') });
 }
 
 // Plan 18-01 Task 1 (Rule 3 — blocking fix): the contrived 5-mode honeypot
