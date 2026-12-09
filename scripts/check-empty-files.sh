@@ -27,29 +27,35 @@ set -eu
 # .gitignore       — sometimes parent .gitignore files get touched empty
 ALLOW_REGEX='(^|/)(\.gitkeep|\.keep|\.gitignore)$'
 
-# Collect paths added or modified in the commit (no deletions).
-# When invoked as a hook, we look at the index. When invoked manually
-# with no staged files, we exit 0.
-mapfile -t staged < <(git diff --cached --name-only --diff-filter=AM)
+# Judge what will be committed: the staged blob, never the working-tree file
+# (AUD-SCRIPTS-010). Staged paths are repo-root relative, so work from the
+# repo root; a run from a subfolder then gives the same answer.
+cd "$(git rev-parse --show-toplevel)" || exit 1
 
-if [ "${#staged[@]}" -eq 0 ]; then
-  exit 0
+# Collect paths added or modified in the commit (no deletions), NUL-delimited
+# so a name with a space, a newline or a non-ASCII letter arrives as itself
+# (no core.quotePath quoting). A failed listing refuses the commit instead of
+# passing it unchecked. When invoked manually with no staged files, we exit 0.
+staged_list=$(mktemp)
+trap 'rm -f "$staged_list"' EXIT
+if ! git diff --cached --name-only -z --diff-filter=AM > "$staged_list"; then
+  echo "ERROR: could not list the staged files; refusing to commit unchecked." >&2
+  exit 1
 fi
 
 empties=()
-for f in "${staged[@]}"; do
+while IFS= read -r -d '' f; do
   # Skip allow-listed names.
   if [[ "$f" =~ $ALLOW_REGEX ]]; then
     continue
   fi
-  # Skip files that no longer exist (race with another rename).
-  [ -f "$f" ] || continue
-  # Get on-disk size. `wc -c` is portable on Git for Windows.
-  size=$(wc -c < "$f" | tr -d '[:space:]')
+  # Size of the staged blob. A staged entry that is not a blob in this
+  # repository (a submodule's commit) has no size here and is not a file.
+  size=$(git cat-file -s ":$f" 2>/dev/null) || continue
   if [ "$size" = "0" ]; then
     empties+=("$f")
   fi
-done
+done < "$staged_list"
 
 if [ "${#empties[@]}" -gt 0 ]; then
   echo "ERROR: refusing to commit ${#empties[@]} empty file(s):" >&2
