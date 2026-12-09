@@ -67,11 +67,10 @@ import { applyGasMultiplier } from './utils/mevStrategies/types';
 import { FeeMarketUnavailableError, latestFeeMarket } from './utils/mevStrategies/reconciliation';
 import { ENV_NUMBER_SPECS, EnvNumberError, readEnvNumber } from './utils/envNumber';
 import { redactText } from './utils/redact';
-// Type-only import to avoid loading chainRegistry's runtime module body
-// (which transitively triggers `dotenv.config()` via src/utils/provider.ts ->
-// src/config.ts). The runtime import would re-inject .env values mid-test
-// and clobber tests that explicitly `delete process.env.X` in beforeEach.
-// `getEnabledChains` is inlined below to keep preflight self-contained.
+// Type-only import: preflight needs only the ChainConfig type, not
+// chainRegistry's runtime module body (which loads src/utils/provider.ts and
+// src/config.ts with it). `getEnabledChains` is inlined below to keep
+// preflight self-contained.
 import type { ChainConfig } from './chainRegistry';
 
 /**

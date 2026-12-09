@@ -8,6 +8,11 @@
 // The modules are found by the symbols they export in a directory walk of src/
 // (test/helpers/sourceGraph.ts), never by a file name (the AC-37 gate, test/unit/sourceTextGate.test.ts).
 //
+// Phase 25 plan 25-15 (CLEAN-04, SPEC R5, 25-RESEARCH.md Pitfall 4): the .env load moved out of the
+// config module into the shared env loader (the module exporting loadEnvOnce), which every entry
+// point imports first, ahead of the config module. Its VITEST read (the same gate the config module
+// had) is counted under the config label, so the variable list and every recording are unchanged.
+//
 // One case = one module load (RESEARCH Pattern 7): vi.resetModules(), the env applied, a
 // process.exit spy installed for this case only (mockReset strips a longer-lived one, RESEARCH
 // E6c), then each module evaluated in its own try, in the order config, registry, risk. The risk
@@ -45,8 +50,8 @@
 // repeats until a pass with every listed variable valid reads no new name. Every case asserts its
 // reads are a subset of the _baseline.json env keys, naming the first extra read, so a name read
 // only through a computed key under a varied value cannot surface after that file is committed.
-// VITEST is in the list but never varied in this worker (unsetting it would make the config module
-// load .env from the repo root); its five values run in railed children (test VITEST below), and
+// VITEST is in the list but never varied in this worker (unsetting it would make the env loader load
+// .env from the repo root); its five values run in railed children (test VITEST below), and
 // VITEST.json records, per case, the env input and the child's { dotenvLoaded } instead of `changes`.
 //
 // The only spy is vi.spyOn(process, 'exit'), the one the AC-02 mock gate permits. Writing happens
@@ -132,7 +137,10 @@ interface Discovered {
     files: Record<ModuleLabel, string>;
     /** Comparable absolute form (forward slashes; lower case on Windows) -> label. */
     byPath: Map<string, ModuleLabel>;
-    /** Every process.env.X / process.env['X'] literal name per label. */
+    /**
+     * Every process.env.X / process.env['X'] literal name per label. The config label also holds the
+     * env loader's names (plan 25-15): entry points load it first, ahead of the config module.
+     */
     astNames: Record<ModuleLabel, Set<string>>;
     /**
      * Comparable absolute form of the shared numeric parser's file (the module exporting
@@ -175,11 +183,17 @@ function discover(): Discovered {
     for (const label of Object.keys(files) as ModuleLabel[]) byPath.set(comparable(path.join(REPO_ROOT, files[label])), label);
     if (byPath.size !== 3) throw new Error(`the three settings modules are not three distinct files: ${JSON.stringify(files)}`);
     const parser = moduleExporting(mods, 'ENV_NUMBER_SPECS');
+    // Plan 25-15: the env loader, by the symbol the entry modules import from it.
+    const loader = moduleExporting(mods, 'loadEnvOnce');
     return {
         files,
         byPath,
         parserPath: comparable(path.join(REPO_ROOT, parser.file)),
-        astNames: { config: envNamesIn(found.config.sf), registry: envNamesIn(found.registry.sf), risk: envNamesIn(found.risk.sf) },
+        astNames: {
+            config: new Set([...envNamesIn(found.config.sf), ...envNamesIn(loader.sf)]),
+            registry: envNamesIn(found.registry.sf),
+            risk: envNamesIn(found.risk.sf),
+        },
     };
 }
 
@@ -572,6 +586,11 @@ function takeCaseLedger(runId: string): LedgerEntry[] {
 }
 
 const lastLine = (s: string): string => s.trim().split(/\r?\n/).pop() ?? '';
+/** The line before the last (the child's loaded-keys line; fixtures/vitestFlagChild.ts). */
+const lineBeforeLast = (s: string): string => {
+    const lines = s.trimEnd().split(/\r?\n/);
+    return lines.length >= 2 ? lines[lines.length - 2] : '';
+};
 
 // ---------------------------------------------------------------------------------------------
 // The matrix
@@ -683,7 +702,7 @@ describe('env matrix (CHAR-03: AC-27, AC-28, AC-29, Amendment A-1)', () => {
         );
     });
 
-    // Five children in sequence, each ts-node on the config module (about 2 s each). Measured
+    // Five children in sequence, each ts-node on the env loader and the config module (about 2 s each). Measured
     // 2026-11-12: 6.9 to 9.0 s alone, 26.7 s under the full parallel run, of the 120 s the plan sets
     // (each child may take up to 110 s before spawnRailedChild stops it).
     it('VITEST: its five values, each in a railed child whose only reachable .env is a fake one in a temp cwd', { timeout: 120_000 }, () => {
@@ -710,9 +729,10 @@ describe('env matrix (CHAR-03: AC-27, AC-28, AC-29, Amendment A-1)', () => {
                     `child ${c.key} ledger`,
                 ).toEqual(['worker-start']);
                 const out = JSON.parse(lastLine(r.stdout)) as { dotenvLoaded: boolean };
-                // When dotenv loads, it loads the one line of the fake file and nothing else.
-                if (out.dotenvLoaded) expect(r.stdout, `child ${c.key} stdout`).toContain('injecting env (1) from .env');
-                else expect(r.stdout, `child ${c.key} stdout`).not.toContain('injecting env');
+                // When the loader loads, it loads the one line of the fake file and nothing else; when it
+                // skips, it adds nothing (plan 25-15: the keys the loader import added, read in the child).
+                const expectedKeysLine = out.dotenvLoaded ? 'loaded-keys: FAKE_ENV_PROBE_KEY' : 'loaded-keys: ';
+                expect(lineBeforeLast(r.stdout), `child ${c.key} stdout`).toBe(expectedKeysLine);
                 cases[c.key] = { child: out, env: { VITEST: c.value === undefined ? { $unset: true } : c.value } };
             } finally {
                 fs.rmSync(tmp, { recursive: true, force: true });

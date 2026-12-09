@@ -1,0 +1,153 @@
+// test/unit/env/loadEnv.test.ts
+// Phase 25 plan 25-15 (CLEAN-04, SPEC R5: AC-14, AC-15; D-03): the shared env loader, run for real in
+// railed children (test/unit/env/fixtures/loadEnvProbe.ts) with VITEST unset or set per case and a
+// NEW temp directory as the cwd, holding a fake .env (FAKE_ENV_PROBE_KEY and LOG_LEVEL=debug). The
+// real .env is never involved: the loader reads <cwd>/.env, the temp file, and the rails block the
+// repo's .env underneath.
+//
+// The modules are found by what they export and call (test/helpers/sourceGraph.ts), never by a file
+// name: the loader exports loadEnvOnce; the plain entry module's top level calls loadEnvOnce() with no
+// argument; the legacy-log-order entry module's top level calls it with a holdBack array containing
+// 'LOG_LEVEL'. Both entry modules export nothing (an export only tests read would be an unused export
+// to knip, AC-10/AC-56).
+//
+// Cases: one load copies the file's keys and a second load of any kind does nothing (AC-14, also when
+// one entry module follows the other: R5 adjacency); a key the shell already set keeps its shell
+// value; the legacy-log-order module leaves a LOG_LEVEL that only .env sets unset and the plain one
+// loads it (D-03); VITEST '' loads, '0', 'abc' and 'true' skip the file (the truthiness of the old
+// config-module gate).
+
+import { describe, it, expect } from 'vitest';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import * as ts from 'typescript';
+import { REPO_ROOT, loadRepoModules, moduleExporting, type RepoModule } from '../../helpers/sourceGraph';
+import { spawnRailedChild } from '../../rails/spawnRailedChild';
+
+const TS_NODE_BIN = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
+const PROBE = path.join(REPO_ROOT, 'test', 'unit', 'env', 'fixtures', 'loadEnvProbe.ts');
+const FAKE_ENV_TEXT = 'FAKE_ENV_PROBE_KEY=from-fake-env-file\nLOG_LEVEL=debug\n';
+const CHILD_TIMEOUT_MS = 110_000;
+const TEST_TIMEOUT_MS = 120_000;
+
+type Variant = 'plain' | 'legacy';
+
+/** How a top-level `loadEnvOnce(...)` call classifies: no argument = plain; { holdBack: [..'LOG_LEVEL'..] } = legacy. */
+function variantOf(call: ts.CallExpression): Variant | 'other' {
+    if (call.arguments.length === 0) return 'plain';
+    const [arg] = call.arguments;
+    if (call.arguments.length !== 1 || !ts.isObjectLiteralExpression(arg)) return 'other';
+    for (const p of arg.properties) {
+        if (!ts.isPropertyAssignment(p) || !ts.isIdentifier(p.name) || p.name.text !== 'holdBack') continue;
+        if (ts.isArrayLiteralExpression(p.initializer) && p.initializer.elements.some((e) => ts.isStringLiteralLike(e) && e.text === 'LOG_LEVEL'))
+            return 'legacy';
+    }
+    return 'other';
+}
+
+/** The variants among the modules whose top level calls loadEnvOnce. */
+function topLevelCallers(mods: Map<string, RepoModule>): Array<{ mod: RepoModule; variant: Variant | 'other' }> {
+    const out: Array<{ mod: RepoModule; variant: Variant | 'other' }> = [];
+    for (const mod of mods.values()) {
+        for (const s of mod.sf.statements) {
+            if (!ts.isExpressionStatement(s) || !ts.isCallExpression(s.expression)) continue;
+            const callee = s.expression.expression;
+            if (ts.isIdentifier(callee) && callee.text === 'loadEnvOnce') out.push({ mod, variant: variantOf(s.expression) });
+        }
+    }
+    return out;
+}
+
+const mods = loadRepoModules(['src']);
+const loader = moduleExporting(mods, 'loadEnvOnce');
+const callers = topLevelCallers(mods);
+const byVariant = (v: Variant): RepoModule[] => callers.filter((c) => c.variant === v).map((c) => c.mod);
+const abs = (m: RepoModule): string => path.join(REPO_ROOT, m.file);
+
+interface ProbeOut {
+    firstAdded: string[];
+    values: { FAKE_ENV_PROBE_KEY: string | null; LOG_LEVEL: string | null };
+    secondAdded: string[];
+}
+
+function runProbe(first: Variant, vitestCase: string, opts: { dropLogLevel?: boolean; shell?: Record<string, string> } = {}): ProbeOut {
+    const second: Variant = first === 'plain' ? 'legacy' : 'plain';
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-load-env-'));
+    try {
+        fs.writeFileSync(path.join(tmp, '.env'), FAKE_ENV_TEXT);
+        const args = [TS_NODE_BIN, '--transpile-only', PROBE, abs(loader), abs(byVariant(first)[0]), abs(byVariant(second)[0]), vitestCase];
+        if (opts.dropLogLevel) args.push('--drop-log-level');
+        const r = spawnRailedChild(process.execPath, args, {
+            cwd: tmp,
+            withVitestEnv: false,
+            inheritedEnv: opts.shell,
+            timeoutMs: CHILD_TIMEOUT_MS,
+        });
+        expect(r.status, `probe ${first}/${vitestCase}: status ${String(r.status)}\nstderr:\n${r.stderr.slice(-2000)}`).toBe(0);
+        const lines = r.stdout.split(/\r?\n/).filter((l) => l.trim() !== '');
+        return JSON.parse(lines[lines.length - 1]) as ProbeOut;
+    } finally {
+        fs.rmSync(tmp, { recursive: true, force: true });
+    }
+}
+
+describe('env loader (CLEAN-04, AC-14, AC-15, D-03)', () => {
+    it('the loader and exactly one plain and one legacy-log-order entry module are found by what they export and call', () => {
+        expect(callers.filter((c) => c.variant === 'other').map((c) => c.mod.file)).toEqual([]);
+        for (const v of ['plain', 'legacy'] as Variant[]) {
+            const found = byVariant(v);
+            expect(
+                found.map((m) => m.file),
+                `${v} entry modules`,
+            ).toHaveLength(1);
+            expect(found[0].imports, `the ${v} entry module imports the loader`).toEqual([loader.file]);
+            expect([...found[0].exports], `the ${v} entry module exports nothing`).toEqual([]);
+        }
+    });
+
+    it(
+        'AC-14: one load copies the file keys; a second load of any kind, a duplicate loader instance included, does nothing',
+        { timeout: TEST_TIMEOUT_MS },
+        () => {
+            expect(runProbe('plain', 'unset', { dropLogLevel: true })).toEqual({
+                firstAdded: ['FAKE_ENV_PROBE_KEY', 'LOG_LEVEL'],
+                values: { FAKE_ENV_PROBE_KEY: 'from-fake-env-file', LOG_LEVEL: 'debug' },
+                secondAdded: [],
+            });
+        },
+    );
+
+    it(
+        'D-03 and R5 adjacency: the legacy-log-order module holds LOG_LEVEL back, and the plain module imported after it adds nothing',
+        { timeout: TEST_TIMEOUT_MS },
+        () => {
+            expect(runProbe('legacy', 'unset', { dropLogLevel: true })).toEqual({
+                firstAdded: ['FAKE_ENV_PROBE_KEY'],
+                values: { FAKE_ENV_PROBE_KEY: 'from-fake-env-file', LOG_LEVEL: null },
+                secondAdded: [],
+            });
+        },
+    );
+
+    it('a key the shell already set keeps its shell value (the file never overrides)', { timeout: TEST_TIMEOUT_MS }, () => {
+        // LOG_LEVEL=info comes from the child's own environment (the rails load test/.env.test); the
+        // fake file says debug.
+        expect(runProbe('plain', 'unset', { shell: { FAKE_ENV_PROBE_KEY: 'from-shell' } })).toEqual({
+            firstAdded: [],
+            values: { FAKE_ENV_PROBE_KEY: 'from-shell', LOG_LEVEL: 'info' },
+            secondAdded: [],
+        });
+    });
+
+    it("AC-15: VITEST '' loads the file; '0', 'abc' and 'true' skip it", { timeout: TEST_TIMEOUT_MS }, () => {
+        expect(runProbe('plain', 'empty', { dropLogLevel: true }).firstAdded).toEqual(['FAKE_ENV_PROBE_KEY', 'LOG_LEVEL']);
+        for (const c of ['0', 'abc', 'true']) {
+            expect(runProbe('plain', c, { dropLogLevel: true }), `VITEST=${c}`).toEqual({
+                firstAdded: [],
+                values: { FAKE_ENV_PROBE_KEY: null, LOG_LEVEL: null },
+                secondAdded: [],
+            });
+        }
+    });
+});

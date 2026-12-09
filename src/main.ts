@@ -27,7 +27,14 @@
 // Accepted side effect (D-636): the bot refuses to start while any other program, a database viewer
 // included, has the database open.
 
-import * as dotenv from 'dotenv';
+import './env/loadLegacyLogOrder';
+// Phase 25 plan 25-15 (CLEAN-04, SPEC R5; D-03): the import above loads .env into process.env once,
+// through the shared loader (src/env/loadEnv.ts), before anything else here runs; the start decision
+// below reads process.env. It is the variant that holds LOG_LEVEL back: before this loader the bot's
+// logger read LOG_LEVEL before .env was loaded, so a LOG_LEVEL set only in .env was ignored, and it
+// stays ignored until Phase 29 (OD-10). Every other key reaches the bot's modules with the same value
+// as before (a shell value always wins over the file). Besides the process lock, the loader is the
+// only repo module this file loads before the lock; it opens no database, logger or network.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -232,20 +239,6 @@ function vitestSetError(): Error & { code: string } {
     return err;
 }
 
-/**
- * The environment the start decision uses: the .env values under whatever the shell set, the
- * same result as dotenv's own merge. They go into a private object so process.env stays exactly
- * as it was: every module the bot loads afterwards sees the boot order it always did, including
- * logger.ts reading LOG_LEVEL before config.ts loads .env. The path is a test seam only.
- */
-export function readStartEnv(envPath?: string): NodeJS.ProcessEnv {
-    const fromFile: Record<string, string> = {};
-    if (envPath !== undefined || !process.env.VITEST) {
-        dotenv.config({ path: envPath, processEnv: fromFile, quiet: true });
-    }
-    return { ...fromFile, ...process.env };
-}
-
 /** Accepts exactly what `new ethers.Wallet(key)` accepts, so the lock key is the bot's wallet. */
 function walletAddress(env: NodeJS.ProcessEnv): string {
     const raw = env.PRIVATE_KEY;
@@ -299,7 +292,8 @@ function refusalText(err: unknown): string {
 
 if (require.main === module) {
     try {
-        const env = readStartEnv();
+        // The .env values are already in process.env (the first import), under whatever the shell set.
+        const env = process.env;
         // Plan 24-13 (D-24): the command line is checked before the lock is taken (a refused command
         // starts nothing); the deliberate-buy instruction goes to the bot after the lock.
         const { deliberateBuy } = parseMainArgs(process.argv.slice(2), env);

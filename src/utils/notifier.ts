@@ -1,5 +1,4 @@
 import axios from 'axios';
-import * as dotenv from 'dotenv';
 import { logger } from './logger';
 import { broadcast } from '../api/ws/broadcaster';
 import type { ChainContext } from '../chainRegistry';
@@ -13,8 +12,6 @@ import { readEnvNumber } from './envNumber';
 function telegramTimeoutMs(): number {
     return readEnvNumber('RPC_TIMEOUT_MS');
 }
-// SAFE-02 / D-01 (src layer): skip the .env file under Vitest. The setup layer blocks the read independently.
-if (!process.env.VITEST) dotenv.config();
 
 const log = logger.child({ module: 'notifier' });
 
