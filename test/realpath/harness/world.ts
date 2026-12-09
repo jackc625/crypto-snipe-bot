@@ -221,6 +221,7 @@ type ChainRegistryModule = typeof import('../../../src/chainRegistry');
 type DbModule = typeof import('../../../src/utils/db');
 type ExitEngineModule = typeof import('../../../src/exitEngine');
 type DetectorModule = typeof import('../../../src/anti-rug/detector');
+type RegistryModule = typeof import('../../../src/anti-rug/registry');
 type ExitManagerModule = typeof import('../../../src/utils/exitManager');
 type TelegramListenerModule = typeof import('../../../src/telegramListener');
 
@@ -230,6 +231,8 @@ export interface Graph {
     dbModule: DbModule;
     exitEngine: ExitEngineModule;
     detector: DetectorModule;
+    /** The anti-rug position registry state leaf (plan 25-17, CLEAN-03): the registry reads, unregister and rebind. */
+    registry: RegistryModule;
     exitManager: ExitManagerModule;
     /** The real Telegram alpha listener; its client is the setup.ts fake (plan 23-27, telegram.ts). */
     telegramListener: TelegramListenerModule;
@@ -372,6 +375,9 @@ export async function loadGraph(opts: LoadGraphOptions = {}): Promise<Graph> {
     const exitManager = await import('../../../src/utils/exitManager');
     const exitEngine = await import('../../../src/exitEngine');
     const detector = await import('../../../src/anti-rug/detector');
+    // The exit engine and the detector already evaluated the registry (their import), so this returns the cached module and
+    // changes no evaluation order.
+    const registry = await import('../../../src/anti-rug/registry');
     const bot = await import('../../../src/bot');
     const telegramListener = await import('../../../src/telegramListener');
     const db = dbModule.db;
@@ -380,7 +386,7 @@ export async function loadGraph(opts: LoadGraphOptions = {}): Promise<Graph> {
     const st = harnessState();
     if (!st.timeline) st.timeline = createTimeline();
     installDbCapture(db, st.timeline);
-    currentGraph = { bot, chainRegistry, dbModule, exitEngine, detector, exitManager, telegramListener, db };
+    currentGraph = { bot, chainRegistry, dbModule, exitEngine, detector, registry, exitManager, telegramListener, db };
     return currentGraph;
 }
 

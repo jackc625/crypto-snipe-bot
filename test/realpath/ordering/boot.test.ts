@@ -587,7 +587,7 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                 // subscription also survives the boot: pinned after the traffic settles below.)
                 expect(sc.graph.exitManager.hasExitMonitorTimer('eth', token)).toBe(true);
                 expect(subscribedTo(sc, sc.pair)).toBe(true);
-                expect(sc.graph.detector.getRegisteredPositions('eth').some((p) => p.pairOrPoolAddress === sc.pair.toLowerCase())).toBe(true);
+                expect(sc.graph.registry.getRegisteredPositions('eth').some((p) => p.pairOrPoolAddress === sc.pair.toLowerCase())).toBe(true);
                 // Nothing in the resume boot warned or failed (the cursor is already at the head, so
                 // no AUD-ANTIRUG-024 gap line here).
                 expect(boot.filter((l) => l.level === 'warn' || l.level === 'error' || l.level === 'fatal').map(label)).toEqual([]);

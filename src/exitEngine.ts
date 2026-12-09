@@ -79,7 +79,11 @@ import { approvePrivatelyLocked, directApprovalEstimate } from './utils/privateA
 // every full-close path per CONTEXT.md D-TERMINATION. Imported under the
 // shorter `unsubscribeAntiRug` alias to read cleanly at the call site
 // (caller does not care about internal registry mechanics).
-import { unregisterAntiRugPosition as unsubscribeAntiRug, registerAntiRugPosition } from './anti-rug/detector';
+// Plan 25-17 (CLEAN-03, R4): both come from the anti-rug registry state leaf, never the detector (the
+// detector imports this module through exitTrigger and dryRunOutcomes: import cycle 1). The reorg
+// restore's re-registration goes through armAntiRugPosition, the detector's registerAntiRugPosition as
+// the detector bound it at load; unbound, it rejects (ANTIRUG_ARM_UNBOUND) into the restore's catch.
+import { unregisterAntiRugPosition as unsubscribeAntiRug, armAntiRugPosition } from './anti-rug/registry';
 import { EPOCH } from './guards/epoch';
 import { registerSingleton } from './guards/singleton';
 import { asTradeId, positionKey, positionLabel, positionLogFields, tradeRef, type PositionRef } from './utils/positionRef';
@@ -2759,7 +2763,7 @@ export async function restoreHeldAfterReorg(ctx: ChainContext, tradeId: number, 
     let antiRug = false;
     if (lp?.pair_or_pool_address) {
         try {
-            await registerAntiRugPosition(ctx, dex, tokenAddress, lp.pair_or_pool_address, tradeRef(tradeId), feeTier);
+            await armAntiRugPosition(ctx, dex, tokenAddress, lp.pair_or_pool_address, tradeRef(tradeId), feeTier);
             antiRug = true;
         } catch (err) {
             ctx.log.error({ err, tradeId, op: 'exit.sell.reorged-restore-antirug-failed' }, 'Reorg restore: anti-rug re-registration failed');

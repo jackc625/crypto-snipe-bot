@@ -184,7 +184,7 @@ function tracked(sc: Scenario, fromAlert: number): { trackedPositions: number; m
     return {
         trackedPositions: buyRows(sc).filter((r) => r.status === 'pending').length,
         monitorArmed: sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token.toLowerCase()),
-        antiRugRegistered: sc.graph.detector.getRegisteredPositions('eth').some((p) => p.pairOrPoolAddress === sc.pair.toLowerCase()),
+        antiRugRegistered: sc.graph.registry.getRegisteredPositions('eth').some((p) => p.pairOrPoolAddress === sc.pair.toLowerCase()),
         recoveryAlerts: alertsWith('[BUY RECOVERED]', fromAlert).length,
     };
 }

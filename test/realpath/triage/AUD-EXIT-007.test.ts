@@ -306,7 +306,7 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
         expect(sc.ctx.chain.antiRug.confirmBlocks).toBe(1);
         const pos = await heldPosition(sc);
         expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(true);
-        expect(sc.graph.detector.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([pos.tradeId]);
+        expect(sc.graph.registry.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([pos.tradeId]);
 
         // The rug: 99.9 percent of the pool's liquidity pulled through the position manager, deep enough
         // that the held tokens sell for under half their value at the pool price (V3 signal 3, plan 24-19
@@ -359,7 +359,7 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
         expect(opEntries('exit.fallback.unsupported-dex', fromLog)).toEqual([]);
         expect(exitStatusOf(sc, pos.tradeId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: 1 });
         expect(opEntries('exit.failed.held', fromLog).map((o) => o.why)).toEqual(['v3-fallback-no-floor']);
-        expect(sc.graph.detector.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([pos.tradeId]);
+        expect(sc.graph.registry.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([pos.tradeId]);
     });
 
     // Claim (a), plan 24-17 Task 5 (D-35): the V3 public fallback exists and carries a bounded floor. At

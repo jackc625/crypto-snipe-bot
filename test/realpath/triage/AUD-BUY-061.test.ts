@@ -103,7 +103,7 @@ describe('AUD-BUY-061: a resumed position registered on a retry during the resum
             sc.graph.db.prepare('UPDATE lp_baseline SET pair_or_pool_address = ? WHERE trade_id = ?').run(stored.a, tradeId);
             await stepUntilTrue(() => backfillRead.parkedNow >= 1, { what: "the resume arm's backfill parking at its first log read", maxSteps: 20_000 });
             // P1's retry runs one block later, while the arm is still backfilling, and registers it.
-            const registered = (): number[] => sc.graph.detector.getRegisteredPositions(sc.chain).map((p) => p.tradeId as number);
+            const registered = (): number[] => sc.graph.registry.getRegisteredPositions(sc.chain).map((p) => p.tradeId as number);
             await stepUntilTrue(() => registered().includes(tradeId), { what: "P1's retried registration", maxSteps: 40_000 });
             expect(backfillRead.parkedNow, 'the arm was still backfilling when the retry registered P1').toBe(1);
             expect(resumeDone).toBe(false);

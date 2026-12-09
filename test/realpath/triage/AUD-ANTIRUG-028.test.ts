@@ -113,7 +113,7 @@ describe('AUD-ANTIRUG-028: the restart backfill covers only the first resumed po
             // Setup facts: both positions are open and registered with anti-rug after the start.
             expect(pendingBuyIds(sc)).toEqual([p1, p2]);
             expect(
-                sc.graph.detector
+                sc.graph.registry
                     .getRegisteredPositions(sc.chain)
                     .map((p) => p.tradeId)
                     .sort(),
@@ -188,7 +188,7 @@ describe('AUD-ANTIRUG-028: the restart backfill covers only the first resumed po
             // Setup fact: the downtime is behind the cursor and nothing has evaluated the pull.
             expect(cursor()!).toBeGreaterThanOrEqual(pull.block);
             expect(opEntries('antirug.confirm-gate.scheduled', fromLog)).toEqual([]);
-            expect(sc.graph.detector.getRegisteredPositions('eth')).toEqual([]);
+            expect(sc.graph.registry.getRegisteredPositions('eth')).toEqual([]);
 
             // The boot's resume: registers the position without arming, then arms the chain once as a restart
             // resume, with the poller already running (the httpPollRewindTo branch).
@@ -200,7 +200,7 @@ describe('AUD-ANTIRUG-028: the restart backfill covers only the first resumed po
             // The downtime's pull is read, not skipped.
             const scheduled = opEntries('antirug.confirm-gate.scheduled', fromLog).filter((o) => o.tradeId === tradeId);
             expect(scheduled.length, 'the downtime pull was evaluated for the position').toBeGreaterThanOrEqual(1);
-            expect(sc.graph.detector.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([tradeId]);
+            expect(sc.graph.registry.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([tradeId]);
         },
     );
 });

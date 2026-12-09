@@ -138,7 +138,7 @@ describe('AUD-ANTIRUG-025: a restart drops the anti-rug WebSocket subscription o
         });
 
         // The fixed shape, after the marker: the position is protected in the bot's own state (kept).
-        expect(sc.graph.detector.getRegisteredPositions('eth').some((p) => p.tradeId === trade.id && p.pairOrPoolAddress === pair.toLowerCase())).toBe(true);
+        expect(sc.graph.registry.getRegisteredPositions('eth').some((p) => p.tradeId === trade.id && p.pairOrPoolAddress === pair.toLowerCase())).toBe(true);
         expect(sc.graph.exitManager.hasExitMonitorTimer('eth', token)).toBe(true);
         // Step 4 (the per-chain arm) installed the filter once; plan 24-24 Task 1 (AUD-ANTIRUG-028):
         // Step 3 registers without arming, so nothing found it live to leave (was, 24-07: Step 3

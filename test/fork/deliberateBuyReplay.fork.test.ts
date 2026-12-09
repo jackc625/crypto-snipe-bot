@@ -118,6 +118,7 @@ describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork
     let chainRegistry: any;
     let exitManager: any;
     let detector: any;
+    let registry: any;
     let readDb: any;
     /* eslint-enable @typescript-eslint/no-explicit-any */
 
@@ -137,6 +138,7 @@ describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork
         chainRegistry = await import('../../src/chainRegistry');
         exitManager = await import('../../src/utils/exitManager');
         detector = await import('../../src/anti-rug/detector');
+        registry = await import('../../src/anti-rug/registry');
 
         // Independent read-only handle to assert the DB row (the ground-truth
         // observable). A SEPARATE connection proves the row is durable on disk,
@@ -289,7 +291,7 @@ describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork
         // (c) The position is REGISTERED for anti-rug (recordAndArmDeliberateBuy ->
         // armPositionMonitoring -> registerAntiRugPosition; the fork pair resolves
         // via the dex factory). Read the engine's OWN registry (the ground truth).
-        const registered = detector.getRegisteredPositions('eth').some((p: { tradeId: number }) => p.tradeId === tradeId);
+        const registered = registry.getRegisteredPositions('eth').some((p: { tradeId: number }) => p.tradeId === tradeId);
         expect(registered, 'the landed deliberate buy must register the position for anti-rug (tradeId in the registry)').toBe(true);
 
         // (d) The EXIT MONITOR is ARMED for {chain, token} (armPositionMonitoring ->

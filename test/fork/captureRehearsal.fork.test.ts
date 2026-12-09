@@ -145,6 +145,7 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
     let exitManager: any;
     let chainRegistry: any;
     let detector: any;
+    let registry: any;
     let readDb: any;
     /* eslint-enable @typescript-eslint/no-explicit-any */
 
@@ -179,6 +180,7 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
         exitManager = await import('../../src/utils/exitManager');
         chainRegistry = await import('../../src/chainRegistry');
         detector = await import('../../src/anti-rug/detector');
+        registry = await import('../../src/anti-rug/registry');
 
         // Independent read-only handle to assert the DB row (the ground-truth
         // observable). A SEPARATE connection from the engine's singleton proves
@@ -477,7 +479,7 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
                 'balance-truth GENUINE-CLOSE: a fully-sold position (balanceOf 0) must have its exit_state DELETED by teardownGenuineClose',
             ).toBeFalsy();
             expect(
-                detector.getRegisteredPositions('eth').some((p: { tradeId: number }) => p.tradeId === buyId),
+                registry.getRegisteredPositions('eth').some((p: { tradeId: number }) => p.tradeId === buyId),
                 'balance-truth GENUINE-CLOSE: anti-rug must be unsubscribed after a genuine full close',
             ).toBe(false);
         } else {

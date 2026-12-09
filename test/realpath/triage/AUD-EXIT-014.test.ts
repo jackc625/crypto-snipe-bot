@@ -118,7 +118,7 @@ async function parkedRoutineExitThenRug(): Promise<ParkedRug> {
     // the buy's own approval (approve-at-buy) is refused once and fails (fixtures/AUD-EXIT-002-position.ts).
     refuseApproveAtBuy(sc);
     const pos = await heldPosition(sc);
-    expect(sc.graph.detector.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([pos.tradeId]);
+    expect(sc.graph.registry.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([pos.tradeId]);
 
     // The routine exit holding the lock: a stop-loss whose private sell simulation is held. Plan 24-16
     // Task 4 (D-31): its approval is a private bundle too, simulated at the relay first, so the hold
@@ -642,7 +642,7 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
             ).toHaveLength(1);
             expect(exitStatusOf(sc, r.pos.tradeId)?.exit_status).toBe('exit_failed_held');
             expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(true);
-            expect(sc.graph.detector.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([r.pos.tradeId]);
+            expect(sc.graph.registry.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([r.pos.tradeId]);
             // trades.status is not pinned: the failed-held row's status is AUD-API-001's claim (D-23, 24-09).
         },
     );

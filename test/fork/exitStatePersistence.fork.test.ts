@@ -112,6 +112,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
     let chainRegistry: any;
     let bot: any;
     let detector: any;
+    let registry: any;
     let readDb: any;
     /* eslint-enable @typescript-eslint/no-explicit-any */
 
@@ -144,6 +145,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         chainRegistry = await import('../../src/chainRegistry');
         bot = await import('../../src/bot');
         detector = await import('../../src/anti-rug/detector');
+        registry = await import('../../src/anti-rug/registry');
 
         // Independent read-only handle to assert the DB row (the ground-truth
         // observable). Using a SEPARATE connection from the engine's singleton
@@ -646,7 +648,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         detector._resetRegistryForTesting(); // wipes positionRegistry + chainState (process death)
         expect(exitManager.hasExitMonitorTimer('eth', token), 'post-death: the poll timer must be gone (in-memory state discarded)').toBe(false);
         expect(
-            detector.getRegisteredPositions('eth').some((p: { tradeId: number }) => p.tradeId === tradeId),
+            registry.getRegisteredPositions('eth').some((p: { tradeId: number }) => p.tradeId === tradeId),
             'post-death: anti-rug must be unregistered (in-memory registry discarded)',
         ).toBe(false);
 
@@ -729,7 +731,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         // never an op-log line — D-OP-DB-TRUTH): the failed-held row RE-ENTERED
         // monitoring AND anti-rug was RE-REGISTERED.
         expect(exitManager.hasExitMonitorTimer('eth', token), 'resume MUST re-arm the routine poll timer for the exit_failed_held position').toBe(true);
-        const reRegistered = detector.getRegisteredPositions('eth').some((p: { tradeId: number }) => p.tradeId === tradeId);
+        const reRegistered = registry.getRegisteredPositions('eth').some((p: { tradeId: number }) => p.tradeId === tradeId);
         expect(reRegistered, 'resume MUST re-register anti-rug for the exit_failed_held position (the LADYS-class crown-jewel invariant)').toBe(true);
 
         // The failed-held marker + failure counter survived the restart on disk

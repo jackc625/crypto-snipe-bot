@@ -45,7 +45,7 @@ import { foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path'
 import { buyRow, exitStateRow, opLogged } from './fixtures/AUD-EXIT-002-position';
 
 function registeredWithAntiRug(sc: Scenario, tradeId: number): boolean {
-    return sc.graph.detector.getRegisteredPositions(sc.chain).some((p) => p.tradeId === tradeId);
+    return sc.graph.registry.getRegisteredPositions(sc.chain).some((p) => p.tradeId === tradeId);
 }
 
 describe('AUD-EXIT-020: teardown on one confirmation', () => {

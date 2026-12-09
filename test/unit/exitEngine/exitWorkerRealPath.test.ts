@@ -143,7 +143,9 @@ vi.mock('../../../src/utils/txManager', () => ({
 vi.mock('../../../src/utils/receiptDecoder', () => ({
     decodeReceipt: vi.fn().mockResolvedValue({ amountOut: '1', gasCost: '1', blockNumber: 1 }),
 }));
-vi.mock('../../../src/anti-rug/detector', () => ({ unregisterAntiRugPosition: vi.fn() }));
+// The real detector stays unloaded; its unregisterAntiRugPosition moved to the registry (plan 25-17).
+vi.mock('../../../src/anti-rug/detector', () => ({}));
+vi.mock('../../../src/anti-rug/registry', () => ({ unregisterAntiRugPosition: vi.fn() }));
 
 // CRITICAL: nonceAuthority is NOT mocked. The REAL withNonceLock (the
 // non-reentrant promise-chain mutex) is what makes the double-lock deadlock.

@@ -69,7 +69,7 @@ import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
 // ---------------------------------------------------------------------------------------------
 
 function registeredWithAntiRug(sc: Scenario, tradeId: number): boolean {
-    return sc.graph.detector.getRegisteredPositions(sc.chain).some((p) => p.tradeId === tradeId);
+    return sc.graph.registry.getRegisteredPositions(sc.chain).some((p) => p.tradeId === tradeId);
 }
 
 function monitorArmed(sc: Scenario, tradeId: number): boolean {

@@ -38,7 +38,7 @@ function deployLockers(sc: Scenario): void {
 }
 
 function registered(sc: Scenario): boolean {
-    return sc.graph.detector.getRegisteredPositions(sc.chain).some((p) => p.pairOrPoolAddress === sc.pair.toLowerCase());
+    return sc.graph.registry.getRegisteredPositions(sc.chain).some((p) => p.pairOrPoolAddress === sc.pair.toLowerCase());
 }
 
 function pendingBuys(sc: Scenario): number {

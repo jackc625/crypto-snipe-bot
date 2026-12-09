@@ -52,7 +52,7 @@ function shrinkHolding(sc: Scenario, bought: bigint, heldPct: bigint): void {
 }
 
 function registeredWithAntiRug(sc: Scenario, tradeId: number): boolean {
-    return sc.graph.detector.getRegisteredPositions(sc.chain).some((p) => p.tradeId === tradeId);
+    return sc.graph.registry.getRegisteredPositions(sc.chain).some((p) => p.tradeId === tradeId);
 }
 
 describe('AUD-EXIT-040: a partial sell that sells the whole remaining balance leaves the position open', () => {

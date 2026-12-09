@@ -176,7 +176,7 @@ function decodeBuy(sub: Submitted): { nonce: number; maxPriorityFeePerGas: bigin
 function armed(sc: Scenario): { monitorArmed: boolean; antiRugRegistered: boolean } {
     return {
         monitorArmed: sc.graph.exitManager.hasExitMonitorTimer(sc.chain, sc.token.toLowerCase()),
-        antiRugRegistered: sc.graph.detector.getRegisteredPositions(sc.chain).some((p) => p.pairOrPoolAddress === sc.pair.toLowerCase()),
+        antiRugRegistered: sc.graph.registry.getRegisteredPositions(sc.chain).some((p) => p.pairOrPoolAddress === sc.pair.toLowerCase()),
     };
 }
 
@@ -591,7 +591,7 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
         await emptyBlocks(sc, 1);
         await stepUntilOrFor(() => tradeRows(sc).length > 0 && armed(sc).antiRugRegistered, 20_000);
         const row = tradeRows(sc).find((r) => r.action === 'buy');
-        const registered = sc.graph.detector.getRegisteredPositions(sc.chain).find((p) => p.pairOrPoolAddress === sc.pair.toLowerCase()) as
+        const registered = sc.graph.registry.getRegisteredPositions(sc.chain).find((p) => p.pairOrPoolAddress === sc.pair.toLowerCase()) as
             { tradeId?: unknown; ref?: { kind?: unknown } } | undefined;
         const afterFault = {
             tradeRowStatus: row?.status ?? null,

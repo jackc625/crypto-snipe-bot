@@ -85,6 +85,8 @@ vi.mock('../../../src/exitEngine', () => ({
 vi.mock('../../../src/anti-rug/detector', () => ({
     registerAntiRugPosition: registerAntiRugPositionMock,
     startChainAntiRugListener: startChainAntiRugListenerMock,
+}));
+vi.mock('../../../src/anti-rug/registry', () => ({
     unregisterAntiRugPosition: vi.fn(),
 }));
 

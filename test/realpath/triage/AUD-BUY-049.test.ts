@@ -95,9 +95,9 @@ describe('AUD-BUY-049: arming a landed buy skips the exit monitor when its inten
                 (a) => String(a.message).includes('[ANTI-RUG NOT ARMED]') && String(a.message).toLowerCase().includes(sc.token.toLowerCase()),
             ),
         ).toHaveLength(1);
-        expect(sc.graph.detector.getRegisteredPositions(sc.chain)).toEqual([]);
+        expect(sc.graph.registry.getRegisteredPositions(sc.chain)).toEqual([]);
         pairReadFails = false;
-        await stepUntilTrue(() => sc.graph.detector.getRegisteredPositions(sc.chain).some((p) => p.pairOrPoolAddress === sc.pair.toLowerCase()), {
+        await stepUntilTrue(() => sc.graph.registry.getRegisteredPositions(sc.chain).some((p) => p.pairOrPoolAddress === sc.pair.toLowerCase()), {
             what: 'the retried arming registering the position with anti-rug',
             maxSteps: 20_000,
         });

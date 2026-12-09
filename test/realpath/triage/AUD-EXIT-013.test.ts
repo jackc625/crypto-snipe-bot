@@ -177,7 +177,7 @@ describe('AUD-EXIT-013: after a restart a position bought on a second dex is quo
 
     it('antirug-resume-registers-first-v2-dex: a sushiswap-v2 position is re-registered with anti-rug on uniswap-v2 after a restart', async (ctx) => {
         const { sc, tradeId } = await restartedSushiPosition();
-        const registered = sc.graph.detector.getRegisteredPositions('eth').filter((p) => p.tradeId === tradeId);
+        const registered = sc.graph.registry.getRegisteredPositions('eth').filter((p) => p.tradeId === tradeId);
         expect(registered).toHaveLength(1);
         // closes-finding: AUD-EXIT-013
         fixedBug(ctx, 'AUD-EXIT-013', {
@@ -214,7 +214,7 @@ describe('AUD-EXIT-013: after a restart a position bought on a second dex is quo
         ).toEqual(['resume (anti-rug)', 'resume (exit monitor)']);
         expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(false);
         expect(exitQuotes(sc, fromCall)).toEqual([]);
-        expect(sc.graph.detector.getRegisteredPositions('eth').filter((p) => p.tradeId === tradeId)).toEqual([]);
+        expect(sc.graph.registry.getRegisteredPositions('eth').filter((p) => p.tradeId === tradeId)).toEqual([]);
         expect(exitStatusOf(sc, tradeId)?.exit_status).toBe('exit_failed_held');
 
         // The dashboard force-sell refuses it too, and no second alert is sent for the same position.

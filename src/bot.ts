@@ -148,7 +148,9 @@ import {
 // D-LIST-VERIFY startup-time getCode() audit per chain;
 // startChainAntiRugListener arms the WS lifecycle.
 import { snapshotLpBaseline, readLpBaseline, persistLpBaseline, type LpBaselineReading } from './anti-rug/lpBaseline';
-import { registerAntiRugPosition, startChainAntiRugListener, rebindAntiRugPosition, getRegisteredPositions, stopAntiRugHttpPollers } from './anti-rug/detector';
+import { registerAntiRugPosition, startChainAntiRugListener, stopAntiRugHttpPollers } from './anti-rug/detector';
+// Plan 25-17 (CLEAN-03): the registry reads and the rebind live in the anti-rug registry state leaf.
+import { rebindAntiRugPosition, getRegisteredPositions } from './anti-rug/registry';
 import { findAllowlistEntriesWithoutCode, verifyAllowlistAtStartup } from './anti-rug/allowlist';
 import {
     canSnipe,

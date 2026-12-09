@@ -156,7 +156,7 @@ async function firstQuoteFailure(persistent: boolean): Promise<{ protectedOrOper
                 expect(opLogged('exit.quote.null-streak')).toBe(false);
             }
             // Anti-rug registered the position as before.
-            expect(sc.graph.detector.getRegisteredPositions('eth').some((p) => p.tradeId === row!.id)).toBe(true);
+            expect(sc.graph.registry.getRegisteredPositions('eth').some((p) => p.tradeId === row!.id)).toBe(true);
             // The error lines are the unbaselined arming and, when the quotes keep failing, the one null-streak
             // line. The false first-start gap of a fresh database (AUD-ANTIRUG-024, registered by plan 23-01) is
             // left out of the comparison: it is another finding's line (review WR-19).

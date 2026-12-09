@@ -115,7 +115,9 @@ vi.mock('../../../src/utils/txManager', () => ({ sendTxWithRetry: vi.fn().mockRe
 vi.mock('../../../src/utils/receiptDecoder', () => ({
     decodeReceipt: vi.fn().mockResolvedValue({ amountOut: '1', gasCost: '1', blockNumber: 1 }),
 }));
-vi.mock('../../../src/anti-rug/detector', () => ({ unregisterAntiRugPosition: vi.fn() }));
+// The real detector stays unloaded; its unregisterAntiRugPosition moved to the registry (plan 25-17).
+vi.mock('../../../src/anti-rug/detector', () => ({}));
+vi.mock('../../../src/anti-rug/registry', () => ({ unregisterAntiRugPosition: vi.fn() }));
 
 // ethers Contract mock with a controllable price (getAmountsOut) so queryPrice
 // returns a number and the poll cycle runs to the telemetry log. The price is

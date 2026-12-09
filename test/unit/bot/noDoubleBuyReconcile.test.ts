@@ -150,6 +150,8 @@ vi.mock('../../../src/anti-rug/lpBaseline', () => ({
 vi.mock('../../../src/anti-rug/detector', () => ({
     registerAntiRugPosition: async () => undefined,
     startChainAntiRugListener: async () => undefined,
+}));
+vi.mock('../../../src/anti-rug/registry', () => ({
     unregisterAntiRugPosition: () => undefined,
 }));
 vi.mock('../../../src/riskManager', () => ({

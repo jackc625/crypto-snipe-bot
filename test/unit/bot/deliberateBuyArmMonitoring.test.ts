@@ -203,6 +203,8 @@ vi.mock('../../../src/anti-rug/lpBaseline', () => ({
 vi.mock('../../../src/anti-rug/detector', () => ({
     registerAntiRugPosition: registerAntiRugPositionMock,
     startChainAntiRugListener: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('../../../src/anti-rug/registry', () => ({
     unregisterAntiRugPosition: vi.fn(),
 }));
 

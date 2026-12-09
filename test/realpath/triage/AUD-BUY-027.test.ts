@@ -179,7 +179,7 @@ describe('AUD-BUY-027: factory events are not filtered to wrapped-native pairs',
         expect(node.callLog.filter((c) => c.method === 'eth_call' && c.to === abPair.toLowerCase())).toHaveLength(0);
         expect(node.submitted).toHaveLength(0);
         expect(graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
-        expect(graph.detector.getRegisteredPositions('eth')).toEqual([]);
+        expect(graph.registry.getRegisteredPositions('eth')).toEqual([]);
         expect([getAddress(weth), getAddress(wallet.address)]).toEqual([getAddress(sc.weth), getAddress(sc.wallet.address)]);
     });
 

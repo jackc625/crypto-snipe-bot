@@ -101,7 +101,7 @@ describe('AUD-TX-003: a snipe buy holds the wallet nonce lock through its privat
 
             // 1. Position A, bought and armed.
             const pos = await heldPosition(sc);
-            expect(sc.graph.detector.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([pos.tradeId]);
+            expect(sc.graph.registry.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([pos.tradeId]);
 
             // 2. Token B launches 31 s later (past the 30 s cooldown) and the bot snipes it; its bundles miss.
             await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);

@@ -124,7 +124,7 @@ describe('D-70: a deliberate buy is refused while the chain still holds the toke
             expect(riskCountedInputs('eth').openPositions).toBe(1);
             // The bot keeps running and monitoring: the position is open, registered with anti-rug, and polled.
             expect(openBuyRows(sc)).toBe(1);
-            expect(sc.graph.detector.getRegisteredPositions('eth').some((p) => p.tradeId === pos.tradeId)).toBe(true);
+            expect(sc.graph.registry.getRegisteredPositions('eth').some((p) => p.tradeId === pos.tradeId)).toBe(true);
             const fromTimeline = sc.timeline.entries.length;
             await stepFor(10_000);
             expect(exitStateWrites(sc, fromTimeline)).toContain(pos.tradeId);

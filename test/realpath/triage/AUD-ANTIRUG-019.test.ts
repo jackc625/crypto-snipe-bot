@@ -132,7 +132,7 @@ async function armedV3(): Promise<{ sc: Scenario<'v3'>; baselineLiquidity: bigin
     await listen(sc);
     await buyAndMine(sc);
     await waitAntiRugArmed(sc);
-    const position = sc.graph.detector.getRegisteredPositions('eth').find((p) => p.tokenAddress.toLowerCase() === sc.token.toLowerCase());
+    const position = sc.graph.registry.getRegisteredPositions('eth').find((p) => p.tokenAddress.toLowerCase() === sc.token.toLowerCase());
     expect(position?.poolType).toBe('v3');
     expect(sc.ctx.chain.antiRug.liveExecute).toBe(false);
     expect(sc.ctx.chain.antiRug.confirmBlocks).toBe(1);

@@ -217,6 +217,6 @@ describe('AUD-ANTIRUG-018: the HTTP anti-rug poller asks for its whole outstandi
         expect(queries.some((q) => q.from <= gapLogBlock && q.to >= gapLogBlock)).toBe(true);
         expect(opEntries('antirug.http-polling.error', fromRestartLog)).toEqual([]);
         expect(opEntries('antirug.http-polling.started', fromRestartLog).every((o) => o.startBlock === storedBeforeRestart)).toBe(true);
-        expect(sc.graph.detector.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([tradeId]);
+        expect(sc.graph.registry.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([tradeId]);
     });
 });

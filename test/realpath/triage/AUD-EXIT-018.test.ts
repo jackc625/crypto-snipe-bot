@@ -116,7 +116,7 @@ describe('AUD-EXIT-018: one exit monitor per chain:token', () => {
             // Both positions registered with anti-rug by the resume and the subscription settled (the
             // fixture's op counts span both sides of the restart, so the registrations are read from the
             // restarted detector itself; the fixture's count of 1 is then the settle step alone).
-            await stepUntilTrue(() => [first, second].every((id) => sc.graph.detector.getRegisteredPositions('eth').some((p) => p.tradeId === id)), {
+            await stepUntilTrue(() => [first, second].every((id) => sc.graph.registry.getRegisteredPositions('eth').some((p) => p.tradeId === id)), {
                 what: 'both resumed positions registered with anti-rug',
                 maxSteps: 20_000,
             });

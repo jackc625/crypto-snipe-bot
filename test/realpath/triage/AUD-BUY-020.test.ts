@@ -116,7 +116,7 @@ describe('AUD-BUY-020: the buy bookkeeping links by the latest pending row, not 
             expect(second.tx_hash).toBe(hash);
             expect(second.timestamp).toBeLessThan(first.timestamp);
 
-            const registered = sc.graph.detector.getRegisteredPositions('eth').map((p) => p.tradeId);
+            const registered = sc.graph.registry.getRegisteredPositions('eth').map((p) => p.tradeId);
             // closes-finding: AUD-BUY-020
             fixedBug(ctx, 'AUD-BUY-020', {
                 claim: 'link-by-latest-pending-row',

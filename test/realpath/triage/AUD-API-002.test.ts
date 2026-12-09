@@ -192,7 +192,7 @@ describe('AUD-API-002: dashboard Stop removes the anti-rug subscription and Star
                             .map((s) => [s.state, s.attached]),
                     ).toEqual([['active', true]]);
                     // The bot's own state says the position is protected, and the routine exit runs.
-                    expect(sc.graph.detector.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([tradeId]);
+                    expect(sc.graph.registry.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([tradeId]);
                     expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(true);
                     // The pull was mined with the pair's own logs the filter watches.
                     expect(sc.node.logs.filter((l) => l.address.toLowerCase() === sc.pair.toLowerCase()).length).toBeGreaterThanOrEqual(4);
@@ -252,7 +252,7 @@ describe('AUD-API-002: dashboard Stop removes the anti-rug subscription and Star
                         ['antirug', 'active', true],
                         ...sc.ctx.chain.dexes.map(() => ['dex', 'active', true]),
                     ]);
-                    expect(sc.graph.detector.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([tradeId]);
+                    expect(sc.graph.registry.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([tradeId]);
                     expect(sc.node.subscriptions.filter((s) => s.kind === 'logs').length).toBe(sc.ctx.chain.dexes.length + 1);
                 },
                 { armedToken: sc.token },

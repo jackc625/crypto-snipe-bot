@@ -528,7 +528,7 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
             { kind: 'trade', tradeId: 1 },
             null,
         );
-        const positions = (await import('../../../src/anti-rug/detector')).getRegisteredPositions('eth');
+        const positions = (await import('../../../src/anti-rug/registry')).getRegisteredPositions('eth');
         expect(positions).toHaveLength(1);
 
         // Signal 1: LP-removed > 50% (reserves dropped from 1e18 to 0.4e18 = 60% removed)
@@ -641,7 +641,8 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
     });
 
     it('Test 2: only signal-2 trips (LP removed 30%, dest NOT allowlisted, reserves above threshold) → safe / partial-signal', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xBBBbbb00000000000000000000000000000000b2';
         const ctx = buildCtx({ allowlistV2: [] }); // empty allowlist
@@ -679,7 +680,8 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
     });
 
     it('Test 3: only signal-3 trips (LP removed 30%, dest in allowlist, reserves < 50% baseline) → allowlisted (short-circuit)', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xCCCccc00000000000000000000000000000000c3';
         const locker = '0xLockerC3000000000000000000000000000000c3';
@@ -725,7 +727,8 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
     });
 
     it('Test 4: signals 1+2 trip, signal 3 does NOT → safe / partial-signal (two-of-three is not enough)', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xDDDddd00000000000000000000000000000000d4';
         const ctx = buildCtx({ allowlistV2: [] });
@@ -761,7 +764,8 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
     });
 
     it('Test 5: all three signals trip → unsafe / three-signal-trigger; all signal fields populated', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xEEEeee00000000000000000000000000000000e5';
         const ctx = buildCtx({ allowlistV2: [], confirmBlocks: 0 });
@@ -801,7 +805,8 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
     });
 
     it('Test 6: destination IS in allowlist regardless of other signals → allowlisted / lockerName', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xFFFfff00000000000000000000000000000000f6';
         const locker = '0xUNICRYPT00000000000000000000000000000ff6';
@@ -851,7 +856,8 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
 
 describe('Phase 19 — Multi-signal evaluator (V3 path — Collect arrival)', () => {
     it('Test 7: V3 Collect with all-three trip (liquidity dropped, owner NOT allowlisted, QuoterV2 < 50%) → unsafe', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pool = '0xa3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3';
         const ctx = buildCtx({ allowlistV3: [], confirmBlocks: 0 });
@@ -891,7 +897,8 @@ describe('Phase 19 — Multi-signal evaluator (V3 path — Collect arrival)', ()
     });
 
     it('Test 8: V3 Collect with owner in V3 allowlist → not suppressed (V3 has no lock suppression) → unsafe', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pool = '0xb3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3';
         const lockerV3 = '0xUNCXV3B800000000000000000000000000000b88';
@@ -938,7 +945,8 @@ describe('Phase 19 — Multi-signal evaluator (V3 path — Collect arrival)', ()
     });
 
     it('Test 9: V3 QuoterV2 reverts → signal-3 trips (fail-closed); combined with 1+2 trip → unsafe', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pool = '0xc3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3';
         const ctx = buildCtx({ allowlistV3: [], confirmBlocks: 0 });
@@ -982,7 +990,8 @@ describe('Phase 19 — Multi-signal evaluator (V3 path — Collect arrival)', ()
 
 describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
     it('Test 10: V3 Burn at block X; no Collect by X+5; grace timeout fires; all-three trip → unsafe (deterministic)', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pool = '0xd0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0';
         const ctx = buildCtx({ allowlistV3: [], confirmBlocks: 0 });
@@ -1033,7 +1042,8 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
     });
 
     it('Test 10b: V3 Burn at X; grace timeout fires but signal-3 does NOT trip → safe / partial-signal (deterministic)', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pool = '0xe0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0';
         const ctx = buildCtx({ allowlistV3: [] });
@@ -1075,7 +1085,8 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
     });
 
     it('Test 10c: V3 Burn at X; V3 Collect arrives at X+2; pending Burn consumed; AND chain fires synchronously on Collect', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pool = '0xf0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0';
         const ctx = buildCtx({ allowlistV3: [], confirmBlocks: 0 });
@@ -1119,8 +1130,8 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
     });
 
     it('Test 10d: Multiple V3 Burns for same pool within grace window → LAST-WINS (latest burn held)', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions, _getPendingV3BurnForTesting } =
-            await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition, _getPendingV3BurnForTesting } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pool = '0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1';
         const ctx = buildCtx({ allowlistV3: [], confirmBlocks: 0 });
@@ -1181,7 +1192,8 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
 
 describe('Phase 19 — Confirm-after-N-blocks gate', () => {
     it('Test 11: all-three trip → schedule confirm-blocks watcher → re-eval still all-three → triggerAntiRugExit fires', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0x1111111111111111111111111111111111111111';
         const ctx = buildCtx({
@@ -1229,7 +1241,8 @@ describe('Phase 19 — Confirm-after-N-blocks gate', () => {
     });
 
     it('Test 12: all-three trip → during confirm delay signal de-trips → log signal-detripped → no exit', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0x2222222222222222222222222222222222222222';
         const ctx = buildCtx({
@@ -1287,7 +1300,8 @@ describe('Phase 19 — Confirm-after-N-blocks gate', () => {
     });
 
     it('Test 13: confirmBlocks=0 → synchronous dispatch without block watcher', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0x3333333333333333333333333333333333333333';
         const ctx = buildCtx({
@@ -1332,7 +1346,8 @@ describe('Phase 19 — Confirm-after-N-blocks gate', () => {
 
 describe('Phase 19 — Allowlist evaluation', () => {
     it('Test 14: V2 Burn event with to=DEAD_ADDRESS → allowlisted, lockerName populated', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0x4444444444444444444444444444444444444444';
         const DEAD = '0x000000000000000000000000000000000000dead';
@@ -1374,7 +1389,8 @@ describe('Phase 19 — Allowlist evaluation', () => {
     });
 
     it('Test 15: V2 LP Transfer with to=0x...dEaD value > 0 → allowlisted', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0x5555555555555555555555555555555555555555';
         const DEAD = '0x000000000000000000000000000000000000dead';
@@ -1421,7 +1437,8 @@ describe('Phase 19 — Allowlist evaluation', () => {
     });
 
     it('Test 16: V3 Burn event with owner matching UNCX V3 Locker → not suppressed (V3 has no lock suppression) → exit dispatched', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pool = '0x6666666666666666666666666666666666666666';
         const UNCX = '0xFD235968e65B0990584585763f837A5b5330e6DE';
@@ -1478,7 +1495,8 @@ describe('Phase 19 — Allowlist evaluation', () => {
 
 describe('Phase 19 — Vacuous-pass guard (fail-closed)', () => {
     it('Test 17: RPC error during signal evaluation → verdict=unknown (NEVER safe)', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0x7777777777777777777777777777777777777777';
         const ctx = buildCtx({ allowlistV2: [] });

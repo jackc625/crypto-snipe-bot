@@ -2,7 +2,7 @@
 // Phase 19 Plan 19-05 / Task 1a — extend exitEngine.ts `executeFullSell` reason
 // union to include 'anti-rug', wire elevated-gas branch reading
 // ctx.chain.antiRug.gasMultiplier, and call unsubscribeAntiRug
-// (re-export of detector.unregisterAntiRugPosition) on every full-close path
+// (an alias of the anti-rug registry's unregisterAntiRugPosition, plan 25-17) on every full-close path
 // per CONTEXT.md D-TERMINATION.
 //
 // Tests (1-7):
@@ -199,11 +199,13 @@ vi.mock('../../../src/utils/receiptDecoder', () => ({
     decodeReceipt: decodeReceiptMock,
 }));
 
-// detector mock: unregisterAntiRugPosition is the symbol called from
-// exitEngine via the `unsubscribeAntiRug as unregisterAntiRugPosition`
-// import rename. We mock the actual export name.
+// registry mock: unregisterAntiRugPosition is the symbol called from
+// exitEngine via the `unregisterAntiRugPosition as unsubscribeAntiRug`
+// import rename (from src/anti-rug/registry since plan 25-17). We mock the actual export name.
 const unregisterAntiRugPositionMock = vi.fn();
-vi.mock('../../../src/anti-rug/detector', () => ({
+// The real detector stays unloaded; its unregisterAntiRugPosition moved to the registry (plan 25-17).
+vi.mock('../../../src/anti-rug/detector', () => ({}));
+vi.mock('../../../src/anti-rug/registry', () => ({
     unregisterAntiRugPosition: unregisterAntiRugPositionMock,
 }));
 

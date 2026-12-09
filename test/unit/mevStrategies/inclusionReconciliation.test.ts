@@ -1116,6 +1116,8 @@ function installBotMocks(): void {
     vi.doMock('../../../src/anti-rug/detector', () => ({
         registerAntiRugPosition: resolved,
         startChainAntiRugListener: resolved,
+    }));
+    vi.doMock('../../../src/anti-rug/registry', () => ({
         unregisterAntiRugPosition: noop,
     }));
     vi.doMock('../../../src/anti-rug/allowlist', () => ({

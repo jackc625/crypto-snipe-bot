@@ -219,7 +219,8 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
         // import of src/anti-rug/detector in its body. Measured 2.5 s in the full parallel run (51%
         // of the 5 s unit testTimeout) and 0.8 s alone. Root fix is Phase 28 (deferred-items.md).
         it('Test 18: registerAntiRugPosition stores entry with loaded baseline; null baseline logs error and skips', { timeout: 20_000 }, async () => {
-            const { registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+            const { registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+            const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
             // Case A: baseline present → registered
             const pairA = '0xAAAaaa00000000000000000000000000000000aa';
@@ -263,7 +264,8 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
         });
 
         it('Test 19: unregisterAntiRugPosition removes the matching tradeId; empty inner bucket is deleted', async () => {
-            const { registerAntiRugPosition, unregisterAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+            const { registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+            const { unregisterAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
             const pair = '0xCCCccc00000000000000000000000000000000cc';
             loadLpBaselineMock.mockReturnValueOnce(makeBaseline('v2', pair, 10));
@@ -287,8 +289,8 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
         });
 
         it('Test 20: multiple positions on the same pair address are stored in the array; both dispatch when an event fires', async () => {
-            const { registerAntiRugPosition, startChainAntiRugListener, _setEvaluateRugSignalsForTesting, getRegisteredPositions } =
-                await import('../../../src/anti-rug/detector');
+            const { registerAntiRugPosition, startChainAntiRugListener, _setEvaluateRugSignalsForTesting } = await import('../../../src/anti-rug/detector');
+            const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
             const pair = '0xDDDddd00000000000000000000000000000000dd';
             loadLpBaselineMock.mockReturnValueOnce(makeBaseline('v2', pair, 100)).mockReturnValueOnce(makeBaseline('v2', pair, 101));

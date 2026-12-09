@@ -509,7 +509,7 @@ describe('AC-42 (dashboard Stop/Start half, plan 24-18): Stop, Start and a secon
                     expect(out.subscribesAfterSecondStart).toBe(0);
                     // Both positions stayed registered with anti-rug throughout, and nothing is subscribed on a
                     // socket other than the current one.
-                    expect(sc.graph.detector.getRegisteredPositions('eth')).toHaveLength(2);
+                    expect(sc.graph.registry.getRegisteredPositions('eth')).toHaveLength(2);
                     expect(sc.node.subscriptions.filter((s) => s.connection.socket !== currentSocket(sc))).toEqual([]);
                     // Plan 24-25 Task 3 (AUD-BUY-050): the boot registers anti-rug with the owner before the DEX listeners.
                     expect(
@@ -543,7 +543,7 @@ describe('AC-42 (dashboard Stop/Start half, plan 24-18): Stop, Start and a secon
             // The same provider throughout (Stop and Start build none), nothing on another socket.
             expect(sc.ctx.wsProvider).toBe(providerBefore);
             expect(sc.node.subscriptions.filter((s) => s.connection.socket !== currentSocket(sc))).toEqual([]);
-            expect(sc.graph.detector.getRegisteredPositions('eth')).toEqual([]);
+            expect(sc.graph.registry.getRegisteredPositions('eth')).toEqual([]);
         });
     });
 });

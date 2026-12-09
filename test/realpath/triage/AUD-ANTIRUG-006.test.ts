@@ -125,7 +125,7 @@ interface Evaluation {
 
 /** The real detector evaluation of a real Collect (owner `owner`) on the bot's registered position. */
 async function evaluate(sc: Scenario<'v3'>, owner?: string): Promise<Evaluation> {
-    const position = sc.graph.detector.getRegisteredPositions('eth').find((p) => p.tokenAddress.toLowerCase() === sc.token.toLowerCase());
+    const position = sc.graph.registry.getRegisteredPositions('eth').find((p) => p.tokenAddress.toLowerCase() === sc.token.toLowerCase());
     expect(position, 'the bot registered the position with anti-rug').toBeDefined();
     const log = await collectLog(sc, owner);
     const evaluation = (await stepUntil(sc.graph.detector.evaluateRugSignals(sc.ctx, position!, log))) as Evaluation;

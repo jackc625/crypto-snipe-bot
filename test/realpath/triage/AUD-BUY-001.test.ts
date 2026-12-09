@@ -301,7 +301,7 @@ describe('AUD-BUY-001: a landed deliberate buy is monitored by the running bot t
         await stepUntilTrue(
             () =>
                 graph.exitManager.hasExitMonitorTimer('base', token) &&
-                graph.detector.getRegisteredPositions('base').some((p) => p.pairOrPoolAddress === pair.toLowerCase()),
+                graph.registry.getRegisteredPositions('base').some((p) => p.pairOrPoolAddress === pair.toLowerCase()),
             {
                 what: 'the landed position armed despite the bookkeeping error',
                 maxSteps: 30_000,
@@ -341,7 +341,7 @@ describe('AUD-BUY-001: a landed deliberate buy is monitored by the running bot t
             { what: 'the in-process deliberate position being armed (exit monitor, anti-rug subscription on the pair, backfill)' },
         );
         expect(graph.exitManager.hasExitMonitorTimer('base', token)).toBe(true);
-        expect(graph.detector.getRegisteredPositions('base').some((p) => p.pairOrPoolAddress === pair.toLowerCase())).toBe(true);
+        expect(graph.registry.getRegisteredPositions('base').some((p) => p.pairOrPoolAddress === pair.toLowerCase())).toBe(true);
     });
 
     it('control: a normal base V3 snipe in the running bot arms both protections, read through the same registries', async () => {
@@ -360,6 +360,6 @@ describe('AUD-BUY-001: a landed deliberate buy is monitored by the running bot t
             maxSteps: 20_000,
         });
         expect(graph.exitManager.hasExitMonitorTimer('base', token)).toBe(true);
-        expect(graph.detector.getRegisteredPositions('base').some((p) => p.pairOrPoolAddress === pair.toLowerCase())).toBe(true);
+        expect(graph.registry.getRegisteredPositions('base').some((p) => p.pairOrPoolAddress === pair.toLowerCase())).toBe(true);
     });
 });

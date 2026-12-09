@@ -379,7 +379,8 @@ afterEach(async () => {
 
 describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
     it('Test 15: dry-run path — all 3 signals trip → would-have-sold broadcast + [DRY-RUN] alert + NO executeFullSell', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xPair15000000000000000000000000000000aaaa';
         const dest = '0xScammer15000000000000000000000000000bbbb';
@@ -428,7 +429,8 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
     });
 
     it('Test 16: live path — all 3 signals trip → clearAllTimersForToken THEN executeFullSell with reason=anti-rug', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xPair16000000000000000000000000000000aaaa';
         const dest = '0xScammer16000000000000000000000000000bbbb';
@@ -472,7 +474,8 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
     });
 
     it('Test 17: allowlist suppression — destination IS a UNCX locker → verdict=allowlisted, NO triggerAntiRugExit', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xPair17000000000000000000000000000000aaaa';
         const locker = '0x59d7d55ddc58494fbbbca29904f108ece82ac7fb'; // UNCX UniLockerV2 ETH
@@ -524,7 +527,8 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
     });
 
     it('Test 18: partial-signal — LP-removed below threshold → verdict=safe, no exit', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xPair18000000000000000000000000000000aaaa';
         const dest = '0xScammer18000000000000000000000000000bbbb';
@@ -565,7 +569,8 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
     });
 
     it('Test 19: vacuous-pass guard — getReserves rejects → verdict=unknown, no exit, evaluator error log', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xPair19000000000000000000000000000000aaaa';
         const dest = '0xScammer19000000000000000000000000000bbbb';
@@ -612,7 +617,8 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
     });
 
     it('Test 20: confirm-blocks de-trip — reserves recover during delay → no exit, signal-detripped log', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xPair20000000000000000000000000000000aaaa';
         const dest = '0xScammer20000000000000000000000000000bbbb';
@@ -659,7 +665,8 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
     });
 
     it('Test 21: circuit-breaker trip — 3 successful exits → CB tripped → 4th evaluation returns early', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         // Drive 3 exits → CB trips
         for (let i = 0; i < 3; i++) {
@@ -729,8 +736,8 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
     });
 
     it('Test 22: partial sell preserves subscription — entry remains; subsequent Burn still dispatches', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions, unregisterAntiRugPosition } =
-            await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions, unregisterAntiRugPosition } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xPair22000000000000000000000000000000aaaa';
         const dest = '0xScammer22000000000000000000000000000bbbb';
@@ -776,8 +783,8 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
     });
 
     it('Test 23: full close terminates subscription — unregisterAntiRugPosition called → subsequent Burn finds no position', async () => {
-        const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions, unregisterAntiRugPosition } =
-            await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions, unregisterAntiRugPosition } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xPair23000000000000000000000000000000aaaa';
         const dest = '0xScammer23000000000000000000000000000bbbb';

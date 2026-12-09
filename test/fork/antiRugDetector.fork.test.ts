@@ -496,7 +496,8 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
 
     describe.each([0, 1, 2, 3, 4])('RugPull mode %i', (mode) => {
         it(`detector responds correctly to mode-${mode} event payload`, async () => {
-            const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../src/anti-rug/detector');
+            const { evaluateRugSignals, registerAntiRugPosition } = await import('../../src/anti-rug/detector');
+            const { getRegisteredPositions } = await import('../../src/anti-rug/registry');
 
             // Synthetic "RugPull" address — for tests where we cannot or do not
             // actually deploy, this represents the pair/pool the detector
@@ -698,7 +699,8 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
 
             // Synthesize a baseline + position and assert the evaluator
             // verdict against the captured Burn log.
-            const { evaluateRugSignals, registerAntiRugPosition, getRegisteredPositions } = await import('../../src/anti-rug/detector');
+            const { evaluateRugSignals, registerAntiRugPosition } = await import('../../src/anti-rug/detector');
+            const { getRegisteredPositions } = await import('../../src/anti-rug/registry');
 
             const ctx = buildCtx({
                 liveExecute: false,

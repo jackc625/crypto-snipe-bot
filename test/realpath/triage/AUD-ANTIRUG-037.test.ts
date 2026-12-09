@@ -77,7 +77,7 @@ describe('AUD-ANTIRUG-037: the confirm gate installs its block listener uncontai
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         expect(sc.ctx.chain.antiRug.confirmBlocks).toBe(1);
         const pos = await heldPosition(sc);
-        const position = sc.graph.detector.getRegisteredPositions(sc.chain).find((p) => p.tradeId === pos.tradeId)!;
+        const position = sc.graph.registry.getRegisteredPositions(sc.chain).find((p) => p.tradeId === pos.tradeId)!;
         expect(position).toBeDefined();
 
         const pull = await pullLiquidity(sc, { removeBps: 9_500n });

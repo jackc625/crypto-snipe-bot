@@ -62,7 +62,7 @@ describe('AUD-TX-028: one stalled HTTP call stalls every later call of the provi
         await waitAntiRugArmed(sc);
         expect(opLogged('exit.monitor.started')).toBe(true);
         const tradeId = buyRow(sc)!.id;
-        expect(sc.graph.detector.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([tradeId]);
+        expect(sc.graph.registry.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([tradeId]);
 
         // The next exit quote is held (only the first such call).
         let held: HoldHandle | undefined;

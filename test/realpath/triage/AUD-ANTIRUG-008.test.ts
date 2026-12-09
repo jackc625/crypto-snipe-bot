@@ -276,7 +276,7 @@ describe('AUD-ANTIRUG-008: anti-rug health signals do not track protection', () 
                 claim: 'allowlist-rpc-failure-inconsistent',
                 correct: { resumedPositionRegistered: true, operatorAlerted: true, checkRetried: true },
                 actual: {
-                    resumedPositionRegistered: sc.graph.detector.getRegisteredPositions('eth').some((p) => p.tradeId === trade.id),
+                    resumedPositionRegistered: sc.graph.registry.getRegisteredPositions('eth').some((p) => p.tradeId === trade.id),
                     operatorAlerted: alerted,
                     checkRetried: retried,
                 },
@@ -317,7 +317,7 @@ describe('AUD-ANTIRUG-008: anti-rug health signals do not track protection', () 
             });
             await stepFor(5_000);
             // Setup fact: the position holds no anti-rug registration and its exit monitor runs.
-            expect(sc.graph.detector.getRegisteredPositions('eth').some((p) => p.pairOrPoolAddress === sc.pair.toLowerCase())).toBe(false);
+            expect(sc.graph.registry.getRegisteredPositions('eth').some((p) => p.pairOrPoolAddress === sc.pair.toLowerCase())).toBe(false);
             expect(opLogged('exit.monitor.started')).toBe(true);
             const token = sc.token.toLowerCase();
             const named = alertsSince(fromAlert).filter((t) => /anti-?rug/i.test(t) && t.toLowerCase().includes(token) && t.includes('eth'));

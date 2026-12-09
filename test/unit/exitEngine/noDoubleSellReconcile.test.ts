@@ -162,7 +162,9 @@ const decodeReceiptMock = vi.fn();
 vi.mock('../../../src/utils/receiptDecoder', () => ({ decodeReceipt: decodeReceiptMock }));
 
 const unregisterAntiRugPositionMock = vi.fn();
-vi.mock('../../../src/anti-rug/detector', () => ({ unregisterAntiRugPosition: unregisterAntiRugPositionMock }));
+// The real detector stays unloaded; its unregisterAntiRugPosition moved to the registry (plan 25-17).
+vi.mock('../../../src/anti-rug/detector', () => ({}));
+vi.mock('../../../src/anti-rug/registry', () => ({ unregisterAntiRugPosition: unregisterAntiRugPositionMock }));
 
 // The ONE spy: reconcileInclusion. Records the (signedTxHash, submittedNonce)
 // of EVERY call and returns a controllable outcome. The strategy's internal
