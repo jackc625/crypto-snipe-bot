@@ -75,7 +75,12 @@
 // Usage (one line, from the repo root, with the bot stopped):
 //   npm run db:upgrade -- --backup-root C:/Users/jackc/crypto-snipe-bot-backups
 
-import * as dotenv from 'dotenv';
+import '../src/env/loadLegacyLogOrder';
+// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
+// loader (src/env/loadEnv.ts), before any other module loads. It holds LOG_LEVEL back: before the loader
+// this script's logger read LOG_LEVEL before .env was loaded, so a LOG_LEVEL set only in .env stays ignored
+// (Phase 29, OD-10). Under Vitest the file is skipped (the loader's VITEST gate). .env now loads before
+// main()'s assertRuntime() refusal rather than after it; assertRuntime reads no env, so nothing it does changes.
 import * as cp from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
@@ -216,8 +221,6 @@ const EMPTY_SHA256 = crypto.createHash('sha256').update(Buffer.alloc(0)).digest(
 
 function main(): void {
     assertRuntime();
-    // SAFE-02 / D-01 (src layer): skip the .env file under Vitest. The setup layer blocks the read independently.
-    if (!process.env.VITEST) dotenv.config({ quiet: true });
 
     const args = process.argv.slice(2);
     const backupRootArg = argValue(args, '--backup-root');

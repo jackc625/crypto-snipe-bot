@@ -14,8 +14,8 @@
 // markers.
 //
 // Phase 24 plan 24-14 Task 3 (AC-61, R10; D-10, D-17, D-19; review L335@0b6e6a0): two stages.
-//   Stage 1, settings: only dotenv and src/utils/envNumber.ts are imported statically. It loads
-//     .env (outside Vitest, as before), collects EVERY settings problem at once
+//   Stage 1, settings: only the env loader (src/env/load.ts) and src/utils/envNumber.ts are imported
+//     statically. It loads .env (outside Vitest, as before), collects EVERY settings problem at once
 //     (collectEnvProblems: each numeric key through the bot's own parser, the required rule keys
 //     such as TELEGRAM_ALLOW_MODE, the cross-key rules such as the anti-rug gas ceiling of at least
 //     1.125 x the routine one, and the deleted keys still set), writes every error and warning
@@ -34,11 +34,12 @@
 //   npm run preflight              # human-readable per-chain summary
 //   npm run preflight -- --json    # machine-readable JSON output
 
-import * as dotenv from 'dotenv';
+import '../src/env/load';
+// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
+// loader (src/env/loadEnv.ts), before any other module loads; under Vitest the file is skipped (the
+// loader's VITEST gate). It is the plain variant: a LOG_LEVEL set only in .env is honored here, as it
+// was before (no logger loads until stage 2, after .env), so preflight's output is unchanged.
 import { collectEnvProblems, type EnvProblems } from '../src/utils/envNumber';
-
-// SAFE-02 / D-01 (src layer): skip the .env file under Vitest. The setup layer blocks the read independently.
-if (!process.env.VITEST) dotenv.config();
 
 type PreflightModule = typeof import('../src/preflight');
 type PreflightResult = import('../src/preflight').PreflightResult;

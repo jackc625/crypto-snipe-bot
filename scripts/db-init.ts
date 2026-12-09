@@ -25,7 +25,12 @@
 //   npm run db:init
 //   npm run db:init -- --replace-empty
 
-import * as dotenv from 'dotenv';
+import '../src/env/loadLegacyLogOrder';
+// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
+// loader (src/env/loadEnv.ts), before any other module loads. It holds LOG_LEVEL back: before the loader
+// this script's logger read LOG_LEVEL before .env was loaded, so a LOG_LEVEL set only in .env stays ignored
+// (Phase 29, OD-10). Under Vitest the file is skipped (the loader's VITEST gate). .env now loads before
+// main()'s assertRuntime() refusal rather than after it; assertRuntime reads no env, so nothing it does changes.
 import * as fs from 'fs';
 import * as path from 'path';
 import * as readline from 'readline';
@@ -122,7 +127,6 @@ function buildAtomically(target: string, confirmed: DbProbe): number {
 
 async function main(): Promise<void> {
     assertRuntime();
-    if (!process.env.VITEST) dotenv.config();
 
     const replaceEmpty = process.argv.includes('--replace-empty');
     const target = resolveDbPath(process.env.DB_PATH, findRepoRoot(__filename), { vitest: !!process.env.VITEST });
