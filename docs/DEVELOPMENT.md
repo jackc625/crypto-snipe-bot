@@ -32,7 +32,7 @@ This is a private repository (`"private": true` in `package.json`), so contribut
 
 Node.js 22 is used in CI (`.github/workflows/test.yml` pins `node-version: '22'`). The TypeScript target is ES2022 (`tsconfig.json`). The project is CommonJS (`"type": "commonjs"` in `package.json`).
 
-Smart-contract and fork-test workflows additionally use Hardhat with Solidity `0.8.28` (see `hardhat.config.ts`). Fork tests require `ETH_FORK_RPC_URL` or `ALCHEMY_URL` to be set in `.env`.
+Smart-contract work uses the standalone `contracts/` package: Hardhat 2.26.0 with Solidity `0.8.28` (see `contracts/hardhat.config.ts`), installed with `cd contracts && npm ci`. Fork tests (`npm run test:fork`) start Hardhat from that package and require `ETH_FORK_RPC_URL` in the shell; it is never read from `.env`.
 
 ## Build commands
 
@@ -52,7 +52,7 @@ All commands are defined in `package.json` `scripts` and run via `npm run <name>
 
 Other project directories referenced by build tooling:
 - `dist/` — `tsc` output (git-ignored).
-- `artifacts/`, `cache/`, `typechain-types/` — Hardhat/TypeChain generated output (git-ignored).
+- `contracts/artifacts/`, `contracts/cache/`, `contracts/typechain-types/` — Hardhat/TypeChain generated output (git-ignored).
 - `coverage/` — Vitest coverage reports (git-ignored).
 
 ## Code style
@@ -64,7 +64,7 @@ ESLint (flat config) is the single source of truth for lint rules. No Prettier, 
 - **Custom rules enforced**:
   - `@typescript-eslint/restrict-plus-operands` (error) with `allowNumberAndString: false` and `skipCompoundAssignments: false` — flags BigInt/Number mixing at lint time (internal rule ID `D-07`).
   - `@typescript-eslint/no-unsafe-argument` (warn).
-- **Ignored paths**: `dist/`, `artifacts/`, `cache/`, `typechain-types/`, `node_modules/`.
+- **Ignored paths**: `dist/`, `artifacts/`, `cache/`, `typechain-types/`, `node_modules/`, `contracts/` (its own package).
 
 Run ESLint manually with:
 

@@ -155,8 +155,8 @@ configuration:
 - `tsconfig.json`, `tsconfig.bot.json` — TypeScript compilation settings.
 - `vitest.config.ts` — test runner configuration.
 - `eslint.config.mjs` — linting rules.
-- `hardhat.config.ts` — Hardhat network and compiler settings for the `contracts/`
-  directory.
+- `contracts/hardhat.config.ts` — Hardhat network and compiler settings for the standalone
+  `contracts/` package (its own `package.json` and `tsconfig.json`).
 
 ## Required vs Optional Settings
 
