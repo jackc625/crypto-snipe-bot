@@ -1,0 +1,119 @@
+{
+  "wave": "W3",
+  "head": "3e76550c1d8cf3187f8e31ff41e117d8b6cb1c2f",
+  "node": "v22.16.0",
+  "started": "2026-12-09T23:20:02Z",
+  "finished": "2026-12-09T23:40:36Z",
+  "steps": [
+    {
+      "name": "node --version",
+      "command": "node --version",
+      "exit": 0
+    },
+    {
+      "name": "tsc tsconfig.json",
+      "command": "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
+      "exit": 0
+    },
+    {
+      "name": "tsc tsconfig.bot.json",
+      "command": "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.bot.json",
+      "exit": 0
+    },
+    {
+      "name": "tsc dashboard/tsconfig.json",
+      "command": "node node_modules/typescript/bin/tsc --noEmit -p dashboard/tsconfig.json",
+      "exit": 0
+    },
+    {
+      "name": "full railed suite",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --require-ledger --expect-projects unit,integration,realpath --report /tmp/gate-25-W3/vitest.json -- node node_modules/vitest/vitest.mjs run --project unit --project integration --project realpath --reporter=verbose --reporter=json --outputFile.json=/tmp/gate-25-W3/vitest.json",
+      "exit": 0
+    },
+    {
+      "name": "check-recordings-compared --run-log",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/check-recordings-compared.ts --run-log /tmp/gate-25-W3/vitest.log",
+      "exit": 0
+    },
+    {
+      "name": "check-realpath-mocks",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/check-realpath-mocks.ts",
+      "exit": 0
+    },
+    {
+      "name": "check-vi-mock-paths",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/check-vi-mock-paths.ts",
+      "exit": 0
+    },
+    {
+      "name": "check-signing-census",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/check-signing-census.ts",
+      "exit": 0
+    },
+    {
+      "name": "check-signing-census --check-floor-history",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/check-signing-census.ts --check-floor-history",
+      "exit": 0
+    },
+    {
+      "name": "check-commit-taxonomy",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/check-commit-taxonomy.ts",
+      "exit": 0
+    },
+    {
+      "name": "check.ts --stage triage",
+      "command": "node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts --stage triage",
+      "exit": 0
+    },
+    {
+      "name": "check.ts --stage phase24 --through-wave D",
+      "command": "node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts --stage phase24 --through-wave D",
+      "exit": 0
+    },
+    {
+      "name": "npm run format:check",
+      "command": "npm run format:check",
+      "exit": 0
+    },
+    {
+      "name": "npm run knip",
+      "command": "npm run knip",
+      "exit": 0
+    },
+    {
+      "name": "npm run check:cycles",
+      "command": "npm run check:cycles",
+      "exit": 0
+    },
+    {
+      "name": "src scripts test dashboard contracts clean",
+      "command": "git status --porcelain src scripts test dashboard contracts",
+      "exit": 0
+    }
+  ],
+  "suite": {
+    "files": 472,
+    "tests": 2644,
+    "passed": 2644,
+    "failed": 0,
+    "skipped": 0
+  },
+  "census": "check-signing-census: 17 transaction-signing sites (locked 15, unlocked 2, unknown 0, dead 0), floor 17; excluded 0 by auditor and 53 by census; message-signing 1; files src 90, scripts 34; 0 problem(s)",
+  "gate_fail": 0,
+  "census_note": {
+    "summary": "unchanged since W1: 17 transaction-signing sites (locked 15, unlocked 2, unknown 0, dead 0), floor 17, 0 problems; 25-14 removed no counted signing site (none of the deleted functions held one; simulateSwap was a staticCall), so no removed-site list",
+    "w1": "check-signing-census: 17 transaction-signing sites (locked 15, unlocked 2, unknown 0, dead 0), floor 17; excluded 0 by auditor and 53 by census; message-signing 1; files src 90, scripts 35; 0 problem(s)",
+    "now": "check-signing-census: 17 transaction-signing sites (locked 15, unlocked 2, unknown 0, dead 0), floor 17; excluded 0 by auditor and 53 by census; message-signing 1; files src 90, scripts 34; 0 problem(s)",
+    "removed_in_w3": [],
+    "file_count_note": "files scripts 34 vs W1 35: 25-09 (W2) moved the deploy script into contracts/; no site count changed (same as the W2 record)"
+  },
+  "w3_checks": {
+    "behavior_commits_on_branch": [
+      "46011787 behavior(25-19): New-Token alerts report the honeypot verdict that gated the buy (OD-76) - CLEAN-05, the only one (AC-50)"
+    ],
+    "recording_commits_on_branch": [],
+    "recordings_compared": "match 158, written 0, differs 0, absent 0, error 0; tracked recordings matched: 158 of 158 (AC-51)",
+    "commit_taxonomy": "0 violation(s), RESULT PASS (AC-55)",
+    "assertion_edit": "AUD-ANTIRUG-008 allowlist-rpc-failure-inconsistent reviewed equivalent by the wave-W3 gate (3e76550c); check.ts --stage phase24 --through-wave D fail=0"
+  }
+}
