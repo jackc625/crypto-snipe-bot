@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 25
 current_phase_name: Behavior-Neutral Cleanup & Dependencies
 status: executing
-stopped_at: Completed 25-20-PLAN.md
-last_updated: "2026-12-09T22:39:52.882Z"
+stopped_at: Completed 25-21-PLAN.md
+last_updated: "2026-12-09T23:43:25.263Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 25 execution started
-state_head: 4a66e71569693f90c9ab2cab39cbc405eb547d4b
+state_head: bcc5da8b4056f30d5623a2ac7e9fb69750617307
 progress:
   total_phases: 11
   completed_phases: 3
   total_plans: 119
-  completed_plans: 113
+  completed_plans: 114
   percent: 27
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 25 (Behavior-Neutral Cleanup & Dependencies) — EXECUTING
-Plan: 21 of 26
+Plan: 22 of 26
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 25 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -230,11 +230,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 25 P18 | 15min | 2 tasks | 16 files |
 | Phase 25 P19 | 34 min | 3 tasks | 10 files |
 | Phase 25 P20 | 35min | 2 tasks | 78 files |
+| Phase 25 P21 | 58min | 2 tasks | 15 files |
 
 ## Session
 
-**Last session:** 2026-12-09T22:39:51.775Z
-**Stopped at:** Completed 25-20-PLAN.md
+**Last session:** 2026-12-09T23:43:16.941Z
+**Stopped at:** Completed 25-21-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -463,7 +464,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 25]: 25-20: before dropping an export, search for runtime readers knip cannot see (member access or quoted name outside the file); the one found, check-recordings-compared self-test reading COMPARED_RECORD_DIRNAME, now reads the declared constant from serializer.ts by AST
 - [Phase 25]: 25-20: pino-pretty removed (A7): nothing in the code enables it; to read logs locally pipe them through npx pino-pretty (README corrected; 25-26 records it in STATE)
 - [Phase 25]: 25-20: spawn-site gate fails on test/unit/env/fixtures/loadEnvProbe.ts:40 (computed require, added by 25-15, not in COMPUTED_REQUIRE_FILES and without a src-only path check); not fixed in 25-20 (SAFE-02 rails decision), recorded in deferred-items for the W3 gate (25-21) fix round
+- [Phase 25]: 25-21: AUD-ANTIRUG-008's renamed proven assertion (detector.getRegisteredPositions -> registry.getRegisteredPositions, 081e7eb2) reviewed equivalent by the wave-W3 gate and recorded in 3e76550c (function moved byte-identical, same positionRegistry Map, one registry instance; four hashes recomputed at HEAD)
+- [Phase 25]: 25-21: assertion-edit reviewer label accepts Phase 25 gate-waves W1-W4 (operator ruling 'Extend tools; I edit'; made by the orchestrator in 6e990fba, not by the W3 reviewer); hash match and stricter-or-equivalent rule unchanged
+- [Phase 25]: 25-21: W3 gate GATE_FAIL=0 at 3e76550c on its first run (472 files, 2644/2644 untouched, recordings 158/158, census 17/floor 17 unchanged since W1, taxonomy 0, knip, check:cycles, format:check green); record gate/W3-GATE-RESULT.json (d0641741); W4 may start
 
 ### Blockers
-
-- Plan 25-17: check.ts --stage phase24 --through-wave D is fail=1. AUD-ANTIRUG-008's proven fixedBug claim allowlist-rpc-failure-inconsistent (proof 150873f) had its actual text changed by the planned rename sc.graph.detector.getRegisteredPositions -> sc.graph.registry.getRegisteredPositions (commit 081e7eb2; the plan's own verify and D-ROLLBACK require it). Only an independent gate reviewer may record the assertion edit (set-triage --id AUD-ANTIRUG-008 --phase 24 --outcome fixed --assertion-edit, verdict equivalent proposed; the four hashes are in 25-17-SUMMARY.md Issues Encountered). The W3 gate (25-21) expects this stage to pass.
+None
