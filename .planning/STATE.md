@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 25
 current_phase_name: Behavior-Neutral Cleanup & Dependencies
 status: executing
-stopped_at: Completed 25-14-PLAN.md
-last_updated: "2026-12-09T19:29:52.030Z"
+stopped_at: Completed 25-15-PLAN.md
+last_updated: "2026-12-09T19:59:12.278Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 25 execution started
-state_head: 4149086aea7c89193b61f7e8c9ca83e61dc584ac
+state_head: a9fbfb19a4f53dc1c28412ab2b2d43ad0cd8f7b2
 progress:
   total_phases: 11
   completed_phases: 3
   total_plans: 119
-  completed_plans: 107
+  completed_plans: 108
   percent: 27
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 25 (Behavior-Neutral Cleanup & Dependencies) — EXECUTING
-Plan: 15 of 26
+Plan: 16 of 26
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 25 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -224,11 +224,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 25 P12 | 13min | 3 tasks | 656 files |
 | Phase 25 P13 | 57min | 2 tasks | 18 files |
 | Phase 25 P14 | 14 min | 3 tasks | 17 files |
+| Phase 25 P15 | 25min | 2 tasks | 18 files |
 
 ## Session
 
-**Last session:** 2026-12-09T19:29:51.023Z
-**Stopped at:** Completed 25-14-PLAN.md
+**Last session:** 2026-12-09T19:59:11.253Z
+**Stopped at:** Completed 25-15-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -445,3 +446,4 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 25]: 25-13: the fmt: commit's break of check.ts --stage phase24 (fail=30, proven fixedBug values reflowed; the proof hash is TypeScript printer output, which keeps multi-line flags and trailing commas) is fixed by restoring each value's exact pre-fmt text under // prettier-ignore (f82d4a54), not by assertion-edit entries or a hash-function change; the 33 prettier-ignore lines in test/realpath/triage must stay, and Phase 26's TypeScript 7 upgrade must re-run check.ts --stage phase24 right after
 - [Phase 25]: Plan 25-14: the pairDiscovery deletion commit cf065a54 carries Fixes: AUD-BUY-024 (SC-20, confirmed S4, exactly that module); the plan had said no finding. 25-21 should record AUD-BUY-024 fixed with the other four W3 IDs.
 - [Phase 25]: Plan 25-14: exitManager's legacy timer registry (TokenTimers/timerRegistry) deleted with the three dead registrars, its only writers; it was always empty, so no armed timer stops being cleared. test/unit/tokenSafety.test.ts deleted whole (every case tested a deleted legacy function; the ...ForChain functions are tested in test/unit/safetyBank).
+- [Phase 25]: 25-15: src/ has one dotenv caller, loadEnvOnce in src/env/loadEnv.ts (Symbol.for once-guard set before the VITEST gate, explicit path/override:false/quiet:true, shell wins); src/main.ts first imports src/env/loadLegacyLogOrder.ts, which holds LOG_LEVEL back (D-03), so .env LOG_LEVEL now also stays out of process.env for the whole bot process (nothing reads it after load). Scripts switch in 25-16 (legacy variant for pause/resume/db-init/db-upgrade/capture-launch/deploy-honeypot-checker; plain for preflight/audit-honeypot-checker/telegram-login/recover-sell-ladys).

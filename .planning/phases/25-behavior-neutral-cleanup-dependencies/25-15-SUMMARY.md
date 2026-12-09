@@ -202,3 +202,9 @@ None.
 ---
 *Phase: 25-behavior-neutral-cleanup-dependencies*
 *Completed: 2026-12-09*
+
+## Self-Check: PASSED
+
+- FOUND: src/env/loadEnv.ts, src/env/load.ts, src/env/loadLegacyLogOrder.ts, test/unit/env/loadEnv.test.ts, test/unit/env/fixtures/loadEnvProbe.ts
+- FOUND (ancestors of HEAD): 2b1d3e92, 2c99f691, a9fbfb19
+- Task 1 and Task 2 verify exit 0 as written; format:check, check:commits, check:vi-mock and check.ts --stage phase24 --through-wave D pass
