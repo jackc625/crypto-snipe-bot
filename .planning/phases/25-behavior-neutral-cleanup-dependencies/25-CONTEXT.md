@@ -107,6 +107,10 @@ Downstream agents MUST read `25-SPEC.md` before planning or implementing. Requir
   - The executor then verifies the new `node.exe` by its absolute path, and checks that the default `node -v` (today the global 24) is unchanged.
   - The version is the current Node 26 LTS release at planning time, pinned exactly in `.nvmrc`.
 
+### Rulings at plan-phase (operator, 2026-12-08, from 25-RESEARCH.md Open Questions 1 and 4)
+- **D-11 (AC-13 scope):** AC-13 means every entry point that loads env today does so as its first import, through the one shared loader. Scripts that never read `.env` today (for example `backup-state`, `verify-prod-untouched`, `forensic-db`, the `check-*` gate tools) keep not reading it. A test lists those env-free scripts by name. The SPEC's AC-13 wording gets a clarifying note that cites D-11. Operator answer: "Only scripts that use env (Recommended)".
+- **D-12 (package legitimacy):** The operator approves the whole flagged list now: prettier, knip, dependency-cruiser, better-sqlite3, axios, helmet and ws. Each was flagged only because its newest release is days old (25-RESEARCH.md § Package Legitimacy Audit). The plan records this approval and does not stop mid-run for it. Runtime deps go to latest per AC-44; prettier and dependency-cruiser also take their latest release. Operator answer: "Confirm all now (Recommended)".
+
 ### Claude's Discretion
 - The wave and plan breakdown (D-01).
 - The env loader module and its once-only guard (dotenv 18 with `quiet: true` is locked by R14), and how `LOG_LEVEL` stays ignored (D-03).
