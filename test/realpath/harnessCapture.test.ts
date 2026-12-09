@@ -460,7 +460,7 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
         expect(alert.chain).toBe('eth');
         const text = alert.message as string;
         expect(text.startsWith('*New Token Detected!*\nSymbol: `RPLT`\nDecimals: `18`\n')).toBe(true);
-        expect(text).toContain('\nLocked: `Yes`\nHoneypot: `No`\n');
+        expect(text).toContain('\nLocked: `Yes`\nHoneypot check: `passed (on-chain-contract)`\n');
         expect(text).toContain(`Token: [\`${sc.token}\`](${sc.ctx.chain.explorerUrl}/token/${sc.token})`);
         expect(text).toContain(`Pair: [\`${sc.pair}\`](${sc.ctx.chain.explorerUrl}/address/${sc.pair})`);
         // Alerts never feed the recording (AC-20; plan 23-20's secret scan relies on it).
