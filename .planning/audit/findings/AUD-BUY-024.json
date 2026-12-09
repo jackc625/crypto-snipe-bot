@@ -23,7 +23,7 @@
     }
   ],
   "sibling_sites_checked": "Searched src and scripts for the module name and its export.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "research-candidate",
   "rc": [],
   "research_suggested_severity": null,
@@ -43,5 +43,11 @@
     "claude (22-17 executor)"
   ],
   "found_date": "2026-11-06",
-  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820"
+  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "25",
+    "note": "CLEAN-02 (plan 25-14): the unused src/utils/pairDiscovery.ts deleted; the two bot.ts comments now cite alphaDrop.ts alone and docs/ARCHITECTURE.md no longer lists it",
+    "fix_commit": "cf065a5446e47dcdde8549439ecb3913ee4b5d0e"
+  }
 }

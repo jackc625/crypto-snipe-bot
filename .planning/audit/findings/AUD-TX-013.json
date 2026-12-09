@@ -36,7 +36,7 @@
     }
   ],
   "sibling_sites_checked": "All importers at the base SHA (git grep over src, scripts, test). The other dead TX-adjacent helper, maybeApproveForChain (bot.ts:222-229, no caller), is in the BUY slice file; the dead legacy safety helpers are AUD-BUY-026.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "research-candidate",
   "rc": [],
   "research_suggested_severity": null,
@@ -56,5 +56,11 @@
     "claude (22-20 executor)"
   ],
   "found_date": "2026-11-07",
-  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820"
+  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "25",
+    "note": "CLEAN-02 (plan 25-14): the dead src/utils/gasManager.ts deleted with its runtime test cases and its four mocks; nothing in src/ or test/ names it",
+    "fix_commit": "b788a77720cc46a55b123feee09884df16b6b85e"
+  }
 }
