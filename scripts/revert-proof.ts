@@ -83,12 +83,12 @@
 //   the main tree's git status --porcelain and git write-tree compared with their values at the
 //   start: "MAIN TREE CHANGED" exits 1 with no output -> only then --out is written.
 //
-// Usage (Node 22.16.0 only, D-21):
-//   N22=/c/Users/jackc/AppData/Local/nvm/v22.16.0
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/revert-proof.ts AUD-TX-001 --out <file>
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/revert-proof.ts --pinned <sha> --out <file>
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/revert-proof.ts --validate <file> --id AUD-TX-001
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/revert-proof.ts --self-test
+// Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
+//   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/revert-proof.ts AUD-TX-001 --out <file>
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/revert-proof.ts --pinned <sha> --out <file>
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/revert-proof.ts --validate <file> --id AUD-TX-001
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/revert-proof.ts --self-test
 //
 // Exit codes:
 //   0  proof passed (or --validate: the record is valid; --self-test: every case behaved)
@@ -100,10 +100,9 @@
 //
 // It never reads .env and never opens data/ (the wrapper only hashes it as raw bytes).
 
-if (process.versions.modules !== '127') {
-    console.error(`revert-proof requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}).`);
-    process.exit(2);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('revert-proof', { exitCode: 2 });
 
 import * as fs from 'fs';
 import * as os from 'os';

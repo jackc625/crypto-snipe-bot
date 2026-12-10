@@ -28,22 +28,18 @@
 // and its derived parts, prints `clean`, `MISSING` or `REFUSED` (with JSON paths, never the value) per
 // file, and exits 0 only when every file is present and clean.
 //
-// Usage (Node 22.16.0 only, D-21):
-//   N22=/c/Users/jackc/AppData/Local/nvm/v22.16.0
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --report <vitest json> [--report <json> ...] --out <file>
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --check-secrets <file> [<file> ...]
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --self-test
+// Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
+//   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --report <vitest json> [--report <json> ...] --out <file>
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --check-secrets <file> [<file> ...]
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --self-test
 //
 // Node built-ins plus the two fork helpers (test/fork/helpers/forkRpcUrl.ts, redactForkUrl.ts, both
 // free of runtime imports); nothing from src/ is imported.
 
-if (process.versions.modules !== '127') {
-    console.error(
-        `fork-results-extract: requires Node 22.16.0 (ABI 127); this is Node ${process.version} ` +
-            `(ABI ${process.versions.modules}). Run it with C:\\Users\\jackc\\AppData\\Local\\nvm\\v22.16.0\\node.exe (D-21).`,
-    );
-    process.exit(1);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('fork-results-extract');
 
 import * as fs from 'fs';
 import * as path from 'path';

@@ -6,8 +6,8 @@
 // no timestamps, no absolute paths and a fixed sort order, so two runs over the
 // same JSON are byte-identical (check with cmp).
 //
-// Usage (Node 22.16.0, ABI 127; D-21):
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/render.ts \
+// Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/render.ts \
 //       [--root <register dir>] [--repo <git dir>] [--out <dir>]
 //   --root  register root (default .planning/audit)
 //   --out   output folder (default: the register root). Parallel audit plans
@@ -15,14 +15,9 @@
 //           22-29 render and commit the canonical files.
 // Exit 0 written, 1 a register file is unreadable (run check.ts), 2 crash/usage.
 
-if (process.versions.modules !== '127') {
-    process.stderr.write(
-        `render: requires Node 22.16.0 (ABI 127); this is Node ${process.version} ` +
-            `(ABI ${process.versions.modules}). Run it with ` +
-            `/c/Users/jackc/AppData/Local/nvm/v22.16.0/node.exe (D-21).\n`,
-    );
-    process.exit(2);
-}
+import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
+
+assertNodeFloor('render', { exitCode: 2 });
 
 import * as fs from 'fs';
 import * as path from 'path';

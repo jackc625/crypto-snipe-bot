@@ -28,10 +28,9 @@
 // It reads tracked test files and JSON under .planning/ only. It never reads .env, never opens
 // data/, and loads no native module.
 
-if (process.versions.modules !== '127') {
-    process.stderr.write(`test-identity: requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}). (D-21)\n`);
-    process.exit(2);
-}
+import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
+
+assertNodeFloor('test-identity', { exitCode: 2 });
 
 import * as fs from 'fs';
 import * as path from 'path';

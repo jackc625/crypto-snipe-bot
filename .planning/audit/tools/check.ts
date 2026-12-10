@@ -5,10 +5,10 @@
 // audit register under .planning/audit/. The written contract it enforces is
 // PROTOCOL.md.
 //
-// Usage (Node 22.16.0, ABI 127; D-21):
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts \
+// Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts \
 //       --stage partial|triage|consolidation|final|phase24 [--through-wave 0|A|B|C|D] [--slice <SLICE>]... [--root <dir>] [--repo <dir>]
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts --self-test
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts --self-test
 //
 // Stages:
 //   partial        schema and fields of every file in scope, ID format and
@@ -74,14 +74,9 @@
 // stage and that render.ts is byte-deterministic, prints one line per case,
 // and exits 0 only if every case behaves as expected.
 
-if (process.versions.modules !== '127') {
-    process.stderr.write(
-        `check: requires Node 22.16.0 (ABI 127); this is Node ${process.version} ` +
-            `(ABI ${process.versions.modules}). Run it with ` +
-            `/c/Users/jackc/AppData/Local/nvm/v22.16.0/node.exe (D-21).\n`,
-    );
-    process.exit(2);
-}
+import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
+
+assertNodeFloor('check', { exitCode: 2 });
 
 import * as fs from 'fs';
 import * as path from 'path';

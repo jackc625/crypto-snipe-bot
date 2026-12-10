@@ -72,7 +72,7 @@
 // replace objects and lazy fetches are disabled, and only plumbing commands are used, so user
 // configuration such as log.follow cannot change what is read.
 //
-// Usage (Node 22.16.0, D-21):
+// Usage (Node 26 or newer, .nvmrc):
 //   npm run check:commits                                       judge the real history at HEAD
 //   node node_modules/ts-node/dist/bin.js scripts/check-commit-taxonomy.ts [--self-test]
 //   --self-test   every rule on throwaway repos under the OS temp folder (AC-43); the real
@@ -80,10 +80,9 @@
 // Exit codes: 0 pass, 1 a violating commit, 2 usage error, wrong Node, shallow clone, no first
 // recording commit, nothing to judge, or a git failure (a broken scan is never a pass).
 
-if (process.versions.modules !== '127') {
-    console.error(`check-commit-taxonomy requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}).`);
-    process.exit(2);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('check-commit-taxonomy', { exitCode: 2 });
 
 import * as fs from 'fs';
 import * as path from 'path';

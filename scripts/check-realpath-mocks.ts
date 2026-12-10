@@ -79,13 +79,12 @@
 //   - --self-test: temp files written outside the repo, one PASS/FAIL line per case, exit 0 only
 //     when every case passes, else 1.
 //
-// D-21: runs on Node 22.16.0 (ABI 127). The Phase 26 Node upgrade must update the assert below.
+// Runs on Node 26 or newer (.nvmrc); the floor is scripts/lib/nodeFloor.ts (plan 25-24).
 // Zero new npm deps: Node built-ins plus the installed typescript package.
 
-if (process.versions.modules !== '127') {
-    console.error(`check-realpath-mocks requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}).`);
-    process.exit(2);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('check-realpath-mocks', { exitCode: 2 });
 
 import * as fs from 'fs';
 import * as os from 'os';

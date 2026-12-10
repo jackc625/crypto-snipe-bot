@@ -56,7 +56,7 @@
 // recordings and fails here by design; that is why this is a separate step and not part of the
 // test run, so normal filtered developer runs are unaffected.
 //
-// Usage (Node 22.16.0, D-21):
+// Usage (Node 26 or newer, .nvmrc):
 //   npm run check:recordings-compared -- --run-id <id> | --run-log <file> | --sole-run
 //   node node_modules/ts-node/dist/bin.js scripts/check-recordings-compared.ts --self-test
 //   --self-test   every rule on throwaway repos and record folders under the OS temp folder, and the
@@ -67,10 +67,9 @@
 // wrong Node, no record for the judged run, an empty or broken record, no tracked recording, or a
 // git failure (a broken scan is never a pass).
 
-if (process.versions.modules !== '127') {
-    console.error(`check-recordings-compared requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}).`);
-    process.exit(2);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('check-recordings-compared', { exitCode: 2 });
 
 import * as fs from 'fs';
 import * as path from 'path';

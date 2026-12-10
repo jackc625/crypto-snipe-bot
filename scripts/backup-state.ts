@@ -35,13 +35,13 @@
 //       every MANIFEST entry there, then deletes the temp folder.
 //   Flags accept both `--flag value` and `--flag=value`.
 //
-// Usage (Node 22.16.0 only, D-21):
-//   N22=/c/Users/jackc/AppData/Local/nvm/v22.16.0
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/backup-state.ts --self-check
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/backup-state.ts \
+// Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
+//   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/backup-state.ts --self-check
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/backup-state.ts \
 //       --source . --dest /c/Users/jackc/crypto-snipe-bot-backups
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/backup-state.ts --verify <folder|archive>
-//   (npm script: `npm run backup:state -- <args>`, which must also run on Node 22)
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/backup-state.ts --verify <folder|archive>
+//   (npm script: `npm run backup:state -- <args>`, which must also run on Node 26)
 //
 // Exit codes:
 //   0  ok (build verified / verify passed / every self-check case behaved)
@@ -90,14 +90,9 @@
 // Zero new npm deps — Node built-ins only (fs, path, crypto, os,
 // child_process for `git` and GNU `tar`).
 
-if (process.versions.modules !== '127') {
-    console.error(
-        `backup-state: requires Node 22.16.0 (ABI 127); this is Node ${process.version} ` +
-            `(ABI ${process.versions.modules}). Run it with ` +
-            'C:\\Users\\jackc\\AppData\\Local\\nvm\\v22.16.0\\node.exe (D-21).',
-    );
-    process.exit(1);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('backup-state');
 
 import * as fs from 'fs';
 import * as path from 'path';
@@ -1372,7 +1367,7 @@ const KNOWN_FLAGS = new Set(['--self-check', '--verify', '--expected-sha', '--so
 const VALUE_FLAGS = new Set(['--verify', '--expected-sha', '--source', '--dest']);
 
 const USAGE = [
-    'Usage (Node 22.16.0):',
+    'Usage (Node 26 or newer, .nvmrc):',
     '  backup-state.ts --self-check',
     '  backup-state.ts --source <repo root> --dest <backup root>',
     '  backup-state.ts --verify <backup folder>',

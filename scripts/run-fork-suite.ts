@@ -19,7 +19,7 @@
 // no src/ import. test/unit/forkHarnessGuards.test.ts checks judgeForkReport and that
 // NODE_FREE_FORK_FILES matches its static node-free list.
 //
-// Usage (Node 22.16.0 by absolute path, never `nvm use`):
+// Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
 //   ETH_FORK_RPC_URL=<archive RPC url> npm run test:fork
 //
 // Exit codes: Vitest's own non-zero status, else 1 for zero executed node-talking tests or an

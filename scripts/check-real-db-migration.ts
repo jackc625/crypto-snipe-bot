@@ -54,11 +54,11 @@
 // token addresses or amounts. Top-level `user_version` (after migrating) and `result` ("pass"|"fail")
 // are read by later plans (24-17, 24-21).
 //
-// Usage (Node 22.16.0 only, D-21):
-//   N22=/c/Users/jackc/AppData/Local/nvm/v22.16.0
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --manifest <baseline manifest> -- \
+// Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
+//   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --manifest <baseline manifest> -- \
 //       node node_modules/ts-node/dist/bin.js scripts/check-real-db-migration.ts --expect-version 7 --out <file>
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-real-db-migration.ts --self-test
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-real-db-migration.ts --self-test
 // Flags: --backup <folder> (default: the folder of .planning/phases/24-capital-safety-fixes/24-BASELINE.json's
 // manifest), --expect-version <N> (must equal CURRENT_SCHEMA_VERSION), --out <file>, --self-test.
 //
@@ -71,10 +71,9 @@
 //
 // Exit codes: 0 pass, 1 fail (an assertion, an unverified backup, a missing refusal), 2 usage or wrong Node.
 
-if (process.versions.modules !== '127') {
-    console.error(`check-real-db-migration requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}).`);
-    process.exit(2);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('check-real-db-migration', { exitCode: 2 });
 
 import * as fs from 'fs';
 import * as os from 'os';

@@ -9,7 +9,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     # WR-31: a hung self-test child or a git prompt must not hold the runner for GitHub's 6-hour
-    # default. Measured on the operator's machine (Node 22.16.0, 2026-11-12): npm run test:unit
+    # default. Measured on the operator's machine (2026-11-12, before the Node 26 switch): npm run test:unit
     # 71 s; the four railed self-test children allow 240 s each. 45 minutes covers the install,
     # the three suites, the gates, the dashboard install and the three type checks with headroom.
     timeout-minutes: 45
@@ -21,7 +21,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version-file: '.nvmrc'
           cache: 'npm'
       - run: npm ci --legacy-peer-deps
       - run: npm run test:unit
@@ -162,7 +162,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version-file: '.nvmrc'
           cache: 'npm'
           cache-dependency-path: contracts/package-lock.json
       - name: Install the contracts package
@@ -181,7 +181,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version-file: '.nvmrc'
           cache: 'npm'
           cache-dependency-path: contracts/package-lock.json
       - uses: actions/setup-python@v5
@@ -223,7 +223,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version-file: '.nvmrc'
           cache: 'npm'
           cache-dependency-path: |
             package-lock.json

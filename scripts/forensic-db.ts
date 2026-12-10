@@ -4,10 +4,10 @@
 // the backed-up live DB (D-12 two-image method, RESEARCH.md STL-3 header-patch
 // correction).
 //
-// Usage (Node 22.16.0 by absolute path, D-21):
-//   N22=/c/Users/jackc/AppData/Local/nvm/v22.16.0
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/forensic-db.ts --self-test
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/forensic-db.ts \
+// Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
+//   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/forensic-db.ts --self-test
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/forensic-db.ts \
 //       --source <backup dated folder> --out <report folder outside the repo> \
 //       --test-literals-sha <40-hex commit>
 //
@@ -73,14 +73,9 @@
 // side effects there open the live DB). The self-test runs only on temp
 // fixtures under os.tmpdir().
 
-if (process.versions.modules !== '127') {
-    console.error(
-        `forensic-db: requires Node 22.16.0 (ABI 127); this is Node ${process.version} ` +
-            `(ABI ${process.versions.modules}). Run it with ` +
-            'C:\\Users\\jackc\\AppData\\Local\\nvm\\v22.16.0\\node.exe (D-21).',
-    );
-    process.exit(1);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('forensic-db');
 
 import * as fs from 'fs';
 import * as path from 'path';

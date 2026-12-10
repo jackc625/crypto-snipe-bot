@@ -19,7 +19,7 @@
 //      Files are read as raw bytes only; data/ is NEVER opened through SQLite.
 //   3. Runs the command as a child with CSB_RAIL_RUN_ID=<runId> added to its env, PATH with
 //      path.dirname(process.execPath) first, stdio inherited. A `node` command is run as
-//      process.execPath itself without a shell (Node 22.16.0 guaranteed, and the argv reaches
+//      process.execPath itself without a shell (Node 26 or newer, by the floor check, and the argv reaches
 //      Node exactly, e.g. `-t "env block"`); any other command runs with shell: true on win32
 //      with each argument quoted for cmd.exe.
 //   4. Snapshots data/ again and fails on ANY difference in hash, size, mtime or listing.
@@ -66,13 +66,9 @@
 //
 // Zero new npm deps — Node built-ins only.
 
-if (process.versions.modules !== '127') {
-    console.error(
-        `verify-prod-untouched requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}). ` +
-            'Run it as C:\\Users\\jackc\\AppData\\Local\\nvm\\v22.16.0\\node.exe (D-21).',
-    );
-    process.exit(1);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('verify-prod-untouched');
 
 import * as fs from 'fs';
 import * as os from 'os';

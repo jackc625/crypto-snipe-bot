@@ -15,7 +15,7 @@
 // running process, so a value left exported in a shell (copied from the line this prints, or an old
 // "1") never re-records on a later run.
 //
-// Usage (Node 22.16.0, ABI 127):
+// Usage (Node 26 or newer, .nvmrc):
 //   npm run recordings:update -- <vitest filters...>     e.g. test/realpath/scenarios/flashbots-v2.test.ts -t flashbots-v2-partial
 //   npm run recordings:update -- --all                   every realpath recording
 //   node node_modules/ts-node/dist/bin.js scripts/update-recordings.ts --self-test
@@ -32,10 +32,9 @@
 // committed recording is a behavior change: commit it as a behavior: commit citing a register ID
 // (D-18), which the plan 23-25 commit check enforces.
 
-if (process.versions.modules !== '127') {
-    console.error(`update-recordings requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}).`);
-    process.exit(2);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('update-recordings', { exitCode: 2 });
 
 import { spawnSync } from 'child_process';
 import * as crypto from 'crypto';

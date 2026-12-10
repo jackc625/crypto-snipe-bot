@@ -51,7 +51,7 @@
 //   parameter is invoked directly in G's own body and each invocation is
 //   awaited or returned; the callback then runs inside that call to G.
 //
-// Usage (Node 22.16.0, D-21):
+// Usage (Node 26 or newer, .nvmrc):
 //   node node_modules/ts-node/dist/bin.js .planning/audit/tools/signing-census.ts \
 //     --root <snapshot dir> --sha <audit_base_sha> --out <json> [--manual <manual-inventory.json>]
 //   node node_modules/ts-node/dist/bin.js .planning/audit/tools/signing-census.ts --self-test

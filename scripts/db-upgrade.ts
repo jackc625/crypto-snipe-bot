@@ -7,7 +7,7 @@
 // script is the step the refusal names. It is never part of boot and no bot flag or env var runs it.
 //
 // Order (each step only after the one before it succeeded):
-//   1. Node 22.16.0 (ABI 127); --backup-root <folder> is required, must exist, and must be outside
+//   1. Node 26 or newer (scripts/lib/nodeFloor.ts, .nvmrc); --backup-root <folder> is required, must exist, and must be outside
 //      the repo and outside OneDrive (backup-state.ts enforces the same, D-09).
 //   2. The database path is resolved with the same function db.ts uses (DB_PATH, else
 //      <repo>/data/bot.db) and printed. The script runs from the folder that holds data/bot.db (the
@@ -79,8 +79,12 @@ import '../src/env/loadLegacyLogOrder';
 // Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
 // loader (src/env/loadEnv.ts), before any other module loads. It holds LOG_LEVEL back: before the loader
 // this script's logger read LOG_LEVEL before .env was loaded, so a LOG_LEVEL set only in .env stays ignored
-// (Phase 29, OD-10). Under Vitest the file is skipped (the loader's VITEST gate). .env now loads before
-// main()'s assertRuntime() refusal rather than after it; assertRuntime reads no env, so nothing it does changes.
+// (Phase 29, OD-10). Under Vitest the file is skipped (the loader's VITEST gate). .env loads before the
+// Node-floor refusal right below (plan 25-24, scripts/lib/nodeFloor.ts), which reads no env, so nothing it does changes.
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('db-upgrade', { code: 'DB_UPGRADE_BAD_RUNTIME' });
+
 import * as cp from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
@@ -114,12 +118,6 @@ function say(line: string): void {
 function refuse(code: string, message: string): never {
     fs.writeSync(2, `db-upgrade: refused: ${code}: ${message}\n`);
     process.exit(1);
-}
-
-function assertRuntime(): void {
-    if (process.versions.modules !== '127') {
-        refuse('DB_UPGRADE_BAD_RUNTIME', `requires Node 22.16.0 (ABI 127); this is Node ${process.version} (ABI ${process.versions.modules})`);
-    }
 }
 
 function argValue(args: string[], name: string): string | undefined {
@@ -220,8 +218,6 @@ function changedSinceBackup(folder: string, dbPath: string): string[] {
 const EMPTY_SHA256 = crypto.createHash('sha256').update(Buffer.alloc(0)).digest('hex');
 
 function main(): void {
-    assertRuntime();
-
     const args = process.argv.slice(2);
     const backupRootArg = argValue(args, '--backup-root');
     if (!backupRootArg)

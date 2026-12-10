@@ -25,14 +25,9 @@
 // and the JSON register under .planning/audit/. They never read `.env`, never
 // open `data/`, and load no native module.
 
-if (process.versions.modules !== '127') {
-    process.stderr.write(
-        `audit lib: requires Node 22.16.0 (ABI 127); this is Node ${process.version} ` +
-            `(ABI ${process.versions.modules}). Run it with ` +
-            `/c/Users/jackc/AppData/Local/nvm/v22.16.0/node.exe (D-21).\n`,
-    );
-    process.exit(2);
-}
+import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
+
+assertNodeFloor('audit lib', { exitCode: 2 });
 
 import * as fs from 'fs';
 import * as path from 'path';

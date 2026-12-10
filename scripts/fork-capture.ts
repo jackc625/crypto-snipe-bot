@@ -15,7 +15,7 @@
 // Its FetchRequest times out after 30 s and the network is static (chain 1), so an unreachable or
 // refusing endpoint fails in seconds instead of ethers' endless network-detection retry.
 //
-// Usage (Node 22.16.0 only, D-21; ETH_FORK_RPC_URL set in the shell, e.g. with read -rs):
+// Usage (Node 26 or newer, .nvmrc; ETH_FORK_RPC_URL set in the shell, e.g. with read -rs):
 //   node node_modules/ts-node/dist/bin.js scripts/fork-capture.ts --help
 //   ... scripts/fork-capture.ts v3-rug --tx <removal tx hash>
 //         verify one candidate removal: decode the V3 DecreaseLiquidity / Burn / Collect logs, the
@@ -50,13 +50,9 @@
 // values, userinfo, their percent-encoded forms), at any length.
 // Exit codes: 0 done, 1 any failure (the redacted error is the only error text printed).
 
-if (process.versions.modules !== '127') {
-    console.error(
-        `fork-capture: requires Node 22.16.0 (ABI 127); this is Node ${process.version} (ABI ${process.versions.modules}). ` +
-            'Run it with C:\\Users\\jackc\\AppData\\Local\\nvm\\v22.16.0\\node.exe (D-21).',
-    );
-    process.exit(1);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('fork-capture');
 
 import * as fs from 'fs';
 import { ethers } from 'ethers';

@@ -7,8 +7,8 @@
 // PENDING, `--stage triage` fails them). The contract is PROTOCOL.md section
 // "Phase 23 triage record".
 //
-// Usage (Node 22.16.0, ABI 127; D-21):
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/set-triage.ts \
+// Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/set-triage.ts \
 //       --id AUD-BUY-002 --outcome confirmed --test-id AUD-BUY-002 --note "<one line>"
 //
 // What it does:
@@ -54,14 +54,9 @@
 // [, test_id]} only when d120.ts judgePhase25Fix accepts the commit: a non-merge commit in
 // HEAD's history after the Phase 24 freeze whose message has the line "Fixes: <ID>".
 
-if (process.versions.modules !== '127') {
-    process.stderr.write(
-        `set-triage: requires Node 22.16.0 (ABI 127); this is Node ${process.version} ` +
-            `(ABI ${process.versions.modules}). Run it with ` +
-            `/c/Users/jackc/AppData/Local/nvm/v22.16.0/node.exe (D-21).\n`,
-    );
-    process.exit(2);
-}
+import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
+
+assertNodeFloor('set-triage', { exitCode: 2 });
 
 import * as fs from 'fs';
 import * as path from 'path';

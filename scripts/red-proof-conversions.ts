@@ -52,14 +52,13 @@
 //   WIRING_MUTANTS, MUTANTS, CONVERTED_TESTS, CONVERTED_COUNTS, GUARD_MUTANTS: empty here, filled
 //     by the conversion plans.
 //
-// D-21: runs on Node 22.16.0 (ABI 127). The Phase 26 Node upgrade must update the assert below.
+// Runs on Node 26 or newer (.nvmrc); the floor is scripts/lib/nodeFloor.ts (plan 25-24).
 // Zero new npm deps. Importing this module runs nothing: main() runs only when the file is
 // executed directly (require.main === module).
 
-if (process.versions.modules !== '127') {
-    console.error(`red-proof-conversions requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}).`);
-    process.exit(2);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('red-proof-conversions', { exitCode: 2 });
 
 import { spawnSync } from 'child_process';
 import * as crypto from 'crypto';

@@ -53,7 +53,7 @@
 // file under src/ and scripts/ (.ts .tsx .mts .cts .js .jsx .mjs .cjs; Phase 23 review WR-25)
 // must be in the census program, which is built with allowJs so the JavaScript ones are typed.
 //
-// Usage (Node 22.16.0, D-21):
+// Usage (Node 26 or newer, .nvmrc):
 //   npm run check:census                                              gate on the working tree
 //   node node_modules/ts-node/dist/bin.js scripts/check-signing-census.ts [--self-test | --print | --check-floor-history]
 //   --self-test             the Phase 22 analysis fixtures plus the gate's own cases
@@ -155,10 +155,9 @@
 //
 // (The Phase 22 usage lines for --root / --sha / --out are replaced by the gate usage above.)
 
-if (process.versions.modules !== '127') {
-    console.error(`check-signing-census requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}).`);
-    process.exit(2);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('check-signing-census', { exitCode: 2 });
 
 import * as ts from 'typescript';
 import * as fs from 'fs';

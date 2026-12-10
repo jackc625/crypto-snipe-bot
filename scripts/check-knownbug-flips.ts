@@ -45,12 +45,12 @@
 //       passes a flip an earlier commit of the range names; a --since that is not an ancestor of
 //       HEAD, or names no commit, exits 2 before any run. One PASS/FAIL line per case.
 //
-// Usage (Node 22.16.0 only, D-21):
-//   N22=/c/Users/jackc/AppData/Local/nvm/v22.16.0
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --head
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --head --since <task base sha>
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --report <file> [--since <sha>]
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --self-test
+// Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
+//   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --head
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --head --since <task base sha>
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --report <file> [--since <sha>]
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --self-test
 //
 // Output: one line per unnamed flip ("UNNAMED FLIP <ID> in <file> > <test>") and per plain failure
 // ("FAILED <file> > <test>: <first message line>"), then "FLIPS OK named=<ids> flipped=<ids>" or
@@ -66,10 +66,9 @@
 //
 // It never reads .env and never opens data/ (the wrapper only hashes it as raw bytes).
 
-if (process.versions.modules !== '127') {
-    console.error(`check-knownbug-flips requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}).`);
-    process.exit(2);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('check-knownbug-flips', { exitCode: 2 });
 
 import * as fs from 'fs';
 import * as os from 'os';

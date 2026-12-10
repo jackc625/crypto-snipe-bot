@@ -6,7 +6,7 @@
 //   meta.json, npm-ls.json, npm-audit.json, eslint-by-rule.json, eslint-by-file.json,
 //   test-counts.json, coverage-files.txt, db-hashes.json, tree-hashes.json
 //
-// Usage (Node 22.16.0 by absolute path, D-21; wrap every run in scripts/verify-prod-untouched.ts,
+// Usage (Node 26 or newer by absolute path, .nvmrc; wrap every run in scripts/verify-prod-untouched.ts,
 // because `vitest list` runs setupFiles and imports every test file):
 //   node node_modules/ts-node/dist/bin.js scripts/capture-baselines.ts --phase before|after [--out <dir>]
 //
@@ -34,15 +34,11 @@
 //   - `npm audit` is the only network call this script makes (it sends dependency names and
 //     versions to the npm registry). It runs outside Vitest.
 //
-// Phase 26 must update the ABI assert when the Node runtime changes.
+// The Node floor is scripts/lib/nodeFloor.ts (Node 26, .nvmrc; plan 25-24).
 
-if (process.versions.modules !== '127') {
-    console.error(
-        `capture-baselines requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}). ` +
-            'Run it as C:\\Users\\jackc\\AppData\\Local\\nvm\\v22.16.0\\node.exe (D-21).',
-    );
-    process.exit(1);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('capture-baselines');
 
 import { spawnSync } from 'child_process';
 import { createHash } from 'crypto';

@@ -5,8 +5,8 @@
 // recorded with this tool instead of hand-editing JSON; check.ts judges it on
 // every run. The contract is PROTOCOL.md section 8 "Phase 24 ruling record".
 //
-// Usage (Node 22.16.0, ABI 127; D-21):
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/set-ruling.ts \
+// Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/set-ruling.ts \
 //       --card OD-17 --options priority-lane-and-throw,abortable-escalation \
 //       --ruling-ids D-02,D-57,D-58 \
 //       --ruling-ref .planning/phases/24-capital-safety-fixes/24-CONTEXT.md --date 2026-11-13
@@ -33,14 +33,9 @@
 // It reads only the register under .planning/audit/ and the --ruling-ref file
 // (never .env or data/).
 
-if (process.versions.modules !== '127') {
-    process.stderr.write(
-        `set-ruling: requires Node 22.16.0 (ABI 127); this is Node ${process.version} ` +
-            `(ABI ${process.versions.modules}). Run it with ` +
-            `/c/Users/jackc/AppData/Local/nvm/v22.16.0/node.exe (D-21).\n`,
-    );
-    process.exit(2);
-}
+import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
+
+assertNodeFloor('set-ruling', { exitCode: 2 });
 
 import * as fs from 'fs';
 import * as path from 'path';

@@ -8,7 +8,7 @@
 // text is the explanations and the operator questions in OPERATOR_QUESTIONS, and each question
 // re-checks the register facts it states before it is printed (a stale question fails the run).
 //
-// Usage (Node 22.16.0, ABI 127; D-21):
+// Usage (Node 26 or newer, .nvmrc):
 //   node node_modules/ts-node/dist/bin.js scripts/triage-report.ts \
 //     --results r1.json --results r2.json --results r3.json \
 //     --rail-results rail.json --evidence .planning/audit/inputs/triage-evidence.json \
@@ -44,13 +44,12 @@
 // Exit codes: 0 written (or self-test all PASS), 1 a check failed (or a self-test case failed),
 // 2 usage error or wrong Node.
 //
-// D-21: runs on Node 22.16.0 (ABI 127). The Phase 26 Node upgrade must update the assert below.
+// Runs on Node 26 or newer (.nvmrc); the floor is scripts/lib/nodeFloor.ts (plan 25-24).
 // Zero new npm deps. Reads no secret: only the JSON reports, the register and test source files.
 
-if (process.versions.modules !== '127') {
-    console.error(`triage-report requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}).`);
-    process.exit(2);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('triage-report', { exitCode: 2 });
 
 import * as fs from 'fs';
 import * as os from 'os';

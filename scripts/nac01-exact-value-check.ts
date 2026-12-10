@@ -17,9 +17,9 @@
 // (a pure function); dotenv's loader (its config function) is never called
 // and nothing is copied into process.env.
 //
-// Usage (Node 22.16.0 only, D-21):
-//   N22=/c/Users/jackc/AppData/Local/nvm/v22.16.0
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/nac01-exact-value-check.ts \
+// Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
+//   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/nac01-exact-value-check.ts \
 //       --target C:/Users/jackc/crypto-snipe-bot-backups/2026-11-06 \
 //       --target C:/Users/jackc/crypto-snipe-bot-backups/crypto-snipe-bot-state-2026-11-06.tar.gz
 //   ... --env-file <path>   (default: <repo>/.env)
@@ -65,14 +65,9 @@
 // Node built-ins plus dotenv's `parse`; better-sqlite3 is loaded only by the
 // self-test, to build its binary-SQLite fixture.
 
-if (process.versions.modules !== '127') {
-    console.error(
-        `nac01-exact-value-check: requires Node 22.16.0 (ABI 127); this is Node ${process.version} ` +
-            `(ABI ${process.versions.modules}). Run it with ` +
-            'C:\\Users\\jackc\\AppData\\Local\\nvm\\v22.16.0\\node.exe (D-21).',
-    );
-    process.exit(1);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('nac01-exact-value-check');
 
 import * as fs from 'fs';
 import * as path from 'path';

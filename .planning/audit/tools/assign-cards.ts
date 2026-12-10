@@ -23,14 +23,9 @@
 // Reads and writes only JSON under the register root. It never reads .env, never
 // opens data/ and loads no native module.
 
-if (process.versions.modules !== '127') {
-    process.stderr.write(
-        `assign-cards: requires Node 22.16.0 (ABI 127); this is Node ${process.version} ` +
-            `(ABI ${process.versions.modules}). Run it with ` +
-            `/c/Users/jackc/AppData/Local/nvm/v22.16.0/node.exe (D-21).\n`,
-    );
-    process.exit(2);
-}
+import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
+
+assertNodeFloor('assign-cards', { exitCode: 2 });
 
 import * as fs from 'fs';
 import * as os from 'os';

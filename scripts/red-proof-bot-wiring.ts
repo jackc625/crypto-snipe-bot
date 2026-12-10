@@ -29,15 +29,14 @@
 //   --self-test  drives the run judge on built runs, one per refusal; runs no Vitest.
 // Exit codes: 0 pass, 1 a refusal (or a self-test case failed), 2 bad arguments or an internal error.
 //
-// D-21: runs on Node 22.16.0 (ABI 127). The Phase 26 Node upgrade must update the assert below.
+// Runs on Node 26 or newer (.nvmrc); the floor is scripts/lib/nodeFloor.ts (plan 25-24).
 // Zero new npm deps. Writes nothing under the repo: its only files are temp folders under
 // os.tmpdir() (the reach markers), removed after each run. Importing this module runs nothing:
 // main() runs only when the file is executed directly (require.main === module).
 
-if (process.versions.modules !== '127') {
-    console.error(`red-proof-bot-wiring requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}).`);
-    process.exit(2);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('red-proof-bot-wiring', { exitCode: 2 });
 
 import { spawnSync } from 'child_process';
 import * as crypto from 'crypto';
