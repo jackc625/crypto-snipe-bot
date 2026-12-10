@@ -1,7 +1,7 @@
 // test/unit/ethersV6ToolboxConfig.test.ts
 // ETH6-04: Verifies Hardhat v6 toolbox configuration is valid.
 // Checks:
-// (1) ethers 6.16+ is installed (package.json dependency)
+// (1) ethers 6.17+ is installed (package.json dependency)
 // (2) contracts/hardhat.config.ts imports @nomicfoundation/hardhat-toolbox (v6 toolbox)
 // (3) eslint.config.mjs has the restrict-plus-operands rule
 // (4) No @nomiclabs/* packages remain in package.json
@@ -27,7 +27,7 @@ function readJson(relPath: string): Record<string, unknown> {
 
 describe('ETH6-04: Hardhat v6 toolbox configuration is valid', () => {
     describe('package.json — dependency versions', () => {
-        it('ethers is installed at version 6.16.0', () => {
+        it('ethers is installed at version 6.17.0', () => {
             const pkg = readJson('package.json') as {
                 dependencies?: Record<string, string>;
                 devDependencies?: Record<string, string>;
@@ -35,8 +35,8 @@ describe('ETH6-04: Hardhat v6 toolbox configuration is valid', () => {
             const ethersVersion = pkg.dependencies?.['ethers'] ?? pkg.devDependencies?.['ethers'];
 
             expect(ethersVersion).toBeDefined();
-            // Must start with 6.16 (exact pin or caret/tilde prefix)
-            expect(ethersVersion).toMatch(/^[\^~]?6\.16\./);
+            // Must start with 6.17 (exact pin or caret/tilde prefix)
+            expect(ethersVersion).toMatch(/^[\^~]?6\.17\./);
         });
 
         it('@nomicfoundation/hardhat-toolbox is installed at v6 (contracts/ package)', () => {

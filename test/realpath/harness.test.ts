@@ -1372,8 +1372,10 @@ describe('simulated relay: an answer with its own HTTP status and raw body (plan
 });
 
 // ---------------------------------------------------------------------------------------------
-// Phase 23 review WR-03: FakeWebSocket against ws 8.17.1 (node_modules/ethers/node_modules/ws,
-// the copy production loads) on every path where the socket is not OPEN.
+// Phase 23 review WR-03: FakeWebSocket against ws (node_modules/ws, the copy production loads:
+// the root ws, which ethers also uses through the package.json `ws` override since plan 25-23)
+// on every path where the socket is not OPEN. Written against ws 8.17.1; ws 8.23.2's send, ping,
+// sendAfterClose, abortHandshake and terminate are unchanged on these paths.
 // ---------------------------------------------------------------------------------------------
 
 /** Resolve after the current process.nextTick queue (ws reports these on the next tick). */
@@ -1381,7 +1383,7 @@ function nextTick(): Promise<void> {
     return new Promise((resolve) => process.nextTick(resolve));
 }
 
-describe('FakeWebSocket matches ws 8.17.1 when the socket is not OPEN (Phase 23 review WR-03)', () => {
+describe('FakeWebSocket matches ws when the socket is not OPEN (Phase 23 review WR-03)', () => {
     it('send and ping throw only while CONNECTING; on CLOSED the frame is dropped and a callback gets the error on the next tick; send(data, options, cb) is accepted', async () => {
         const { node } = bareNode();
         // A new socket is CONNECTING until its handshake completes (a microtask here).

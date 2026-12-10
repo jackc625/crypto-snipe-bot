@@ -370,8 +370,9 @@ const CLOSED = 3;
  * send, ping, terminate, close, readyState, onopen, onmessage, onclose, onerror (src/ calls
  * `.websocket.on('close' | 'pong')`, `ping()` and `terminate()` directly).
  *
- * Off the OPEN path it follows ws 8.17.1 (node_modules/ethers/node_modules/ws/lib/websocket.js,
- * the copy production loads; Phase 23 review WR-03):
+ * Off the OPEN path it follows ws (node_modules/ws/lib/websocket.js, the copy production loads:
+ * the root ws, which ethers also uses through the package.json `ws` override since plan 25-23;
+ * written against ws 8.17.1, and ws 8.23.2 is unchanged on these paths; Phase 23 review WR-03):
  *   - send(data, options?, cb?) and ping(data?, mask?, cb?) throw only while CONNECTING. On
  *     CLOSING or CLOSED the frame is dropped and a callback, if given, gets "WebSocket is not
  *     open: readyState N (NAME)" on the next tick (ws sendAfterClose). So a request ethers writes

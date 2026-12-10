@@ -38,18 +38,19 @@
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "18.0.10",
-    "ethers": "6.16.0",
+    "ethers": "6.17.0",
     "express": "^5.3.0",
     "helmet": "^9.0.0",
     "pino": "^10.4.0",
     "telegram": "2.26.22",
     "uuid": "^13.0.0",
-    "ws": "^8.20.0"
+    "ws": "^8.23.2"
   },
   "overrides": {
     "@flashbots/ethers-provider-bundle": {
       "ethers": "$ethers"
-    }
+    },
+    "ws": "$ws"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.13",
