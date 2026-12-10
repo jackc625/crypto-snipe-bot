@@ -11,7 +11,7 @@ jobs:
     # WR-31: a hung self-test child or a git prompt must not hold the runner for GitHub's 6-hour
     # default. Measured on the operator's machine (2026-11-12, before the Node 26 switch): npm run test:unit
     # 71 s; the four railed self-test children allow 240 s each. 45 minutes covers the install,
-    # the three suites, the gates, the dashboard install and the three type checks with headroom.
+    # the three suites, the gates, the dashboard and contracts installs and the four type checks with headroom.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -115,6 +115,16 @@ jobs:
         run: npm ci --prefix dashboard
       - name: TypeScript check (dashboard/tsconfig.json)
         run: npx tsc --noEmit -p dashboard/tsconfig.json
+      - name: Install the contracts package
+        # 25-REVIEW WR-34: the root tsconfig no longer includes hardhat.config.ts (25-10), and the
+        # hardhat-compile job loads the config transpile-only, so nothing else type-checks the
+        # contracts package. It runs here because the deploy CLI imports src/utils/logger, whose
+        # pino comes from the root install above.
+        working-directory: contracts
+        run: npm ci
+      - name: TypeScript check (contracts/tsconfig.json)
+        working-directory: contracts
+        run: npx tsc --noEmit -p tsconfig.json
 
   # ---------------------------------------------------------------------------
   # Plan 18-05 (HONEY-02) — contracts/** evergreen audit gate.
@@ -129,7 +139,7 @@ jobs:
   # contract edit (regression to a medium+ finding fails the build).
   #
   # PRESERVED: the `test` job above retains all Phase 17 evergreen guards
-  # (`.todo` ban + `tsc --noEmit ×3`) per CONTEXT canonical refs line 303-304.
+  # (`.todo` ban + `tsc --noEmit` x4, the fourth being contracts/tsconfig.json since 25-REVIEW WR-34) per CONTEXT canonical refs line 303-304.
   #
   # Phase 25 plan 25-10 (R11, HH-01): Hardhat and the Solidity sources live in the
   # contracts/ package (contracts/contracts/honeypot/HoneypotChecker.sol from the

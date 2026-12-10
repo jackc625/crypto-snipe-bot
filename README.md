@@ -462,7 +462,7 @@ Failure modes are deliberately loud. A failed safety check on a candidate emits 
 - `scripts/` — operational TypeScript scripts. `check-mythril-report.ts` is the CI severity gate (zero new npm deps). `check-empty-files.sh` is a pre-commit guard added 2026-04-29 after a cleanup sweep.
 - `dashboard/` — React + Vite + Tailwind SPA. Builds to `dashboard/dist/` which Express serves statically.
 - `test/` — Vitest suites under `unit/`, `integration/`, and `fork/`, plus `fixtures/` and `helpers/`. `contracts/test/fixtures/contracts/Honeypot.sol` is the 5-mode contrived honeypot fixture used by fork tests. `test/fork/fixtures/honeypots/` holds three ETH JSON fixtures.
-- `.github/workflows/` — one workflow file (`test.yml`) that runs the unit and integration tests, the `.todo` ban, three `tsc --noEmit` invocations, and (only on `contracts/**` changes) the hardhat-compile / slither / mythril audit gate.
+- `.github/workflows/` — one workflow file (`test.yml`) that runs the unit and integration tests, the `.todo` ban, four `tsc --noEmit` invocations (root, bot, dashboard and the `contracts/` package), and (only on `contracts/**` changes) the hardhat-compile / slither / mythril audit gate.
 - `docs/` — long-form internal docs (`ARCHITECTURE.md`, `CONFIGURATION.md`, `DEVELOPMENT.md`, `GETTING-STARTED.md`, `TESTING.md`).
 - `data/` — runtime artifact directory; SQLite DB lives here (gitignored).
 - `contracts/artifacts/`, `contracts/cache/`, `contracts/typechain-types/`, `coverage/`, `dist/`, `reports/` — build outputs from Hardhat / TypeChain / Vitest / Slither / Mythril (all gitignored).
