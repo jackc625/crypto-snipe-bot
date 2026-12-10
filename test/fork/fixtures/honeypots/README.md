@@ -126,11 +126,13 @@ fork suite is not blocked on this fixture's resolution.
 5. **Schema.** Create a new JSON file in this directory matching the
    schema above. Run the JSON parse check (any JSON-aware editor or
    `node -e "JSON.parse(require('fs').readFileSync('PATH','utf8'))"`).
-6. **Test wiring.** After plan 18-09 lands, add a matching `.each()`
-   entry to `test/fork/honeypotChecker.fork.test.ts`. **Removal note:**
-   deleting a fixture JSON file MUST be paired with removing the
-   matching `.each()` entry from the fork test, otherwise the test
-   suite will fail to start.
+6. **Test wiring.** No fixture is read by a loop. `test/fork/honeypotChecker.fork.test.ts`
+   reads exactly one fixture by name (`eth-v3-honeypot.json`, in its "V3 real-mainnet
+   fixture" case): a missing file fails that case, and an unpinned one
+   (`forkBlockNumber: null`) is a Vitest skip that states its reason (plan 25-06). Wiring a
+   new fixture means adding a case that reads it by name the same way; deleting
+   `eth-v3-honeypot.json` means changing that case too, or it fails. The two V2 fixtures are
+   read by no test.
 
 ---
 
