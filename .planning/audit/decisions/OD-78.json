@@ -1,0 +1,39 @@
+{
+  "id": "OD-78",
+  "title": "The reorg re-arm alert reason, malformed dashboard logins and the V2 New-Token alert order (25-REVIEW IN-07/IN-90, PRE-A1, PRE-A2)",
+  "area": "root",
+  "capital": false,
+  "status": "decided",
+  "options": [
+    {
+      "id": "keep-current",
+      "name": "Keep current behaviour: when anti-rug is not re-armed after a reorg restore, the alert always says `no LP baseline`; a login body with a non-string apiKey, a non-ASCII key whose UTF-16 length matches the key but whose byte length does not, or no JSON body at all throws into an unhandled 500; the V2 New-Token alert is sent before the safety-bank verdict",
+      "behavior_impact": "none",
+      "risk": "When the re-registration throws (including ANTIRUG_ARM_UNBOUND) the LP baseline exists, so the operator is told the wrong cause (25-REVIEW IN-07, IN-90). A malformed login gets a 500 instead of a 4xx (no auth bypass). A V2 New-Token alert can be followed by \"Safety checks failed, skipping\"."
+    },
+    {
+      "id": "apply-all-three",
+      "name": "Apply all three. IN-07/IN-90: when the re-registration throws, the alert reads `anti-rug NOT re-armed (re-registration failed: <error code or message>; inspect by hand)`, and `no LP baseline` stays for the case with no baseline. PRE-A1: the login handler never throws on the body; a present apiKey that is not a string gets 400, a missing or wrong key gets 401, and the comparison is over UTF-8 bytes of equal length. PRE-A2: the V2 New-Token alert is sent after the safety-bank verdict and skipped when the checks fail",
+      "behavior_impact": "Telegram alert text on the reorg-restore path when the re-registration fails; 400 or 401 in place of a 500 for a malformed login (400 in place of 401 for a non-string apiKey); whether and when the V2 New-Token alert is sent. No buy, sell or skip decision changes.",
+      "risk": "A tool that matches the old alert text, or a 401 for a non-string apiKey, sees a different answer. The V2 recordings may change if the alert move shifts recorded timing; they are re-recorded only through this card."
+    }
+  ],
+  "keep_current_option_id": "keep-current",
+  "recommendation": "apply-all-three: each alert states what really happened, and a malformed login is answered, not crashed (25-REVIEW IN-07, IN-90 and the Slice A pre-existing items).",
+  "default": "Keep current behaviour until the operator rules (Phase 25 is behavior-neutral by contract)",
+  "behavior_impact": "Decides the reorg re-arm alert's reason text, the HTTP answer to a malformed dashboard login, and the V2 New-Token alert's order. Alert text, alert order and HTTP codes only; no trading decision changes.",
+  "findings": [],
+  "decided": {
+    "date": "2026-12-10",
+    "ruling": "- **D-14 (OD-78; operator, 2026-12-10):** Three alert and API behavior changes from 25-REVIEW: IN-07/IN-90 (the reorg re-arm \"NOT re-armed\" alert in `src/exitEngine.ts` gives the real failure reason), PRE-A1 (`src/api/middleware/auth.ts` type-checks `apiKey`, so a malformed key gets a 4xx, not a 500) and PRE-A2 (`src/bot.ts`: the V2 New-Token alert is sent after the safety-bank verdict and skipped when the checks fail, as V3 does). Operator's words: \"Apply all three now\". The option they chose said: \"Behavior commits under a decision card. PRE-A2 likely changes the V2 recordings, which then get re-recorded through the card.\"\n  - Recordings under `test/realpath/recordings/` may change only in a `behavior(25-review)` commit that cites OD-78, and only where a pinned realpath run shows a difference this change caused.\n  - Fact (code read, 2026-12-10): the V3 handler does not skip its New-Token alert on a failed safety bank. `src/bot.ts` sends `buildV3NewTokenAlert(...)` first and only then returns on `!validMetadata || hasLimits || mutableResult.isMutable` (\"Safety checks failed, skipping V3 snipe\"), as V2 does. So \"as V3 does\" does not hold, and PRE-A2 is not applied until the operator rules on it with this fact.",
+    "ruling_ids": [
+      "D-14"
+    ],
+    "ruling_sha256": "103746116127be1e33be7353e98512a3dd16d95326300f079f2366819ce4bd74",
+    "option_ids": [
+      "apply-all-three"
+    ],
+    "ruling_ref": ".planning/phases/25-behavior-neutral-cleanup-dependencies/25-CONTEXT.md"
+  },
+  "needed_by": "Phase 25 (code review fixes, 25-REVIEW-FIX.md)"
+}

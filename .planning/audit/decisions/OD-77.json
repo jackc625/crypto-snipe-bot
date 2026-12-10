@@ -1,0 +1,39 @@
+{
+  "id": "OD-77",
+  "title": "What the env loader reports and which dotenv rules it pins (25-REVIEW WR-01, WR-30, IN-01, IN-02)",
+  "area": "root",
+  "capital": false,
+  "status": "decided",
+  "options": [
+    {
+      "id": "keep-current",
+      "name": "Keep current behaviour: the loader passes quiet: true and ignores dotenv's returned error, so it prints nothing; dotenv's encoding, debug and fast options are left to DOTENV_* / DOTENV_CONFIG_* shell variables; a .env key named like an Object.prototype member (constructor, toString) counts as already set by the shell, because the check is `key in process.env`",
+      "behavior_impact": "none",
+      "risk": "A missing or unreadable .env (EBUSY, EACCES, EISDIR, or a shell DOTENV_ENCODING that makes the file yield no keys) passes silently: the bot refuses with a misleading missing-key error, and db:upgrade, db:init, pause and resume run on built-in defaults (25-REVIEW WR-01). Since dotenv 17's banner went, nothing tells the operator how many keys .env supplied (WR-30). A shell DOTENV_DEBUG prints key names to stdout (IN-01)."
+    },
+    {
+      "id": "apply-all-four",
+      "name": "Apply all four. WR-01: when dotenv returns an error, one stderr line, `env: no .env at <path>; using the shell environment only` for ENOENT, otherwise `env: .env at <path> could not be read (<code or message>); using the shell environment only`. WR-30: otherwise one stderr line with the count of keys .env supplied, `env: loaded <n> keys from <path> (<m> in the file, <k> already set by the shell, <h> held back)`. IN-01: encoding 'utf8', debug false and fast false passed explicitly. IN-02: `Object.prototype.hasOwnProperty.call(process.env, key)` in place of `key in process.env`, as dotenv's own populate checks",
+      "behavior_impact": "Each process that loads .env (the bot and every script that uses the loader) writes exactly one new stderr line, once per process and never under Vitest; stdout is unchanged. A shell DOTENV_ENCODING, DOTENV_FAST or DOTENV_DEBUG no longer changes what loads or prints. A .env key named like an Object.prototype member now loads. No trading decision changes.",
+      "risk": "A tool that expects an empty stderr from these entry points sees one line. A recording that captures stderr would change; it is re-recorded only through this card."
+    }
+  ],
+  "keep_current_option_id": "keep-current",
+  "recommendation": "apply-all-four: a failed .env load is never silent, the operator sees how many keys .env supplied, and the loader follows dotenv's documented populate rule (25-REVIEW WR-01, WR-30, IN-01, IN-02).",
+  "default": "Keep current behaviour until the operator rules (Phase 25 is behavior-neutral by contract)",
+  "behavior_impact": "Decides what the env loader writes to stderr and which dotenv options it pins. Env-loading results change only for a shell with DOTENV_ENCODING, DOTENV_FAST or DOTENV_DEBUG set, or a .env key named like an Object.prototype member. No trading decision changes.",
+  "findings": [],
+  "decided": {
+    "date": "2026-12-10",
+    "ruling": "- **D-13 (OD-77; operator, 2026-12-10):** The env loader (`src/env/loadEnv.ts`) takes four behavior changes from 25-REVIEW: WR-01 (a stderr line when `.env` is missing or unreadable, ENOENT told apart from any other error), WR-30 rest (one stderr line with the count of keys `.env` supplied, replacing dotenv 17's lost banner), IN-01 rest (dotenv's encoding, debug and fast options pinned) and IN-02 (an own-property check in place of `in`). Operator's words: \"Apply all four now (Recommended)\". The option they chose said: \"Behavior commits under one new decision card, like CLEAN-05. Any recording that captures stderr gets re-recorded through the same card.\"\n  - Recordings under `test/realpath/recordings/` may change only in a `behavior(25-review)` commit that cites OD-77, and only where a pinned realpath run shows a difference this change caused.",
+    "ruling_ids": [
+      "D-13"
+    ],
+    "ruling_sha256": "a73c7941add2f4d8443d947234bdba2ff9e4981345cb89b431273e1788e2b7b7",
+    "option_ids": [
+      "apply-all-four"
+    ],
+    "ruling_ref": ".planning/phases/25-behavior-neutral-cleanup-dependencies/25-CONTEXT.md"
+  },
+  "needed_by": "Phase 25 (code review fixes, 25-REVIEW-FIX.md)"
+}
