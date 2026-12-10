@@ -203,7 +203,14 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
         readDb = new Database(process.env.DB_PATH as string, { readonly: true });
     }, 120000);
 
-    afterAll(() => {
+    afterAll(async () => {
+        // Plan 25-26: the test stops interval mining after its depth wait; if an assertion failed
+        // before that, stop it here so it does not run on into the next fork file (shared node).
+        try {
+            await provider?.send('evm_setIntervalMining', [0]);
+        } catch {
+            /* best-effort */
+        }
         thirdPartyFence?.remove();
         try {
             readDb?.close();
@@ -332,6 +339,22 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
         return [];
     }
 
+    /**
+     * Plan 25-26 (AUD-EXIT-020, OD-42, D-36): poll up to maxMs for the close's final teardown at the
+     * confirmation depth: the engine's `exit.full.final-teardown` op for this trade AND the trade's
+     * exit_state row gone. True when both are seen, false at the bound.
+     */
+    async function waitForFinalTeardown(tradeId: number, maxMs: number): Promise<boolean> {
+        const deadline = Date.now() + maxMs;
+        for (;;) {
+            const tornDown = opLog.some((e) => e.op === 'exit.full.final-teardown' && e.fields.tradeId === tradeId);
+            const row = readDb.prepare('SELECT trade_id FROM exit_state WHERE trade_id = ?').get(tradeId);
+            if (tornDown && !row) return true;
+            if (Date.now() >= deadline) return false;
+            await new Promise((r) => setTimeout(r, 500));
+        }
+    }
+
     // =====================================================================
     // THE REHEARSAL — buy -> tight stop -> poll loop fires executeFullSell ->
     // non-null trades.amount_out (via decodeReceipt), end-to-end, on a V2 token.
@@ -431,10 +454,12 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
         // the WETH Withdrawal (V2) event off the on-chain sell receipt.
         const sellRows = await waitForSellRow(token, 90000);
 
-        // Stop the live monitor + interval mining so the node settles and no timer
-        // leaks into the next fork file (shared node).
+        // Stop the live monitor so no timer leaks into the next fork file (shared node).
+        // Plan 25-26 (AUD-EXIT-020, OD-42, D-36): interval mining keeps running until the close's
+        // depth wait below is over, because the sell's finality re-check needs the chain to reach
+        // the confirmation depth before exit_state is deleted. It is stopped after that wait (and
+        // by afterAll if an assertion fails first).
         exitManager.clearAllTimersForToken('eth', token);
-        await provider.send('evm_setIntervalMining', [0]);
 
         expect(sellRows.length, 'the engine poll loop must have recorded a full sell with non-null amount_out').toBeGreaterThanOrEqual(1);
         // The proof: trades.amount_out NOT NULL (a real ETH-out bigint string).
@@ -475,18 +500,36 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
 
         // FINDING D balance-truth teardown decision (21.2-07 / D-BALANCE-IS-TRUTH).
         // After the sell, executeFullSell re-fetches balanceOf and lets IT — not the
-        // submit report — decide teardown: <= dust → teardownGenuineClose (delete
-        // exit_state + unsubscribe anti-rug); > dust → keepMonitoringFailedHeld. Here
-        // the whale dumped the ENTIRE token bag and the bot sold its full balance, so
-        // the fork-only wallet's residual balance is dust → the GENUINE-CLOSE branch
-        // must have run. We assert the OBSERVABLE EFFECTS of that decision from the
-        // DB + the engine's registries (D-OP-DB-TRUTH), not from an op-log line:
-        //   (a) the on-chain balanceOf is at/near zero (the input to the decision),
-        //   (b) the exit_state row was DELETED (teardownGenuineClose ran, not
-        //       keepMonitoringFailedHeld which would have KEPT the row + stamped
-        //       exit_failed_held),
+        // submit report — decide teardown: <= dust → genuine close; > dust →
+        // keepMonitoringFailedHeld. Here the whale dumped the ENTIRE token bag and the
+        // bot sold its full balance, so the fork-only wallet's residual balance is dust
+        // → the GENUINE-CLOSE branch must have run.
+        //
+        // Since AUD-EXIT-020 (OD-42, D-36; cf83cbb6, refined in b2ae8ab2 / AUD-EXIT-043)
+        // the genuine close of a sell of ours is TWO-STAGE, for reorg safety:
+        //   1. at once (beginPendingClose): the buy row is 'sold', the poll timers stop
+        //      and anti-rug unregisters, but exit_state is KEPT (exit_status untouched)
+        //      and the op `exit.full.close-pending` reports whether the sell's finality
+        //      re-check is armed (`watched`);
+        //   2. once the sell is final at <PREFIX>_CONFIRM_DEPTH and a re-read balance is
+        //      still at or below dust (onSellFinality -> finishClose): exit_state is
+        //      DELETED (op `exit.full.final-teardown`). Above dust at depth it would be
+        //      restored as held instead (op `exit.full.held-at-depth`).
+        // We assert the OBSERVABLE EFFECTS of both stages from the DB + the engine's
+        // registries (D-OP-DB-TRUTH), with the ops as the filter:
+        //   (a) the on-chain balanceOf is zero (the input to the decision), before and
+        //       after the depth;
+        //   (b) stage 1: buy row 'sold', exit_state present with exit_status null (not
+        //       keepMonitoringFailedHeld, which would stamp exit_failed_held), one
+        //       close-pending op with watched === true;
         //   (c) anti-rug is no longer registered for this trade (genuine-close
-        //       unsubscribe — the correct D-TERMINATION application).
+        //       unsubscribe — the correct D-TERMINATION application);
+        //   (d) stage 2: the exit_state row is DELETED at the depth, with no
+        //       held-at-depth op. Interval mining (500 ms blocks) keeps running for it;
+        //   the re-check polls the head once per the chain's production blockTimeMs
+        //   (12 s on eth, not shortened here), so the delete is expected about 12-13 s
+        //   after the sell. The wait is bounded at 60 s: five re-check periods, well
+        //   under the re-check's own give-up (depth x blockTime x 3 = 108 s).
         const buyId = (
             readDb.prepare("SELECT id FROM trades WHERE token = ? AND action = 'buy' ORDER BY id DESC LIMIT 1").get(token.toLowerCase()) as { id: number }
         ).id;
@@ -494,14 +537,47 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
         const exitStateAfter = readDb.prepare('SELECT trade_id, exit_status FROM exit_state WHERE trade_id = ?').get(buyId) as
             { trade_id: number; exit_status: string | null } | undefined;
         if (residualBalance === 0n) {
-            // Genuine close: the balance-truth decision tore the position down.
-            expect(
-                exitStateAfter,
-                'balance-truth GENUINE-CLOSE: a fully-sold position (balanceOf 0) must have its exit_state DELETED by teardownGenuineClose',
-            ).toBeFalsy();
+            // Genuine close, stage 1 (AUD-EXIT-020 / D-36): the position is closed at once, but its
+            // exit_state is kept until the sell is final at the confirmation depth.
+            const buyStatus = (readDb.prepare('SELECT status FROM trades WHERE id = ?').get(buyId) as { status: string } | undefined)?.status;
+            expect(buyStatus, "balance-truth GENUINE-CLOSE (pending close, D-36): the buy row must be 'sold' at once").toBe('sold');
             expect(
                 registry.getRegisteredPositions('eth').some((p: { tradeId: number }) => p.tradeId === buyId),
                 'balance-truth GENUINE-CLOSE: anti-rug must be unsubscribed after a genuine full close',
+            ).toBe(false);
+            expect(
+                exitStateAfter,
+                'balance-truth GENUINE-CLOSE (pending close, D-36): exit_state must be KEPT until the sell is final at the confirmation depth',
+            ).toBeTruthy();
+            expect(
+                exitStateAfter!.exit_status,
+                'balance-truth GENUINE-CLOSE (pending close, D-36): exit_status must be untouched (null), not exit_failed_held',
+            ).toBeNull();
+            const closePending = opLog.filter((e) => e.op === 'exit.full.close-pending' && e.fields.tradeId === buyId);
+            expect(closePending.length, 'balance-truth GENUINE-CLOSE (pending close, D-36): exactly one exit.full.close-pending op').toBe(1);
+            expect(
+                closePending[0].fields.watched,
+                "balance-truth GENUINE-CLOSE (pending close, D-36): the sell's finality re-check must be armed (watched), not skipped",
+            ).toBe(true);
+
+            // Genuine close, stage 2: wait (bounded) for the final teardown at the confirmation depth.
+            const tornDown = await waitForFinalTeardown(buyId, 60000);
+            const opsAfterClose = opLog.slice(opLog.indexOf(closePending[0]) + 1).map((e) => e.op);
+            const rowAtEnd = readDb.prepare('SELECT trade_id, exit_status FROM exit_state WHERE trade_id = ?').get(buyId) as
+                { trade_id: number; exit_status: string | null } | undefined;
+            expect(
+                tornDown,
+                `balance-truth GENUINE-CLOSE (D-36): no final teardown at the confirmation depth within 60 s (exit_state row: ${JSON.stringify(rowAtEnd ?? null)}; ops after close-pending: ${JSON.stringify(opsAfterClose)})`,
+            ).toBe(true);
+            expect(
+                rowAtEnd,
+                'balance-truth GENUINE-CLOSE: a fully-sold position (balanceOf 0) must have its exit_state DELETED at the confirmation depth (finishClose)',
+            ).toBeFalsy();
+            const balanceAtDepth: bigint = await erc20.balanceOf(wallet.address);
+            expect(balanceAtDepth, 'balance-truth GENUINE-CLOSE (D-36): the balance must still be 0 at the confirmation depth').toBe(0n);
+            expect(
+                opLog.some((e) => e.op === 'exit.full.held-at-depth' && e.fields.tradeId === buyId),
+                'balance-truth GENUINE-CLOSE (D-36): the position must not be restored as held at the depth',
             ).toBe(false);
         } else {
             // STILL-HELD (a fee-on-transfer remainder etc.): the balance-truth
@@ -521,6 +597,9 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
             // the timer does not leak into the next fork file (shared node).
             exitManager.clearAllTimersForToken('eth', token);
         }
+        // Stop interval mining (kept running through the depth wait above) so the node settles
+        // before the next fork file (shared node).
+        await provider.send('evm_setIntervalMining', [0]);
         // Reset the anti-rug registry so no leftover registration / HTTP-poll closure
         // leaks into the next fork file (shared node).
         detector._resetRegistryForTesting();
