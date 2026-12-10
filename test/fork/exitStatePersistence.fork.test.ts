@@ -61,7 +61,10 @@ process.env.DB_PATH = path.join(TMP_DIR, 'persistence-test.db');
 // Exit-engine config: a 2x:50 partial tier (so a partial tier can complete) +
 // a tight trailing stop. Generous stop-loss so a stop-loss never fires and
 // deletes the row mid-test (we pump-and-HOLD; price does not drop).
-process.env.PARTIAL_SELL_TARGETS = '2x:50';
+// The partial tier's target multiple: the expected exit_state.partial_tiers_completed_targets is derived
+// from it (plan 24-17 stores completed tiers by target value, d56adbba).
+const PARTIAL_TIER_TARGET = '2';
+process.env.PARTIAL_SELL_TARGETS = `${PARTIAL_TIER_TARGET}x:50`;
 process.env.STOP_LOSS_PCT = '90';
 process.env.TRAILING_STOP_PCT = '15';
 // Risk gate (canSnipe runs BEFORE the safety bank). Permissive so the live-buy
@@ -195,6 +198,8 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
               high_water_mark: number;
               trailing_activated: number;
               partial_tiers_completed: string;
+              partial_tiers_completed_targets: string | null;
+              tiers_legacy: number;
               original_token_amount: string;
               urgency_start_ts: number;
               volatility_samples: string;
@@ -209,6 +214,8 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
                   high_water_mark: number;
                   trailing_activated: number;
                   partial_tiers_completed: string;
+                  partial_tiers_completed_targets: string | null;
+                  tiers_legacy: number;
                   original_token_amount: string;
                   urgency_start_ts: number;
                   volatility_samples: string;
@@ -362,7 +369,12 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         expect(pre, 'exit_state row must exist pre-restart').toBeTruthy();
         // Guard: the snapshot is genuinely non-default (meaningful assertion).
         expect(pre!.trailing_activated).toBe(1);
-        expect(pre!.partial_tiers_completed).toBe('[0]');
+        // Since d56adbba (plan 24-17 Task 9, AUD-EXIT-025, D-36) a completed tier is stored by target value in
+        // partial_tiers_completed_targets; the legacy index list is written as '[]' on every row.
+        expect(exitEngine.exitConfig.partialSellTiers[0]?.multiple, 'the engine loaded the test tier').toBe(Number(PARTIAL_TIER_TARGET));
+        expect(pre!.partial_tiers_completed_targets).toBe(JSON.stringify([PARTIAL_TIER_TARGET]));
+        expect(pre!.partial_tiers_completed).toBe('[]');
+        expect(pre!.tiers_legacy).toBe(0);
         expect(pre!.high_water_mark).toBeGreaterThan(pre!.entry_price);
 
         // --- RESTART (Shape B, module-level) -------------------------------
@@ -394,6 +406,8 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         expect(post!.high_water_mark).toBe(pre!.high_water_mark);
         expect(post!.trailing_activated).toBe(pre!.trailing_activated);
         expect(post!.partial_tiers_completed).toBe(pre!.partial_tiers_completed);
+        expect(post!.partial_tiers_completed_targets).toBe(pre!.partial_tiers_completed_targets);
+        expect(post!.tiers_legacy).toBe(pre!.tiers_legacy);
         // volatility_samples is also part of the persisted strategy state.
         expect(post!.volatility_samples).toBe(pre!.volatility_samples);
         // And the non-strategy columns the engine carries forward.
@@ -406,6 +420,8 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         expect(reloaded.highWaterMark).toBe(preState.highWaterMark);
         expect(reloaded.trailingActivated).toBe(preState.trailingActivated);
         expect(Array.from(reloaded.completedTierIndices as Set<number>)).toEqual([0]);
+        expect(reloaded.tiersLegacy).toBe(false);
+        expect(reloaded.extraCompletedTargets).toEqual([]);
         expect(reloaded.entryPrice).toBe(preState.entryPrice);
     }, 60000);
 
@@ -524,6 +540,8 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         expect(post!.high_water_mark).toBe(pre!.high_water_mark);
         expect(post!.trailing_activated).toBe(pre!.trailing_activated);
         expect(post!.partial_tiers_completed).toBe(pre!.partial_tiers_completed);
+        // Plan 24-17 (d56adbba): completed tiers live in the target column; compare it so the check stays meaningful.
+        expect(post!.partial_tiers_completed_targets).toBe(pre!.partial_tiers_completed_targets);
         expect(post!.volatility_samples).toBe(pre!.volatility_samples);
         expect(post!.entry_price).toBe(pre!.entry_price);
     }, 120000);
