@@ -38,7 +38,9 @@ import '../src/env/load';
 // Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
 // loader (src/env/loadEnv.ts), before any other module loads; under Vitest the file is skipped (the
 // loader's VITEST gate). It is the plain variant: a LOG_LEVEL set only in .env is honored here, as it
-// was before (no logger loads until stage 2, after .env), so preflight's output is unchanged.
+// was before (no logger loads until stage 2, after .env). One output change: dotenv 17's default
+// "[dotenv@17.2.0] injecting env (N) from .env" stdout line is gone (the loader passes quiet: true),
+// so --json output now starts with JSON.
 import { collectEnvProblems, type EnvProblems } from '../src/utils/envNumber';
 
 type PreflightModule = typeof import('../src/preflight');
