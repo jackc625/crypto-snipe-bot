@@ -5,11 +5,11 @@ milestone_name: Full Audit & Modernization
 current_phase: 25
 current_phase_name: Behavior-Neutral Cleanup & Dependencies
 status: executing
-stopped_at: "Paused at 25-26 Task 2/3: present 25-26-FORK-DIAGNOSIS.md (2 stale fork tests) to the operator, then fix, fork re-run, preflight, Task 3, phase gates"
-last_updated: "2026-12-10T05:17:02.206Z"
+stopped_at: Session resumed, proceeding to resume
+last_updated: "2026-12-10T05:27:39.436Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 25 execution started
-state_head: d73ca5c0240e2fead7fd30e71b8f1e012c40122e
+state_head: 5a25972726c82391d24492da167a31302eaa1fb6
 progress:
   total_phases: 11
   completed_phases: 3
@@ -238,9 +238,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 
 ## Session
 
-**Last session:** 2026-12-10T05:17:00.746Z
-**Stopped at:** Paused at 25-26 Task 2/3: present 25-26-FORK-DIAGNOSIS.md (2 stale fork tests) to the operator, then fix, fork re-run, preflight, Task 3, phase gates
-**Resume file:** None
+**Last session:** 2026-12-10T05:27:38.527Z
+**Stopped at:** Session resumed, proceeding to 25-26 Task 2 continuation (operator: fix both diagnosis-2 tests now, then fork re-run) + read-only verification of the anti-rug startBlock-0 side observation
+**Resume file:** .planning/phases/25-behavior-neutral-cleanup-dependencies/.continue-here.md
 
 ## Decisions
 
