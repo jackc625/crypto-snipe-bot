@@ -5,15 +5,16 @@
 
 `crypto-snipe-bot` uses **[Vitest](https://vitest.dev/) `^4.1.1`** as its sole JavaScript/TypeScript test runner, configured with the v8 coverage provider (`@vitest/coverage-v8 ^4.1.2`). Solidity contracts under `contracts/` are tested separately via the Hardhat toolbox (`hardhat ^2.26.0` plus `@nomicfoundation/hardhat-toolbox ^6.1.0`), but the npm test scripts described below cover the TypeScript test suite only.
 
-The Vitest configuration in `vitest.config.ts` declares **three independent test projects**:
+The Vitest configuration in `vitest.config.ts` declares **four independent test projects**:
 
 | Project | Source path | `testTimeout` | Notes |
 |---------|-------------|---------------|-------|
 | `unit` | `test/unit/**/*.test.ts` | 5000 ms | `mockReset: true`, Node environment |
 | `integration` | `test/integration/**/*.test.ts` | 15000 ms | `mockReset: true`, Node environment |
+| `realpath` | `test/realpath/**/*.test.ts` | 15000 ms | The real bot modules on a fake chain (`test/realpath/harness/setup.ts`) |
 | `fork` | `test/fork/**/*.test.ts` | 120000 ms | Spawns a forked Hardhat node via `test/fork/setup.ts` |
 
-`vitest.config.ts` calls `dotenv.config()` at module load, so any variable defined in `.env` (see `docs/CONFIGURATION.md`) is available to the test runtime. No additional setup is required beyond installing dependencies:
+Tests never load `.env`. Every project runs the SAFE-02 test rails first (`test/rails/setup.cjs`, or `test/rails/setup-fork.cjs` for `fork`): they delete the app keys from the environment, load the committed inert sentinels in `test/.env.test`, and block any read of the real `.env`, the live `data/` folder and the network. The fork project takes only `ETH_FORK_RPC_URL` and `ALLOW_REAL_MAINNET` from the shell. No additional setup is required beyond installing dependencies:
 
 ```bash
 npm ci

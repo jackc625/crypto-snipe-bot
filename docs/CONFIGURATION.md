@@ -225,8 +225,8 @@ Recommended approach for running against different environments:
 1. Maintain a single `.env` file per deployment/machine.
 2. Use a secret manager or host-level environment variables for production secrets instead
    of committing `.env` files. The top-level `.env` is gitignored.
-3. For local testing, `vitest.config.ts` loads `.env` via dotenv so unit and integration
-   tests see the same variables as the bot runtime.
+3. Tests never load `.env`: the SAFE-02 test rails (`test/rails/`) remove the app keys, load
+   the inert sentinels in `test/.env.test`, and block any read of the real `.env`.
 
 <!-- VERIFY: Production deployment target and secret management mechanism (no deploy config present in repo) -->
 <!-- VERIFY: Whether production uses a specific ETH_RPC_URL/ALCHEMY_URL provider beyond the example Alchemy URL -->
