@@ -76,6 +76,11 @@ describe('anti-rug arm unbound at a reorg restore (plan 25-17)', () => {
             expect(exitStateRow(sc, pos.tradeId)).toBeDefined();
             // ... and the unbound arm failed loudly into the existing not-re-armed path, never silently.
             expect(opLogged('exit.sell.reorged-restore-antirug-failed', fromLog)).toBe(true);
+            // 25-REVIEW IN-90: the failure logged is the unbound arm itself, not any re-registration error.
+            const failed = recordedLogs()
+                .slice(fromLog)
+                .find((l) => l.obj?.op === 'exit.sell.reorged-restore-antirug-failed');
+            expect((failed?.obj?.err as { code?: unknown } | undefined)?.code, 'the logged error is the unbound arm').toBe('ANTIRUG_ARM_UNBOUND');
             expect(alertsSince(fromAlert).some((t) => t.includes('anti-rug NOT re-armed'))).toBe(true);
             expect(registeredWithAntiRug(sc, pos.tradeId)).toBe(false);
         },
