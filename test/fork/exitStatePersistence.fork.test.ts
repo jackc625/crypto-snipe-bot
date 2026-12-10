@@ -656,6 +656,10 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         const entryPrice = 1_000_000;
         const tracker = new exitEngine.VolatilityTracker();
         for (const p of [1_000_000, 1_300_000, 1_500_000]) tracker.addSample(p);
+        // 25-REVIEW WR-71: the HEAD row shape, with the probe and decimals every HEAD write path
+        // stores (as Test 1 seeds since 2c107622). A probe-less row is pre-schema-13 and would be
+        // re-baselined on resume, discarding the high-water mark and trailing state below.
+        const originalTokenAmount = 1_000_000_000_000_000_000_000n;
         dbMod.upsertExitState.run(
             exitEngine.serializeExitState({
                 tradeId,
@@ -663,9 +667,11 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
                 highWaterMark: 1_500_000,
                 trailingActivated: true,
                 completedTierIndices: new Set<number>(),
-                originalTokenAmount: 1_000_000_000_000_000_000_000n,
+                originalTokenAmount,
                 urgencyStartTs: Date.now() - 30_000,
                 volatilityTracker: tracker,
+                probeAmountRaw: exitEngine.probeAmountFor(originalTokenAmount) as bigint,
+                tokenDecimals: 18,
             }),
         );
 
@@ -809,6 +815,12 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         expect(postResume, 'exit_state row must still exist after the restart-resume').toBeTruthy();
         expect(postResume!.exit_status).toBe('exit_failed_held');
         expect(postResume!.exit_failure_count).toBe(persisted!.exit_failure_count);
+        // WR-71: the strategy state survived the failed-held resume (the production resume, not the
+        // legacy re-baseline, which nulls the high-water mark and clears trailing). The mark can only
+        // rise if a poll ran before this read.
+        expect(postResume!.probe_amount_raw, 'resume took the HEAD-shape path (probe kept)').not.toBeNull();
+        expect(postResume!.high_water_mark, 'the high-water mark survives a failed-held resume').toBeGreaterThanOrEqual(1_500_000);
+        expect(postResume!.trailing_activated, 'trailing stays activated across a failed-held resume').toBe(1);
 
         // --- CLEANUP: stop the freshly-armed poll timer + the anti-rug registry so
         // no timer/HTTP-poll closure leaks into the next fork file (shared node).
