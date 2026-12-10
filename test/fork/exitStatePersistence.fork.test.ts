@@ -12,6 +12,12 @@
 // poll-counter / cursor column (RESEARCH Pitfall 1); "poll position" maps to
 // these persisted strategy-state columns. The poll loop re-derives everything
 // else from the current price each cycle.
+// Since a7623c1b (plan 24-17 Task 3, AUD-EXIT-015, OD-36, D-30) the price probe and
+// token decimals the entry was measured with are stored on the row too
+// (probe_amount_raw, token_decimals) and must survive the restart unchanged; a row
+// WITHOUT a stored probe is treated as written before schema 13 and re-baselined
+// on resume (entry, HWM and trailing reset, one alert), so Test 1's hand-built row
+// carries the probe and decimals every HEAD write path stores.
 //
 // RESTART SHAPE — SHAPE B (module-level), the DOCUMENTED FALLBACK (plan Open
 // Question #4). We attempted-and-rejected SHAPE A (spawn the real bot process +
@@ -203,6 +209,8 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
               original_token_amount: string;
               urgency_start_ts: number;
               volatility_samples: string;
+              probe_amount_raw: string | null;
+              token_decimals: number | null;
               exit_status: string | null;
               exit_failure_count: number;
           }
@@ -219,6 +227,8 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
                   original_token_amount: string;
                   urgency_start_ts: number;
                   volatility_samples: string;
+                  probe_amount_raw: string | null;
+                  token_decimals: number | null;
                   exit_status: string | null;
                   exit_failure_count: number;
               }
@@ -308,6 +318,11 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
     // REAL reload path: getExitState -> deserializeExitState), and asserts the
     // strategy-state columns are IDENTICAL pre/post.
     //
+    // The seeded state carries the stored probe and decimals like every HEAD write
+    // path (a7623c1b, plan 24-17 Task 3, AUD-EXIT-015, OD-36, D-30); without them
+    // resume treats the row as pre-schema-13 and re-baselines it, so the HWM,
+    // trailing flag, samples and entry would be reset by design, not carried over.
+    //
     // Deterministic (no price/timing dependence) so it is the robust gate; Test 2
     // adds the higher-fidelity real-poll-loop variant.
     // =====================================================================
@@ -343,20 +358,29 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         // advanced well above entry, trailing ARMED, tier 0 COMPLETED, real
         // volatility samples. trailingActivated=true and a completed tier are the
         // exact "meaningful, not default" signals the acceptance requires.
+        // Since a7623c1b (plan 24-17 Task 3, AUD-EXIT-015, OD-36, D-30) the state also carries the
+        // probe and decimals, as startExitMonitor builds it (src/exitEngine.ts, `probeAmountRaw =
+        // probeAmountFor(originalTokenAmount)` and the decimals read once at arming): every HEAD write
+        // path stores them, and a row without a stored probe is re-baselined on resume as a
+        // pre-schema-13 row. sellTaxBps is left out: startExitMonitor stores it only when the buy
+        // measured one.
         const entryPrice = 1_000_000;
         const tracker = new exitEngine.VolatilityTracker();
         for (const p of [1_000_000, 1_400_000, 1_900_000, 2_100_000, 2_050_000]) {
             tracker.addSample(p);
         }
+        const originalTokenAmount = 1_000_000_000_000_000_000_000n;
         const preState = {
             tradeId,
             entryPrice,
             highWaterMark: 2_100_000, // advanced (>2x entry)
             trailingActivated: true, // ARMED (non-default)
             completedTierIndices: new Set<number>([0]), // tier 0 completed (non-default)
-            originalTokenAmount: 1_000_000_000_000_000_000_000n,
+            originalTokenAmount,
             urgencyStartTs: Date.now() - 60_000,
             volatilityTracker: tracker,
+            probeAmountRaw: exitEngine.probeAmountFor(originalTokenAmount) as bigint,
+            tokenDecimals: 18,
         };
 
         // Persist through the engine's REAL write path (the same call the poll
@@ -376,6 +400,8 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         expect(pre!.partial_tiers_completed).toBe('[]');
         expect(pre!.tiers_legacy).toBe(0);
         expect(pre!.high_water_mark).toBeGreaterThan(pre!.entry_price);
+        // a7623c1b / D-30: the row carries a stored probe (not a pre-schema-13 row resume would re-baseline).
+        expect(pre!.probe_amount_raw, 'the seeded row must store the probe, as every HEAD write path does').not.toBeNull();
 
         // --- RESTART (Shape B, module-level) -------------------------------
         // Model a live monitor: register an interval, then drop it +
@@ -413,6 +439,9 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         // And the non-strategy columns the engine carries forward.
         expect(post!.entry_price).toBe(pre!.entry_price);
         expect(post!.original_token_amount).toBe(pre!.original_token_amount);
+        // a7623c1b / D-30: the probe and decimals the entry was measured with are carried forward too.
+        expect(post!.probe_amount_raw).toBe(pre!.probe_amount_raw);
+        expect(post!.token_decimals).toBe(pre!.token_decimals);
 
         // Prove the REAL reload round-trip (getExitState -> deserializeExitState,
         // exactly what resumeExitMonitor does internally) reproduces the values.
@@ -423,6 +452,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         expect(reloaded.tiersLegacy).toBe(false);
         expect(reloaded.extraCompletedTargets).toEqual([]);
         expect(reloaded.entryPrice).toBe(preState.entryPrice);
+        expect(reloaded.probeAmountRaw).toBe(preState.probeAmountRaw);
     }, 60000);
 
     // =====================================================================
