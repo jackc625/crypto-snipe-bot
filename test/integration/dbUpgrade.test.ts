@@ -316,13 +316,16 @@ describe('npm run db:upgrade (D-54): backup first, never while a bot runs, prove
             await withLock(async () => {
                 const c = newCase(current);
                 const json = path.join(c.repo, '.bot-state.json');
-                fs.writeFileSync(json, JSON.stringify({ sniped: { '0xAbC': { txHash: '0x01', timestamp: 1700000000000, status: 'sold' } } }));
+                const legacyJson = JSON.stringify({ sniped: { '0xAbC': { txHash: '0x01', timestamp: 1700000000000, status: 'sold' } } });
+                fs.writeFileSync(json, legacyJson);
                 expect(bootOpen(c), 'refused before the upgrade').toContain('DB_REFUSED_PENDING_UPGRADE');
                 const u = upgrade(c, ['--backup-root', c.backupRoot]);
                 expect(u.r.status, u.out).toBe(0);
                 expect(u.out).toContain('legacy: imported 1 row(s) from .bot-state.json (renamed to .bot-state.json.bak); rewrote 1 trades row(s)');
                 expect(fs.existsSync(json)).toBe(false);
-                expect(fs.existsSync(`${json}.bak`)).toBe(true);
+                // 25-REVIEW IN-71: tempRepo already writes a .bot-state.json.bak fixture, so existence
+                // alone held before the upgrade ran; the rename is proven by the content.
+                expect(fs.readFileSync(`${json}.bak`, 'utf8'), 'the imported JSON was renamed to .bak').toBe(legacyJson);
                 const check = new Database(c.dbFile, { readonly: true });
                 try {
                     expect(check.prepare('SELECT token, chain, action, status FROM trades').all()).toEqual([
