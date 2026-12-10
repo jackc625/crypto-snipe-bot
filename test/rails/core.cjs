@@ -20,7 +20,8 @@
 //       (*_API_KEY, *_PRIVATE_KEY, *_SECRET, *_TOKEN; 25-REVIEW WR-51), then load the committed
 //       test/.env.test (inert sentinels). Fork mode re-applies exactly FORK_SHELL_KEYS from
 //       the first capture of the inherited (shell) env (SPEC R4 / AC-17).
-//   (2) .env block: any fs content access to <protected root>/.env or .env.* (except
+//   (2) .env block: any fs content access to <protected root>/.env or .env.*, or the same names
+//       under <protected root>/contracts/ (25-REVIEW PRE-C3) (except
 //       .env.example) fails with an ENOENT-coded RAIL_ENV_BLOCKED error, which dotenv
 //       swallows exactly as it swallows a missing file today (D-04).
 //   (3) data fs block: every content-reading/-writing fs API on a path canonically inside
@@ -444,9 +445,14 @@ function protectedEnvHit(p) {
     const cands = [lexicalAbs(p), canonicalAbs(p)];
     for (const c of cands) {
         if (!envBasenameBlocked(path.basename(c))) continue;
-        const dir = cmpForm(path.dirname(c));
+        const dirAbs = path.dirname(c);
+        const dir = cmpForm(dirAbs);
+        // 25-REVIEW PRE-C3: <root>/contracts/.env* too (the contracts/ package has its own dotenv).
+        const dirName = path.basename(dirAbs);
+        const contractsParent = (CASE_INSENSITIVE ? dirName.toLowerCase() === 'contracts' : dirName === 'contracts') ? cmpForm(path.dirname(dirAbs)) : null;
         for (const r of st.protectedRoots) {
             if (r.rootForms.includes(dir)) return c;
+            if (contractsParent !== null && r.rootForms.includes(contractsParent)) return c;
         }
     }
     return null;
