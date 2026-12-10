@@ -61,20 +61,20 @@ Each requirement is satisfied by one of: (a) confirmed with a failing real-path 
 
 ### Pre-Move Cleanup (CLEAN)
 
-- [ ] **CLEAN-01**: `.gitattributes` (`* text=auto eol=lf`) + `git add --renormalize .` land in their own commit; Prettier (+ Tailwind plugin) is added and applied in one isolated `fmt:` commit registered in `.git-blame-ignore-revs` (excluding `contracts/`, `.planning/`, `ignition/deployments/`, fork fixtures).
-- [ ] **CLEAN-02**: Audited dead code is removed (legacy `tokenSafety` functions, `gasManager`, `pairDiscovery`, dead timer registrars, legacy single-arg lock overloads, `raceTelemetry` if confirmed dead per OD-9, dead imports), and knip reports no unused files, exports, or dependencies.
-- [ ] **CLEAN-03**: Both import cycles are removed (anti-rug registry extracted; `alphaDrop → bot → telegramListener` cycle gone), verified by a cycle check.
-- [ ] **CLEAN-04**: Environment loading happens exactly once as the first import of every entry point, and `LOG_LEVEL` from `.env` is honored (OD-10, behavior change after reviewing what debug logs emit).
-- [ ] **CLEAN-05**: New-token alerts report the real honeypot-check result (no hardcoded `isHoneypot = false` / "Honeypot: No").
+- [x] **CLEAN-01**: `.gitattributes` (`* text=auto eol=lf`) + `git add --renormalize .` land in their own commit; Prettier (+ Tailwind plugin) is added and applied in one isolated `fmt:` commit registered in `.git-blame-ignore-revs` (excluding `contracts/`, `.planning/`, `ignition/deployments/`, fork fixtures).
+- [x] **CLEAN-02**: Audited dead code is removed (legacy `tokenSafety` functions, `gasManager`, `pairDiscovery`, dead timer registrars, legacy single-arg lock overloads, `raceTelemetry` if confirmed dead per OD-9, dead imports), and knip reports no unused files, exports, or dependencies.
+- [x] **CLEAN-03**: Both import cycles are removed (anti-rug registry extracted; `alphaDrop → bot → telegramListener` cycle gone), verified by a cycle check.
+- [x] **CLEAN-04**: Environment loading happens exactly once as the first import of every entry point, and `LOG_LEVEL` from `.env` is honored (OD-10, behavior change after reviewing what debug logs emit).
+- [x] **CLEAN-05**: New-token alerts report the real honeypot-check result (no hardcoded `isHoneypot = false` / "Honeypot: No").
 
 ### Dependencies (DEPS)
 
-- [ ] **DEPS-01**: `npm audit --omit=dev` reports 0 vulnerabilities (baseline: 11 prod, 1 critical).
-- [ ] **DEPS-02**: All runtime dependencies are at latest (ethers 6.17, axios 1.21, express 5.3, ws 8.22, better-sqlite3 13, dotenv 18 with `quiet: true`, pino 10.4, helmet 8.3, …), landed one major per commit; `uuid` is replaced by `crypto.randomUUID()`.
-- [ ] **DEPS-03**: `npm ci` succeeds without `--legacy-peer-deps` on Windows and Linux (better-sqlite3 `allowScripts`; ethers `overrides` until DEPS-05 lands).
-- [ ] **DEPS-04**: Unused dev dependencies are removed (typechain, chai, mocha types, toolbox extras, etc. as audited), and `packageManager` + `engines` are pinned.
+- [x] **DEPS-01**: `npm audit --omit=dev` reports 0 vulnerabilities (baseline: 11 prod, 1 critical).
+- [x] **DEPS-02**: All runtime dependencies are at latest (ethers 6.17, axios 1.21, express 5.3, ws 8.22, better-sqlite3 13, dotenv 18 with `quiet: true`, pino 10.4, helmet 8.3, …), landed one major per commit; `uuid` is replaced by `crypto.randomUUID()`.
+- [x] **DEPS-03**: `npm ci` succeeds without `--legacy-peer-deps` on Windows and Linux (better-sqlite3 `allowScripts`; ethers `overrides` until DEPS-05 lands).
+- [x] **DEPS-04**: Unused dev dependencies are removed (typechain, chai, mocha types, toolbox extras, etc. as audited), and `packageManager` + `engines` are pinned.
 - [ ] **DEPS-05**: `@flashbots/ethers-provider-bundle` is replaced by an in-repo relay client (single ethers instance; dead `getBundleStatsV2` removed), as a late isolated money-path step after characterization, fork-rehearsed, and covered by the live roundtrip (OD-2).
-- [ ] **DEPS-06**: better-sqlite3 13 is verified against a copy of the production DB — migrations, WAL, and kill-switch state intact.
+- [x] **DEPS-06**: better-sqlite3 13 is verified against a copy of the production DB — migrations, WAL, and kill-switch state intact.
 
 ### Toolchain (TOOL)
 
@@ -117,7 +117,7 @@ Each requirement is satisfied by one of: (a) confirmed with a failing real-path 
 
 ### Contracts Tooling (HH)
 
-- [ ] **HH-01**: Contracts tooling is isolated in its own `contracts/` package — first as a pure relocation on Hardhat 2 — with the fork harness and fork-test artifact paths updated.
+- [x] **HH-01**: Contracts tooling is isolated in its own `contracts/` package — first as a pure relocation on Hardhat 2 — with the fork harness and fork-test artifact paths updated.
 - [ ] **HH-02**: The contracts package runs Hardhat 3 with only Ignition, Verify, and Keystore plugins, and compiler profiles (`evmVersion`, optimizer) pinned identically in `default` and `production` so build output is deterministic and matches the deploy profile.
 - [ ] **HH-03**: Ignition v3 reads the existing ETH `chain-1` deployment record without altering it — verified on a copy, with byte-identical `deployed_addresses.json` and `journal.jsonl` afterward.
 - [ ] **HH-04**: The Slither and Mythril CI jobs run against Hardhat 3 build output (or a direct solc compile) and still fail on medium+ findings.
@@ -137,8 +137,8 @@ Each requirement is satisfied by one of: (a) confirmed with a failing real-path 
 
 ### Repo Hygiene (HYG)
 
-- [ ] **HYG-01**: `.DS_Store` and `.idea/` are untracked and gitignored, and stale root files (`cookies.txt`, `.bot-state.json.bak`) are removed or relocated; sweeps never touch `data/`, `.env*`, or `ignition/deployments/`, and include `.claude/worktrees/agent-*/`.
-- [ ] **HYG-02**: `package.json` metadata is correct (no nonexistent `main`; name, version, `engines`, `packageManager`) and `.nvmrc` is present.
+- [x] **HYG-01**: `.DS_Store` and `.idea/` are untracked and gitignored, and stale root files (`cookies.txt`, `.bot-state.json.bak`) are removed or relocated; sweeps never touch `data/`, `.env*`, or `ignition/deployments/`, and include `.claude/worktrees/agent-*/`.
+- [x] **HYG-02**: `package.json` metadata is correct (no nonexistent `main`; name, version, `engines`, `packageManager`) and `.nvmrc` is present.
 - [ ] **HYG-03**: `scripts/` is audited: broken scripts are removed or fixed, and any script that signs transactions goes through the nonce lock and kill-switch or is guarded by the single-instance process lock.
 
 ### CI
@@ -233,17 +233,17 @@ Which phases cover which requirements. Populated during roadmap creation (2026-1
 | CAP-16 | Phase 24 | Complete |
 | CAP-17 | Phase 24 | Complete |
 | CAP-18 | Phase 24 | Complete |
-| CLEAN-01 | Phase 25 | Pending |
-| CLEAN-02 | Phase 25 | Pending |
-| CLEAN-03 | Phase 25 | Pending |
-| CLEAN-04 | Phase 25 (env-first loading); Phase 29 (LOG_LEVEL, D-53) | Pending |
-| CLEAN-05 | Phase 25 | Pending |
-| DEPS-01 | Phase 25 | Pending |
-| DEPS-02 | Phase 25 | Pending |
-| DEPS-03 | Phase 25 | Pending |
-| DEPS-04 | Phase 25 | Pending |
+| CLEAN-01 | Phase 25 | Complete |
+| CLEAN-02 | Phase 25 | Complete |
+| CLEAN-03 | Phase 25 | Complete |
+| CLEAN-04 | Phase 25 (env-first loading); Phase 29 (LOG_LEVEL, D-53) | Complete |
+| CLEAN-05 | Phase 25 | Complete |
+| DEPS-01 | Phase 25 | Complete |
+| DEPS-02 | Phase 25 | Complete |
+| DEPS-03 | Phase 25 | Complete |
+| DEPS-04 | Phase 25 | Complete |
 | DEPS-05 | Phase 29 | Pending |
-| DEPS-06 | Phase 25 | Pending |
+| DEPS-06 | Phase 25 | Complete |
 | TOOL-01 | Phase 26 | Pending |
 | TOOL-02 | Phase 26 | Pending |
 | TOOL-03 | Phase 26 | Pending |
@@ -271,7 +271,7 @@ Which phases cover which requirements. Populated during roadmap creation (2026-1
 | TEST-09 | Phase 28 | Pending |
 | TEST-10 | Phase 28 | Pending |
 | TEST-11 | Phase 30 | Pending |
-| HH-01 | Phase 25 | Pending |
+| HH-01 | Phase 25 | Complete |
 | HH-02 | Phase 30 | Pending |
 | HH-03 | Phase 30 | Pending |
 | HH-04 | Phase 30 | Pending |
@@ -282,8 +282,8 @@ Which phases cover which requirements. Populated during roadmap creation (2026-1
 | DASH-06 | Phase 29 | Pending |
 | DASH-07 | Phase 29 | Pending |
 | DASH-08 | Phase 29 | Pending |
-| HYG-01 | Phase 25 | Pending |
-| HYG-02 | Phase 25 | Pending |
+| HYG-01 | Phase 25 | Complete |
+| HYG-02 | Phase 25 | Complete |
 | HYG-03 | Phase 29 | Pending |
 | CI-01 | Phase 31 | Pending |
 | CI-02 | Phase 31 | Pending |

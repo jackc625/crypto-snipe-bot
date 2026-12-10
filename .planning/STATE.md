@@ -4,17 +4,17 @@ milestone: v7.0
 milestone_name: Full Audit & Modernization
 current_phase: 25
 current_phase_name: Behavior-Neutral Cleanup & Dependencies
-status: executing
-stopped_at: Session resumed, proceeding to resume
-last_updated: "2026-12-10T05:27:39.436Z"
+status: verifying
+stopped_at: "Completed 25-26-PLAN.md (plan 26/26; phase-end gates next: post-merge test gate, code review, regression gate, verifier)"
+last_updated: "2026-12-10T06:16:09.300Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 25 execution started
-state_head: 5a25972726c82391d24492da167a31302eaa1fb6
+state_head: 6b025bc0adafe33c5b4407d818b53f6c52c8a932
 progress:
   total_phases: 11
   completed_phases: 3
   total_plans: 119
-  completed_plans: 118
+  completed_plans: 119
   percent: 27
 ---
 
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 
 Phase: 25 (Behavior-Neutral Cleanup & Dependencies) — EXECUTING
 Plan: 26 of 26
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-08 — Phase 25 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
 
@@ -243,12 +243,13 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 25 P23 | 14 min | 2 tasks | 8 files |
 | Phase 25 P24 | 14min | 3 tasks | 42 files |
 | Phase 25 P25 | 24min | 2 tasks | 13 files |
+| Phase 25 P26 | 3h 50m | 3 tasks | 24 files |
 
 ## Session
 
-**Last session:** 2026-12-10T05:27:38.527Z
-**Stopped at:** Session resumed, proceeding to 25-26 Task 2 continuation (operator: fix both diagnosis-2 tests now, then fork re-run) + read-only verification of the anti-rug startBlock-0 side observation
-**Resume file:** .planning/phases/25-behavior-neutral-cleanup-dependencies/.continue-here.md
+**Last session:** 2026-12-10T06:16:08.356Z
+**Stopped at:** Completed 25-26-PLAN.md (plan 26/26; phase-end gates next: post-merge test gate, code review, regression gate, verifier)
+**Resume file:** None
 
 ## Decisions
 
@@ -488,6 +489,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 25]: 25-25: no allowScripts entry; npm 11.21.3 skips uncovered dependency install scripts (better-sqlite3 13.2.0's inferred node-gyp rebuild included), so its N-API prebuild stays in use
 - [Phase 25]: 25-25: lock regenerated with peer checks on; only dev entries moved (vitest 4.1.2 forced by @vitest/coverage-v8's exact peer; vite 8.4.2 subtree in range); no runtime dependency changed
 - [Phase 25]: 25-25: OD-13 card decided node-26 by D-10 via set-ruling; card names 26.15.0, the operator's choice over the planned 26.14.0
+- [Phase 25]: 25-26: W4 gate GATE_FAIL=0 on Node v26.15.0 (2656/2656, recordings 158/158, census 17/floor 17, three AC-53 order checks true); operator fork run 4 passed (65 passed, 1 labelled Phase 28 skip, 0 failed, verdict untouched) and the no-trade preflight passed 7/7 untouched (25-OPERATOR-RUNS.json)
+- [Phase 25]: 25-26: every fork failure in runs 1-3 was Phase 24 drift (24-12, 24-17, 24-19, 24-05/24-27 commits updated only unit/realpath pins) or shared-node order dependence; fixed test-only after read-only diagnoses and the operator's choice, no src/ change, no assertion weakened; no assertion_edits record needed (fork files, no realpath fixedBug claim touched)
+- [Phase 25]: 25-26: knip.json src/main.ts entry left in place: it is listed once, the hint is redundancy with the start script, and 25-20 kept it on purpose; the hand-off's 'listed twice' premise was false, so the choice is returned to the orchestrator
 
 ### Blockers
 None
