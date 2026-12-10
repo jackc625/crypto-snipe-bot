@@ -33,6 +33,8 @@
 //       inside <protected root>/data/; ATTACH / VACUUM INTO / backup() targets are checked too.
 //       An open by file descriptor (better-sqlite3 13: `new Database(fd, { journalFd })`) carries
 //       no path to check, so it is refused outright (25-REVIEW WR-50; no production path uses it).
+//       A copy of the addon under another file name is wrapped as it loads, by its shape, through
+//       process.dlopen (the nativeBinding path and object routes; 25-REVIEW PRE-C2).
 //   (5) network deny (Claude's Discretion): one choke point at net.Socket.prototype.connect
 //       (`!!options.path` pipe test), plus dns lookup/resolve and dgram send/connect. Mode
 //       'full' denies every non-loopback destination; mode 'fork' denies Telegram only
@@ -1078,6 +1080,12 @@ function isBetterSqliteAddonPath(p) {
     return base.endsWith('.node') && path.basename(dir).toLowerCase() === 'prebuilds' && path.basename(path.dirname(dir)).toLowerCase() === 'better-sqlite3';
 }
 
+/** A native addon exports object with better-sqlite3's Database class (exec, prepare and backup on its prototype). */
+function looksLikeBetterSqliteAddon(e) {
+    if (!e || typeof e.Database !== 'function' || !e.Database.prototype) return false;
+    return ['exec', 'prepare', 'backup'].every((m) => typeof e.Database.prototype[m] === 'function');
+}
+
 function installDbTripwire(st) {
     if (st.dbWrapperInstalled) return;
     const req = Module.createRequire(path.join(st.repoRoot, 'package.json'));
@@ -1087,6 +1095,20 @@ function installDbTripwire(st) {
     const keys = Object.keys(require.cache).filter(isBetterSqliteAddonPath);
     if (keys.length === 0) throw new Error('SAFE-02 rails install failed: the better-sqlite3 native addon (.node) not found in require.cache');
     for (const k of keys) wrapAddon(require.cache[k].exports);
+    // 25-REVIEW PRE-C2: every native addon load goes through process.dlopen (Module._extensions['.node']
+    // calls it too). A copy of the addon under another file name, loaded by better-sqlite3's
+    // nativeBinding path or by a direct process.dlopen, is wrapped by its shape (its Database class).
+    const origDlopen = process.dlopen;
+    if (typeof origDlopen === 'function' && !origDlopen[WRAP_MARK]) {
+        const dl = markWrapper(function railDlopen(module, filename, ...rest) {
+            const r = Reflect.apply(origDlopen, this, [module, filename, ...rest]);
+            const e = module && module.exports;
+            if (isBetterSqliteAddonPath(filename) || looksLikeBetterSqliteAddon(e)) wrapAddon(e);
+            return r;
+        }, origDlopen);
+        process.dlopen = dl;
+        if (process.dlopen !== dl) throw new Error('SAFE-02 rails install failed: could not replace process.dlopen');
+    }
     // Any copy of the addon loaded later is wrapped as it loads.
     const origNodeExt = Module._extensions['.node'];
     if (typeof origNodeExt === 'function' && !origNodeExt[WRAP_MARK]) {
