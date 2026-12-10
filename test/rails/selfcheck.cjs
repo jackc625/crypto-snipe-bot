@@ -183,8 +183,11 @@ async function main() {
             const testOnly = [...testOnlyText.matchAll(/^\s+([A-Z][A-Z0-9_]*):\s*'/gm)].map((m) => m[1]);
             if (essential.indexOf('NODE_ENV') === -1) problems.push('core.cjs does not export ESSENTIAL_ENV_KEYS with NODE_ENV');
             if (testOnly.length === 0) problems.push('no TEST_ONLY_KEYS found in test/helpers/testOnlyEnvKeys.ts');
+            // Essential keys are matched as the rails match them (core.cjs keyEq: case-insensitive on
+            // win32), the same rule as test/helpers/envLockStep.ts (25-REVIEW IN-56).
+            const isEssential = (x) => essential.some((e) => (process.platform === 'win32' ? e.toUpperCase() === x.toUpperCase() : e === x));
             const a = Object.keys(example)
-                .filter((x) => essential.indexOf(x) === -1)
+                .filter((x) => !isEssential(x))
                 .concat(testOnly)
                 .sort();
             const b = Object.keys(sentinels).sort();

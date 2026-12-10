@@ -42,6 +42,7 @@ import * as ts from 'typescript';
 import * as dotenv from 'dotenv';
 import { REPO_ROOT, loadRepoModules, resolveSpecifier } from '../helpers/sourceGraph';
 import { TEST_ONLY_KEYS } from '../helpers/testOnlyEnvKeys';
+import { lockStepProblems } from '../helpers/envLockStep';
 
 const req = createRequire(import.meta.url);
 const ESSENTIAL_ENV_KEYS = (req('../rails/core.cjs') as { ESSENTIAL_ENV_KEYS: readonly string[] }).ESSENTIAL_ENV_KEYS;
@@ -694,28 +695,6 @@ export function syncProblems(readKeys: ReadonlySet<string>, exampleText: string)
         missing: [...readKeys].filter((k) => !listed.includes(k)).sort(),
         unread: listed.filter((k) => !readKeys.has(k)).sort(),
     };
-}
-
-/** The lock-step problems between .env.example and test/.env.test texts. */
-export function lockStepProblems(
-    exampleText: string,
-    sentinelText: string,
-    testOnly: Readonly<Record<string, string>>,
-    essential: readonly string[],
-): string[] {
-    const example = Object.keys(dotenv.parse(exampleText));
-    const sentinels = Object.keys(dotenv.parse(sentinelText));
-    const isEssential = (k: string) => essential.some((e) => (process.platform === 'win32' ? e.toUpperCase() === k.toUpperCase() : e === k));
-    const problems: string[] = [];
-    for (const k of example) if (!isEssential(k) && !sentinels.includes(k)) problems.push(`${k}: in .env.example but not in test/.env.test`);
-    for (const k of example) if (isEssential(k) && sentinels.includes(k)) problems.push(`${k}: a rails essential key; test/.env.test may not set it`);
-    for (const k of sentinels)
-        if (!example.includes(k) && !(k in testOnly)) problems.push(`${k}: in test/.env.test but neither in .env.example nor a TEST_ONLY_KEYS key`);
-    for (const k of Object.keys(testOnly)) {
-        if (example.includes(k)) problems.push(`${k}: a TEST_ONLY_KEYS key is listed in .env.example`);
-        if (!sentinels.includes(k)) problems.push(`${k}: a TEST_ONLY_KEYS key is missing from test/.env.test`);
-    }
-    return problems;
 }
 
 // ---------------------------------------------------------------------------

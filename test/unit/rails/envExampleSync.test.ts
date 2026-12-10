@@ -17,10 +17,13 @@ import * as path from 'node:path';
 import { createRequire } from 'node:module';
 import * as dotenv from 'dotenv';
 import { TEST_ONLY_KEYS } from '../../helpers/testOnlyEnvKeys';
+import { lockStepProblems } from '../../helpers/envLockStep';
 
 const REPO = path.resolve(__dirname, '..', '..', '..');
-const example = dotenv.parse(fs.readFileSync(path.join(REPO, '.env.example')));
-const sentinels = dotenv.parse(fs.readFileSync(path.join(REPO, 'test', '.env.test')));
+const exampleText = fs.readFileSync(path.join(REPO, '.env.example'), 'utf8');
+const sentinelText = fs.readFileSync(path.join(REPO, 'test', '.env.test'), 'utf8');
+const example = dotenv.parse(exampleText);
+const sentinels = dotenv.parse(sentinelText);
 const req = createRequire(import.meta.url);
 const ESSENTIAL_ENV_KEYS = (req('../../rails/core.cjs') as { ESSENTIAL_ENV_KEYS: readonly string[] }).ESSENTIAL_ENV_KEYS;
 
@@ -49,10 +52,9 @@ describe('test/.env.test is in sync with .env.example (D-02, D-ENV-EXAMPLE)', ()
         expect(a.length).toBeGreaterThan(100);
         const testOnly = Object.keys(TEST_ONLY_KEYS);
         expect(testOnly.length).toBeGreaterThan(0);
-        // A test-only key is never also an .env.example key, and the rails' essential keys are never sentinels.
-        expect(testOnly.filter((k) => a.includes(k))).toEqual([]);
-        expect(b.filter((k) => ESSENTIAL_ENV_KEYS.includes(k))).toEqual([]);
-        expect(b).toEqual([...a.filter((k) => !ESSENTIAL_ENV_KEYS.includes(k)), ...testOnly].sort());
+        // The one lock-step rule (test/helpers/envLockStep.ts; essential keys matched as the rails
+        // match them, case-insensitively on win32; 25-REVIEW IN-56).
+        expect(lockStepProblems(exampleText, sentinelText, TEST_ONLY_KEYS, ESSENTIAL_ENV_KEYS)).toEqual([]);
         expect(a).toContain('NODE_ENV');
         expect(b).toContain('ETH_FORK_RPC_URL');
     });
