@@ -94,7 +94,8 @@ src/
 │                         resumes monitoring on startup, wires shutdown handlers.
 ├── chainRegistry.ts      Cross-cutting chain config registry (DEXes, MEV, safety,
 │                         gas, capital). Emits ChainConfig and ChainContext.
-├── config.ts             Environment variable specs, dotenv loading, legacy defaults.
+├── config.ts             Environment variable specs, validation, legacy defaults.
+├── env/                  The one .env loader (loadEnv.ts) and the two first-import modules (load.ts, loadLegacyLogOrder.ts).
 ├── riskManager.ts        Five-rule pre-snipe gate with DB-derived state.
 ├── exitEngine.ts         Smart exit engine: trailing stops, partial sells, stop-loss,
 │                         timed urgency, volatility tracking.

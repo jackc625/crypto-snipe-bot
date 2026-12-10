@@ -1,8 +1,9 @@
 <!-- generated-by: gsd-doc-writer -->
 # Configuration
 
-The crypto-snipe-bot is configured exclusively through environment variables loaded via
-`dotenv` in `src/config.ts`. Copy `.env.example` to `.env` and fill in values before
+The crypto-snipe-bot is configured exclusively through environment variables. `.env` is loaded once, by
+`src/env/loadEnv.ts`, which `src/main.ts` and each script import first (through
+`src/env/load.ts` or `src/env/loadLegacyLogOrder.ts`); a value already set in the shell wins. Copy `.env.example` to `.env` and fill in values before
 starting the bot. Startup validation (`validateEnvVars()` in `src/config.ts`) exits the
 process with a fatal log if any required variable is missing.
 

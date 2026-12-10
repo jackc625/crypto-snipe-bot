@@ -48,7 +48,7 @@ All commands are defined in `package.json` `scripts` and run via `npm run <name>
 | `npm run test:all` | Alias for `npm test` — runs every Vitest project. |
 | `npm run test:coverage` | Runs the full suite with the v8 coverage provider; writes reports to `./coverage`. |
 
-`npm start` runs `ts-node src/main.ts`, the same as `npx ts-node src/main.ts`: it takes the single-instance process lock and then starts the bot (see `README.md`). Starting `src/bot.ts` directly now refuses before it loads anything. There is no dedicated `lint` or `format` script — run ESLint directly (see below).
+`npm start` runs `ts-node src/main.ts`, the same as `npx ts-node src/main.ts`: it takes the single-instance process lock and then starts the bot (see `README.md`). Starting `src/bot.ts` directly now refuses before it loads anything. There is no dedicated `lint` script — run ESLint directly (see below). Formatting uses Prettier: `npm run format` rewrites, `npm run format:check` checks.
 
 Other project directories referenced by build tooling:
 - `dist/` — `tsc` output (git-ignored).
@@ -57,7 +57,7 @@ Other project directories referenced by build tooling:
 
 ## Code style
 
-ESLint (flat config) is the single source of truth for lint rules. No Prettier, Biome, or `.editorconfig` file is configured in the repository.
+ESLint (flat config) is the single source of truth for lint rules. Prettier 3 owns formatting: `.prettierrc.json` holds the options and `.prettierignore` the excluded paths; run `npm run format` or `npm run format:check`. No Biome or `.editorconfig` file is configured.
 
 - **Linter**: ESLint 9 with `typescript-eslint`. Config: `eslint.config.mjs`.
 - **Config extends**: `tseslint.configs.recommendedTypeChecked` (type-aware rules; uses `projectService: true`).

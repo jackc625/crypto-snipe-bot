@@ -173,7 +173,7 @@ PARTIAL_SELL_TARGETS=2x:50,5x:25
 Use the Node version in `.nvmrc` (26.15.0) for every command below, run by its absolute path (for example `/c/Users/<you>/AppData/Local/nvm/v26.15.0/node` on Windows with nvm-windows). Do not switch Node machine-wide with `nvm use`. The database and gate scripts refuse an older major.
 
 ```bash
-npm install
+npm ci
 npm run build
 npm run test:unit
 ```
@@ -181,7 +181,7 @@ npm run test:unit
 **Build the dashboard SPA** — the bot serves the compiled dashboard from `dashboard/dist`, which is a **separate** build from the root `npm run build` (the root build is the bot's `tsc`; it does NOT build the React SPA). You MUST (re)build the dashboard before §8 or the bot serves a **stale** build — or returns a 404 `Dashboard not built. Run build in dashboard/ first.` (`src/api/server.ts`) if it was never built:
 
 ```bash
-cd dashboard && npm install && npm run build
+npm ci --prefix dashboard && cd dashboard && npm run build
 ```
 
 This is **required after pulling Phase-20 dashboard changes**: a stale pre-Phase-20 `dashboard/dist` will not contain the pause banner — the dashboard would look unchanged even though the new code is on disk. If the pause banner or any new UI does not appear after an update, a stale dashboard build is the usual cause (see §8). Re-run `cd dashboard && npm run build` from the repo root each time you pull dashboard changes.

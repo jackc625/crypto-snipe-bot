@@ -151,7 +151,7 @@ These are the architectural decisions that read well in interviews:
 
 ## Architecture Overview
 
-The runtime is a single Node 26 process (the version in `.nvmrc`) with several internally-isolated subsystems. `src/main.ts` takes the single-instance process lock first, then loads `src/bot.ts` and calls `startMultiChainBot()`. Imports drive the rest of the boot order: `src/config.ts` runs env validation and `dotenv.config()` at module load, and `src/utils/db.ts` opens SQLite and runs schema migrations at module load. There is no application framework holding the pieces together — the orchestrator in `bot.ts` wires the chain registry, dex listeners, exit monitors, API server, Telegram listener, and shutdown handler into one process.
+The runtime is a single Node 26 process (the version in `.nvmrc`) with several internally-isolated subsystems. `src/main.ts` takes the single-instance process lock first, then loads `src/bot.ts` and calls `startMultiChainBot()`. Imports drive the rest of the boot order: `src/main.ts` first loads `.env` through `src/env/loadLegacyLogOrder.ts` (the one loader is `src/env/loadEnv.ts`), `src/config.ts` runs env validation at module load, and `src/utils/db.ts` opens SQLite and runs schema migrations at module load. There is no application framework holding the pieces together — the orchestrator in `bot.ts` wires the chain registry, dex listeners, exit monitors, API server, Telegram listener, and shutdown handler into one process.
 
 ### Bot Orchestrator
 
@@ -218,9 +218,9 @@ A new V2 candidate flows through the system in a fixed order: `WebSocketProvider
 
 ### Blockchain
 
-- ethers v6.16.0 — `JsonRpcProvider`, `WebSocketProvider`, `Wallet`, `Contract`, native BigInt arithmetic throughout.
+- ethers 6.17.0 — `JsonRpcProvider`, `WebSocketProvider`, `Wallet`, `Contract`, native BigInt arithmetic throughout.
 - @flashbots/ethers-provider-bundle 1.0.0 for ETH bundle submission.
-- ws ^8.20.0 for both the dashboard server and the ethers `WebSocketProvider`.
+- ws ^8.23.2 (pinned for every dependent by a root `overrides` entry) for both the dashboard server and the ethers `WebSocketProvider`.
 
 ### Smart Contracts & Hardhat
 
@@ -235,9 +235,9 @@ All of this lives in the standalone `contracts/` npm package (its own `package.j
 
 ### Web Framework / Dashboard Backend
 
-- express ^5.2.1 with helmet ^8.1.0, cors ^2.8.6, cookie-parser ^1.4.7.
-- ws ^8.20.0 — WebSocket server for real-time position push.
-- uuid ^13.0.0 — session token generation.
+- express ^5.3.0 with helmet ^9.0.0, cors ^2.8.6, cookie-parser ^1.4.7.
+- ws ^8.23.2 — WebSocket server for real-time position push.
+- Session tokens come from Node's built-in `crypto.randomUUID()` (no uuid dependency).
 
 ### Dashboard Frontend (`dashboard/package.json`)
 
@@ -250,27 +250,28 @@ All of this lives in the standalone `contracts/` npm package (its own `package.j
 ### Telegram
 
 - telegram 2.26.22 (the GramJS / MTProto client) for the alpha-drop listener.
-- Outbound alerts via the plain Telegram HTTP API over axios 1.10.0.
+- Outbound alerts via the plain Telegram HTTP API over axios 1.22.0.
 
 ### Observability
 
-- pino ^10.3.1 structured JSON logging. Nothing in the code enables pino-pretty and it is not a dependency; to read the logs locally, pipe them through `npx pino-pretty`.
-- axios 1.10.0 for third-party HTTP (honeypot.is, GoPlus, Unicrypt, Mudra, bloXroute).
+- pino ^10.4.0 structured JSON logging. Nothing in the code enables pino-pretty and it is not a dependency; to read the logs locally, pipe them through `npx pino-pretty`.
+- axios 1.22.0 for third-party HTTP (honeypot.is, GoPlus, Unicrypt, Mudra, bloXroute).
 
 ### Persistence
 
-- better-sqlite3 ^12.8.0 — synchronous SQLite driver, WAL journal mode, NORMAL synchronous, 5s busy timeout.
+- better-sqlite3 ^13.2.0 (N-API prebuilds) — synchronous SQLite driver, WAL journal mode, NORMAL synchronous, 5s busy timeout.
 
 ### Testing & Lint
 
-- vitest ^4.1.1 with @vitest/coverage-v8 ^4.1.2 — three projects (`unit`, `integration`, `fork`), 70% lines/functions/branches/statements coverage threshold via the v8 provider.
+- vitest ^4.1.1 with @vitest/coverage-v8 ^4.1.2 — four projects (`unit`, `integration`, `realpath`, `fork`), 70% lines/functions/branches/statements coverage threshold via the v8 provider.
 - chai 4.3.10 plus `@nomicfoundation/hardhat-chai-matchers` for Hardhat-side tests (in the `contracts/` package only).
 - eslint ^9.39.4 with `typescript-eslint` ^8.57.1 (flat config in `eslint.config.mjs`).
+- prettier 3.10.2 (`.prettierrc.json`, `.prettierignore`; `npm run format` / `npm run format:check`), knip 6.55.0 (`npm run knip`) and dependency-cruiser 18.9.1 (`npm run check:cycles`).
 - slither and mythril installed in CI via `pip` (not npm deps).
 
 ### Other
 
-- dotenv 17.2.0 — env loading at module init in `src/config.ts` and `contracts/hardhat.config.ts` (which reads the root `.env` by explicit path).
+- dotenv 18.0.10 — `.env` is loaded once by `src/env/loadEnv.ts`, imported first by `src/main.ts` and each script. The `contracts/` package has its own dotenv: `contracts/hardhat.config.ts` and `contracts/scripts/deploy-honeypot-checker.ts` read the root `.env` by explicit path.
 
 ## Feature Deep Dive
 
