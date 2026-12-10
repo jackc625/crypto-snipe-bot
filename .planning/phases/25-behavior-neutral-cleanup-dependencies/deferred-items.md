@@ -2,6 +2,10 @@
 
 ## Deferred Items
 
+- `@types/node` is still 22.x while the runtime is Node 26.15.0 (found by the phase code review, 25-REVIEW IN-33)
+  status: open
+  **What:** the root `package.json` has `"@types/node": "^22.19.15"` and `contracts/package.json` has `"22.19.15"`, while `.nvmrc` and `engines.node` name 26.15.0. Node 23-26 APIs and changed signatures are typed as Node 22. Nothing fails today. Moving both to 26.x needs `npm install` (a network fetch and two lockfile changes), which the review-fix run could not do (no network). **Owner: Phase 26 (Toolchain & ESM)**, which already moves CI and the tsconfigs to Node 26.
+
 - AUD-SCRIPTS-004 real-path cases fail with `SQLITE_IOERR_TRUNCATE` under the full suite (found by the W1 gate, plan 25-08)
   status: resolved
   **Resolution (2026-12-09):** the operator chose Option B, "fix + track it". The test harness fix is d6c01145 (`fix(25-08): launcher worlds wait for the killed tree to fully exit before the reopen`). `watchProcessTree` in `test/rails/spawnRailedChild.ts` is taken just before the force-kill, and `withLauncher` (`test/realpath/triage/fixtures/deliberateLauncher.ts`) then waits, bounded at 60 s in real time, until every process of the launcher's tree has fully exited. Only after that does it run the database-released probe and the reopen. A tree that has not fully exited in time is a world fault that names the processes, never a pass. No assertion was loosened, no retry was added around the reopen, and `src/` is unchanged. Run once each, alone, under verify-prod-untouched: `AUD-SCRIPTS-004.test.ts` 9/9 and `AUD-BUY-001.test.ts` (the other user of the launcher) 6/6, verdict untouched, ledger ok. The possible real-world version is registered as **AUD-DB-047** (S3, owner Phase 29, inferred, not reproduced, fails safe), with the interim rule in STATE.md Blockers / Concerns: after force-killing the bot, wait a few seconds before starting it again. The third W1 gate run (operator-approved, beyond the plan's "run once more") is recorded in `gate/W1-GATE-RESULT.json`.
