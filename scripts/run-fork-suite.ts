@@ -15,7 +15,7 @@
 // It prints "fork run: executed <n> node-talking tests" and names each node-talking file that
 // executed nothing (visible, not failing: a reasoned skip is allowed), then removes the temp report.
 //
-// Node built-ins only: no dotenv (the fork rails give workers their env; nothing here reads .env),
+// Node built-ins plus the shared floor helper (scripts/lib/nodeFloor.ts) only: no dotenv (the fork rails give workers their env; nothing here reads .env),
 // no src/ import. test/unit/forkHarnessGuards.test.ts checks judgeForkReport and that
 // NODE_FREE_FORK_FILES matches its static node-free list.
 //
@@ -25,7 +25,11 @@
 // Exit codes: Vitest's own non-zero status, else 1 for zero executed node-talking tests or an
 // unreadable report, else 0.
 
+import { assertNodeFloor } from './lib/nodeFloor';
+// 25-REVIEW IN-31: the same floor every other gate script checks first.
+assertNodeFloor('run-fork-suite');
 import * as cp from 'child_process';
+import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -72,7 +76,10 @@ export function judgeForkReport(report: unknown): ForkJudgement {
 }
 
 function main(): number {
-    const reportPath = path.join(os.tmpdir(), `csb-fork-report-${process.pid}.json`);
+    // 25-REVIEW IN-31: a random suffix, and no file there before Vitest runs, so a report left by an
+    // earlier killed run (whose pid Windows may reuse) can never be judged as this run's.
+    const reportPath = path.join(os.tmpdir(), `csb-fork-report-${process.pid}-${crypto.randomUUID()}.json`);
+    fs.rmSync(reportPath, { force: true });
     const args = [
         path.join(REPO_ROOT, 'node_modules', 'vitest', 'vitest.mjs'),
         'run',
