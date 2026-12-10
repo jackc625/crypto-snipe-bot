@@ -49,9 +49,19 @@ while IFS= read -r -d '' f; do
   if [[ "$f" =~ $ALLOW_REGEX ]]; then
     continue
   fi
-  # Size of the staged blob. A staged entry that is not a blob in this
-  # repository (a submodule's commit) has no size here and is not a file.
-  size=$(git cat-file -s ":$f" 2>/dev/null) || continue
+  # A gitlink (mode 160000, a submodule's commit) is not a file in this
+  # repository: skip only that. Read the mode from the index entry itself.
+  mode=$(git ls-files -s -z -- "$f" | head -c 6)
+  if [ "$mode" = "160000" ]; then
+    continue
+  fi
+  # Size of the staged blob. ":0:<path>" names stage 0 explicitly, so the
+  # rest is always a literal path (":2:notes.txt" alone would read as stage
+  # 2 of notes.txt). Any failure refuses the commit (25-REVIEW IN-30).
+  if ! size=$(git cat-file -s ":0:$f" 2>/dev/null); then
+    echo "ERROR: could not read the staged size of $f; refusing to commit unchecked." >&2
+    exit 1
+  fi
   if [ "$size" = "0" ]; then
     empties+=("$f")
   fi
