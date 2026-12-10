@@ -16,7 +16,7 @@
 //   src/config.ts: '' loads; '0', 'abc' and 'true' skip) the file is never read. The SAFE-02 setup
 //   layer blocks the read independently.
 // - A value already in process.env (the shell) always wins; the file only fills keys the shell
-//   left unset.
+//   left unset. "Already in" is an own property of process.env, as in dotenv's populate.
 // - The path, override and quiet options are passed explicitly, so DOTENV_PATH / DOTENV_OVERRIDE
 //   in a shell cannot redirect the load or make the file override the shell (dotenv 18 reads them
 //   when the options are absent; 25-RESEARCH.md Pitfall 14). dotenv 18 reads six options from
@@ -48,6 +48,8 @@ export function loadEnvOnce(opts: { holdBack?: readonly string[] } = {}): void {
     const holdBack = opts.holdBack ?? [];
     for (const [key, value] of Object.entries(fromFile)) {
         if (holdBack.includes(key)) continue;
-        if (!(key in process.env)) process.env[key] = value;
+        // An own-property check, as dotenv's populate makes it: `in` would also match Object.prototype
+        // names (constructor, toLocaleString) and skip such a key (25-REVIEW IN-02, OD-77, D-13).
+        if (!Object.prototype.hasOwnProperty.call(process.env, key)) process.env[key] = value;
     }
 }
