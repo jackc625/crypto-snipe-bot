@@ -15,10 +15,16 @@
 //   (a) test/fork/setup.ts calls it on the node that run spawned (a local fork
 //       reports 31337, so this layer passes for that node; a node already on
 //       127.0.0.1:8545 makes the spawn fail with EADDRINUSE instead); and
-//   (b) every fork test file that talks to the node calls it, awaited, in its
-//       before-hook and outside any try-catch, so a node answering chainId 1
-//       fails that file (test/unit/forkHarnessGuards.test.ts checks every file
-//       statically and the gate against a loopback chainId-1 node).
+//   (b) every fork test file that talks to the node calls it (directly or through
+//       prepareFork), awaited and outside any try-with-catch, so a node answering
+//       chainId 1 fails that file. Most files call it in a before-hook; the d34,
+//       od14 and ufv07 phase-24 files call prepareFork inside each test, and ufv09
+//       pins its fork block before prepareFork. Each still gates before any
+//       transaction. test/unit/forkHarnessGuards.test.ts checks statically that
+//       each such file holds at least one awaited gate call outside a
+//       try-with-catch; it does NOT check that the call is in a before-hook or
+//       comes before the file's first node call (25-REVIEW IN-50), and it tests
+//       the gate against a loopback chainId-1 node.
 // No fork file holds its own chainId predicate. CI NEVER sets ALLOW_REAL_MAINNET.
 
 import { ethers } from 'ethers';
