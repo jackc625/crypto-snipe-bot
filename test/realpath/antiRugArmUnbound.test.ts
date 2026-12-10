@@ -8,7 +8,8 @@
 // running bot it is always bound (the bot imports the detector statically); this pins what happens if
 // it is not: the arm rejects (ANTIRUG_ARM_UNBOUND) into the restore's existing catch, which logs
 // exit.sell.reorged-restore-antirug-failed, and the restore's one alert says anti-rug NOT re-armed,
-// exactly as any failed re-registration does.
+// exactly as any failed re-registration does, with the caught error's code as the reason
+// (25-REVIEW IN-07/IN-90, OD-78, D-14).
 //
 // The scenario is AUD-EXIT-020's (test/realpath/triage/AUD-EXIT-020.test.ts): a real ETH V2 snipe,
 // bought and armed; another wallet dumps 30 percent of the pool's tokens and the real stop-loss sells
@@ -81,7 +82,12 @@ describe('anti-rug arm unbound at a reorg restore (plan 25-17)', () => {
                 .slice(fromLog)
                 .find((l) => l.obj?.op === 'exit.sell.reorged-restore-antirug-failed');
             expect((failed?.obj?.err as { code?: unknown } | undefined)?.code, 'the logged error is the unbound arm').toBe('ANTIRUG_ARM_UNBOUND');
-            expect(alertsSince(fromAlert).some((t) => t.includes('anti-rug NOT re-armed'))).toBe(true);
+            // 25-REVIEW IN-07/IN-90 (OD-78, D-14): the alert gives the caught error's code as the reason.
+            // The LP baseline exists here, so "no LP baseline" would name the wrong cause.
+            const reorgAlerts = alertsSince(fromAlert).filter((t) => t.includes('anti-rug NOT re-armed'));
+            expect(reorgAlerts, 'one restore alert, saying anti-rug NOT re-armed').toHaveLength(1);
+            expect(reorgAlerts[0]).toContain('anti-rug NOT re-armed (re-registration failed: ANTIRUG_ARM_UNBOUND; inspect by hand)');
+            expect(reorgAlerts[0]).not.toContain('no LP baseline');
             expect(registeredWithAntiRug(sc, pos.tradeId)).toBe(false);
         },
     );
