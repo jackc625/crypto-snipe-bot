@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 25
 current_phase_name: Behavior-Neutral Cleanup & Dependencies
 status: executing
-stopped_at: Completed 25-23-PLAN.md
-last_updated: "2026-12-10T01:32:03.876Z"
+stopped_at: Completed 25-24-PLAN.md
+last_updated: "2026-12-10T01:57:18.933Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 25 execution started
-state_head: b3ba7e3cf59f2649534b6785ffbef44f2ec74d3f
+state_head: 5f9d852df7324cf6e910226cef1c323dc374e8cd
 progress:
   total_phases: 11
   completed_phases: 3
   total_plans: 119
-  completed_plans: 116
+  completed_plans: 117
   percent: 27
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 25 (Behavior-Neutral Cleanup & Dependencies) — EXECUTING
-Plan: 24 of 26
+Plan: 25 of 26
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 25 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -113,7 +113,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - **Confirm the non-ETH gas defaults before enabling BSC, Base or Arbitrum** (plan 24-12, D-17, AUD-TX-019, AUD-TX-016): total gas-price ceilings (base fee + tip) routine / anti-rug BSC 20 / 60, Base 5 / 15, Arbitrum 5 / 15 gwei (ETH set to 20 / 50 by the operator at R10), and tip floor / step BSC 0.1 / 0.1, Base 0.01 / 0.01, Arbitrum 0.01 / 0.01 gwei (ETH 1 / 1 unchanged) are the executors' defaults. On Base the exit reserve is 0.0125 ETH (500k gas x 25 gwei sell tip ceiling) against a 0.005 ETH snipe. On Base and Arbitrum a public snipe still unmined after PUBLIC_TX_WAIT_MS (60 s) is resent with the same calldata past its 60 s swap deadline, so it reverts on purpose: the nonce is freed like a cancel at one failed swap's gas, and the buy never lands late. Also per chain: `<CHAIN>_ANTIRUG_RETRY_BLOCKS` (24-19, AUD-ANTIRUG-004: how many blocks a failed anti-rug escape is retried, one attempt per block, then an alert) defaults ETH 25, BSC 100, Base 150, Arbitrum 1000, and `<CHAIN>_FACTORY_RESCAN_BLOCKS` (24-11: blocks each factory poll re-reads behind the head) ETH 3, BSC 12, Base 18, Arbitrum 144.
 - **AUD-BUY-001 and AUD-ANTIRUG-025 are fixed and verified** (Phase 24, AC-35, D-24): each is proven at its own fix commit by its author's R2 record, `proofs/wave-B/AUD-BUY-001.json` (a833e59) and `proofs/wave-A/AUD-ANTIRUG-025.json` (89cb72d), and both records were validated (PROOF VALID) by the independent wave gates (24-08, 24-15) under D-61. The interim rule "no deliberate buy until Phase 24 has fixed AUD-BUY-001 and AUD-ANTIRUG-025" (TRIAGE-REVIEW-01 decision D1, operator at 23-16) is lifted for these two findings, and with it the older ESC-BUY-01 rule "start the main bot right after any manual buy" that card OD-26 (BUY-01) still shows. A deliberate buy, when the milestone allows trading again, runs only inside the bot: stop the bot, then start it with `npm start -- --deliberate-buy --chain <chain> --token <0x…> --amount <eth>` (`scripts/deliberate-buy.ts` is a thin launcher of that and no longer signs). The bot boots and arms every open position, runs its own buy guards (an overridable one asks for `OVERRIDE <guard>` for that one buy), shows the address/value banner and buys only after you type exactly `BUY <amount> <chain> <token>`; it refuses a token whose position on that chain is still open or held, or whose buy is still in flight (D-70), and keeps running and monitoring (runbook `docs/operations/going-live.md` section 10). The bot stays OFF for all of v7.0, so no deliberate buy runs in this milestone.
 - **Phase 23 triage gate is green** (23-16): `check.ts --stage triage` RESULT PASS, all 61 population entries settled, every confirmed S0/S1 acknowledged; Phase 24 can start from it once the remaining Phase 23 plans close.
-- **Phase 22 Node runtime (CONTEXT D-21):** run on Node 22.16.0 by absolute path (`C:\Users\jackc\AppData\Local\nvm\v22.16.0\node.exe`, ABI 127); the global Node 24 cannot load better-sqlite3. No `npm rebuild`.
+- **Node runtime (from plan 25-24, D-10; replaces Phase 22's Node 22.16.0 / D-21):** run on Node 26.15.0 by absolute path, never `nvm use`: in Git Bash `export PATH="/c/Users/jackc/AppData/Local/nvm/v26.15.0:$PATH"` before any `npm run` (npm run takes `node` from PATH), or `C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe`. `.nvmrc` holds 26.15.0 (CI reads it); every script and audit tool refuses Node below 26 (`scripts/lib/nodeFloor.ts`). The global default stays Node 24.18.0. better-sqlite3 13 is N-API, so no `npm rebuild`.
 - **Phase 22 test ban (CONTEXT D-13):** no `npm test` / `vitest` in the main checkout until the rails land (plan 22-08 is the first sanctioned run; 22-15 the first full-suite run).
 - **Bot start:** `npx ts-node src/main.ts` or `npm start` (the single-instance lock is taken first; `src/bot.ts` refuses to self-start; entry point may change when `ts-node` is replaced this milestone — update this note). **Deliberate buy (plan 24-13, D-24):** stop the bot, then `npm start -- --deliberate-buy --chain eth --token <0x…> --amount <eth>` (or `npx ts-node scripts/deliberate-buy.ts eth <0x…> <eth>`, a thin launcher of it); the bot boots, shows the guards and the banner, buys only after you type `BUY <amount> <chain> <token>` exactly, and keeps running (runbook `docs/operations/going-live.md`); it refuses a token the chain still holds (an open position or a buy in flight, D-70), so close that position first; the interim deliberate-buy rule was lifted at the Wave B gate (24-15, AC-35), and the bot stays OFF for v7.0. **Read-only cold-start check:** `npm run preflight` (there is no dry-run boot mode — never boot src/main.ts or src/bot.ts to "test"). From plan 24-14 (D-54) it is truly read-only: it names every bad, missing or stale setting first (`FAIL setting` / `WARN setting` lines), reads the database only through a probe copy beside it, never migrates, and reports a pending upgrade as a `NOTE db-schema` line. **Database upgrade:** the bot refuses an older schema (`DB_REFUSED_OLDER_SCHEMA`) or legacy data (`DB_REFUSED_PENDING_UPGRADE`) instead of migrating at load; with the bot stopped, from the repo root, `npm run db:upgrade -- --backup-root C:/Users/jackc/crypto-snipe-bot-backups` takes and verifies a fresh backup first, then upgrades (proven on temp copies only; not run on the live database in Phase 24, AC-74). The code is at schema 17 and the live database is still at schema 7 (the R10 preflight printed the pending-upgrade note), so `npm run db:upgrade -- --backup-root C:/Users/jackc/crypto-snipe-bot-backups` must run (bot stopped) before the bot's next start; R9 proved 7 to 17 on a copy of the 2026-11-14 baseline at 24-21. The bot stays OFF for v7.0. Stop the bot by force-killing the ts-node PID (npx swallows Ctrl+C on Windows+bash).
 - **Per-phase branching** (changed 2026-11-06) — GSD creates `phase-{N}-{slug}` per phase off `main` (default branch renamed from `master` 2026-11-06); no worktrees.
@@ -233,11 +233,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 25 P21 | 58min | 2 tasks | 15 files |
 | Phase 25 P22 | 90min | 3 tasks | 3 files |
 | Phase 25 P23 | 14 min | 2 tasks | 8 files |
+| Phase 25 P24 | 14min | 3 tasks | 42 files |
 
 ## Session
 
-**Last session:** 2026-12-10T01:32:03.015Z
-**Stopped at:** Completed 25-23-PLAN.md
+**Last session:** 2026-12-10T01:57:18.097Z
+**Stopped at:** Completed 25-24-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -474,6 +475,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 25]: 25-23: ethers 6.17.0 still pins ws 8.21.0 (below the 8.23.0 pong-DoS fix), so the flat overrides entry ws: $ws makes ethers share the root ws 8.23.2; the Flashbots ethers peer pin is overridden to $ethers (OD-2 interim)
 - [Phase 25]: 25-23: SAFE-02 DB tripwire (test/rails/core.cjs) now recognises the better-sqlite3 13 prebuilt addon <pkg>/prebuilds/<platform>-<arch>.node; since 25-22 every railed test failed at setup (fail-closed); rail behavior otherwise unchanged (3597da58)
 - [Phase 25]: 25-23: helmet 9.0.0 taken: helmet({ contentSecurityPolicy: false }) header set byte-identical before/after (12 ops); ws 8.23.2 (published 2026-12-09) taken under D-12 by-name approval after publisher/install-script check
+- [Phase 25]: 25-24: Node 26.15.0 (not the planned 26.14.0) per operator ruling 2026-12-10 under D-10; the shared floor helper scripts/lib/nodeFloor.ts (major 26) replaced all 32 ABI-127 guards; db-init/db-upgrade call it right after the env loader
 
 ### Blockers
 None
