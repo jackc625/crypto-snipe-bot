@@ -349,7 +349,17 @@ export async function withLauncher(
         if (!release.released) w.worldErrors.push(`the bot process still held the database ${DB_RELEASE_MS} ms after the launcher ended (${release.last})`);
         else await restartGraph(sc);
     }
-    if (w.worldErrors.length > 0) throw new Error(`launcher world fault (not a claim value): ${w.worldErrors.join('; ')}\noutput:\n${out.slice(-6000)}`);
+    if (w.worldErrors.length > 0) {
+        // 25-REVIEW PRE-E1: collect (and so remove) the child's rail-ledger folder on a world fault too, so
+        // it is not left under the OS temp folder; a failure to read it is reported with the fault.
+        let ledgerNote = '';
+        try {
+            ledgerNote = `; child rail ledger: ${takeCaseLedger(ledgerRunId).length} entries collected`;
+        } catch (err) {
+            ledgerNote = `; child rail ledger could not be collected: ${err instanceof Error ? err.message : String(err)}`;
+        }
+        throw new Error(`launcher world fault (not a claim value): ${w.worldErrors.join('; ')}${ledgerNote}\noutput:\n${out.slice(-6000)}`);
+    }
     return { ledger: takeCaseLedger(ledgerRunId), out };
 }
 
