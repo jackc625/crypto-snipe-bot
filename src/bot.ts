@@ -2659,7 +2659,9 @@ async function snipeNewPair(
     // so these accesses are type-safe.
     // Plan 25-19 (CLEAN-05, OD-76, D-04): the honeypot line reports this gating
     // result: Honeypot check: `passed (<evidence.method>)` (src/newTokenAlert.ts).
-    const safeEvidence = honeypotResult.verdict === 'safe' ? honeypotResult.evidence : null;
+    // 25-REVIEW IN-08: the verdict !== 'safe' early return above narrows honeypotResult to the safe
+    // variant, so its evidence carries the tax bps; no null arm is reachable.
+    const safeEvidence = honeypotResult.evidence;
     await sendCtxAlert(
         ctx,
         buildV2NewTokenAlert({
@@ -2888,7 +2890,7 @@ async function snipeNewPair(
             ctx.chain.snipeAmount,
             null,
             record.baseline !== null,
-            safeEvidence?.sellTaxBps,
+            safeEvidence.sellTaxBps,
         );
         // D-12 (AUD-DB-004): the buy stops counting as in flight once it is recorded AND armed, so the
         // shutdown drain never closes the database between the trades row and the arming writes
@@ -3120,7 +3122,9 @@ async function snipeNewV3Pool(
     // early-return above means only a safe result reaches here.
     // Plan 25-19 (CLEAN-05, OD-76, D-04): the honeypot line reports this gating
     // result: Honeypot check: `passed (<evidence.method>)` (src/newTokenAlert.ts).
-    const safeEvidence = honeypotResult.verdict === 'safe' ? honeypotResult.evidence : null;
+    // 25-REVIEW IN-08: the verdict !== 'safe' early return above narrows honeypotResult to the safe
+    // variant, so its evidence carries the tax bps; no null arm is reachable.
+    const safeEvidence = honeypotResult.evidence;
     await sendCtxAlert(
         ctx,
         buildV3NewTokenAlert({
@@ -3356,7 +3360,7 @@ async function snipeNewV3Pool(
             ctx.chain.snipeAmount,
             feeTier,
             record.baseline !== null,
-            safeEvidence?.sellTaxBps,
+            safeEvidence.sellTaxBps,
         );
         // D-12 (AUD-DB-004): in flight until recorded AND armed (as on the V2 path).
         endInFlightBuy(v3Intent.id);
