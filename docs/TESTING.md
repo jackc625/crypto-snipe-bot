@@ -80,7 +80,6 @@ Reusable test inputs live in `test/fixtures/`:
 | File | Purpose |
 |------|---------|
 | `api.fixtures.ts` | Sample request/response payloads for dashboard API tests |
-| `chainConfig.ts` | Multi-chain configuration objects |
 | `exitEngine.fixtures.ts` | Position/exit-state inputs for the exit engine |
 | `receipt.fixtures.ts` | Synthetic transaction receipts for the receipt decoder |
 | `tokenSafety.fixtures.ts` | Honeypot/safety-provider response fixtures |

@@ -24,8 +24,8 @@
             ┌──────────────────────────────────────────────────────┐
             │        Token Safety Pipeline (utils/tokenSafety)     │
             │   Sell-sim hard gate → 8 parallel checks             │
-            │   Adapters: utils/safetyProviders/{honeypotIs,       │
-            │   goplus, unicrypt, mudra}                           │
+            │   Adapters: utils/safetyProviders/{goplus,           │
+            │   unicrypt, mudra, lockShare}                        │
             └────────────────────────┬─────────────────────────────┘
                                      │ all pass
                                      ▼
@@ -76,7 +76,7 @@ The most important interfaces and modules, with file locations:
 - **`ChainConfig` / `ChainContext` / `buildChainRegistry()`** — `src/chainRegistry.ts`. Single source of truth for per-chain RPC URLs, DEX list, MEV strategy, safety provider routing, gas model, and capital limits. Emits typed `ChainContext` objects consumed by every other layer.
 - **`DexConfig` discriminated union (`DexConfigV2 | DexConfigV3`)** — `src/chainRegistry.ts`. Compile-time DEX type safety; narrow with `isDexV2()` / `isDexV3()` before accessing v2-only `routerAddress` or v3-only `swapRouterAddress` / `quoterAddress`.
 - **`MevStrategy` interface** — `src/utils/mevStrategies/types.ts`. Implementations: `flashbots.ts`, `bloxroute.ts`, `passthrough.ts`. Each provides `name`, `healthCheck()`, and `sendTransaction()`.
-- **Safety provider adapters** — `src/utils/safetyProviders/{goplus,honeypotIs,unicrypt,mudra}.ts` with shared types in `types.ts`. Adapters present a uniform signature regardless of upstream API shape.
+- **Safety provider adapters** — `src/utils/safetyProviders/{goplus,unicrypt,mudra,lockShare}.ts`. Adapters present a uniform signature regardless of upstream API shape.
 - **`tokenSafety` module** — `src/utils/tokenSafety.ts`. Exposes legacy single-chain helpers (`checkHoneypot`, `simulateSell`, …) and chain-aware variants (`checkHoneypotForChain`, `simulateSellForChain`, `simulateSellV3ForChain`, …).
 - **`riskManager.canSnipe()` / `recordSnipe()`** — `src/riskManager.ts`. Returns a `RiskCheckResult { allowed, reason?, details? }` object rather than a bare boolean so callers can route reasoned rejections to alerts.
 - **Exit engine** — `src/exitEngine.ts` (`startExitMonitor`, `resumeExitMonitor`, `ExitConfig`, `ExitStateData`). Pairs with `src/utils/exitManager.ts`'s sell mutex (`tryAcquireSellLock` / `releaseSellLock`) and timer registry (`registerExitMonitor` / `clearAllTimersForToken`).
@@ -114,7 +114,6 @@ src/
     ├── notifier.ts             Telegram Bot API alert dispatch.
     ├── provider.ts             Singleton HTTP/WS provider cache.
     ├── receiptDecoder.ts       Transaction receipt parsing (gas cost, swap output).
-    ├── retry.ts                Exponential backoff retry wrapper.
     ├── tokenSafety.ts          Nine-stage safety validation.
     ├── txManager.ts            MEV strategy factory + retry-aware TX submission.
     ├── mevStrategies/          MevStrategy implementations + shared types.
@@ -134,7 +133,7 @@ contracts/                Solidity test fixtures (FakeToken, UniswapV2Factory,
 test/                     Vitest projects:
 ├── unit/                 Pure-function and module unit tests.
 ├── integration/          Multi-module + API integration suites.
-└── fork/                 Mainnet-fork tests (setup.ts / teardown.ts bracket them).
+└── fork/                 Mainnet-fork tests (setup.ts starts and stops the Hardhat node).
 ```
 
 This layout enforces three boundaries that map to the runtime architecture:
