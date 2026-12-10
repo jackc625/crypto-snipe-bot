@@ -41,12 +41,13 @@ All commands are defined in `package.json` `scripts` and run via `npm run <name>
 | Command | Description |
 | --- | --- |
 | `npm run build` | Compiles TypeScript with `tsc` using `tsconfig.json`; emits output to `dist/`. |
-| `npm test` | Runs the full Vitest suite (unit + integration + fork) with the verbose reporter. |
+| `npm test` | Runs the default Vitest suite (unit + integration + realpath; the fork project is not included) with the verbose reporter. |
 | `npm run test:unit` | Runs only the `unit` Vitest project (`test/unit/**/*.test.ts`, 5s timeout). |
 | `npm run test:integration` | Runs only the `integration` Vitest project (`test/integration/**/*.test.ts`, 15s timeout). |
-| `npm run test:fork` | Runs only the `fork` Vitest project (`test/fork/**/*.test.ts`, 120s timeout, requires fork RPC). |
-| `npm run test:all` | Alias for `npm test` — runs every Vitest project. |
-| `npm run test:coverage` | Runs the full suite with the v8 coverage provider; writes reports to `./coverage`. |
+| `npm run test:realpath` | Runs only the `realpath` Vitest project (`test/realpath/**/*.test.ts`, 15s timeout): the real bot modules on a fake chain. |
+| `npm run test:fork` | Runs the `fork` Vitest project through `scripts/run-fork-suite.ts` (`test/fork/**/*.test.ts`, 120s timeout, requires `ETH_FORK_RPC_URL` in the shell); fails when no node-talking fork test executed. |
+| `npm run test:all` | Runs every Vitest project, fork included (not the same as `npm test`). |
+| `npm run test:coverage` | Runs the `unit` and `integration` projects with the v8 coverage provider; writes reports to `./coverage`. |
 
 `npm start` runs `ts-node src/main.ts`, the same as `npx ts-node src/main.ts`: it takes the single-instance process lock and then starts the bot (see `README.md`). Starting `src/bot.ts` directly now refuses before it loads anything. There is no dedicated `lint` script — run ESLint directly (see below). Formatting uses Prettier: `npm run format` rewrites, `npm run format:check` checks.
 

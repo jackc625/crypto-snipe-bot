@@ -31,16 +31,19 @@ The `fork` project requires a JSON-RPC URL pointing to a real Ethereum mainnet n
 The test commands are defined in `package.json` `scripts`:
 
 ```bash
-# Run all TypeScript tests (unit + integration + fork)
+# Run the default suite: unit + integration + realpath (the fork project is not included)
 npm test
+
+# Run every project, fork included (the fork tests need ETH_FORK_RPC_URL in the shell)
 npm run test:all
 
 # Run a single project
 npm run test:unit
 npm run test:integration
+npm run test:realpath
 npm run test:fork
 
-# Run the full suite with v8 coverage
+# Run unit + integration with v8 coverage
 npm run test:coverage
 ```
 
