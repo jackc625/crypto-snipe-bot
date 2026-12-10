@@ -227,6 +227,23 @@ describe('D-01: the setup layer does not depend on VITEST', () => {
     });
 });
 
+describe('25-REVIEW WR-50: an open by file descriptor is refused (no path the rail can check)', () => {
+    it('new Database(fd, { journalFd }) throws RAIL_DB_TRIPWIRE, even for a temp file outside data/', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-fddb-'));
+        const fd = fs.openSync(path.join(dir, 'fd.db'), 'w+');
+        const journalFd = fs.openSync(path.join(dir, 'fd.db-journal'), 'w+');
+        try {
+            // better-sqlite3 13 swaps the filename for 'fd:<n>' and hands the descriptors to the
+            // native constructor; a descriptor opened through a data/ alias would reach the live DB.
+            expect(codeOf(() => new Database(fd as unknown as string, { journalFd } as unknown as Database.Options))).toBe('RAIL_DB_TRIPWIRE');
+        } finally {
+            fs.closeSync(fd);
+            fs.closeSync(journalFd);
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+});
+
 describe('allowed databases keep working', () => {
     it(':memory: works', () => {
         const db = new Database(':memory:');
