@@ -3,9 +3,9 @@ phase: "25"
 slug: "behavior-neutral-cleanup-dependencies"
 # status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
 # audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: false) (#2117)
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-08"
 ---
 
@@ -20,7 +20,7 @@ created: "2026-12-08"
 
 | Property | Value |
 |----------|-------|
-| **Framework** | Vitest 4.1.x (projects: unit, integration, realpath, fork); Node 22.16.0 by absolute path until the Node 26 switch, then Node 26.14.0 by absolute path |
+| **Framework** | Vitest 4.1.x (projects: unit, integration, realpath, fork); Node 22.16.0 by absolute path until the Node 26 switch (25-24), then Node 26.15.0 by absolute path (operator chose the 26.15.0 security release over the planned 26.14.0) |
 | **Config file** | `vitest.config.ts` (SAFE-02 rails via `test/rails/setup.cjs`, ledger `globalSetup`) |
 | **Quick run command** | `PATH="/c/Users/jackc/AppData/Local/nvm/v22.16.0:$PATH" npx vitest run <file> --project <p>` |
 | **Full suite command** | `npm test` (unit + integration + realpath), then `npm run check:recordings-compared`, `npm run check:commits`, `npm run check:census`, `npm run check:vi-mock`; once they exist also `npm run knip`, `npm run check:cycles`, `npm run format:check` |
@@ -32,7 +32,7 @@ created: "2026-12-08"
 
 - **After every task commit:** that change's own tests only (D-02)
 - **After every plan wave:** the full gate (SPEC Constraints: full railed suite, `check:commits`, `check:recordings-compared` on a full realpath run, `check:census`)
-- **Before `/gsd-verify-work`:** full gate green on Node 26.14.0
+- **Before `/gsd-verify-work`:** full gate green on Node 26.15.0
 - **Max feedback latency:** one task's own tests
 
 ---
@@ -43,27 +43,27 @@ Requirement-level map from research; the planner binds each row to task IDs.
 
 | Req / AC | Behavior | Test Type | Automated Command | File Exists | Status |
 |----------|----------|-----------|-------------------|-------------|--------|
-| R1 AC-01..04 | gitattributes rules; renormalize is a no-op on re-run; Ignition hashes match SAFE-01 manifest | static + one-off | `git diff --ignore-cr-at-eol <c>~1 <c>`; sha256 vs manifest; `git add --renormalize . && git status --porcelain` | one-off | ⬜ pending |
-| R2 AC-05..08 | one `fmt:` commit; check passes | static | `npm run format:check` | ❌ W0 | ⬜ pending |
-| R3 AC-09..11 | dead code gone; knip 0 | static | `npm run knip`; `npm run check:vi-mock` | ❌ W0 (knip) / ✅ (vi-mock) | ⬜ pending |
-| R4 AC-12 | 0 cycles | static | `npm run check:cycles` | ❌ W0 | ⬜ pending |
-| R5 AC-13 | loader is first import; no other dotenv site | unit (source scan) | new source test over `src/` + `scripts/` | ❌ W0 | ⬜ pending |
-| R5 AC-14 | second load does nothing | unit | new loader test | ❌ W0 | ⬜ pending |
-| R5 AC-15/66 | real `.env` never loaded under tests | rails | `test/unit/rails/dotenvSrcSkip.test.ts` (updated), `test/rails/probes/dotenvProbe.ts` | ✅ (update) | ⬜ pending |
-| R5 D-03 | `LOG_LEVEL` stays ignored where ignored today | realpath | `test/realpath/triage/AUD-DB-005.test.ts` (fixture updated) | ✅ (update) | ⬜ pending |
-| R5 recordings | env matrix recordings unchanged | realpath | `test/realpath/env/envMatrix.test.ts` + `check:recordings-compared` | ✅ (harness update) | ⬜ pending |
-| R6 AC-16..19 | alert text follows verdict (V2 + V3; safe/unsafe/unknown) | unit | new alert-builder test, failing first; `AUD-BUY-009.test.ts` flips | ❌ W0 / ✅ | ⬜ pending |
-| R7 AC-20..23 | junk untracked; protected hashes unchanged | one-off | `git ls-files`; sha256 before/after (operator one-liner for `data/`) | — | ⬜ pending |
-| R8 AC-24/25 | `.env.example` ↔ code reads, both directions | unit | new sync test | ❌ W0 | ⬜ pending |
-| R9 AC-26 | staged blob checked, from any cwd | unit (railed child) | new test + fixture child, failing first | ❌ W0 | ⬜ pending |
-| R10 AC-27..31 | minimal child env; fail-closed; shared tripwire | unit + fork | `test/unit/rails/hardhatChildEnv.test.ts` (flip), fork tests, `npm run test:fork` (operator, needs `ETH_FORK_RPC_URL`) | ✅ (update) | ⬜ pending |
-| R11 AC-32..37 | package installs; no root hardhat; record hashes; bytecode identical | one-off + fork | `npm ci` in `contracts/`; `npm ls hardhat`; bytecode JSON diff; `npm run test:fork` | — | ⬜ pending |
-| R12 AC-38/39 | manifest fields | unit | small manifest test | ❌ W0 | ⬜ pending |
-| R13 AC-40..42 | Node 26 everywhere; db-upgrade floor | unit | node-floor helper test + db-upgrade accepts-26 / refuses-older test | ❌ W0 | ⬜ pending |
-| R14 AC-43..46 | audit 0; latest; one ethers | static | `npm audit --omit=dev`; `npm ls ethers`; `npm outdated --omit=dev` | — | ⬜ pending |
-| R15 AC-47 | `npm ci` without legacy peers | static | `npm ci` (Windows); CI at push | — | ⬜ pending |
-| R16 AC-48/49 | better-sqlite3 13 on prod-DB copy | one-off | agent read script on the operator-made copy; operator hash one-liner | — | ⬜ pending |
-| R17 AC-50..54 | behavior-neutral proof | gate tools | `check:commits`, `check:recordings-compared`, `check:census`, `.planning/audit/tools/check.ts` | ✅ | ⬜ pending |
+| R1 AC-01..04 | gitattributes rules; renormalize is a no-op on re-run; Ignition hashes match SAFE-01 manifest | static + one-off | `git diff --ignore-cr-at-eol <c>~1 <c>`; sha256 vs manifest; `git add --renormalize . && git status --porcelain` | one-off | ✅ green |
+| R2 AC-05..08 | one `fmt:` commit; check passes | static | `npm run format:check` | ✅ | ✅ green |
+| R3 AC-09..11 | dead code gone; knip 0 | static | `npm run knip`; `npm run check:vi-mock` | ✅ | ✅ green |
+| R4 AC-12 | 0 cycles | static | `npm run check:cycles` | ✅ | ✅ green |
+| R5 AC-13 | loader is first import; no other dotenv site | unit (source scan) | new source test over `src/` + `scripts/` | ✅ | ✅ green |
+| R5 AC-14 | second load does nothing | unit | new loader test | ✅ | ✅ green |
+| R5 AC-15/66 | real `.env` never loaded under tests | rails | `test/unit/rails/dotenvSrcSkip.test.ts` (updated), `test/rails/probes/dotenvProbe.ts` | ✅ (update) | ✅ green |
+| R5 D-03 | `LOG_LEVEL` stays ignored where ignored today | realpath | `test/realpath/triage/AUD-DB-005.test.ts` (fixture updated) | ✅ (update) | ✅ green |
+| R5 recordings | env matrix recordings unchanged | realpath | `test/realpath/env/envMatrix.test.ts` + `check:recordings-compared` | ✅ (harness update) | ✅ green |
+| R6 AC-16..19 | alert text follows verdict (V2 + V3; safe/unsafe/unknown) | unit | new alert-builder test, failing first; `AUD-BUY-009.test.ts` flips | ✅ | ✅ green |
+| R7 AC-20..23 | junk untracked; protected hashes unchanged | one-off | `git ls-files`; sha256 before/after (operator one-liner for `data/`) | — | ✅ green |
+| R8 AC-24/25 | `.env.example` ↔ code reads, both directions | unit | new sync test | ✅ | ✅ green |
+| R9 AC-26 | staged blob checked, from any cwd | unit (railed child) | new test + fixture child, failing first | ✅ | ✅ green |
+| R10 AC-27..31 | minimal child env; fail-closed; shared tripwire | unit + fork | `test/unit/rails/hardhatChildEnv.test.ts` (flip), fork tests, `npm run test:fork` (operator, needs `ETH_FORK_RPC_URL`) | ✅ (update) | ✅ green |
+| R11 AC-32..37 | package installs; no root hardhat; record hashes; bytecode identical | one-off + fork | `npm ci` in `contracts/`; `npm ls hardhat`; bytecode JSON diff; `npm run test:fork` | — | ✅ green |
+| R12 AC-38/39 | manifest fields | unit | small manifest test | ✅ | ✅ green |
+| R13 AC-40..42 | Node 26 everywhere; db-upgrade floor | unit | node-floor helper test + db-upgrade accepts-26 / refuses-older test | ✅ | ✅ green |
+| R14 AC-43..46 | audit 0; latest; one ethers | static | `npm audit --omit=dev`; `npm ls ethers`; `npm outdated --omit=dev` | — | ✅ green |
+| R15 AC-47 | `npm ci` without legacy peers | static | `npm ci` (Windows); CI at push | — | ✅ green |
+| R16 AC-48/49 | better-sqlite3 13 on prod-DB copy | one-off | agent read script on the operator-made copy; operator hash one-liner | — | ✅ green |
+| R17 AC-50..54 | behavior-neutral proof | gate tools | `check:commits`, `check:recordings-compared`, `check:census`, `.planning/audit/tools/check.ts` | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -97,13 +97,13 @@ Requirement-level map from research; the planner binds each row to task IDs.
 
 ## Wave 0 Requirements
 
-- [ ] `knip.json`, `.dependency-cruiser.cjs`, `.prettierrc.json`, `.prettierignore` + npm scripts `knip`, `check:cycles`, `format`, `format:check`
-- [ ] Env-loader unit test (AC-14) and first-import source test (AC-13)
-- [ ] Alert-builder test (AC-17), written failing first (CLEAN-05)
-- [ ] `.env.example` sync test (AC-25)
-- [ ] `check-empty-files.sh` railed-child test (AC-26), failing first
-- [ ] Fork harness: zero-executed check, shared tripwire usage, child-env test flip (AC-27..29), failing first where they are fixes
-- [ ] Node-floor helper test + db-upgrade floor test (AC-41)
+- [x] `knip.json`, `.dependency-cruiser.cjs`, `.prettierrc.json`, `.prettierignore` + npm scripts `knip`, `check:cycles`, `format`, `format:check`
+- [x] Env-loader unit test (AC-14) and first-import source test (AC-13)
+- [x] Alert-builder test (AC-17), written failing first (CLEAN-05)
+- [x] `.env.example` sync test (AC-25)
+- [x] `check-empty-files.sh` railed-child test (AC-26), failing first
+- [x] Fork harness: zero-executed check, shared tripwire usage, child-env test flip (AC-27..29), failing first where they are fixes
+- [x] Node-floor helper test + db-upgrade floor test (AC-41)
 
 ---
 
@@ -118,15 +118,35 @@ Requirement-level map from research; the planner binds each row to task IDs.
 | Fork suite run | R10 AC-28/29, R11 AC-37 | Needs `ETH_FORK_RPC_URL` (archive RPC, operator shell only) | Operator runs `npm run test:fork` from a one-line command |
 | Linux CI `npm ci` and suite on Node 26 | R13 AC-40, R15 AC-47 | Observable only at push | Checked on the phase's push |
 
+**Manual-only results (2026-12-10):** fresh prod-DB copy and live-file fingerprints done by the operator (25-22, backups 2026-12-09, VERIFY OK); `data/` hashes before/after the sweep done (25-03, SWEEP-UNTOUCHED); Node 26.15.0 installed by the operator (25-24, D-10); fork suite run 4 passed: 19 files, 65 passed, 1 labelled skip (AUD-TESTI-021, Phase 28), 54 node-talking tests, verdict untouched (25-OPERATOR-RUNS.json); **Linux CI on Node 26: still pending, visible only after the push.**
+
+---
+
+## Audit Evidence (validate-phase, 2026-12-10, HEAD 8ec3e9d3)
+
+- Every test file the binding table names exists and passed in the post-merge railed suite (run vpu-20261210T061814-18500-6dd56e: 475 files, 2656 passed, 0 failed, 0 skipped, verdict untouched, ledger ok, nonLoopbackAllowed 0) on Node 26.15.0: entryEnvFirst 6, loadEnv 5, dotenvSrcSkip 13, AUD-DB-005 1, envMatrix 137, newTokenAlert 34, AUD-BUY-009 2, harnessCapture 25, envExampleReadSync 8, checkEmptyFiles 1, hardhatChildEnv 7, hardhatConfigIsolation 3 (test/unit/), forkHarnessGuards 14 (test/unit/), manifest 5, nodeFloor 5, dbUpgradeNodeFloor 2.
+- Static checks on 2026-12-10 (25-26 continuation, Node 26.15.0): format:check, knip, check:cycles, check:vi-mock, check:census (17 / floor 17), check:commits all exit 0; three tsc configs plus tsconfig.fork24.json exit 0; build (`tsc`) exit 0.
+- Gate tools: W4 gate GATE_FAIL=0 (recordings compared 158/158); `check.ts --stage triage`, `--stage phase24 --through-wave D` and `--stage partial` PASS fail 0 (after AUD-ANTIRUG-045/046 were registered).
+- One-off and static records in the plan summaries: renormalize and Ignition hashes (25-01, IGNITION OK 10; 25-26 Task 3 AC-57), `npm audit --omit=dev` 0 and one ethers (25-23, 25-25, 25-26), `npm ci` on Windows in root, contracts/ and dashboard/ (25-25), better-sqlite3 13 on the prod-DB copy (25-22).
+- Gaps found: 0. No tests generated.
+
 ---
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < one task's own tests
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < one task's own tests
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** validated 2026-12-10 (validate-phase at the Phase 25 close; HEAD 8ec3e9d3)
+
+## Validation Audit 2026-12-10
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
