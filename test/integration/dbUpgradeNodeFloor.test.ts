@@ -9,17 +9,17 @@
 //     working folder, a temp home) on the Node running this suite, with no arguments. The first check
 //     after the runtime check is --backup-root, so the run stops right there: it refuses
 //     DB_UPGRADE_NO_BACKUP_ROOT, never DB_UPGRADE_BAD_RUNTIME, and it loaded the floor helper.
-//   refuses: the helper, given an older version, returns db-upgrade's refusal line with that code
-//     (the same function assertNodeFloor prints from), and the script's syntax tree shows the call is
-//     the first work after the env loader: statement 1 the loader import, statement 2 the helper
-//     import, statement 3 assertNodeFloor('db-upgrade', { code: 'DB_UPGRADE_BAD_RUNTIME' }), before any
-//     other import loads.
+//   refuses: the same run, with the child reporting Node 24.21.0 through process.versions.node (the
+//     value the floor helper reads; fixtures/dbUpgradeOldNodeChild.ts), prints db-upgrade's refusal
+//     line with DB_UPGRADE_BAD_RUNTIME and exits 1, and by then it has loaded only the script, the env
+//     loader and the floor helper: the floor call is the first work after the env loader, before any
+//     other import loads. (Plan 25-26: this replaced a read of the script's syntax tree, which the
+//     AC-37 source-text gate, test/unit/sourceTextGate.test.ts, refuses.)
 
 import { afterEach, describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import * as ts from 'typescript';
 import { REPO_ROOT, spawnRailedChild } from '../rails/spawnRailedChild';
 import { isAtNodeFloor, nodeFloorRefusal } from '../../scripts/lib/nodeFloor';
 import { makeTempRepo } from './fixtures/tempRepo';
@@ -28,7 +28,7 @@ const CASE_TIMEOUT_MS = 240_000;
 const CHILD_TIMEOUT_MS = 200_000;
 const TS_NODE = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
 const UPGRADE_CHILD = path.join(REPO_ROOT, 'test', 'integration', 'fixtures', 'dbUpgradeChild.ts');
-const DB_UPGRADE = path.join(REPO_ROOT, 'scripts', 'db-upgrade.ts');
+const OLD_NODE_CHILD = path.join(REPO_ROOT, 'test', 'integration', 'fixtures', 'dbUpgradeOldNodeChild.ts');
 
 const tempDirs: string[] = [];
 
@@ -69,30 +69,34 @@ describe('db-upgrade Node floor (AC-41)', () => {
         expect(loaded).toContain('scripts/lib/nodeFloor.ts');
     });
 
-    it('refuses an older Node with DB_UPGRADE_BAD_RUNTIME, and the floor call is the first work after the env loader', () => {
-        expect(nodeFloorRefusal('db-upgrade', { code: 'DB_UPGRADE_BAD_RUNTIME' }, '24.21.0')).toBe(
-            'db-upgrade: refused: DB_UPGRADE_BAD_RUNTIME: requires Node 26 or newer (.nvmrc); this is Node v24.21.0',
-        );
+    it('refuses an older Node with DB_UPGRADE_BAD_RUNTIME, and the floor call is the first work after the env loader', { timeout: CASE_TIMEOUT_MS }, () => {
         expect(nodeFloorRefusal('db-upgrade', { code: 'DB_UPGRADE_BAD_RUNTIME' }, '22.16.0')).toContain('DB_UPGRADE_BAD_RUNTIME');
 
-        const sf = ts.createSourceFile(DB_UPGRADE, fs.readFileSync(DB_UPGRADE, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-        const [loader, helperImport, call] = sf.statements;
+        const repo = path.join(tempDir('csb-dbfloor-old-'), 'repo');
+        fs.mkdirSync(repo);
+        makeTempRepo(repo);
+        const home = tempDir('csb-dbfloor-old-home-');
 
-        expect(ts.isImportDeclaration(loader) && loader.importClause === undefined).toBe(true);
-        expect((loader as ts.ImportDeclaration).moduleSpecifier.getText(sf)).toBe("'../src/env/loadLegacyLogOrder'");
-
-        expect(ts.isImportDeclaration(helperImport)).toBe(true);
-        expect((helperImport as ts.ImportDeclaration).moduleSpecifier.getText(sf)).toBe("'./lib/nodeFloor'");
-        expect((helperImport as ts.ImportDeclaration).importClause?.getText(sf)).toBe('{ assertNodeFloor }');
-
-        expect(ts.isExpressionStatement(call) && ts.isCallExpression(call.expression)).toBe(true);
-        const expr = (call as ts.ExpressionStatement).expression as ts.CallExpression;
-        expect(expr.expression.getText(sf)).toBe('assertNodeFloor');
-        expect(expr.arguments.map((a) => a.getText(sf))).toEqual(["'db-upgrade'", "{ code: 'DB_UPGRADE_BAD_RUNTIME' }"]);
-
-        // No other call of the helper and no leftover ABI guard anywhere in the script.
-        const text = sf.getFullText();
-        expect(text.split('assertNodeFloor(').length - 1).toBe(1);
-        expect(text).not.toContain('process.versions.modules');
+        const r = spawnRailedChild(process.execPath, [TS_NODE, '--transpile-only', OLD_NODE_CHILD, '24.21.0'], {
+            cwd: repo,
+            withVitestEnv: false,
+            envOverrides: { DB_PATH: path.join(repo, 'data', 'bot.db') },
+            homeOverride: home,
+            timeoutMs: CHILD_TIMEOUT_MS,
+        });
+        const out = `${r.stdout}\n${r.stderr}`;
+        expect(out).not.toContain('FIXTURE_SETUP_ERROR');
+        expect(r.status, out).toBe(1);
+        expect(r.stderr.split(/\r?\n/)).toContain('db-upgrade: refused: DB_UPGRADE_BAD_RUNTIME: requires Node 26 or newer (.nvmrc); this is Node v24.21.0');
+        expect(out).not.toContain('DB_UPGRADE_NO_BACKUP_ROOT');
+        const line = r.stdout.split(/\r?\n/).find((l) => l.startsWith('LOADED '));
+        expect(line, `the child printed its loaded modules:\n${out}`).toBeDefined();
+        const loaded = JSON.parse(line!.slice('LOADED '.length)) as string[];
+        expect(loaded).toContain('scripts/db-upgrade.ts');
+        expect(loaded).toContain('scripts/lib/nodeFloor.ts');
+        expect(loaded).toContain('src/env/loadLegacyLogOrder.ts');
+        // Nothing but the script, its env loader (src/env/) and the floor helper loaded before the refusal.
+        const others = loaded.filter((m) => m !== 'scripts/db-upgrade.ts' && m !== 'scripts/lib/nodeFloor.ts' && !m.startsWith('src/env/'));
+        expect(others, `modules loaded before the refusal:\n${out}`).toEqual([]);
     });
 });

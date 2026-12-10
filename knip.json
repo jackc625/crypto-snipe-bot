@@ -7,7 +7,7 @@
         "test/rails/*.cjs",
         "test/rails/probes/*.{ts,cjs}",
         "test/fixtures/viMockGate/**/*.ts",
-        "test/integration/fixtures/{cliDialProbe,dbGuardChild,dbUpgradeChild,dbWriteHolder,directEntryFixture,directEntryLateFixture,directEntryStarterFixture,loadedModulesProbe,lockHolder,startupFailureChild}.ts",
+        "test/integration/fixtures/{cliDialProbe,dbGuardChild,dbUpgradeChild,dbUpgradeOldNodeChild,dbWriteHolder,directEntryFixture,directEntryLateFixture,directEntryStarterFixture,loadedModulesProbe,lockHolder,startupFailureChild}.ts",
         "test/realpath/env/fixtures/vitestFlagChild.ts",
         "test/realpath/fixtures/{buyKillChild,exitKillChild,globalRejectionChild,sharedDbChild,wsSubscribeChild}.ts",
         "test/realpath/operator/*.ts",
