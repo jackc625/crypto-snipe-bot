@@ -165,6 +165,8 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
 
     // Recording sink for the engine's `op` events (FILTERING check only).
     const opLog: OpEntry[] = [];
+    // The exit_state row and buy status read inside the logger at each exit.full.close-pending (WR-70).
+    const closePendingSnapshots = new Map<number, { row: { trade_id: number; exit_status: string | null } | undefined; buyStatus: string | undefined }>();
 
     beforeAll(async () => {
         provider = new ethers.JsonRpcProvider(PROVIDER_URL, undefined, { cacheTimeout: -1 });
@@ -279,6 +281,19 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
             if (obj && typeof obj === 'object' && 'op' in (obj as Record<string, unknown>)) {
                 const fields = obj as Record<string, unknown>;
                 opLog.push({ op: String(fields.op), fields });
+                // 25-REVIEW WR-70: snapshot the stage-1 state synchronously at the close-pending log.
+                // beginPendingClose marks the buy row 'sold' before this log, and with watched true the
+                // finality re-check's first await keeps the exit_state delete after it, so this read is
+                // exact, not a race with the re-check's 12 s sleep.
+                if (fields.op === 'exit.full.close-pending' && typeof fields.tradeId === 'number') {
+                    closePendingSnapshots.set(fields.tradeId, {
+                        row: readDb.prepare('SELECT trade_id, exit_status FROM exit_state WHERE trade_id = ?').get(fields.tradeId) as
+                            | { trade_id: number; exit_status: string | null }
+                            | undefined,
+                        buyStatus: (readDb.prepare('SELECT status FROM trades WHERE id = ?').get(fields.tradeId) as { status: string } | undefined)
+                            ?.status,
+                    });
+                }
             }
         };
         const ctxLog: Record<string, unknown> = {};
@@ -539,22 +554,25 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
         if (residualBalance === 0n) {
             // Genuine close, stage 1 (AUD-EXIT-020 / D-36): the position is closed at once, but its
             // exit_state is kept until the sell is final at the confirmation depth.
-            const buyStatus = (readDb.prepare('SELECT status FROM trades WHERE id = ?').get(buyId) as { status: string } | undefined)?.status;
-            expect(buyStatus, "balance-truth GENUINE-CLOSE (pending close, D-36): the buy row must be 'sold' at once").toBe('sold');
+            const closePending = opLog.filter((e) => e.op === 'exit.full.close-pending' && e.fields.tradeId === buyId);
+            expect(closePending.length, 'balance-truth GENUINE-CLOSE (pending close, D-36): exactly one exit.full.close-pending op').toBe(1);
+            // The state at the close-pending log itself (WR-70), not a read taken whenever
+            // waitForSellRow happened to return.
+            const atClosePending = closePendingSnapshots.get(buyId);
+            expect(atClosePending, 'balance-truth GENUINE-CLOSE: the close-pending snapshot was taken').toBeDefined();
+            expect(atClosePending!.buyStatus, "balance-truth GENUINE-CLOSE (pending close, D-36): the buy row must be 'sold' at once").toBe('sold');
             expect(
                 registry.getRegisteredPositions('eth').some((p: { tradeId: number }) => p.tradeId === buyId),
                 'balance-truth GENUINE-CLOSE: anti-rug must be unsubscribed after a genuine full close',
             ).toBe(false);
             expect(
-                exitStateAfter,
+                atClosePending!.row,
                 'balance-truth GENUINE-CLOSE (pending close, D-36): exit_state must be KEPT until the sell is final at the confirmation depth',
             ).toBeTruthy();
             expect(
-                exitStateAfter!.exit_status,
+                atClosePending!.row!.exit_status,
                 'balance-truth GENUINE-CLOSE (pending close, D-36): exit_status must be untouched (null), not exit_failed_held',
             ).toBeNull();
-            const closePending = opLog.filter((e) => e.op === 'exit.full.close-pending' && e.fields.tradeId === buyId);
-            expect(closePending.length, 'balance-truth GENUINE-CLOSE (pending close, D-36): exactly one exit.full.close-pending op').toBe(1);
             expect(
                 closePending[0].fields.watched,
                 "balance-truth GENUINE-CLOSE (pending close, D-36): the sell's finality re-check must be armed (watched), not skipped",
