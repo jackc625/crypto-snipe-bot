@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 25
 current_phase_name: Behavior-Neutral Cleanup & Dependencies
 status: executing
-stopped_at: Completed 25-24-PLAN.md
-last_updated: "2026-12-10T01:57:18.933Z"
+stopped_at: Completed 25-25-PLAN.md
+last_updated: "2026-12-10T02:25:31.394Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 25 execution started
-state_head: 5f9d852df7324cf6e910226cef1c323dc374e8cd
+state_head: 1f099353b154fa3ea86759d42c80638345f81b19
 progress:
   total_phases: 11
   completed_phases: 3
   total_plans: 119
-  completed_plans: 117
+  completed_plans: 118
   percent: 27
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 25 (Behavior-Neutral Cleanup & Dependencies) — EXECUTING
-Plan: 25 of 26
+Plan: 26 of 26
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 25 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -234,11 +234,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 25 P22 | 90min | 3 tasks | 3 files |
 | Phase 25 P23 | 14 min | 2 tasks | 8 files |
 | Phase 25 P24 | 14min | 3 tasks | 42 files |
+| Phase 25 P25 | 24min | 2 tasks | 13 files |
 
 ## Session
 
-**Last session:** 2026-12-10T01:57:18.097Z
-**Stopped at:** Completed 25-24-PLAN.md
+**Last session:** 2026-12-10T02:25:30.447Z
+**Stopped at:** Completed 25-25-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -476,6 +477,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 25]: 25-23: SAFE-02 DB tripwire (test/rails/core.cjs) now recognises the better-sqlite3 13 prebuilt addon <pkg>/prebuilds/<platform>-<arch>.node; since 25-22 every railed test failed at setup (fail-closed); rail behavior otherwise unchanged (3597da58)
 - [Phase 25]: 25-23: helmet 9.0.0 taken: helmet({ contentSecurityPolicy: false }) header set byte-identical before/after (12 ops); ws 8.23.2 (published 2026-12-09) taken under D-12 by-name approval after publisher/install-script check
 - [Phase 25]: 25-24: Node 26.15.0 (not the planned 26.14.0) per operator ruling 2026-12-10 under D-10; the shared floor helper scripts/lib/nodeFloor.ts (major 26) replaced all 32 ABI-127 guards; db-init/db-upgrade call it right after the env loader
+- [Phase 25]: 25-25: no allowScripts entry; npm 11.21.3 skips uncovered dependency install scripts (better-sqlite3 13.2.0's inferred node-gyp rebuild included), so its N-API prebuild stays in use
+- [Phase 25]: 25-25: lock regenerated with peer checks on; only dev entries moved (vitest 4.1.2 forced by @vitest/coverage-v8's exact peer; vite 8.4.2 subtree in range); no runtime dependency changed
+- [Phase 25]: 25-25: OD-13 card decided node-26 by D-10 via set-ruling; card names 26.15.0, the operator's choice over the planned 26.14.0
 
 ### Blockers
 None
