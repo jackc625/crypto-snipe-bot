@@ -2,7 +2,8 @@
 phase: 19-anti-rug-runtime-monitoring
 verified: 2026-05-24T05:15:00Z
 gaps_closed: 2026-05-24T05:25:00Z
-status: gaps_closed
+# status was gaps_closed (an older GSD value outside the closed set); mapped to passed 2026-12-10: verdict PASS, 5/5 criteria verified
+status: passed
 verdict: PASS
 score: 5/5 success criteria fully verified (both initial gaps closed operator-authorized)
 re_verification:
