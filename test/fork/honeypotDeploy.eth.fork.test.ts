@@ -24,13 +24,29 @@
 // out by hand: ETH_HONEYPOT_CHECKER_ADDRESS, then the template default. A fork test may not read
 // that key itself (test/unit/rails/forkShellOnly.test.ts): the fork rails replace it, with an empty
 // sentinel, so in a fork worker the template default is what resolves.
+//
+// Which block (plan 25-26): the suite shares one Hardhat node (test/fork/setup.ts, one invocation
+// since plan 25-06), and other fork files hardhat_reset it to 2023 blocks without restoring it, so
+// the node's fork block depends on which file ran before. This file therefore pins the node itself,
+// with pinFork (test/fork/phase24/forkResults.ts: the URL from resolveForkRpcUrl only, redacted from
+// any error, the head checked after the reset), to the block the Ignition record says the contract
+// was deployed in, and reads the code there.
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { JsonRpcProvider } from 'ethers';
 import { requireRealMainnetGate } from './helpers/realMainnetGate';
+import { pinFork } from './phase24/forkResults';
 
 /** The local Hardhat fork node test/fork/setup.ts starts (loopback; the only node this file talks to). */
 const LOCAL_FORK_URL = 'http://127.0.0.1:8545';
+
+/**
+ * The block of the HoneypotChecker deployment, as recorded by Hardhat Ignition in
+ * contracts/ignition/deployments/chain-1/journal.jsonl (TRANSACTION_CONFIRM of deploy tx
+ * 0xe7096f6f2c2510bd8d112fa80633cf907c504f2f6abec35d4438d1c0dbc1ed3e). Archive state after this block
+ * holds the contract's code.
+ */
+const IGNITION_DEPLOY_BLOCK = 25133489;
 
 interface HardhatMetadata {
     chainId: number;
@@ -47,6 +63,8 @@ describe('HONEY-03: HoneypotChecker deployed on ETH', () => {
         // a node answering chainId 1 throws here, so this file fails. (The forkedNetwork chain id 1
         // asserted below is the network the fork copies, read through hardhat_metadata.)
         await requireRealMainnetGate(provider);
+        // Re-pin the shared node (see the header): never read at a block another file left behind.
+        await pinFork(provider, IGNITION_DEPLOY_BLOCK, 'HONEY-03 HoneypotChecker deploy block');
         const { buildChainRegistry } = await import('../../src/chainRegistry');
         resolvedAddress = buildChainRegistry().get('eth')?.honeypotChecker.deployedAddress ?? null;
     });
@@ -62,6 +80,7 @@ describe('HONEY-03: HoneypotChecker deployed on ETH', () => {
         const meta = (await provider!.send('hardhat_metadata', [])) as HardhatMetadata;
         expect(meta.forkedNetwork).toBeDefined();
         expect(meta.forkedNetwork!.chainId).toBe(1);
+        expect(meta.forkedNetwork!.forkBlockNumber, 'the node must still be pinned at the Ignition deploy block').toBe(IGNITION_DEPLOY_BLOCK);
         const code = await provider!.getCode(resolvedAddress!, meta.forkedNetwork!.forkBlockNumber);
         expect(code).not.toBe('0x');
         expect(code.length).toBeGreaterThan(100);
