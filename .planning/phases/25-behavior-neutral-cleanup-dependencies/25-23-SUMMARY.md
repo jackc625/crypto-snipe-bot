@@ -191,3 +191,9 @@ None. No external service configuration required.
 ---
 *Phase: 25-behavior-neutral-cleanup-dependencies*
 *Completed: 2026-12-10*
+
+## Self-Check: PASSED
+
+- Files: 25-DEPS-LATEST.json, src/api/middleware/auth.ts, test/rails/core.cjs found
+- Commits: e1b5a7b9, cea738a7, 665fad19, 980427ba, ac79bd60, 88e4e2d9, 3597da58, 77215f6b are ancestors of HEAD
+- Task 1 verify TASK1_VERIFY_EXIT=0; Task 2 verify TASK2_VERIFY_EXIT=0

@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 25
 current_phase_name: Behavior-Neutral Cleanup & Dependencies
 status: executing
-stopped_at: Completed 25-22-PLAN.md
-last_updated: "2026-12-10T01:14:42.817Z"
+stopped_at: Completed 25-23-PLAN.md
+last_updated: "2026-12-10T01:32:03.876Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 25 execution started
-state_head: 66025c8c3c8e1575ebfe28b27288f9ed4340ced7
+state_head: b3ba7e3cf59f2649534b6785ffbef44f2ec74d3f
 progress:
   total_phases: 11
   completed_phases: 3
   total_plans: 119
-  completed_plans: 115
+  completed_plans: 116
   percent: 27
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-06 at v7.0 milestone start; deliberat
 ## Current Position
 
 Phase: 25 (Behavior-Neutral Cleanup & Dependencies) — EXECUTING
-Plan: 23 of 26
+Plan: 24 of 26
 Status: Ready to execute
 Last activity: 2026-12-08 — Phase 25 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -232,11 +232,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 25 P20 | 35min | 2 tasks | 78 files |
 | Phase 25 P21 | 58min | 2 tasks | 15 files |
 | Phase 25 P22 | 90min | 3 tasks | 3 files |
+| Phase 25 P23 | 14 min | 2 tasks | 8 files |
 
 ## Session
 
-**Last session:** 2026-12-10T01:14:41.868Z
-**Stopped at:** Completed 25-22-PLAN.md
+**Last session:** 2026-12-10T01:32:03.015Z
+**Stopped at:** Completed 25-23-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -470,6 +471,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 25]: 25-21: W3 gate GATE_FAIL=0 at 3e76550c on its first run (472 files, 2644/2644 untouched, recordings 158/158, census 17/floor 17 unchanged since W1, taxonomy 0, knip, check:cycles, format:check green); record gate/W3-GATE-RESULT.json (d0641741); W4 may start
 - [Phase 25]: 25-22: better-sqlite3 12.8.0 -> 13.2.0 landed in its own deps commit (5fd187c8) after the 12 vs 13 comparison on copies of backup 2026-12-09: probes byte-identical (user_version 18, journal_mode wal, pause_state row 1 paused 0, chain_stop empty), both R9 reports pass and identical; live data/ files unchanged (AC-49, LIVE-DB-UNCHANGED 2026-12-10T01:12:07Z, run by the orchestrator at the operator's request, bot off)
 - [Phase 25]: 25-22: the npm allowScripts warning for bufferutil, es5-ext and utf-8-validate seen at the bump is left for DEPS-03 (plan 25-25); better-sqlite3 13.2.0 has no install script, so no allowScripts entry was added
+- [Phase 25]: 25-23: ethers 6.17.0 still pins ws 8.21.0 (below the 8.23.0 pong-DoS fix), so the flat overrides entry ws: $ws makes ethers share the root ws 8.23.2; the Flashbots ethers peer pin is overridden to $ethers (OD-2 interim)
+- [Phase 25]: 25-23: SAFE-02 DB tripwire (test/rails/core.cjs) now recognises the better-sqlite3 13 prebuilt addon <pkg>/prebuilds/<platform>-<arch>.node; since 25-22 every railed test failed at setup (fail-closed); rail behavior otherwise unchanged (3597da58)
+- [Phase 25]: 25-23: helmet 9.0.0 taken: helmet({ contentSecurityPolicy: false }) header set byte-identical before/after (12 ops); ws 8.23.2 (published 2026-12-09) taken under D-12 by-name approval after publisher/install-script check
 
 ### Blockers
 None
