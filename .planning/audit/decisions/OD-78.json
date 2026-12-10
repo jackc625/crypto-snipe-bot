@@ -1,6 +1,6 @@
 {
   "id": "OD-78",
-  "title": "The reorg re-arm alert reason, malformed dashboard logins and the V2 New-Token alert order (25-REVIEW IN-07/IN-90, PRE-A1, PRE-A2)",
+  "title": "The reorg re-arm alert reason, malformed dashboard logins and the V2 and V3 New-Token alert order (25-REVIEW IN-07/IN-90, PRE-A1, PRE-A2)",
   "area": "root",
   "capital": false,
   "status": "decided",
@@ -21,15 +21,15 @@
   "keep_current_option_id": "keep-current",
   "recommendation": "apply-all-three: each alert states what really happened, and a malformed login is answered, not crashed (25-REVIEW IN-07, IN-90 and the Slice A pre-existing items).",
   "default": "Keep current behaviour until the operator rules (Phase 25 is behavior-neutral by contract)",
-  "behavior_impact": "Decides the reorg re-arm alert's reason text, the HTTP answer to a malformed dashboard login, and the V2 New-Token alert's order. Alert text, alert order and HTTP codes only; no trading decision changes.",
+  "behavior_impact": "Decides the reorg re-arm alert's reason text, the HTTP answer to a malformed dashboard login, and the V2 and V3 New-Token alerts' order. Alert text, alert order and HTTP codes only; no trading decision changes.",
   "findings": [],
   "decided": {
     "date": "2026-12-10",
-    "ruling": "- **D-14 (OD-78; operator, 2026-12-10):** Three alert and API behavior changes from 25-REVIEW: IN-07/IN-90 (the reorg re-arm \"NOT re-armed\" alert in `src/exitEngine.ts` gives the real failure reason), PRE-A1 (`src/api/middleware/auth.ts` type-checks `apiKey`, so a malformed key gets a 4xx, not a 500) and PRE-A2 (`src/bot.ts`: the V2 New-Token alert is sent after the safety-bank verdict and skipped when the checks fail, as V3 does). Operator's words: \"Apply all three now\". The option they chose said: \"Behavior commits under a decision card. PRE-A2 likely changes the V2 recordings, which then get re-recorded through the card.\"\n  - Recordings under `test/realpath/recordings/` may change only in a `behavior(25-review)` commit that cites OD-78, and only where a pinned realpath run shows a difference this change caused.\n  - Fact (code read, 2026-12-10): the V3 handler does not skip its New-Token alert on a failed safety bank. `src/bot.ts` sends `buildV3NewTokenAlert(...)` first and only then returns on `!validMetadata || hasLimits || mutableResult.isMutable` (\"Safety checks failed, skipping V3 snipe\"), as V2 does. So \"as V3 does\" does not hold, and PRE-A2 is not applied until the operator rules on it with this fact.",
+    "ruling": "- **D-14 (OD-78; operator, 2026-12-10):** Three alert and API behavior changes from 25-REVIEW: IN-07/IN-90 (the reorg re-arm \"NOT re-armed\" alert in `src/exitEngine.ts` gives the real failure reason), PRE-A1 (`src/api/middleware/auth.ts` type-checks `apiKey`, so a malformed key gets a 4xx, not a 500) and PRE-A2 (`src/bot.ts`: the V2 New-Token alert is sent after the safety-bank verdict and skipped when the checks fail, as V3 does). Operator's words: \"Apply all three now\". The option they chose said: \"Behavior commits under a decision card. PRE-A2 likely changes the V2 recordings, which then get re-recorded through the card.\"\n  - Recordings under `test/realpath/recordings/` may change only in a `behavior(25-review)` commit that cites OD-78, and only where a pinned realpath run shows a difference this change caused.\n  - Fact (code read, 2026-12-10): the V3 handler does not skip its New-Token alert on a failed safety bank. `src/bot.ts` sends `buildV3NewTokenAlert(...)` first and only then returns on `!validMetadata || hasLimits || mutableResult.isMutable` (\"Safety checks failed, skipping V3 snipe\"), as V2 does. So \"as V3 does\" does not hold, and PRE-A2 is not applied until the operator rules on it with this fact.\n  - PRE-A2 re-ruling (operator, 2026-12-10), asked with that fact (both handlers send the New-Token alert before the safety bank's verdict): the alert is sent only after the bank passes, on the V2 and the V3 handler alike, and skipped when it refuses. Operator's words: \"Fix v2 and v3, but please no agent right now. Just do it yourself\".",
     "ruling_ids": [
       "D-14"
     ],
-    "ruling_sha256": "103746116127be1e33be7353e98512a3dd16d95326300f079f2366819ce4bd74",
+    "ruling_sha256": "ef64fbd071e949299848b89c9191bc8a7adec68e201137742805e9072af969d7",
     "option_ids": [
       "apply-all-three"
     ],
