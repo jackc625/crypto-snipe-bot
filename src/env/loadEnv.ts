@@ -17,13 +17,11 @@
 //   layer blocks the read independently.
 // - A value already in process.env (the shell) always wins; the file only fills keys the shell
 //   left unset. "Already in" is an own property of process.env, as in dotenv's populate.
-// - The path, override and quiet options are passed explicitly, so DOTENV_PATH / DOTENV_OVERRIDE
-//   in a shell cannot redirect the load or make the file override the shell (dotenv 18 reads them
-//   when the options are absent; 25-RESEARCH.md Pitfall 14). dotenv 18 reads six options from
-//   DOTENV_* / DOTENV_CONFIG_* when absent: PATH, OVERRIDE and QUIET are pinned here; ENCODING,
-//   FAST and DEBUG are NOT, so a shell DOTENV_ENCODING can make the file yield no keys and
-//   DOTENV_DEBUG prints key names (25-REVIEW IN-01; pinning them is an operator ruling, because
-//   it changes what such a shell loads).
+// - All six options dotenv 18 reads from DOTENV_* / DOTENV_CONFIG_* when they are absent are passed
+//   explicitly (25-RESEARCH.md Pitfall 14; 25-REVIEW IN-01, OD-77, D-13), so no shell variable
+//   changes the load: PATH (no redirect), OVERRIDE (the file never overrides the shell), QUIET
+//   (dotenv prints nothing itself), ENCODING utf8 (a DOTENV_ENCODING cannot make the file yield no
+//   keys), DEBUG off (no key names printed) and FAST off (always dotenv's default parser).
 //
 // Once only (AC-14): the first call marks a Symbol.for global, so a second call does nothing, also
 // when one entry point imports another or a second copy of this module is loaded.
@@ -44,7 +42,15 @@ export function loadEnvOnce(opts: { holdBack?: readonly string[] } = {}): void {
     g[ENV_LOADED] = true;
     if (process.env.VITEST) return;
     const fromFile: Record<string, string> = {};
-    dotenv.config({ path: path.resolve(process.cwd(), '.env'), processEnv: fromFile, override: false, quiet: true });
+    dotenv.config({
+        path: path.resolve(process.cwd(), '.env'),
+        processEnv: fromFile,
+        override: false,
+        quiet: true,
+        encoding: 'utf8',
+        debug: false,
+        fast: false,
+    });
     const holdBack = opts.holdBack ?? [];
     for (const [key, value] of Object.entries(fromFile)) {
         if (holdBack.includes(key)) continue;
