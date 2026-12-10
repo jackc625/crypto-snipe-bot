@@ -63,6 +63,7 @@ import type { ExitAttemptHash, ExitAttemptKind, ExitAttemptRow, ExitAttemptState
 import type { BroadcastHandle, FinalityHandler, FinalityOutcome, InclusionInfo, TakeoverInput } from './utils/mevStrategies/types';
 import { TakeoverLostRaceError } from './utils/mevStrategies/types';
 import { sendCtxAlert } from './utils/notifier';
+import { escapeTelegramMarkdown } from './utils/telegramMarkdown';
 import { sendTxWithRetry, escalatePrivateSell, type PrivateSellResult } from './utils/txManager';
 import {
     reconcileInclusion,
@@ -2761,11 +2762,18 @@ export async function restoreHeldAfterReorg(ctx: ChainContext, tradeId: number, 
     // Anti-rug: re-register from the position's LP baseline (kept across the teardown).
     const lp = getLpBaseline.get(tradeId) as { pair_or_pool_address?: string } | undefined;
     let antiRug = false;
+    // 25-REVIEW IN-07/IN-90 (OD-78, D-14): why anti-rug is not re-armed, for the alert. With a baseline,
+    // a failed re-registration (ANTIRUG_ARM_UNBOUND included) names the caught error's code, or its
+    // message when it has none, escaped for the alert's legacy Markdown.
+    let antiRugWhy = 'no LP baseline';
     if (lp?.pair_or_pool_address) {
         try {
             await armAntiRugPosition(ctx, dex, tokenAddress, lp.pair_or_pool_address, tradeRef(tradeId), feeTier);
             antiRug = true;
         } catch (err) {
+            const code = (err as { code?: unknown } | null)?.code;
+            const cause = typeof code === 'string' && code !== '' ? code : err instanceof Error ? err.message : String(err);
+            antiRugWhy = `re-registration failed: ${escapeTelegramMarkdown(cause)}`;
             ctx.log.error({ err, tradeId, op: 'exit.sell.reorged-restore-antirug-failed' }, 'Reorg restore: anti-rug re-registration failed');
         }
     }
@@ -2775,7 +2783,7 @@ export async function restoreHeldAfterReorg(ctx: ChainContext, tradeId: number, 
     );
     alertNoWait(
         ctx,
-        `*[REORG]* ${tokenAddress} sell was reorged out of the chain and the wallet still holds the position: restored as held (pending), exit monitor re-armed, anti-rug ${antiRug ? 're-armed' : 'NOT re-armed (no LP baseline; inspect by hand)'}.${note}`,
+        `*[REORG]* ${tokenAddress} sell was reorged out of the chain and the wallet still holds the position: restored as held (pending), exit monitor re-armed, anti-rug ${antiRug ? 're-armed' : `NOT re-armed (${antiRugWhy}; inspect by hand)`}.${note}`,
     );
 }
 
