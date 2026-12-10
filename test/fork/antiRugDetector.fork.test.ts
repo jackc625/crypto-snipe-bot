@@ -114,6 +114,15 @@ vi.mock('../../src/utils/db', () => ({
     // moment registerAntiRugPosition -> startChainAntiRugListener executed.
     setAntirugDryRunStarted: { run: vi.fn() },
     getAntirugDryRunStarted: { get: vi.fn().mockReturnValue(undefined) },
+    // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): the anti-rug circuit breaker state (schema 16).
+    // 67a5b066 gave the unit and integration db mocks these five; this fork mock was missed, so
+    // resetCircuitBreaker's unguarded recordBreakerReset threw in afterEach. Same set and stubs as
+    // test/integration/anti-rug/multiSignalEnd2End.test.ts.
+    recordBreakerTrip: vi.fn(),
+    updateBreakerTripEvents: vi.fn(),
+    recordBreakerReset: vi.fn(() => true),
+    selectTrippedBreakers: vi.fn(() => []),
+    getBreakerRow: vi.fn(() => undefined),
 }));
 
 vi.mock('../../src/utils/provider', () => ({}));
