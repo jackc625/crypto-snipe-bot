@@ -214,6 +214,12 @@ jobs:
       - name: Slither --fail-medium on contracts/contracts/honeypot/HoneypotChecker.sol
         # Paths are relative to the package: contracts/honeypot/HoneypotChecker.sol here is
         # contracts/contracts/honeypot/HoneypotChecker.sol from the repo root.
+        # contracts/slither.db.json hides only the 11 findings the Phase 18 audit dispositioned as
+        # false positives (v6.17-honeypot-checker-audit.md, one row cited per entry). Slither matches
+        # each by its id (a hash of the flagged function, variable and statements, most with their
+        # line numbers), so any new finding still fails this job. After any edit to the contract,
+        # re-check every entry against the audit and regenerate the file (Linux, slither-analyzer
+        # 0.11.6, --triage-mode), since a stale entry could hide a changed finding.
         working-directory: contracts
         run: |
           slither contracts/honeypot/HoneypotChecker.sol \
@@ -221,6 +227,7 @@ jobs:
             --exclude-informational \
             --exclude-low \
             --filter-paths "node_modules" \
+            --triage-database slither.db.json \
             --json ../reports/slither-honeypot.json \
             --fail-medium
 
