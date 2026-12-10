@@ -86,9 +86,10 @@ const WS_READY_STATE_OPEN = 1;
 /**
  * The delay before reconnect attempt `attempt` (1, 2, ...): 1 s doubling to 60 s, with jitter that
  * only shortens it (to between 80% and 100% of the step), so no attempt is ever later than the old
- * loops' schedule and chains that dropped together do not retry in lockstep.
+ * loops' schedule and chains that dropped together do not retry in lockstep. Exported for
+ * test/integration/wsReconnect.test.ts (25-REVIEW PRE-D4), which pins the schedule on this function.
  */
-function wsReconnectDelayMs(attempt: number, random: () => number = Math.random): number {
+export function wsReconnectDelayMs(attempt: number, random: () => number = Math.random): number {
     const step = Math.min(WS_RECONNECT_BASE_MS * 2 ** Math.max(0, attempt - 1), WS_RECONNECT_MAX_MS);
     return Math.round(step * (0.8 + 0.2 * random()));
 }

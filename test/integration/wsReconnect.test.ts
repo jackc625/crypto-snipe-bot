@@ -1,6 +1,6 @@
 // test/integration/wsReconnect.test.ts
 // Integration tests for WebSocket reconnect behavior, provider caching/cleanup,
-// exponential backoff pattern, and HTTP polling fallback.
+// the real reconnect backoff schedule (the HTTP polling fallback is covered on the real path).
 // (D-20 category 4: WebSocket/connection failures)
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -106,75 +106,41 @@ describe('WebSocket provider cache lifecycle', () => {
 // Exponential backoff reconnect pattern
 // ---------------------------------------------------------------------------
 
-describe('WebSocket reconnect exponential backoff', () => {
-    it('delay doubles on failure: 1s -> 2s -> 4s -> ... up to 60s max', () => {
-        // This validates the reconnect delay logic from handleWsClose in bot.ts:
-        //   reconnectDelay = Math.min(reconnectDelay * 2, maxDelay)
-        let reconnectDelay = 1000;
-        const maxDelay = 60000;
-        const delays: number[] = [];
+describe('WebSocket reconnect exponential backoff (the real src/utils/provider.ts schedule)', () => {
+    // 25-REVIEW PRE-D4: these cases used to re-implement the backoff and assert on their own copy, so
+    // no src change could fail them. They now call the reconnect loop's own delay function.
+    async function delayFn(): Promise<(attempt: number, random?: () => number) => number> {
+        return (await import('../../src/utils/provider')).wsReconnectDelayMs;
+    }
 
-        for (let i = 0; i < 8; i++) {
-            delays.push(reconnectDelay);
-            reconnectDelay = Math.min(reconnectDelay * 2, maxDelay);
-        }
-
-        expect(delays).toEqual([1000, 2000, 4000, 8000, 16000, 32000, 60000, 60000]);
+    it('delay doubles per attempt: 1s -> 2s -> 4s -> ... up to the 60s cap (no jitter)', async () => {
+        const delay = await delayFn();
+        const full = () => 1; // the jitter factor's top: 100% of the step
+        expect([1, 2, 3, 4, 5, 6, 7, 8].map((a) => delay(a, full))).toEqual([1000, 2000, 4000, 8000, 16000, 32000, 60000, 60000]);
     });
 
-    it('successful reconnect resets delay to 1000ms', () => {
-        let reconnectDelay = 1000;
-        const maxDelay = 60000;
-
-        // Simulate 3 failures
-        for (let i = 0; i < 3; i++) {
-            reconnectDelay = Math.min(reconnectDelay * 2, maxDelay);
+    it('jitter only shortens a delay, to no less than 80% of its step', async () => {
+        const delay = await delayFn();
+        expect([1, 2, 7].map((a) => delay(a, () => 0))).toEqual([800, 1600, 48000]);
+        for (let i = 0; i < 50; i++) {
+            const d = delay(3);
+            expect(d).toBeGreaterThanOrEqual(3200);
+            expect(d).toBeLessThanOrEqual(4000);
         }
-        expect(reconnectDelay).toBe(8000); // 1000 -> 2000 -> 4000 -> 8000
-
-        // Simulate successful reconnect
-        reconnectDelay = 1000;
-        expect(reconnectDelay).toBe(1000);
     });
 
-    it('delay never exceeds 60s even after many failures', () => {
-        let reconnectDelay = 1000;
-        const maxDelay = 60000;
-
-        for (let i = 0; i < 100; i++) {
-            reconnectDelay = Math.min(reconnectDelay * 2, maxDelay);
-        }
-
-        expect(reconnectDelay).toBe(60000);
+    it('the first attempt (the one after a reset) waits at most 1s, and the delay never exceeds 60s even after many failures', async () => {
+        const delay = await delayFn();
+        expect(delay(1, () => 1)).toBe(1000);
+        expect(delay(100, () => 1)).toBe(60000);
+        expect(delay(10_000, () => 1)).toBe(60000);
     });
 });
 
-// ---------------------------------------------------------------------------
-// HTTP polling fallback
-// ---------------------------------------------------------------------------
-
-describe('HTTP polling fallback when wsProvider is null', () => {
-    it('wsProvider null condition triggers HTTP polling path', () => {
-        // In startDexListener (bot.ts line 752-757):
-        //   if (!wsProvider) {
-        //       ctx.log.info({ dex }, 'No WebSocket provider, falling back to HTTP polling');
-        //       startHttpPollingListener(ctx, dex);
-        //       return;
-        //   }
-        //
-        // Test: verify the guard condition that determines the fallback path
-
-        const ctxWithWs = { wsProvider: {} as any };
-        const ctxWithoutWs = { wsProvider: null };
-
-        expect(ctxWithWs.wsProvider === null).toBe(false);
-        expect(ctxWithoutWs.wsProvider === null).toBe(true);
-
-        // This is the condition that triggers HTTP polling fallback
-        expect(!ctxWithoutWs.wsProvider).toBe(true);
-        expect(!ctxWithWs.wsProvider).toBe(false);
-    });
-});
+// The HTTP polling fallback (a chain with no WebSocket URL) is exercised on the real path:
+// test/realpath/buyClaim.test.ts and test/realpath/factoryRescan.test.ts start the real DEX
+// listener with no WebSocket and wait for 'Listening for PairCreated events via HTTP polling'.
+// The local guard-condition copy that stood here (25-REVIEW PRE-D4) could not fail on a src change.
 
 // ---------------------------------------------------------------------------
 // Provider method throws after disconnect
