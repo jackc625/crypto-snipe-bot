@@ -244,21 +244,27 @@ describe('25-REVIEW WR-50: an open by file descriptor is refused (no path the ra
     });
 });
 
-describe('25-REVIEW PRE-C2: the nativeBinding option is refused (it can load an addon the rail never wrapped)', () => {
-    it('new Database(file, { nativeBinding }) throws RAIL_DB_TRIPWIRE, for an addon path and for an addon object', () => {
+describe('25-REVIEW PRE-C2: an addon copy under another name is wrapped too (nativeBinding path or process.dlopen)', () => {
+    it('a copied better-sqlite3 addon, loaded by nativeBinding path or by process.dlopen, still refuses a protected database', () => {
+        requireLive();
         const addonPath = Object.keys(req.cache).find((k) => k.endsWith('.node') && /better[-_]sqlite3/i.test(k));
         expect(addonPath, 'the better-sqlite3 addon is loaded').toBeDefined();
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-nbdb-'));
-        try {
-            const file = path.join(dir, 'nb.db');
-            // An open that is not refused is closed at once, so the temp folder can be removed.
-            const openCode = (opts: unknown): string => codeOf(() => new Database(file, opts as Database.Options).close());
-            expect(openCode({ nativeBinding: addonPath })).toBe('RAIL_DB_TRIPWIRE');
-            expect(openCode({ nativeBinding: req.cache[addonPath!]!.exports })).toBe('RAIL_DB_TRIPWIRE');
-            expect(fs.existsSync(file)).toBe(false);
-        } finally {
-            fs.rmSync(dir, { recursive: true, force: true });
-        }
+        // The copies' names match neither better_sqlite3.node nor better-sqlite3/prebuilds/*.node.
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-addoncopy-'));
+        const byPath = path.join(dir, 'copy-a.node');
+        const byDlopen = path.join(dir, 'copy-b.node');
+        fs.copyFileSync(addonPath!, byPath);
+        fs.copyFileSync(addonPath!, byDlopen);
+        const target = path.join(fakeData, 'bot.db');
+        // An open that is not refused is closed at once (it must not stay open on the fake data/).
+        const openCode = (opts: unknown): string => codeOf(() => new Database(target, opts as Database.Options).close());
+        expect(openCode({ nativeBinding: byPath })).toBe('RAIL_DB_TRIPWIRE');
+        const m = { exports: {} as unknown };
+        process.dlopen(m as unknown as NodeJS.Module, byDlopen);
+        expect(openCode({ nativeBinding: m.exports })).toBe('RAIL_DB_TRIPWIRE');
+        expect(fs.existsSync(target)).toBe(false);
+        // The loaded copies stay mapped for the life of the worker, so the folder is left for the OS
+        // temp cleanup (removing a loaded DLL fails on win32).
     });
 });
 
