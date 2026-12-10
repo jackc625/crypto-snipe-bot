@@ -1,0 +1,47 @@
+{
+  "id": "OD-13",
+  "title": "Which Node runtime the project uses (OD-13)",
+  "area": "root",
+  "capital": false,
+  "status": "decided",
+  "options": [
+    {
+      "id": "keep-current",
+      "name": "Keep current behaviour: Node 22.16.0 by absolute path for every command, with the tools guarding on ABI 127",
+      "behavior_impact": "none",
+      "risk": "The runtime is pinned to one Node build because better-sqlite3 12 shipped an ABI-127-only native binary; Node 22 is the oldest of the three LTS lines, so a later move repeats the switch (tools, CI, run notes) under more pressure."
+    },
+    {
+      "id": "node-24",
+      "name": "Node 24 LTS (the machine's global default line) by absolute path everywhere: local, tests and CI; engines floor on Node 24",
+      "behavior_impact": "Runtime only; no trading decision changes.",
+      "risk": "One LTS line behind Node 26; a later move to 26 repeats the switch (tools, CI, run notes)."
+    },
+    {
+      "id": "node-26",
+      "name": "Node 26 LTS everywhere (local, tests, CI), the exact version pinned in .nvmrc and engines set at it: 26.15.0, the LTS security release the operator installed under D-10 instead of the planned 26.14.0; Phase 26 tests Node 26 only (no version matrix)",
+      "behavior_impact": "Runtime only; no trading decision changes. better-sqlite3 13 is N-API, so no native rebuild is needed.",
+      "risk": "A two-major jump from Node 22: ts-node 10.9.2, the rails and Vitest 4 were smoke-tested on Node 26 in 25-24 and the full suite runs at the 25-26 gate; the submission path is live-proven only at Phase 32 (D-EVIDENCE-BAR)."
+    }
+  ],
+  "keep_current_option_id": "keep-current",
+  "recommendation": "node-26: the current LTS line on one exact version that local runs, tests and CI share, with no ABI-pinned native module left (25-SPEC R13).",
+  "default": "Keep current behaviour until the operator rules (milestone contract)",
+  "behavior_impact": "Runtime only; no trading decision changes.",
+  "findings": [
+    "AUD-ROOT-007"
+  ],
+  "decided": {
+    "date": "2026-12-08",
+    "ruling": "- **D-10 (operator, 2026-12-08):** The operator installs Node 26 with `nvm install <26.x.y>`, never `nvm use`, from a one-line command the executor gives at that point.\n  - The executor then verifies the new `node.exe` by its absolute path, and checks that the default `node -v` (today the global 24) is unchanged.\n  - The version is the current Node 26 LTS release at planning time, pinned exactly in `.nvmrc`.",
+    "ruling_ids": [
+      "D-10"
+    ],
+    "ruling_sha256": "ddb15e5a735d899c9bd5b7d76f7b7e5018228014ac0096bcd88a83c344161000",
+    "option_ids": [
+      "node-26"
+    ],
+    "ruling_ref": ".planning/phases/25-behavior-neutral-cleanup-dependencies/25-CONTEXT.md"
+  },
+  "needed_by": "Phase 25 (R13)"
+}

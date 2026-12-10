@@ -146,7 +146,7 @@ Each requirement is satisfied by one of: (a) confirmed with a failing real-path 
 - [ ] **CI-01**: CI blocks on static gates — format check, lint (`--max-warnings 0`), TS 7 typecheck, knip, dependency-cruiser, type-coverage — each turned blocking only once its baseline is zero, with no allowlists.
 - [ ] **CI-02**: CI blocks on test gates — unit, integration, money-path coverage floors, mock-path and mechanism-mock guards, and the real-Node import smoke.
 - [ ] **CI-03**: CI covers supply chain — `npm audit --omit=dev` plus `npm audit signatures`, a weekly scheduled prod audit, a one-time full-history gitleaks scan plus a CI secret scan, and Dependabot (grouped, with cooldown).
-- [ ] **CI-04**: GitHub Actions are at current versions pinned by commit SHA, workflows use `permissions: contents: read`, and tests run on a Node 24 + 26 matrix (OD-13).
+- [ ] **CI-04**: GitHub Actions are at current versions pinned by commit SHA, workflows use `permissions: contents: read`, and tests run on Node 26 (OD-13, ruled in Phase 25).
 
 ### Docs (DOCS)
 
@@ -158,7 +158,7 @@ Each requirement is satisfied by one of: (a) confirmed with a failing real-path 
 ### Live Re-Proof (LIVE)
 
 - [ ] **LIVE-01**: A fork rehearsal of the full buy→monitor→sell lifecycle passes on the final entry point and runtime, using the new ETH checker.
-- [ ] **LIVE-02**: Re-entry pre-flight passes: fresh shell (no `ALLOW_REAL_MAINNET` / fork / temp `DB_PATH` leftovers), env fingerprint checked, live DB backed up with `db.backup()`, `npm run preflight` green, and the bot boots paused with listeners, anti-rug arming, and the process lock verified before resume; the anti-rug dry-run state is decided (OD-19) and the Node runtime target is confirmed (OD-13).
+- [ ] **LIVE-02**: Re-entry pre-flight passes: fresh shell (no `ALLOW_REAL_MAINNET` / fork / temp `DB_PATH` leftovers), env fingerprint checked, live DB backed up with `db.backup()`, `npm run preflight` green, and the bot boots paused with listeners, anti-rug arming, and the process lock verified before resume; the anti-rug dry-run state is decided (OD-19) and the Node runtime is confirmed to be the one OD-13 ruled (Node 26 per `.nvmrc`, ruled in Phase 25).
 - [ ] **LIVE-03**: One small real-capital buy→monitor→sell on ETH mainnet completes with on-chain artifacts (tx hashes, DB `amount_out`, pino excerpts) and leaves the wallet flat with no stranded state — after which the bot may return to service.
 
 ## Future Requirements
@@ -306,7 +306,7 @@ Which phases cover which requirements. Populated during roadmap creation (2026-1
 - AUDIT-07 was added on 2026-11-06 at operator request. It closes the gap where confirmed S2–S4 findings had no owning requirement (CAP-17 covers only S0/S1).
 - CAP-18 was added on 2026-11-09 at operator request during Phase 22 UAT. AUD-TX-026 is S3, so without a named requirement CAP-17 would not have carried it into Phase 24.
 - SAFE-07 (Phase 22): before-baselines are captured in Phase 22. The same capture script produces the after-baselines at milestone close.
-- CI-04 (Phase 26) sits with the toolchain rather than the blocking-gates phase, so the Node 26 matrix builds a green history before the OD-13 runtime decision. TOOL-08 (lefthook, Phase 28) lands once lint reaches zero.
+- CI-04 (Phase 26) sits with the toolchain rather than the blocking-gates phase. It was placed there so a Node 26 matrix leg could build a green history before the OD-13 runtime decision; OD-13 was then ruled in Phase 25 (D-10, card OD-13): Node 26 only (26.15.0, the operator's choice over the planned 26.14.0), so CI-04 tests that one version. TOOL-08 (lefthook, Phase 28) lands once lint reaches zero.
 
 ---
 *Requirements defined: 2026-11-06*
