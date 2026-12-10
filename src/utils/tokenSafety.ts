@@ -1,5 +1,4 @@
 import { Contract, ethers } from 'ethers';
-import { logger } from './logger';
 import { ERC20_ABI, ROUTER_ABI, PAIR_ABI, TOKEN_LIMITS_ABI } from './abis';
 import type { ChainContext } from '../chainRegistry';
 import { goplusLocks } from './safetyProviders/goplus';
@@ -7,8 +6,6 @@ import { unicryptLocks } from './safetyProviders/unicrypt';
 import { mudraLocks } from './safetyProviders/mudra';
 import { computeLockedShare, LP_BURN_ADDRESSES, type LockRecord } from './safetyProviders/lockShare';
 import { readEnvNumber } from './envNumber';
-
-const log = logger.child({ module: 'tokenSafety' });
 
 // DELETED: checkHoneypot (Phase 24 plan 24-11, AUD-BUY-032, OD-30, D-14). The legacy single-chain
 // honeypot.is reader returned data.isHoneypot as is, so an answer with no verdict read as safe; no
