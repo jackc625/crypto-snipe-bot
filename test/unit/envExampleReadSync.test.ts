@@ -909,4 +909,28 @@ describe('fixture: the read scan on inline source (it is able to fail)', () => {
         ]);
         expect(scan.unresolved.map((u) => u.expr)).toEqual(['someRuntimeName()']);
     });
+
+    // 25-REVIEW IN-55: a call through an object counts only when that object really is the helper's
+    // owner (a namespace import of the declaring module, or the object literal holding the property
+    // function); a same-named method on another object is not an env read.
+    it('fixture: a helper called through a namespace import or its own object is found; a same-named method elsewhere is not', () => {
+        const scan = scanEnvReads(
+            fixtureModules({
+                'h.ts': [
+                    'export function readFixtureNs(key: string): string | undefined { return process.env[key]; }',
+                    'const helpers = { readProp: (key: string) => process.env[key] };',
+                    "helpers.readProp('FIXTURE_PROP_OWNER');",
+                    'const other = { readProp: (key: string) => key.length };',
+                    "other.readProp('FIXTURE_PROP_OTHER');",
+                ].join('\n'),
+                'u.ts': [
+                    "import * as H from './h';",
+                    "H.readFixtureNs('FIXTURE_NS_IMPORT');",
+                    'const unrelated = { readFixtureNs: (key: string) => key.length };',
+                    "unrelated.readFixtureNs('FIXTURE_NS_OTHER');",
+                ].join('\n'),
+            }),
+        );
+        expect([...scan.keys.keys()].sort()).toEqual(['FIXTURE_NS_IMPORT', 'FIXTURE_PROP_OWNER']);
+    });
 });
