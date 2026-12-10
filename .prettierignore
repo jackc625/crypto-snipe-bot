@@ -1,6 +1,5 @@
 # AC-06: paths the fmt: commit and format:check never touch
 contracts/
-ignition/
 .planning/
 test/fork/fixtures/
 test/realpath/recordings/
