@@ -48,7 +48,7 @@
     }
   ],
   "sibling_sites_checked": "package.json at the base only; the start command changes with plan 22-13 (src/main.ts), re-audited in 22-29.",
-  "status": "confirmed",
+  "status": "fixed",
   "severity_rationale": "S4 hygiene; a wrong Node version fails closed at load.",
   "external_od_refs": [
     {
@@ -56,5 +56,11 @@
       "owner_phase": "25"
     }
   ],
-  "recommendation": "Phase 25: set main to the real entry (or remove it), add a start script for the lock-first entry (plan 22-13), and an engines field per OD-13."
+  "recommendation": "Phase 25: set main to the real entry (or remove it), add a start script for the lock-first entry (plan 22-13), and an engines field per OD-13.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "25",
+    "note": "package.json describes how the project runs: engines node >=26.15.0 per OD-13 (Node 26), start script for the lock-first entry, no dist main; every script and audit tool refuses Node below 26 (25-24)",
+    "fix_commit": "5f9d852df7324cf6e910226cef1c323dc374e8cd"
+  }
 }

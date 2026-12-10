@@ -59,7 +59,7 @@
     }
   ],
   "sibling_sites_checked": "All peerDependencies in the base lockfile were not individually re-resolved (no npm install in Phase 22); the flashbots pin is the conflict named by the research hint and confirmed in the lock. The runtime use of the library (flashbots.ts) is the TX slice (AUD-TX-009 crash in its block listener).",
-  "status": "confirmed",
+  "status": "fixed",
   "severity_rationale": "S3: dependency hygiene that can hide a breaking peer mismatch on the money path (the Flashbots bundle client), but nothing fails today.",
   "external_od_refs": [
     {
@@ -67,5 +67,11 @@
       "owner_phase": "29"
     }
   ],
-  "recommendation": "Phase 25: the interim npm overrides for ethers; Phase 29 (DEPS-05, OD-2): replace the library with the in-repo relay client, then delete .npmrc legacy-peer-deps and the CI flags so npm ci runs without them."
+  "recommendation": "Phase 25: the interim npm overrides for ethers; Phase 29 (DEPS-05, OD-2): replace the library with the in-repo relay client, then delete .npmrc legacy-peer-deps and the CI flags so npm ci runs without them.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "25",
+    "note": "the legacy-peer setting is gone (.npmrc deleted, CI npm ci without the flag) and the Flashbots ethers peer pin is a named npm override (25-23); the library replacement stays DEPS-05 (Phase 29, OD-2)",
+    "fix_commit": "456a8b735eaaaa00b982f44babb85708a088badc"
+  }
 }
