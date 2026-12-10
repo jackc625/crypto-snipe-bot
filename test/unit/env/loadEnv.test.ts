@@ -69,6 +69,8 @@ interface ProbeOut {
     firstAdded: string[];
     values: { FAKE_ENV_PROBE_KEY: string | null; LOG_LEVEL: string | null };
     secondAdded: string[];
+    /** With --dotenv-shell: the `fast` option of every dotenv parse call (null when absent). */
+    parseFast?: Array<boolean | null>;
 }
 
 interface ProbeOpts {
@@ -76,6 +78,8 @@ interface ProbeOpts {
     shell?: Record<string, string>;
     /** The temp cwd's .env text (default FAKE_ENV_TEXT). */
     envText?: string;
+    /** The probe plants DOTENV_ENCODING=utf16le, DOTENV_DEBUG=true, DOTENV_FAST=true and records parse's fast option. */
+    dotenvShell?: boolean;
 }
 
 /** One probe run: its JSON result and its whole stdout and stderr. */
@@ -86,6 +90,7 @@ function runProbeRaw(first: Variant, vitestCase: string, opts: ProbeOpts = {}): 
         fs.writeFileSync(path.join(tmp, '.env'), opts.envText ?? FAKE_ENV_TEXT);
         const args = [TS_NODE_BIN, '--transpile-only', PROBE, abs(loader), abs(byVariant(first)[0]), abs(byVariant(second)[0]), vitestCase];
         if (opts.dropLogLevel) args.push('--drop-log-level');
+        if (opts.dotenvShell) args.push('--dotenv-shell');
         const r = spawnRailedChild(process.execPath, args, {
             cwd: tmp,
             withVitestEnv: false,
@@ -162,6 +167,26 @@ describe('env loader (CLEAN-04, AC-14, AC-15, D-03)', () => {
             secondAdded: [],
         });
     });
+
+    // 25-REVIEW IN-01 (OD-77, D-13): dotenv 18 reads ENCODING, DEBUG and FAST from DOTENV_* /
+    // DOTENV_CONFIG_* when the options are absent. Unpinned, a shell DOTENV_ENCODING=utf16le makes the
+    // file yield no keys, DOTENV_DEBUG makes dotenv print its own lines (U+2506 on stdout, U+25C7 on
+    // stderr), and DOTENV_FAST switches the parser. The loader passes all three, so none changes anything.
+    it(
+        'IN-01: a shell DOTENV_ENCODING, DOTENV_DEBUG or DOTENV_FAST changes nothing (encoding, debug and fast are pinned)',
+        { timeout: TEST_TIMEOUT_MS },
+        () => {
+            const r = runProbeRaw('plain', 'unset', { dropLogLevel: true, dotenvShell: true });
+            expect(r.out).toEqual({
+                firstAdded: ['FAKE_ENV_PROBE_KEY', 'LOG_LEVEL'],
+                values: { FAKE_ENV_PROBE_KEY: 'from-fake-env-file', LOG_LEVEL: 'debug' },
+                secondAdded: [],
+                parseFast: [false],
+            });
+            expect(r.stdout, 'no dotenv debug line on stdout').not.toContain('\u2506');
+            expect(r.stderr, 'no dotenv banner on stderr').not.toContain('\u25C7');
+        },
+    );
 
     it("AC-15: VITEST '' loads the file; '0', 'abc' and 'true' skip it", { timeout: TEST_TIMEOUT_MS }, () => {
         expect(runProbe('plain', 'empty', { dropLogLevel: true }).firstAdded).toEqual(['FAKE_ENV_PROBE_KEY', 'LOG_LEVEL']);

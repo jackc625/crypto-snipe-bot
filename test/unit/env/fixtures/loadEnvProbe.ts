@@ -6,17 +6,23 @@
 // that fake file. The test finds the three modules by what they export and call (test/helpers/
 // sourceGraph.ts) and passes their absolute paths, so this probe names no source file.
 //
-//   ts-node loadEnvProbe.ts <loader> <first entry module> <second entry module> <VITEST case> [--drop-log-level]
+//   ts-node loadEnvProbe.ts <loader> <first entry module> <second entry module> <VITEST case> [--drop-log-level] [--dotenv-shell]
 //
 // VITEST case: unset | empty | 0 | abc | true, applied first. --drop-log-level deletes LOG_LEVEL (the
-// rails set it from test/.env.test) so that only the fake .env sets it. Then:
+// rails set it from test/.env.test) so that only the fake .env sets it. --dotenv-shell (25-REVIEW
+// IN-01, OD-77) plants DOTENV_ENCODING=utf16le, DOTENV_DEBUG=true and DOTENV_FAST=true, the shell
+// variables dotenv 18 reads when the loader does not pass those options (the rails scrub DOTENV_* at
+// preload, so they are set here, after the rails install), and wraps dotenv's exported parse with a
+// pass-through that records the `fast` option each call receives (dotenv's config calls parse through
+// that same export); the result then also carries parseFast. Then:
 //   1. the first entry module is imported (an entry point's first import);
 //   2. every key that import added is deleted again, so a second load that did anything would show;
 //   3. the second entry module is imported (one entry point importing another), loadEnvOnce() and
 //      loadEnvOnce({ holdBack: [] }) are called, and a fresh copy of the loader module (a duplicate
 //      module instance) is loaded and called.
-// The last stdout line is JSON: { firstAdded, values, secondAdded }: the keys step 1 added (sorted),
-// FAKE_ENV_PROBE_KEY and LOG_LEVEL right after step 1 (null when unset), and the keys step 3 added.
+// The last stdout line is JSON: { firstAdded, values, secondAdded[, parseFast] }: the keys step 1 added
+// (sorted), FAKE_ENV_PROBE_KEY and LOG_LEVEL right after step 1 (null when unset), the keys step 3
+// added, and with --dotenv-shell the `fast` option of every dotenv parse call (null when absent).
 // Each module path is resolved against the repo root and must name a .ts file under src/, or the
 // probe refuses it before loading anything (the path confinement test/unit/rails/spawnSites.test.ts
 // requires for its computed require, as test/integration/fixtures/loadedModulesProbe.ts has).
@@ -63,7 +69,7 @@ const [loaderArg, firstArg, secondArg, vitestCase, ...flags] = process.argv.slic
 if (!loaderArg || !firstArg || !secondArg || vitestCase === undefined || !Object.prototype.hasOwnProperty.call(VITEST_CASES, vitestCase)) {
     fail(2, `usage: <loader> <first> <second> <unset|empty|0|abc|true> [--drop-log-level], got ${JSON.stringify(process.argv.slice(2))}`);
 }
-if (flags.some((f) => f !== '--drop-log-level')) fail(2, `unknown flag in ${JSON.stringify(flags)}`);
+if (flags.some((f) => f !== '--drop-log-level' && f !== '--dotenv-shell')) fail(2, `unknown flag in ${JSON.stringify(flags)}`);
 const loaderPath = srcModule(loaderArg);
 const firstPath = srcModule(firstArg);
 const secondPath = srcModule(secondArg);
@@ -73,6 +79,21 @@ const flag = VITEST_CASES[vitestCase];
 if (flag === undefined) delete process.env.VITEST;
 else process.env.VITEST = flag;
 if (flags.includes('--drop-log-level')) delete process.env.LOG_LEVEL;
+
+const dotenvShell = flags.includes('--dotenv-shell');
+const parseFast: Array<boolean | null> = [];
+if (dotenvShell) {
+    process.env.DOTENV_ENCODING = 'utf16le';
+    process.env.DOTENV_DEBUG = 'true';
+    process.env.DOTENV_FAST = 'true';
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const dotenv = require('dotenv') as { parse: (src: string | Buffer, opts?: { fast?: unknown }) => Record<string, string> };
+    const realParse = dotenv.parse;
+    dotenv.parse = (src, opts) => {
+        parseFast.push(typeof opts?.fast === 'boolean' ? opts.fast : null);
+        return realParse(src, opts);
+    };
+}
 
 const keysNow = (): Set<string> => new Set(Object.keys(process.env));
 const addedSince = (before: Set<string>): string[] =>
@@ -95,4 +116,4 @@ delete require.cache[require.resolve(loaderPath)];
 (load(loaderPath) as typeof loader).loadEnvOnce();
 const secondAdded = addedSince(beforeSecond);
 
-process.stdout.write(`\n${JSON.stringify({ firstAdded, values, secondAdded })}\n`);
+process.stdout.write(`\n${JSON.stringify(dotenvShell ? { firstAdded, values, secondAdded, parseFast } : { firstAdded, values, secondAdded })}\n`);
