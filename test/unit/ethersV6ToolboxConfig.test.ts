@@ -61,24 +61,24 @@ describe('ETH6-04: Hardhat v6 toolbox configuration is valid', () => {
             expect(hardhatEthersVersion).toMatch(/^[\^~]?3\./);
         });
 
-        it('no @nomiclabs/* packages remain in dependencies or devDependencies', () => {
-            const pkg = readJson('package.json') as {
+        // 25-REVIEW WR-52: Hardhat and its plugins live in contracts/ since 25-10, so the ethers-v5
+        // Hardhat stack is checked in BOTH manifests (the root alone can no longer hold it).
+        const MANIFESTS = ['package.json', 'contracts/package.json'] as const;
+        const depNames = (manifest: string): string[] => {
+            const pkg = readJson(manifest) as {
                 dependencies?: Record<string, string>;
                 devDependencies?: Record<string, string>;
             };
-            const allPackageNames = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})];
-            const v5Packages = allPackageNames.filter((name) => name.startsWith('@nomiclabs/'));
+            return [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})];
+        };
 
-            expect(v5Packages, `Found legacy @nomiclabs/* packages: ${v5Packages.join(', ')}`).toHaveLength(0);
+        it.each(MANIFESTS)('no @nomiclabs/* packages remain in %s dependencies or devDependencies', (manifest) => {
+            const v5Packages = depNames(manifest).filter((name) => name.startsWith('@nomiclabs/'));
+            expect(v5Packages, `Found legacy @nomiclabs/* packages in ${manifest}: ${v5Packages.join(', ')}`).toHaveLength(0);
         });
 
-        it('ethereum-waffle is not installed', () => {
-            const pkg = readJson('package.json') as {
-                dependencies?: Record<string, string>;
-                devDependencies?: Record<string, string>;
-            };
-            const allPackageNames = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})];
-            expect(allPackageNames).not.toContain('ethereum-waffle');
+        it.each(MANIFESTS)('ethereum-waffle is not installed (%s)', (manifest) => {
+            expect(depNames(manifest), manifest).not.toContain('ethereum-waffle');
         });
 
         it('eslint 9 and typescript-eslint are installed', () => {
