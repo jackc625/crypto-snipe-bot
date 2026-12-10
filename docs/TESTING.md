@@ -16,10 +16,10 @@ The Vitest configuration in `vitest.config.ts` declares **three independent test
 `vitest.config.ts` calls `dotenv.config()` at module load, so any variable defined in `.env` (see `docs/CONFIGURATION.md`) is available to the test runtime. No additional setup is required beyond installing dependencies:
 
 ```bash
-npm install --legacy-peer-deps
+npm ci
 ```
 
-The `--legacy-peer-deps` flag matches the install step used by CI (`.github/workflows/test.yml`) and is necessary because of peer-dependency conflicts between several Hardhat plugins.
+This is the install step CI uses (`.github/workflows/test.yml`): it installs exactly the committed lockfile, with peer-dependency checks on.
 
 ### Fork-test prerequisites
 
@@ -109,11 +109,11 @@ Coverage is collected from `src/**/*.ts` with `src/dashboard/**` and any `*.d.ts
 
 The repository ships a single GitHub Actions workflow at `.github/workflows/test.yml` (job name **`test`**, workflow name **`Tests`**). It runs on `push` and `pull_request` events targeting the `main` or `master` branches.
 
-Steps executed on `ubuntu-latest` with Node.js `22` and the npm cache enabled:
+Steps executed on `ubuntu-latest` with the Node version in `.nvmrc` and the npm cache enabled:
 
 1. `actions/checkout@v4`
-2. `actions/setup-node@v4` (Node 22, npm cache)
-3. `npm ci --legacy-peer-deps`
+2. `actions/setup-node@v4` (`node-version-file: '.nvmrc'`, npm cache)
+3. `npm ci`
 4. `npm run test:unit`
 5. `npm run test:integration`
 

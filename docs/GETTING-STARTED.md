@@ -41,11 +41,10 @@ exact failure mode when a required variable is missing.
    ```
    <!-- VERIFY: canonical remote URL for cloning this private repository -->
 
-2. Install dependencies. CI uses `--legacy-peer-deps` (`.github/workflows/test.yml:17`);
-   match that locally to avoid peer-dependency resolution failures from the Hardhat
-   toolbox:
+2. Install dependencies from the committed lockfile, the same way CI does
+   (`.github/workflows/test.yml`, plain `npm ci` with peer-dependency checks on):
    ```bash
-   npm install --legacy-peer-deps
+   npm ci
    ```
 
 3. Copy the environment template and edit it:
@@ -108,9 +107,11 @@ These are the same two commands CI runs on every push to `main` or `master`.
   `eth` (Flashbots) or `bsc` (bloXroute) appears in `ENABLED_CHAINS`. Either
   supply the credential or remove that chain from `ENABLED_CHAINS`.
 
-- **`npm install` fails with peer-dependency conflicts** — The Hardhat toolbox
-  pulls in deeply pinned peers. Use `npm install --legacy-peer-deps` (matching
-  CI). Do not switch to `yarn` or `pnpm` — only `package-lock.json` is committed.
+- **`npm install` fails with peer-dependency conflicts** — Peer checks are on
+  (no `.npmrc` override, and CI passes no flag), so a conflict is real: install
+  the committed lockfile with `npm ci` and report the conflict rather than
+  adding `--legacy-peer-deps`. Do not switch to `yarn` or `pnpm` — only
+  `package-lock.json` is committed.
 
 - **`TELEGRAM_SESSION` is missing and no helper exists** — there is no automated
   helper to generate a Telegram session string. Generate it manually using the

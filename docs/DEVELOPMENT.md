@@ -12,9 +12,9 @@ This is a private repository (`"private": true` in `package.json`), so contribut
    git clone <repo-url>
    cd crypto-snipe-bot
    ```
-2. Install dependencies. The CI workflow uses `--legacy-peer-deps`, so the same flag is recommended locally to match the lockfile resolution:
+2. Install dependencies on the Node version in `.nvmrc`. CI runs plain `npm ci` (peer-dependency checks on, no extra flag), so do the same locally to install exactly the committed lockfile:
    ```bash
-   npm install --legacy-peer-deps
+   npm ci
    ```
 3. Copy the environment template and populate secrets and per-chain RPC endpoints:
    ```bash
@@ -89,7 +89,7 @@ No branch-naming convention is documented in the repository. No `CONTRIBUTING.md
 Because no PR template is committed, the following minimum expectations are derived from the CI configuration and repository state:
 
 - Open a pull request against `main` or `master` (both trigger CI).
-- CI must pass. The `Tests` workflow runs `npm ci --legacy-peer-deps`, then `npm run test:unit`, then `npm run test:integration` on Node.js 22 (Ubuntu).
+- CI must pass. The `Tests` workflow runs `npm ci`, then `npm run test:unit`, then `npm run test:integration` on the Node version in `.nvmrc` (Ubuntu).
 - Fork tests (`npm run test:fork`) are **not** part of CI because they require an RPC fork URL; run them locally when changes touch on-chain execution paths (`src/exitEngine.ts`, chain-registry code, or anything that calls a provider).
 - Run `npx eslint .` and `npx tsc --noEmit` locally before opening the PR — these are not enforced in CI but will surface type and BigInt-safety regressions early.
 - Never commit secrets. `.env`, `.env.*` (except `.env.example`), `cookies.txt`, `*.pem`, `*.key`, `data/`, and `.bot-state.json*` are all listed in `.gitignore`; verify any new credentials path is ignored before pushing.

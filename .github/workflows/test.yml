@@ -23,7 +23,7 @@ jobs:
         with:
           node-version-file: '.nvmrc'
           cache: 'npm'
-      - run: npm ci --legacy-peer-deps
+      - run: npm ci
       - run: npm run test:unit
       - run: npm run test:integration
       - run: npm run test:realpath
@@ -134,7 +134,7 @@ jobs:
   # Phase 25 plan 25-10 (R11, HH-01): Hardhat and the Solidity sources live in the
   # contracts/ package (contracts/contracts/honeypot/HoneypotChecker.sol from the
   # repo root). Each job installs that package with npm ci in working-directory
-  # contracts (its own lock, no legacy-peer flag, AC-32) and analyses from there;
+  # contracts (its own lock, AC-32) and analyses from there;
   # reports still land in the root reports/ folder (../reports from contracts/).
   # Only mythril also installs the root, for the ts-node severity gate.
   # ---------------------------------------------------------------------------
@@ -233,7 +233,7 @@ jobs:
           python-version: '3.11'
       # Two installs: the root (ts-node for the severity gate below) and the contracts
       # package (OpenZeppelin for the analysis).
-      - run: npm ci --legacy-peer-deps
+      - run: npm ci
       - name: Install the contracts package
         working-directory: contracts
         run: npm ci
