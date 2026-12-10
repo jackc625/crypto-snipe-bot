@@ -46,6 +46,11 @@
     "uuid": "^13.0.0",
     "ws": "^8.20.0"
   },
+  "overrides": {
+    "@flashbots/ethers-provider-bundle": {
+      "ethers": "$ethers"
+    }
+  },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.13",
     "@types/cookie-parser": "^1.4.10",
