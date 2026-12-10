@@ -23,7 +23,7 @@ plan_head_before: 61f6deaee7501c347d41a3e53afa0d773038d2ce
 plan_head_after: 2c2cfe5ba5e39d1b360ff8c57be09d332946c6e6
 
 tech-stack:
-  added: ["contracts/ npm package (same Hardhat 2.26.0 / toolbox 6.1.0 / OpenZeppelin 5.4.0 versions as the root lock; no new versions)"]
+  added: ["contracts/ npm package (same Hardhat 2.26.0 / toolbox 6.1.0 / OpenZeppelin 5.4.0 versions as the root lock; direct pins only, 51 transitive versions are new, see Correction)"]
   patterns:
     - "Contracts package reads the single root .env by explicit path (path.resolve(__dirname, '..', '.env')), still behind the 25-05 rails-state guard"
     - "AC-35 proof: sha256 table of bytecode and deployedBytecode per sourceName:contractName, written outside the repo before and after, compared with cmp"
@@ -41,7 +41,7 @@ key-files:
     - .gitignore
 
 key-decisions:
-  - "25-09: contracts/ is a standalone Hardhat 2.26.0 package; every pin equals today's root lock version (dotenv 17.2.0 included), so the relocation installs no new code and the bytecode cannot drift"
+  - "25-09: contracts/ is a standalone Hardhat 2.26.0 package; every pin equals today's root lock version (dotenv 17.2.0 included), so the relocation installs no new direct versions (CORRECTED 2026-12-10: 51 transitive versions are new, see Correction) and the bytecode cannot drift"
   - "25-09: the deploy script keeps its import of the root logger (../../src/utils/logger) as a pure relocation; it only type-checks and runs with the root installed. Phase 30 (Hardhat 3 rework) owns removing that cross-package import"
 
 patterns-established:
@@ -134,7 +134,7 @@ None. The plan ran as written. The only addition is the `import * as path from '
 ## Issues Encountered
 
 - **npm 11.21.3 printed an `install-scripts` warning** for `keccak@3.0.4` and `secp256k1@4.0.5` (`node-gyp-build || exit 0` is not covered by allowScripts). I checked this before accepting it. Both packages ship win32-x64 prebuilds, and `require('<pkg>/bindings')` loads the native binding from `contracts/node_modules` without the install step. The root install has no locally built binding either. The compile does not use either package, so the warning has no effect here.
-- npm printed deprecation warnings (glob 5/7/8/10, inflight, lodash.isequal, uuid 8, @noble/hashes beta). These packages arrive transitively at the same versions the root installs today. Upgrading them is out of scope for a pure relocation; Hardhat 3 in Phase 30 replaces this tree.
+- npm printed deprecation warnings (glob 5/7/8/10, inflight, lodash.isequal, uuid 8, @noble/hashes beta). These packages arrive transitively at the same versions the root installs today. [CORRECTED 2026-12-10: false for 51 transitive versions, see Correction below.] Upgrading them is out of scope for a pure relocation; Hardhat 3 in Phase 30 replaces this tree.
 
 ## Notes for 25-10 (root rewiring)
 
@@ -166,7 +166,14 @@ AC-32, AC-34 and AC-35 hold with committed evidence. Plan 25-10 (root rewiring) 
 - FOUND: contracts/package.json, contracts/package-lock.json, contracts/tsconfig.json, contracts/hardhat.config.ts, contracts/scripts/deploy-honeypot-checker.ts, 25-HH01-EVIDENCE.json
 - FOUND commits (ancestors of HEAD): 67607944, a382a6f9, 2c2cfe5b
 - Task 1 and Task 2 `<automated>` verifies both exit 0. The plan-level `<verification>` is task verifies only (D-02).
-- Stub scan: none. Threat flags: none. No new network endpoint, auth path or schema surface. The threat-model mitigations T-25-SC, T-25-20, T-25-21 and T-25-22 are all applied as planned.
+- Stub scan: none. Threat flags: none. No new network endpoint, auth path or schema surface. The threat-model mitigations T-25-20, T-25-21 and T-25-22 are applied as planned; T-25-SC was only half applied (see Correction below).
+
+
+## Correction (2026-12-10, phase-close security gate)
+
+The phase-close security audit (25-SECURITY.md, slice S1) found that this summary's "no new versions" claim holds for the 23 direct pins only. Task 2's verify compared the direct pins with the root lock; `npm install` in contracts/ resolved the transitive tree fresh from the registry. Against the root lock at `a382a6f9^` and at the phase close, `contracts/package-lock.json` holds 51 name@version entries that no root lock held: 33 patch and 14 minor bumps of packages the root had (among them @noble/curves 1.9.7, @noble/hashes 1.8.2, pbkdf2 3.1.7, secp256k1 4.0.5, cipher-base 1.0.7, hash-base 3.1.2, ripemd160 2.0.3, bn.js 5.2.5 and 4.12.5, viem 2.58.10, ox 0.14.67, ws 7.5.14 and 8.23.1) and four older stream helpers that hash-base 3.1.2 pulls in (readable-stream 2.3.8, isarray 1.0.0, core-util-is 1.0.3, process-nextick-args 2.0.1). All are registry-resolved with integrity hashes. The bytecode proof (AC-35, 18/18 identical) is unaffected: compile output depends on solc 0.8.28, not on these packages.
+
+The operator accepted the 51 versions on record at the security gate (25-SECURITY.md Accepted Risks Log, 2026-12-10). The contracts tree's known vulnerabilities (npm audit: 44, 12 high, 0 critical, almost all from the pinned Hardhat 2.26.0 toolchain) are registered as AUD-CONTRACTS-007 (S2, owner Phase 30). Interim rule until Phase 30: run no contract deploy (the only process that loads DEPLOY_PRIVATE_KEY).
 
 ---
 *Phase: 25-behavior-neutral-cleanup-dependencies*

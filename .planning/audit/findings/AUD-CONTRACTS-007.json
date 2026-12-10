@@ -1,0 +1,60 @@
+{
+  "id": "AUD-CONTRACTS-007",
+  "title": "The contracts/ package's dependency tree is unreviewed and carries known vulnerabilities: npm audit reports 44 (12 high, 18 moderate, 14 low, 0 critical), almost all from the Hardhat 2.26.0 toolchain pinned for byte-identical bytecode, and the 25-09 relocation resolved 51 transitive versions that no root lock held and nobody reviewed; the deploy process that loads DEPLOY_PRIVATE_KEY runs this tree",
+  "kind": "finding",
+  "area": "contracts",
+  "slice": "CONTRACTS",
+  "severity": "S2",
+  "capital_impact": "none",
+  "classes": [
+    "C17"
+  ],
+  "files": [
+    "contracts/package.json",
+    "contracts/package-lock.json",
+    "contracts/hardhat.config.ts"
+  ],
+  "evidence": [
+    {
+      "type": "command",
+      "ref": "cd contracts && npm audit --package-lock-only --json (2026-12-10, HEAD 1d376450, Node 26.15.0)",
+      "note": "metadata.vulnerabilities {info 0, low 14, moderate 18, high 12, critical 0, total 44}; high: @fastify/busboy, @nomicfoundation/hardhat-ignition, hardhat-ignition-ethers, hardhat-toolbox, ignition-core (lodash), adm-zip, hardhat, lodash, serialize-javascript (via mocha), tmp, undici, ws (via a nested ethers); fixes need hardhat 2.30.0 (non-major) or semver-major toolbox/ignition 3.x"
+    },
+    {
+      "type": "command",
+      "ref": "node diff of contracts/package-lock.json@1d376450 against package-lock.json@a382a6f9^ and package-lock.json@1d376450 (2026-12-10)",
+      "note": "51 unique name@version entries in the contracts lock appear in neither root lock: 33 patch and 14 minor bumps of root-held packages (incl. @noble/curves 1.9.7, @noble/hashes 1.8.2, pbkdf2 3.1.7, secp256k1 4.0.5 with an install script, cipher-base 1.0.7, hash-base 3.1.2, ripemd160 2.0.3, bn.js 5.2.5/4.12.5, viem 2.58.10, ox 0.14.67, ws 7.5.14/8.23.1), plus readable-stream 2.3.8, isarray 1.0.0, core-util-is 1.0.3 and process-nextick-args 2.0.1 pulled by hash-base 3.1.2; all registry-resolved with integrity hashes"
+    },
+    {
+      "type": "code",
+      "ref": "contracts/hardhat.config.ts:10-12@1d3764505f2044928ee50d23b581520acba91681",
+      "note": "outside the test rails the config loads the root .env, and the real-network accounts use DEPLOY_PRIVATE_KEY (AUD-CONTRACTS-001), so a deploy runs this tree in a process holding the deploy key"
+    }
+  ],
+  "sibling_sites_checked": "Root package: npm audit --omit=dev 0 and one ethers (25-23, 25-25, 25-26 W4), and T-25-59 reviewed the root lock diff only. dashboard/ dependencies are Phase 29's (25-SPEC.md:212). CI: .github/workflows/test.yml runs npm ci in contracts/ for the compile and Slither/Mythril jobs with no secrets and no dependency audit (AUD-CONTRACTS-002). Several newer versions are outside npm's vulnerable ranges where the old root versions were inside (ws 8.23.1 vs <=8.22.2; bn.js 4.12.5 vs <4.12.3), so reverting to the pre-25-09 root versions would not reduce the exposure. The operator accepted the 51 versions on record at the Phase 25 security gate (25-SECURITY.md accepted risks, 2026-12-10). Documentation: 25-09-SUMMARY.md claimed the transitives arrive at the root versions, which was false because 25-09 Task 2 compared only the 23 direct pins; it is corrected at the phase close. Phase 25 scoped npm audit --omit=dev 0 to the root package (25-SPEC.md:212); the contracts package is dev tooling replaced by Hardhat 3 in Phase 30.",
+  "status": "candidate",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital_impact none. The tree is dev tooling: compile, the Hardhat fork node under the test rails (no secrets, minimal child env, AUD-TESTI-017/021/024 closed), CI without secrets, and a contract deploy, the only process that loads DEPLOY_PRIVATE_KEY. The known vulnerabilities are mostly DoS or need attacker-controlled input (lodash template keys, serialize-javascript inputs, multipart parsing, archive extraction) that the deploy flow does not take from untrusted sources (inference from the advisory titles, no exploit path traced), so the capital effect is indirect. Not S1: no plausible condition shown that exposes the key. Interim rule until Phase 30: run no contract deploy.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-CONTRACTS-001",
+    "AUD-CONTRACTS-002"
+  ],
+  "tags": [
+    "phase-25",
+    "supply-chain",
+    "security-gate"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Phase 30 (Hardhat 3 with only Ignition, Verify and Keystore, keystore deployer): rebuild the contracts tree, review every version that enters it as the root packages were reviewed under D-12, add a contracts dependency audit to CI (AUD-CONTRACTS-002), and require npm audit 0 (or each remaining advisory accepted on record) for contracts/ before the first deploy. Until then, run no contract deploy with DEPLOY_PRIVATE_KEY.",
+  "reported_by": [
+    "claude (phase-close security gate, gsd-security-auditor slice S1, 2026-12-10)"
+  ],
+  "found_date": "2026-12-10",
+  "audited_sha": "1d3764505f2044928ee50d23b581520acba91681",
+  "owner_phase": "30",
+  "found_phase": "25"
+}
