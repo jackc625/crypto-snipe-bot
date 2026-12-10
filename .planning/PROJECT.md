@@ -79,6 +79,8 @@ verification items closed with real-mainnet artifacts. Multi-chain deploy
 
 - ✓ AUDIT-01..06 — full audit: findings register, bug-class sweep, thresholds inventory, operator decision cards (Phase 22); every candidate triaged on the real path (52 confirmed with committed RED tests, 8 already fixed, 1 kept open as unreproduced by operator ruling, 0 NOT-A-BUG; all 44 confirmed S0/S1 acknowledged in TRIAGE-REVIEW-01) and the commit taxonomy enforced in CI (Phase 23) — Phases 22–23
 - ✓ CHAR-01..06 — behavior locked before the restructure: real-path harness, golden-master decision-trace recordings (21 scenarios, known bugs tagged `SUSPECT(<id>)`), env-matrix snapshots, boot/resume/arm ordering and signing census (23 sites, floor 23), migration goldens on the real migrations, source-text tests converted; test-only, `src/` unchanged — Phase 23
+- ✓ CAP-01..18 — capital-safety fixes: every confirmed S0/S1 finding fixed with a RED-then-GREEN real-path test or escalated to the operator, none deferred automatically (landed buys never recorded failed, no `minOut = 0` buys, atomic dedup, bounded/priority nonce lock, single WS owner with re-arm, write-ahead pending-buy row, single-instance lock) — Phase 24 (entry added at the Phase 25 transition; PROJECT.md was not evolved at the Phase 24 close)
+- ✓ CLEAN-01..05, HYG-01..02, HH-01, DEPS-01..04, DEPS-06 — LF line endings and one Prettier `fmt:` commit; audited dead code and both import cycles removed; env loaded once as the first import; contracts in their own `contracts/` package on Hardhat 2 (byte-identical bytecode and Ignition record); runtime dependencies at latest with 0 prod vulns, one ethers, no `--legacy-peer-deps`; better-sqlite3 13 proven on a DB copy; Node 26.15.0. Behavior changes: the planned honeypot-alert fix plus 7 operator-approved review fixes (OD-77, OD-78), no decision-trace recording changed — Phase 25 (Linux `npm ci` is confirmed at the ship-time CI run)
 
 ### Validated (v6.17)
 
@@ -113,7 +115,7 @@ _Scoped requirements with REQ-IDs live in [REQUIREMENTS.md](REQUIREMENTS.md)._
 - [ ] Deep restructure: oversized files split, `src/` organized by domain, `utils/` dissolved
 - [ ] Zero ESLint errors under type-checked rules; no floating/misused promises
 - [ ] All confirmed bugs fixed; capital-safety findings RED-proven on the real path
-- [ ] All dependencies + tooling at latest majors; zero prod `npm audit` vulns; no `--legacy-peer-deps`
+- [ ] All dependencies + tooling at latest majors; zero prod `npm audit` vulns; no `--legacy-peer-deps` (runtime deps, 0 prod vulns and no `--legacy-peer-deps` done in Phase 25; tooling majors and the Flashbots replacement still ahead)
 - [ ] Mock-the-mechanism tests rewritten as real-path tests; dead tests pruned
 - [ ] Strict CI gates (lint, format, audit, types, money-path coverage floor)
 - [ ] Dashboard, scripts, contracts tooling, and repo hygiene cleaned
@@ -180,7 +182,7 @@ _v6.16 reference: shipped 2026-04-14 after 26 days; 379 files, +87,015 / −71 a
 
 ## Constraints
 
-- **Tech stack**: TypeScript, Node.js 18+, ethers v6.16, Hardhat for contracts, Express + React (Vite + Tailwind) for dashboard
+- **Tech stack**: TypeScript, Node.js 26 (26.15.0 in `.nvmrc`, run by absolute path, never switched machine-wide), ethers v6.17, Hardhat 2 for contracts in its own `contracts/` package, Express + React (Vite + Tailwind) for dashboard
 - **Storage**: SQLite with WAL mode — local only, no cloud database
 - **MEV Protection**: Flashbots on ETH; bloXroute / private RPCs on BSC; passthrough on Base/Arbitrum
 - **Security**: Private keys via environment variables; all required env vars validated at startup with clear error messages
@@ -230,6 +232,9 @@ _v6.16 reference: shipped 2026-04-14 after 26 days; 379 files, +87,015 / −71 a
 | Standing AC-37 gate: no test reads a named `src/` or `scripts/` file | Source-text tests break or go silently stale when the restructure moves files; tests find modules by exported symbol instead | ✓ Good (Phase 23; unit-suite AST gate, 3 dashboard tests allow-listed) |
 | Successor seals over `.planning/audit/` (SEAL-23 points back to the untouched Phase 22 SEAL.json; a sealed record is never edited) | Keeps the register tamper-evident while later phases extend it | ✓ Good (Phase 23; SEAL VALID at 912b915) |
 | No deliberate (manual) buy until Phase 24 fixes AUD-BUY-001 and AUD-ANTIRUG-025 | Triage proved the running bot does not monitor a manual buy until a restart (S0), and that restart drops the anti-rug subscription (S1), so the old "restart after a manual buy" rule no longer protects the position | — In force (operator ruling TRIAGE-REVIEW-01-D1, 2026-11-12; supersedes ESC-BUY-01) |
+| Node 26 is the only runtime (26.15.0), run by absolute path; nvm never switches Node machine-wide | One runtime for bot, scripts and CI; a machine-wide `nvm use` broke another project | ✓ Good (Phase 25, OD-13, D-10) |
+| Move contracts to their own package on Hardhat 2 first, as a pure relocation; Hardhat 3 later | Separates the move from the toolchain change, so byte-identical bytecode and Ignition record prove the move | ✓ Good (Phase 25, HH-01; 18/18 bytecode equal, 10/10 Ignition files equal) |
+| Accept 7 review-found behavior fixes in the "one behavior fix" phase | Each was approved on a card after a failing test, with no recording or money-path change; the goal wording was amended instead of deferring real fixes | ✓ Accepted (operator, Phase 25 UAT; OD-77, OD-78) |
 
 ## Evolution
 
@@ -249,4 +254,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-11-12 after Phase 23*
+*Last updated: 2026-12-10 after Phase 25*
