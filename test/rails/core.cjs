@@ -16,7 +16,8 @@
 //
 // Rails installed (each block is appended to the per-process rail ledger,
 // <os.tmpdir()>/crypto-snipe-bot-rail-ledger/<runId>/<pid>-<nonce>.jsonl; see ledgerFileName):
-//   (1) env scrub + sentinel load (D-02): delete every app key, then load the committed
+//   (1) env scrub + sentinel load (D-02): delete every app key and every secret-shaped name
+//       (*_API_KEY, *_PRIVATE_KEY, *_SECRET, *_TOKEN; 25-REVIEW WR-51), then load the committed
 //       test/.env.test (inert sentinels). Fork mode re-applies exactly FORK_SHELL_KEYS from
 //       the first capture of the inherited (shell) env (SPEC R4 / AC-17).
 //   (2) .env block: any fs content access to <protected root>/.env or .env.* (except
@@ -134,10 +135,24 @@ const STATIC_SOURCE_ENV_KEYS = Object.freeze([
     'X',
 ]);
 // Keys D-02 names explicitly that no static grep finds (RESEARCH Runtime State Inventory).
-const EXTRA_SCRUB_KEYS = Object.freeze(['STOP_LOSS_PERCENT', 'MEV_STRATEGY', 'TEST_WALLET_PRIVATE_KEY', ...FORK_SHELL_KEYS]);
+const EXTRA_SCRUB_KEYS = Object.freeze([
+    'STOP_LOSS_PERCENT',
+    'MEV_STRATEGY',
+    'TEST_WALLET_PRIVATE_KEY',
+    ...FORK_SHELL_KEYS,
+    // Plan 25-11 removed these from .env.example and test/.env.test; an old shell may still export
+    // them, and no scrub prefix matches them (BSCSCAN_ is not BSC_). 25-REVIEW WR-51.
+    'BSCSCAN_API_KEY',
+    'BASESCAN_API_KEY',
+    'ARBISCAN_API_KEY',
+]);
 // Dynamically built keys (e.g. `${envPrefix}_SNIPE_AMOUNT`, src/chainRegistry.ts:663-674).
 const SCRUB_PREFIX_RE = new RegExp('^(ETH|BSC|BASE|ARB|SEPOLIA|TELEGRAM|DASHBOARD|MEV|DELIBERATE_BUY|EXIT|CAPTURE|ANTIRUG)_', IS_WIN ? 'i' : '');
 const DOTENV_PREFIX_RE = new RegExp('^DOTENV_', IS_WIN ? 'i' : '');
+// Any secret-shaped name, whether or not a source file or an env file names it, so a key that leaves
+// .env.example cannot carry a real secret into a worker or child (25-REVIEW WR-51). Essential keys
+// are still never deleted.
+const SECRET_NAME_RE = new RegExp('(_API_KEY|_PRIVATE_KEY|_SECRET|_TOKEN)$', IS_WIN ? 'i' : '');
 // Never deleted and never overridable: OS / Node / Vitest essentials and the ledger labels.
 const ESSENTIAL_ENV_KEYS = Object.freeze([
     'PATH',
@@ -1369,7 +1384,7 @@ function captureForkShellKeys(st) {
 function applyEnv(st) {
     const del = new Set([...st.exampleKeys, ...Object.keys(st.sentinels), ...STATIC_SOURCE_ENV_KEYS, ...EXTRA_SCRUB_KEYS]);
     for (const k of Object.keys(process.env)) {
-        if (SCRUB_PREFIX_RE.test(k) || DOTENV_PREFIX_RE.test(k)) del.add(k);
+        if (SCRUB_PREFIX_RE.test(k) || DOTENV_PREFIX_RE.test(k) || SECRET_NAME_RE.test(k)) del.add(k);
     }
     for (const k of del) {
         if (!isEssentialKey(k)) delete process.env[k];
