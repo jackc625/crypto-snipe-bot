@@ -113,6 +113,25 @@ describe('env block (D-04)', () => {
         expect(blocked.some((e) => typeof e.target === 'string' && canon(path.dirname(e.target)) === canon(fake))).toBe(true);
     });
 
+    // 25-REVIEW PRE-C3: the contracts/ package reads its own dotenv; a contracts/.env under a protected
+    // root is blocked like the root's.
+    it('a protected root contracts/.env (and contracts/.env.local) is invisible to fs.readFileSync', () => {
+        const fake = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-envblock-contracts-'));
+        fs.writeFileSync(path.join(fake, 'package.json'), JSON.stringify({ name: 'crypto-snipe-bot' }));
+        fs.mkdirSync(path.join(fake, 'contracts'));
+        for (const name of ['.env', '.env.local']) fs.writeFileSync(path.join(fake, 'contracts', name), `RAIL_ENV_MARKER=planted-${process.pid}\n`);
+        core.addProtectedRoot(fake);
+        for (const name of ['.env', '.env.local']) {
+            let err: NodeJS.ErrnoException | undefined;
+            try {
+                fs.readFileSync(path.join(fake, 'contracts', name), 'utf8');
+            } catch (e) {
+                err = e as NodeJS.ErrnoException;
+            }
+            expect((err as { railCode?: string } | undefined)?.railCode, `contracts/${name}`).toBe('RAIL_ENV_BLOCKED');
+        }
+    });
+
     it('the real repo root is a protected root', () => {
         const roots = core.railsStatus().protectedRoots.map(canon);
         expect(roots).toContain(canon(REPO));
