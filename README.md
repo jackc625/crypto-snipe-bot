@@ -151,7 +151,7 @@ These are the architectural decisions that read well in interviews:
 
 ## Architecture Overview
 
-The runtime is a single Node 22 process with several internally-isolated subsystems. `src/main.ts` takes the single-instance process lock first, then loads `src/bot.ts` and calls `startMultiChainBot()`. Imports drive the rest of the boot order: `src/config.ts` runs env validation and `dotenv.config()` at module load, and `src/utils/db.ts` opens SQLite and runs schema migrations at module load. There is no application framework holding the pieces together — the orchestrator in `bot.ts` wires the chain registry, dex listeners, exit monitors, API server, Telegram listener, and shutdown handler into one process.
+The runtime is a single Node 26 process (the version in `.nvmrc`) with several internally-isolated subsystems. `src/main.ts` takes the single-instance process lock first, then loads `src/bot.ts` and calls `startMultiChainBot()`. Imports drive the rest of the boot order: `src/config.ts` runs env validation and `dotenv.config()` at module load, and `src/utils/db.ts` opens SQLite and runs schema migrations at module load. There is no application framework holding the pieces together — the orchestrator in `bot.ts` wires the chain registry, dex listeners, exit monitors, API server, Telegram listener, and shutdown handler into one process.
 
 ### Bot Orchestrator
 
@@ -212,7 +212,7 @@ A new V2 candidate flows through the system in a fixed order: `WebSocketProvider
 
 ### Runtime
 
-- Node 22 (CI target via `actions/setup-node@v4`).
+- Node 26.15.0, the version in `.nvmrc` (`engines.node` is `>=26.15.0`; every CI job reads `.nvmrc` through `actions/setup-node@v4` `node-version-file`). The gate and database scripts refuse an older major.
 - TypeScript 5.8.3 with `"type": "commonjs"`.
 - Entry point: `npx ts-node src/main.ts` (or `npm start`).
 

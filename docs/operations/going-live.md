@@ -170,6 +170,8 @@ PARTIAL_SELL_TARGETS=2x:50,5x:25
 
 ## 7. Pre-flight checks
 
+Use the Node version in `.nvmrc` (26.15.0) for every command below, run by its absolute path (for example `/c/Users/<you>/AppData/Local/nvm/v26.15.0/node` on Windows with nvm-windows). Do not switch Node machine-wide with `nvm use`. The database and gate scripts refuse an older major.
+
 ```bash
 npm install
 npm run build

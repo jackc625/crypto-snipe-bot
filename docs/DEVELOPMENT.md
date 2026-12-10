@@ -30,7 +30,7 @@ This is a private repository (`"private": true` in `package.json`), so contribut
    npx ts-node src/main.ts
    ```
 
-Node.js 22 is used in CI (`.github/workflows/test.yml` pins `node-version: '22'`). The TypeScript target is ES2022 (`tsconfig.json`). The project is CommonJS (`"type": "commonjs"` in `package.json`).
+Use the Node version in `.nvmrc` (26.15.0; `engines.node` is `>=26.15.0`). CI runs that version: every job in `.github/workflows/test.yml` reads `.nvmrc` through `node-version-file`. The TypeScript target is ES2022 (`tsconfig.json`). The project is CommonJS (`"type": "commonjs"` in `package.json`).
 
 Smart-contract work uses the standalone `contracts/` package: Hardhat 2.26.0 with Solidity `0.8.28` (see `contracts/hardhat.config.ts`), installed with `cd contracts && npm ci`. Fork tests (`npm run test:fork`) start Hardhat from that package and require `ETH_FORK_RPC_URL` in the shell; it is never read from `.env`.
 

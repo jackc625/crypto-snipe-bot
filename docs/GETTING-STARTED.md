@@ -11,8 +11,8 @@ You must have the following installed and available before continuing.
 
 | Requirement | Version | Notes |
 |-------------|---------|-------|
-| Node.js | `>=22` | The CI workflow at `.github/workflows/test.yml` pins `node-version: '22'`. The TypeScript build target is `ES2022` (`tsconfig.json`). |
-| npm | bundled with Node 22 | Used for dependency install; `package-lock.json` is committed. |
+| Node.js | 26.15.0 (`.nvmrc`; `engines.node` is `>=26.15.0`) | CI reads `.nvmrc` through `node-version-file` in `.github/workflows/test.yml`. The database and gate scripts refuse an older major ("refused: requires Node 26 or newer"). The TypeScript build target is `ES2022` (`tsconfig.json`). |
+| npm | 11.21.3 (`packageManager` in `package.json`) | Used for dependency install (`npm ci`); `package-lock.json` is committed. |
 | Git | any recent version | Required to clone the repository. |
 
 You will also need:
