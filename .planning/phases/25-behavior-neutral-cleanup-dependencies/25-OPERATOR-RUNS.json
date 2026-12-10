@@ -13,8 +13,17 @@
     "child_exit": 0,
     "manifest": "not checked",
     "ledger_required": false,
-    "test_files": { "passed": 19, "failed": 0, "total": 19 },
-    "tests": { "passed": 65, "failed": 0, "skipped": 1, "total": 66 },
+    "test_files": {
+      "passed": 19,
+      "failed": 0,
+      "total": 19
+    },
+    "tests": {
+      "passed": 65,
+      "failed": 0,
+      "skipped": 1,
+      "total": 66
+    },
     "duration_s": 903.68,
     "started_local": "00:42:34",
     "command_shape": "verify-prod-untouched.ts --redact-fork-url -- npm run test:fork, fork RPC URL read with read -rs (hidden), full redacted output logged to a file in the backups folder instead of piping through tail -n 40, then unset ETH_FORK_RPC_URL",
@@ -29,7 +38,11 @@
     },
     "rails_notes": {
       "data-access-blocked_and_db-tripwire": "The rails self-test's deliberate denials: test/fork/rails/forkRails.fork.test.ts:97 opens a temp csb-fork-rails-*/data/bot.db and :103 reads a temp csb-fork-rails-*/data/fixture.txt. The real data/ folder was never touched.",
-      "ledger_summary": { "nonLoopbackAllowed": 0, "telegramAllowed": 0, "unparseableLines": 0 }
+      "ledger_summary": {
+        "nonLoopbackAllowed": 0,
+        "telegramAllowed": 0,
+        "unparseableLines": 0
+      }
     },
     "skipped_test": {
       "file": "test/fork/honeypotChecker.fork.test.ts",
@@ -41,7 +54,11 @@
       "captureRehearsal passed: the D-36 depth-3 final teardown (exit.full.final-teardown) ran on a fork for the first time (AUD-EXIT-020, cf83cbb6 / b2ae8ab2).",
       "exitStatePersistence passed all 3 tests (Test 1 seeds the stored probe and decimals, AUD-EXIT-015 / a7623c1b)."
     ],
-    "ac": ["AC-28", "AC-29", "AC-37"]
+    "ac": [
+      "AC-28",
+      "AC-29",
+      "AC-37"
+    ]
   },
   "fork_history": [
     {
@@ -54,7 +71,13 @@
       "run": 2,
       "result": "15 failed / 50 passed / 1 skipped (66, 19 files)",
       "diagnosis": ".planning/phases/25-behavior-neutral-cleanup-dependencies/25-26-FORK-DIAGNOSIS-1.md",
-      "fixes": ["ad1cfefe", "384e7944", "b36378f1", "5a825974", "d73ca5c0"]
+      "fixes": [
+        "ad1cfefe",
+        "384e7944",
+        "b36378f1",
+        "5a825974",
+        "d73ca5c0"
+      ]
     },
     {
       "run": 3,
@@ -62,7 +85,10 @@
       "log": "C:/Users/jackc/crypto-snipe-bot-backups/fork-run-25-26-full-3.log",
       "diagnosis": ".planning/phases/25-behavior-neutral-cleanup-dependencies/25-26-FORK-DIAGNOSIS.md",
       "cause": "two stale fork tests behind deliberate Phase 24 behavior: captureRehearsal vs cf83cbb6 / b2ae8ab2 (AUD-EXIT-020, D-36: exit_state kept until the sell is final at depth); exitStatePersistence Test 1 vs a7623c1b (AUD-EXIT-015, D-30: a row without a stored probe is re-baselined on resume)",
-      "fixes": ["3f3391dc", "2c107622"]
+      "fixes": [
+        "3f3391dc",
+        "2c107622"
+      ]
     },
     {
       "run": 4,
@@ -81,7 +107,13 @@
     "mode": "no-trade, real .env read through the tool, bot off, nothing sent",
     "setting_lines": "omitted from the record on purpose (setting values never go into the record)",
     "chains": {
-      "GLOBAL": { "passed": 1, "failed": 0, "checks": { "db-schema": "PASS" } },
+      "GLOBAL": {
+        "passed": 1,
+        "failed": 0,
+        "checks": {
+          "db-schema": "PASS"
+        }
+      },
       "ETH": {
         "passed": 6,
         "failed": 0,
@@ -97,6 +129,43 @@
     },
     "summary_line": "Preflight passed: 7 checks across 2 chains",
     "db_schema_note": "Printed as a plain PASS line. scripts/preflight.ts:124-128 prints `NOTE db-schema: ...` instead of PASS when an upgrade is pending (src/preflight.ts:959-971), so this run shows no pending schema upgrade or legacy data; consistent with the live db:upgrade to schema 18 on 2026-12-08 (STATE) and CURRENT_SCHEMA_VERSION 18 (src/utils/dbSchema.ts:14).",
-    "ac": ["AC-40 (local run)"]
+    "ac": [
+      "AC-40 (local run)"
+    ]
+  },
+  "fork_after_review": {
+    "note": "Operator fork run 5 at the phase close, after the 25-REVIEW fixes changed nine fork-suite files (captureRehearsal, exitStatePersistence, deliberateBuyReplay, realLaunchReplay, honeypotChecker, honeypotMultiAmount, test/fork/setup.ts: Hardhat started without a shell with the fork URL in its environment, realMainnetGate.ts comment, honeypots README) and scripts/run-fork-suite.ts",
+    "passed": true,
+    "executed": 54,
+    "verdict": "untouched",
+    "run_id": "vpu-20261210T155332-20308-d51f88",
+    "child_exit": 0,
+    "manifest": "not checked",
+    "ledger_required": false,
+    "test_files": {
+      "passed": 19,
+      "failed": 0,
+      "total": 19
+    },
+    "tests": {
+      "passed": 65,
+      "failed": 0,
+      "skipped": 1,
+      "total": 66
+    },
+    "skipped_test": "test/fork/honeypotChecker.fork.test.ts V3 honeypot fixture (unpinned; Phase 28, AUD-TESTI-021), the same labelled skip as run 4",
+    "duration_s": 731.97,
+    "started_local": "10:53:34",
+    "log": "C:/Users/jackc/crypto-snipe-bot-backups/fork-run-25-26-full-5.log",
+    "url_shaped_strings_in_log": 0,
+    "rails_counts": {
+      "data-access-blocked": 1,
+      "db-tripwire": 1,
+      "fork-shell-key": 38,
+      "net-allow": 135,
+      "notifier-refused": 23,
+      "worker-start": 19
+    },
+    "rails_checks": "nonLoopbackAllowed 0, telegramAllowed 0, unparseableLines 0; data-access-blocked and db-tripwire are the rails self-test (forkRails.fork.test.ts:97, :103)"
   }
 }
