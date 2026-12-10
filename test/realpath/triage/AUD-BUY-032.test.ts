@@ -56,9 +56,10 @@ describe('AUD-BUY-032: the unused honeypot adapters read a partial API response 
         // would; plan 25-20 replaced the dynamic import of the deleted module with this check (knip:
         // no unresolved import).
         const honeypotIsBase = path.resolve(__dirname, '../../../src/utils/safetyProviders/honeypotIs');
-        const honeypotIsPresent = ['.ts', '.js', path.join(path.sep, 'index.ts'), path.join(path.sep, 'index.js')].some((ext) =>
-            fs.existsSync(honeypotIsBase + ext),
-        );
+        // 25-REVIEW WR-90: every extension the old dynamic import could resolve (Vite's default
+        // resolve.extensions), as a file or as an index file in a folder of that name.
+        const RESOLVE_EXTS = ['.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json'];
+        const honeypotIsPresent = RESOLVE_EXTS.some((ext) => fs.existsSync(honeypotIsBase + ext) || fs.existsSync(path.join(honeypotIsBase, `index${ext}`)));
         const verdict = async (fn: unknown, ...args: unknown[]): Promise<string> => {
             if (typeof fn !== 'function') return 'absent';
             return (await stepUntil((fn as Adapter)(...args))) ? 'blocked-on-partial' : 'safe-on-partial';
