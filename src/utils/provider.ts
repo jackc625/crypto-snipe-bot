@@ -983,9 +983,11 @@ export function getWsOwner(network: string, wsUrl: string, chainId?: number): Ch
 
 /**
  * Chain IDs of the keys of the legacy single-chain `rpc` table in src/config.ts, which
- * CONFIG.network is validated against at load. A legacy no-argument getProvider() call (pair
- * discovery, the old token-safety helpers) has no chain registry entry, so its chain ID comes from
- * here; a key missing from this map throws naming it.
+ * CONFIG.network is validated against at load. A legacy no-argument getProvider() call has no chain
+ * registry entry, so its chain ID comes from here; a key missing from this map throws naming it. No
+ * production caller uses the legacy form any more (pair discovery and the old token-safety helpers
+ * were deleted in 25-14; bot.ts, chainRegistry.ts and scripts/preflight.ts pass all three
+ * arguments); only test/unit/provider.test.ts reaches it (25-REVIEW IN-05).
  */
 const LEGACY_NETWORK_CHAIN_IDS: Readonly<Record<string, number>> = { mainnet: 1, sepolia: 11155111, bsc: 56 };
 
@@ -1005,7 +1007,8 @@ export function buildHttpProvider(url: string, chainId: number): JsonRpcProvider
 /**
  * Get or create a cached HTTP JsonRpcProvider for the given network.
  * When called with an explicit rpcUrl (multi-chain path), uses that URL directly.
- * When called without rpcUrl (legacy path), falls back to CONFIG.rpc lookup.
+ * When called without rpcUrl (the legacy path; no production caller since 25-14), falls back to
+ * CONFIG.rpc lookup.
  * `chainId` is the chain registry entry's chain ID; without it (the legacy no-argument callers) the
  * chain ID of a legacy network key is used, and any other key throws, so no provider is ever built
  * without a static network. A cached provider is returned only for the chain ID it was built with.
