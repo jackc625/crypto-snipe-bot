@@ -2,8 +2,9 @@
 // Phase 23 plan 23-24 Task 2 (CHAR-04, AC-30 identity, Flag 5): the duplicate-load guard's
 // behavior, through the real src/guards/singleton.ts registerSingleton in a real scenario graph.
 //
-// The five guarded modules (src/utils/nonceAuthority.ts, src/utils/exitManager.ts,
-// src/exitEngine.ts, src/anti-rug/detector.ts and, since plan 25-17, src/anti-rug/registry.ts) each
+// The six guarded modules (src/utils/nonceAuthority.ts, src/utils/exitManager.ts,
+// src/exitEngine.ts, src/anti-rug/detector.ts, src/chainStop.ts since plan 24-18 and, since plan
+// 25-17, src/anti-rug/registry.ts) each
 // call registerSingleton(name, __filename, EPOCH) once at load. A scenario graph (world.ts
 // loadGraph: vi.resetModules, then the real imports) registers each of them in the graph's epoch (src/guards/epoch.ts EPOCH, one object per graph).
 //
@@ -79,6 +80,14 @@ const GUARDED: GuardedModule[] = [
         // @ts-expect-error TS2307: a `?query` module id has no type declaration; it exists only at run time
         loadSecond: () => import(`../../../src/anti-rug/registry?realpath-second-copy`),
     },
+    {
+        // 25-REVIEW IN-91: guarded since plan 24-18 (loaded by bot.ts in every scenario graph).
+        name: 'chainStop',
+        fileName: 'chainStop.ts',
+        load: () => import('../../../src/chainStop'),
+        // @ts-expect-error TS2307: a `?query` module id has no type declaration; it exists only at run time
+        loadSecond: () => import(`../../../src/chainStop?realpath-second-copy`),
+    },
 ];
 
 interface DuplicateError extends Error {
@@ -153,7 +162,7 @@ describe('duplicate-load guard (the real registerSingleton) in a scenario graph'
                 nonceAuthority: await import('../../../src/utils/nonceAuthority'),
             };
 
-            // The reset loads all five guarded modules again; none is refused.
+            // The reset loads all six guarded modules again; none is refused.
             await restartGraph(sc);
             const after = {
                 epoch: await graphEpoch(),
