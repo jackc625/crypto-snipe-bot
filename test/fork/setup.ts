@@ -73,10 +73,12 @@ export async function setup() {
     // follows:
     //   - a node already listening on 127.0.0.1:8545 makes the spawn above fail with EADDRINUSE,
     //     which rejects this setup, so no test runs; and
-    //   - every fork file that talks to the node calls requireRealMainnetGate itself (awaited, in
-    //     its before-hook, outside any try-catch), so a node answering chainId 1 without
-    //     ALLOW_REAL_MAINNET=1 throws in that file (test/unit/forkHarnessGuards.test.ts checks
-    //     every file statically and the gate against a loopback chainId-1 node).
+    //   - every fork file that talks to the node calls requireRealMainnetGate itself (directly or
+    //     through prepareFork, awaited, outside any try-with-catch; most in a before-hook, a few
+    //     phase-24 files inside each test), so a node answering chainId 1 without
+    //     ALLOW_REAL_MAINNET=1 throws in that file. test/unit/forkHarnessGuards.test.ts checks that
+    //     each such file holds one such call, not where it sits (25-REVIEW IN-50; see
+    //     helpers/realMainnetGate.ts), and tests the gate against a loopback chainId-1 node.
     const provider = new ethers.JsonRpcProvider('http://127.0.0.1:8545');
     try {
         await requireRealMainnetGate(provider);
