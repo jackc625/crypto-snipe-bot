@@ -1,0 +1,106 @@
+{
+  "id": "AUD-ANTIRUG-045",
+  "title": "On a chain's first anti-rug start without a WebSocket URL, the HTTP poller seeds its block from the dry-run stamp's last_seen_block 0, so a position registered before the first poll tick has read the head makes the poller read eth_getLogs from block 1 to the head in backfillCapBlocks chunks (about 2.7M requests over days on ETH) while the chain reads connected (code reading, not reproduced)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "ANTIRUG",
+  "severity": "S2",
+  "capital_impact": "none",
+  "classes": [
+    "C10"
+  ],
+  "files": [
+    "src/anti-rug/detector.ts",
+    "src/utils/db.ts",
+    "src/utils/logRange.ts",
+    "src/bot.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/anti-rug/detector.ts:1092-1093@3f3391dcf147520507b9b3c1c8c96a166aa607fa",
+      "note": "startChainAntiRugListener runs setAntirugDryRunStarted on every call, in every mode, before the WS/HTTP split (:1095-1108)"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/db.ts:1090-1095@3f3391dcf147520507b9b3c1c8c96a166aa607fa",
+      "note": "INSERT INTO chain_state ... VALUES (?, 0, ?, ?): with no row it creates last_seen_block 0; the :1088-1089 comment assumes a later overwrite that the poller never makes first"
+    },
+    {
+      "type": "code",
+      "ref": "src/anti-rug/detector.ts:2164-2175@3f3391dcf147520507b9b3c1c8c96a166aa607fa",
+      "note": "the poller seeds lastBlock from the row when one exists; its head-seed branch (:2173-2175) needs no row, which the stamp of the same call has already ruled out"
+    },
+    {
+      "type": "code",
+      "ref": "src/anti-rug/detector.ts:2201-2222@3f3391dcf147520507b9b3c1c8c96a166aa607fa",
+      "note": "the positions are read after the head read; with none the tick re-seeds to the head (:2212-2216), with one the tick reads chunkRanges(lastBlock + 1, head, backfillCapBlocks) in one sequential loop with no per-tick bound"
+    },
+    {
+      "type": "code",
+      "ref": "src/anti-rug/detector.ts:2203-2209@3f3391dcf147520507b9b3c1c8c96a166aa607fa",
+      "note": "httpPollCompleted is set at the first head read, before any scan, so antiRugHealth (:1219-1223) reads connected during the whole scan unless 3 polls in a row fail"
+    },
+    {
+      "type": "code",
+      "ref": "src/anti-rug/detector.ts:2259-2267@3f3391dcf147520507b9b3c1c8c96a166aa607fa",
+      "note": "the only trace is the info log antirug.http-polling.started with startBlock 0 (logged on every first start, with or without positions, so the line alone does not prove a scan)"
+    },
+    {
+      "type": "code",
+      "ref": "src/utils/logRange.ts:31-45@3f3391dcf147520507b9b3c1c8c96a166aa607fa",
+      "note": "chunkRanges builds the whole chunk array up front: about 2.7M tuples from block 1 on ETH at cap 10 (chainRegistry.ts:269)"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:4619@3f3391dcf147520507b9b3c1c8c96a166aa607fa",
+      "note": "boot arms every enabled chain (resumeAntiRugMonitoring, :6600-6617) before the DEX listeners (:4653-4659), the Telegram listener (:4766) and the deliberate buy (:4790), so in production the window is the first poll's head read (2 s, detector.ts:148) extended only by failing head reads"
+    },
+    {
+      "type": "code",
+      "ref": "src/preflight.ts:657-666@3f3391dcf147520507b9b3c1c8c96a166aa607fa",
+      "note": "live anti-rug is refused when no dry-run stamp exists (and below 7 days, :671-687); preflight exits on any failure (:1063-1093), so the only start that reaches this runs anti-rug in dry-run"
+    }
+  ],
+  "sibling_sites_checked": "Every writer of chain_state in src: db.ts setAntirugDryRunStarted (:1090-1095) and upsertChainState (:1041-1047) via detector.ts writeCheckpoint (:1791-1793), the backfill seed, no-gap, gap, no-positions and chunk writes (:2013, :2023, :2050, :2058, :2080) and the poller writes (:2175, :2215, :2240); no migration seeds rows (dbSchema.ts:155-159, :194-197). Every reader of last_seen_block: persistedCheckpoint (:1780-1783), runBackfill (:1979, WS path: AUD-ANTIRUG-024's false GAP DETECTED), the poller seed (:2164-2167) and noteBootCheckpoint (:1786-1789; a first start records 0, used only by a later resume arm, bot.ts:6425-6458, which needs the first arm to throw). HTTP fallback occurs only without a WebSocket URL: ctx.wsProvider is owner.current (chainRegistry.ts:1023-1025), non-null from create to destroy (provider.ts:306-318, :600-605, :410-421), so a set but failing WebSocket never falls back to the poller. Chains: eth and bsc can run HTTP-only (config.ts:43,45; chainRegistry.ts:886-921); base and arb are refused at boot (bot.ts:4309-4321, :4367, D-258). AUD-ANTIRUG-024's sibling note on this HTTP case is stale: the CR-04 boot skip it cites is gone (bot.ts:6507) and AUD-ANTIRUG-018's chunking (9bdfda16) turned 'fails every poll' into a days-long scan that reads connected. Tests: AUD-ANTIRUG-024's test covers only a WS chain (test/realpath/triage/AUD-ANTIRUG-024.test.ts:46); AUD-ANTIRUG-018's test waits for the first-boot re-seed (:131-133); fork tests that register directly on a fresh temp database with wsProvider null reach the scan (test/fork/exitStatePersistence.fork.test.ts:295,796; test/fork/deliberateBuyReplay.fork.test.ts:233). Origin: 103e9535 (the insert with 0) with 3659a323 (stamp moved before the WS/HTTP split), Phase 20; Phase 24 changed only the consequence (9bdfda16, cc6c050d, 0f8c7d91, a11daff4); Phase 25 only re-wrapped lines (20a90da8).",
+  "status": "candidate",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital_impact none. Effect when reached: the chain's HTTP anti-rug reads from block 1 for days on ETH (about 2.66M sequential 10-block eth_getLogs; hours on BSC) with no coverage of new blocks and the chain reading connected, dry-run detection blind for that time, and a request volume on the chain's one HTTP provider that the buy, exit and exit-monitor reads share (rate or quota exhaustion is an inference, not measured). Condition: a chain without a WebSocket URL (eth or bsc today), its first anti-rug start on this database, and a position registered before the poller's first successful head read; the boot arms every chain before any buy path, so this needs failing head reads at boot that outlast a completed buy. Bounded: live anti-rug cannot be on during that start (preflight 7-day gate), so no anti-rug sell is lost; the 5 s exit monitor runs. Same root cause as AUD-ANTIRUG-024 (S3, WS path), registered separately so the HTTP consequence is graded and tested.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-ANTIRUG-024",
+    "AUD-ANTIRUG-018",
+    "AUD-ANTIRUG-046",
+    "AUD-ANTIRUG-035",
+    "AUD-ANTIRUG-009"
+  ],
+  "tags": [
+    "phase-25",
+    "http-fallback",
+    "inferred-not-reproduced"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "traces": [
+    {
+      "scenario": "Fresh database, ETH without ETH_WS_URL, boot-time head reads failing while a buy lands",
+      "steps": [
+        "resumeAntiRugMonitoring arms eth with no positions: startChainAntiRugListener stamps the row (eth, 0, now, now) (detector.ts:1093, db.ts:1090-1095), then startHttpPollingAntiRug seeds lastBlock 0 from it and logs startBlock 0 (:2164-2167, :2259-2267).",
+        "Each poll tick's getBlockNumber fails (:2201), so the no-positions re-seed (:2212-2216) never runs; three failures read unprotected with one alert (:2277-2302).",
+        "The DEX listeners start (bot.ts:4653-4659); a buy lands and registerAntiRugPosition registers it and refreshes the running poller (detector.ts:1027, :2147-2158).",
+        "The next head read succeeds: addresses is non-empty, so the tick loops chunkRanges(1, head, 10) (:2221), advancing lastBlock and the checkpoint per chunk (:2235-2240); the first good poll ends the unprotected streak and health reads connected (:1219-1223)."
+      ],
+      "outcome": "About 2.66M sequential eth_getLogs over days before the poller reaches the head; a rug log at the head of the new position is read only then; anti-rug is in dry-run on this start, so nothing would have been sold; the exit monitor runs."
+    }
+  ],
+  "recommendation": "Fix with AUD-ANTIRUG-024 (owner Phase 29): one helper treats a never-written checkpoint (last_seen_block 0) as no prior state for persistedCheckpoint, the poller seed and runBackfill (so the HTTP poller seeds from the head and the WS backfill takes its seed branch), or the stamp never creates a checkpoint (stamp after the seed, or a separate store for antirug_dry_run_started; that route touches AUD-ANTIRUG-009's floor semantics). Defense in depth: floor the poller's catch-up start at the earliest registered position's baseline snapshotBlock minus a small margin, and report the HTTP fallback connected only once a poll reached the head it read. Add a real-path RED test on an HTTP-only chain first (fresh temp database, failing boot head reads, a registration meanwhile; measure the first eth_getLogs fromBlock and whether a pull at the head is evaluated). Correct the db.ts:1088-1089 comment. Full verification: .planning/phases/25-behavior-neutral-cleanup-dependencies/25-26-ANTIRUG-STARTBLOCK0-VERIFICATION.md.",
+  "reported_by": [
+    "claude (read-only verification during the Phase 25 pause at 25-26)"
+  ],
+  "found_date": "2026-12-10",
+  "audited_sha": "3f3391dcf147520507b9b3c1c8c96a166aa607fa",
+  "owner_phase": "29",
+  "found_phase": "25"
+}
