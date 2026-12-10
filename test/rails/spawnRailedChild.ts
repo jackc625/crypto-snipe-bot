@@ -581,7 +581,8 @@ function win32TreeWatchScript(rootPid: number): string {
     return [
         "$ErrorActionPreference = 'Stop'",
         `$root = ${rootPid}`,
-        // A cap so the watch can never outlive a lost parent by more than ten minutes.
+        // A cap so the watch can never outlive a lost parent by more than ten minutes: it bounds the
+        // wait for the GO line as well as each WaitForExit (25-REVIEW IN-51).
         '$capMs = 600000',
         'function Say([string]$line) { [Console]::Out.WriteLine($line); [Console]::Out.Flush() }',
         'function Inner($e) { while ($e.InnerException) { $e = $e.InnerException }; return $e }',
@@ -613,7 +614,13 @@ function win32TreeWatchScript(rootPid: number): string {
         '    $held.Add($proc)',
         '  }',
         "  Say ('READY ' + (($held | ForEach-Object { $_.Id }) -join ','))",
-        '  $null = [Console]::In.ReadLine()',
+        // Stream.ReadAsync on the raw stdin stream runs the blocking read on a pool thread, so Wait
+        // can time out ([Console]::In.ReadLine has no limit, and its ReadLineAsync blocks on .NET
+        // Framework). Any read result (the GO line, or end of input) proceeds as before.
+        '  $stdin = [Console]::OpenStandardInput()',
+        '  $goBuf = New-Object byte[] 64',
+        '  $goRead = $stdin.ReadAsync($goBuf, 0, $goBuf.Length)',
+        "  if (-not $goRead.Wait($capMs)) { Say 'ERROR no GO line within the cap; the watch gives up'; exit 1 }",
         '  foreach ($proc in $held) {',
         "    if ($proc.WaitForExit($capMs)) { Say ('EXITED ' + $proc.Id) }",
         '  }',
@@ -694,6 +701,12 @@ async function watchWin32Tree(pid: number, setupMs: number): Promise<ProcessTree
         .split(',')
         .map((s) => Number(s.trim()))
         .filter((n) => Number.isInteger(n) && n > 0);
+    if (watched.length === 0) {
+        // 25-REVIEW IN-51: the root was not in the process table, so its descendants were never looked
+        // for; an empty watch would report exited: true for a tree nobody watched.
+        stop();
+        return failedWatch(`the root process ${pid} was not in the process table, so its process tree is unknown`);
+    }
     return {
         watched,
         waitForExit: async (ms) => {
