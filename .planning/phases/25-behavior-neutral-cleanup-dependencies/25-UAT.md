@@ -3,7 +3,7 @@ status: complete
 phase: 25-behavior-neutral-cleanup-dependencies
 source: [25-VERIFICATION.md]
 started: 2026-12-10T16:46:46Z
-updated: 2026-12-10T17:02:57.940Z
+updated: 2026-12-10T17:05:13.662Z
 ---
 
 ## Current Test
@@ -19,7 +19,7 @@ result: pass
 ### 2. Linux CI on Node 26 after the push (AC-40 CI half, AC-47 CI half)
 expected: All jobs in .github/workflows/test.yml are green: setup-node reads .nvmrc (26.15.0), `npm ci` exits 0 with no legacy-peer flag in root, contracts/ and dashboard/, and the full suite passes
 result: skipped
-reason: "Cannot be confirmed before the first GitHub CI run: .github/workflows/test.yml runs only on a pull request into main or a push to main, and the branch has never been pushed. Confirm at the ship-time CI run on the pull request (operator: \"skip for ship time ci\")."
+reason: "Deferred follow-up: skip for ship time ci. Confirm Linux CI is green on the ship pull request before merging: .github/workflows/test.yml runs only on a pull request into main or a push to main, and the branch has never been pushed. Re-recorded from a plain skip at the operator's choice (2026-12-10) because the UAT pass check blocks a plain skip and /gsd-ship needs verification passed first."
 
 ### 3. Re-run the two network-dependent dependency checks once
 expected: `npm audit --omit=dev` at the repo root prints 0 vulnerabilities (no audit-level setting, no ignore list), and `npm outdated --omit=dev` lists only @flashbots/ethers-provider-bundle's known OD-2 exception (nothing else)
@@ -41,3 +41,9 @@ skipped: 1
 blocked: 0
 
 ## Gaps
+
+## Deferred Follow-Ups
+
+- test: 2
+  idea: "skip for ship time ci"
+  deferred_at: 2026-12-10
