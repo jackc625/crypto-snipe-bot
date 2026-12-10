@@ -78,16 +78,19 @@ interface ProbeOpts {
     shell?: Record<string, string>;
     /** The temp cwd's .env text (default FAKE_ENV_TEXT). */
     envText?: string;
+    /** In place of the file: no .env at all, or a directory named .env (unreadable, EISDIR). */
+    envFile?: 'missing' | 'directory';
     /** The probe plants DOTENV_ENCODING=utf16le, DOTENV_DEBUG=true, DOTENV_FAST=true and records parse's fast option. */
     dotenvShell?: boolean;
 }
 
-/** One probe run: its JSON result and its whole stdout and stderr. */
-function runProbeRaw(first: Variant, vitestCase: string, opts: ProbeOpts = {}): { out: ProbeOut; stdout: string; stderr: string } {
+/** One probe run: its JSON result, its whole stdout and stderr, and the base name of its temp cwd. */
+function runProbeRaw(first: Variant, vitestCase: string, opts: ProbeOpts = {}): { out: ProbeOut; stdout: string; stderr: string; dir: string } {
     const second: Variant = first === 'plain' ? 'legacy' : 'plain';
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-load-env-'));
     try {
-        fs.writeFileSync(path.join(tmp, '.env'), opts.envText ?? FAKE_ENV_TEXT);
+        if (opts.envFile === 'directory') fs.mkdirSync(path.join(tmp, '.env'));
+        else if (opts.envFile !== 'missing') fs.writeFileSync(path.join(tmp, '.env'), opts.envText ?? FAKE_ENV_TEXT);
         const args = [TS_NODE_BIN, '--transpile-only', PROBE, abs(loader), abs(byVariant(first)[0]), abs(byVariant(second)[0]), vitestCase];
         if (opts.dropLogLevel) args.push('--drop-log-level');
         if (opts.dotenvShell) args.push('--dotenv-shell');
@@ -99,7 +102,7 @@ function runProbeRaw(first: Variant, vitestCase: string, opts: ProbeOpts = {}): 
         });
         expect(r.status, `probe ${first}/${vitestCase}: status ${String(r.status)}\nstderr:\n${r.stderr.slice(-2000)}`).toBe(0);
         const lines = r.stdout.split(/\r?\n/).filter((l) => l.trim() !== '');
-        return { out: JSON.parse(lines[lines.length - 1]) as ProbeOut, stdout: r.stdout, stderr: r.stderr };
+        return { out: JSON.parse(lines[lines.length - 1]) as ProbeOut, stdout: r.stdout, stderr: r.stderr, dir: path.basename(tmp) };
     } finally {
         fs.rmSync(tmp, { recursive: true, force: true });
     }
@@ -108,6 +111,12 @@ function runProbeRaw(first: Variant, vitestCase: string, opts: ProbeOpts = {}): 
 function runProbe(first: Variant, vitestCase: string, opts: ProbeOpts = {}): ProbeOut {
     return runProbeRaw(first, vitestCase, opts).out;
 }
+
+/** The loader's own stderr lines (each starts `env: `). */
+const envLines = (stderr: string): string[] => stderr.split(/\r?\n/).filter((l) => l.startsWith('env: '));
+
+/** The .env path the loader names, ending in the probe's temp cwd (the full form may differ by OS). */
+const ENV_PATH_END = (dir: string): RegExp => new RegExp(`[\\\\/]${dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\\\/]\\.env`);
 
 describe('env loader (CLEAN-04, AC-14, AC-15, D-03)', () => {
     it('the loader and exactly one plain and one legacy-log-order entry module are found by what they export and call', () => {
@@ -187,6 +196,28 @@ describe('env loader (CLEAN-04, AC-14, AC-15, D-03)', () => {
             expect(r.stderr, 'no dotenv banner on stderr').not.toContain('\u25C7');
         },
     );
+
+    // 25-REVIEW WR-01 (OD-77, D-13): dotenv returns a read error instead of throwing, and the loader
+    // ignored it, so a missing or unreadable .env passed with no output at all. Exactly one stderr line
+    // now names the path; ENOENT (no file, a legitimate shell-only setup) is told apart from any other
+    // error, which carries its code. The probe loads three more times; the once-guard keeps one line.
+    it('WR-01: a missing .env writes one stderr line naming the path and the shell-only fallback', { timeout: TEST_TIMEOUT_MS }, () => {
+        const r = runProbeRaw('plain', 'unset', { dropLogLevel: true, envFile: 'missing' });
+        expect(r.out).toEqual({ firstAdded: [], values: { FAKE_ENV_PROBE_KEY: null, LOG_LEVEL: null }, secondAdded: [] });
+        const lines = envLines(r.stderr);
+        expect(lines, `stderr:\n${r.stderr}`).toHaveLength(1);
+        expect(lines[0]).toMatch(/^env: no \.env at .+; using the shell environment only$/);
+        expect(lines[0]).toMatch(ENV_PATH_END(r.dir));
+    });
+
+    it('WR-01: an unreadable .env (a directory, EISDIR) writes one stderr line with the error code', { timeout: TEST_TIMEOUT_MS }, () => {
+        const r = runProbeRaw('plain', 'unset', { dropLogLevel: true, envFile: 'directory' });
+        expect(r.out).toEqual({ firstAdded: [], values: { FAKE_ENV_PROBE_KEY: null, LOG_LEVEL: null }, secondAdded: [] });
+        const lines = envLines(r.stderr);
+        expect(lines, `stderr:\n${r.stderr}`).toHaveLength(1);
+        expect(lines[0]).toMatch(/^env: \.env at .+ could not be read \(EISDIR\); using the shell environment only$/);
+        expect(lines[0]).toMatch(ENV_PATH_END(r.dir));
+    });
 
     it("AC-15: VITEST '' loads the file; '0', 'abc' and 'true' skip it", { timeout: TEST_TIMEOUT_MS }, () => {
         expect(runProbe('plain', 'empty', { dropLogLevel: true }).firstAdded).toEqual(['FAKE_ENV_PROBE_KEY', 'LOG_LEVEL']);
