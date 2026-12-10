@@ -1,6 +1,6 @@
 // test/unit/ethersV6BigIntArithmetic.test.ts
-// ETH6-02: Verifies that financial/wei arithmetic uses BigInt correctly.
-// Tests that no ethers v5 BigNumber class or method chain remains in src/ or scripts/.
+// ETH6-02: no ethers v5 BigNumber class or method chain remains in src/ or scripts/ (a static
+// source scan; it does not check how wei arithmetic is done).
 // (The runtime getGasOptions cases were deleted with that dead module, plan 25-14, AUD-TX-013.)
 
 import { describe, it, expect } from 'vitest';
@@ -10,8 +10,7 @@ import { join } from 'path';
 const ROOT = join(__dirname, '..', '..');
 
 // ---------------------------------------------------------------------------
-// Part A: Static analysis — scan for dangerous Number() conversions on
-// variables whose names indicate wei/gas/bigint financial values.
+// Static scan: no ethers v5 BigNumber class or method chain remains.
 // ---------------------------------------------------------------------------
 
 function collectTsFiles(dir: string): string[] {
