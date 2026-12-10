@@ -244,6 +244,24 @@ describe('25-REVIEW WR-50: an open by file descriptor is refused (no path the ra
     });
 });
 
+describe('25-REVIEW PRE-C2: the nativeBinding option is refused (it can load an addon the rail never wrapped)', () => {
+    it('new Database(file, { nativeBinding }) throws RAIL_DB_TRIPWIRE, for an addon path and for an addon object', () => {
+        const addonPath = Object.keys(req.cache).find((k) => k.endsWith('.node') && /better[-_]sqlite3/i.test(k));
+        expect(addonPath, 'the better-sqlite3 addon is loaded').toBeDefined();
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-nbdb-'));
+        try {
+            const file = path.join(dir, 'nb.db');
+            // An open that is not refused is closed at once, so the temp folder can be removed.
+            const openCode = (opts: unknown): string => codeOf(() => new Database(file, opts as Database.Options).close());
+            expect(openCode({ nativeBinding: addonPath })).toBe('RAIL_DB_TRIPWIRE');
+            expect(openCode({ nativeBinding: req.cache[addonPath!]!.exports })).toBe('RAIL_DB_TRIPWIRE');
+            expect(fs.existsSync(file)).toBe(false);
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+});
+
 describe('allowed databases keep working', () => {
     it(':memory: works', () => {
         const db = new Database(':memory:');
