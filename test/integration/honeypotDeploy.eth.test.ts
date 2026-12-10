@@ -31,8 +31,13 @@ describe('HONEY-03: HoneypotChecker deployed on ETH', () => {
     });
 
     const ignitionPath = path.resolve(__dirname, '../../contracts/ignition/deployments/chain-1/deployed_addresses.json');
-    const hasIgnitionArtifact = fs.existsSync(ignitionPath);
-    it.skipIf(!hasIgnitionArtifact || !process.env.ETH_RPC_URL)('resolved address matches Ignition deployment artifact (T-18-25)', () => {
+    // 25-REVIEW IN-73: the committed record is required (fail closed, as 25-06 made the fork files);
+    // a moved or missing record fails here instead of turning the drift check into a quiet skip.
+    it('the committed Ignition deployment record exists', () => {
+        if (!fs.existsSync(ignitionPath)) throw new Error(`the committed Ignition deployment record is missing: ${ignitionPath}`);
+    });
+    // Skipped only for the environment condition (no ETH_RPC_URL).
+    it.skipIf(!process.env.ETH_RPC_URL)('resolved address matches Ignition deployment artifact (T-18-25)', () => {
         const artifact = JSON.parse(fs.readFileSync(ignitionPath, 'utf8'));
         const artifactAddr = artifact['HoneypotCheckerModule#HoneypotChecker'];
         expect(artifactAddr).toBeTruthy();
