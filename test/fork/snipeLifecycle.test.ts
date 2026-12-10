@@ -12,6 +12,14 @@ const WETH = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
 // Hardhat default account #0
 const DEPLOYER_PRIVATE_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
 
+// Plan 25-26: the deployer's starting balance is set here, not inherited. The suite shares one Hardhat
+// node (one invocation since plan 25-06) and account #0 is the fork-only wallet other files fund
+// (phase24/forkKit.ts prepareFork 1000 ETH, the replay files 1,000,000 ETH), so its balance depended
+// on which file ran before. This is the Hardhat default the lifecycle bound below was written for.
+const DEPLOYER_START_BALANCE = ethers.parseEther('10000');
+/** The most the whole lifecycle may cost (gas, the 1 ETH liquidity left in the pair, slippage). */
+const MAX_LIFECYCLE_SPEND = ethers.parseEther('10');
+
 // Minimal ABIs for the contracts we interact with
 const FACTORY_ABI = [
     'function createPair(address tokenA, address tokenB) external returns (address pair)',
@@ -50,8 +58,10 @@ describe('Snipe Lifecycle on Forked Mainnet (TEST-05)', () => {
         factory = new ethers.Contract(UNISWAP_V2_FACTORY, FACTORY_ABI, deployer);
         router = new ethers.Contract(UNISWAP_V2_ROUTER, ROUTER_ABI, deployer);
 
-        // Record initial ETH balance
+        // Known starting balance (see DEPLOYER_START_BALANCE), then record it.
+        await provider.send('hardhat_setBalance', [deployer.address, ethers.toQuantity(DEPLOYER_START_BALANCE)]);
         initialEthBalance = await provider.getBalance(deployer.address);
+        expect(initialEthBalance).toBe(DEPLOYER_START_BALANCE);
     });
 
     it('should deploy FakeToken and mint supply', async () => {
@@ -177,7 +187,8 @@ describe('Snipe Lifecycle on Forked Mainnet (TEST-05)', () => {
 
         // ETH balance should be reasonably close to initial (lost some to gas + slippage)
         const finalEthBalance = await provider.getBalance(deployer.address);
-        // We started with ~10000 ETH (Hardhat default), so final should still be > 9990 ETH
-        expect(finalEthBalance).toBeGreaterThan(ethers.parseEther('9990'));
+        // We started with DEPLOYER_START_BALANCE (10000 ETH), so final should still be above it less
+        // MAX_LIFECYCLE_SPEND (> 9990 ETH, the bound this test always had).
+        expect(finalEthBalance).toBeGreaterThan(initialEthBalance - MAX_LIFECYCLE_SPEND);
     });
 });
