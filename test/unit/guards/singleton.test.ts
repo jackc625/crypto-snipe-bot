@@ -52,6 +52,22 @@ const GUARDED_MODULES: GuardedModule[] = [
         load: () => import('../../../src/anti-rug/detector'),
         loadAlias: () => import('../../../src/anti-rug/Detector'),
     },
+    // 25-REVIEW IN-52: the position-registry leaf the exit engine and the detector share since 25-17
+    // (a duplicate would split position state), and chainStop (guarded since 24-18).
+    {
+        name: 'antiRugRegistry',
+        relPath: 'src/anti-rug/registry.ts',
+        aliasBase: 'Registry.ts',
+        load: () => import('../../../src/anti-rug/registry'),
+        loadAlias: () => import('../../../src/anti-rug/Registry'),
+    },
+    {
+        name: 'chainStop',
+        relPath: 'src/chainStop.ts',
+        aliasBase: 'ChainStop.ts',
+        load: () => import('../../../src/chainStop'),
+        loadAlias: () => import('../../../src/ChainStop'),
+    },
 ];
 
 interface DuplicateError {
