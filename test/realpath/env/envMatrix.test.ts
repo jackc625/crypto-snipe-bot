@@ -10,8 +10,11 @@
 //
 // Phase 25 plan 25-15 (CLEAN-04, SPEC R5, 25-RESEARCH.md Pitfall 4): the .env load moved out of the
 // config module into the shared env loader (the module exporting loadEnvOnce), which every entry
-// point imports first, ahead of the config module. Its VITEST read (the same gate the config module
-// had) is counted under the config label, so the variable list and every recording are unchanged.
+// point imports first, ahead of the config module. Its literal names (VITEST, the gate the config
+// module had) are inventoried statically, from the AST only, under the config label, so the variable
+// list and every recording are unchanged. The worker never imports the loader, so its reads are not
+// observed at run time; a coverage failure for one of its names points at the loader file
+// (25-REVIEW IN-94).
 //
 // One case = one module load (RESEARCH Pattern 7): vi.resetModules(), the env applied, a
 // process.exit spy installed for this case only (mockReset strips a longer-lived one, RESEARCH
@@ -142,6 +145,8 @@ interface Discovered {
      * env loader's names (plan 25-15): entry points load it first, ahead of the config module.
      */
     astNames: Record<ModuleLabel, Set<string>>;
+    /** The env loader's file and the literal names only it reads (inventoried under the config label; IN-94). */
+    loader: { file: string; names: Set<string> };
     /**
      * Comparable absolute form of the shared numeric parser's file (the module exporting
      * ENV_NUMBER_SPECS). Phase 24 plan 24-09 Task 1 (AUD-DB-001, D-19): the three modules read their
@@ -194,6 +199,7 @@ function discover(): Discovered {
             registry: envNamesIn(found.registry.sf),
             risk: envNamesIn(found.risk.sf),
         },
+        loader: { file: loader.file, names: new Set([...envNamesIn(loader.sf)].filter((k) => !envNamesIn(found.config.sf).has(k))) },
     };
 }
 
@@ -637,7 +643,11 @@ describe('env matrix (CHAR-03: AC-27, AC-28, AC-29, Amendment A-1)', () => {
         for (const label of ['config', 'registry', 'risk'] as ModuleLabel[]) {
             const readBy = [...b.reads].filter(([, by]) => by.has(label)).map(([k]) => k);
             expect(readBy.length, `the ${label} module (${b.found.files[label]}) read no variable on the baseline run`).toBeGreaterThan(0);
-            for (const k of b.found.astNames[label]) expect(b.list, `${k} (a literal read in ${b.found.files[label]})`).toContain(k);
+            for (const k of b.found.astNames[label]) {
+                // A loader-only name is a literal in the loader file, inventoried under the config label.
+                const where = label === 'config' && b.found.loader.names.has(k) ? b.found.loader.file : b.found.files[label];
+                expect(b.list, `${k} (a literal read in ${where})`).toContain(k);
+            }
         }
         for (const k of b.reads.keys()) expect(b.list).toContain(k);
         expect(b.list).toContain('VITEST');
