@@ -584,9 +584,12 @@ export const CONFIG = {
     rpc,
     walletPrivateKey: process.env.PRIVATE_KEY!,
 
-    // Legacy ETH mainnet Uniswap V2 addresses (matches chainRegistry eth template).
-    // Used by backward-compatible singleton functions (handleNewPair, executeSell, etc.).
-    // The multi-chain code path uses ChainConfig from chainRegistry.ts instead.
+    // Legacy ETH mainnet Uniswap V2 addresses (matches chainRegistry eth template) and the legacy
+    // snipe amount. No src/ or scripts/ code reads these four fields since 25-14 deleted pair
+    // discovery, the legacy token-safety functions and scripts/addLiquidity.ts; they remain because
+    // the env golden-master recording (test/realpath/recordings/env/_baseline.json) holds CONFIG's
+    // values and AUD-BUY-007's precondition reads two of them (25-REVIEW IN-06). The multi-chain code
+    // path uses ChainConfig from chainRegistry.ts.
     factoryAddress: '0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f',
     routerAddress: '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D',
     wethAddress: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
