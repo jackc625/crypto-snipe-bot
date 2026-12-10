@@ -71,11 +71,19 @@ interface ProbeOut {
     secondAdded: string[];
 }
 
-function runProbe(first: Variant, vitestCase: string, opts: { dropLogLevel?: boolean; shell?: Record<string, string> } = {}): ProbeOut {
+interface ProbeOpts {
+    dropLogLevel?: boolean;
+    shell?: Record<string, string>;
+    /** The temp cwd's .env text (default FAKE_ENV_TEXT). */
+    envText?: string;
+}
+
+/** One probe run: its JSON result and its whole stdout and stderr. */
+function runProbeRaw(first: Variant, vitestCase: string, opts: ProbeOpts = {}): { out: ProbeOut; stdout: string; stderr: string } {
     const second: Variant = first === 'plain' ? 'legacy' : 'plain';
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-load-env-'));
     try {
-        fs.writeFileSync(path.join(tmp, '.env'), FAKE_ENV_TEXT);
+        fs.writeFileSync(path.join(tmp, '.env'), opts.envText ?? FAKE_ENV_TEXT);
         const args = [TS_NODE_BIN, '--transpile-only', PROBE, abs(loader), abs(byVariant(first)[0]), abs(byVariant(second)[0]), vitestCase];
         if (opts.dropLogLevel) args.push('--drop-log-level');
         const r = spawnRailedChild(process.execPath, args, {
@@ -86,10 +94,14 @@ function runProbe(first: Variant, vitestCase: string, opts: { dropLogLevel?: boo
         });
         expect(r.status, `probe ${first}/${vitestCase}: status ${String(r.status)}\nstderr:\n${r.stderr.slice(-2000)}`).toBe(0);
         const lines = r.stdout.split(/\r?\n/).filter((l) => l.trim() !== '');
-        return JSON.parse(lines[lines.length - 1]) as ProbeOut;
+        return { out: JSON.parse(lines[lines.length - 1]) as ProbeOut, stdout: r.stdout, stderr: r.stderr };
     } finally {
         fs.rmSync(tmp, { recursive: true, force: true });
     }
+}
+
+function runProbe(first: Variant, vitestCase: string, opts: ProbeOpts = {}): ProbeOut {
+    return runProbeRaw(first, vitestCase, opts).out;
 }
 
 describe('env loader (CLEAN-04, AC-14, AC-15, D-03)', () => {
@@ -136,6 +148,17 @@ describe('env loader (CLEAN-04, AC-14, AC-15, D-03)', () => {
         expect(runProbe('plain', 'unset', { shell: { FAKE_ENV_PROBE_KEY: 'from-shell' } })).toEqual({
             firstAdded: [],
             values: { FAKE_ENV_PROBE_KEY: 'from-shell', LOG_LEVEL: 'info' },
+            secondAdded: [],
+        });
+    });
+
+    // 25-REVIEW IN-02 (OD-77, D-13): "the shell wins" is an own-property check, as dotenv's populate
+    // makes it. `key in process.env` also matches Object.prototype names, so a .env key such as
+    // toLocaleString was treated as already set by the shell and never loaded.
+    it('IN-02: a .env key named like an Object.prototype member loads (own-property check, as dotenv populate)', { timeout: TEST_TIMEOUT_MS }, () => {
+        expect(runProbe('plain', 'unset', { dropLogLevel: true, envText: `${FAKE_ENV_TEXT}toLocaleString=from-fake-env-file\n` })).toEqual({
+            firstAdded: ['FAKE_ENV_PROBE_KEY', 'LOG_LEVEL', 'toLocaleString'],
+            values: { FAKE_ENV_PROBE_KEY: 'from-fake-env-file', LOG_LEVEL: 'debug' },
             secondAdded: [],
         });
     });
