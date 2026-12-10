@@ -3,8 +3,7 @@
 // In-memory session store with TTL-based expiry.
 
 import type { Request, Response, NextFunction } from 'express';
-import { timingSafeEqual } from 'crypto';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID, timingSafeEqual } from 'crypto';
 import { logger } from '../../utils/logger';
 
 const log = logger.child({ module: 'api:auth' });
@@ -54,7 +53,8 @@ export function loginHandler(req: Request, res: Response): void {
         return;
     }
 
-    const token = uuidv4();
+    // crypto.randomUUID(): an RFC 4122 v4 UUID from the CSPRNG, the same format uuid's v4() gave.
+    const token = randomUUID();
     sessions.set(token, { createdAt: Date.now() });
 
     const isProduction = process.env.NODE_ENV === 'production';
