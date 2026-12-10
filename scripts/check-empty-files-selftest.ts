@@ -192,6 +192,26 @@ const CASES: Case[] = [
             return expectReported(runCheck(repo.dir), file, 'the repo root');
         },
     },
+    {
+        letter: 'g',
+        title: 'a staged gitlink (a submodule commit, mode 160000) is skipped, not read as a blob',
+        check(repo, runCheck) {
+            // A commit ID this repository does not hold, as a submodule entry would carry.
+            repo.git('update-index', '--add', '--cacheinfo', `160000,${'1'.repeat(40)},vendor/mod`);
+            return expectPassed(runCheck(repo.dir), 'the repo root');
+        },
+    },
+    {
+        letter: 'h',
+        title: 'a staged blob whose size cannot be read refuses the commit (25-REVIEW IN-30: fail closed)',
+        check(repo, runCheck) {
+            // A regular-file entry naming a blob that is not in the object store: cat-file fails.
+            repo.git('update-index', '--add', '--cacheinfo', `100644,${'2'.repeat(40)},ghost.txt`);
+            const r = runCheck(repo.dir);
+            if (r.status === 1 && r.stderr.includes('could not read the staged size of ghost.txt')) return null;
+            return `from the repo root: expected exit 1 saying the size of ghost.txt could not be read, got ${describeRun(r)}`;
+        },
+    },
 ];
 
 function main(): number {
