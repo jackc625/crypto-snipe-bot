@@ -256,6 +256,27 @@ describe('scrub coverage (D-02)', () => {
         expect(essential.map((k) => k.toUpperCase()).every((k) => ESSENTIAL.includes(k) || /^VITEST|^CSB_RAIL_/.test(k))).toBe(true);
     });
 
+    // 25-REVIEW WR-51: keys that left .env.example (plan 25-11 removed the three explorer keys) and
+    // match no scrub prefix must still be scrubbed, as must any other secret-shaped name an old
+    // shell may export.
+    it('keys removed from .env.example and secret-shaped names are scrubbed by installRails (WR-51)', () => {
+        const planted = ['BSCSCAN_API_KEY', 'BASESCAN_API_KEY', 'ARBISCAN_API_KEY', 'CSBPROBE_VENDOR_API_KEY', 'CSBPROBE_PRIVATE_KEY', 'CSBPROBE_SECRET', 'CSBPROBE_BOT_TOKEN'];
+        const saved = new Map(planted.map((k) => [k, process.env[k]]));
+        const survived: string[] = [];
+        try {
+            for (const k of planted) process.env[k] = `planted-secret-probe-${process.pid}`;
+            core.installRails({ mode: 'full' });
+            for (const k of planted) if (process.env[k] !== undefined && process.env[k] !== sentinels[k]) survived.push(k);
+        } finally {
+            for (const [k, v] of saved) {
+                if (v === undefined) delete process.env[k];
+                else process.env[k] = v;
+            }
+            core.installRails({ mode: 'full' });
+        }
+        expect(survived).toEqual([]);
+    });
+
     // D-64 self-check: the key set holds every setting in the shared parser's tables, and the
     // parser-table read found keys (it throws, failing this test, on a missing or empty table).
     it("the key set holds every setting in the shared parser's tables (D-64)", () => {
