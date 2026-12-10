@@ -4,8 +4,11 @@
 // scripts/ and every audit tool under .planning/audit/tools/. Until this plan each of them refused
 // any Node but the one native-module ABI the better-sqlite3 12 binary was built for (the Phase 22
 // runtime). better-sqlite3 13 (plan 25-22) is N-API, so the ABI no longer decides anything;
-// the floor is the Node major the project runs on. NODE_FLOOR_MAJOR equals .nvmrc's major and the
-// floor of package.json engines.node (test/unit/nodeFloor.test.ts pins all three equal).
+// the floor is the Node major the project runs on. NODE_FLOOR_MAJOR equals the MAJOR of .nvmrc and
+// of package.json engines.node (test/unit/nodeFloor.test.ts pins the three majors equal). The check
+// is the major only, by design (D-10/OD-13): .nvmrc and engines name 26.15.0 (the 2026-12-07
+// security release), but these scripts accept any Node 26.x, including 26.0-26.14, and any later
+// major without a warning (25-REVIEW IN-32).
 //
 // Node built-ins only and no side effect at import. A tool imports this module first and calls
 // assertNodeFloor before its other imports (TypeScript's CommonJS output keeps statement order), so
@@ -15,7 +18,7 @@
 
 import * as fs from 'fs';
 
-/** The lowest Node major any script or audit tool runs on (.nvmrc's major, engines.node's floor). */
+/** The lowest Node major any script or audit tool runs on (the major of .nvmrc and of engines.node; minor and patch are not checked). */
 export const NODE_FLOOR_MAJOR = 26;
 
 interface NodeFloorOptions {
