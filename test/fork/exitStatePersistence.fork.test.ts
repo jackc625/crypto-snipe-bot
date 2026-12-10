@@ -78,6 +78,20 @@ import { resolveForkRpcUrl } from './helpers/forkRpcUrl';
 
 const PROVIDER_URL = 'http://127.0.0.1:8545';
 const FORK_RPC = resolveForkRpcUrl();
+// Plan 25-26: after every hardhat_reset the next block's base fee is set to FORK_BASE_FEE_WEI, as
+// test/fork/phase24/production-sell-replay.fork.test.ts pins it, and that block is mined so the
+// latest block carries it. The bot prices every send from the latest block's base fee and refuses
+// one above the chain's total gas-price ceiling (ETH_MAX_GAS_PRICE_GWEI, 100 gwei in test/.env.test,
+// plan 24-12); the 2023 pinned blocks' own base fees can be above it. Pool and token state stay
+// the pinned block's.
+const FORK_BASE_FEE_WEI = ethers.parseUnits('10', 'gwei');
+
+/** After a pin: the next block's base fee, mined, so the bot's fee read sees it (see FORK_BASE_FEE_WEI). */
+async function pinForkBaseFee(p: ethers.JsonRpcProvider): Promise<void> {
+    await p.send('hardhat_setNextBlockBaseFeePerGas', [ethers.toQuantity(FORK_BASE_FEE_WEI)]);
+    await p.send('evm_mine', []);
+}
+
 const WETH = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
 const UNISWAP_V2_ROUTER = '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D';
 
@@ -214,9 +228,15 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         ctx: any;
     } {
+        // Plan 25-26: the chain is the bot's own registry chain (test/.env.test), so every field the
+        // registry derives is the production one: gas carries plan 24-12's ceilings and tip floor/step
+        // (5eb04cf4, 9ba6384e), which the template alone lacks. Only the test's own choices below
+        // override it, as test/fork/phase24/production-sell-replay.fork.test.ts builds its chain.
+        const eth = chainRegistry.buildChainRegistry().get('eth');
+        if (!eth) throw new Error('exitStatePersistence setup: buildChainRegistry has no eth chain');
         const template = chainRegistry.CHAIN_TEMPLATES.eth;
         const chain = {
-            ...template,
+            ...eth,
             enabled: true,
             mevStrategy: 'passthrough' as const,
             mevConfig: { kind: 'passthrough' as const },
@@ -225,7 +245,6 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
             minLiquidityThreshold: template.defaultMinLiquidityThreshold,
             gasBuffer: template.defaultGasBuffer,
             blockAgeToleranceSec: template.defaultBlockAgeToleranceSec,
-            gas: template.gas,
             honeypotChecker: {
                 method: 'on-chain-contract' as const,
                 deployedAddress: undefined as string | undefined,
@@ -233,6 +252,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
                 maxSellTaxBps: 10000,
             },
             antiRug: {
+                ...eth.antiRug,
                 liveExecute: false,
                 lpRemovalPct: 50,
                 confirmBlocks: 0,
@@ -416,6 +436,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         // Clean fork at the settled tradeable block; fund the fork-only wallet;
         // interval-mine so passthrough tx.wait(3) confirmations advance.
         await provider.send('hardhat_reset', [{ forking: { jsonRpcUrl: FORK_RPC, blockNumber: forkBlock } }]);
+        await pinForkBaseFee(provider);
         await provider.send('hardhat_setBalance', [wallet.address, '0x' + ethers.parseEther('1000000').toString(16)]);
         await provider.send('evm_setIntervalMining', [500]);
 
