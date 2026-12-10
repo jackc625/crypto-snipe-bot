@@ -2662,21 +2662,6 @@ async function snipeNewPair(
     // 25-REVIEW IN-08: the verdict !== 'safe' early return above narrows honeypotResult to the safe
     // variant, so its evidence carries the tax bps; no null arm is reachable.
     const safeEvidence = honeypotResult.evidence;
-    await sendCtxAlert(
-        ctx,
-        buildV2NewTokenAlert({
-            symbol,
-            decimals,
-            nativeCurrency: ctx.chain.nativeCurrency,
-            nativeLiquidity,
-            locked,
-            hasLimits,
-            targetToken,
-            pairAddress,
-            explorerUrl: ctx.chain.explorerUrl,
-            honeypot: honeypotResult,
-        }),
-    );
 
     if (!locked || !sufficientLiquidity || !validMetadata || !canSwap || hasLimits || mutableResult.isMutable) {
         ctx.log.info(
@@ -2700,6 +2685,24 @@ async function snipeNewPair(
         );
         return;
     }
+
+    // 25-REVIEW PRE-A2 (OD-78, D-14): the New-Token alert goes out only once the safety bank has
+    // passed, so a launch the bank refuses never produces a "New Token Detected" alert.
+    await sendCtxAlert(
+        ctx,
+        buildV2NewTokenAlert({
+            symbol,
+            decimals,
+            nativeCurrency: ctx.chain.nativeCurrency,
+            nativeLiquidity,
+            locked,
+            hasLimits,
+            targetToken,
+            pairAddress,
+            explorerUrl: ctx.chain.explorerUrl,
+            honeypot: honeypotResult,
+        }),
+    );
 
     ctx.log.info({ token: targetToken, symbol }, 'All safety checks passed, buying');
 
@@ -3125,18 +3128,6 @@ async function snipeNewV3Pool(
     // 25-REVIEW IN-08: the verdict !== 'safe' early return above narrows honeypotResult to the safe
     // variant, so its evidence carries the tax bps; no null arm is reachable.
     const safeEvidence = honeypotResult.evidence;
-    await sendCtxAlert(
-        ctx,
-        buildV3NewTokenAlert({
-            symbol,
-            feeTier,
-            hasLimits,
-            targetToken,
-            poolAddress,
-            explorerUrl: ctx.chain.explorerUrl,
-            honeypot: honeypotResult,
-        }),
-    );
 
     if (!validMetadata || hasLimits || mutableResult.isMutable) {
         ctx.log.info(
@@ -3157,6 +3148,21 @@ async function snipeNewV3Pool(
         );
         return;
     }
+
+    // 25-REVIEW PRE-A2 (OD-78, D-14): as on V2, the New V3 Token alert goes out only once the safety
+    // bank has passed.
+    await sendCtxAlert(
+        ctx,
+        buildV3NewTokenAlert({
+            symbol,
+            feeTier,
+            hasLimits,
+            targetToken,
+            poolAddress,
+            explorerUrl: ctx.chain.explorerUrl,
+            honeypot: honeypotResult,
+        }),
+    );
 
     ctx.log.info({ token: targetToken, symbol, feeTier }, 'All V3 safety checks passed, buying');
 
