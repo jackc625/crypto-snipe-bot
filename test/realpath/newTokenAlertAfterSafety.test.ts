@@ -55,9 +55,7 @@ describe('PRE-A2: the New-Token alert is sent only after the safety bank passes'
             maxSteps: 20_000,
         });
         await stepFor(5_000);
-        expect(skipLine('Safety checks failed, skipping')?.checks, 'the bank refused on the mutable gate').toEqual(
-            expect.objectContaining({ mutable: true }),
-        );
+        expect(skipLine('Safety checks failed, skipping')?.checks, 'the bank refused on the mutable gate').toEqual(expect.objectContaining({ mutable: true }));
         expect(sc.node.submitted, 'no buy was sent').toHaveLength(0);
         expect(newTokenAlerts('*New Token Detected!*'), 'no New Token alert for a refused launch').toEqual([]);
     });
