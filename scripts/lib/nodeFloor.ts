@@ -16,7 +16,7 @@
 import * as fs from 'fs';
 
 /** The lowest Node major any script or audit tool runs on (.nvmrc's major, engines.node's floor). */
-const NODE_FLOOR_MAJOR = 26;
+export const NODE_FLOOR_MAJOR = 26;
 
 interface NodeFloorOptions {
     /** The tool's refusal code, printed after "refused:" (for example DB_UPGRADE_BAD_RUNTIME). */
@@ -26,18 +26,18 @@ interface NodeFloorOptions {
 }
 
 /** The major of a Node version such as "26.15.0" or "v26.15.0"; NaN when it cannot be read. */
-function nodeMajor(version: string = process.versions.node): number {
+export function nodeMajor(version: string = process.versions.node): number {
     const m = /^v?(\d+)(?:\.|$)/.exec(version);
     return m === null ? Number.NaN : Number(m[1]);
 }
 
 /** True when the version is at or above the floor. An unreadable version is below it (fail closed). */
-function isAtNodeFloor(version: string = process.versions.node): boolean {
+export function isAtNodeFloor(version: string = process.versions.node): boolean {
     return nodeMajor(version) >= NODE_FLOOR_MAJOR;
 }
 
 /** The refusal line for `version` (without the newline), or null when the version is at or above the floor. */
-function nodeFloorRefusal(tool: string, opts: NodeFloorOptions = {}, version: string = process.versions.node): string | null {
+export function nodeFloorRefusal(tool: string, opts: NodeFloorOptions = {}, version: string = process.versions.node): string | null {
     if (isAtNodeFloor(version)) return null;
     const code = opts.code === undefined ? '' : `${opts.code}: `;
     return `${tool}: refused: ${code}requires Node ${NODE_FLOOR_MAJOR} or newer (.nvmrc); this is Node v${version.replace(/^v/, '')}`;
