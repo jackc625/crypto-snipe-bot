@@ -30,6 +30,8 @@
 //   (4) DB tripwire (D-04): the better-sqlite3 native addon `Database` constructor (found in
 //       require.cache after one ':memory:' open) throws RAIL_DB_TRIPWIRE for any filename
 //       inside <protected root>/data/; ATTACH / VACUUM INTO / backup() targets are checked too.
+//       An open by file descriptor (better-sqlite3 13: `new Database(fd, { journalFd })`) carries
+//       no path to check, so it is refused outright (25-REVIEW WR-50; no production path uses it).
 //   (5) network deny (Claude's Discretion): one choke point at net.Socket.prototype.connect
 //       (`!!options.path` pipe test), plus dns lookup/resolve and dgram send/connect. Mode
 //       'full' denies every non-loopback destination; mode 'fork' denies Telegram only
@@ -1031,6 +1033,14 @@ function wrapAddon(addon) {
         // The `anonymous` flag is not trusted: both names are checked unless '' / ':memory:'.
         checkDbFilenameOrThrow(args[0], 'open');
         checkDbFilenameOrThrow(args[1], 'open');
+        // better-sqlite3 13 (lib/database.js:69): (..., verbose, buffer, fd, journalFd). A descriptor
+        // carries no path the rail can check (the filename is the literal 'fd:<n>'), and a descriptor
+        // opened through a junction or symlink alias of data/ would reach the live DB, so any
+        // descriptor open is refused (25-REVIEW WR-50). No src/ or test path opens by descriptor.
+        if ((args[8] !== null && args[8] !== undefined) || (args[9] !== null && args[9] !== undefined)) {
+            ledgerAppend({ kind: 'db-tripwire', target: { via: 'open by file descriptor', path: '<fd>' } });
+            throw dbBlockedError('by file descriptor (only a path can be checked)', dataDirForMessage());
+        }
         return Reflect.construct(orig, args, new.target === wrapped ? orig : new.target);
     };
     wrapped.prototype = proto;
