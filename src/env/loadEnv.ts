@@ -19,7 +19,11 @@
 //   left unset.
 // - The path, override and quiet options are passed explicitly, so DOTENV_PATH / DOTENV_OVERRIDE
 //   in a shell cannot redirect the load or make the file override the shell (dotenv 18 reads them
-//   when the options are absent; 25-RESEARCH.md Pitfall 14).
+//   when the options are absent; 25-RESEARCH.md Pitfall 14). dotenv 18 reads six options from
+//   DOTENV_* / DOTENV_CONFIG_* when absent: PATH, OVERRIDE and QUIET are pinned here; ENCODING,
+//   FAST and DEBUG are NOT, so a shell DOTENV_ENCODING can make the file yield no keys and
+//   DOTENV_DEBUG prints key names (25-REVIEW IN-01; pinning them is an operator ruling, because
+//   it changes what such a shell loads).
 //
 // Once only (AC-14): the first call marks a Symbol.for global, so a second call does nothing, also
 // when one entry point imports another or a second copy of this module is loaded.
