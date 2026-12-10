@@ -103,6 +103,11 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
     // working: the wrapper successfully detects the honeypot and refuses to
     // recommend the buy. We assert only verdict !== 'safe' and probeResults
     // length === 3 per D-AGGREGATION.
+    // 25-REVIEW PRE-D3: the modes whose LP add is known to revert, with the revert they give. Any other
+    // failed LP add fails the case: with no pool every buy reverts, so verdict !== 'safe' would pass for
+    // any reason and prove nothing about the mode.
+    const LP_ADD_REVERTS: Readonly<Record<number, RegExp>> = { 1: /ds-math-sub-underflow/, 2: /TRANSFER_FROM_FAILED|MAX_WALLET/ };
+
     describe.each([0, 1, 2, 3])('V2 mode %i', (mode) => {
         it(`verdict !== 'safe' when deployed against real Uniswap V2 on fork`, async () => {
             // Deploy Honeypot.sol(name, symbol, mode, 0). Modes 0-3 ignore amountTierThreshold.
@@ -144,7 +149,13 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
                 // because max-wallet rejects the LP-add transfer) end
                 // up here. The wrapper still asserts unsafe via the buy
                 // leg failing at the router level (no pool).
-                console.log(`mode ${mode}: addLiquidityETH failed (expected for some modes): ${(e as Error).message?.slice(0, 80)}`);
+                const lpErr = e as { message?: string; reason?: string; shortMessage?: string };
+                const text = `${lpErr.message ?? ''} ${lpErr.reason ?? ''} ${lpErr.shortMessage ?? ''}`;
+                const expected = LP_ADD_REVERTS[mode];
+                if (!expected || !expected.test(text)) {
+                    throw new Error(`mode ${mode}: addLiquidityETH failed unexpectedly, so the case would prove nothing about the mode: ${text.slice(0, 200)}`);
+                }
+                console.log(`mode ${mode}: addLiquidityETH failed as expected for this mode: ${text.slice(0, 80)}`);
             }
 
             // Now invoke the wrapper. Build a ctx shape that satisfies what

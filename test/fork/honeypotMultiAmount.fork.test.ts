@@ -128,7 +128,14 @@ describe('Phase 18 plan 18-09 Task 3 — multi-amount fork tests (mode-4 amountT
             // (100000 tokens >> 30 token threshold). That's expected;
             // the wrapper still fails-closed at the buy leg because
             // there's no pool to route through.
-            console.log(`mode-4 honeypot addLiquidityETH failed (expected if threshold is low): ${(e as Error).message?.slice(0, 80)}`);
+            // 25-REVIEW PRE-D3: only the mode-4 threshold block is an expected failure; anything else fails
+            // the case (with no pool, a not-safe verdict would prove nothing about the amount tiers).
+            const lpErr = e as { message?: string; reason?: string; shortMessage?: string };
+            const text = `${lpErr.message ?? ''} ${lpErr.reason ?? ''} ${lpErr.shortMessage ?? ''}`;
+            if (!/TRANSFER_FROM_FAILED|AMOUNT_TIER_BLOCKED/.test(text)) {
+                throw new Error(`mode-4 honeypot addLiquidityETH failed unexpectedly: ${text.slice(0, 200)}`);
+            }
+            console.log(`mode-4 honeypot addLiquidityETH failed (expected if threshold is low): ${text.slice(0, 80)}`);
         }
 
         return honeypotAddr;
