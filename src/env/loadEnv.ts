@@ -22,6 +22,12 @@
 //   changes the load: PATH (no redirect), OVERRIDE (the file never overrides the shell), QUIET
 //   (dotenv prints nothing itself), ENCODING utf8 (a DOTENV_ENCODING cannot make the file yield no
 //   keys), DEBUG off (no key names printed) and FAST off (always dotenv's default parser).
+// - A failed read is never silent (25-REVIEW WR-01, OD-77, D-13). dotenv returns the read error
+//   instead of throwing; the loader writes one stderr line naming the path. ENOENT (no .env, a
+//   legitimate shell-only setup) reads `env: no .env at <path>; using the shell environment only`;
+//   any other error (EBUSY, EACCES, EISDIR, ...) reads `env: .env at <path> could not be read
+//   (<code>); using the shell environment only`. stderr, not the logger: this module runs before
+//   src/utils/logger.ts loads, and stdout stays clean for --json output.
 //
 // Once only (AC-14): the first call marks a Symbol.for global, so a second call does nothing, also
 // when one entry point imports another or a second copy of this module is loaded.
@@ -42,8 +48,9 @@ export function loadEnvOnce(opts: { holdBack?: readonly string[] } = {}): void {
     g[ENV_LOADED] = true;
     if (process.env.VITEST) return;
     const fromFile: Record<string, string> = {};
-    dotenv.config({
-        path: path.resolve(process.cwd(), '.env'),
+    const envPath = path.resolve(process.cwd(), '.env');
+    const res = dotenv.config({
+        path: envPath,
         processEnv: fromFile,
         override: false,
         quiet: true,
@@ -51,6 +58,15 @@ export function loadEnvOnce(opts: { holdBack?: readonly string[] } = {}): void {
         debug: false,
         fast: false,
     });
+    if (res.error) {
+        const code = res.error.code || res.error.message;
+        process.stderr.write(
+            code === 'ENOENT'
+                ? `env: no .env at ${envPath}; using the shell environment only\n`
+                : `env: .env at ${envPath} could not be read (${code}); using the shell environment only\n`,
+        );
+        return;
+    }
     const holdBack = opts.holdBack ?? [];
     for (const [key, value] of Object.entries(fromFile)) {
         if (holdBack.includes(key)) continue;
