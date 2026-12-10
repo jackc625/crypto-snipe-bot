@@ -1,4 +1,5 @@
 import { spawn, execSync, ChildProcess } from 'child_process';
+import * as fs from 'fs';
 import * as path from 'path';
 import { ethers } from 'ethers';
 import { requireRealMainnetGate } from './helpers/realMainnetGate';
@@ -31,9 +32,18 @@ export async function setup() {
         throw new Error(`Hardhat compile error: ${redactForkError(err, rpcUrl)}`);
     }
 
-    hardhatProcess = spawn('npx', ['hardhat', 'node', '--fork', rpcUrl, '--port', '8545'], {
+    // 25-REVIEW PRE-D2: Hardhat's own CLI under this Node, with no shell and no --fork argument. The
+    // archive URL (API key included) stays off the command line, so it is not in the OS process list
+    // and a shell metacharacter in it (an & in a query string) cannot break or inject on cmd.exe. The
+    // node forks from ETH_FORK_RPC_URL, which buildHardhatChildEnv carries from the shell and
+    // contracts/hardhat.config.ts reads (networks.hardhat.forking), the same URL resolveForkRpcUrl
+    // returned above.
+    const hardhatPkgDir = path.resolve(__dirname, '..', '..', 'contracts', 'node_modules', 'hardhat');
+    const hardhatBin = (JSON.parse(fs.readFileSync(path.join(hardhatPkgDir, 'package.json'), 'utf8')) as { bin: { hardhat: string } }).bin.hardhat;
+    hardhatProcess = spawn(process.execPath, [path.join(hardhatPkgDir, hardhatBin), 'node', '--port', '8545'], {
         stdio: 'pipe',
-        shell: true,
+        shell: false,
+        windowsHide: true,
         cwd: path.resolve(__dirname, '..', '..', 'contracts'),
         env: buildHardhatChildEnv(process.env),
     });

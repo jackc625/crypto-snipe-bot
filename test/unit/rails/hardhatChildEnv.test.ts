@@ -120,7 +120,13 @@ describe('test/fork/setup.ts child launches (AST, setup() is never called)', () 
         const hardhatCalls = calls.filter((c) => !c.arguments[0].getText(sf).includes('taskkill'));
         const launches = hardhatCalls.map((c) => c.getText(sf).replace(/\s+/g, ' '));
         expect(launches.some((t) => t.startsWith("execSync('npx hardhat compile"))).toBe(true);
-        expect(launches.some((t) => t.startsWith("spawn('npx', ['hardhat', 'node'"))).toBe(true);
+        // 25-REVIEW PRE-D2: the node launch runs Hardhat's own CLI under this Node with no shell, and the
+        // archive URL is not on its command line (the node forks from ETH_FORK_RPC_URL in the child env).
+        const nodeLaunch = launches.find((t) => t.startsWith("spawn(process.execPath, [path.join(hardhatPkgDir, hardhatBin), 'node'"));
+        expect(nodeLaunch, 'the Hardhat node launch').toBeDefined();
+        expect(nodeLaunch).toContain('shell: false');
+        expect(nodeLaunch).not.toContain('--fork');
+        expect(nodeLaunch).not.toContain('rpcUrl');
         for (const call of hardhatCalls) {
             const opts = call.arguments[call.arguments.length - 1] as ts.ObjectLiteralExpression;
             const cwdProp = opts.properties.find((p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && p.name.getText(sf) === 'cwd');
