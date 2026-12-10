@@ -32,7 +32,8 @@ function main(): void {
     const [preload, chain, token, amount] = args;
     const tmp = fs.realpathSync.native(os.tmpdir());
     const rel = path.relative(tmp, path.resolve(preload));
-    if (!path.isAbsolute(preload) || rel === '' || rel.startsWith('..') || path.isAbsolute(rel) || !preload.endsWith('.cjs')) fail(`the preload is not a .cjs file inside the temp folder: ${JSON.stringify(preload)}`);
+    if (!path.isAbsolute(preload) || rel === '' || rel.startsWith('..') || path.isAbsolute(rel) || !preload.endsWith('.cjs'))
+        fail(`the preload is not a .cjs file inside the temp folder: ${JSON.stringify(preload)}`);
     if (!fs.existsSync(preload)) fail(`the preload does not exist: ${JSON.stringify(preload)}`);
     // The rails entry must already be first on NODE_OPTIONS (spawnRailedChild puts it there): the seam is
     // only ever added after it.

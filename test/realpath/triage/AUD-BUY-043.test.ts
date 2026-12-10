@@ -50,7 +50,8 @@ const WRITE_FAULT = 'injected write fault: chain_state';
 
 function deployContracts(sc: Scenario): void {
     sc.node.setCode(sc.checker, CONTRACT_CODE);
-    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3]) if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, CONTRACT_CODE);
+    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3])
+        if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, CONTRACT_CODE);
 }
 
 /** An open position from the real snipe path, then a process death and a restart on the same file. */
@@ -99,7 +100,9 @@ async function bootAsMain(sc: Scenario): Promise<BootOutcome> {
         );
         await stepUntil(started, { maxSteps: 20_000 });
         await stepFor(40_000);
-        const completed = recordedLogs().slice(fromLog).some((l) => l.msg === 'Multi-chain bot fully started');
+        const completed = recordedLogs()
+            .slice(fromLog)
+            .some((l) => l.msg === 'Multi-chain bot fully started');
         if (completed) expect(sc.graph.bot.beginControlledShutdown('aud-buy-043 test end')).toBe(true);
         return { startupFailures: exits.length, stderr, completed, fromLog, fromAlert };
     } finally {
@@ -117,37 +120,47 @@ function notArmedAlerts(from: number, needle: string): number {
 }
 
 describe('AUD-BUY-043: one failed anti-rug registration or arm at resume aborts the boot with no alert and no controlled shutdown', () => {
-    it('position-register-throw-aborts-boot: a position whose anti-rug registration throws at the resume fails the whole start (exit at once, no alert, the chain never armed)', { timeout: 120_000 }, async (ctx) => {
-        const { sc, tradeId } = await heldPositionAcrossRestart();
-        // A damaged row: the stored pool address is a blob, not text, so the registration throws.
-        sc.graph.db.prepare("UPDATE lp_baseline SET pair_or_pool_address = X'00' WHERE trade_id = ?").run(tradeId);
-        const out = await bootAsMain(sc);
-        const chainArmed = recordedLogs()
-            .slice(out.fromLog)
-            .some((l) => l.obj?.op === 'antirug.listener.armed-no-positions' || l.obj?.op === 'antirug.listener.subscribed');
+    it(
+        'position-register-throw-aborts-boot: a position whose anti-rug registration throws at the resume fails the whole start (exit at once, no alert, the chain never armed)',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const { sc, tradeId } = await heldPositionAcrossRestart();
+            // A damaged row: the stored pool address is a blob, not text, so the registration throws.
+            sc.graph.db.prepare("UPDATE lp_baseline SET pair_or_pool_address = X'00' WHERE trade_id = ?").run(tradeId);
+            const out = await bootAsMain(sc);
+            const chainArmed = recordedLogs()
+                .slice(out.fromLog)
+                .some((l) => l.obj?.op === 'antirug.listener.armed-no-positions' || l.obj?.op === 'antirug.listener.subscribed');
 
-        // closes-finding: AUD-BUY-043
-        fixedBug(ctx, 'AUD-BUY-043', {
-            claim: 'position-register-throw-aborts-boot',
-            correct: { startupFailures: 0, completed: true, notArmedAlerts: 1, chainArmed: true },
-            actual: { startupFailures: out.startupFailures, completed: out.completed, notArmedAlerts: notArmedAlerts(out.fromAlert, sc.token), chainArmed },
-        });
-        // The failure observed is the damaged row's registration throw.
-        if (out.startupFailures > 0) expect(out.stderr.join('')).toMatch(/toLowerCase is not a function/);
-    });
+            // closes-finding: AUD-BUY-043
+            fixedBug(ctx, 'AUD-BUY-043', {
+                claim: 'position-register-throw-aborts-boot',
+                correct: { startupFailures: 0, completed: true, notArmedAlerts: 1, chainArmed: true },
+                actual: { startupFailures: out.startupFailures, completed: out.completed, notArmedAlerts: notArmedAlerts(out.fromAlert, sc.token), chainArmed },
+            });
+            // The failure observed is the damaged row's registration throw.
+            if (out.startupFailures > 0) expect(out.stderr.join('')).toMatch(/toLowerCase is not a function/);
+        },
+    );
 
-    it('chain-arm-throw-aborts-boot: a chain whose anti-rug arm throws at the resume fails the whole start (exit at once, no alert)', { timeout: 120_000 }, async (ctx) => {
-        const { sc } = await heldPositionAcrossRestart();
-        sc.graph.db.exec(`CREATE TRIGGER csb_fault_chain_state BEFORE UPDATE OF antirug_dry_run_started ON chain_state BEGIN SELECT RAISE(ABORT, '${WRITE_FAULT}'); END;`);
-        const out = await bootAsMain(sc);
+    it(
+        'chain-arm-throw-aborts-boot: a chain whose anti-rug arm throws at the resume fails the whole start (exit at once, no alert)',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const { sc } = await heldPositionAcrossRestart();
+            sc.graph.db.exec(
+                `CREATE TRIGGER csb_fault_chain_state BEFORE UPDATE OF antirug_dry_run_started ON chain_state BEGIN SELECT RAISE(ABORT, '${WRITE_FAULT}'); END;`,
+            );
+            const out = await bootAsMain(sc);
 
-        // closes-finding: AUD-BUY-043
-        fixedBug(ctx, 'AUD-BUY-043', {
-            claim: 'chain-arm-throw-aborts-boot',
-            correct: { startupFailures: 0, completed: true, chainNotArmedAlerts: 1 },
-            actual: { startupFailures: out.startupFailures, completed: out.completed, chainNotArmedAlerts: notArmedAlerts(out.fromAlert, sc.chain) },
-        });
-        // The failure observed is the injected one.
-        if (out.startupFailures > 0) expect(out.stderr.join('')).toContain(WRITE_FAULT);
-    });
+            // closes-finding: AUD-BUY-043
+            fixedBug(ctx, 'AUD-BUY-043', {
+                claim: 'chain-arm-throw-aborts-boot',
+                correct: { startupFailures: 0, completed: true, chainNotArmedAlerts: 1 },
+                actual: { startupFailures: out.startupFailures, completed: out.completed, chainNotArmedAlerts: notArmedAlerts(out.fromAlert, sc.chain) },
+            });
+            // The failure observed is the injected one.
+            if (out.startupFailures > 0) expect(out.stderr.join('')).toContain(WRITE_FAULT);
+        },
+    );
 });

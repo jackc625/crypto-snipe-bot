@@ -67,11 +67,10 @@ import { applyGasMultiplier } from './utils/mevStrategies/types';
 import { FeeMarketUnavailableError, latestFeeMarket } from './utils/mevStrategies/reconciliation';
 import { ENV_NUMBER_SPECS, EnvNumberError, readEnvNumber } from './utils/envNumber';
 import { redactText } from './utils/redact';
-// Type-only import to avoid loading chainRegistry's runtime module body
-// (which transitively triggers `dotenv.config()` via src/utils/provider.ts ->
-// src/config.ts). The runtime import would re-inject .env values mid-test
-// and clobber tests that explicitly `delete process.env.X` in beforeEach.
-// `getEnabledChains` is inlined below to keep preflight self-contained.
+// Type-only import: preflight needs only the ChainConfig type, not
+// chainRegistry's runtime module body (which loads src/utils/provider.ts and
+// src/config.ts with it). `getEnabledChains` is inlined below to keep
+// preflight self-contained.
 import type { ChainConfig } from './chainRegistry';
 
 /**
@@ -102,7 +101,7 @@ export type PreflightRegistry = Map<string, PreflightChain>;
 // shape; same behavior. Generic over the chain element type so the helper
 // works for any Map whose values carry the `enabled` flag.
 function getEnabledChains<T extends { enabled: boolean }>(registry: Map<string, T>): T[] {
-    return [...registry.values()].filter(c => c.enabled);
+    return [...registry.values()].filter((c) => c.enabled);
 }
 
 const log = logger.child({ module: 'preflight' });
@@ -227,17 +226,13 @@ export async function checkWalletBalance(chain: PreflightChain): Promise<Preflig
     }
     try {
         const balance = await chain.httpProvider.getBalance(chain.wallet.address);
-        const floor =
-            ethers.parseEther(chain.snipeAmount) * BigInt(maxOpen) +
-            ethers.parseEther(chain.gasBuffer);
+        const floor = ethers.parseEther(chain.snipeAmount) * BigInt(maxOpen) + ethers.parseEther(chain.gasBuffer);
         const passed = balance >= floor;
         return {
             chain: chain.name,
             check: 'wallet-balance',
             passed,
-            reason: passed
-                ? undefined
-                : `wallet balance below floor: ${ethers.formatEther(balance)} < ${ethers.formatEther(floor)} ${chain.nativeCurrency}`,
+            reason: passed ? undefined : `wallet balance below floor: ${ethers.formatEther(balance)} < ${ethers.formatEther(floor)} ${chain.nativeCurrency}`,
             details: {
                 balance: ethers.formatEther(balance),
                 floor: ethers.formatEther(floor),
@@ -302,12 +297,7 @@ export interface WorstCasePublicExitGasInputs {
  * a buy-time gate should be STRICTLY MORE conservative than the live clamp.
  */
 export function computeWorstCasePublicExitGas(inputs: WorstCasePublicExitGasInputs): bigint {
-    const {
-        baseFeeWei,
-        sellGasLimit,
-        approvalGasLimit = EXIT_GATE_APPROVAL_GAS_LIMIT,
-        sellGasBuffer = EXIT_GATE_SELL_GAS_BUFFER_DEFAULT,
-    } = inputs;
+    const { baseFeeWei, sellGasLimit, approvalGasLimit = EXIT_GATE_APPROVAL_GAS_LIMIT, sellGasBuffer = EXIT_GATE_SELL_GAS_BUFFER_DEFAULT } = inputs;
     // Normal-priced public exit: base fee × buffer (NO private priority-fee term).
     const bufferedBaseFee = (applyGasMultiplier(baseFeeWei, sellGasBuffer) ?? baseFeeWei) as bigint;
     // A public sell may need a one-time approval; reserve its gas at the same price.
@@ -399,10 +389,7 @@ export async function checkEntryExitAffordability(
     try {
         // Fail-closed posture: both reads inside the try so a throw on EITHER
         // refuses the snipe (T-21.2-GATE-RPCFAIL). Parallel for one round-trip.
-        const [balance, fees] = await Promise.all([
-            chain.httpProvider.getBalance(chain.wallet.address),
-            readEntryFees(chain),
-        ]);
+        const [balance, fees] = await Promise.all([chain.httpProvider.getBalance(chain.wallet.address), readEntryFees(chain)]);
         const { baseFeeWei, maxBuyFeeWei } = fees;
 
         // 21.3-06 / CR-01: price the floor against the REAL buy value. buyValueWei is
@@ -508,9 +495,7 @@ export async function checkRpcChainId(chain: PreflightChain): Promise<PreflightR
             chain: chain.name,
             check: 'rpc-chainid',
             passed,
-            reason: passed
-                ? undefined
-                : `chainId mismatch: expected ${chain.chainId}, got ${got}`,
+            reason: passed ? undefined : `chainId mismatch: expected ${chain.chainId}, got ${got}`,
             details: { expected: chain.chainId, got },
         };
     } catch (err) {
@@ -547,9 +532,7 @@ export async function checkRpcBlockAge(chain: PreflightChain): Promise<Preflight
             chain: chain.name,
             check: 'rpc-block-age',
             passed,
-            reason: passed
-                ? undefined
-                : `RPC block tip stale: ${blockAgeSec}s > ${chain.blockAgeToleranceSec}s tolerance`,
+            reason: passed ? undefined : `RPC block tip stale: ${blockAgeSec}s > ${chain.blockAgeToleranceSec}s tolerance`,
             details: { blockAgeSec, toleranceSec: chain.blockAgeToleranceSec },
         };
     } catch (err) {
@@ -584,9 +567,7 @@ export async function checkMevHealth(chain: PreflightChain): Promise<PreflightRe
             chain: chain.name,
             check: 'mev-health',
             passed: healthy,
-            reason: healthy
-                ? undefined
-                : `MEV health check failed for strategy ${chain.mevStrategy}`,
+            reason: healthy ? undefined : `MEV health check failed for strategy ${chain.mevStrategy}`,
             details: { strategy: chain.mevStrategy },
         };
     } catch (err) {
@@ -611,7 +592,7 @@ export async function checkHoneypotCheckerCode(chain: PreflightChain): Promise<P
             chain: chain.name,
             check: 'honeypot-checker-code',
             passed: false,
-            reason: `HoneypotChecker not deployed for ${chain.name} — see ${REMEDIATION_DOC} — run npx ts-node scripts/deploy-honeypot-checker.ts ${chain.name}`,
+            reason: `HoneypotChecker not deployed for ${chain.name} — see ${REMEDIATION_DOC} — run cd contracts && npx ts-node scripts/deploy-honeypot-checker.ts ${chain.name}`,
             details: { address: null },
         };
     }
@@ -624,7 +605,7 @@ export async function checkHoneypotCheckerCode(chain: PreflightChain): Promise<P
             passed,
             reason: passed
                 ? undefined
-                : `HoneypotChecker has no code at ${address} (EOA / undeployed) — see ${REMEDIATION_DOC} — run npx ts-node scripts/deploy-honeypot-checker.ts ${chain.name}`,
+                : `HoneypotChecker has no code at ${address} (EOA / undeployed) — see ${REMEDIATION_DOC} — run cd contracts && npx ts-node scripts/deploy-honeypot-checker.ts ${chain.name}`,
             details: { address, code },
         };
     } catch (err) {
@@ -662,10 +643,7 @@ export async function checkAntiRugLiveGate(
     let row: { antirug_dry_run_started?: number | null } | undefined;
     try {
         row =
-            dryRunStarted ??
-            ((await import('./utils/db')).getAntirugDryRunStarted.get(chain.name) as
-                | { antirug_dry_run_started?: number | null }
-                | undefined);
+            dryRunStarted ?? ((await import('./utils/db')).getAntirugDryRunStarted.get(chain.name) as { antirug_dry_run_started?: number | null } | undefined);
     } catch (err) {
         return {
             chain: chain.name,
@@ -732,7 +710,7 @@ export function validateCrossEnvRules(): PreflightResult[] {
     // ENABLED_CHAINS is consulted by Rule 1, Rule 2, and Rule 4 — parse once.
     const enabledChains = (process.env.ENABLED_CHAINS || '')
         .split(',')
-        .map(s => s.trim().toLowerCase())
+        .map((s) => s.trim().toLowerCase())
         .filter(Boolean);
 
     // Rule 1: ENABLED_CHAINS includes eth ⇔ FLASHBOTS_AUTH_KEY non-empty
@@ -765,13 +743,8 @@ export function validateCrossEnvRules(): PreflightResult[] {
 
     // Rule 3: TELEGRAM_API_ID set ⇒ full 5-tuple complete
     if (process.env.TELEGRAM_API_ID) {
-        const tuple = [
-            'TELEGRAM_API_HASH',
-            'TELEGRAM_SESSION',
-            'TELEGRAM_BOT_TOKEN',
-            'TELEGRAM_CHAT_ID',
-        ];
-        const missing = tuple.filter(k => !process.env[k]);
+        const tuple = ['TELEGRAM_API_HASH', 'TELEGRAM_SESSION', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID'];
+        const missing = tuple.filter((k) => !process.env[k]);
         if (missing.length > 0) {
             results.push({
                 chain: 'global',
@@ -917,9 +890,9 @@ function printPreflightSummary(results: PreflightResult[]): void {
         byChain.set(r.chain, bucket);
     }
     for (const [chain, list] of byChain) {
-        const passed = list.filter(r => r.passed).length;
+        const passed = list.filter((r) => r.passed).length;
         const failed = list.length - passed;
-        log.info({ chain, passed, failed, checks: list.map(r => ({ check: r.check, passed: r.passed })) }, `Preflight summary for ${chain}`);
+        log.info({ chain, passed, failed, checks: list.map((r) => ({ check: r.check, passed: r.passed })) }, `Preflight summary for ${chain}`);
     }
 }
 
@@ -955,7 +928,10 @@ function preflightDbStep(dbPath: string, chains: string[]): { result: PreflightR
     try {
         facts = readPreflightDbFacts(dbPath, { staleCutoffSec: staleCutoffSec(), chains });
     } catch (err) {
-        return { result: { ...base, passed: false, reason: `database read (through a probe copy) threw: ${errorText(err)}`, details: { err: errorText(err) } }, facts: null };
+        return {
+            result: { ...base, passed: false, reason: `database read (through a probe copy) threw: ${errorText(err)}`, details: { err: errorText(err) } },
+            facts: null,
+        };
     }
     const vitest = !!process.env.VITEST;
     if (vitest && (!facts.exists || facts.userVersion === null || facts.userVersion === 0)) {
@@ -975,13 +951,22 @@ function preflightDbStep(dbPath: string, chains: string[]): { result: PreflightR
             { vitest, current: CURRENT_SCHEMA_VERSION },
         );
     } catch (err) {
-        return { result: { ...base, passed: false, reason: errorText(err), details: { userVersion: facts.userVersion, current: CURRENT_SCHEMA_VERSION } }, facts };
+        return {
+            result: { ...base, passed: false, reason: errorText(err), details: { userVersion: facts.userVersion, current: CURRENT_SCHEMA_VERSION } },
+            facts,
+        };
     }
     const items: string[] = [];
-    if (facts.userVersion !== null && facts.userVersion < CURRENT_SCHEMA_VERSION) items.push(`schema upgrade pending: ${facts.userVersion} → ${CURRENT_SCHEMA_VERSION}`);
+    if (facts.userVersion !== null && facts.userVersion < CURRENT_SCHEMA_VERSION)
+        items.push(`schema upgrade pending: ${facts.userVersion} → ${CURRENT_SCHEMA_VERSION}`);
     if (facts.legacyMainnetRows > 0) items.push(`legacy data pending: ${facts.legacyMainnetRows} trades row(s) stamped chain 'mainnet' to rewrite to 'eth'`);
     if (facts.legacyJsonPending) items.push('legacy data pending: .bot-state.json to import into the empty trades table');
-    const details = { userVersion: facts.userVersion, current: CURRENT_SCHEMA_VERSION, legacyMainnetRows: facts.legacyMainnetRows, legacyJsonPending: facts.legacyJsonPending };
+    const details = {
+        userVersion: facts.userVersion,
+        current: CURRENT_SCHEMA_VERSION,
+        legacyMainnetRows: facts.legacyMainnetRows,
+        legacyJsonPending: facts.legacyJsonPending,
+    };
     if (items.length === 0) return { result: { ...base, passed: true, details }, facts };
     return { result: { ...base, passed: true, note: pendingUpgradeNote(items), details }, facts };
 }
@@ -1015,7 +1000,10 @@ export async function preflightDryRun(
     // Phase 1b (CLI only): the read-only database step.
     let facts: PreflightDbFacts | null = null;
     if (opts.dbPath !== undefined) {
-        const step = preflightDbStep(opts.dbPath, getEnabledChains(registry).map((c) => c.name));
+        const step = preflightDbStep(
+            opts.dbPath,
+            getEnabledChains(registry).map((c) => c.name),
+        );
         results.push(step.result);
         facts = step.facts;
     }
@@ -1072,7 +1060,7 @@ export async function preflight(registry: PreflightRegistry): Promise<void> {
     const results = await preflightDryRun(registry);
     printPreflightSummary(results);
 
-    const failed = results.filter(r => !r.passed);
+    const failed = results.filter((r) => !r.passed);
     if (failed.length > 0) {
         // CR-03 fix: previously `await sendTelegramAlert(...)` ran inside the for-loop,
         // so a hung Telegram (the exact condition where you most need fast preflight)
@@ -1091,20 +1079,13 @@ export async function preflight(registry: PreflightRegistry): Promise<void> {
                 `Preflight failed: ${r.check} on ${r.chain}`,
             );
         }
-        const alertPromises = failed.map(r =>
+        const alertPromises = failed.map((r) =>
             Promise.race<void>([
-                sendTelegramAlert(
-                    `*PREFLIGHT FATAL* [${r.chain}] ${r.check}: ${r.reason ?? 'no reason'} — see ${REMEDIATION_DOC}`,
-                ),
-                new Promise<void>((_, reject) =>
-                    setTimeout(() => reject(new Error('Telegram alert timed out')), 5000),
-                ),
-            ]).catch(err =>
+                sendTelegramAlert(`*PREFLIGHT FATAL* [${r.chain}] ${r.check}: ${r.reason ?? 'no reason'} — see ${REMEDIATION_DOC}`),
+                new Promise<void>((_, reject) => setTimeout(() => reject(new Error('Telegram alert timed out')), 5000)),
+            ]).catch((err) =>
                 // Telegram failure (or timeout) must not mask the FATAL exit path.
-                log.warn(
-                    { err: errorText(err), chain: r.chain, check: r.check },
-                    'Telegram alert during preflight FATAL failed',
-                ),
+                log.warn({ err: errorText(err), chain: r.chain, check: r.check }, 'Telegram alert during preflight FATAL failed'),
             ),
         );
         // allSettled bounds the wait to ≤5s total (every race resolves or rejects within 5s).
@@ -1112,8 +1093,5 @@ export async function preflight(registry: PreflightRegistry): Promise<void> {
         process.exit(1);
     }
 
-    log.info(
-        { chainCount: getEnabledChains(registry).length, checkCount: results.length },
-        'Preflight passed',
-    );
+    log.info({ chainCount: getEnabledChains(registry).length, checkCount: results.length }, 'Preflight passed');
 }

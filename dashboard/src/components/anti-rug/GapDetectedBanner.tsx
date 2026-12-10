@@ -66,17 +66,17 @@ export function GapDetectedBanner({ chain, event }: GapDetectedBannerProps) {
   const to = event.toBlock ?? '?';
 
   return (
-    <div className="border-l-2 border-warning bg-surface-light rounded-r-lg px-4 py-3 mb-4 relative">
+    <div className="relative mb-4 rounded-r-lg border-l-2 border-warning bg-surface-light px-4 py-3">
       <button
         onClick={handleDismiss}
-        className="absolute top-2 right-2 text-text-muted hover:text-text transition-colors"
+        className="absolute top-2 right-2 text-text-muted transition-colors hover:text-text"
         aria-label="Dismiss gap-detected banner"
       >
-        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
         </svg>
       </button>
-      <p className="text-sm text-warning pr-8">
+      <p className="pr-8 text-sm text-warning">
         [GAP DETECTED] {upper} missed {blocks} blocks ({from}—{to}). Backfill skipped. Review anti-rug events manually before resuming live mode.
       </p>
     </div>

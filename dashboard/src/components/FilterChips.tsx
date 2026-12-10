@@ -13,10 +13,8 @@ export function FilterChips({ options, selected, onToggle }: FilterChipsProps) {
           <button
             key={opt.id}
             onClick={() => onToggle(opt.id)}
-            className={`px-3 py-1 rounded-full text-xs transition-colors ${
-              isActive
-                ? 'bg-accent text-white'
-                : 'bg-surface-lighter text-text-muted hover:text-text'
+            className={`rounded-full px-3 py-1 text-xs transition-colors ${
+              isActive ? 'bg-accent text-white' : 'bg-surface-lighter text-text-muted hover:text-text'
             }`}
           >
             {opt.label}

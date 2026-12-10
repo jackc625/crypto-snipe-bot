@@ -65,7 +65,9 @@ vi.doMock('../../src/utils/db', () => {
     const stmt = { run: dbStmtRunMock, get: dbStmtGetMock, all: dbStmtAllMock };
     dbPrepareMock.mockReturnValue(stmt);
     return {
-        listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
+        listChainStops: { all: () => [] },
+        insertChainStop: { run: () => ({ changes: 1 }) },
+        deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
         db: {
             prepare: dbPrepareMock,
             pragma: vi.fn(),
@@ -152,7 +154,6 @@ vi.doMock('../../src/telegramListener', () => ({
 vi.doMock('../../src/api/ws/broadcaster', () => ({
     broadcast: broadcastMock,
     addClient: vi.fn(),
-    removeClient: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(0),
 }));
 
@@ -165,7 +166,6 @@ vi.doMock('../../src/utils/provider', () => ({
     // test, and since 24-06 (D-08) the boot reads the signing wallet's address for its owner step.
     getWallet: () => ({ address: '0xWallet' }),
     getWsProvider: vi.fn().mockReturnValue(null),
-    removeWsProvider: vi.fn(),
 }));
 
 vi.doMock('../../src/utils/txManager', () => ({
@@ -234,9 +234,7 @@ function rearmAllMocks() {
         registry.set('eth', defaultChain());
         return registry;
     });
-    getEnabledChainsMock.mockReset().mockImplementation((registry: Map<string, unknown>) =>
-        Array.from(registry.values()).filter((c: any) => c.enabled),
-    );
+    getEnabledChainsMock.mockReset().mockImplementation((registry: Map<string, unknown>) => Array.from(registry.values()).filter((c: any) => c.enabled));
     createChainContextMock.mockReset().mockImplementation((chain: any) => ({
         chain,
         httpProvider: {
@@ -322,10 +320,7 @@ describe('mid-run wallet undercut', () => {
         expect(callArgs[1]).toBe('preflight');
         expect(String(callArgs[2])).toContain('wallet balance below floor');
 
-        expect(broadcastMock).toHaveBeenCalledWith(
-            'pause_state_change',
-            expect.objectContaining({ paused: true, pausedBy: 'preflight' }),
-        );
+        expect(broadcastMock).toHaveBeenCalledWith('pause_state_change', expect.objectContaining({ paused: true, pausedBy: 'preflight' }));
 
         expect(sendCtxAlertMock).toHaveBeenCalled();
         const pauseAlert = sendCtxAlertMock.mock.calls.find((c) => String(c[1]).includes('*BOT PAUSED*'));

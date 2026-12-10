@@ -75,7 +75,8 @@ describe('AUD-DB-034: db:upgrade and the database owner', () => {
                     timeoutMs: CHILD_TIMEOUT_MS,
                 });
             } finally {
-                for (const f of [`${sentinelWalletAddress()}.lock`, `${sentinelWalletAddress()}.lock-journal`]) fs.rmSync(path.join(defaultLockDir(), f), { force: true });
+                for (const f of [`${sentinelWalletAddress()}.lock`, `${sentinelWalletAddress()}.lock-journal`])
+                    fs.rmSync(path.join(defaultLockDir(), f), { force: true });
             }
         });
         const r = run!;
@@ -87,7 +88,10 @@ describe('AUD-DB-034: db:upgrade and the database owner', () => {
         expectRailedLoopbackOnly(ledgerRunId);
         // The path check: the backup was taken and verified and the upgrade from 7 committed.
         expect(out, 'the backup step ran').toMatch(/^backup: .+ \(verified\)$/m);
-        expect(outputLines(r).some((l) => l.startsWith(`upgraded 7 → ${CURRENT_SCHEMA_VERSION}`)), `the upgraded line:\n${out}`).toBe(true);
+        expect(
+            outputLines(r).some((l) => l.startsWith(`upgraded 7 → ${CURRENT_SCHEMA_VERSION}`)),
+            `the upgraded line:\n${out}`,
+        ).toBe(true);
         const check = new Database(dbFile, { readonly: true });
         let owner: string | null;
         try {

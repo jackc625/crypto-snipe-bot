@@ -72,7 +72,10 @@ const CHILD_TIMEOUT_MS = 60_000;
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 /** The machine-wide lock folder D-07 rules (24-FIX-PROTOCOL.md section 11), per platform. */
 const MACHINE_LOCK_DIR: string | undefined = (
-    { win32: 'C:\\ProgramData\\crypto-snipe-bot\\locks', linux: '/run/lock/crypto-snipe-bot', darwin: '/Users/Shared/crypto-snipe-bot/locks' } as Record<string, string>
+    { win32: 'C:\\ProgramData\\crypto-snipe-bot\\locks', linux: '/run/lock/crypto-snipe-bot', darwin: '/Users/Shared/crypto-snipe-bot/locks' } as Record<
+        string,
+        string
+    >
 )[process.platform];
 
 // Real timers, captured when this module loads: the children run on real time.
@@ -137,7 +140,8 @@ function expectRailed(runId: string): void {
     const kinds: string[] = [];
     for (const name of fs.readdirSync(dir)) {
         if (!name.endsWith('.jsonl')) continue;
-        for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n')) if (line.trim() !== '') kinds.push((JSON.parse(line) as { kind: string }).kind);
+        for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n'))
+            if (line.trim() !== '') kinds.push((JSON.parse(line) as { kind: string }).kind);
     }
     expect(kinds, 'the child ran with the rails').toContain('worker-start');
     expect(kinds.filter((k) => /deny|blocked|tripwire/.test(k))).toEqual([]);
@@ -226,7 +230,10 @@ describe('AUD-TX-026: the process lock follows the OS user home folder', () => {
             const second = runChild(b, ['try', ADDRESS], 'try-b');
             // The path check: the holder still holds, and the second child reached acquireProcessLock.
             expect(holder.alive(), 'holder A is still running').toBe(true);
-            expect(lineAfter(second.stdout, 'ACQUIRED') !== undefined || lineAfter(second.stdout, 'REFUSED') !== undefined, 'child B reached acquireProcessLock').toBe(true);
+            expect(
+                lineAfter(second.stdout, 'ACQUIRED') !== undefined || lineAfter(second.stdout, 'REFUSED') !== undefined,
+                'child B reached acquireProcessLock',
+            ).toBe(true);
             const refused = lineAfter(second.stdout, 'REFUSED');
             // closes-finding: AUD-TX-026
             fixedBug(ctx, 'AUD-TX-026', {
@@ -266,57 +273,61 @@ describe('AUD-TX-026: the process lock follows the OS user home folder', () => {
     );
 
     // ts.createProgram over the walk of src/ (as processLock.test.ts AC-23d's import check): its own limit.
-    it('cross-account (1): defaultLockDir and every function of processLock.ts it calls read no environment variable, home folder, user name or temp folder', { timeout: 60_000 }, () => {
-        // An identity read is a member access named homedir, userInfo or tmpdir, or anything read
-        // through process.env. Comments are trivia to the parser, so a comment never counts.
-        const identityReads = (sf: ts.SourceFile, rootName: string, declared: Map<string, ts.Node>): { hits: string[]; visited: Set<string> } => {
-            const hits: string[] = [];
-            const visited = new Set<string>();
-            const queue: Array<[string, ts.Node]> = [[rootName, declared.get(rootName) as ts.Node]];
-            while (queue.length > 0) {
-                const [name, node] = queue.shift() as [string, ts.Node];
-                if (visited.has(name)) continue;
-                visited.add(name);
-                const walk = (n: ts.Node): void => {
-                    const read =
-                        ((ts.isPropertyAccessExpression(n) || ts.isElementAccessExpression(n)) && /^process\s*\.\s*env\b/.test(n.getText(sf))) ||
-                        (ts.isPropertyAccessExpression(n) && /^(homedir|userInfo|tmpdir)$/.test(n.name.text));
-                    if (read) {
-                        hits.push(`${name}: ${n.getText(sf)}`);
-                        return;
-                    }
-                    if (ts.isIdentifier(n) && declared.has(n.text) && !visited.has(n.text)) queue.push([n.text, declared.get(n.text) as ts.Node]);
-                    ts.forEachChild(n, walk);
-                };
-                walk(node);
-            }
-            return { hits, visited };
-        };
-        const declarations = (sf: ts.SourceFile): Map<string, ts.Node> => {
-            const m = new Map<string, ts.Node>();
-            const visit = (n: ts.Node): void => {
-                if ((ts.isFunctionDeclaration(n) || ts.isClassDeclaration(n)) && n.name) m.set(n.name.text, n);
-                if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name)) m.set(n.name.text, n);
-                ts.forEachChild(n, visit);
+    it(
+        'cross-account (1): defaultLockDir and every function of processLock.ts it calls read no environment variable, home folder, user name or temp folder',
+        { timeout: 60_000 },
+        () => {
+            // An identity read is a member access named homedir, userInfo or tmpdir, or anything read
+            // through process.env. Comments are trivia to the parser, so a comment never counts.
+            const identityReads = (sf: ts.SourceFile, rootName: string, declared: Map<string, ts.Node>): { hits: string[]; visited: Set<string> } => {
+                const hits: string[] = [];
+                const visited = new Set<string>();
+                const queue: Array<[string, ts.Node]> = [[rootName, declared.get(rootName) as ts.Node]];
+                while (queue.length > 0) {
+                    const [name, node] = queue.shift() as [string, ts.Node];
+                    if (visited.has(name)) continue;
+                    visited.add(name);
+                    const walk = (n: ts.Node): void => {
+                        const read =
+                            ((ts.isPropertyAccessExpression(n) || ts.isElementAccessExpression(n)) && /^process\s*\.\s*env\b/.test(n.getText(sf))) ||
+                            (ts.isPropertyAccessExpression(n) && /^(homedir|userInfo|tmpdir)$/.test(n.name.text));
+                        if (read) {
+                            hits.push(`${name}: ${n.getText(sf)}`);
+                            return;
+                        }
+                        if (ts.isIdentifier(n) && declared.has(n.text) && !visited.has(n.text)) queue.push([n.text, declared.get(n.text) as ts.Node]);
+                        ts.forEachChild(n, walk);
+                    };
+                    walk(node);
+                }
+                return { hits, visited };
             };
-            visit(sf);
-            return m;
-        };
-        // The module is found by the symbol it exports, through a walk of src/ (no file named, AC-37).
-        const lockModule = moduleExporting(loadRepoModules(['src']), 'defaultLockDir');
-        expect(lockModule.exports.has('acquireProcessLock'), `${lockModule.file} is the process lock module`).toBe(true);
-        const sf = lockModule.sf;
-        const declared = declarations(sf);
-        expect(declared.has('defaultLockDir'), 'processLock.ts declares defaultLockDir').toBe(true);
-        const real = identityReads(sf, 'defaultLockDir', declared);
-        expect(real.hits).toEqual([]);
-        expect(real.visited.has('ProcessLockError'), 'the walk followed defaultLockDir into what it calls').toBe(true);
-        // The same walk sees an identity read, direct or one call away (so an empty list means none).
-        const plantedSrc = 'function helper() { return process.env.HOME; }\nfunction defaultLockDir() { return require("os").homedir() + helper(); }\n';
-        const planted = ts.createSourceFile('planted.ts', plantedSrc, ts.ScriptTarget.Latest, true);
-        const plantedDecl = declarations(planted);
-        expect(identityReads(planted, 'defaultLockDir', plantedDecl).hits).toEqual(['defaultLockDir: require("os").homedir', 'helper: process.env.HOME']);
-    });
+            const declarations = (sf: ts.SourceFile): Map<string, ts.Node> => {
+                const m = new Map<string, ts.Node>();
+                const visit = (n: ts.Node): void => {
+                    if ((ts.isFunctionDeclaration(n) || ts.isClassDeclaration(n)) && n.name) m.set(n.name.text, n);
+                    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name)) m.set(n.name.text, n);
+                    ts.forEachChild(n, visit);
+                };
+                visit(sf);
+                return m;
+            };
+            // The module is found by the symbol it exports, through a walk of src/ (no file named, AC-37).
+            const lockModule = moduleExporting(loadRepoModules(['src']), 'defaultLockDir');
+            expect(lockModule.exports.has('acquireProcessLock'), `${lockModule.file} is the process lock module`).toBe(true);
+            const sf = lockModule.sf;
+            const declared = declarations(sf);
+            expect(declared.has('defaultLockDir'), 'processLock.ts declares defaultLockDir').toBe(true);
+            const real = identityReads(sf, 'defaultLockDir', declared);
+            expect(real.hits).toEqual([]);
+            expect(real.visited.has('ProcessLockError'), 'the walk followed defaultLockDir into what it calls').toBe(true);
+            // The same walk sees an identity read, direct or one call away (so an empty list means none).
+            const plantedSrc = 'function helper() { return process.env.HOME; }\nfunction defaultLockDir() { return require("os").homedir() + helper(); }\n';
+            const planted = ts.createSourceFile('planted.ts', plantedSrc, ts.ScriptTarget.Latest, true);
+            const plantedDecl = declarations(planted);
+            expect(identityReads(planted, 'defaultLockDir', plantedDecl).hits).toEqual(['defaultLockDir: require("os").homedir', 'helper: process.env.HOME']);
+        },
+    );
 
     it(
         "cross-account (2): a lock file this account cannot write (another OS user's file) refuses PROCESS_LOCK_MECHANISM and never acquires",
@@ -364,4 +375,3 @@ describe('AUD-TX-026: the process lock follows the OS user home folder', () => {
         expect(writable, `assumption A6: this account can create lock files in ${dir}`).toBe(true);
     });
 });
-

@@ -65,12 +65,18 @@ const BLOCK_MS: Record<RouteChain, number> = { bsc: 750, base: 2_000 };
 /** The route each chain's template names (src/chainRegistry.ts mevStrategy). */
 const ROUTE_OF: Record<RouteChain, Route> = { bsc: 'bloxroute', base: 'public' };
 
-const CHECKER = new Interface(['function checkV2(address router, address token, uint256 amountIn)', 'function checkV3(address router, address quoter, address token, uint256 amountIn, uint24 fee)']);
+const CHECKER = new Interface([
+    'function checkV2(address router, address token, uint256 amountIn)',
+    'function checkV3(address router, address quoter, address token, uint256 amountIn, uint24 fee)',
+]);
 const ERC20_EVENTS = new Interface(['event Transfer(address indexed from, address indexed to, uint256 value)']);
 const APPROVE_SELECTOR = ERC20.getFunction('approve')!.selector;
 // Plan 24-16 (AUD-EXIT-006, D-34): the private V2 sell is the fee-on-transfer-safe call, like the public fallback.
 const V2_SELL_SELECTORS = ['swapExactTokensForETH', 'swapExactTokensForETHSupportingFeeOnTransferTokens'].map((n) => V2_ROUTER.getFunction(n)!.selector);
-const WETH_EVENTS = new Interface(['event Withdrawal(address indexed src, uint256 wad)', 'event Transfer(address indexed from, address indexed to, uint256 value)']);
+const WETH_EVENTS = new Interface([
+    'event Withdrawal(address indexed src, uint256 wad)',
+    'event Transfer(address indexed from, address indexed to, uint256 value)',
+]);
 
 // ---------------------------------------------------------------------------------------------
 // The chain at its own cadence
@@ -113,7 +119,9 @@ async function driveBlocks(sc: Scenario, clock: BlockClock, opts: { until: () =>
         if (Date.now() >= end) throw new Error(`driveBlocks: ${opts.what} did not happen within ${maxVirtualMs} virtual ms`);
         await stepFor(50, 50);
         if (Date.now() - clock.lastBlockAt < clock.blockMs) continue;
-        const waiting = node.submitted.filter((s) => s.status === 'accepted' && (s.route === 'public' || s.route === 'bloxroute') && fromWallet(s)).sort((a, b) => a.tx.nonce - b.tx.nonce);
+        const waiting = node.submitted
+            .filter((s) => s.status === 'accepted' && (s.route === 'public' || s.route === 'bloxroute') && fromWallet(s))
+            .sort((a, b) => a.tx.nonce - b.tx.nonce);
         const include: string[] = [];
         let next = node.minedCount(sc.wallet.address);
         for (const s of waiting) {
@@ -146,11 +154,17 @@ function assertCheckerRan(sc: Scenario): void {
     if (sc.dex.dexType === 'v2') {
         const reads = checkerReads(sc, 'checkV2');
         expect(reads.length).toBeGreaterThan(0);
-        for (const r of reads) expect([getAddress(r.router as string), getAddress(r.token as string)]).toEqual([getAddress(sc.dex.routerAddress), getAddress(sc.token)]);
+        for (const r of reads)
+            expect([getAddress(r.router as string), getAddress(r.token as string)]).toEqual([getAddress(sc.dex.routerAddress), getAddress(sc.token)]);
     } else {
         const reads = checkerReads(sc, 'checkV3');
         expect(reads.length).toBeGreaterThan(0);
-        for (const r of reads) expect([getAddress(r.router as string), getAddress(r.token as string), Number(r.fee)]).toEqual([getAddress(sc.dex.swapRouterAddress), getAddress(sc.token), sc.feeTier]);
+        for (const r of reads)
+            expect([getAddress(r.router as string), getAddress(r.token as string), Number(r.fee)]).toEqual([
+                getAddress(sc.dex.swapRouterAddress),
+                getAddress(sc.token),
+                sc.feeTier,
+            ]);
     }
 }
 
@@ -201,13 +215,17 @@ interface TradeRowFull {
 
 function rowsOf(sc: Scenario, action: 'buy' | 'sell'): TradeRowFull[] {
     return sc.graph.db
-        .prepare('SELECT id, tx_hash, amount_in, amount_out, status, pool_type, fee_tier, dex_name FROM trades WHERE token = ? AND chain = ? AND action = ? ORDER BY id')
+        .prepare(
+            'SELECT id, tx_hash, amount_in, amount_out, status, pool_type, fee_tier, dex_name FROM trades WHERE token = ? AND chain = ? AND action = ? ORDER BY id',
+        )
         .all(sc.token.toLowerCase(), sc.chain, action) as TradeRowFull[];
 }
 
 /** The `at` of the first DB timeline entry inserting into `table` a row whose tx_hash is `hash`. */
 function insertAt(sc: Scenario, table: string, hash: string): number | undefined {
-    const e = sc.timeline.entries.find((x: TimelineEntry) => x.kind === 'db' && x.table === table && x.op === 'insert' && String((x.row as Record<string, unknown>).tx_hash) === hash);
+    const e = sc.timeline.entries.find(
+        (x: TimelineEntry) => x.kind === 'db' && x.table === table && x.op === 'insert' && String((x.row as Record<string, unknown>).tx_hash) === hash,
+    );
     return e?.at;
 }
 
@@ -238,7 +256,12 @@ function installBuyReceipt(sc: Scenario): void {
             const inner = V3_ROUTER.parseTransaction({ data: (outer!.args[1] as string[])[0] });
             if (inner?.name !== 'exactInputSingle') return [];
             const p = inner.args[0] as unknown as { tokenIn: string; tokenOut: string; amountIn: bigint };
-            if (getAddress(p.tokenIn) !== getAddress(weth) || getAddress(p.tokenOut) !== getAddress(token) || getAddress(tx.from!) !== getAddress(wallet.address)) return [];
+            if (
+                getAddress(p.tokenIn) !== getAddress(weth) ||
+                getAddress(p.tokenOut) !== getAddress(token) ||
+                getAddress(tx.from!) !== getAddress(wallet.address)
+            )
+                return [];
             const e = ERC20_EVENTS.encodeEventLog('Transfer', [pair, wallet.address, v3AmountOut(p.amountIn, reserves.weth, reserves.token, fee)]);
             return [{ address: token, topics: e.topics, data: e.data }];
         });
@@ -297,7 +320,10 @@ async function buyOnRoute(sc: Scenario, clock: BlockClock, afterLaunch?: () => P
             );
         },
     });
-    const bought = sc.dex.dexType === 'v2' ? v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) : v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!);
+    const bought =
+        sc.dex.dexType === 'v2'
+            ? v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token)
+            : v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!);
     return { buy, tradeId: buyRow(sc)!.id, bought };
 }
 
@@ -307,7 +333,9 @@ function routeSent(sc: Scenario, hash: string): { raw: string; answered: string 
         // The relay body bloXroute received (timeline relay entry) and its answer, which the bot
         // logs as relayHash (bloXroute answers the hash without 0x).
         const bodies = sc.timeline.entries.filter((e: TimelineEntry) => e.kind === 'relay' && e.relay === 'bloxroute' && e.method === 'bsc_private_tx');
-        const raws = bodies.map((e) => String(((e as { params?: { transaction?: string } }).params ?? {}).transaction)).map((r) => (r.startsWith('0x') ? r : `0x${r}`));
+        const raws = bodies
+            .map((e) => String(((e as { params?: { transaction?: string } }).params ?? {}).transaction))
+            .map((r) => (r.startsWith('0x') ? r : `0x${r}`));
         const raw = raws.find((r) => Transaction.from(r).hash === hash);
         expect(raw, `a bsc_private_tx body carried ${hash}`).toBeDefined();
         const accepted = opEntries('bloxroute.relay.accepted').filter((e) => e.signedTxHash === hash);
@@ -326,7 +354,10 @@ function routeSent(sc: Scenario, hash: string): { raw: string; answered: string 
 }
 
 /** The node's receipt for `hash`, as JSON-RPC answers it. */
-async function nodeReceipt(sc: Scenario, hash: string): Promise<{ status: string; blockNumber: string; logs: Array<{ address: string; topics: string[]; data: string }> }> {
+async function nodeReceipt(
+    sc: Scenario,
+    hash: string,
+): Promise<{ status: string; blockNumber: string; logs: Array<{ address: string; topics: string[]; data: string }> }> {
     const reply = (await sc.node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_getTransactionReceipt', params: [hash] })) as {
         result?: { status: string; blockNumber: string; logs: Array<{ address: string; topics: string[]; data: string }> } | null;
     };
@@ -340,7 +371,12 @@ async function nodeReceipt(sc: Scenario, hash: string): Promise<{ status: string
  * receipt (status 1) was read by the bot; and on the public route the stored row came only after
  * the inclusion block was mined (plan 24-12: the settle helper's first receipt). Returns the receipt.
  */
-async function assertRouteLanded(sc: Scenario, clock: BlockClock, hash: string, rowTable: 'trades'): Promise<{ logs: Array<{ address: string; topics: string[]; data: string }> }> {
+async function assertRouteLanded(
+    sc: Scenario,
+    clock: BlockClock,
+    hash: string,
+    rowTable: 'trades',
+): Promise<{ logs: Array<{ address: string; topics: string[]; data: string }> }> {
     const route = ROUTE_OF[sc.chain as RouteChain];
     expect(sc.node.submitted.find((s) => s.hash === hash)?.route).toBe(route);
     const { raw, answered } = routeSent(sc, hash);
@@ -363,7 +399,11 @@ async function assertRouteLanded(sc: Scenario, clock: BlockClock, hash: string, 
         // send landed at its first receipt (its depth is re-checked afterwards, AUD-TX-012): the bot confirmed
         // at the inclusion block, and its row came only once the inclusion block had been mined (was: ethers'
         // tx.wait(3), the row only once the inclusion block and two more had been mined).
-        expect(recordedLogs().filter((l) => l.msg === 'TX confirmed' && l.obj?.txHash === hash).map((l) => l.obj!.block)).toEqual([block]);
+        expect(
+            recordedLogs()
+                .filter((l) => l.msg === 'TX confirmed' && l.obj?.txHash === hash)
+                .map((l) => l.obj!.block),
+        ).toEqual([block]);
         const depthAt = clock.minedAt.get(block);
         expect(depthAt, `block ${block} was mined`).toBeDefined();
         const rowAt = insertAt(sc, rowTable, hash);
@@ -400,11 +440,24 @@ async function assertBuyComplete(sc: Scenario, clock: BlockClock, held: Bought, 
         // Plan 24-11 Task 5 (AUD-BUY-033): old ['exactInputSingle'] -> the swap, then refundETH() last.
         expect(inner.map((c) => c.name)).toEqual(['exactInputSingle', 'refundETH']);
         const p = inner[0].args[0] as unknown as { tokenIn: string; tokenOut: string; fee: bigint; recipient: string; amountIn: bigint };
-        expect([getAddress(p.tokenIn), getAddress(p.tokenOut), Number(p.fee), getAddress(p.recipient), p.amountIn]).toEqual([getAddress(sc.weth), getAddress(sc.token), sc.feeTier, getAddress(sc.wallet.address), tx.value]);
+        expect([getAddress(p.tokenIn), getAddress(p.tokenOut), Number(p.fee), getAddress(p.recipient), p.amountIn]).toEqual([
+            getAddress(sc.weth),
+            getAddress(sc.token),
+            sc.feeTier,
+            getAddress(sc.wallet.address),
+            tx.value,
+        ]);
     }
     // The bot's row: the hash the route returned, the scenario's pool type and DEX.
     expect(rowsOf(sc, 'buy')).toEqual([
-        expect.objectContaining({ id: held.tradeId, tx_hash: held.buy.hash, status: rowStatus, pool_type: sc.dex.dexType, fee_tier: sc.feeTier, dex_name: sc.dex.name }),
+        expect.objectContaining({
+            id: held.tradeId,
+            tx_hash: held.buy.hash,
+            status: rowStatus,
+            pool_type: sc.dex.dexType,
+            fee_tier: sc.feeTier,
+            dex_name: sc.dex.name,
+        }),
     ]);
     expect(opLogged('exit.monitor.started')).toBe(true);
 }
@@ -444,28 +497,36 @@ function installV2SellSimulation(sc: Scenario<'v2'>, bought: bigint): void {
     // Plan 24-16 (AUD-EXIT-006, D-34): both V2 sell-for-ETH calls are answered the same way (the private V2
     // sell is the supporting call now, like the public fallback); the supporting call returns nothing.
     for (const supporting of [false, true]) {
-    node.setRead(router, `swapExactTokensForETH${supporting ? 'SupportingFeeOnTransferTokens' : ''}(uint256,uint256,address[],address,uint256)`, ({ args, from }) => {
-        const [amountIn, minOut, path, , deadline] = args as unknown as [bigint, bigint, string[], string, bigint];
-        if (path.length !== 2 || getAddress(path[0]) !== getAddress(token) || getAddress(path[1]) !== getAddress(weth)) return revertReason('UniswapV2Router: INVALID_PATH');
-        if (deadline < BigInt(Math.floor(Date.now() / 1000))) return revertReason('UniswapV2Router: EXPIRED');
-        let allowance = 0n;
-        let held = from !== undefined && getAddress(from) === getAddress(wallet.address) ? bought : 0n;
-        for (const s of node.submitted.filter((x) => x.status === 'mined' && x.tx.from && getAddress(x.tx.from) === getAddress(wallet.address)).sort((a, b) => a.tx.nonce - b.tx.nonce)) {
-            if (s.tx.to && getAddress(s.tx.to) === getAddress(token) && s.tx.data.startsWith(APPROVE_SELECTOR)) {
-                const a = ERC20.decodeFunctionData('approve', s.tx.data);
-                if (getAddress(a[0] as string) === router) allowance = a[1] as bigint;
-            } else if (s.tx.to && getAddress(s.tx.to) === router && V2_SELL_SELECTORS.some((sel) => s.tx.data.startsWith(sel))) {
-                const spent = V2_ROUTER.parseTransaction({ data: s.tx.data })!.args[0] as bigint;
-                allowance = allowance > spent ? allowance - spent : 0n;
-                held = held > spent ? held - spent : 0n;
-            }
-        }
-        if (from === undefined) return revertReason('TransferHelper: TRANSFER_FROM_FAILED');
-        if (getAddress(from) === getAddress(wallet.address) && (amountIn > held || amountIn > allowance)) return revertReason('TransferHelper: TRANSFER_FROM_FAILED');
-        const out = v2AmountOut(amountIn, reserves.token, reserves.weth);
-        if (out < minOut) return revertReason('UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT');
-        return supporting ? '0x' : encodeResult(['uint256[]'], [[amountIn, out]]);
-    });
+        node.setRead(
+            router,
+            `swapExactTokensForETH${supporting ? 'SupportingFeeOnTransferTokens' : ''}(uint256,uint256,address[],address,uint256)`,
+            ({ args, from }) => {
+                const [amountIn, minOut, path, , deadline] = args as unknown as [bigint, bigint, string[], string, bigint];
+                if (path.length !== 2 || getAddress(path[0]) !== getAddress(token) || getAddress(path[1]) !== getAddress(weth))
+                    return revertReason('UniswapV2Router: INVALID_PATH');
+                if (deadline < BigInt(Math.floor(Date.now() / 1000))) return revertReason('UniswapV2Router: EXPIRED');
+                let allowance = 0n;
+                let held = from !== undefined && getAddress(from) === getAddress(wallet.address) ? bought : 0n;
+                for (const s of node.submitted
+                    .filter((x) => x.status === 'mined' && x.tx.from && getAddress(x.tx.from) === getAddress(wallet.address))
+                    .sort((a, b) => a.tx.nonce - b.tx.nonce)) {
+                    if (s.tx.to && getAddress(s.tx.to) === getAddress(token) && s.tx.data.startsWith(APPROVE_SELECTOR)) {
+                        const a = ERC20.decodeFunctionData('approve', s.tx.data);
+                        if (getAddress(a[0] as string) === router) allowance = a[1] as bigint;
+                    } else if (s.tx.to && getAddress(s.tx.to) === router && V2_SELL_SELECTORS.some((sel) => s.tx.data.startsWith(sel))) {
+                        const spent = V2_ROUTER.parseTransaction({ data: s.tx.data })!.args[0] as bigint;
+                        allowance = allowance > spent ? allowance - spent : 0n;
+                        held = held > spent ? held - spent : 0n;
+                    }
+                }
+                if (from === undefined) return revertReason('TransferHelper: TRANSFER_FROM_FAILED');
+                if (getAddress(from) === getAddress(wallet.address) && (amountIn > held || amountIn > allowance))
+                    return revertReason('TransferHelper: TRANSFER_FROM_FAILED');
+                const out = v2AmountOut(amountIn, reserves.token, reserves.weth);
+                if (out < minOut) return revertReason('UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT');
+                return supporting ? '0x' : encodeResult(['uint256[]'], [[amountIn, out]]);
+            },
+        );
     }
 }
 
@@ -490,7 +551,9 @@ function receiptWethOut(sc: Scenario, receipt: { logs: Array<{ address: string; 
     const outs = receipt.logs
         .filter((l) => getAddress(l.address) === getAddress(sc.weth))
         .map((l) => WETH_EVENTS.parseLog(l)!)
-        .filter((p) => (sc.dex.dexType === 'v2' ? p.name === 'Withdrawal' : p.name === 'Transfer' && getAddress(p.args.to as string) === getAddress(sc.wallet.address)))
+        .filter((p) =>
+            sc.dex.dexType === 'v2' ? p.name === 'Withdrawal' : p.name === 'Transfer' && getAddress(p.args.to as string) === getAddress(sc.wallet.address),
+        )
         .map((p) => (sc.dex.dexType === 'v2' ? (p.args.wad as bigint) : (p.args.value as bigint)));
     expect(outs).toHaveLength(1);
     return outs[0];
@@ -505,9 +568,22 @@ async function assertSellComplete(sc: Scenario, clock: BlockClock, held: Bought,
     const receipt = await assertRouteLanded(sc, clock, sell.hash, 'trades');
     // The bot decoded the real receipt's WETH log, and its row carries that amount.
     const out = receiptWethOut(sc, receipt);
-    expect(opEntries('exit.receipt.decoded').filter((e) => e.txHash === sell.hash).map((e) => e.amountOut)).toEqual([out.toString()]);
+    expect(
+        opEntries('exit.receipt.decoded')
+            .filter((e) => e.txHash === sell.hash)
+            .map((e) => e.amountOut),
+    ).toEqual([out.toString()]);
     expect(opEntries('exit.full.executed').map((e) => [e.reason, e.txHash])).toEqual([['stop-loss', sell.hash]]);
-    expect(rowsOf(sc, 'sell')).toEqual([expect.objectContaining({ tx_hash: sell.hash, amount_in: held.bought.toString(), amount_out: out.toString(), status: 'sold', pool_type: sc.dex.dexType, fee_tier: sc.feeTier })]);
+    expect(rowsOf(sc, 'sell')).toEqual([
+        expect.objectContaining({
+            tx_hash: sell.hash,
+            amount_in: held.bought.toString(),
+            amount_out: out.toString(),
+            status: 'sold',
+            pool_type: sc.dex.dexType,
+            fee_tier: sc.feeTier,
+        }),
+    ]);
     expect(rowsOf(sc, 'buy')[0].status).toBe('sold');
     expect(exitStateRow(sc, held.tradeId)).toBeUndefined();
 }
@@ -532,7 +608,9 @@ describe('golden master: bloXroute (bsc) and the public route (base) (CHAR-02)',
             async assertComplete(sc) {
                 assertCheckerRan(sc);
                 // The Mudra lock answer was asked for this pair (bsc's V2 lock check).
-                expect(harnessState().httpLog.some((h) => h.url.toLowerCase() === `https://api.mudra.website/api/v1/locker/pair/${sc.pair.toLowerCase()}`)).toBe(true);
+                expect(
+                    harnessState().httpLog.some((h) => h.url.toLowerCase() === `https://api.mudra.website/api/v1/locker/pair/${sc.pair.toLowerCase()}`),
+                ).toBe(true);
                 await assertBuyComplete(sc, clock, held);
             },
         });
@@ -597,7 +675,10 @@ describe('golden master: bloXroute (bsc) and the public route (base) (CHAR-02)',
                 clock = blockClock(sc);
                 held = await buyOnRoute(sc, clock, async () => {
                     const buying = (): boolean => msgEntry('All safety checks passed, buying') !== undefined;
-                    await stepUntilTrue(() => msgEntry('Safety checks failed, skipping') !== undefined || buying(), { what: 'the base V2 safety bank deciding', maxSteps: 20_000 });
+                    await stepUntilTrue(() => msgEntry('Safety checks failed, skipping') !== undefined || buying(), {
+                        what: 'the base V2 safety bank deciding',
+                        maxSteps: 20_000,
+                    });
                     const asked = harnessState()
                         .httpLog.filter((h) => h.method === 'get' && h.url === `https://api.gopluslabs.io/api/v1/token_security/${sc.node.chainId}`)
                         .map((h) => String((h.params as { contract_addresses?: unknown } | undefined)?.contract_addresses).toLowerCase())
@@ -614,7 +695,9 @@ describe('golden master: bloXroute (bsc) and the public route (base) (CHAR-02)',
                 expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
                 expect(sc.ctx.chain.safetyApis.liquidityLock).toBe('goplus');
                 assertCheckerRan(sc);
-                expect(recordedAlerts().some((a) => a.via === 'ctx' && a.chain === 'base' && typeof a.message === 'string' && a.message.includes('Locked: `Yes`'))).toBe(true);
+                expect(
+                    recordedAlerts().some((a) => a.via === 'ctx' && a.chain === 'base' && typeof a.message === 'string' && a.message.includes('Locked: `Yes`')),
+                ).toBe(true);
                 expect(msgEntry('Safety checks failed, skipping')).toBeUndefined();
                 await assertBuyComplete(sc, clock, held);
             },

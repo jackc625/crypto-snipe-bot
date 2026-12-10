@@ -55,7 +55,9 @@ export function fenceThirdPartyHttp(axios: AxiosLike): ThirdPartyHttpFence {
         }
         if (!isLoopbackHost(host)) {
             refused.push(host);
-            throw new Error(`${THIRD_PARTY_HTTP_REFUSED}: a fork test makes no live third-party HTTP call (plan 24-04; the bot treats this as the API failing)`);
+            throw new Error(
+                `${THIRD_PARTY_HTTP_REFUSED}: a fork test makes no live third-party HTTP call (plan 24-04; the bot treats this as the API failing)`,
+            );
         }
         return config;
     });

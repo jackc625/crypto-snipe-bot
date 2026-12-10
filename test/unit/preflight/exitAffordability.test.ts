@@ -323,9 +323,7 @@ describe('checkEntryExitAffordability (buy-time entry gate)', () => {
         it('Test 6 (term surfaced): deliberate details.worstCasePublicBuyGas > 0, snipe term is 0', async () => {
             const chain = makeMockChain();
             // Fund generously so BOTH modes pass — we only inspect the surfaced term.
-            chain.httpProvider.getBalance.mockResolvedValue(
-                expectedFloorWei(chain) + ethers.parseEther('10'),
-            );
+            chain.httpProvider.getBalance.mockResolvedValue(expectedFloorWei(chain) + ethers.parseEther('10'));
 
             const { checkEntryExitAffordability } = await import('../../../src/preflight');
 

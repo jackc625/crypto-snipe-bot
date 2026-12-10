@@ -154,7 +154,7 @@ vi.mock('../../../src/utils/receiptDecoder', () => ({
 }));
 
 const unregisterAntiRugPositionMock = vi.fn();
-vi.mock('../../../src/anti-rug/detector', () => ({
+vi.mock('../../../src/anti-rug/registry', () => ({
     unregisterAntiRugPosition: unregisterAntiRugPositionMock,
 }));
 
@@ -166,7 +166,7 @@ vi.mock('../../../src/anti-rug/detector', () => ({
 // → a genuine close → teardown (preserving the original op-enrichment intent).
 // The FIRST read (the initial balance gate) returns mockBalance.
 let mockBalance: bigint = 1_000_000_000_000_000_000n; // 1e18 default (initial read)
-let mockPostSellBalance: bigint = 0n;                  // post-sell / catch re-fetch
+let mockPostSellBalance: bigint = 0n; // post-sell / catch re-fetch
 let balanceReadCount = 0;
 function setMockBalance(b: bigint) {
     mockBalance = b;
@@ -187,11 +187,12 @@ vi.mock('ethers', async () => {
         interface: { encodeFunctionData: () => string };
     }) {
         // Plan 24-16 (AUD-EXIT-001, D-28): the router's quote of the amount sold, which a routine sell's floor needs.
-// Plan 24-17 Task 2 (AUD-EXIT-003, D-30): the exit price is WETH wei per whole token from the probe quote and
+        // Plan 24-17 Task 2 (AUD-EXIT-003, D-30): the exit price is WETH wei per whole token from the probe quote and
         // the token's decimals; a resumed position probes with the buy amount (1e16), so 16 decimals keep this mock's
         // price equal to its quote, as before.
         (this as unknown as { decimals: () => Promise<bigint> }).decimals = () => Promise.resolve(16n);
-        this.getAmountsOut = (amountIn: bigint) => (routerQuotes.answer ? Promise.resolve([amountIn, 1_000_000_000_000_000n]) : Promise.reject(new Error('no pair')));
+        this.getAmountsOut = (amountIn: bigint) =>
+            routerQuotes.answer ? Promise.resolve([amountIn, 1_000_000_000_000_000n]) : Promise.reject(new Error('no pair'));
         this.balanceOf = () => {
             // First read = the initial balance gate; any subsequent read = the
             // post-sell / catch re-fetch (balance-truth teardown decision).

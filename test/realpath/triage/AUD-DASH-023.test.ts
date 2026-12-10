@@ -47,7 +47,7 @@ async function copyWithRefusal(scope: Record<string, unknown> = {}): Promise<{ w
     const comp = functionNamed(panel, 'CopyAddress');
     expect(comp, 'CopyAddress').toBeDefined();
     const copyDecl = nodesUnder(comp!).find((n): n is ts.VariableDeclaration => ts.isVariableDeclaration(n) && n.name.getText() === 'copy');
-    expect(copyDecl?.initializer, 'CopyAddress\'s copy handler').toBeDefined();
+    expect(copyDecl?.initializer, "CopyAddress's copy handler").toBeDefined();
     const clipboard = refusingClipboard();
     const set: unknown[] = [];
     const record = (v: unknown) => set.push(v);

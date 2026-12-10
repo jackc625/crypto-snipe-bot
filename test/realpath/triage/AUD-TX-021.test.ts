@@ -40,7 +40,9 @@ const L1_ORACLE = '0x420000000000000000000000000000000000000F';
 /** The L1 data fee the Base oracle answers in the L1 claim: 0.001 ETH. */
 const L1_FEE = parseEther('0.001');
 
-const V2_ROUTER = new Interface(['function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)']);
+const V2_ROUTER = new Interface([
+    'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
+]);
 
 function opEntry(op: string): Record<string, unknown> | undefined {
     return recordedLogs().find((l) => l.obj?.op === op)?.obj;
@@ -54,12 +56,20 @@ async function sendBuy(sc: Scenario, value: bigint): Promise<void> {
     const data = V2_ROUTER.encodeFunctionData('swapExactETHForTokens', [1n, [sc.weth, sc.token], sc.wallet.address, deadline]);
     let settled = false;
     void nonceAuthority
-        .withNonceLock(sc.ctx.chain.name, sc.wallet.address, () => txManager.sendTxWithRetry(async () => ({ to: sc.dex.routerAddress, data, value, gasLimit: ESTIMATE }), sc.ctx), { op: 'buy.snipe' })
+        .withNonceLock(
+            sc.ctx.chain.name,
+            sc.wallet.address,
+            () => txManager.sendTxWithRetry(async () => ({ to: sc.dex.routerAddress, data, value, gasLimit: ESTIMATE }), sc.ctx),
+            { op: 'buy.snipe' },
+        )
         .then(
             () => void (settled = true),
             () => void (settled = true),
         );
-    await stepUntilTrue(() => opEntry('mev.escalation.unaffordable') !== undefined || sc.node.submitted.length > 0 || settled, { what: 'the strategy deciding', maxSteps: 20_000 });
+    await stepUntilTrue(() => opEntry('mev.escalation.unaffordable') !== undefined || sc.node.submitted.length > 0 || settled, {
+        what: 'the strategy deciding',
+        maxSteps: 20_000,
+    });
     await stepFor(1_000);
 }
 
@@ -78,7 +88,10 @@ describe('AUD-TX-021: the exit reserve counts only the buffered base fee (OD-55,
         const sellTipCeiling = reconciliation.buildReconcileConfig(process.env, sellGas, 3, 'sell', sc.ctx.chain).maxPriorityFeeCeilingWei;
         expect(sellTipCeiling).toBe(25n * GWEI);
         // The clamp's need at the base-fee-only reserve, and with the sell tip on top of it.
-        const neededBaseOnly = value + reconciliation.computePublicExitReserveWei({ baseFeeWei: baseFee, sellGasLimit: sellGas, sellPriorityFeeWei: 0n, l1FeeWei: 0n }) + ESTIMATE * baseFee;
+        const neededBaseOnly =
+            value +
+            reconciliation.computePublicExitReserveWei({ baseFeeWei: baseFee, sellGasLimit: sellGas, sellPriorityFeeWei: 0n, l1FeeWei: 0n }) +
+            ESTIMATE * baseFee;
         const neededWithTip = neededBaseOnly + sellGas * sellTipCeiling;
         node.setBalance(wallet.address, (neededBaseOnly + neededWithTip) / 2n);
         await sendBuy(sc, value);
@@ -88,6 +101,7 @@ describe('AUD-TX-021: the exit reserve counts only the buffered base fee (OD-55,
         fixedBug(ctx, 'AUD-TX-021', {
             claim: 'reserve-omits-priority-fee',
             correct: { refusedAsUnaffordable: true, reservedSellTipWei: sellTipCeiling.toString() },
+            // prettier-ignore
             actual: { refusedAsUnaffordable: unaffordable !== undefined, reservedSellTipWei: unaffordable?.sellPriorityReserveWei !== undefined ? String(unaffordable.sellPriorityReserveWei) : null },
         });
         // Counterparts (old -> new, plan 24-12 Task 3): "one bundle sent" -> nothing sent; the refusal
@@ -111,7 +125,11 @@ describe('AUD-TX-021: the exit reserve counts only the buffered base fee (OD-55,
         // The balance covers the reserve with the sell tip and without the L1 fee, plus half the L1 fee,
         // so at the fix the L1 fee alone decides.
         const sellTipCeiling = reconciliation.buildReconcileConfig(process.env, sellGas, 3, 'sell', sc.ctx.chain).maxPriorityFeeCeilingWei;
-        const neededNoL1 = value + reconciliation.computePublicExitReserveWei({ baseFeeWei: baseFee, sellGasLimit: sellGas, sellPriorityFeeWei: 0n, l1FeeWei: 0n }) + sellGas * sellTipCeiling + ESTIMATE * baseFee;
+        const neededNoL1 =
+            value +
+            reconciliation.computePublicExitReserveWei({ baseFeeWei: baseFee, sellGasLimit: sellGas, sellPriorityFeeWei: 0n, l1FeeWei: 0n }) +
+            sellGas * sellTipCeiling +
+            ESTIMATE * baseFee;
         node.setBalance(wallet.address, neededNoL1 + L1_FEE / 2n);
         await sendBuy(sc, value);
 
@@ -120,6 +138,7 @@ describe('AUD-TX-021: the exit reserve counts only the buffered base fee (OD-55,
         fixedBug(ctx, 'AUD-TX-021', {
             claim: 'reserve-omits-l1-fee',
             correct: { refusedAsUnaffordable: true, reservedL1FeeAtLeast: true },
+            // prettier-ignore
             actual: { refusedAsUnaffordable: unaffordable !== undefined, reservedL1FeeAtLeast: unaffordable?.l1ExitFeeWei !== undefined && BigInt(String(unaffordable.l1ExitFeeWei)) >= L1_FEE },
         });
         // Counterparts (old -> new, plan 24-12 Task 3): "one public transaction sent, the oracle never
@@ -142,6 +161,8 @@ describe('AUD-TX-021: the exit reserve counts only the buffered base fee (OD-55,
         const refused = opEntry('mev.fee.l1fee-unavailable');
         expect(refused).toEqual(expect.objectContaining({ chain: 'base', oracle: L1_ORACLE }));
         expect(node.submitted).toHaveLength(0);
-        expect(recordedAlerts().some((a) => String(a.message).startsWith('MEV submit unaffordable on base: the L1 data fee of the exit could not be read'))).toBe(true);
+        expect(
+            recordedAlerts().some((a) => String(a.message).startsWith('MEV submit unaffordable on base: the L1 data fee of the exit could not be read')),
+        ).toBe(true);
     });
 });

@@ -36,11 +36,6 @@ export function storedPositionDex(ctx: ChainContext, row: StoredDexRow): DexConf
 /** Positions whose unresolved DEX was already alerted in this process (keyed chain:trade). */
 const dexUnresolvedAlerted = new Set<string>();
 
-/** Test-only: forget which positions were alerted. */
-export function _resetPositionDexForTesting(): void {
-    dexUnresolvedAlerted.clear();
-}
-
 /**
  * A position whose stored DEX is missing or not configured. Logged at error every time (op
  * exit.dex.unresolved, naming where it was found); alerted loudly once per position per process (the
@@ -48,12 +43,15 @@ export function _resetPositionDexForTesting(): void {
  * (exit_status 'exit_failed_held') once, for a manual decision. Nothing quotes, monitors, registers or
  * sells it through another DEX.
  */
-export function positionDexUnresolved(ctx: ChainContext, p: { tradeId: number | null; token: string; dexName: string | null; poolType: string | null; where: string }): void {
+export function positionDexUnresolved(
+    ctx: ChainContext,
+    p: { tradeId: number | null; token: string; dexName: string | null; poolType: string | null; where: string },
+): void {
     const key = `${ctx.chain.name}:${p.tradeId ?? p.token.toLowerCase()}`;
     const first = !dexUnresolvedAlerted.has(key);
     ctx.log.error(
         { token: p.token, tradeId: p.tradeId, dexName: p.dexName, poolType: p.poolType, where: p.where, alerted: first, op: 'exit.dex.unresolved' },
-        'The position\'s stored DEX is missing or not configured: it is not quoted, monitored or sold through any other DEX (never guessed)',
+        "The position's stored DEX is missing or not configured: it is not quoted, monitored or sold through any other DEX (never guessed)",
     );
     if (!first) return;
     dexUnresolvedAlerted.add(key);

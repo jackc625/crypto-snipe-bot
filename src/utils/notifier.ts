@@ -1,6 +1,5 @@
-import axios from "axios";
-import * as dotenv from "dotenv";
-import { logger } from "./logger";
+import axios from 'axios';
+import { logger } from './logger';
 import { broadcast } from '../api/ws/broadcaster';
 import type { ChainContext } from '../chainRegistry';
 import { redactText } from './redact';
@@ -13,8 +12,6 @@ import { readEnvNumber } from './envNumber';
 function telegramTimeoutMs(): number {
     return readEnvNumber('RPC_TIMEOUT_MS');
 }
-// SAFE-02 / D-01 (src layer): skip the .env file under Vitest. The setup layer blocks the read independently.
-if (!process.env.VITEST) dotenv.config();
 
 const log = logger.child({ module: 'notifier' });
 
@@ -57,7 +54,8 @@ function inferCategory(message: string): 'trade' | 'risk' | 'system' | 'error' {
     const lower = message.toLowerCase();
     if (lower.includes('snipe') || lower.includes('buy') || lower.includes('sell') || lower.includes('trade')) return 'trade';
     if (lower.includes('risk') || lower.includes('limit') || lower.includes('exposure') || lower.includes('reject')) return 'risk';
-    if (lower.includes('connect') || lower.includes('disconnect') || lower.includes('start') || lower.includes('stop') || lower.includes('mev')) return 'system';
+    if (lower.includes('connect') || lower.includes('disconnect') || lower.includes('start') || lower.includes('stop') || lower.includes('mev'))
+        return 'system';
     if (lower.includes('error') || lower.includes('fail')) return 'error';
     return 'system';
 }
@@ -75,8 +73,7 @@ function inferCategory(message: string): 'trade' | 'risk' | 'system' | 'error' {
 function refuseUnderVitest(): void {
     if (!process.env.VITEST) return;
     const ledger = (globalThis as Record<symbol, unknown>)[Symbol.for('crypto-snipe-bot.railLedger')] as
-        | { append(entry: { kind: string; target: string }): void }
-        | undefined;
+        { append(entry: { kind: string; target: string }): void } | undefined;
     ledger?.append({ kind: 'notifier-refused', target: 'telegram' });
     throw Object.assign(new Error('RAIL_NOTIFIER_REFUSED: Telegram send refused under Vitest (SAFE-02 src layer)'), {
         code: 'RAIL_NOTIFIER_REFUSED',
@@ -92,14 +89,14 @@ function refuseUnderVitest(): void {
  * sendMessage text over 4096 characters (HTTP 400 "message is too long"), as Markdown and again as plain
  * text, so an over-long alert was lost; this leaves room for the ellipsis and the chain prefix.
  */
-export const MAX_ALERT_TEXT = 4000;
+const MAX_ALERT_TEXT = 4000;
 
 /**
  * Plan 24-31 Task 10 (AUD-DB-042, CR-20): `text` cut to MAX_ALERT_TEXT characters with an ellipsis, the
  * notifier's last line of defence after the bot's own bound on error text (alertErrorText). The
  * dashboard broadcast carries the same bounded text as Telegram.
  */
-export function boundAlertText(text: string): string {
+function boundAlertText(text: string): string {
     return text.length > MAX_ALERT_TEXT ? `${text.slice(0, MAX_ALERT_TEXT)}…` : text;
 }
 
@@ -114,22 +111,33 @@ async function postTelegram(message: string): Promise<void> {
     const text = boundAlertText(message);
     try {
         refuseUnderVitest();
-        await axios.post(TELEGRAM_API, {
-            chat_id: process.env.TELEGRAM_CHAT_ID,
-            text,
-            parse_mode: "Markdown",
-        }, { timeout: telegramTimeoutMs() });
+        await axios.post(
+            TELEGRAM_API,
+            {
+                chat_id: process.env.TELEGRAM_CHAT_ID,
+                text,
+                parse_mode: 'Markdown',
+            },
+            { timeout: telegramTimeoutMs() },
+        );
     } catch (error: any) {
         if (error?.response?.status !== 400) {
             log.warn(telegramFailureFields(error), 'Telegram alert error');
             return;
         }
-        log.warn({ ...telegramFailureFields(error), op: 'notifier.telegram.markdown-refused' }, 'Telegram refused the alert as Markdown (HTTP 400); resending it as plain text');
+        log.warn(
+            { ...telegramFailureFields(error), op: 'notifier.telegram.markdown-refused' },
+            'Telegram refused the alert as Markdown (HTTP 400); resending it as plain text',
+        );
         try {
-            await axios.post(TELEGRAM_API, {
-                chat_id: process.env.TELEGRAM_CHAT_ID,
-                text,
-            }, { timeout: telegramTimeoutMs() });
+            await axios.post(
+                TELEGRAM_API,
+                {
+                    chat_id: process.env.TELEGRAM_CHAT_ID,
+                    text,
+                },
+                { timeout: telegramTimeoutMs() },
+            );
         } catch (plainError: any) {
             log.warn(telegramFailureFields(plainError), 'Telegram alert error');
         }

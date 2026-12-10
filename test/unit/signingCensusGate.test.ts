@@ -75,7 +75,9 @@ describe('check-signing-census.ts --self-test (CHAR-04)', () => {
             }
             expect(output).not.toMatch(/^FAIL/m);
             const total = ANALYSIS_CASES + GATE_CASES.length;
-            expect(result.stdout, output).toMatch(new RegExp(`^SELF-TEST PASS ${total} of ${total} cases \\(${ANALYSIS_CASES} census analysis \\+ ${GATE_CASES.length} gate\\)`, 'm'));
+            expect(result.stdout, output).toMatch(
+                new RegExp(`^SELF-TEST PASS ${total} of ${total} cases \\(${ANALYSIS_CASES} census analysis \\+ ${GATE_CASES.length} gate\\)`, 'm'),
+            );
         },
         TEST_TIMEOUT_MS,
     );

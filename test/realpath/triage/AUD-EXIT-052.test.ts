@@ -64,7 +64,12 @@ interface World {
 /** The world in the header, stepped (no block mined) until the exit returns. */
 async function consumedByOperator(): Promise<World> {
     seenAt.clear();
-    const sc = (await createScenario({ chain: 'bsc', dexType: 'v3', db: { file: createTempDbFile() }, overrides: { BSC_ANTIRUG_LIVE_EXECUTE: 'true' } })) as Scenario<'v3'>;
+    const sc = (await createScenario({
+        chain: 'bsc',
+        dexType: 'v3',
+        db: { file: createTempDbFile() },
+        overrides: { BSC_ANTIRUG_LIVE_EXECUTE: 'true' },
+    })) as Scenario<'v3'>;
     const { node } = sc;
     expect(sc.ctx.chain.mevStrategy).toBe('bloxroute');
     refuseApproveAtBuy(sc);
@@ -96,7 +101,12 @@ async function consumedByOperator(): Promise<World> {
     expect(headFault.fired).toBeGreaterThanOrEqual(1);
     const relayed = node.submitted.find(isRelayedSell)!;
     held.add(relayed.hash);
-    const row = (): AttemptRow => sc.graph.db.prepare("SELECT id, nonce, state, created_block, resolved_at, outcome_json FROM exit_attempts WHERE trade_id = ? AND kind = 'full' ORDER BY id LIMIT 1").get(pos.id) as AttemptRow;
+    const row = (): AttemptRow =>
+        sc.graph.db
+            .prepare(
+                "SELECT id, nonce, state, created_block, resolved_at, outcome_json FROM exit_attempts WHERE trade_id = ? AND kind = 'full' ORDER BY id LIMIT 1",
+            )
+            .get(pos.id) as AttemptRow;
     // Precondition: the attempt row was written with created_block 0, at the relayed sell's nonce.
     expect(row().created_block).toBe(0);
     expect(row().nonce).toBe(relayed.tx.nonce);
@@ -114,53 +124,73 @@ async function consumedByOperator(): Promise<World> {
 }
 
 describe('AUD-EXIT-052: an exit attempt recorded with created_block 0 scans from genesis and never resolves', () => {
-    it('scan-from-genesis-never-resolves: the attempt\'s nonce is used by the operator\'s own transaction, its row has created_block 0; the live re-checks never resolve it', { timeout: 300_000 }, async (ctx) => {
-        const w = await consumedByOperator();
-        await driveWallet(w.sc, { forMs: 180_000, held: w.held, holdIf: w.isRelayedSell });
-        const row = w.row();
-        const outcome = row.outcome_json ? (JSON.parse(row.outcome_json) as { reason?: string; hash?: string }) : {};
+    it(
+        "scan-from-genesis-never-resolves: the attempt's nonce is used by the operator's own transaction, its row has created_block 0; the live re-checks never resolve it",
+        { timeout: 300_000 },
+        async (ctx) => {
+            const w = await consumedByOperator();
+            await driveWallet(w.sc, { forMs: 180_000, held: w.held, holdIf: w.isRelayedSell });
+            const row = w.row();
+            const outcome = row.outcome_json ? (JSON.parse(row.outcome_json) as { reason?: string; hash?: string }) : {};
 
-        // closes-finding: AUD-EXIT-052
-        fixedBug(ctx, 'AUD-EXIT-052', {
-            claim: 'scan-from-genesis-never-resolves',
-            correct: { resolvedFromOperatorTx: true },
-            actual: { resolvedFromOperatorTx: row.state === 'not-landed' && outcome.reason === 'nonce-used-by-other' && outcome.hash?.toLowerCase() === w.operatorTx.hash.toLowerCase() },
-        });
-    });
+            // closes-finding: AUD-EXIT-052
+            fixedBug(ctx, 'AUD-EXIT-052', {
+                claim: 'scan-from-genesis-never-resolves',
+                correct: { resolvedFromOperatorTx: true },
+                actual: {
+                    resolvedFromOperatorTx:
+                        row.state === 'not-landed' &&
+                        outcome.reason === 'nonce-used-by-other' &&
+                        outcome.hash?.toLowerCase() === w.operatorTx.hash.toLowerCase(),
+                },
+            });
+        },
+    );
 
-    it('historical-refused-scan-from-genesis: after a restart, on a node that refuses historical state, with the consumer older than 256 blocks; the scan reads from genesis instead of staying within the last 256 blocks', { timeout: 300_000 }, async (ctx) => {
-        const w = await consumedByOperator();
-        const { sc } = w;
-        const { node } = sc;
-        // The bot is replaced before its first re-check.
-        await restartGraph(sc);
-        expect(w.row().state).toBe('signed');
-        // The node refuses state reads at a block number from here on (a non-archive RPC).
-        const refuse = node.failNext('eth_getTransactionCount', { to: sc.wallet.address, blockTag: 'numbered', times: 100_000, error: { code: -32000, message: 'missing trie node' } });
-        for (let i = 0; i < 300; i++) node.mine({ include: [] });
-        // Setup fact: a historical nonce read of the wallet is refused; a 'latest' one answers.
-        await expect(stepUntil(sc.ctx.httpProvider.getTransactionCount(sc.wallet.address, node.head - 300))).rejects.toThrow(/missing trie node/);
-        expect(await stepUntil(sc.ctx.httpProvider.getTransactionCount(sc.wallet.address, 'latest'))).toBeGreaterThan(w.row().nonce);
-        expect(refuse.fired).toBe(1);
-        const head = node.head;
-        expect(head - w.operatorTx.block!).toBeGreaterThan(256);
-        const fromCall = node.callLog.length;
-        const fromAlert = recordedAlerts().length;
-        await stepUntil(sc.graph.exitEngine.reconcileExitAttempts([sc.ctx]), { maxSteps: 20_000 });
-        await driveWallet(sc, { forMs: 120_000, held: w.held, holdIf: w.isRelayedSell });
+    it(
+        'historical-refused-scan-from-genesis: after a restart, on a node that refuses historical state, with the consumer older than 256 blocks; the scan reads from genesis instead of staying within the last 256 blocks',
+        { timeout: 300_000 },
+        async (ctx) => {
+            const w = await consumedByOperator();
+            const { sc } = w;
+            const { node } = sc;
+            // The bot is replaced before its first re-check.
+            await restartGraph(sc);
+            expect(w.row().state).toBe('signed');
+            // The node refuses state reads at a block number from here on (a non-archive RPC).
+            const refuse = node.failNext('eth_getTransactionCount', {
+                to: sc.wallet.address,
+                blockTag: 'numbered',
+                times: 100_000,
+                error: { code: -32000, message: 'missing trie node' },
+            });
+            for (let i = 0; i < 300; i++) node.mine({ include: [] });
+            // Setup fact: a historical nonce read of the wallet is refused; a 'latest' one answers.
+            await expect(stepUntil(sc.ctx.httpProvider.getTransactionCount(sc.wallet.address, node.head - 300))).rejects.toThrow(/missing trie node/);
+            expect(await stepUntil(sc.ctx.httpProvider.getTransactionCount(sc.wallet.address, 'latest'))).toBeGreaterThan(w.row().nonce);
+            expect(refuse.fired).toBe(1);
+            const head = node.head;
+            expect(head - w.operatorTx.block!).toBeGreaterThan(256);
+            const fromCall = node.callLog.length;
+            const fromAlert = recordedAlerts().length;
+            await stepUntil(sc.graph.exitEngine.reconcileExitAttempts([sc.ctx]), { maxSteps: 20_000 });
+            await driveWallet(sc, { forMs: 120_000, held: w.held, holdIf: w.isRelayedSell });
 
-        const scanned = node.callLog
-            .slice(fromCall)
-            .filter((c) => c.method === 'eth_getBlockByNumber' && typeof c.blockTag === 'string' && /^0x[0-9a-f]+$/i.test(c.blockTag))
-            .map((c) => Number(BigInt(c.blockTag as string)));
-        expect(scanned.length).toBeGreaterThan(0);
-        const unresolvedAlerts = recordedAlerts().slice(fromAlert).filter((a) => String(a.message).includes('[EXIT UNRESOLVED]')).length;
+            const scanned = node.callLog
+                .slice(fromCall)
+                .filter((c) => c.method === 'eth_getBlockByNumber' && typeof c.blockTag === 'string' && /^0x[0-9a-f]+$/i.test(c.blockTag))
+                .map((c) => Number(BigInt(c.blockTag as string)));
+            expect(scanned.length).toBeGreaterThan(0);
+            const unresolvedAlerts = recordedAlerts()
+                .slice(fromAlert)
+                .filter((a) => String(a.message).includes('[EXIT UNRESOLVED]')).length;
 
-        // closes-finding: AUD-EXIT-052
-        fixedBug(ctx, 'AUD-EXIT-052', {
-            claim: 'historical-refused-scan-from-genesis',
-            correct: { scanBelowBound: false, rowOpen: true, unresolvedAlerts: 1 },
-            actual: { scanBelowBound: scanned.some((n) => n < head - 256), rowOpen: w.row().resolved_at === null, unresolvedAlerts },
-        });
-    });
+            // closes-finding: AUD-EXIT-052
+            fixedBug(ctx, 'AUD-EXIT-052', {
+                claim: 'historical-refused-scan-from-genesis',
+                correct: { scanBelowBound: false, rowOpen: true, unresolvedAlerts: 1 },
+                actual: { scanBelowBound: scanned.some((n) => n < head - 256), rowOpen: w.row().resolved_at === null, unresolvedAlerts },
+            });
+        },
+    );
 });

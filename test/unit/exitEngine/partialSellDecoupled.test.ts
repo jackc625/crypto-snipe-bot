@@ -103,9 +103,7 @@ vi.mock('../../../src/utils/exitManager', () => ({
 
 // REAL withNonceLock (the partial submit serializes through it). NOT mocked.
 vi.mock('../../../src/utils/nonceAuthority', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/nonceAuthority')>(
-        '../../../src/utils/nonceAuthority',
-    );
+    const actual = await vi.importActual<typeof import('../../../src/utils/nonceAuthority')>('../../../src/utils/nonceAuthority');
     return { ...actual };
 });
 
@@ -113,14 +111,17 @@ vi.mock('../../../src/utils/notifier', () => ({ sendCtxAlert: vi.fn() }));
 
 // sendTxWithRetry: controllable. Default a slow (never-resolving-in-cycle) submit
 // to prove the poll tick does NOT block on it.
-let sendImpl: () => Promise<string> = () => new Promise<string>(() => { /* never */ });
+let sendImpl: () => Promise<string> = () =>
+    new Promise<string>(() => {
+        /* never */
+    });
 const sendTxWithRetryMock = vi.fn(() => sendImpl());
 vi.mock('../../../src/utils/txManager', () => ({ sendTxWithRetry: sendTxWithRetryMock }));
 
 vi.mock('../../../src/utils/receiptDecoder', () => ({
     decodeReceipt: vi.fn().mockResolvedValue({ amountOut: '1', gasCost: '1', blockNumber: 1 }),
 }));
-vi.mock('../../../src/anti-rug/detector', () => ({ unregisterAntiRugPosition: vi.fn() }));
+vi.mock('../../../src/anti-rug/registry', () => ({ unregisterAntiRugPosition: vi.fn() }));
 
 const priceState = { amountOut: 1000n };
 vi.mock('ethers', async () => {
@@ -131,7 +132,7 @@ vi.mock('ethers', async () => {
         // cases are not about approvals; a short allowance now goes through the private approval path).
         this.allowance = () => Promise.resolve(2n ** 256n - 1n);
         this.approve = () => Promise.resolve({ wait: () => Promise.resolve(null) });
-// Plan 24-17 Task 2 (AUD-EXIT-003, D-30): the exit price is WETH wei per whole token from the probe quote and
+        // Plan 24-17 Task 2 (AUD-EXIT-003, D-30): the exit price is WETH wei per whole token from the probe quote and
         // the token's decimals; a resumed position probes with the buy amount (1e16), so 16 decimals keep this mock's
         // price equal to its quote, as before.
         (this as unknown as { decimals: () => Promise<bigint> }).decimals = () => Promise.resolve(16n);
@@ -142,7 +143,12 @@ vi.mock('ethers', async () => {
 });
 
 type LogSpy = ReturnType<typeof vi.fn>;
-interface CtxLog { info: LogSpy; warn: LogSpy; debug: LogSpy; error: LogSpy; }
+interface CtxLog {
+    info: LogSpy;
+    warn: LogSpy;
+    debug: LogSpy;
+    error: LogSpy;
+}
 
 function buildCtx(): { ctx: unknown; log: CtxLog } {
     const log: CtxLog = { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() };
@@ -207,7 +213,10 @@ beforeEach(() => {
     getExitStateGet.mockReset().mockReturnValue({ ...STATE_ROW });
     sendTxWithRetryMock.mockClear();
     priceState.amountOut = 1000n; // 2x
-    sendImpl = () => new Promise<string>(() => { /* never resolves within the cycle */ });
+    sendImpl = () =>
+        new Promise<string>(() => {
+            /* never resolves within the cycle */
+        });
     vi.useFakeTimers();
 });
 
@@ -276,13 +285,9 @@ describe('Phase 21.2 / WR-06 — partial sell is decoupled from the poll tick (o
         );
 
         await vi.advanceTimersByTimeAsync(5000);
-        const first = log.info.mock.calls.filter(
-            (c) => c[0] && typeof c[0] === 'object' && c[0].op === 'exit.poll.cycle',
-        ).length;
+        const first = log.info.mock.calls.filter((c) => c[0] && typeof c[0] === 'object' && c[0].op === 'exit.poll.cycle').length;
         await vi.advanceTimersByTimeAsync(5000);
-        const second = log.info.mock.calls.filter(
-            (c) => c[0] && typeof c[0] === 'object' && c[0].op === 'exit.poll.cycle',
-        ).length;
+        const second = log.info.mock.calls.filter((c) => c[0] && typeof c[0] === 'object' && c[0].op === 'exit.poll.cycle').length;
 
         expect(first).toBeGreaterThanOrEqual(1);
         expect(second).toBeGreaterThan(first); // timer still armed → another cycle ran

@@ -1,187 +1,24 @@
-import axios from "axios";
-import { CONFIG } from "../config";
-import { JsonRpcProvider, Contract, Wallet, ethers } from "ethers";
-import { retry } from "./retry";
-import { getProvider } from "./provider";
-import { logger } from "./logger";
-import { ERC20_ABI, ROUTER_ABI, PAIR_ABI, TOKEN_LIMITS_ABI } from "./abis";
+import { Contract, ethers } from 'ethers';
+import { ERC20_ABI, ROUTER_ABI, PAIR_ABI, TOKEN_LIMITS_ABI } from './abis';
 import type { ChainContext } from '../chainRegistry';
 import { goplusLocks } from './safetyProviders/goplus';
 import { unicryptLocks } from './safetyProviders/unicrypt';
 import { mudraLocks } from './safetyProviders/mudra';
 import { computeLockedShare, LP_BURN_ADDRESSES, type LockRecord } from './safetyProviders/lockShare';
 import { readEnvNumber } from './envNumber';
-import { rpcTimeoutMs } from './boundedRequest';
-import { withTimeout } from './withTimeout';
-
-const log = logger.child({ module: 'tokenSafety' });
-
-const UNICRYPT_API = "https://api.unicrypt.network/api/v2/locker/pair/";
 
 // DELETED: checkHoneypot (Phase 24 plan 24-11, AUD-BUY-032, OD-30, D-14). The legacy single-chain
 // honeypot.is reader returned data.isHoneypot as is, so an answer with no verdict read as safe; no
 // code called it. The on-chain HoneypotChecker round trip (src/utils/honeypot) is the honeypot gate.
 
-
-
 // Phase 24 plan 24-11 (AUD-BUY-013, OD-30, D-14): the legacy anti-bot selector scan isBlacklistedToken
 // is deleted with its chain-aware twin (it could never match); the alerts say "Antibot: not checked".
 
-export async function isLiquidityLocked(pairAddress: string): Promise<boolean> {
-    try {
-        // Phase 24 plan 24-11 (AUD-BUY-016, OD-30, D-14): bounded by RPC_TIMEOUT_MS like the
-        // chain-aware Unicrypt check (src/utils/safetyProviders/unicrypt.ts).
-        const timeoutMs = rpcTimeoutMs();
-        const { data } = await retry(() =>
-            withTimeout(
-                () => axios.get(`${UNICRYPT_API}${pairAddress}?chainId=11155111`, { timeout: timeoutMs }),
-                timeoutMs,
-                'legacy unicrypt lock check',
-            )
-        );
-        const locks = data.locks;
-
-        if (!locks || locks.length === 0) {
-            log.warn({ pair: pairAddress, check: 'liquidityLock' }, 'No liquidity lock found on Unicrypt');
-            return false;
-        }
-
-        const now = Date.now() / 1000;
-        const anyActiveLock = locks.some((lock: any) => lock.unlock_date > now);
-
-        return anyActiveLock;
-    } catch (e) {
-        log.warn({ pair: pairAddress, check: 'liquidityLock', fallback: 'burnCheck' }, 'Unicrypt API failed, falling back to burn check');
-        return await fallbackCheckBurned(pairAddress);
-    }
-}
-
-async function fallbackCheckBurned(pairAddress: string): Promise<boolean> {
-    const provider = getProvider();
-    const pair = new Contract(pairAddress, PAIR_ABI, provider);
-
-    try {
-        const burned = await pair.balanceOf("0x000000000000000000000000000000000000dEaD");
-        const total = await pair.totalSupply();
-
-        const percentBurned = Number(burned) / Number(total);
-
-        if (percentBurned > 0.9) {
-            log.info({ pair: pairAddress, percentBurned: (percentBurned * 100).toFixed(1) }, 'LP appears burned');
-            return true;
-        }
-
-        return false;
-    } catch (e) {
-        log.warn({ err: e, check: 'burnFallback' }, 'Burn fallback failed');
-        return false;
-    }
-}
-
-export async function checkTokenMetadata(
-    tokenAddress: string,
-    provider: JsonRpcProvider
-): Promise<boolean> {
-    const token = new Contract(tokenAddress, ERC20_ABI, provider);
-
-    try {
-        const [symbol, name, decimals, tradingEnabled] = await Promise.all([
-            token.symbol(),
-            token.name(),
-            token.decimals(),
-            token.tradingEnabled?.().catch(() => true) // default to true if method doesn't exist
-        ]);
-
-        // Basic checks
-        if (!symbol || symbol.length < 2 || symbol.length > 10) return false;
-        if (!name || name.length < 2) return false;
-        if (decimals < 6 || decimals > 18) return false;
-        if (tradingEnabled === false) return false;
-
-        return true;
-    } catch (e) {
-        log.warn({ err: e, token: tokenAddress, check: 'metadata' }, 'Metadata check failed');
-        return false;
-    }
-}
-
-export async function simulateSwap(
-    tokenAddress: string,
-    provider: JsonRpcProvider,
-    walletAddress: string
-): Promise<boolean> {
-    const router = new Contract(CONFIG.routerAddress, ROUTER_ABI, provider);
-
-    const path = [CONFIG.wethAddress, tokenAddress];
-    const amountIn = ethers.parseEther(CONFIG.snipeAmountETH);
-    const amountOutMin = 0;
-    const deadline = Math.floor(Date.now() / 1000) + 60;
-
-    try {
-        // Perform a static call to simulate the swap
-        await router.swapExactETHForTokens.staticCall(
-            amountOutMin,
-            path,
-            walletAddress,
-            deadline,
-            { value: amountIn }
-        );
-
-        return true;
-    } catch (e: any) {
-        log.warn({ err: e, token: tokenAddress, check: 'swapSimulation' }, 'Swap simulation failed');
-        return false;
-    }
-}
-
-
-export async function isLiquiditySufficient(pairAddress: string): Promise<boolean> {
-    const provider = getProvider();
-    const pair = new Contract(pairAddress, PAIR_ABI, provider);
-
-    try {
-        const [token0, token1] = await Promise.all([
-            pair.token0(),
-            pair.token1()
-        ]);
-
-        const { reserve0, reserve1 } = await pair.getReserves();
-
-        const wethReserve = token0.toLowerCase() === CONFIG.wethAddress.toLowerCase()
-            ? reserve0
-            : reserve1;
-
-        const minRequired = ethers.parseEther("1"); // Require at least 1 ETH in liquidity
-        if (wethReserve < minRequired) {
-            log.warn({ pair: pairAddress, wethReserve: wethReserve.toString(), check: 'liquidity' }, 'Insufficient ETH liquidity');
-            return false;
-        }
-
-        return true;
-    } catch (e) {
-        log.warn({ err: e, pair: pairAddress, check: 'liquidity' }, 'Error checking liquidity');
-        return false;
-    }
-}
-
-export async function isKnownBadToken(tokenAddress: string): Promise<boolean> {
-    const provider = getProvider();
-
-    try {
-        const code = await provider.getCode(tokenAddress);
-        if (!code || code === "0x") {
-            log.warn({ token: tokenAddress, check: 'knownBad' }, 'No contract found at token address');
-            return true;
-        }
-
-        // skip creator check for free-tier Alchemy (the always-empty blocklist check was removed,
-        // plan 24-11, AUD-BUY-013)
-        return false;
-    } catch (e) {
-        log.warn({ err: e, token: tokenAddress, check: 'knownBad' }, 'Known-bad token check failed');
-        return false;
-    }
-}
+// DELETED: the legacy single-chain safety functions isLiquidityLocked (with its private
+// fallbackCheckBurned), checkTokenMetadata, simulateSwap, isLiquiditySufficient, isKnownBadToken and
+// hasMaxWalletOrTxLimits (Phase 25 plan 25-14, AUD-BUY-026, CLEAN-02). They read the legacy
+// single-chain CONFIG and no code called them (bot.ts imported them and never did). The chain
+// banks use the ...ForChain functions below.
 
 // DELETED: hasHighTransferTax (Phase 21.1 review-fix, WR-01). The single-chain
 // twin of the already-removed hasHighTransferTaxForChain — and the MORE dangerous
@@ -195,46 +32,6 @@ export async function isKnownBadToken(tokenAddress: string): Promise<boolean> {
 // test) per D-DELETE-LEGACY / D-ROLLBACK — no re-introduction hazard. The
 // authoritative buy+sell tax/honeypot gate is the on-chain simulateHoneypotRoundtrip
 // (bot.ts:253 V2 / :566 V3, HONEY-07/09, fail-closed), unchanged.
-
-export async function hasMaxWalletOrTxLimits(
-    tokenAddress: string,
-    provider: JsonRpcProvider,
-    walletAddress: string
-): Promise<boolean> {
-    const token = new Contract(tokenAddress, TOKEN_LIMITS_ABI, provider);
-
-    try {
-        const totalSupply: bigint = await token.totalSupply();
-
-        const limits: string[] = [
-            "maxWalletAmount",
-            "maxWallet",
-            "maxTxAmount",
-            "maxTransactionAmount"
-        ];
-
-        for (const fn of limits) {
-            try {
-                const limit = await token[fn]();
-                const percent = Number(limit) / Number(totalSupply);
-
-                log.debug({ token: tokenAddress, limitName: fn, percent: (percent * 100).toFixed(2), check: 'maxLimits' }, 'Token limit check');
-
-                if (percent < 0.01) {
-                    log.warn({ token: tokenAddress, limitName: fn, percent: (percent * 100).toFixed(2), check: 'maxLimits' }, 'Anti-bot limit detected');
-                    return true;
-                }
-            } catch {
-                // Method not found — silently continue
-            }
-        }
-
-        return false;
-    } catch (e) {
-        log.warn({ err: e, token: tokenAddress, check: 'maxLimits' }, 'Max wallet/tx check failed');
-        return true; // safest fallback
-    }
-}
 
 // ---------------------------------------------------------------------------
 // Chain-aware versions (dispatch based on ChainConfig.safetyApis)
@@ -287,7 +84,14 @@ export async function isLiquidityLockedForChain(ctx: ChainContext, tokenAddress:
     const locks = reports.flat();
 
     const pair = new Contract(pairAddress, PAIR_ABI, ctx.httpProvider);
-    const lockers = [...new Set(locks.map((l) => l.locker).filter((l): l is string => l !== null && !LP_BURN_ADDRESSES.includes(l.toLowerCase())).map((l) => l.toLowerCase()))];
+    const lockers = [
+        ...new Set(
+            locks
+                .map((l) => l.locker)
+                .filter((l): l is string => l !== null && !LP_BURN_ADDRESSES.includes(l.toLowerCase()))
+                .map((l) => l.toLowerCase()),
+        ),
+    ];
     const balanceOf = async (who: string): Promise<bigint | null> => {
         try {
             return BigInt(await pair.balanceOf(who));
@@ -331,7 +135,10 @@ export async function isLiquidityLockedForChain(ctx: ChainContext, tokenAddress:
         ctx.log.info(detail, 'Liquidity lock share meets the minimum');
         return true;
     }
-    ctx.log.info({ ...detail, op: 'safety.lock.share-low' }, `Liquidity lock share ${share.shareBps} bps is below the minimum ${minBps} bps; the lock gate refuses`);
+    ctx.log.info(
+        { ...detail, op: 'safety.lock.share-low' },
+        `Liquidity lock share ${share.shareBps} bps is below the minimum ${minBps} bps; the lock gate refuses`,
+    );
     return false;
 }
 
@@ -352,7 +159,7 @@ export async function checkTokenMetadataForChain(ctx: ChainContext, tokenAddress
             token.symbol(),
             token.name(),
             token.decimals(),
-            token.tradingEnabled?.().catch(() => true)
+            token.tradingEnabled?.().catch(() => true),
         ]);
 
         if (!symbol || symbol.length < 2 || symbol.length > 10) return false;
@@ -370,11 +177,7 @@ export async function checkTokenMetadataForChain(ctx: ChainContext, tokenAddress
 /**
  * Chain-aware swap simulation using chain-specific router and WETH.
  */
-export async function simulateSwapForChain(
-    ctx: ChainContext,
-    dexRouter: string,
-    tokenAddress: string
-): Promise<boolean> {
+export async function simulateSwapForChain(ctx: ChainContext, dexRouter: string, tokenAddress: string): Promise<boolean> {
     const router = new Contract(dexRouter, ROUTER_ABI, ctx.httpProvider);
     const path = [ctx.chain.wethAddress, tokenAddress];
     const amountIn = ethers.parseEther(ctx.chain.snipeAmount);
@@ -382,13 +185,7 @@ export async function simulateSwapForChain(
     const deadline = Math.floor(Date.now() / 1000) + 60;
 
     try {
-        await router.swapExactETHForTokens.staticCall(
-            amountOutMin,
-            path,
-            ctx.wallet.address,
-            deadline,
-            { value: amountIn }
-        );
+        await router.swapExactETHForTokens.staticCall(amountOutMin, path, ctx.wallet.address, deadline, { value: amountIn });
         return true;
     } catch (e: any) {
         ctx.log.warn({ err: e, token: tokenAddress, check: 'swapSimulation' }, 'Swap simulation failed');
@@ -405,18 +202,14 @@ export async function isLiquiditySufficientForChain(ctx: ChainContext, pairAddre
     try {
         // Plan 18-WR-02 fix-along: dropped the dead `pair.token1()` RPC call
         // (Promise.all awaited both but token1 was destructured-out and never
-        // used). Saves one RPC round-trip per liquidity check. The single-
-        // chain variant at isLiquiditySufficient (line ~169) reads BOTH and
-        // is unaffected.
+        // used). Saves one RPC round-trip per liquidity check.
         const token0 = await pair.token0();
 
         const { reserve0, reserve1 } = await pair.getReserves();
 
-        const wethReserve = token0.toLowerCase() === ctx.chain.wethAddress.toLowerCase()
-            ? reserve0
-            : reserve1;
+        const wethReserve = token0.toLowerCase() === ctx.chain.wethAddress.toLowerCase() ? reserve0 : reserve1;
 
-        const minRequired = ethers.parseEther("1");
+        const minRequired = ethers.parseEther('1');
         if (wethReserve < minRequired) {
             ctx.log.warn({ pair: pairAddress, wethReserve: wethReserve.toString(), check: 'liquidity' }, 'Insufficient liquidity');
             return false;
@@ -437,7 +230,7 @@ export async function isLiquiditySufficientForChain(ctx: ChainContext, pairAddre
 export async function isKnownBadTokenForChain(ctx: ChainContext, tokenAddress: string): Promise<boolean> {
     try {
         const code = await ctx.httpProvider.getCode(tokenAddress);
-        if (!code || code === "0x") {
+        if (!code || code === '0x') {
             ctx.log.warn({ token: tokenAddress, check: 'knownBad' }, 'No contract found at token address');
             return true;
         }
@@ -477,21 +270,13 @@ export async function isKnownBadTokenForChain(ctx: ChainContext, tokenAddress: s
 /**
  * Chain-aware max wallet/tx limits check using ctx.httpProvider.
  */
-export async function hasMaxWalletOrTxLimitsForChain(
-    ctx: ChainContext,
-    tokenAddress: string
-): Promise<boolean> {
+export async function hasMaxWalletOrTxLimitsForChain(ctx: ChainContext, tokenAddress: string): Promise<boolean> {
     const token = new Contract(tokenAddress, TOKEN_LIMITS_ABI, ctx.httpProvider);
 
     try {
         const totalSupply: bigint = await token.totalSupply();
 
-        const limits: string[] = [
-            "maxWalletAmount",
-            "maxWallet",
-            "maxTxAmount",
-            "maxTransactionAmount"
-        ];
+        const limits: string[] = ['maxWalletAmount', 'maxWallet', 'maxTxAmount', 'maxTransactionAmount'];
 
         for (const fn of limits) {
             try {

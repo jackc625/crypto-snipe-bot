@@ -44,7 +44,9 @@ function dexSubscriber(name: string, counts: { attach: number; detach: number })
 }
 
 describe('chain restart callback operations', () => {
-    beforeEach(() => { vi.clearAllMocks(); });
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
 
     it('a restart builds no provider: the chain owner keeps its current one, and re-registering a DEX listener replaces it', async () => {
         // was: 'reconnects WS provider when wsProvider is null' (removeWsProvider + getWsProvider).

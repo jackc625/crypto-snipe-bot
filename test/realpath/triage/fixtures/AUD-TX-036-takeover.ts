@@ -26,11 +26,10 @@ import { secondV2Launch, type SecondV2Launch } from './AUD-TX-002-two-tokens';
 import { secondLaunch, type SecondLaunch } from './AUD-TX-003-second-launch';
 import { missBundlesUntil } from './AUD-TX-002-lock';
 
-export function walletPublicSends(sc: Scenario, fromSubmit = 0): Submitted[] {
+function walletPublicSends(sc: Scenario, fromSubmit = 0): Submitted[] {
     const w = sc.wallet.address.toLowerCase();
     return sc.node.submitted.slice(fromSubmit).filter((s) => s.route === 'public' && (s.tx.from ?? '').toLowerCase() === w);
 }
-
 
 /**
  * Plan 24-13 continuation (operator ruling D-70): a deliberate buy of a token the chain still holds is
@@ -43,7 +42,8 @@ export function deliberateTokenB(sc: Scenario<'v2'>): SecondLaunch {
     sc.node.setRead(b.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [b.pair]));
     sc.node.setRead(b.dex.routerAddress, 'swapExactETHForTokensSupportingFeeOnTransferTokens(uint256,address[],address,uint256)', ({ args, value }) => {
         const p = args[1] as string[];
-        if (p.length !== 2 || p[0].toLowerCase() !== sc.weth.toLowerCase() || p[1].toLowerCase() !== b.token.toLowerCase()) return revertReason('UniswapV2Router: INVALID_PATH');
+        if (p.length !== 2 || p[0].toLowerCase() !== sc.weth.toLowerCase() || p[1].toLowerCase() !== b.token.toLowerCase())
+            return revertReason('UniswapV2Router: INVALID_PATH');
         if ((args[3] as bigint) < BigInt(Math.floor(Date.now() / 1000))) return revertReason('UniswapV2Router: EXPIRED');
         const out = (value * 997n * b.reserves.token) / (b.reserves.weth * 1000n + value * 997n);
         if (out < (args[0] as bigint)) return revertReason('UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT');
@@ -52,7 +52,10 @@ export function deliberateTokenB(sc: Scenario<'v2'>): SecondLaunch {
     return b;
 }
 
-export async function deliberatePublicSent(sc: Scenario<'v2'>, target?: SecondLaunch): Promise<{ buy: Promise<string | null>; publicSend: Submitted; settled(): boolean }> {
+export async function deliberatePublicSent(
+    sc: Scenario<'v2'>,
+    target?: SecondLaunch,
+): Promise<{ buy: Promise<string | null>; publicSend: Submitted; settled(): boolean }> {
     // The pair already exists (a deliberate buy is made on a live pair); the factory answers getPair
     // for it, as the real one does, for the record-and-arm step (deliberateTokenB sets B's).
     if (!target) sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
@@ -70,31 +73,30 @@ export async function deliberatePublicSent(sc: Scenario<'v2'>, target?: SecondLa
     return { buy, publicSend: sends[0], settled: () => settled };
 }
 
-
 export type TakeoverChain = 'base' | 'bsc';
-export const FEE_PREFIX: Record<TakeoverChain, string> = { base: 'BASE', bsc: 'BSC' };
+const FEE_PREFIX: Record<TakeoverChain, string> = { base: 'BASE', bsc: 'BSC' };
 export const BLOCK_MS: Record<TakeoverChain, number> = { base: 2_000, bsc: 3_000 };
-/** PUBLIC_TX_WAIT_MS in test/.env.test. */
-export const SETTLE_WAIT_MS = 60_000;
 /** The bounded observation window after the anti-rug dispatch: five minutes of fake time. */
 export const TAKEOVER_WINDOW_MS = 5 * 60_000;
 export const GWEI = 1_000_000_000n;
 export const RUG = {
     verdict: 'unsafe' as const,
     reason: 'three-signal-trigger' as const,
-    signals: { lpRemovedPct: 80, destination: '0x000000000000000000000000000000000000dead', allowlistHit: 'unsafe' as const, sellSimSlippagePct: 90, v2ReservePctBelow: null },
+    signals: {
+        lpRemovedPct: 80,
+        destination: '0x000000000000000000000000000000000000dead',
+        allowlistHit: 'unsafe' as const,
+        sellSimSlippagePct: 90,
+        v2ReservePctBelow: null,
+    },
 };
-
-/** Decimal gwei text to wei (at most 9 decimals). */
-export function gweiWei(text: string): bigint {
-    const [i, f = ''] = text.split('.');
-    return BigInt(i) * GWEI + BigInt((f + '000000000').slice(0, 9));
-}
 
 /** The wallet's public transactions the node holds as accepted, but those in `held`. */
 export function walletAccepted(sc: Scenario, held: ReadonlySet<string>): string[] {
     const w = sc.wallet.address.toLowerCase();
-    return sc.node.submitted.filter((s) => s.route === 'public' && s.status === 'accepted' && (s.tx.from ?? '').toLowerCase() === w && !held.has(s.hash)).map((s) => s.hash);
+    return sc.node.submitted
+        .filter((s) => s.route === 'public' && s.status === 'accepted' && (s.tx.from ?? '').toLowerCase() === w && !held.has(s.hash))
+        .map((s) => s.hash);
 }
 
 /** Fake time at which the test first saw each accepted transaction (to the block time). */
@@ -105,7 +107,10 @@ export const seenAt = new Map<string, number>();
  * block includes every accepted public transaction of the wallet except the `held` ones, as the
  * network would. Returns whether `until` held.
  */
-export async function driveBlocks(sc: Scenario, opts: { forMs: number; held: Set<string>; until?: () => boolean; holdIf?: (s: Submitted) => boolean }): Promise<boolean> {
+export async function driveBlocks(
+    sc: Scenario,
+    opts: { forMs: number; held: Set<string>; until?: () => boolean; holdIf?: (s: Submitted) => boolean },
+): Promise<boolean> {
     const blockMs = BLOCK_MS[sc.chain as TakeoverChain];
     const end = Date.now() + opts.forMs;
     while (Date.now() < end) {
@@ -200,13 +205,6 @@ export async function dispatchAntiRug(w: TwoTokenWorld): Promise<Dispatch> {
     return { from, at, alertFrom, settled: () => result !== undefined, result: () => result };
 }
 
-/** The wallet's transactions for T (its approval or its sell) the node accepted since the dispatch. */
-export function tSends(w: TwoTokenWorld, d: Dispatch): Submitted[] {
-    const wa = w.sc.wallet.address.toLowerCase();
-    const targets = new Set([w.sc.token.toLowerCase(), w.sc.dex.swapRouterAddress.toLowerCase()]);
-    return w.sc.node.submitted.slice(d.from).filter((s) => (s.tx.from ?? '').toLowerCase() === wa && targets.has((s.tx.to ?? '').toLowerCase()));
-}
-
 export const ETH_BLOCK_MS = 12_000;
 
 // A Transaction recovers its sender from the signature on every read of `from` (slow over a long
@@ -228,7 +226,10 @@ export function senderOf(s: Submitted): string {
  * mined that holds the newest bundle transaction per nonce targeting it ('land') or none ('miss');
  * with nothing pending, an empty block every 12 s keeps the chain moving.
  */
-export async function driveEth(sc: Scenario, opts: { forMs: number; held: ReadonlySet<string>; mode: 'land' | 'miss'; until?: () => boolean }): Promise<boolean> {
+export async function driveEth(
+    sc: Scenario,
+    opts: { forMs: number; held: ReadonlySet<string>; mode: 'land' | 'miss'; until?: () => boolean },
+): Promise<boolean> {
     const { node } = sc;
     const wallet = sc.wallet.address.toLowerCase();
     const slotStart = new Map<string, number>();
@@ -294,7 +295,7 @@ export async function heldTAndDeliberatePublic(overrides: Record<string, string>
     // own approve-at-buy once, so the allowance stays short as before approve-at-buy.
     if (opts.allowanceInPlace === false) refuseApproveAtBuy(sc);
     const pos = await heldPosition(sc);
-    const heldBuyHash = (sc.graph.db.prepare("SELECT tx_hash AS h FROM trades WHERE id = ?").get(pos.tradeId) as { h: string }).h;
+    const heldBuyHash = (sc.graph.db.prepare('SELECT tx_hash AS h FROM trades WHERE id = ?').get(pos.tradeId) as { h: string }).h;
     // T's router allowance is in place (see the block header), unless a case needs the approval.
     if (opts.allowanceInPlace !== false) sc.node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
     // Plan 24-13 Task 2 (AUD-SCRIPTS-004, D-26): the deliberate buy runs the bot's buy guards, the snipe
@@ -310,7 +311,16 @@ export async function heldTAndDeliberatePublic(overrides: Record<string, string>
     // Setup fact, true under the bug and every fix: the held public buy holds the wallet's next nonce.
     expect(sc.node.minedCount(sc.wallet.address)).toBe(publicSend.tx.nonce);
     seenAt.set(publicSend.hash, Date.now());
-    return { sc, tradeId: pos.tradeId, heldBuyHash, buy, buyResult: () => buyResult, publicSend, stuckNonce: publicSend.tx.nonce, held: new Set([publicSend.hash]) };
+    return {
+        sc,
+        tradeId: pos.tradeId,
+        heldBuyHash,
+        buy,
+        buyResult: () => buyResult,
+        publicSend,
+        stuckNonce: publicSend.tx.nonce,
+        held: new Set([publicSend.hash]),
+    };
 }
 
 /** T's anti-rug exit through the real src/anti-rug/exitTrigger.ts dispatch. */
@@ -327,14 +337,6 @@ export async function dispatchEthAntiRug(w: DeliberateWorld): Promise<Dispatch> 
     return { from, at, alertFrom, settled: () => result !== undefined, result: () => result };
 }
 
-/** The deliberate buy's outcome, from its log line (a preemption) or its result. */
-export function deliberateOutcome(w: DeliberateWorld): string {
-    const preempted = opEntries('buy.preempted-by-antirug').find((e) => e.kind === 'deliberate');
-    if (preempted) return `NONCE_LOCK_PREEMPTED:${String(preempted.via ?? 'other')}`;
-    const r = w.buyResult();
-    return r === undefined ? 'unsettled' : r === null ? 'null' : r === 'threw' ? 'threw' : 'landed';
-}
-
 // ---------------------------------------------------------------------------------------------
 // AUD-TX-050 (24-26 slice 3): the BSC bloXroute takeover world of AUD-TX-002.test.ts (its AUD-EXIT-009
 // block: driveWallet, heldT, heldU, routineFallbackOfU, dispatchExit), copied here unchanged in behavior
@@ -343,7 +345,10 @@ export function deliberateOutcome(w: DeliberateWorld): string {
 
 const V2_FOT_SELL_SELECTOR = id('swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)').slice(0, 10);
 
-export async function driveWallet(sc: Scenario, opts: { forMs: number; held: Set<string>; until?: () => boolean; holdIf?: (s: Submitted) => boolean }): Promise<boolean> {
+export async function driveWallet(
+    sc: Scenario,
+    opts: { forMs: number; held: Set<string>; until?: () => boolean; holdIf?: (s: Submitted) => boolean },
+): Promise<boolean> {
     const blockMs = BLOCK_MS[sc.chain as TakeoverChain];
     const wallet = sc.wallet.address.toLowerCase();
     const end = Date.now() + opts.forMs;
@@ -398,10 +403,19 @@ export async function heldU(sc: Scenario<'v3'>): Promise<{ u: SecondV2Launch; tr
     sc.node.setRead(u.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
     await u.fire();
     await stepUntilTrue(() => uBuySends(sc, u, from).length === 1, { what: 'the bot sending its snipe buy of U', maxSteps: 20_000 });
-    const rowOf = (): { id: number; status: string } | undefined => sc.graph.db.prepare("SELECT id, status FROM trades WHERE token = ? AND action = 'buy'").get(u.token) as { id: number; status: string } | undefined;
+    const rowOf = (): { id: number; status: string } | undefined =>
+        sc.graph.db.prepare("SELECT id, status FROM trades WHERE token = ? AND action = 'buy'").get(u.token) as { id: number; status: string } | undefined;
     const approveAtBuyEnded = (tradeId: number): boolean =>
-        recordedLogs().some((l) => ['approval.at-buy.settled', 'approval.preempted-by-antirug', 'approval.at-buy.failed'].includes(String(l.obj?.op)) && l.obj?.tradeId === tradeId);
-    await driveWallet(sc, { forMs: 90_000, held: new Set(), until: () => rowOf() !== undefined && subscribedTo(sc, u.pair) && opEntries('exit.monitor.started').length >= 2 && approveAtBuyEnded(rowOf()!.id) });
+        recordedLogs().some(
+            (l) =>
+                ['approval.at-buy.settled', 'approval.preempted-by-antirug', 'approval.at-buy.failed'].includes(String(l.obj?.op)) &&
+                l.obj?.tradeId === tradeId,
+        );
+    await driveWallet(sc, {
+        forMs: 90_000,
+        held: new Set(),
+        until: () => rowOf() !== undefined && subscribedTo(sc, u.pair) && opEntries('exit.monitor.started').length >= 2 && approveAtBuyEnded(rowOf()!.id),
+    });
     const row = rowOf();
     if (!row || row.status !== 'pending' || !subscribedTo(sc, u.pair)) throw new Error(`heldU: U not bought and armed (${JSON.stringify(row)})`);
     return { u, tradeId: row.id };
@@ -430,11 +444,22 @@ export async function routineFallbackOfU(sc: Scenario<'v3'>, u: SecondV2Launch, 
     const wallet = sc.wallet.address.toLowerCase();
     const from = sc.node.submitted.length;
     let result: boolean | 'threw' | undefined;
-    sc.graph.exitEngine.executeFullSell(sc.ctx, u.dex, u.token, null, 'stop-loss', { kind: 'trade', tradeId: uTradeId }, 'triage AUD-EXIT-009 routine fallback').then(
-        (v) => (result = v),
-        () => (result = 'threw'),
-    );
-    const fallbackOf = (): Submitted | undefined => sc.node.submitted.slice(from).find((s) => senderOf(s) === wallet && s.route === 'public' && s.tx.to?.toLowerCase() === u.dex.routerAddress.toLowerCase() && s.tx.data.startsWith(V2_FOT_SELL_SELECTOR));
+    sc.graph.exitEngine
+        .executeFullSell(sc.ctx, u.dex, u.token, null, 'stop-loss', { kind: 'trade', tradeId: uTradeId }, 'triage AUD-EXIT-009 routine fallback')
+        .then(
+            (v) => (result = v),
+            () => (result = 'threw'),
+        );
+    const fallbackOf = (): Submitted | undefined =>
+        sc.node.submitted
+            .slice(from)
+            .find(
+                (s) =>
+                    senderOf(s) === wallet &&
+                    s.route === 'public' &&
+                    s.tx.to?.toLowerCase() === u.dex.routerAddress.toLowerCase() &&
+                    s.tx.data.startsWith(V2_FOT_SELL_SELECTOR),
+            );
     const held = new Set<string>();
     await driveWallet(sc, { forMs: 120_000, held, until: () => fallbackOf() !== undefined || result !== undefined, holdIf: (s) => s === fallbackOf() });
     const fallback = fallbackOf();
@@ -447,7 +472,13 @@ export async function routineFallbackOfU(sc: Scenario<'v3'>, u: SecondV2Launch, 
 }
 
 /** An anti-rug exit through the real src/anti-rug/exitTrigger.ts dispatch. */
-export async function dispatchExit(sc: Scenario, dex: Scenario['dex'] | SecondV2Launch['dex'], token: string, feeTier: number | null, tradeId: number): Promise<Dispatch & { fromBroadcast: number }> {
+export async function dispatchExit(
+    sc: Scenario,
+    dex: Scenario['dex'] | SecondV2Launch['dex'],
+    token: string,
+    feeTier: number | null,
+    tradeId: number,
+): Promise<Dispatch & { fromBroadcast: number }> {
     const { triggerAntiRugExit } = await import('../../../../src/anti-rug/exitTrigger');
     const from = sc.node.submitted.length;
     const at = Date.now();

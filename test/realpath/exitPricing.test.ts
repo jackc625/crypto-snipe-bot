@@ -61,7 +61,8 @@ function setTokenQuotes(sc: Scenario, answer: (amountIn: bigint) => bigint | 'fa
             const out = answer(amountIn);
             return out === 'fail' ? REVERT_EMPTY : encodeResult(['uint256[]'], [[amountIn, out]]);
         }
-        if (p.length === 2 && p[0] === weth && p[1] === token) return encodeResult(['uint256[]'], [[amountIn, v2AmountOut(amountIn, sc.reserves.weth, sc.reserves.token)]]);
+        if (p.length === 2 && p[0] === weth && p[1] === token)
+            return encodeResult(['uint256[]'], [[amountIn, v2AmountOut(amountIn, sc.reserves.weth, sc.reserves.token)]]);
         return REVERT_EMPTY;
     });
 }
@@ -83,7 +84,12 @@ interface Armed {
  * snipe's checks and the case's value from the moment the buy is mined, which is what the exit monitor
  * reads at arming.
  */
-async function armed(opts: { decimals: number; pool?: { weth: bigint; token: bigint }; beforeArm?: (sc: Scenario) => void; overrides?: Record<string, string> }): Promise<Armed> {
+async function armed(opts: {
+    decimals: number;
+    pool?: { weth: bigint; token: bigint };
+    beforeArm?: (sc: Scenario) => void;
+    overrides?: Record<string, string>;
+}): Promise<Armed> {
     const sc = await createScenario({ chain: 'eth', dexType: 'v2', ...(opts.overrides ? { overrides: opts.overrides } : {}) });
     const snipeDecimals = opts.decimals >= 6 && opts.decimals <= 18 ? opts.decimals : 18;
     sc.node.setRead(sc.token, 'decimals()', encodeResult(['uint8'], [snipeDecimals]));
@@ -140,28 +146,36 @@ describe('exit pricing (AC-39, D-30): a decimals-aware stored probe, a real pric
     });
 
     // Measured on Node 22 (plan 24-17): about 3 s alone.
-    it('a 25 percent price drop fires the 25 percent stop-loss (0 decimals, where the old probe saturated the pool), and a 20 percent drop does not', { timeout: 60_000 }, async () => {
-        const pool = { weth: 10n ** 18n, token: 1_000_000n };
-        const { sc, bought, tradeId } = await armed({ decimals: 0, pool });
-        installSellPath(sc, { bought });
-        const pollMs = sc.graph.exitEngine.exitConfig.pollIntervalMs;
-        expect(sc.graph.exitEngine.exitConfig.stopLossPct).toBe(25);
-        expect(exitStateRow(sc, tradeId)!.entry_price).toBeGreaterThan(0);
-        const fromLog = recordedLogs().length;
-        await movePriceTo(sc, 0.8);
-        await stepFor(2 * pollMs, 50);
-        expect(exitTriggers(fromLog)).toEqual([]);
-        await movePriceTo(sc, 0.74 / 0.8);
-        await stepFor(2 * pollMs, 50);
-        expect(new Set(exitTriggers(fromLog))).toEqual(new Set(['exit.trigger.stop-loss']));
-        // The trigger read the real move: about 0.74 of the entry price.
-        expect(String(opEntries('exit.trigger.stop-loss', fromLog)[0].detail)).toMatch(/^Fixed stop-loss at 0\.7[34]x/);
-    });
+    it(
+        'a 25 percent price drop fires the 25 percent stop-loss (0 decimals, where the old probe saturated the pool), and a 20 percent drop does not',
+        { timeout: 60_000 },
+        async () => {
+            const pool = { weth: 10n ** 18n, token: 1_000_000n };
+            const { sc, bought, tradeId } = await armed({ decimals: 0, pool });
+            installSellPath(sc, { bought });
+            const pollMs = sc.graph.exitEngine.exitConfig.pollIntervalMs;
+            expect(sc.graph.exitEngine.exitConfig.stopLossPct).toBe(25);
+            expect(exitStateRow(sc, tradeId)!.entry_price).toBeGreaterThan(0);
+            const fromLog = recordedLogs().length;
+            await movePriceTo(sc, 0.8);
+            await stepFor(2 * pollMs, 50);
+            expect(exitTriggers(fromLog)).toEqual([]);
+            await movePriceTo(sc, 0.74 / 0.8);
+            await stepFor(2 * pollMs, 50);
+            expect(new Set(exitTriggers(fromLog))).toEqual(new Set(['exit.trigger.stop-loss']));
+            // The trigger read the real move: about 0.74 of the entry price.
+            expect(String(opEntries('exit.trigger.stop-loss', fromLog)[0].detail)).toMatch(/^Fixed stop-loss at 0\.7[34]x/);
+        },
+    );
 
     // Measured on Node 22 (plan 24-17): about 3 s alone.
-    it('a price exactly at the stop-loss threshold fires it (today\'s <= comparison); one wei per token above it does not', { timeout: 60_000 }, async () => {
+    it("a price exactly at the stop-loss threshold fires it (today's <= comparison); one wei per token above it does not", { timeout: 60_000 }, async () => {
         let price = 4000n; // wei per raw unit (0 decimals: per whole token)
-        const { sc, bought, tradeId } = await armed({ decimals: 0, pool: { weth: 10n ** 18n, token: 1_000_000n }, beforeArm: (s) => setTokenQuotes(s, (amountIn) => amountIn * price) });
+        const { sc, bought, tradeId } = await armed({
+            decimals: 0,
+            pool: { weth: 10n ** 18n, token: 1_000_000n },
+            beforeArm: (s) => setTokenQuotes(s, (amountIn) => amountIn * price),
+        });
         installSellPath(sc, { bought });
         const pollMs = sc.graph.exitEngine.exitConfig.pollIntervalMs;
         expect(exitStateRow(sc, tradeId)!.entry_price).toBe(4000);
@@ -177,7 +191,11 @@ describe('exit pricing (AC-39, D-30): a decimals-aware stored probe, a real pric
     // Measured on Node 22 (plan 24-17): about 3 s alone.
     it('a 0 baseline is rejected and re-probed: the monitor stays unbaselined, then baselines and its stop-loss fires', { timeout: 60_000 }, async () => {
         let price: bigint = 0n;
-        const { sc, bought, tradeId } = await armed({ decimals: 0, pool: { weth: 10n ** 18n, token: 1_000_000n }, beforeArm: (s) => setTokenQuotes(s, (amountIn) => amountIn * price) });
+        const { sc, bought, tradeId } = await armed({
+            decimals: 0,
+            pool: { weth: 10n ** 18n, token: 1_000_000n },
+            beforeArm: (s) => setTokenQuotes(s, (amountIn) => amountIn * price),
+        });
         installSellPath(sc, { bought });
         const pollMs = sc.graph.exitEngine.exitConfig.pollIntervalMs;
         const fromLog = recordedLogs().length;
@@ -195,60 +213,76 @@ describe('exit pricing (AC-39, D-30): a decimals-aware stored probe, a real pric
     });
 
     // Measured on Node 22 (plan 24-17): about 3 s alone.
-    it('a non-finite baseline is rejected and re-probed: an Infinity probe price is no baseline, a finite one is, and the stop-loss fires', { timeout: 60_000 }, async () => {
-        // 255 decimals: a quote of 1e54 wei per raw unit reads 1e54 x 10^255 per whole token, which is
-        // Infinity (every quoted amount still fits a uint256).
-        let price: bigint = 10n ** 54n;
-        const { sc, bought, tradeId } = await armed({ decimals: 255, beforeArm: (s) => setTokenQuotes(s, (amountIn) => amountIn * price) });
-        installSellPath(sc, { bought });
-        const pollMs = sc.graph.exitEngine.exitConfig.pollIntervalMs;
-        const fromLog = recordedLogs().length;
-        await stepFor(2 * pollMs, 50);
-        expect(exitStateRow(sc, tradeId)!.entry_price).toBeNull();
-        expect(exitTriggers(fromLog)).toEqual([]);
-        price = 1000n;
-        await stepFor(pollMs + 1_000, 50);
-        expect(exitStateRow(sc, tradeId)!.entry_price).toBe(1000 * 10 ** 255);
-        price = 700n;
-        await stepFor(pollMs + 1_000, 50);
-        expect(new Set(exitTriggers(fromLog))).toEqual(new Set(['exit.trigger.stop-loss']));
-    });
+    it(
+        'a non-finite baseline is rejected and re-probed: an Infinity probe price is no baseline, a finite one is, and the stop-loss fires',
+        { timeout: 60_000 },
+        async () => {
+            // 255 decimals: a quote of 1e54 wei per raw unit reads 1e54 x 10^255 per whole token, which is
+            // Infinity (every quoted amount still fits a uint256).
+            let price: bigint = 10n ** 54n;
+            const { sc, bought, tradeId } = await armed({ decimals: 255, beforeArm: (s) => setTokenQuotes(s, (amountIn) => amountIn * price) });
+            installSellPath(sc, { bought });
+            const pollMs = sc.graph.exitEngine.exitConfig.pollIntervalMs;
+            const fromLog = recordedLogs().length;
+            await stepFor(2 * pollMs, 50);
+            expect(exitStateRow(sc, tradeId)!.entry_price).toBeNull();
+            expect(exitTriggers(fromLog)).toEqual([]);
+            price = 1000n;
+            await stepFor(pollMs + 1_000, 50);
+            expect(exitStateRow(sc, tradeId)!.entry_price).toBe(1000 * 10 ** 255);
+            price = 700n;
+            await stepFor(pollMs + 1_000, 50);
+            expect(new Set(exitTriggers(fromLog))).toEqual(new Set(['exit.trigger.stop-loss']));
+        },
+    );
 
     // Measured on Node 22 (plan 24-17): about 6 s alone (31 minutes of fake time in 1 s steps).
-    it('with the probe quote null and the held-amount sell quote available, a due urgency exit sends one sell with its D-28 floor', { timeout: 90_000 }, async () => {
-        const { sc, bought, tradeId } = await armed({ decimals: 18 });
-        installSellPath(sc, { bought });
-        const held = BigInt(exitStateRow(sc, tradeId)!.original_token_amount);
-        const sellQuoteAmounts = new Set([held, (held * (10_000n - BigInt(sc.ctx.chain.honeypotChecker.maxSellTaxBps))) / 10_000n]);
-        setTokenQuotes(sc, (amountIn) => (sellQuoteAmounts.has(amountIn) ? v2AmountOut(amountIn, sc.reserves.token, sc.reserves.weth) : 'fail'));
-        const startedAt = exitStateRow(sc, tradeId)!.urgency_start_ts;
-        const fromLog = recordedLogs().length;
-        await stepFor(sc.graph.exitEngine.exitConfig.urgencyWindowMs + 30_000 - (Date.now() - startedAt), 1_000);
-        expect(new Set(exitTriggers(fromLog))).toEqual(new Set(['exit.trigger.urgency']));
-        const sells = sellsSubmitted(sc);
-        expect(sells.length).toBeGreaterThanOrEqual(1);
-        expect(new Set(sells.map((x) => x.amountIn))).toEqual(new Set([held]));
-        expect(sells[0].minOut).toBeGreaterThan(0n);
-        expect(sells[0].minOut).toBeLessThanOrEqual(v2AmountOut(held, sc.reserves.token, sc.reserves.weth));
-    });
+    it(
+        'with the probe quote null and the held-amount sell quote available, a due urgency exit sends one sell with its D-28 floor',
+        { timeout: 90_000 },
+        async () => {
+            const { sc, bought, tradeId } = await armed({ decimals: 18 });
+            installSellPath(sc, { bought });
+            const held = BigInt(exitStateRow(sc, tradeId)!.original_token_amount);
+            const sellQuoteAmounts = new Set([held, (held * (10_000n - BigInt(sc.ctx.chain.honeypotChecker.maxSellTaxBps))) / 10_000n]);
+            setTokenQuotes(sc, (amountIn) => (sellQuoteAmounts.has(amountIn) ? v2AmountOut(amountIn, sc.reserves.token, sc.reserves.weth) : 'fail'));
+            const startedAt = exitStateRow(sc, tradeId)!.urgency_start_ts;
+            const fromLog = recordedLogs().length;
+            await stepFor(sc.graph.exitEngine.exitConfig.urgencyWindowMs + 30_000 - (Date.now() - startedAt), 1_000);
+            expect(new Set(exitTriggers(fromLog))).toEqual(new Set(['exit.trigger.urgency']));
+            const sells = sellsSubmitted(sc);
+            expect(sells.length).toBeGreaterThanOrEqual(1);
+            expect(new Set(sells.map((x) => x.amountIn))).toEqual(new Set([held]));
+            expect(sells[0].minOut).toBeGreaterThan(0n);
+            expect(sells[0].minOut).toBeLessThanOrEqual(v2AmountOut(held, sc.reserves.token, sc.reserves.weth));
+        },
+    );
 
     // Measured on Node 22 (plan 24-17): about 6 s alone.
-    it('with the probe quote and the held-amount sell quote both unusable, a due urgency exit sends nothing and the no-floor alert fires', { timeout: 90_000 }, async () => {
-        const { sc, tradeId } = await armed({ decimals: 18 });
-        const fromAlert = recordedAlerts().length;
-        const fromSubmit = sc.node.submitted.length;
-        setTokenQuotes(sc, () => 'fail');
-        const startedAt = exitStateRow(sc, tradeId)!.urgency_start_ts;
-        const fromLog = recordedLogs().length;
-        await stepFor(sc.graph.exitEngine.exitConfig.urgencyWindowMs + 30_000 - (Date.now() - startedAt), 1_000);
-        expect(exitTriggers(fromLog).length).toBeGreaterThanOrEqual(1);
-        expect(new Set(exitTriggers(fromLog))).toEqual(new Set(['exit.trigger.urgency']));
-        expect(opEntries('exit.sell.no-floor', fromLog).length).toBeGreaterThanOrEqual(1);
-        expect(sellsSubmitted(sc)).toEqual([]);
-        expect(sc.node.submitted.slice(fromSubmit).filter((t) => t.route === 'bundle')).toEqual([]);
-        expect(recordedAlerts().slice(fromAlert).some((a) => String(a.message).includes('[EXIT NOT SENT]'))).toBe(true);
-        expect(buyRow(sc)!.status).toBe('pending');
-    });
+    it(
+        'with the probe quote and the held-amount sell quote both unusable, a due urgency exit sends nothing and the no-floor alert fires',
+        { timeout: 90_000 },
+        async () => {
+            const { sc, tradeId } = await armed({ decimals: 18 });
+            const fromAlert = recordedAlerts().length;
+            const fromSubmit = sc.node.submitted.length;
+            setTokenQuotes(sc, () => 'fail');
+            const startedAt = exitStateRow(sc, tradeId)!.urgency_start_ts;
+            const fromLog = recordedLogs().length;
+            await stepFor(sc.graph.exitEngine.exitConfig.urgencyWindowMs + 30_000 - (Date.now() - startedAt), 1_000);
+            expect(exitTriggers(fromLog).length).toBeGreaterThanOrEqual(1);
+            expect(new Set(exitTriggers(fromLog))).toEqual(new Set(['exit.trigger.urgency']));
+            expect(opEntries('exit.sell.no-floor', fromLog).length).toBeGreaterThanOrEqual(1);
+            expect(sellsSubmitted(sc)).toEqual([]);
+            expect(sc.node.submitted.slice(fromSubmit).filter((t) => t.route === 'bundle')).toEqual([]);
+            expect(
+                recordedAlerts()
+                    .slice(fromAlert)
+                    .some((a) => String(a.message).includes('[EXIT NOT SENT]')),
+            ).toBe(true);
+            expect(buyRow(sc)!.status).toBe('pending');
+        },
+    );
 
     // Measured on Node 22 (plan 24-17): about 3 s alone.
     it('the dashboard value keeps its meaning: GET /api/positions shows queryPrice(held token base units) / 1e18 ETH', { timeout: 60_000 }, async () => {

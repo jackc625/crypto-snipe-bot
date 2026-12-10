@@ -49,7 +49,9 @@ function version8Backup(label: string): { folder: string; rows: Rows } {
     const db = new Database(path.join(folder, 'data', 'bot.db'));
     try {
         migrateSchema(db);
-        const ins = db.prepare("INSERT INTO trades (token, chain, action, amount_in, amount_out, gas_cost, tx_hash, status, timestamp, dex_name) VALUES (?, 'eth', ?, ?, ?, ?, ?, ?, ?, 'uniswap-v2')");
+        const ins = db.prepare(
+            "INSERT INTO trades (token, chain, action, amount_in, amount_out, gas_cost, tx_hash, status, timestamp, dex_name) VALUES (?, 'eth', ?, ?, ?, ?, ?, ?, ?, 'uniswap-v2')",
+        );
         const soldProfitableBuy = Number(ins.run('0xtokena', 'buy', '0.5', null, null, '0xa1', 'sold', 1000).lastInsertRowid);
         ins.run('0xtokena', 'sell', '1000', '600000000000000000', '1000000000000000', '0xa2', 'sold', 1100);
         const soldBuy = Number(ins.run('0xtokenb', 'buy', '0.2', null, null, '0xb1', 'sold', 1200).lastInsertRowid);
@@ -89,17 +91,26 @@ describe('AUD-SCRIPTS-023: R9 and the trades rows of the real 7 -> current range
         expect(clean.versions_asserted).toEqual(expect.arrayContaining([9, 10, 11]));
 
         const amount = r9('amount', (r) => `UPDATE trades SET amount_in = '500000000' WHERE id = ${r.soldProfitableBuy}`);
-        const status = r9('status', (r) => `UPDATE trades SET status = 'pending' WHERE id = ${r.soldBuy}; UPDATE trades SET status = 'sold' WHERE id = ${r.pendingBuy}`);
+        const status = r9(
+            'status',
+            (r) => `UPDATE trades SET status = 'pending' WHERE id = ${r.soldBuy}; UPDATE trades SET status = 'sold' WHERE id = ${r.pendingBuy}`,
+        );
         // closes-finding: AUD-SCRIPTS-023
         fixedBug(ctx, 'AUD-SCRIPTS-023', {
             claim: 'trades-status-and-amount-unchecked-per-row',
             correct: { amountRun: 'fail', amountNamesRow: true, statusRun: 'fail', statusNamesRows: true },
             actual: {
                 amountRun: amount.report.result,
-                amountNamesRow: amount.report.failures.some((x) => x.startsWith('R9_ASSERTIONS[10]:') && x.includes('amount_in') && new RegExp(`\\b${amount.rows.soldProfitableBuy}\\b`).test(x)),
+                amountNamesRow: amount.report.failures.some(
+                    (x) => x.startsWith('R9_ASSERTIONS[10]:') && x.includes('amount_in') && new RegExp(`\\b${amount.rows.soldProfitableBuy}\\b`).test(x),
+                ),
                 statusRun: status.report.result,
                 statusNamesRows: status.report.failures.some(
-                    (x) => x.startsWith('R9_ASSERTIONS[9]:') && x.includes('status') && new RegExp(`\\b${status.rows.soldBuy}\\b`).test(x) && new RegExp(`\\b${status.rows.pendingBuy}\\b`).test(x),
+                    (x) =>
+                        x.startsWith('R9_ASSERTIONS[9]:') &&
+                        x.includes('status') &&
+                        new RegExp(`\\b${status.rows.soldBuy}\\b`).test(x) &&
+                        new RegExp(`\\b${status.rows.pendingBuy}\\b`).test(x),
                 ),
             },
         });

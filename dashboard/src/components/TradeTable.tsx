@@ -73,9 +73,7 @@ export function TradeTable({ trades, pagination, onPageChange }: TradeTableProps
       if (bVal === null) return -1;
 
       if (typeof aVal === 'string' && typeof bVal === 'string') {
-        return sortDir === 'asc'
-          ? aVal.localeCompare(bVal)
-          : bVal.localeCompare(aVal);
+        return sortDir === 'asc' ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
       }
 
       const numA = Number(aVal);
@@ -110,59 +108,35 @@ export function TradeTable({ trades, pagination, onPageChange }: TradeTableProps
           <thead>
             <tr className="border-b border-border text-left">
               {/* Core columns */}
-              <th
-                className="px-3 py-2 text-xs text-text-muted cursor-pointer select-none"
-                onClick={() => handleSort('token')}
-              >
+              <th className="cursor-pointer px-3 py-2 text-xs text-text-muted select-none" onClick={() => handleSort('token')}>
                 Token{sortIndicator('token')}
               </th>
-              <th
-                className="px-3 py-2 text-xs text-text-muted cursor-pointer select-none"
-                onClick={() => handleSort('chain')}
-              >
+              <th className="cursor-pointer px-3 py-2 text-xs text-text-muted select-none" onClick={() => handleSort('chain')}>
                 Chain{sortIndicator('chain')}
               </th>
               <th className="px-3 py-2 text-xs text-text-muted">Status</th>
-              <th
-                className="px-3 py-2 text-xs text-text-muted cursor-pointer select-none"
-                onClick={() => handleSort('pnl')}
-              >
+              <th className="cursor-pointer px-3 py-2 text-xs text-text-muted select-none" onClick={() => handleSort('pnl')}>
                 P&L{sortIndicator('pnl')}
               </th>
               {/* Timing columns */}
-              <th
-                className="px-3 py-2 text-xs text-text-muted cursor-pointer select-none"
-                onClick={() => handleSort('buyTime')}
-              >
+              <th className="cursor-pointer px-3 py-2 text-xs text-text-muted select-none" onClick={() => handleSort('buyTime')}>
                 Buy Time{sortIndicator('buyTime')}
               </th>
-              <th
-                className="px-3 py-2 text-xs text-text-muted cursor-pointer select-none"
-                onClick={() => handleSort('sellTime')}
-              >
+              <th className="cursor-pointer px-3 py-2 text-xs text-text-muted select-none" onClick={() => handleSort('sellTime')}>
                 Sell Time{sortIndicator('sellTime')}
               </th>
-              <th
-                className="px-3 py-2 text-xs text-text-muted cursor-pointer select-none"
-                onClick={() => handleSort('durationHeld')}
-              >
+              <th className="cursor-pointer px-3 py-2 text-xs text-text-muted select-none" onClick={() => handleSort('durationHeld')}>
                 Duration{sortIndicator('durationHeld')}
               </th>
               {/* Amounts columns */}
-              <th
-                className="px-3 py-2 text-xs text-text-muted cursor-pointer select-none"
-                onClick={() => handleSort('buyCost')}
-              >
+              <th className="cursor-pointer px-3 py-2 text-xs text-text-muted select-none" onClick={() => handleSort('buyCost')}>
                 Entry Cost{sortIndicator('buyCost')}
               </th>
               <th className="px-3 py-2 text-xs text-text-muted">Exit Revenue</th>
               <th className="px-3 py-2 text-xs text-text-muted">Buy Gas</th>
               <th className="px-3 py-2 text-xs text-text-muted">Sell Gas</th>
               {/* Exit columns */}
-              <th
-                className="px-3 py-2 text-xs text-text-muted cursor-pointer select-none"
-                onClick={() => handleSort('poolType')}
-              >
+              <th className="cursor-pointer px-3 py-2 text-xs text-text-muted select-none" onClick={() => handleSort('poolType')}>
                 Pool Type{sortIndicator('poolType')}
               </th>
               <th className="px-3 py-2 text-xs text-text-muted">Fee Tier</th>
@@ -171,10 +145,7 @@ export function TradeTable({ trades, pagination, onPageChange }: TradeTableProps
           <tbody>
             {sortedTrades.map((trade) => {
               return (
-                <tr
-                  key={trade.id}
-                  className="border-b border-border/50 hover:bg-surface-lighter/30 min-h-[44px]"
-                >
+                <tr key={trade.id} className="min-h-[44px] border-b border-border/50 hover:bg-surface-lighter/30">
                   {/* Core */}
                   <td className="px-3 py-2">
                     <span className="font-mono text-text">{formatAddress(trade.token)}</span>
@@ -185,56 +156,36 @@ export function TradeTable({ trades, pagination, onPageChange }: TradeTableProps
                   <td className="px-3 py-2">
                     <div className="flex items-center gap-1">
                       <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs ${
-                          trade.action === 'closed'
-                            ? 'bg-surface-lighter text-text-muted'
-                            : 'bg-profit/20 text-profit'
+                        className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs ${
+                          trade.action === 'closed' ? 'bg-surface-lighter text-text-muted' : 'bg-profit/20 text-profit'
                         }`}
                       >
                         {trade.action === 'closed' ? 'closed' : 'open'}
                       </span>
-                      {(trade.sellCount ?? 0) > 1 && (
-                        <span className="text-xs text-text-muted">
-                          ({trade.sellCount} sells)
-                        </span>
-                      )}
+                      {(trade.sellCount ?? 0) > 1 && <span className="text-xs text-text-muted">({trade.sellCount} sells)</span>}
                     </div>
                   </td>
-                  <td className={`px-3 py-2 font-mono ${pnlColor(trade.pnl)}`}>
-                    {formatPnL(trade.pnl)}
-                  </td>
+                  <td className={`px-3 py-2 font-mono ${pnlColor(trade.pnl)}`}>{formatPnL(trade.pnl)}</td>
                   {/* Timing */}
                   <td className="px-3 py-2 text-text-muted">{formatDate(trade.buyTime)}</td>
                   <td className="px-3 py-2 text-text-muted">{formatDate(trade.sellTime)}</td>
                   <td className="px-3 py-2 text-text-muted">{formatDuration(trade.durationHeld)}</td>
                   {/* Amounts */}
                   <td className="px-3 py-2 font-mono text-text">{formatEth(trade.buyCost)}</td>
-                  <td className="px-3 py-2 font-mono text-text">
-                    {trade.action === 'closed'
-                      ? formatEth(trade.sellRevenue)
-                      : '--'}
-                  </td>
+                  <td className="px-3 py-2 font-mono text-text">{trade.action === 'closed' ? formatEth(trade.sellRevenue) : '--'}</td>
                   <td className="px-3 py-2 font-mono text-text-muted">{formatEth(trade.buyGas)}</td>
-                  <td className="px-3 py-2 font-mono text-text-muted">
-                    {trade.action === 'closed' ? formatEth(trade.sellGas) : '--'}
-                  </td>
+                  <td className="px-3 py-2 font-mono text-text-muted">{trade.action === 'closed' ? formatEth(trade.sellGas) : '--'}</td>
                   {/* Exit */}
                   <td className="px-3 py-2">
                     <span
-                      className={`inline-flex items-center px-2 py-0.5 rounded text-xs ${
-                        trade.poolType === 'v3'
-                          ? 'bg-accent/20 text-accent'
-                          : 'bg-surface-lighter text-text-muted'
+                      className={`inline-flex items-center rounded px-2 py-0.5 text-xs ${
+                        trade.poolType === 'v3' ? 'bg-accent/20 text-accent' : 'bg-surface-lighter text-text-muted'
                       }`}
                     >
                       {trade.poolType.toUpperCase()}
                     </span>
                   </td>
-                  <td className="px-3 py-2 text-text-muted">
-                    {trade.poolType === 'v3' && trade.feeTier !== null
-                      ? `${trade.feeTier / 10000}%`
-                      : '--'}
-                  </td>
+                  <td className="px-3 py-2 text-text-muted">{trade.poolType === 'v3' && trade.feeTier !== null ? `${trade.feeTier / 10000}%` : '--'}</td>
                 </tr>
               );
             })}
@@ -243,7 +194,7 @@ export function TradeTable({ trades, pagination, onPageChange }: TradeTableProps
       </div>
 
       {/* Pagination footer */}
-      <div className="flex items-center justify-between mt-4 px-3">
+      <div className="mt-4 flex items-center justify-between px-3">
         <span className="text-xs text-text-muted">
           Showing {start}-{end} of {pagination.total} trades
         </span>
@@ -251,14 +202,14 @@ export function TradeTable({ trades, pagination, onPageChange }: TradeTableProps
           <button
             onClick={() => onPageChange(pagination.page - 1)}
             disabled={pagination.page <= 1}
-            className="px-3 py-1.5 text-xs rounded bg-surface-lighter text-text-muted hover:text-text disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className="rounded bg-surface-lighter px-3 py-1.5 text-xs text-text-muted transition-colors hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
           >
             Previous
           </button>
           <button
             onClick={() => onPageChange(pagination.page + 1)}
             disabled={pagination.page >= pagination.totalPages}
-            className="px-3 py-1.5 text-xs rounded bg-surface-lighter text-text-muted hover:text-text disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className="rounded bg-surface-lighter px-3 py-1.5 text-xs text-text-muted transition-colors hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
           >
             Next
           </button>

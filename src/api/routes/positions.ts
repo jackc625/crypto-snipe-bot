@@ -22,10 +22,13 @@ export function positionRoutes(contexts: ChainContext[]): Router {
     const router = Router();
 
     // GET / -- All open positions with live prices and exit strategy details
-    router.get('/', asyncHandler(async (_req: Request, res: Response) => {
-        const positions = await buildPositionsWithLivePrices(contexts);
-        res.json({ positions });
-    }));
+    router.get(
+        '/',
+        asyncHandler(async (_req: Request, res: Response) => {
+            const positions = await buildPositionsWithLivePrices(contexts);
+            res.json({ positions });
+        }),
+    );
 
     return router;
 }

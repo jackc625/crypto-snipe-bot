@@ -21,12 +21,7 @@ const iface = new Interface(HONEYPOT_CHECKER_ABI);
  * Build a revert-data hex string that ethers `parseError` decodes as
  * RoundtripResult or RoundtripResultV3 (status=0x07 → all asserts passed).
  */
-function makeRoundtripRevert(
-    errorName: 'RoundtripResult' | 'RoundtripResultV3',
-    buyTaxBps: number,
-    sellTaxBps: number,
-    status: number = 0x07,
-): string {
+function makeRoundtripRevert(errorName: 'RoundtripResult' | 'RoundtripResultV3', buyTaxBps: number, sellTaxBps: number, status: number = 0x07): string {
     return iface.encodeErrorResult(errorName, [buyTaxBps, sellTaxBps, status]);
 }
 

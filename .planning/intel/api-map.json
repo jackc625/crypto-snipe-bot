@@ -1,7 +1,7 @@
 {
   "_meta": {
-    "updated_at": "2026-12-05T18:37:21.591Z",
-    "version": 6
+    "updated_at": "2026-12-08T22:50:49.952Z",
+    "version": 7
   },
   "entries": {
     "GET /health": {
@@ -218,9 +218,14 @@
     "CLI npm start": {
       "method": "CLI",
       "path": "src/main.ts",
-      "params": [],
+      "params": [
+        "--deliberate-buy",
+        "--chain",
+        "--token",
+        "--amount"
+      ],
       "file": "package.json",
-      "description": "Only bot start path: takes the per-wallet lock, then loads src/bot.ts"
+      "description": "Only bot start path: takes the machine-wide wallet process lock (src/utils/processLock.ts), then lazily requires src/bot.ts; optional one-shot --deliberate-buy instruction (parseMainArgs) runs executeDeliberateBuy after boot and resume"
     },
     "CLI npm run preflight": {
       "method": "CLI",
@@ -304,6 +309,48 @@
       "params": [],
       "file": "scripts/update-recordings.ts",
       "description": "Regenerate real-path recordings"
+    },
+    "CLI ts-node scripts/deliberate-buy.ts": {
+      "method": "CLI",
+      "path": "scripts/deliberate-buy.ts",
+      "params": [
+        "chain",
+        "tokenAddress",
+        "amountEth"
+      ],
+      "file": "scripts/deliberate-buy.ts",
+      "description": "Thin launcher: spawns src/main.ts with --deliberate-buy --chain --token --amount and inherits stdio; signs nothing itself"
+    },
+    "CLI npm run backup:state": {
+      "method": "CLI",
+      "path": "scripts/backup-state.ts",
+      "params": [
+        "--self-check",
+        "--verify",
+        "--source",
+        "--dest",
+        "--expected-sha",
+        "--force-local"
+      ],
+      "file": "package.json",
+      "description": "Raw-byte SHA-256-manifested backup of data/ and ignition/deployments/ to a dated folder outside the repo, plus a .tar.gz archive"
+    },
+    "CLI npm run baselines:capture": {
+      "method": "CLI",
+      "path": "scripts/capture-baselines.ts",
+      "params": [
+        "--phase",
+        "--out"
+      ],
+      "file": "package.json",
+      "description": "Re-runnable baseline capture (npm ls/audit, eslint, test counts, coverage files, db and tree hashes)"
+    },
+    "CLI npm run test:fork": {
+      "method": "CLI",
+      "path": "vitest.config.ts",
+      "params": [],
+      "file": "package.json",
+      "description": "Vitest fork project (mainnet-fork tests), excluded from npm test"
     }
   }
 }

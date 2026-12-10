@@ -61,20 +61,20 @@ Each requirement is satisfied by one of: (a) confirmed with a failing real-path 
 
 ### Pre-Move Cleanup (CLEAN)
 
-- [ ] **CLEAN-01**: `.gitattributes` (`* text=auto eol=lf`) + `git add --renormalize .` land in their own commit; Prettier (+ Tailwind plugin) is added and applied in one isolated `fmt:` commit registered in `.git-blame-ignore-revs` (excluding `contracts/`, `.planning/`, `ignition/deployments/`, fork fixtures).
-- [ ] **CLEAN-02**: Audited dead code is removed (legacy `tokenSafety` functions, `gasManager`, `pairDiscovery`, dead timer registrars, legacy single-arg lock overloads, `raceTelemetry` if confirmed dead per OD-9, dead imports), and knip reports no unused files, exports, or dependencies.
-- [ ] **CLEAN-03**: Both import cycles are removed (anti-rug registry extracted; `alphaDrop → bot → telegramListener` cycle gone), verified by a cycle check.
-- [ ] **CLEAN-04**: Environment loading happens exactly once as the first import of every entry point, and `LOG_LEVEL` from `.env` is honored (OD-10, behavior change after reviewing what debug logs emit).
-- [ ] **CLEAN-05**: New-token alerts report the real honeypot-check result (no hardcoded `isHoneypot = false` / "Honeypot: No").
+- [x] **CLEAN-01**: `.gitattributes` (`* text=auto eol=lf`) + `git add --renormalize .` land in their own commit; Prettier (+ Tailwind plugin) is added and applied in one isolated `fmt:` commit registered in `.git-blame-ignore-revs` (excluding `contracts/`, `.planning/`, `ignition/deployments/`, fork fixtures).
+- [x] **CLEAN-02**: Audited dead code is removed (legacy `tokenSafety` functions, `gasManager`, `pairDiscovery`, dead timer registrars, legacy single-arg lock overloads, `raceTelemetry` if confirmed dead per OD-9, dead imports), and knip reports no unused files, exports, or dependencies.
+- [x] **CLEAN-03**: Both import cycles are removed (anti-rug registry extracted; `alphaDrop → bot → telegramListener` cycle gone), verified by a cycle check.
+- [x] **CLEAN-04**: Environment loading happens exactly once as the first import of every entry point, and `LOG_LEVEL` from `.env` is honored (OD-10, behavior change after reviewing what debug logs emit).
+- [x] **CLEAN-05**: New-token alerts report the real honeypot-check result (no hardcoded `isHoneypot = false` / "Honeypot: No").
 
 ### Dependencies (DEPS)
 
-- [ ] **DEPS-01**: `npm audit --omit=dev` reports 0 vulnerabilities (baseline: 11 prod, 1 critical).
-- [ ] **DEPS-02**: All runtime dependencies are at latest (ethers 6.17, axios 1.21, express 5.3, ws 8.22, better-sqlite3 13, dotenv 18 with `quiet: true`, pino 10.4, helmet 8.3, …), landed one major per commit; `uuid` is replaced by `crypto.randomUUID()`.
-- [ ] **DEPS-03**: `npm ci` succeeds without `--legacy-peer-deps` on Windows and Linux (better-sqlite3 `allowScripts`; ethers `overrides` until DEPS-05 lands).
-- [ ] **DEPS-04**: Unused dev dependencies are removed (typechain, chai, mocha types, toolbox extras, etc. as audited), and `packageManager` + `engines` are pinned.
+- [x] **DEPS-01**: `npm audit --omit=dev` reports 0 vulnerabilities (baseline: 11 prod, 1 critical).
+- [x] **DEPS-02**: All runtime dependencies are at latest (ethers 6.17, axios 1.21, express 5.3, ws 8.22, better-sqlite3 13, dotenv 18 with `quiet: true`, pino 10.4, helmet 8.3, …), landed one major per commit; `uuid` is replaced by `crypto.randomUUID()`.
+- [x] **DEPS-03**: `npm ci` succeeds without `--legacy-peer-deps` on Windows and Linux (better-sqlite3 `allowScripts`; ethers `overrides` until DEPS-05 lands).
+- [x] **DEPS-04**: Unused dev dependencies are removed (typechain, chai, mocha types, toolbox extras, etc. as audited), and `packageManager` + `engines` are pinned.
 - [ ] **DEPS-05**: `@flashbots/ethers-provider-bundle` is replaced by an in-repo relay client (single ethers instance; dead `getBundleStatsV2` removed), as a late isolated money-path step after characterization, fork-rehearsed, and covered by the live roundtrip (OD-2).
-- [ ] **DEPS-06**: better-sqlite3 13 is verified against a copy of the production DB — migrations, WAL, and kill-switch state intact.
+- [x] **DEPS-06**: better-sqlite3 13 is verified against a copy of the production DB — migrations, WAL, and kill-switch state intact.
 
 ### Toolchain (TOOL)
 
@@ -117,7 +117,7 @@ Each requirement is satisfied by one of: (a) confirmed with a failing real-path 
 
 ### Contracts Tooling (HH)
 
-- [ ] **HH-01**: Contracts tooling is isolated in its own `contracts/` package — first as a pure relocation on Hardhat 2 — with the fork harness and fork-test artifact paths updated.
+- [x] **HH-01**: Contracts tooling is isolated in its own `contracts/` package — first as a pure relocation on Hardhat 2 — with the fork harness and fork-test artifact paths updated.
 - [ ] **HH-02**: The contracts package runs Hardhat 3 with only Ignition, Verify, and Keystore plugins, and compiler profiles (`evmVersion`, optimizer) pinned identically in `default` and `production` so build output is deterministic and matches the deploy profile.
 - [ ] **HH-03**: Ignition v3 reads the existing ETH `chain-1` deployment record without altering it — verified on a copy, with byte-identical `deployed_addresses.json` and `journal.jsonl` afterward.
 - [ ] **HH-04**: The Slither and Mythril CI jobs run against Hardhat 3 build output (or a direct solc compile) and still fail on medium+ findings.
@@ -137,8 +137,8 @@ Each requirement is satisfied by one of: (a) confirmed with a failing real-path 
 
 ### Repo Hygiene (HYG)
 
-- [ ] **HYG-01**: `.DS_Store` and `.idea/` are untracked and gitignored, and stale root files (`cookies.txt`, `.bot-state.json.bak`) are removed or relocated; sweeps never touch `data/`, `.env*`, or `ignition/deployments/`, and include `.claude/worktrees/agent-*/`.
-- [ ] **HYG-02**: `package.json` metadata is correct (no nonexistent `main`; name, version, `engines`, `packageManager`) and `.nvmrc` is present.
+- [x] **HYG-01**: `.DS_Store` and `.idea/` are untracked and gitignored, and stale root files (`cookies.txt`, `.bot-state.json.bak`) are removed or relocated; sweeps never touch `data/`, `.env*`, or `ignition/deployments/`, and include `.claude/worktrees/agent-*/`.
+- [x] **HYG-02**: `package.json` metadata is correct (no nonexistent `main`; name, version, `engines`, `packageManager`) and `.nvmrc` is present.
 - [ ] **HYG-03**: `scripts/` is audited: broken scripts are removed or fixed, and any script that signs transactions goes through the nonce lock and kill-switch or is guarded by the single-instance process lock.
 
 ### CI
@@ -146,7 +146,7 @@ Each requirement is satisfied by one of: (a) confirmed with a failing real-path 
 - [ ] **CI-01**: CI blocks on static gates — format check, lint (`--max-warnings 0`), TS 7 typecheck, knip, dependency-cruiser, type-coverage — each turned blocking only once its baseline is zero, with no allowlists.
 - [ ] **CI-02**: CI blocks on test gates — unit, integration, money-path coverage floors, mock-path and mechanism-mock guards, and the real-Node import smoke.
 - [ ] **CI-03**: CI covers supply chain — `npm audit --omit=dev` plus `npm audit signatures`, a weekly scheduled prod audit, a one-time full-history gitleaks scan plus a CI secret scan, and Dependabot (grouped, with cooldown).
-- [ ] **CI-04**: GitHub Actions are at current versions pinned by commit SHA, workflows use `permissions: contents: read`, and tests run on a Node 24 + 26 matrix (OD-13).
+- [ ] **CI-04**: GitHub Actions are at current versions pinned by commit SHA, workflows use `permissions: contents: read`, and tests run on Node 26 (OD-13, ruled in Phase 25).
 
 ### Docs (DOCS)
 
@@ -158,7 +158,7 @@ Each requirement is satisfied by one of: (a) confirmed with a failing real-path 
 ### Live Re-Proof (LIVE)
 
 - [ ] **LIVE-01**: A fork rehearsal of the full buy→monitor→sell lifecycle passes on the final entry point and runtime, using the new ETH checker.
-- [ ] **LIVE-02**: Re-entry pre-flight passes: fresh shell (no `ALLOW_REAL_MAINNET` / fork / temp `DB_PATH` leftovers), env fingerprint checked, live DB backed up with `db.backup()`, `npm run preflight` green, and the bot boots paused with listeners, anti-rug arming, and the process lock verified before resume; the anti-rug dry-run state is decided (OD-19) and the Node runtime target is confirmed (OD-13).
+- [ ] **LIVE-02**: Re-entry pre-flight passes: fresh shell (no `ALLOW_REAL_MAINNET` / fork / temp `DB_PATH` leftovers), env fingerprint checked, live DB backed up with `db.backup()`, `npm run preflight` green, and the bot boots paused with listeners, anti-rug arming, and the process lock verified before resume; the anti-rug dry-run state is decided (OD-19) and the Node runtime is confirmed to be the one OD-13 ruled (Node 26 per `.nvmrc`, ruled in Phase 25).
 - [ ] **LIVE-03**: One small real-capital buy→monitor→sell on ETH mainnet completes with on-chain artifacts (tx hashes, DB `amount_out`, pino excerpts) and leaves the wallet flat with no stranded state — after which the bot may return to service.
 
 ## Future Requirements
@@ -233,17 +233,17 @@ Which phases cover which requirements. Populated during roadmap creation (2026-1
 | CAP-16 | Phase 24 | Complete |
 | CAP-17 | Phase 24 | Complete |
 | CAP-18 | Phase 24 | Complete |
-| CLEAN-01 | Phase 25 | Pending |
-| CLEAN-02 | Phase 25 | Pending |
-| CLEAN-03 | Phase 25 | Pending |
-| CLEAN-04 | Phase 25 (env-first loading); Phase 29 (LOG_LEVEL, D-53) | Pending |
-| CLEAN-05 | Phase 25 | Pending |
-| DEPS-01 | Phase 25 | Pending |
-| DEPS-02 | Phase 25 | Pending |
-| DEPS-03 | Phase 25 | Pending |
-| DEPS-04 | Phase 25 | Pending |
+| CLEAN-01 | Phase 25 | Complete |
+| CLEAN-02 | Phase 25 | Complete |
+| CLEAN-03 | Phase 25 | Complete |
+| CLEAN-04 | Phase 25 (env-first loading); Phase 29 (LOG_LEVEL, D-53) | Complete |
+| CLEAN-05 | Phase 25 | Complete |
+| DEPS-01 | Phase 25 | Complete |
+| DEPS-02 | Phase 25 | Complete |
+| DEPS-03 | Phase 25 | Complete |
+| DEPS-04 | Phase 25 | Complete |
 | DEPS-05 | Phase 29 | Pending |
-| DEPS-06 | Phase 25 | Pending |
+| DEPS-06 | Phase 25 | Complete |
 | TOOL-01 | Phase 26 | Pending |
 | TOOL-02 | Phase 26 | Pending |
 | TOOL-03 | Phase 26 | Pending |
@@ -271,7 +271,7 @@ Which phases cover which requirements. Populated during roadmap creation (2026-1
 | TEST-09 | Phase 28 | Pending |
 | TEST-10 | Phase 28 | Pending |
 | TEST-11 | Phase 30 | Pending |
-| HH-01 | Phase 25 | Pending |
+| HH-01 | Phase 25 | Complete |
 | HH-02 | Phase 30 | Pending |
 | HH-03 | Phase 30 | Pending |
 | HH-04 | Phase 30 | Pending |
@@ -282,8 +282,8 @@ Which phases cover which requirements. Populated during roadmap creation (2026-1
 | DASH-06 | Phase 29 | Pending |
 | DASH-07 | Phase 29 | Pending |
 | DASH-08 | Phase 29 | Pending |
-| HYG-01 | Phase 25 | Pending |
-| HYG-02 | Phase 25 | Pending |
+| HYG-01 | Phase 25 | Complete |
+| HYG-02 | Phase 25 | Complete |
 | HYG-03 | Phase 29 | Pending |
 | CI-01 | Phase 31 | Pending |
 | CI-02 | Phase 31 | Pending |
@@ -306,7 +306,7 @@ Which phases cover which requirements. Populated during roadmap creation (2026-1
 - AUDIT-07 was added on 2026-11-06 at operator request. It closes the gap where confirmed S2–S4 findings had no owning requirement (CAP-17 covers only S0/S1).
 - CAP-18 was added on 2026-11-09 at operator request during Phase 22 UAT. AUD-TX-026 is S3, so without a named requirement CAP-17 would not have carried it into Phase 24.
 - SAFE-07 (Phase 22): before-baselines are captured in Phase 22. The same capture script produces the after-baselines at milestone close.
-- CI-04 (Phase 26) sits with the toolchain rather than the blocking-gates phase, so the Node 26 matrix builds a green history before the OD-13 runtime decision. TOOL-08 (lefthook, Phase 28) lands once lint reaches zero.
+- CI-04 (Phase 26) sits with the toolchain rather than the blocking-gates phase. It was placed there so a Node 26 matrix leg could build a green history before the OD-13 runtime decision; OD-13 was then ruled in Phase 25 (D-10, card OD-13): Node 26 only (26.15.0, the operator's choice over the planned 26.14.0), so CI-04 tests that one version. TOOL-08 (lefthook, Phase 28) lands once lint reaches zero.
 
 ---
 *Requirements defined: 2026-11-06*

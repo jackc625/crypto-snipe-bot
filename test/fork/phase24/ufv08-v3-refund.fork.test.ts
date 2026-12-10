@@ -78,7 +78,13 @@ describe('UFV-08: SwapRouter02 keeps unspent ETH on a partial V3 fill (AUD-BUY-0
         // (1) the bot's shape: no refund in the batch.
         const deadline = await deadlineFrom(provider);
         const walletBefore = await provider.getBalance(wallet.address);
-        const botShape = await sendAndWait(() => router.getFunction('multicall(uint256,bytes[])')(deadline, [swapCall], { value: AMOUNT_IN, gasLimit: 2_000_000n }) as Promise<ethers.TransactionResponse>);
+        const botShape = await sendAndWait(
+            () =>
+                router.getFunction('multicall(uint256,bytes[])')(deadline, [swapCall], {
+                    value: AMOUNT_IN,
+                    gasLimit: 2_000_000n,
+                }) as Promise<ethers.TransactionResponse>,
+        );
         if (botShape.reverted || !botShape.receipt) throw new Error(`UFV-08 setup: the bot-shaped multicall reverted: ${botShape.reason ?? 'status 0'}`);
         const walletSpent = walletBefore - (await provider.getBalance(wallet.address)) - botShape.receipt.gasUsed * botShape.receipt.gasPrice;
         const routerEthAfterBotShape = await provider.getBalance(V3_SWAP_ROUTER02);
@@ -95,8 +101,16 @@ describe('UFV-08: SwapRouter02 keeps unspent ETH on a partial V3 fill (AUD-BUY-0
         // (3) the D-52 fix shape, from the same starting state.
         await evmRevert(provider, snap);
         const walletBefore3 = await provider.getBalance(wallet.address);
-        const fixShape = await sendAndWait(async () => router.getFunction('multicall(uint256,bytes[])')(await deadlineFrom(provider), [swapCall, refundCall], { value: AMOUNT_IN, gasLimit: 2_000_000n }) as Promise<ethers.TransactionResponse>);
-        const walletSpent3 = fixShape.receipt ? walletBefore3 - (await provider.getBalance(wallet.address)) - fixShape.receipt.gasUsed * fixShape.receipt.gasPrice : null;
+        const fixShape = await sendAndWait(
+            async () =>
+                router.getFunction('multicall(uint256,bytes[])')(await deadlineFrom(provider), [swapCall, refundCall], {
+                    value: AMOUNT_IN,
+                    gasLimit: 2_000_000n,
+                }) as Promise<ethers.TransactionResponse>,
+        );
+        const walletSpent3 = fixShape.receipt
+            ? walletBefore3 - (await provider.getBalance(wallet.address)) - fixShape.receipt.gasUsed * fixShape.receipt.gasPrice
+            : null;
         const routerEthAfterFixShape = await provider.getBalance(V3_SWAP_ROUTER02);
 
         recordForkResult(ctx, {

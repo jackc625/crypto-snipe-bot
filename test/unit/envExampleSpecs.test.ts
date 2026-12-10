@@ -15,7 +15,18 @@
 import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { CHAIN_ENV_NUMBER_SPECS, CHAIN_PREFIXES, CROSS_KEY_RULES, ENV_NUMBER_SPECS, ENV_RULE_KEYS, crossKeyProblems, envRuleProblems, telegramListenerConfigured, type EnvNumberSpec, type EnvRuleKey } from '../../src/utils/envNumber';
+import {
+    CHAIN_ENV_NUMBER_SPECS,
+    CHAIN_PREFIXES,
+    CROSS_KEY_RULES,
+    ENV_NUMBER_SPECS,
+    ENV_RULE_KEYS,
+    crossKeyProblems,
+    envRuleProblems,
+    telegramListenerConfigured,
+    type EnvNumberSpec,
+    type EnvRuleKey,
+} from '../../src/utils/envNumber';
 
 const REPO = path.resolve(__dirname, '..', '..');
 
@@ -48,7 +59,10 @@ function inlineComment(rest: string): string | null {
 
 /** The plan's word count: tags and the default clause removed, then whitespace-separated pieces. */
 export function descriptionWords(comment: string): number {
-    const text = comment.replace(/\[[^\]]*\]/g, ' ').replace(/\(default:[^)]*\)/g, ' ').trim();
+    const text = comment
+        .replace(/\[[^\]]*\]/g, ' ')
+        .replace(/\(default:[^)]*\)/g, ' ')
+        .trim();
     return text ? text.split(/\s+/).filter(Boolean).length : 0;
 }
 
@@ -68,24 +82,31 @@ export function envExampleProblems(text: string, keys: Documented[]): string[] {
         const m = lines[idx].match(re)!;
         const commented = !!m[1];
         const own = inlineComment(m[2]);
-        const above = idx > 0 && /^\s*#/.test(lines[idx - 1]) && !new RegExp(`^\\s*#\\s*[A-Z][A-Z0-9_]*\\s*=`).test(lines[idx - 1]) ? lines[idx - 1].replace(/^\s*#/, '') : null;
+        const above =
+            idx > 0 && /^\s*#/.test(lines[idx - 1]) && !new RegExp(`^\\s*#\\s*[A-Z][A-Z0-9_]*\\s*=`).test(lines[idx - 1])
+                ? lines[idx - 1].replace(/^\s*#/, '')
+                : null;
         const comment = own !== null && own.trim() !== '' ? own : above;
         if (comment === null || comment.trim() === '') {
             problems.push(`${d.key}: no description on its line or on the # line directly above it`);
             continue;
         }
-        if (commented && !/\[OPTIONAL\]/.test(comment)) problems.push(`${d.key}: only a commented "# ${d.key}=" line; a commented key counts only when it is [OPTIONAL]`);
+        if (commented && !/\[OPTIONAL\]/.test(comment))
+            problems.push(`${d.key}: only a commented "# ${d.key}=" line; a commented key counts only when it is [OPTIONAL]`);
         const words = descriptionWords(comment);
         if (words < 5) problems.push(`${d.key}: its description has ${words} word(s); at least 5 are needed (AC-62)`);
         if (d.numeric) {
-            const want = d.numeric.defaultShown !== null ? String(d.numeric.defaultShown) : d.numeric.unsetText ?? '';
+            const want = d.numeric.defaultShown !== null ? String(d.numeric.defaultShown) : (d.numeric.unsetText ?? '');
             const def = /\(default:\s*([^)]*)\)/.exec(comment);
             if (!def) problems.push(`${d.key}: no "(default: ${want})" clause`);
             else if (def[1].trim() !== want) problems.push(`${d.key}: shows (default: ${def[1].trim()}) but the parser's default is ${want}`);
         }
         if (d.rule) {
-            if (d.rule.requiredWhen && d.rule.requiredLabel && !comment.includes(`[${d.rule.requiredLabel}]`)) problems.push(`${d.key}: no "[${d.rule.requiredLabel}]" label`);
-            for (const v of d.rule.allowed ?? []) if (!new RegExp(`(?<![A-Za-z0-9_-])${escapeRe(v)}(?![A-Za-z0-9_-])`).test(comment)) problems.push(`${d.key}: does not name the allowed value ${v}`);
+            if (d.rule.requiredWhen && d.rule.requiredLabel && !comment.includes(`[${d.rule.requiredLabel}]`))
+                problems.push(`${d.key}: no "[${d.rule.requiredLabel}]" label`);
+            for (const v of d.rule.allowed ?? [])
+                if (!new RegExp(`(?<![A-Za-z0-9_-])${escapeRe(v)}(?![A-Za-z0-9_-])`).test(comment))
+                    problems.push(`${d.key}: does not name the allowed value ${v}`);
         }
     }
     return problems;
@@ -142,7 +163,10 @@ describe('TELEGRAM_ALLOW_MODE: required exactly when the Telegram listener is co
         expect(envRuleProblems({ ...LISTENER, TELEGRAM_ALLOW_MODE: 'either' })).toEqual([]);
         for (const v of ['sender', 'channel', 'both', ' Either ']) expect(envRuleProblems({ ...LISTENER, TELEGRAM_ALLOW_MODE: v }), v).toEqual([]);
         expect(envRuleProblems({ ...LISTENER, TELEGRAM_ALLOW_MODE: 'all' })).toEqual([
-            { key: 'TELEGRAM_ALLOW_MODE', message: 'TELEGRAM_ALLOW_MODE (set to all) is not valid: set it to sender, channel, both or either (see .env.example)' },
+            {
+                key: 'TELEGRAM_ALLOW_MODE',
+                message: 'TELEGRAM_ALLOW_MODE (set to all) is not valid: set it to sender, channel, both or either (see .env.example)',
+            },
         ]);
     });
 });
@@ -162,21 +186,38 @@ describe('the checker fails on inline fixtures (it is able to fail)', () => {
     });
 
     it('a short description, a wrong default and a missing default clause fail', () => {
-        const fixture = ['A_KEY=3   # [OPTIONAL] too short (default: 3)', 'B_KEY=3   # [OPTIONAL] the fixture key with a long enough description (default: 4)', 'C_KEY=3   # [OPTIONAL] the fixture key with no default clause at all', ''].join('\n');
+        const fixture = [
+            'A_KEY=3   # [OPTIONAL] too short (default: 3)',
+            'B_KEY=3   # [OPTIONAL] the fixture key with a long enough description (default: 4)',
+            'C_KEY=3   # [OPTIONAL] the fixture key with no default clause at all',
+            '',
+        ].join('\n');
         const p = envExampleProblems(fixture, [num('A_KEY', 3), num('B_KEY', 3), num('C_KEY', 3)]);
         expect(p.some((x) => x.startsWith('A_KEY: its description has 2 word(s)'))).toBe(true);
-        expect(p.some((x) => x.startsWith('B_KEY: shows (default: 4) but the parser\'s default is 3'))).toBe(true);
+        expect(p.some((x) => x.startsWith("B_KEY: shows (default: 4) but the parser's default is 3"))).toBe(true);
         expect(p.some((x) => x.startsWith('C_KEY: no "(default: 3)" clause'))).toBe(true);
     });
 
     it('a commented line counts only for an [OPTIONAL] key; the # line above may carry the description', () => {
-        const fixture = ['# D_KEY=3   # the fixture key that is not optional here (default: 3)', '# the fixture key described on the line above it (default: 3)', 'E_KEY=3', '# F_KEY=   # [OPTIONAL] the optional fixture key with no numeric default (default: no extra cap)', ''].join('\n');
+        const fixture = [
+            '# D_KEY=3   # the fixture key that is not optional here (default: 3)',
+            '# the fixture key described on the line above it (default: 3)',
+            'E_KEY=3',
+            '# F_KEY=   # [OPTIONAL] the optional fixture key with no numeric default (default: no extra cap)',
+            '',
+        ].join('\n');
         const p = envExampleProblems(fixture, [num('D_KEY', 3), num('E_KEY', 3), num('F_KEY', null, 'no extra cap')]);
         expect(p).toEqual(['D_KEY: only a commented "# D_KEY=" line; a commented key counts only when it is [OPTIONAL]']);
     });
 
     it('a rule key needs its [REQUIRED ...] label and every allowed value', () => {
-        const rule: EnvRuleKey = { key: 'G_MODE', requiredWhen: () => true, requiredLabel: 'REQUIRED when the fixture listener is configured', allowed: ['sender', 'channel'], description: 'fixture' };
+        const rule: EnvRuleKey = {
+            key: 'G_MODE',
+            requiredWhen: () => true,
+            requiredLabel: 'REQUIRED when the fixture listener is configured',
+            allowed: ['sender', 'channel'],
+            description: 'fixture',
+        };
         const bad = 'G_MODE=   # how the fixture listener matches its allowlist: sender only\n';
         const good = 'G_MODE=   # [REQUIRED when the fixture listener is configured] how the listener matches: sender or channel\n';
         const p = envExampleProblems(bad, [{ key: 'G_MODE', rule }]);

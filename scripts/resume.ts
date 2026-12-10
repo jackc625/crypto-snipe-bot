@@ -22,12 +22,13 @@
 // a non-default host/port or a remote dashboard; the CLI works out of the box
 // on a fresh clone with the server on its default bind.
 
-import * as dotenv from 'dotenv';
+import '../src/env/loadLegacyLogOrder';
+// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
+// loader (src/env/loadEnv.ts), before any other module loads. It holds LOG_LEVEL back: before the loader
+// this script's logger read LOG_LEVEL before .env was loaded, so a LOG_LEVEL set only in .env stays ignored
+// (Phase 29, OD-10). Under Vitest the file is skipped (the loader's VITEST gate).
 import axios from 'axios';
 import { logger } from '../src/utils/logger';
-
-// SAFE-02 / D-01 (src layer): skip the .env file under Vitest. The setup layer blocks the read independently.
-if (!process.env.VITEST) dotenv.config();
 
 const log = logger.child({ module: 'resume-cli' });
 
@@ -55,11 +56,7 @@ async function main(): Promise<void> {
     }
 
     // Step 1: login.
-    const loginRes = await axios.post(
-        `${dashboardUrl}/api/auth/login`,
-        { apiKey },
-        { withCredentials: true, validateStatus: () => true },
-    );
+    const loginRes = await axios.post(`${dashboardUrl}/api/auth/login`, { apiKey }, { withCredentials: true, validateStatus: () => true });
     if (loginRes.status !== 200) {
         log.fatal({ status: loginRes.status, body: loginRes.data }, 'Login failed');
         process.exit(1);
@@ -68,11 +65,7 @@ async function main(): Promise<void> {
     const cookie = Array.isArray(setCookieHeader) && setCookieHeader.length > 0 ? setCookieHeader[0] : '';
 
     // Step 2: POST /api/controls/resume — no body required.
-    const resumeRes = await axios.post(
-        `${dashboardUrl}/api/controls/resume`,
-        {},
-        { headers: { Cookie: cookie }, validateStatus: () => true },
-    );
+    const resumeRes = await axios.post(`${dashboardUrl}/api/controls/resume`, {}, { headers: { Cookie: cookie }, validateStatus: () => true });
     if (resumeRes.status !== 200) {
         log.fatal({ status: resumeRes.status, body: resumeRes.data }, 'Resume endpoint failed');
         process.exit(1);
@@ -97,9 +90,7 @@ function unwrapConnectionCause(err: unknown): { code: string; detail: string } |
     const isRefused = e?.code === 'ECONNREFUSED' || hasErrors;
     if (!isRefused) return null;
 
-    const cause = hasErrors
-        ? (e.errors as Array<{ code?: string; message?: string }>).find(c => c && c.message)
-        : undefined;
+    const cause = hasErrors ? (e.errors as Array<{ code?: string; message?: string }>).find((c) => c && c.message) : undefined;
     const code = cause?.code || e.code || 'ECONNREFUSED';
     const detail = cause?.message || e.message || code;
     return { code, detail };

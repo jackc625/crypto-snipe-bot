@@ -42,47 +42,58 @@ import { foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path'
 import { buyRow, exitStateRow } from './fixtures/AUD-EXIT-002-position';
 
 describe('AUD-EXIT-023: closing a trade does not cancel in-flight exit work', () => {
-    it('closed-trade-state-rewritten: an exit poll in flight across the teardown re-writes exit_state for the closed trade', { timeout: 60_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
-        const { node } = sc;
-        const pos = await heldPosition(sc);
-        const sellMined = (): boolean => sellsSubmitted(sc).some((s) => node.isMined(s.hash));
-        // 1. The post-sell balance read, held once the sell is mined.
-        const balanceRead: HoldHandle = node.hold('eth_call', { selector: 'balanceOf(address)', to: sc.token, after: sellMined });
-        await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
-        await driveChain(sc, { mode: 'land', until: () => balanceRead.parkedNow === 1, what: 'the stop-loss sell landing and the bot reading the post-sell balance' });
-        expect(exitStateRow(sc, pos.tradeId)).toBeDefined();
-        // Meanwhile another wallet buys back: the price is above the stop-loss again.
-        await foreignTrade(sc, { buyEth: (sc.reserves.weth * 4n) / 10n });
-        // 2. The next exit poll's quote, held: the poll is in flight.
-        const quote: HoldHandle = node.hold('eth_call', { selector: 'getAmountsOut(uint256,address[])', to: sc.dex.routerAddress });
-        await stepUntilTrue(() => quote.parkedNow === 1, { what: 'the next exit poll sending its price quote', maxSteps: 2_000 });
-        // 3. The teardown. Since plan 24-05 (AUD-EXIT-020, OD-42, D-36) the close is pending at the
-        // sell's block (buy row 'sold', timers cleared) and exit_state is deleted once the sell is final
-        // at the confirmation depth. The two blocks it needs arrive at once, so the re-check's next head
-        // poll (at most one 12 s block time later) finds the depth reached while the poll's quote is
-        // still held, and inside the 15 s RPC_TIMEOUT_MS bound on that quote (AUD-TX-008).
-        balanceRead.release();
-        await stepUntilTrue(() => buyRow(sc)?.status === 'sold', { what: 'the bot closing the position', maxSteps: 2_000 });
-        node.mine({ include: [] });
-        node.mine({ include: [] });
-        await stepUntilTrue(() => exitStateRow(sc, pos.tradeId) === undefined && buyRow(sc)?.status === 'sold', { what: 'the bot tearing the position down', maxSteps: 2_000 });
-        // 4. The in-flight poll finishes.
-        quote.release();
-        await stepUntilTrue(() => quote.parkedNow === 0, { what: 'the held quote answered', maxSteps: 2_000 });
-        // 1 s of fake time (less than one poll interval) for the poll to finish its tick.
-        await stepFor(1_000);
-        expect(balanceRead.heldCount).toBe(1);
-        expect(quote.heldCount).toBe(1);
+    it(
+        'closed-trade-state-rewritten: an exit poll in flight across the teardown re-writes exit_state for the closed trade',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+            const { node } = sc;
+            const pos = await heldPosition(sc);
+            const sellMined = (): boolean => sellsSubmitted(sc).some((s) => node.isMined(s.hash));
+            // 1. The post-sell balance read, held once the sell is mined.
+            const balanceRead: HoldHandle = node.hold('eth_call', { selector: 'balanceOf(address)', to: sc.token, after: sellMined });
+            await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
+            await driveChain(sc, {
+                mode: 'land',
+                until: () => balanceRead.parkedNow === 1,
+                what: 'the stop-loss sell landing and the bot reading the post-sell balance',
+            });
+            expect(exitStateRow(sc, pos.tradeId)).toBeDefined();
+            // Meanwhile another wallet buys back: the price is above the stop-loss again.
+            await foreignTrade(sc, { buyEth: (sc.reserves.weth * 4n) / 10n });
+            // 2. The next exit poll's quote, held: the poll is in flight.
+            const quote: HoldHandle = node.hold('eth_call', { selector: 'getAmountsOut(uint256,address[])', to: sc.dex.routerAddress });
+            await stepUntilTrue(() => quote.parkedNow === 1, { what: 'the next exit poll sending its price quote', maxSteps: 2_000 });
+            // 3. The teardown. Since plan 24-05 (AUD-EXIT-020, OD-42, D-36) the close is pending at the
+            // sell's block (buy row 'sold', timers cleared) and exit_state is deleted once the sell is final
+            // at the confirmation depth. The two blocks it needs arrive at once, so the re-check's next head
+            // poll (at most one 12 s block time later) finds the depth reached while the poll's quote is
+            // still held, and inside the 15 s RPC_TIMEOUT_MS bound on that quote (AUD-TX-008).
+            balanceRead.release();
+            await stepUntilTrue(() => buyRow(sc)?.status === 'sold', { what: 'the bot closing the position', maxSteps: 2_000 });
+            node.mine({ include: [] });
+            node.mine({ include: [] });
+            await stepUntilTrue(() => exitStateRow(sc, pos.tradeId) === undefined && buyRow(sc)?.status === 'sold', {
+                what: 'the bot tearing the position down',
+                maxSteps: 2_000,
+            });
+            // 4. The in-flight poll finishes.
+            quote.release();
+            await stepUntilTrue(() => quote.parkedNow === 0, { what: 'the held quote answered', maxSteps: 2_000 });
+            // 1 s of fake time (less than one poll interval) for the poll to finish its tick.
+            await stepFor(1_000);
+            expect(balanceRead.heldCount).toBe(1);
+            expect(quote.heldCount).toBe(1);
 
-        // closes-finding: AUD-EXIT-023
-        fixedBug(ctx, 'AUD-EXIT-023', {
-            claim: 'closed-trade-state-rewritten',
-            correct: { exitStateRewrittenAfterClose: false },
-            actual: { exitStateRewrittenAfterClose: exitStateRow(sc, pos.tradeId) !== undefined },
-        });
-        // The buy row stays sold, and the in-flight poll logged that it ended on the closed position.
-        expect(buyRow(sc)?.status).toBe('sold');
-        expect(recordedLogs().some((l) => l.obj?.op === 'exit.poll.closed-skip')).toBe(true);
-    });
+            // closes-finding: AUD-EXIT-023
+            fixedBug(ctx, 'AUD-EXIT-023', {
+                claim: 'closed-trade-state-rewritten',
+                correct: { exitStateRewrittenAfterClose: false },
+                actual: { exitStateRewrittenAfterClose: exitStateRow(sc, pos.tradeId) !== undefined },
+            });
+            // The buy row stays sold, and the in-flight poll logged that it ended on the closed position.
+            expect(buyRow(sc)?.status).toBe('sold');
+            expect(recordedLogs().some((l) => l.obj?.op === 'exit.poll.closed-skip')).toBe(true);
+        },
+    );
 });

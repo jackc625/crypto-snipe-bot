@@ -44,83 +44,96 @@ const LOCKER_CODE = '0x608060405234801561001057600080fd5b50600436106100365760003
 const APPROVE_AT_BUY_ENDS = ['approval.at-buy.settled', 'approval.preempted-by-antirug', 'approval.at-buy.failed'];
 
 function deployLockers(sc: Scenario): void {
-    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3]) if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, LOCKER_CODE);
+    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3])
+        if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, LOCKER_CODE);
 }
 
 function tradeIdOf(sc: Scenario, token: string): number {
-    return (sc.graph.db.prepare("SELECT id FROM trades WHERE chain = ? AND token = ? AND action = 'buy'").get(sc.chain, token.toLowerCase()) as { id: number }).id;
+    return (sc.graph.db.prepare("SELECT id FROM trades WHERE chain = ? AND token = ? AND action = 'buy'").get(sc.chain, token.toLowerCase()) as { id: number })
+        .id;
 }
 
 describe('AUD-BUY-061: a resumed position registered on a retry during the resume backfill never joins the live rug-log subscription', () => {
-    it('retry-during-resume-backfill-not-subscribed: a liquidity pull on a position whose resume registration was retried while the arm was backfilling is not read', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
-        deployLockers(sc);
-        const b = secondLaunch(sc);
-        // P1: the scenario token on uniswap-v2, bought and armed.
-        await listen(sc);
-        await buyAndMine(sc);
-        await waitAntiRugArmed(sc);
-        // P2: token B on sushiswap-v2, launched past the 30 s per-chain snipe cooldown, bought and armed.
-        await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
-        await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
-        await stepFor(31_000, 100);
-        await b.fire();
-        await driveChain(sc, {
-            mode: 'land',
-            until: () => opEntries('antirug.register').length >= 2 && subscribedTo(sc, b.pair) && recordedLogs().filter((l) => APPROVE_AT_BUY_ENDS.includes(String(l.obj?.op))).length >= 2,
-            what: "token B's buy registered with anti-rug and its approve-at-buy ended",
-        });
-        await stepFor(3_000);
-        const tradeId = tradeIdOf(sc, sc.token);
-        const p2 = tradeIdOf(sc, b.token);
+    it(
+        'retry-during-resume-backfill-not-subscribed: a liquidity pull on a position whose resume registration was retried while the arm was backfilling is not read',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
+            deployLockers(sc);
+            const b = secondLaunch(sc);
+            // P1: the scenario token on uniswap-v2, bought and armed.
+            await listen(sc);
+            await buyAndMine(sc);
+            await waitAntiRugArmed(sc);
+            // P2: token B on sushiswap-v2, launched past the 30 s per-chain snipe cooldown, bought and armed.
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
+            await stepFor(31_000, 100);
+            await b.fire();
+            await driveChain(sc, {
+                mode: 'land',
+                until: () =>
+                    opEntries('antirug.register').length >= 2 &&
+                    subscribedTo(sc, b.pair) &&
+                    recordedLogs().filter((l) => APPROVE_AT_BUY_ENDS.includes(String(l.obj?.op))).length >= 2,
+                what: "token B's buy registered with anti-rug and its approve-at-buy ended",
+            });
+            await stepFor(3_000);
+            const tradeId = tradeIdOf(sc, sc.token);
+            const p2 = tradeIdOf(sc, b.token);
 
-        // The bot stops; the chain moves on, so the restart owes a downtime backfill.
-        await restartGraph(sc);
-        deployLockers(sc);
-        for (let i = 0; i < 3; i++) sc.node.mine();
-        const stored = sc.graph.db.prepare('SELECT pair_or_pool_address AS a FROM lp_baseline WHERE trade_id = ?').get(tradeId) as { a: string };
-        sc.graph.db.prepare("UPDATE lp_baseline SET pair_or_pool_address = X'00' WHERE trade_id = ?").run(tradeId);
-        // The arm's downtime backfill (for P2, the one position registered then) parks at its first log read.
-        const backfillRead = sc.node.hold('eth_getLogs');
+            // The bot stops; the chain moves on, so the restart owes a downtime backfill.
+            await restartGraph(sc);
+            deployLockers(sc);
+            for (let i = 0; i < 3; i++) sc.node.mine();
+            const stored = sc.graph.db.prepare('SELECT pair_or_pool_address AS a FROM lp_baseline WHERE trade_id = ?').get(tradeId) as { a: string };
+            sc.graph.db.prepare("UPDATE lp_baseline SET pair_or_pool_address = X'00' WHERE trade_id = ?").run(tradeId);
+            // The arm's downtime backfill (for P2, the one position registered then) parks at its first log read.
+            const backfillRead = sc.node.hold('eth_getLogs');
 
-        const fromLog = recordedLogs().length;
-        await stepUntil(sc.graph.bot.reconcileBuyIntents([sc.ctx]), { maxSteps: 20_000 });
-        await stepUntil(sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]), { maxSteps: 20_000 });
-        let resumeDone = false;
-        const resume = sc.graph.bot.resumeAntiRugMonitoring([sc.ctx]).then(() => {
-            resumeDone = true;
-        });
-        // The first registration throws on the damaged row; the row is repaired so the retry succeeds.
-        await stepUntilTrue(() => opLogged('antirug.resume.register-failed', fromLog), { what: 'the first registration failing', maxSteps: 20_000 });
-        sc.graph.db.prepare('UPDATE lp_baseline SET pair_or_pool_address = ? WHERE trade_id = ?').run(stored.a, tradeId);
-        await stepUntilTrue(() => backfillRead.parkedNow >= 1, { what: "the resume arm's backfill parking at its first log read", maxSteps: 20_000 });
-        // P1's retry runs one block later, while the arm is still backfilling, and registers it.
-        const registered = (): number[] => sc.graph.detector.getRegisteredPositions(sc.chain).map((p) => p.tradeId as number);
-        await stepUntilTrue(() => registered().includes(tradeId), { what: "P1's retried registration", maxSteps: 40_000 });
-        expect(backfillRead.parkedNow, 'the arm was still backfilling when the retry registered P1').toBe(1);
-        expect(resumeDone).toBe(false);
-        // The arm completes.
-        backfillRead.release();
-        await stepUntil(resume, { maxSteps: 20_000 });
-        await stepFor(3_000);
-        // Setup facts: both positions are registered, P1 on the retry.
-        expect(registered().sort()).toEqual([tradeId, p2].sort());
-        expect(opEntries('antirug.resume.register-retried', fromLog).map((o) => o.tradeId)).toEqual([tradeId]);
+            const fromLog = recordedLogs().length;
+            await stepUntil(sc.graph.bot.reconcileBuyIntents([sc.ctx]), { maxSteps: 20_000 });
+            await stepUntil(sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]), { maxSteps: 20_000 });
+            let resumeDone = false;
+            const resume = sc.graph.bot.resumeAntiRugMonitoring([sc.ctx]).then(() => {
+                resumeDone = true;
+            });
+            // The first registration throws on the damaged row; the row is repaired so the retry succeeds.
+            await stepUntilTrue(() => opLogged('antirug.resume.register-failed', fromLog), { what: 'the first registration failing', maxSteps: 20_000 });
+            sc.graph.db.prepare('UPDATE lp_baseline SET pair_or_pool_address = ? WHERE trade_id = ?').run(stored.a, tradeId);
+            await stepUntilTrue(() => backfillRead.parkedNow >= 1, { what: "the resume arm's backfill parking at its first log read", maxSteps: 20_000 });
+            // P1's retry runs one block later, while the arm is still backfilling, and registers it.
+            const registered = (): number[] => sc.graph.registry.getRegisteredPositions(sc.chain).map((p) => p.tradeId as number);
+            await stepUntilTrue(() => registered().includes(tradeId), { what: "P1's retried registration", maxSteps: 40_000 });
+            expect(backfillRead.parkedNow, 'the arm was still backfilling when the retry registered P1').toBe(1);
+            expect(resumeDone).toBe(false);
+            // The arm completes.
+            backfillRead.release();
+            await stepUntil(resume, { maxSteps: 20_000 });
+            await stepFor(3_000);
+            // Setup facts: both positions are registered, P1 on the retry.
+            expect(registered().sort()).toEqual([tradeId, p2].sort());
+            expect(opEntries('antirug.resume.register-retried', fromLog).map((o) => o.tradeId)).toEqual([tradeId]);
 
-        // 95 percent of P1's liquidity is pulled.
-        const fromPull = recordedLogs().length;
-        await pullLiquidity(sc, { removeBps: 9_500n });
-        await stepFor(5_000);
-        const confirmGates = opEntries('antirug.confirm-gate.scheduled', fromPull).filter((o) => o.tradeId === tradeId).length;
+            // 95 percent of P1's liquidity is pulled.
+            const fromPull = recordedLogs().length;
+            await pullLiquidity(sc, { removeBps: 9_500n });
+            await stepFor(5_000);
+            const confirmGates = opEntries('antirug.confirm-gate.scheduled', fromPull).filter((o) => o.tradeId === tradeId).length;
 
-        // closes-finding: AUD-BUY-061
-        fixedBug(ctx, 'AUD-BUY-061', {
-            claim: 'retry-during-resume-backfill-not-subscribed',
-            correct: { pullEvaluated: true },
-            actual: { pullEvaluated: confirmGates >= 1 },
-        });
-        // The retry was reported armed late (the downtime backfill ran without it), with its one alert.
-        expect(opEntries('antirug.resume.register-retried', fromLog).map((o) => o.armedLate)).toEqual([true]);
-        expect(recordedAlerts().map((a) => String(a.message)).filter((m) => m.includes('[ANTI-RUG ARMED LATE]') && m.includes(`trade ${tradeId}`))).toHaveLength(1);
-    });
+            // closes-finding: AUD-BUY-061
+            fixedBug(ctx, 'AUD-BUY-061', {
+                claim: 'retry-during-resume-backfill-not-subscribed',
+                correct: { pullEvaluated: true },
+                actual: { pullEvaluated: confirmGates >= 1 },
+            });
+            // The retry was reported armed late (the downtime backfill ran without it), with its one alert.
+            expect(opEntries('antirug.resume.register-retried', fromLog).map((o) => o.armedLate)).toEqual([true]);
+            expect(
+                recordedAlerts()
+                    .map((a) => String(a.message))
+                    .filter((m) => m.includes('[ANTI-RUG ARMED LATE]') && m.includes(`trade ${tradeId}`)),
+            ).toHaveLength(1);
+        },
+    );
 });

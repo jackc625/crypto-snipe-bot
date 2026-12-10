@@ -29,10 +29,14 @@ export type RangeFilter = Omit<Filter, 'fromBlock' | 'toBlock'>;
 
 /** The inclusive chunks [from, to] that cover [fromBlock, toBlock] with at most `chunkSize` blocks each. */
 export function chunkRanges(fromBlock: number, toBlock: number, chunkSize: number): Array<[number, number]> {
-    for (const [name, v] of [['fromBlock', fromBlock], ['toBlock', toBlock]] as const) {
+    for (const [name, v] of [
+        ['fromBlock', fromBlock],
+        ['toBlock', toBlock],
+    ] as const) {
         if (!Number.isSafeInteger(v) || v < 0) throw new Error(`getLogsChunked: ${name} must be a non-negative integer block number, got ${String(v)}`);
     }
-    if (!Number.isSafeInteger(chunkSize) || chunkSize < 1) throw new Error(`getLogsChunked: chunkSize must be an integer of at least 1, got ${String(chunkSize)}`);
+    if (!Number.isSafeInteger(chunkSize) || chunkSize < 1)
+        throw new Error(`getLogsChunked: chunkSize must be an integer of at least 1, got ${String(chunkSize)}`);
     const out: Array<[number, number]> = [];
     for (let start = fromBlock; start <= toBlock; start += chunkSize) {
         out.push([start, Math.min(start + chunkSize - 1, toBlock)]);
@@ -44,7 +48,13 @@ export function chunkRanges(fromBlock: number, toBlock: number, chunkSize: numbe
  * Read the logs matching `filter` over the inclusive range [fromBlock, toBlock] in chunks of at most
  * `chunkSize` blocks (see the file header for the contract).
  */
-export async function getLogsChunked(provider: Pick<Provider, 'getLogs'>, filter: RangeFilter, fromBlock: number, toBlock: number, chunkSize: number): Promise<Log[]> {
+export async function getLogsChunked(
+    provider: Pick<Provider, 'getLogs'>,
+    filter: RangeFilter,
+    fromBlock: number,
+    toBlock: number,
+    chunkSize: number,
+): Promise<Log[]> {
     const chunks = chunkRanges(fromBlock, toBlock, chunkSize);
     if (chunks.length === 0) return [];
     const timeoutMs = readEnvNumber('RPC_TIMEOUT_MS');
@@ -56,7 +66,9 @@ export async function getLogsChunked(provider: Pick<Provider, 'getLogs'>, filter
             logs = await withTimeout(() => provider.getLogs({ ...filter, fromBlock: from, toBlock: to }), timeoutMs, `eth_getLogs ${from}-${to}`);
         } catch (err) {
             const reason = err instanceof Error ? err.message : String(err);
-            throw new Error(`getLogsChunked: eth_getLogs for blocks ${from}-${to} failed (chunk ${i + 1} of ${chunks.length}, ${i} read): ${reason}`, { cause: err });
+            throw new Error(`getLogsChunked: eth_getLogs for blocks ${from}-${to} failed (chunk ${i + 1} of ${chunks.length}, ${i} read): ${reason}`, {
+                cause: err,
+            });
         }
         for (const log of logs) all.push(log);
     }

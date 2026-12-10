@@ -370,7 +370,10 @@ export function createNonceLockTicket(): NonceLockTicket {
             w.op = promotedOp(fromOp);
             lock.priority.push(w);
             w.armTimer();
-            log.info({ op: 'nonce.lock.promoted', ...idsOf(q.key), lane: 'priority', fromOp, toOp: w.op }, `Nonce-lock waiter ${fromOp} promoted to the priority lane as ${w.op} (anti-rug upgrade)`);
+            log.info(
+                { op: 'nonce.lock.promoted', ...idsOf(q.key), lane: 'priority', fromOp, toOp: w.op },
+                `Nonce-lock waiter ${fromOp} promoted to the priority lane as ${w.op} (anti-rug upgrade)`,
+            );
             notifyYieldListeners(lock);
         },
     };
@@ -452,8 +455,10 @@ function stuckNote(key: string): string {
  * included) is a programming error and throws: an unscoped lock would share one nonce space across chains.
  */
 function lockKey(chain: string, walletAddress: string): string {
-    if (typeof chain !== 'string' || !/^[A-Za-z0-9_-]+$/.test(chain)) throw new Error(`nonce lock: the chain must be a chain name such as 'eth', got ${JSON.stringify(chain)}`);
-    if (typeof walletAddress !== 'string' || walletAddress === '') throw new Error(`nonce lock: the wallet address must be a non-empty string, got ${JSON.stringify(walletAddress)}`);
+    if (typeof chain !== 'string' || !/^[A-Za-z0-9_-]+$/.test(chain))
+        throw new Error(`nonce lock: the chain must be a chain name such as 'eth', got ${JSON.stringify(chain)}`);
+    if (typeof walletAddress !== 'string' || walletAddress === '')
+        throw new Error(`nonce lock: the wallet address must be a non-empty string, got ${JSON.stringify(walletAddress)}`);
     return `${chain.toLowerCase()}:${walletAddress.toLowerCase()}`;
 }
 
@@ -495,7 +500,13 @@ function abortReason(signal: AbortSignal): string {
 }
 
 /** The NONCE_LOCK_ABORTED error, logged once with the stage the abort reached. */
-function abortedError(key: string, heldBy: string | null, requestedBy: string, stage: 'before-queue' | 'queued' | 'granted', signal: AbortSignal): NonceLockError {
+function abortedError(
+    key: string,
+    heldBy: string | null,
+    requestedBy: string,
+    stage: 'before-queue' | 'queued' | 'granted',
+    signal: AbortSignal,
+): NonceLockError {
     const reason = abortReason(signal);
     const message = `withNonceLock aborted: ${requestedBy} gave up on wallet ${key} (${stage === 'granted' ? 'after the lock was granted, before its op started' : stage === 'queued' ? 'while queued' : 'before queueing'}; held by ${heldBy ?? 'nobody'}): ${reason}; it did not run and will not run later`;
     log.warn({ op: 'nonce.lock.wait-aborted', ...idsOf(key), heldBy, requestedBy, stage, reason }, message);
@@ -588,7 +599,16 @@ function enqueue(
             const message = `withNonceLock wait timeout: ${w.op} waited ${boundMs} ms for wallet ${key}, held by ${heldBy ?? 'nobody'}; it did not run and will not run later`;
             const stuck = stuckWallets.get(key);
             log.error(
-                { op: 'nonce.lock.wait-timeout', ...idsOf(key), heldBy, requestedBy: w.op, lane: w.lane, boundMs, boundKey, ...(stuck ? { stuckNonce: stuck.nonce, stuckHash: stuck.hash } : {}) },
+                {
+                    op: 'nonce.lock.wait-timeout',
+                    ...idsOf(key),
+                    heldBy,
+                    requestedBy: w.op,
+                    lane: w.lane,
+                    boundMs,
+                    boundKey,
+                    ...(stuck ? { stuckNonce: stuck.nonce, stuckHash: stuck.hash } : {}),
+                },
                 message,
             );
             alertSafely(
@@ -701,7 +721,14 @@ function holdForRun(lock: WalletLock, key: string, holder: Holder): void {
     lock.runHolds.push(h);
     run.holdKeys.add(key);
     log.info(
-        { op: 'nonce.lock.run-hold', ...idsOf(key), holder: holder.op, routineWaiting: lock.routine.map((w) => w.op), remainingMs, boundKey: RUN_HOLD_BOUND_KEY },
+        {
+            op: 'nonce.lock.run-hold',
+            ...idsOf(key),
+            holder: holder.op,
+            routineWaiting: lock.routine.map((w) => w.op),
+            remainingMs,
+            boundKey: RUN_HOLD_BOUND_KEY,
+        },
         `Nonce-lock: the exit run of ${holder.op} keeps wallet ${key} between its acquisitions; routine waiters wait until it finishes (at most ${remainingMs} ms)`,
     );
 }
@@ -719,7 +746,11 @@ function endRunHold(key: string, run: TicketState, cause: 'finished' | 'aborted'
     h.detachAbort?.();
     h.detachAbort = null;
     const fields = { op: 'nonce.lock.run-hold.ended', ...idsOf(key), cause, routineWaiting: lock.routine.map((w) => w.op) };
-    if (cause === 'bound') log.warn({ ...fields, boundKey: RUN_HOLD_BOUND_KEY }, `Nonce-lock: an exit run's hold on wallet ${key} reached ${RUN_HOLD_BOUND_KEY}; routine waiters are served again`);
+    if (cause === 'bound')
+        log.warn(
+            { ...fields, boundKey: RUN_HOLD_BOUND_KEY },
+            `Nonce-lock: an exit run's hold on wallet ${key} reached ${RUN_HOLD_BOUND_KEY}; routine waiters are served again`,
+        );
     else log.info(fields, `Nonce-lock: an exit run's hold on wallet ${key} ended (${cause})`);
     dispatchFree(lock, key);
 }
@@ -763,7 +794,19 @@ function finishTakerTurn(key: string, taker: Holder): void {
     const settled = g.result !== null && g.result.status !== 'unused';
     if (settled) {
         const result = g.result as NonceTakeoverResult;
-        enqueue(lock, key, 'routine', g.lender.op, undefined, null, g.lender, () => g.resolveLender(result), () => {}, 'head', false);
+        enqueue(
+            lock,
+            key,
+            'routine',
+            g.lender.op,
+            undefined,
+            null,
+            g.lender,
+            () => g.resolveLender(result),
+            () => {},
+            'head',
+            false,
+        );
         release(key, taker);
         return;
     }
@@ -779,11 +822,20 @@ function finishTakerTurn(key: string, taker: Holder): void {
 }
 
 /** lendToPriority for `holder` (see {@link NonceLockScope.lendToPriority}). */
-function lendToPriorityFor(key: string, holder: Holder, grant: { nonce: number; payload: unknown }, eligible: (op: string) => boolean): Promise<NonceTakeoverResult> {
+function lendToPriorityFor(
+    key: string,
+    holder: Holder,
+    grant: { nonce: number; payload: unknown },
+    eligible: (op: string) => boolean,
+): Promise<NonceTakeoverResult> {
     const lock = locks.get(key);
-    if (!lock || lock.holder !== holder || !holder.active) throw new Error(`lendToPriority: wallet ${key}: the caller (${holder.op}) is not the active holder of the lock`);
+    if (!lock || lock.holder !== holder || !holder.active)
+        throw new Error(`lendToPriority: wallet ${key}: the caller (${holder.op}) is not the active holder of the lock`);
     const i = lock.priority.findIndex((w) => eligible(w.op));
-    if (i < 0) throw new Error(`lendToPriority: wallet ${key}: no eligible priority waiter is queued (priority ops: ${lock.priority.map((w) => w.op).join(', ') || 'none'})`);
+    if (i < 0)
+        throw new Error(
+            `lendToPriority: wallet ${key}: no eligible priority waiter is queued (priority ops: ${lock.priority.map((w) => w.op).join(', ') || 'none'})`,
+        );
     return new Promise<NonceTakeoverResult>((resolve) => {
         // One synchronous step: the holder lent (inactive), the first eligible waiter out of the
         // priority queue and granted with the grant attached.
@@ -804,7 +856,10 @@ function lendToPriorityFor(key: string, holder: Holder, grant: { nonce: number; 
             resolveLender: resolve,
         };
         const [w] = lock.priority.splice(i, 1);
-        log.info({ op: 'nonce.lock.lent', ...idsOf(key), lender: holder.op, taker: w.op, nonce: grant.nonce }, `Nonce-lock holder ${holder.op} lends its lock (nonce ${grant.nonce}) to ${w.op}`);
+        log.info(
+            { op: 'nonce.lock.lent', ...idsOf(key), lender: holder.op, taker: w.op, nonce: grant.nonce },
+            `Nonce-lock holder ${holder.op} lends its lock (nonce ${grant.nonce}) to ${w.op}`,
+        );
         grantTo(lock, key, w, g);
     });
 }
@@ -814,7 +869,10 @@ async function stepAsideFor(key: string, holder: Holder): Promise<void> {
     const lock = locks.get(key);
     if (!lock || lock.holder !== holder || !holder.active || holder.lane !== 'routine' || lock.priority.length === 0) return;
     const head = lock.priority[0];
-    log.info({ op: 'nonce.lock.step-aside', ...idsOf(key), holder: holder.op, to: head.op }, `Nonce-lock holder ${holder.op} steps aside for ${head.op} between attempts`);
+    log.info(
+        { op: 'nonce.lock.step-aside', ...idsOf(key), holder: holder.op, to: head.op },
+        `Nonce-lock holder ${holder.op} steps aside for ${head.op} between attempts`,
+    );
     // One synchronous step: inactive, re-queued at the head of the routine queue, lock handed over.
     const back = new Promise<Holder>((resolve, reject) => {
         holder.active = false;
@@ -822,7 +880,10 @@ async function stepAsideFor(key: string, holder: Holder): Promise<void> {
         release(key, holder);
     });
     await back;
-    log.info({ op: 'nonce.lock.step-aside.resumed', ...idsOf(key), holder: holder.op }, `Nonce-lock holder ${holder.op} holds the lock again after stepping aside`);
+    log.info(
+        { op: 'nonce.lock.step-aside.resumed', ...idsOf(key), holder: holder.op },
+        `Nonce-lock holder ${holder.op} holds the lock again after stepping aside`,
+    );
 }
 
 /**
@@ -865,11 +926,11 @@ export async function withNonceLock<T>(chain: string, walletAddress: string, op:
             { op: 'nonce.lock.reentrant', ...idsOf(key), heldBy: mine.op, requestedBy: opName },
             `Re-entrant withNonceLock: ${key} is already held by ${mine.op}; a nested acquire would deadlock`,
         );
-        throw new NonceLockError(
-            'NONCE_LOCK_REENTRANT',
-            `Re-entrant withNonceLock: ${key} is already held by ${mine.op}; a nested acquire would deadlock`,
-            { ...idsOf(key), heldBy: mine.op, requestedBy: opName },
-        );
+        throw new NonceLockError('NONCE_LOCK_REENTRANT', `Re-entrant withNonceLock: ${key} is already held by ${mine.op}; a nested acquire would deadlock`, {
+            ...idsOf(key),
+            heldBy: mine.op,
+            requestedBy: opName,
+        });
     }
     // AUD-TX-032 (D-93): the bound of the run's hold counts from its first priority request.
     const run = runOf(opts.ticket);

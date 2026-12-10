@@ -18,7 +18,7 @@ import { Wallet } from 'ethers';
 import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepFor } from '../harness/world';
 
-describe('AUD-TX-044: a throw in the wallet lock\'s release leaves the holder set', () => {
+describe("AUD-TX-044: a throw in the wallet lock's release leaves the holder set", () => {
     it('release-throw-leaves-wallet-locked: a priority exit-run op whose release cannot read WATCHDOG_BUDGET_MS keeps the wallet locked, and the next op never runs', async (ctx) => {
         await createScenario({ chain: 'eth', dexType: 'v2' });
         const m = await import('../../../src/utils/nonceAuthority');
@@ -33,20 +33,30 @@ describe('AUD-TX-044: a throw in the wallet lock\'s release leaves the holder se
             const inBody = new Promise<void>((r) => (entered = r));
             let go!: () => void;
             const release = new Promise<void>((r) => (go = r));
-            const first = m.withNonceLock('eth', wallet, async () => {
-                entered();
-                await release;
-                process.env.WATCHDOG_BUDGET_MS = 'sixty-seconds';
-                return 'sold';
-            }, { lane: 'priority', op: 'antirug.sell', ticket });
+            const first = m.withNonceLock(
+                'eth',
+                wallet,
+                async () => {
+                    entered();
+                    await release;
+                    process.env.WATCHDOG_BUDGET_MS = 'sixty-seconds';
+                    return 'sold';
+                },
+                { lane: 'priority', op: 'antirug.sell', ticket },
+            );
             first.then(
                 (v) => (firstOutcome = v === 'sold' ? 'resolved' : 'rejected'),
                 () => (firstOutcome = 'rejected'),
             );
             await inBody;
-            const second = m.withNonceLock('eth', wallet, async () => {
-                secondRan = true;
-            }, { lane: 'routine', op: 'test.next' });
+            const second = m.withNonceLock(
+                'eth',
+                wallet,
+                async () => {
+                    secondRan = true;
+                },
+                { lane: 'routine', op: 'test.next' },
+            );
             second.then(
                 () => (secondOutcome = 'resolved'),
                 () => (secondOutcome = 'rejected'),

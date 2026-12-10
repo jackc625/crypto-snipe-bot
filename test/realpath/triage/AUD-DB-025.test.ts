@@ -82,7 +82,8 @@ function expectRailed(runId: string): void {
     const kinds: string[] = [];
     for (const name of fs.readdirSync(dir)) {
         if (!name.endsWith('.jsonl')) continue;
-        for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n')) if (line.trim() !== '') kinds.push((JSON.parse(line) as { kind: string }).kind);
+        for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n'))
+            if (line.trim() !== '') kinds.push((JSON.parse(line) as { kind: string }).kind);
     }
     expect(kinds, 'the child ran with the rails').toContain('worker-start');
     expect(kinds.filter((k) => /deny|blocked|tripwire/.test(k))).toEqual([]);
@@ -112,7 +113,10 @@ function entries(dir: string): string[] {
 
 /** The probe folders beside a database (top level of its folder). */
 function probeFolders(dbDir: string): string[] {
-    return fs.readdirSync(dbDir).filter((n) => n.startsWith('.csb-db-probe-') || n.startsWith('csb-db-probe-')).sort();
+    return fs
+        .readdirSync(dbDir)
+        .filter((n) => n.startsWith('.csb-db-probe-') || n.startsWith('csb-db-probe-'))
+        .sort();
 }
 
 interface Hung {
@@ -123,7 +127,10 @@ interface Hung {
 /** Start a hang-mode child; resolves once it printed PROBE_COPIED (the copy exists, no cleanup ran). */
 async function startHung(db: string, tmp: string, label: string): Promise<Hung> {
     const runId = newCaseId('db-025', label);
-    const child = spawnRailedChildAsync(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE, 'hang', db, tmp], { ledgerRunId: runId, timeoutMs: CHILD_TIMEOUT_MS });
+    const child = spawnRailedChildAsync(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE, 'hang', db, tmp], {
+        ledgerRunId: runId,
+        timeoutMs: CHILD_TIMEOUT_MS,
+    });
     let stdout = '';
     let stderr = '';
     let running = true;
@@ -176,11 +183,16 @@ describe('AUD-DB-025: the startup database probe leaves a copy of the database i
             expect(lineAfter(threw.stdout, 'PROBE_THREW')).toBeDefined();
             expect(lineAfter(restart.stdout, 'PROBE_OK')).toBe('7');
             expect(hung.copyDir).toBeTruthy();
-            onTestFailed(() => console.error(`[AUD-DB-025] left: return ${JSON.stringify(afterReturn)} throw ${JSON.stringify(afterThrow)} kill+restart ${JSON.stringify(afterKillAndRestart)}`));
+            onTestFailed(() =>
+                console.error(
+                    `[AUD-DB-025] left: return ${JSON.stringify(afterReturn)} throw ${JSON.stringify(afterThrow)} kill+restart ${JSON.stringify(afterKillAndRestart)}`,
+                ),
+            );
             // closes-finding: AUD-DB-025
             fixedBug(ctx, 'AUD-DB-025', {
                 claim: 'probe-copy-in-os-temp',
                 correct: { afterReturn: 0, afterThrow: 0, afterKillAndRestart: 0 },
+                // prettier-ignore
                 actual: { afterReturn: afterReturn.filter((e) => !e.includes('/')).length, afterThrow: afterThrow.filter((e) => !e.includes('/')).length, afterKillAndRestart: afterKillAndRestart.filter((e) => !e.includes('/')).length },
             });
             // Nothing is left beside either database either: the good probe and the throwing one
@@ -199,7 +211,11 @@ describe('AUD-DB-025: the startup database probe leaves a copy of the database i
             const hung = await startHung(good.db, tmp, 'hang-beside');
             const copyInOsTemp = entries(tmp).length > 0;
             const copyBesideDatabase = probeFolders(good.dir).length > 0;
-            onTestFailed(() => console.error(`[AUD-DB-025] copy folder ${hung.copyDir}; OS temp ${JSON.stringify(entries(tmp))}; beside ${JSON.stringify(probeFolders(good.dir))}`));
+            onTestFailed(() =>
+                console.error(
+                    `[AUD-DB-025] copy folder ${hung.copyDir}; OS temp ${JSON.stringify(entries(tmp))}; beside ${JSON.stringify(probeFolders(good.dir))}`,
+                ),
+            );
             // closes-finding: AUD-DB-025
             fixedBug(ctx, 'AUD-DB-025', {
                 claim: 'probe-copy-beside-database',
@@ -235,27 +251,22 @@ describe('AUD-DB-025: the startup database probe leaves a copy of the database i
         },
     );
 
-    it(
-        "a live probe survives another process's sweep, and is removed once its owner is gone (review L153@0b6e6a0)",
-        { timeout: 120_000 },
-        async () => {
-            const good = walDb('live');
-            const tmp = tempDir('csb-db025-tmp-live-');
-            const first = await startHung(good.db, tmp, 'hang-live');
-            const held = path.basename(first.copyDir);
-            expect(probeFolders(good.dir)).toEqual([held]);
-            // A second process probes the same database folder while the first still holds its copy.
-            const second = runChild(['return', good.db, tmp], 'probe-while-live');
-            expect(lineAfter(second.stdout, 'PROBE_OK')).toBe('7');
-            expect(probeFolders(good.dir), "the first process's active probe folder survives the second's sweep").toEqual([held]);
-            expect(fs.existsSync(path.join(first.copyDir, 'probe.db')), 'and its copy is intact').toBe(true);
-            // Once its owner is gone, the next probe removes it.
-            await first.kill();
-            const third = runChild(['return', good.db, tmp], 'probe-after-owner-gone');
-            expect(lineAfter(third.stdout, 'PROBE_OK')).toBe('7');
-            expect(probeFolders(good.dir)).toEqual([]);
-            expect(entries(tmp)).toEqual([]);
-        },
-    );
+    it("a live probe survives another process's sweep, and is removed once its owner is gone (review L153@0b6e6a0)", { timeout: 120_000 }, async () => {
+        const good = walDb('live');
+        const tmp = tempDir('csb-db025-tmp-live-');
+        const first = await startHung(good.db, tmp, 'hang-live');
+        const held = path.basename(first.copyDir);
+        expect(probeFolders(good.dir)).toEqual([held]);
+        // A second process probes the same database folder while the first still holds its copy.
+        const second = runChild(['return', good.db, tmp], 'probe-while-live');
+        expect(lineAfter(second.stdout, 'PROBE_OK')).toBe('7');
+        expect(probeFolders(good.dir), "the first process's active probe folder survives the second's sweep").toEqual([held]);
+        expect(fs.existsSync(path.join(first.copyDir, 'probe.db')), 'and its copy is intact').toBe(true);
+        // Once its owner is gone, the next probe removes it.
+        await first.kill();
+        const third = runChild(['return', good.db, tmp], 'probe-after-owner-gone');
+        expect(lineAfter(third.stdout, 'PROBE_OK')).toBe('7');
+        expect(probeFolders(good.dir)).toEqual([]);
+        expect(entries(tmp)).toEqual([]);
+    });
 });
-

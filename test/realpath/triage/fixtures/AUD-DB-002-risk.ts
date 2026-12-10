@@ -88,5 +88,7 @@ export interface FullTradeRow {
 
 /** Every trades row, in insert order, as the real insert sites wrote it. */
 export function tradeRows(sc: Scenario): FullTradeRow[] {
-    return sc.graph.db.prepare('SELECT id, token, chain, action, tx_hash, amount_in, amount_out, gas_cost, status FROM trades ORDER BY id').all() as FullTradeRow[];
+    return sc.graph.db
+        .prepare('SELECT id, token, chain, action, tx_hash, amount_in, amount_out, gas_cost, status FROM trades ORDER BY id')
+        .all() as FullTradeRow[];
 }

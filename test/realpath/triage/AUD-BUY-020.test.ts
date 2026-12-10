@@ -36,7 +36,9 @@ import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
 import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
 
 function buyRows(sc: Scenario): Array<{ id: number; tx_hash: string; timestamp: number }> {
-    return sc.graph.db.prepare("SELECT id, tx_hash, timestamp FROM trades WHERE token = ? AND chain = ? AND action = 'buy' AND status = 'pending' ORDER BY id").all(sc.token.toLowerCase(), sc.chain) as Array<{
+    return sc.graph.db
+        .prepare("SELECT id, tx_hash, timestamp FROM trades WHERE token = ? AND chain = ? AND action = 'buy' AND status = 'pending' ORDER BY id")
+        .all(sc.token.toLowerCase(), sc.chain) as Array<{
         id: number;
         tx_hash: string;
         timestamp: number;
@@ -48,82 +50,87 @@ function exitStateIds(sc: Scenario): number[] {
 }
 
 describe('AUD-BUY-020: the buy bookkeeping links by the latest pending row, not its own inserted id', () => {
-    it('link-by-latest-pending-row: a second buy of a held token (the clock stepped back between them) seeds its exit_state and registers its anti-rug position under the first trade', { timeout: 60_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
-        // The token's pair launches on chain (no listener runs, so nothing snipes it); the factory answers
-        // getPair for it, as the real one does, for the deliberate buy's record-and-arm step.
-        await sc.fireNewPair();
-        sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
+    it(
+        'link-by-latest-pending-row: a second buy of a held token (the clock stepped back between them) seeds its exit_state and registers its anti-rug position under the first trade',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+            // The token's pair launches on chain (no listener runs, so nothing snipes it); the factory answers
+            // getPair for it, as the real one does, for the deliberate buy's record-and-arm step.
+            await sc.fireNewPair();
+            sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
 
-        // A real deliberate buy of the token, its private bundle held at the relay: by then it has passed
-        // its in-lock checks (D-70's held check included), written its intent row and signed.
-        const send = sc.node.hold('eth_sendBundle');
-        let settled = false;
-        const deliberate = sc.graph.bot.executeDeliberateBuy(sc.ctx, sc.token, parseEther('0.01'), sc.dex);
-        deliberate.then(
-            () => (settled = true),
-            () => (settled = true),
-        );
-        await stepUntilTrue(() => send.parkedNow === 1 || settled, { what: "the deliberate buy's bundle reaching the relay", maxSteps: 20_000 });
-        expect(settled).toBe(false);
-        expect(buyRows(sc)).toEqual([]);
+            // A real deliberate buy of the token, its private bundle held at the relay: by then it has passed
+            // its in-lock checks (D-70's held check included), written its intent row and signed.
+            const send = sc.node.hold('eth_sendBundle');
+            let settled = false;
+            const deliberate = sc.graph.bot.executeDeliberateBuy(sc.ctx, sc.token, parseEther('0.01'), sc.dex);
+            deliberate.then(
+                () => (settled = true),
+                () => (settled = true),
+            );
+            await stepUntilTrue(() => send.parkedNow === 1 || settled, { what: "the deliberate buy's bundle reaching the relay", maxSteps: 20_000 });
+            expect(settled).toBe(false);
+            expect(buyRows(sc)).toEqual([]);
 
-        // Plan 24-13 (AUD-BUY-020, D-70, the operator's answer A): the other open row of the token, written
-        // by the test while the deliberate buy is in flight (it stands for a row the D-70 refusal did not
-        // see). It is written as a landed buy is recorded (src/bot.ts writeLandedBuy): the trades row and
-        // its LP baseline, read from the live pair, in one transaction. Then the wall clock steps back
-        // 60 s (an NTP correction), and the deliberate buy lands in its target block.
-        const { readLpBaseline, persistLpBaseline } = await import('../../../src/anti-rug/lpBaseline');
-        const baseline = await stepUntil(readLpBaseline(sc.ctx, sc.dex, sc.pair, null));
-        sc.graph.dbModule.insertTradeInTransaction(
-            {
-                token: sc.token.toLowerCase(),
-                chain: sc.chain,
-                action: 'buy',
-                txHash: `0x${'b0'.repeat(32)}`,
-                block: null,
-                timestamp: Math.floor(Date.now() / 1000),
-                amountIn: parseEther('0.01').toString(),
-                amountOut: null,
-                gasCost: null,
-                priceAtAction: null,
-                status: 'pending',
-                poolType: 'v2',
-                feeTier: null,
-                dexName: sc.dex.name,
-            },
-            (tradeId) => persistLpBaseline(tradeId, baseline),
-        );
-        const [first] = buyRows(sc);
-        expect(first).toBeDefined();
-        expect(exitStateIds(sc)).toEqual([]);
-        vi.setSystemTime(Date.now() - 60_000);
-        send.release();
-        await driveChain(sc, { mode: 'land', until: () => settled, what: 'the deliberate buy landing', maxVirtualMs: 300_000 });
-        const hash = await stepUntil(deliberate);
-        await settleAntiRugArming(sc, 1);
+            // Plan 24-13 (AUD-BUY-020, D-70, the operator's answer A): the other open row of the token, written
+            // by the test while the deliberate buy is in flight (it stands for a row the D-70 refusal did not
+            // see). It is written as a landed buy is recorded (src/bot.ts writeLandedBuy): the trades row and
+            // its LP baseline, read from the live pair, in one transaction. Then the wall clock steps back
+            // 60 s (an NTP correction), and the deliberate buy lands in its target block.
+            const { readLpBaseline, persistLpBaseline } = await import('../../../src/anti-rug/lpBaseline');
+            const baseline = await stepUntil(readLpBaseline(sc.ctx, sc.dex, sc.pair, null));
+            sc.graph.dbModule.insertTradeInTransaction(
+                {
+                    token: sc.token.toLowerCase(),
+                    chain: sc.chain,
+                    action: 'buy',
+                    txHash: `0x${'b0'.repeat(32)}`,
+                    block: null,
+                    timestamp: Math.floor(Date.now() / 1000),
+                    amountIn: parseEther('0.01').toString(),
+                    amountOut: null,
+                    gasCost: null,
+                    priceAtAction: null,
+                    status: 'pending',
+                    poolType: 'v2',
+                    feeTier: null,
+                    dexName: sc.dex.name,
+                },
+                (tradeId) => persistLpBaseline(tradeId, baseline),
+            );
+            const [first] = buyRows(sc);
+            expect(first).toBeDefined();
+            expect(exitStateIds(sc)).toEqual([]);
+            vi.setSystemTime(Date.now() - 60_000);
+            send.release();
+            await driveChain(sc, { mode: 'land', until: () => settled, what: 'the deliberate buy landing', maxVirtualMs: 300_000 });
+            const hash = await stepUntil(deliberate);
+            await settleAntiRugArming(sc, 1);
 
-        // Setup facts: two pending buy rows of the token, the second the deliberate buy's, with the
-        // older timestamp (the clock stepped back).
-        const rows = buyRows(sc);
-        expect(rows).toHaveLength(2);
-        const second = rows[1];
-        expect(second.tx_hash).toBe(hash);
-        expect(second.timestamp).toBeLessThan(first.timestamp);
+            // Setup facts: two pending buy rows of the token, the second the deliberate buy's, with the
+            // older timestamp (the clock stepped back).
+            const rows = buyRows(sc);
+            expect(rows).toHaveLength(2);
+            const second = rows[1];
+            expect(second.tx_hash).toBe(hash);
+            expect(second.timestamp).toBeLessThan(first.timestamp);
 
-        const registered = sc.graph.detector.getRegisteredPositions('eth').map((p) => p.tradeId);
-        // closes-finding: AUD-BUY-020
-        fixedBug(ctx, 'AUD-BUY-020', {
-            claim: 'link-by-latest-pending-row',
-            correct: { secondExitStateFor: second.id, secondRegisteredFor: second.id },
-            actual: { secondExitStateFor: exitStateIds(sc).includes(second.id) ? second.id : null, secondRegisteredFor: registered.includes(second.id) ? second.id : null },
-        });
-        // Counterparts (old: both links went to the first trade, exit_state [first], a registration of
-        // the first trade): the second trade has its own exit_state row and exactly one registration, and
-        // nothing is linked to the first trade (the test wrote only its trades row; no buy of this process
-        // armed it).
-        expect(exitStateIds(sc)).toEqual([second.id]);
-        expect(registered.filter((id) => id === first.id)).toHaveLength(0);
-        expect(registered.filter((id) => id === second.id)).toHaveLength(1);
-    });
+            const registered = sc.graph.registry.getRegisteredPositions('eth').map((p) => p.tradeId);
+            // closes-finding: AUD-BUY-020
+            fixedBug(ctx, 'AUD-BUY-020', {
+                claim: 'link-by-latest-pending-row',
+                correct: { secondExitStateFor: second.id, secondRegisteredFor: second.id },
+                // prettier-ignore
+                actual: { secondExitStateFor: exitStateIds(sc).includes(second.id) ? second.id : null, secondRegisteredFor: registered.includes(second.id) ? second.id : null },
+            });
+            // Counterparts (old: both links went to the first trade, exit_state [first], a registration of
+            // the first trade): the second trade has its own exit_state row and exactly one registration, and
+            // nothing is linked to the first trade (the test wrote only its trades row; no buy of this process
+            // armed it).
+            expect(exitStateIds(sc)).toEqual([second.id]);
+            expect(registered.filter((id) => id === first.id)).toHaveLength(0);
+            expect(registered.filter((id) => id === second.id)).toHaveLength(1);
+        },
+    );
 });

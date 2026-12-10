@@ -54,7 +54,8 @@ function expectRailed(runId: string): void {
     const kinds: string[] = [];
     for (const name of fs.readdirSync(dir)) {
         if (!name.endsWith('.jsonl')) continue;
-        for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n')) if (line.trim() !== '') kinds.push((JSON.parse(line) as { kind: string }).kind);
+        for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n'))
+            if (line.trim() !== '') kinds.push((JSON.parse(line) as { kind: string }).kind);
     }
     expect(kinds, 'the child ran with the rails').toContain('worker-start');
     expect(kinds.filter((k) => /deny|blocked|tripwire/.test(k))).toEqual([]);
@@ -98,6 +99,9 @@ describe('AUD-DB-038: a failed probe copy falls back to opening the live databas
             correct: { userVersion: 7, liveOpens: 0 },
             actual: { userVersion: Number(m![1]), liveOpens: Number(m![2]) },
         });
-        expect(fs.readdirSync(dir).filter((n) => n.startsWith('.csb-db-probe-')), 'no probe folder left beside the database').toEqual([]);
+        expect(
+            fs.readdirSync(dir).filter((n) => n.startsWith('.csb-db-probe-')),
+            'no probe folder left beside the database',
+        ).toEqual([]);
     });
 });

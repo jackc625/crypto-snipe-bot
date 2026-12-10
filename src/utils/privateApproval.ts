@@ -75,7 +75,11 @@ export interface ApprovalOptions {
 export async function directApprovalEstimate(ctx: ChainContext, token: string, spender: string, amount: bigint): Promise<'ok' | 'revert' | 'failed'> {
     const data = new Interface(ERC20_ABI).encodeFunctionData('approve', [spender, amount]);
     try {
-        await withTimeout(() => ctx.httpProvider.estimateGas({ from: ctx.wallet.address, to: token, data }), readEnvNumber('RPC_TIMEOUT_MS'), `approve estimate (${token})`);
+        await withTimeout(
+            () => ctx.httpProvider.estimateGas({ from: ctx.wallet.address, to: token, data }),
+            readEnvNumber('RPC_TIMEOUT_MS'),
+            `approve estimate (${token})`,
+        );
         return 'ok';
     } catch (err) {
         return isError(err, 'CALL_EXCEPTION') ? 'revert' : 'failed';
@@ -124,10 +128,15 @@ export async function approvePrivatelyLocked(
 ): Promise<ApprovalResult> {
     const caller = opts.caller ?? 'unnamed caller';
     if (currentNonceLockScope(ctx.chain.name, ctx.wallet.address) === null) {
-        throw new Error(`approvePrivatelyLocked (${caller}): the wallet nonce lock is not held by this call chain; an approval is never signed outside withNonceLock`);
+        throw new Error(
+            `approvePrivatelyLocked (${caller}): the wallet nonce lock is not held by this call chain; an approval is never signed outside withNonceLock`,
+        );
     }
     const erc20 = new Contract(token, ERC20_ABI, ctx.wallet);
-    const buildFor = (value: bigint) => async (): Promise<TransactionRequest> => ({ ...(await erc20.approve.populateTransaction(spender, value)), from: undefined });
+    const buildFor = (value: bigint) => async (): Promise<TransactionRequest> => ({
+        ...(await erc20.approve.populateTransaction(spender, value)),
+        from: undefined,
+    });
 
     // D-57 / D-58: an approval wrap handed a takeover grant signs on the lent nonce through the strategy's
     // takeover input, unless that nonce was already consumed (the settling transaction mined: lost race).
@@ -136,7 +145,10 @@ export async function approvePrivatelyLocked(
         const latest = Number(BigInt(String(await ctx.httpProvider.send('eth_getTransactionCount', [ctx.wallet.address, 'latest']))));
         if (latest > takeover.grant.nonce) {
             settleTakeover(takeover, { status: 'lost-race' });
-            ctx.log.warn({ op: 'tx.takeover.lost-race', token, nonce: takeover.grant.nonce, latest, what: 'approval', caller }, 'The lent nonce was consumed before this approval signed (the settling transaction mined): approving on the next nonce at the normal bid');
+            ctx.log.warn(
+                { op: 'tx.takeover.lost-race', token, nonce: takeover.grant.nonce, latest, what: 'approval', caller },
+                'The lent nonce was consumed before this approval signed (the settling transaction mined): approving on the next nonce at the normal bid',
+            );
         } else {
             // Plan 24-27 Task 6 (AUD-EXIT-041, WR-16): the reset-first rule (AUD-EXIT-024, below) holds on the lent
             // nonce too. When the direct approval does not estimate over a short non-zero (or unknown) allowance, the
@@ -144,12 +156,26 @@ export async function approvePrivatelyLocked(
             // route and leg, under this lock; otherwise the lent nonce carries approve(spender, amount) alone.
             const resetFirst = needsResetCheck(opts.currentAllowance, amount) && (await directApprovalEstimate(ctx, token, spender, amount)) !== 'ok';
             if (resetFirst) {
-                ctx.log.info({ op: 'approval.reset-first', token, spender, current: opts.currentAllowance === undefined ? 'unknown' : opts.currentAllowance.toString(), amount: amount.toString(), caller, takeover: true }, 'Takeover approval: the direct approval would not execute here (or could not be estimated), so the lent nonce resets the allowance to 0 first');
+                ctx.log.info(
+                    {
+                        op: 'approval.reset-first',
+                        token,
+                        spender,
+                        current: opts.currentAllowance === undefined ? 'unknown' : opts.currentAllowance.toString(),
+                        amount: amount.toString(),
+                        caller,
+                        takeover: true,
+                    },
+                    'Takeover approval: the direct approval would not execute here (or could not be estimated), so the lent nonce resets the allowance to 0 first',
+                );
             }
             const lentValue = resetFirst ? 0n : amount;
             const handle: BroadcastHandle = { leg: 'antirug-sell', takeover: takeoverInputOf(takeover, token), token };
             const hash = await sendTxWithRetry(buildFor(lentValue), ctx, 0, undefined, undefined, undefined, handle);
-            ctx.log.info({ op: 'approval.private.taken-over', token, spender, amount: lentValue.toString(), hash, nonce: takeover.grant.nonce, caller }, 'Approval signed on the lent nonce (D-57 takeover)');
+            ctx.log.info(
+                { op: 'approval.private.taken-over', token, spender, amount: lentValue.toString(), hash, nonce: takeover.grant.nonce, caller },
+                'Approval signed on the lent nonce (D-57 takeover)',
+            );
             if (!resetFirst) return { kind: 'approved', hash };
             return sendOneApproval(amount, opts.publicSettle !== 'caller');
         }
@@ -168,9 +194,13 @@ export async function approvePrivatelyLocked(
         const estimate = await directApprovalEstimate(ctx, token, spender, amount);
         const fields = { token, spender, current: current === undefined ? 'unknown' : current.toString(), amount: amount.toString(), caller };
         if (estimate === 'ok') {
-            if (current !== undefined) ctx.log.info({ op: 'approval.direct', ...fields }, 'Approval over a short non-zero allowance: the direct approval estimates, sent alone');
+            if (current !== undefined)
+                ctx.log.info({ op: 'approval.direct', ...fields }, 'Approval over a short non-zero allowance: the direct approval estimates, sent alone');
         } else {
-            ctx.log.info({ op: 'approval.reset-first', ...fields, estimate }, 'Approval: the direct approval would not execute here (or could not be estimated), so the allowance is reset to 0 first');
+            ctx.log.info(
+                { op: 'approval.reset-first', ...fields, estimate },
+                'Approval: the direct approval would not execute here (or could not be estimated), so the allowance is reset to 0 first',
+            );
             const zero = await sendOneApproval(0n, true);
             if (zero.kind !== 'approved') return zero;
         }
@@ -179,32 +209,40 @@ export async function approvePrivatelyLocked(
 
     /** One approval of `value` on this route and leg; `settleHere` false hands a public send back. */
     async function sendOneApproval(value: bigint, settleHere: boolean): Promise<ApprovalResult> {
-    if (ctx.chain.mevStrategy === 'passthrough') {
-        // A public-only chain: a public send capped by the leg's total ceiling, settled under the lock.
-        const fees = await publicFeeOverrides(ctx, leg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
-        const sent: SentTransaction = await erc20.approve(spender, value, fees);
-        if (!settleHere) return { kind: 'sent-public', sent, rebuild: buildFor(value) };
-        const outcome = await settleUnderLock(sent, ctx.wallet, ctx, leg, { kind: 'approval', token, spender, what: 'approval' });
-        switch (outcome.kind) {
-            case 'mined':
-                return { kind: 'approved', hash: outcome.hash };
-            case 'preempted-by-antirug':
-                return { kind: 'preempted-by-antirug', nonce: outcome.nonce, cancelledHashes: outcome.cancelledHashes, takeoverHash: outcome.takeoverHash, takenBy: outcome.takenBy };
-            case 'reverted':
-                throw new Error(`the approval ${outcome.hash} of ${token} mined but reverted (status 0)`);
-            case 'nonce-consumed':
-                throw new Error(`the approval of ${token} at nonce ${outcome.nonce} did not mine: the nonce was consumed by ${outcome.hash ?? 'a transaction the bot could not find'}`);
-            default:
-                throw new Error(`approvePrivatelyLocked: unexpected settle outcome ${outcome.kind} for the approval of ${token}`);
+        if (ctx.chain.mevStrategy === 'passthrough') {
+            // A public-only chain: a public send capped by the leg's total ceiling, settled under the lock.
+            const fees = await publicFeeOverrides(ctx, leg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
+            const sent: SentTransaction = await erc20.approve(spender, value, fees);
+            if (!settleHere) return { kind: 'sent-public', sent, rebuild: buildFor(value) };
+            const outcome = await settleUnderLock(sent, ctx.wallet, ctx, leg, { kind: 'approval', token, spender, what: 'approval' });
+            switch (outcome.kind) {
+                case 'mined':
+                    return { kind: 'approved', hash: outcome.hash };
+                case 'preempted-by-antirug':
+                    return {
+                        kind: 'preempted-by-antirug',
+                        nonce: outcome.nonce,
+                        cancelledHashes: outcome.cancelledHashes,
+                        takeoverHash: outcome.takeoverHash,
+                        takenBy: outcome.takenBy,
+                    };
+                case 'reverted':
+                    throw new Error(`the approval ${outcome.hash} of ${token} mined but reverted (status 0)`);
+                case 'nonce-consumed':
+                    throw new Error(
+                        `the approval of ${token} at nonce ${outcome.nonce} did not mine: the nonce was consumed by ${outcome.hash ?? 'a transaction the bot could not find'}`,
+                    );
+                default:
+                    throw new Error(`approvePrivatelyLocked: unexpected settle outcome ${outcome.kind} for the approval of ${token}`);
+            }
         }
-    }
 
-    // The chain's private route on the approval's leg; a routine approval steps aside for a queued
-    // anti-rug op at an attempt boundary (sellEscalation), exactly as a routine sell escalation does.
-    const handle: BroadcastHandle = { leg, token, ...(leg === 'sell' ? { sellEscalation: true } : {}) };
-    const hash = await sendTxWithRetry(buildFor(value), ctx, approvalAttempts(leg) - 1, undefined, undefined, undefined, handle);
-    ctx.log.info({ op: 'approval.private.landed', token, spender, amount: value.toString(), leg, hash, caller }, 'Private approval landed');
-    return { kind: 'approved', hash };
+        // The chain's private route on the approval's leg; a routine approval steps aside for a queued
+        // anti-rug op at an attempt boundary (sellEscalation), exactly as a routine sell escalation does.
+        const handle: BroadcastHandle = { leg, token, ...(leg === 'sell' ? { sellEscalation: true } : {}) };
+        const hash = await sendTxWithRetry(buildFor(value), ctx, approvalAttempts(leg) - 1, undefined, undefined, undefined, handle);
+        ctx.log.info({ op: 'approval.private.landed', token, spender, amount: value.toString(), leg, hash, caller }, 'Private approval landed');
+        return { kind: 'approved', hash };
     }
 }
 
@@ -220,5 +258,8 @@ export function approvePrivately(
     leg: ApprovalLeg,
     opts: ApprovalOptions = {},
 ): Promise<ApprovalResult> {
-    return withNonceLock(ctx.chain.name, ctx.wallet.address, () => approvePrivatelyLocked(ctx, token, spender, amount, leg, opts), { lane: 'routine', op: 'approve.private' });
+    return withNonceLock(ctx.chain.name, ctx.wallet.address, () => approvePrivatelyLocked(ctx, token, spender, amount, leg, opts), {
+        lane: 'routine',
+        op: 'approve.private',
+    });
 }

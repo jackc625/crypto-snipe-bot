@@ -99,7 +99,12 @@ async function checkerProbeV3(checker: string, from: string, token: string, fee:
 }
 
 /** A V3 sell of `amount` for WETH through SwapRouter02 exactInputSingle; never throws on a revert. */
-async function v3Sell(token: string, fee: number, amount: bigint, minOut: bigint): Promise<{ reverted: boolean; reason: string | null; proceedsWethWei: bigint | null }> {
+async function v3Sell(
+    token: string,
+    fee: number,
+    amount: bigint,
+    minOut: bigint,
+): Promise<{ reverted: boolean; reason: string | null; proceedsWethWei: bigint | null }> {
     const router = new ethers.Contract(V3_SWAP_ROUTER02, V3_ROUTER02_ABI, wallet);
     const weth = new ethers.Contract(WETH, WETH_RW_ABI, wallet);
     const before = (await weth.getFunction('balanceOf')(wallet.address)) as bigint;
@@ -129,7 +134,11 @@ afterAll(() => {
 describe('D-34: taxed V2 tokens under the plain and the fee-on-transfer-safe sell, with the routine floor', () => {
     it('every captured taxed candidate: taxBps, plain vs supporting, gross vs net-of-tax floor', { timeout: 1_200_000 }, async (ctx) => {
         // A missing candidates file fails here by name (FORK_FIXTURE_INVALID <file> (file): missing).
-        const candidates = validateForkFixture<{ token: string; pair: string; block: number }[]>(fixtureFile('taxed/eth-v2-taxed-candidates.json'), ['token', 'pair', 'block']);
+        const candidates = validateForkFixture<{ token: string; pair: string; block: number }[]>(fixtureFile('taxed/eth-v2-taxed-candidates.json'), [
+            'token',
+            'pair',
+            'block',
+        ]);
         const router = new ethers.Contract(V2_ROUTER, V2_ROUTER_RW_ABI, provider);
         let completed = 0;
         for (const c of candidates) {
@@ -143,7 +152,12 @@ describe('D-34: taxed V2 tokens under the plain and the fee-on-transfer-safe sel
                 held = await v2Buy(wallet, c.token, BUY_ETH, label);
             } catch (err) {
                 // A candidate that cannot be bought at its block is recorded as such (data), not hidden.
-                recordForkResult(ctx, { id: 'D-34', forkBlock, result: { token: c.token, pair: c.pair, outcome: 'buy-failed', reason: safeReason(err) }, detail: 'the candidate could not be bought at its block' });
+                recordForkResult(ctx, {
+                    id: 'D-34',
+                    forkBlock,
+                    result: { token: c.token, pair: c.pair, outcome: 'buy-failed', reason: safeReason(err) },
+                    detail: 'the candidate could not be bought at its block',
+                });
                 continue;
             }
             const taxBps = quotedBuy > held ? ((quotedBuy - held) * 10000n) / quotedBuy : 0n;
@@ -164,7 +178,10 @@ describe('D-34: taxed V2 tokens under the plain and the fee-on-transfer-safe sel
             await evmRevert(provider, s2);
             const net = netFloor === null ? null : await v2Sell(wallet, c.token, held, netFloor, 'supporting');
 
-            const sellTaxBps = supporting.proceedsWei !== null && grossQuote !== null && grossQuote > 0n && grossQuote > supporting.proceedsWei ? ((grossQuote - supporting.proceedsWei) * 10000n) / grossQuote : 0n;
+            const sellTaxBps =
+                supporting.proceedsWei !== null && grossQuote !== null && grossQuote > 0n && grossQuote > supporting.proceedsWei
+                    ? ((grossQuote - supporting.proceedsWei) * 10000n) / grossQuote
+                    : 0n;
             recordForkResult(ctx, {
                 id: 'D-34',
                 forkBlock,
@@ -196,105 +213,128 @@ describe('D-34: taxed V2 tokens under the plain and the fee-on-transfer-safe sel
         expect(completed, 'D-34: at least one taxed candidate was bought and sold').toBeGreaterThan(0);
     });
 
-    it("every captured taxed V3 pool: the deployed checker's V3 round trip, and the V3 sell with no floor, the gross and the net-of-tax floor", { timeout: 1_200_000 }, async (ctx) => {
-        // The checker address the bot itself resolves for ETH (buildChainRegistry, as UFV-05 reads it: the
-        // fork rails blank ETH_HONEYPOT_CHECKER_ADDRESS, so the template default resolves).
-        const { buildChainRegistry } = await import('../../../src/chainRegistry');
-        const checker = buildChainRegistry().get('eth')?.honeypotChecker.deployedAddress ?? null;
-        expect(checker, 'D-34 v3: the bot resolves an ETH HoneypotChecker address').toMatch(/^0x[0-9a-fA-F]{40}$/);
-        // A missing pools file fails here by name (FORK_FIXTURE_INVALID <file> (file): missing).
-        const file = fixtureFile('taxed/eth-v3-taxed-candidates.json');
-        const pools = validateForkFixture<{ token: string; pool: string; fee: number; block: number }[]>(file, ['token', 'pool', 'fee', 'block']);
-        pools.forEach((p, i) => {
-            if (![100, 500, 3000, 10000].includes(p.fee)) throw new Error(`FORK_FIXTURE_INVALID ${file} [${i}].fee: malformed (expected a Uniswap V3 fee tier)`);
-        });
-        const probeAmounts = [ETH_SNIPE_AMOUNT_WEI / 100n, ETH_SNIPE_AMOUNT_WEI / 2n, ETH_SNIPE_AMOUNT_WEI];
-        let completed = 0;
-        for (const c of pools) {
-            const label = `D-34 v3 ${c.token}`;
-            const forkBlock = await pinFork(provider, c.block, label);
-            await prepareFork(provider, wallet);
-            const checkerDeployed = (await provider.getCode(checker!)) !== '0x';
-            const checkerProbes: Record<string, unknown>[] | null = checkerDeployed ? [] : null;
-            if (checkerProbes) for (const a of probeAmounts) checkerProbes.push(await checkerProbeV3(checker!, wallet.address, c.token, c.fee, a));
+    it(
+        "every captured taxed V3 pool: the deployed checker's V3 round trip, and the V3 sell with no floor, the gross and the net-of-tax floor",
+        { timeout: 1_200_000 },
+        async (ctx) => {
+            // The checker address the bot itself resolves for ETH (buildChainRegistry, as UFV-05 reads it: the
+            // fork rails blank ETH_HONEYPOT_CHECKER_ADDRESS, so the template default resolves).
+            const { buildChainRegistry } = await import('../../../src/chainRegistry');
+            const checker = buildChainRegistry().get('eth')?.honeypotChecker.deployedAddress ?? null;
+            expect(checker, 'D-34 v3: the bot resolves an ETH HoneypotChecker address').toMatch(/^0x[0-9a-fA-F]{40}$/);
+            // A missing pools file fails here by name (FORK_FIXTURE_INVALID <file> (file): missing).
+            const file = fixtureFile('taxed/eth-v3-taxed-candidates.json');
+            const pools = validateForkFixture<{ token: string; pool: string; fee: number; block: number }[]>(file, ['token', 'pool', 'fee', 'block']);
+            pools.forEach((p, i) => {
+                if (![100, 500, 3000, 10000].includes(p.fee))
+                    throw new Error(`FORK_FIXTURE_INVALID ${file} [${i}].fee: malformed (expected a Uniswap V3 fee tier)`);
+            });
+            const probeAmounts = [ETH_SNIPE_AMOUNT_WEI / 100n, ETH_SNIPE_AMOUNT_WEI / 2n, ETH_SNIPE_AMOUNT_WEI];
+            let completed = 0;
+            for (const c of pools) {
+                const label = `D-34 v3 ${c.token}`;
+                const forkBlock = await pinFork(provider, c.block, label);
+                await prepareFork(provider, wallet);
+                const checkerDeployed = (await provider.getCode(checker!)) !== '0x';
+                const checkerProbes: Record<string, unknown>[] | null = checkerDeployed ? [] : null;
+                if (checkerProbes) for (const a of probeAmounts) checkerProbes.push(await checkerProbeV3(checker!, wallet.address, c.token, c.fee, a));
 
-            const tok = new ethers.Contract(c.token, ERC20_RW_ABI, wallet);
-            const weth = new ethers.Contract(WETH, WETH_RW_ABI, wallet);
-            const router = new ethers.Contract(V3_SWAP_ROUTER02, V3_ROUTER02_ABI, wallet);
-            const quotedBuy = await v3QuoteExactIn(provider, WETH, c.token, c.fee, BUY_ETH);
-            let held = 0n;
-            let buyReason: string | null = null;
-            try {
-                await (await weth.getFunction('deposit')({ value: BUY_ETH })).wait();
-                await (await weth.getFunction('approve')(V3_SWAP_ROUTER02, BUY_ETH)).wait();
-                const before = (await tok.getFunction('balanceOf')(wallet.address)) as bigint;
-                const buy = await sendAndWait(
-                    () =>
-                        router.getFunction('exactInputSingle')(
-                            { tokenIn: WETH, tokenOut: c.token, fee: c.fee, recipient: wallet.address, amountIn: BUY_ETH, amountOutMinimum: 0n, sqrtPriceLimitX96: 0n },
-                            { gasLimit: 1_500_000n },
-                        ) as Promise<ethers.TransactionResponse>,
-                );
-                if (buy.reverted) buyReason = buy.reason ?? 'status 0';
-                else held = ((await tok.getFunction('balanceOf')(wallet.address)) as bigint) - before;
-            } catch (err) {
-                buyReason = safeReason(err);
-            }
-            if (held <= 0n) {
-                // A pool that cannot be bought at its block is recorded as such (data), not hidden.
+                const tok = new ethers.Contract(c.token, ERC20_RW_ABI, wallet);
+                const weth = new ethers.Contract(WETH, WETH_RW_ABI, wallet);
+                const router = new ethers.Contract(V3_SWAP_ROUTER02, V3_ROUTER02_ABI, wallet);
+                const quotedBuy = await v3QuoteExactIn(provider, WETH, c.token, c.fee, BUY_ETH);
+                let held = 0n;
+                let buyReason: string | null = null;
+                try {
+                    await (await weth.getFunction('deposit')({ value: BUY_ETH })).wait();
+                    await (await weth.getFunction('approve')(V3_SWAP_ROUTER02, BUY_ETH)).wait();
+                    const before = (await tok.getFunction('balanceOf')(wallet.address)) as bigint;
+                    const buy = await sendAndWait(
+                        () =>
+                            router.getFunction('exactInputSingle')(
+                                {
+                                    tokenIn: WETH,
+                                    tokenOut: c.token,
+                                    fee: c.fee,
+                                    recipient: wallet.address,
+                                    amountIn: BUY_ETH,
+                                    amountOutMinimum: 0n,
+                                    sqrtPriceLimitX96: 0n,
+                                },
+                                { gasLimit: 1_500_000n },
+                            ) as Promise<ethers.TransactionResponse>,
+                    );
+                    if (buy.reverted) buyReason = buy.reason ?? 'status 0';
+                    else held = ((await tok.getFunction('balanceOf')(wallet.address)) as bigint) - before;
+                } catch (err) {
+                    buyReason = safeReason(err);
+                }
+                if (held <= 0n) {
+                    // A pool that cannot be bought at its block is recorded as such (data), not hidden.
+                    recordForkResult(ctx, {
+                        id: 'D-34',
+                        forkBlock,
+                        result: {
+                            case: 'v3',
+                            token: c.token,
+                            pool: c.pool,
+                            fee: c.fee,
+                            checkerDeployed,
+                            checkerProbes,
+                            quotedBuy,
+                            outcome: 'buy-failed',
+                            reason: buyReason ?? 'the buy delivered no tokens',
+                        },
+                        detail: 'the V3 pool could not be bought at its block',
+                    });
+                    continue;
+                }
+                const taxBps = quotedBuy !== null && quotedBuy > held ? ((quotedBuy - held) * 10000n) / quotedBuy : 0n;
+                await approveMax(wallet, c.token, V3_SWAP_ROUTER02, label);
+                const grossQuote = await v3QuoteExactIn(provider, c.token, WETH, c.fee, held);
+                const netQuote = await v3QuoteExactIn(provider, c.token, WETH, c.fee, (held * (10000n - taxBps)) / 10000n);
+                const grossFloor = grossQuote === null ? null : floorFromQuote(grossQuote, ROUTINE_SLIPPAGE_BPS);
+                const netFloor = netQuote === null ? null : floorFromQuote(netQuote, ROUTINE_SLIPPAGE_BPS);
+
+                const base = await evmSnapshot(provider);
+                const zero = await v3Sell(c.token, c.fee, held, 0n);
+                await evmRevert(provider, base);
+                const s1 = await evmSnapshot(provider);
+                const gross = grossFloor === null ? null : await v3Sell(c.token, c.fee, held, grossFloor);
+                await evmRevert(provider, s1);
+                const net = netFloor === null ? null : await v3Sell(c.token, c.fee, held, netFloor);
+
                 recordForkResult(ctx, {
                     id: 'D-34',
                     forkBlock,
-                    result: { case: 'v3', token: c.token, pool: c.pool, fee: c.fee, checkerDeployed, checkerProbes, quotedBuy, outcome: 'buy-failed', reason: buyReason ?? 'the buy delivered no tokens' },
-                    detail: 'the V3 pool could not be bought at its block',
+                    result: {
+                        case: 'v3',
+                        token: c.token,
+                        pool: c.pool,
+                        fee: c.fee,
+                        checkerDeployed,
+                        checkerProbes,
+                        held,
+                        quotedBuy,
+                        taxBps,
+                        zeroFloorReverted: zero.reverted,
+                        zeroFloorRevertReason: zero.reason,
+                        zeroFloorProceedsWethWei: zero.proceedsWethWei,
+                        grossQuote,
+                        grossFloor,
+                        grossFloorReverted: gross ? gross.reverted : null,
+                        netQuote,
+                        netFloor,
+                        netFloorReverted: net ? net.reverted : null,
+                        netFloorProceedsWethWei: net ? net.proceedsWethWei : null,
+                        netFloorProceedsAboveFloor: net && net.proceedsWethWei !== null && netFloor !== null ? net.proceedsWethWei >= netFloor : null,
+                    },
+                    detail: 'checker checkV3 at the bot probe amounts; bought 0.05 ETH through SwapRouter02; every V3 sell from the same post-buy state',
                 });
-                continue;
+                completed++;
             }
-            const taxBps = quotedBuy !== null && quotedBuy > held ? ((quotedBuy - held) * 10000n) / quotedBuy : 0n;
-            await approveMax(wallet, c.token, V3_SWAP_ROUTER02, label);
-            const grossQuote = await v3QuoteExactIn(provider, c.token, WETH, c.fee, held);
-            const netQuote = await v3QuoteExactIn(provider, c.token, WETH, c.fee, (held * (10000n - taxBps)) / 10000n);
-            const grossFloor = grossQuote === null ? null : floorFromQuote(grossQuote, ROUTINE_SLIPPAGE_BPS);
-            const netFloor = netQuote === null ? null : floorFromQuote(netQuote, ROUTINE_SLIPPAGE_BPS);
-
-            const base = await evmSnapshot(provider);
-            const zero = await v3Sell(c.token, c.fee, held, 0n);
-            await evmRevert(provider, base);
-            const s1 = await evmSnapshot(provider);
-            const gross = grossFloor === null ? null : await v3Sell(c.token, c.fee, held, grossFloor);
-            await evmRevert(provider, s1);
-            const net = netFloor === null ? null : await v3Sell(c.token, c.fee, held, netFloor);
-
-            recordForkResult(ctx, {
-                id: 'D-34',
-                forkBlock,
-                result: {
-                    case: 'v3',
-                    token: c.token,
-                    pool: c.pool,
-                    fee: c.fee,
-                    checkerDeployed,
-                    checkerProbes,
-                    held,
-                    quotedBuy,
-                    taxBps,
-                    zeroFloorReverted: zero.reverted,
-                    zeroFloorRevertReason: zero.reason,
-                    zeroFloorProceedsWethWei: zero.proceedsWethWei,
-                    grossQuote,
-                    grossFloor,
-                    grossFloorReverted: gross ? gross.reverted : null,
-                    netQuote,
-                    netFloor,
-                    netFloorReverted: net ? net.reverted : null,
-                    netFloorProceedsWethWei: net ? net.proceedsWethWei : null,
-                    netFloorProceedsAboveFloor: net && net.proceedsWethWei !== null && netFloor !== null ? net.proceedsWethWei >= netFloor : null,
-                },
-                detail: 'checker checkV3 at the bot probe amounts; bought 0.05 ETH through SwapRouter02; every V3 sell from the same post-buy state',
-            });
-            completed++;
-        }
-        expect(ctx.task.meta.forkResults?.filter((r) => r.id === 'D-34').length).toBe(pools.length);
-        expect(completed, 'D-34 v3: at least one taxed V3 pool was bought and sold').toBeGreaterThan(0);
-    });
+            expect(ctx.task.meta.forkResults?.filter((r) => r.id === 'D-34').length).toBe(pools.length);
+            expect(completed, 'D-34 v3: at least one taxed V3 pool was bought and sold').toBeGreaterThan(0);
+        },
+    );
 });

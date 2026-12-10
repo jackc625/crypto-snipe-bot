@@ -57,12 +57,20 @@ async function privateSell(sc: Scenario): Promise<void> {
     const nonceAuthority = await import('../../../src/utils/nonceAuthority');
     let settled = false;
     void nonceAuthority
-        .withNonceLock(sc.ctx.chain.name, sc.wallet.address, () => txManager.escalatePrivateSell(async () => ({ to: DEAD, value: 0n, data: '0x', gasLimit: SELL_GAS }), sc.ctx, 1), { op: 'exit.sell' })
+        .withNonceLock(
+            sc.ctx.chain.name,
+            sc.wallet.address,
+            () => txManager.escalatePrivateSell(async () => ({ to: DEAD, value: 0n, data: '0x', gasLimit: SELL_GAS }), sc.ctx, 1),
+            { op: 'exit.sell' },
+        )
         .then(
             () => void (settled = true),
             () => void (settled = true),
         );
-    await stepUntilTrue(() => opEntry('mev.escalation.unaffordable') !== undefined || sc.node.relay.some((r) => r.method === 'eth_callBundle') || settled, { what: 'the private sell deciding', maxSteps: 20_000 });
+    await stepUntilTrue(() => opEntry('mev.escalation.unaffordable') !== undefined || sc.node.relay.some((r) => r.method === 'eth_callBundle') || settled, {
+        what: 'the private sell deciding',
+        maxSteps: 20_000,
+    });
     await stepFor(1_000);
 }
 
@@ -94,7 +102,12 @@ describe('AUD-TX-010: the strategies always run the buy model (OD-55, D-17)', ()
         const maxGasLimit = sc.ctx.chain.gas.maxGasLimit;
         const sellTip = reconciliation.buildReconcileConfig(process.env, maxGasLimit, 3, 'sell', sc.ctx.chain).maxPriorityFeeCeilingWei;
         // What a further sell's reserve would be (the eventual-sell reserve the buy leg keeps).
-        const furtherSellReserve = reconciliation.computePublicExitReserveWei({ baseFeeWei: baseFee, sellGasLimit: maxGasLimit, sellPriorityFeeWei: sellTip, l1FeeWei: 0n });
+        const furtherSellReserve = reconciliation.computePublicExitReserveWei({
+            baseFeeWei: baseFee,
+            sellGasLimit: maxGasLimit,
+            sellPriorityFeeWei: sellTip,
+            l1FeeWei: 0n,
+        });
         // Pays this sell's gas at the base fee, plus half a further sell's reserve.
         sc.node.setBalance(sc.wallet.address, SELL_GAS * baseFee + furtherSellReserve / 2n);
         await privateSell(sc);
@@ -120,11 +133,21 @@ describe('AUD-TX-010: the strategies always run the buy model (OD-55, D-17)', ()
         let settled = false;
         // A buy through the real buy seam, never included. Plan 24-25 Task 2 (AUD-BUY-053): with its
         // write-ahead intent (was: no intent row, the seam's plain path, now deleted).
-        void sc.graph.bot.submitBuyTx(sc.ctx, async () => ({ to: DEAD, value: parseEther('0.01'), data: '0x', gasLimit: 100_000n }), undefined, seamBuyIntent(sc, parseEther('0.01'))).then(
-            () => void (settled = true),
-            () => void (settled = true),
-        );
-        await stepUntilTrue(() => settled || opEntry('mev.escalation.ceiling-hit') !== undefined, { what: 'the buy escalation ending at its ceiling', maxSteps: 60_000 });
+        void sc.graph.bot
+            .submitBuyTx(
+                sc.ctx,
+                async () => ({ to: DEAD, value: parseEther('0.01'), data: '0x', gasLimit: 100_000n }),
+                undefined,
+                seamBuyIntent(sc, parseEther('0.01')),
+            )
+            .then(
+                () => void (settled = true),
+                () => void (settled = true),
+            );
+        await stepUntilTrue(() => settled || opEntry('mev.escalation.ceiling-hit') !== undefined, {
+            what: 'the buy escalation ending at its ceiling',
+            maxSteps: 60_000,
+        });
         const line = recordedLogs().find((l) => l.obj?.op === 'mev.escalation.ceiling-hit');
         const text = String(line?.msg ?? '');
         // closes-finding: AUD-TX-010

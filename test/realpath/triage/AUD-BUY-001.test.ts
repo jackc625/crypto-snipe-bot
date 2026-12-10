@@ -82,7 +82,9 @@ function liveMarket(sc: Scenario<'v2'> | Scenario<'v3'>): void {
 }
 
 function opLogged(op: string, from = 0): boolean {
-    return recordedLogs().slice(from).some((l) => l.obj?.op === op);
+    return recordedLogs()
+        .slice(from)
+        .some((l) => l.obj?.op === op);
 }
 
 function subscribedTo(node: FakeNode, address: string): boolean {
@@ -176,11 +178,17 @@ function expectLauncherDetails(r: LauncherRun): void {
     expect(r.ops, describeRun(r)).not.toContain('antirug.baseline-snapshot-failed');
     expect(r.ops, describeRun(r)).not.toContain('antirug.register.no-baseline');
     // One buy was mined on the shared chain, the one the trades row records.
-    const landed = sc.node.submitted.filter((s) => s.status === 'mined' && s.tx.from?.toLowerCase() === sentinelAddress.toLowerCase() && s.tx.to?.toLowerCase() === sc.dex.routerAddress.toLowerCase());
+    const landed = sc.node.submitted.filter(
+        (s) =>
+            s.status === 'mined' && s.tx.from?.toLowerCase() === sentinelAddress.toLowerCase() && s.tx.to?.toLowerCase() === sc.dex.routerAddress.toLowerCase(),
+    );
     expect(landed, describeRun(r)).toHaveLength(1);
     // It went to the Flashbots relay (forwarded by the bot process to this process's stand-in), as an eth buy does.
     expect(landed[0].route, describeRun(r)).toBe('bundle');
-    expect(sc.node.relay.some((e) => e.method === 'eth_sendBundle'), describeRun(r)).toBe(true);
+    expect(
+        sc.node.relay.some((e) => e.method === 'eth_sendBundle'),
+        describeRun(r),
+    ).toBe(true);
     expect(r.row).toMatchObject({ status: 'pending', tx_hash: landed[0].hash });
     // Its D-12 intent row is linked to that trades row.
     const intent = sc.graph.db.prepare('SELECT state, trade_id AS tradeId, source FROM buy_intents WHERE token = ?').all(sc.token.toLowerCase());
@@ -207,6 +215,7 @@ describe('AUD-BUY-001: a landed deliberate buy is monitored by the running bot t
             fixedBug(ctx, 'AUD-BUY-001', {
                 claim: 'monitor-dies-with-script',
                 correct: { buyLanded: true, monitoredByRunningProcess: true, buyingProcessStillRunning: true, rowVisibleToRunningProcess: true },
+                // prettier-ignore
                 actual: { buyLanded: r.landed, monitoredByRunningProcess, buyingProcessStillRunning: r.stillRunningAfterWindow, rowVisibleToRunningProcess: r.rowInExitResume },
             });
             expectLauncherDetails(r);
@@ -225,6 +234,7 @@ describe('AUD-BUY-001: a landed deliberate buy is monitored by the running bot t
             fixedBug(ctx, 'AUD-BUY-001', {
                 claim: 'anti-rug-dies-with-script',
                 correct: { buyLanded: true, antiRugHeldByRunningProcess: true, pairSubscriptionLive: true, baselineVisibleToRunningProcess: true },
+                // prettier-ignore
                 actual: { buyLanded: r.landed, antiRugHeldByRunningProcess, pairSubscriptionLive: r.pairSubscriptionLive, baselineVisibleToRunningProcess: r.rowInAntiRugResume },
             });
             expectLauncherDetails(r);
@@ -250,7 +260,9 @@ describe('AUD-BUY-001: a landed deliberate buy is monitored by the running bot t
         await stepUntilTrue(() => firstSend.parkedNow === 1 || settled, { what: 'the first submission reaching the node (held)', maxSteps: 20_000 });
         expect(firstSend.parkedNow).toBe(1);
         // While the first submission is parked at the node (not yet received by its handler): the row.
-        const atSend = sc.graph.db.prepare('SELECT state, nonce, signed_hashes AS h, source FROM buy_intents WHERE token = ?').all(token.toLowerCase()) as Array<{ state: string; nonce: number | null; h: string; source: string }>;
+        const atSend = sc.graph.db
+            .prepare('SELECT state, nonce, signed_hashes AS h, source FROM buy_intents WHERE token = ?')
+            .all(token.toLowerCase()) as Array<{ state: string; nonce: number | null; h: string; source: string }>;
         firstSend.release();
         const landedHash = await stepUntil(buy, { maxSteps: 20_000 });
         expect(node.submitted.length).toBeGreaterThan(0);
@@ -261,7 +273,9 @@ describe('AUD-BUY-001: a landed deliberate buy is monitored by the running bot t
         expect(first.tx.nonce).toBe(startNonce);
         expect(landedHash).toBe(first.hash);
         const tradeRow = sc.graph.db.prepare("SELECT id FROM trades WHERE token = ? AND action = 'buy'").get(token.toLowerCase()) as { id: number };
-        expect(sc.graph.db.prepare('SELECT state, trade_id AS tradeId FROM buy_intents WHERE token = ?').all(token.toLowerCase())).toEqual([{ state: 'landed', tradeId: tradeRow.id }]);
+        expect(sc.graph.db.prepare('SELECT state, trade_id AS tradeId FROM buy_intents WHERE token = ?').all(token.toLowerCase())).toEqual([
+            { state: 'landed', tradeId: tradeRow.id },
+        ]);
         // The landed position's anti-rug subscribe settles before teardown.
         await settleAntiRugArming(sc, 1);
     });
@@ -271,7 +285,8 @@ describe('AUD-BUY-001: a landed deliberate buy is monitored by the running bot t
         const { node, graph, dex, token, pair } = sc;
         liveMarket(sc);
         node.autoMine({ confirmations: 3 });
-        const tradeRows = (): number => (graph.db.prepare("SELECT COUNT(*) AS n FROM trades WHERE token = ? AND action = 'buy'").get(token.toLowerCase()) as { n: number }).n;
+        const tradeRows = (): number =>
+            (graph.db.prepare("SELECT COUNT(*) AS n FROM trades WHERE token = ? AND action = 'buy'").get(token.toLowerCase()) as { n: number }).n;
         // The post-buy balance read, after the trades row is written, fails once (a bookkeeping error of
         // a landed, recorded buy).
         const fault = node.failNext('eth_call', { to: token, selector: 'balanceOf(address)', after: () => tradeRows() > 0 });
@@ -283,17 +298,28 @@ describe('AUD-BUY-001: a landed deliberate buy is monitored by the running bot t
         );
         await stepUntilTrue(() => result !== undefined, { what: 'the deliberate buy settling', maxSteps: 30_000 });
         expect(fault.fired).toBe(1);
-        await stepUntilTrue(() => graph.exitManager.hasExitMonitorTimer('base', token) && graph.detector.getRegisteredPositions('base').some((p) => p.pairOrPoolAddress === pair.toLowerCase()), {
-            what: 'the landed position armed despite the bookkeeping error',
-            maxSteps: 30_000,
-        });
+        await stepUntilTrue(
+            () =>
+                graph.exitManager.hasExitMonitorTimer('base', token) &&
+                graph.registry.getRegisteredPositions('base').some((p) => p.pairOrPoolAddress === pair.toLowerCase()),
+            {
+                what: 'the landed position armed despite the bookkeeping error',
+                maxSteps: 30_000,
+            },
+        );
         const landed = node.submitted.filter((s) => node.statusOf(s.hash) === 'mined');
         expect(landed).toHaveLength(1);
         expect(result).toBe(landed[0].hash);
-        const rows = graph.db.prepare("SELECT id, status, tx_hash FROM trades WHERE token = ? AND action = 'buy'").all(token.toLowerCase()) as Array<{ id: number; status: string; tx_hash: string }>;
+        const rows = graph.db.prepare("SELECT id, status, tx_hash FROM trades WHERE token = ? AND action = 'buy'").all(token.toLowerCase()) as Array<{
+            id: number;
+            status: string;
+            tx_hash: string;
+        }>;
         expect(rows).toHaveLength(1);
         expect(rows[0]).toMatchObject({ status: 'pending', tx_hash: landed[0].hash });
-        expect(graph.db.prepare('SELECT state, trade_id AS tradeId FROM buy_intents WHERE token = ?').all(token.toLowerCase())).toEqual([{ state: 'landed', tradeId: rows[0].id }]);
+        expect(graph.db.prepare('SELECT state, trade_id AS tradeId FROM buy_intents WHERE token = ?').all(token.toLowerCase())).toEqual([
+            { state: 'landed', tradeId: rows[0].id },
+        ]);
         expect(opLogged('buy.outcome.bookkeeping-error')).toBe(true);
         expect(recordedAlerts().some((a) => String(a.message).startsWith('*[DELIBERATE BUY LANDED — BOOKKEEPING ERROR]*'))).toBe(true);
         await settleAntiRugArming(sc, 1);
@@ -307,11 +333,15 @@ describe('AUD-BUY-001: a landed deliberate buy is monitored by the running bot t
         const landedHash = await stepUntil(graph.bot.executeDeliberateBuy(sc.ctx, token, parseEther('0.01'), dex), { maxSteps: 20_000 });
         expect(landedHash).toMatch(/^0x[0-9a-f]{64}$/);
         await stepUntilTrue(
-            () => opLogged('exit.monitor.started') && opLogged('antirug.register') && subscribedTo(node, pair) && recordedLogs().some((l) => typeof l.obj?.op === 'string' && l.obj.op.startsWith('antirug.backfill.')),
+            () =>
+                opLogged('exit.monitor.started') &&
+                opLogged('antirug.register') &&
+                subscribedTo(node, pair) &&
+                recordedLogs().some((l) => typeof l.obj?.op === 'string' && l.obj.op.startsWith('antirug.backfill.')),
             { what: 'the in-process deliberate position being armed (exit monitor, anti-rug subscription on the pair, backfill)' },
         );
         expect(graph.exitManager.hasExitMonitorTimer('base', token)).toBe(true);
-        expect(graph.detector.getRegisteredPositions('base').some((p) => p.pairOrPoolAddress === pair.toLowerCase())).toBe(true);
+        expect(graph.registry.getRegisteredPositions('base').some((p) => p.pairOrPoolAddress === pair.toLowerCase())).toBe(true);
     });
 
     it('control: a normal base V3 snipe in the running bot arms both protections, read through the same registries', async () => {
@@ -325,11 +355,11 @@ describe('AUD-BUY-001: a landed deliberate buy is monitored by the running bot t
         node.mine({ include: [node.submitted[0].hash] });
         node.mine();
         node.mine();
-        await stepUntilTrue(
-            () => opLogged('exit.monitor.started') && opLogged('antirug.register') && subscribedTo(node, pair),
-            { what: 'the base V3 position being armed (exit monitor, anti-rug subscription on the pool)', maxSteps: 20_000 },
-        );
+        await stepUntilTrue(() => opLogged('exit.monitor.started') && opLogged('antirug.register') && subscribedTo(node, pair), {
+            what: 'the base V3 position being armed (exit monitor, anti-rug subscription on the pool)',
+            maxSteps: 20_000,
+        });
         expect(graph.exitManager.hasExitMonitorTimer('base', token)).toBe(true);
-        expect(graph.detector.getRegisteredPositions('base').some((p) => p.pairOrPoolAddress === pair.toLowerCase())).toBe(true);
+        expect(graph.registry.getRegisteredPositions('base').some((p) => p.pairOrPoolAddress === pair.toLowerCase())).toBe(true);
     });
 });

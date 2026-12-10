@@ -103,7 +103,12 @@ describe('buy intent statements (plan 24-10 Task 2, D-12, schema version 12)', (
         const resolved = insert(sc, '0x1000000000000000000000000000000000000004');
 
         expect(m.resolveBuyIntent.run({ id: resolved, state: 'not-landed', reason: 'refused-before-sign: test', resolvedTs: 1700000100 }).changes).toBe(1);
-        expect(m.getBuyIntent.get(resolved)).toMatchObject({ state: 'not-landed', resolution_reason: 'refused-before-sign: test', resolved_ts: 1700000100, trade_id: null });
+        expect(m.getBuyIntent.get(resolved)).toMatchObject({
+            state: 'not-landed',
+            resolution_reason: 'refused-before-sign: test',
+            resolved_ts: 1700000100,
+            trade_id: null,
+        });
         // Terminal: a second resolution changes nothing.
         expect(m.resolveBuyIntent.run({ id: resolved, state: 'landed', reason: 'late', tradeId: null }).changes).toBe(0);
         expect(m.getBuyIntent.get(resolved)).toMatchObject({ state: 'not-landed', resolution_reason: 'refused-before-sign: test' });

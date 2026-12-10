@@ -47,33 +47,41 @@ async function soldAtDepth1(sc: Scenario): Promise<{ tradeId: number }> {
 }
 
 describe('AUD-EXIT-043: the close-pending path keeps in-memory state and a restart before the depth orphans exit_state', () => {
-    it('close-pending-keeps-monitor-state: a position closed pending the confirmation depth keeps its monitor state in memory', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const { tradeId } = await soldAtDepth1(sc);
-        // closes-finding: AUD-EXIT-043
-        fixedBug(ctx, 'AUD-EXIT-043', {
-            claim: 'close-pending-keeps-monitor-state',
-            correct: { monitorState: false, decimals: false, alertStreak: false },
-            actual: sc.graph.exitEngine._positionMemoryForTesting('eth', { kind: 'trade', tradeId }),
-        });
-    });
+    it(
+        'close-pending-keeps-monitor-state: a position closed pending the confirmation depth keeps its monitor state in memory',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const { tradeId } = await soldAtDepth1(sc);
+            // closes-finding: AUD-EXIT-043
+            fixedBug(ctx, 'AUD-EXIT-043', {
+                claim: 'close-pending-keeps-monitor-state',
+                correct: { monitorState: false, decimals: false, alertStreak: false },
+                actual: sc.graph.exitEngine._positionMemoryForTesting('eth', { kind: 'trade', tradeId }),
+            });
+        },
+    );
 
-    it('restart-before-depth-orphans-exit-state: a restart before the sell is final leaves the sold trade with its exit_state row for good', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
-        const { tradeId } = await soldAtDepth1(sc);
-        await restartGraph(sc);
-        await stepUntil(sc.graph.exitEngine.reconcileExitAttempts([sc.ctx]), { maxSteps: 20_000 });
-        await stepUntil(sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]), { maxSteps: 20_000 });
-        for (let i = 0; i < 5; i++) {
-            sc.node.mine({ include: [] });
-            await stepFor(12_000, 100);
-        }
-        expect(buyRow(sc)?.status).toBe('sold');
-        // closes-finding: AUD-EXIT-043
-        fixedBug(ctx, 'AUD-EXIT-043', {
-            claim: 'restart-before-depth-orphans-exit-state',
-            correct: { exitStateRowKept: false },
-            actual: { exitStateRowKept: exitStateRow(sc, tradeId) !== undefined },
-        });
-    });
+    it(
+        'restart-before-depth-orphans-exit-state: a restart before the sell is final leaves the sold trade with its exit_state row for good',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
+            const { tradeId } = await soldAtDepth1(sc);
+            await restartGraph(sc);
+            await stepUntil(sc.graph.exitEngine.reconcileExitAttempts([sc.ctx]), { maxSteps: 20_000 });
+            await stepUntil(sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]), { maxSteps: 20_000 });
+            for (let i = 0; i < 5; i++) {
+                sc.node.mine({ include: [] });
+                await stepFor(12_000, 100);
+            }
+            expect(buyRow(sc)?.status).toBe('sold');
+            // closes-finding: AUD-EXIT-043
+            fixedBug(ctx, 'AUD-EXIT-043', {
+                claim: 'restart-before-depth-orphans-exit-state',
+                correct: { exitStateRowKept: false },
+                actual: { exitStateRowKept: exitStateRow(sc, tradeId) !== undefined },
+            });
+        },
+    );
 });

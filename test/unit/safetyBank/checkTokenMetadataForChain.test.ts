@@ -31,7 +31,7 @@ const decimalsMock = vi.fn();
 const tradingEnabledMock: ReturnType<typeof vi.fn> & { catch?: unknown } = vi.fn();
 
 vi.mock('ethers', async () => {
-    const actual = await vi.importActual('ethers') as Record<string, unknown>;
+    const actual = (await vi.importActual('ethers')) as Record<string, unknown>;
     return {
         ...actual,
         Contract: vi.fn().mockImplementation(function () {
@@ -135,9 +135,6 @@ describe('checkTokenMetadataForChain regression — never returns safe on edge c
 
         await tokenSafetyModule.checkTokenMetadataForChain(ctx, MOCK_TOKEN);
 
-        expect(loggerWarnMock).toHaveBeenCalledWith(
-            expect.objectContaining({ check: 'metadata' }),
-            expect.anything()
-        );
+        expect(loggerWarnMock).toHaveBeenCalledWith(expect.objectContaining({ check: 'metadata' }), expect.anything());
     });
 });

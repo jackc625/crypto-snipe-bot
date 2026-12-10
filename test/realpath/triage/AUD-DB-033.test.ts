@@ -33,7 +33,10 @@ import { fixedBug } from '../harness/fixedBug';
 
 const G = 1_000_000_000n;
 // The ETH chain's shipped tip schedule (src/chainRegistry.ts defaults), as the registry builds it.
-const ETH_CHAIN = { name: 'eth', gas: { type: 'eip1559', maxGasLimit: 300_000n, maxGasPriceWei: 100n * G, antiRugMaxGasPriceWei: 300n * G, priorityFeeStepWei: G, priorityFeeFloorWei: G } } as unknown as StrategyChainConfig;
+const ETH_CHAIN = {
+    name: 'eth',
+    gas: { type: 'eip1559', maxGasLimit: 300_000n, maxGasPriceWei: 100n * G, antiRugMaxGasPriceWei: 300n * G, priorityFeeStepWei: G, priorityFeeFloorWei: G },
+} as unknown as StrategyChainConfig;
 
 /** What a read gave: its value, or `refused <key>` when it threw an error carrying a key. */
 function readOrRefusal<T>(read: () => T): T | string {
@@ -49,10 +52,19 @@ describe('AUD-DB-033: five numeric MEV keys bypass the strict parser', () => {
     it('malformed MEV values are reported by the settings check and refused by every read', (ctx) => {
         expect(collectEnvProblems(process.env).errors, 'test/.env.test itself has no settings problem').toEqual([]);
         const bad = { MEV_CONFIRM_WINDOW_MS: '45s', MEV_SELL_MAX_PRIORITY_FEE_GWEI: '2.5.0', MEV_BUY_TARGET_BLOCKS: 'abc' };
-        const reported = collectEnvProblems({ ...process.env, ...bad }).errors.map((e) => e.key).sort();
+        const reported = collectEnvProblems({ ...process.env, ...bad })
+            .errors.map((e) => e.key)
+            .sort();
 
-        const confirmWindow = readOrRefusal(() => buildReconcileConfig({ ...process.env, MEV_CONFIRM_WINDOW_MS: bad.MEV_CONFIRM_WINDOW_MS }, 300_000n, 3, 'buy', ETH_CHAIN).confirmWindowMs);
-        const sellCeiling = readOrRefusal(() => String(buildReconcileConfig({ ...process.env, MEV_SELL_MAX_PRIORITY_FEE_GWEI: bad.MEV_SELL_MAX_PRIORITY_FEE_GWEI }, 300_000n, 3, 'sell', ETH_CHAIN).maxPriorityFeeCeilingWei));
+        const confirmWindow = readOrRefusal(
+            () => buildReconcileConfig({ ...process.env, MEV_CONFIRM_WINDOW_MS: bad.MEV_CONFIRM_WINDOW_MS }, 300_000n, 3, 'buy', ETH_CHAIN).confirmWindowMs,
+        );
+        const sellCeiling = readOrRefusal(() =>
+            String(
+                buildReconcileConfig({ ...process.env, MEV_SELL_MAX_PRIORITY_FEE_GWEI: bad.MEV_SELL_MAX_PRIORITY_FEE_GWEI }, 300_000n, 3, 'sell', ETH_CHAIN)
+                    .maxPriorityFeeCeilingWei,
+            ),
+        );
 
         const before = process.env.MEV_BUY_TARGET_BLOCKS;
         process.env.MEV_BUY_TARGET_BLOCKS = bad.MEV_BUY_TARGET_BLOCKS;

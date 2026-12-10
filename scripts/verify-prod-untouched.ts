@@ -19,7 +19,7 @@
 //      Files are read as raw bytes only; data/ is NEVER opened through SQLite.
 //   3. Runs the command as a child with CSB_RAIL_RUN_ID=<runId> added to its env, PATH with
 //      path.dirname(process.execPath) first, stdio inherited. A `node` command is run as
-//      process.execPath itself without a shell (Node 22.16.0 guaranteed, and the argv reaches
+//      process.execPath itself without a shell (Node 26 or newer, by the floor check, and the argv reaches
 //      Node exactly, e.g. `-t "env block"`); any other command runs with shell: true on win32
 //      with each argument quoted for cmd.exe.
 //   4. Snapshots data/ again and fails on ANY difference in hash, size, mtime or listing.
@@ -66,13 +66,9 @@
 //
 // Zero new npm deps — Node built-ins only.
 
-if (process.versions.modules !== '127') {
-    console.error(
-        `verify-prod-untouched requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}). ` +
-            'Run it as C:\\Users\\jackc\\AppData\\Local\\nvm\\v22.16.0\\node.exe (D-21).',
-    );
-    process.exit(1);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('verify-prod-untouched');
 
 import * as fs from 'fs';
 import * as os from 'os';
@@ -306,7 +302,8 @@ export function checkLedger(ledgerRoot: string, runId: string, expectProjects: s
         const w = workers[p];
         if (!Array.isArray(w) || w.length === 0) problems.push(`expected project ${p} has no worker in summary.workersByProject`);
     }
-    if (typeof s.nonLoopbackAllowed !== 'number' || s.nonLoopbackAllowed !== 0) problems.push(`nonLoopbackAllowed is ${JSON.stringify(s.nonLoopbackAllowed)} (must be 0)`);
+    if (typeof s.nonLoopbackAllowed !== 'number' || s.nonLoopbackAllowed !== 0)
+        problems.push(`nonLoopbackAllowed is ${JSON.stringify(s.nonLoopbackAllowed)} (must be 0)`);
     if (typeof s.telegramAllowed !== 'number' || s.telegramAllowed !== 0) problems.push(`telegramAllowed is ${JSON.stringify(s.telegramAllowed)} (must be 0)`);
     return { ok: problems.length === 0, problems, summaryPath };
 }
@@ -403,7 +400,8 @@ export function analyzeNetWatch(samples: NetWatchSample[], o: AnalyzeOptions): N
     if (good === 0) problems.push('no usable net-watch sample was taken');
     else if (!rootSeen) problems.push(`the wrapper process ${o.rootPid} never appeared in a sample, so the process tree is unknown`);
     if (errors > 0 && errors > (good + errors) * NET_WATCH_MAX_ERROR_FRACTION) problems.push(`${errors} of ${good + errors} net-watch samples failed`);
-    if (good > 0 && maxDescendants === 0 && (o.durationMs ?? 0) >= NET_WATCH_BLIND_AFTER_MS) problems.push('no descendant of the wrapper was ever seen in a run long enough to sample');
+    if (good > 0 && maxDescendants === 0 && (o.durationMs ?? 0) >= NET_WATCH_BLIND_AFTER_MS)
+        problems.push('no descendant of the wrapper was ever seen in a run long enough to sample');
     if (o.requireVitestMain && vitestSamples === 0) problems.push('the Vitest main process never appeared in the watched process tree');
     for (const n of nonLoopback) problems.push(`non-loopback connection: ${n.name} pid ${n.pid} -> ${n.remote}:${n.port} (${n.state})`);
     return {
@@ -435,7 +433,7 @@ function windowsSamplerScript(outFile: string, stopFile: string): string {
         "$ErrorActionPreference = 'Stop'",
         'while (-not (Test-Path -LiteralPath $stop)) {',
         '  try {',
-        "    $c = @(Get-NetTCPConnection -State Established,SynSent -ErrorAction SilentlyContinue | ForEach-Object { [pscustomobject]@{ pid = [int]$_.OwningProcess; remote = [string]$_.RemoteAddress; port = [int]$_.RemotePort; state = [string]$_.State } })",
+        '    $c = @(Get-NetTCPConnection -State Established,SynSent -ErrorAction SilentlyContinue | ForEach-Object { [pscustomobject]@{ pid = [int]$_.OwningProcess; remote = [string]$_.RemoteAddress; port = [int]$_.RemotePort; state = [string]$_.State } })',
         "    $p = @(Get-CimInstance -ClassName Win32_Process | ForEach-Object { $cd = 0; if ($_.CreationDate) { $cd = $_.CreationDate.ToFileTimeUtc() }; [pscustomobject]@{ pid = [int]$_.ProcessId; ppid = [int]$_.ParentProcessId; created = [double]$cd; name = [string]$_.Name; vitestMain = [bool](($_.Name -eq 'node.exe') -and ($_.CommandLine -like '*vitest.mjs*')) } })",
         "    $line = [pscustomobject]@{ t = [DateTime]::UtcNow.ToString('o'); conns = $c; procs = $p } | ConvertTo-Json -Compress -Depth 4",
         '    [IO.File]::AppendAllText($out, $line + "`n")',
@@ -519,7 +517,14 @@ function startNetWatch(runId: string): NetWatchHandle {
         process.platform === 'win32'
             ? spawn(
                   path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
-                  ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(windowsSamplerScript(outFile, stopFile), 'utf16le').toString('base64')],
+                  [
+                      '-NoProfile',
+                      '-NonInteractive',
+                      '-ExecutionPolicy',
+                      'Bypass',
+                      '-EncodedCommand',
+                      Buffer.from(windowsSamplerScript(outFile, stopFile), 'utf16le').toString('base64'),
+                  ],
                   { stdio: 'ignore', windowsHide: true },
               )
             : spawn('sh', ['-c', linuxSamplerScript(outFile, stopFile)], { stdio: 'ignore' });
@@ -560,7 +565,12 @@ function finishNetWatch(h: NetWatchHandle, o: Omit<AnalyzeOptions, 'samplerPid'>
                 continue;
             }
             if (parsed.done) continue;
-            samples.push({ t: parsed.t || '', conns: Array.isArray(parsed.conns) ? parsed.conns : [], procs: Array.isArray(parsed.procs) ? parsed.procs : [], err: parsed.err });
+            samples.push({
+                t: parsed.t || '',
+                conns: Array.isArray(parsed.conns) ? parsed.conns : [],
+                procs: Array.isArray(parsed.procs) ? parsed.procs : [],
+                err: parsed.err,
+            });
         }
     } else {
         samples = parseLinuxNetWatch(text);
@@ -615,8 +625,14 @@ export function checkReport(reportPath: string, childStartedMs: number, childSta
     if (mtimeMs < childStartedMs - REPORT_FILE_TIME_SLACK_MS) problems.push(`test report ${shown} is older than this run, so it cannot be this run's report`);
     const keys = ['numPassedTests', 'numFailedTests', 'numPendingTests', 'numTodoTests'] as const;
     for (const k of keys) if (typeof parsed[k] !== 'number') problems.push(`test report field ${k} is ${JSON.stringify(parsed[k])} (must be a number)`);
-    if (problems.some((x) => x.startsWith('test report field'))) return { ok: false, problems, path: shown, sha256: createHash('sha256').update(bytes).digest('hex'), totals: null };
-    const totals: ReportTotals = { numPassedTests: parsed.numPassedTests as number, numFailedTests: parsed.numFailedTests as number, numPendingTests: parsed.numPendingTests as number, numTodoTests: parsed.numTodoTests as number };
+    if (problems.some((x) => x.startsWith('test report field')))
+        return { ok: false, problems, path: shown, sha256: createHash('sha256').update(bytes).digest('hex'), totals: null };
+    const totals: ReportTotals = {
+        numPassedTests: parsed.numPassedTests as number,
+        numFailedTests: parsed.numFailedTests as number,
+        numPendingTests: parsed.numPendingTests as number,
+        numTodoTests: parsed.numTodoTests as number,
+    };
     if (childStatus === 0 && totals.numFailedTests > 0) problems.push(`the command exited 0 but the report shows ${totals.numFailedTests} failed tests`);
     return { ok: problems.length === 0, problems, path: shown, sha256: createHash('sha256').update(bytes).digest('hex'), totals };
 }
@@ -650,7 +666,13 @@ function npmVersion(): string | null {
 function ledgerEvidence(ledger: (GateResult & { summaryPath: string }) | undefined): Record<string, unknown> | null {
     if (!ledger || !fs.existsSync(ledger.summaryPath)) return null;
     const bytes = fs.readFileSync(ledger.summaryPath);
-    let s: { projects?: unknown; workersByProject?: Record<string, unknown>; countsByKind?: Record<string, number>; nonLoopbackAllowed?: unknown; telegramAllowed?: unknown };
+    let s: {
+        projects?: unknown;
+        workersByProject?: Record<string, unknown>;
+        countsByKind?: Record<string, number>;
+        nonLoopbackAllowed?: unknown;
+        telegramAllowed?: unknown;
+    };
     try {
         s = JSON.parse(bytes.toString('utf8'));
     } catch {
@@ -821,7 +843,9 @@ export function runWrapped(o: WrapOptions): WrapResult {
  * runWrapped's; only the child runs through runCommandStreamed, and the wrapper's own lines are
  * redacted too.
  */
-export async function runWrappedRedacted(o: WrapOptions & { redactUrl: string; out?: NodeJS.WritableStream; err?: NodeJS.WritableStream }): Promise<WrapResult> {
+export async function runWrappedRedacted(
+    o: WrapOptions & { redactUrl: string; out?: NodeJS.WritableStream; err?: NodeJS.WritableStream },
+): Promise<WrapResult> {
     if (typeof o.redactUrl !== 'string' || o.redactUrl === '') throw new Error('runWrappedRedacted: redactUrl is required (the flag never runs unredacted)');
     const log = (s: string) => {
         if (!o.quiet) console.log(redactForkSecret(s, o.redactUrl));
@@ -832,7 +856,12 @@ export async function runWrappedRedacted(o: WrapOptions & { redactUrl: string; o
 }
 
 /** After the child: net-watch finish, snapshot compare, manifest, ledger and report gates, verdict and evidence. */
-function finishWrapped(o: WrapOptions, start: WrapStart, child: { status: number | null; signal: string | null; error?: string }, log: (s: string) => void): WrapResult {
+function finishWrapped(
+    o: WrapOptions,
+    start: WrapStart,
+    child: { status: number | null; signal: string | null; error?: string },
+    log: (s: string) => void,
+): WrapResult {
     const { before, watch, startedAt, childStartedMs } = start;
     const finishedAt = new Date().toISOString();
     const durationMs = Date.now() - childStartedMs;
@@ -875,10 +904,14 @@ function finishWrapped(o: WrapOptions, start: WrapStart, child: { status: number
         `manifest: ${manifest ? (manifest.ok ? 'equal' : 'MISMATCH') : 'not checked'}`,
         `ledger: ${ledger ? (ledger.ok ? 'ok' : 'FAIL') : 'not required'}`,
         ...(netWatch
-            ? [`net-watch: ${netWatch.ok ? 'ok' : 'FAIL'} (${netWatch.samples} samples, max descendants ${netWatch.max_descendants}, vitest main seen in ${netWatch.vitest_main_samples}, loopback sightings ${netWatch.loopback_connections_seen}, non-loopback ${netWatch.non_loopback_observed.length})`]
+            ? [
+                  `net-watch: ${netWatch.ok ? 'ok' : 'FAIL'} (${netWatch.samples} samples, max descendants ${netWatch.max_descendants}, vitest main seen in ${netWatch.vitest_main_samples}, loopback sightings ${netWatch.loopback_connections_seen}, non-loopback ${netWatch.non_loopback_observed.length})`,
+              ]
             : []),
         ...(report
-            ? [`report: ${report.ok ? 'ok' : 'FAIL'}${report.totals ? ` (${report.totals.numPassedTests} passed, ${report.totals.numFailedTests} failed, ${report.totals.numPendingTests} skipped, ${report.totals.numTodoTests} todo)` : ''}`]
+            ? [
+                  `report: ${report.ok ? 'ok' : 'FAIL'}${report.totals ? ` (${report.totals.numPassedTests} passed, ${report.totals.numFailedTests} failed, ${report.totals.numPendingTests} skipped, ${report.totals.numTodoTests} todo)` : ''}`,
+              ]
             : []),
         `summary ${summaryPath}`,
     ];
@@ -935,15 +968,34 @@ function selfTest(): number {
         rec('no-op command -> untouched, exit 0', noop.untouched && noop.exitCode === 0, noop.verdictLine);
 
         // (2) a mid-run append is detected
-        const app = runWrapped({ dataDir: fakeData, command: [node, '-e', `require('fs').appendFileSync(${JSON.stringify(target)}, 'x')`], runId: newRunId(), quiet: true });
-        rec('mid-run append -> TOUCHED, exit 1', !app.untouched && app.exitCode === 1 && app.diffs.some((d) => d.startsWith('sha256 changed: bot.db')), app.diffs.join('; '));
+        const app = runWrapped({
+            dataDir: fakeData,
+            command: [node, '-e', `require('fs').appendFileSync(${JSON.stringify(target)}, 'x')`],
+            runId: newRunId(),
+            quiet: true,
+        });
+        rec(
+            'mid-run append -> TOUCHED, exit 1',
+            !app.untouched && app.exitCode === 1 && app.diffs.some((d) => d.startsWith('sha256 changed: bot.db')),
+            app.diffs.join('; '),
+        );
 
         // (3) an mtime-only change is detected
-        const mt = runWrapped({ dataDir: fakeData, command: [node, '-e', `const f=${JSON.stringify(target)};require('fs').utimesSync(f, new Date(1e12), new Date(1e12))`], runId: newRunId(), quiet: true });
+        const mt = runWrapped({
+            dataDir: fakeData,
+            command: [node, '-e', `const f=${JSON.stringify(target)};require('fs').utimesSync(f, new Date(1e12), new Date(1e12))`],
+            runId: newRunId(),
+            quiet: true,
+        });
         rec('mtime-only change -> TOUCHED', !mt.untouched && mt.diffs.some((d) => d.startsWith('mtime changed: bot.db')), mt.diffs.join('; '));
 
         // (4) a new file (listing change) is detected
-        const added = runWrapped({ dataDir: fakeData, command: [node, '-e', `require('fs').writeFileSync(${JSON.stringify(path.join(fakeData, 'new.db').replace(/\\/g, '/'))}, '')`], runId: newRunId(), quiet: true });
+        const added = runWrapped({
+            dataDir: fakeData,
+            command: [node, '-e', `require('fs').writeFileSync(${JSON.stringify(path.join(fakeData, 'new.db').replace(/\\/g, '/'))}, '')`],
+            runId: newRunId(),
+            quiet: true,
+        });
         rec('listing change -> TOUCHED', !added.untouched && added.diffs.includes('added: new.db'), added.diffs.join('; '));
         fs.unlinkSync(path.join(fakeData, 'new.db'));
 
@@ -953,7 +1005,12 @@ function selfTest(): number {
 
         // (6) the child receives this run's CSB_RAIL_RUN_ID
         const rid = newRunId();
-        const seen = runWrapped({ dataDir: fakeData, command: [node, '-e', `process.exit(process.env.CSB_RAIL_RUN_ID === ${JSON.stringify(rid)} ? 0 : 4)`], runId: rid, quiet: true });
+        const seen = runWrapped({
+            dataDir: fakeData,
+            command: [node, '-e', `process.exit(process.env.CSB_RAIL_RUN_ID === ${JSON.stringify(rid)} ? 0 : 4)`],
+            runId: rid,
+            quiet: true,
+        });
         rec('child sees CSB_RAIL_RUN_ID = run id', seen.exitCode === 0, seen.verdictLine);
 
         // (7) manifest equality: matching manifest passes, a wrong hash fails
@@ -968,8 +1025,20 @@ function selfTest(): number {
             return p;
         };
         rec('manifest equal -> ok', checkManifest(mk(), snap).ok);
-        rec('manifest wrong sha256 -> mismatch', !checkManifest(mk((e) => (e[0].sha256 = '0'.repeat(64))), snap).ok);
-        rec('manifest missing a live file -> mismatch', !checkManifest(mk((e) => e.pop()), snap).ok);
+        rec(
+            'manifest wrong sha256 -> mismatch',
+            !checkManifest(
+                mk((e) => (e[0].sha256 = '0'.repeat(64))),
+                snap,
+            ).ok,
+        );
+        rec(
+            'manifest missing a live file -> mismatch',
+            !checkManifest(
+                mk((e) => e.pop()),
+                snap,
+            ).ok,
+        );
 
         // (8) ledger gate against fabricated run folders
         const ledgerRoot = path.join(tmp, 'ledger');
@@ -979,7 +1048,10 @@ function selfTest(): number {
         };
         const good = (runId: string) => ({
             runId,
-            projects: [{ project: 'unit', startedAt: 'x', mainPid: 1 }, { project: 'integration', startedAt: 'x', mainPid: 1 }],
+            projects: [
+                { project: 'unit', startedAt: 'x', mainPid: 1 },
+                { project: 'integration', startedAt: 'x', mainPid: 1 },
+            ],
             workersByProject: { unit: [11], integration: [12] },
             nonLoopbackAllowed: 0,
             telegramAllowed: 0,
@@ -1008,33 +1080,85 @@ function selfTest(): number {
         //     one that writes nothing fails
         const r7 = newRunId();
         const writer = `const fs=require('fs'),p=require('path');const id=process.env.CSB_RAIL_RUN_ID;const d=p.join(${JSON.stringify(ledgerRoot.replace(/\\/g, '/'))},id);fs.mkdirSync(d,{recursive:true});fs.writeFileSync(p.join(d,'summary.json'),JSON.stringify({runId:id,projects:[{project:'unit'}],workersByProject:{unit:[1]},nonLoopbackAllowed:0,telegramAllowed:0}))`;
-        const w1 = runWrapped({ dataDir: fakeData, command: [node, '-e', writer], runId: r7, requireLedger: true, expectProjects: ['unit'], ledgerRoot, quiet: true });
+        const w1 = runWrapped({
+            dataDir: fakeData,
+            command: [node, '-e', writer],
+            runId: r7,
+            requireLedger: true,
+            expectProjects: ['unit'],
+            ledgerRoot,
+            quiet: true,
+        });
         rec('wrapped run writing its own summary -> ok', w1.exitCode === 0 && !!w1.ledger && w1.ledger.ok, w1.verdictLine);
-        const w2 = runWrapped({ dataDir: fakeData, command: [node, '-e', '0'], runId: newRunId(), requireLedger: true, expectProjects: ['unit'], ledgerRoot, quiet: true });
+        const w2 = runWrapped({
+            dataDir: fakeData,
+            command: [node, '-e', '0'],
+            runId: newRunId(),
+            requireLedger: true,
+            expectProjects: ['unit'],
+            ledgerRoot,
+            quiet: true,
+        });
         rec('wrapped run with no summary -> exit 1', w2.exitCode === 1 && !!w2.ledger && !w2.ledger.ok, w2.verdictLine);
 
         // (10) net-watch analysis on fabricated samples: no real outbound connection is ever made here
-        const nwProc = (pid: number, ppid: number, created: number, name = 'node.exe', vitestMain = false): NetWatchProc => ({ pid, ppid, created, name, vitestMain });
+        const nwProc = (pid: number, ppid: number, created: number, name = 'node.exe', vitestMain = false): NetWatchProc => ({
+            pid,
+            ppid,
+            created,
+            name,
+            vitestMain,
+        });
         const nwConn = (pid: number, remote: string, port = 443): NetWatchConn => ({ pid, remote, port, state: 'Established' });
         const nwSample = (procs: NetWatchProc[], conns: NetWatchConn[] = []): NetWatchSample => ({ t: 'x', procs, conns });
         const nwRoot = nwProc(100, 1, 1000);
         const nwKid = nwProc(101, 100, 1100, 'node.exe', true);
         const nwOpts = { rootPid: 100, samplerPid: 900 };
         const nwSeen = analyzeNetWatch([nwSample([nwRoot, nwKid], [nwConn(101, '203.0.113.9')])], nwOpts);
-        rec('net-watch: descendant non-loopback connection -> FAIL', !nwSeen.ok && nwSeen.non_loopback_observed.length === 1 && nwSeen.non_loopback_observed[0].remote === '203.0.113.9', nwSeen.problems.join('; '));
+        rec(
+            'net-watch: descendant non-loopback connection -> FAIL',
+            !nwSeen.ok && nwSeen.non_loopback_observed.length === 1 && nwSeen.non_loopback_observed[0].remote === '203.0.113.9',
+            nwSeen.problems.join('; '),
+        );
         const nested = analyzeNetWatch([nwSample([nwRoot, nwKid, nwProc(102, 101, 1200)], [nwConn(102, '203.0.113.9')])], nwOpts);
         rec('net-watch: grandchild non-loopback connection -> FAIL', !nested.ok && nested.max_descendants === 2, nested.problems.join('; '));
         const outsider = analyzeNetWatch([nwSample([nwRoot, nwKid, nwProc(700, 1, 500)], [nwConn(700, '203.0.113.9')])], nwOpts);
-        rec('net-watch: connection owned outside the tree is ignored', outsider.ok && outsider.non_loopback_observed.length === 0, outsider.problems.join('; '));
-        const loop = analyzeNetWatch([nwSample([nwRoot, nwKid], [nwConn(101, '127.0.0.1', 8545), nwConn(101, '::1', 8545), nwConn(101, '::ffff:127.0.0.1', 8545)])], nwOpts);
+        rec(
+            'net-watch: connection owned outside the tree is ignored',
+            outsider.ok && outsider.non_loopback_observed.length === 0,
+            outsider.problems.join('; '),
+        );
+        const loop = analyzeNetWatch(
+            [nwSample([nwRoot, nwKid], [nwConn(101, '127.0.0.1', 8545), nwConn(101, '::1', 8545), nwConn(101, '::ffff:127.0.0.1', 8545)])],
+            nwOpts,
+        );
         rec('net-watch: loopback connections are counted, not failed', loop.ok && loop.loopback_connections_seen === 3, loop.problems.join('; '));
         rec('net-watch: 128.0.0.1 and 0.0.0.0 are not loopback', !isLoopbackAddress('128.0.0.1') && !isLoopbackAddress('0.0.0.0') && !isLoopbackAddress('::2'));
-        const selfSampler = analyzeNetWatch([nwSample([nwRoot, nwProc(900, 100, 1050, 'powershell.exe'), nwProc(901, 900, 1060, 'conhost.exe')], [nwConn(900, '203.0.113.9'), nwConn(901, '203.0.113.9')])], nwOpts);
-        rec('net-watch: the sampler and its children are not in the tree', selfSampler.ok && selfSampler.max_descendants === 0, selfSampler.problems.join('; '));
+        const selfSampler = analyzeNetWatch(
+            [
+                nwSample(
+                    [nwRoot, nwProc(900, 100, 1050, 'powershell.exe'), nwProc(901, 900, 1060, 'conhost.exe')],
+                    [nwConn(900, '203.0.113.9'), nwConn(901, '203.0.113.9')],
+                ),
+            ],
+            nwOpts,
+        );
+        rec(
+            'net-watch: the sampler and its children are not in the tree',
+            selfSampler.ok && selfSampler.max_descendants === 0,
+            selfSampler.problems.join('; '),
+        );
         const reused = analyzeNetWatch([nwSample([nwRoot, nwProc(300, 100, 500)], [nwConn(300, '203.0.113.9')])], nwOpts);
         rec('net-watch: a process older than its claimed parent is not a descendant', reused.ok && reused.max_descendants === 0, reused.problems.join('; '));
-        const orphan = analyzeNetWatch([nwSample([nwRoot, nwKid, nwProc(102, 101, 1200)]), nwSample([nwRoot, nwProc(102, 101, 1200)], [nwConn(102, '203.0.113.9')])], nwOpts);
-        rec('net-watch: a process stays in the tree after its parent exits', !orphan.ok && orphan.non_loopback_observed.length === 1, orphan.problems.join('; '));
+        const orphan = analyzeNetWatch(
+            [nwSample([nwRoot, nwKid, nwProc(102, 101, 1200)]), nwSample([nwRoot, nwProc(102, 101, 1200)], [nwConn(102, '203.0.113.9')])],
+            nwOpts,
+        );
+        rec(
+            'net-watch: a process stays in the tree after its parent exits',
+            !orphan.ok && orphan.non_loopback_observed.length === 1,
+            orphan.problems.join('; '),
+        );
         const blind = analyzeNetWatch([nwSample([nwKid], [])], nwOpts);
         rec('net-watch: wrapper never in a sample -> FAIL', !blind.ok, blind.problems.join('; '));
         const none = analyzeNetWatch([], nwOpts);
@@ -1052,7 +1176,12 @@ function selfTest(): number {
         );
         rec(
             'net-watch: Linux ss and ps output parses',
-            linux.length === 1 && linux[0].conns[0].remote === '203.0.113.9' && linux[0].conns[0].port === 443 && linux[0].conns[1].remote === '::1' && linux[0].procs[0].vitestMain && linux[0].procs[0].ppid === 4000,
+            linux.length === 1 &&
+                linux[0].conns[0].remote === '203.0.113.9' &&
+                linux[0].conns[0].port === 443 &&
+                linux[0].conns[1].remote === '::1' &&
+                linux[0].procs[0].vitestMain &&
+                linux[0].procs[0].ppid === 4000,
             JSON.stringify(linux),
         );
 
@@ -1060,7 +1189,17 @@ function selfTest(): number {
         const hold = `const net=require('net');const s=net.createServer(c=>c.on('error',()=>{}));s.listen(0,'127.0.0.1',()=>{const k=net.connect(s.address().port,'127.0.0.1');k.on('error',()=>{});setTimeout(()=>{k.destroy();s.close();process.exit(0)},6000)})`;
         const live = runWrapped({ dataDir: fakeData, command: [node, '-e', hold], runId: newRunId(), quiet: true, netWatch: true });
         const lw = live.netWatch;
-        rec('net-watch: live sampler sees the wrapped child and its loopback connection', live.exitCode === 0 && !!lw && lw.ok && lw.samples > 0 && lw.max_descendants >= 1 && lw.loopback_connections_seen > 0 && lw.non_loopback_observed.length === 0, JSON.stringify(lw));
+        rec(
+            'net-watch: live sampler sees the wrapped child and its loopback connection',
+            live.exitCode === 0 &&
+                !!lw &&
+                lw.ok &&
+                lw.samples > 0 &&
+                lw.max_descendants >= 1 &&
+                lw.loopback_connections_seen > 0 &&
+                lw.non_loopback_observed.length === 0,
+            JSON.stringify(lw),
+        );
 
         // (12) --report and --evidence-out: a fabricated report is bound into the evidence by hash
         const repPath = path.join(tmp, 'fake-report.json');
@@ -1069,26 +1208,112 @@ function selfTest(): number {
         const fakeReport = JSON.stringify({ success: true, ...fakeTotals });
         const reportWriter = `${writer};fs.writeFileSync(${JSON.stringify(repPath.replace(/\\/g, '/'))},${JSON.stringify(fakeReport)})`;
         const r8 = newRunId();
-        const ev = runWrapped({ dataDir: fakeData, command: [node, '-e', reportWriter], runId: r8, manifest: mk(), requireLedger: true, expectProjects: ['unit'], ledgerRoot, quiet: true, reportPath: repPath, evidenceOut: evPath });
+        const ev = runWrapped({
+            dataDir: fakeData,
+            command: [node, '-e', reportWriter],
+            runId: r8,
+            manifest: mk(),
+            requireLedger: true,
+            expectProjects: ['unit'],
+            ledgerRoot,
+            quiet: true,
+            reportPath: repPath,
+            evidenceOut: evPath,
+        });
         const evDoc = JSON.parse(fs.readFileSync(evPath, 'utf8'));
         const fakeSha = createHash('sha256').update(fakeReport).digest('hex');
         const summaryBytes = fs.readFileSync(path.join(ledgerRoot, r8, 'summary.json'));
-        rec('evidence: a fabricated report is bound by its SHA-256 and totals', ev.exitCode === 0 && evDoc.report.sha256 === fakeSha && JSON.stringify(evDoc.report.totals) === JSON.stringify(fakeTotals) && evDoc.report.path === posixPath(repPath), JSON.stringify(evDoc.report));
-        rec('evidence: run id, verdict and child status belong to this run', evDoc.run_id === r8 && /^vpu-/.test(evDoc.run_id) && evDoc.verdict === 'untouched' && evDoc.exit_code === 0 && evDoc.child_status === 0, JSON.stringify([evDoc.run_id, evDoc.verdict]));
-        rec('evidence: before and after hold all three DB files', DB_FILES.every((f) => evDoc.before[f]?.sha256 && evDoc.before[f].sha256 === evDoc.after[f].sha256 && evDoc.after[f].size > 0 && typeof evDoc.after[f].mtimeMs === 'number'), JSON.stringify(evDoc.after));
-        rec('evidence: manifest and listing are recorded', evDoc.manifest_match === true && evDoc.data_listing_unchanged === true, JSON.stringify([evDoc.manifest_match, evDoc.data_listing_unchanged]));
-        rec('evidence: the ledger is bound by its SHA-256', evDoc.ledger.summary_sha256 === createHash('sha256').update(summaryBytes).digest('hex') && evDoc.ledger.nonLoopbackAllowed === 0 && evDoc.ledger.telegramAllowed === 0 && evDoc.ledger.workers_by_project_counts.unit === 1, JSON.stringify(evDoc.ledger));
-        rec('evidence: the basis text and versions are written', evDoc.evidence_basis === EVIDENCE_BASIS && evDoc.node_version === process.version && typeof evDoc.npm_version === 'string', JSON.stringify([evDoc.node_version, evDoc.npm_version]));
-        const staleRun = runWrapped({ dataDir: fakeData, command: [node, '-e', '0'], runId: newRunId(), quiet: true, reportPath: (() => { fs.utimesSync(repPath, new Date(1e12), new Date(1e12)); return repPath; })() });
-        rec('report: a report older than the run -> FAIL', staleRun.exitCode === 1 && !!staleRun.report && staleRun.report.problems.some((x) => x.includes('older than this run')), staleRun.verdictLine);
-        const noReport = runWrapped({ dataDir: fakeData, command: [node, '-e', '0'], runId: newRunId(), quiet: true, reportPath: path.join(tmp, 'absent.json') });
+        rec(
+            'evidence: a fabricated report is bound by its SHA-256 and totals',
+            ev.exitCode === 0 &&
+                evDoc.report.sha256 === fakeSha &&
+                JSON.stringify(evDoc.report.totals) === JSON.stringify(fakeTotals) &&
+                evDoc.report.path === posixPath(repPath),
+            JSON.stringify(evDoc.report),
+        );
+        rec(
+            'evidence: run id, verdict and child status belong to this run',
+            evDoc.run_id === r8 && /^vpu-/.test(evDoc.run_id) && evDoc.verdict === 'untouched' && evDoc.exit_code === 0 && evDoc.child_status === 0,
+            JSON.stringify([evDoc.run_id, evDoc.verdict]),
+        );
+        rec(
+            'evidence: before and after hold all three DB files',
+            DB_FILES.every(
+                (f) =>
+                    evDoc.before[f]?.sha256 &&
+                    evDoc.before[f].sha256 === evDoc.after[f].sha256 &&
+                    evDoc.after[f].size > 0 &&
+                    typeof evDoc.after[f].mtimeMs === 'number',
+            ),
+            JSON.stringify(evDoc.after),
+        );
+        rec(
+            'evidence: manifest and listing are recorded',
+            evDoc.manifest_match === true && evDoc.data_listing_unchanged === true,
+            JSON.stringify([evDoc.manifest_match, evDoc.data_listing_unchanged]),
+        );
+        rec(
+            'evidence: the ledger is bound by its SHA-256',
+            evDoc.ledger.summary_sha256 === createHash('sha256').update(summaryBytes).digest('hex') &&
+                evDoc.ledger.nonLoopbackAllowed === 0 &&
+                evDoc.ledger.telegramAllowed === 0 &&
+                evDoc.ledger.workers_by_project_counts.unit === 1,
+            JSON.stringify(evDoc.ledger),
+        );
+        rec(
+            'evidence: the basis text and versions are written',
+            evDoc.evidence_basis === EVIDENCE_BASIS && evDoc.node_version === process.version && typeof evDoc.npm_version === 'string',
+            JSON.stringify([evDoc.node_version, evDoc.npm_version]),
+        );
+        const staleRun = runWrapped({
+            dataDir: fakeData,
+            command: [node, '-e', '0'],
+            runId: newRunId(),
+            quiet: true,
+            reportPath: (() => {
+                fs.utimesSync(repPath, new Date(1e12), new Date(1e12));
+                return repPath;
+            })(),
+        });
+        rec(
+            'report: a report older than the run -> FAIL',
+            staleRun.exitCode === 1 && !!staleRun.report && staleRun.report.problems.some((x) => x.includes('older than this run')),
+            staleRun.verdictLine,
+        );
+        const noReport = runWrapped({
+            dataDir: fakeData,
+            command: [node, '-e', '0'],
+            runId: newRunId(),
+            quiet: true,
+            reportPath: path.join(tmp, 'absent.json'),
+        });
         rec('report: a missing report -> FAIL', noReport.exitCode === 1 && !!noReport.report && !noReport.report.ok, noReport.verdictLine);
         const liar = JSON.stringify({ numPassedTests: 1, numFailedTests: 2, numPendingTests: 0, numTodoTests: 0 });
-        const liarRun = runWrapped({ dataDir: fakeData, command: [node, '-e', `require('fs').writeFileSync(${JSON.stringify(repPath.replace(/\\/g, '/'))},${JSON.stringify(liar)})`], runId: newRunId(), quiet: true, reportPath: repPath });
-        rec('report: failures in the report of a command that exited 0 -> FAIL', liarRun.exitCode === 1 && !!liarRun.report && liarRun.report.problems.some((x) => x.includes('failed tests')), liarRun.verdictLine);
+        const liarRun = runWrapped({
+            dataDir: fakeData,
+            command: [node, '-e', `require('fs').writeFileSync(${JSON.stringify(repPath.replace(/\\/g, '/'))},${JSON.stringify(liar)})`],
+            runId: newRunId(),
+            quiet: true,
+            reportPath: repPath,
+        });
+        rec(
+            'report: failures in the report of a command that exited 0 -> FAIL',
+            liarRun.exitCode === 1 && !!liarRun.report && liarRun.report.problems.some((x) => x.includes('failed tests')),
+            liarRun.verdictLine,
+        );
         const noField = JSON.stringify({ numPassedTests: 1 });
-        const noFieldRun = runWrapped({ dataDir: fakeData, command: [node, '-e', `require('fs').writeFileSync(${JSON.stringify(repPath.replace(/\\/g, '/'))},${JSON.stringify(noField)})`], runId: newRunId(), quiet: true, reportPath: repPath });
-        rec('report: a report with no totals -> FAIL', noFieldRun.exitCode === 1 && !!noFieldRun.report && noFieldRun.report.totals === null, noFieldRun.verdictLine);
+        const noFieldRun = runWrapped({
+            dataDir: fakeData,
+            command: [node, '-e', `require('fs').writeFileSync(${JSON.stringify(repPath.replace(/\\/g, '/'))},${JSON.stringify(noField)})`],
+            runId: newRunId(),
+            quiet: true,
+            reportPath: repPath,
+        });
+        rec(
+            'report: a report with no totals -> FAIL',
+            noFieldRun.exitCode === 1 && !!noFieldRun.report && noFieldRun.report.totals === null,
+            noFieldRun.verdictLine,
+        );
     } finally {
         fs.rmSync(tmp, { recursive: true, force: true });
     }
@@ -1165,7 +1390,10 @@ function main(): void | Promise<number> {
         } else if (a === '--expect-projects') {
             const v = opts[++i];
             if (!v) usage('--expect-projects needs a comma-separated list');
-            expectProjects = v.split(',').map((s) => s.trim()).filter((s) => s !== '');
+            expectProjects = v
+                .split(',')
+                .map((s) => s.trim())
+                .filter((s) => s !== '');
         } else if (a === '--net-watch') {
             netWatch = true;
         } else if (a === '--redact-fork-url') {
@@ -1182,7 +1410,8 @@ function main(): void | Promise<number> {
     }
     if (expectProjects.length > 0 && !requireLedger) usage('--expect-projects requires --require-ledger');
     if (requireLedger && expectProjects.length === 0) usage('--require-ledger requires --expect-projects');
-    if (evidenceOut && (!reportPath || !manifest || !requireLedger || !netWatch)) usage('--evidence-out requires --report, --manifest, --require-ledger and --net-watch');
+    if (evidenceOut && (!reportPath || !manifest || !requireLedger || !netWatch))
+        usage('--evidence-out requires --report, --manifest, --require-ledger and --net-watch');
     const repoRoot = findRepoRoot(__dirname);
     if (redactForkUrl) {
         // The flag can never run unredacted: no URL in the shell is a usage error, not a plain run.
@@ -1192,9 +1421,30 @@ function main(): void | Promise<number> {
         } catch {
             usage('--redact-fork-url needs ETH_FORK_RPC_URL set in the shell (it is the URL the output is redacted of)');
         }
-        return mainRedacted({ dataDir: path.join(repoRoot, 'data'), command, runId: newRunId(), manifest, requireLedger, expectProjects, netWatch, reportPath, evidenceOut, redactUrl });
+        return mainRedacted({
+            dataDir: path.join(repoRoot, 'data'),
+            command,
+            runId: newRunId(),
+            manifest,
+            requireLedger,
+            expectProjects,
+            netWatch,
+            reportPath,
+            evidenceOut,
+            redactUrl,
+        });
     }
-    const r = runWrapped({ dataDir: path.join(repoRoot, 'data'), command, runId: newRunId(), manifest, requireLedger, expectProjects, netWatch, reportPath, evidenceOut });
+    const r = runWrapped({
+        dataDir: path.join(repoRoot, 'data'),
+        command,
+        runId: newRunId(),
+        manifest,
+        requireLedger,
+        expectProjects,
+        netWatch,
+        reportPath,
+        evidenceOut,
+    });
     process.exit(r.exitCode);
 }
 

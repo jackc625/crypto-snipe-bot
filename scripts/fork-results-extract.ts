@@ -28,22 +28,18 @@
 // and its derived parts, prints `clean`, `MISSING` or `REFUSED` (with JSON paths, never the value) per
 // file, and exits 0 only when every file is present and clean.
 //
-// Usage (Node 22.16.0 only, D-21):
-//   N22=/c/Users/jackc/AppData/Local/nvm/v22.16.0
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --report <vitest json> [--report <json> ...] --out <file>
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --check-secrets <file> [<file> ...]
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --self-test
+// Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
+//   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --report <vitest json> [--report <json> ...] --out <file>
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --check-secrets <file> [<file> ...]
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --self-test
 //
 // Node built-ins plus the two fork helpers (test/fork/helpers/forkRpcUrl.ts, redactForkUrl.ts, both
 // free of runtime imports); nothing from src/ is imported.
 
-if (process.versions.modules !== '127') {
-    console.error(
-        `fork-results-extract: requires Node 22.16.0 (ABI 127); this is Node ${process.version} ` +
-            `(ABI ${process.versions.modules}). Run it with C:\\Users\\jackc\\AppData\\Local\\nvm\\v22.16.0\\node.exe (D-21).`,
-    );
-    process.exit(1);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('fork-results-extract');
 
 import * as fs from 'fs';
 import * as path from 'path';
@@ -194,7 +190,8 @@ function relTestFile(name: unknown): string {
 export function extract(reports: { raw: Buffer; data: any }[]): Extracted {
     const out: Extracted = { runs: [], results: [] };
     reports.forEach(({ raw, data }, run) => {
-        if (!data || typeof data !== 'object' || !Array.isArray(data.testResults)) throw new UsageError(`report ${run} is not a Vitest JSON report (no testResults array)`);
+        if (!data || typeof data !== 'object' || !Array.isArray(data.testResults))
+            throw new UsageError(`report ${run} is not a Vitest JSON report (no testResults array)`);
         const started = typeof data.startTime === 'number' ? new Date(data.startTime).toISOString() : null;
         out.runs.push({ report_sha256: crypto.createHash('sha256').update(raw).digest('hex'), startedAt: started });
         for (const f of data.testResults) {
@@ -204,8 +201,16 @@ export function extract(reports: { raw: Buffer; data: any }[]): Extracted {
                 if (recs === undefined) continue;
                 if (!Array.isArray(recs)) throw new UsageError(`report ${run}: ${file} > ${String(a?.fullName)}: meta.forkResults is not an array`);
                 for (const r of recs) {
-                    if (!r || typeof r.id !== 'string' || !Number.isSafeInteger(r.forkBlock)) throw new UsageError(`report ${run}: ${file} > ${String(a?.fullName)}: a forkResults record lacks id or an integer forkBlock`);
-                    out.results.push({ id: r.id, forkBlock: r.forkBlock, result: r.result ?? null, detail: typeof r.detail === 'string' ? r.detail : null, test: `${file} > ${String(a?.fullName ?? a?.title)}`, run });
+                    if (!r || typeof r.id !== 'string' || !Number.isSafeInteger(r.forkBlock))
+                        throw new UsageError(`report ${run}: ${file} > ${String(a?.fullName)}: a forkResults record lacks id or an integer forkBlock`);
+                    out.results.push({
+                        id: r.id,
+                        forkBlock: r.forkBlock,
+                        result: r.result ?? null,
+                        detail: typeof r.detail === 'string' ? r.detail : null,
+                        test: `${file} > ${String(a?.fullName ?? a?.title)}`,
+                        run,
+                    });
                 }
             }
         }
@@ -235,7 +240,8 @@ export function parseArgs(argv: string[]): { reports: string[]; out: string | nu
         } else if (a === '--self-test') selfTest = true;
         else throw new UsageError(`unknown argument ${JSON.stringify(a)}`);
     }
-    if (!selfTest && (reports.length === 0 || !out)) throw new UsageError('usage: --report <vitest json> [--report <json> ...] --out <file> | --check-secrets <file> [<file> ...] | --self-test');
+    if (!selfTest && (reports.length === 0 || !out))
+        throw new UsageError('usage: --report <vitest json> [--report <json> ...] --out <file> | --check-secrets <file> [<file> ...] | --self-test');
     return { reports, out, selfTest, checkSecrets: null };
 }
 
@@ -243,7 +249,13 @@ export function parseArgs(argv: string[]): { reports: string[]; out: string | nu
  * Run one extraction; returns the exit code and prints only paths and counts. `url` (the operator's
  * ETH_FORK_RPC_URL, when the extraction runs in the operator's shell) adds the exact-URL refusal.
  */
-export function runExtract(reportFiles: string[], outFile: string, log: (s: string) => void = console.log, err: (s: string) => void = console.error, url?: string): number {
+export function runExtract(
+    reportFiles: string[],
+    outFile: string,
+    log: (s: string) => void = console.log,
+    err: (s: string) => void = console.error,
+    url?: string,
+): number {
     const reports = reportFiles.map((f) => {
         const raw = fs.readFileSync(f);
         return { raw, data: JSON.parse(raw.toString('utf8')) };
@@ -273,7 +285,21 @@ function selfTest(): number {
                         fullName: 'UFV-07 thin-pool',
                         title: 'thin-pool',
                         status: 'passed',
-                        meta: { forkResults: [{ id: 'UFV-07', forkBlock: 17065792, result: { reverted: false, amountOut: '98765432109876543210987654321098765', pool: '0x' + 'ab'.repeat(20), tx: '0x' + 'cd'.repeat(32) }, detail }] },
+                        meta: {
+                            forkResults: [
+                                {
+                                    id: 'UFV-07',
+                                    forkBlock: 17065792,
+                                    result: {
+                                        reverted: false,
+                                        amountOut: '98765432109876543210987654321098765',
+                                        pool: '0x' + 'ab'.repeat(20),
+                                        tx: '0x' + 'cd'.repeat(32),
+                                    },
+                                    detail,
+                                },
+                            ],
+                        },
                     },
                 ],
             },
@@ -323,7 +349,8 @@ function selfTest(): number {
         const short = path.join(dir, 'short.json');
         fs.writeFileSync(short, JSON.stringify(report(`401 for ${key21}`)));
         const code5 = runExtract([short], path.join(dir, 'out-short.json'), sink, sink, `https://rpc.example.test/v2/${key21}`);
-        const ok5 = code5 === 1 && !lines.some((l) => l.includes(key21)) && lines.some((l) => l.includes('$.results[0].detail holds the fork URL or a part of it'));
+        const ok5 =
+            code5 === 1 && !lines.some((l) => l.includes(key21)) && lines.some((l) => l.includes('$.results[0].detail holds the fork URL or a part of it'));
         console.log(`${ok5 ? 'PASS' : 'FAIL'} a 21-character key is refused when the fork URL is known, without echoing it`);
         if (!ok5) failed++;
     } finally {
@@ -339,7 +366,8 @@ function main(): number {
     // The exact-URL check needs the URL, which only the operator's shell holds: --check-secrets
     // refuses to run without it (a named error from the one resolver, which never prints a value).
     if (args.checkSecrets) {
-        if (!hasForkRpcUrl()) throw new UsageError('--check-secrets needs ETH_FORK_RPC_URL set in the shell (the operator\'s archive URL; never read from .env)');
+        if (!hasForkRpcUrl())
+            throw new UsageError("--check-secrets needs ETH_FORK_RPC_URL set in the shell (the operator's archive URL; never read from .env)");
         return checkFilesForForkSecret(args.checkSecrets, resolveForkRpcUrl());
     }
     return runExtract(args.reports, args.out as string, console.log, console.error, hasForkRpcUrl() ? resolveForkRpcUrl() : undefined);

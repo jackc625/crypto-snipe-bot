@@ -83,7 +83,10 @@ describe('AUD-ANTIRUG-004: a failed anti-rug escape is not retried', () => {
         // came, and no exit of the token is in flight. An outcome wait, never a count match of
         // broadcasts to dispatch logs, so the AUD-ANTIRUG-003 fix (an in-flight duplicate returns
         // early without a broadcast) does not stall this setup (review WR-09).
-        await stepUntilTrue(() => refusal.fired >= 1 && exitFiredSince(fromBroadcast, pos.tradeId).length >= 1 && noExitInFlight(sc), { what: 'the anti-rug escape returning after its refused approval', maxSteps: 2_000 });
+        await stepUntilTrue(() => refusal.fired >= 1 && exitFiredSince(fromBroadcast, pos.tradeId).length >= 1 && noExitInFlight(sc), {
+            what: 'the anti-rug escape returning after its refused approval',
+            maxSteps: 2_000,
+        });
         const dispatchesOfTheRug = firstDispatches();
         expect(exitFiredSince(fromBroadcast, pos.tradeId).every((f) => f.success === false)).toBe(true);
         // The escape failed on a still-held position (no sell was sent).
@@ -116,7 +119,7 @@ describe('AUD-ANTIRUG-004: a failed anti-rug escape is not retried', () => {
 // Plan 24-19 Task 2 (AUD-ANTIRUG-004, OD-45, D-40, D-03, D-57): the retry belongs to its rug event and
 // keeps trying behind a stuck nonce.
 describe('AUD-ANTIRUG-004: the retry of a failed escape', () => {
-    it('escape-behind-unreplaceable-stuck-nonce-dropped: a detected rug on T whose first escape is dropped at its priority lock-wait bound behind U\'s anti-rug sell stuck at the anti-rug ceiling is retried each block and signs on the next nonce once U\'s sell mines, counted once', async (ctx) => {
+    it("escape-behind-unreplaceable-stuck-nonce-dropped: a detected rug on T whose first escape is dropped at its priority lock-wait bound behind U's anti-rug sell stuck at the anti-rug ceiling is retried each block and signs on the next nonce once U's sell mines, counted once", async (ctx) => {
         // Roles (as in AUD-TX-002 antirug-behind-unreplaceable-stuck-nonce-silent): U is the scenario's
         // V3 token, whose anti-rug sell is sent clamped at the anti-rug ceiling and held unmined (no
         // replacement fits); T is a second token (a mined V2 snipe) that the detector watches. Here T's
@@ -126,7 +129,11 @@ describe('AUD-ANTIRUG-004: the retry of a failed escape', () => {
         // behind the stuck sell, is dropped by the lock's own wait bound (D-06), not by its watchdog. The
         // retry window (150 blocks of 2 s) is shorter than the give-up bound, so the lock bound is the one
         // that leaves room for the D-40 retries this case is about.
-        const sc = await createScenario({ chain: 'base', dexType: 'v3', overrides: { BASE_ANTIRUG_LIVE_EXECUTE: 'true', BASE_MAX_GAS_PRICE_GWEI: '0.013', BASE_ANTIRUG_MAX_GAS_PRICE_GWEI: '0.015' } });
+        const sc = await createScenario({
+            chain: 'base',
+            dexType: 'v3',
+            overrides: { BASE_ANTIRUG_LIVE_EXECUTE: 'true', BASE_MAX_GAS_PRICE_GWEI: '0.013', BASE_ANTIRUG_MAX_GAS_PRICE_GWEI: '0.015' },
+        });
         const antiRugCeiling = 15_000_000n;
         const blockMs = 2_000;
         await listen(sc);
@@ -143,9 +150,13 @@ describe('AUD-ANTIRUG-004: the retry of a failed escape', () => {
         const wallet = sc.wallet.address.toLowerCase();
         const fromT = sc.node.submitted.length;
         await t.fire();
-        const tBuys = (): Submitted[] => sc.node.submitted.slice(fromT).filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() === t.dex.routerAddress.toLowerCase());
+        const tBuys = (): Submitted[] =>
+            sc.node.submitted
+                .slice(fromT)
+                .filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() === t.dex.routerAddress.toLowerCase());
         await stepUntilTrue(() => tBuys().length === 1, { what: 'the bot sending its snipe buy of T', maxSteps: 20_000 });
-        const tRowOf = (): { id: number; status: string } | undefined => sc.graph.db.prepare("SELECT id, status FROM trades WHERE token = ? AND action = 'buy'").get(t.token) as { id: number; status: string } | undefined;
+        const tRowOf = (): { id: number; status: string } | undefined =>
+            sc.graph.db.prepare("SELECT id, status FROM trades WHERE token = ? AND action = 'buy'").get(t.token) as { id: number; status: string } | undefined;
         await driveBlocks(sc, { blockMs, forMs: 60_000, held: new Set(), until: () => tRowOf() !== undefined && opEntries('antirug.register').length >= 2 });
         const tRow = tRowOf();
         if (!tRow || tRow.status !== 'pending') throw new Error(`no pending buy row for T (${JSON.stringify(tRow)})`);
@@ -155,9 +166,15 @@ describe('AUD-ANTIRUG-004: the retry of a failed escape', () => {
         const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
         const held = new Set<string>();
         const fromU = sc.node.submitted.length;
-        const uSellOf = (): Submitted | undefined => sc.node.submitted.slice(fromU).find((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() === sc.dex.swapRouterAddress.toLowerCase());
+        const uSellOf = (): Submitted | undefined =>
+            sc.node.submitted
+                .slice(fromU)
+                .find((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() === sc.dex.swapRouterAddress.toLowerCase());
         let uDone: boolean | 'threw' | undefined;
-        triggerAntiRugExit(sc.ctx, sc.dex, sc.token, sc.feeTier, { kind: 'trade', tradeId: uRow.id }, U_RUG).then((v) => (uDone = v), () => (uDone = 'threw'));
+        triggerAntiRugExit(sc.ctx, sc.dex, sc.token, sc.feeTier, { kind: 'trade', tradeId: uRow.id }, U_RUG).then(
+            (v) => (uDone = v),
+            () => (uDone = 'threw'),
+        );
         await driveBlocks(sc, { blockMs, forMs: 60_000, held, until: () => uSellOf() !== undefined, holdIf: (s) => s === uSellOf() });
         const uSell = uSellOf();
         if (!uSell) throw new Error("U's anti-rug sell was not sent");
@@ -176,7 +193,9 @@ describe('AUD-ANTIRUG-004: the retry of a failed escape', () => {
         const tEvent = `trade:${tRow.id}@${pull.hash.toLowerCase().slice(0, 18)}`;
         await driveBlocks(sc, { blockMs, forMs: PRIORITY_WAIT_MS + 30_000, held, until: () => opEntries('antirug.escape.retry-pending', fromLog).length >= 1 });
         const headAtFailure = sc.node.head;
-        const firstDroppedAtLockBound = opEntries('nonce.lock.wait-timeout', fromLog).some((e) => e.lane === 'priority' && e.boundKey === 'NONCE_LOCK_PRIORITY_WAIT_MS');
+        const firstDroppedAtLockBound = opEntries('nonce.lock.wait-timeout', fromLog).some(
+            (e) => e.lane === 'priority' && e.boundKey === 'NONCE_LOCK_PRIORITY_WAIT_MS',
+        );
         const firstAbortedAtWatchdog = opLogged('antirug.exit.bounded-abort', fromLog);
         // The retry: dispatched again on the next block, still behind the stuck sell.
         await driveBlocks(sc, { blockMs, forMs: 10_000, held, until: () => opEntries('antirug.escape.retry', fromLog).length >= 1 });
@@ -186,7 +205,8 @@ describe('AUD-ANTIRUG-004: the retry of a failed escape', () => {
         // U's stuck sell mines (the base fee fell under its bid); T's next attempt signs on the next nonce.
         const fromTSend = sc.node.submitted.length;
         held.delete(uSell.hash);
-        const tSend = (): Submitted | undefined => sc.node.submitted.slice(fromTSend).find((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.hash !== uSell.hash);
+        const tSend = (): Submitted | undefined =>
+            sc.node.submitted.slice(fromTSend).find((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.hash !== uSell.hash);
         await driveBlocks(sc, { blockMs, forMs: 300_000, held, until: () => tRowOf()?.status === 'sold' && uDone !== undefined });
         const done = opEntries('antirug.escape.done', fromLog).find((e) => e.rugEventId === tEvent);
         const cb = await breaker();
@@ -211,7 +231,11 @@ describe('AUD-ANTIRUG-004: the retry of a failed escape', () => {
         expect(sc.ctx.chain.antiRug.retryBlocks).toBe(150);
         expect(opEntries('antirug.confirm-gate.scheduled', fromLog).map((e) => e.rugEventId)).toEqual([tEvent]);
         expect(cb.isCircuitBreakerTripped('base')).toBe(false);
-        expect(recordedAlerts().slice(fromAlerts).filter((a) => /RETRY EXHAUSTED/.test(a.message))).toEqual([]);
+        expect(
+            recordedAlerts()
+                .slice(fromAlerts)
+                .filter((a) => /RETRY EXHAUSTED/.test(a.message)),
+        ).toEqual([]);
     });
 
     it('five failed retries of one rug event count once; a second removal on the same position counts as a second event', async () => {
@@ -264,5 +288,11 @@ describe('AUD-ANTIRUG-004: the retry of a failed escape', () => {
 const U_RUG = {
     verdict: 'unsafe' as const,
     reason: 'three-signal-trigger' as const,
-    signals: { lpRemovedPct: 80, destination: '0x000000000000000000000000000000000000dead', allowlistHit: 'unsafe' as const, sellSimSlippagePct: 90, v2ReservePctBelow: null },
+    signals: {
+        lpRemovedPct: 80,
+        destination: '0x000000000000000000000000000000000000dead',
+        allowlistHit: 'unsafe' as const,
+        sellSimSlippagePct: 90,
+        v2ReservePctBelow: null,
+    },
 };

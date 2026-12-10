@@ -30,75 +30,94 @@ import { ROUTER_ABI } from '../../../src/utils/abis';
 
 const GWEI = 1_000_000_000n;
 
-describe('AUD-TX-049: bloXroute signs with a hardcoded chainId; the public tip is not capped by the leg\'s tip ceiling', () => {
-    it('bloxroute-signs-hardcoded-chainid: a bloXroute send through a chain-97 provider relays a transaction signed for chain 97', { timeout: 120_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'bsc', dexType: 'v2' })) as Scenario<'v2'>;
-        const { node } = sc;
-        const { BloxrouteMevStrategy } = await import('../../../src/utils/mevStrategies/bloxroute');
-        const { withNonceLock } = await import('../../../src/utils/nonceAuthority');
-        // A provider configured as the bot's are (static network), for chain 97, on the scenario's RPC.
-        const provider = new JsonRpcProvider(sc.ctx.chain.httpRpcUrl, Network.from(97), { staticNetwork: true });
-        const wallet = sc.ctx.wallet.connect(provider);
-        const router = new Contract(sc.dex.routerAddress, ROUTER_ABI);
-        const deadline = Math.floor(Date.now() / 1000) + 60;
-        const txRequest = {
-            to: sc.dex.routerAddress,
-            data: router.interface.encodeFunctionData('swapExactETHForTokens', [0n, [sc.ctx.chain.wethAddress, sc.token], wallet.address, deadline]),
-            value: ethers.parseEther(sc.ctx.chain.snipeAmount),
-            gasLimit: 300_000n,
-        };
-        const strategy = new BloxrouteMevStrategy(sc.ctx.chain.mevConfig as Record<string, string>, sc.ctx.chain);
-        let ended = false;
-        withNonceLock(sc.ctx.chain.name, wallet.address, () => strategy.sendTransaction(txRequest, wallet, provider, 0, undefined, { leg: 'buy' }), { op: 'buy.snipe' }).then(
-            () => (ended = true),
-            () => (ended = true),
-        );
-        await stepUntilTrue(() => node.submitted.length > 0, { what: 'the relay accepting the transaction', maxSteps: 20_000 });
-        const relayed = node.submitted[0];
-        // AUD-TX-039 (D-426): once its one attempt misses its window, the send cancels the still-open nonce with a
-        // public 0-value transfer signed for the provider's chain (97), which this chain-56 node refuses, and
-        // keeps the lock until the nonce is decided. Once that cancel reached the node, another 0-value
-        // transfer of the wallet signed for chain 56 (the operator's own cancel from another tool) is mined at
-        // the nonce, so the send ends by itself.
-        const end = Date.now() + 2 * 60_000;
-        let consumed = false;
-        while (!ended && Date.now() < end) {
-            await stepFor(250, 50);
-            if (!consumed && node.callLog.some((c) => c.method === 'eth_sendRawTransaction')) {
-                consumed = true;
-                const raw = await sc.ctx.wallet.signTransaction({ type: 0, chainId: 56n, nonce: relayed.tx.nonce, to: wallet.address, value: 0n, data: '0x', gasLimit: 21_000n, gasPrice: 10n * GWEI });
-                node.mine({ include: [node.addForeignTransaction(raw)] });
+describe("AUD-TX-049: bloXroute signs with a hardcoded chainId; the public tip is not capped by the leg's tip ceiling", () => {
+    it(
+        'bloxroute-signs-hardcoded-chainid: a bloXroute send through a chain-97 provider relays a transaction signed for chain 97',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'bsc', dexType: 'v2' })) as Scenario<'v2'>;
+            const { node } = sc;
+            const { BloxrouteMevStrategy } = await import('../../../src/utils/mevStrategies/bloxroute');
+            const { withNonceLock } = await import('../../../src/utils/nonceAuthority');
+            // A provider configured as the bot's are (static network), for chain 97, on the scenario's RPC.
+            const provider = new JsonRpcProvider(sc.ctx.chain.httpRpcUrl, Network.from(97), { staticNetwork: true });
+            const wallet = sc.ctx.wallet.connect(provider);
+            const router = new Contract(sc.dex.routerAddress, ROUTER_ABI);
+            const deadline = Math.floor(Date.now() / 1000) + 60;
+            const txRequest = {
+                to: sc.dex.routerAddress,
+                data: router.interface.encodeFunctionData('swapExactETHForTokens', [0n, [sc.ctx.chain.wethAddress, sc.token], wallet.address, deadline]),
+                value: ethers.parseEther(sc.ctx.chain.snipeAmount),
+                gasLimit: 300_000n,
+            };
+            const strategy = new BloxrouteMevStrategy(sc.ctx.chain.mevConfig as Record<string, string>, sc.ctx.chain);
+            let ended = false;
+            withNonceLock(sc.ctx.chain.name, wallet.address, () => strategy.sendTransaction(txRequest, wallet, provider, 0, undefined, { leg: 'buy' }), {
+                op: 'buy.snipe',
+            }).then(
+                () => (ended = true),
+                () => (ended = true),
+            );
+            await stepUntilTrue(() => node.submitted.length > 0, { what: 'the relay accepting the transaction', maxSteps: 20_000 });
+            const relayed = node.submitted[0];
+            // AUD-TX-039 (D-426): once its one attempt misses its window, the send cancels the still-open nonce with a
+            // public 0-value transfer signed for the provider's chain (97), which this chain-56 node refuses, and
+            // keeps the lock until the nonce is decided. Once that cancel reached the node, another 0-value
+            // transfer of the wallet signed for chain 56 (the operator's own cancel from another tool) is mined at
+            // the nonce, so the send ends by itself.
+            const end = Date.now() + 2 * 60_000;
+            let consumed = false;
+            while (!ended && Date.now() < end) {
+                await stepFor(250, 50);
+                if (!consumed && node.callLog.some((c) => c.method === 'eth_sendRawTransaction')) {
+                    consumed = true;
+                    const raw = await sc.ctx.wallet.signTransaction({
+                        type: 0,
+                        chainId: 56n,
+                        nonce: relayed.tx.nonce,
+                        to: wallet.address,
+                        value: 0n,
+                        data: '0x',
+                        gasLimit: 21_000n,
+                        gasPrice: 10n * GWEI,
+                    });
+                    node.mine({ include: [node.addForeignTransaction(raw)] });
+                }
             }
-        }
 
-        // closes-finding: AUD-TX-049
-        fixedBug(ctx, 'AUD-TX-049', {
-            claim: 'bloxroute-signs-hardcoded-chainid',
-            correct: { route: 'bloxroute', chainId: '97', sendEnded: true },
-            actual: { route: relayed.route, chainId: String(relayed.tx.chainId), sendEnded: ended },
-        });
-    });
+            // closes-finding: AUD-TX-049
+            fixedBug(ctx, 'AUD-TX-049', {
+                claim: 'bloxroute-signs-hardcoded-chainid',
+                correct: { route: 'bloxroute', chainId: '97', sendEnded: true },
+                actual: { route: relayed.route, chainId: String(relayed.tx.chainId), sendEnded: ended },
+            });
+        },
+    );
 
-    it('public-tip-above-leg-tip-ceiling: with the node answering a 30 gwei priority fee, the public sell fee holds the tip at the 25 gwei sell tip ceiling', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const { publicFeeOverrides, latestFeeMarket } = await import('../../../src/utils/mevStrategies/reconciliation');
-        sc.node.setFees({ maxPriorityFeePerGas: 30n * GWEI });
-        const ceiling = BigInt(process.env.MEV_SELL_MAX_PRIORITY_FEE_GWEI ?? '') * GWEI;
-        const fee = await stepUntil(publicFeeOverrides(sc.ctx, 'sell'), { maxSteps: 2_000 });
-        const market = await stepUntil(latestFeeMarket(sc.ctx), { maxSteps: 2_000 });
-        const base = market.kind === 'eip1559' ? market.baseFeeWei : 0n;
-        const tip = fee.type === 2 ? fee.maxPriorityFeePerGas : null;
-        const maxFee = fee.type === 2 ? fee.maxFeePerGas : null;
+    it(
+        'public-tip-above-leg-tip-ceiling: with the node answering a 30 gwei priority fee, the public sell fee holds the tip at the 25 gwei sell tip ceiling',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const { publicFeeOverrides, latestFeeMarket } = await import('../../../src/utils/mevStrategies/reconciliation');
+            sc.node.setFees({ maxPriorityFeePerGas: 30n * GWEI });
+            const ceiling = BigInt(process.env.MEV_SELL_MAX_PRIORITY_FEE_GWEI ?? '') * GWEI;
+            const fee = await stepUntil(publicFeeOverrides(sc.ctx, 'sell'), { maxSteps: 2_000 });
+            const market = await stepUntil(latestFeeMarket(sc.ctx), { maxSteps: 2_000 });
+            const base = market.kind === 'eip1559' ? market.baseFeeWei : 0n;
+            const tip = fee.type === 2 ? fee.maxPriorityFeePerGas : null;
+            const maxFee = fee.type === 2 ? fee.maxFeePerGas : null;
 
-        // closes-finding: AUD-TX-049
-        fixedBug(ctx, 'AUD-TX-049', {
-            claim: 'public-tip-above-leg-tip-ceiling',
-            correct: { ceilingGwei: '25', tipGwei: '25', maxFeeIsTwoBasePlusTip: true },
-            actual: {
-                ceilingGwei: (ceiling / GWEI).toString(),
-                tipGwei: tip === null ? null : ethers.formatUnits(tip, 'gwei').replace(/\.0$/, ''),
-                maxFeeIsTwoBasePlusTip: tip !== null && maxFee === 2n * base + tip,
-            },
-        });
-    });
+            // closes-finding: AUD-TX-049
+            fixedBug(ctx, 'AUD-TX-049', {
+                claim: 'public-tip-above-leg-tip-ceiling',
+                correct: { ceilingGwei: '25', tipGwei: '25', maxFeeIsTwoBasePlusTip: true },
+                actual: {
+                    ceilingGwei: (ceiling / GWEI).toString(),
+                    tipGwei: tip === null ? null : ethers.formatUnits(tip, 'gwei').replace(/\.0$/, ''),
+                    maxFeeIsTwoBasePlusTip: tip !== null && maxFee === 2n * base + tip,
+                },
+            });
+        },
+    );
 });

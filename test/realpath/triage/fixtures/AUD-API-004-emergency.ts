@@ -22,7 +22,7 @@ export interface Reply {
 }
 
 /** One HTTP request to the real dashboard, answered as real I/O (the caller keeps the clock moving). */
-export function rawRequest(port: number, method: 'GET' | 'POST', urlPath: string, cookie: string): Promise<Reply> {
+function rawRequest(port: number, method: 'GET' | 'POST', urlPath: string, cookie: string): Promise<Reply> {
     return new Promise((resolve, reject) => {
         const body = method === 'POST' ? '{}' : '';
         const headers: Record<string, string | number> = { connection: 'close', cookie };
@@ -202,7 +202,15 @@ export interface TestSettle {
  */
 export async function settleTestTx(
     sc: Scenario,
-    opts: { op: string; lane: 'priority' | 'routine'; leg: 'buy' | 'sell' | 'antirug-sell'; kind?: 'buy' | 'approval' | 'sell'; maxFeeWei: bigint; tipWei: bigint; gate?: Promise<void> },
+    opts: {
+        op: string;
+        lane: 'priority' | 'routine';
+        leg: 'buy' | 'sell' | 'antirug-sell';
+        kind?: 'buy' | 'approval' | 'sell';
+        maxFeeWei: bigint;
+        tipWei: bigint;
+        gate?: Promise<void>;
+    },
 ): Promise<TestSettle> {
     const withNonceLock = await graphWithNonceLock();
     const { settleUnderLock } = await import('../../../../src/utils/txSettle');
@@ -217,7 +225,15 @@ export async function settleTestTx(
             granted = true;
             if (opts.gate) await opts.gate;
             // The wallet's next nonce inside its lock: every lower nonce is mined (the caller's precondition).
-            sent = await sc.ctx.wallet.sendTransaction({ to: TEST_SETTLE_TARGET, nonce: sc.node.minedCount(sc.wallet.address), value: parseEther('0.001'), gasLimit: 21_000n, type: 2, maxFeePerGas: opts.maxFeeWei, maxPriorityFeePerGas: opts.tipWei });
+            sent = await sc.ctx.wallet.sendTransaction({
+                to: TEST_SETTLE_TARGET,
+                nonce: sc.node.minedCount(sc.wallet.address),
+                value: parseEther('0.001'),
+                gasLimit: 21_000n,
+                type: 2,
+                maxFeePerGas: opts.maxFeeWei,
+                maxPriorityFeePerGas: opts.tipWei,
+            });
             return settleUnderLock(sent, sc.ctx.wallet, sc.ctx, opts.leg, { kind: opts.kind, what: `test ${opts.op}` });
         },
         { lane: opts.lane, op: opts.op },
@@ -274,7 +290,13 @@ export async function drivePublic(
  * finished; returns the press's answer and the finished job record. Throws if the press gives no job id or the
  * job does not finish within `maxVirtualMs`.
  */
-export async function emergencyJobDriven(sc: Scenario, dash: Dashboard, cookie: string, mode: BundleMode, maxVirtualMs = 600_000): Promise<{ post: Reply; job: JobRecord }> {
+export async function emergencyJobDriven(
+    sc: Scenario,
+    dash: Dashboard,
+    cookie: string,
+    mode: BundleMode,
+    maxVirtualMs = 600_000,
+): Promise<{ post: Reply; job: JobRecord }> {
     const port = Number(new URL(dash.baseUrl).port);
     const d: Dash = {
         port,

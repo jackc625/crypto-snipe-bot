@@ -19,6 +19,7 @@
 // this fake does not, so delivering would be a message production could never see.
 
 import { createRequire } from 'node:module';
+import type { AlphaDropHandlers } from '../../../src/alphaDrop';
 import { harnessState, type TelegramHandlerEntry } from './chain';
 
 // Every createRequire call uses a literal specifier (test/unit/rails/spawnSites.test.ts).
@@ -45,11 +46,29 @@ function idOf(name: string, v: string | number | bigint | undefined): { toString
 function checkBuilder(entry: TelegramHandlerEntry, index: number): void {
     const b = entry.builder as { constructor?: { name?: string }; params?: unknown } | undefined;
     if (!b || b.constructor?.name !== 'NewMessage') {
-        throw new Error(`deliverTelegramMessage: handler ${index} was registered with ${b?.constructor?.name ?? String(b)}, not a NewMessage builder; this fake delivers only NewMessage events`);
+        throw new Error(
+            `deliverTelegramMessage: handler ${index} was registered with ${b?.constructor?.name ?? String(b)}, not a NewMessage builder; this fake delivers only NewMessage events`,
+        );
     }
     const params = (b.params ?? {}) as Record<string, unknown>;
     const filters = FILTER_KEYS.filter((k) => params[k] !== undefined);
-    if (filters.length > 0) throw new Error(`deliverTelegramMessage: handler ${index}'s NewMessage builder sets ${filters.join(', ')}, which the real library applies and this fake does not`);
+    if (filters.length > 0)
+        throw new Error(
+            `deliverTelegramMessage: handler ${index}'s NewMessage builder sets ${filters.join(', ')}, which the real library applies and this fake does not`,
+        );
+}
+
+/**
+ * The real bot's alpha-drop handlers on a graph, the same three function objects src/bot.ts passes
+ * at its own startTelegramListener call (plan 25-18, CLEAN-03). Pass the scenario's graph, read at
+ * the call, so a restarted graph hands over its own bot's handlers.
+ */
+export function botAlphaDropHandlers(graph: { bot: AlphaDropHandlers }): AlphaDropHandlers {
+    return {
+        handleNewPairForChain: graph.bot.handleNewPairForChain,
+        handleNewV3PoolForChain: graph.bot.handleNewV3PoolForChain,
+        v3LiquidityGate: graph.bot.v3LiquidityGate,
+    };
 }
 
 /** How many handlers the real listener has registered on the client fake. */
@@ -64,7 +83,10 @@ export function telegramHandlerCount(): number {
 export async function deliverTelegramMessage(input: TelegramMessageInput): Promise<void> {
     if (typeof input?.text !== 'string') throw new Error('deliverTelegramMessage: text must be a string');
     const handlers = [...harnessState().telegram.handlers];
-    if (handlers.length === 0) throw new Error('deliverTelegramMessage: no Telegram handler registered (start the real listener with graph.telegramListener.startTelegramListener first)');
+    if (handlers.length === 0)
+        throw new Error(
+            'deliverTelegramMessage: no Telegram handler registered (start the real listener with graph.telegramListener.startTelegramListener(contexts, { alphaDropHandlers: botAlphaDropHandlers(graph) }) first)',
+        );
     handlers.forEach(checkBuilder);
     const event = {
         message: { message: input.text, senderId: idOf('senderId', input.senderId) },

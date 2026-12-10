@@ -33,9 +33,7 @@ const { sendCtxAlertMock } = vi.hoisted(() => ({
     sendCtxAlertMock: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('../../../src/utils/notifier', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/notifier')>(
-        '../../../src/utils/notifier',
-    );
+    const actual = await vi.importActual<typeof import('../../../src/utils/notifier')>('../../../src/utils/notifier');
     return { ...actual, sendCtxAlert: sendCtxAlertMock, sendTelegramAlert: vi.fn() };
 });
 
@@ -129,7 +127,7 @@ describe('Watchdog — alert + dotted op on overrun (Test 4)', () => {
         await wrapped;
 
         // Dotted-op pino log.
-        const errorLog = (item.ctx.log.error as ReturnType<typeof vi.fn>);
+        const errorLog = item.ctx.log.error as ReturnType<typeof vi.fn>;
         expect(errorLog).toHaveBeenCalled();
         const logArg = errorLog.mock.calls[0][0] as Record<string, unknown>;
         expect(logArg.op).toBe('watchdog.abort');
@@ -214,7 +212,7 @@ vi.mock('../../../src/utils/txManager', () => ({
 vi.mock('../../../src/utils/receiptDecoder', () => ({
     decodeReceipt: vi.fn().mockResolvedValue({ amountOut: '1', gasCost: '1', blockNumber: 1 }),
 }));
-vi.mock('../../../src/anti-rug/detector', () => ({ unregisterAntiRugPosition: vi.fn() }));
+vi.mock('../../../src/anti-rug/registry', () => ({ unregisterAntiRugPosition: vi.fn() }));
 
 const WALLET2 = '0x2222222222222222222222222222222222222222';
 
@@ -262,7 +260,9 @@ describe('Watchdog — bot stays alive after an abort (Test 2)', () => {
         exitMod._setSellExecutorForTesting((i: ExitWorkItem) => {
             started.push(i.tokenAddress);
             if (i.tokenAddress === '0xAAA') {
-                return new Promise<boolean>((res) => { firstResolve = res; });
+                return new Promise<boolean>((res) => {
+                    firstResolve = res;
+                });
             }
             return Promise.resolve(true);
         });

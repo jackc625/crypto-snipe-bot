@@ -14,8 +14,8 @@
 // markers.
 //
 // Phase 24 plan 24-14 Task 3 (AC-61, R10; D-10, D-17, D-19; review L335@0b6e6a0): two stages.
-//   Stage 1, settings: only dotenv and src/utils/envNumber.ts are imported statically. It loads
-//     .env (outside Vitest, as before), collects EVERY settings problem at once
+//   Stage 1, settings: only the env loader (src/env/load.ts) and src/utils/envNumber.ts are imported
+//     statically. It loads .env (outside Vitest, as before), collects EVERY settings problem at once
 //     (collectEnvProblems: each numeric key through the bot's own parser, the required rule keys
 //     such as TELEGRAM_ALLOW_MODE, the cross-key rules such as the anti-rug gas ceiling of at least
 //     1.125 x the routine one, and the deleted keys still set), writes every error and warning
@@ -34,11 +34,15 @@
 //   npm run preflight              # human-readable per-chain summary
 //   npm run preflight -- --json    # machine-readable JSON output
 
-import * as dotenv from 'dotenv';
+import '../src/env/load';
+// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
+// loader (src/env/loadEnv.ts), before any other module loads; under Vitest the file is skipped (the
+// loader's VITEST gate). It is the plain variant: a LOG_LEVEL set only in .env is honored here, as it
+// was before (no logger loads until stage 2, after .env). One output change: dotenv 17's default
+// "[dotenv@17.2.0] injecting env (N) from .env" stdout line is gone (the loader passes quiet: true),
+// so --json output now starts with JSON. The loader writes its own one line to stderr instead: the
+// count of keys .env supplied, or why .env could not be read (25-REVIEW WR-01/WR-30, OD-77, D-13).
 import { collectEnvProblems, type EnvProblems } from '../src/utils/envNumber';
-
-// SAFE-02 / D-01 (src layer): skip the .env file under Vitest. The setup layer blocks the read independently.
-if (!process.env.VITEST) dotenv.config();
 
 type PreflightModule = typeof import('../src/preflight');
 type PreflightResult = import('../src/preflight').PreflightResult;
@@ -116,7 +120,7 @@ function printHumanSummary(logger: CliLogger, results: PreflightResult[]): void 
         byChain.set(r.chain, bucket);
     }
     for (const [chain, list] of byChain) {
-        const passed = list.filter(r => r.passed).length;
+        const passed = list.filter((r) => r.passed).length;
         const failed = list.length - passed;
         logger.info({ chain, passed, failed }, `--- ${chain.toUpperCase()} ---`);
         for (const r of list) {
@@ -166,7 +170,7 @@ async function main(): Promise<void> {
     // copy beside it (src/preflight.ts preflightDbStep); this process never loads src/utils/db.ts, so
     // no pragma, version write or migration can reach the live file. Same path rule as db.ts.
     const results = await preflightDryRun(preflightRegistry, { dbPath: preflightDbPath() });
-    const failed = results.filter(r => !r.passed);
+    const failed = results.filter((r) => !r.passed);
 
     if (useJson) {
         // Machine-readable output: print to stdout as a single JSON line so
@@ -177,16 +181,10 @@ async function main(): Promise<void> {
         printEffectiveSettings(log, settings);
         printHumanSummary(log, results);
         if (failed.length > 0) {
-            log.fatal(
-                { failedCount: failed.length, totalChecks: results.length },
-                `Preflight failed: ${failed.length} of ${results.length} checks failed`,
-            );
+            log.fatal({ failedCount: failed.length, totalChecks: results.length }, `Preflight failed: ${failed.length} of ${results.length} checks failed`);
         } else {
-            const chainCount = new Set(results.map(r => r.chain)).size;
-            log.info(
-                { totalChecks: results.length, chainCount },
-                `Preflight passed: ${results.length} checks across ${chainCount} chains`,
-            );
+            const chainCount = new Set(results.map((r) => r.chain)).size;
+            log.info({ totalChecks: results.length, chainCount }, `Preflight passed: ${results.length} checks across ${chainCount} chains`);
         }
     }
 

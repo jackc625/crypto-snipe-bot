@@ -87,9 +87,7 @@ const PROGRAM_TIMEOUT_MS = 60_000;
 const sortRows = (rows: ScriptRow[]): ScriptRow[] => [...rows].sort((a, b) => (a.script < b.script ? -1 : a.script > b.script ? 1 : 0));
 
 /** Today's rows for the live signing scripts (plan 24-13: deliberate-buy signs nothing any more). */
-const LIVE_OBSERVED: ScriptRow[] = [
-    { script: 'recover-sell-ladys', lock: 'none', pauseRead: false },
-];
+const LIVE_OBSERVED: ScriptRow[] = [{ script: 'recover-sell-ladys', lock: 'none', pauseRead: false }];
 /** Live operator scripts that must sign nothing: they start the main bot, which signs under its own locks (plan 24-13, D-24). */
 const LIVE_NON_SIGNING = ['deliberate-buy'];
 /** Today's rows for the two legacy scripts, expected only while their files exist (AUD-SCRIPTS-001). */
@@ -99,116 +97,144 @@ const LEGACY_OBSERVED: ScriptRow[] = [
 ];
 
 describe('AUD-SCRIPTS-002: the operator scripts that sign with the bot wallet hold no process lock and read no pause switch', () => {
-    it('signing-scripts-outside-process-lock: every script that signs runs with no held process lock and no pause read', { timeout: PROGRAM_TIMEOUT_MS }, (ctx) => {
-        const run = buildScriptsProgram(REPO_ROOT);
-        const analysis = new SigningAnalysis(run);
-        // The scan itself works (an empty scan must never read as fixed): it found script files and
-        // signing sites in src/ (the bot's own exit sells, unrelated to this finding's fix).
-        expect(run.rootNames.length, 'the walk found scripts').toBeGreaterThan(0);
-        expect(analysis.srcSiteCount(), 'the analysis finds signing sites at all').toBeGreaterThan(0);
+    it(
+        'signing-scripts-outside-process-lock: every script that signs runs with no held process lock and no pause read',
+        { timeout: PROGRAM_TIMEOUT_MS },
+        (ctx) => {
+            const run = buildScriptsProgram(REPO_ROOT);
+            const analysis = new SigningAnalysis(run);
+            // The scan itself works (an empty scan must never read as fixed): it found script files and
+            // signing sites in src/ (the bot's own exit sells, unrelated to this finding's fix).
+            expect(run.rootNames.length, 'the walk found scripts').toBeGreaterThan(0);
+            expect(analysis.srcSiteCount(), 'the analysis finds signing sites at all').toBeGreaterThan(0);
 
-        const walked = new Set(run.rootNames.map((f) => path.basename(f).replace(/\.ts$/, '')));
-        // The pinned script set: the live scripts always, each legacy script while its file exists.
-        const expectedScripts = [...LIVE_OBSERVED.map((r) => r.script), ...LEGACY_OBSERVED.filter((r) => walked.has(r.script)).map((r) => r.script)];
-        const points = analysis.scriptPoints();
-        for (const r of LIVE_OBSERVED) expect(walked.has(r.script), `the live script ${r.script} is walked`).toBe(true);
-        for (const name of expectedScripts) expect((points.get(name) ?? []).length, `${name} still has a detected signing point`).toBeGreaterThan(0);
-        // Plan 24-13 (D-24): the launcher is walked and signs nothing (no site, no delegated signer).
-        for (const name of LIVE_NON_SIGNING) {
-            expect(walked.has(name), `the live script ${name} is walked`).toBe(true);
-            expect(points.get(name) ?? [], `${name} has no signing point`).toEqual([]);
-        }
-        const actual = analysis.scriptRows();
-        knownBug(ctx, 'AUD-SCRIPTS-002', {
-            claim: 'signing-scripts-outside-process-lock',
-            correct: sortRows(expectedScripts.map((script) => ({ script, lock: 'holds-lock' as const, pauseRead: true }))),
-            observed: sortRows([...LIVE_OBSERVED, ...LEGACY_OBSERVED.filter((r) => walked.has(r.script))]),
-            actual,
-            expectedPlain: 'Every operator script that signs with the bot wallet takes and holds the wallet process lock for its whole run and checks the pause switch before it signs, so it refuses while the bot runs.',
-            actualPlain: 'recover-sell-ladys (and the two broken legacy scripts) sign with the bot wallet without holding the process lock or checking the pause switch, so they can run beside the bot on the same wallet.',
-        });
+            const walked = new Set(run.rootNames.map((f) => path.basename(f).replace(/\.ts$/, '')));
+            // The pinned script set: the live scripts always, each legacy script while its file exists.
+            const expectedScripts = [...LIVE_OBSERVED.map((r) => r.script), ...LEGACY_OBSERVED.filter((r) => walked.has(r.script)).map((r) => r.script)];
+            const points = analysis.scriptPoints();
+            for (const r of LIVE_OBSERVED) expect(walked.has(r.script), `the live script ${r.script} is walked`).toBe(true);
+            for (const name of expectedScripts) expect((points.get(name) ?? []).length, `${name} still has a detected signing point`).toBeGreaterThan(0);
+            // Plan 24-13 (D-24): the launcher is walked and signs nothing (no site, no delegated signer).
+            for (const name of LIVE_NON_SIGNING) {
+                expect(walked.has(name), `the live script ${name} is walked`).toBe(true);
+                expect(points.get(name) ?? [], `${name} has no signing point`).toEqual([]);
+            }
+            const actual = analysis.scriptRows();
+            knownBug(ctx, 'AUD-SCRIPTS-002', {
+                claim: 'signing-scripts-outside-process-lock',
+                correct: sortRows(expectedScripts.map((script) => ({ script, lock: 'holds-lock' as const, pauseRead: true }))),
+                observed: sortRows([...LIVE_OBSERVED, ...LEGACY_OBSERVED.filter((r) => walked.has(r.script))]),
+                actual,
+                expectedPlain:
+                    'Every operator script that signs with the bot wallet takes and holds the wallet process lock for its whole run and checks the pause switch before it signs, so it refuses while the bot runs.',
+                actualPlain:
+                    'recover-sell-ladys (and the two broken legacy scripts) sign with the bot wallet without holding the process lock or checking the pause switch, so they can run beside the bot on the same wallet.',
+            });
 
-        // Detail: what was identified as signing in the live scripts (enclosing function and call).
-        const summary = (s: string): string[] => (points.get(s) ?? []).map((p) => `${p.fn}:${p.kind}:${p.api}`);
-        expect(summary('deliberate-buy')).toEqual([]);
-        expect(summary('recover-sell-ladys')).toEqual(['main:site:contract.approve', 'main:site:contract.swapExactTokensForETHSupportingFeeOnTransferTokens']);
-        for (const r of LEGACY_OBSERVED.filter((x) => walked.has(x.script))) expect(summary(r.script).length, r.script).toBeGreaterThan(0);
-    });
+            // Detail: what was identified as signing in the live scripts (enclosing function and call).
+            const summary = (s: string): string[] => (points.get(s) ?? []).map((p) => `${p.fn}:${p.kind}:${p.api}`);
+            expect(summary('deliberate-buy')).toEqual([]);
+            expect(summary('recover-sell-ladys')).toEqual([
+                'main:site:contract.approve',
+                'main:site:contract.swapExactTokensForETHSupportingFeeOnTransferTokens',
+            ]);
+            for (const r of LEGACY_OBSERVED.filter((x) => walked.has(x.script))) expect(summary(r.script).length, r.script).toBeGreaterThan(0);
+        },
+    );
 
-    it('classifier cases on temp-directory programs: holds-lock, status-query-only and none, and a read-only script is not signing', { timeout: PROGRAM_TIMEOUT_MS }, () => {
-        const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'csb-aud-scripts-002-')));
-        harnessState().disposers.push(async () => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
-        const put = (rel: string, lines: string[]): void => {
-            const p = path.join(root, ...rel.split('/'));
-            fs.mkdirSync(path.dirname(p), { recursive: true });
-            fs.writeFileSync(p, lines.join('\n') + '\n');
-        };
-        // Stubs with the real modules' paths and export names: the classifier resolves calls to these declarations.
-        put('src/utils/processLock.ts', [
-            "export function defaultLockDir(): string { return 'locks'; }",
-            'export function acquireProcessLock(lockDir: string, address: string): { lockFile: string } { return { lockFile: lockDir + address }; }',
-            'export function tryAcquireThenRelease(lockDir: string, address: string): { held: boolean } { return { held: lockDir === address }; }',
-        ]);
-        put('src/utils/db.ts', ['export const getPauseState = { get(): { paused: number } { return { paused: 0 }; } };']);
-        put('src/signer.ts', ["import { Wallet } from 'ethers';", 'export async function signFor(w: Wallet): Promise<void> {', '    await w.sendTransaction({ to: w.address, value: 0n });', '}']);
-        const head = [
-            "import { Contract, JsonRpcProvider, Wallet } from 'ethers';",
-            "import { acquireProcessLock, defaultLockDir, tryAcquireThenRelease } from '../src/utils/processLock';",
-            "import { getPauseState } from '../src/utils/db';",
-            "import { signFor } from '../src/signer';",
-            "const provider = new JsonRpcProvider('http://127.0.0.1:1');",
-            "const wallet = new Wallet('0x' + '11'.repeat(32), provider);",
-            'void Contract; void acquireProcessLock; void defaultLockDir; void tryAcquireThenRelease; void getPauseState; void signFor;',
-        ];
-        const SEND = '    await wallet.sendTransaction({ to: wallet.address, value: 0n });';
-        const ACQUIRE = '    acquireProcessLock(defaultLockDir(), wallet.address);';
-        const PAUSE = '    if (getPauseState.get().paused) return;';
-        const script = (name: string, body: string[], tail: string[] = ['main(true).catch(() => undefined);']): void =>
-            put(`scripts/${name}.ts`, [...head, 'async function main(flag: boolean): Promise<void> {', '    void flag;', ...body, '}', ...tail]);
+    it(
+        'classifier cases on temp-directory programs: holds-lock, status-query-only and none, and a read-only script is not signing',
+        { timeout: PROGRAM_TIMEOUT_MS },
+        () => {
+            const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'csb-aud-scripts-002-')));
+            harnessState().disposers.push(async () => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+            const put = (rel: string, lines: string[]): void => {
+                const p = path.join(root, ...rel.split('/'));
+                fs.mkdirSync(path.dirname(p), { recursive: true });
+                fs.writeFileSync(p, lines.join('\n') + '\n');
+            };
+            // Stubs with the real modules' paths and export names: the classifier resolves calls to these declarations.
+            put('src/utils/processLock.ts', [
+                "export function defaultLockDir(): string { return 'locks'; }",
+                'export function acquireProcessLock(lockDir: string, address: string): { lockFile: string } { return { lockFile: lockDir + address }; }',
+                'export function tryAcquireThenRelease(lockDir: string, address: string): { held: boolean } { return { held: lockDir === address }; }',
+            ]);
+            put('src/utils/db.ts', ['export const getPauseState = { get(): { paused: number } { return { paused: 0 }; } };']);
+            put('src/signer.ts', [
+                "import { Wallet } from 'ethers';",
+                'export async function signFor(w: Wallet): Promise<void> {',
+                '    await w.sendTransaction({ to: w.address, value: 0n });',
+                '}',
+            ]);
+            const head = [
+                "import { Contract, JsonRpcProvider, Wallet } from 'ethers';",
+                "import { acquireProcessLock, defaultLockDir, tryAcquireThenRelease } from '../src/utils/processLock';",
+                "import { getPauseState } from '../src/utils/db';",
+                "import { signFor } from '../src/signer';",
+                "const provider = new JsonRpcProvider('http://127.0.0.1:1');",
+                "const wallet = new Wallet('0x' + '11'.repeat(32), provider);",
+                'void Contract; void acquireProcessLock; void defaultLockDir; void tryAcquireThenRelease; void getPauseState; void signFor;',
+            ];
+            const SEND = '    await wallet.sendTransaction({ to: wallet.address, value: 0n });';
+            const ACQUIRE = '    acquireProcessLock(defaultLockDir(), wallet.address);';
+            const PAUSE = '    if (getPauseState.get().paused) return;';
+            const script = (name: string, body: string[], tail: string[] = ['main(true).catch(() => undefined);']): void =>
+                put(`scripts/${name}.ts`, [...head, 'async function main(flag: boolean): Promise<void> {', '    void flag;', ...body, '}', ...tail]);
 
-        script('holds', [ACQUIRE, PAUSE, SEND]);
-        script('holds-no-pause', [ACQUIRE, SEND]);
-        script('query', ['    const { held } = tryAcquireThenRelease(defaultLockDir(), wallet.address);', '    if (held) return;', SEND]);
-        script('query-then-hold', ['    if (tryAcquireThenRelease(defaultLockDir(), wallet.address).held) return;', ACQUIRE, SEND]);
-        script('none', [SEND]);
-        script('late', [SEND, ACQUIRE]);
-        script('branch', ['    if (flag) acquireProcessLock(defaultLockDir(), wallet.address);', SEND]);
-        script('delegated', [ACQUIRE, PAUSE, '    await signFor(wallet);']);
-        script('delegated-unlocked', ['    await signFor(wallet);']);
-        script('helper', [ACQUIRE, '    await sign();'], ['async function sign(): Promise<void> {', SEND, '}', 'main(true).catch(() => undefined);']);
-        script('callback', [ACQUIRE, '    await run(async () => {', '    ' + SEND, '    });'], ['async function run(f: () => Promise<void>): Promise<void> { await f(); }', 'main(true).catch(() => undefined);']);
-        script('try-rethrow', ['    try {', '    ' + ACQUIRE, '    } catch (e) {', '        throw e;', '    }', SEND]);
-        script('try-swallow', ['    try {', '    ' + ACQUIRE, '    } catch {', '        void 0;', '    }', SEND]);
-        script('contract-signer', ["    const t = new Contract(wallet.address, ['function approve(address,uint256) returns (bool)'], wallet);", '    await t.approve(wallet.address, 1n);']);
-        script('read-only', [
-            "    const t = new Contract(wallet.address, ['function balanceOf(address) view returns (uint256)'], wallet);",
-            '    await t.balanceOf(wallet.address);',
-            "    const p = new Contract(wallet.address, ['function approve(address,uint256) returns (bool)'], provider);",
-            '    await p.approve.staticCall(wallet.address, 1n);',
-            '    await provider.getBalance(wallet.address);',
-        ]);
+            script('holds', [ACQUIRE, PAUSE, SEND]);
+            script('holds-no-pause', [ACQUIRE, SEND]);
+            script('query', ['    const { held } = tryAcquireThenRelease(defaultLockDir(), wallet.address);', '    if (held) return;', SEND]);
+            script('query-then-hold', ['    if (tryAcquireThenRelease(defaultLockDir(), wallet.address).held) return;', ACQUIRE, SEND]);
+            script('none', [SEND]);
+            script('late', [SEND, ACQUIRE]);
+            script('branch', ['    if (flag) acquireProcessLock(defaultLockDir(), wallet.address);', SEND]);
+            script('delegated', [ACQUIRE, PAUSE, '    await signFor(wallet);']);
+            script('delegated-unlocked', ['    await signFor(wallet);']);
+            script('helper', [ACQUIRE, '    await sign();'], ['async function sign(): Promise<void> {', SEND, '}', 'main(true).catch(() => undefined);']);
+            script(
+                'callback',
+                [ACQUIRE, '    await run(async () => {', '    ' + SEND, '    });'],
+                ['async function run(f: () => Promise<void>): Promise<void> { await f(); }', 'main(true).catch(() => undefined);'],
+            );
+            script('try-rethrow', ['    try {', '    ' + ACQUIRE, '    } catch (e) {', '        throw e;', '    }', SEND]);
+            script('try-swallow', ['    try {', '    ' + ACQUIRE, '    } catch {', '        void 0;', '    }', SEND]);
+            script('contract-signer', [
+                "    const t = new Contract(wallet.address, ['function approve(address,uint256) returns (bool)'], wallet);",
+                '    await t.approve(wallet.address, 1n);',
+            ]);
+            script('read-only', [
+                "    const t = new Contract(wallet.address, ['function balanceOf(address) view returns (uint256)'], wallet);",
+                '    await t.balanceOf(wallet.address);',
+                "    const p = new Contract(wallet.address, ['function approve(address,uint256) returns (bool)'], provider);",
+                '    await p.approve.staticCall(wallet.address, 1n);',
+                '    await provider.getBalance(wallet.address);',
+            ]);
 
-        const run = buildScriptsProgram(root, { baseUrl: root, paths: { ethers: [path.join(REPO_ROOT, 'node_modules', 'ethers')] }, types: [] });
-        // The stub program type-loads the real ethers: the Signer and Contract predicates see real types.
-        expect(run.program.getSourceFiles().some((sf) => /[\\/]node_modules[\\/]ethers[\\/]/.test(sf.fileName)), 'ethers types resolved').toBe(true);
-        const rows = new SigningAnalysis(run).scriptRows();
-        expect(rows).toEqual(
-            sortRows([
-                { script: 'branch', lock: 'none', pauseRead: false },
-                { script: 'callback', lock: 'holds-lock', pauseRead: false },
-                { script: 'contract-signer', lock: 'none', pauseRead: false },
-                { script: 'delegated', lock: 'holds-lock', pauseRead: true },
-                { script: 'delegated-unlocked', lock: 'none', pauseRead: false },
-                { script: 'helper', lock: 'holds-lock', pauseRead: false },
-                { script: 'holds', lock: 'holds-lock', pauseRead: true },
-                { script: 'holds-no-pause', lock: 'holds-lock', pauseRead: false },
-                { script: 'late', lock: 'none', pauseRead: false },
-                { script: 'none', lock: 'none', pauseRead: false },
-                { script: 'query', lock: 'status-query-only', pauseRead: false },
-                { script: 'query-then-hold', lock: 'holds-lock', pauseRead: false },
-                { script: 'try-rethrow', lock: 'holds-lock', pauseRead: false },
-                { script: 'try-swallow', lock: 'none', pauseRead: false },
-            ]),
-        );
-    });
+            const run = buildScriptsProgram(root, { baseUrl: root, paths: { ethers: [path.join(REPO_ROOT, 'node_modules', 'ethers')] }, types: [] });
+            // The stub program type-loads the real ethers: the Signer and Contract predicates see real types.
+            expect(
+                run.program.getSourceFiles().some((sf) => /[\\/]node_modules[\\/]ethers[\\/]/.test(sf.fileName)),
+                'ethers types resolved',
+            ).toBe(true);
+            const rows = new SigningAnalysis(run).scriptRows();
+            expect(rows).toEqual(
+                sortRows([
+                    { script: 'branch', lock: 'none', pauseRead: false },
+                    { script: 'callback', lock: 'holds-lock', pauseRead: false },
+                    { script: 'contract-signer', lock: 'none', pauseRead: false },
+                    { script: 'delegated', lock: 'holds-lock', pauseRead: true },
+                    { script: 'delegated-unlocked', lock: 'none', pauseRead: false },
+                    { script: 'helper', lock: 'holds-lock', pauseRead: false },
+                    { script: 'holds', lock: 'holds-lock', pauseRead: true },
+                    { script: 'holds-no-pause', lock: 'holds-lock', pauseRead: false },
+                    { script: 'late', lock: 'none', pauseRead: false },
+                    { script: 'none', lock: 'none', pauseRead: false },
+                    { script: 'query', lock: 'status-query-only', pauseRead: false },
+                    { script: 'query-then-hold', lock: 'holds-lock', pauseRead: false },
+                    { script: 'try-rethrow', lock: 'holds-lock', pauseRead: false },
+                    { script: 'try-swallow', lock: 'none', pauseRead: false },
+                ]),
+            );
+        },
+    );
 });

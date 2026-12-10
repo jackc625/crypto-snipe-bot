@@ -33,46 +33,52 @@ import { opEntries } from './fixtures/AUD-EXIT-002-position';
 import { BLOCK_MS, TAKEOVER_WINDOW_MS, dispatchExit, driveWallet, heldT, heldU, routineFallbackOfU, senderOf } from './fixtures/AUD-TX-036-takeover';
 
 describe('AUD-TX-050: the bloXroute anti-rug taker reads a lender that mines after its confirm window as landed-not-ours', () => {
-    it('bloxroute-taker-lender-mined-after-window-read-landed-not-ours: the lender\'s public transaction mines after the taker\'s confirm window; the anti-rug sell is re-signed on the next nonce and lands', { timeout: 300_000 }, async (ctx) => {
-        const { sc, tradeId: tTradeId } = await heldT('bsc');
-        const { node } = sc;
-        expect(sc.ctx.chain.mevStrategy).toBe('bloxroute');
-        // T's router allowance is in place, so the anti-rug exit's first transaction is its sell.
-        node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
-        const { u, tradeId: uTradeId } = await heldU(sc);
-        const r = await routineFallbackOfU(sc, u, uTradeId);
-        await driveWallet(sc, { forMs: 6_000, held: r.held });
-        const d = await dispatchExit(sc, sc.dex, sc.token, sc.feeTier, tTradeId);
-        const wallet = sc.wallet.address.toLowerCase();
-        const tSells = () => node.submitted.slice(d.from).filter((s) => senderOf(s) === wallet && s.tx.to?.toLowerCase() === sc.dex.swapRouterAddress.toLowerCase());
-        const isTaker = (s: { route: string; tx: { nonce: number; to?: string | null; from?: string | null } }) => s.route === 'bloxroute' && s.tx.nonce === r.stuckNonce && s.tx.to?.toLowerCase() === sc.dex.swapRouterAddress.toLowerCase();
-        // The taker's relay transaction is kept out of blocks (held from the block it first appears in).
-        await driveWallet(sc, { forMs: 60_000, held: r.held, until: () => tSells().some(isTaker), holdIf: (s) => isTaker(s) });
-        const taker = tSells().find(isTaker);
-        if (!taker) throw new Error('setup: T\'s anti-rug sell was not relayed through bloXroute on the lent nonce');
-        r.held.add(taker.hash);
-        // The taker's confirm window ends with neither transaction in a block (the grant stays unsettled).
-        await driveWallet(sc, { forMs: 90_000, held: r.held, until: () => opEntries('tx.takeover.not-landed').length > 0 });
-        expect(opEntries('tx.takeover.not-landed').length).toBe(1);
-        expect(opEntries('mev.reconcile.landed-not-ours').length).toBe(0);
-        // The next block, inside the helper's reconcile window: the lender's public transaction mines.
-        await stepFor(BLOCK_MS.bsc, 50);
-        node.mine({ include: [r.fallback.hash] });
-        expect(node.statusOf(r.fallback.hash)).toBe('mined');
-        r.held.delete(r.fallback.hash);
-        await driveWallet(sc, { forMs: TAKEOVER_WINDOW_MS, held: r.held, until: () => d.settled() && r.result() !== undefined });
-        const resold = tSells().filter((s) => s.tx.nonce === r.stuckNonce + 1 && node.statusOf(s.hash) === 'mined');
+    it(
+        "bloxroute-taker-lender-mined-after-window-read-landed-not-ours: the lender's public transaction mines after the taker's confirm window; the anti-rug sell is re-signed on the next nonce and lands",
+        { timeout: 300_000 },
+        async (ctx) => {
+            const { sc, tradeId: tTradeId } = await heldT('bsc');
+            const { node } = sc;
+            expect(sc.ctx.chain.mevStrategy).toBe('bloxroute');
+            // T's router allowance is in place, so the anti-rug exit's first transaction is its sell.
+            node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
+            const { u, tradeId: uTradeId } = await heldU(sc);
+            const r = await routineFallbackOfU(sc, u, uTradeId);
+            await driveWallet(sc, { forMs: 6_000, held: r.held });
+            const d = await dispatchExit(sc, sc.dex, sc.token, sc.feeTier, tTradeId);
+            const wallet = sc.wallet.address.toLowerCase();
+            const tSells = () =>
+                node.submitted.slice(d.from).filter((s) => senderOf(s) === wallet && s.tx.to?.toLowerCase() === sc.dex.swapRouterAddress.toLowerCase());
+            const isTaker = (s: { route: string; tx: { nonce: number; to?: string | null; from?: string | null } }) =>
+                s.route === 'bloxroute' && s.tx.nonce === r.stuckNonce && s.tx.to?.toLowerCase() === sc.dex.swapRouterAddress.toLowerCase();
+            // The taker's relay transaction is kept out of blocks (held from the block it first appears in).
+            await driveWallet(sc, { forMs: 60_000, held: r.held, until: () => tSells().some(isTaker), holdIf: (s) => isTaker(s) });
+            const taker = tSells().find(isTaker);
+            if (!taker) throw new Error("setup: T's anti-rug sell was not relayed through bloXroute on the lent nonce");
+            r.held.add(taker.hash);
+            // The taker's confirm window ends with neither transaction in a block (the grant stays unsettled).
+            await driveWallet(sc, { forMs: 90_000, held: r.held, until: () => opEntries('tx.takeover.not-landed').length > 0 });
+            expect(opEntries('tx.takeover.not-landed').length).toBe(1);
+            expect(opEntries('mev.reconcile.landed-not-ours').length).toBe(0);
+            // The next block, inside the helper's reconcile window: the lender's public transaction mines.
+            await stepFor(BLOCK_MS.bsc, 50);
+            node.mine({ include: [r.fallback.hash] });
+            expect(node.statusOf(r.fallback.hash)).toBe('mined');
+            r.held.delete(r.fallback.hash);
+            await driveWallet(sc, { forMs: TAKEOVER_WINDOW_MS, held: r.held, until: () => d.settled() && r.result() !== undefined });
+            const resold = tSells().filter((s) => s.tx.nonce === r.stuckNonce + 1 && node.statusOf(s.hash) === 'mined');
 
-        // closes-finding: AUD-TX-050
-        fixedBug(ctx, 'AUD-TX-050', {
-            claim: 'bloxroute-taker-lender-mined-after-window-read-landed-not-ours',
-            correct: { lostRace: true, soldOnNextNonce: true, fallbackSkipped: 0, landedNotOurs: 0 },
-            actual: {
-                lostRace: opEntries('tx.takeover.lost-race').length > 0,
-                soldOnNextNonce: resold.length === 1,
-                fallbackSkipped: opEntries('exit.fallback.failsafe.inconclusive').length,
-                landedNotOurs: opEntries('mev.reconcile.landed-not-ours').length,
-            },
-        });
-    });
+            // closes-finding: AUD-TX-050
+            fixedBug(ctx, 'AUD-TX-050', {
+                claim: 'bloxroute-taker-lender-mined-after-window-read-landed-not-ours',
+                correct: { lostRace: true, soldOnNextNonce: true, fallbackSkipped: 0, landedNotOurs: 0 },
+                actual: {
+                    lostRace: opEntries('tx.takeover.lost-race').length > 0,
+                    soldOnNextNonce: resold.length === 1,
+                    fallbackSkipped: opEntries('exit.fallback.failsafe.inconclusive').length,
+                    landedNotOurs: opEntries('mev.reconcile.landed-not-ours').length,
+                },
+            });
+        },
+    );
 });

@@ -58,7 +58,9 @@ import { fixedBug } from '../harness/fixedBug';
 import { createScenario, stepUntil, v3AmountOut, type Scenario } from '../harness/world';
 import { buyAndMine, listen, opEntries, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 
-const V3_POOL = new Interface(['event Collect(address indexed owner, address recipient, int24 indexed tickLower, int24 indexed tickUpper, uint128 amount0, uint128 amount1)']);
+const V3_POOL = new Interface([
+    'event Collect(address indexed owner, address recipient, int24 indexed tickLower, int24 indexed tickUpper, uint128 amount0, uint128 amount1)',
+]);
 const ERC20 = new Interface(['function balanceOf(address) view returns (uint256)']);
 const ACTOR = new Wallet(ethers.id('realpath.AUD-ANTIRUG-006.lp-actor'));
 
@@ -79,7 +81,11 @@ function setPool(sc: Scenario<'v3'>, reserves: { weth: bigint; token: bigint }, 
     sc.reserves.token = reserves.token;
     const wethIs0 = sc.weth.toLowerCase() < sc.token.toLowerCase();
     const [r0, r1] = wethIs0 ? [reserves.weth, reserves.token] : [reserves.token, reserves.weth];
-    sc.node.setRead(sc.pair, 'slot0()', encodeResult(['uint160', 'int24', 'uint16', 'uint16', 'uint16', 'uint8', 'bool'], [isqrt((r1 << 192n) / r0), 0, 0, 1, 1, 0, true]));
+    sc.node.setRead(
+        sc.pair,
+        'slot0()',
+        encodeResult(['uint160', 'int24', 'uint16', 'uint16', 'uint16', 'uint8', 'bool'], [isqrt((r1 << 192n) / r0), 0, 0, 1, 1, 0, true]),
+    );
     sc.node.setRead(sc.pair, 'liquidity()', encodeResult(['uint128'], [liquidity ?? isqrt(r0 * r1)]));
 }
 
@@ -87,7 +93,16 @@ function setPool(sc: Scenario<'v3'>, reserves: { weth: bigint; token: bigint }, 
 async function collectLog(sc: Scenario<'v3'>, owner: string = ACTOR.address): Promise<Log> {
     const { node } = sc;
     node.setBalance(ACTOR.address, ethers.parseEther('1'));
-    const raw = await ACTOR.signTransaction({ chainId: 1, nonce: node.minedCount(ACTOR.address), to: labelAddress('AUD-ANTIRUG-006.position-holder'), value: 0n, gasLimit: 100_000n, type: 2, maxFeePerGas: 100_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n });
+    const raw = await ACTOR.signTransaction({
+        chainId: 1,
+        nonce: node.minedCount(ACTOR.address),
+        to: labelAddress('AUD-ANTIRUG-006.position-holder'),
+        value: 0n,
+        gasLimit: 100_000n,
+        type: 2,
+        maxFeePerGas: 100_000_000_000n,
+        maxPriorityFeePerGas: 1_000_000_000n,
+    });
     const hash = node.addForeignTransaction(raw);
     const ev = V3_POOL.encodeEventLog('Collect', [owner, ACTOR.address, -887220, 887220, 1_000n, 1_000n]);
     const block = node.mine({ include: [hash], logs: [{ address: sc.pair, topics: ev.topics, data: ev.data, transactionHash: hash }] });
@@ -110,7 +125,7 @@ interface Evaluation {
 
 /** The real detector evaluation of a real Collect (owner `owner`) on the bot's registered position. */
 async function evaluate(sc: Scenario<'v3'>, owner?: string): Promise<Evaluation> {
-    const position = sc.graph.detector.getRegisteredPositions('eth').find((p) => p.tokenAddress.toLowerCase() === sc.token.toLowerCase());
+    const position = sc.graph.registry.getRegisteredPositions('eth').find((p) => p.tokenAddress.toLowerCase() === sc.token.toLowerCase());
     expect(position, 'the bot registered the position with anti-rug').toBeDefined();
     const log = await collectLog(sc, owner);
     const evaluation = (await stepUntil(sc.graph.detector.evaluateRugSignals(sc.ctx, position!, log))) as Evaluation;
@@ -120,7 +135,12 @@ async function evaluate(sc: Scenario<'v3'>, owner?: string): Promise<Evaluation>
 
 /** The wallet's token balance, read as the detector reads it. */
 async function heldRaw(sc: Scenario<'v3'>): Promise<bigint> {
-    return BigInt(ERC20.decodeFunctionResult('balanceOf', (await stepUntil(sc.ctx.httpProvider.call({ to: sc.token, data: ERC20.encodeFunctionData('balanceOf', [sc.wallet.address]) }))))[0] as bigint);
+    return BigInt(
+        ERC20.decodeFunctionResult(
+            'balanceOf',
+            await stepUntil(sc.ctx.httpProvider.call({ to: sc.token, data: ERC20.encodeFunctionData('balanceOf', [sc.wallet.address]) })),
+        )[0] as bigint,
+    );
 }
 
 async function signal3(sc: Scenario<'v3'>): Promise<Signal3> {

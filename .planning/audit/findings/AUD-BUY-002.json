@@ -321,6 +321,99 @@
     "phase": "24",
     "note": "Outcome from chain truth after any post-submit error (D-12): landed buys recorded and armed, under their intent identity (PositionRef) while the trades table refuses the write, rebound in one step; closed-before-row records; twelve claims fixedBug",
     "test_id": "AUD-BUY-002",
-    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-BUY-002.json"
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-BUY-002.json",
+    "assertion_edits": [
+      {
+        "claim": "late-landing-after-throw-resolved-failed",
+        "proof_correct_sha256": "9dcc6b79aa1188a013ec730e25390f7cd43fdc1e310f27639dfa4bbb41d594e7",
+        "proof_actual_sha256": "81496ba45260e5d85820dfa99f8f9bb23f00844c5c846af869131d1abbe6b801",
+        "head_correct_sha256": "9dcc6b79aa1188a013ec730e25390f7cd43fdc1e310f27639dfa4bbb41d594e7",
+        "head_actual_sha256": "81496ba45260e5d85820dfa99f8f9bb23f00844c5c846af869131d1abbe6b801",
+        "commits": [
+          "081e7eb2025855ec25ea0b06d91827096cf21869"
+        ],
+        "verdict": "equivalent",
+        "reviewed_by": "wave-W4 gate",
+        "note": "Phase 25 close (25-REVIEW WR-91/WR-90), recorded by the orchestrator at the operator's request (\"please no agent right now. Just do it yourself\"), independent of the fix authors (the 25-17, 25-19 and 25-20 executors and the review fixer). The edit is outside the fixedBug call text, so proof and HEAD hashes are equal: the helper armed() (used directly and through transientWriteFault) and the local registered changed only from sc.graph.detector.getRegisteredPositions(...) to sc.graph.registry.getRegisteredPositions(...) in 081e7eb2 (25-17, CLEAN-03). getRegisteredPositions moved byte-identical from the detector to src/anti-rug/registry.ts and reads the same positionRegistry the detector writes in registerAntiRugPosition, and the harness graph loads the one registry module the detector imports (registerSingleton('antiRugRegistry') refuses a second instance), so claim late-landing-after-throw-resolved-failed reads the same state through the same function: equivalent, as the W3 gate recorded for AUD-ANTIRUG-008."
+      },
+      {
+        "claim": "v2-db-write-error-after-landing",
+        "proof_correct_sha256": "8b2121f6c2b7545f03f3c1bb3560f84c1f48305e403ec8b3523ad820e768ed74",
+        "proof_actual_sha256": "e5c6fde86910ded72db5cc7afc32f850440d4ef7caa5dbb69f5bdc0d3e39cb3b",
+        "head_correct_sha256": "8b2121f6c2b7545f03f3c1bb3560f84c1f48305e403ec8b3523ad820e768ed74",
+        "head_actual_sha256": "e5c6fde86910ded72db5cc7afc32f850440d4ef7caa5dbb69f5bdc0d3e39cb3b",
+        "commits": [
+          "081e7eb2025855ec25ea0b06d91827096cf21869"
+        ],
+        "verdict": "equivalent",
+        "reviewed_by": "wave-W4 gate",
+        "note": "Phase 25 close (25-REVIEW WR-91/WR-90), recorded by the orchestrator at the operator's request (\"please no agent right now. Just do it yourself\"), independent of the fix authors (the 25-17, 25-19 and 25-20 executors and the review fixer). The edit is outside the fixedBug call text, so proof and HEAD hashes are equal: the helper armed() (used directly and through transientWriteFault) and the local registered changed only from sc.graph.detector.getRegisteredPositions(...) to sc.graph.registry.getRegisteredPositions(...) in 081e7eb2 (25-17, CLEAN-03). getRegisteredPositions moved byte-identical from the detector to src/anti-rug/registry.ts and reads the same positionRegistry the detector writes in registerAntiRugPosition, and the harness graph loads the one registry module the detector imports (registerSingleton('antiRugRegistry') refuses a second instance), so claim v2-db-write-error-after-landing reads the same state through the same function: equivalent, as the W3 gate recorded for AUD-ANTIRUG-008."
+      },
+      {
+        "claim": "v3-db-write-error-after-landing",
+        "proof_correct_sha256": "8b2121f6c2b7545f03f3c1bb3560f84c1f48305e403ec8b3523ad820e768ed74",
+        "proof_actual_sha256": "e5c6fde86910ded72db5cc7afc32f850440d4ef7caa5dbb69f5bdc0d3e39cb3b",
+        "head_correct_sha256": "8b2121f6c2b7545f03f3c1bb3560f84c1f48305e403ec8b3523ad820e768ed74",
+        "head_actual_sha256": "e5c6fde86910ded72db5cc7afc32f850440d4ef7caa5dbb69f5bdc0d3e39cb3b",
+        "commits": [
+          "081e7eb2025855ec25ea0b06d91827096cf21869"
+        ],
+        "verdict": "equivalent",
+        "reviewed_by": "wave-W4 gate",
+        "note": "Phase 25 close (25-REVIEW WR-91/WR-90), recorded by the orchestrator at the operator's request (\"please no agent right now. Just do it yourself\"), independent of the fix authors (the 25-17, 25-19 and 25-20 executors and the review fixer). The edit is outside the fixedBug call text, so proof and HEAD hashes are equal: the helper armed() (used directly and through transientWriteFault) and the local registered changed only from sc.graph.detector.getRegisteredPositions(...) to sc.graph.registry.getRegisteredPositions(...) in 081e7eb2 (25-17, CLEAN-03). getRegisteredPositions moved byte-identical from the detector to src/anti-rug/registry.ts and reads the same positionRegistry the detector writes in registerAntiRugPosition, and the harness graph loads the one registry module the detector imports (registerSingleton('antiRugRegistry') refuses a second instance), so claim v3-db-write-error-after-landing reads the same state through the same function: equivalent, as the W3 gate recorded for AUD-ANTIRUG-008."
+      },
+      {
+        "claim": "v2-db-write-error-persistent",
+        "proof_correct_sha256": "892379b05e351c044d8476c42d162949e4a9ad794bd191e3a02af4f0c8d09b6c",
+        "proof_actual_sha256": "827b2c26c21fc55977b7d4af26ecc116f5d38cf1ab50e8604c4a8efc03592e93",
+        "head_correct_sha256": "892379b05e351c044d8476c42d162949e4a9ad794bd191e3a02af4f0c8d09b6c",
+        "head_actual_sha256": "827b2c26c21fc55977b7d4af26ecc116f5d38cf1ab50e8604c4a8efc03592e93",
+        "commits": [
+          "081e7eb2025855ec25ea0b06d91827096cf21869"
+        ],
+        "verdict": "equivalent",
+        "reviewed_by": "wave-W4 gate",
+        "note": "Phase 25 close (25-REVIEW WR-91/WR-90), recorded by the orchestrator at the operator's request (\"please no agent right now. Just do it yourself\"), independent of the fix authors (the 25-17, 25-19 and 25-20 executors and the review fixer). The edit is outside the fixedBug call text, so proof and HEAD hashes are equal: the helper armed() (used directly and through transientWriteFault) and the local registered changed only from sc.graph.detector.getRegisteredPositions(...) to sc.graph.registry.getRegisteredPositions(...) in 081e7eb2 (25-17, CLEAN-03). getRegisteredPositions moved byte-identical from the detector to src/anti-rug/registry.ts and reads the same positionRegistry the detector writes in registerAntiRugPosition, and the harness graph loads the one registry module the detector imports (registerSingleton('antiRugRegistry') refuses a second instance), so claim v2-db-write-error-persistent reads the same state through the same function: equivalent, as the W3 gate recorded for AUD-ANTIRUG-008."
+      },
+      {
+        "claim": "v2-db-write-error-persistent-rug-sells",
+        "proof_correct_sha256": "7bd7a23bc208480727cec0669b5af7b00088cde5539691b3f2ee5d62e8894c29",
+        "proof_actual_sha256": "93e7ceb000539975b83154b6a31ad61a2b8b70d0df3698af9bab63ca5660791e",
+        "head_correct_sha256": "7bd7a23bc208480727cec0669b5af7b00088cde5539691b3f2ee5d62e8894c29",
+        "head_actual_sha256": "93e7ceb000539975b83154b6a31ad61a2b8b70d0df3698af9bab63ca5660791e",
+        "commits": [
+          "081e7eb2025855ec25ea0b06d91827096cf21869"
+        ],
+        "verdict": "equivalent",
+        "reviewed_by": "wave-W4 gate",
+        "note": "Phase 25 close (25-REVIEW WR-91/WR-90), recorded by the orchestrator at the operator's request (\"please no agent right now. Just do it yourself\"), independent of the fix authors (the 25-17, 25-19 and 25-20 executors and the review fixer). The edit is outside the fixedBug call text, so proof and HEAD hashes are equal: the helper armed() (used directly and through transientWriteFault) and the local registered changed only from sc.graph.detector.getRegisteredPositions(...) to sc.graph.registry.getRegisteredPositions(...) in 081e7eb2 (25-17, CLEAN-03). getRegisteredPositions moved byte-identical from the detector to src/anti-rug/registry.ts and reads the same positionRegistry the detector writes in registerAntiRugPosition, and the harness graph loads the one registry module the detector imports (registerSingleton('antiRugRegistry') refuses a second instance), so claim v2-db-write-error-persistent-rug-sells reads the same state through the same function: equivalent, as the W3 gate recorded for AUD-ANTIRUG-008."
+      },
+      {
+        "claim": "v2-db-write-error-persistent-stoploss-sells",
+        "proof_correct_sha256": "dec751e404770636e851c2df43b96d7d882d8c31950d38c09862cdc6982961b2",
+        "proof_actual_sha256": "f4ff190133f055fdf33a4764bc9405513a4cdae1aaa78353b9758aec31364c37",
+        "head_correct_sha256": "dec751e404770636e851c2df43b96d7d882d8c31950d38c09862cdc6982961b2",
+        "head_actual_sha256": "f4ff190133f055fdf33a4764bc9405513a4cdae1aaa78353b9758aec31364c37",
+        "commits": [
+          "081e7eb2025855ec25ea0b06d91827096cf21869"
+        ],
+        "verdict": "equivalent",
+        "reviewed_by": "wave-W4 gate",
+        "note": "Phase 25 close (25-REVIEW WR-91/WR-90), recorded by the orchestrator at the operator's request (\"please no agent right now. Just do it yourself\"), independent of the fix authors (the 25-17, 25-19 and 25-20 executors and the review fixer). The edit is outside the fixedBug call text, so proof and HEAD hashes are equal: the helper armed() (used directly and through transientWriteFault) and the local registered changed only from sc.graph.detector.getRegisteredPositions(...) to sc.graph.registry.getRegisteredPositions(...) in 081e7eb2 (25-17, CLEAN-03). getRegisteredPositions moved byte-identical from the detector to src/anti-rug/registry.ts and reads the same positionRegistry the detector writes in registerAntiRugPosition, and the harness graph loads the one registry module the detector imports (registerSingleton('antiRugRegistry') refuses a second instance), so claim v2-db-write-error-persistent-stoploss-sells reads the same state through the same function: equivalent, as the W3 gate recorded for AUD-ANTIRUG-008."
+      },
+      {
+        "claim": "v2-db-write-error-persistent-sold-before-row",
+        "proof_correct_sha256": "e190f994ab043b2a72167c91f9eefbb5b7334861c82f8e0f790bb72e13ca6ce8",
+        "proof_actual_sha256": "7d92bd1ce5185388ec861ca9dd0ba3448c5dd64a2b3a69db6b74475b3d70c8ef",
+        "head_correct_sha256": "e190f994ab043b2a72167c91f9eefbb5b7334861c82f8e0f790bb72e13ca6ce8",
+        "head_actual_sha256": "7d92bd1ce5185388ec861ca9dd0ba3448c5dd64a2b3a69db6b74475b3d70c8ef",
+        "commits": [
+          "081e7eb2025855ec25ea0b06d91827096cf21869"
+        ],
+        "verdict": "equivalent",
+        "reviewed_by": "wave-W4 gate",
+        "note": "Phase 25 close (25-REVIEW WR-91/WR-90), recorded by the orchestrator at the operator's request (\"please no agent right now. Just do it yourself\"), independent of the fix authors (the 25-17, 25-19 and 25-20 executors and the review fixer). The edit is outside the fixedBug call text, so proof and HEAD hashes are equal: the helper armed() (used directly and through transientWriteFault) and the local registered changed only from sc.graph.detector.getRegisteredPositions(...) to sc.graph.registry.getRegisteredPositions(...) in 081e7eb2 (25-17, CLEAN-03). getRegisteredPositions moved byte-identical from the detector to src/anti-rug/registry.ts and reads the same positionRegistry the detector writes in registerAntiRugPosition, and the harness graph loads the one registry module the detector imports (registerSingleton('antiRugRegistry') refuses a second instance), so claim v2-db-write-error-persistent-sold-before-row reads the same state through the same function: equivalent, as the W3 gate recorded for AUD-ANTIRUG-008."
+      }
+    ]
   }
 }

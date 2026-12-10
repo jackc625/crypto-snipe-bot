@@ -9,18 +9,20 @@
 //
 // PUBLIC SURFACE (consumed by Plans 19-04b / 19-04c / 19-05):
 //   - registerAntiRugPosition(ctx, dex, tokenAddress, pairOrPoolAddress, ref, feeTier, memoryBaseline?)
-//   - unregisterAntiRugPosition(chain, ref)
-//   - rebindAntiRugPosition(chain, from, to)   (plan 24-10: an intent-identity position gets its trade id)
 //   - startChainAntiRugListener(ctx)       — SKELETON; full lifecycle in 19-04c
 //   - getLogsForBackfill(ctx, fromBlock, toBlock, addresses, topics)
-//   - getRegisteredPositions(chain)        — flat list (resume/backfill helper)
+//
+// Plan 25-17 (CLEAN-03): the position registry and its state-only operations, unregisterAntiRugPosition,
+// rebindAntiRugPosition and getRegisteredPositions, live in ./registry (a state leaf the exit engine
+// imports instead of this module). This module binds registerAntiRugPosition there at load
+// (bindAntiRugArm, the last statement), for the exit engine's reorg-restore re-arm.
 //
 // TEST HOOK (private surface, exported with underscore prefix):
 //   - _setEvaluateRugSignalsForTesting(fn) — Plan 19-04b ships the real
 //     evaluateRugSignals; this plan's unit tests inject a spy via this hook
 //     because dispatchEvent calls evaluateRugSignals BEFORE 19-04b lands.
-//   - _resetRegistryForTesting()           — clears positionRegistry +
-//     chainState between unit tests so per-chain state doesn't bleed.
+//   - _resetRegistryForTesting()           — clears positionRegistry (through the registry's
+//     _resetRegistryStateForTesting) + chainState between unit tests so per-chain state doesn't bleed.
 //
 // DESIGN DECISIONS (see 19-04a-SUMMARY.md for the full rationale):
 //
@@ -78,13 +80,7 @@
 import { Contract, WebSocketProvider } from 'ethers';
 import type { Log } from 'ethers';
 import type { ChainContext, DexConfig } from '../chainRegistry';
-import {
-    PAIR_BURN_TOPIC,
-    PAIR_TRANSFER_TOPIC,
-    POOL_BURN_TOPIC,
-    POOL_COLLECT_TOPIC,
-    rugEventIdOf,
-} from './events';
+import { PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC, POOL_BURN_TOPIC, POOL_COLLECT_TOPIC, rugEventIdOf } from './events';
 import { loadLpBaseline, type LpBaselineReading } from './lpBaseline';
 import { asTradeId, positionKey, positionLabel, positionLogFields, type PositionRef } from '../utils/positionRef';
 import { isAddressAllowlisted } from './allowlist';
@@ -103,6 +99,22 @@ import { chunkRanges, getLogsChunked } from '../utils/logRange';
 import { withinRpcTimeout } from '../utils/boundedRequest';
 import { EPOCH } from '../guards/epoch';
 import { registerSingleton } from '../guards/singleton';
+// Plan 25-17 (CLEAN-03, R4): the position registry and the per-position state its teardown clears
+// live in the registry state leaf, which the exit engine imports instead of this module (cycle 1).
+import {
+    bindAntiRugArm,
+    escapeTickers,
+    getRegisteredPositions,
+    isRegistered,
+    pendingEscapes,
+    positionRegistry,
+    rugEvents,
+    stopEscapeTickerIfIdle,
+    _resetRegistryStateForTesting,
+    type PendingEscape,
+    type RegisteredPosition,
+    type RugEventState,
+} from './registry';
 
 const log = logger.child({ module: 'antiRug:detector' });
 
@@ -144,37 +156,6 @@ const HTTP_POLL_UNPROTECTED_FAILURES = 3;
 // ---------------------------------------------------------------------------
 // Types — registry + per-chain state
 // ---------------------------------------------------------------------------
-
-/**
- * One registered position. Plan 19-04b's `evaluateRugSignals` receives this
- * shape and uses it to look up the V2 reserves baseline vs current state,
- * the V3 active-liquidity baseline, and the fee tier for the V3 sell-sim.
- */
-export interface RegisteredPosition {
-    /**
-     * Phase 24 plan 24-10 Task 4 (AUD-BUY-002, OD-27, D-12): the position's identity, its trades row
-     * or, while that row cannot be written, its buy intent (keyed by positionKey).
-     */
-    ref: PositionRef;
-    /**
-     * A read-only mirror of `ref` for readers of the record (log lines, the dashboard, tests): the trade id
-     * of a trade reference, null for an intent reference. Never a registry key (positionKey(ref) is).
-     */
-    tradeId: number | null;
-    /** Where the baseline came from: the lp_baseline row, or a chain read held in memory (an intent reference). */
-    baselineSource: 'stored' | 'memory';
-    chain: string;
-    tokenAddress: string;
-    /** Lowercased pair (V2) or pool (V3) address. */
-    pairOrPoolAddress: string;
-    dex: DexConfig;
-    /** V3 fee tier (e.g. 3000); null for V2. */
-    feeTier: number | null;
-    /** Snapshot from Plan 19-01's lp_baseline table at buy success. */
-    baseline: LpBaselineRow;
-    /** Discriminator derived from `dex.dexType`. */
-    poolType: 'v2' | 'v3';
-}
 
 /**
  * Per-chain WS subscription state.
@@ -245,11 +226,6 @@ interface ChainAntiRugState {
 // ---------------------------------------------------------------------------
 
 registerSingleton('antiRugDetector', __filename, EPOCH);
-const positionRegistry = new Map<
-    string,
-    Map<string, RegisteredPosition[]>
->();
-
 const chainState = new Map<string, ChainAntiRugState>();
 
 // ---------------------------------------------------------------------------
@@ -339,61 +315,6 @@ function v3PositionKey(logEvent: Log): string {
 // Phase 24 plan 24-19 Task 1 (AUD-ANTIRUG-003, OD-47, D-40): one rug event, one action
 // ---------------------------------------------------------------------------
 
-/**
- * The matched logs of one transaction, for one position: one rug event (events.ts rugEventIdOf).
- *
- * Each log is evaluated ON ARRIVAL together with every earlier log of its event (no wait for the
- * block's other logs or the next block header: at confirmBlocks 0 the exit is dispatched from the
- * log whose evidence makes the verdict unsafe, as the per-log dispatch did). The first unsafe
- * verdict claims the event ('unsafe'): it starts the event's one confirm gate (or exit), and a
- * later log of the event is logged and ignored. A safe, allowlisted or unknown verdict leaves the
- * event open, so a later log of the same transaction re-evaluates with all the evidence; the event
- * is closed as handled-safe only once its block's logs are complete (the next block the detector
- * sees, or the end of an HTTP poll, which returns whole blocks). Before, every matched log started
- * its own confirm gate and exit and each counted toward the breaker, so one real removal (three
- * matched logs, UFV-06) tripped the default threshold of 3 by itself.
- */
-interface RugEventState {
-    id: string;
-    txHash: string;
-    blockNumber: number;
-    logs: Log[];
-    /**
-     * 'closed-unevaluated' (plan 24-24 Task 2, AUD-ANTIRUG-029): an evaluation that kept failing for
-     * retryBlocks blocks; alerted once (retryRugEvent), later logs of it are ignored.
-     */
-    status: 'open' | 'unsafe' | 'closed-safe' | 'closed-unevaluated';
-    /**
-     * Plan 24-19 Task 3 (AUD-ANTIRUG-021): an LP Transfer into the pair or to 0x0 (a step of a
-     * burn) that waited for its Burn. Judged by its own `to` when the block closes without one.
-     */
-    awaitingBurn: Log | null;
-    /**
-     * Plan 24-24 Task 2 (AUD-ANTIRUG-029, CR-11; AUD-ANTIRUG-030, CR-12): an evaluation of the event
-     * that ended without a verdict (its reads threw, or its claimed confirm gate could not start) and
-     * is run again, once per new block, while the event stays open (so the checkpoint stays below it),
-     * for at most retryBlocks blocks. null when no evaluation is owed.
-     */
-    retry: RugEventRetry | null;
-    /**
-     * Plan 24-31 Task 13 (AUD-ANTIRUG-039, CR-25, D-40): evaluations of the event running now (a log's
-     * evaluation in dispatchEvent, the V3 grace-timeout evaluation). The event is not closed while one
-     * runs, so an evaluation that ends without a verdict after the next block still owes its retry.
-     */
-    evaluating: number;
-}
-
-interface RugEventRetry {
-    /** The evaluation to run again (the last one that ended without a verdict). */
-    rerun: () => Promise<unknown>;
-    /** A run is owed (the last run ended without a verdict, or none ran yet). */
-    due: boolean;
-    /** New blocks seen while the retry is pending (the bound counts these). */
-    blocksSeen: number;
-    lastBlock: number | null;
-    inFlight: boolean;
-}
-
 /** What an evaluation is told about the rug event of the log it evaluates. */
 export interface RugEventHandle {
     readonly id: string;
@@ -414,9 +335,6 @@ export interface RugEventHandle {
     /** Plan 24-19 Task 3: this LP Transfer waits for the Burn that names the withdrawal's destination. */
     awaitBurn(transfer: Log): void;
 }
-
-/** Per chain: position -> (event id -> event). Keyed by the record, so a rebind keeps its events. */
-const rugEvents = new Map<string, Map<RegisteredPosition, Map<string, RugEventState>>>();
 
 /** The event state behind each handle given to an evaluation (the V3 grace timeout finds its event here). */
 const rugEventStates = new WeakMap<RugEventHandle, RugEventState>();
@@ -473,7 +391,16 @@ function rugEventFor(ctx: ChainContext, position: RegisteredPosition, logEvent: 
     const id = rugEventIdOf(positionKey(position.ref), logEvent);
     let ev = perPosition.get(id);
     if (!ev) {
-        ev = { id, txHash: (logEvent.transactionHash ?? '').toLowerCase(), blockNumber: logEvent.blockNumber, logs: [], status: 'open', awaitingBurn: null, retry: null, evaluating: 0 };
+        ev = {
+            id,
+            txHash: (logEvent.transactionHash ?? '').toLowerCase(),
+            blockNumber: logEvent.blockNumber,
+            logs: [],
+            status: 'open',
+            awaitingBurn: null,
+            retry: null,
+            evaluating: 0,
+        };
         perPosition.set(id, ev);
     }
     ensureRugEventTicker(ctx);
@@ -555,7 +482,17 @@ function closeCompleteRugEvents(ctx: ChainContext, block: number, opts: { replay
 }
 
 function logEventClosedSafe(chainName: string, position: RegisteredPosition, id: string, ev: RugEventState): void {
-    log.info({ ...positionLogFields(position.ref), chain: chainName, rugEventId: id, blockNumber: ev.blockNumber, logs: ev.logs.length, op: 'antirug.event.closed-safe' }, 'Anti-rug event complete with no unsafe verdict; later logs of it are ignored');
+    log.info(
+        {
+            ...positionLogFields(position.ref),
+            chain: chainName,
+            rugEventId: id,
+            blockNumber: ev.blockNumber,
+            logs: ev.logs.length,
+            op: 'antirug.event.closed-safe',
+        },
+        'Anti-rug event complete with no unsafe verdict; later logs of it are ignored',
+    );
 }
 
 /**
@@ -585,7 +522,16 @@ function retryRugEvent(ctx: ChainContext, position: RegisteredPosition, id: stri
         ev.retry = null;
         ev.status = 'closed-unevaluated';
         log.error(
-            { ...positionLogFields(position.ref), chain: chainName, token: position.tokenAddress, rugEventId: id, blockNumber: ev.blockNumber, txHash: ev.txHash, retryBlocks, op: 'antirug.event.evaluation-failed' },
+            {
+                ...positionLogFields(position.ref),
+                chain: chainName,
+                token: position.tokenAddress,
+                rugEventId: id,
+                blockNumber: ev.blockNumber,
+                txHash: ev.txHash,
+                retryBlocks,
+                op: 'antirug.event.evaluation-failed',
+            },
             'Anti-rug event could not be evaluated within retryBlocks blocks — closed unevaluated',
         );
         alertQuietly(
@@ -597,13 +543,25 @@ function retryRugEvent(ctx: ChainContext, position: RegisteredPosition, id: stri
     if (r.inFlight) return;
     r.due = false;
     r.inFlight = true;
-    log.info({ ...positionLogFields(position.ref), chain: chainName, rugEventId: id, block, attempt: r.blocksSeen, retryBlocks, op: 'antirug.event.retry' }, 'Anti-rug evaluation without a verdict run again on a new block');
+    log.info(
+        { ...positionLogFields(position.ref), chain: chainName, rugEventId: id, block, attempt: r.blocksSeen, retryBlocks, op: 'antirug.event.retry' },
+        'Anti-rug evaluation without a verdict run again on a new block',
+    );
     // The event's block stays in flight while the evaluation runs (the checkpoint stays below it).
     markInFlight(chainName, ev.blockNumber, true);
     void Promise.resolve()
         .then(r.rerun)
         .catch((err: unknown) => {
-            log.error({ ...positionLogFields(position.ref), chain: chainName, rugEventId: id, err: err instanceof Error ? err.message : String(err), op: 'antirug.event.retry-failed' }, 'Anti-rug evaluation retry threw');
+            log.error(
+                {
+                    ...positionLogFields(position.ref),
+                    chain: chainName,
+                    rugEventId: id,
+                    err: err instanceof Error ? err.message : String(err),
+                    op: 'antirug.event.retry-failed',
+                },
+                'Anti-rug evaluation retry threw',
+            );
             if (ev.status === 'open') r.due = true;
         })
         .finally(() => {
@@ -627,54 +585,16 @@ function ensureRugEventTicker(ctx: ChainContext): void {
 }
 
 function logTickerFailed(ctx: ChainContext, err: unknown): void {
-    log.error({ chain: ctx.chain.name, err: err instanceof Error ? err.message : String(err), op: 'antirug.event.ticker-failed' }, 'Anti-rug event block listener could not be installed; events stay open');
-}
-
-/** Forget a position's events (its registration ended). */
-function forgetRugEvents(chain: string, position: RegisteredPosition): void {
-    rugEvents.get(chain)?.delete(position);
-}
-
-/** The position is still registered (held and monitored). */
-function isRegistered(position: RegisteredPosition): boolean {
-    return positionRegistry.get(position.chain)?.get(position.pairOrPoolAddress)?.includes(position) ?? false;
+    log.error(
+        { chain: ctx.chain.name, err: err instanceof Error ? err.message : String(err), op: 'antirug.event.ticker-failed' },
+        'Anti-rug event block listener could not be installed; events stay open',
+    );
 }
 
 // ---------------------------------------------------------------------------
 // Phase 24 plan 24-19 Task 2 (AUD-ANTIRUG-004, OD-45, D-40, D-03, D-57): a failed escape is retried
 // ---------------------------------------------------------------------------
 
-/**
- * The anti-rug escape of one position: started by a confirmed unsafe verdict, kept until the escape
- * sells or the position genuinely closes (unregister). One attempt is in flight at a time per
- * position; a failed attempt (refused, timed out at its watchdog, thrown, or behind a stuck nonce it
- * could not take over, D-57) is retried on each new block, one attempt at a time on the anti-rug
- * path (executeFullSell 'anti-rug', priority lane), for at most `retryBlocks` blocks, then
- * `antirug.retry.exhausted` alerts and the position stays failed-held and monitored. Plan 24-27
- * (AUD-ANTIRUG-038, operator ruling D-453, refining D-40): a block counts toward `retryBlocks` only
- * while no attempt of the escape is running, so the window measures the time between attempts. Since
- * AUD-EXIT-032 one attempt may run to its exit's ladder bound (657 s on ETH), longer than the window
- * (25 x 12 s); before, its blocks counted too, so a long attempt that failed was never retried. Every
- * attempt carries the rug event id that started it, so the breaker counts the event
- * once however many attempts fail; a later rug event (another removal transaction) takes the escape
- * over with its own id and restarts the window. Before, the detector discarded the dispatch result
- * and kept no pending state, so a failed escape was never tried again (only a new LP log could
- * re-trigger it).
- */
-interface PendingEscape {
-    position: RegisteredPosition;
-    evaluation: RugEvaluation;
-    rugEventId: string | undefined;
-    /** Plan 24-19 Task 10 (AUD-DASH-003): the rug event's block, for the dry-run evidence row. */
-    eventBlock: number | undefined;
-    attempts: number;
-    blocksSeen: number;
-    lastBlock: number | null;
-    inFlight: boolean;
-}
-
-/** Per chain: the escapes still pending, keyed by the registered record. */
-const pendingEscapes = new Map<string, Map<RegisteredPosition, PendingEscape>>();
 /**
  * Plan 24-24 Task 3 (AUD-ANTIRUG-033, WR-20): per chain, the rug-event block of every confirm gate
  * that is armed (from its scheduling until it dispatches, de-trips, gives up or cannot install), keyed
@@ -700,11 +620,15 @@ function releaseGateHold(chainName: string, gate: object): void {
     perChain.delete(gate);
     if (perChain.size === 0) pendingGates.delete(chainName);
 }
-/** Per chain: the block listener that retries pending escapes, installed while any is pending. */
-const escapeTickers = new Map<string, { provider: ChainContext['httpProvider']; handler: (block: number) => void }>();
 
 /** A confirmed unsafe verdict starts (or joins) the position's escape. */
-async function startAntiRugEscape(ctx: ChainContext, position: RegisteredPosition, evaluation: RugEvaluation, rugEventId: string | undefined, eventBlock?: number): Promise<void> {
+async function startAntiRugEscape(
+    ctx: ChainContext,
+    position: RegisteredPosition,
+    evaluation: RugEvaluation,
+    rugEventId: string | undefined,
+    eventBlock?: number,
+): Promise<void> {
     const chainName = ctx.chain.name;
     let perChain = pendingEscapes.get(chainName);
     if (!perChain) {
@@ -721,7 +645,10 @@ async function startAntiRugEscape(ctx: ChainContext, position: RegisteredPositio
             pending.blocksSeen = 0;
         }
         if (pending.inFlight) {
-            log.info({ ...positionLogFields(position.ref), chain: chainName, rugEventId, op: 'antirug.escape.in-flight' }, 'Anti-rug escape already in flight for this position — no second attempt');
+            log.info(
+                { ...positionLogFields(position.ref), chain: chainName, rugEventId, op: 'antirug.escape.in-flight' },
+                'Anti-rug escape already in flight for this position — no second attempt',
+            );
             return;
         }
     } else {
@@ -746,7 +673,10 @@ async function attemptAntiRugEscape(ctx: ChainContext, pending: PendingEscape): 
             eventBlock: pending.eventBlock,
         });
     } catch (err) {
-        log.error({ ...positionLogFields(position.ref), chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.escape.threw' }, 'Anti-rug escape threw — treated as a failed attempt');
+        log.error(
+            { ...positionLogFields(position.ref), chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.escape.threw' },
+            'Anti-rug escape threw — treated as a failed attempt',
+        );
         outcome = 'failed';
     } finally {
         pending.inFlight = false;
@@ -757,12 +687,30 @@ async function attemptAntiRugEscape(ctx: ChainContext, pending: PendingEscape): 
     // escape), a deliberate non-sell, or a position no longer held.
     if (outcome !== 'failed' || !isRegistered(position) || !stillPending) {
         if (stillPending) perChain!.delete(position);
-        log.info({ ...positionLogFields(position.ref), chain: chainName, rugEventId: pending.rugEventId, outcome, attempts: pending.attempts, op: 'antirug.escape.done' }, 'Anti-rug escape ended');
+        log.info(
+            {
+                ...positionLogFields(position.ref),
+                chain: chainName,
+                rugEventId: pending.rugEventId,
+                outcome,
+                attempts: pending.attempts,
+                op: 'antirug.escape.done',
+            },
+            'Anti-rug escape ended',
+        );
         stopEscapeTickerIfIdle(chainName);
         return;
     }
     log.warn(
-        { ...positionLogFields(position.ref), chain: chainName, rugEventId: pending.rugEventId, attempts: pending.attempts, blocksSeen: pending.blocksSeen, retryBlocks: ctx.chain.antiRug.retryBlocks, op: 'antirug.escape.retry-pending' },
+        {
+            ...positionLogFields(position.ref),
+            chain: chainName,
+            rugEventId: pending.rugEventId,
+            attempts: pending.attempts,
+            blocksSeen: pending.blocksSeen,
+            retryBlocks: ctx.chain.antiRug.retryBlocks,
+            op: 'antirug.escape.retry-pending',
+        },
         'Anti-rug escape failed with the position still held — retried on the next block',
     );
     ensureEscapeTicker(ctx);
@@ -788,7 +736,15 @@ function onEscapeBlock(ctx: ChainContext, block: number): void {
         if (pending.blocksSeen > retryBlocks) {
             perChain.delete(position);
             log.error(
-                { ...positionLogFields(position.ref), chain: chainName, token: position.tokenAddress, rugEventId: pending.rugEventId, attempts: pending.attempts, retryBlocks, op: 'antirug.retry.exhausted' },
+                {
+                    ...positionLogFields(position.ref),
+                    chain: chainName,
+                    token: position.tokenAddress,
+                    rugEventId: pending.rugEventId,
+                    attempts: pending.attempts,
+                    retryBlocks,
+                    op: 'antirug.retry.exhausted',
+                },
                 'Anti-rug escape retries exhausted — position stays held and monitored',
             );
             alertQuietly(
@@ -797,7 +753,17 @@ function onEscapeBlock(ctx: ChainContext, block: number): void {
             );
             continue;
         }
-        log.info({ ...positionLogFields(position.ref), chain: chainName, rugEventId: pending.rugEventId, block, attempt: pending.attempts + 1, op: 'antirug.escape.retry' }, 'Anti-rug escape retried on a new block');
+        log.info(
+            {
+                ...positionLogFields(position.ref),
+                chain: chainName,
+                rugEventId: pending.rugEventId,
+                block,
+                attempt: pending.attempts + 1,
+                op: 'antirug.escape.retry',
+            },
+            'Anti-rug escape retried on a new block',
+        );
         void attemptAntiRugEscape(ctx, pending);
     }
     stopEscapeTickerIfIdle(chainName);
@@ -816,22 +782,21 @@ function ensureEscapeTicker(ctx: ChainContext): void {
 }
 
 function logEscapeTickerFailed(ctx: ChainContext, err: unknown): void {
-    log.error({ chain: ctx.chain.name, err: err instanceof Error ? err.message : String(err), op: 'antirug.escape.ticker-failed' }, 'Anti-rug escape block listener could not be installed; a failed escape is not retried');
-    alertQuietly(ctx, `*[ANTI-RUG RETRY UNAVAILABLE]* ${ctx.chain.name} — a failed anti-rug escape cannot be retried (no block listener). Check the held position now.`);
-}
-
-function stopEscapeTickerIfIdle(chainName: string): void {
-    const perChain = pendingEscapes.get(chainName);
-    if (perChain && perChain.size > 0) return;
-    pendingEscapes.delete(chainName);
-    const ticker = escapeTickers.get(chainName);
-    if (!ticker) return;
-    ticker.provider.off('block', ticker.handler);
-    escapeTickers.delete(chainName);
+    log.error(
+        { chain: ctx.chain.name, err: err instanceof Error ? err.message : String(err), op: 'antirug.escape.ticker-failed' },
+        'Anti-rug escape block listener could not be installed; a failed escape is not retried',
+    );
+    alertQuietly(
+        ctx,
+        `*[ANTI-RUG RETRY UNAVAILABLE]* ${ctx.chain.name} — a failed anti-rug escape cannot be retried (no block listener). Check the held position now.`,
+    );
 }
 
 /** Test hook: the pending escape of a position (by position key), if any. */
-export function _getPendingEscapeForTesting(chain: string, key: string): { attempts: number; blocksSeen: number; inFlight: boolean; rugEventId: string | undefined } | undefined {
+export function _getPendingEscapeForTesting(
+    chain: string,
+    key: string,
+): { attempts: number; blocksSeen: number; inFlight: boolean; rugEventId: string | undefined } | undefined {
     for (const p of pendingEscapes.get(chain)?.values() ?? []) {
         if (positionKey(p.position.ref) === key) return { attempts: p.attempts, blocksSeen: p.blocksSeen, inFlight: p.inFlight, rugEventId: p.rugEventId };
     }
@@ -854,12 +819,7 @@ export function _getPendingEscapeForTesting(chain: string, key: string): { attem
  * vs Plan 19-04a is that the DEFAULT value points to the real evaluator,
  * not the warn-only stub.
  */
-let evaluateRugSignalsShim: (
-    ctx: ChainContext,
-    position: RegisteredPosition,
-    logEvent: Log,
-    event?: RugEventHandle,
-) => Promise<unknown>;
+let evaluateRugSignalsShim: (ctx: ChainContext, position: RegisteredPosition, logEvent: Log, event?: RugEventHandle) => Promise<unknown>;
 
 // ---------------------------------------------------------------------------
 // Test hooks (underscore-prefixed exports)
@@ -874,12 +834,7 @@ let evaluateRugSignalsShim: (
  * shim outright.
  */
 export function _setEvaluateRugSignalsForTesting(
-    fn: (
-        ctx: ChainContext,
-        position: RegisteredPosition,
-        logEvent: Log,
-        event?: RugEventHandle,
-    ) => Promise<unknown>,
+    fn: (ctx: ChainContext, position: RegisteredPosition, logEvent: Log, event?: RugEventHandle) => Promise<unknown>,
 ): void {
     evaluateRugSignalsShim = fn;
 }
@@ -911,16 +866,14 @@ export function _resetRegistryForTesting(): void {
             state.httpPollTimer = null;
         }
     }
-    positionRegistry.clear();
     chainState.clear();
     pendingV3Burn.clear();
     v3NoLockSuppressionLogged.clear();
     for (const t of rugEventTickers.values()) t.provider.off('block', t.handler);
     rugEventTickers.clear();
-    rugEvents.clear();
-    for (const t of escapeTickers.values()) t.provider.off('block', t.handler);
-    escapeTickers.clear();
-    pendingEscapes.clear();
+    // Plan 25-17 (CLEAN-03): the registry, the rug events and the pending escapes (with their block
+    // listeners) live in ./registry; this stays the full anti-rug reset.
+    _resetRegistryStateForTesting();
     pendingGates.clear();
     checkpoints.clear();
     blockListenerAlerted.clear();
@@ -941,9 +894,7 @@ export function _clearPendingV3BurnForTesting(): void {
  * since plan 24-19 Task 8), or undefined. Used by Test 10d (LAST-WINS verification) to confirm the
  * latest Burn replaces the prior.
  */
-export function _getPendingV3BurnForTesting(
-    poolAddress: string,
-): PendingV3Burn | undefined {
+export function _getPendingV3BurnForTesting(poolAddress: string): PendingV3Burn | undefined {
     const pool = poolAddress.toLowerCase();
     let found: PendingV3Burn | undefined;
     for (const p of pendingV3Burn.values()) if (p.poolAddress === pool && (!found || p.burnBlockNumber >= found.burnBlockNumber)) found = p;
@@ -951,7 +902,7 @@ export function _getPendingV3BurnForTesting(
 }
 
 // ---------------------------------------------------------------------------
-// Public API: registerAntiRugPosition / unregisterAntiRugPosition / getRegisteredPositions
+// Public API: registerAntiRugPosition (unregister, rebind and the registry reads are in ./registry)
 // ---------------------------------------------------------------------------
 
 /**
@@ -1076,105 +1027,6 @@ export async function registerAntiRugPosition(
     await startChainAntiRugListener(ctx);
 }
 
-/**
- * Unregister a position from the anti-rug detector.
- *
- * Removes the entry by tradeId from whichever inner-map bucket holds it
- * across the chain's registry. If the bucket becomes empty, the address
- * key is deleted entirely so the filter address-list shrinks on the next
- * `startChainAntiRugListener` call.
- *
- * If the chain has zero positions remaining, the WS subscription is LEFT
- * RUNNING with an empty address list (saves reconnect cost on the next
- * buy; planner discretion per <interfaces>).
- *
- * Called from Plan 19-05's full-close cleanup hook at exitEngine.ts:504.
- */
-export function unregisterAntiRugPosition(
-    chain: string,
-    ref: PositionRef,
-): void {
-    const perChain = positionRegistry.get(chain);
-    if (!perChain) return;
-    const key = positionKey(ref);
-
-    for (const [addr, bucket] of perChain.entries()) {
-        const idx = bucket.findIndex((p) => positionKey(p.ref) === key);
-        if (idx !== -1) {
-            const [gone] = bucket.splice(idx, 1);
-            forgetRugEvents(chain, gone);
-            // Plan 24-19 Task 2: a genuine close ends the position's pending escape.
-            pendingEscapes.get(chain)?.delete(gone);
-            stopEscapeTickerIfIdle(chain);
-            if (bucket.length === 0) {
-                perChain.delete(addr);
-            }
-            log.info(
-                {
-                    ...positionLogFields(ref),
-                    chain,
-                    pair: addr,
-                    op: 'antirug.unregister',
-                },
-                'Anti-rug position unregistered',
-            );
-            return;
-        }
-    }
-
-    // Non-existent tradeId is a no-op (matches the plan's <behavior>).
-}
-
-/**
- * Phase 24 plan 24-10 Task 4 (AUD-BUY-002, OD-27, D-12): move a registered position to another
- * identity in place (an intent-identity position whose trades row was just written gets its trade
- * id): the registration, its subscription and its in-memory baseline stay; only the key and the
- * baseline's source change (the caller has stored the same reading for the new trade id). Returns
- * false when no position is registered under `from`. Synchronous, so the caller's rebind of the exit
- * monitor and this happen in one step.
- */
-export function rebindAntiRugPosition(chain: string, from: PositionRef, to: PositionRef): boolean {
-    const perChain = positionRegistry.get(chain);
-    if (!perChain) return false;
-    const key = positionKey(from);
-    for (const bucket of perChain.values()) {
-        const p = bucket.find((x) => positionKey(x.ref) === key);
-        if (!p) continue;
-        p.ref = to;
-        const tradeId = asTradeId(to);
-        p.tradeId = tradeId;
-        if (tradeId !== null) {
-            p.baselineSource = 'stored';
-            p.baseline = { ...p.baseline, tradeId };
-        }
-        log.info({ ...positionLogFields(to), from: positionKey(from), chain, pair: p.pairOrPoolAddress, op: 'antirug.rebind' }, 'Anti-rug position rebound to its trade row');
-        return true;
-    }
-    return false;
-}
-
-/**
- * Return a flat list of all positions registered on a chain.
- *
- * Consumed by:
- *   - This module's startChainAntiRugListener to build the address-union
- *     filter on every (re-)subscription.
- *   - Plan 19-04c's resumeAntiRugMonitoring path (`getLogs` backfill needs
- *     to know which addresses to query).
- *   - Plan 19-06's dashboard for the "open positions monitored" tile.
- */
-export function getRegisteredPositions(chain: string): RegisteredPosition[] {
-    const perChain = positionRegistry.get(chain);
-    if (!perChain) return [];
-    const out: RegisteredPosition[] = [];
-    for (const bucket of perChain.values()) {
-        for (const p of bucket) {
-            out.push(p);
-        }
-    }
-    return out;
-}
-
 // ---------------------------------------------------------------------------
 // Public API: startChainAntiRugListener — WS subscription SKELETON
 // ---------------------------------------------------------------------------
@@ -1211,10 +1063,7 @@ export function getRegisteredPositions(chain: string): RegisteredPosition[] {
  * this skeleton sets up the subscription only when at least one address
  * is registered to keep the test surface minimal).
  */
-export async function startChainAntiRugListener(
-    ctx: ChainContext,
-    opts: { resume?: boolean } = {},
-): Promise<void> {
+export async function startChainAntiRugListener(ctx: ChainContext, opts: { resume?: boolean } = {}): Promise<void> {
     const chainName = ctx.chain.name;
     // Phase 24 plan 24-24 Task 1 (AUD-ANTIRUG-028, CR-10): the restart resume's arm. The next backfill
     // (or the HTTP poller's first range) starts at the checkpoint this process found at its start, not
@@ -1281,7 +1130,8 @@ export async function startChainAntiRugListener(
                 // Plan 24-24 Task 4 (AUD-TX-033, CR-13): a disconnect that began before anti-rug registered
                 // (a boot whose first socket never opened) never reached it; arming now runs that handling
                 // (the gap opens, the 60 s alert timer starts).
-                if (owner.reconnecting && !state.inDisconnectWindow) onAntiRugLifecycle(ctx, state, { type: 'disconnected', chain: chainName, attempts: 0, disconnectedMs: 0 });
+                if (owner.reconnecting && !state.inDisconnectWindow)
+                    onAntiRugLifecycle(ctx, state, { type: 'disconnected', chain: chainName, attempts: 0, disconnectedMs: 0 });
                 return false;
             }
             await refreshRugLogSubscription(ctx, provider, state);
@@ -1435,9 +1285,7 @@ function socketHandle(provider: WebSocketProvider): { on?: unknown } | undefined
  */
 async function refreshRugLogSubscription(ctx: ChainContext, provider: WebSocketProvider, state: ChainAntiRugState): Promise<void> {
     const chainName = ctx.chain.name;
-    const addresses = getRegisteredPositions(chainName).map(
-        (p) => p.pairOrPoolAddress,
-    );
+    const addresses = getRegisteredPositions(chainName).map((p) => p.pairOrPoolAddress);
     if (addresses.length === 0) {
         log.info(
             {
@@ -1452,19 +1300,20 @@ async function refreshRugLogSubscription(ctx: ChainContext, provider: WebSocketP
     // (V2 Pair.Burn + Pair.Transfer + V3 Pool.Burn + Pool.Collect).
     // ethers v6 treats `topics: [[topic0_a, topic0_b, ...]]` as the
     // standard OR-at-position-0 filter shape.
-    const topicUnion = [
-        PAIR_BURN_TOPIC,
-        PAIR_TRANSFER_TOPIC,
-        POOL_BURN_TOPIC,
-        POOL_COLLECT_TOPIC,
-    ];
+    const topicUnion = [PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC, POOL_BURN_TOPIC, POOL_COLLECT_TOPIC];
     const filter = {
         address: addresses,
         topics: [topicUnion],
     };
 
     // The same filter already live on this provider: nothing to change (AUD-ANTIRUG-025).
-    if (state.activeDispatcher && state.activeFilter && state.subscribedOn === provider && sameRugFilter(state.activeFilter, filter) && (await rugSubscriptionLive(provider, state))) {
+    if (
+        state.activeDispatcher &&
+        state.activeFilter &&
+        state.subscribedOn === provider &&
+        sameRugFilter(state.activeFilter, filter) &&
+        (await rugSubscriptionLive(provider, state))
+    ) {
         log.info(
             { chain: chainName, addresses: addresses.length, op: 'antirug.listener.unchanged' },
             'Anti-rug WS subscription already covers these positions; not re-armed',
@@ -1527,7 +1376,8 @@ async function refreshRugLogSubscription(ctx: ChainContext, provider: WebSocketP
 
 /** The same rug-log filter: the same address set and the same topic union. */
 function sameRugFilter(a: { address: string[]; topics: string[][] }, b: { address: string[]; topics: string[][] }): boolean {
-    const norm = (f: { address: string[]; topics: string[][] }): string => JSON.stringify({ address: [...f.address].map((x) => x.toLowerCase()).sort(), topics: f.topics });
+    const norm = (f: { address: string[]; topics: string[][] }): string =>
+        JSON.stringify({ address: [...f.address].map((x) => x.toLowerCase()).sort(), topics: f.topics });
     return norm(a) === norm(b);
 }
 
@@ -1558,7 +1408,12 @@ function rugSocket(provider: WebSocketProvider): RugSocketProvider | null {
  * did not answer (logged; the heartbeat then alerts, reads the uncovered blocks over HTTP and retries).
  * A stub provider without the socket internals subscribes through ethers' on().
  */
-async function subscribeRugLogs(chainName: string, provider: WebSocketProvider, filter: { address: string[]; topics: string[][] }, dispatcher: (logEvent: Log) => void): Promise<RugLogSubscription | null> {
+async function subscribeRugLogs(
+    chainName: string,
+    provider: WebSocketProvider,
+    filter: { address: string[]; topics: string[][] },
+    dispatcher: (logEvent: Log) => void,
+): Promise<RugLogSubscription | null> {
     const sp = rugSocket(provider);
     if (!sp) {
         await provider.on(filter, dispatcher);
@@ -1580,7 +1435,12 @@ async function subscribeRugLogs(chainName: string, provider: WebSocketProvider, 
         timedOut = true;
         if (sp.destroyed) return null;
         log.error(
-            { chain: chainName, addresses: filter.address.length, err: err instanceof Error ? err.message : String(err), op: 'antirug.listener.subscribe-failed' },
+            {
+                chain: chainName,
+                addresses: filter.address.length,
+                err: err instanceof Error ? err.message : String(err),
+                op: 'antirug.listener.subscribe-failed',
+            },
             'Anti-rug rug-log subscription was not acknowledged by the node — the positions are not covered live',
         );
         return null;
@@ -1594,7 +1454,10 @@ async function subscribeRugLogs(chainName: string, provider: WebSocketProvider, 
             try {
                 logEvent = sp._wrapLog(message, sp._network);
             } catch (err) {
-                log.error({ chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.listener.bad-log' }, 'Anti-rug rug-log message could not be read');
+                log.error(
+                    { chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.listener.bad-log' },
+                    'Anti-rug rug-log message could not be read',
+                );
                 return;
             }
             dispatcher(logEvent);
@@ -1616,7 +1479,10 @@ async function dropRugSubscription(chainName: string, provider: WebSocketProvide
     sub.handle.active = false;
     const sp = rugSocket(provider);
     if (sp && sub.id !== null) {
-        if (!sp.destroyed) void Promise.resolve().then(() => sp.send('eth_unsubscribe', [sub.id])).catch(() => undefined);
+        if (!sp.destroyed)
+            void Promise.resolve()
+                .then(() => sp.send('eth_unsubscribe', [sub.id]))
+                .catch(() => undefined);
         return;
     }
     // A stub provider's on() listener is removed (AUD-ANTIRUG-025: awaited before a new on()).
@@ -1624,7 +1490,10 @@ async function dropRugSubscription(chainName: string, provider: WebSocketProvide
         try {
             await provider.off(filter, dispatcher);
         } catch (err) {
-            log.warn({ chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.listener.off-failed' }, 'Removing the anti-rug listener failed (ignored)');
+            log.warn(
+                { chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.listener.off-failed' },
+                'Removing the anti-rug listener failed (ignored)',
+            );
         }
     }
 }
@@ -1675,7 +1544,10 @@ function alertQuietly(ctx: ChainContext, message: string): void {
     void Promise.resolve()
         .then(() => sendCtxAlert(ctx, message))
         .catch((err: unknown) => {
-            log.error({ chain: ctx.chain.name, err: err instanceof Error ? err.message : String(err), op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent');
+            log.error(
+                { chain: ctx.chain.name, err: err instanceof Error ? err.message : String(err), op: 'antirug.alert.failed' },
+                'Anti-rug alert could not be sent',
+            );
         });
 }
 
@@ -1765,10 +1637,7 @@ function onAntiRugLifecycle(ctx: ChainContext, state: ChainAntiRugState, event: 
                     },
                     'Anti-rug WS reconnect failed 3 consecutive times',
                 );
-                alertQuietly(
-                    ctx,
-                    `*[WS RECONNECT FAILED]* ${chainName} — 3 consecutive reconnect attempts failed; manual intervention may be required`,
-                );
+                alertQuietly(ctx, `*[WS RECONNECT FAILED]* ${chainName} — 3 consecutive reconnect attempts failed; manual intervention may be required`);
             }
             return;
         }
@@ -1890,7 +1759,18 @@ const checkpoints = new Map<string, CheckpointState>();
 function checkpointFor(chainName: string): CheckpointState {
     let cp = checkpoints.get(chainName);
     if (!cp) {
-        cp = { gap: true, failed: false, alertedFailure: false, running: null, again: false, inFlight: new Map(), bootCheckpoint: undefined, resumeFrom: null, proof: null, proofSeq: 0 };
+        cp = {
+            gap: true,
+            failed: false,
+            alertedFailure: false,
+            running: null,
+            again: false,
+            inFlight: new Map(),
+            bootCheckpoint: undefined,
+            resumeFrom: null,
+            proof: null,
+            proofSeq: 0,
+        };
         checkpoints.set(chainName, cp);
     }
     return cp;
@@ -1948,7 +1828,10 @@ function advanceCheckpointFromLive(ctx: ChainContext, state: ChainAntiRugState):
     if (cp.gap) {
         if (cp.failed) {
             void backfillSinceLastSeen(ctx).catch((err: unknown) => {
-                log.error({ chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.backfill.failed' }, 'Anti-rug backfill retry failed');
+                log.error(
+                    { chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.backfill.failed' },
+                    'Anti-rug backfill retry failed',
+                );
             });
         }
         return;
@@ -1975,9 +1858,15 @@ function advanceCheckpointFromLive(ctx: ChainContext, state: ChainAntiRugState):
                 if (!owner || owner.lastLiveBlock === null || owner.lastLiveGeneration !== owner.generation) return;
                 cp.proof.mustReach = owner.lastLiveBlock;
             }
-            log.info({ chain: chainName, mustReach: cp.proof.mustReach, overlapBlocks: COVERAGE_OVERLAP_BLOCKS, op: 'antirug.coverage.proving' }, 'Anti-rug coverage of the new subscription is proven by one overlapping backfill before the live stream advances');
+            log.info(
+                { chain: chainName, mustReach: cp.proof.mustReach, overlapBlocks: COVERAGE_OVERLAP_BLOCKS, op: 'antirug.coverage.proving' },
+                'Anti-rug coverage of the new subscription is proven by one overlapping backfill before the live stream advances',
+            );
             void backfillSinceLastSeen(ctx).catch((err: unknown) => {
-                log.error({ chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.backfill.failed' }, 'Anti-rug coverage-proving backfill failed');
+                log.error(
+                    { chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.backfill.failed' },
+                    'Anti-rug coverage-proving backfill failed',
+                );
             });
             return;
         }
@@ -2011,14 +1900,20 @@ function onRugLogsUncovered(ctx: ChainContext, state: ChainAntiRugState): void {
     const positions = getRegisteredPositions(chainName).length;
     if (!state.alertedUnprotected) {
         state.alertedUnprotected = true;
-        log.error({ chain: chainName, positions, op: 'antirug.listener.unprotected' }, 'Anti-rug rug-log subscription does not cover the positions — reading the blocks over HTTP each heartbeat and retrying the subscription');
+        log.error(
+            { chain: chainName, positions, op: 'antirug.listener.unprotected' },
+            'Anti-rug rug-log subscription does not cover the positions — reading the blocks over HTTP each heartbeat and retrying the subscription',
+        );
         alertQuietly(
             ctx,
             `*[ANTI-RUG UNPROTECTED]* ${chainName} — the live rug-log subscription for ${positions} held position(s) is not acknowledged by the node. Their blocks are read over HTTP on every heartbeat (about 30 s late) and the subscription is retried; check the WebSocket provider.`,
         );
     }
     void backfillSinceLastSeen(ctx).catch((err: unknown) => {
-        log.error({ chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.backfill.failed' }, 'Anti-rug HTTP catch-up of the uncovered blocks failed');
+        log.error(
+            { chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.backfill.failed' },
+            'Anti-rug HTTP catch-up of the uncovered blocks failed',
+        );
     });
     const owner = state.wsOwner;
     if (!owner || state.resubscribing) return;
@@ -2030,7 +1925,10 @@ function onRugLogsUncovered(ctx: ChainContext, state: ChainAntiRugState): void {
             await refreshRugLogSubscription(ctx, provider, state);
         })
         .catch((err: unknown) => {
-            log.error({ chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.listener.resubscribe-failed' }, 'Anti-rug rug-log re-subscribe threw');
+            log.error(
+                { chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.listener.resubscribe-failed' },
+                'Anti-rug rug-log re-subscribe threw',
+            );
         })
         .finally(() => {
             state.resubscribing = false;
@@ -2093,7 +1991,10 @@ async function runBackfill(ctx: ChainContext, cp: CheckpointState): Promise<void
         if (cp.resumeFrom === resumeFrom) cp.resumeFrom = null;
         if (proof && cp.proof === proof && proof.mustReach !== null && readThrough !== null && readThrough >= proof.mustReach) {
             cp.proof = null;
-            log.info({ chain: chainName, readThrough, mustReach: proof.mustReach, op: 'antirug.coverage.proven' }, 'Anti-rug coverage of the new subscription proven');
+            log.info(
+                { chain: chainName, readThrough, mustReach: proof.mustReach, op: 'antirug.coverage.proven' },
+                'Anti-rug coverage of the new subscription proven',
+            );
         }
         backfillDone(cp, gapClosed());
     };
@@ -2129,7 +2030,14 @@ async function runBackfill(ctx: ChainContext, cp: CheckpointState): Promise<void
         // review the missed-block window manually; we do NOT pull a partial window because that
         // would imply we have visibility into events we explicitly do not.
         log.error(
-            { chain: chainName, gapBlocks, lastSeen, currentBlock, maxBackfillBlocks: ctx.chain.antiRug.maxBackfillBlocks, op: 'antirug.backfill.gap-detected' },
+            {
+                chain: chainName,
+                gapBlocks,
+                lastSeen,
+                currentBlock,
+                maxBackfillBlocks: ctx.chain.antiRug.maxBackfillBlocks,
+                op: 'antirug.backfill.gap-detected',
+            },
             '[GAP DETECTED] backfill skipped — gap exceeds maxBackfillBlocks',
         );
         await sendCtxAlert(
@@ -2241,7 +2149,10 @@ async function startHttpPollingAntiRug(ctx: ChainContext): Promise<void> {
         if (cp.resumeFrom !== null) {
             state.httpPollRewindTo = state.httpPollRewindTo === null ? cp.resumeFrom : Math.min(state.httpPollRewindTo, cp.resumeFrom);
             cp.resumeFrom = null;
-            log.info({ chain: chainName, rewindTo: state.httpPollRewindTo, op: 'antirug.http-polling.rewind' }, 'Anti-rug HTTP poller already running; it reads from the boot checkpoint at its next tick');
+            log.info(
+                { chain: chainName, rewindTo: state.httpPollRewindTo, op: 'antirug.http-polling.rewind' },
+                'Anti-rug HTTP poller already running; it reads from the boot checkpoint at its next tick',
+            );
         }
         return;
     }
@@ -2250,9 +2161,7 @@ async function startHttpPollingAntiRug(ctx: ChainContext): Promise<void> {
     // Seed lastBlock from chain_state or current block.
     let lastBlock: number;
     try {
-        const chainStateRow = getChainState.get(chainName) as
-            | { last_seen_block: number; last_updated_ts: number }
-            | undefined;
+        const chainStateRow = getChainState.get(chainName) as { last_seen_block: number; last_updated_ts: number } | undefined;
         noteBootCheckpoint(chainName, chainStateRow ? chainStateRow.last_seen_block : null);
         if (chainStateRow) {
             lastBlock = chainStateRow.last_seen_block;
@@ -2263,11 +2172,7 @@ async function startHttpPollingAntiRug(ctx: ChainContext): Promise<void> {
             cp.resumeFrom = null;
         } else {
             lastBlock = await ctx.httpProvider.getBlockNumber();
-            upsertChainState.run(
-                chainName,
-                lastBlock,
-                Math.floor(Date.now() / 1000),
-            );
+            upsertChainState.run(chainName, lastBlock, Math.floor(Date.now() / 1000));
         }
     } catch (err) {
         // Not started: the next arm tries again.
@@ -2304,16 +2209,10 @@ async function startHttpPollingAntiRug(ctx: ChainContext): Promise<void> {
             }
             if (currentBlock <= lastBlock) return;
 
-            const addresses = getRegisteredPositions(chainName).map(
-                (p) => p.pairOrPoolAddress,
-            );
+            const addresses = getRegisteredPositions(chainName).map((p) => p.pairOrPoolAddress);
             if (addresses.length === 0) {
                 lastBlock = currentBlock;
-                upsertChainState.run(
-                    chainName,
-                    currentBlock,
-                    Math.floor(Date.now() / 1000),
-                );
+                upsertChainState.run(chainName, currentBlock, Math.floor(Date.now() / 1000));
                 return;
             }
 
@@ -2402,7 +2301,10 @@ async function noteHttpPollResult(ctx: ChainContext, state: ChainAntiRugState, o
         );
         await broadcastAntiRugHealth(ctx, state);
     } catch (err) {
-        log.error({ chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.http-polling.result-failed' }, 'Counting an anti-rug HTTP poll result failed (caught)');
+        log.error(
+            { chain: chainName, err: err instanceof Error ? err.message : String(err), op: 'antirug.http-polling.result-failed' },
+            'Counting an anti-rug HTTP poll result failed (caught)',
+        );
     }
 }
 
@@ -2446,11 +2348,7 @@ export function stopAntiRugHttpPollers(): void {
  * evaluator's return-value handling (verdict='unsafe' → confirm-after-N
  * delay queue, verdict='allowlisted' → suppressed-event log line, etc.).
  */
-async function dispatchEvent(
-    ctx: ChainContext,
-    logEvent: Log,
-    source: 'live' | 'backfill' = 'live',
-): Promise<void> {
+async function dispatchEvent(ctx: ChainContext, logEvent: Log, source: 'live' | 'backfill' = 'live'): Promise<void> {
     const chainName = ctx.chain.name;
     const lcAddress = logEvent.address.toLowerCase();
     const perChain = positionRegistry.get(chainName);
@@ -2490,7 +2388,15 @@ async function dispatchEvent(
         const ev = rugEventFor(ctx, position, logEvent);
         if (ev.status !== 'open') {
             log.info(
-                { ...positionLogFields(position.ref), chain: chainName, pair: lcAddress, rugEventId: ev.id, status: ev.status, logIndex: logEvent.index, op: 'antirug.event.log-ignored' },
+                {
+                    ...positionLogFields(position.ref),
+                    chain: chainName,
+                    pair: lcAddress,
+                    rugEventId: ev.id,
+                    status: ev.status,
+                    logIndex: logEvent.index,
+                    op: 'antirug.event.log-ignored',
+                },
                 'Anti-rug log of a rug event already handled — ignored',
             );
             continue;
@@ -2508,7 +2414,15 @@ async function dispatchEvent(
             const evaluation = (await evaluateRugSignalsShim(ctx, position, logEvent, handle)) as RugEvaluation | undefined;
             if (source === 'backfill' && evaluation?.verdict === 'unsafe') {
                 log.warn(
-                    { ...positionLogFields(position.ref), chain: chainName, pair: lcAddress, rugEventId: ev.id, evaluation, blockNumber: logEvent.blockNumber, op: 'antirug.backfill.unsafe' },
+                    {
+                        ...positionLogFields(position.ref),
+                        chain: chainName,
+                        pair: lcAddress,
+                        rugEventId: ev.id,
+                        evaluation,
+                        blockNumber: logEvent.blockNumber,
+                        op: 'antirug.backfill.unsafe',
+                    },
                     'Backfilled unsafe verdict for a held position — acted on through its rug event (exit if still unsafe at the confirm gate)',
                 );
             }
@@ -2575,11 +2489,7 @@ export async function getLogsForBackfill(
 ): Promise<Log[]> {
     const cap = ctx.chain.antiRug.backfillCapBlocks;
     const allEvents: Log[] = [];
-    for (
-        let chunkStart = fromBlock;
-        chunkStart <= toBlock;
-        chunkStart += cap
-    ) {
+    for (let chunkStart = fromBlock; chunkStart <= toBlock; chunkStart += cap) {
         const chunkEnd = Math.min(chunkStart + cap - 1, toBlock);
         const events = await ctx.httpProvider.getLogs({
             address: addresses,
@@ -2706,15 +2616,8 @@ async function evaluateV2Signals(
         throw new Error('V2 baseline fields missing — cannot evaluate signals');
     }
 
-    const pair = new Contract(
-        position.pairOrPoolAddress,
-        PAIR_ABI,
-        ctx.httpProvider,
-    );
-    const [reserves, totalSupply] = await Promise.all([
-        pair.getReserves(),
-        pair.totalSupply(),
-    ]);
+    const pair = new Contract(position.pairOrPoolAddress, PAIR_ABI, ctx.httpProvider);
+    const [reserves, totalSupply] = await Promise.all([pair.getReserves(), pair.totalSupply()]);
 
     const baselineSupply = BigInt(position.baseline.v2LpTotalSupply);
     const baselineReserve0 = BigInt(position.baseline.v2Token0Reserve);
@@ -2733,18 +2636,12 @@ async function evaluateV2Signals(
 
     // Signal 1: LP-removed percentage = (1 - currentSupply/baselineSupply) * 100
     // Use integer math via basis points to avoid floating-point drift.
-    const lpRemovedBps =
-        baselineSupply === 0n
-            ? 0n
-            : 10000n - (currentSupply * 10000n) / baselineSupply;
+    const lpRemovedBps = baselineSupply === 0n ? 0n : 10000n - (currentSupply * 10000n) / baselineSupply;
     const lpRemovedPct = Number(lpRemovedBps) / 100;
     const signal1Tripped = lpRemovedPct > ctx.chain.antiRug.lpRemovalPct;
 
     // Signal 2: destination NOT in allowlist
-    const hit = isAddressAllowlisted(
-        ctx.chain.antiRug.allowlistV2,
-        destination,
-    );
+    const hit = isAddressAllowlisted(ctx.chain.antiRug.allowlistV2, destination);
     const allowlistHit = hit.hit;
     const signal2Tripped = !allowlistHit;
 
@@ -2753,14 +2650,8 @@ async function evaluateV2Signals(
     // baselineReserve1 may be 0n if the baseline row predates the WR-04
     // schema change — guard with a vacuous-pass (1.0 ratio) for that case
     // so legacy positions still rely on reserve0 only.
-    const reserve0PctBps =
-        baselineReserve0 === 0n
-            ? 10000n
-            : (currentReserve0 * 10000n) / baselineReserve0;
-    const reserve1PctBps =
-        baselineReserve1 === 0n
-            ? 10000n
-            : (currentReserve1 * 10000n) / baselineReserve1;
+    const reserve0PctBps = baselineReserve0 === 0n ? 10000n : (currentReserve0 * 10000n) / baselineReserve0;
+    const reserve1PctBps = baselineReserve1 === 0n ? 10000n : (currentReserve1 * 10000n) / baselineReserve1;
     const reserve0Pct = Number(reserve0PctBps) / 100;
     const reserve1Pct = Number(reserve1PctBps) / 100;
     // v2ReservePctBelow reports the WORSE (further-dropped) side so
@@ -2846,21 +2737,14 @@ async function evaluateV3Signals(
         throw new Error('V3 baseline v3ActiveLiquidity missing — cannot evaluate signals');
     }
 
-    const pool = new Contract(
-        position.pairOrPoolAddress,
-        V3_POOL_ABI,
-        ctx.httpProvider,
-    );
+    const pool = new Contract(position.pairOrPoolAddress, V3_POOL_ABI, ctx.httpProvider);
     const liquidity = await pool.liquidity();
 
     const baselineLiquidity = BigInt(position.baseline.v3ActiveLiquidity);
     const currentLiquidity = BigInt(liquidity.toString());
 
     // Signal 1: liquidity-drop percentage
-    const drainedBps =
-        baselineLiquidity === 0n
-            ? 0n
-            : 10000n - (currentLiquidity * 10000n) / baselineLiquidity;
+    const drainedBps = baselineLiquidity === 0n ? 0n : 10000n - (currentLiquidity * 10000n) / baselineLiquidity;
     const lpRemovedPct = Number(drainedBps) / 100;
     const signal1Tripped = lpRemovedPct > ctx.chain.antiRug.lpRemovalPct;
 
@@ -2889,20 +2773,10 @@ async function evaluateV3Signals(
             throw new Error('V3 evaluation requires V3 DexConfig');
         }
         const quoterAddress = v3Dex.quoterAddress;
-        const quoter = new Contract(
-            quoterAddress,
-            V3_QUOTER_V2_ABI,
-            ctx.httpProvider,
-        );
+        const quoter = new Contract(quoterAddress, V3_QUOTER_V2_ABI, ctx.httpProvider);
         // WR-03: the amount sold is the bot's actual token balance (what executeFullSell would swap).
-        const tokenContract = new Contract(
-            position.tokenAddress,
-            ERC20_ABI,
-            ctx.httpProvider,
-        );
-        const heldAmount = BigInt(
-            (await tokenContract.balanceOf(ctx.wallet.address)).toString(),
-        );
+        const tokenContract = new Contract(position.tokenAddress, ERC20_ABI, ctx.httpProvider);
+        const heldAmount = BigInt((await tokenContract.balanceOf(ctx.wallet.address)).toString());
         if (heldAmount === 0n) {
             // Nothing held: no sale to lose value on.
             sellSimSlippagePct = 0;
@@ -2939,9 +2813,7 @@ async function evaluateV3Signals(
         // QuoterV2 revert (typically "execution reverted: insufficient liquidity")
         // is treated as signal-3 TRIP per fail-closed (D-V3-SIGNAL3).
         const errMsg = err instanceof Error ? err.message : String(err);
-        const isRevert =
-            errMsg.toLowerCase().includes('reverted') ||
-            errMsg.toLowerCase().includes('insufficient');
+        const isRevert = errMsg.toLowerCase().includes('reverted') || errMsg.toLowerCase().includes('insufficient');
         if (!isRevert) {
             // Non-revert error — re-throw so caller produces verdict='unknown'.
             throw err;
@@ -3057,7 +2929,10 @@ async function scheduleConfirmBlocksGate(
             // dispatches nothing (before, it still fired an exit for the closed position and counted).
             if (!isRegistered(position)) {
                 finish();
-                log.info({ ...positionLogFields(position.ref), chain: ctx.chain.name, rugEventId, op: 'antirug.confirm-gate.position-gone' }, 'Confirm-blocks gate of a position no longer registered — nothing dispatched');
+                log.info(
+                    { ...positionLogFields(position.ref), chain: ctx.chain.name, rugEventId, op: 'antirug.confirm-gate.position-gone' },
+                    'Confirm-blocks gate of a position no longer registered — nothing dispatched',
+                );
                 return;
             }
 
@@ -3068,24 +2943,27 @@ async function scheduleConfirmBlocksGate(
                 if (poolType === 'v2') {
                     const reEval = await evaluateV2Signals(ctx, position, destination);
                     reSignals = reEval.signals;
-                    reTripped =
-                        reEval.signal1Tripped &&
-                        reEval.signal2Tripped &&
-                        reEval.signal3Tripped;
+                    reTripped = reEval.signal1Tripped && reEval.signal2Tripped && reEval.signal3Tripped;
                 } else {
                     const reEval = await evaluateV3Signals(ctx, position, destination);
                     reSignals = reEval.signals;
-                    reTripped =
-                        reEval.signal1Tripped &&
-                        reEval.signal2Tripped &&
-                        reEval.signal3Tripped;
+                    reTripped = reEval.signal1Tripped && reEval.signal2Tripped && reEval.signal3Tripped;
                 }
             } catch (err) {
                 failedReads += 1;
                 if (failedReads > retryBlocks) {
                     finish();
                     log.error(
-                        { err: err instanceof Error ? err.message : String(err), ...positionLogFields(position.ref), chain: ctx.chain.name, token: position.tokenAddress, rugEventId, failedReads, retryBlocks, op: 'antirug.confirm-gate.confirm-failed' },
+                        {
+                            err: err instanceof Error ? err.message : String(err),
+                            ...positionLogFields(position.ref),
+                            chain: ctx.chain.name,
+                            token: position.tokenAddress,
+                            rugEventId,
+                            failedReads,
+                            retryBlocks,
+                            op: 'antirug.confirm-gate.confirm-failed',
+                        },
                         'Confirm-blocks re-read kept failing — the gate ends without a decision',
                     );
                     alertQuietly(
@@ -3115,8 +2993,7 @@ async function scheduleConfirmBlocksGate(
                     {
                         ...positionLogFields(position.ref),
                         chain: ctx.chain.name,
-                        originalSignals:
-                            'signals' in evaluation ? evaluation.signals : undefined,
+                        originalSignals: 'signals' in evaluation ? evaluation.signals : undefined,
                         currentSignals: reSignals,
                         op: 'antirug.signal-detripped',
                     },
@@ -3179,7 +3056,10 @@ const blockListenerAlerted = new Set<string>();
 /** A confirm gate or V3 grace watcher could not install its block listener: logged, alerted once per key. */
 function blockListenerFailed(ctx: ChainContext, position: RegisteredPosition, what: string, key: string, op: string, err: unknown): void {
     const reason = err instanceof Error ? err.message : String(err);
-    log.error({ ...positionLogFields(position.ref), chain: ctx.chain.name, err: reason, what, op }, `Anti-rug ${what} could not install its block listener — the rug event is evaluated again on the next block the detector sees`);
+    log.error(
+        { ...positionLogFields(position.ref), chain: ctx.chain.name, err: reason, what, op },
+        `Anti-rug ${what} could not install its block listener — the rug event is evaluated again on the next block the detector sees`,
+    );
     const alertKey = `${ctx.chain.name}|${key}`;
     if (blockListenerAlerted.has(alertKey)) return;
     blockListenerAlerted.add(alertKey);
@@ -3196,7 +3076,14 @@ function blockListenerFailed(ctx: ChainContext, position: RegisteredPosition, wh
 /** An unsafe verdict for a rug event whose one action an earlier log already took. */
 function logEventAlreadyHandled(ctx: ChainContext, position: RegisteredPosition, event: RugEventHandle, logEvent: Log): void {
     log.info(
-        { ...positionLogFields(position.ref), chain: ctx.chain.name, pair: position.pairOrPoolAddress, rugEventId: event.id, logIndex: logEvent.index, op: 'antirug.event.already-handled' },
+        {
+            ...positionLogFields(position.ref),
+            chain: ctx.chain.name,
+            pair: position.pairOrPoolAddress,
+            rugEventId: event.id,
+            logIndex: logEvent.index,
+            op: 'antirug.event.already-handled',
+        },
         'Unsafe verdict for a rug event already handled — no second gate or exit',
     );
 }
@@ -3215,7 +3102,12 @@ const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
  * through its two LP Transfers. Without a rug event (a direct evaluation) or with
  * `ownDestination`, the log's own destination is used.
  */
-function resolveV2Destination(position: RegisteredPosition, logEvent: Log, event: RugEventHandle | undefined, ownDestination: boolean): string | null | 'awaiting-burn' {
+function resolveV2Destination(
+    position: RegisteredPosition,
+    logEvent: Log,
+    event: RugEventHandle | undefined,
+    ownDestination: boolean,
+): string | null | 'awaiting-burn' {
     const own = decodeDestination(logEvent);
     if (!own || !event || ownDestination) return own;
     const burn = event.logs.find((l) => l.topics[0] === PAIR_BURN_TOPIC && l.address.toLowerCase() === position.pairOrPoolAddress);
@@ -3244,7 +3136,14 @@ async function evaluateV2MultiSignal(
     if (destination === 'awaiting-burn') {
         event?.awaitBurn(logEvent);
         log.info(
-            { ...positionLogFields(position.ref), chain: ctx.chain.name, pair: position.pairOrPoolAddress, rugEventId: event?.id, logIndex: logEvent.index, op: 'antirug.event.awaiting-burn' },
+            {
+                ...positionLogFields(position.ref),
+                chain: ctx.chain.name,
+                pair: position.pairOrPoolAddress,
+                rugEventId: event?.id,
+                logIndex: logEvent.index,
+                op: 'antirug.event.awaiting-burn',
+            },
             'LP Transfer of a burn: judged by the destination its Burn names, which has not arrived yet',
         );
         return {
@@ -3277,8 +3176,7 @@ async function evaluateV2MultiSignal(
             };
         }
 
-        const allTripped =
-            sig.signal1Tripped && sig.signal2Tripped && sig.signal3Tripped;
+        const allTripped = sig.signal1Tripped && sig.signal2Tripped && sig.signal3Tripped;
 
         if (allTripped) {
             const evaluation: RugEvaluation = {
@@ -3368,8 +3266,7 @@ async function evaluateV3MultiSignal(
         // Plan 24-19 Task 7 (D-42): V3 has no lock suppression, so there is no allowlisted verdict here.
         const sig = await evaluateV3Signals(ctx, position, destination);
 
-        const allTripped =
-            sig.signal1Tripped && sig.signal2Tripped && sig.signal3Tripped;
+        const allTripped = sig.signal1Tripped && sig.signal2Tripped && sig.signal3Tripped;
 
         if (allTripped) {
             const evaluation: RugEvaluation = {
@@ -3431,12 +3328,7 @@ async function evaluateV3MultiSignal(
  * pending entry. The latest Burn's block governs the timeout watcher, up to the bound from the FIRST
  * pending Burn (V3_BURN_GRACE_BOUND_BLOCKS; plan 24-19 Task 8, AUD-ANTIRUG-020).
  */
-async function handleV3BurnArrival(
-    ctx: ChainContext,
-    position: RegisteredPosition,
-    burnEvent: Log,
-    event?: RugEventHandle,
-): Promise<void> {
+async function handleV3BurnArrival(ctx: ChainContext, position: RegisteredPosition, burnEvent: Log, event?: RugEventHandle): Promise<void> {
     const poolKey = burnEvent.address.toLowerCase();
     const burnKey = v3PositionKey(burnEvent);
     const burnBlockNumber = burnEvent.blockNumber;
@@ -3539,12 +3431,7 @@ async function handleV3BurnArrival(
  * plan 24-19 Task 8, AUD-ANTIRUG-019) and synchronously evaluate the AND chain against current pool
  * state. A pending Burn of another position on the pool stays pending.
  */
-async function handleV3CollectArrival(
-    ctx: ChainContext,
-    position: RegisteredPosition,
-    collectEvent: Log,
-    event?: RugEventHandle,
-): Promise<RugEvaluation> {
+async function handleV3CollectArrival(ctx: ChainContext, position: RegisteredPosition, collectEvent: Log, event?: RugEventHandle): Promise<RugEvaluation> {
     const poolKey = collectEvent.address.toLowerCase();
     const collectKey = v3PositionKey(collectEvent);
     const pending = pendingV3Burn.get(collectKey);
@@ -3628,12 +3515,7 @@ async function handleV3CollectArrival(
  *   - verdict='unknown', reason carries the error message. Vacuous-pass
  *     unrepresentable per the discriminated-union type contract.
  */
-export async function evaluateRugSignals(
-    ctx: ChainContext,
-    position: RegisteredPosition,
-    logEvent: Log,
-    event?: RugEventHandle,
-): Promise<RugEvaluation> {
+export async function evaluateRugSignals(ctx: ChainContext, position: RegisteredPosition, logEvent: Log, event?: RugEventHandle): Promise<RugEvaluation> {
     const topic0 = logEvent.topics[0];
 
     if (topic0 === PAIR_BURN_TOPIC || topic0 === PAIR_TRANSFER_TOPIC) {
@@ -3681,3 +3563,9 @@ export async function evaluateRugSignals(
 // reference. The default (this module-load-time assignment) is the real
 // evaluator above.
 evaluateRugSignalsShim = evaluateRugSignals;
+
+// Plan 25-17 (CLEAN-03, R4): the exit engine's reorg restore re-registers a still-held position through
+// the registry's armAntiRugPosition (it cannot import this module without re-forming cycle 1). Bound
+// here, at the end of this module's load: the bot imports this module statically, so the arm is bound
+// before any position exists, and a refused duplicate copy (registerSingleton above) never reaches it.
+bindAntiRugArm(registerAntiRugPosition);

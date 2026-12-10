@@ -66,7 +66,8 @@ export async function resumeAsWallet(privateKey: string): Promise<void> {
     // Defense in depth beside the rails: the database must be a file inside the temp folder.
     const dbPath = process.env.DB_PATH ?? '';
     const rel = path.relative(fs.realpathSync.native(os.tmpdir()), path.resolve(dbPath));
-    if (!path.isAbsolute(dbPath) || rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) fail(2, `DB_PATH is not a file inside the temp folder: ${JSON.stringify(dbPath)}`);
+    if (!path.isAbsolute(dbPath) || rel === '' || rel.startsWith('..') || path.isAbsolute(rel))
+        fail(2, `DB_PATH is not a file inside the temp folder: ${JSON.stringify(dbPath)}`);
     if (!fs.existsSync(dbPath)) fail(2, `DB_PATH does not exist: ${JSON.stringify(dbPath)}`);
     // The wallet of the key itself, before any src/ import (a refusal could come at import).
     say(`KEY_WALLET ${new Wallet(privateKey).address}`);

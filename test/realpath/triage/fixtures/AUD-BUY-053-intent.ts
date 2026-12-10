@@ -7,7 +7,10 @@
 import type { Scenario } from '../../harness/world';
 
 /** The BuyIntentHandle a V2 snipe of the scenario's token would pass submitBuyTx. */
-export function seamBuyIntent(sc: Scenario, amountInWei: bigint): {
+export function seamBuyIntent(
+    sc: Scenario,
+    amountInWei: bigint,
+): {
     token: string;
     source: string;
     poolType: 'v2';

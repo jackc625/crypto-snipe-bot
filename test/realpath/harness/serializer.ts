@@ -72,7 +72,7 @@ import type { TimelineEntry } from './capture';
 
 export const RECORDINGS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'recordings');
 export const UPDATE_SWITCH = 'VITEST_CSB_UPDATE_RECORDINGS';
-export const UPDATE_COMMAND = 'npm run recordings:update -- <test file or name filter>';
+const UPDATE_COMMAND = 'npm run recordings:update -- <test file or name filter>';
 /** AC-22: the explicit empty list, byte for byte. */
 export const EMPTY_SUBMITTED_LINE = '{"submitted":[]}';
 
@@ -122,7 +122,7 @@ const STACK_LINE_RE = /\r?\n[ \t]+at [^\n]*/g;
 // ethers' library version inside its error text: ", version=6.16.0" or "version=6.16.0".
 const ETHERS_VERSION_RE = /,?[ \t]*version=[0-9][0-9A-Za-z.+-]*/g;
 
-export function normalizeString(s: string): string {
+function normalizeString(s: string): string {
     return s
         .replace(STACK_LINE_RE, '')
         .replace(ETHERS_VERSION_RE, '')
@@ -179,10 +179,11 @@ function normalizeInner(value: unknown, stack: object[]): unknown {
     stack.push(obj);
     try {
         if (isErrorLike(obj)) return normalizeError(obj, stack);
-        if (Array.isArray(obj)) return obj.map((v) => {
-            const n = normalizeInner(v, stack);
-            return n === undefined ? null : n;
-        });
+        if (Array.isArray(obj))
+            return obj.map((v) => {
+                const n = normalizeInner(v, stack);
+                return n === undefined ? null : n;
+            });
         if (obj instanceof Date) return Number.isNaN(obj.getTime()) ? { $nonFinite: 'NaN' } : obj.toISOString();
         if (obj instanceof Map) return { $map: [...obj.entries()].map(([k, v]) => [normalizeInner(k, stack) ?? null, normalizeInner(v, stack) ?? null]) };
         if (obj instanceof Set) return { $set: [...obj.values()].map((v) => normalizeInner(v, stack) ?? null) };
@@ -266,11 +267,12 @@ export interface SerializeOptions {
     tag: string;
 }
 
-export const SCENARIO_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const SCENARIO_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /** The recording text of one scenario (see the file header). */
 export function serializeTimeline(entries: readonly TimelineEntry[], opts: SerializeOptions): string {
-    if (!SCENARIO_NAME_RE.test(opts.scenario)) throw new Error(`serializeTimeline: scenario name ${JSON.stringify(opts.scenario)} is not lower-case kebab-case`);
+    if (!SCENARIO_NAME_RE.test(opts.scenario))
+        throw new Error(`serializeTimeline: scenario name ${JSON.stringify(opts.scenario)} is not lower-case kebab-case`);
     tagIds(opts.tag);
     const lines: string[] = [recordingLine({ scenario: opts.scenario, tag: opts.tag })];
     let submitted = false;
@@ -347,7 +349,8 @@ export function updateAllowed(env: NodeJS.ProcessEnv = process.env): boolean {
 /** The absolute file a relative recording path names, refusing anything outside `dir`. */
 export function resolveRecordingPath(relPath: string, dir: string = RECORDINGS_DIR): string {
     if (typeof relPath !== 'string' || relPath === '') throw new Error('compareRecording: the recording path is empty');
-    if (path.isAbsolute(relPath) || /^[A-Za-z]:/.test(relPath)) throw new Error(`compareRecording: ${relPath} is absolute; give a path relative to the recordings folder`);
+    if (path.isAbsolute(relPath) || /^[A-Za-z]:/.test(relPath))
+        throw new Error(`compareRecording: ${relPath} is absolute; give a path relative to the recordings folder`);
     if (relPath.includes('\\')) throw new Error(`compareRecording: ${relPath} uses a backslash; use forward slashes`);
     if (!/\.(?:jsonl|json)$/.test(relPath)) throw new Error(`compareRecording: ${relPath} must end in .jsonl (a scenario) or .json (an env-snapshot case)`);
     const base = path.resolve(dir);
@@ -373,7 +376,7 @@ function firstDifference(expected: string, actual: string): string {
 // ---------------------------------------------------------------------------------------------
 
 /** The folder under os.tmpdir() that holds one sub-folder per run id. Outside the rail ledger. */
-export const COMPARED_RECORD_DIRNAME = 'crypto-snipe-bot-recordings-compared';
+const COMPARED_RECORD_DIRNAME = 'crypto-snipe-bot-recordings-compared';
 // The rails' run-id rule (test/rails/core.cjs RUN_ID_RE, test/rails/ledgerRun.ts).
 const RUN_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 // One record file per loaded copy of this module (see the file header).
@@ -386,7 +389,7 @@ let warnedWriteFailed = false;
  * equal), 'written' (an update run wrote them), 'differs', 'absent' (no recording), or 'error' (a
  * refusal, such as a carriage return, or a failed write).
  */
-export type RecordedOutcome = 'match' | 'written' | 'differs' | 'absent' | 'error';
+type RecordedOutcome = 'match' | 'written' | 'differs' | 'absent' | 'error';
 
 function recordCompared(file: string, base: string, result: RecordedOutcome): void {
     // Only the real recordings folder (a `dir` override naming it counts as the real folder).
@@ -410,7 +413,9 @@ function recordCompared(file: string, base: string, result: RecordedOutcome): vo
     } catch (e) {
         if (!warnedWriteFailed) {
             warnedWriteFailed = true;
-            process.stderr.write(`[AUDIT-06 recordings-compared] could not record the comparison of ${rel} for run ${runId}: ${e instanceof Error ? e.message : String(e)}\n`);
+            process.stderr.write(
+                `[AUDIT-06 recordings-compared] could not record the comparison of ${rel} for run ${runId}: ${e instanceof Error ? e.message : String(e)}\n`,
+            );
         }
     }
 }

@@ -103,13 +103,24 @@ import { resolveForkRpcUrl } from './helpers/forkRpcUrl';
 
 const PROVIDER_URL = 'http://127.0.0.1:8545';
 const FORK_RPC = resolveForkRpcUrl();
+// Plan 25-26: after every hardhat_reset the next block's base fee is set to FORK_BASE_FEE_WEI, as
+// test/fork/phase24/production-sell-replay.fork.test.ts pins it, and that block is mined so the
+// latest block carries it. The bot prices every send from the latest block's base fee and refuses
+// one above the chain's total gas-price ceiling (ETH_MAX_GAS_PRICE_GWEI, 100 gwei in test/.env.test,
+// plan 24-12); the 2023 pinned blocks' own base fees can be above it. Pool and token state stay
+// the pinned block's.
+const FORK_BASE_FEE_WEI = ethers.parseUnits('10', 'gwei');
+
+/** After a pin: the next block's base fee, mined, so the bot's fee read sees it (see FORK_BASE_FEE_WEI). */
+async function pinForkBaseFee(p: ethers.JsonRpcProvider): Promise<void> {
+    await p.send('hardhat_setNextBlockBaseFeePerGas', [ethers.toQuantity(FORK_BASE_FEE_WEI)]);
+    await p.send('evm_mine', []);
+}
+
 const WETH = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
 const UNISWAP_V2_ROUTER = '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D';
 
-const HONEYPOT_CHECKER_ARTIFACT = path.resolve(
-    __dirname,
-    '../../artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json',
-);
+const HONEYPOT_CHECKER_ARTIFACT = path.resolve(__dirname, '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json');
 
 // Reuse the proven LADYS V2 fixture from Plan 21-03's realLaunches replay: an
 // established, liquid ETH V2 token (~18 ETH liquidity, LP 100% burned at the
@@ -139,9 +150,10 @@ interface OpEntry {
 describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D-FORK-REHEARSAL)', () => {
     let provider: ethers.JsonRpcProvider;
     let wallet: ethers.Wallet;
-    let chainGuardOk = false;
     let thirdPartyFence: ThirdPartyHttpFence | null = null;
-    let checkerArtifact: { abi: unknown[]; bytecode: string } | null = null;
+    // Assigned in beforeAll, which throws first when the artifact is missing, so no test body runs
+    // without it (25-REVIEW IN-74: no body re-check).
+    let checkerArtifact: { abi: unknown[]; bytecode: string };
 
     // Imported lazily AFTER DB_PATH is set (so they bind to the temp DB).
     /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -149,34 +161,32 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
     let exitManager: any;
     let chainRegistry: any;
     let detector: any;
+    let registry: any;
     let readDb: any;
     /* eslint-enable @typescript-eslint/no-explicit-any */
 
     // Recording sink for the engine's `op` events (FILTERING check only).
     const opLog: OpEntry[] = [];
+    // The exit_state row and buy status read inside the logger at each exit.full.close-pending (WR-70).
+    const closePendingSnapshots = new Map<number, { row: { trade_id: number; exit_status: string | null } | undefined; buyStatus: string | undefined }>();
 
     beforeAll(async () => {
         provider = new ethers.JsonRpcProvider(PROVIDER_URL, undefined, { cacheTimeout: -1 });
 
         // D-GATE-BOTH-LAYERS layer b: guard BEFORE any transaction. NEVER run
         // against real mainnet without ALLOW_REAL_MAINNET=1.
-        try {
-            await requireRealMainnetGate(provider);
-            chainGuardOk = true;
-        } catch (err) {
-            // eslint-disable-next-line no-console
-            console.warn(`realMainnetGate blocked: ${(err as Error).message}`);
-            chainGuardOk = false;
-            return;
-        }
+        // Plan 25-06 (AC-29): a tripped gate throws out of this hook, failing the file.
+        await requireRealMainnetGate(provider);
 
         // Fork-only signer (D-TEST-WALLET-FORKONLY): the throwaway Hardhat
         // account #0 key, NEVER the funded prod wallet key.
         wallet = new ethers.Wallet(FORK_ONLY_TEST_KEY, provider);
 
-        if (fs.existsSync(HONEYPOT_CHECKER_ARTIFACT)) {
-            checkerArtifact = JSON.parse(fs.readFileSync(HONEYPOT_CHECKER_ARTIFACT, 'utf-8'));
+        // A missing compiled artifact fails the run (plan 25-06, AC-28).
+        if (!fs.existsSync(HONEYPOT_CHECKER_ARTIFACT)) {
+            throw new Error(`compiled artifact missing: ${HONEYPOT_CHECKER_ARTIFACT} (test/fork/setup.ts compiles before the run)`);
         }
+        checkerArtifact = JSON.parse(fs.readFileSync(HONEYPOT_CHECKER_ARTIFACT, 'utf-8'));
 
         // Plan 24-04 repair (AUD-TESTI-017's live third-party API leg): the real V2 handler's safety
         // bank calls the public Unicrypt lock API through axios; in the operator's first fork run that
@@ -188,6 +198,7 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
         exitManager = await import('../../src/utils/exitManager');
         chainRegistry = await import('../../src/chainRegistry');
         detector = await import('../../src/anti-rug/detector');
+        registry = await import('../../src/anti-rug/registry');
 
         // Independent read-only handle to assert the DB row (the ground-truth
         // observable). A SEPARATE connection from the engine's singleton proves
@@ -196,7 +207,14 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
         readDb = new Database(process.env.DB_PATH as string, { readonly: true });
     }, 120000);
 
-    afterAll(() => {
+    afterAll(async () => {
+        // Plan 25-26: the test stops interval mining after its depth wait; if an assertion failed
+        // before that, stop it here so it does not run on into the next fork file (shared node).
+        try {
+            await provider?.send('evm_setIntervalMining', [0]);
+        } catch {
+            /* best-effort */
+        }
         thirdPartyFence?.remove();
         try {
             readDb?.close();
@@ -222,9 +240,15 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         ctx: any;
     } {
+        // Plan 25-26: the chain is the bot's own registry chain (test/.env.test), so every field the
+        // registry derives is the production one: gas carries plan 24-12's ceilings and tip floor/step
+        // (5eb04cf4, 9ba6384e), which the template alone lacks. Only the test's own choices below
+        // override it, as test/fork/phase24/production-sell-replay.fork.test.ts builds its chain.
+        const eth = chainRegistry.buildChainRegistry().get('eth');
+        if (!eth) throw new Error('captureRehearsal setup: buildChainRegistry has no eth chain');
         const template = chainRegistry.CHAIN_TEMPLATES.eth;
         const chain = {
-            ...template,
+            ...eth,
             enabled: true,
             mevStrategy: 'passthrough' as const,
             mevConfig: { kind: 'passthrough' as const },
@@ -233,7 +257,6 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
             minLiquidityThreshold: template.defaultMinLiquidityThreshold,
             gasBuffer: template.defaultGasBuffer,
             blockAgeToleranceSec: template.defaultBlockAgeToleranceSec,
-            gas: template.gas,
             honeypotChecker: {
                 method: 'on-chain-contract' as const,
                 deployedAddress: undefined as string | undefined,
@@ -241,6 +264,7 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
                 maxSellTaxBps: 10000,
             },
             antiRug: {
+                ...eth.antiRug,
                 liveExecute: false,
                 lpRemovalPct: 50,
                 confirmBlocks: 0,
@@ -259,6 +283,17 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
             if (obj && typeof obj === 'object' && 'op' in (obj as Record<string, unknown>)) {
                 const fields = obj as Record<string, unknown>;
                 opLog.push({ op: String(fields.op), fields });
+                // 25-REVIEW WR-70: snapshot the stage-1 state synchronously at the close-pending log.
+                // beginPendingClose marks the buy row 'sold' before this log, and with watched true the
+                // finality re-check's first await keeps the exit_state delete after it, so this read is
+                // exact, not a race with the re-check's 12 s sleep.
+                if (fields.op === 'exit.full.close-pending' && typeof fields.tradeId === 'number') {
+                    closePendingSnapshots.set(fields.tradeId, {
+                        row: readDb.prepare('SELECT trade_id, exit_status FROM exit_state WHERE trade_id = ?').get(fields.tradeId) as
+                            { trade_id: number; exit_status: string | null } | undefined,
+                        buyStatus: (readDb.prepare('SELECT status FROM trades WHERE id = ?').get(fields.tradeId) as { status: string } | undefined)?.status,
+                    });
+                }
             }
         };
         const ctxLog: Record<string, unknown> = {};
@@ -276,9 +311,10 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         ctx: any,
     ): { dexType: string; name: string } {
-        return (ctx.chain.dexes as Array<{ dexType: string; name: string }>).find(
-            (d) => d.dexType === 'v2' && d.name === 'uniswap-v2',
-        ) as { dexType: string; name: string };
+        return (ctx.chain.dexes as Array<{ dexType: string; name: string }>).find((d) => d.dexType === 'v2' && d.name === 'uniswap-v2') as {
+            dexType: string;
+            name: string;
+        };
     }
 
     /** The V2 pair's WETH/token reserves and token0 (for sizing the price move). */
@@ -290,8 +326,7 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
         );
         const reserves = await pairC.getReserves();
         const token0 = (await pairC.token0()) as string;
-        const tokenReserve =
-            token0.toLowerCase() === token.toLowerCase() ? (reserves[0] as bigint) : (reserves[1] as bigint);
+        const tokenReserve = token0.toLowerCase() === token.toLowerCase() ? (reserves[0] as bigint) : (reserves[1] as bigint);
         return { tokenReserve, token0 };
     }
 
@@ -319,20 +354,27 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
         return [];
     }
 
+    /**
+     * Plan 25-26 (AUD-EXIT-020, OD-42, D-36): poll up to maxMs for the close's final teardown at the
+     * confirmation depth: the engine's `exit.full.final-teardown` op for this trade AND the trade's
+     * exit_state row gone. True when both are seen, false at the bound.
+     */
+    async function waitForFinalTeardown(tradeId: number, maxMs: number): Promise<boolean> {
+        const deadline = Date.now() + maxMs;
+        for (;;) {
+            const tornDown = opLog.some((e) => e.op === 'exit.full.final-teardown' && e.fields.tradeId === tradeId);
+            const row = readDb.prepare('SELECT trade_id FROM exit_state WHERE trade_id = ?').get(tradeId);
+            if (tornDown && !row) return true;
+            if (Date.now() >= deadline) return false;
+            await new Promise((r) => setTimeout(r, 500));
+        }
+    }
+
     // =====================================================================
     // THE REHEARSAL — buy -> tight stop -> poll loop fires executeFullSell ->
     // non-null trades.amount_out (via decodeReceipt), end-to-end, on a V2 token.
     // =====================================================================
     it('bot-buys a V2 token, a tight stop fires the engine poll loop sell, and trades.amount_out is non-null', async () => {
-        if (!chainGuardOk) {
-            console.warn('chainGuardOk=false — skipping (real-mainnet gate).');
-            return;
-        }
-        if (!checkerArtifact) {
-            console.warn('HoneypotChecker artifact not compiled — skipping rehearsal.');
-            return;
-        }
-
         const fixture: LaunchFixture = JSON.parse(fs.readFileSync(LADYS_FIXTURE, 'utf-8'));
         const forkBlock = fixture.settledForkBlock ?? fixture.forkBlockNumber;
         expect(forkBlock, 'LADYS fixture must carry a resolved fork pin').not.toBeNull();
@@ -342,21 +384,13 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
         // Clean fork at the settled tradeable block; fund the fork-only wallet;
         // interval-mine so the passthrough strategy's tx.wait(3) confirmations
         // advance (default automine = 1 block/tx hangs the buy waiting for confs).
-        await provider.send('hardhat_reset', [
-            { forking: { jsonRpcUrl: FORK_RPC, blockNumber: forkBlock } },
-        ]);
-        await provider.send('hardhat_setBalance', [
-            wallet.address,
-            '0x' + ethers.parseEther('1000000').toString(16),
-        ]);
+        await provider.send('hardhat_reset', [{ forking: { jsonRpcUrl: FORK_RPC, blockNumber: forkBlock } }]);
+        await pinForkBaseFee(provider);
+        await provider.send('hardhat_setBalance', [wallet.address, '0x' + ethers.parseEther('1000000').toString(16)]);
         await provider.send('evm_setIntervalMining', [500]);
 
         // Deploy the HoneypotChecker the gate calls (fork has none).
-        const factory = new ethers.ContractFactory(
-            checkerArtifact.abi as ethers.InterfaceAbi,
-            checkerArtifact.bytecode,
-            wallet,
-        );
+        const factory = new ethers.ContractFactory(checkerArtifact.abi as ethers.InterfaceAbi, checkerArtifact.bytecode, wallet);
         const checker = await factory.deploy();
         await checker.waitForDeployment();
         const checkerAddress = await checker.getAddress();
@@ -372,10 +406,7 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
         // Sizing/direction scaffolding only — it does NOT replace the bot's buy,
         // which goes through the REAL handleNewPairForChain (D-CAPTURE-METHOD).
         const whale = ethers.Wallet.createRandom().connect(provider);
-        await provider.send('hardhat_setBalance', [
-            whale.address,
-            '0x' + ethers.parseEther('5000000').toString(16),
-        ]);
+        await provider.send('hardhat_setBalance', [whale.address, '0x' + ethers.parseEther('5000000').toString(16)]);
         const routerAsWhale = new ethers.Contract(
             UNISWAP_V2_ROUTER,
             [
@@ -386,23 +417,16 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
         );
         const erc20AsWhale = new ethers.Contract(
             token,
-            [
-                'function balanceOf(address) view returns (uint256)',
-                'function approve(address,uint256) returns (bool)',
-            ],
+            ['function balanceOf(address) view returns (uint256)', 'function approve(address,uint256) returns (bool)'],
             whale,
         );
         const { tokenReserve: reserveBeforeWhale } = await getPairState(pair, token);
         // Whale acquires ~50% of the token reserve (elevates price; whale now holds
         // a large token bag it will later dump to crater the price below entry).
         const whaleTargetTokens = (reserveBeforeWhale * 50n) / 100n;
-        const whaleBuyTx = await routerAsWhale.swapETHForExactTokens(
-            whaleTargetTokens,
-            [WETH, token],
-            whale.address,
-            Math.floor(Date.now() / 1000) + 600,
-            { value: ethers.parseEther('1000000') },
-        );
+        const whaleBuyTx = await routerAsWhale.swapETHForExactTokens(whaleTargetTokens, [WETH, token], whale.address, Math.floor(Date.now() / 1000) + 600, {
+            value: ethers.parseEther('1000000'),
+        });
         await whaleBuyTx.wait();
 
         // --- STEP B: bot buys via the REAL handler (EXACT bot.ts:909 arg order).
@@ -412,9 +436,8 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
         await bot.handleNewPairForChain(ctx, dex, token, WETH, pair);
 
         // The buy must have landed — observable D-04 ground truth: a buy row.
-        const buyRow = readDb
-            .prepare("SELECT id FROM trades WHERE token = ? AND action = 'buy' ORDER BY id DESC LIMIT 1")
-            .get(token.toLowerCase()) as { id: number } | undefined;
+        const buyRow = readDb.prepare("SELECT id FROM trades WHERE token = ? AND action = 'buy' ORDER BY id DESC LIMIT 1").get(token.toLowerCase()) as
+            { id: number } | undefined;
         expect(buyRow, 'REAL handler must have produced a buy row (the position to exit)').toBeTruthy();
 
         // Sanity: the fork-only wallet actually holds the bought token.
@@ -434,13 +457,7 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
         expect(whaleBag > 0n, 'whale must hold tokens to dump').toBe(true);
         const approveTx = await erc20AsWhale.approve(UNISWAP_V2_ROUTER, whaleBag);
         await approveTx.wait();
-        const whaleDumpTx = await routerAsWhale.swapExactTokensForETH(
-            whaleBag,
-            0,
-            [token, WETH],
-            whale.address,
-            Math.floor(Date.now() / 1000) + 600,
-        );
+        const whaleDumpTx = await routerAsWhale.swapExactTokensForETH(whaleBag, 0, [token, WETH], whale.address, Math.floor(Date.now() / 1000) + 600);
         await whaleDumpTx.wait();
 
         // --- STEP D: let the engine's OWN poll loop fire the sell, then assert the
@@ -450,15 +467,14 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
         // the WETH Withdrawal (V2) event off the on-chain sell receipt.
         const sellRows = await waitForSellRow(token, 90000);
 
-        // Stop the live monitor + interval mining so the node settles and no timer
-        // leaks into the next fork file (shared node).
+        // Stop the live monitor so no timer leaks into the next fork file (shared node).
+        // Plan 25-26 (AUD-EXIT-020, OD-42, D-36): interval mining keeps running until the close's
+        // depth wait below is over, because the sell's finality re-check needs the chain to reach
+        // the confirmation depth before exit_state is deleted. It is stopped after that wait (and
+        // by afterAll if an assertion fails first).
         exitManager.clearAllTimersForToken('eth', token);
-        await provider.send('evm_setIntervalMining', [0]);
 
-        expect(
-            sellRows.length,
-            'the engine poll loop must have recorded a full sell with non-null amount_out',
-        ).toBeGreaterThanOrEqual(1);
+        expect(sellRows.length, 'the engine poll loop must have recorded a full sell with non-null amount_out').toBeGreaterThanOrEqual(1);
         // The proof: trades.amount_out NOT NULL (a real ETH-out bigint string).
         expect(sellRows[0].amount_out).toBeTruthy();
         expect(BigInt(sellRows[0].amount_out as string) > 0n).toBe(true);
@@ -472,15 +488,9 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
         // manual override (D-EXIT-TRIGGER). Asserted from the captured `op` stream;
         // the DB amount_out above is the actual proof (D-OP-DB-TRUTH).
         const ops = opLog.map((e) => e.op);
-        expect(ops, 'poll-cycle telemetry must have fired (the engine poll loop ran)').toContain(
-            'exit.poll.cycle',
-        );
-        expect(ops, 'the tight stop must have fired the engine-own stop-loss trigger').toContain(
-            'exit.trigger.stop-loss',
-        );
-        expect(ops, 'executeFullSell (success-criterion-4 op) must have fired').toContain(
-            'exit.full.executed',
-        );
+        expect(ops, 'poll-cycle telemetry must have fired (the engine poll loop ran)').toContain('exit.poll.cycle');
+        expect(ops, 'the tight stop must have fired the engine-own stop-loss trigger').toContain('exit.trigger.stop-loss');
+        expect(ops, 'executeFullSell (success-criterion-4 op) must have fired').toContain('exit.full.executed');
         expect(ops, 'decodeReceipt must have run on the sell receipt').toContain('exit.receipt.decoded');
         // The full-sell op carried the stop-loss reason (the real trigger path),
         // proving it was the poll loop's stop-loss exit, not anti-rug/urgency.
@@ -499,43 +509,91 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
         // exit.worker.enqueued proves the exit travelled through the decoupled
         // worker path (the poll tick did NOT submit inline) — i.e. the buy→monitor→
         // trigger→ExitWorker-drain→executeFullSell wiring ran end-to-end on a fork.
-        expect(
-            ops,
-            'the stop-loss trigger must have ENQUEUED on the serial ExitWorker (decoupled worker drain, Finding C)',
-        ).toContain('exit.worker.enqueued');
+        expect(ops, 'the stop-loss trigger must have ENQUEUED on the serial ExitWorker (decoupled worker drain, Finding C)').toContain('exit.worker.enqueued');
 
         // FINDING D balance-truth teardown decision (21.2-07 / D-BALANCE-IS-TRUTH).
         // After the sell, executeFullSell re-fetches balanceOf and lets IT — not the
-        // submit report — decide teardown: <= dust → teardownGenuineClose (delete
-        // exit_state + unsubscribe anti-rug); > dust → keepMonitoringFailedHeld. Here
-        // the whale dumped the ENTIRE token bag and the bot sold its full balance, so
-        // the fork-only wallet's residual balance is dust → the GENUINE-CLOSE branch
-        // must have run. We assert the OBSERVABLE EFFECTS of that decision from the
-        // DB + the engine's registries (D-OP-DB-TRUTH), not from an op-log line:
-        //   (a) the on-chain balanceOf is at/near zero (the input to the decision),
-        //   (b) the exit_state row was DELETED (teardownGenuineClose ran, not
-        //       keepMonitoringFailedHeld which would have KEPT the row + stamped
-        //       exit_failed_held),
+        // submit report — decide teardown: <= dust → genuine close; > dust →
+        // keepMonitoringFailedHeld. Here the whale dumped the ENTIRE token bag and the
+        // bot sold its full balance, so the fork-only wallet's residual balance is dust
+        // → the GENUINE-CLOSE branch must have run.
+        //
+        // Since AUD-EXIT-020 (OD-42, D-36; cf83cbb6, refined in b2ae8ab2 / AUD-EXIT-043)
+        // the genuine close of a sell of ours is TWO-STAGE, for reorg safety:
+        //   1. at once (beginPendingClose): the buy row is 'sold', the poll timers stop
+        //      and anti-rug unregisters, but exit_state is KEPT (exit_status untouched)
+        //      and the op `exit.full.close-pending` reports whether the sell's finality
+        //      re-check is armed (`watched`);
+        //   2. once the sell is final at <PREFIX>_CONFIRM_DEPTH and a re-read balance is
+        //      still at or below dust (onSellFinality -> finishClose): exit_state is
+        //      DELETED (op `exit.full.final-teardown`). Above dust at depth it would be
+        //      restored as held instead (op `exit.full.held-at-depth`).
+        // We assert the OBSERVABLE EFFECTS of both stages from the DB + the engine's
+        // registries (D-OP-DB-TRUTH), with the ops as the filter:
+        //   (a) the on-chain balanceOf is zero (the input to the decision), before and
+        //       after the depth;
+        //   (b) stage 1: buy row 'sold', exit_state present with exit_status null (not
+        //       keepMonitoringFailedHeld, which would stamp exit_failed_held), one
+        //       close-pending op with watched === true;
         //   (c) anti-rug is no longer registered for this trade (genuine-close
-        //       unsubscribe — the correct D-TERMINATION application).
+        //       unsubscribe — the correct D-TERMINATION application);
+        //   (d) stage 2: the exit_state row is DELETED at the depth, with no
+        //       held-at-depth op. Interval mining (500 ms blocks) keeps running for it;
+        //   the re-check polls the head once per the chain's production blockTimeMs
+        //   (12 s on eth, not shortened here), so the delete is expected about 12-13 s
+        //   after the sell. The wait is bounded at 60 s: five re-check periods, well
+        //   under the re-check's own give-up (depth x blockTime x 3 = 108 s).
         const buyId = (
-            readDb
-                .prepare("SELECT id FROM trades WHERE token = ? AND action = 'buy' ORDER BY id DESC LIMIT 1")
-                .get(token.toLowerCase()) as { id: number }
+            readDb.prepare("SELECT id FROM trades WHERE token = ? AND action = 'buy' ORDER BY id DESC LIMIT 1").get(token.toLowerCase()) as { id: number }
         ).id;
         const residualBalance: bigint = await erc20.balanceOf(wallet.address);
-        const exitStateAfter = readDb
-            .prepare('SELECT trade_id, exit_status FROM exit_state WHERE trade_id = ?')
-            .get(buyId) as { trade_id: number; exit_status: string | null } | undefined;
+        const exitStateAfter = readDb.prepare('SELECT trade_id, exit_status FROM exit_state WHERE trade_id = ?').get(buyId) as
+            { trade_id: number; exit_status: string | null } | undefined;
         if (residualBalance === 0n) {
-            // Genuine close: the balance-truth decision tore the position down.
+            // Genuine close, stage 1 (AUD-EXIT-020 / D-36): the position is closed at once, but its
+            // exit_state is kept until the sell is final at the confirmation depth.
+            const closePending = opLog.filter((e) => e.op === 'exit.full.close-pending' && e.fields.tradeId === buyId);
+            expect(closePending.length, 'balance-truth GENUINE-CLOSE (pending close, D-36): exactly one exit.full.close-pending op').toBe(1);
+            // The state at the close-pending log itself (WR-70), not a read taken whenever
+            // waitForSellRow happened to return.
+            const atClosePending = closePendingSnapshots.get(buyId);
+            expect(atClosePending, 'balance-truth GENUINE-CLOSE: the close-pending snapshot was taken').toBeDefined();
+            expect(atClosePending!.buyStatus, "balance-truth GENUINE-CLOSE (pending close, D-36): the buy row must be 'sold' at once").toBe('sold');
             expect(
-                exitStateAfter,
-                'balance-truth GENUINE-CLOSE: a fully-sold position (balanceOf 0) must have its exit_state DELETED by teardownGenuineClose',
-            ).toBeFalsy();
-            expect(
-                detector.getRegisteredPositions('eth').some((p: { tradeId: number }) => p.tradeId === buyId),
+                registry.getRegisteredPositions('eth').some((p: { tradeId: number }) => p.tradeId === buyId),
                 'balance-truth GENUINE-CLOSE: anti-rug must be unsubscribed after a genuine full close',
+            ).toBe(false);
+            expect(
+                atClosePending!.row,
+                'balance-truth GENUINE-CLOSE (pending close, D-36): exit_state must be KEPT until the sell is final at the confirmation depth',
+            ).toBeTruthy();
+            expect(
+                atClosePending!.row!.exit_status,
+                'balance-truth GENUINE-CLOSE (pending close, D-36): exit_status must be untouched (null), not exit_failed_held',
+            ).toBeNull();
+            expect(
+                closePending[0].fields.watched,
+                "balance-truth GENUINE-CLOSE (pending close, D-36): the sell's finality re-check must be armed (watched), not skipped",
+            ).toBe(true);
+
+            // Genuine close, stage 2: wait (bounded) for the final teardown at the confirmation depth.
+            const tornDown = await waitForFinalTeardown(buyId, 60000);
+            const opsAfterClose = opLog.slice(opLog.indexOf(closePending[0]) + 1).map((e) => e.op);
+            const rowAtEnd = readDb.prepare('SELECT trade_id, exit_status FROM exit_state WHERE trade_id = ?').get(buyId) as
+                { trade_id: number; exit_status: string | null } | undefined;
+            expect(
+                tornDown,
+                `balance-truth GENUINE-CLOSE (D-36): no final teardown at the confirmation depth within 60 s (exit_state row: ${JSON.stringify(rowAtEnd ?? null)}; ops after close-pending: ${JSON.stringify(opsAfterClose)})`,
+            ).toBe(true);
+            expect(
+                rowAtEnd,
+                'balance-truth GENUINE-CLOSE: a fully-sold position (balanceOf 0) must have its exit_state DELETED at the confirmation depth (finishClose)',
+            ).toBeFalsy();
+            const balanceAtDepth: bigint = await erc20.balanceOf(wallet.address);
+            expect(balanceAtDepth, 'balance-truth GENUINE-CLOSE (D-36): the balance must still be 0 at the confirmation depth').toBe(0n);
+            expect(
+                opLog.some((e) => e.op === 'exit.full.held-at-depth' && e.fields.tradeId === buyId),
+                'balance-truth GENUINE-CLOSE (D-36): the position must not be restored as held at the depth',
             ).toBe(false);
         } else {
             // STILL-HELD (a fee-on-transfer remainder etc.): the balance-truth
@@ -555,6 +613,9 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
             // the timer does not leak into the next fork file (shared node).
             exitManager.clearAllTimersForToken('eth', token);
         }
+        // Stop interval mining (kept running through the depth wait above) so the node settles
+        // before the next fork file (shared node).
+        await provider.send('evm_setIntervalMining', [0]);
         // Reset the anti-rug registry so no leftover registration / HTTP-poll closure
         // leaks into the next fork file (shared node).
         detector._resetRegistryForTesting();
@@ -567,16 +628,10 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
         // evidence doc. This test asserts nothing about closing 03/04 — it is the
         // hard de-risk GATE that Plan 07 depends_on being green.
         const usedPassthrough = ctx.chain.mevStrategy === 'passthrough';
-        expect(usedPassthrough, 'fork rehearsal uses passthrough (no relay) — closure is Plan 07 real run').toBe(
-            true,
-        );
+        expect(usedPassthrough, 'fork rehearsal uses passthrough (no relay) — closure is Plan 07 real run').toBe(true);
     }, 240000);
 
     it('drives the REAL handler (not a manual swap) — handler-export sanity', () => {
-        if (!chainGuardOk) {
-            console.warn('chainGuardOk=false — skipping handler-export sanity.');
-            return;
-        }
         // The rehearsal obtains the position via the REAL buy path. This guards
         // the acceptance criterion that the handler (not a manual swapExact* call)
         // is the buy mechanism under rehearsal.

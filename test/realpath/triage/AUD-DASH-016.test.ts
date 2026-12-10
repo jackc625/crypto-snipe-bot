@@ -47,16 +47,20 @@ function healthStates(): string[] {
 /** The tile's empty-state branch, run for one state (undefined: no state reached the page); its first sentence. */
 function emptyStateSentence(state: string | undefined): string {
     const tile = dashboardSource('components/anti-rug/AntiRugMonitorTile.tsx');
-    const branch = nodesUnder(tile.file).find((n): n is ts.ConditionalExpression => ts.isConditionalExpression(n) && n.condition.getText() === 'lastTen.length === 0');
-    expect(branch, 'the tile\'s empty-state branch').toBeDefined();
+    const branch = nodesUnder(tile.file).find(
+        (n): n is ts.ConditionalExpression => ts.isConditionalExpression(n) && n.condition.getText() === 'lastTen.length === 0',
+    );
+    expect(branch, "the tile's empty-state branch").toBeDefined();
     const wsHealth = state === undefined ? undefined : { chain: 'eth', state, lastPongTs: Date.now() };
-    const text = jsxText(branch!.whenTrue, { chain: 'eth', wsHealth, view: wsHealth ? antiRugView(wsHealth.state as never) : null, monitorStatusSentence }).replace(/\s+/g, ' ').trim();
+    const text = jsxText(branch!.whenTrue, { chain: 'eth', wsHealth, view: wsHealth ? antiRugView(wsHealth.state as never) : null, monitorStatusSentence })
+        .replace(/\s+/g, ' ')
+        .trim();
     expect(text.startsWith(HEADING), `the empty state starts with "${HEADING}": ${text}`).toBe(true);
     const rest = text.slice(HEADING.length).trim();
     return rest.slice(0, rest.indexOf('.') + 1);
 }
 
-describe('AUD-DASH-016: the Anti-Rug Monitor\'s empty state claims protection whatever the state', () => {
+describe("AUD-DASH-016: the Anti-Rug Monitor's empty state claims protection whatever the state", () => {
     it('empty-state-claims-active: with no events, the tile says monitoring is active for every anti-rug state and for none', (ctx) => {
         expect(healthStates().sort()).toEqual(['armed-no-positions', 'connected', 'disconnected', 'reconnecting', 'starting', 'unprotected']);
         const actual = {

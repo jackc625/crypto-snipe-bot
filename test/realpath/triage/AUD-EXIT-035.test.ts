@@ -37,46 +37,52 @@ const WINDOW_SEC = 60n;
 const SELL = 'swapExactTokensForETHSupportingFeeOnTransferTokens';
 
 describe('AUD-EXIT-035: the second private sell attempt of a routine exit reuses the first build and its expired deadline', () => {
-    it('second-private-attempt-expired: a routine exit whose first private attempt misses signs its second attempt with a deadline already gone, or the relay refuses it', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const { node } = sc;
-        const pos = await heldPosition(sc);
-        node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
-        const fromSubmit = node.submitted.length;
-        const fromLog = recordedLogs().length;
-        let result: boolean | 'threw' | undefined;
-        sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', { kind: 'trade', tradeId: pos.tradeId }, 'triage AUD-EXIT-035').then(
-            (v) => (result = v),
-            () => (result = 'threw'),
-        );
-        await driveChain(sc, { mode: 'miss', until: () => result !== undefined, what: 'the exit returning' });
+    it(
+        'second-private-attempt-expired: a routine exit whose first private attempt misses signs its second attempt with a deadline already gone, or the relay refuses it',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const { node } = sc;
+            const pos = await heldPosition(sc);
+            node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
+            const fromSubmit = node.submitted.length;
+            const fromLog = recordedLogs().length;
+            let result: boolean | 'threw' | undefined;
+            sc.graph.exitEngine
+                .executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', { kind: 'trade', tradeId: pos.tradeId }, 'triage AUD-EXIT-035')
+                .then(
+                    (v) => (result = v),
+                    () => (result = 'threw'),
+                );
+            await driveChain(sc, { mode: 'miss', until: () => result !== undefined, what: 'the exit returning' });
 
-        // Precondition: the exit sold through its public fallback after the private leg missed.
-        expect(result).toBe(true);
-        const privateSells = sellsSince(sc, fromSubmit).filter((s) => s.route === 'bundle');
-        expect(privateSells.length).toBeGreaterThanOrEqual(1);
-        const deadlineOf = (raw: string): bigint => V2_ROUTER.decodeFunctionData(SELL, Transaction.from(raw).data)[4] as bigint;
-        const sentSecOf = (hash: string): bigint => {
-            const at = sc.timeline.entries.find((e: TimelineEntry) => e.kind === 'submit' && (e as { hash?: string }).hash === hash)!.at;
-            return BigInt(Math.floor(at / 1000));
-        };
-        const second = privateSells[1];
+            // Precondition: the exit sold through its public fallback after the private leg missed.
+            expect(result).toBe(true);
+            const privateSells = sellsSince(sc, fromSubmit).filter((s) => s.route === 'bundle');
+            expect(privateSells.length).toBeGreaterThanOrEqual(1);
+            const deadlineOf = (raw: string): bigint => V2_ROUTER.decodeFunctionData(SELL, Transaction.from(raw).data)[4] as bigint;
+            const sentSecOf = (hash: string): bigint => {
+                const at = sc.timeline.entries.find((e: TimelineEntry) => e.kind === 'submit' && (e as { hash?: string }).hash === hash)!.at;
+                return BigInt(Math.floor(at / 1000));
+            };
+            const second = privateSells[1];
 
-        // closes-finding: AUD-EXIT-035
-        fixedBug(ctx, 'AUD-EXIT-035', {
-            claim: 'second-private-attempt-expired',
-            correct: { secondAttemptSent: true, secondDeadlineFullWindowAhead: true, simulateRefusals: 0 },
-            actual: {
-                secondAttemptSent: second !== undefined,
-                secondDeadlineFullWindowAhead: second !== undefined && deadlineOf(second.raw) - sentSecOf(second.hash) >= WINDOW_SEC - 1n,
-                simulateRefusals: opEntries('flashbots.simulate.revert', fromLog).length,
-            },
-        });
-        // The rebuilt attempt changed only its deadline: the same router, amount, floor and path as attempt 1.
-        const args = privateSells.map((s) => V2_ROUTER.decodeFunctionData(SELL, Transaction.from(s.raw).data));
-        expect(args[1][0]).toBe(args[0][0]);
-        expect(args[1][1]).toBe(args[0][1]);
-        expect(args[1][2]).toEqual(args[0][2]);
-        expect(deadlineOf(second.raw) > deadlineOf(privateSells[0].raw)).toBe(true);
-    });
+            // closes-finding: AUD-EXIT-035
+            fixedBug(ctx, 'AUD-EXIT-035', {
+                claim: 'second-private-attempt-expired',
+                correct: { secondAttemptSent: true, secondDeadlineFullWindowAhead: true, simulateRefusals: 0 },
+                actual: {
+                    secondAttemptSent: second !== undefined,
+                    secondDeadlineFullWindowAhead: second !== undefined && deadlineOf(second.raw) - sentSecOf(second.hash) >= WINDOW_SEC - 1n,
+                    simulateRefusals: opEntries('flashbots.simulate.revert', fromLog).length,
+                },
+            });
+            // The rebuilt attempt changed only its deadline: the same router, amount, floor and path as attempt 1.
+            const args = privateSells.map((s) => V2_ROUTER.decodeFunctionData(SELL, Transaction.from(s.raw).data));
+            expect(args[1][0]).toBe(args[0][0]);
+            expect(args[1][1]).toBe(args[0][1]);
+            expect(args[1][2]).toEqual(args[0][2]);
+            expect(deadlineOf(second.raw) > deadlineOf(privateSells[0].raw)).toBe(true);
+        },
+    );
 });

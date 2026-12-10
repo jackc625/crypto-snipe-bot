@@ -16,7 +16,7 @@
 // record committed before the revision it seals is INVALID; a re-seal is a new record. The scan
 // record is read at HEAD, and an uncommitted edit to it is INVALID too.
 //
-// Usage (Node 22.16.0 by absolute path, D-21):
+// Usage (Node 26 or newer by absolute path, .nvmrc):
 //   seal-verify.ts [--scan] [--seal <repo-relative seal record>] [--repo <repo root>]
 //       Prints `SEAL VALID` or `SEAL INVALID: <reasons>`. Exit 0 valid, 1 invalid.
 //       --seal defaults to .planning/audit/SEAL.json (the Phase 22 seal, handled as before).
@@ -80,14 +80,9 @@
 //
 // Never reads .env, never opens data/ and loads no native module. Node built-ins only.
 
-if (process.versions.modules !== '127') {
-    process.stderr.write(
-        `seal-verify: requires Node 22.16.0 (ABI 127); this is Node ${process.version} ` +
-            `(ABI ${process.versions.modules}). Run it with ` +
-            `/c/Users/jackc/AppData/Local/nvm/v22.16.0/node.exe (D-21).\n`,
-    );
-    process.exit(2);
-}
+import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
+
+assertNodeFloor('seal-verify', { exitCode: 2 });
 
 import * as cp from 'child_process';
 import * as crypto from 'crypto';

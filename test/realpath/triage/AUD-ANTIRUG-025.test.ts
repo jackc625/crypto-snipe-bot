@@ -43,10 +43,15 @@ import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, ste
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Runtime code for an allowlisted locker: deployed contracts on mainnet, so getCode is non-empty. */
 const LOCKER_CODE = '0x608060405234801561001057600080fd5b50600436106100365760003560e01c8063';
-const V2_PAIR = new Interface(['function transfer(address to, uint256 value) returns (bool)', 'event Transfer(address indexed from, address indexed to, uint256 value)']);
+const V2_PAIR = new Interface([
+    'function transfer(address to, uint256 value) returns (bool)',
+    'event Transfer(address indexed from, address indexed to, uint256 value)',
+]);
 
 function opLogged(op: string, from = 0): boolean {
-    return recordedLogs().slice(from).some((l) => l.obj?.op === op);
+    return recordedLogs()
+        .slice(from)
+        .some((l) => l.obj?.op === op);
 }
 
 function subscribedTo(sc: Scenario, address: string): boolean {
@@ -57,7 +62,9 @@ function subscribedTo(sc: Scenario, address: string): boolean {
 function allowlistHits(tradeId: number, destination: string, from = 0): number {
     return recordedLogs()
         .slice(from)
-        .filter((l) => l.obj?.op === 'antirug.allowlist-hit' && l.obj.tradeId === tradeId && String(l.obj.destination).toLowerCase() === destination.toLowerCase()).length;
+        .filter(
+            (l) => l.obj?.op === 'antirug.allowlist-hit' && l.obj.tradeId === tradeId && String(l.obj.destination).toLowerCase() === destination.toLowerCase(),
+        ).length;
 }
 
 describe('AUD-ANTIRUG-025: a restart drops the anti-rug WebSocket subscription of every resumed position', () => {
@@ -66,7 +73,8 @@ describe('AUD-ANTIRUG-025: a restart drops the anti-rug WebSocket subscription o
         const { node, token, pair } = sc;
         // The anti-rug allowlist lockers are deployed contracts (verifyAllowlistAtStartup reads them).
         const lockers = sc.ctx.chain.antiRug.allowlistV2.map((e) => e.address).filter((a) => a.toLowerCase() !== DEAD);
-        for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3]) if (e.address.toLowerCase() !== DEAD) node.setCode(e.address, LOCKER_CODE);
+        for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3])
+            if (e.address.toLowerCase() !== DEAD) node.setCode(e.address, LOCKER_CODE);
         expect(lockers.length).toBeGreaterThanOrEqual(2);
 
         // A real snipe, armed (AC-01 path): trades row, exit monitor, anti-rug subscription, cursor at head.
@@ -76,7 +84,8 @@ describe('AUD-ANTIRUG-025: a restart drops the anti-rug WebSocket subscription o
         await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting its buy bundle' });
         await stepFor(12_000);
         node.mine({ include: [node.submitted[0].hash] });
-        const cursor = (): number | undefined => (sc.graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get('eth') as { b: number } | undefined)?.b;
+        const cursor = (): number | undefined =>
+            (sc.graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get('eth') as { b: number } | undefined)?.b;
         await stepUntilTrue(() => opLogged('exit.monitor.started') && subscribedTo(sc, pair) && cursor() === node.head, { what: 'the position being armed' });
         const trade = sc.graph.db.prepare("SELECT id FROM trades WHERE token = ? AND action = 'buy'").get(token.toLowerCase()) as { id: number };
 
@@ -86,8 +95,14 @@ describe('AUD-ANTIRUG-025: a restart drops the anti-rug WebSocket subscription o
         let holderNonce = 0;
         const lpTransferTo = async (locker: string): Promise<void> => {
             const raw = await holder.signTransaction({
-                chainId: 1, nonce: holderNonce++, to: pair, value: 0n, gasLimit: 80_000n, type: 2,
-                maxFeePerGas: 60_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n,
+                chainId: 1,
+                nonce: holderNonce++,
+                to: pair,
+                value: 0n,
+                gasLimit: 80_000n,
+                type: 2,
+                maxFeePerGas: 60_000_000_000n,
+                maxPriorityFeePerGas: 1_000_000_000n,
                 data: V2_PAIR.encodeFunctionData('transfer', [locker, 1_000n]),
             });
             const hash = node.addForeignTransaction(raw);
@@ -123,16 +138,26 @@ describe('AUD-ANTIRUG-025: a restart drops the anti-rug WebSocket subscription o
         });
 
         // The fixed shape, after the marker: the position is protected in the bot's own state (kept).
-        expect(sc.graph.detector.getRegisteredPositions('eth').some((p) => p.tradeId === trade.id && p.pairOrPoolAddress === pair.toLowerCase())).toBe(true);
+        expect(sc.graph.registry.getRegisteredPositions('eth').some((p) => p.tradeId === trade.id && p.pairOrPoolAddress === pair.toLowerCase())).toBe(true);
         expect(sc.graph.exitManager.hasExitMonitorTimer('eth', token)).toBe(true);
         // Step 4 (the per-chain arm) installed the filter once; plan 24-24 Task 1 (AUD-ANTIRUG-028):
         // Step 3 registers without arming, so nothing found it live to leave (was, 24-07: Step 3
         // installed it and Step 4 logged it unchanged; before that, both logged it installed, 2).
-        expect(recordedLogs().slice(fromLog).filter((l) => l.obj?.op === 'antirug.listener.subscribed')).toHaveLength(1);
-        expect(recordedLogs().slice(fromLog).filter((l) => l.obj?.op === 'antirug.listener.unchanged')).toHaveLength(0);
+        expect(
+            recordedLogs()
+                .slice(fromLog)
+                .filter((l) => l.obj?.op === 'antirug.listener.subscribed'),
+        ).toHaveLength(1);
+        expect(
+            recordedLogs()
+                .slice(fromLog)
+                .filter((l) => l.obj?.op === 'antirug.listener.unchanged'),
+        ).toHaveLength(0);
         // One eth_subscribe for the pair after the restart and no eth_unsubscribe (was: the
         // subscribe, then its eth_unsubscribe); the node holds that subscription, the only logs one.
-        const afterRestart = node.callLog.slice(fromCall).filter((c) => c.endpoint === 'ws' && (c.method === 'eth_subscribe' || c.method === 'eth_unsubscribe'));
+        const afterRestart = node.callLog
+            .slice(fromCall)
+            .filter((c) => c.endpoint === 'ws' && (c.method === 'eth_subscribe' || c.method === 'eth_unsubscribe'));
         const pairSubscribes = afterRestart.filter((c) => c.method === 'eth_subscribe' && JSON.stringify(c.params).toLowerCase().includes(pair.toLowerCase()));
         expect(pairSubscribes).toHaveLength(1);
         expect(afterRestart.filter((c) => c.method === 'eth_unsubscribe')).toHaveLength(0);

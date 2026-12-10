@@ -14,7 +14,20 @@ import * as net from 'node:net';
 import { describe, it, expect, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import axios from 'axios';
-import { FetchRequest, Interface, JsonRpcProvider, Network, Transaction, WebSocketProvider, Wallet, ethers, parseEther, parseUnits, getAddress, toQuantity } from 'ethers';
+import {
+    FetchRequest,
+    Interface,
+    JsonRpcProvider,
+    Network,
+    Transaction,
+    WebSocketProvider,
+    Wallet,
+    ethers,
+    parseEther,
+    parseUnits,
+    getAddress,
+    toQuantity,
+} from 'ethers';
 import { FlashbotsBundleProvider } from '@flashbots/ethers-provider-bundle';
 import { FakeNode, FakeWebSocket, encodeResult, harnessState, installSeams, labelAddress } from './harness/chain';
 import { decodeReceipt } from '../../src/utils/receiptDecoder';
@@ -42,7 +55,9 @@ const core = req('../rails/core.cjs') as {
 };
 
 /** The canonical Uniswap V2 router ABI, independent of src/utils/abis.ts. */
-const ROUTER = new Interface(['function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)']);
+const ROUTER = new Interface([
+    'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
+]);
 
 function opLogged(op: string): boolean {
     return harnessState().logs.some((l) => l.obj?.op === op);
@@ -88,7 +103,10 @@ function errorText(e: unknown): string {
 async function listen(sc: Scenario): Promise<void> {
     await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
     await stepUntilTrue(
-        () => sc.node.subscriptions.some((s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === sc.dex.factoryAddress.toLowerCase()),
+        () =>
+            sc.node.subscriptions.some(
+                (s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === sc.dex.factoryAddress.toLowerCase(),
+            ),
         { what: 'the listener subscribing to PairCreated on the factory' },
     );
 }
@@ -99,7 +117,8 @@ async function mineAndArm(sc: Scenario, target: number): Promise<void> {
     await stepFor(12_000);
     expect(node.mine({ include: [node.submitted[0].hash] })).toBe(target);
     await stepUntilTrue(() => graph.db.prepare('SELECT 1 FROM trades').get() !== undefined, { what: 'the trades row for the buy' });
-    const cursor = (): number | undefined => (graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get('eth') as { b: number } | undefined)?.b;
+    const cursor = (): number | undefined =>
+        (graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get('eth') as { b: number } | undefined)?.b;
     await stepUntilTrue(
         () =>
             opLogged('exit.monitor.started') &&
@@ -139,7 +158,10 @@ describe('realpath harness', () => {
 
         await graph.bot.startDexListener(ctx, dex, sc.registry);
         await stepUntilTrue(
-            () => node.subscriptions.some((s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === dex.factoryAddress.toLowerCase()),
+            () =>
+                node.subscriptions.some(
+                    (s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === dex.factoryAddress.toLowerCase(),
+                ),
             { what: 'the listener subscribing to PairCreated on the factory' },
         );
 
@@ -166,7 +188,8 @@ describe('realpath harness', () => {
         // Let the handler finish arming the position before teardown: the exit monitor started,
         // the pair's anti-rug subscription is on the node, and the anti-rug block cursor reached
         // the head (true on every backfill branch, so this pins no backfill behavior).
-        const cursor = (): number | undefined => (graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get('eth') as { b: number } | undefined)?.b;
+        const cursor = (): number | undefined =>
+            (graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get('eth') as { b: number } | undefined)?.b;
         await stepUntilTrue(
             () =>
                 opLogged('exit.monitor.started') &&
@@ -261,16 +284,32 @@ describe('realpath harness', () => {
     it("WR-04: the scenario's own bloXroute route throwing on an unsigned transaction is a stray, not a relay failure", async () => {
         const sc = await createScenario({ chain: 'bsc', dexType: 'v2' });
         const endpoint = (sc.ctx.chain.mevConfig as { endpoint: string }).endpoint;
-        const unsigned = Transaction.from({ chainId: 56n, nonce: 0, to: sc.dex.routerAddress, gasLimit: 21_000n, gasPrice: 1n, value: 0n, data: '0x' }).unsignedSerialized;
+        const unsigned = Transaction.from({
+            chainId: 56n,
+            nonce: 0,
+            to: sc.dex.routerAddress,
+            gasLimit: 21_000n,
+            gasPrice: 1n,
+            value: 0n,
+            data: '0x',
+        }).unsignedSerialized;
         const err = await axios
-            .post(endpoint, { jsonrpc: '2.0', id: 1, method: 'bsc_private_tx', params: { transaction: unsigned } }, { headers: { Authorization: process.env.BLOXROUTE_AUTH_HEADER } })
+            .post(
+                endpoint,
+                { jsonrpc: '2.0', id: 1, method: 'bsc_private_tx', params: { transaction: unsigned } },
+                { headers: { Authorization: process.env.BLOXROUTE_AUTH_HEADER } },
+            )
             .then(
                 () => null,
                 (e: unknown) => e,
             );
         expect(axios.isAxiosError(err)).toBe(true);
         expect(sc.node.submitted).toHaveLength(0);
-        expect(() => assertNoStrays()).toThrow(new RegExp(`stray call: harness error answering axios POST ${endpoint.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}: acceptRelayTransaction: the bloxroute transaction is not signed`));
+        expect(() => assertNoStrays()).toThrow(
+            new RegExp(
+                `stray call: harness error answering axios POST ${endpoint.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}: acceptRelayTransaction: the bloxroute transaction is not signed`,
+            ),
+        );
         sc.node.strays.length = 0;
     });
 
@@ -296,7 +335,9 @@ describe('realpath harness', () => {
         // Before the stage: the same call passes, and the fault is reported as never fired.
         expect(await stepUntil(provider.call({ to: token, data: balanceOf }))).toBe(encodeResult(['uint256'], [123n]));
         expect(fault.fired).toBe(0);
-        expect(() => assertAllFaultsFired()).toThrow(/a fault never fired: failNext\("eth_call", selector balanceOf\(address\) \(0x70a08231\), to 0x[0-9a-f]{40}, after <predicate>, times 1\): fired 0 of 1/);
+        expect(() => assertAllFaultsFired()).toThrow(
+            /a fault never fired: failNext\("eth_call", selector balanceOf\(address\) \(0x70a08231\), to 0x[0-9a-f]{40}, after <predicate>, times 1\): fired 0 of 1/,
+        );
 
         // At the stage: another selector and another target are not hit; the named one is, once.
         reached = true;
@@ -352,14 +393,14 @@ describe('realpath harness', () => {
         expect(getAddress(ERC20.decodeFunctionData('balanceOf', entry.data!)[0] as string)).toBe(getAddress(holder));
     });
 
-    it('AC-03: hold on eth_sendBundle parks the bot\'s relay call until release, then the buy goes through', async () => {
+    it("AC-03: hold on eth_sendBundle parks the bot's relay call until release, then the buy goes through", async () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const { node } = sc;
         const hold = node.hold('eth_sendBundle');
         await listen(sc);
         const launch = await sc.fireNewPair();
 
-        await stepUntilTrue(() => hold.parkedNow === 1, { what: 'the bot\'s first eth_sendBundle being parked' });
+        await stepUntilTrue(() => hold.parkedNow === 1, { what: "the bot's first eth_sendBundle being parked" });
         // The call arrived (logged and on the relay record) but the node has not answered it.
         const parkedCall = node.relay.filter((r) => r.method === 'eth_sendBundle');
         expect(parkedCall).toHaveLength(1);
@@ -386,9 +427,9 @@ describe('realpath harness', () => {
             const envBefore = { ...process.env };
             const serversBefore = listeningServers();
             expect(vi.isFakeTimers()).toBe(false);
-            await expect(createScenario({ chain: 'eth', dexType: 'v2', overrides: { REALPATH_STARTUP_PROBE: stage, MEV_BUY_TARGET_BLOCKS: '2' }, failAfter: stage })).rejects.toThrow(
-                `createScenario: injected failure after the ${stage === 'graph' ? 'graph loaded' : 'chain context was built'}`,
-            );
+            await expect(
+                createScenario({ chain: 'eth', dexType: 'v2', overrides: { REALPATH_STARTUP_PROBE: stage, MEV_BUY_TARGET_BLOCKS: '2' }, failAfter: stage }),
+            ).rejects.toThrow(`createScenario: injected failure after the ${stage === 'graph' ? 'graph loaded' : 'chain context was built'}`);
             const st = harnessState();
             const node = st.nodes[st.nodes.length - 1];
             expect({ ...process.env }).toEqual(envBefore);
@@ -473,7 +514,14 @@ interface SignOpts {
 
 /** A real signed transaction from SENDER (real ethers signing, real serialization, real hash). */
 function signed(o: SignOpts): Promise<string> {
-    const base = { chainId: o.chainId ?? 1, nonce: o.nonce, to: RECIPIENT, value: o.value ?? parseEther('0.01'), gasLimit: o.gasLimit ?? 21_000n, data: o.data ?? '0x' };
+    const base = {
+        chainId: o.chainId ?? 1,
+        nonce: o.nonce,
+        to: RECIPIENT,
+        value: o.value ?? parseEther('0.01'),
+        gasLimit: o.gasLimit ?? 21_000n,
+        data: o.data ?? '0x',
+    };
     if (o.gasPriceGwei !== undefined) return SENDER.signTransaction({ ...base, type: 0, gasPrice: o.gasPriceGwei * GWEI });
     return SENDER.signTransaction({ ...base, type: 2, maxFeePerGas: (o.maxFeeGwei ?? 30n) * GWEI, maxPriorityFeePerGas: (o.tipGwei ?? 2n) * GWEI });
 }
@@ -493,7 +541,10 @@ async function counts(provider: JsonRpcProvider, who: string): Promise<{ latest:
 /** A relay eth_sendBundle as the bot's Flashbots library sends it (via the relay endpoint). */
 async function sendBundle(node: FakeNode, raws: string[], target: number): Promise<unknown> {
     node.serve({ relay: [RELAY] });
-    return node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_sendBundle', params: [{ txs: raws, blockNumber: toQuantity(target) }] }, undefined, { endpoint: 'relay', url: RELAY });
+    return node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_sendBundle', params: [{ txs: raws, blockNumber: toQuantity(target) }] }, undefined, {
+        endpoint: 'relay',
+        url: RELAY,
+    });
 }
 
 describe('simulated node: the public route (23-28 Task 1, D-03, AC-48)', () => {
@@ -567,7 +618,10 @@ describe('simulated node: the public route (23-28 Task 1, D-03, AC-48)', () => {
         const original = await broadcast(provider, await signed({ nonce: 0, maxFeeGwei: 100n, tipGwei: 10n }));
         expect(original.hash).toBeDefined();
         // Each misses on one field only: the cap up 9 percent (tip up 10), then the tip unchanged (cap up 10).
-        for (const fees of [{ maxFeeGwei: 109n, tipGwei: 11n }, { maxFeeGwei: 110n, tipGwei: 10n }]) {
+        for (const fees of [
+            { maxFeeGwei: 109n, tipGwei: 11n },
+            { maxFeeGwei: 110n, tipGwei: 10n },
+        ]) {
             const r = await broadcast(provider, await signed({ nonce: 0, value: parseEther('0.02'), ...fees }));
             expect(errorText(r.err)).toContain('replacement transaction underpriced');
             expect((r.err as { code?: string }).code).toBe('REPLACEMENT_UNDERPRICED');
@@ -693,7 +747,11 @@ describe('simulated node: the public route (23-28 Task 1, D-03, AC-48)', () => {
 const EMITTER_A = labelAddress('23-28.emitter.a');
 const EMITTER_B = labelAddress('23-28.emitter.b');
 const EMITTER_C = labelAddress('23-28.emitter.c');
-const EVENTS = new Interface(['event Ping(address indexed who, uint256 n)', 'event Pong(address indexed who, uint256 n)', 'event Other(address indexed who, uint256 n)']);
+const EVENTS = new Interface([
+    'event Ping(address indexed who, uint256 n)',
+    'event Pong(address indexed who, uint256 n)',
+    'event Other(address indexed who, uint256 n)',
+]);
 
 function eventLog(address: string, name: 'Ping' | 'Pong' | 'Other', n: bigint): { address: string; topics: string[]; data: string } {
     const e = EVENTS.encodeEventLog(name, [SENDER.address, n]);
@@ -720,9 +778,15 @@ describe('simulated node: fees, logs and receipts (23-28 Task 2, AC-48)', () => 
         expect(fee.gasPrice).toBe(7n * GWEI);
         expect((await stepUntil(provider.getBlock('latest')))?.baseFeePerGas).toBeNull();
         const rawBlock = (await stepUntil(provider.send('eth_getBlockByNumber', ['latest', false]))) as Record<string, unknown>;
-        for (const field of ['baseFeePerGas', 'withdrawalsRoot', 'withdrawals', 'blobGasUsed', 'parentBeaconBlockRoot']) expect(rawBlock).not.toHaveProperty(field);
+        for (const field of ['baseFeePerGas', 'withdrawalsRoot', 'withdrawals', 'blobGasUsed', 'parentBeaconBlockRoot'])
+            expect(rawBlock).not.toHaveProperty(field);
         // The method a legacy node does not serve: geth's own answer, which is not a stray.
-        const tip = await stepUntil(provider.send('eth_maxPriorityFeePerGas', []).then(() => null, (e: unknown) => e));
+        const tip = await stepUntil(
+            provider.send('eth_maxPriorityFeePerGas', []).then(
+                () => null,
+                (e: unknown) => e,
+            ),
+        );
         expect((tip as { error?: { code?: number } }).error?.code ?? (tip as { info?: { error?: { code?: number } } }).info?.error?.code).toBe(-32601);
         expect(errorText(tip)).toContain('the method eth_maxPriorityFeePerGas does not exist/is not available');
         expect(node.strays).toEqual([]);
@@ -792,7 +856,12 @@ describe('simulated node: fees, logs and receipts (23-28 Task 2, AC-48)', () => 
         const blockRaw = (await stepUntil(provider.send('eth_getBlockByNumber', [toQuantity(b1), false]))) as { logsBloom: string };
         expect(BigInt(blockRaw.logsBloom)).not.toBe(0n);
         // A real node's range rules.
-        const bad = await stepUntil(provider.send('eth_getLogs', [{ fromBlock: toQuantity(b2), toBlock: toQuantity(b1) }]).then(() => null, (e: unknown) => e));
+        const bad = await stepUntil(
+            provider.send('eth_getLogs', [{ fromBlock: toQuantity(b2), toBlock: toQuantity(b1) }]).then(
+                () => null,
+                (e: unknown) => e,
+            ),
+        );
         expect(errorText(bad)).toContain('invalid block range params');
     });
 
@@ -828,7 +897,11 @@ describe('simulated node: fees, logs and receipts (23-28 Task 2, AC-48)', () => 
         expect(got.map((l) => EVENTS.parseLog(l)?.args.n)).toEqual([1n, 4n]);
         expect(got.every((l) => l.blockNumber === block && l.transactionHash === hash)).toBe(true);
         // The node pushed the head first, then the matching logs in block order (logIndex 0 and 3).
-        expect(pushed.map((m) => (m.params.result.number !== undefined ? 'head' : m.params.result.address))).toEqual(['head', EMITTER_A.toLowerCase(), EMITTER_B.toLowerCase()]);
+        expect(pushed.map((m) => (m.params.result.number !== undefined ? 'head' : m.params.result.address))).toEqual([
+            'head',
+            EMITTER_A.toLowerCase(),
+            EMITTER_B.toLowerCase(),
+        ]);
         expect(pushed.slice(1).map((m) => (m.params.result as { logIndex: string }).logIndex)).toEqual(['0x0', '0x3']);
     });
 
@@ -838,7 +911,9 @@ describe('simulated node: fees, logs and receipts (23-28 Task 2, AC-48)', () => 
         node.setBalance(wallet.address, parseEther('1'));
         const router = labelAddress('23-28.router');
         const weth = labelAddress('23-28.weth');
-        const SELL = new Interface(['function swapExactTokensForETH(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline) returns (uint256[] amounts)']);
+        const SELL = new Interface([
+            'function swapExactTokensForETH(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline) returns (uint256[] amounts)',
+        ]);
         const WETH9 = new Interface(['event Withdrawal(address indexed src, uint256 wad)']);
         node.setReceiptLogs({ to: router, selector: 'swapExactTokensForETH(uint256,uint256,address[],address,uint256)' }, (tx) => {
             const wad = (SELL.decodeFunctionData('swapExactTokensForETH', tx.data)[1] as bigint) + 1n;
@@ -865,21 +940,28 @@ describe('simulated node: fees, logs and receipts (23-28 Task 2, AC-48)', () => 
 // Plan 23-28 Task 3: every chain and DEX type through createScenario, each on its real route.
 // ---------------------------------------------------------------------------------------------
 
-const V2_ROUTER = new Interface(['function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)']);
+const V2_ROUTER = new Interface([
+    'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
+]);
 const V3_ROUTER = new Interface([
     'function multicall(uint256 deadline, bytes[] data) payable returns (bytes[] results)',
     'function exactInputSingle(tuple(address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96) params) payable returns (uint256 amountOut)',
 ]);
-const CHECKER = new Interface(['function checkV2(address router, address token, uint256 amountIn)', 'function checkV3(address router, address quoter, address token, uint256 amountIn, uint24 fee)']);
+const CHECKER = new Interface([
+    'function checkV2(address router, address token, uint256 amountIn)',
+    'function checkV3(address router, address quoter, address token, uint256 amountIn, uint24 fee)',
+]);
 
 type TradeRow = { status: string; action: string; token: string; chain: string; tx_hash: string; pool_type: string; fee_tier: number | null; dex_name: string };
 
 /** Wait until the buy's position is armed: trades row, exit monitor, anti-rug subscription, block cursor. */
 async function armed(sc: Scenario): Promise<TradeRow> {
     const { node, graph } = sc;
-    const row = (): TradeRow | undefined => graph.db.prepare('SELECT status, action, token, chain, tx_hash, pool_type, fee_tier, dex_name FROM trades').get() as TradeRow | undefined;
+    const row = (): TradeRow | undefined =>
+        graph.db.prepare('SELECT status, action, token, chain, tx_hash, pool_type, fee_tier, dex_name FROM trades').get() as TradeRow | undefined;
     await stepUntilTrue(() => row() !== undefined, { what: `the ${sc.chain} trades row for the buy`, maxSteps: 20_000 });
-    const cursor = (): number | undefined => (graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get(sc.chain) as { b: number } | undefined)?.b;
+    const cursor = (): number | undefined =>
+        (graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get(sc.chain) as { b: number } | undefined)?.b;
     await stepUntilTrue(
         () =>
             opLogged('exit.monitor.started') &&
@@ -930,8 +1012,22 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
         const inner = V3_ROUTER.parseTransaction({ data: (outer!.args[1] as string[])[0], value: tx.value });
         expect(inner?.name).toBe('exactInputSingle');
         const p = inner!.args[0] as unknown as { tokenIn: string; tokenOut: string; fee: bigint; recipient: string; amountIn: bigint };
-        expect([getAddress(p.tokenIn), getAddress(p.tokenOut), Number(p.fee), getAddress(p.recipient), p.amountIn]).toEqual([getAddress(weth), getAddress(token), 3000, getAddress(wallet.address), parseEther(ctx.chain.snipeAmount)]);
-        expect(row).toMatchObject({ status: 'pending', action: 'buy', chain: 'eth', tx_hash: buy.hash, pool_type: 'v3', fee_tier: 3000, dex_name: 'uniswap-v3' });
+        expect([getAddress(p.tokenIn), getAddress(p.tokenOut), Number(p.fee), getAddress(p.recipient), p.amountIn]).toEqual([
+            getAddress(weth),
+            getAddress(token),
+            3000,
+            getAddress(wallet.address),
+            parseEther(ctx.chain.snipeAmount),
+        ]);
+        expect(row).toMatchObject({
+            status: 'pending',
+            action: 'buy',
+            chain: 'eth',
+            tx_hash: buy.hash,
+            pool_type: 'v3',
+            fee_tier: 3000,
+            dex_name: 'uniswap-v3',
+        });
     });
 
     it('route bloxroute: a bsc V2 buy goes to bloXroute as a type-0 chain-56 transaction, the scenario checker ran, and only mine() includes it', async () => {
@@ -950,7 +1046,11 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
         expect(relayed.map((h) => (h.data as { method?: string }).method)).toContain('bsc_private_tx');
         const checks = checkerReads(sc, 'checkV2');
         expect(checks.length).toBeGreaterThan(0);
-        expect(checks.every((r) => getAddress(r.args.token as string) === getAddress(token) && getAddress(r.args.router as string) === getAddress(dex.routerAddress))).toBe(true);
+        expect(
+            checks.every(
+                (r) => getAddress(r.args.token as string) === getAddress(token) && getAddress(r.args.router as string) === getAddress(dex.routerAddress),
+            ),
+        ).toBe(true);
         // The Mudra lock answer was asked for this pair.
         expect(harnessState().httpLog.some((h) => h.url.toLowerCase() === `https://api.mudra.website/api/v1/locker/pair/${sc.pair.toLowerCase()}`)).toBe(true);
 
@@ -973,7 +1073,10 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
         expect(row).toMatchObject({ status: 'pending', action: 'buy', chain: 'bsc', tx_hash: buy.hash, pool_type: 'v2', dex_name: 'pancakeswap-v2' });
     });
 
-    for (const [chain, chainId] of [['base', 8453n], ['arb', 42161n]] as const) {
+    for (const [chain, chainId] of [
+        ['base', 8453n],
+        ['arb', 42161n],
+    ] as const) {
         it(`route public: a ${chain} V3 buy goes through eth_sendRawTransaction, the scenario checker ran, and the trades row comes at its first receipt`, async () => {
             const sc = await createScenario({ chain, dexType: 'v3' });
             const { node, ctx, dex, token, weth, wallet } = sc;
@@ -987,7 +1090,12 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
             expect(node.statusOf(buy.hash)).toBe('accepted');
             const checks = checkerReads(sc, 'checkV3');
             expect(checks.length).toBeGreaterThan(0);
-            expect(checks.every((r) => getAddress(r.args.token as string) === getAddress(token) && getAddress(r.args.router as string) === getAddress(dex.swapRouterAddress))).toBe(true);
+            expect(
+                checks.every(
+                    (r) =>
+                        getAddress(r.args.token as string) === getAddress(token) && getAddress(r.args.router as string) === getAddress(dex.swapRouterAddress),
+                ),
+            ).toBe(true);
             // Accepted is not mined: no trades row while the buy is unmined. Plan 24-12 (AUD-TX-002, OD-54, D-04):
             // the public buy settles through the bounded settle helper, which reports it landed at its first
             // receipt (its depth is re-checked afterwards, AUD-TX-012), no longer after ethers' three-block
@@ -1006,7 +1114,11 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
             const inner = V3_ROUTER.parseTransaction({ data: (outer!.args[1] as string[])[0], value: tx.value });
             expect(inner?.name).toBe('exactInputSingle');
             const p = inner!.args[0] as unknown as { tokenIn: string; tokenOut: string; recipient: string };
-            expect([getAddress(p.tokenIn), getAddress(p.tokenOut), getAddress(p.recipient)]).toEqual([getAddress(weth), getAddress(token), getAddress(wallet.address)]);
+            expect([getAddress(p.tokenIn), getAddress(p.tokenOut), getAddress(p.recipient)]).toEqual([
+                getAddress(weth),
+                getAddress(token),
+                getAddress(wallet.address),
+            ]);
             expect(row).toMatchObject({ status: 'pending', action: 'buy', chain, tx_hash: buy.hash, pool_type: 'v3', fee_tier: 3000, dex_name: 'uniswap-v3' });
         });
     }
@@ -1024,7 +1136,10 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
     // token's dex list naming this pair; for the pair, is_in_dex "0" and no lp_holders.
     // The labelled assertion (the bank's decision and what GoPlus was asked) runs before any
     // assertion of the buy, so a reversed fix fails on the label first.
-    for (const [chain, chainId] of [['base', 8453n], ['arb', 42161n]] as const) {
+    for (const [chain, chainId] of [
+        ['base', 8453n],
+        ['arb', 42161n],
+    ] as const) {
         it(`route public: a ${chain} V2 buy passes the GoPlus lock check asked about the token, goes through eth_sendRawTransaction, the scenario checker ran, and the trades row comes at its first receipt`, async (ctx) => {
             const sc = await createScenario({ chain, dexType: 'v2' });
             const { node, ctx: chainCtx, dex, token, pair, weth, wallet } = sc;
@@ -1056,9 +1171,15 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
             // The safety path ran: the on-chain honeypot roundtrip was served for this token and router.
             const checks = checkerReads(sc, 'checkV2');
             expect(checks.length).toBeGreaterThan(0);
-            expect(checks.every((r) => getAddress(r.args.token as string) === getAddress(token) && getAddress(r.args.router as string) === getAddress(dex.routerAddress))).toBe(true);
+            expect(
+                checks.every(
+                    (r) => getAddress(r.args.token as string) === getAddress(token) && getAddress(r.args.router as string) === getAddress(dex.routerAddress),
+                ),
+            ).toBe(true);
             // The real alert reads the lock as found.
-            expect(recordedAlerts().some((a) => a.via === 'ctx' && a.chain === chain && typeof a.message === 'string' && a.message.includes('Locked: `Yes`'))).toBe(true);
+            expect(
+                recordedAlerts().some((a) => a.via === 'ctx' && a.chain === chain && typeof a.message === 'string' && a.message.includes('Locked: `Yes`')),
+            ).toBe(true);
             // Accepted is not mined: no trades row while the buy is unmined. Plan 24-12 (AUD-TX-002, OD-54, D-04):
             // the public buy settles through the bounded settle helper, which reports it landed at its first
             // receipt (its depth is re-checked afterwards, AUD-TX-012), no longer after ethers' three-block
@@ -1147,7 +1268,9 @@ describe('simulated relay: an answer with its own HTTP status and raw body (plan
     it('headers given with the answer are sent (names lower-cased); content-type stays application/json unless one is given', async () => {
         const { node } = bareNode();
         node.serve({ relay: [RELAY_HTTP] });
-        node.setRelay('flashbots_getBundleStatsV2', () => ({ http: { status: 429, body: 'slow down', headers: { 'Content-Type': 'text/plain', 'Retry-After': '1' } } }));
+        node.setRelay('flashbots_getBundleStatsV2', () => ({
+            http: { status: 429, body: 'slow down', headers: { 'Content-Type': 'text/plain', 'Retry-After': '1' } },
+        }));
         const req = relayRequest(STATS_CALL);
         // No retry here: real ethers would otherwise retry a 429 (its own throttle rule), which is
         // ethers behavior, not the harness's.
@@ -1249,8 +1372,10 @@ describe('simulated relay: an answer with its own HTTP status and raw body (plan
 });
 
 // ---------------------------------------------------------------------------------------------
-// Phase 23 review WR-03: FakeWebSocket against ws 8.17.1 (node_modules/ethers/node_modules/ws,
-// the copy production loads) on every path where the socket is not OPEN.
+// Phase 23 review WR-03: FakeWebSocket against ws (node_modules/ws, the copy production loads:
+// the root ws, which ethers also uses through the package.json `ws` override since plan 25-23)
+// on every path where the socket is not OPEN. Written against ws 8.17.1; ws 8.23.2's send, ping,
+// sendAfterClose, abortHandshake and terminate are unchanged on these paths.
 // ---------------------------------------------------------------------------------------------
 
 /** Resolve after the current process.nextTick queue (ws reports these on the next tick). */
@@ -1258,7 +1383,14 @@ function nextTick(): Promise<void> {
     return new Promise((resolve) => process.nextTick(resolve));
 }
 
-describe('FakeWebSocket matches ws 8.17.1 when the socket is not OPEN (Phase 23 review WR-03)', () => {
+describe('FakeWebSocket matches ws when the socket is not OPEN (Phase 23 review WR-03)', () => {
+    // 25-REVIEW IN-92: every expectation below is a literal reviewed by hand against ws 8.23.2; nothing
+    // else ties the fake to the installed ws. A ws bump fails here and forces a re-review of the fake
+    // (re-check these paths against the new ws, then update this version).
+    it('the installed ws is the version the fake was last reviewed against (8.23.2)', () => {
+        expect((req('ws/package.json') as { version: string }).version).toBe('8.23.2');
+    });
+
     it('send and ping throw only while CONNECTING; on CLOSED the frame is dropped and a callback gets the error on the next tick; send(data, options, cb) is accepted', async () => {
         const { node } = bareNode();
         // A new socket is CONNECTING until its handshake completes (a microtask here).
@@ -1272,7 +1404,9 @@ describe('FakeWebSocket matches ws 8.17.1 when the socket is not OPEN (Phase 23 
         // OPEN: the ws signature (data, options, cb); the callback runs once the frame is written.
         const replies: string[] = [];
         ws.on('message', (m: Buffer) => replies.push(m.toString('utf8')));
-        const written = new Promise<Error | null>((resolve) => ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }), {}, (err?: Error) => resolve(err ?? null)));
+        const written = new Promise<Error | null>((resolve) =>
+            ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }), {}, (err?: Error) => resolve(err ?? null)),
+        );
         expect(await written).toBeNull();
         for (let i = 0; i < 10 && replies.length === 0; i++) await Promise.resolve();
         expect(replies.map((r) => JSON.parse(r) as { result: string })).toEqual([{ jsonrpc: '2.0', id: 1, result: '0x1' }]);
@@ -1402,12 +1536,24 @@ describe('FakeWebSocket matches ws 8.17.1 when the socket is not OPEN (Phase 23 
 // chain too.
 // ---------------------------------------------------------------------------------------------
 
-const V2_SWAP = new Interface(['function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)']);
+const V2_SWAP = new Interface([
+    'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
+]);
 
 /** A V2 buy signed by the scenario's bot wallet, for the scenario router, at the wallet's next nonce. */
 async function signedV2Buy(sc: Scenario<'v2'>, opts: { deadline: number; amountOutMin: bigint; value?: bigint }): Promise<string> {
     const data = V2_SWAP.encodeFunctionData('swapExactETHForTokens', [opts.amountOutMin, [sc.weth, sc.token], sc.wallet.address, opts.deadline]);
-    return sc.wallet.signTransaction({ chainId: 1, nonce: sc.node.pendingCount(sc.wallet.address), to: sc.dex.routerAddress, data, value: opts.value ?? parseEther('0.01'), gasLimit: 300_000n, type: 2, maxFeePerGas: 40n * GWEI, maxPriorityFeePerGas: GWEI });
+    return sc.wallet.signTransaction({
+        chainId: 1,
+        nonce: sc.node.pendingCount(sc.wallet.address),
+        to: sc.dex.routerAddress,
+        data,
+        value: opts.value ?? parseEther('0.01'),
+        gasLimit: 300_000n,
+        type: 2,
+        maxFeePerGas: 40n * GWEI,
+        maxPriorityFeePerGas: GWEI,
+    });
 }
 
 async function rpc(sc: Scenario, method: string, params: unknown[]): Promise<{ result?: unknown; error?: { code: number; message: string; data?: string } }> {
@@ -1418,7 +1564,8 @@ describe('simulated node: reverts on chain, in estimateGas and in bundle simulat
     it('a buy mined after its deadline reverts: receipt status 0, gas paid, no value sent, nonce consumed, no tokens; one mined in time succeeds', async () => {
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
         const { node, wallet } = sc;
-        const tokenBalance = async (): Promise<bigint> => BigInt(((await rpc(sc, 'eth_call', [{ to: sc.token, data: ERC20.encodeFunctionData('balanceOf', [wallet.address]) }, 'latest'])).result as string));
+        const tokenBalance = async (): Promise<bigint> =>
+            BigInt((await rpc(sc, 'eth_call', [{ to: sc.token, data: ERC20.encodeFunctionData('balanceOf', [wallet.address]) }, 'latest'])).result as string);
         const ethBalance = async (): Promise<bigint> => BigInt((await rpc(sc, 'eth_getBalance', [wallet.address, 'latest'])).result as string);
 
         const late = await signedV2Buy(sc, { deadline: Math.floor(Date.now() / 1000) + 60, amountOutMin: 0n });
@@ -1426,7 +1573,12 @@ describe('simulated node: reverts on chain, in estimateGas and in bundle simulat
         await stepFor(61_000);
         const before = await ethBalance();
         node.mine({ include: [lateHash] });
-        const receipt = (await rpc(sc, 'eth_getTransactionReceipt', [lateHash])).result as { status: string; gasUsed: string; effectiveGasPrice: string; logs: unknown[] };
+        const receipt = (await rpc(sc, 'eth_getTransactionReceipt', [lateHash])).result as {
+            status: string;
+            gasUsed: string;
+            effectiveGasPrice: string;
+            logs: unknown[];
+        };
         expect(receipt.status).toBe('0x0');
         expect(receipt.logs).toEqual([]);
         expect(before - (await ethBalance())).toBe(BigInt(receipt.gasUsed) * BigInt(receipt.effectiveGasPrice));
@@ -1440,9 +1592,14 @@ describe('simulated node: reverts on chain, in estimateGas and in bundle simulat
         expect(await tokenBalance()).toBeGreaterThan(0n);
     });
 
-    it('eth_estimateGas reverts with the read\'s revert data where the scenario router would revert, and still answers the estimate where it would not', async () => {
+    it("eth_estimateGas reverts with the read's revert data where the scenario router would revert, and still answers the estimate where it would not", async () => {
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
-        const call = (deadline: number) => ({ from: sc.wallet.address, to: sc.dex.routerAddress, value: toQuantity(parseEther('0.01')), data: V2_SWAP.encodeFunctionData('swapExactETHForTokens', [0n, [sc.weth, sc.token], sc.wallet.address, deadline]) });
+        const call = (deadline: number) => ({
+            from: sc.wallet.address,
+            to: sc.dex.routerAddress,
+            value: toQuantity(parseEther('0.01')),
+            data: V2_SWAP.encodeFunctionData('swapExactETHForTokens', [0n, [sc.weth, sc.token], sc.wallet.address, deadline]),
+        });
         const expired = await rpc(sc, 'eth_estimateGas', [call(Math.floor(Date.now() / 1000) - 1)]);
         expect(expired.error?.code).toBe(3);
         expect(expired.error?.message).toBe('execution reverted');
@@ -1451,7 +1608,7 @@ describe('simulated node: reverts on chain, in estimateGas and in bundle simulat
         expect(fine.result).toBe(toQuantity(150_000n));
     });
 
-    it('the bot\'s Flashbots simulate gate is reachable: a price move between its quote and its simulation makes eth_callBundle report the revert, and the bot does not send that bundle', async () => {
+    it("the bot's Flashbots simulate gate is reachable: a price move between its quote and its simulation makes eth_callBundle report the revert, and the bot does not send that bundle", async () => {
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
         await listen(sc);
         const held = sc.node.hold('eth_callBundle');
@@ -1478,10 +1635,26 @@ describe('simulated node: reverts on chain, in estimateGas and in bundle simulat
         await stepFor(61_000);
         // The relay's simulation of the expired buy, as the Flashbots library sends it.
         const relayUrl = (sc.ctx.chain.mevConfig as { relayUrl: string }).relayUrl;
-        const sim = (await sc.node.handle({ jsonrpc: '2.0', id: 9, method: 'eth_callBundle', params: [{ txs: [late], blockNumber: toQuantity(sc.node.head + 1), stateBlockNumber: 'latest' }] }, undefined, { endpoint: 'relay', url: relayUrl })) as { result: { results: Array<{ error?: string; revert?: string }> } };
+        const sim = (await sc.node.handle(
+            {
+                jsonrpc: '2.0',
+                id: 9,
+                method: 'eth_callBundle',
+                params: [{ txs: [late], blockNumber: toQuantity(sc.node.head + 1), stateBlockNumber: 'latest' }],
+            },
+            undefined,
+            { endpoint: 'relay', url: relayUrl },
+        )) as { result: { results: Array<{ error?: string; revert?: string }> } };
         expect(sim.result.results[0].error).toBe('execution reverted');
         expect(new Interface(['function Error(string)']).decodeFunctionData('Error', sim.result.results[0].revert!)[0]).toBe('UniswapV2Router: EXPIRED');
-        const estimate = await rpc(sc, 'eth_estimateGas', [{ from: sc.wallet.address, to: sc.dex.routerAddress, value: toQuantity(parseEther('0.01')), data: V2_SWAP.encodeFunctionData('swapExactETHForTokens', [0n, [sc.weth, sc.token], sc.wallet.address, now() - 1]) }]);
+        const estimate = await rpc(sc, 'eth_estimateGas', [
+            {
+                from: sc.wallet.address,
+                to: sc.dex.routerAddress,
+                value: toQuantity(parseEther('0.01')),
+                data: V2_SWAP.encodeFunctionData('swapExactETHForTokens', [0n, [sc.weth, sc.token], sc.wallet.address, now() - 1]),
+            },
+        ]);
         expect(estimate.error?.code).toBe(3);
         sc.node.mine({ include: [lateHash] });
         expect(((await rpc(sc, 'eth_getTransactionReceipt', [lateHash])).result as { status: string }).status).toBe('0x0');
@@ -1493,7 +1666,18 @@ describe('simulated node: reverts on chain, in estimateGas and in bundle simulat
         const late2Hash = (await rpc(sc, 'eth_sendRawTransaction', [late2])).result as string;
         sc.node.mine({ include: [late2Hash] });
         expect(sc.node.succeeded(late2Hash)).toBe(true);
-        expect((await rpc(sc, 'eth_estimateGas', [{ from: sc.wallet.address, to: sc.dex.routerAddress, value: toQuantity(parseEther('0.01')), data: V2_SWAP.encodeFunctionData('swapExactETHForTokens', [0n, [sc.weth, sc.token], sc.wallet.address, now() - 1]) }])).result).toBe(toQuantity(150_000n));
+        expect(
+            (
+                await rpc(sc, 'eth_estimateGas', [
+                    {
+                        from: sc.wallet.address,
+                        to: sc.dex.routerAddress,
+                        value: toQuantity(parseEther('0.01')),
+                        data: V2_SWAP.encodeFunctionData('swapExactETHForTokens', [0n, [sc.weth, sc.token], sc.wallet.address, now() - 1]),
+                    },
+                ])
+            ).result,
+        ).toBe(toQuantity(150_000n));
     });
 });
 
@@ -1502,7 +1686,9 @@ describe('simulated node: reverts on chain, in estimateGas and in bundle simulat
 // buys bought at the price when each was mined, less what its mined sells spent.
 // ---------------------------------------------------------------------------------------------
 
-const V2_SELL = new Interface(['function swapExactTokensForETHSupportingFeeOnTransferTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)']);
+const V2_SELL = new Interface([
+    'function swapExactTokensForETHSupportingFeeOnTransferTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)',
+]);
 
 describe('SwapRouter02 fake: refundETH() inside multicall (plan 24-11, additive capability for AUD-BUY-033)', () => {
     const ROUTER02 = new Interface([
@@ -1522,7 +1708,15 @@ describe('SwapRouter02 fake: refundETH() inside multicall (plan 24-11, additive 
         const refund = ROUTER02.encodeFunctionData('refundETH', []);
         const deadline = BigInt(Math.floor(Date.now() / 1000) + 60);
         const call = (batch: string[]): Promise<{ result?: unknown; error?: { code: number; message: string } }> =>
-            rpc(sc, 'eth_call', [{ to: sc.dex.swapRouterAddress, from: sc.wallet.address, data: ROUTER02.encodeFunctionData('multicall', [deadline, batch]), value: toQuantity(amountIn) }, 'latest']);
+            rpc(sc, 'eth_call', [
+                {
+                    to: sc.dex.swapRouterAddress,
+                    from: sc.wallet.address,
+                    data: ROUTER02.encodeFunctionData('multicall', [deadline, batch]),
+                    value: toQuantity(amountIn),
+                },
+                'latest',
+            ]);
 
         const both = await call([swap, refund]);
         expect(both.error).toBeUndefined();
@@ -1561,11 +1755,22 @@ describe('QuoterV2 fake: quoteExactOutputSingle (plan 24-11, additive capability
         const [delivered] = QUOTER.decodeFunctionResult('quoteExactInputSingle', back.result as string) as unknown as [bigint];
         expect(delivered >= want).toBe(true);
         // A little less in (one part per million plus 2 wei) delivers less than the output (the rounding is tight).
-        const short = await q('quoteExactInputSingle', { tokenIn: sc.token, tokenOut: sc.weth, amountIn: amountIn - (amountIn / 1_000_000n + 2n), fee: sc.feeTier!, sqrtPriceLimitX96: 0n });
+        const short = await q('quoteExactInputSingle', {
+            tokenIn: sc.token,
+            tokenOut: sc.weth,
+            amountIn: amountIn - (amountIn / 1_000_000n + 2n),
+            fee: sc.feeTier!,
+            sqrtPriceLimitX96: 0n,
+        });
         expect((QUOTER.decodeFunctionResult('quoteExactInputSingle', short.result as string) as unknown as [bigint])[0] < want).toBe(true);
         // The pool holds sc.reserves.weth: asking for all of it (or more), or at another fee tier, reverts.
-        expect((await q('quoteExactOutputSingle', { tokenIn: sc.token, tokenOut: sc.weth, amount: sc.reserves.weth, fee: sc.feeTier!, sqrtPriceLimitX96: 0n })).error).toBeDefined();
-        expect((await q('quoteExactOutputSingle', { tokenIn: sc.token, tokenOut: sc.weth, amount: want, fee: 500, sqrtPriceLimitX96: 0n })).error).toBeDefined();
+        expect(
+            (await q('quoteExactOutputSingle', { tokenIn: sc.token, tokenOut: sc.weth, amount: sc.reserves.weth, fee: sc.feeTier!, sqrtPriceLimitX96: 0n }))
+                .error,
+        ).toBeDefined();
+        expect(
+            (await q('quoteExactOutputSingle', { tokenIn: sc.token, tokenOut: sc.weth, amount: want, fee: 500, sqrtPriceLimitX96: 0n })).error,
+        ).toBeDefined();
     });
 });
 
@@ -1573,7 +1778,8 @@ describe('Base GasPriceOracle fake: getL1Fee(bytes) (plan 24-12, additive capabi
     const ORACLE = new Interface(['function getL1Fee(bytes _data) view returns (uint256)']);
     it('a base scenario answers getL1Fee with the default L1 data fee for any transaction bytes, and a test can set its own answer (other chains register no oracle: a read there is a stray call)', async () => {
         const sc = await createScenario({ chain: 'base', dexType: 'v2' });
-        const ask = async (s: Scenario, bytes: string) => rpc(s, 'eth_call', [{ to: BASE_L1_FEE_ORACLE, data: ORACLE.encodeFunctionData('getL1Fee', [bytes]) }, 'latest']);
+        const ask = async (s: Scenario, bytes: string) =>
+            rpc(s, 'eth_call', [{ to: BASE_L1_FEE_ORACLE, data: ORACLE.encodeFunctionData('getL1Fee', [bytes]) }, 'latest']);
         for (const bytes of ['0x', '0x02f86c0180', '0x' + 'ff'.repeat(300)]) {
             const r = await ask(sc, bytes);
             expect(r.error).toBeUndefined();
@@ -1605,7 +1811,9 @@ describe('V2 pair LP balances and the lock custodian (plan 24-11, additive capab
             expect(uncx).toBeDefined();
             expect(getAddress(sc.lpLockCustodian)).toBe(getAddress(uncx!.address));
             // GoPlus asked about the token names the custodian, locked, with the whole supply in LP tokens.
-            const { data } = (await axios.get(`https://api.gopluslabs.io/api/v1/token_security/${sc.ctx.chain.chainId}`, { params: { contract_addresses: sc.token } })) as {
+            const { data } = (await axios.get(`https://api.gopluslabs.io/api/v1/token_security/${sc.ctx.chain.chainId}`, {
+                params: { contract_addresses: sc.token },
+            })) as {
                 data: { result: Record<string, { lp_holders: Array<{ address: string; is_locked: number; locked_detail: Array<{ amount: string }> }> }> };
             };
             const holders = data.result[sc.token.toLowerCase()].lp_holders;
@@ -1620,7 +1828,8 @@ describe("scenario balanceOf: frozen at each buy's mining, less mined sells (Pha
     it('a later price move does not re-price tokens already bought, and a mined sell through the router subtracts its amountIn', async () => {
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
         const { node, wallet } = sc;
-        const tokenBalance = async (): Promise<bigint> => BigInt(((await rpc(sc, 'eth_call', [{ to: sc.token, data: ERC20.encodeFunctionData('balanceOf', [wallet.address]) }, 'latest'])).result as string));
+        const tokenBalance = async (): Promise<bigint> =>
+            BigInt((await rpc(sc, 'eth_call', [{ to: sc.token, data: ERC20.encodeFunctionData('balanceOf', [wallet.address]) }, 'latest'])).result as string);
         const buy = await signedV2Buy(sc, { deadline: Math.floor(Date.now() / 1000) + 60, amountOutMin: 0n });
         node.mine({ include: [(await rpc(sc, 'eth_sendRawTransaction', [buy])).result as string] });
         const bought = await tokenBalance();
@@ -1633,8 +1842,24 @@ describe("scenario balanceOf: frozen at each buy's mining, less mined sells (Pha
 
         // A sell of half the position, mined: the balance drops by exactly what it spent.
         const half = bought / 2n;
-        const data = V2_SELL.encodeFunctionData('swapExactTokensForETHSupportingFeeOnTransferTokens', [half, 0n, [sc.token, sc.weth], wallet.address, Math.floor(Date.now() / 1000) + 60]);
-        const sell = await wallet.signTransaction({ chainId: 1, nonce: node.pendingCount(wallet.address), to: sc.dex.routerAddress, data, value: 0n, gasLimit: 300_000n, type: 2, maxFeePerGas: 40n * GWEI, maxPriorityFeePerGas: GWEI });
+        const data = V2_SELL.encodeFunctionData('swapExactTokensForETHSupportingFeeOnTransferTokens', [
+            half,
+            0n,
+            [sc.token, sc.weth],
+            wallet.address,
+            Math.floor(Date.now() / 1000) + 60,
+        ]);
+        const sell = await wallet.signTransaction({
+            chainId: 1,
+            nonce: node.pendingCount(wallet.address),
+            to: sc.dex.routerAddress,
+            data,
+            value: 0n,
+            gasLimit: 300_000n,
+            type: 2,
+            maxFeePerGas: 40n * GWEI,
+            maxPriorityFeePerGas: GWEI,
+        });
         node.mine({ include: [(await rpc(sc, 'eth_sendRawTransaction', [sell])).result as string] });
         expect(await tokenBalance()).toBe(bought - half);
     });

@@ -74,7 +74,12 @@ interface World {
 /** T bought and armed on BSC (bloXroute), its sell side installed; U launched on the V2 DEX and listened to. */
 async function bscWorld(): Promise<World> {
     seenAt.clear();
-    const sc = (await createScenario({ chain: 'bsc', dexType: 'v3', db: { file: createTempDbFile() }, overrides: { BSC_ANTIRUG_LIVE_EXECUTE: 'true' } })) as Scenario<'v3'>;
+    const sc = (await createScenario({
+        chain: 'bsc',
+        dexType: 'v3',
+        db: { file: createTempDbFile() },
+        overrides: { BSC_ANTIRUG_LIVE_EXECUTE: 'true' },
+    })) as Scenario<'v3'>;
     expect(sc.ctx.chain.mevStrategy).toBe('bloxroute');
     expect(sc.ctx.chain.antiRug.liveExecute).toBe(true);
     // T's exits approve first (fixtures/AUD-EXIT-002-position.ts refuseApproveAtBuy), as in AUD-TX-051's world.
@@ -108,7 +113,9 @@ async function uBuyRelayed(w: World): Promise<{ first: Submitted; held: Set<stri
 }
 
 function uIntent(sc: Scenario, nonce: number): IntentRow | undefined {
-    return sc.graph.db.prepare('SELECT id, state, resolution_reason, nonce, signed_hashes FROM buy_intents WHERE nonce = ? ORDER BY id DESC LIMIT 1').get(nonce) as IntentRow | undefined;
+    return sc.graph.db
+        .prepare('SELECT id, state, resolution_reason, nonce, signed_hashes FROM buy_intents WHERE nonce = ? ORDER BY id DESC LIMIT 1')
+        .get(nonce) as IntentRow | undefined;
 }
 
 /** The wallet's transaction at `nonce` that is not a U buy (the taker's, or the cancel). */
@@ -119,7 +126,9 @@ function otherAtNonce(sc: Scenario, u: SecondV2Launch, nonce: number): Submitted
 }
 
 function nonceUsedAlerts(fromAlert: number): number {
-    return recordedAlerts().slice(fromAlert).filter((a) => String(a.message).includes('BUY NONCE USED')).length;
+    return recordedAlerts()
+        .slice(fromAlert)
+        .filter((a) => String(a.message).includes('BUY NONCE USED')).length;
 }
 
 /**
@@ -143,89 +152,108 @@ async function dispatchTAntiRug(w: World): Promise<void> {
 }
 
 describe('AUD-TX-052: the bloXroute nonce cancel records neither the taker nor its own transfer in the buy intent', () => {
-    it('takeover-read-landed-not-ours: an anti-rug sell takes the cancelled buy nonce over; the live routine reads the buy intent landed-not-ours', { timeout: 300_000 }, async (ctx) => {
-        const w = await bscWorld();
-        const { sc } = w;
-        const fromAlert = recordedAlerts().length;
-        const r = await uBuyRelayed(w);
-        const nonce = r.first.tx.nonce;
-        await dispatchAtLastAttempt(w, r);
-        await driveWallet(sc, { forMs: 5 * 60_000, held: r.held, holdIf: r.holdIf, until: () => uIntent(sc, nonce)?.state !== 'signed' });
-        const taker = otherAtNonce(sc, w.u, nonce);
-        // Preconditions: T's anti-rug transaction (not a transfer to the wallet) is mined at the buy's nonce and no
-        // relayed U buy is.
-        expect(taker).toBeDefined();
-        expect(taker!.tx.to?.toLowerCase()).not.toBe(sc.wallet.address.toLowerCase());
-        expect(sc.node.statusOf(taker!.hash)).toBe('mined');
-        expect(uBuySends(sc, w.u, r.from).every((s) => sc.node.statusOf(s.hash) !== 'mined')).toBe(true);
-        const intent = uIntent(sc, nonce)!;
+    it(
+        'takeover-read-landed-not-ours: an anti-rug sell takes the cancelled buy nonce over; the live routine reads the buy intent landed-not-ours',
+        { timeout: 300_000 },
+        async (ctx) => {
+            const w = await bscWorld();
+            const { sc } = w;
+            const fromAlert = recordedAlerts().length;
+            const r = await uBuyRelayed(w);
+            const nonce = r.first.tx.nonce;
+            await dispatchAtLastAttempt(w, r);
+            await driveWallet(sc, { forMs: 5 * 60_000, held: r.held, holdIf: r.holdIf, until: () => uIntent(sc, nonce)?.state !== 'signed' });
+            const taker = otherAtNonce(sc, w.u, nonce);
+            // Preconditions: T's anti-rug transaction (not a transfer to the wallet) is mined at the buy's nonce and no
+            // relayed U buy is.
+            expect(taker).toBeDefined();
+            expect(taker!.tx.to?.toLowerCase()).not.toBe(sc.wallet.address.toLowerCase());
+            expect(sc.node.statusOf(taker!.hash)).toBe('mined');
+            expect(uBuySends(sc, w.u, r.from).every((s) => sc.node.statusOf(s.hash) !== 'mined')).toBe(true);
+            const intent = uIntent(sc, nonce)!;
 
-        // closes-finding: AUD-TX-052
-        fixedBug(ctx, 'AUD-TX-052', {
-            claim: 'takeover-read-landed-not-ours',
-            correct: { state: 'not-landed', reason: `preempted-by-antirug: ${taker!.hash}`, nonceUsedAlerts: 0 },
-            actual: { state: intent.state, reason: intent.resolution_reason, nonceUsedAlerts: nonceUsedAlerts(fromAlert) },
-        });
-    });
+            // closes-finding: AUD-TX-052
+            fixedBug(ctx, 'AUD-TX-052', {
+                claim: 'takeover-read-landed-not-ours',
+                correct: { state: 'not-landed', reason: `preempted-by-antirug: ${taker!.hash}`, nonceUsedAlerts: 0 },
+                actual: { state: intent.state, reason: intent.resolution_reason, nonceUsedAlerts: nonceUsedAlerts(fromAlert) },
+            });
+        },
+    );
 
-    it('takeover-read-landed-not-ours-at-boot: the same takeover, the bot replaced before the live routine decides; the boot reconcile reads the buy intent landed-not-ours', { timeout: 300_000 }, async (ctx) => {
-        const w = await bscWorld();
-        const { sc } = w;
-        const r = await uBuyRelayed(w);
-        const nonce = r.first.tx.nonce;
-        // The kill point: the first receipt read once the taker's transaction reached the node.
-        await dispatchAtLastAttempt(w, r);
-        const hold = sc.node.hold('eth_getTransactionReceipt', { after: () => otherAtNonce(sc, w.u, nonce) !== undefined });
-        await driveWallet(sc, { forMs: 5 * 60_000, held: r.held, holdIf: r.holdIf, until: () => hold.parkedNow > 0 });
-        expect(hold.parkedNow).toBeGreaterThan(0);
-        const taker = otherAtNonce(sc, w.u, nonce)!;
-        expect(taker.tx.to?.toLowerCase()).not.toBe(sc.wallet.address.toLowerCase());
-        if (sc.node.statusOf(taker.hash) !== 'mined') sc.node.mine({ include: [taker.hash] });
-        expect(sc.node.statusOf(taker.hash)).toBe('mined');
+    it(
+        'takeover-read-landed-not-ours-at-boot: the same takeover, the bot replaced before the live routine decides; the boot reconcile reads the buy intent landed-not-ours',
+        { timeout: 300_000 },
+        async (ctx) => {
+            const w = await bscWorld();
+            const { sc } = w;
+            const r = await uBuyRelayed(w);
+            const nonce = r.first.tx.nonce;
+            // The kill point: the first receipt read once the taker's transaction reached the node.
+            await dispatchAtLastAttempt(w, r);
+            const hold = sc.node.hold('eth_getTransactionReceipt', { after: () => otherAtNonce(sc, w.u, nonce) !== undefined });
+            await driveWallet(sc, { forMs: 5 * 60_000, held: r.held, holdIf: r.holdIf, until: () => hold.parkedNow > 0 });
+            expect(hold.parkedNow).toBeGreaterThan(0);
+            const taker = otherAtNonce(sc, w.u, nonce)!;
+            expect(taker.tx.to?.toLowerCase()).not.toBe(sc.wallet.address.toLowerCase());
+            if (sc.node.statusOf(taker.hash) !== 'mined') sc.node.mine({ include: [taker.hash] });
+            expect(sc.node.statusOf(taker.hash)).toBe('mined');
 
-        await restartGraph(sc);
-        expect(uIntent(sc, nonce)?.state).toBe('signed');
-        const fromAlert = recordedAlerts().length;
-        await stepUntil(sc.graph.bot.reconcileBuyIntents([sc.ctx]), { maxSteps: 20_000 });
-        // The boot's per-block re-checks of the intents it left open (its nonce-identity scan reads 64 blocks per
-        // check), as startMultiChainBot starts them.
-        sc.graph.bot.startBuyIntentWatchers();
-        await driveWallet(sc, { forMs: 5 * 60_000, held: r.held, holdIf: r.holdIf, until: () => uIntent(sc, nonce)?.state !== 'signed' });
-        const intent = uIntent(sc, nonce)!;
+            await restartGraph(sc);
+            expect(uIntent(sc, nonce)?.state).toBe('signed');
+            const fromAlert = recordedAlerts().length;
+            await stepUntil(sc.graph.bot.reconcileBuyIntents([sc.ctx]), { maxSteps: 20_000 });
+            // The boot's per-block re-checks of the intents it left open (its nonce-identity scan reads 64 blocks per
+            // check), as startMultiChainBot starts them.
+            sc.graph.bot.startBuyIntentWatchers();
+            await driveWallet(sc, { forMs: 5 * 60_000, held: r.held, holdIf: r.holdIf, until: () => uIntent(sc, nonce)?.state !== 'signed' });
+            const intent = uIntent(sc, nonce)!;
 
-        // closes-finding: AUD-TX-052
-        fixedBug(ctx, 'AUD-TX-052', {
-            claim: 'takeover-read-landed-not-ours-at-boot',
-            correct: { state: 'not-landed', reason: `preempted-by-antirug: ${taker.hash}`, nonceUsedAlerts: 0 },
-            actual: { state: intent.state, reason: intent.resolution_reason, nonceUsedAlerts: nonceUsedAlerts(fromAlert) },
-        });
-    });
+            // closes-finding: AUD-TX-052
+            fixedBug(ctx, 'AUD-TX-052', {
+                claim: 'takeover-read-landed-not-ours-at-boot',
+                correct: { state: 'not-landed', reason: `preempted-by-antirug: ${taker.hash}`, nonceUsedAlerts: 0 },
+                actual: { state: intent.state, reason: intent.resolution_reason, nonceUsedAlerts: nonceUsedAlerts(fromAlert) },
+            });
+        },
+    );
 
-    it('cancel-read-landed-not-ours: the helper runs out with the relayed buy open and the cancel transfer mines; the live routine reads the buy intent landed-not-ours', { timeout: 300_000 }, async (ctx) => {
-        const w = await bscWorld();
-        const { sc } = w;
-        const fromAlert = recordedAlerts().length;
-        const r = await uBuyRelayed(w);
-        const nonce = r.first.tx.nonce;
-        await driveWallet(sc, { forMs: 8 * 60_000, held: r.held, holdIf: r.holdIf, until: () => uIntent(sc, nonce)?.state !== 'signed' });
-        const cancel = otherAtNonce(sc, w.u, nonce);
-        // Preconditions: the cancel is a 0-value transfer to the wallet itself, mined at the buy's nonce.
-        expect(cancel).toBeDefined();
-        expect(cancel!.tx.to?.toLowerCase()).toBe(sc.wallet.address.toLowerCase());
-        expect(cancel!.tx.value).toBe(0n);
-        expect(sc.node.statusOf(cancel!.hash)).toBe('mined');
-        const intent = uIntent(sc, nonce)!;
-        const recorded = (JSON.parse(intent.signed_hashes) as Array<{ hash: string; cancel?: true }>).find((h) => h.hash.toLowerCase() === cancel!.hash.toLowerCase());
+    it(
+        'cancel-read-landed-not-ours: the helper runs out with the relayed buy open and the cancel transfer mines; the live routine reads the buy intent landed-not-ours',
+        { timeout: 300_000 },
+        async (ctx) => {
+            const w = await bscWorld();
+            const { sc } = w;
+            const fromAlert = recordedAlerts().length;
+            const r = await uBuyRelayed(w);
+            const nonce = r.first.tx.nonce;
+            await driveWallet(sc, { forMs: 8 * 60_000, held: r.held, holdIf: r.holdIf, until: () => uIntent(sc, nonce)?.state !== 'signed' });
+            const cancel = otherAtNonce(sc, w.u, nonce);
+            // Preconditions: the cancel is a 0-value transfer to the wallet itself, mined at the buy's nonce.
+            expect(cancel).toBeDefined();
+            expect(cancel!.tx.to?.toLowerCase()).toBe(sc.wallet.address.toLowerCase());
+            expect(cancel!.tx.value).toBe(0n);
+            expect(sc.node.statusOf(cancel!.hash)).toBe('mined');
+            const intent = uIntent(sc, nonce)!;
+            const recorded = (JSON.parse(intent.signed_hashes) as Array<{ hash: string; cancel?: true }>).find(
+                (h) => h.hash.toLowerCase() === cancel!.hash.toLowerCase(),
+            );
 
-        // closes-finding: AUD-TX-052
-        fixedBug(ctx, 'AUD-TX-052', {
-            claim: 'cancel-read-landed-not-ours',
-            correct: { state: 'not-landed', reason: `cancelled: ${cancel!.hash}`, cancelRecordedAsCancel: true, nonceUsedAlerts: 0 },
-            actual: { state: intent.state, reason: intent.resolution_reason, cancelRecordedAsCancel: recorded?.cancel === true, nonceUsedAlerts: nonceUsedAlerts(fromAlert) },
-        });
-        // The cancel's status-1 receipt is never read as a landed buy: no trades row for U.
-        expect((sc.graph.db.prepare('SELECT COUNT(*) AS n FROM trades WHERE token = ?').get(w.u.token.toLowerCase()) as { n: number }).n).toBe(0);
-    });
+            // closes-finding: AUD-TX-052
+            fixedBug(ctx, 'AUD-TX-052', {
+                claim: 'cancel-read-landed-not-ours',
+                correct: { state: 'not-landed', reason: `cancelled: ${cancel!.hash}`, cancelRecordedAsCancel: true, nonceUsedAlerts: 0 },
+                actual: {
+                    state: intent.state,
+                    reason: intent.resolution_reason,
+                    cancelRecordedAsCancel: recorded?.cancel === true,
+                    nonceUsedAlerts: nonceUsedAlerts(fromAlert),
+                },
+            });
+            // The cancel's status-1 receipt is never read as a landed buy: no trades row for U.
+            expect((sc.graph.db.prepare('SELECT COUNT(*) AS n FROM trades WHERE token = ?').get(w.u.token.toLowerCase()) as { n: number }).n).toBe(0);
+        },
+    );
 });
 
 interface AttemptRow {
@@ -239,89 +267,118 @@ interface AttemptRow {
 
 /** The position's first private exit attempt (kind full: a routine exit's private escalation). */
 function privateAttempt(sc: Scenario, tradeId: number): AttemptRow | undefined {
-    return sc.graph.db.prepare("SELECT id, state, nonce, signed_hashes, outcome_json, resolved_at FROM exit_attempts WHERE trade_id = ? AND kind = 'full' ORDER BY id LIMIT 1").get(tradeId) as AttemptRow | undefined;
+    return sc.graph.db
+        .prepare(
+            "SELECT id, state, nonce, signed_hashes, outcome_json, resolved_at FROM exit_attempts WHERE trade_id = ? AND kind = 'full' ORDER BY id LIMIT 1",
+        )
+        .get(tradeId) as AttemptRow | undefined;
 }
 
 /** The sell and partial_sell rows of a token. */
 function sellRows(sc: Scenario, token: string): Array<{ action: string; tx_hash: string }> {
-    return sc.graph.db.prepare("SELECT action, tx_hash FROM trades WHERE token = ? AND action IN ('sell', 'partial_sell')").all(token.toLowerCase()) as Array<{ action: string; tx_hash: string }>;
+    return sc.graph.db.prepare("SELECT action, tx_hash FROM trades WHERE token = ? AND action IN ('sell', 'partial_sell')").all(token.toLowerCase()) as Array<{
+        action: string;
+        tx_hash: string;
+    }>;
 }
 
-describe('AUD-TX-052 plain cases: the bloXroute nonce cancel and an anti-rug takeover on an exit sell\'s nonce (V5 NEW-1, D-609)', () => {
-    it('exit-sell-cancel-resolves-cancelled: a routine private sell whose relayed transactions never mine is cancelled; its exit attempt resolves not-landed as cancelled and no sell row is written for a cancel', { timeout: 300_000 }, async () => {
-        const { sc, tradeId } = await heldT('bsc');
-        const { node } = sc;
-        expect(sc.ctx.chain.mevStrategy).toBe('bloxroute');
-        // T's router allowance is in place, so the exit's first transaction is its sell.
-        node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
-        const wallet = sc.wallet.address.toLowerCase();
-        const router = sellRouterOf(sc);
-        const isRelayedSell = (s: Submitted): boolean => s.route === 'bloxroute' && decodeSellRaw(s.raw, router, sc.token) !== null;
-        const held = new Set<string>();
-        let result: boolean | 'threw' | undefined;
-        sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, sc.feeTier, 'stop-loss', { kind: 'trade', tradeId }, 'triage AUD-TX-052 exit-sell cancel').then(
-            (v) => (result = v),
-            () => (result = 'threw'),
-        );
-        await driveWallet(sc, { forMs: 8 * 60_000, held, holdIf: isRelayedSell, until: () => result !== undefined && privateAttempt(sc, tradeId)?.resolved_at != null });
-        const row = privateAttempt(sc, tradeId)!;
-        const cancels = node.submitted.filter((s) => senderOf(s) === wallet && (s.tx.to ?? '').toLowerCase() === wallet && s.tx.value === 0n);
-        // Preconditions: T's private sells were relayed and none mined; a cancel mined at the attempt's nonce.
-        expect(node.submitted.filter(isRelayedSell).length).toBeGreaterThanOrEqual(1);
-        expect(node.submitted.filter(isRelayedSell).every((s) => node.statusOf(s.hash) !== 'mined')).toBe(true);
-        const minedCancel = cancels.find((c) => c.tx.nonce === row.nonce && node.statusOf(c.hash) === 'mined');
-        expect(minedCancel).toBeDefined();
-        // The cancels are on the attempt, tagged cancel.
-        const recorded = JSON.parse(row.signed_hashes) as Array<{ hash: string; cancel?: true }>;
-        expect(recorded.find((h) => h.hash.toLowerCase() === minedCancel!.hash.toLowerCase())?.cancel).toBe(true);
-        // The attempt resolves not-landed as cancelled, decided from the mined cancel.
-        expect(row.state).toBe('not-landed');
-        const outcome = JSON.parse(row.outcome_json!) as { reason: string; cancelHash?: string };
-        expect(outcome.reason).toBe('cancelled');
-        expect(cancels.some((c) => c.hash.toLowerCase() === outcome.cancelHash?.toLowerCase() && node.statusOf(c.hash) === 'mined')).toBe(true);
-        // No sell or partial row carries a cancel's hash: T's only sale rows are its public fallback's.
-        const cancelHashes = new Set(cancels.map((c) => c.hash.toLowerCase()));
-        const rows = sellRows(sc, sc.token);
-        expect(rows.some((r) => cancelHashes.has(r.tx_hash.toLowerCase()))).toBe(false);
-        for (const r of rows) expect(node.submitted.find((s) => s.hash.toLowerCase() === r.tx_hash.toLowerCase())?.route).toBe('public');
-    });
+describe("AUD-TX-052 plain cases: the bloXroute nonce cancel and an anti-rug takeover on an exit sell's nonce (V5 NEW-1, D-609)", () => {
+    it(
+        'exit-sell-cancel-resolves-cancelled: a routine private sell whose relayed transactions never mine is cancelled; its exit attempt resolves not-landed as cancelled and no sell row is written for a cancel',
+        { timeout: 300_000 },
+        async () => {
+            const { sc, tradeId } = await heldT('bsc');
+            const { node } = sc;
+            expect(sc.ctx.chain.mevStrategy).toBe('bloxroute');
+            // T's router allowance is in place, so the exit's first transaction is its sell.
+            node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
+            const wallet = sc.wallet.address.toLowerCase();
+            const router = sellRouterOf(sc);
+            const isRelayedSell = (s: Submitted): boolean => s.route === 'bloxroute' && decodeSellRaw(s.raw, router, sc.token) !== null;
+            const held = new Set<string>();
+            let result: boolean | 'threw' | undefined;
+            sc.graph.exitEngine
+                .executeFullSell(sc.ctx, sc.dex, sc.token, sc.feeTier, 'stop-loss', { kind: 'trade', tradeId }, 'triage AUD-TX-052 exit-sell cancel')
+                .then(
+                    (v) => (result = v),
+                    () => (result = 'threw'),
+                );
+            await driveWallet(sc, {
+                forMs: 8 * 60_000,
+                held,
+                holdIf: isRelayedSell,
+                until: () => result !== undefined && privateAttempt(sc, tradeId)?.resolved_at != null,
+            });
+            const row = privateAttempt(sc, tradeId)!;
+            const cancels = node.submitted.filter((s) => senderOf(s) === wallet && (s.tx.to ?? '').toLowerCase() === wallet && s.tx.value === 0n);
+            // Preconditions: T's private sells were relayed and none mined; a cancel mined at the attempt's nonce.
+            expect(node.submitted.filter(isRelayedSell).length).toBeGreaterThanOrEqual(1);
+            expect(node.submitted.filter(isRelayedSell).every((s) => node.statusOf(s.hash) !== 'mined')).toBe(true);
+            const minedCancel = cancels.find((c) => c.tx.nonce === row.nonce && node.statusOf(c.hash) === 'mined');
+            expect(minedCancel).toBeDefined();
+            // The cancels are on the attempt, tagged cancel.
+            const recorded = JSON.parse(row.signed_hashes) as Array<{ hash: string; cancel?: true }>;
+            expect(recorded.find((h) => h.hash.toLowerCase() === minedCancel!.hash.toLowerCase())?.cancel).toBe(true);
+            // The attempt resolves not-landed as cancelled, decided from the mined cancel.
+            expect(row.state).toBe('not-landed');
+            const outcome = JSON.parse(row.outcome_json!) as { reason: string; cancelHash?: string };
+            expect(outcome.reason).toBe('cancelled');
+            expect(cancels.some((c) => c.hash.toLowerCase() === outcome.cancelHash?.toLowerCase() && node.statusOf(c.hash) === 'mined')).toBe(true);
+            // No sell or partial row carries a cancel's hash: T's only sale rows are its public fallback's.
+            const cancelHashes = new Set(cancels.map((c) => c.hash.toLowerCase()));
+            const rows = sellRows(sc, sc.token);
+            expect(rows.some((r) => cancelHashes.has(r.tx_hash.toLowerCase()))).toBe(false);
+            for (const r of rows) expect(node.submitted.find((s) => s.hash.toLowerCase() === r.tx_hash.toLowerCase())?.route).toBe('public');
+        },
+    );
 
-    it('exit-sell-takeover-resolves-preempted: an anti-rug sell takes the nonce of a routine private sell over at its cancel; the exit attempt resolves preempted-by-antirug', { timeout: 300_000 }, async () => {
-        const { sc, tradeId: tTradeId } = await heldT('bsc');
-        const { node } = sc;
-        node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
-        const { u, tradeId: uTradeId } = await heldU(sc);
-        const wallet = sc.wallet.address.toLowerCase();
-        const uRouter = u.dex.routerAddress.toLowerCase();
-        const isURelayedSell = (s: Submitted): boolean => s.route === 'bloxroute' && decodeSellRaw(s.raw, u.dex.routerAddress, u.token) !== null;
-        const held = new Set<string>();
-        let uResult: boolean | 'threw' | undefined;
-        sc.graph.exitEngine.executeFullSell(sc.ctx, u.dex, u.token, null, 'stop-loss', { kind: 'trade', tradeId: uTradeId }, 'triage AUD-TX-052 exit-sell takeover').then(
-            (v) => (uResult = v),
-            () => (uResult = 'threw'),
-        );
-        // U's private escalation makes MEV_SELL_FALLBACK_ATTEMPTS (2) relayed attempts; T's anti-rug exit is dispatched
-        // once the last one is relayed, so it is queued when the helper gives up and the cancel's settle runs.
-        await driveWallet(sc, { forMs: 5 * 60_000, held, holdIf: isURelayedSell, until: () => node.submitted.filter(isURelayedSell).length >= 2 });
-        const d = await dispatchExit(sc, sc.dex, sc.token, sc.feeTier, tTradeId);
-        await driveWallet(sc, { forMs: 8 * 60_000, held, holdIf: isURelayedSell, until: () => privateAttempt(sc, uTradeId)?.resolved_at != null && d.settled() && uResult !== undefined });
-        const row = privateAttempt(sc, uTradeId)!;
-        // Preconditions: no relayed sell of U mined; T's transaction (not a transfer to the wallet, not a U sell) mined
-        // at a nonce of U's attempt.
-        expect(node.submitted.filter(isURelayedSell).every((s) => node.statusOf(s.hash) !== 'mined')).toBe(true);
-        const recorded = JSON.parse(row.signed_hashes) as Array<{ hash: string; nonce: number; takeover?: { by: string } }>;
-        const taker = recorded.find((h) => h.takeover !== undefined);
-        expect(taker).toBeDefined();
-        const takerTx = node.submitted.find((s) => s.hash.toLowerCase() === taker!.hash.toLowerCase())!;
-        expect(senderOf(takerTx)).toBe(wallet);
-        expect((takerTx.tx.to ?? '').toLowerCase()).not.toBe(wallet);
-        expect((takerTx.tx.to ?? '').toLowerCase()).not.toBe(uRouter);
-        expect(node.statusOf(takerTx.hash)).toBe('mined');
-        // The attempt resolves preempted-by-antirug with T's transaction.
-        expect(row.state).toBe('preempted-by-antirug');
-        const outcome = JSON.parse(row.outcome_json!) as { takeoverHash?: string };
-        expect(outcome.takeoverHash?.toLowerCase()).toBe(takerTx.hash.toLowerCase());
-        // No row of U carries T's transaction.
-        expect(sellRows(sc, u.token).some((r) => r.tx_hash.toLowerCase() === takerTx.hash.toLowerCase())).toBe(false);
-    });
+    it(
+        'exit-sell-takeover-resolves-preempted: an anti-rug sell takes the nonce of a routine private sell over at its cancel; the exit attempt resolves preempted-by-antirug',
+        { timeout: 300_000 },
+        async () => {
+            const { sc, tradeId: tTradeId } = await heldT('bsc');
+            const { node } = sc;
+            node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
+            const { u, tradeId: uTradeId } = await heldU(sc);
+            const wallet = sc.wallet.address.toLowerCase();
+            const uRouter = u.dex.routerAddress.toLowerCase();
+            const isURelayedSell = (s: Submitted): boolean => s.route === 'bloxroute' && decodeSellRaw(s.raw, u.dex.routerAddress, u.token) !== null;
+            const held = new Set<string>();
+            let uResult: boolean | 'threw' | undefined;
+            sc.graph.exitEngine
+                .executeFullSell(sc.ctx, u.dex, u.token, null, 'stop-loss', { kind: 'trade', tradeId: uTradeId }, 'triage AUD-TX-052 exit-sell takeover')
+                .then(
+                    (v) => (uResult = v),
+                    () => (uResult = 'threw'),
+                );
+            // U's private escalation makes MEV_SELL_FALLBACK_ATTEMPTS (2) relayed attempts; T's anti-rug exit is dispatched
+            // once the last one is relayed, so it is queued when the helper gives up and the cancel's settle runs.
+            await driveWallet(sc, { forMs: 5 * 60_000, held, holdIf: isURelayedSell, until: () => node.submitted.filter(isURelayedSell).length >= 2 });
+            const d = await dispatchExit(sc, sc.dex, sc.token, sc.feeTier, tTradeId);
+            await driveWallet(sc, {
+                forMs: 8 * 60_000,
+                held,
+                holdIf: isURelayedSell,
+                until: () => privateAttempt(sc, uTradeId)?.resolved_at != null && d.settled() && uResult !== undefined,
+            });
+            const row = privateAttempt(sc, uTradeId)!;
+            // Preconditions: no relayed sell of U mined; T's transaction (not a transfer to the wallet, not a U sell) mined
+            // at a nonce of U's attempt.
+            expect(node.submitted.filter(isURelayedSell).every((s) => node.statusOf(s.hash) !== 'mined')).toBe(true);
+            const recorded = JSON.parse(row.signed_hashes) as Array<{ hash: string; nonce: number; takeover?: { by: string } }>;
+            const taker = recorded.find((h) => h.takeover !== undefined);
+            expect(taker).toBeDefined();
+            const takerTx = node.submitted.find((s) => s.hash.toLowerCase() === taker!.hash.toLowerCase())!;
+            expect(senderOf(takerTx)).toBe(wallet);
+            expect((takerTx.tx.to ?? '').toLowerCase()).not.toBe(wallet);
+            expect((takerTx.tx.to ?? '').toLowerCase()).not.toBe(uRouter);
+            expect(node.statusOf(takerTx.hash)).toBe('mined');
+            // The attempt resolves preempted-by-antirug with T's transaction.
+            expect(row.state).toBe('preempted-by-antirug');
+            const outcome = JSON.parse(row.outcome_json!) as { takeoverHash?: string };
+            expect(outcome.takeoverHash?.toLowerCase()).toBe(takerTx.hash.toLowerCase());
+            // No row of U carries T's transaction.
+            expect(sellRows(sc, u.token).some((r) => r.tx_hash.toLowerCase() === takerTx.hash.toLowerCase())).toBe(false);
+        },
+    );
 });

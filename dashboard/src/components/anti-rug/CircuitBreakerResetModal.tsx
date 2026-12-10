@@ -32,14 +32,7 @@ interface CircuitBreakerResetModalProps {
   onDismiss: () => void;
 }
 
-export function CircuitBreakerResetModal({
-  open,
-  chain,
-  triggers,
-  windowHours,
-  onConfirmed,
-  onDismiss,
-}: CircuitBreakerResetModalProps) {
+export function CircuitBreakerResetModal({ open, chain, triggers, windowHours, onConfirmed, onDismiss }: CircuitBreakerResetModalProps) {
   const [acknowledged, setAcknowledged] = useState<Set<number>>(new Set());
   const [confirmText, setConfirmText] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -85,9 +78,7 @@ export function CircuitBreakerResetModal({
       });
       if (!response.ok) {
         const errData = await response.json().catch(() => ({ error: 'Unknown error' }));
-        setError(
-          `Reset failed: ${errData.error || 'Unknown error'}. The circuit breaker is still tripped. Check the bot logs.`,
-        );
+        setError(`Reset failed: ${errData.error || 'Unknown error'}. The circuit breaker is still tripped. Check the bot logs.`);
         setSubmitting(false);
         return;
       }
@@ -95,9 +86,7 @@ export function CircuitBreakerResetModal({
       reset();
       onConfirmed();
     } catch (err) {
-      setError(
-        `Reset failed: ${err instanceof Error ? err.message : 'Network error'}. The circuit breaker is still tripped. Check the bot logs.`,
-      );
+      setError(`Reset failed: ${err instanceof Error ? err.message : 'Network error'}. The circuit breaker is still tripped. Check the bot logs.`);
       setSubmitting(false);
     }
   };
@@ -107,22 +96,18 @@ export function CircuitBreakerResetModal({
       {/* Backdrop — click closes (matches ConfirmDialog.tsx:58 precedent) */}
       <div className="absolute inset-0 bg-surface/70" onClick={handleDismiss} />
 
-      <div className="relative bg-surface-light rounded-lg p-6 w-[640px] max-h-[80vh] overflow-y-auto border border-border shadow-xl">
-        <h2 className="text-xl font-bold leading-[1.2]">
-          Review and Reset Anti-Rug Circuit Breaker — {chain.toUpperCase()}
-        </h2>
-        <p className="text-sm mt-3 text-text leading-[1.5]">
-          The anti-rug circuit breaker tripped after {triggers.length} triggers within {windowHours} hours. Review every trigger event below. Reset only if you have confirmed each one is a true positive or a known false positive you have decided to ignore.
+      <div className="relative max-h-[80vh] w-[640px] overflow-y-auto rounded-lg border border-border bg-surface-light p-6 shadow-xl">
+        <h2 className="text-xl leading-[1.2] font-bold">Review and Reset Anti-Rug Circuit Breaker — {chain.toUpperCase()}</h2>
+        <p className="mt-3 text-sm leading-[1.5] text-text">
+          The anti-rug circuit breaker tripped after {triggers.length} triggers within {windowHours} hours. Review every trigger event below. Reset only if you
+          have confirmed each one is a true positive or a known false positive you have decided to ignore.
         </p>
 
         {/* Per-trigger sections */}
         <div className="mt-4 space-y-3">
           {triggers.map((trig, i) => (
-            <div
-              key={`${trig.timestamp}-${i}`}
-              className="bg-surface rounded p-3 border border-border"
-            >
-              <h3 className="text-sm font-bold mb-2">
+            <div key={`${trig.timestamp}-${i}`} className="rounded border border-border bg-surface p-3">
+              <h3 className="mb-2 text-sm font-bold">
                 Trigger {i + 1} of {triggers.length} — fired at {formatTimeAgo(trig.timestamp)}
               </h3>
               <div className="grid grid-cols-2 gap-2 text-xs">
@@ -148,22 +133,15 @@ export function CircuitBreakerResetModal({
                 </div>
                 <div>
                   <span className="text-text-muted">Sell-sim slippage: </span>
-                  <span className="font-mono">
-                    {trig.signals.sellSimSlippagePct ?? trig.signals.v2ReservePctBelow ?? 'n/a'}%
-                  </span>
+                  <span className="font-mono">{trig.signals.sellSimSlippagePct ?? trig.signals.v2ReservePctBelow ?? 'n/a'}%</span>
                 </div>
                 <div className="col-span-2">
                   <span className="text-text-muted">Outcome: </span>
                   <span>{trig.outcome}</span>
                 </div>
               </div>
-              <label className="flex items-center gap-2 mt-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={acknowledged.has(i)}
-                  onChange={() => toggleAcknowledge(i)}
-                  className="rounded"
-                />
+              <label className="mt-3 flex cursor-pointer items-center gap-2">
+                <input type="checkbox" checked={acknowledged.has(i)} onChange={() => toggleAcknowledge(i)} className="rounded" />
                 <span className="text-sm">I have reviewed this trigger</span>
               </label>
             </div>
@@ -173,7 +151,7 @@ export function CircuitBreakerResetModal({
         {/* RESET-text input — animated reveal after all checkboxes checked */}
         {allAcknowledged && (
           <div className="mt-4">
-            <label className="block text-xs text-text-muted mb-1">Type RESET to confirm</label>
+            <label className="mb-1 block text-xs text-text-muted">Type RESET to confirm</label>
             <input
               type="text"
               value={confirmText}
@@ -181,38 +159,31 @@ export function CircuitBreakerResetModal({
                 setConfirmText(e.target.value);
                 setError(null);
               }}
-              className="w-full bg-surface border border-border rounded px-3 py-2 text-sm text-text focus:outline-none focus:border-accent font-mono"
+              className="w-full rounded border border-border bg-surface px-3 py-2 font-mono text-sm text-text focus:border-accent focus:outline-none"
               autoFocus
             />
-            {confirmText.length > 0 && !textConfirmed && (
-              <p className="text-xs text-loss mt-1">You must type RESET exactly to proceed.</p>
-            )}
+            {confirmText.length > 0 && !textConfirmed && <p className="mt-1 text-xs text-loss">You must type RESET exactly to proceed.</p>}
           </div>
         )}
 
         {/* Inline error rendering per UI-SPEC step 7 */}
         {error && (
-          <div className="mt-4 border-l-2 border-loss bg-surface rounded-r px-3 py-2">
+          <div className="mt-4 rounded-r border-l-2 border-loss bg-surface px-3 py-2">
             <p className="text-sm text-loss">{error}</p>
           </div>
         )}
 
         {/* Footer buttons */}
-        <div className="flex justify-end gap-3 mt-6">
-          <button
-            onClick={handleDismiss}
-            className="px-4 py-2 rounded text-sm bg-surface-lighter text-text-muted hover:text-text transition-colors"
-          >
+        <div className="mt-6 flex justify-end gap-3">
+          <button onClick={handleDismiss} className="rounded bg-surface-lighter px-4 py-2 text-sm text-text-muted transition-colors hover:text-text">
             Close without resetting
           </button>
           <button
             onClick={handleConfirm}
             disabled={confirmDisabled}
-            title={
-              !allAcknowledged ? 'Acknowledge every trigger above before resetting.' : undefined
-            }
-            className={`px-4 py-2 rounded text-sm text-white transition-colors bg-accent ${
-              confirmDisabled ? 'opacity-50 cursor-not-allowed' : 'hover:opacity-90'
+            title={!allAcknowledged ? 'Acknowledge every trigger above before resetting.' : undefined}
+            className={`rounded bg-accent px-4 py-2 text-sm text-white transition-colors ${
+              confirmDisabled ? 'cursor-not-allowed opacity-50' : 'hover:opacity-90'
             }`}
           >
             Reset Circuit Breaker

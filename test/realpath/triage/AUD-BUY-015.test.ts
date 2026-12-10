@@ -36,7 +36,7 @@ import { Interface, getAddress, parseEther } from 'ethers';
 import { encodeResult } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
-import { deliverTelegramMessage } from '../harness/telegram';
+import { botAlphaDropHandlers, deliverTelegramMessage } from '../harness/telegram';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
 
 const V3_QUOTER = new Interface([
@@ -79,7 +79,10 @@ function isqrt(n: bigint): bigint {
 async function listen(sc: Scenario): Promise<void> {
     await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
     await stepUntilTrue(
-        () => sc.node.subscriptions.some((s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === sc.dex.factoryAddress.toLowerCase()),
+        () =>
+            sc.node.subscriptions.some(
+                (s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === sc.dex.factoryAddress.toLowerCase(),
+            ),
         { what: 'the listener subscribing to the V3 factory' },
     );
 }
@@ -96,7 +99,10 @@ describe('AUD-BUY-015: the V3 minimum-liquidity gate only proves the quoter did 
 
         await listen(sc);
         const launch = await sc.fireNewPool();
-        await stepUntilTrue(() => msgLogged('V3 pool below min liquidity threshold, skipping') || msgLogged('All V3 safety checks passed, buying'), { what: 'the V3 gates deciding', maxSteps: 20_000 });
+        await stepUntilTrue(() => msgLogged('V3 pool below min liquidity threshold, skipping') || msgLogged('All V3 safety checks passed, buying'), {
+            what: 'the V3 gates deciding',
+            maxSteps: 20_000,
+        });
         const refused = msgLogged('V3 pool below min liquidity threshold, skipping');
 
         // closes-finding: AUD-BUY-015
@@ -114,14 +120,26 @@ describe('AUD-BUY-015: the V3 minimum-liquidity gate only proves the quoter did 
         // liquidity-v3-depth with measured depth 0 and the threshold; nothing submitted, no trades row.
         const outQuotes = node.callLog
             .filter((c) => c.method === 'eth_call' && c.to === dex.quoterAddress.toLowerCase() && c.selector === QUOTE_OUT_SELECTOR)
-            .map((c) => V3_QUOTER.decodeFunctionData('quoteExactOutputSingle', c.data!)[0] as unknown as { tokenIn: string; tokenOut: string; amount: bigint; fee: bigint });
-        expect(outQuotes.map((q) => [getAddress(q.tokenIn), getAddress(q.tokenOut), q.amount, Number(q.fee)])).toEqual([[getAddress(sc.token), getAddress(sc.weth), threshold, sc.feeTier]]);
+            .map(
+                (c) =>
+                    V3_QUOTER.decodeFunctionData('quoteExactOutputSingle', c.data!)[0] as unknown as {
+                        tokenIn: string;
+                        tokenOut: string;
+                        amount: bigint;
+                        fee: bigint;
+                    },
+            );
+        expect(outQuotes.map((q) => [getAddress(q.tokenIn), getAddress(q.tokenOut), q.amount, Number(q.fee)])).toEqual([
+            [getAddress(sc.token), getAddress(sc.weth), threshold, sc.feeTier],
+        ]);
         const inQuotes = node.callLog
             .filter((c) => c.method === 'eth_call' && c.to === dex.quoterAddress.toLowerCase() && c.selector === QUOTE_SELECTOR)
             .map((c) => V3_QUOTER.decodeFunctionData('quoteExactInputSingle', c.data!)[0] as unknown as { tokenIn: string; amountIn: bigint });
         expect(inQuotes.filter((q) => getAddress(q.tokenIn) === getAddress(sc.weth) && q.amountIn === threshold)).toHaveLength(0);
         const skip = recordedLogs().filter((l) => l.msg === 'V3 pool below min liquidity threshold, skipping');
-        expect(skip.map((l) => ({ reason: l.obj?.reason, measured: l.obj?.measured, threshold: l.obj?.threshold }))).toEqual([{ reason: 'liquidity-v3-depth', measured: '0', threshold: sc.ctx.chain.minLiquidityThreshold }]);
+        expect(skip.map((l) => ({ reason: l.obj?.reason, measured: l.obj?.measured, threshold: l.obj?.threshold }))).toEqual([
+            { reason: 'liquidity-v3-depth', measured: '0', threshold: sc.ctx.chain.minLiquidityThreshold },
+        ]);
         expect(opLogged('buy.skip.liquidity-v3-depth')).toBe(true);
         await stepFor(12_000);
         expect(node.submitted).toHaveLength(0);
@@ -130,7 +148,11 @@ describe('AUD-BUY-015: the V3 minimum-liquidity gate only proves the quoter did 
     });
 
     it('a Telegram V3 alpha drop for the same thin pool is skipped by the same depth measure (alpha.v3.liquidity-low, reason liquidity-v3-depth)', async () => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v3', overrides: { TELEGRAM_ALLOW_MODE: 'sender', TELEGRAM_ALLOWED_SENDERS: '111222333', TELEGRAM_ALLOWED_CHANNELS: '' } });
+        const sc = await createScenario({
+            chain: 'eth',
+            dexType: 'v3',
+            overrides: { TELEGRAM_ALLOW_MODE: 'sender', TELEGRAM_ALLOWED_SENDERS: '111222333', TELEGRAM_ALLOWED_CHANNELS: '' },
+        });
         const { node, dex } = sc;
         thinPool(sc);
         // The pool was launched blocks ago; no DEX listener runs, so the bot learns of it only from Telegram.
@@ -142,7 +164,7 @@ describe('AUD-BUY-015: the V3 minimum-liquidity gate only proves the quoter did 
         node.setRead(dex.factoryAddress, 'getPool(address,address,uint24)', ({ args }) =>
             encodeResult(['address'], [Number(args[2]) === sc.feeTier && String(args[0]).toLowerCase() === sc.token.toLowerCase() ? sc.pair : ZERO]),
         );
-        await sc.graph.telegramListener.startTelegramListener([sc.ctx]);
+        await sc.graph.telegramListener.startTelegramListener([sc.ctx], { alphaDropHandlers: botAlphaDropHandlers(sc.graph) });
         await stepUntil(deliverTelegramMessage({ text: `alpha ${sc.token}`, senderId: '111222333', chatId: '-1009876543210' }));
         await stepFor(20_000);
 

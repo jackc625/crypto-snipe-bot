@@ -88,29 +88,26 @@ export function TradeHistory() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-xl font-bold leading-[1.2]">Trade History</h1>
-        <button
-          onClick={handleExportCsv}
-          className="px-4 py-2 rounded text-sm bg-accent text-white hover:opacity-90 transition-colors"
-        >
+      <div className="mb-6 flex items-center justify-between">
+        <h1 className="text-xl leading-[1.2] font-bold">Trade History</h1>
+        <button onClick={handleExportCsv} className="rounded bg-accent px-4 py-2 text-sm text-white transition-colors hover:opacity-90">
           Export CSV
         </button>
       </div>
 
       {/* Filter bar */}
-      <div className="flex flex-wrap items-center gap-4 mb-6 p-4 bg-surface-light rounded-lg border border-border">
+      <div className="mb-6 flex flex-wrap items-center gap-4 rounded-lg border border-border bg-surface-light p-4">
         <div>
-          <label className="block text-xs text-text-muted mb-1">Time Range</label>
+          <label className="mb-1 block text-xs text-text-muted">Time Range</label>
           <TimeRangeSelector value={pendingRange} onChange={setPendingRange} />
         </div>
 
         <div>
-          <label className="block text-xs text-text-muted mb-1">Chain</label>
+          <label className="mb-1 block text-xs text-text-muted">Chain</label>
           <select
             value={pendingChain}
             onChange={(e) => setPendingChain(e.target.value)}
-            className="bg-surface border border-border rounded px-3 py-1.5 text-sm text-text focus:outline-none focus:border-accent"
+            className="rounded border border-border bg-surface px-3 py-1.5 text-sm text-text focus:border-accent focus:outline-none"
           >
             <option value="all">All</option>
             <option value="eth">ETH</option>
@@ -121,11 +118,11 @@ export function TradeHistory() {
         </div>
 
         <div>
-          <label className="block text-xs text-text-muted mb-1">Outcome</label>
+          <label className="mb-1 block text-xs text-text-muted">Outcome</label>
           <select
             value={pendingOutcome}
             onChange={(e) => setPendingOutcome(e.target.value)}
-            className="bg-surface border border-border rounded px-3 py-1.5 text-sm text-text focus:outline-none focus:border-accent"
+            className="rounded border border-border bg-surface px-3 py-1.5 text-sm text-text focus:border-accent focus:outline-none"
           >
             <option value="all">All</option>
             <option value="profit">Profit</option>
@@ -134,10 +131,7 @@ export function TradeHistory() {
         </div>
 
         <div className="flex items-end">
-          <button
-            onClick={handleApplyFilters}
-            className="px-4 py-1.5 rounded text-sm bg-accent text-white hover:opacity-90 transition-colors"
-          >
+          <button onClick={handleApplyFilters} className="rounded bg-accent px-4 py-1.5 text-sm text-white transition-colors hover:opacity-90">
             Apply Filters
           </button>
         </div>
@@ -145,7 +139,7 @@ export function TradeHistory() {
 
       {/* Error state */}
       {error && (
-        <div className="p-4 mb-4 border-l-4 border-loss bg-surface-light rounded">
+        <div className="mb-4 rounded border-l-4 border-loss bg-surface-light p-4">
           <p className="text-sm text-text">{error}</p>
         </div>
       )}
@@ -154,26 +148,18 @@ export function TradeHistory() {
       {loading && (
         <div className="space-y-2">
           {Array.from({ length: 10 }).map((_, i) => (
-            <div key={i} className="h-[44px] bg-surface-lighter rounded animate-pulse" />
+            <div key={i} className="h-[44px] animate-pulse rounded bg-surface-lighter" />
           ))}
         </div>
       )}
 
       {/* Data state */}
-      {!loading && !error && data && data.trades.length > 0 && (
-        <TradeTable
-          trades={data.trades}
-          pagination={data.pagination}
-          onPageChange={handlePageChange}
-        />
-      )}
+      {!loading && !error && data && data.trades.length > 0 && <TradeTable trades={data.trades} pagination={data.pagination} onPageChange={handlePageChange} />}
 
       {/* Empty state */}
       {!loading && !error && data && data.trades.length === 0 && (
-        <div className="text-center py-16">
-          <p className="text-text-muted">
-            No trades match the current filters. Try adjusting the time range or chain selection.
-          </p>
+        <div className="py-16 text-center">
+          <p className="text-text-muted">No trades match the current filters. Try adjusting the time range or chain selection.</p>
         </div>
       )}
     </div>

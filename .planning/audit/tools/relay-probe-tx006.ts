@@ -3,10 +3,10 @@
 // Phase 23 / Plan 23-15 (AC-15, candidate 26, AUD-TX-006) - the one outside request of the
 // phase: ask the public Flashbots relay whether it still answers flashbots_getBundleStatsV2.
 //
-// Usage (Node 22.16.0, ABI 127; D-21), run by the executor, never by a test:
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/relay-probe-tx006.ts --dry-run --block 1 --out <file>
+// Usage (Node 26 or newer, .nvmrc), run by the executor, never by a test:
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/relay-probe-tx006.ts --dry-run --block 1 --out <file>
 //       prints the exact request and sends nothing; writes no file.
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/relay-probe-tx006.ts --confirm-approved --block <n> --out .planning/audit/inputs/aud-tx-006-relay-response.json
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/relay-probe-tx006.ts --confirm-approved --block <n> --out .planning/audit/inputs/aud-tx-006-relay-response.json
 //       ONLY after the operator approved it at the plan 23-15 Task 2 checkpoint: sends ONE POST to
 //       https://relay.flashbots.net and records the raw answer.
 //   ... relay-probe-tx006.ts --self-test   prints the classifier self-check and exits.
@@ -37,14 +37,9 @@
 // itself prove the endpoint is gone). Every run, the dry run included, runs its self-check first
 // and refuses to go on if any case fails.
 
-if (process.versions.modules !== '127') {
-    process.stderr.write(
-        `relay-probe-tx006: requires Node 22.16.0 (ABI 127); this is Node ${process.version} ` +
-            `(ABI ${process.versions.modules}). Run it with ` +
-            `/c/Users/jackc/AppData/Local/nvm/v22.16.0/node.exe (D-21).\n`,
-    );
-    process.exit(2);
-}
+import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
+
+assertNodeFloor('relay-probe-tx006', { exitCode: 2 });
 
 import * as crypto from 'crypto';
 import * as fs from 'fs';

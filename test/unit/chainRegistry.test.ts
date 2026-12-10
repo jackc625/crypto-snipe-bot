@@ -26,10 +26,10 @@ vi.mock('../../src/utils/provider', () => ({
     getWsProvider: vi.fn(() => null),
 }));
 
-let buildChainRegistry: typeof import('../../src/chainRegistry')['buildChainRegistry'];
-let getEnabledChains: typeof import('../../src/chainRegistry')['getEnabledChains'];
-let isDexV2: typeof import('../../src/chainRegistry')['isDexV2'];
-let isDexV3: typeof import('../../src/chainRegistry')['isDexV3'];
+let buildChainRegistry: (typeof import('../../src/chainRegistry'))['buildChainRegistry'];
+let getEnabledChains: (typeof import('../../src/chainRegistry'))['getEnabledChains'];
+let isDexV2: (typeof import('../../src/chainRegistry'))['isDexV2'];
+let isDexV3: (typeof import('../../src/chainRegistry'))['isDexV3'];
 
 // Plan 18-06 Task 1: env keys this suite mutates per-test for honeypotChecker
 // overlay coverage. Listed here so the afterEach can restore the baseline
@@ -111,7 +111,7 @@ describe('buildChainRegistry', () => {
     it('getEnabledChains returns only enabled chains', () => {
         const registry = buildChainRegistry();
         const enabled = getEnabledChains(registry);
-        expect(enabled.every(c => c.enabled)).toBe(true);
+        expect(enabled.every((c) => c.enabled)).toBe(true);
         expect(enabled.length).toBe(1); // Only 'eth' enabled
         expect(enabled[0].name).toBe('eth');
     });
@@ -121,7 +121,7 @@ describe('DexConfig discriminated union', () => {
     it('v2 configs have dexType="v2" and routerAddress', () => {
         const registry = buildChainRegistry();
         const ethConfig = registry.get('eth')!;
-        const v2Dex = ethConfig.dexes.find(d => d.dexType === 'v2');
+        const v2Dex = ethConfig.dexes.find((d) => d.dexType === 'v2');
         expect(v2Dex).toBeDefined();
         expect(isDexV2(v2Dex!)).toBe(true);
         if (isDexV2(v2Dex!)) {
@@ -133,7 +133,7 @@ describe('DexConfig discriminated union', () => {
     it('v3 configs have dexType="v3" and swapRouterAddress', () => {
         const registry = buildChainRegistry();
         const ethConfig = registry.get('eth')!;
-        const v3Dex = ethConfig.dexes.find(d => d.dexType === 'v3');
+        const v3Dex = ethConfig.dexes.find((d) => d.dexType === 'v3');
         expect(v3Dex).toBeDefined();
         expect(isDexV3(v3Dex!)).toBe(true);
         if (isDexV3(v3Dex!)) {
@@ -181,14 +181,11 @@ describe('ChainConfig.honeypotChecker (plan 18-06)', () => {
     });
 
     it('Test 2: ETH_HONEYPOT_CHECKER_ADDRESS overrides ETH chain deployedAddress', async () => {
-        process.env.ETH_HONEYPOT_CHECKER_ADDRESS =
-            '0x1234567890123456789012345678901234567890';
+        process.env.ETH_HONEYPOT_CHECKER_ADDRESS = '0x1234567890123456789012345678901234567890';
         vi.resetModules();
         const mod = await import('../../src/chainRegistry');
         const registry = mod.buildChainRegistry();
-        expect(registry.get('eth')!.honeypotChecker.deployedAddress).toBe(
-            '0x1234567890123456789012345678901234567890'
-        );
+        expect(registry.get('eth')!.honeypotChecker.deployedAddress).toBe('0x1234567890123456789012345678901234567890');
         // Other chains remain null (per-prefix isolation).
         expect(registry.get('bsc')!.honeypotChecker.deployedAddress).toBeNull();
         expect(registry.get('base')!.honeypotChecker.deployedAddress).toBeNull();

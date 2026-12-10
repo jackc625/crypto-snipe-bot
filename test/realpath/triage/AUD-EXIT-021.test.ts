@@ -34,39 +34,43 @@ import { foreignTrade, installSellPath, sellsSubmitted } from './fixtures/AUD-EX
 
 describe('AUD-EXIT-021: exit sells wait on Telegram alerts that never answer (RC-21)', () => {
     // Measured on Node 22 (plan 24-17): about 2 s alone.
-    it('sell-waits-on-hung-alert: with the alert channel never answering, a stop-loss fires but its sell is not signed within two polls', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const pollMs = sc.graph.exitEngine.exitConfig.pollIntervalMs;
-        await listen(sc);
-        const { buy } = await buyAndMine(sc);
-        const fromLogArm = recordedLogs().length;
-        await waitAntiRugArmed(sc, { approveAtBuy: 'leave' });
-        const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
-        installSellPath(sc, { bought });
-        await settleApproveAtBuy(sc, { fromLog: fromLogArm });
-        const fromLog = recordedLogs().length;
-        const fromAlert = recordedAlerts().length;
-        const sellsBefore = sellsSubmitted(sc).length;
+    it(
+        'sell-waits-on-hung-alert: with the alert channel never answering, a stop-loss fires but its sell is not signed within two polls',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const pollMs = sc.graph.exitEngine.exitConfig.pollIntervalMs;
+            await listen(sc);
+            const { buy } = await buyAndMine(sc);
+            const fromLogArm = recordedLogs().length;
+            await waitAntiRugArmed(sc, { approveAtBuy: 'leave' });
+            const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
+            installSellPath(sc, { bought });
+            await settleApproveAtBuy(sc, { fromLog: fromLogArm });
+            const fromLog = recordedLogs().length;
+            const fromAlert = recordedAlerts().length;
+            const sellsBefore = sellsSubmitted(sc).length;
 
-        const hold = holdAlerts();
-        await foreignTrade(sc, { sellTokens: sc.reserves.token });
-        await stepFor(2 * pollMs, 50);
+            const hold = holdAlerts();
+            await foreignTrade(sc, { sellTokens: sc.reserves.token });
+            await stepFor(2 * pollMs, 50);
 
-        // Setup facts, true under the bug and the fix: the stop-loss fired and its alert reached the
-        // (held) channel.
-        expect(opEntries('exit.trigger.stop-loss', fromLog).length).toBeGreaterThanOrEqual(1);
-        expect(recordedAlerts().length).toBeGreaterThan(fromAlert);
-        const sellSignedWhileAlertHeld = sellsSubmitted(sc).length > sellsBefore;
+            // Setup facts, true under the bug and the fix: the stop-loss fired and its alert reached the
+            // (held) channel.
+            expect(opEntries('exit.trigger.stop-loss', fromLog).length).toBeGreaterThanOrEqual(1);
+            expect(recordedAlerts().length).toBeGreaterThan(fromAlert);
+            const sellSignedWhileAlertHeld = sellsSubmitted(sc).length > sellsBefore;
 
-        // closes-finding: AUD-EXIT-021
-        fixedBug(ctx, 'AUD-EXIT-021', {
-            claim: 'sell-waits-on-hung-alert',
-            correct: { sellSignedWhileAlertHeld: true },
-            actual: { sellSignedWhileAlertHeld },
-        });
-        // How it behaves now: the sell reached the relay while its alert was still unanswered.
-        expect(hold.heldCount).toBeGreaterThanOrEqual(1);
-        expect(sellsSubmitted(sc).slice(sellsBefore)[0]).toEqual(expect.objectContaining({ route: 'bundle' }));
-        hold.release();
-    });
+            // closes-finding: AUD-EXIT-021
+            fixedBug(ctx, 'AUD-EXIT-021', {
+                claim: 'sell-waits-on-hung-alert',
+                correct: { sellSignedWhileAlertHeld: true },
+                actual: { sellSignedWhileAlertHeld },
+            });
+            // How it behaves now: the sell reached the relay while its alert was still unanswered.
+            expect(hold.heldCount).toBeGreaterThanOrEqual(1);
+            expect(sellsSubmitted(sc).slice(sellsBefore)[0]).toEqual(expect.objectContaining({ route: 'bundle' }));
+            hold.release();
+        },
+    );
 });

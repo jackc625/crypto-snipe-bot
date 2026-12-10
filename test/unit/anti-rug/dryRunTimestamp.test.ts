@@ -76,9 +76,7 @@ const mockSetAntirugDryRunStarted = mockDb.prepare(`
     ON CONFLICT(chain) DO UPDATE SET
         antirug_dry_run_started = COALESCE(chain_state.antirug_dry_run_started, excluded.antirug_dry_run_started)
 `);
-const mockGetAntirugDryRunStarted = mockDb.prepare(
-    `SELECT antirug_dry_run_started FROM chain_state WHERE chain = ?`,
-);
+const mockGetAntirugDryRunStarted = mockDb.prepare(`SELECT antirug_dry_run_started FROM chain_state WHERE chain = ?`);
 // Other db.ts exports that detector.ts imports (upsertChainState, getChainState).
 // Plan 19-04c WS lifecycle calls these in some code paths; provide no-op-safe stubs.
 const mockUpsertChainState = mockDb.prepare(
@@ -88,9 +86,7 @@ const mockUpsertChainState = mockDb.prepare(
         last_seen_block = excluded.last_seen_block,
         last_updated_ts = excluded.last_updated_ts`,
 );
-const mockGetChainState = mockDb.prepare(
-    `SELECT chain, last_seen_block, last_updated_ts, antirug_dry_run_started FROM chain_state WHERE chain = ?`,
-);
+const mockGetChainState = mockDb.prepare(`SELECT chain, last_seen_block, last_updated_ts, antirug_dry_run_started FROM chain_state WHERE chain = ?`);
 
 vi.mock('../../../src/utils/db', () => ({
     db: mockDb,
@@ -149,7 +145,6 @@ vi.mock('../../../src/api/ws/broadcaster', () => ({
     broadcast: vi.fn(),
 }));
 vi.mock('../../../src/utils/provider', () => ({
-    removeWsProvider: vi.fn(),
     getProvider: vi.fn(),
 }));
 
@@ -238,7 +233,7 @@ function buildCtx(chainName: string): StubChainCtx {
 // Tests
 // ===========================================================================
 
-describe("dry-run timestamp record — Phase 20 / Plan 20-03 / D-ANTIRUG-LIVE-GATE-CODE", () => {
+describe('dry-run timestamp record — Phase 20 / Plan 20-03 / D-ANTIRUG-LIVE-GATE-CODE', () => {
     // The first test in this file pays the cold import of the module under test inside its body,
     // which runs against testTimeout, not hookTimeout. Measured on Node 22: 0.9 s alone, 3.4 s under the full parallel npm test (wave 6 gate),
     // when several workers compile the same module graph at once. The explicit limit is headroom.
@@ -247,9 +242,7 @@ describe("dry-run timestamp record — Phase 20 / Plan 20-03 / D-ANTIRUG-LIVE-GA
 
         const ctx = buildCtx('eth');
         const beforeCallSec = Math.floor(Date.now() / 1000);
-        await startChainAntiRugListener(
-            ctx as unknown as Parameters<typeof startChainAntiRugListener>[0],
-        );
+        await startChainAntiRugListener(ctx as unknown as Parameters<typeof startChainAntiRugListener>[0]);
         const afterCallSec = Math.floor(Date.now() / 1000);
 
         const row = mockGetAntirugDryRunStarted.get('eth') as { antirug_dry_run_started: number | null } | undefined;
@@ -266,9 +259,7 @@ describe("dry-run timestamp record — Phase 20 / Plan 20-03 / D-ANTIRUG-LIVE-GA
         const ctx = buildCtx('eth');
 
         // First call: records ts.
-        await startChainAntiRugListener(
-            ctx as unknown as Parameters<typeof startChainAntiRugListener>[0],
-        );
+        await startChainAntiRugListener(ctx as unknown as Parameters<typeof startChainAntiRugListener>[0]);
         const firstRow = mockGetAntirugDryRunStarted.get('eth') as { antirug_dry_run_started: number | null };
         const firstTs = firstRow.antirug_dry_run_started!;
         expect(firstTs).toBeTypeOf('number');
@@ -279,9 +270,7 @@ describe("dry-run timestamp record — Phase 20 / Plan 20-03 / D-ANTIRUG-LIVE-GA
         await new Promise((resolve) => setTimeout(resolve, 1100));
 
         // Second call: must NOT overwrite the original.
-        await startChainAntiRugListener(
-            ctx as unknown as Parameters<typeof startChainAntiRugListener>[0],
-        );
+        await startChainAntiRugListener(ctx as unknown as Parameters<typeof startChainAntiRugListener>[0]);
         const secondRow = mockGetAntirugDryRunStarted.get('eth') as { antirug_dry_run_started: number | null };
         expect(secondRow.antirug_dry_run_started).toBe(firstTs);
     });
@@ -291,9 +280,7 @@ describe("dry-run timestamp record — Phase 20 / Plan 20-03 / D-ANTIRUG-LIVE-GA
 
         // Register eth first.
         const ethCtx = buildCtx('eth');
-        await startChainAntiRugListener(
-            ethCtx as unknown as Parameters<typeof startChainAntiRugListener>[0],
-        );
+        await startChainAntiRugListener(ethCtx as unknown as Parameters<typeof startChainAntiRugListener>[0]);
         const ethRow = mockGetAntirugDryRunStarted.get('eth') as { antirug_dry_run_started: number | null };
         const ethTs = ethRow.antirug_dry_run_started!;
         expect(ethTs).toBeTypeOf('number');
@@ -303,9 +290,7 @@ describe("dry-run timestamp record — Phase 20 / Plan 20-03 / D-ANTIRUG-LIVE-GA
 
         // Register bsc next.
         const bscCtx = buildCtx('bsc');
-        await startChainAntiRugListener(
-            bscCtx as unknown as Parameters<typeof startChainAntiRugListener>[0],
-        );
+        await startChainAntiRugListener(bscCtx as unknown as Parameters<typeof startChainAntiRugListener>[0]);
         const bscRow = mockGetAntirugDryRunStarted.get('bsc') as { antirug_dry_run_started: number | null };
         const bscTs = bscRow.antirug_dry_run_started!;
         expect(bscTs).toBeTypeOf('number');
@@ -328,9 +313,7 @@ describe("dry-run timestamp record — Phase 20 / Plan 20-03 / D-ANTIRUG-LIVE-GA
         vi.setSystemTime(new Date(T0_MS));
 
         const ctx = buildCtx('arb');
-        await startChainAntiRugListener(
-            ctx as unknown as Parameters<typeof startChainAntiRugListener>[0],
-        );
+        await startChainAntiRugListener(ctx as unknown as Parameters<typeof startChainAntiRugListener>[0]);
         const row1 = mockGetAntirugDryRunStarted.get('arb') as { antirug_dry_run_started: number | null };
         expect(row1.antirug_dry_run_started).toBe(T0_SEC);
 
@@ -338,9 +321,7 @@ describe("dry-run timestamp record — Phase 20 / Plan 20-03 / D-ANTIRUG-LIVE-GA
         vi.setSystemTime(new Date(T0_MS + 86_400_000));
 
         // Second call: under COALESCE-idempotence, the stored ts stays at T0.
-        await startChainAntiRugListener(
-            ctx as unknown as Parameters<typeof startChainAntiRugListener>[0],
-        );
+        await startChainAntiRugListener(ctx as unknown as Parameters<typeof startChainAntiRugListener>[0]);
         const row2 = mockGetAntirugDryRunStarted.get('arb') as { antirug_dry_run_started: number | null };
         expect(row2.antirug_dry_run_started).toBe(T0_SEC);
 

@@ -30,7 +30,10 @@ import { BOOT_OVERRIDES, deployBootContracts } from './fixtures/AUD-API-002-rest
 import { bootOnce } from './fixtures/AUD-ANTIRUG-017-boot';
 
 /** The scenario's build: refused (the error message) or built, with the anti-rug value it read. */
-async function buildWith(overrides: Record<string, string>, read: (antiRug: { lpRemovalPct: number; gasMultiplier: number }) => number): Promise<{ refused: string | null; value: number | null }> {
+async function buildWith(
+    overrides: Record<string, string>,
+    read: (antiRug: { lpRemovalPct: number; gasMultiplier: number }) => number,
+): Promise<{ refused: string | null; value: number | null }> {
     try {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides });
         return { refused: null, value: read(sc.ctx.chain.antiRug) };
@@ -62,7 +65,10 @@ describe('AUD-ANTIRUG-017: anti-rug numeric settings are parsed loosely', () => 
             actual: { refused: refusedNamingKey },
         });
         // Counterpart of the old pin (built with gasMultiplier 1000): refused with the parser's range.
-        expect(built).toEqual({ refused: expect.stringContaining('ETH_ANTIRUG_GAS_MULTIPLIER (set to 1000) is not valid: expected number from 1 to 5') as unknown as string, value: null });
+        expect(built).toEqual({
+            refused: expect.stringContaining('ETH_ANTIRUG_GAS_MULTIPLIER (set to 1000) is not valid: expected number from 1 to 5') as unknown as string,
+            value: null,
+        });
     });
 
     it('duration-suffix-misread: WATCHDOG_BUDGET_MS=60s refuses the boot instead of a 60 ms watchdog', { timeout: 120_000 }, async (ctx) => {

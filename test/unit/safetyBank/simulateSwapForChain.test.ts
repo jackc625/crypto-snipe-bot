@@ -33,7 +33,7 @@ const mockStaticCallSwap = vi.fn();
 const mockSwapExactETHForTokens = vi.fn();
 
 vi.mock('ethers', async () => {
-    const actual = await vi.importActual('ethers') as Record<string, unknown>;
+    const actual = (await vi.importActual('ethers')) as Record<string, unknown>;
     return {
         ...actual,
         Contract: vi.fn().mockImplementation(function () {
@@ -102,7 +102,7 @@ beforeEach(async () => {
     // between tests. Without this re-registration, Contract() returns undefined
     // and the underlying method mocks never get hit. (Matches the pattern in
     // test/unit/tokenSafety.test.ts:144-173.)
-    const { Contract } = await import('ethers') as Record<string, ReturnType<typeof vi.fn>>;
+    const { Contract } = (await import('ethers')) as Record<string, ReturnType<typeof vi.fn>>;
     Contract.mockImplementation(function () {
         return {
             swapExactETHForTokens: Object.assign(mockSwapExactETHForTokens, {

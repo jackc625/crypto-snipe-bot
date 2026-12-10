@@ -76,12 +76,29 @@ import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { foreignTrade, installSellPath } from './fixtures/AUD-EXIT-001-sell-path';
 import { buyAndMine, buyRow, listen, opEntries, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
 import { secondV2Launch } from './fixtures/AUD-TX-002-two-tokens';
-import { RUG, TAKEOVER_WINDOW_MS, deliberatePublicSent, deliberateTokenB, dispatchExit, driveEth, driveWallet, heldU, seenAt, senderOf, uBuySends } from './fixtures/AUD-TX-036-takeover';
+import {
+    RUG,
+    TAKEOVER_WINDOW_MS,
+    deliberatePublicSent,
+    deliberateTokenB,
+    dispatchExit,
+    driveEth,
+    driveWallet,
+    heldU,
+    seenAt,
+    senderOf,
+    uBuySends,
+} from './fixtures/AUD-TX-036-takeover';
 
 /** A held, armed V3 position of the scenario token T on BSC, on a temp database file (its router allowance in place). */
 async function heldTOnFile(file: string, overrides: Record<string, string> = {}): Promise<{ sc: Scenario<'v3'>; tradeId: number }> {
     seenAt.clear();
-    const sc = (await createScenario({ chain: 'bsc', dexType: 'v3', db: { file }, overrides: { BSC_ANTIRUG_LIVE_EXECUTE: 'true', ...overrides } })) as Scenario<'v3'>;
+    const sc = (await createScenario({
+        chain: 'bsc',
+        dexType: 'v3',
+        db: { file },
+        overrides: { BSC_ANTIRUG_LIVE_EXECUTE: 'true', ...overrides },
+    })) as Scenario<'v3'>;
     expect(sc.ctx.chain.mevStrategy).toBe('bloxroute');
     expect(sc.ctx.chain.antiRug.liveExecute).toBe(true);
     // T's approve answers true to an eth_call, as a real ERC-20 does (bloXroute simulates approve-at-buy before it sends it).
@@ -116,8 +133,14 @@ async function lockAtTakerSign(
     drive: (until: () => boolean) => Promise<boolean>,
 ): Promise<LockedSign> {
     const wallet = sc.wallet.address.toLowerCase();
-    const count = (op: string): number => recordedLogs().slice(logFrom).filter((l) => l.obj?.op === op).length;
-    const hold: HoldHandle = sc.node.hold(method, { to: wallet, after: () => count('exit.full.submitted') > 0 && count('tx.takeover.lend') > count('tx.takeover.returned') });
+    const count = (op: string): number =>
+        recordedLogs()
+            .slice(logFrom)
+            .filter((l) => l.obj?.op === op).length;
+    const hold: HoldHandle = sc.node.hold(method, {
+        to: wallet,
+        after: () => count('exit.full.submitted') > 0 && count('tx.takeover.lend') > count('tx.takeover.returned'),
+    });
     await drive(() => hold.parkedNow > 0);
     expect(hold.parkedNow).toBe(1);
     const lock = holdDbWriteLock(file);
@@ -130,115 +153,156 @@ async function lockAtTakerSign(
     lock.release();
     const takerOwnWriteFailed = recordedLogs()
         .slice(failFrom)
-        .some((l) => l.obj?.op === 'exit.attempt.write-failed' && (l.obj.takeover === undefined || l.obj.takeover === null) && /database is locked/.test(String((l.obj.err as Error | undefined)?.message)));
+        .some(
+            (l) =>
+                l.obj?.op === 'exit.attempt.write-failed' &&
+                (l.obj.takeover === undefined || l.obj.takeover === null) &&
+                /database is locked/.test(String((l.obj.err as Error | undefined)?.message)),
+        );
     return { takerOwnWriteFailed };
 }
 
 describe('AUD-EXIT-049: a D-57 takeover of a write-ahead or fail-closed lender sends nothing when the lender cannot record the taker', () => {
-    it('partial-recorder-refuses-taker: U\'s anti-rug sell lent T\'s partial take-profit cancel nonce, the database locked at its signature, is signed and sent', { timeout: 300_000 }, async (ctx) => {
-        const file = createTempDbFile();
-        const { sc, tradeId: tTradeId } = await heldTOnFile(file, { PARTIAL_SELL_TARGETS: '2x:25' });
-        void tTradeId;
-        const { u, tradeId: uTradeId } = await heldU(sc);
-        const wallet = sc.wallet.address.toLowerCase();
-        const tRouter = sc.dex.swapRouterAddress.toLowerCase();
-        // T's partial sell relays and the nonce cancel's transfers are kept out of blocks.
-        const held = new Set<string>();
-        const holdIf = (s: Submitted): boolean => senderOf(s) === wallet && ((s.route === 'bloxroute' && (s.tx.to ?? '').toLowerCase() === tRouter) || (s.tx.to ?? '').toLowerCase() === wallet);
-        const logFrom = recordedLogs().length;
-        // Another wallet buys T with half the pool's ETH: about 2.25x, the 2x take-profit tier fires.
-        await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });
-        await driveWallet(sc, { forMs: 8 * 60_000, held, holdIf, until: () => opEntries('bloxroute.cancel.start', logFrom).length > 0 });
-        expect(opEntries('exit.partial.submitted', logFrom).length).toBe(1);
-        const cancel = opEntries('bloxroute.cancel.start', logFrom)[0];
-        expect(cancel?.leg).toBe('sell');
-        const lentNonce = Number(cancel.nonce);
-        const fromDispatch = recordedLogs().length;
-        const d = await dispatchExit(sc, u.dex, u.token, null, uTradeId);
-        const locked = await lockAtTakerSign(sc, file, 'eth_getBalance', fromDispatch, (until) => driveWallet(sc, { forMs: 3 * 60_000, held, holdIf, until }));
-        expect(locked.takerOwnWriteFailed).toBe(true);
-        await driveWallet(sc, { forMs: TAKEOVER_WINDOW_MS, held, holdIf, until: () => d.settled() });
-        const uRouter = u.dex.routerAddress.toLowerCase();
-        const soldOnLentNonce = sc.node.submitted.slice(d.from).some((s) => senderOf(s) === wallet && (s.tx.to ?? '').toLowerCase() === uRouter && s.tx.nonce === lentNonce);
+    it(
+        "partial-recorder-refuses-taker: U's anti-rug sell lent T's partial take-profit cancel nonce, the database locked at its signature, is signed and sent",
+        { timeout: 300_000 },
+        async (ctx) => {
+            const file = createTempDbFile();
+            const { sc, tradeId: tTradeId } = await heldTOnFile(file, { PARTIAL_SELL_TARGETS: '2x:25' });
+            void tTradeId;
+            const { u, tradeId: uTradeId } = await heldU(sc);
+            const wallet = sc.wallet.address.toLowerCase();
+            const tRouter = sc.dex.swapRouterAddress.toLowerCase();
+            // T's partial sell relays and the nonce cancel's transfers are kept out of blocks.
+            const held = new Set<string>();
+            const holdIf = (s: Submitted): boolean =>
+                senderOf(s) === wallet && ((s.route === 'bloxroute' && (s.tx.to ?? '').toLowerCase() === tRouter) || (s.tx.to ?? '').toLowerCase() === wallet);
+            const logFrom = recordedLogs().length;
+            // Another wallet buys T with half the pool's ETH: about 2.25x, the 2x take-profit tier fires.
+            await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });
+            await driveWallet(sc, { forMs: 8 * 60_000, held, holdIf, until: () => opEntries('bloxroute.cancel.start', logFrom).length > 0 });
+            expect(opEntries('exit.partial.submitted', logFrom).length).toBe(1);
+            const cancel = opEntries('bloxroute.cancel.start', logFrom)[0];
+            expect(cancel?.leg).toBe('sell');
+            const lentNonce = Number(cancel.nonce);
+            const fromDispatch = recordedLogs().length;
+            const d = await dispatchExit(sc, u.dex, u.token, null, uTradeId);
+            const locked = await lockAtTakerSign(sc, file, 'eth_getBalance', fromDispatch, (until) =>
+                driveWallet(sc, { forMs: 3 * 60_000, held, holdIf, until }),
+            );
+            expect(locked.takerOwnWriteFailed).toBe(true);
+            await driveWallet(sc, { forMs: TAKEOVER_WINDOW_MS, held, holdIf, until: () => d.settled() });
+            const uRouter = u.dex.routerAddress.toLowerCase();
+            const soldOnLentNonce = sc.node.submitted
+                .slice(d.from)
+                .some((s) => senderOf(s) === wallet && (s.tx.to ?? '').toLowerCase() === uRouter && s.tx.nonce === lentNonce);
 
-        // closes-finding: AUD-EXIT-049
-        fixedBug(ctx, 'AUD-EXIT-049', {
-            claim: 'partial-recorder-refuses-taker',
-            correct: { soldOnLentNonce: true, exitResult: true, lenderRecordFailureLogged: true },
-            actual: {
-                soldOnLentNonce,
-                exitResult: d.result() === true,
-                lenderRecordFailureLogged: opEntries('exit.attempt.write-failed', fromDispatch).some((e) => e.takeover !== undefined && e.takeover !== null),
-            },
-        });
-    });
+            // closes-finding: AUD-EXIT-049
+            fixedBug(ctx, 'AUD-EXIT-049', {
+                claim: 'partial-recorder-refuses-taker',
+                correct: { soldOnLentNonce: true, exitResult: true, lenderRecordFailureLogged: true },
+                actual: {
+                    soldOnLentNonce,
+                    exitResult: d.result() === true,
+                    lenderRecordFailureLogged: opEntries('exit.attempt.write-failed', fromDispatch).some(
+                        (e) => e.takeover !== undefined && e.takeover !== null,
+                    ),
+                },
+            });
+        },
+    );
 
-    it('snipe-intent-refuses-taker: T\'s anti-rug sell lent a snipe buy\'s bloXroute cancel nonce, the database locked at its signature, is signed and sent', { timeout: 300_000 }, async (ctx) => {
-        const file = createTempDbFile();
-        const { sc, tradeId } = await heldTOnFile(file);
-        const u = secondV2Launch(sc);
-        await u.listen();
-        // Past SNIPE_COOLDOWN_MS (30 s in test/.env.test), so U's snipe is not refused by the cooldown.
-        await driveWallet(sc, { forMs: 31_000, held: new Set() });
-        const from = sc.node.submitted.length;
-        await u.fire();
-        await stepUntilTrue(() => uBuySends(sc, u, from).length >= 1, { what: 'the bot relaying its snipe buy of U', maxSteps: 20_000 });
-        const first = uBuySends(sc, u, from)[0];
-        expect(first.route).toBe('bloxroute');
-        const lentNonce = first.tx.nonce;
-        const uRouter = u.dex.routerAddress.toLowerCase();
-        const wallet = sc.wallet.address.toLowerCase();
-        // Every relayed attempt of U's buy, and the nonce cancel's transfers, are kept out of blocks.
-        const held = new Set<string>([first.hash]);
-        const holdIf = (s: Submitted): boolean => (s.tx.to ?? '').toLowerCase() === uRouter || (senderOf(s) === wallet && (s.tx.to ?? '').toLowerCase() === wallet);
-        const logFrom = recordedLogs().length;
-        await driveWallet(sc, { forMs: 8 * 60_000, held, holdIf, until: () => opEntries('bloxroute.cancel.start', logFrom).length > 0 });
-        expect(opEntries('bloxroute.cancel.start', logFrom)[0]?.leg).toBe('buy');
-        const fromDispatch = recordedLogs().length;
-        const d = await dispatchExit(sc, sc.dex, sc.token, sc.feeTier, tradeId);
-        const locked = await lockAtTakerSign(sc, file, 'eth_getBalance', fromDispatch, (until) => driveWallet(sc, { forMs: 3 * 60_000, held, holdIf, until }));
-        expect(locked.takerOwnWriteFailed).toBe(true);
-        await driveWallet(sc, { forMs: TAKEOVER_WINDOW_MS, held, holdIf, until: () => d.settled() });
-        const tRouter = sc.dex.swapRouterAddress.toLowerCase();
-        const soldOnLentNonce = sc.node.submitted.slice(d.from).some((s) => senderOf(s) === wallet && (s.tx.to ?? '').toLowerCase() === tRouter && s.tx.nonce === lentNonce);
+    it(
+        "snipe-intent-refuses-taker: T's anti-rug sell lent a snipe buy's bloXroute cancel nonce, the database locked at its signature, is signed and sent",
+        { timeout: 300_000 },
+        async (ctx) => {
+            const file = createTempDbFile();
+            const { sc, tradeId } = await heldTOnFile(file);
+            const u = secondV2Launch(sc);
+            await u.listen();
+            // Past SNIPE_COOLDOWN_MS (30 s in test/.env.test), so U's snipe is not refused by the cooldown.
+            await driveWallet(sc, { forMs: 31_000, held: new Set() });
+            const from = sc.node.submitted.length;
+            await u.fire();
+            await stepUntilTrue(() => uBuySends(sc, u, from).length >= 1, { what: 'the bot relaying its snipe buy of U', maxSteps: 20_000 });
+            const first = uBuySends(sc, u, from)[0];
+            expect(first.route).toBe('bloxroute');
+            const lentNonce = first.tx.nonce;
+            const uRouter = u.dex.routerAddress.toLowerCase();
+            const wallet = sc.wallet.address.toLowerCase();
+            // Every relayed attempt of U's buy, and the nonce cancel's transfers, are kept out of blocks.
+            const held = new Set<string>([first.hash]);
+            const holdIf = (s: Submitted): boolean =>
+                (s.tx.to ?? '').toLowerCase() === uRouter || (senderOf(s) === wallet && (s.tx.to ?? '').toLowerCase() === wallet);
+            const logFrom = recordedLogs().length;
+            await driveWallet(sc, { forMs: 8 * 60_000, held, holdIf, until: () => opEntries('bloxroute.cancel.start', logFrom).length > 0 });
+            expect(opEntries('bloxroute.cancel.start', logFrom)[0]?.leg).toBe('buy');
+            const fromDispatch = recordedLogs().length;
+            const d = await dispatchExit(sc, sc.dex, sc.token, sc.feeTier, tradeId);
+            const locked = await lockAtTakerSign(sc, file, 'eth_getBalance', fromDispatch, (until) =>
+                driveWallet(sc, { forMs: 3 * 60_000, held, holdIf, until }),
+            );
+            expect(locked.takerOwnWriteFailed).toBe(true);
+            await driveWallet(sc, { forMs: TAKEOVER_WINDOW_MS, held, holdIf, until: () => d.settled() });
+            const tRouter = sc.dex.swapRouterAddress.toLowerCase();
+            const soldOnLentNonce = sc.node.submitted
+                .slice(d.from)
+                .some((s) => senderOf(s) === wallet && (s.tx.to ?? '').toLowerCase() === tRouter && s.tx.nonce === lentNonce);
 
-        // closes-finding: AUD-EXIT-049
-        fixedBug(ctx, 'AUD-EXIT-049', {
-            claim: 'snipe-intent-refuses-taker',
-            correct: { soldOnLentNonce: true, exitResult: true, lenderRecordFailureLogged: true },
-            actual: { soldOnLentNonce, exitResult: d.result() === true, lenderRecordFailureLogged: opEntries('tx.takeover.record-failed', fromDispatch).length > 0 },
-        });
-    });
+            // closes-finding: AUD-EXIT-049
+            fixedBug(ctx, 'AUD-EXIT-049', {
+                claim: 'snipe-intent-refuses-taker',
+                correct: { soldOnLentNonce: true, exitResult: true, lenderRecordFailureLogged: true },
+                actual: {
+                    soldOnLentNonce,
+                    exitResult: d.result() === true,
+                    lenderRecordFailureLogged: opEntries('tx.takeover.record-failed', fromDispatch).length > 0,
+                },
+            });
+        },
+    );
 
-    it('deliberate-intent-refuses-taker: T\'s anti-rug sell lent a deliberate buy\'s public-leg nonce, the database locked at its signature, is signed and sent', { timeout: 300_000 }, async (ctx) => {
-        seenAt.clear();
-        const file = createTempDbFile();
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', db: { file }, overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true' } })) as Scenario<'v2'>;
-        expect(sc.ctx.chain.mevStrategy).toBe('flashbots');
-        const pos = await heldPosition(sc);
-        // T's router allowance is in place, so the anti-rug exit's first transaction is its sell.
-        sc.node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
-        // T's router fills the public fallback's fee-on-transfer sell (its pre-send simulation executes).
-        sc.node.setRead(sc.dex.routerAddress, 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)', '0x');
-        // Past SNIPE_COOLDOWN_MS (30 s in test/.env.test): the deliberate buy runs the bot's buy guards.
-        await driveEth(sc, { forMs: 31_000, held: new Set(), mode: 'land' });
-        const { publicSend } = await deliberatePublicSent(sc, deliberateTokenB(sc));
-        const lentNonce = publicSend.tx.nonce;
-        const held = new Set<string>([publicSend.hash]);
-        const fromDispatch = recordedLogs().length;
-        const d = await dispatchExit(sc, sc.dex, sc.token, null, pos.tradeId);
-        const locked = await lockAtTakerSign(sc, file, 'eth_getTransactionCount', fromDispatch, (until) => driveEth(sc, { forMs: 3 * 60_000, held, mode: 'land', until }));
-        expect(locked.takerOwnWriteFailed).toBe(true);
-        await driveEth(sc, { forMs: TAKEOVER_WINDOW_MS, held, mode: 'land', until: () => d.settled() });
-        const wallet = sc.wallet.address.toLowerCase();
-        const tRouter = sc.dex.routerAddress.toLowerCase();
-        const soldOnLentNonce = sc.node.submitted.slice(d.from).some((s) => senderOf(s) === wallet && (s.tx.to ?? '').toLowerCase() === tRouter && s.tx.nonce === lentNonce);
+    it(
+        "deliberate-intent-refuses-taker: T's anti-rug sell lent a deliberate buy's public-leg nonce, the database locked at its signature, is signed and sent",
+        { timeout: 300_000 },
+        async (ctx) => {
+            seenAt.clear();
+            const file = createTempDbFile();
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', db: { file }, overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true' } })) as Scenario<'v2'>;
+            expect(sc.ctx.chain.mevStrategy).toBe('flashbots');
+            const pos = await heldPosition(sc);
+            // T's router allowance is in place, so the anti-rug exit's first transaction is its sell.
+            sc.node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
+            // T's router fills the public fallback's fee-on-transfer sell (its pre-send simulation executes).
+            sc.node.setRead(sc.dex.routerAddress, 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)', '0x');
+            // Past SNIPE_COOLDOWN_MS (30 s in test/.env.test): the deliberate buy runs the bot's buy guards.
+            await driveEth(sc, { forMs: 31_000, held: new Set(), mode: 'land' });
+            const { publicSend } = await deliberatePublicSent(sc, deliberateTokenB(sc));
+            const lentNonce = publicSend.tx.nonce;
+            const held = new Set<string>([publicSend.hash]);
+            const fromDispatch = recordedLogs().length;
+            const d = await dispatchExit(sc, sc.dex, sc.token, null, pos.tradeId);
+            const locked = await lockAtTakerSign(sc, file, 'eth_getTransactionCount', fromDispatch, (until) =>
+                driveEth(sc, { forMs: 3 * 60_000, held, mode: 'land', until }),
+            );
+            expect(locked.takerOwnWriteFailed).toBe(true);
+            await driveEth(sc, { forMs: TAKEOVER_WINDOW_MS, held, mode: 'land', until: () => d.settled() });
+            const wallet = sc.wallet.address.toLowerCase();
+            const tRouter = sc.dex.routerAddress.toLowerCase();
+            const soldOnLentNonce = sc.node.submitted
+                .slice(d.from)
+                .some((s) => senderOf(s) === wallet && (s.tx.to ?? '').toLowerCase() === tRouter && s.tx.nonce === lentNonce);
 
-        // closes-finding: AUD-EXIT-049
-        fixedBug(ctx, 'AUD-EXIT-049', {
-            claim: 'deliberate-intent-refuses-taker',
-            correct: { soldOnLentNonce: true, exitResult: true, lenderRecordFailureLogged: true },
-            actual: { soldOnLentNonce, exitResult: d.result() === true, lenderRecordFailureLogged: opEntries('tx.takeover.record-failed', fromDispatch).length > 0 },
-        });
-    });
+            // closes-finding: AUD-EXIT-049
+            fixedBug(ctx, 'AUD-EXIT-049', {
+                claim: 'deliberate-intent-refuses-taker',
+                correct: { soldOnLentNonce: true, exitResult: true, lenderRecordFailureLogged: true },
+                actual: {
+                    soldOnLentNonce,
+                    exitResult: d.result() === true,
+                    lenderRecordFailureLogged: opEntries('tx.takeover.record-failed', fromDispatch).length > 0,
+                },
+            });
+        },
+    );
 });

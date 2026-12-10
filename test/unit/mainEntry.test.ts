@@ -14,7 +14,7 @@ import { isBuiltin } from 'node:module';
 import * as ts from 'typescript';
 import { killProcessTree, readSentinels, spawnRailedChild, spawnRailedChildAsync } from '../rails/spawnRailedChild';
 import { consoleCallCount, loadRepoModules, moduleExporting, resolveSpecifier, type RepoModule } from '../helpers/sourceGraph';
-import { readStartEnv, runMain } from '../../src/main';
+import { runMain } from '../../src/main';
 import { acquireProcessLock, tryAcquireThenRelease } from '../../src/utils/processLock';
 
 const CHILD_TEST_TIMEOUT_MS = 120_000;
@@ -88,6 +88,31 @@ function walk(node: ts.Node, visit: (n: ts.Node) => void): void {
 
 function isIdentifierCall(node: ts.Node, name: string): node is ts.CallExpression {
     return ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === name;
+}
+
+/**
+ * Plan 25-15 (CLEAN-04, D-03): the env entry module that holds LOG_LEVEL back, found by what it does
+ * (its top level calls loadEnvOnce with a holdBack array containing 'LOG_LEVEL'), never by a file name
+ * or an export (it exports nothing).
+ */
+function legacyLogOrderLoader(mods: Map<string, RepoModule>): RepoModule {
+    const found = [...mods.values()].filter((m) =>
+        m.sf.statements.some((s) => {
+            if (!ts.isExpressionStatement(s) || !isIdentifierCall(s.expression, 'loadEnvOnce')) return false;
+            const [arg] = s.expression.arguments;
+            if (s.expression.arguments.length !== 1 || !ts.isObjectLiteralExpression(arg)) return false;
+            return arg.properties.some(
+                (p) =>
+                    ts.isPropertyAssignment(p) &&
+                    ts.isIdentifier(p.name) &&
+                    p.name.text === 'holdBack' &&
+                    ts.isArrayLiteralExpression(p.initializer) &&
+                    p.initializer.elements.some((e) => ts.isStringLiteralLike(e) && e.text === 'LOG_LEVEL'),
+            );
+        }),
+    );
+    if (found.length !== 1) throw new Error(`expected one legacy-log-order env entry module, found ${JSON.stringify(found.map((m) => m.file))}`);
+    return found[0];
 }
 
 let srcModules: Map<string, RepoModule> | undefined;
@@ -168,19 +193,9 @@ describe('SAFE-04 boot entry', () => {
         expect(fs.existsSync(lockDir)).toBe(false);
     });
 
-    it('readStartEnv reads the file into a private object, lets the shell win, and leaves process.env untouched (review WR-03)', () => {
-        const file = path.join(tempDir(), 'start-env-fixture.txt');
-        fs.writeFileSync(file, 'CSB_START_ENV_PROBE=from-file\nCSB_START_ENV_SHELL=from-file\n', 'utf8');
-        process.env.CSB_START_ENV_SHELL = 'from-shell';
-        try {
-            const env = readStartEnv(file);
-            expect(env.CSB_START_ENV_PROBE).toBe('from-file');
-            expect(env.CSB_START_ENV_SHELL).toBe('from-shell');
-            expect(process.env.CSB_START_ENV_PROBE).toBeUndefined();
-        } finally {
-            delete process.env.CSB_START_ENV_SHELL;
-        }
-    });
+    // Plan 25-15 (CLEAN-04): the private .env reader of review WR-03 is gone; the boot entry's first
+    // import loads .env through the shared loader. Its rules (the shell wins, a second load does
+    // nothing, LOG_LEVEL held back) are covered by test/unit/env/loadEnv.test.ts.
 
     it('a missing or invalid PRIVATE_KEY throws MAIN_NO_WALLET, never quotes the value, and never starts the bot', () => {
         const dir = tempDir();
@@ -222,12 +237,23 @@ describe('SAFE-04 boot entry', () => {
             const entry = moduleExporting(mods, 'runMain');
             const lock = moduleExporting(mods, 'acquireProcessLock');
             const bot = moduleExporting(mods, 'startMultiChainBot');
+            // Plan 25-15 (CLEAN-04, D-03): the env entry module that holds LOG_LEVEL back, and the
+            // loader it calls (the module exporting loadEnvOnce).
+            const envEntry = legacyLogOrderLoader(mods);
+            const envLoader = moduleExporting(mods, 'loadEnvOnce');
 
-            // A real load of the boot entry brings in exactly one other repo module, the lock: no
-            // config, database, notifier or logger, and not the bot.
+            // The first statement is a side-effect-only import of the legacy-log-order env entry module.
+            const first = entry.sf.statements[0];
+            expect(ts.isImportDeclaration(first), first.getText(entry.sf)).toBe(true);
+            const decl = first as ts.ImportDeclaration;
+            expect(decl.importClause, first.getText(entry.sf)).toBeUndefined();
+            expect(resolveSpecifier(entry.file, (decl.moduleSpecifier as ts.StringLiteral).text), first.getText(entry.sf)).toBe(envEntry.file);
+
+            // A real load of the boot entry brings in exactly the lock and the env loader (its entry
+            // module and the loader itself): no config, database, notifier or logger, and not the bot.
             const run = loadedWith(entry.file);
             expect(run.status, run.output).toBe(0);
-            expect(run.loaded.map((m) => m.file).sort()).toEqual([entry.file, lock.file].sort());
+            expect(run.loaded.map((m) => m.file).sort()).toEqual([entry.file, lock.file, envEntry.file, envLoader.file].sort());
 
             // Only a start of the program reaches startBot, so where the bot is loaded is checked
             // on the parsed entry: its one require() is inside the function given as startBot, and
@@ -275,7 +301,10 @@ describe('SAFE-04 boot entry', () => {
             });
             expect(calls).toContain('process.exit(1)');
             expect(calls.filter((c) => /\bstartMultiChainBot\s*\(/.test(c))).toEqual([]);
-            expect(strings.some((s) => s.includes(entry.file)), JSON.stringify(strings)).toBe(true);
+            expect(
+                strings.some((s) => s.includes(entry.file)),
+                JSON.stringify(strings),
+            ).toBe(true);
         },
         // The walk builds one program over src/ once per file run (whichever of (4)-(6) runs first):
         // 0.5 to 0.6 s alone; an explicit limit because the unit default is 5 s.

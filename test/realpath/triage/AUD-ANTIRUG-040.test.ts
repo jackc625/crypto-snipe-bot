@@ -44,52 +44,62 @@ const DOWNTIME_BLOCKS = 300;
 const WINDOW_MS = 60_000;
 
 describe('AUD-ANTIRUG-040: backfill chunk ends count as blocks toward the rug event retry bound', () => {
-    it('backfill-chunks-exhaust-retry: a restart backfill of about 30 chunks whose rug evaluation fails while it runs closes the event unevaluated before one real block passed', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(TRIGGERS), db: { file: createTempDbFile() } });
-        const { node } = sc;
-        liveGates(sc, TRIGGERS);
-        const pos = await heldPosition(sc);
+    it(
+        'backfill-chunks-exhaust-retry: a restart backfill of about 30 chunks whose rug evaluation fails while it runs closes the event unevaluated before one real block passed',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(TRIGGERS), db: { file: createTempDbFile() } });
+            const { node } = sc;
+            liveGates(sc, TRIGGERS);
+            const pos = await heldPosition(sc);
 
-        // The bot stops; the rug and 300 empty blocks are mined while it is down.
-        await restartGraph(sc);
-        liveGates(sc, TRIGGERS);
-        expect(sc.ctx.chain.antiRug.backfillCapBlocks).toBe(10);
-        expect(sc.ctx.chain.antiRug.retryBlocks).toBe(25);
-        let pulled = false;
-        let rpcDown = true;
-        const fault = node.failNext('eth_call', { selector: 'getReserves()', to: sc.pair, after: () => pulled && rpcDown, times: 10_000, error: { code: -32000, message: 'header not found' } });
-        pulled = true;
-        const pull = await pullLiquidity(sc, { removeBps: 9_500n });
-        for (let i = 0; i < DOWNTIME_BLOCKS; i++) node.mine();
-        const downEnd = node.head;
+            // The bot stops; the rug and 300 empty blocks are mined while it is down.
+            await restartGraph(sc);
+            liveGates(sc, TRIGGERS);
+            expect(sc.ctx.chain.antiRug.backfillCapBlocks).toBe(10);
+            expect(sc.ctx.chain.antiRug.retryBlocks).toBe(25);
+            let pulled = false;
+            let rpcDown = true;
+            const fault = node.failNext('eth_call', {
+                selector: 'getReserves()',
+                to: sc.pair,
+                after: () => pulled && rpcDown,
+                times: 10_000,
+                error: { code: -32000, message: 'header not found' },
+            });
+            pulled = true;
+            const pull = await pullLiquidity(sc, { removeBps: 9_500n });
+            for (let i = 0; i < DOWNTIME_BLOCKS; i++) node.mine();
+            const downEnd = node.head;
 
-        const fromLog = recordedLogs().length;
-        const fromAlert = recordedAlerts().length;
-        await stepUntil(sc.graph.bot.reconcileBuyIntents([sc.ctx]), { maxSteps: 20_000 });
-        await stepUntil(sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]), { maxSteps: 20_000 });
-        await stepUntil(sc.graph.bot.resumeAntiRugMonitoring([sc.ctx]), { maxSteps: 40_000 });
-        rpcDown = false;
-        // Setup facts: the backfill replayed the downtime with the rug in its first chunk, the evaluator's
-        // reads failed, and no block was mined meanwhile.
-        const windows = opEntries('antirug.backfill.window', fromLog);
-        expect(windows.some((w) => Number(w.fromBlock) <= pull.block && Number(w.toBlock) >= downEnd)).toBe(true);
-        expect(fault.fired).toBeGreaterThanOrEqual(1);
-        expect(opEntries('antirug.evaluator.v2-error', fromLog).filter((o) => o.tradeId === pos.tradeId).length).toBeGreaterThanOrEqual(1);
-        expect(node.head).toBe(downEnd);
-        const closedUnevaluated = (): boolean => opEntries('antirug.event.evaluation-failed', fromLog).some((o) => o.tradeId === pos.tradeId);
-        const closedDuringBackfill = closedUnevaluated();
+            const fromLog = recordedLogs().length;
+            const fromAlert = recordedAlerts().length;
+            await stepUntil(sc.graph.bot.reconcileBuyIntents([sc.ctx]), { maxSteps: 20_000 });
+            await stepUntil(sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]), { maxSteps: 20_000 });
+            await stepUntil(sc.graph.bot.resumeAntiRugMonitoring([sc.ctx]), { maxSteps: 40_000 });
+            rpcDown = false;
+            // Setup facts: the backfill replayed the downtime with the rug in its first chunk, the evaluator's
+            // reads failed, and no block was mined meanwhile.
+            const windows = opEntries('antirug.backfill.window', fromLog);
+            expect(windows.some((w) => Number(w.fromBlock) <= pull.block && Number(w.toBlock) >= downEnd)).toBe(true);
+            expect(fault.fired).toBeGreaterThanOrEqual(1);
+            expect(opEntries('antirug.evaluator.v2-error', fromLog).filter((o) => o.tradeId === pos.tradeId).length).toBeGreaterThanOrEqual(1);
+            expect(node.head).toBe(downEnd);
+            const closedUnevaluated = (): boolean => opEntries('antirug.event.evaluation-failed', fromLog).some((o) => o.tradeId === pos.tradeId);
+            const closedDuringBackfill = closedUnevaluated();
 
-        const dispatched = (): boolean => opEntries('antirug.exit.dispatch', fromLog).some((o) => o.tradeId === pos.tradeId);
-        await driveFor(sc, dispatched, WINDOW_MS);
-        const failedAlert = recordedAlerts()
-            .slice(fromAlert)
-            .some((a) => String(a.message).includes('[ANTI-RUG EVALUATION FAILED]') && String(a.message).includes(`trade ${pos.tradeId}`));
+            const dispatched = (): boolean => opEntries('antirug.exit.dispatch', fromLog).some((o) => o.tradeId === pos.tradeId);
+            await driveFor(sc, dispatched, WINDOW_MS);
+            const failedAlert = recordedAlerts()
+                .slice(fromAlert)
+                .some((a) => String(a.message).includes('[ANTI-RUG EVALUATION FAILED]') && String(a.message).includes(`trade ${pos.tradeId}`));
 
-        // closes-finding: AUD-ANTIRUG-040
-        fixedBug(ctx, 'AUD-ANTIRUG-040', {
-            claim: 'backfill-chunks-exhaust-retry',
-            correct: { closedDuringBackfill: false, evaluationFailedAlert: false, antiRugDispatched: true },
-            actual: { closedDuringBackfill, evaluationFailedAlert: failedAlert, antiRugDispatched: dispatched() },
-        });
-    });
+            // closes-finding: AUD-ANTIRUG-040
+            fixedBug(ctx, 'AUD-ANTIRUG-040', {
+                claim: 'backfill-chunks-exhaust-retry',
+                correct: { closedDuringBackfill: false, evaluationFailedAlert: false, antiRugDispatched: true },
+                actual: { closedDuringBackfill, evaluationFailedAlert: failedAlert, antiRugDispatched: dispatched() },
+            });
+        },
+    );
 });

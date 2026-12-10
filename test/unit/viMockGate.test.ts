@@ -24,9 +24,7 @@ const FIXTURE_FILES = [
 ].map((name) => path.join(FIXTURE_DIR, name));
 
 function byFileAndKind(violations: Violation[]): Array<{ file: string; kind: string; specifier: string }> {
-    return violations
-        .map((v) => ({ file: path.basename(v.file), kind: v.kind, specifier: v.specifier }))
-        .sort((a, b) => a.file.localeCompare(b.file));
+    return violations.map((v) => ({ file: path.basename(v.file), kind: v.kind, specifier: v.specifier })).sort((a, b) => a.file.localeCompare(b.file));
 }
 
 /** Writes the files to a fresh temp folder and checks the one named case.ts. */
@@ -85,14 +83,12 @@ describe('SAFE-06 vi.mock specifier gate', () => {
         const viaExport = `import { vitest as t } from 'vitest';\nt.mock('./gone');\n`;
         const viaBracket = `import { vi } from 'vitest';\nvi['doMock']('./gone');\n`;
         for (const source of [viaExport, viaBracket]) {
-            expect(byFileAndKind(checkTemp({ 'case.ts': source }))).toEqual([
-                { file: 'case.ts', kind: 'unresolved-relative', specifier: './gone' },
-            ]);
+            expect(byFileAndKind(checkTemp({ 'case.ts': source }))).toEqual([{ file: 'case.ts', kind: 'unresolved-relative', specifier: './gone' }]);
         }
     });
 
     it('treats a no-substitution template as a literal and every other form as non-literal', () => {
-        expect(byFileAndKind(checkTemp({ 'case.ts': 'import { vi } from \'vitest\';\nvi.mock(`./gone`);\n' }))).toEqual([
+        expect(byFileAndKind(checkTemp({ 'case.ts': "import { vi } from 'vitest';\nvi.mock(`./gone`);\n" }))).toEqual([
             { file: 'case.ts', kind: 'unresolved-relative', specifier: './gone' },
         ]);
         const nonLiterals = ['vi.mock();', 'vi.unmock(`./${name}`);', 'vi.doUnmock(import(name));'];

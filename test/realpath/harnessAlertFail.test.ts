@@ -40,7 +40,11 @@ describe('harness: failAlerts (a notifier whose send throws)', () => {
         await drain();
         expect((thrown as Error).message).toBe('send threw');
         expect(seen.sort()).toEqual(['awaited:send threw', 'catch:send threw', 'resolve:send threw']);
-        expect(recordedAlerts().slice(from).map((a) => a.message)).toEqual(['discarded', 'caught', 'resolved', 'awaited', 'await-throw']);
+        expect(
+            recordedAlerts()
+                .slice(from)
+                .map((a) => a.message),
+        ).toEqual(['discarded', 'caught', 'resolved', 'awaited', 'await-throw']);
         expect(fail.calls).toBe(5);
         expect(fail.unobserved).toBe(1);
         fail.restore();

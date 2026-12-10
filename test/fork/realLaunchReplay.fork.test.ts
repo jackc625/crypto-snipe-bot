@@ -58,7 +58,7 @@
 // V3 honeypot unit/integration tests, e.g. v3HoneypotIntegration.test.ts).
 // =====================================================================
 
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, type TestContext } from 'vitest';
 import { ethers } from 'ethers';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -72,7 +72,9 @@ process.env.DB_PATH = path.join(TMP_DIR, 'replay-test.db');
 // Exit-engine config: a partial tier + tight stop so fixtures can drive
 // different exit branches via price action.
 process.env.PARTIAL_SELL_TARGETS = '2x:50';
-process.env.STOP_LOSS_PERCENT = '30';
+// 25-REVIEW PRE-D1: the setting is STOP_LOSS_PCT (src/config.ts); STOP_LOSS_PERCENT, set here since 21-03,
+// was read by nothing, so the stop sat at the 25% default instead of the 30% the comments below assume.
+process.env.STOP_LOSS_PCT = '30';
 process.env.TRAILING_STOP_PCT = '15';
 // Risk gate (canSnipe runs BEFORE the safety bank). Permissive so the replay
 // reaches the buy path for EACH fixture (test-process env overrides, NOT src/).
@@ -88,6 +90,20 @@ import { resolveForkRpcUrl } from './helpers/forkRpcUrl';
 
 const PROVIDER_URL = 'http://127.0.0.1:8545';
 const FORK_RPC = resolveForkRpcUrl();
+// Plan 25-26: after every hardhat_reset the next block's base fee is set to FORK_BASE_FEE_WEI, as
+// test/fork/phase24/production-sell-replay.fork.test.ts pins it, and that block is mined so the
+// latest block carries it. The bot prices every send from the latest block's base fee and refuses
+// one above the chain's total gas-price ceiling (ETH_MAX_GAS_PRICE_GWEI, 100 gwei in test/.env.test,
+// plan 24-12); the 2023 pinned blocks' own base fees can be above it. Pool and token state stay
+// the pinned block's.
+const FORK_BASE_FEE_WEI = ethers.parseUnits('10', 'gwei');
+
+/** After a pin: the next block's base fee, mined, so the bot's fee read sees it (see FORK_BASE_FEE_WEI). */
+async function pinForkBaseFee(p: ethers.JsonRpcProvider): Promise<void> {
+    await p.send('hardhat_setNextBlockBaseFeePerGas', [ethers.toQuantity(FORK_BASE_FEE_WEI)]);
+    await p.send('evm_mine', []);
+}
+
 const WETH = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
 const UNISWAP_V2_ROUTER = '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D';
 // Uniswap V3 SwapRouter (the ORIGINAL '0xE592...' router whose exactInputSingle
@@ -127,17 +143,15 @@ function loadFixture(file: string): LaunchFixture {
     return JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, file), 'utf-8'));
 }
 
-const HONEYPOT_CHECKER_ARTIFACT = path.resolve(
-    __dirname,
-    '../../artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json',
-);
+const HONEYPOT_CHECKER_ARTIFACT = path.resolve(__dirname, '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json');
 
 describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (EXIT-LIVE-09)', () => {
     let provider: ethers.JsonRpcProvider;
     let wallet: ethers.Wallet;
-    let chainGuardOk = false;
     let thirdPartyFence: ThirdPartyHttpFence | null = null;
-    let checkerArtifact: { abi: unknown[]; bytecode: string } | null = null;
+    // Assigned in beforeAll, which throws first when the artifact is missing, so no test body runs
+    // without it (25-REVIEW IN-74: no body re-check).
+    let checkerArtifact: { abi: unknown[]; bytecode: string };
     // Imported lazily AFTER DB_PATH is set (so they bind to the temp DB).
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let bot: any;
@@ -152,22 +166,17 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
         provider = new ethers.JsonRpcProvider(PROVIDER_URL, undefined, { cacheTimeout: -1 });
 
         // D-GATE-BOTH-LAYERS layer b: guard BEFORE any transaction.
-        try {
-            await requireRealMainnetGate(provider);
-            chainGuardOk = true;
-        } catch (err) {
-            // eslint-disable-next-line no-console
-            console.warn(`realMainnetGate blocked: ${(err as Error).message}`);
-            chainGuardOk = false;
-            return;
-        }
+        // Plan 25-06 (AC-29): a tripped gate throws out of this hook, failing the file.
+        await requireRealMainnetGate(provider);
 
         // Fork-only signer (D-TEST-WALLET-FORKONLY). NEVER process.env.PRIVATE_KEY.
         wallet = new ethers.Wallet(FORK_ONLY_TEST_KEY, provider);
 
-        if (fs.existsSync(HONEYPOT_CHECKER_ARTIFACT)) {
-            checkerArtifact = JSON.parse(fs.readFileSync(HONEYPOT_CHECKER_ARTIFACT, 'utf-8'));
+        // A missing compiled artifact fails the run (plan 25-06, AC-28).
+        if (!fs.existsSync(HONEYPOT_CHECKER_ARTIFACT)) {
+            throw new Error(`compiled artifact missing: ${HONEYPOT_CHECKER_ARTIFACT} (test/fork/setup.ts compiles before the run)`);
         }
+        checkerArtifact = JSON.parse(fs.readFileSync(HONEYPOT_CHECKER_ARTIFACT, 'utf-8'));
 
         // Plan 24-04 repair (AUD-TESTI-017's live third-party API leg): the real V2 handler's safety
         // bank calls the public Unicrypt lock API through axios; in the operator's first fork run that
@@ -183,7 +192,14 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
         readDb = new Database(process.env.DB_PATH as string, { readonly: true });
     }, 120000);
 
-    afterAll(() => {
+    afterAll(async () => {
+        // 25-REVIEW IN-70 (as captureRehearsal, plan 25-26): the test body stops interval mining; if an
+        // assertion failed before that, stop it here so it does not run on into the next fork file.
+        try {
+            await provider?.send('evm_setIntervalMining', [0]);
+        } catch {
+            /* best-effort */
+        }
         thirdPartyFence?.remove();
         try {
             readDb?.close();
@@ -209,10 +225,16 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
         ctx: any;
         getSkipChecks: () => Record<string, unknown> | null;
     } {
+        // Plan 25-26: the chain is the bot's own registry chain (test/.env.test), so every field the
+        // registry derives is the production one: gas carries plan 24-12's ceilings and tip floor/step
+        // (5eb04cf4, 9ba6384e), which the template alone lacks. Only the test's own choices below
+        // override it, as test/fork/phase24/production-sell-replay.fork.test.ts builds its chain.
+        const eth = chainRegistry.buildChainRegistry().get('eth');
+        if (!eth) throw new Error('realLaunchReplay setup: buildChainRegistry has no eth chain');
         const template = chainRegistry.CHAIN_TEMPLATES.eth;
         let skipChecks: Record<string, unknown> | null = null;
         const chain = {
-            ...template,
+            ...eth,
             enabled: true,
             mevStrategy: 'passthrough' as const,
             mevConfig: { kind: 'passthrough' as const },
@@ -221,7 +243,6 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
             minLiquidityThreshold: template.defaultMinLiquidityThreshold,
             gasBuffer: template.defaultGasBuffer,
             blockAgeToleranceSec: template.defaultBlockAgeToleranceSec,
-            gas: template.gas,
             honeypotChecker: {
                 method: 'on-chain-contract' as const,
                 deployedAddress: undefined as string | undefined,
@@ -229,6 +250,7 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
                 maxSellTaxBps: 10000,
             },
             antiRug: {
+                ...eth.antiRug,
                 liveExecute: false,
                 lpRemovalPct: 50,
                 confirmBlocks: 0,
@@ -243,11 +265,7 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
         };
         const rec = (obj: unknown, msg?: string) => {
             const m = msg ?? (typeof obj === 'string' ? obj : '');
-            if (
-                (m === 'Safety checks failed, skipping' || m === 'Safety checks failed, skipping V3 snipe') &&
-                typeof obj === 'object' &&
-                obj !== null
-            ) {
+            if ((m === 'Safety checks failed, skipping' || m === 'Safety checks failed, skipping V3 snipe') && typeof obj === 'object' && obj !== null) {
                 skipChecks = (obj as { checks?: Record<string, unknown> }).checks ?? null;
             }
         };
@@ -265,33 +283,22 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
 
     /** Re-pin the fork to a block, fund the wallet, enable interval mining. */
     async function repinFundAndMine(forkBlock: number): Promise<void> {
-        await provider.send('hardhat_reset', [
-            { forking: { jsonRpcUrl: FORK_RPC, blockNumber: forkBlock } },
-        ]);
-        await provider.send('hardhat_setBalance', [
-            wallet.address,
-            '0x' + ethers.parseEther('1000000').toString(16),
-        ]);
+        await provider.send('hardhat_reset', [{ forking: { jsonRpcUrl: FORK_RPC, blockNumber: forkBlock } }]);
+        await pinForkBaseFee(provider);
+        await provider.send('hardhat_setBalance', [wallet.address, '0x' + ethers.parseEther('1000000').toString(16)]);
         // Interval mining so passthrough tx.wait(3) confirmations advance.
         await provider.send('evm_setIntervalMining', [500]);
     }
 
     async function deployChecker(): Promise<string> {
-        if (!checkerArtifact) throw new Error('HoneypotChecker artifact not compiled');
-        const factory = new ethers.ContractFactory(
-            checkerArtifact.abi,
-            checkerArtifact.bytecode,
-            wallet,
-        );
+        const factory = new ethers.ContractFactory(checkerArtifact.abi as ethers.InterfaceAbi, checkerArtifact.bytecode, wallet);
         const deployed = await factory.deploy();
         await deployed.waitForDeployment();
         return deployed.getAddress();
     }
 
     function countTrades(token: string, action: string): number {
-        const row = readDb
-            .prepare('SELECT COUNT(*) AS n FROM trades WHERE token = ? AND action = ?')
-            .get(token.toLowerCase(), action) as { n: number };
+        const row = readDb.prepare('SELECT COUNT(*) AS n FROM trades WHERE token = ? AND action = ?').get(token.toLowerCase(), action) as { n: number };
         return row.n;
     }
 
@@ -306,39 +313,24 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
      */
     async function pumpV2Pool(token: string, pair: string): Promise<void> {
         const whale = ethers.Wallet.createRandom().connect(provider);
-        await provider.send('hardhat_setBalance', [
-            whale.address,
-            '0x' + ethers.parseEther('5000000').toString(16),
-        ]);
+        await provider.send('hardhat_setBalance', [whale.address, '0x' + ethers.parseEther('5000000').toString(16)]);
         // Buy ~70% of the token-side reserve. Removing most of the token reserve
         // pushes the WETH/token price far past 2x. swapETHForExactTokens lets us
         // target a token amount with a generous ETH cap (the whale is funded
         // with millions of fork ETH).
         const pairC = new ethers.Contract(
             pair,
-            [
-                'function getReserves() view returns (uint112,uint112,uint32)',
-                'function token0() view returns (address)',
-            ],
+            ['function getReserves() view returns (uint112,uint112,uint32)', 'function token0() view returns (address)'],
             provider,
         );
         const reserves = await pairC.getReserves();
         const token0 = (await pairC.token0()) as string;
-        const tokenReserve =
-            token0.toLowerCase() === token.toLowerCase() ? (reserves[0] as bigint) : (reserves[1] as bigint);
+        const tokenReserve = token0.toLowerCase() === token.toLowerCase() ? (reserves[0] as bigint) : (reserves[1] as bigint);
         const targetTokens = (tokenReserve * 70n) / 100n;
-        const router = new ethers.Contract(
-            UNISWAP_V2_ROUTER,
-            ['function swapETHForExactTokens(uint,address[],address,uint) payable returns (uint[])'],
-            whale,
-        );
-        const tx = await router.swapETHForExactTokens(
-            targetTokens,
-            [WETH, token],
-            whale.address,
-            Math.floor(Date.now() / 1000) + 600,
-            { value: ethers.parseEther('1000000') },
-        );
+        const router = new ethers.Contract(UNISWAP_V2_ROUTER, ['function swapETHForExactTokens(uint,address[],address,uint) payable returns (uint[])'], whale);
+        const tx = await router.swapETHForExactTokens(targetTokens, [WETH, token], whale.address, Math.floor(Date.now() / 1000) + 600, {
+            value: ethers.parseEther('1000000'),
+        });
         await tx.wait();
     }
 
@@ -359,23 +351,12 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
      * keccak256(abi.encode(holder, i)), write a sentinel, and check whether
      * balanceOf(holder) reflects it — restoring the original word if not.
      */
-    async function seedTokenBalance(
-        token: string,
-        holder: string,
-        amount: bigint,
-        maxSlot = 20,
-    ): Promise<void> {
-        const erc20 = new ethers.Contract(
-            token,
-            ['function balanceOf(address) view returns (uint256)'],
-            provider,
-        );
+    async function seedTokenBalance(token: string, holder: string, amount: bigint, maxSlot = 20): Promise<void> {
+        const erc20 = new ethers.Contract(token, ['function balanceOf(address) view returns (uint256)'], provider);
         const sentinel = amount;
         const sentinelWord = '0x' + sentinel.toString(16).padStart(64, '0');
         for (let i = 0; i < maxSlot; i++) {
-            const mappingSlot = ethers.keccak256(
-                ethers.AbiCoder.defaultAbiCoder().encode(['address', 'uint256'], [holder, i]),
-            );
+            const mappingSlot = ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(['address', 'uint256'], [holder, i]));
             const original: string = await provider.send('eth_getStorageAt', [token, mappingSlot, 'latest']);
             await provider.send('hardhat_setStorageAt', [token, mappingSlot, sentinelWord]);
             const probed = (await erc20.balanceOf(holder)) as bigint;
@@ -391,7 +372,7 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
     /**
      * Dump the V3 pool >30% via a large WHALE SELL through the V3 SwapRouter,
      * driving the price DOWN to trigger the fixture's expectedExitPath:"stop-loss"
-     * (STOP_LOSS_PERCENT=30 -> fixedStopPrice = entryPrice * 0.70). The V3 analog
+     * (STOP_LOSS_PCT=30 -> fixedStopPrice = entryPrice * 0.70). The V3 analog
      * of pumpV2Pool — same conventions: a fresh random whale funded via
      * hardhat_setBalance, a THIRD-PARTY price-mover that is NOT the bot's buy
      * (preserving Anti-Pattern A: the bot's buy is the only thing driving the
@@ -404,20 +385,13 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
      */
     async function dumpV3Pool(token: string, poolAddress: string, feeTier: number): Promise<void> {
         const whale = ethers.Wallet.createRandom().connect(provider);
-        await provider.send('hardhat_setBalance', [
-            whale.address,
-            '0x' + ethers.parseEther('5000000').toString(16),
-        ]);
+        await provider.send('hardhat_setBalance', [whale.address, '0x' + ethers.parseEther('5000000').toString(16)]);
 
         // Size the dump relative to pool depth: read the pool's token balance and
         // sell a large multiple of it so the price drops far past the 30% stop.
         // Selling ~5x the pool's current token reserve into the constant-product
         // curve collapses the token price well below 70% of entry.
-        const tokenC = new ethers.Contract(
-            token,
-            ['function balanceOf(address) view returns (uint256)'],
-            provider,
-        );
+        const tokenC = new ethers.Contract(token, ['function balanceOf(address) view returns (uint256)'], provider);
         const poolTokenReserve = (await tokenC.balanceOf(poolAddress)) as bigint;
         const dumpAmount = poolTokenReserve > 0n ? poolTokenReserve * 5n : ethers.parseUnits('1000000000000', 18);
 
@@ -425,11 +399,7 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
         await seedTokenBalance(token, whale.address, dumpAmount * 2n);
 
         // Approve the V3 router to pull the whale's tokens.
-        const tokenWithSigner = new ethers.Contract(
-            token,
-            ['function approve(address,uint256) returns (bool)'],
-            whale,
-        );
+        const tokenWithSigner = new ethers.Contract(token, ['function approve(address,uint256) returns (bool)'], whale);
         await (await tokenWithSigner.approve(UNISWAP_V3_ROUTER, ethers.MaxUint256)).wait();
 
         // Sell token -> WETH via the original SwapRouter exactInputSingle (struct
@@ -477,21 +447,13 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
         const fixture = loadFixture(file);
         const forkBlock = fixture.settledForkBlock ?? fixture.forkBlockNumber;
 
-        it(`${fixture.slug} (${fixture.dexType}, ${fixture.expectedExitPath}) drives the REAL handler`, async () => {
-            if (!chainGuardOk) {
-                console.warn(`${fixture.slug}: chainGuardOk=false — skipping (real-mainnet gate).`);
-                return;
-            }
-
+        it(`${fixture.slug} (${fixture.dexType}, ${fixture.expectedExitPath}) drives the REAL handler`, async (testCtx: TestContext) => {
             // A null fork pin would mean an archive-RPC block-pin failure; the
             // Task-2 precheck PASSED and all fixtures carry resolved pins, so this
-            // is not expected. A null pin is skipped ONLY when the archive-RPC
-            // blocker is recorded in the README (never silently).
+            // is not expected. A null pin is a Vitest skip with its reason, never a
+            // silent pass (plan 25-06, AC-28).
             if (forkBlock === null) {
-                console.warn(
-                    `${fixture.slug}: fork block is null — skip per README Outstanding tracker / recorded archive-RPC blocker.`,
-                );
-                return;
+                testCtx.skip(`${fixture.slug}: fork block is null — skip per README Outstanding tracker / recorded archive-RPC blocker.`);
             }
 
             await repinFundAndMine(forkBlock);
@@ -505,9 +467,7 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
             const token = fixture.tokenAddress;
 
             if (fixture.dexType === 'v2') {
-                const dex = (ctx.chain.dexes as Array<{ dexType: string; name: string }>).find(
-                    (d) => d.dexType === 'v2' && d.name === 'uniswap-v2',
-                );
+                const dex = (ctx.chain.dexes as Array<{ dexType: string; name: string }>).find((d) => d.dexType === 'v2' && d.name === 'uniswap-v2');
                 // EXACT bot.ts:909 arg order: handleNewPairForChain(ctx, dex, token0, token1, pair)
                 await bot.handleNewPairForChain(ctx, dex, token, WETH, fixture.pairAddress);
 
@@ -541,22 +501,12 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
                 // no local Flashbots relay), so this proves the buy->register->exit
                 // wiring + passthrough reconciliation, NOT the Flashbots path (which
                 // is unit-proven in 21.1-04, D-FORK-REHEARSAL-21.1).
-                const dex = (ctx.chain.dexes as Array<{ dexType: string; name: string }>).find(
-                    (d) => d.dexType === 'v3' && d.name === 'uniswap-v3',
-                );
+                const dex = (ctx.chain.dexes as Array<{ dexType: string; name: string }>).find((d) => d.dexType === 'v3' && d.name === 'uniswap-v3');
                 // EXACT bot.ts arg order:
                 // handleNewV3PoolForChain(ctx, dex, token0, token1, feeTier, pool, blockNumber)
                 // blockNumber = the historical mintBlock so waitForLiquidity's
                 // same-block Mint query resolves (no 30s timeout).
-                await bot.handleNewV3PoolForChain(
-                    ctx,
-                    dex,
-                    token,
-                    WETH,
-                    fixture.feeTier,
-                    fixture.poolAddress,
-                    fixture.mintBlock,
-                );
+                await bot.handleNewV3PoolForChain(ctx, dex, token, WETH, fixture.feeTier, fixture.poolAddress, fixture.mintBlock);
 
                 // The buy must land — observable D-04 ground truth: a buy row in
                 // trades (the REAL handler ran the full V3 validation + bought).
@@ -581,10 +531,6 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
     }
 
     it('drives the REAL handler (not a manual swap) — handler-export sanity', () => {
-        if (!chainGuardOk) {
-            console.warn('chainGuardOk=false — skipping handler-export sanity.');
-            return;
-        }
         expect(typeof bot.handleNewPairForChain).toBe('function');
         expect(typeof bot.handleNewV3PoolForChain).toBe('function');
     });

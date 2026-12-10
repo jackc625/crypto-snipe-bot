@@ -60,7 +60,14 @@ export interface DrivenReply {
 function rawPost(port: number, urlPath: string, cookie: string): Promise<DrivenReply> {
     return new Promise((resolve, reject) => {
         const req = http.request(
-            { host: '127.0.0.1', port, path: urlPath, method: 'POST', agent: false, headers: { connection: 'close', cookie, 'content-type': 'application/json', 'content-length': '2' } },
+            {
+                host: '127.0.0.1',
+                port,
+                path: urlPath,
+                method: 'POST',
+                agent: false,
+                headers: { connection: 'close', cookie, 'content-type': 'application/json', 'content-length': '2' },
+            },
             (res) => {
                 let text = '';
                 res.on('data', (c: Buffer) => (text += c.toString('utf8')));
@@ -107,7 +114,10 @@ function senderOf(s: Submitted): string {
  * whose transactions are driven this way, each in its own nonce space (plan 24-26: a second chain's
  * stand-in key on the same node).
  */
-export async function driveChain(sc: Scenario, opts: { mode: BundleMode; until: () => boolean; what: string; maxVirtualMs?: number; landIf?: (s: Submitted) => boolean; senders?: string[] }): Promise<void> {
+export async function driveChain(
+    sc: Scenario,
+    opts: { mode: BundleMode; until: () => boolean; what: string; maxVirtualMs?: number; landIf?: (s: Submitted) => boolean; senders?: string[] },
+): Promise<void> {
     const { node } = sc;
     const senders = new Set((opts.senders ?? [sc.wallet.address]).map((a) => a.toLowerCase()));
     const slotStart = new Map<string, number>();
@@ -146,7 +156,14 @@ export async function driveChain(sc: Scenario, opts: { mode: BundleMode; until: 
  * POST `urlPath` on the real dashboard with the session cookie and drive the chain (driveChain)
  * until the answer arrives. Throws if no answer arrives within `maxVirtualMs`.
  */
-export async function postDriven(sc: Scenario, dash: Dashboard, urlPath: string, cookie: string, mode: BundleMode, maxVirtualMs = 600_000): Promise<DrivenReply> {
+export async function postDriven(
+    sc: Scenario,
+    dash: Dashboard,
+    urlPath: string,
+    cookie: string,
+    mode: BundleMode,
+    maxVirtualMs = 600_000,
+): Promise<DrivenReply> {
     const port = Number(new URL(dash.baseUrl).port);
     let done = false;
     let failed = false;
@@ -171,7 +188,9 @@ export async function postDriven(sc: Scenario, dash: Dashboard, urlPath: string,
 /** Every sell the bot's wallet submitted through the scenario's sell router at or after `fromSubmit`. */
 export function sellsSince(sc: Scenario, fromSubmit: number): Submitted[] {
     const router = sellRouterOf(sc);
-    return sc.node.submitted.slice(fromSubmit).filter((s) => senderOf(s) === sc.wallet.address.toLowerCase() && decodeSellRaw(s.raw, router, sc.token) !== null);
+    return sc.node.submitted
+        .slice(fromSubmit)
+        .filter((s) => senderOf(s) === sc.wallet.address.toLowerCase() && decodeSellRaw(s.raw, router, sc.token) !== null);
 }
 
 export interface HeldPosition {
@@ -187,7 +206,10 @@ export async function heldPosition(sc: Scenario): Promise<HeldPosition> {
     // The arming wait mines any public transaction of the wallet (a buy-time approve fix).
     await waitAntiRugArmed(sc);
     if (!opLogged('exit.monitor.started')) throw new Error('heldPosition: the exit monitor did not start');
-    const bought = sc.dex.dexType === 'v2' ? v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) : v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!);
+    const bought =
+        sc.dex.dexType === 'v2'
+            ? v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token)
+            : v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!);
     installSellPath(sc, { bought });
     const row = buyRow(sc);
     if (!row || row.status !== 'pending') throw new Error(`heldPosition: no pending buy row (${JSON.stringify(row)})`);
@@ -203,7 +225,10 @@ export function exitStatusOf(sc: Scenario, tradeId: number): ExitStatusRow | und
     return sc.graph.db.prepare('SELECT exit_status, exit_failure_count FROM exit_state WHERE trade_id = ?').get(tradeId) as ExitStatusRow | undefined;
 }
 
-const ERC20_TRANSFER = new Interface(['function transfer(address to, uint256 amount) returns (bool)', 'event Transfer(address indexed from, address indexed to, uint256 value)']);
+const ERC20_TRANSFER = new Interface([
+    'function transfer(address to, uint256 amount) returns (bool)',
+    'event Transfer(address indexed from, address indexed to, uint256 value)',
+]);
 
 /**
  * Another holder of the token who sends some to the bot's wallet: a real signed ERC-20
@@ -213,7 +238,10 @@ const ERC20_TRANSFER = new Interface(['function transfer(address to, uint256 amo
  * transfer. Returns `send()`, which signs the transfer and enters it in the public pool, and the
  * Transfer log the token emits for it.
  */
-export function incomingHolder(sc: Scenario, opts: { bought: bigint; holding: bigint }): {
+export function incomingHolder(
+    sc: Scenario,
+    opts: { bought: bigint; holding: bigint },
+): {
     holder: string;
     send(amount: bigint): Promise<{ hash: string; log: { address: string; topics: string[]; data: string; transactionHash: string } }>;
 } {
@@ -243,8 +271,15 @@ export function incomingHolder(sc: Scenario, opts: { bought: bigint; holding: bi
         holder: getAddress(holder.address),
         async send(amount: bigint) {
             const raw = await holder.signTransaction({
-                chainId: node.chainId, nonce: node.minedCount(holder.address), to: token, value: 0n, gasLimit: 80_000n, type: 2,
-                maxFeePerGas: 200_000_000_000n, maxPriorityFeePerGas: 2_000_000_000n, data: ERC20_TRANSFER.encodeFunctionData('transfer', [sc.wallet.address, amount]),
+                chainId: node.chainId,
+                nonce: node.minedCount(holder.address),
+                to: token,
+                value: 0n,
+                gasLimit: 80_000n,
+                type: 2,
+                maxFeePerGas: 200_000_000_000n,
+                maxPriorityFeePerGas: 2_000_000_000n,
+                data: ERC20_TRANSFER.encodeFunctionData('transfer', [sc.wallet.address, amount]),
             });
             const hash = node.addForeignTransaction(raw);
             sent.push({ hash, amount });

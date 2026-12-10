@@ -29,21 +29,16 @@ const wethIface = new Interface(WETH_ABI);
  *   - blockNumber: null only when receipt is unavailable
  */
 export interface ReceiptData {
-    amountOut: string | null;    // ETH/BNB received as bigint string
-    gasCost: string | null;      // gasUsed * gasPrice as bigint string; null if gasPrice missing
+    amountOut: string | null; // ETH/BNB received as bigint string
+    gasCost: string | null; // gasUsed * gasPrice as bigint string; null if gasPrice missing
     blockNumber: number | null;
 }
 
-export async function decodeReceipt(
-    txHash: string,
-    provider: JsonRpcProvider,
-    wethAddress: string,
-    walletAddress: string,
-): Promise<ReceiptData> {
+export async function decodeReceipt(txHash: string, provider: JsonRpcProvider, wethAddress: string, walletAddress: string): Promise<ReceiptData> {
     // D-05: fetch receipt with one retry after 2s
     let receipt: TransactionReceipt | null = await provider.getTransactionReceipt(txHash);
     if (!receipt) {
-        await new Promise(r => setTimeout(r, 2000));
+        await new Promise((r) => setTimeout(r, 2000));
         receipt = await provider.getTransactionReceipt(txHash);
     }
     if (!receipt) {
@@ -82,7 +77,9 @@ export async function decodeReceipt(
                 log.info({ txHash, blockNumber, amountOut: parsed.args.wad.toString() }, 'Decoded WETH Withdrawal (V2)');
                 return { amountOut: parsed.args.wad.toString(), gasCost, blockNumber };
             }
-        } catch { /* malformed log at WETH address -- fall through */ }
+        } catch {
+            /* malformed log at WETH address -- fall through */
+        }
     }
 
     // Strategy 2: WETH Transfer to wallet (V3 path -- WETH sent directly without unwrap).
@@ -98,14 +95,13 @@ export async function decodeReceipt(
                 log.info({ txHash, blockNumber, amountOut: parsed.args.value.toString() }, 'Decoded WETH Transfer (V3)');
                 return { amountOut: parsed.args.value.toString(), gasCost, blockNumber };
             }
-        } catch { /* malformed log at WETH address -- fall through */ }
+        } catch {
+            /* malformed log at WETH address -- fall through */
+        }
     }
 
     // D-02: No matching event found.
     // Enriched with logCount to distinguish misconfigured WETH address from an empty receipt.
-    log.warn(
-        { txHash, blockNumber, logCount: receipt.logs.length },
-        'No WETH Withdrawal or Transfer event found in receipt',
-    );
+    log.warn({ txHash, blockNumber, logCount: receipt.logs.length }, 'No WETH Withdrawal or Transfer event found in receipt');
     return { amountOut: null, gasCost, blockNumber };
 }

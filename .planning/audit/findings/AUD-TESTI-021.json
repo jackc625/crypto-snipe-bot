@@ -71,7 +71,7 @@
     }
   ],
   "sibling_sites_checked": "Every `return` inside an it() in the 23 fork files (grep console.warn( ... return): 23 early-return sites across nine files; none uses it.skip / ctx.skip(), so Vitest records them as passed. Fixture pin status checked for all eight JSON fixtures: the three realLaunches and eth-v2-horse are pinned (HORSE resolves its token at run time); the three honeypot fixtures and eth-v3-CANDIDATE are not.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -98,5 +98,11 @@
     "HORSE V2 rug fixture: forkBlockNumber resolved → multi-signal unsafe; missing addresses → skipped per Wave-1 follow-up",
     "every fork case with a chainGuardOk=false early return"
   ],
-  "escaped_regression": "Delete the honeypot artifact build step (or leave ETH_FORK_RPC_URL unset with ALCHEMY_URL pointing at an unreachable host after setup): captureRehearsal, exitStatePersistence Test 2 and realLaunchReplay return early and pass, so a fork run that proved nothing reports green."
+  "escaped_regression": "Delete the honeypot artifact build step (or leave ETH_FORK_RPC_URL unset with ALCHEMY_URL pointing at an unreachable host after setup): captureRehearsal, exitStatePersistence Test 2 and realLaunchReplay return early and pass, so a fork run that proved nothing reports green.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "25",
+    "note": "Fork guards fail closed: a missing ETH_FORK_RPC_URL, artifact or fixture fails the run, other skips name their reason, a zero-test run fails (plan 25-06). Not delivered here: pinning or deleting the unpinned honeypot fixtures (eth-v3-honeypot.json, eth-sell-revert.json, eth-max-wallet.json): Phase 28; 25-06 corrected the honeypots README, and eth-v3-CANDIDATE.json stays the null rug template on purpose (Phase 24, D-55)",
+    "fix_commit": "113160f4959f66336ecfc3cd89cdaf2aeac3c630"
+  }
 }

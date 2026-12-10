@@ -52,7 +52,10 @@ afterAll(() => {
     provider.destroy();
 });
 
-function matched(logs: readonly { address: string; topics: readonly string[]; index: number }[], pair: string): { index: number; event: string; from: string | null; to: string | null }[] {
+function matched(
+    logs: readonly { address: string; topics: readonly string[]; index: number }[],
+    pair: string,
+): { index: number; event: string; from: string | null; to: string | null }[] {
     return logs
         .filter((l) => l.address.toLowerCase() === pair.toLowerCase() && UNION.includes(l.topics[0]))
         .sort((a, b) => a.index - b.index)
@@ -66,12 +69,10 @@ function matched(logs: readonly { address: string; topics: readonly string[]; in
 
 describe('UFV-06: matched anti-rug logs of one real V2 liquidity removal (AUD-ANTIRUG-003, D-40)', () => {
     it('HORSE removal: count and order of the logs the anti-rug filter matches', { timeout: 600_000 }, async (ctx) => {
-        const f = validateForkFixture<{ pairAddress: string; lpRemovalTxHash: string; lpRemovalBlock: number; forkBlockNumber: number }>(fixtureFile('rugs/eth-v2-horse.json'), [
-            'pairAddress',
-            'lpRemovalTxHash',
-            'lpRemovalBlock',
-            'forkBlockNumber',
-        ]);
+        const f = validateForkFixture<{ pairAddress: string; lpRemovalTxHash: string; lpRemovalBlock: number; forkBlockNumber: number }>(
+            fixtureFile('rugs/eth-v2-horse.json'),
+            ['pairAddress', 'lpRemovalTxHash', 'lpRemovalBlock', 'forkBlockNumber'],
+        );
         await pinFork(provider, f.lpRemovalBlock, 'UFV-06 (read the removal)');
         const removal = await readRemoteTx(provider, f.lpRemovalTxHash, 'UFV-06');
         const original = matched(removal.logs, f.pairAddress);

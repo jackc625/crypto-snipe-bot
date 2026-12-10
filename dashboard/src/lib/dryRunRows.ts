@@ -59,7 +59,10 @@ export function outcomeCellText(outcome: unknown, lateShownMs: number): { text: 
   const late = lateMs > lateShownMs ? ` (late by ${formatDuration(Math.floor(lateMs / 1000))})` : '';
   const position = String(outcome.position);
   if (kind === 'price-unavailable') {
-    return { text: `${position === 'unknown' ? '' : `${position}, `}price unavailable${late}`, title: typeof outcome.reason === 'string' ? outcome.reason : undefined };
+    return {
+      text: `${position === 'unknown' ? '' : `${position}, `}price unavailable${late}`,
+      title: typeof outcome.reason === 'string' ? outcome.reason : undefined,
+    };
   }
   return { text: `${position === 'unknown' ? 'position unknown' : position}, ${formatChange(outcome)}${late}` };
 }

@@ -68,8 +68,12 @@ let exitStateRow: {
     exit_failure_count: 0,
     exit_status: null,
 };
-function setExitFailureCount(n: number) { exitStateRow.exit_failure_count = n; }
-function setOriginalTokenAmount(s: string) { exitStateRow.original_token_amount = s; }
+function setExitFailureCount(n: number) {
+    exitStateRow.exit_failure_count = n;
+}
+function setOriginalTokenAmount(s: string) {
+    exitStateRow.original_token_amount = s;
+}
 
 // Plan 24-12 Task 12 (AUD-EXIT-009, OD-54, D-04, D-05): the exit approvals and the public fallback sell settle
 // through the bounded settle helper; this file's stub sends are modelled by their stub wait(), exactly what
@@ -193,7 +197,7 @@ vi.mock('../../../src/utils/receiptDecoder', () => ({
 }));
 
 const unregisterAntiRugPositionMock = vi.fn();
-vi.mock('../../../src/anti-rug/detector', () => ({
+vi.mock('../../../src/anti-rug/registry', () => ({
     unregisterAntiRugPosition: unregisterAntiRugPositionMock,
 }));
 
@@ -201,7 +205,9 @@ vi.mock('../../../src/anti-rug/detector', () => ({
 // initial balance read THEN the post-sell / catch re-fetch returning a different
 // value). When the queue is exhausted, the last value repeats.
 let balanceQueue: bigint[] = [1_000_000_000_000_000_000_000n];
-function setBalanceSequence(...vals: bigint[]) { balanceQueue = vals.slice(); }
+function setBalanceSequence(...vals: bigint[]) {
+    balanceQueue = vals.slice();
+}
 function nextBalance(): bigint {
     if (balanceQueue.length > 1) return balanceQueue.shift()!;
     return balanceQueue[0];
@@ -221,8 +227,7 @@ vi.mock('ethers', async () => {
         // Plan 24-16 (AUD-EXIT-001, D-28): a router answers a positive quote for the amount sold (a 0 quote
         // is no floor, so a routine exit would send nothing and never reach the failures this file counts).
         this.getAmountsOut = (amountIn: bigint) => Promise.resolve([amountIn, 1_000_000_000_000_000n]);
-        this.swapExactTokensForETHSupportingFeeOnTransferTokens = () =>
-            Promise.resolve({ hash: '0xpublic', wait: () => Promise.resolve({ blockNumber: 1 }) });
+        this.swapExactTokensForETHSupportingFeeOnTransferTokens = () => Promise.resolve({ hash: '0xpublic', wait: () => Promise.resolve({ blockNumber: 1 }) });
         this.interface = { encodeFunctionData: () => '0xdeadbeef' };
     }
     return { ...actual, Contract: MockContract };
@@ -307,9 +312,7 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
         hasExitMonitorTimerMock.mockReturnValue(false);
 
         const ctx = buildCtx();
-        const result = await executeFullSell(
-            ctx, V2_DEX as never, TOKEN, null, 'anti-rug', { kind: 'trade', tradeId: 44 }, 'still-held failure',
-        );
+        const result = await executeFullSell(ctx, V2_DEX as never, TOKEN, null, 'anti-rug', { kind: 'trade', tradeId: 44 }, 'still-held failure');
 
         expect(result).toBe(false);
         // CROWN JEWEL: rug protection KEPT + state KEPT.
@@ -329,9 +332,7 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
         setBalanceSequence(HELD, 0n);
 
         const ctx = buildCtx();
-        const result = await executeFullSell(
-            ctx, V2_DEX as never, TOKEN, null, 'anti-rug', { kind: 'trade', tradeId: 45 }, 'closed failure',
-        );
+        const result = await executeFullSell(ctx, V2_DEX as never, TOKEN, null, 'anti-rug', { kind: 'trade', tradeId: 45 }, 'closed failure');
 
         expect(result).toBe(false);
         // Genuine close → FULL teardown.

@@ -46,24 +46,22 @@ export function CircuitBreakerBanner({ trips, onResetClick }: CircuitBreakerBann
     trip && typeof trip.trippedAt === 'number' && Number.isFinite(trip.trippedAt) ? new Date(trip.trippedAt).toLocaleString() : null;
 
   return (
-    <div className="bg-surface-light border border-loss border-l-4 rounded-lg p-4 mb-6">
+    <div className="mb-6 rounded-lg border border-l-4 border-loss bg-surface-light p-4">
       <div className="flex items-start gap-3">
-        <AlertOctagon className="w-5 h-5 shrink-0 mt-0.5 text-loss" />
+        <AlertOctagon className="mt-0.5 h-5 w-5 shrink-0 text-loss" />
         <div className="flex-1">
-          <h2 className="text-xl font-bold leading-[1.2] text-loss">
-            {breakerHeadline(trips)}
-          </h2>
+          <h2 className="text-xl leading-[1.2] font-bold text-loss">{breakerHeadline(trips)}</h2>
           {isSingle && single && since(single) && (
-            <p className="text-sm mt-1 text-loss">Tripped since {since(single)}. It stays tripped across restarts until you reset it.</p>
+            <p className="mt-1 text-sm text-loss">Tripped since {since(single)}. It stays tripped across restarts until you reset it.</p>
           )}
-          <p className="text-sm mt-1 text-text-muted">{breakerBody(trippedChains.length)}</p>
-          <div className="flex flex-wrap gap-2 mt-3">
+          <p className="mt-1 text-sm text-text-muted">{breakerBody(trippedChains.length)}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
             {trippedChains.map((chain) => (
               <button
                 key={chain}
                 type="button"
                 onClick={() => onResetClick(chain)}
-                className="inline-flex items-center gap-2 bg-surface-lighter rounded px-2 py-1 hover:opacity-80 transition-opacity"
+                className="inline-flex items-center gap-2 rounded bg-surface-lighter px-2 py-1 transition-opacity hover:opacity-80"
               >
                 <ChainBadge chain={chain} />
                 {!isSingle && since(trips[chain]) && <span className="text-xs text-text-muted">since {since(trips[chain])}</span>}

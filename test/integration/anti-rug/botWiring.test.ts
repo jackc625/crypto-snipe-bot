@@ -167,6 +167,8 @@ const startChainAntiRugListenerMock = vi.fn().mockResolvedValue(undefined);
 vi.mock('../../../src/anti-rug/detector', () => ({
     registerAntiRugPosition: registerAntiRugPositionMock,
     startChainAntiRugListener: startChainAntiRugListenerMock,
+}));
+vi.mock('../../../src/anti-rug/registry', () => ({
     unregisterAntiRugPosition: vi.fn(),
 }));
 
@@ -291,16 +293,6 @@ vi.mock('../../../src/utils/db', () => ({
 // Heavyweight imports that bot.ts pulls in transitively. The chain-aware checks answer the
 // happy path so a buy handler reaches its buy-success branch.
 vi.mock('../../../src/utils/tokenSafety', () => ({
-    checkTokenMetadata: vi.fn(),
-    isLiquidityLocked: vi.fn(),
-    simulateSwap: vi.fn(),
-    checkHoneypot: vi.fn(),
-    isBlacklistedToken: vi.fn(),
-    isLiquiditySufficient: vi.fn(),
-    isKnownBadToken: vi.fn(),
-    hasHighTransferTax: vi.fn(),
-    hasMaxWalletOrTxLimits: vi.fn(),
-    simulateSell: vi.fn(),
     isLiquidityLockedForChain: async () => true,
     simulateSwapForChain: async () => true,
     isLiquiditySufficientForChain: async () => true,
@@ -309,7 +301,6 @@ vi.mock('../../../src/utils/tokenSafety', () => ({
     // hasHighTransferTaxForChain removed (plan 21.1-03): function deleted from
     // tokenSafety.ts; this mock entry was inert.
     hasMaxWalletOrTxLimitsForChain: async () => false,
-    isBlacklistedTokenForChain: async () => false,
 }));
 
 vi.mock('../../../src/utils/honeypot', () => ({
@@ -328,7 +319,6 @@ vi.mock('../../../src/utils/honeypot/sanitize', () => ({
     sanitizeReason: vi.fn().mockReturnValue('sanitized'),
 }));
 
-
 vi.mock('../../../src/utils/notifier', () => ({
     sendTelegramAlert: vi.fn(),
     sendCtxAlert: vi.fn().mockResolvedValue(undefined),
@@ -340,7 +330,6 @@ vi.mock('../../../src/utils/provider', () => ({
     // step. A plain function: mockReset (vitest.config) would wipe a vi.fn return value.
     getWallet: () => ({ address: '0xWallet' }),
     getWsProvider: vi.fn(),
-    removeWsProvider: vi.fn(),
 }));
 
 // The snipe submit returns a hash; the deliberate buy's private leg lands.
@@ -366,9 +355,6 @@ vi.mock('../../../src/utils/exitManager', () => ({
     tryAcquireSellLock: vi.fn(),
     releaseSellLock: vi.fn(),
     registerExitMonitor: vi.fn(),
-    registerStopLoss: vi.fn(),
-    registerTakeProfit: vi.fn(),
-    registerTimedSell: vi.fn(),
 }));
 
 const startExitMonitorMock = vi.fn().mockResolvedValue(undefined);
@@ -414,10 +400,6 @@ vi.mock('../../../src/api/server', () => ({
 
 vi.mock('../../../src/telegramListener', () => ({
     startTelegramListener: async () => ({ client: null, connected: false }),
-}));
-
-vi.mock('../../../src/utils/gasManager', () => ({
-    getGasOptions: vi.fn(),
 }));
 
 vi.mock('../../../src/config', () => ({
@@ -530,9 +512,7 @@ function clearArming(): void {
 }
 
 beforeEach(() => {
-    [logInfo, logWarn, logError, logFatal, logDebug,
-     ctxLogInfo, ctxLogWarn, ctxLogError, ctxLogFatal, ctxLogDebug]
-        .forEach(m => m.mockClear());
+    [logInfo, logWarn, logError, logFatal, logDebug, ctxLogInfo, ctxLogWarn, ctxLogError, ctxLogFatal, ctxLogDebug].forEach((m) => m.mockClear());
     registerAntiRugPositionMock.mockClear().mockResolvedValue(undefined);
     startChainAntiRugListenerMock.mockClear().mockResolvedValue(undefined);
     verifyAllowlistAtStartupMock.mockClear().mockResolvedValue(undefined);
@@ -601,7 +581,16 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
             expect(armingSequence()).toEqual(ARM_ORDER);
             // Plan 24-16 (AUD-EXIT-001, D-28): a deliberate buy has no honeypot verdict, so no measured sell tax
             // (its V2 sell floor assumes the chain maximum).
-            expect(startExitMonitorMock).toHaveBeenCalledWith(d, dDex, DELIBERATE_TOKEN, null, '0.02', { kind: 'trade', tradeId: TRADE_ID }, ORIGINAL_TOKEN_AMOUNT, undefined);
+            expect(startExitMonitorMock).toHaveBeenCalledWith(
+                d,
+                dDex,
+                DELIBERATE_TOKEN,
+                null,
+                '0.02',
+                { kind: 'trade', tradeId: TRADE_ID },
+                ORIGINAL_TOKEN_AMOUNT,
+                undefined,
+            );
             expect(readLpBaselineMock).toHaveBeenCalledWith(d, dDex, DELIBERATE_PAIR, null);
             expect(persistLpBaselineMock).toHaveBeenCalledWith(TRADE_ID, BASELINE_READING);
             expect(registerAntiRugPositionMock).toHaveBeenCalledWith(d, dDex, DELIBERATE_TOKEN, DELIBERATE_PAIR, { kind: 'trade', tradeId: TRADE_ID }, null);
@@ -667,9 +656,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
             readLpBaselineMock.mockRejectedValueOnce(new Error('baseline RPC down'));
             snapshotLpBaselineMock.mockRejectedValueOnce(new Error('baseline RPC down'));
             const v3 = buildChainCtx('eth');
-            await expect(
-                bot.handleNewV3PoolForChain(asCtx(v3), v3DexOf(v3), V3_TOKEN, WETH, FEE_TIER, V3_POOL, 100),
-            ).resolves.toBe('evaluated');
+            await expect(bot.handleNewV3PoolForChain(asCtx(v3), v3DexOf(v3), V3_TOKEN, WETH, FEE_TIER, V3_POOL, 100)).resolves.toBe('evaluated');
             expect(snapshotLpBaselineMock).toHaveBeenCalledTimes(1);
             expect(ctxLogError).toHaveBeenCalledWith(baselineFailed, expect.any(String));
             expect(registerAntiRugPositionMock).not.toHaveBeenCalled();
@@ -753,7 +740,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
 
             // Both rows registered.
             expect(registerAntiRugPositionMock).toHaveBeenCalledTimes(2);
-            const tradeIds = registerAntiRugPositionMock.mock.calls.map(c => (c[4] as { tradeId: number }).tradeId);
+            const tradeIds = registerAntiRugPositionMock.mock.calls.map((c) => (c[4] as { tradeId: number }).tradeId);
             expect(tradeIds).toContain(1);
             expect(tradeIds).toContain(2);
         });
@@ -797,9 +784,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
             const ethCtx = buildChainCtx('eth');
             allMock.mockReturnValue([]); // no open positions
 
-            await expect(
-                resumeAntiRugMonitoring([ethCtx as unknown as Parameters<typeof resumeAntiRugMonitoring>[0][number]]),
-            ).resolves.not.toThrow();
+            await expect(resumeAntiRugMonitoring([ethCtx as unknown as Parameters<typeof resumeAntiRugMonitoring>[0][number]])).resolves.not.toThrow();
 
             // No register calls (zero rows).
             expect(registerAntiRugPositionMock).not.toHaveBeenCalled();
@@ -838,22 +823,24 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
             try {
                 const now = Math.floor(Date.now() / 1000);
                 const insertBuy = (token: string, status: 'pending' | 'sold'): number =>
-                    Number(realDb.insertTrade.run({
-                        token,
-                        chain: 'eth',
-                        action: 'buy',
-                        txHash: '0x' + token.slice(-2).repeat(32),
-                        block: null,
-                        timestamp: now,
-                        amountIn: '0.01',
-                        amountOut: null,
-                        gasCost: null,
-                        priceAtAction: null,
-                        status,
-                        poolType: 'v2',
-                        feeTier: null,
-                        dexName: 'uniswap-v2',
-                    }).lastInsertRowid);
+                    Number(
+                        realDb.insertTrade.run({
+                            token,
+                            chain: 'eth',
+                            action: 'buy',
+                            txHash: '0x' + token.slice(-2).repeat(32),
+                            block: null,
+                            timestamp: now,
+                            amountIn: '0.01',
+                            amountOut: null,
+                            gasCost: null,
+                            priceAtAction: null,
+                            status,
+                            poolType: 'v2',
+                            feeTier: null,
+                            dexName: 'uniswap-v2',
+                        }).lastInsertRowid,
+                    );
                 const baseline = (tradeId: number, pair: string): void => {
                     realDb.upsertLpBaseline.run({
                         tradeId,

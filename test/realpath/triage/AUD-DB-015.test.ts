@@ -86,7 +86,10 @@ function expectLoopbackOnly(runId: string, used = true): void {
         if (!name.endsWith('.jsonl')) continue;
         for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n')) if (line.trim() !== '') entries.push(JSON.parse(line) as LedgerEntry);
     }
-    expect(entries.some((e) => e.kind === 'worker-start'), 'the child ran with the rails').toBe(true);
+    expect(
+        entries.some((e) => e.kind === 'worker-start'),
+        'the child ran with the rails',
+    ).toBe(true);
     const allowed = entries.filter((e) => e.kind === 'net-allow');
     if (used) expect(allowed.length, 'the child used the loopback chain').toBeGreaterThan(0);
     else expect(allowed, 'the refused child used no network').toEqual([]);
@@ -99,12 +102,15 @@ function describeRun(r: ChildRun): string {
 }
 
 function lineValue(r: ChildRun, marker: string): string | undefined {
-    return r.stdout.split(/\r?\n/).find((l) => l.startsWith(`${marker} `))?.slice(marker.length + 1);
+    return r.stdout
+        .split(/\r?\n/)
+        .find((l) => l.startsWith(`${marker} `))
+        ?.slice(marker.length + 1);
 }
 
 describe('AUD-DB-015: two wallets share one database', () => {
     it(
-        'other-wallet-positions-marked-failed: a second bot on another wallet resumes on the same database and marks the first wallet\'s open position failed',
+        "other-wallet-positions-marked-failed: a second bot on another wallet resumes on the same database and marks the first wallet's open position failed",
         async (ctx) => {
             const file = createTempDbFile();
             const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file } });
@@ -198,17 +204,22 @@ describe('AUD-DB-015: two wallets share one database', () => {
             // (no network use at all), and the position is still open, the database still B's.
             expect(run.stdout).not.toContain('Preflight passed');
             expect(run.stdout).not.toContain('"op":"exit.monitor.resumed"');
-            expect(JSON.parse(lineValue(run, 'ROWS') ?? '[]')).toEqual([{ id: 1, token: '0x00000000000000000000000000000000000d0015', action: 'buy', status: 'pending' }]);
+            expect(JSON.parse(lineValue(run, 'ROWS') ?? '[]')).toEqual([
+                { id: 1, token: '0x00000000000000000000000000000000000d0015', action: 'buy', status: 'pending' },
+            ]);
             expect(lineValue(run, 'OWNER_AFTER')).toBe(walletB);
             const kinds: string[] = [];
             for (const name of fs.readdirSync(path.join(LEDGER_ROOT, ledgerRunId))) {
                 if (!name.endsWith('.jsonl')) continue;
-                for (const line of fs.readFileSync(path.join(LEDGER_ROOT, ledgerRunId, name), 'utf8').split('\n')) if (line.trim() !== '') kinds.push((JSON.parse(line) as LedgerEntry).kind);
+                for (const line of fs.readFileSync(path.join(LEDGER_ROOT, ledgerRunId, name), 'utf8').split('\n'))
+                    if (line.trim() !== '') kinds.push((JSON.parse(line) as LedgerEntry).kind);
             }
             expect(kinds, 'the child ran with the rails').toContain('worker-start');
-            expect(kinds.filter((k) => k === 'net-allow' || /deny|blocked|tripwire/.test(k)), 'no network use at all').toEqual([]);
+            expect(
+                kinds.filter((k) => k === 'net-allow' || /deny|blocked|tripwire/.test(k)),
+                'no network use at all',
+            ).toEqual([]);
         },
         TEST_TIMEOUT_MS,
     );
 });
-

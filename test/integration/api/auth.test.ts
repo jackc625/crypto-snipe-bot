@@ -45,10 +45,16 @@ function makeRequest(
             },
             (res) => {
                 let data = '';
-                res.on('data', (chunk: Buffer) => { data += chunk; });
+                res.on('data', (chunk: Buffer) => {
+                    data += chunk;
+                });
                 res.on('end', () => {
                     let parsed: Record<string, unknown> = {};
-                    try { parsed = JSON.parse(data); } catch { parsed = { raw: data }; }
+                    try {
+                        parsed = JSON.parse(data);
+                    } catch {
+                        parsed = { raw: data };
+                    }
                     resolve({ status: res.statusCode!, body: parsed, headers: res.headers });
                 });
             },
@@ -85,7 +91,9 @@ describe('POST /api/auth/login', () => {
     afterEach(() => {
         delete process.env.DASHBOARD_API_KEY;
         sessions.clear();
-        return new Promise<void>((resolve) => { server.close(() => resolve()); });
+        return new Promise<void>((resolve) => {
+            server.close(() => resolve());
+        });
     });
 
     it('with valid key returns 200 and sets cookie', async () => {
@@ -110,7 +118,41 @@ describe('POST /api/auth/login', () => {
         });
 
         expect(status).toBe(401);
-        expect((body.error as string)).toContain('Invalid');
+        expect(body.error as string).toContain('Invalid');
+    });
+
+    // 25-REVIEW pre-existing Slice A item PRE-A1 (OD-78, D-14): a malformed login body is answered with
+    // a 4xx, never an unhandled 500. A present apiKey that is not a string gets 400; a missing or wrong
+    // key gets 401, compared as UTF-8 bytes.
+    it('PRE-A1: a non-ASCII key with the right UTF-16 length but another byte length returns 401, not 500', async () => {
+        const apiKey = 'é'.repeat(MOCK_API_KEY.length);
+        expect(apiKey.length).toBe(MOCK_API_KEY.length);
+        expect(Buffer.byteLength(apiKey)).not.toBe(Buffer.byteLength(MOCK_API_KEY));
+        const { status, body } = await makeRequest(server, { method: 'POST', path: '/api/auth/login', body: { apiKey } });
+        expect(status).toBe(401);
+        expect(body.error as string).toContain('Invalid');
+    });
+
+    it('PRE-A1: an apiKey that is not a string returns 400 and sets no cookie', async () => {
+        const bytesOfKey = Array.from(Buffer.from(MOCK_API_KEY));
+        for (const apiKey of [12345, true, { length: MOCK_API_KEY.length }, bytesOfKey]) {
+            const { status, body, headers } = await makeRequest(server, { method: 'POST', path: '/api/auth/login', body: { apiKey } });
+            expect(status, `apiKey ${JSON.stringify(apiKey)}`).toBe(400);
+            expect(body.error as string, `apiKey ${JSON.stringify(apiKey)}`).toBe('apiKey must be a string');
+            expect(headers['set-cookie'], `apiKey ${JSON.stringify(apiKey)}`).toBeUndefined();
+        }
+        expect(sessions.size).toBe(0);
+    });
+
+    it('PRE-A1: a login whose body is not JSON (no parsed body) returns 401, not 500', async () => {
+        const { status, body } = await makeRequest(server, {
+            method: 'POST',
+            path: '/api/auth/login',
+            body: { apiKey: MOCK_API_KEY },
+            headers: { 'Content-Type': 'text/plain' },
+        });
+        expect(status).toBe(401);
+        expect(body.error as string).toContain('Invalid');
     });
 
     it('GET /api/* without session returns 401', async () => {

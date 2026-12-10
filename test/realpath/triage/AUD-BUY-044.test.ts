@@ -48,7 +48,10 @@ async function deliberateWith(sc: Scenario<'v2'>, during: () => void): Promise<{
         () => (settled = true),
         () => (settled = true),
     );
-    await stepUntilTrue(() => node.submitted.some((s) => s.route === 'bundle' && (s.tx.from ?? '').toLowerCase() === wallet), { what: 'the private attempt reaching the relay', maxSteps: 20_000 });
+    await stepUntilTrue(() => node.submitted.some((s) => s.route === 'bundle' && (s.tx.from ?? '').toLowerCase() === wallet), {
+        what: 'the private attempt reaching the relay',
+        maxSteps: 20_000,
+    });
     during();
     // The private attempt misses its slot; a public send is mined in the next block.
     await driveChain(sc, { mode: 'miss', until: () => settled, what: 'the deliberate buy settling', maxVirtualMs: 300_000 });
@@ -72,26 +75,40 @@ describe("AUD-BUY-044: the deliberate buy's public leg signs without re-checking
         });
     });
 
-    it('breaker-during-private-leg: the anti-rug circuit breaker tripping while the private leg runs does not stop the public buy', { timeout: 120_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...OVERRIDES, ETH_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS: '1' } })) as Scenario<'v2'>;
-        const cb = await import('../../../src/anti-rug/circuitBreaker');
-        const r = await deliberateWith(sc, () => {
-            cb.incrementCircuitBreaker(sc.ctx, {
-                token: '0x00000000000000000000000000000000000000bb',
-                pair: '0x00000000000000000000000000000000000000cc',
-                signals: { lpRemovedPct: 95, destination: '0x000000000000000000000000000000000000dead', allowlistHit: 'unsafe', sellSimSlippagePct: null, v2ReservePctBelow: 5 },
-                outcome: 'exited',
-                timestamp: Date.now(),
+    it(
+        'breaker-during-private-leg: the anti-rug circuit breaker tripping while the private leg runs does not stop the public buy',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = (await createScenario({
                 chain: 'eth',
-                rugEventId: 'aud-buy-044',
+                dexType: 'v2',
+                overrides: { ...OVERRIDES, ETH_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS: '1' },
+            })) as Scenario<'v2'>;
+            const cb = await import('../../../src/anti-rug/circuitBreaker');
+            const r = await deliberateWith(sc, () => {
+                cb.incrementCircuitBreaker(sc.ctx, {
+                    token: '0x00000000000000000000000000000000000000bb',
+                    pair: '0x00000000000000000000000000000000000000cc',
+                    signals: {
+                        lpRemovedPct: 95,
+                        destination: '0x000000000000000000000000000000000000dead',
+                        allowlistHit: 'unsafe',
+                        sellSimSlippagePct: null,
+                        v2ReservePctBelow: 5,
+                    },
+                    outcome: 'exited',
+                    timestamp: Date.now(),
+                    chain: 'eth',
+                    rugEventId: 'aud-buy-044',
+                });
+                if (!cb.isCircuitBreakerTripped('eth')) throw new Error('setup: the one-trigger breaker did not trip');
             });
-            if (!cb.isCircuitBreakerTripped('eth')) throw new Error('setup: the one-trigger breaker did not trip');
-        });
-        // closes-finding: AUD-BUY-044
-        fixedBug(ctx, 'AUD-BUY-044', {
-            claim: 'breaker-during-private-leg',
-            correct: { publicSends: 0, refusedAtSign: ['circuit-breaker'] },
-            actual: r,
-        });
-    });
+            // closes-finding: AUD-BUY-044
+            fixedBug(ctx, 'AUD-BUY-044', {
+                claim: 'breaker-during-private-leg',
+                correct: { publicSends: 0, refusedAtSign: ['circuit-breaker'] },
+                actual: r,
+            });
+        },
+    );
 });

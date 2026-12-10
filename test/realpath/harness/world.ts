@@ -111,14 +111,23 @@ export async function stepUntilTrue(predicate: () => boolean, opts: StepOptions 
         if (i === maxSteps) break;
         await vi.advanceTimersByTimeAsync(stepMs);
     }
-    throw new Error(`stepUntilTrue: ${opts.what ?? 'the condition'} did not hold within ${stepMs * maxSteps} virtual ms; pending timers ${vi.getTimerCount()}\n${describeRecent()}`);
+    throw new Error(
+        `stepUntilTrue: ${opts.what ?? 'the condition'} did not hold within ${stepMs * maxSteps} virtual ms; pending timers ${vi.getTimerCount()}\n${describeRecent()}`,
+    );
 }
 
 /** Recent log lines, node calls and strays, so a stall names where the path stopped. */
-export function describeRecent(n = 12): string {
+function describeRecent(n = 12): string {
     const st = harnessState();
-    const logs = st.logs.slice(-n).map((l) => `  log ${l.level} ${String(l.obj?.op ?? '')} ${l.msg ?? ''}${l.obj?.err ? ` err=${String((l.obj.err as Error)?.message ?? l.obj.err)}` : ''}`);
-    const calls = (st.node?.callLog ?? []).slice(-n).map((c) => `  call ${c.endpoint} ${c.method}${c.to ? ` to=${c.to}` : ''}${c.selector ? ` sel=${c.selector}` : ''}`);
+    const logs = st.logs
+        .slice(-n)
+        .map(
+            (l) =>
+                `  log ${l.level} ${String(l.obj?.op ?? '')} ${l.msg ?? ''}${l.obj?.err ? ` err=${String((l.obj.err as Error)?.message ?? l.obj.err)}` : ''}`,
+        );
+    const calls = (st.node?.callLog ?? [])
+        .slice(-n)
+        .map((c) => `  call ${c.endpoint} ${c.method}${c.to ? ` to=${c.to}` : ''}${c.selector ? ` sel=${c.selector}` : ''}`);
     const strays = allStrays().map((s) => `  stray ${s.detail}`);
     // The whole op trail, consecutive repeats collapsed, and every warn/error line with its error.
     const trail: string[] = [];
@@ -131,7 +140,8 @@ export function describeRecent(n = 12): string {
         else if (m && m[1] === op) trail[trail.length - 1] = `${op} x${Number(m[2]) + 1}`;
         else trail.push(op);
     }
-    const errorText = (e: unknown): string => (e instanceof Error ? `${e.name}: ${e.message}` : typeof e === 'object' && e !== null ? JSON.stringify(e).slice(0, 300) : String(e));
+    const errorText = (e: unknown): string =>
+        e instanceof Error ? `${e.name}: ${e.message}` : typeof e === 'object' && e !== null ? JSON.stringify(e).slice(0, 300) : String(e);
     const problems = st.logs
         .filter((l) => l.level === 'warn' || l.level === 'error' || l.level === 'fatal')
         .map((l) => `  ${l.level} ${String(l.obj?.op ?? '')} ${l.msg ?? ''}${l.obj?.err !== undefined ? ` err=${errorText(l.obj.err)}` : ''}`);
@@ -181,13 +191,18 @@ export async function expectStillPending(promise: Promise<unknown>, virtualMs: n
     const end = start + virtualMs;
     while (state === 'pending' && Date.now() < end) await vi.advanceTimersByTimeAsync(Math.min(stepMs, end - Date.now()));
     if (state === 'pending') return;
-    const shown = state === 'rejected' ? (outcome instanceof Error ? `${outcome.name}: ${outcome.message}` : String(outcome)) : (() => {
-        try {
-            return JSON.stringify(outcome);
-        } catch {
-            return String(outcome);
-        }
-    })();
+    const shown =
+        state === 'rejected'
+            ? outcome instanceof Error
+                ? `${outcome.name}: ${outcome.message}`
+                : String(outcome)
+            : (() => {
+                  try {
+                      return JSON.stringify(outcome);
+                  } catch {
+                      return String(outcome);
+                  }
+              })();
     throw new Error(`expectStillPending: ${what} settled (${state}) after ${settledAt} of ${virtualMs} virtual ms: ${shown}`);
 }
 
@@ -206,6 +221,7 @@ type ChainRegistryModule = typeof import('../../../src/chainRegistry');
 type DbModule = typeof import('../../../src/utils/db');
 type ExitEngineModule = typeof import('../../../src/exitEngine');
 type DetectorModule = typeof import('../../../src/anti-rug/detector');
+type RegistryModule = typeof import('../../../src/anti-rug/registry');
 type ExitManagerModule = typeof import('../../../src/utils/exitManager');
 type TelegramListenerModule = typeof import('../../../src/telegramListener');
 
@@ -215,6 +231,8 @@ export interface Graph {
     dbModule: DbModule;
     exitEngine: ExitEngineModule;
     detector: DetectorModule;
+    /** The anti-rug position registry state leaf (plan 25-17, CLEAN-03): the registry reads, unregister and rebind. */
+    registry: RegistryModule;
     exitManager: ExitManagerModule;
     /** The real Telegram alpha listener; its client is the setup.ts fake (plan 23-27, telegram.ts). */
     telegramListener: TelegramListenerModule;
@@ -233,7 +251,7 @@ function closeGraphDb(graph: Graph | null): void {
 // ---------------------------------------------------------------------------------------------
 
 /** Where a graph's database lives: a fresh :memory: database (the default) or a temp file. */
-export type GraphDb = 'memory' | { file: string };
+type GraphDb = 'memory' | { file: string };
 
 export interface LoadGraphOptions {
     db?: GraphDb;
@@ -287,7 +305,8 @@ export function assertTempDbFile(file: unknown): string {
     if (IS_WIN) {
         if (/^[\\/]{2}/.test(file)) return refuse('a UNC or device path cannot be checked');
         if (file.slice(2).includes(':')) return refuse('an alternate data stream name cannot be checked');
-        if (file.split(/[\\/]+/).some((seg, i) => i > 0 && /[. ]$/.test(seg) && seg !== '.' && seg !== '..')) return refuse('a segment ending in a dot or space is renamed by Windows');
+        if (file.split(/[\\/]+/).some((seg, i) => i > 0 && /[. ]$/.test(seg) && seg !== '.' && seg !== '..'))
+            return refuse('a segment ending in a dot or space is renamed by Windows');
     }
     if (!isInside(file, os.tmpdir())) return refuse(`its real path ${realPathOf(file)} is not inside the temp folder`);
     return path.resolve(file);
@@ -334,7 +353,9 @@ export async function loadGraph(opts: LoadGraphOptions = {}): Promise<Graph> {
     if (dbOpt === 'memory') {
         const raw = process.env.DB_PATH;
         if (raw !== undefined && raw !== '' && raw !== ':memory:') {
-            throw new Error(`loadGraph: refused DB_PATH ${JSON.stringify(raw)} in memory mode: a harness graph opens :memory: or a temp file given as db: { file } (createTempDbFile), so no proof can reach the live database`);
+            throw new Error(
+                `loadGraph: refused DB_PATH ${JSON.stringify(raw)} in memory mode: a harness graph opens :memory: or a temp file given as db: { file } (createTempDbFile), so no proof can reach the live database`,
+            );
         }
     } else if (typeof dbOpt === 'object' && dbOpt !== null && 'file' in dbOpt) {
         file = assertTempDbFile(dbOpt.file);
@@ -354,6 +375,9 @@ export async function loadGraph(opts: LoadGraphOptions = {}): Promise<Graph> {
     const exitManager = await import('../../../src/utils/exitManager');
     const exitEngine = await import('../../../src/exitEngine');
     const detector = await import('../../../src/anti-rug/detector');
+    // The exit engine and the detector already evaluated the registry (their import), so this returns the cached module and
+    // changes no evaluation order.
+    const registry = await import('../../../src/anti-rug/registry');
     const bot = await import('../../../src/bot');
     const telegramListener = await import('../../../src/telegramListener');
     const db = dbModule.db;
@@ -362,7 +386,7 @@ export async function loadGraph(opts: LoadGraphOptions = {}): Promise<Graph> {
     const st = harnessState();
     if (!st.timeline) st.timeline = createTimeline();
     installDbCapture(db, st.timeline);
-    currentGraph = { bot, chainRegistry, dbModule, exitEngine, detector, exitManager, telegramListener, db };
+    currentGraph = { bot, chainRegistry, dbModule, exitEngine, detector, registry, exitManager, telegramListener, db };
     return currentGraph;
 }
 
@@ -414,7 +438,12 @@ async function routeAxios(method: string, url: string, data: unknown, config: un
         const stray: Stray = { seq: nextSeq(), kind: 'url', url, detail };
         if (st.node) st.node.strays.push(stray);
         else st.orphanStrays.push(stray);
-        throw axiosError('realpath harness: internal error', config, { status: 500, data: { error: 'internal error' }, headers: { 'content-type': 'application/json' } }, 'ERR_REALPATH_HARNESS');
+        throw axiosError(
+            'realpath harness: internal error',
+            config,
+            { status: 500, data: { error: 'internal error' }, headers: { 'content-type': 'application/json' } },
+            'ERR_REALPATH_HARNESS',
+        );
     }
     const status = reply.status ?? 200;
     const headers = reply.headers ?? { 'content-type': 'application/json' };
@@ -440,7 +469,13 @@ function allStrays(): Stray[] {
 export function assertNoStrays(): void {
     const strays = allStrays();
     if (strays.length === 0) return;
-    const more = strays.length > 1 ? ` (and ${strays.length - 1} more: ${strays.slice(1, 6).map((s) => s.detail).join('; ')})` : '';
+    const more =
+        strays.length > 1
+            ? ` (and ${strays.length - 1} more: ${strays
+                  .slice(1, 6)
+                  .map((s) => s.detail)
+                  .join('; ')})`
+            : '';
     throw new Error(`realpath harness: stray call: ${strays[0].detail}${more}`);
 }
 
@@ -452,7 +487,13 @@ export function assertAllFaultsFired(): void {
     const st = harnessState();
     const unfired = st.nodes.flatMap((n) => n.faults.filter((f) => f.fired === 0));
     if (unfired.length === 0) return;
-    const more = unfired.length > 1 ? ` (and ${unfired.length - 1} more: ${unfired.slice(1, 6).map((f) => f.describe()).join('; ')})` : '';
+    const more =
+        unfired.length > 1
+            ? ` (and ${unfired.length - 1} more: ${unfired
+                  .slice(1, 6)
+                  .map((f) => f.describe())
+                  .join('; ')})`
+            : '';
     throw new Error(`realpath harness: a ${unfired[0].kind} never fired: ${unfired[0].describe()}${more}`);
 }
 
@@ -488,7 +529,9 @@ const UNISWAP_V2_ROUTER = new Interface([
 ]);
 const UNISWAP_V2_FACTORY = new Interface(['event PairCreated(address indexed token0, address indexed token1, address pair, uint256)']);
 /** Canonical Uniswap V3 ABIs (factory, pool, QuoterV2, SwapRouter02, NonfungiblePositionManager). */
-const UNISWAP_V3_FACTORY = new Interface(['event PoolCreated(address indexed token0, address indexed token1, uint24 indexed fee, int24 tickSpacing, address pool)']);
+const UNISWAP_V3_FACTORY = new Interface([
+    'event PoolCreated(address indexed token0, address indexed token1, uint24 indexed fee, int24 tickSpacing, address pool)',
+]);
 const UNISWAP_V3_POOL = new Interface([
     'event Mint(address sender, address indexed owner, int24 indexed tickLower, int24 indexed tickUpper, uint128 amount, uint256 amount0, uint256 amount1)',
 ]);
@@ -534,7 +577,7 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 
 /** The deployed HoneypotChecker ABI from the Ignition artifact (the contract's own errors). */
 function checkerInterface(): Interface {
-    const file = path.join(REPO_ROOT, 'ignition', 'deployments', 'chain-1', 'artifacts', 'HoneypotCheckerModule#HoneypotChecker.json');
+    const file = path.join(REPO_ROOT, 'contracts', 'ignition', 'deployments', 'chain-1', 'artifacts', 'HoneypotCheckerModule#HoneypotChecker.json');
     const artifact = JSON.parse(fs.readFileSync(file, 'utf8')) as { abi: ethers.InterfaceAbi };
     return new Interface(artifact.abi);
 }
@@ -636,7 +679,7 @@ type ChainContext = ReturnType<ChainRegistryModule['createChainContext']>;
 type ChainConfig = Parameters<ChainRegistryModule['createChainContext']>[0];
 type DexConfigV2 = Extract<ChainConfig['dexes'][number], { dexType: 'v2' }>;
 type DexConfigV3 = Extract<ChainConfig['dexes'][number], { dexType: 'v3' }>;
-export type ScenarioDex<D extends ScenarioDexType> = D extends 'v3' ? DexConfigV3 : DexConfigV2;
+type ScenarioDex<D extends ScenarioDexType> = D extends 'v3' ? DexConfigV3 : DexConfigV2;
 
 /**
  * What each chain's node looks like (D-04: synthetic, real-shaped). BSC blocks carry a zero base
@@ -817,7 +860,12 @@ export async function createScenario<D extends ScenarioDexType>(opts: ScenarioOp
         installSeams();
 
         const profile = CHAIN_NODE[chainName];
-        const node = new FakeNode({ chainId: profile.chainId, headBlock: profile.headBlock, baseFeePerGas: profile.baseFeePerGas, priorityFeePerGas: profile.priorityFeePerGas });
+        const node = new FakeNode({
+            chainId: profile.chainId,
+            headBlock: profile.headBlock,
+            baseFeePerGas: profile.baseFeePerGas,
+            priorityFeePerGas: profile.priorityFeePerGas,
+        });
         built.node = node;
         st.node = node;
         st.nodes.push(node);
@@ -829,7 +877,8 @@ export async function createScenario<D extends ScenarioDexType>(opts: ScenarioOp
         const registry = graph.chainRegistry.buildChainRegistry();
         const chain = registry.get(chainName);
         if (!chain || !chain.enabled) throw new Error(`createScenario: the ${chainName} chain is not enabled in the test environment`);
-        if (chain.chainId !== profile.chainId) throw new Error(`createScenario: the ${chainName} template is chain ${chain.chainId}, the scenario node is ${profile.chainId}`);
+        if (chain.chainId !== profile.chainId)
+            throw new Error(`createScenario: the ${chainName} template is chain ${chain.chainId}, the scenario node is ${profile.chainId}`);
         node.serve({
             rpc: [chain.httpRpcUrl],
             ws: chain.wsRpcUrl ? [chain.wsRpcUrl] : [],
@@ -847,7 +896,8 @@ export async function createScenario<D extends ScenarioDexType>(opts: ScenarioOp
         if (!dex) throw new Error(`createScenario: ${chainName} has no ${opts.dexType} DEX${opts.dexName ? ` named ${opts.dexName}` : ''}`);
         const checker = chain.honeypotChecker.deployedAddress;
         if (!checker) throw new Error(`createScenario: the ${chainName} chain has no HoneypotChecker address`);
-        if (scenarioChecker && checker.toLowerCase() !== scenarioChecker.toLowerCase()) throw new Error(`createScenario: ${prefix}_HONEYPOT_CHECKER_ADDRESS did not reach the registry (${checker})`);
+        if (scenarioChecker && checker.toLowerCase() !== scenarioChecker.toLowerCase())
+            throw new Error(`createScenario: ${prefix}_HONEYPOT_CHECKER_ADDRESS did not reach the registry (${checker})`);
 
         const chainId = chain.chainId;
         const weth = getAddress(chain.wethAddress);
@@ -885,9 +935,14 @@ export async function createScenario<D extends ScenarioDexType>(opts: ScenarioOp
             feeTier = opts.feeTier ?? 3000;
             if (!(feeTier in TICK_SPACING)) throw new Error(`createScenario: fee tier ${feeTier} is not a V3 factory default (100, 500, 3000, 10000)`);
             const fee = feeTier;
-            pair = dex.name === 'uniswap-v3'
-                ? getCreate2Address(dex.factoryAddress, ethers.keccak256(AbiCoder.defaultAbiCoder().encode(['address', 'address', 'uint24'], [token0, token1, fee])), UNISWAP_V3_POOL_INIT_CODE_HASH)
-                : labelAddress(`${chainName}.${dex.name}.pool.${fee}`);
+            pair =
+                dex.name === 'uniswap-v3'
+                    ? getCreate2Address(
+                          dex.factoryAddress,
+                          ethers.keccak256(AbiCoder.defaultAbiCoder().encode(['address', 'address', 'uint24'], [token0, token1, fee])),
+                          UNISWAP_V3_POOL_INIT_CODE_HASH,
+                      )
+                    : labelAddress(`${chainName}.${dex.name}.pool.${fee}`);
             swapTarget = dex.swapRouterAddress;
             quoteOut = (amountIn, tokenIn, tokenOut) => {
                 const rin = reserveOf(tokenIn);
@@ -931,7 +986,8 @@ export async function createScenario<D extends ScenarioDexType>(opts: ScenarioOp
         node.setRead(token, 'balanceOf(address)', ({ args }) => {
             const who = String(args[0]).toLowerCase();
             if (who === pair.toLowerCase()) return encodeResult(['uint256'], [reserves.token]);
-            if (who === wallet.address.toLowerCase()) return encodeResult(['uint256'], [heldByWallet.bought > heldByWallet.sold ? heldByWallet.bought - heldByWallet.sold : 0n]);
+            if (who === wallet.address.toLowerCase())
+                return encodeResult(['uint256'], [heldByWallet.bought > heldByWallet.sold ? heldByWallet.bought - heldByWallet.sold : 0n]);
             return encodeResult(['uint256'], [0n]);
         });
 
@@ -996,7 +1052,11 @@ export async function createScenario<D extends ScenarioDexType>(opts: ScenarioOp
             node.setRead(pair, 'fee()', encodeResult(['uint24'], [fee]));
             node.setRead(pair, 'tickSpacing()', encodeResult(['int24'], [tickSpacing]));
             node.setRead(pair, 'liquidity()', encodeResult(['uint128'], [liquidity]));
-            node.setRead(pair, 'slot0()', encodeResult(['uint160', 'int24', 'uint16', 'uint16', 'uint16', 'uint8', 'bool'], [sqrtPriceX96, 0, 0, 1, 1, 0, true]));
+            node.setRead(
+                pair,
+                'slot0()',
+                encodeResult(['uint160', 'int24', 'uint16', 'uint16', 'uint16', 'uint8', 'bool'], [sqrtPriceX96, 0, 0, 1, 1, 0, true]),
+            );
 
             // QuoterV2: a real eth_call of quoteExactInputSingle returns its four values.
             node.setRead(dex.quoterAddress, 'quoteExactInputSingle((address,address,uint256,uint24,uint160))', ({ args }) => {
@@ -1058,7 +1118,8 @@ export async function createScenario<D extends ScenarioDexType>(opts: ScenarioOp
 
             // HoneypotChecker V3: a clean round trip ends in RoundtripResultV3 with status 0x07.
             node.setRead(checker, 'checkV3(address,address,address,uint256,uint24)', ({ args }) => {
-                if (String(args[2]).toLowerCase() !== token.toLowerCase() || Number(args[4]) !== fee) return revertWith(checkerAbi.encodeErrorResult('QuoteFailed', ['no pool']));
+                if (String(args[2]).toLowerCase() !== token.toLowerCase() || Number(args[4]) !== fee)
+                    return revertWith(checkerAbi.encodeErrorResult('QuoteFailed', ['no pool']));
                 return revertWith(checkerAbi.encodeErrorResult('RoundtripResultV3', [0n, 0n, 7]));
             });
         }
@@ -1068,13 +1129,15 @@ export async function createScenario<D extends ScenarioDexType>(opts: ScenarioOp
         const lockers = new Set([chain.safetyApis.liquidityLock, chain.safetyApis.tokenSecurity, chain.safetyApis.honeypot]);
         if (lockers.has('unicrypt')) {
             routeHttp('https://api.unicrypt.network/api/v2/locker/pair/', (req) => {
-                if (!req.url.toLowerCase().startsWith(`https://api.unicrypt.network/api/v2/locker/pair/${pair.toLowerCase()}?`)) return { status: 404, data: { message: 'not found' } };
+                if (!req.url.toLowerCase().startsWith(`https://api.unicrypt.network/api/v2/locker/pair/${pair.toLowerCase()}?`))
+                    return { status: 404, data: { message: 'not found' } };
                 return { data: { locks: [{ unlock_date: lockUntil(), amount: lpSupply.toString() }] } };
             });
         }
         if (lockers.has('mudra')) {
             routeHttp('https://api.mudra.website/api/v1/locker/pair/', (req) => {
-                if (req.url.toLowerCase() !== `https://api.mudra.website/api/v1/locker/pair/${pair.toLowerCase()}`) return { status: 404, data: { message: 'not found' } };
+                if (req.url.toLowerCase() !== `https://api.mudra.website/api/v1/locker/pair/${pair.toLowerCase()}`)
+                    return { status: 404, data: { message: 'not found' } };
                 return { data: { data: { locks: [{ unlockDate: lockUntil(), amount: lpSupply.toString() }] } } };
             });
         }
@@ -1087,17 +1150,67 @@ export async function createScenario<D extends ScenarioDexType>(opts: ScenarioOp
             routeHttp(`https://api.gopluslabs.io/api/v1/token_security/${chainId}`, (req) => {
                 if (req.url !== `https://api.gopluslabs.io/api/v1/token_security/${chainId}`) return { status: 404, data: { message: 'not found' } };
                 const asked = String(httpGet('contract_addresses', req) ?? '').toLowerCase();
-                const base = { is_honeypot: '0', buy_tax: '0', sell_tax: '0', is_open_source: '1', is_proxy: '0', is_mintable: '0', owner_address: '', total_supply: '' };
+                const base = {
+                    is_honeypot: '0',
+                    buy_tax: '0',
+                    sell_tax: '0',
+                    is_open_source: '1',
+                    is_proxy: '0',
+                    is_mintable: '0',
+                    owner_address: '',
+                    total_supply: '',
+                };
                 if (asked === token.toLowerCase()) {
                     // Plan 24-11 (for AUD-BUY-028): the locked holder is the scenario's lock custodian
                     // (the contract the pair's LP balance read names), and its balance and lock
                     // amount are the whole LP supply in decimal LP tokens, as GoPlus writes amounts.
                     const lpTokens = formatUnits(lpSupply, 18);
-                    const lpHolder = { address: lpLockCustodian.toLowerCase(), tag: 'locker', is_contract: 1, balance: lpTokens, percent: '1', is_locked: 1, locked_detail: [{ amount: lpTokens, end_time: String(lockUntil()), opt_time: String(Math.floor(Date.now() / 1000)) }] };
-                    return { data: { code: 1, message: 'OK', result: { [asked]: { ...base, token_name: 'Realpath Launch Token', token_symbol: 'RPLT', total_supply: (tokenSupply / 10n ** 18n).toString(), is_in_dex: '1', lp_holder_count: '1', lp_total_supply: lpTokens, lp_holders: [lpHolder], dex: [{ liquidity_type: dex.dexType === 'v2' ? 'UniV2' : 'UniV3', name: dex.name, pair: pair.toLowerCase() }] } } } };
+                    const lpHolder = {
+                        address: lpLockCustodian.toLowerCase(),
+                        tag: 'locker',
+                        is_contract: 1,
+                        balance: lpTokens,
+                        percent: '1',
+                        is_locked: 1,
+                        locked_detail: [{ amount: lpTokens, end_time: String(lockUntil()), opt_time: String(Math.floor(Date.now() / 1000)) }],
+                    };
+                    return {
+                        data: {
+                            code: 1,
+                            message: 'OK',
+                            result: {
+                                [asked]: {
+                                    ...base,
+                                    token_name: 'Realpath Launch Token',
+                                    token_symbol: 'RPLT',
+                                    total_supply: (tokenSupply / 10n ** 18n).toString(),
+                                    is_in_dex: '1',
+                                    lp_holder_count: '1',
+                                    lp_total_supply: lpTokens,
+                                    lp_holders: [lpHolder],
+                                    dex: [{ liquidity_type: dex.dexType === 'v2' ? 'UniV2' : 'UniV3', name: dex.name, pair: pair.toLowerCase() }],
+                                },
+                            },
+                        },
+                    };
                 }
                 if (asked === pair.toLowerCase()) {
-                    return { data: { code: 1, message: 'OK', result: { [asked]: { ...base, token_name: 'Uniswap V2', token_symbol: 'UNI-V2', total_supply: (lpSupply / 10n ** 18n).toString(), is_in_dex: '0', dex: [] } } } };
+                    return {
+                        data: {
+                            code: 1,
+                            message: 'OK',
+                            result: {
+                                [asked]: {
+                                    ...base,
+                                    token_name: 'Uniswap V2',
+                                    token_symbol: 'UNI-V2',
+                                    total_supply: (lpSupply / 10n ** 18n).toString(),
+                                    is_in_dex: '0',
+                                    dex: [],
+                                },
+                            },
+                        },
+                    };
                 }
                 return { data: { code: 1, message: 'OK', result: {} } };
             });
@@ -1115,12 +1228,16 @@ export async function createScenario<D extends ScenarioDexType>(opts: ScenarioOp
                 harnessState().timeline?.record({ kind: 'relay', relay: 'bloxroute', url: req.url, method: String(body.method), params: body.params });
                 if (req.method !== 'post' || req.url.replace(/\/$/, '') !== endpoint.replace(/\/$/, '')) return { status: 404, data: { message: 'not found' } };
                 if (!headers.Authorization || headers.Authorization !== process.env.BLOXROUTE_AUTH_HEADER) {
-                    return { status: 401, data: { jsonrpc: '2.0', id, error: { code: 401, message: 'Unauthorized', data: 'account must have a valid Authorization header' } } };
+                    return {
+                        status: 401,
+                        data: { jsonrpc: '2.0', id, error: { code: 401, message: 'Unauthorized', data: 'account must have a valid Authorization header' } },
+                    };
                 }
                 if (body.method === 'ping') return { data: { jsonrpc: '2.0', id, result: { pong: new Date(Date.now()).toISOString() } } };
                 if (body.method === 'bsc_private_tx') {
                     const raw = body.params?.transaction;
-                    if (typeof raw !== 'string') return { data: { jsonrpc: '2.0', id, error: { code: -32602, message: 'Invalid params', data: 'transaction is required' } } };
+                    if (typeof raw !== 'string')
+                        return { data: { jsonrpc: '2.0', id, error: { code: -32602, message: 'Invalid params', data: 'transaction is required' } } };
                     // bloXroute answers with the hash, hex without the 0x prefix.
                     const hash = node.acceptRelayTransaction(raw.startsWith('0x') ? raw : `0x${raw}`, 'bloxroute');
                     return { data: { jsonrpc: '2.0', id, result: { txHash: hash.slice(2) } } };
@@ -1137,7 +1254,12 @@ export async function createScenario<D extends ScenarioDexType>(opts: ScenarioOp
             const nonce = node.minedCount(deployer.address);
             const base = { chainId, nonce, to, value, gasLimit, data };
             if (profile.baseFeePerGas === 0n) return deployer.signTransaction({ ...base, type: 0, gasPrice: 3n * 1_000_000_000n });
-            return deployer.signTransaction({ ...base, type: 2, maxFeePerGas: profile.baseFeePerGas * 4n + 2n * 1_000_000_000n, maxPriorityFeePerGas: profile.priorityFeePerGas });
+            return deployer.signTransaction({
+                ...base,
+                type: 2,
+                maxFeePerGas: profile.baseFeePerGas * 4n + 2n * 1_000_000_000n,
+                maxPriorityFeePerGas: profile.priorityFeePerGas,
+            });
         };
         let fired = false;
         const once = (what: string): void => {
@@ -1147,10 +1269,20 @@ export async function createScenario<D extends ScenarioDexType>(opts: ScenarioOp
         const fireNewPair = async (): Promise<{ block: number; log: FakeLog }> => {
             if (dex.dexType !== 'v2') throw new Error('fireNewPair: this is a V3 scenario (use fireNewPool)');
             once('fireNewPair');
-            const data = UNISWAP_V2_ROUTER.encodeFunctionData('addLiquidityETH', [token, reserves.token, reserves.token, reserves.weth, deployer.address, deadline()]);
+            const data = UNISWAP_V2_ROUTER.encodeFunctionData('addLiquidityETH', [
+                token,
+                reserves.token,
+                reserves.token,
+                reserves.weth,
+                deployer.address,
+                deadline(),
+            ]);
             const hash = node.addForeignTransaction(await signLaunch(dex.routerAddress, data, reserves.weth, 4_000_000n));
             const encoded = UNISWAP_V2_FACTORY.encodeEventLog('PairCreated', [token0, token1, pair, 1n]);
-            const block = node.mine({ include: [hash], logs: [{ address: dex.factoryAddress, topics: encoded.topics, data: encoded.data, transactionHash: hash }] });
+            const block = node.mine({
+                include: [hash],
+                logs: [{ address: dex.factoryAddress, topics: encoded.topics, data: encoded.data, transactionHash: hash }],
+            });
             const log = node.logs.find((l) => l.transactionHash === hash && l.address === dex.factoryAddress.toLowerCase())!;
             return { block, log };
         };
@@ -1186,7 +1318,26 @@ export async function createScenario<D extends ScenarioDexType>(opts: ScenarioOp
             return { block, poolCreated, mint };
         };
 
-        const scenario: Scenario<D> = { node, graph, registry, ctx, chain: chainName, dex: dex as ScenarioDex<D>, token, pair, feeTier, checker, wallet, weth, reserves, lpLockCustodian, timeline, fireNewPair, fireNewPool, dispose };
+        const scenario: Scenario<D> = {
+            node,
+            graph,
+            registry,
+            ctx,
+            chain: chainName,
+            dex: dex as ScenarioDex<D>,
+            token,
+            pair,
+            feeTier,
+            checker,
+            wallet,
+            weth,
+            reserves,
+            lpLockCustodian,
+            timeline,
+            fireNewPair,
+            fireNewPool,
+            dispose,
+        };
         SCENARIO_INTERNALS.set(scenario, { built, db: dbOpt, chainName, dexName: dex.name, isDisposed: () => disposed });
         return scenario;
     } catch (e) {
@@ -1196,7 +1347,8 @@ export async function createScenario<D extends ScenarioDexType>(opts: ScenarioOp
         } catch (d) {
             teardown = d;
         }
-        if (teardown !== undefined) throw new AggregateError([e, teardown], `createScenario failed and its cleanup also failed: ${e instanceof Error ? e.message : String(e)}`);
+        if (teardown !== undefined)
+            throw new AggregateError([e, teardown], `createScenario failed and its cleanup also failed: ${e instanceof Error ? e.message : String(e)}`);
         throw e;
     }
 }
@@ -1228,7 +1380,9 @@ export async function restartGraph<D extends ScenarioDexType>(scenario: Scenario
     if (!internals) throw new Error('restartGraph: this object was not made by createScenario');
     if (internals.isDisposed()) throw new Error('restartGraph: the scenario was already disposed');
     if (internals.db === 'memory') {
-        throw new Error('restartGraph: this scenario runs on an in-memory database, which no restart can keep; create it with db: { file: createTempDbFile() }');
+        throw new Error(
+            'restartGraph: this scenario runs on an in-memory database, which no restart can keep; create it with db: { file: createTempDbFile() }',
+        );
     }
     const { built } = internals;
     const st = harnessState();
@@ -1291,7 +1445,8 @@ export async function restartGraph<D extends ScenarioDexType>(scenario: Scenario
     const registry = graph.chainRegistry.buildChainRegistry();
     const chain = registry.get(internals.chainName);
     if (!chain || !chain.enabled) throw new Error(`restartGraph: the ${internals.chainName} chain is not enabled after the restart`);
-    if (built.node && chain.chainId !== built.node.chainId) throw new Error(`restartGraph: the ${internals.chainName} template is chain ${chain.chainId}, the scenario node is ${built.node.chainId}`);
+    if (built.node && chain.chainId !== built.node.chainId)
+        throw new Error(`restartGraph: the ${internals.chainName} template is chain ${chain.chainId}, the scenario node is ${built.node.chainId}`);
     if (chain.honeypotChecker.deployedAddress?.toLowerCase() !== scenario.checker.toLowerCase()) {
         throw new Error(`restartGraph: the checker address changed across the restart (${chain.honeypotChecker.deployedAddress} vs ${scenario.checker})`);
     }

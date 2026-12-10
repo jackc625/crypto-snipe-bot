@@ -5,6 +5,11 @@
 // nothing reaches Telegram: axios.post is redirected to a loopback fake here, and the rails
 // deny Telegram underneath even if the redirect were removed.
 //
+// Phase 25 plan 25-15 (CLEAN-04, SPEC R5): it loads what an entry point loads, in order: the plain
+// env entry module first (src/env/load.ts, the one src/ site that reads .env), then the config module,
+// then the notifier. The fake .env loads with the first; the config module and the notifier load it
+// no more (configLoadedEnv and notifierLoadedEnv are false), and the notifier posts as before.
+//
 // Prints one JSON line last. Exit 3 if VITEST is set or the rails are missing; exit 4 if a
 // target module fails to import.
 
@@ -44,6 +49,8 @@ async function main(): Promise<void> {
     }
 
     // test/rails/probes/ is three levels below the repo root.
+    load('../../../src/env/load', () => require('../../../src/env/load'));
+    const loaderLoadedEnv = loaded();
     load('../../../src/config', () => require('../../../src/config'));
     const configLoadedEnv = loaded();
     const notifier = load('../../../src/utils/notifier', () => require('../../../src/utils/notifier')) as {
@@ -91,6 +98,7 @@ async function main(): Promise<void> {
     process.stdout.write(
         `\n${JSON.stringify({
             vitest: Boolean(process.env.VITEST),
+            loaderLoadedEnv,
             configLoadedEnv,
             notifierLoadedEnv,
             calls,

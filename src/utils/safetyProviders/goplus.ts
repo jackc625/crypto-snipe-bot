@@ -23,17 +23,17 @@ const GOPLUS_BASE_URL = 'https://api.gopluslabs.io/api/v1';
  */
 export interface GoPlusLpHolder {
     address: string;
-    is_locked: string | number;    // "1" / 1 locked, "0" / 0 not
-    percent: string | number;      // fraction of the LP supply, 1 = 100%
+    is_locked: string | number; // "1" / 1 locked, "0" / 0 not
+    percent: string | number; // fraction of the LP supply, 1 = 100%
     locked_detail?: Array<{ amount?: string; end_time: string; opt_time?: string }>;
 }
 
 export interface GoPlusTokenResult {
-    is_honeypot?: string;          // '0' or '1'
-    buy_tax?: string;              // percentage string
-    sell_tax?: string;             // percentage string
-    is_open_source?: string;       // '0' or '1'
-    is_proxy?: string;             // '0' or '1'
+    is_honeypot?: string; // '0' or '1'
+    buy_tax?: string; // percentage string
+    sell_tax?: string; // percentage string
+    is_open_source?: string; // '0' or '1'
+    is_proxy?: string; // '0' or '1'
     lp_holders?: GoPlusLpHolder[];
     /** The token's DEX pools ("pair" is the pool address); an empty array when is_in_dex is "0". */
     dex?: Array<{ liquidity_type?: string; name?: string; liquidity?: string; pair?: string }>;
@@ -59,10 +59,11 @@ async function fetchGoPlusTokenSecurity(chainId: number, tokenAddress: string): 
     try {
         const timeoutMs = rpcTimeoutMs();
         const { data } = await withTimeout(
-            () => axios.get(`${GOPLUS_BASE_URL}/token_security/${chainId}`, {
-                params: { contract_addresses: tokenAddress },
-                timeout: timeoutMs,
-            }),
+            () =>
+                axios.get(`${GOPLUS_BASE_URL}/token_security/${chainId}`, {
+                    params: { contract_addresses: tokenAddress },
+                    timeout: timeoutMs,
+                }),
             timeoutMs,
             'goplus token security',
         );
@@ -120,7 +121,10 @@ export async function goplusLocks(ctx: ChainContext, tokenAddress: string, pairA
     const pair = pairAddress.toLowerCase();
     const listsPair = (result.dex ?? []).some((d) => typeof d.pair === 'string' && d.pair.toLowerCase() === pair);
     if (!listsPair) {
-        ctx.log.warn({ op: 'safety.lock.goplus-pair-not-listed', token: tokenAddress, pair: pairAddress, check: 'goplus' }, 'GoPlus lists no lock data for this pair, counting no GoPlus lock');
+        ctx.log.warn(
+            { op: 'safety.lock.goplus-pair-not-listed', token: tokenAddress, pair: pairAddress, check: 'goplus' },
+            'GoPlus lists no lock data for this pair, counting no GoPlus lock',
+        );
         return [];
     }
 
@@ -137,7 +141,13 @@ export async function goplusLocks(ctx: ChainContext, tokenAddress: string, pairA
             const amount = lpBaseUnits(detail.amount);
             const end = parseInt(String(detail.end_time), 10);
             const unlockTs = Number.isFinite(end) ? end : null;
-            records.push({ provider: 'goplus', locker, lockKey: `${amount === null ? 'null' : amount.toString()}:${unlockTs === null ? 'null' : String(unlockTs)}`, amount, unlockTs });
+            records.push({
+                provider: 'goplus',
+                locker,
+                lockKey: `${amount === null ? 'null' : amount.toString()}:${unlockTs === null ? 'null' : String(unlockTs)}`,
+                amount,
+                unlockTs,
+            });
         }
     }
     return records;

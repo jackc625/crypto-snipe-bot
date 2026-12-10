@@ -36,22 +36,14 @@
  *              passed its signal to withNonceLock is then removed from the lock queue at the same
  *              instant the caller gives up, so it never signs later.
  */
-export async function withTimeout<T>(
-    op: () => Promise<T>,
-    ms: number,
-    label: string,
-    opts: { abort?: AbortController } = {},
-): Promise<T> {
+export async function withTimeout<T>(op: () => Promise<T>, ms: number, label: string, opts: { abort?: AbortController } = {}): Promise<T> {
     let timer: ReturnType<typeof setTimeout>;
     const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(
-            () => {
-                const err = new Error(`RPC timeout after ${ms}ms: ${label}`);
-                opts.abort?.abort(err);
-                reject(err);
-            },
-            ms,
-        );
+        timer = setTimeout(() => {
+            const err = new Error(`RPC timeout after ${ms}ms: ${label}`);
+            opts.abort?.abort(err);
+            reject(err);
+        }, ms);
         // Never let the timeout timer keep the Node process alive (T-21.2-TIMER-LEAK).
         // `unref` exists on Node's Timeout but is absent on some shims, so guard it.
         if (timer.unref) timer.unref();

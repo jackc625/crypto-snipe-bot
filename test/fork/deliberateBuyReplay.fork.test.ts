@@ -89,6 +89,20 @@ import { resolveForkRpcUrl } from './helpers/forkRpcUrl';
 
 const PROVIDER_URL = 'http://127.0.0.1:8545';
 const FORK_RPC = resolveForkRpcUrl();
+// Plan 25-26: after every hardhat_reset the next block's base fee is set to FORK_BASE_FEE_WEI, as
+// test/fork/phase24/production-sell-replay.fork.test.ts pins it, and that block is mined so the
+// latest block carries it. The bot prices every send from the latest block's base fee and refuses
+// one above the chain's total gas-price ceiling (ETH_MAX_GAS_PRICE_GWEI, 100 gwei in test/.env.test,
+// plan 24-12); the 2023 pinned blocks' own base fees can be above it. Pool and token state stay
+// the pinned block's.
+const FORK_BASE_FEE_WEI = ethers.parseUnits('10', 'gwei');
+
+/** After a pin: the next block's base fee, mined, so the bot's fee read sees it (see FORK_BASE_FEE_WEI). */
+async function pinForkBaseFee(p: ethers.JsonRpcProvider): Promise<void> {
+    await p.send('hardhat_setNextBlockBaseFeePerGas', [ethers.toQuantity(FORK_BASE_FEE_WEI)]);
+    await p.send('evm_mine', []);
+}
+
 const WETH = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
 
 // Reuse the proven LADYS V2 fixture from Plan 21-03's realLaunches replay: an
@@ -111,7 +125,6 @@ interface LaunchFixture {
 describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork wiring (STOP-THE-LINE-05-B)', () => {
     let provider: ethers.JsonRpcProvider;
     let wallet: ethers.Wallet;
-    let chainGuardOk = false;
 
     // Imported lazily AFTER DB_PATH is set (so they bind to the temp DB).
     /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -119,6 +132,7 @@ describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork
     let chainRegistry: any;
     let exitManager: any;
     let detector: any;
+    let registry: any;
     let readDb: any;
     /* eslint-enable @typescript-eslint/no-explicit-any */
 
@@ -127,15 +141,8 @@ describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork
 
         // D-GATE-BOTH-LAYERS layer b: guard BEFORE any transaction. NEVER run
         // against real mainnet without ALLOW_REAL_MAINNET=1.
-        try {
-            await requireRealMainnetGate(provider);
-            chainGuardOk = true;
-        } catch (err) {
-            // eslint-disable-next-line no-console
-            console.warn(`realMainnetGate blocked: ${(err as Error).message}`);
-            chainGuardOk = false;
-            return;
-        }
+        // Plan 25-06 (AC-29): a tripped gate throws out of this hook, failing the file.
+        await requireRealMainnetGate(provider);
 
         // Fork-only signer (D-TEST-WALLET-FORKONLY): the throwaway Hardhat
         // account #0 key, NEVER the funded prod wallet key.
@@ -145,6 +152,7 @@ describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork
         chainRegistry = await import('../../src/chainRegistry');
         exitManager = await import('../../src/utils/exitManager');
         detector = await import('../../src/anti-rug/detector');
+        registry = await import('../../src/anti-rug/registry');
 
         // Independent read-only handle to assert the DB row (the ground-truth
         // observable). A SEPARATE connection proves the row is durable on disk,
@@ -153,7 +161,14 @@ describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork
         readDb = new Database(process.env.DB_PATH as string, { readonly: true });
     }, 120000);
 
-    afterAll(() => {
+    afterAll(async () => {
+        // 25-REVIEW IN-70 (as captureRehearsal, plan 25-26): the test body stops interval mining; if an
+        // assertion failed before that, stop it here so it does not run on into the next fork file.
+        try {
+            await provider?.send('evm_setIntervalMining', [0]);
+        } catch {
+            /* best-effort */
+        }
         try {
             readDb?.close();
         } catch {
@@ -177,9 +192,15 @@ describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         ctx: any;
     } {
+        // Plan 25-26: the chain is the bot's own registry chain (test/.env.test), so every field the
+        // registry derives is the production one: gas carries plan 24-12's ceilings and tip floor/step
+        // (5eb04cf4, 9ba6384e), which the template alone lacks. Only the test's own choices below
+        // override it, as test/fork/phase24/production-sell-replay.fork.test.ts builds its chain.
+        const eth = chainRegistry.buildChainRegistry().get('eth');
+        if (!eth) throw new Error('deliberateBuyReplay setup: buildChainRegistry has no eth chain');
         const template = chainRegistry.CHAIN_TEMPLATES.eth;
         const chain = {
-            ...template,
+            ...eth,
             enabled: true,
             mevStrategy: 'passthrough' as const,
             mevConfig: { kind: 'passthrough' as const },
@@ -188,7 +209,6 @@ describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork
             minLiquidityThreshold: template.defaultMinLiquidityThreshold,
             gasBuffer: template.defaultGasBuffer,
             blockAgeToleranceSec: template.defaultBlockAgeToleranceSec,
-            gas: template.gas,
             honeypotChecker: {
                 method: 'on-chain-contract' as const,
                 deployedAddress: undefined as string | undefined,
@@ -196,6 +216,7 @@ describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork
                 maxSellTaxBps: 10000,
             },
             antiRug: {
+                ...eth.antiRug,
                 liveExecute: false,
                 lpRemovalPct: 50,
                 confirmBlocks: 0,
@@ -225,9 +246,9 @@ describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         ctx: any,
     ): { dexType: string; name: string; routerAddress: string; factoryAddress: string } {
-        return (
-            ctx.chain.dexes as Array<{ dexType: string; name: string; routerAddress: string; factoryAddress: string }>
-        ).find((d) => d.dexType === 'v2' && d.name === 'uniswap-v2') as {
+        return (ctx.chain.dexes as Array<{ dexType: string; name: string; routerAddress: string; factoryAddress: string }>).find(
+            (d) => d.dexType === 'v2' && d.name === 'uniswap-v2',
+        ) as {
             dexType: string;
             name: string;
             routerAddress: string;
@@ -241,14 +262,6 @@ describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork
     // (c) the position registered for anti-rug, (d) the exit monitor armed.
     // =====================================================================
     it('deliberate buy LANDS on the fork and wires register -> monitor: real hash + trades row + anti-rug registered + exit monitor armed', async () => {
-        if (!chainGuardOk) {
-            // env condition (the captureRehearsal precedent): the fork node was
-            // unavailable / reported chainId 1 without the opt-in. NOT a code
-            // regression — the test body is correct and runs when a fork RPC is up.
-            console.warn('chainGuardOk=false — skipping (real-mainnet gate / fork RPC unavailable).');
-            return;
-        }
-
         const fixture: LaunchFixture = JSON.parse(fs.readFileSync(LADYS_FIXTURE, 'utf-8'));
         const forkBlock = fixture.settledForkBlock ?? fixture.forkBlockNumber;
         expect(forkBlock, 'LADYS fixture must carry a resolved fork pin').not.toBeNull();
@@ -258,10 +271,8 @@ describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork
         // interval-mine so the passthrough strategy's tx.wait(3) confirmations
         // advance (default automine = 1 block/tx would hang the buy on confs 2-3).
         await provider.send('hardhat_reset', [{ forking: { jsonRpcUrl: FORK_RPC, blockNumber: forkBlock } }]);
-        await provider.send('hardhat_setBalance', [
-            wallet.address,
-            '0x' + ethers.parseEther('1000000').toString(16),
-        ]);
+        await pinForkBaseFee(provider);
+        await provider.send('hardhat_setBalance', [wallet.address, '0x' + ethers.parseEther('1000000').toString(16)]);
         await provider.send('evm_setIntervalMining', [500]);
 
         const { ctx } = buildForkChainContext();
@@ -299,33 +310,23 @@ describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork
                 `SELECT id, tx_hash, action, pool_type FROM trades
                  WHERE token = ? AND action = 'buy' ORDER BY id DESC LIMIT 1`,
             )
-            .get(token.toLowerCase()) as
-            | { id: number; tx_hash: string | null; action: string; pool_type: string | null }
-            | undefined;
+            .get(token.toLowerCase()) as { id: number; tx_hash: string | null; action: string; pool_type: string | null } | undefined;
         expect(buyRow, 'the deliberate buy must have produced a trades buy row').toBeTruthy();
-        expect(buyRow!.tx_hash, 'the trades row must carry the REAL on-chain hash, not a mev_bundle placeholder').toBe(
-            returnedHash,
-        );
+        expect(buyRow!.tx_hash, 'the trades row must carry the REAL on-chain hash, not a mev_bundle placeholder').toBe(returnedHash);
         expect(buyRow!.tx_hash).not.toBe('mev_bundle');
         const tradeId = buyRow!.id;
 
         // (c) The position is REGISTERED for anti-rug (recordAndArmDeliberateBuy ->
         // armPositionMonitoring -> registerAntiRugPosition; the fork pair resolves
         // via the dex factory). Read the engine's OWN registry (the ground truth).
-        const registered = detector
-            .getRegisteredPositions('eth')
-            .some((p: { tradeId: number }) => p.tradeId === tradeId);
-        expect(registered, 'the landed deliberate buy must register the position for anti-rug (tradeId in the registry)').toBe(
-            true,
-        );
+        const registered = registry.getRegisteredPositions('eth').some((p: { tradeId: number }) => p.tradeId === tradeId);
+        expect(registered, 'the landed deliberate buy must register the position for anti-rug (tradeId in the registry)').toBe(true);
 
         // (d) The EXIT MONITOR is ARMED for {chain, token} (armPositionMonitoring ->
         // startExitMonitor). hasExitMonitorTimer reads the live timer registry —
         // the routine poll interval is running on the held position.
         const monitorArmed = exitManager.hasExitMonitorTimer('eth', token);
-        expect(monitorArmed, 'the landed deliberate buy must arm the exit monitor (routine poll timer registered)').toBe(
-            true,
-        );
+        expect(monitorArmed, 'the landed deliberate buy must arm the exit monitor (routine poll timer registered)').toBe(true);
 
         // --- TEARDOWN: stop the live monitor + interval mining and reset the
         // anti-rug registry so no timer / registration / HTTP-poll closure leaks
@@ -342,16 +343,10 @@ describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork
         // the next-snipe getBundleStatsV2 telemetry. The Task-2 operator checkpoint
         // records that posture.
         const usedPassthrough = ctx.chain.mevStrategy === 'passthrough';
-        expect(usedPassthrough, 'fork rehearsal uses passthrough (no relay) — LIVE inclusion closes on the 21-07 retry').toBe(
-            true,
-        );
+        expect(usedPassthrough, 'fork rehearsal uses passthrough (no relay) — LIVE inclusion closes on the 21-07 retry').toBe(true);
     }, 240000);
 
     it('drives the REAL executeDeliberateBuy (not a mock) — handler-export sanity', () => {
-        if (!chainGuardOk) {
-            console.warn('chainGuardOk=false — skipping handler-export sanity.');
-            return;
-        }
         // The wiring proof drives the REAL exported engine path. This guards the
         // acceptance criterion that executeDeliberateBuy (the real bot.ts path) is
         // the buy mechanism under rehearsal — not a mock / manual swap.

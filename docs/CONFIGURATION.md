@@ -1,8 +1,9 @@
 <!-- generated-by: gsd-doc-writer -->
 # Configuration
 
-The crypto-snipe-bot is configured exclusively through environment variables loaded via
-`dotenv` in `src/config.ts`. Copy `.env.example` to `.env` and fill in values before
+The crypto-snipe-bot is configured exclusively through environment variables. `.env` is loaded once, by
+`src/env/loadEnv.ts`, which `src/main.ts` and each script import first (through
+`src/env/load.ts` or `src/env/loadLegacyLogOrder.ts`); a value already set in the shell wins. Copy `.env.example` to `.env` and fill in values before
 starting the bot. Startup validation (`validateEnvVars()` in `src/config.ts`) exits the
 process with a fatal log if any required variable is missing.
 
@@ -155,8 +156,8 @@ configuration:
 - `tsconfig.json`, `tsconfig.bot.json` — TypeScript compilation settings.
 - `vitest.config.ts` — test runner configuration.
 - `eslint.config.mjs` — linting rules.
-- `hardhat.config.ts` — Hardhat network and compiler settings for the `contracts/`
-  directory.
+- `contracts/hardhat.config.ts` — Hardhat network and compiler settings for the standalone
+  `contracts/` package (its own `package.json` and `tsconfig.json`).
 
 ## Required vs Optional Settings
 
@@ -224,8 +225,8 @@ Recommended approach for running against different environments:
 1. Maintain a single `.env` file per deployment/machine.
 2. Use a secret manager or host-level environment variables for production secrets instead
    of committing `.env` files. The top-level `.env` is gitignored.
-3. For local testing, `vitest.config.ts` loads `.env` via dotenv so unit and integration
-   tests see the same variables as the bot runtime.
+3. Tests never load `.env`: the SAFE-02 test rails (`test/rails/`) remove the app keys, load
+   the inert sentinels in `test/.env.test`, and block any read of the real `.env`.
 
 <!-- VERIFY: Production deployment target and secret management mechanism (no deploy config present in repo) -->
 <!-- VERIFY: Whether production uses a specific ETH_RPC_URL/ALCHEMY_URL provider beyond the example Alchemy URL -->

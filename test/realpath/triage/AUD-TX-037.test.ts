@@ -21,45 +21,56 @@ import { opEntries } from './fixtures/AUD-EXIT-002-position';
 import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock';
 import { driveEth, heldTAndDeliberatePublic } from './fixtures/AUD-TX-036-takeover';
 
-describe('AUD-TX-037: the takeover lends one chain\'s settling nonce to another chain\'s anti-rug op', () => {
-    it('cross-chain-op-lent-the-settling-nonce: an ETH public buy settles under the wallet lock and a BSC anti-rug op of the same wallet queues; the BSC op runs on its own lock, lent nothing', { timeout: 300_000 }, async (ctx) => {
-        const w = await heldTAndDeliberatePublic();
-        const { sc } = w;
-        const wallet = sc.wallet.address;
-        const withNonceLock = await graphWithNonceLock();
-        const lockMod = await import('../../../src/utils/nonceAuthority');
-        const settleMod = await import('../../../src/utils/txSettle');
-        const lentFrom = opEntries('nonce.lock.lent').length;
+describe("AUD-TX-037: the takeover lends one chain's settling nonce to another chain's anti-rug op", () => {
+    it(
+        'cross-chain-op-lent-the-settling-nonce: an ETH public buy settles under the wallet lock and a BSC anti-rug op of the same wallet queues; the BSC op runs on its own lock, lent nothing',
+        { timeout: 300_000 },
+        async (ctx) => {
+            const w = await heldTAndDeliberatePublic();
+            const { sc } = w;
+            const wallet = sc.wallet.address;
+            const withNonceLock = await graphWithNonceLock();
+            const lockMod = await import('../../../src/utils/nonceAuthority');
+            const settleMod = await import('../../../src/utils/txSettle');
+            const lentFrom = opEntries('nonce.lock.lent').length;
 
-        // The BSC chain's anti-rug op of the same wallet: it records what its body was handed and returns.
-        let ran = false;
-        let grantSeen = false;
-        let grantChain: string | null = null;
-        let ethBuyStillSettling: boolean | null = null;
-        const bscOp = withNonceLock('bsc', wallet, async () => {
-            ran = true;
-            ethBuyStillSettling = w.buyResult() === undefined;
-            const grant = lockMod.currentNonceLockScope('bsc', wallet)?.takeoverGrant() ?? null;
-            grantSeen = grant !== null;
-            grantChain = settleMod.takeoverPayloadOf(grant)?.chain ?? null;
-        }, { lane: 'priority', op: 'antirug.sell' });
-        let bscDone = false;
-        bscOp.then(
-            () => (bscDone = true),
-            () => (bscDone = true),
-        );
-        await driveEth(sc, { forMs: 30_000, held: w.held, mode: 'miss', until: () => bscDone });
-        const lentTo = opEntries('nonce.lock.lent').slice(lentFrom).map((e) => e.taker);
-        const snapshot = { ran, ethBuyStillSettling, lentTo, grantSeen, grantChain };
-        // Tidy: the ETH buy lands, so its settle ends and the wallet lock is released.
-        w.held.clear();
-        await driveEth(sc, { forMs: 120_000, held: w.held, mode: 'land', until: () => w.buyResult() !== undefined });
+            // The BSC chain's anti-rug op of the same wallet: it records what its body was handed and returns.
+            let ran = false;
+            let grantSeen = false;
+            let grantChain: string | null = null;
+            let ethBuyStillSettling: boolean | null = null;
+            const bscOp = withNonceLock(
+                'bsc',
+                wallet,
+                async () => {
+                    ran = true;
+                    ethBuyStillSettling = w.buyResult() === undefined;
+                    const grant = lockMod.currentNonceLockScope('bsc', wallet)?.takeoverGrant() ?? null;
+                    grantSeen = grant !== null;
+                    grantChain = settleMod.takeoverPayloadOf(grant)?.chain ?? null;
+                },
+                { lane: 'priority', op: 'antirug.sell' },
+            );
+            let bscDone = false;
+            bscOp.then(
+                () => (bscDone = true),
+                () => (bscDone = true),
+            );
+            await driveEth(sc, { forMs: 30_000, held: w.held, mode: 'miss', until: () => bscDone });
+            const lentTo = opEntries('nonce.lock.lent')
+                .slice(lentFrom)
+                .map((e) => e.taker);
+            const snapshot = { ran, ethBuyStillSettling, lentTo, grantSeen, grantChain };
+            // Tidy: the ETH buy lands, so its settle ends and the wallet lock is released.
+            w.held.clear();
+            await driveEth(sc, { forMs: 120_000, held: w.held, mode: 'land', until: () => w.buyResult() !== undefined });
 
-        // closes-finding: AUD-TX-037
-        fixedBug(ctx, 'AUD-TX-037', {
-            claim: 'cross-chain-op-lent-the-settling-nonce',
-            correct: { ran: true, ethBuyStillSettling: true, lentTo: [], grantSeen: false, grantChain: null },
-            actual: snapshot,
-        });
-    });
+            // closes-finding: AUD-TX-037
+            fixedBug(ctx, 'AUD-TX-037', {
+                claim: 'cross-chain-op-lent-the-settling-nonce',
+                correct: { ran: true, ethBuyStillSettling: true, lentTo: [], grantSeen: false, grantChain: null },
+                actual: snapshot,
+            });
+        },
+    );
 });

@@ -10,13 +10,7 @@
  * `AntiRugMonitorState` union in src/anti-rug/types.ts; declared locally so
  * the dashboard tsconfig (separate ts root) is self-contained.
  */
-export type AntiRugMonitorState =
-  | 'live'
-  | 'dry-run'
-  | 'would-have-sold'
-  | 'exit-fired'
-  | 'halted'
-  | 'unmonitored';
+export type AntiRugMonitorState = 'live' | 'dry-run' | 'would-have-sold' | 'exit-fired' | 'halted' | 'unmonitored';
 
 /**
  * Per-signal evidence payload from the multi-signal AND-chain evaluator.
@@ -128,7 +122,7 @@ export interface CbResetPayload {
  */
 export interface PauseState {
   paused: boolean;
-  pausedAt: number | null;  // unix seconds
+  pausedAt: number | null; // unix seconds
   // 'unknown': GET /api/controls/pause failed closed (503: the bot could not read its pause row), plan 24-28 Task 5
   // (AUD-DASH-014); shown as paused.
   pausedBy: 'dashboard' | 'cli' | 'preflight' | 'manual' | 'emergency-sell' | 'unknown' | null;
@@ -168,7 +162,7 @@ export interface AntiRugStateUpdate {
 }
 
 export interface ExitStateInfo {
-  highWaterMark: number | null;     // null while the exit monitor has no price baseline yet (plan 24-17, D-29)
+  highWaterMark: number | null; // null while the exit monitor has no price baseline yet (plan 24-17, D-29)
   trailingActivated: boolean;
   partialTiersCompleted: number[];
   urgencyStartTs: number;
@@ -187,19 +181,19 @@ export interface Position {
   currency: string;
   entryPrice: number | null;
   currentPrice: number | null;
-  priceStale: boolean;              // D-03: true when no live value (plan 24-09 Task 11: there is no fallback value)
+  priceStale: boolean; // D-03: true when no live value (plan 24-09 Task 11: there is no fallback value)
   // Plan 24-09 Task 11 (AUD-API-016, D-21): the total liquidation value in wei of the amount still
   // held, or null with the reason ('quote-failed' | 'position-amount-unknown').
   valueWei?: string | null;
   valueReason?: 'quote-failed' | 'position-amount-unknown' | null;
-  unrealizedPnl: number | null;     // D-05: live unrealized P&L with net cost basis
+  unrealizedPnl: number | null; // D-05: live unrealized P&L with net cost basis
   pnl: number | null;
   buyCost: string | null;
   buyGas: string | null;
   buyTime: number;
   poolType: string;
   feeTier: number | null;
-  sellRevenue: number;              // Aggregated sell revenue from partial sells
+  sellRevenue: number; // Aggregated sell revenue from partial sells
   // Plan 24-09 (AUD-API-001, D-23): exit lifecycle from exit_state. 'exit_failed_held' = the
   // last exit failed and the wallet still holds the tokens; the position is still OPEN.
   exitStatus: string | null;
@@ -225,19 +219,19 @@ export interface Position {
 }
 
 export interface Trade {
-  id: number;                      // buy_id from API (React key)
+  id: number; // buy_id from API (React key)
   token: string;
   chain: string;
-  action: 'open' | 'closed';      // Derived from buy_status, not buy/sell action
-  pnl: number | null;             // Realized P&L (was: realizedPnl)
-  sellCount: number;              // D-02: count of sell + partial_sell events
-  buyTime: number;                // Always present (was: number | null)
+  action: 'open' | 'closed'; // Derived from buy_status, not buy/sell action
+  pnl: number | null; // Realized P&L (was: realizedPnl)
+  sellCount: number; // D-02: count of sell + partial_sell events
+  buyTime: number; // Always present (was: number | null)
   sellTime: number | null;
   durationHeld: number | null;
-  buyCost: string | null;         // Buy cost in ETH/BNB (was: amount)
-  buyGas: string | null;          // Buy gas cost (was: gasUsed)
-  sellRevenue: number;            // Aggregated sell revenue
-  sellGas: number;                // Aggregated sell gas
+  buyCost: string | null; // Buy cost in ETH/BNB (was: amount)
+  buyGas: string | null; // Buy gas cost (was: gasUsed)
+  sellRevenue: number; // Aggregated sell revenue
+  sellGas: number; // Aggregated sell gas
   poolType: string;
   feeTier: number | null;
 }
@@ -331,8 +325,8 @@ export interface HealthResponse {
     totalExposureByCurrency: Record<string, number>;
     dailyPnLByCurrency: Record<string, number>;
   };
-  telegramConnected: boolean;       // D-19: Telegram client connection status
-  telegramError: string | null;     // D-19: Error message when disconnected
+  telegramConnected: boolean; // D-19: Telegram client connection status
+  telegramError: string | null; // D-19: Error message when disconnected
   version: string;
 }
 

@@ -73,7 +73,9 @@ async function rejectOnResetSocket(url: string): Promise<{ errorListenersAtWrite
         await ticks();
         return {
             errorListenersAtWrite: socket.listenersAtWrite,
-            handlerLogged: recordedLogs().slice(from).some((l) => l.obj?.op === 'api.ws.upgrade-socket-error'),
+            handlerLogged: recordedLogs()
+                .slice(from)
+                .some((l) => l.obj?.op === 'api.ws.upgrade-socket-error'),
             errorEmitted: (socket.caught as (Error & { code?: string }) | null)?.code ?? null,
         };
     } finally {

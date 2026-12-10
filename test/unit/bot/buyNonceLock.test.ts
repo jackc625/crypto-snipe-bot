@@ -41,7 +41,14 @@ vi.mock('../../../src/utils/txManager', () => ({
 
 // Logger is module-level in bot.ts.
 vi.mock('../../../src/utils/logger', () => ({
-    logger: { child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() }), info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() },
+    logger: {
+        child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() }),
+        info: vi.fn(),
+        warn: vi.fn(),
+        debug: vi.fn(),
+        error: vi.fn(),
+        fatal: vi.fn(),
+    },
 }));
 
 // Silence the side-effecty leaves of the bot import graph that are irrelevant here.
@@ -69,7 +76,18 @@ function buildCtx() {
  * branch is deleted); each submit here is a V2 buy of its own token.
  */
 function intentFor(token: string): Parameters<typeof mod.submitBuyTx>[3] {
-    return { token, source: 'factory', poolType: 'v2', dexName: 'uniswap-v2', feeTier: null, pairOrPool: '0x2222222222222222222222222222222222222222', amountInWei: 10_000_000_000_000_000n, deadlineTs: Math.floor(Date.now() / 1000) + 60, id: null, reservation: null };
+    return {
+        token,
+        source: 'factory',
+        poolType: 'v2',
+        dexName: 'uniswap-v2',
+        feeTier: null,
+        pairOrPool: '0x2222222222222222222222222222222222222222',
+        amountInWei: 10_000_000_000_000_000n,
+        deadlineTs: Math.floor(Date.now() / 1000) + 60,
+        id: null,
+        reservation: null,
+    };
 }
 
 beforeEach(async () => {
@@ -92,10 +110,12 @@ describe('Phase 21.2 / WR-01 — the buy submit routes through the REAL withNonc
         // A deferred so the BUY body holds the lock until we release it — long
         // enough that a NON-serialized sell would slip its body in between.
         let releaseBuy: (() => void) | undefined;
-        const buyHeld = new Promise<void>((res) => { releaseBuy = res; });
+        const buyHeld = new Promise<void>((res) => {
+            releaseBuy = res;
+        });
         buySubmitImpl = async () => {
             order.push('buy:start');
-            await buyHeld;       // hold the lock
+            await buyHeld; // hold the lock
             order.push('buy:end');
             return '0xbuyhash';
         };
@@ -136,7 +156,12 @@ describe('Phase 21.2 / WR-01 — the buy submit routes through the REAL withNonc
     it('submitBuyTx returns the real hash from sendTxWithRetry', async () => {
         buySubmitImpl = async () => '0xrealbuyhash';
         const ctx = buildCtx() as unknown as Parameters<typeof mod.submitBuyTx>[0];
-        const hash = await mod.submitBuyTx(ctx, async () => ({ to: '0xr', data: '0x', value: 0n }), undefined, intentFor('0x00000000000000000000000000000000000000b2'));
+        const hash = await mod.submitBuyTx(
+            ctx,
+            async () => ({ to: '0xr', data: '0x', value: 0n }),
+            undefined,
+            intentFor('0x00000000000000000000000000000000000000b2'),
+        );
         expect(hash).toBe('0xrealbuyhash');
     });
 });

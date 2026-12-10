@@ -5,41 +5,45 @@
 
 `crypto-snipe-bot` uses **[Vitest](https://vitest.dev/) `^4.1.1`** as its sole JavaScript/TypeScript test runner, configured with the v8 coverage provider (`@vitest/coverage-v8 ^4.1.2`). Solidity contracts under `contracts/` are tested separately via the Hardhat toolbox (`hardhat ^2.26.0` plus `@nomicfoundation/hardhat-toolbox ^6.1.0`), but the npm test scripts described below cover the TypeScript test suite only.
 
-The Vitest configuration in `vitest.config.ts` declares **three independent test projects**:
+The Vitest configuration in `vitest.config.ts` declares **four independent test projects**:
 
 | Project | Source path | `testTimeout` | Notes |
 |---------|-------------|---------------|-------|
 | `unit` | `test/unit/**/*.test.ts` | 5000 ms | `mockReset: true`, Node environment |
 | `integration` | `test/integration/**/*.test.ts` | 15000 ms | `mockReset: true`, Node environment |
+| `realpath` | `test/realpath/**/*.test.ts` | 15000 ms | The real bot modules on a fake chain (`test/realpath/harness/setup.ts`) |
 | `fork` | `test/fork/**/*.test.ts` | 120000 ms | Spawns a forked Hardhat node via `test/fork/setup.ts` |
 
-`vitest.config.ts` calls `dotenv.config()` at module load, so any variable defined in `.env` (see `docs/CONFIGURATION.md`) is available to the test runtime. No additional setup is required beyond installing dependencies:
+Tests never load `.env`. Every project runs the SAFE-02 test rails first (`test/rails/setup.cjs`, or `test/rails/setup-fork.cjs` for `fork`): they delete the app keys from the environment, load the committed inert sentinels in `test/.env.test`, and block any read of the real `.env`, the live `data/` folder and the network. The fork project takes only `ETH_FORK_RPC_URL` and `ALLOW_REAL_MAINNET` from the shell. No additional setup is required beyond installing dependencies:
 
 ```bash
-npm install --legacy-peer-deps
+npm ci
 ```
 
-The `--legacy-peer-deps` flag matches the install step used by CI (`.github/workflows/test.yml`) and is necessary because of peer-dependency conflicts between several Hardhat plugins.
+This is the install step CI uses (`.github/workflows/test.yml`): it installs exactly the committed lockfile, with peer-dependency checks on.
 
 ### Fork-test prerequisites
 
-The `fork` project requires a JSON-RPC URL pointing to a real Ethereum mainnet node (Alchemy, Infura, etc.). Set **either** `ETH_FORK_RPC_URL` **or** `ALCHEMY_URL` in your environment before invoking `npm run test:fork`; the global setup hook in `test/fork/setup.ts` throws if neither is present. The setup hook also runs `npx hardhat compile --quiet` to produce contract artifacts and then spawns `npx hardhat node --fork <rpc> --port 8545`, waiting up to 30 s for the `Started HTTP` log line.
+The `fork` project requires a JSON-RPC URL pointing to a real Ethereum mainnet node (Alchemy, Infura, etc.). Set `ETH_FORK_RPC_URL` in your shell before invoking `npm run test:fork`; it is read from the shell only (never from `.env`, and there is no fallback to any other variable), and the global setup hook in `test/fork/setup.ts` throws if it is missing. The setup hook also runs `npx hardhat compile --quiet` to produce contract artifacts and then spawns `npx hardhat node --fork <rpc> --port 8545`, waiting up to 30 s for the `Started HTTP` log line.
 
 ## Running Tests
 
 The test commands are defined in `package.json` `scripts`:
 
 ```bash
-# Run all TypeScript tests (unit + integration + fork)
+# Run the default suite: unit + integration + realpath (the fork project is not included)
 npm test
+
+# Run every project, fork included (the fork tests need ETH_FORK_RPC_URL in the shell)
 npm run test:all
 
 # Run a single project
 npm run test:unit
 npm run test:integration
+npm run test:realpath
 npm run test:fork
 
-# Run the full suite with v8 coverage
+# Run unit + integration with v8 coverage
 npm run test:coverage
 ```
 
@@ -80,7 +84,6 @@ Reusable test inputs live in `test/fixtures/`:
 | File | Purpose |
 |------|---------|
 | `api.fixtures.ts` | Sample request/response payloads for dashboard API tests |
-| `chainConfig.ts` | Multi-chain configuration objects |
 | `exitEngine.fixtures.ts` | Position/exit-state inputs for the exit engine |
 | `receipt.fixtures.ts` | Synthetic transaction receipts for the receipt decoder |
 | `tokenSafety.fixtures.ts` | Honeypot/safety-provider response fixtures |
@@ -109,11 +112,11 @@ Coverage is collected from `src/**/*.ts` with `src/dashboard/**` and any `*.d.ts
 
 The repository ships a single GitHub Actions workflow at `.github/workflows/test.yml` (job name **`test`**, workflow name **`Tests`**). It runs on `push` and `pull_request` events targeting the `main` or `master` branches.
 
-Steps executed on `ubuntu-latest` with Node.js `22` and the npm cache enabled:
+Steps executed on `ubuntu-latest` with the Node version in `.nvmrc` and the npm cache enabled:
 
 1. `actions/checkout@v4`
-2. `actions/setup-node@v4` (Node 22, npm cache)
-3. `npm ci --legacy-peer-deps`
+2. `actions/setup-node@v4` (`node-version-file: '.nvmrc'`, npm cache)
+3. `npm ci`
 4. `npm run test:unit`
 5. `npm run test:integration`
 

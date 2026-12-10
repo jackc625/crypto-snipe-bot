@@ -84,10 +84,7 @@ export function normalizeLegacyMainnetRows(database: Database.Database = db): vo
     // loading this module). No longer called at module load (AUD-DB-006, D-54).
     const changes = normalizeLegacyMainnetRowsOn(database);
     if (changes > 0) {
-        logger.info(
-            { rowsNormalized: changes },
-            'Normalized legacy mainnet → eth chain identifiers in trades table'
-        );
+        logger.info({ rowsNormalized: changes }, 'Normalized legacy mainnet → eth chain identifiers in trades table');
     }
 }
 
@@ -230,7 +227,8 @@ export interface RiskSellRow {
     buy_trade_id: number | null;
 }
 
-const BUY_COLUMNS = 'id, token, chain, action, amount_in, amount_out, gas_cost, buy_gas_wei, position_token_units, timestamp, pool_type, fee_tier, dex_name, status';
+const BUY_COLUMNS =
+    'id, token, chain, action, amount_in, amount_out, gas_cost, buy_gas_wei, position_token_units, timestamp, pool_type, fee_tier, dex_name, status';
 
 const pnlBuyRows = db.prepare(`
     SELECT ${BUY_COLUMNS} FROM trades b
@@ -291,19 +289,19 @@ export interface PnLResult {
     buy_cost_wei: string | null;
     /** The buy's own gas (buy_gas_wei) as decimal ETH/BNB text, or null when not recorded. */
     buy_gas: string | null;
-    sell_revenue: number;       // ETH/BNB, the sum of its sell-side rows' proceeds (0 when none)
+    sell_revenue: number; // ETH/BNB, the sum of its sell-side rows' proceeds (0 when none)
     sell_revenue_wei: string;
-    sell_gas: number;           // ETH/BNB
+    sell_gas: number; // ETH/BNB
     sell_gas_wei: string;
-    realized_pnl: number;       // ETH/BNB: proceeds - cost - buy gas - sell gas (negative when no sells)
+    realized_pnl: number; // ETH/BNB: proceeds - cost - buy gas - sell gas (negative when no sells)
     realized_pnl_wei: string;
     buy_time: number;
     sell_time: number | null;
-    sell_count: number;         // D-02: count of sell + partial_sell events
+    sell_count: number; // D-02: count of sell + partial_sell events
     pool_type: string;
     fee_tier: number | null;
-    dex_name: string | null;    // DEX identity for multi-dex resolution (Phase 12)
-    buy_status: string;         // 'pending' | 'sold' | 'failed' -- for open/closed detection
+    dex_name: string | null; // DEX identity for multi-dex resolution (Phase 12)
+    buy_status: string; // 'pending' | 'sold' | 'failed' -- for open/closed detection
     /**
      * Plan 24-09 Task 11 (AUD-API-016, D-21): the token base units the position still holds, its
      * position_token_units minus every linked sell-side row's sold units (integer text, never below
@@ -313,12 +311,7 @@ export interface PnLResult {
 }
 
 /** One row per buy (the position), over the sell-side rows linked to it by buy_trade_id. */
-export function getPnL(filters?: {
-    token?: string;
-    chain?: string;
-    fromTimestamp?: number;
-    toTimestamp?: number;
-}): PnLResult[] {
+export function getPnL(filters?: { token?: string; chain?: string; fromTimestamp?: number; toTimestamp?: number }): PnLResult[] {
     const token = filters?.token?.toLowerCase() ?? null;
     const chain = filters?.chain ?? null;
     const from = filters?.fromTimestamp ?? null;
@@ -372,9 +365,7 @@ export function getPnL(filters?: {
 // --- Risk Management readers ---
 
 // RISK-03: Count open positions across all chains (D-10)
-const getOpenPositionCount = db.prepare(
-    `SELECT COUNT(*) AS count FROM trades WHERE status = 'pending' AND action = 'buy'`
-);
+const getOpenPositionCount = db.prepare(`SELECT COUNT(*) AS count FROM trades WHERE status = 'pending' AND action = 'buy'`);
 
 // Phase 24 plan 24-09 Task 9 (AUD-DB-013, D-21): a landed buy's gas, recorded by its writer from the
 // buy receipt (gasUsed x effectiveGasPrice) once the row exists; never overwrites a recorded value.
@@ -436,7 +427,14 @@ export interface ExitStateParams {
 const upsertExitState = {
     run(params: ExitStateParams): Database.RunResult {
         return db.transaction((): Database.RunResult => {
-            const r = upsertExitStateStmt.run({ ...params, probeAmountRaw: params.probeAmountRaw ?? null, tokenDecimals: params.tokenDecimals ?? null, sellTaxBps: params.sellTaxBps ?? null, partialTiersCompletedTargets: params.partialTiersCompletedTargets ?? null, tiersLegacy: params.tiersLegacy ?? null });
+            const r = upsertExitStateStmt.run({
+                ...params,
+                probeAmountRaw: params.probeAmountRaw ?? null,
+                tokenDecimals: params.tokenDecimals ?? null,
+                sellTaxBps: params.sellTaxBps ?? null,
+                partialTiersCompletedTargets: params.partialTiersCompletedTargets ?? null,
+                tiersLegacy: params.tiersLegacy ?? null,
+            });
             setPositionTokenUnits.run({ tradeId: params.tradeId, originalTokenAmount: params.originalTokenAmount });
             return r;
         })();
@@ -535,7 +533,16 @@ export interface ZeroBalanceCloseResult {
 export function closeZeroBalancePosition(tradeId: number, nowSec: number = Math.floor(Date.now() / 1000)): ZeroBalanceCloseResult {
     return db.transaction((): ZeroBalanceCloseResult => {
         const buy = getTradeById.get(tradeId) as
-            | { id: number; token: string; chain: string; action: string; status: string; pool_type: string | null; fee_tier: number | null; dex_name: string | null }
+            | {
+                  id: number;
+                  token: string;
+                  chain: string;
+                  action: string;
+                  status: string;
+                  pool_type: string | null;
+                  fee_tier: number | null;
+                  dex_name: string | null;
+              }
             | undefined;
         if (!buy || buy.action !== 'buy') throw new Error(`closeZeroBalancePosition: trade ${tradeId} is not a buy row`);
         // Only an open position is closed: a buy row already 'sold' (or a 'failed' buy that never
@@ -701,7 +708,8 @@ const appendIntentHash = {
         return db.transaction((): Database.RunResult => {
             const row = getBuyIntentStmt.get(id) as BuyIntentRow | undefined;
             if (!row) throw new Error(`appendIntentHash: no buy intent ${id}`);
-            if (!(UNRESOLVED_INTENT_STATES as readonly string[]).includes(row.state)) throw new Error(`appendIntentHash: buy intent ${id} is already resolved (${row.state})`);
+            if (!(UNRESOLVED_INTENT_STATES as readonly string[]).includes(row.state))
+                throw new Error(`appendIntentHash: buy intent ${id} is already resolved (${row.state})`);
             const hashes = parseIntentHashes(row);
             hashes.push(entry);
             let validUntilBlock: number | null = null;
@@ -857,7 +865,13 @@ export interface ClosedSellRecord {
  * closed-before-row intent without a trade_id (so a second writer, or a second boot, writes nothing).
  * Returns the buy row id.
  */
-function writeClosedBeforeRowRecords(intentId: number, buyRow: InsertTradeParams, buyGasWei: string | null, positionTokenUnits: string, sells: readonly ClosedSellRecord[]): number {
+function writeClosedBeforeRowRecords(
+    intentId: number,
+    buyRow: InsertTradeParams,
+    buyGasWei: string | null,
+    positionTokenUnits: string,
+    sells: readonly ClosedSellRecord[],
+): number {
     return db.transaction((): number => {
         const tradeId = Number(insertTrade.run({ ...buyRow, status: 'sold', buyTradeId: null }).lastInsertRowid);
         if (buyGasWei !== null) setBuyGasWei.run(buyGasWei, tradeId);
@@ -869,10 +883,20 @@ function writeClosedBeforeRowRecords(intentId: number, buyRow: InsertTradeParams
         // A position that closed with no sell of its own (its balance read zero) is closed as 24-09 closes a
         // zero-balance position: one zero-proceeds sell row, so the risk accounting charges its full cost.
         if (sells.length === 0) {
-            insertZeroBalanceCloseRow.run({ token: buyRow.token, chain: buyRow.chain, timestamp: buyRow.timestamp, amountIn: positionTokenUnits, poolType: buyRow.poolType, feeTier: buyRow.feeTier, dexName: buyRow.dexName, buyTradeId: tradeId });
+            insertZeroBalanceCloseRow.run({
+                token: buyRow.token,
+                chain: buyRow.chain,
+                timestamp: buyRow.timestamp,
+                amountIn: positionTokenUnits,
+                poolType: buyRow.poolType,
+                feeTier: buyRow.feeTier,
+                dexName: buyRow.dexName,
+                buyTradeId: tradeId,
+            });
         }
         const linked = linkClosedIntentStmt.run({ id: intentId, tradeId });
-        if (linked.changes !== 1) throw new Error(`writeClosedBeforeRowRecords: buy intent ${intentId} is not a closed-before-row intent without a trade row; nothing written`);
+        if (linked.changes !== 1)
+            throw new Error(`writeClosedBeforeRowRecords: buy intent ${intentId} is not a closed-before-row intent without a trade row; nothing written`);
         // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the position's exit attempts move to its trades row.
         relinkExitAttemptsStmt.run({ tradeId, intentId });
         return tradeId;
@@ -894,7 +918,7 @@ const getBuyIntent = {
 };
 
 const getTradeIdForPendingToken = db.prepare(
-    `SELECT id FROM trades WHERE token = ? AND chain = ? AND status = 'pending' AND action = 'buy' ORDER BY timestamp DESC LIMIT 1`
+    `SELECT id FROM trades WHERE token = ? AND chain = ? AND status = 'pending' AND action = 'buy' ORDER BY timestamp DESC LIMIT 1`,
 );
 
 // WR-06: cached prepared statement for src/preflight.ts checkStaleData scan.
@@ -904,9 +928,7 @@ const getTradeIdForPendingToken = db.prepare(
 // preflight.ts:482 already hints). Hoisting now keeps the SQL literal under
 // the same test surface as the other cached statements and surfaces SQL syntax
 // errors at module load instead of first call.
-const getStaleTradesQuery = db.prepare(
-    `SELECT id, token, chain, timestamp FROM trades WHERE status = 'pending' AND action = 'buy' AND timestamp < ?`
-);
+const getStaleTradesQuery = db.prepare(`SELECT id, token, chain, timestamp FROM trades WHERE status = 'pending' AND action = 'buy' AND timestamp < ?`);
 
 // --- Restart-Resume Scan (Phase 21.2 / Plan 21.2-11 / STOP-THE-LINE-04-D / S-1) ---
 //
@@ -1140,13 +1162,19 @@ function ownerRefusal(code: string, message: string): Error & { code: string } {
 export function claimOrCheckDbOwner(walletAddress: string): DbOwnerResult {
     const wallet = typeof walletAddress === 'string' ? walletAddress.toLowerCase() : '';
     if (!WALLET_ADDRESS_RE.test(wallet)) {
-        throw ownerRefusal('DB_REFUSED_BAD_WALLET', `DB_REFUSED_BAD_WALLET: ${JSON.stringify(walletAddress)} is not a wallet address; the database owner cannot be checked`);
+        throw ownerRefusal(
+            'DB_REFUSED_BAD_WALLET',
+            `DB_REFUSED_BAD_WALLET: ${JSON.stringify(walletAddress)} is not a wallet address; the database owner cannot be checked`,
+        );
     }
     const result = db
         .transaction((): DbOwnerResult => {
             const row = db.prepare('SELECT owner_wallet FROM db_meta WHERE id = 1').get() as { owner_wallet: string | null } | undefined;
             if (row === undefined) {
-                throw ownerRefusal('DB_REFUSED_NO_OWNER_RECORD', `DB_REFUSED_NO_OWNER_RECORD: database at ${DB_PATH} has no db_meta owner row; refusing to start rather than run without knowing which wallet owns it`);
+                throw ownerRefusal(
+                    'DB_REFUSED_NO_OWNER_RECORD',
+                    `DB_REFUSED_NO_OWNER_RECORD: database at ${DB_PATH} has no db_meta owner row; refusing to start rather than run without knowing which wallet owns it`,
+                );
             }
             if (row.owner_wallet === null) {
                 db.prepare('UPDATE db_meta SET owner_wallet = ? WHERE id = 1 AND owner_wallet IS NULL').run(wallet);
@@ -1303,7 +1331,12 @@ function appendExitAttemptHash(id: number, h: ExitAttemptHash): void {
 }
 
 /** Resolve an unresolved attempt; returns false (writing nothing) when it was already resolved. */
-function resolveExitAttempt(id: number, state: Exclude<ExitAttemptState, 'signed'>, outcome: Record<string, unknown>, nowSec: number = Math.floor(Date.now() / 1000)): boolean {
+function resolveExitAttempt(
+    id: number,
+    state: Exclude<ExitAttemptState, 'signed'>,
+    outcome: Record<string, unknown>,
+    nowSec: number = Math.floor(Date.now() / 1000),
+): boolean {
     return resolveExitAttemptStmt.run({ id, state, outcome: JSON.stringify(outcome), resolvedAt: nowSec }).changes === 1;
 }
 
@@ -1322,7 +1355,9 @@ function selectUnresolvedExitAttempts(): UnresolvedExitAttempt[] {
 
 /** True while the position (its trades row or its buy intent) has an unresolved exit attempt. */
 function hasUnresolvedExitAttempt(ref: { kind: 'trade'; tradeId: number } | { kind: 'intent'; intentId: number }): boolean {
-    const r = (ref.kind === 'trade' ? countUnresolvedExitAttemptsForTradeStmt.get(ref.tradeId) : countUnresolvedExitAttemptsForIntentStmt.get(ref.intentId)) as { n: number };
+    const r = (
+        ref.kind === 'trade' ? countUnresolvedExitAttemptsForTradeStmt.get(ref.tradeId) : countUnresolvedExitAttemptsForIntentStmt.get(ref.intentId)
+    ) as { n: number };
     return Number(r.n) > 0;
 }
 
@@ -1370,14 +1405,25 @@ function sellRowIdByHash(hash: string): number | null {
  * named and still unresolved). A second call for the same hash inserts nothing. Returns the sell row's id
  * and whether this call inserted it.
  */
-function recordLandedExitSell(attemptId: number | null, row: InsertTradeParams, alsoInTransaction?: (rowId: number, inserted: boolean) => void, nowSec: number = Math.floor(Date.now() / 1000)): { rowId: number; inserted: boolean } {
+function recordLandedExitSell(
+    attemptId: number | null,
+    row: InsertTradeParams,
+    alsoInTransaction?: (rowId: number, inserted: boolean) => void,
+    nowSec: number = Math.floor(Date.now() / 1000),
+): { rowId: number; inserted: boolean } {
     if (!row.txHash) throw new Error('recordLandedExitSell: a landed sell has a transaction hash');
     const hash = row.txHash;
     return db.transaction((): { rowId: number; inserted: boolean } => {
         const existing = sellRowIdByHash(hash);
         const rowId = existing ?? Number(insertTrade.run(row).lastInsertRowid);
         alsoInTransaction?.(rowId, existing === null);
-        if (attemptId !== null) resolveExitAttemptStmt.run({ id: attemptId, state: 'landed', outcome: JSON.stringify({ hash, sellRowId: rowId, action: row.action }), resolvedAt: nowSec });
+        if (attemptId !== null)
+            resolveExitAttemptStmt.run({
+                id: attemptId,
+                state: 'landed',
+                outcome: JSON.stringify({ hash, sellRowId: rowId, action: row.action }),
+                resolvedAt: nowSec,
+            });
         return { rowId, inserted: existing === null };
     })();
 }
@@ -1402,9 +1448,13 @@ const upsertBreakerTripStmt = db.prepare(`
     INSERT INTO antirug_breaker (chain, tripped_at, reset_at, events_json) VALUES (@chain, @trippedAt, NULL, @eventsJson)
     ON CONFLICT(chain) DO UPDATE SET tripped_at = excluded.tripped_at, reset_at = NULL, events_json = excluded.events_json
 `);
-const updateBreakerEventsStmt = db.prepare(`UPDATE antirug_breaker SET events_json = @eventsJson WHERE chain = @chain AND tripped_at IS NOT NULL AND reset_at IS NULL`);
+const updateBreakerEventsStmt = db.prepare(
+    `UPDATE antirug_breaker SET events_json = @eventsJson WHERE chain = @chain AND tripped_at IS NOT NULL AND reset_at IS NULL`,
+);
 const resetBreakerStmt = db.prepare(`UPDATE antirug_breaker SET reset_at = @resetAt WHERE chain = @chain AND tripped_at IS NOT NULL AND reset_at IS NULL`);
-const selectTrippedBreakersStmt = db.prepare(`SELECT chain, tripped_at, reset_at, events_json FROM antirug_breaker WHERE tripped_at IS NOT NULL AND reset_at IS NULL ORDER BY chain`);
+const selectTrippedBreakersStmt = db.prepare(
+    `SELECT chain, tripped_at, reset_at, events_json FROM antirug_breaker WHERE tripped_at IS NOT NULL AND reset_at IS NULL ORDER BY chain`,
+);
 const getBreakerStmt = db.prepare(`SELECT chain, tripped_at, reset_at, events_json FROM antirug_breaker WHERE chain = ?`);
 
 /** Record a trip of `chain`'s breaker at `trippedAt` (ms) with its trigger events (a JSON array). */
@@ -1484,8 +1534,12 @@ const insertDryRunEventStmt = db.prepare(`
         (chain, token, pool, block, detected_at, signals_json, verdict, trade_id, price_at_detection, rug_event_id, dex_name, fee_tier, probe_amount_raw, token_decimals)
     VALUES (@chain, @token, @pool, @block, @detectedAt, @signalsJson, @verdict, @tradeId, @priceAtDetection, @rugEventId, @dexName, @feeTier, @probeAmountRaw, @tokenDecimals)
 `);
-const selectPendingDryRunEventsStmt = db.prepare(`SELECT * FROM antirug_dryrun_events WHERE outcome_json IS NULL AND detected_at <= ? ORDER BY detected_at, id`);
-const writeDryRunOutcomeStmt = db.prepare(`UPDATE antirug_dryrun_events SET outcome_json = @outcomeJson, outcome_at = @outcomeAt WHERE id = @id AND outcome_json IS NULL`);
+const selectPendingDryRunEventsStmt = db.prepare(
+    `SELECT * FROM antirug_dryrun_events WHERE outcome_json IS NULL AND detected_at <= ? ORDER BY detected_at, id`,
+);
+const writeDryRunOutcomeStmt = db.prepare(
+    `UPDATE antirug_dryrun_events SET outcome_json = @outcomeJson, outcome_at = @outcomeAt WHERE id = @id AND outcome_json IS NULL`,
+);
 const selectDryRunEventsStmt = db.prepare(`SELECT * FROM antirug_dryrun_events WHERE chain = ? ORDER BY detected_at DESC, id DESC LIMIT ?`);
 const selectBuyStatusStmt = db.prepare(`SELECT status FROM trades WHERE id = ? AND action = 'buy'`);
 const selectLastSellTimeStmt = db.prepare(`SELECT MAX(timestamp) AS t FROM trades WHERE buy_trade_id = ? AND action = 'sell'`);

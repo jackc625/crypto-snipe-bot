@@ -139,7 +139,8 @@ function newCase(label: string): Case {
 }
 
 const backupFolders = (c: Case): string[] => fs.readdirSync(c.backupRoot).filter((n) => /^\d{4}-\d{2}-\d{2}(-\d+)?$/.test(n));
-const sentinelLockFiles = (): string[] => [`${sentinelWalletAddress()}.lock`, `${sentinelWalletAddress()}.lock-journal`].map((f) => path.join(defaultLockDir(), f));
+const sentinelLockFiles = (): string[] =>
+    [`${sentinelWalletAddress()}.lock`, `${sentinelWalletAddress()}.lock-journal`].map((f) => path.join(defaultLockDir(), f));
 
 /** Run `fn` holding the sentinel wallet's test mutex; the sentinel's machine-wide lock file is removed afterwards. */
 async function withSentinel<T>(fn: () => Promise<T>): Promise<T> {
@@ -162,7 +163,12 @@ interface UpgradeRun {
 function upgradeResult(r: CliResult): UpgradeRun {
     const out = `${r.stdout}\n${r.stderr}`;
     const lines = outputLines(r);
-    return { r, out, refusal: lines.find((l) => l.startsWith('db-upgrade: refused: ')), upgraded: lines.some((l) => l.startsWith(`upgraded ${OLDER_VERSION} → `)) };
+    return {
+        r,
+        out,
+        refusal: lines.find((l) => l.startsWith('db-upgrade: refused: ')),
+        upgraded: lines.some((l) => l.startsWith(`upgraded ${OLDER_VERSION} → `)),
+    };
 }
 
 /** db:upgrade on the case's database in a railed child with its own temp home. */
@@ -200,7 +206,10 @@ function boot(home: string, legacyDirs: [string, string], dbPath: string, label:
     });
     onTestFailed(() => console.error(`[AUD-SCRIPTS-020 boot ${label}] ${describeRun(r)}`));
     const lines = outputLines(r);
-    expect(lines.filter((l) => l.startsWith('ERROR ')), describeRun(r)).toEqual([]);
+    expect(
+        lines.filter((l) => l.startsWith('ERROR ')),
+        describeRun(r),
+    ).toEqual([]);
     const refused = lines.find((l) => l.startsWith('REFUSED '));
     let refusal: BootRun['refusal'] = null;
     if (refused) {
@@ -238,7 +247,8 @@ async function startHolder(args: string[], home: string, label: string, until: R
     const deadline = REAL_DATE_NOW() + HOLDER_START_MS;
     while (!lines().some((l) => until.test(l))) {
         if (!running) break;
-        if (REAL_DATE_NOW() > deadline) throw new Error(`holder ${label} printed nothing matching ${until} within ${HOLDER_START_MS} ms:\n${stdout}\n${stderr}`);
+        if (REAL_DATE_NOW() > deadline)
+            throw new Error(`holder ${label} printed nothing matching ${until} within ${HOLDER_START_MS} ms:\n${stdout}\n${stderr}`);
         await realSleep(20);
     }
     return { lines, alive: () => running, kill };
@@ -249,13 +259,22 @@ async function startDbHolder(dbFile: string, home: string, label: string): Promi
 }
 
 async function startLockHolder(lockDir: string, home: string, label: string): Promise<Holder> {
-    const h = await startHolder(['-r', 'ts-node/register/transpile-only', LOCK_HOLDER, lockDir, sentinelWalletAddress()], home, label, /^(ACQUIRED|REFUSED|ERROR)/);
-    expect(h.lines().some((l) => l.startsWith('ACQUIRED')), `the legacy holder ${label} acquired ${lockDir}: ${h.lines().join(' | ')}`).toBe(true);
+    const h = await startHolder(
+        ['-r', 'ts-node/register/transpile-only', LOCK_HOLDER, lockDir, sentinelWalletAddress()],
+        home,
+        label,
+        /^(ACQUIRED|REFUSED|ERROR)/,
+    );
+    expect(
+        h.lines().some((l) => l.startsWith('ACQUIRED')),
+        `the legacy holder ${label} acquired ${lockDir}: ${h.lines().join(' | ')}`,
+    ).toBe(true);
     return h;
 }
 
 const holderState = (h: Holder): string => (h.lines().find((l) => /^(READY|BUSY|ERROR) /.test(l)) ?? 'NONE').split(' ')[0];
-const sameDir = (a: string, b: string): boolean => (IS_WIN ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b));
+const sameDir = (a: string, b: string): boolean =>
+    IS_WIN ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b);
 
 describe('AUD-SCRIPTS-020: db:upgrade and the boot against a bot of an older build, any home (D-636)', () => {
     it('(a) a process with the database open: db:upgrade and the boot refuse, the database untouched', { timeout: TEST_TIMEOUT_MS }, async (ctx) => {
@@ -274,9 +293,17 @@ describe('AUD-SCRIPTS-020: db:upgrade and the boot against a bot of an older bui
         // closes-finding: AUD-SCRIPTS-020
         fixedBug(ctx, 'AUD-SCRIPTS-020', {
             claim: 'db-open-elsewhere-not-refused',
-            correct: { upgradeRefusedNamingDb: true, upgradeBytesUnchanged: true, backupFolders: 0, bootRefusal: 'DB_OPEN_ELSEWHERE', bootStarted: false, bootBytesUnchanged: true },
+            correct: {
+                upgradeRefusedNamingDb: true,
+                upgradeBytesUnchanged: true,
+                backupFolders: 0,
+                bootRefusal: 'DB_OPEN_ELSEWHERE',
+                bootStarted: false,
+                bootBytesUnchanged: true,
+            },
             actual: {
-                upgradeRefusedNamingDb: u.r.status === 1 && u.refusal !== undefined && u.refusal.includes('DB_UPGRADE_BOT_RUNNING') && u.refusal.includes(c.dbFile),
+                upgradeRefusedNamingDb:
+                    u.r.status === 1 && u.refusal !== undefined && u.refusal.includes('DB_UPGRADE_BOT_RUNNING') && u.refusal.includes(c.dbFile),
                 upgradeBytesUnchanged: afterUpgrade === before,
                 backupFolders: backups.length,
                 bootRefusal: b.refusal?.code ?? null,
@@ -286,80 +313,109 @@ describe('AUD-SCRIPTS-020: db:upgrade and the boot against a bot of an older bui
         });
     });
 
-    it('(b) a live legacy per-user lock in the second of the boot\'s two legacy folders refuses the boot, naming the file', { timeout: TEST_TIMEOUT_MS }, async (ctx) => {
-        const c = newCase('b');
-        const second = path.join(tempDir('legacy-b-2'), 'locks');
-        const bootHolder = await startLockHolder(second, tempDir('home-b-holder1'), 'b-legacy-boot');
-        const b = boot(tempDir('home-b-boot'), [path.join(tempDir('legacy-b-1'), 'locks'), second], c.dbFile, 'b');
-        await bootHolder.kill();
-        const heldFile = path.join(second, `${sentinelWalletAddress()}.lock`);
-        // closes-finding: AUD-SCRIPTS-020
-        fixedBug(ctx, 'AUD-SCRIPTS-020', {
-            claim: 'legacy-lock-second-home-not-refused',
-            correct: { bootRefusal: 'PROCESS_LOCK_HELD', namesFile: true, bootStarted: false },
-            actual: { bootRefusal: b.refusal?.code ?? null, namesFile: b.refusal?.message.includes(heldFile) ?? false, bootStarted: b.started },
-        });
-    });
+    it(
+        "(b) a live legacy per-user lock in the second of the boot's two legacy folders refuses the boot, naming the file",
+        { timeout: TEST_TIMEOUT_MS },
+        async (ctx) => {
+            const c = newCase('b');
+            const second = path.join(tempDir('legacy-b-2'), 'locks');
+            const bootHolder = await startLockHolder(second, tempDir('home-b-holder1'), 'b-legacy-boot');
+            const b = boot(tempDir('home-b-boot'), [path.join(tempDir('legacy-b-1'), 'locks'), second], c.dbFile, 'b');
+            await bootHolder.kill();
+            const heldFile = path.join(second, `${sentinelWalletAddress()}.lock`);
+            // closes-finding: AUD-SCRIPTS-020
+            fixedBug(ctx, 'AUD-SCRIPTS-020', {
+                claim: 'legacy-lock-second-home-not-refused',
+                correct: { bootRefusal: 'PROCESS_LOCK_HELD', namesFile: true, bootStarted: false },
+                actual: { bootRefusal: b.refusal?.code ?? null, namesFile: b.refusal?.message.includes(heldFile) ?? false, bootStarted: b.started },
+            });
+        },
+    );
 
-    it('(b) a live legacy per-user lock in db:upgrade\'s own legacy folder (under its home) refuses the upgrade before any backup', { timeout: TEST_TIMEOUT_MS }, async (ctx) => {
-        const c = newCase('b2');
-        const upgradeHome = tempDir('home-b-upgrade');
-        const upgradeHolder = await startLockHolder(legacyDirUnder(upgradeHome), tempDir('home-b-holder2'), 'b-legacy-upgrade');
-        const before = mainPlusWalHash(c.dbFile);
-        const u = await upgrade(c, upgradeHome, 'b2');
-        const after = mainPlusWalHash(c.dbFile);
-        await upgradeHolder.kill();
-        // closes-finding: AUD-SCRIPTS-020
-        fixedBug(ctx, 'AUD-SCRIPTS-020', {
-            claim: 'legacy-lock-upgrade-home-not-refused',
-            correct: { upgradeRefusal: 'DB_UPGRADE_BOT_RUNNING', bytesUnchanged: true, backupFolders: 0 },
-            actual: { upgradeRefusal: u.refusal?.includes('DB_UPGRADE_BOT_RUNNING') ? 'DB_UPGRADE_BOT_RUNNING' : (u.refusal ?? null), bytesUnchanged: after === before, backupFolders: backupFolders(c).length },
-        });
-    });
+    it(
+        "(b) a live legacy per-user lock in db:upgrade's own legacy folder (under its home) refuses the upgrade before any backup",
+        { timeout: TEST_TIMEOUT_MS },
+        async (ctx) => {
+            const c = newCase('b2');
+            const upgradeHome = tempDir('home-b-upgrade');
+            const upgradeHolder = await startLockHolder(legacyDirUnder(upgradeHome), tempDir('home-b-holder2'), 'b-legacy-upgrade');
+            const before = mainPlusWalHash(c.dbFile);
+            const u = await upgrade(c, upgradeHome, 'b2');
+            const after = mainPlusWalHash(c.dbFile);
+            await upgradeHolder.kill();
+            // closes-finding: AUD-SCRIPTS-020
+            fixedBug(ctx, 'AUD-SCRIPTS-020', {
+                claim: 'legacy-lock-upgrade-home-not-refused',
+                correct: { upgradeRefusal: 'DB_UPGRADE_BOT_RUNNING', bytesUnchanged: true, backupFolders: 0 },
+                actual: {
+                    upgradeRefusal: u.refusal?.includes('DB_UPGRADE_BOT_RUNNING') ? 'DB_UPGRADE_BOT_RUNNING' : (u.refusal ?? null),
+                    bytesUnchanged: after === before,
+                    backupFolders: backupFolders(c).length,
+                },
+            });
+        },
+    );
 
-    it('(b) legacyPerUserLockDirs() in a child with a temp home names the 3b7f30c1 folder under that home and under the OS user\'s profile, and creates neither', { timeout: TEST_TIMEOUT_MS }, (ctx) => {
-        const dirsHome = tempDir('home-b-dirs');
-        const firstExpected = legacyDirUnder(dirsHome);
-        const firstBefore = fs.existsSync(firstExpected);
-        const secondBefore = fs.existsSync(OS_USER_LEGACY_DIR);
-        const r = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', BOOT_CHILD, 'dirs'], { withVitestEnv: false, homeOverride: dirsHome, timeoutMs: CHILD_TIMEOUT_MS });
-        onTestFailed(() => console.error(`[AUD-SCRIPTS-020 dirs] ${describeRun(r)}`));
-        const line = outputLines(r).find((l) => l.startsWith('LEGACY_DIRS '));
-        const dirs = line === undefined ? null : (JSON.parse(line.slice('LEGACY_DIRS '.length)) as string[]);
-        // closes-finding: AUD-SCRIPTS-020
-        fixedBug(ctx, 'AUD-SCRIPTS-020', {
-            claim: 'legacy-dirs-not-computed',
-            correct: { dirs: [true, true], count: 2, createdFirst: false, createdSecond: false },
-            actual: {
-                dirs: dirs === null ? null : [sameDir(dirs[0] ?? '', firstExpected), sameDir(dirs[1] ?? '', OS_USER_LEGACY_DIR)],
-                count: dirs?.length ?? 0,
-                createdFirst: !firstBefore && fs.existsSync(firstExpected),
-                createdSecond: !secondBefore && fs.existsSync(OS_USER_LEGACY_DIR),
-            },
-        });
-    });
+    it(
+        "(b) legacyPerUserLockDirs() in a child with a temp home names the 3b7f30c1 folder under that home and under the OS user's profile, and creates neither",
+        { timeout: TEST_TIMEOUT_MS },
+        (ctx) => {
+            const dirsHome = tempDir('home-b-dirs');
+            const firstExpected = legacyDirUnder(dirsHome);
+            const firstBefore = fs.existsSync(firstExpected);
+            const secondBefore = fs.existsSync(OS_USER_LEGACY_DIR);
+            const r = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', BOOT_CHILD, 'dirs'], {
+                withVitestEnv: false,
+                homeOverride: dirsHome,
+                timeoutMs: CHILD_TIMEOUT_MS,
+            });
+            onTestFailed(() => console.error(`[AUD-SCRIPTS-020 dirs] ${describeRun(r)}`));
+            const line = outputLines(r).find((l) => l.startsWith('LEGACY_DIRS '));
+            const dirs = line === undefined ? null : (JSON.parse(line.slice('LEGACY_DIRS '.length)) as string[]);
+            // closes-finding: AUD-SCRIPTS-020
+            fixedBug(ctx, 'AUD-SCRIPTS-020', {
+                claim: 'legacy-dirs-not-computed',
+                correct: { dirs: [true, true], count: 2, createdFirst: false, createdSecond: false },
+                actual: {
+                    dirs: dirs === null ? null : [sameDir(dirs[0] ?? '', firstExpected), sameDir(dirs[1] ?? '', OS_USER_LEGACY_DIR)],
+                    count: dirs?.length ?? 0,
+                    createdFirst: !firstBefore && fs.existsSync(firstExpected),
+                    createdSecond: !secondBefore && fs.existsSync(OS_USER_LEGACY_DIR),
+                },
+            });
+        },
+    );
 
-    it('(c) AC-26: holders alive refuse the boot; once both are force-killed, db:upgrade and the boot run with no cleanup', { timeout: TEST_TIMEOUT_MS }, async (ctx) => {
-        const c = newCase('c');
-        const upgradeHome = tempDir('home-c-upgrade');
-        const legacy = legacyDirUnder(upgradeHome);
-        const dbHolder = await startDbHolder(c.dbFile, tempDir('home-c-dbholder'), 'c-db');
-        expect(holderState(dbHolder)).toBe('READY');
-        const lockHolder = await startLockHolder(legacy, tempDir('home-c-lockholder'), 'c-legacy');
-        const bootLegacy: [string, string] = [legacy, path.join(tempDir('legacy-c-2'), 'locks')];
-        const held = boot(tempDir('home-c-boot1'), bootLegacy, c.dbFile, 'c-held');
-        // Force-kill both holders; their lock file and -wal/-shm stay on disk, untouched by the test.
-        await dbHolder.kill();
-        await lockHolder.kill();
-        const u = await upgrade(c, upgradeHome, 'c');
-        const after = boot(tempDir('home-c-boot2'), bootLegacy, c.dbFile, 'c-after');
-        // closes-finding: AUD-SCRIPTS-020
-        fixedBug(ctx, 'AUD-SCRIPTS-020', {
-            claim: 'killed-holders-block-or-boot-not-refused',
-            correct: { bootRefusedWhileHeld: 'PROCESS_LOCK_HELD', heldBootStarted: false, upgradedAfterKill: true, bootStartedAfterKill: true },
-            actual: { bootRefusedWhileHeld: held.refusal?.code ?? null, heldBootStarted: held.started, upgradedAfterKill: u.r.status === 0 && u.upgraded, bootStartedAfterKill: after.started && after.refusal === null },
-        });
-    });
+    it(
+        '(c) AC-26: holders alive refuse the boot; once both are force-killed, db:upgrade and the boot run with no cleanup',
+        { timeout: TEST_TIMEOUT_MS },
+        async (ctx) => {
+            const c = newCase('c');
+            const upgradeHome = tempDir('home-c-upgrade');
+            const legacy = legacyDirUnder(upgradeHome);
+            const dbHolder = await startDbHolder(c.dbFile, tempDir('home-c-dbholder'), 'c-db');
+            expect(holderState(dbHolder)).toBe('READY');
+            const lockHolder = await startLockHolder(legacy, tempDir('home-c-lockholder'), 'c-legacy');
+            const bootLegacy: [string, string] = [legacy, path.join(tempDir('legacy-c-2'), 'locks')];
+            const held = boot(tempDir('home-c-boot1'), bootLegacy, c.dbFile, 'c-held');
+            // Force-kill both holders; their lock file and -wal/-shm stay on disk, untouched by the test.
+            await dbHolder.kill();
+            await lockHolder.kill();
+            const u = await upgrade(c, upgradeHome, 'c');
+            const after = boot(tempDir('home-c-boot2'), bootLegacy, c.dbFile, 'c-after');
+            // closes-finding: AUD-SCRIPTS-020
+            fixedBug(ctx, 'AUD-SCRIPTS-020', {
+                claim: 'killed-holders-block-or-boot-not-refused',
+                correct: { bootRefusedWhileHeld: 'PROCESS_LOCK_HELD', heldBootStarted: false, upgradedAfterKill: true, bootStartedAfterKill: true },
+                actual: {
+                    bootRefusedWhileHeld: held.refusal?.code ?? null,
+                    heldBootStarted: held.started,
+                    upgradedAfterKill: u.r.status === 0 && u.upgraded,
+                    bootStartedAfterKill: after.started && after.refusal === null,
+                },
+            });
+        },
+    );
 
     it('(d) a process that opens the database after the backup has begun is refused while db:upgrade commits', { timeout: TEST_TIMEOUT_MS }, async (ctx) => {
         const c = newCase('d');
@@ -369,23 +425,29 @@ describe('AUD-SCRIPTS-020: db:upgrade and the boot against a bot of an older bui
         const ledgerRunId = newCaseId('s020-d');
         let holder: Holder | undefined;
         const run = await withSentinel(async () => {
-            const child = spawnRailedChildAsync(process.execPath, [TS_NODE_BIN, '--transpile-only', MIDBACKUP_CHILD, pauseFile, resumeFile, '--backup-root', c.backupRoot], {
-                cwd: c.repo,
-                withVitestEnv: false,
-                envOverrides: { DB_PATH: c.dbFile },
-                homeOverride: tempDir('home-d-upgrade'),
-                ledgerRunId,
-                timeoutMs: CHILD_TIMEOUT_MS,
-            });
+            const child = spawnRailedChildAsync(
+                process.execPath,
+                [TS_NODE_BIN, '--transpile-only', MIDBACKUP_CHILD, pauseFile, resumeFile, '--backup-root', c.backupRoot],
+                {
+                    cwd: c.repo,
+                    withVitestEnv: false,
+                    envOverrides: { DB_PATH: c.dbFile },
+                    homeOverride: tempDir('home-d-upgrade'),
+                    ledgerRunId,
+                    timeoutMs: CHILD_TIMEOUT_MS,
+                },
+            );
             let stdout = '';
             let stderr = '';
             child.stdout?.on('data', (d: Buffer) => (stdout += d.toString('utf8')));
             child.stderr?.on('data', (d: Buffer) => (stderr += d.toString('utf8')));
             let status: number | null | undefined;
-            const exited = new Promise<void>((resolve) => child.once('close', (code) => {
-                status = code;
-                resolve();
-            }));
+            const exited = new Promise<void>((resolve) =>
+                child.once('close', (code) => {
+                    status = code;
+                    resolve();
+                }),
+            );
             harnessState().disposers.push(async () => {
                 if (status === undefined && child.pid !== undefined) killProcessTree(child.pid);
                 await exited;

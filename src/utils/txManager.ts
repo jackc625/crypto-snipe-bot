@@ -8,7 +8,7 @@
 // false-negative/double-spend bug as the pre-fix FlashbotsMevStrategy and had
 // zero live callers, so per D-ROLLBACK (no legacy fallback paths) it was a
 // re-introduction hazard and removed entirely.
-import type { TransactionRequest, JsonRpcProvider, Wallet } from "ethers";
+import type { TransactionRequest, JsonRpcProvider, Wallet } from 'ethers';
 import type { MevStrategy, BroadcastHandle, FinalityHandler, TakeoverInput } from './mevStrategies/types';
 import { BuyGasAboveMaxError, EscalationUpgradedError } from './mevStrategies/types';
 import { sendCtxAlert } from './notifier';
@@ -82,19 +82,12 @@ export async function sendTxWithRetry(
     _useFlashbots?: boolean,
     maxRetries?: number,
     gasMultiplier?: number,
-    broadcast?: BroadcastHandle
+    broadcast?: BroadcastHandle,
 ): Promise<string> {
     // Duck-type check for ChainContext. The legacy single-chain Flashbots path
     // was deleted (D-DELETE-LEGACY); a non-ChainContext arg is now a caller bug.
-    if (
-        providerOrCtx === null ||
-        typeof providerOrCtx !== 'object' ||
-        !('chain' in providerOrCtx) ||
-        !('httpProvider' in providerOrCtx)
-    ) {
-        throw new Error(
-            'sendTxWithRetry requires a ChainContext as the 2nd argument (the legacy provider+wallet overload was removed in Phase 21.1).'
-        );
+    if (providerOrCtx === null || typeof providerOrCtx !== 'object' || !('chain' in providerOrCtx) || !('httpProvider' in providerOrCtx)) {
+        throw new Error('sendTxWithRetry requires a ChainContext as the 2nd argument (the legacy provider+wallet overload was removed in Phase 21.1).');
     }
 
     // --- Multi-chain dispatch ---
@@ -114,7 +107,9 @@ export async function sendTxWithRetry(
     const retries = explicitRetries ?? 3;
     // Plan 24-12 Task 12 (D-57): an exit's public transaction taken over on a lent nonce goes through the
     // public route (the passthrough strategy) on every chain (BroadcastHandle.publicRoute).
-    const strategy = createMevStrategy(broadcast?.publicRoute === true && ctx.chain.mevStrategy !== 'passthrough' ? { ...ctx.chain, mevStrategy: 'passthrough' } : ctx.chain);
+    const strategy = createMevStrategy(
+        broadcast?.publicRoute === true && ctx.chain.mevStrategy !== 'passthrough' ? { ...ctx.chain, mevStrategy: 'passthrough' } : ctx.chain,
+    );
 
     ctx.log.info({ chain: ctx.chain.name, strategy: strategy.name, gasMultiplier: gasMultiplier ?? 1.0 }, 'Dispatching TX via MEV strategy');
 
@@ -247,7 +242,15 @@ export async function escalatePrivateSell(
     // synchronously for each attempt's signed transaction before any send (BroadcastHandle.onSigned), so
     // the exit knows whether anything of its attempt was signed (its per-attempt signedAny flag).
     // Plan 24-27 slice 6 (AUD-EXIT-047): the exit alerts a missed escalation itself, once per failure streak (missed).
-    const broadcast: BroadcastHandle = { onFinality, leg, sellEscalation: true, upgradeRequested, missAlertByCaller: true, ...(takeover ? { takeover } : {}), ...(onSigned ? { onSigned } : {}) };
+    const broadcast: BroadcastHandle = {
+        onFinality,
+        leg,
+        sellEscalation: true,
+        upgradeRequested,
+        missAlertByCaller: true,
+        ...(takeover ? { takeover } : {}),
+        ...(onSigned ? { onSigned } : {}),
+    };
 
     // WR-05: budget (submissions) → maxRetries. A budget of 0 maps to -1, which
     // the WR-04-fixed sendTxWithRetry honors verbatim (NOT promoted to 3): the
@@ -280,7 +283,15 @@ export async function escalatePrivateSell(
             'Private escalation did not land within the budget — proceeding to the no-double-sell guard + public fallback',
         );
         if (e instanceof EscalationUpgradedError) {
-            return { landed: false, upgraded: true, lastSignedHash: broadcast.signedTxHash, lastNonce: broadcast.submittedNonce, lastLenderHashes: broadcast.lenderHashes, lastTargetBlock: broadcast.lastTargetBlock, lastTargetPlannedAt: broadcast.lastTargetPlannedAt };
+            return {
+                landed: false,
+                upgraded: true,
+                lastSignedHash: broadcast.signedTxHash,
+                lastNonce: broadcast.submittedNonce,
+                lastLenderHashes: broadcast.lenderHashes,
+                lastTargetBlock: broadcast.lastTargetBlock,
+                lastTargetPlannedAt: broadcast.lastTargetPlannedAt,
+            };
         }
         return {
             landed: false,

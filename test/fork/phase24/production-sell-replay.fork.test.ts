@@ -166,7 +166,14 @@ function captureLogger(sink: LogEntry[]): ChainContext['log'] {
         const fields = typeof a === 'object' && a !== null ? (a as Record<string, unknown>) : {};
         sink.push({ level, op: typeof fields.op === 'string' ? fields.op : null });
     };
-    const l: Record<string, unknown> = { info: line('info'), warn: line('warn'), error: line('error'), debug: line('debug'), trace: line('trace'), fatal: line('fatal') };
+    const l: Record<string, unknown> = {
+        info: line('info'),
+        warn: line('warn'),
+        error: line('error'),
+        debug: line('debug'),
+        trace: line('trace'),
+        fatal: line('fatal'),
+    };
     l.child = () => l;
     return l as unknown as ChainContext['log'];
 }
@@ -216,7 +223,10 @@ async function settleRechecks(env: Env): Promise<void> {
 }
 
 function opsSince(env: Env, mark: number): string[] {
-    return env.logs.slice(mark).filter((l) => l.op !== null).map((l) => `${l.level}:${l.op}`);
+    return env.logs
+        .slice(mark)
+        .filter((l) => l.op !== null)
+        .map((l) => `${l.level}:${l.op}`);
 }
 
 function relaySummary(mark: number): Record<string, unknown> {
@@ -227,7 +237,14 @@ function relaySummary(mark: number): Record<string, unknown> {
         sendBundle: count('eth_sendBundle'),
         bundleStats: count('flashbots_getBundleStatsV2'),
         everyRequestSigned: events.every((e) => e.signedRequest),
-        txs: relay.txsSince(mark).map((t) => ({ hash: t.hash, kind: describeCall(t.raw).fn, simulations: t.simulations, forwarded: t.forwarded !== null, withheld: t.withheld, forwardError: t.forwarded?.error ?? null })),
+        txs: relay.txsSince(mark).map((t) => ({
+            hash: t.hash,
+            kind: describeCall(t.raw).fn,
+            simulations: t.simulations,
+            forwarded: t.forwarded !== null,
+            withheld: t.withheld,
+            forwardError: t.forwarded?.error ?? null,
+        })),
     };
 }
 
@@ -244,7 +261,14 @@ const CALL_LABELS: Record<string, string> = {
 /** Decode a production-signed transaction's call: a short label, its selector and its key arguments. */
 function describeCall(raw: string): Record<string, unknown> & { fn: string } {
     const tx = ethers.Transaction.from(raw);
-    const fees = { selector: tx.data.slice(0, 10), nonce: tx.nonce, gasLimit: tx.gasLimit, maxFeePerGas: tx.maxFeePerGas, maxPriorityFeePerGas: tx.maxPriorityFeePerGas, to: tx.to };
+    const fees = {
+        selector: tx.data.slice(0, 10),
+        nonce: tx.nonce,
+        gasLimit: tx.gasLimit,
+        maxFeePerGas: tx.maxFeePerGas,
+        maxPriorityFeePerGas: tx.maxPriorityFeePerGas,
+        to: tx.to,
+    };
     const label = (name: string) => CALL_LABELS[name] ?? `other-${tx.data.slice(2, 10)}`;
     const v2 = new ethers.Interface(abis.ROUTER_ABI).parseTransaction({ data: tx.data });
     if (v2) return { fn: label(v2.name), amountIn: v2.args[0] as bigint, amountOutMin: v2.args[1] as bigint, ...fees };
@@ -257,7 +281,15 @@ function describeCall(raw: string): Record<string, unknown> & { fn: string } {
         const swap = inner.find((x) => x?.name === 'exactInputSingle');
         if (swap && inner.length === 1) {
             const s = swap.args[0] as { amountIn: bigint; amountOutMinimum: bigint; fee: bigint; tokenOut: string; recipient: string };
-            return { fn: 'v3-multicall-exact-input-single', amountIn: s.amountIn, amountOutMin: s.amountOutMinimum, fee: s.fee, tokenOut: s.tokenOut, recipient: s.recipient, ...fees };
+            return {
+                fn: 'v3-multicall-exact-input-single',
+                amountIn: s.amountIn,
+                amountOutMin: s.amountOutMinimum,
+                fee: s.fee,
+                tokenOut: s.tokenOut,
+                recipient: s.recipient,
+                ...fees,
+            };
         }
         return { fn: 'v3-multicall-other', innerCalls: inner.length, ...fees };
     }
@@ -404,7 +436,12 @@ interface GuardRecord {
  * its live exit state; the replay has none, so the position's sellTaxBps is passed as that state would carry it.
  * Nothing is signed here.
  */
-async function fallbackDecision(env: Env, pos: ExitPosition, reason: typeof ROUTINE_REASON | 'anti-rug', guard: GuardRecord | null): Promise<Record<string, unknown>> {
+async function fallbackDecision(
+    env: Env,
+    pos: ExitPosition,
+    reason: typeof ROUTINE_REASON | 'anti-rug',
+    guard: GuardRecord | null,
+): Promise<Record<string, unknown>> {
     if (guard === null) return { reached: false, why: 'the guard did not run' };
     if (guard.reconOutcome === 'included') return { reached: false, why: 'late-land' };
     if (guard.reconOutcome === 'landed-not-ours') return { reached: false, why: 'inconclusive' };
@@ -438,7 +475,13 @@ interface ExitOptions {
  * fallback's floor decision when it would run, then the accounting. The whole exit runs under its give-up
  * signal (exitGiveUpMs, AUD-EXIT-032), as the worker watchdog and the anti-rug dispatch give it.
  */
-async function productionExit(env: Env, pos: ExitPosition, reason: typeof ROUTINE_REASON | 'anti-rug', amount: bigint, opts: ExitOptions = {}): Promise<ExitRun> {
+async function productionExit(
+    env: Env,
+    pos: ExitPosition,
+    reason: typeof ROUTINE_REASON | 'anti-rug',
+    amount: bigint,
+    opts: ExitOptions = {},
+): Promise<ExitRun> {
     const giveUpMs = ee.exitGiveUpMs(env.ctx, reason);
     const giveUp = new AbortController();
     const timer = setTimeout(() => giveUp.abort(), giveUpMs);
@@ -447,7 +490,12 @@ async function productionExit(env: Env, pos: ExitPosition, reason: typeof ROUTIN
         const run = await productionExitBody(env, pos, reason, amount, opts, giveUp.signal);
         const elapsedMs = Date.now() - started;
         // No elapsed time is recorded (the two runs are compared byte for byte), only the comparisons.
-        run.rec.watchdog = { giveUpMs, gaveUp: giveUp.signal.aborted, endedInsideBound: !giveUp.signal.aborted && elapsedMs < giveUpMs, longerThan60s: elapsedMs > 60_000 };
+        run.rec.watchdog = {
+            giveUpMs,
+            gaveUp: giveUp.signal.aborted,
+            endedInsideBound: !giveUp.signal.aborted && elapsedMs < giveUpMs,
+            longerThan60s: elapsedMs > 60_000,
+        };
         return run;
     } finally {
         clearTimeout(timer);
@@ -455,7 +503,14 @@ async function productionExit(env: Env, pos: ExitPosition, reason: typeof ROUTIN
     }
 }
 
-async function productionExitBody(env: Env, pos: ExitPosition, reason: typeof ROUTINE_REASON | 'anti-rug', amount: bigint, opts: ExitOptions, signal: AbortSignal): Promise<ExitRun> {
+async function productionExitBody(
+    env: Env,
+    pos: ExitPosition,
+    reason: typeof ROUTINE_REASON | 'anti-rug',
+    amount: bigint,
+    opts: ExitOptions,
+    signal: AbortSignal,
+): Promise<ExitRun> {
     const { ctx } = env;
     const leg = ee.exitLegForReason(reason);
     const withholding = opts.withhold !== undefined && opts.withhold > 0;
@@ -562,9 +617,18 @@ async function productionExitBody(env: Env, pos: ExitPosition, reason: typeof RO
     relay.withholdNext(0);
     const sellTxs = relay.txsSince(sellMark);
     const lastSigned = sellTxs.length > 0 ? sellTxs[sellTxs.length - 1] : null;
-    out.privateSell = { landed: priv.landed, txHash: priv.txHash ?? null, lastSignedHash: priv.lastSignedHash ?? null, attemptsSigned: sellTxs.length, missed: priv.missed ?? null };
+    out.privateSell = {
+        landed: priv.landed,
+        txHash: priv.txHash ?? null,
+        lastSignedHash: priv.lastSignedHash ?? null,
+        attemptsSigned: sellTxs.length,
+        missed: priv.missed ?? null,
+    };
     out.signedSell = lastSigned ? describeCall(lastSigned.raw) : null;
-    out.attempts = { ...compareAttempts(sellTxs.map((t) => t.raw)), each: sellTxs.map((t) => ({ call: describeCall(t.raw), withheld: t.withheld, forwarded: t.forwarded !== null })) };
+    out.attempts = {
+        ...compareAttempts(sellTxs.map((t) => t.raw)),
+        each: sellTxs.map((t) => ({ call: describeCall(t.raw), withheld: t.withheld, forwarded: t.forwarded !== null })),
+    };
     out.guard = guardBox.v;
 
     // (5b) Not landed: the public fallback's floor decision at the state the guard left (nothing is sent).
@@ -690,35 +754,35 @@ afterAll(async () => {
 });
 
 describe('Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34, D-31, D-32, D-17)', () => {
-    it('POSTFIX-LADYS-routine: the V2 routine sell with the fresh-quote floor (production floor, approval, builder, strategy, decoder)', { timeout: CASE_TIMEOUT_MS }, async (ctx) => {
-        const f = validateForkFixture<{ tokenAddress: string; pairAddress: string; routerAddress: string; settledForkBlock: number }>(fixtureFile('realLaunches/eth-v2-tp.json'), [
-            'tokenAddress',
-            'pairAddress',
-            'routerAddress',
-            'settledForkBlock',
-        ]);
-        const forkBlock = await pinFork(provider, f.settledForkBlock, 'POSTFIX-LADYS-routine');
-        const fees = await preparePinned();
-        const env = buildEnv();
-        const held = await v2Buy(wallet, f.tokenAddress, ETH_SNIPE_AMOUNT_WEI, 'POSTFIX-LADYS-routine', await testSendFees());
-        const exit = await productionExit(env, { dex: env.v2, tokenAddress: f.tokenAddress, feeTier: null, ref: freshRef() }, ROUTINE_REASON, held);
-        await settleRechecks(env);
-        recordForkResult(ctx, {
-            id: 'POSTFIX-LADYS-routine',
-            forkBlock,
-            result: { case: 'ladys-routine', token: f.tokenAddress, held, fork: fees, exit: finalizeExitRecord(exit) },
-            detail: 'LADYS bought at settledForkBlock; trailing-stop exit through routineSellFloor, ensureApproval, buildV2SellTx, submitPrivateSell (Flashbots strategy, capture relay) and decodeReceipt',
-        });
-        expect(ctx.task.meta.forkResults?.filter((r) => r.id === 'POSTFIX-LADYS-routine').length).toBe(1);
-    });
+    it(
+        'POSTFIX-LADYS-routine: the V2 routine sell with the fresh-quote floor (production floor, approval, builder, strategy, decoder)',
+        { timeout: CASE_TIMEOUT_MS },
+        async (ctx) => {
+            const f = validateForkFixture<{ tokenAddress: string; pairAddress: string; routerAddress: string; settledForkBlock: number }>(
+                fixtureFile('realLaunches/eth-v2-tp.json'),
+                ['tokenAddress', 'pairAddress', 'routerAddress', 'settledForkBlock'],
+            );
+            const forkBlock = await pinFork(provider, f.settledForkBlock, 'POSTFIX-LADYS-routine');
+            const fees = await preparePinned();
+            const env = buildEnv();
+            const held = await v2Buy(wallet, f.tokenAddress, ETH_SNIPE_AMOUNT_WEI, 'POSTFIX-LADYS-routine', await testSendFees());
+            const exit = await productionExit(env, { dex: env.v2, tokenAddress: f.tokenAddress, feeTier: null, ref: freshRef() }, ROUTINE_REASON, held);
+            await settleRechecks(env);
+            recordForkResult(ctx, {
+                id: 'POSTFIX-LADYS-routine',
+                forkBlock,
+                result: { case: 'ladys-routine', token: f.tokenAddress, held, fork: fees, exit: finalizeExitRecord(exit) },
+                detail: 'LADYS bought at settledForkBlock; trailing-stop exit through routineSellFloor, ensureApproval, buildV2SellTx, submitPrivateSell (Flashbots strategy, capture relay) and decodeReceipt',
+            });
+            expect(ctx.task.meta.forkResults?.filter((r) => r.id === 'POSTFIX-LADYS-routine').length).toBe(1);
+        },
+    );
 
     it('POSTFIX-V3-routine: the V3 routine sell with the fresh-quote floor (eth-v3-trailing.json)', { timeout: CASE_TIMEOUT_MS }, async (ctx) => {
-        const f = validateForkFixture<{ tokenAddress: string; poolAddress: string; feeTier: number; settledForkBlock: number }>(fixtureFile('realLaunches/eth-v3-trailing.json'), [
-            'tokenAddress',
-            'poolAddress',
-            'feeTier',
-            'settledForkBlock',
-        ]);
+        const f = validateForkFixture<{ tokenAddress: string; poolAddress: string; feeTier: number; settledForkBlock: number }>(
+            fixtureFile('realLaunches/eth-v3-trailing.json'),
+            ['tokenAddress', 'poolAddress', 'feeTier', 'settledForkBlock'],
+        );
         const forkBlock = await pinFork(provider, f.settledForkBlock, 'POSTFIX-V3-routine');
         const fees = await preparePinned();
         const env = buildEnv();
@@ -735,10 +799,14 @@ describe('Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34,
     });
 
     it('POSTFIX-HORSE-antirug: after the replayed removal, the anti-rug private sell with amountOutMin 0', { timeout: CASE_TIMEOUT_MS }, async (ctx) => {
-        const f = validateForkFixture<{ tokenAddress: string; pairAddress: string; routerAddress: string; lpRemovalTxHash: string; lpRemovalBlock: number; forkBlockNumber: number }>(
-            fixtureFile('rugs/eth-v2-horse.json'),
-            ['tokenAddress', 'pairAddress', 'routerAddress', 'lpRemovalTxHash', 'lpRemovalBlock', 'forkBlockNumber'],
-        );
+        const f = validateForkFixture<{
+            tokenAddress: string;
+            pairAddress: string;
+            routerAddress: string;
+            lpRemovalTxHash: string;
+            lpRemovalBlock: number;
+            forkBlockNumber: number;
+        }>(fixtureFile('rugs/eth-v2-horse.json'), ['tokenAddress', 'pairAddress', 'routerAddress', 'lpRemovalTxHash', 'lpRemovalBlock', 'forkBlockNumber']);
         await pinFork(provider, f.lpRemovalBlock, 'POSTFIX-HORSE-antirug (read the removal)');
         const removal = await readRemoteTx(provider, f.lpRemovalTxHash, 'POSTFIX-HORSE-antirug');
         const forkBlock = await pinFork(provider, f.forkBlockNumber, 'POSTFIX-HORSE-antirug');
@@ -773,119 +841,221 @@ describe('Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34,
         expect(ctx.task.meta.forkResults?.filter((r) => r.id === 'POSTFIX-HORSE-antirug').length).toBe(1);
     });
 
-    it('POSTFIX-V3RUG-antirug: every captured V3 rug, the anti-rug private V3 sell after the replayed removal (or the acknowledged D-55 gap)', { timeout: LOOP_CASE_TIMEOUT_MS }, async (ctx) => {
-        const dir = `${FIXTURES}/rugs`;
-        const captured = fs.readdirSync(dir).filter((n) => /^eth-v3-.*\.json$/.test(n) && n !== 'eth-v3-CANDIDATE.json' && n !== 'eth-v3-gap-acknowledged.json');
-        if (captured.length === 0) {
-            const gapFile = `${dir}/eth-v3-gap-acknowledged.json`;
-            const gap = fs.existsSync(gapFile) ? (JSON.parse(fs.readFileSync(gapFile, 'utf8')) as { gapAcknowledged?: { date?: string; words?: string } }).gapAcknowledged : undefined;
-            if (!gap || typeof gap.words !== 'string' || gap.words.trim() === '' || typeof gap.date !== 'string') {
-                throw new Error('D-55 V3 rug fixture not captured: no test/fork/fixtures/rugs/eth-v3-<name>.json and no eth-v3-gap-acknowledged.json with the operator words');
-            }
-            const horse = validateForkFixture<{ forkBlockNumber: number }>(fixtureFile('rugs/eth-v2-horse.json'), ['forkBlockNumber']);
-            recordForkResult(ctx, { id: 'POSTFIX-V3RUG-antirug', forkBlock: horse.forkBlockNumber, result: { case: 'v3-rug', outcome: 'gap-acknowledged', acknowledgedOn: gap.date }, detail: 'no V3 rug captured; the operator acknowledged the D-55 gap' });
-            expect(ctx.task.meta.forkResults?.filter((r) => r.id === 'POSTFIX-V3RUG-antirug').length).toBe(1);
-            return;
-        }
-        let completed = 0;
-        for (const name of captured) {
-            const f = validateForkFixture<{ tokenAddress: string; poolAddress: string; feeTier: number; lpRemovalBlock: number; removalTxHash: string; forkBlockNumber: number }>(`${dir}/${name}`, [
-                'tokenAddress',
-                'poolAddress',
-                'feeTier',
-                'lpRemovalBlock',
-                'removalTxHash',
-                'forkBlockNumber',
-            ]);
-            await pinFork(provider, f.lpRemovalBlock, `POSTFIX-V3RUG-antirug ${name} (read the removal)`);
-            const removal = await readRemoteTx(provider, f.removalTxHash, `POSTFIX-V3RUG-antirug ${name}`);
-            const forkBlock = await pinFork(provider, f.forkBlockNumber, `POSTFIX-V3RUG-antirug ${name}`);
-            const fees = await preparePinned();
-            const env = buildEnv();
-            let stage = 'buy';
-            try {
-                const t0 = await blockTimestamp(provider, f.forkBlockNumber);
-                await setNextTimestamp(provider, t0 + 1);
-                const held = await v3Buy(f.tokenAddress, f.feeTier, ETH_SNIPE_AMOUNT_WEI, `POSTFIX-V3RUG-antirug ${name}`);
-                stage = 'approve-at-buy';
-                const atBuy = await approveAtBuy(env, env.v3, f.tokenAddress, held);
-                stage = 'removal-replay';
-                const replay = await replayTx(provider, removal, { zeroMinsFallback: true, blockPrefixFallback: true });
-                const poolLiquidityAfterRemoval = (await new ethers.Contract(f.poolAddress, V3_POOL_RW_ABI, provider).getFunction('liquidity')()) as bigint;
-                stage = 'antirug-exit';
-                const exit = await productionExit(env, { dex: env.v3, tokenAddress: f.tokenAddress, feeTier: f.feeTier, ref: freshRef() }, 'anti-rug', held);
-                await settleRechecks(env);
+    it(
+        'POSTFIX-V3RUG-antirug: every captured V3 rug, the anti-rug private V3 sell after the replayed removal (or the acknowledged D-55 gap)',
+        { timeout: LOOP_CASE_TIMEOUT_MS },
+        async (ctx) => {
+            const dir = `${FIXTURES}/rugs`;
+            const captured = fs
+                .readdirSync(dir)
+                .filter((n) => /^eth-v3-.*\.json$/.test(n) && n !== 'eth-v3-CANDIDATE.json' && n !== 'eth-v3-gap-acknowledged.json');
+            if (captured.length === 0) {
+                const gapFile = `${dir}/eth-v3-gap-acknowledged.json`;
+                const gap = fs.existsSync(gapFile)
+                    ? (JSON.parse(fs.readFileSync(gapFile, 'utf8')) as { gapAcknowledged?: { date?: string; words?: string } }).gapAcknowledged
+                    : undefined;
+                if (!gap || typeof gap.words !== 'string' || gap.words.trim() === '' || typeof gap.date !== 'string') {
+                    throw new Error(
+                        'D-55 V3 rug fixture not captured: no test/fork/fixtures/rugs/eth-v3-<name>.json and no eth-v3-gap-acknowledged.json with the operator words',
+                    );
+                }
+                const horse = validateForkFixture<{ forkBlockNumber: number }>(fixtureFile('rugs/eth-v2-horse.json'), ['forkBlockNumber']);
                 recordForkResult(ctx, {
                     id: 'POSTFIX-V3RUG-antirug',
-                    forkBlock,
-                    result: {
-                        case: 'v3-rug',
-                        fixture: name,
-                        token: f.tokenAddress,
-                        pool: f.poolAddress,
-                        feeTier: f.feeTier,
-                        held,
-                        fork: fees,
-                        approveAtBuy: atBuy,
-                        removalReplay: replay.mode,
-                        removalReplayFailedAttempts: replay.failedAttempts,
-                        removalReplayBlockPrefix: replay.blockPrefix,
-                        removalReplayFeeSource: replay.feeSource,
-                        poolLiquidityAfterRemoval,
-                        exit: finalizeExitRecord(exit),
-                    },
-                    detail: 'V3 position bought at forkBlockNumber, approve-at-buy, real removal replayed, then the anti-rug exit through buildV3SellTx with ANTIRUG_PRIVATE_MIN_OUT and submitPrivateSell',
+                    forkBlock: horse.forkBlockNumber,
+                    result: { case: 'v3-rug', outcome: 'gap-acknowledged', acknowledgedOn: gap.date },
+                    detail: 'no V3 rug captured; the operator acknowledged the D-55 gap',
                 });
-                completed++;
-            } catch (err) {
-                // Recorded as data with its stage (never hidden); Task 9 classifies it (defect or answer).
-                // A transaction already sent may still be under re-check: let it finish before the next pin.
-                await settleRechecks(env);
-                recordForkResult(ctx, { id: 'POSTFIX-V3RUG-antirug', forkBlock, result: { case: 'v3-rug', fixture: name, outcome: 'error', stage, reason: safeReason(err), fork: fees }, detail: 'the replay of this V3 rug stopped before its exit was recorded' });
+                expect(ctx.task.meta.forkResults?.filter((r) => r.id === 'POSTFIX-V3RUG-antirug').length).toBe(1);
+                return;
             }
-        }
-        expect(ctx.task.meta.forkResults?.filter((r) => r.id === 'POSTFIX-V3RUG-antirug').length).toBe(captured.length);
-        expect(completed, 'POSTFIX-V3RUG-antirug: at least one captured V3 rug reached its anti-rug exit').toBeGreaterThan(0);
-    });
+            let completed = 0;
+            for (const name of captured) {
+                const f = validateForkFixture<{
+                    tokenAddress: string;
+                    poolAddress: string;
+                    feeTier: number;
+                    lpRemovalBlock: number;
+                    removalTxHash: string;
+                    forkBlockNumber: number;
+                }>(`${dir}/${name}`, ['tokenAddress', 'poolAddress', 'feeTier', 'lpRemovalBlock', 'removalTxHash', 'forkBlockNumber']);
+                await pinFork(provider, f.lpRemovalBlock, `POSTFIX-V3RUG-antirug ${name} (read the removal)`);
+                const removal = await readRemoteTx(provider, f.removalTxHash, `POSTFIX-V3RUG-antirug ${name}`);
+                const forkBlock = await pinFork(provider, f.forkBlockNumber, `POSTFIX-V3RUG-antirug ${name}`);
+                const fees = await preparePinned();
+                const env = buildEnv();
+                let stage = 'buy';
+                try {
+                    const t0 = await blockTimestamp(provider, f.forkBlockNumber);
+                    await setNextTimestamp(provider, t0 + 1);
+                    const held = await v3Buy(f.tokenAddress, f.feeTier, ETH_SNIPE_AMOUNT_WEI, `POSTFIX-V3RUG-antirug ${name}`);
+                    stage = 'approve-at-buy';
+                    const atBuy = await approveAtBuy(env, env.v3, f.tokenAddress, held);
+                    stage = 'removal-replay';
+                    const replay = await replayTx(provider, removal, { zeroMinsFallback: true, blockPrefixFallback: true });
+                    const poolLiquidityAfterRemoval = (await new ethers.Contract(f.poolAddress, V3_POOL_RW_ABI, provider).getFunction('liquidity')()) as bigint;
+                    stage = 'antirug-exit';
+                    const exit = await productionExit(
+                        env,
+                        { dex: env.v3, tokenAddress: f.tokenAddress, feeTier: f.feeTier, ref: freshRef() },
+                        'anti-rug',
+                        held,
+                    );
+                    await settleRechecks(env);
+                    recordForkResult(ctx, {
+                        id: 'POSTFIX-V3RUG-antirug',
+                        forkBlock,
+                        result: {
+                            case: 'v3-rug',
+                            fixture: name,
+                            token: f.tokenAddress,
+                            pool: f.poolAddress,
+                            feeTier: f.feeTier,
+                            held,
+                            fork: fees,
+                            approveAtBuy: atBuy,
+                            removalReplay: replay.mode,
+                            removalReplayFailedAttempts: replay.failedAttempts,
+                            removalReplayBlockPrefix: replay.blockPrefix,
+                            removalReplayFeeSource: replay.feeSource,
+                            poolLiquidityAfterRemoval,
+                            exit: finalizeExitRecord(exit),
+                        },
+                        detail: 'V3 position bought at forkBlockNumber, approve-at-buy, real removal replayed, then the anti-rug exit through buildV3SellTx with ANTIRUG_PRIVATE_MIN_OUT and submitPrivateSell',
+                    });
+                    completed++;
+                } catch (err) {
+                    // Recorded as data with its stage (never hidden); Task 9 classifies it (defect or answer).
+                    // A transaction already sent may still be under re-check: let it finish before the next pin.
+                    await settleRechecks(env);
+                    recordForkResult(ctx, {
+                        id: 'POSTFIX-V3RUG-antirug',
+                        forkBlock,
+                        result: { case: 'v3-rug', fixture: name, outcome: 'error', stage, reason: safeReason(err), fork: fees },
+                        detail: 'the replay of this V3 rug stopped before its exit was recorded',
+                    });
+                }
+            }
+            expect(ctx.task.meta.forkResults?.filter((r) => r.id === 'POSTFIX-V3RUG-antirug').length).toBe(captured.length);
+            expect(completed, 'POSTFIX-V3RUG-antirug: at least one captured V3 rug reached its anti-rug exit').toBeGreaterThan(0);
+        },
+    );
 
-    it('POSTFIX-TAXED-routine: every taxed candidate, the production V2 builder (fee-on-transfer-safe) with the net-of-tax routine floor', { timeout: LOOP_CASE_TIMEOUT_MS }, async (ctx) => {
-        // A missing candidates file fails here by name (FORK_FIXTURE_INVALID <file> (file): missing).
-        const candidates = validateForkFixture<{ token: string; pair: string; block: number }[]>(fixtureFile('taxed/eth-v2-taxed-candidates.json'), ['token', 'pair', 'block']);
-        const quoter = new ethers.Contract(V2_ROUTER, V2_ROUTER_RW_ABI, provider);
-        let completed = 0;
-        for (const c of candidates) {
-            const label = `POSTFIX-TAXED-routine ${c.token}`;
-            const forkBlock = await pinFork(provider, c.block, label);
+    it(
+        'POSTFIX-TAXED-routine: every taxed candidate, the production V2 builder (fee-on-transfer-safe) with the net-of-tax routine floor',
+        { timeout: LOOP_CASE_TIMEOUT_MS },
+        async (ctx) => {
+            // A missing candidates file fails here by name (FORK_FIXTURE_INVALID <file> (file): missing).
+            const candidates = validateForkFixture<{ token: string; pair: string; block: number }[]>(fixtureFile('taxed/eth-v2-taxed-candidates.json'), [
+                'token',
+                'pair',
+                'block',
+            ]);
+            const quoter = new ethers.Contract(V2_ROUTER, V2_ROUTER_RW_ABI, provider);
+            let completed = 0;
+            for (const c of candidates) {
+                const label = `POSTFIX-TAXED-routine ${c.token}`;
+                const forkBlock = await pinFork(provider, c.block, label);
+                const fees = await preparePinned();
+                const env = buildEnv();
+                let quotedBuy: bigint;
+                let held: bigint;
+                try {
+                    quotedBuy = ((await quoter.getFunction('getAmountsOut')(TAXED_BUY_ETH, [WETH, c.token])) as bigint[])[1];
+                    held = await v2Buy(wallet, c.token, TAXED_BUY_ETH, label, await testSendFees());
+                } catch (err) {
+                    recordForkResult(ctx, {
+                        id: 'POSTFIX-TAXED-routine',
+                        forkBlock,
+                        result: { token: c.token, pair: c.pair, outcome: 'buy-failed', reason: safeReason(err), fork: fees },
+                        detail: 'the candidate could not be bought at its block',
+                    });
+                    continue;
+                }
+                // The transfer tax measured on the buy (received vs quoted), as 24-04's D-34 check measured it.
+                const buyTaxBps = quotedBuy > held ? Number(((quotedBuy - held) * 10000n) / quotedBuy) : 0;
+                const exits: Record<string, unknown>[] = [];
+                // Two production exits from the same post-buy state: a position carrying this measured tax
+                // (passed as its sellTaxBps), and one with no measured tax (the chain maximum, logged
+                // exit.sell-tax.assumed-max). Each runs the whole exit: floor, approval, requote, sell.
+                const variants: { name: string; sellTaxBps?: number }[] = [{ name: 'measured-tax', sellTaxBps: buyTaxBps }, { name: 'chain-max-tax' }];
+                let snapshot = await evmSnapshot(provider);
+                for (let i = 0; i < variants.length; i++) {
+                    const v = variants[i];
+                    if (i > 0) {
+                        // Back to the post-buy state (evm_revert consumes the snapshot, so it is taken again).
+                        await evmRevert(provider, snapshot);
+                        snapshot = await evmSnapshot(provider);
+                    }
+                    try {
+                        const exit = await productionExit(
+                            env,
+                            { dex: env.v2, tokenAddress: c.token, feeTier: null, ref: freshRef(), sellTaxBps: v.sellTaxBps },
+                            ROUTINE_REASON,
+                            held,
+                        );
+                        await settleRechecks(env);
+                        exits.push({ variant: v.name, chainMaxSellTaxBps: env.ctx.chain.honeypotChecker.maxSellTaxBps, exit: finalizeExitRecord(exit) });
+                    } catch (err) {
+                        exits.push({ variant: v.name, outcome: 'error', reason: safeReason(err) });
+                        // A transaction this exit already sent may still be under re-check: let it finish first.
+                        await settleRechecks(env);
+                    }
+                }
+                recordForkResult(ctx, {
+                    id: 'POSTFIX-TAXED-routine',
+                    forkBlock,
+                    result: { token: c.token, pair: c.pair, held, quotedBuy, buyTaxBps, fork: fees, exits },
+                    detail: 'bought 0.05 ETH; two trailing-stop exits from the same post-buy state (measured tax, chain maximum tax) through routineSellFloor (net of tax), ensureApproval, buildV2SellTx, submitPrivateSell and decodeReceipt',
+                });
+                if (exits.some((x) => x.exit !== undefined)) completed++;
+            }
+            expect(ctx.task.meta.forkResults?.filter((r) => r.id === 'POSTFIX-TAXED-routine').length).toBe(candidates.length);
+            expect(completed, 'POSTFIX-TAXED-routine: at least one taxed candidate was bought and sold through the production exit').toBeGreaterThan(0);
+        },
+    );
+
+    it(
+        'GAPFIX-LADYS-withheld: the later private attempts on the real LADYS pool (attempt 2 rebuilt; a missed escalation, its guard and the fallback floor)',
+        { timeout: LOOP_CASE_TIMEOUT_MS },
+        async (ctx) => {
+            const f = validateForkFixture<{ tokenAddress: string; settledForkBlock: number }>(fixtureFile('realLaunches/eth-v2-tp.json'), [
+                'tokenAddress',
+                'settledForkBlock',
+            ]);
+            const forkBlock = await pinFork(provider, f.settledForkBlock, 'GAPFIX-LADYS-withheld');
             const fees = await preparePinned();
             const env = buildEnv();
-            let quotedBuy: bigint;
-            let held: bigint;
-            try {
-                quotedBuy = ((await quoter.getFunction('getAmountsOut')(TAXED_BUY_ETH, [WETH, c.token])) as bigint[])[1];
-                held = await v2Buy(wallet, c.token, TAXED_BUY_ETH, label, await testSendFees());
-            } catch (err) {
-                recordForkResult(ctx, { id: 'POSTFIX-TAXED-routine', forkBlock, result: { token: c.token, pair: c.pair, outcome: 'buy-failed', reason: safeReason(err), fork: fees }, detail: 'the candidate could not be bought at its block' });
-                continue;
-            }
-            // The transfer tax measured on the buy (received vs quoted), as 24-04's D-34 check measured it.
-            const buyTaxBps = quotedBuy > held ? Number(((quotedBuy - held) * 10000n) / quotedBuy) : 0;
+            const held = await v2Buy(wallet, f.tokenAddress, ETH_SNIPE_AMOUNT_WEI, 'GAPFIX-LADYS-withheld', await testSendFees());
+            // Approve-at-buy before the snapshot, so neither exit signs an approval and each exit's withheld attempts are
+            // its sell's (the relay forwards repeated bytes again once the node's state is replaced, AUD-TESTI-038).
+            const atBuy = await approveAtBuy(env, env.v2, f.tokenAddress, held);
+            const budget = ee.privateAttemptBudget(ROUTINE_REASON);
+            // Two trailing-stop exits from the same post-approval state: the relay withholds the first private attempt
+            // (attempt 2 is rebuilt with its own deadline and lands), then every attempt (the escalation misses; the
+            // guard runs inside the sell's lock hold; the V2 fallback's floor is taken at the net-of-tax quote).
+            const variants: { name: string; withhold: number }[] = [
+                { name: 'first-attempt-withheld', withhold: 1 },
+                { name: 'every-attempt-withheld', withhold: budget },
+            ];
             const exits: Record<string, unknown>[] = [];
-            // Two production exits from the same post-buy state: a position carrying this measured tax
-            // (passed as its sellTaxBps), and one with no measured tax (the chain maximum, logged
-            // exit.sell-tax.assumed-max). Each runs the whole exit: floor, approval, requote, sell.
-            const variants: { name: string; sellTaxBps?: number }[] = [{ name: 'measured-tax', sellTaxBps: buyTaxBps }, { name: 'chain-max-tax' }];
             let snapshot = await evmSnapshot(provider);
             for (let i = 0; i < variants.length; i++) {
                 const v = variants[i];
                 if (i > 0) {
-                    // Back to the post-buy state (evm_revert consumes the snapshot, so it is taken again).
                     await evmRevert(provider, snapshot);
                     snapshot = await evmSnapshot(provider);
                 }
                 try {
-                    const exit = await productionExit(env, { dex: env.v2, tokenAddress: c.token, feeTier: null, ref: freshRef(), sellTaxBps: v.sellTaxBps }, ROUTINE_REASON, held);
+                    const exit = await productionExit(
+                        env,
+                        { dex: env.v2, tokenAddress: f.tokenAddress, feeTier: null, ref: freshRef() },
+                        ROUTINE_REASON,
+                        held,
+                        { withhold: v.withhold },
+                    );
                     await settleRechecks(env);
-                    exits.push({ variant: v.name, chainMaxSellTaxBps: env.ctx.chain.honeypotChecker.maxSellTaxBps, exit: finalizeExitRecord(exit) });
+                    exits.push({ variant: v.name, exit: finalizeExitRecord(exit) });
                 } catch (err) {
                     exits.push({ variant: v.name, outcome: 'error', reason: safeReason(err) });
                     // A transaction this exit already sent may still be under re-check: let it finish first.
@@ -893,64 +1063,24 @@ describe('Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34,
                 }
             }
             recordForkResult(ctx, {
-                id: 'POSTFIX-TAXED-routine',
+                id: 'GAPFIX-LADYS-withheld',
                 forkBlock,
-                result: { token: c.token, pair: c.pair, held, quotedBuy, buyTaxBps, fork: fees, exits },
-                detail: 'bought 0.05 ETH; two trailing-stop exits from the same post-buy state (measured tax, chain maximum tax) through routineSellFloor (net of tax), ensureApproval, buildV2SellTx, submitPrivateSell and decodeReceipt',
+                result: { case: 'ladys-withheld', token: f.tokenAddress, held, fork: fees, privateAttemptBudget: budget, approveAtBuy: atBuy, exits },
+                detail: 'LADYS bought at settledForkBlock, approve-at-buy, then two trailing-stop exits from the same state with the capture relay withholding the first private attempt, then every attempt',
             });
-            if (exits.some((x) => x.exit !== undefined)) completed++;
-        }
-        expect(ctx.task.meta.forkResults?.filter((r) => r.id === 'POSTFIX-TAXED-routine').length).toBe(candidates.length);
-        expect(completed, 'POSTFIX-TAXED-routine: at least one taxed candidate was bought and sold through the production exit').toBeGreaterThan(0);
-    });
-
-    it('GAPFIX-LADYS-withheld: the later private attempts on the real LADYS pool (attempt 2 rebuilt; a missed escalation, its guard and the fallback floor)', { timeout: LOOP_CASE_TIMEOUT_MS }, async (ctx) => {
-        const f = validateForkFixture<{ tokenAddress: string; settledForkBlock: number }>(fixtureFile('realLaunches/eth-v2-tp.json'), ['tokenAddress', 'settledForkBlock']);
-        const forkBlock = await pinFork(provider, f.settledForkBlock, 'GAPFIX-LADYS-withheld');
-        const fees = await preparePinned();
-        const env = buildEnv();
-        const held = await v2Buy(wallet, f.tokenAddress, ETH_SNIPE_AMOUNT_WEI, 'GAPFIX-LADYS-withheld', await testSendFees());
-        // Approve-at-buy before the snapshot, so neither exit signs an approval and each exit's withheld attempts are
-        // its sell's (the relay forwards repeated bytes again once the node's state is replaced, AUD-TESTI-038).
-        const atBuy = await approveAtBuy(env, env.v2, f.tokenAddress, held);
-        const budget = ee.privateAttemptBudget(ROUTINE_REASON);
-        // Two trailing-stop exits from the same post-approval state: the relay withholds the first private attempt
-        // (attempt 2 is rebuilt with its own deadline and lands), then every attempt (the escalation misses; the
-        // guard runs inside the sell's lock hold; the V2 fallback's floor is taken at the net-of-tax quote).
-        const variants: { name: string; withhold: number }[] = [
-            { name: 'first-attempt-withheld', withhold: 1 },
-            { name: 'every-attempt-withheld', withhold: budget },
-        ];
-        const exits: Record<string, unknown>[] = [];
-        let snapshot = await evmSnapshot(provider);
-        for (let i = 0; i < variants.length; i++) {
-            const v = variants[i];
-            if (i > 0) {
-                await evmRevert(provider, snapshot);
-                snapshot = await evmSnapshot(provider);
-            }
-            try {
-                const exit = await productionExit(env, { dex: env.v2, tokenAddress: f.tokenAddress, feeTier: null, ref: freshRef() }, ROUTINE_REASON, held, { withhold: v.withhold });
-                await settleRechecks(env);
-                exits.push({ variant: v.name, exit: finalizeExitRecord(exit) });
-            } catch (err) {
-                exits.push({ variant: v.name, outcome: 'error', reason: safeReason(err) });
-                // A transaction this exit already sent may still be under re-check: let it finish first.
-                await settleRechecks(env);
-            }
-        }
-        recordForkResult(ctx, {
-            id: 'GAPFIX-LADYS-withheld',
-            forkBlock,
-            result: { case: 'ladys-withheld', token: f.tokenAddress, held, fork: fees, privateAttemptBudget: budget, approveAtBuy: atBuy, exits },
-            detail: 'LADYS bought at settledForkBlock, approve-at-buy, then two trailing-stop exits from the same state with the capture relay withholding the first private attempt, then every attempt',
-        });
-        expect(ctx.task.meta.forkResults?.filter((r) => r.id === 'GAPFIX-LADYS-withheld').length).toBe(1);
-        expect(exits.filter((x) => x.exit !== undefined).map((x) => x.variant), 'GAPFIX-LADYS-withheld: both exits reached their record').toEqual(variants.map((v) => v.name));
-    });
+            expect(ctx.task.meta.forkResults?.filter((r) => r.id === 'GAPFIX-LADYS-withheld').length).toBe(1);
+            expect(
+                exits.filter((x) => x.exit !== undefined).map((x) => x.variant),
+                'GAPFIX-LADYS-withheld: both exits reached their record',
+            ).toEqual(variants.map((v) => v.name));
+        },
+    );
 
     it('POSTFIX-APPROVAL: approve-at-buy for a fresh position (approvePrivately, the routine leg)', { timeout: CASE_TIMEOUT_MS }, async (ctx) => {
-        const f = validateForkFixture<{ tokenAddress: string; settledForkBlock: number }>(fixtureFile('realLaunches/eth-v2-tp.json'), ['tokenAddress', 'settledForkBlock']);
+        const f = validateForkFixture<{ tokenAddress: string; settledForkBlock: number }>(fixtureFile('realLaunches/eth-v2-tp.json'), [
+            'tokenAddress',
+            'settledForkBlock',
+        ]);
         const forkBlock = await pinFork(provider, f.settledForkBlock, 'POSTFIX-APPROVAL');
         const fees = await preparePinned();
         const env = buildEnv();

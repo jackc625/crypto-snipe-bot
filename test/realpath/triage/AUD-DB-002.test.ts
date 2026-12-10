@@ -69,14 +69,17 @@ describe('AUD-DB-002: the daily-loss breaker and the exposure cap mix decimal ET
         const { node } = sc;
         const pos = await heldPosition(sc);
         const cost = parseEther(sc.ctx.chain.snipeAmount);
-        const limit = parseEther(sc.ctx.chain.maxCapital) * 2n / 100n;
+        const limit = (parseEther(sc.ctx.chain.maxCapital) * 2n) / 100n;
 
         // An ordinary losing trade: another wallet dumps, the real stop-loss sells the whole position.
         const fromSubmit = node.submitted.length;
         await foreignTrade(sc, { sellTokens: sc.reserves.token / 2n });
         const proceeds = v2AmountOut(pos.bought, sc.reserves.token, sc.reserves.weth);
         const { sell } = await landNextSell(sc, { fromSubmit });
-        await stepUntilTrue(() => buyRow(sc)?.status === 'sold' && tradeRows(sc).some((r) => r.action === 'sell'), { what: 'the sell row and the position closing', maxSteps: 20_000 });
+        await stepUntilTrue(() => buyRow(sc)?.status === 'sold' && tradeRows(sc).some((r) => r.action === 'sell'), {
+            what: 'the sell row and the position closing',
+            maxSteps: 20_000,
+        });
         const sellRow = tradeRows(sc).find((r) => r.action === 'sell')!;
         const sellGas = BigInt(sellRow.gas_cost ?? '0');
         // Setup facts, true under the bug and every fix: the whole position was sold by the stop-loss
@@ -103,7 +106,13 @@ describe('AUD-DB-002: the daily-loss breaker and the exposure cap mix decimal ET
         const buy = tradeRows(sc).find((r) => r.action === 'buy')!;
         expect(buy).toMatchObject({ id: pos.tradeId, amount_in: cost.toString(), amount_out: null, gas_cost: null, status: 'sold' });
         expect(buy.amount_in).toBe('50000000000000000');
-        expect(sellRow).toMatchObject({ action: 'sell', tx_hash: sell.hash, amount_in: pos.bought.toString(), amount_out: proceeds.toString(), status: 'sold' });
+        expect(sellRow).toMatchObject({
+            action: 'sell',
+            tx_hash: sell.hash,
+            amount_in: pos.bought.toString(),
+            amount_out: proceeds.toString(),
+            status: 'sold',
+        });
         expect(sellGas).toBeGreaterThan(0n);
         // Plan 24-09 Task 9 (AUD-DB-013, OD-58, D-21): the daily loss is read from the risk manager
         // and counts the buy's own receipt gas (buy_gas_wei) as well.
@@ -131,7 +140,10 @@ describe('AUD-DB-002: the daily-loss breaker and the exposure cap mix decimal ET
         const quarter = (pos.bought * 25n) / 100n;
         const proceeds = v2AmountOut(quarter, sc.reserves.token, sc.reserves.weth);
         const { sell } = await landNextSell(sc, { fromSubmit });
-        await stepUntilTrue(() => opLogged('exit.partial.executed', fromLog) && tradeRows(sc).some((r) => r.action === 'partial_sell'), { what: 'the partial sell row', maxSteps: 20_000 });
+        await stepUntilTrue(() => opLogged('exit.partial.executed', fromLog) && tradeRows(sc).some((r) => r.action === 'partial_sell'), {
+            what: 'the partial sell row',
+            maxSteps: 20_000,
+        });
         // Setup facts, true under the bug and every fix: a quarter was sold through the real partial
         // path, the position is still open, and what is left of its cost (whether counted as cost
         // minus proceeds or as the unsold share) plus the next snipe is above the 0.012 cap.

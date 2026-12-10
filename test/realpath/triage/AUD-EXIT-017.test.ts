@@ -92,7 +92,11 @@ interface ExitChild {
 
 /** Start the bot as a railed child; a child still running at teardown is killed there. */
 function startExitChild(envOverrides: Record<string, string>, ledgerRunId: string): ExitChild {
-    const child: RailedChild = spawnRailedChildAsync('node', ['-r', 'ts-node/register/transpile-only', CHILD_FIXTURE], { envOverrides, timeoutMs: CHILD_TIMEOUT_MS, ledgerRunId });
+    const child: RailedChild = spawnRailedChildAsync('node', ['-r', 'ts-node/register/transpile-only', CHILD_FIXTURE], {
+        envOverrides,
+        timeoutMs: CHILD_TIMEOUT_MS,
+        ledgerRunId,
+    });
     let stdout = '';
     let stderr = '';
     let running = true;
@@ -125,7 +129,10 @@ function startExitChild(envOverrides: Record<string, string>, ledgerRunId: strin
 
 /** The child logged a JSON line with this op (the real logger writes one JSON object per line). */
 function childOp(c: ExitChild, op: string): boolean {
-    return c.out().split(/\r?\n/).some((l) => l.includes(`"op":"${op}"`));
+    return c
+        .out()
+        .split(/\r?\n/)
+        .some((l) => l.includes(`"op":"${op}"`));
 }
 
 async function untilReal(pred: () => boolean, ms: number, what: string, c: ExitChild): Promise<void> {
@@ -152,7 +159,10 @@ async function baseV3Position(overrides: Record<string, string>): Promise<{ sc: 
     await sc.fireNewPool();
     await stepUntilTrue(() => sc.node.submitted.length >= 1, { what: 'the base V3 buy being sent', maxSteps: 20_000 });
     const buy = sc.node.submitted[0];
-    await stepUntilTrue(() => buyRow(sc) !== undefined && opLogged('exit.monitor.started'), { what: 'the base V3 buy recorded and its exit monitor started', maxSteps: 20_000 });
+    await stepUntilTrue(() => buyRow(sc) !== undefined && opLogged('exit.monitor.started'), {
+        what: 'the base V3 buy recorded and its exit monitor started',
+        maxSteps: 20_000,
+    });
     await waitAntiRugArmed(sc, { cursorAtLeast: headBeforeBuy });
     const bought = v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!);
     installSellPath(sc, { bought });
@@ -200,7 +210,12 @@ describe('AUD-EXIT-017: exit records are not crash-consistent', () => {
             const lb = await serveLoopback(sc.node);
             const runId = newCaseId('AUD-EXIT-017', 'partial');
             const child = startExitChild(childEnv(sc, file, lb.httpUrl, overrides), runId);
-            await untilReal(() => childOp(child, 'exit.monitor.resumed') && child.out().includes('CHILD_RESUMED'), 60_000, 'the child resuming the exit monitor', child);
+            await untilReal(
+                () => childOp(child, 'exit.monitor.resumed') && child.out().includes('CHILD_RESUMED'),
+                60_000,
+                'the child resuming the exit monitor',
+                child,
+            );
 
             // The kill point: the child's first receipt read of its own landed sell.
             const hold: HoldHandle = sc.node.hold('eth_getTransactionReceipt', { after: () => walletSells(sc).some((x) => x.mined) });
@@ -240,9 +255,13 @@ describe('AUD-EXIT-017: exit records are not crash-consistent', () => {
             });
             // How it behaves now: the landed partial sale is recorded once from the chain (its row with the landed
             // hash) and its tier completed by target; the position stays held and monitored.
-            expect(sc.graph.db.prepare("SELECT tx_hash, amount_in FROM trades WHERE action = 'partial_sell'").all()).toEqual([{ tx_hash: firstSale[0].hash, amount_in: ((bought * 25n) / 100n).toString() }]);
+            expect(sc.graph.db.prepare("SELECT tx_hash, amount_in FROM trades WHERE action = 'partial_sell'").all()).toEqual([
+                { tx_hash: firstSale[0].hash, amount_in: ((bought * 25n) / 100n).toString() },
+            ]);
             expect(exitStateRow(sc, tradeId)).toBeDefined();
-            expect((sc.graph.db.prepare('SELECT partial_tiers_completed_targets AS t FROM exit_state WHERE trade_id = ?').get(tradeId) as { t: string }).t).toBe('["2"]');
+            expect(
+                (sc.graph.db.prepare('SELECT partial_tiers_completed_targets AS t FROM exit_state WHERE trade_id = ?').get(tradeId) as { t: string }).t,
+            ).toBe('["2"]');
             expect(walletSells(sc, fromSubmit)).toEqual([]);
         },
         CRASH_TEST_TIMEOUT_MS,
@@ -255,7 +274,12 @@ describe('AUD-EXIT-017: exit records are not crash-consistent', () => {
             const lb = await serveLoopback(sc.node);
             const runId = newCaseId('AUD-EXIT-017', 'full');
             const child = startExitChild(childEnv(sc, file, lb.httpUrl, {}), runId);
-            await untilReal(() => childOp(child, 'exit.monitor.resumed') && child.out().includes('CHILD_RESUMED'), 60_000, 'the child resuming the exit monitor', child);
+            await untilReal(
+                () => childOp(child, 'exit.monitor.resumed') && child.out().includes('CHILD_RESUMED'),
+                60_000,
+                'the child resuming the exit monitor',
+                child,
+            );
 
             // The kill point: the child's first receipt read of its own landed sell.
             const hold: HoldHandle = sc.node.hold('eth_getTransactionReceipt', { after: () => walletSells(sc).some((x) => x.mined) });
@@ -286,8 +310,12 @@ describe('AUD-EXIT-017: exit records are not crash-consistent', () => {
             await stepUntil(sc.graph.exitEngine.reconcileExitAttempts([sc.ctx]), { maxSteps: 20_000 });
             sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
             await stepFor(10_000);
-            const sellRows = sc.graph.db.prepare("SELECT tx_hash, amount_out FROM trades WHERE token = ? AND action = 'sell'").all(sc.token.toLowerCase()) as Array<{ tx_hash: string | null; amount_out: string | null }>;
-            const landedSaleRecorded = sellRows.some((r) => (r.tx_hash ?? '').toLowerCase() === landedHash.toLowerCase() && r.amount_out === landedProceeds.toString());
+            const sellRows = sc.graph.db
+                .prepare("SELECT tx_hash, amount_out FROM trades WHERE token = ? AND action = 'sell'")
+                .all(sc.token.toLowerCase()) as Array<{ tx_hash: string | null; amount_out: string | null }>;
+            const landedSaleRecorded = sellRows.some(
+                (r) => (r.tx_hash ?? '').toLowerCase() === landedHash.toLowerCase() && r.amount_out === landedProceeds.toString(),
+            );
 
             // D-65 (stricter correct, 2026-11-16): sold AND the landed sale recorded from the chain.
             // closes-finding: AUD-EXIT-017
@@ -302,48 +330,71 @@ describe('AUD-EXIT-017: exit records are not crash-consistent', () => {
         CRASH_TEST_TIMEOUT_MS,
     );
 
-    it('sold-row-before-still-held-check: a full sell that leaves the position still held is recorded as a sold sell row before the balance check', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const { node } = sc;
-        const pos = await heldPosition(sc);
-        const holder = incomingHolder(sc, { bought: pos.bought, holding: pos.bought * 10n });
-        await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
-        // Once the private sell is sent, another holder's transfer gives the wallet more tokens.
-        // (The approve before it is mined in the next block, as the network would.)
-        await driveChain(sc, { mode: 'miss', until: () => node.submitted.some((s) => s.route === 'bundle' && decodeSellRaw(s.raw, sellRouterOf(sc), sc.token) !== null), what: 'the stop-loss sending its private sell' });
-        const t = await holder.send(pos.bought / 10n);
-        node.mine({ include: [t.hash], logs: [t.log] });
-        // Plan 24-27 (AUD-EXIT-036, WR-11): a landed sale that leaves the position held is not a failed exit; its
-        // uncounted outcome is logged instead of exit.failed.held.
-        const stillHeld = (): boolean => opEntries('exit.nonclosing.uncounted').some((o) => o.why === 'still-held-after-sell');
-        await driveChain(sc, { mode: 'land', until: stillHeld, what: 'the sell landing with the position still held' });
-        const sell = sc.graph.db.prepare("SELECT status, amount_in FROM trades WHERE token = ? AND action = 'sell'").get(sc.token.toLowerCase()) as { status: string; amount_in: string } | undefined;
-        // The setup's facts: the sale landed and the wallet still holds the transferred tokens.
-        const landed = node.submitted.filter((s) => s.route === 'bundle' && node.succeeded(s.hash) && decodeSellRaw(s.raw, sellRouterOf(sc), sc.token) !== null);
-        expect(landed).toHaveLength(1);
-        expect(decodeSellRaw(landed[0].raw, sellRouterOf(sc), sc.token)!.amountIn).toBe(pos.bought);
-        expect(Transaction.from(landed[0].raw).from).toBe(sc.wallet.address);
+    it(
+        'sold-row-before-still-held-check: a full sell that leaves the position still held is recorded as a sold sell row before the balance check',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const { node } = sc;
+            const pos = await heldPosition(sc);
+            const holder = incomingHolder(sc, { bought: pos.bought, holding: pos.bought * 10n });
+            await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
+            // Once the private sell is sent, another holder's transfer gives the wallet more tokens.
+            // (The approve before it is mined in the next block, as the network would.)
+            await driveChain(sc, {
+                mode: 'miss',
+                until: () => node.submitted.some((s) => s.route === 'bundle' && decodeSellRaw(s.raw, sellRouterOf(sc), sc.token) !== null),
+                what: 'the stop-loss sending its private sell',
+            });
+            const t = await holder.send(pos.bought / 10n);
+            node.mine({ include: [t.hash], logs: [t.log] });
+            // Plan 24-27 (AUD-EXIT-036, WR-11): a landed sale that leaves the position held is not a failed exit; its
+            // uncounted outcome is logged instead of exit.failed.held.
+            const stillHeld = (): boolean => opEntries('exit.nonclosing.uncounted').some((o) => o.why === 'still-held-after-sell');
+            await driveChain(sc, { mode: 'land', until: stillHeld, what: 'the sell landing with the position still held' });
+            const sell = sc.graph.db.prepare("SELECT status, amount_in FROM trades WHERE token = ? AND action = 'sell'").get(sc.token.toLowerCase()) as
+                { status: string; amount_in: string } | undefined;
+            // The setup's facts: the sale landed and the wallet still holds the transferred tokens.
+            const landed = node.submitted.filter(
+                (s) => s.route === 'bundle' && node.succeeded(s.hash) && decodeSellRaw(s.raw, sellRouterOf(sc), sc.token) !== null,
+            );
+            expect(landed).toHaveLength(1);
+            expect(decodeSellRaw(landed[0].raw, sellRouterOf(sc), sc.token)!.amountIn).toBe(pos.bought);
+            expect(Transaction.from(landed[0].raw).from).toBe(sc.wallet.address);
 
-        // closes-finding: AUD-EXIT-017
-        fixedBug(ctx, 'AUD-EXIT-017', {
-            claim: 'sold-row-before-still-held-check',
-            correct: { stillHeldPositionRecordedSold: false },
-            actual: { stillHeldPositionRecordedSold: sell?.status === 'sold' },
-        });
-        // How it behaves now: the row is written after the balance check and records the partial sale it was.
-        expect(sell).toBeUndefined();
-        expect(sc.graph.db.prepare("SELECT status, amount_in, tx_hash FROM trades WHERE token = ? AND action = 'partial_sell'").all(sc.token.toLowerCase())).toEqual([{ status: 'sold', amount_in: pos.bought.toString(), tx_hash: landed[0].hash }]);
-        expect(buyRow(sc)?.status).toBe('pending');
-        // Not a failed exit (plan 24-27, AUD-EXIT-036): no exit_failed_held marker, no count.
-        expect(sc.graph.db.prepare('SELECT exit_status, exit_failure_count FROM exit_state WHERE trade_id = ?').get(pos.tradeId)).toEqual({ exit_status: null, exit_failure_count: 0 });
-        // Let the next poll sell the rest, so nothing is in flight at teardown. Since plan 24-05
-        // (AUD-EXIT-020, OD-42, D-36) the exit_state row is deleted only once that sell is final at the
-        // confirmation depth, so the chain then goes on (two blocks, 12 s apart).
-        await driveChain(sc, { mode: 'land', until: () => opLogged('exit.full.close-pending') || exitStateRow(sc, pos.tradeId) === undefined, what: 'the rest being sold and the position closing' });
-        for (let i = 0; i < 2; i++) {
-            await stepFor(12_000, 50);
-            sc.node.mine({ include: [] });
-        }
-        await stepUntilTrue(() => exitStateRow(sc, pos.tradeId) === undefined, { what: 'the close becoming final at the confirmation depth', maxSteps: 20_000 });
-    });
+            // closes-finding: AUD-EXIT-017
+            fixedBug(ctx, 'AUD-EXIT-017', {
+                claim: 'sold-row-before-still-held-check',
+                correct: { stillHeldPositionRecordedSold: false },
+                actual: { stillHeldPositionRecordedSold: sell?.status === 'sold' },
+            });
+            // How it behaves now: the row is written after the balance check and records the partial sale it was.
+            expect(sell).toBeUndefined();
+            expect(
+                sc.graph.db.prepare("SELECT status, amount_in, tx_hash FROM trades WHERE token = ? AND action = 'partial_sell'").all(sc.token.toLowerCase()),
+            ).toEqual([{ status: 'sold', amount_in: pos.bought.toString(), tx_hash: landed[0].hash }]);
+            expect(buyRow(sc)?.status).toBe('pending');
+            // Not a failed exit (plan 24-27, AUD-EXIT-036): no exit_failed_held marker, no count.
+            expect(sc.graph.db.prepare('SELECT exit_status, exit_failure_count FROM exit_state WHERE trade_id = ?').get(pos.tradeId)).toEqual({
+                exit_status: null,
+                exit_failure_count: 0,
+            });
+            // Let the next poll sell the rest, so nothing is in flight at teardown. Since plan 24-05
+            // (AUD-EXIT-020, OD-42, D-36) the exit_state row is deleted only once that sell is final at the
+            // confirmation depth, so the chain then goes on (two blocks, 12 s apart).
+            await driveChain(sc, {
+                mode: 'land',
+                until: () => opLogged('exit.full.close-pending') || exitStateRow(sc, pos.tradeId) === undefined,
+                what: 'the rest being sold and the position closing',
+            });
+            for (let i = 0; i < 2; i++) {
+                await stepFor(12_000, 50);
+                sc.node.mine({ include: [] });
+            }
+            await stepUntilTrue(() => exitStateRow(sc, pos.tradeId) === undefined, {
+                what: 'the close becoming final at the confirmation depth',
+                maxSteps: 20_000,
+            });
+        },
+    );
 });

@@ -85,12 +85,6 @@ export function isChainStopped(chain: string): boolean {
     return stopped.has(chain);
 }
 
-/** The chains stopped now (a copy). */
-export function stoppedChainNames(): string[] {
-    ensureSeeded();
-    return [...stopped];
-}
-
 /** What a Stop did: whether it changed anything, and whether the stop was saved (it survives a restart). */
 export interface ChainStopResult {
     /** False when the chain was already stopped (nothing changed). */

@@ -109,7 +109,7 @@ function applyV3Migration(db: Database.Database): void {
 
 function applyV4Migration(db: Database.Database): void {
     const columns = db.prepare("PRAGMA table_info('trades')").all() as Array<{ name: string }>;
-    const hasColumn = columns.some(c => c.name === 'dex_name');
+    const hasColumn = columns.some((c) => c.name === 'dex_name');
     if (!hasColumn) {
         db.exec(`ALTER TABLE trades ADD COLUMN dex_name TEXT DEFAULT NULL`);
     }
@@ -167,7 +167,7 @@ function applyV6Migration(db: Database.Database): void {
 
         // ALTER guard for antirug_dry_run_started — clone v3→v4 pattern at db.ts:113-119
         const columns = db.prepare("PRAGMA table_info('chain_state')").all() as Array<{ name: string }>;
-        const hasColumn = columns.some(c => c.name === 'antirug_dry_run_started');
+        const hasColumn = columns.some((c) => c.name === 'antirug_dry_run_started');
         if (!hasColumn) {
             db.exec(`ALTER TABLE chain_state ADD COLUMN antirug_dry_run_started INTEGER`);
         }
@@ -261,8 +261,14 @@ describe('Phase 20 — Schema v5→v6 pause_state + chain_state.antirug_dry_run_
         it('Test 2: pause_state table exists with 5 columns (id, paused, paused_at, paused_by, reason) AND CHECK(id=1) is enforced (INSERT id=2 throws)', () => {
             applyV6Migration(db);
 
-            const cols = db.prepare("PRAGMA table_info('pause_state')").all() as Array<{ name: string; type: string; notnull: number; dflt_value: unknown; pk: number }>;
-            const colNames = cols.map(c => c.name);
+            const cols = db.prepare("PRAGMA table_info('pause_state')").all() as Array<{
+                name: string;
+                type: string;
+                notnull: number;
+                dflt_value: unknown;
+                pk: number;
+            }>;
+            const colNames = cols.map((c) => c.name);
             expect(colNames).toEqual(['id', 'paused', 'paused_at', 'paused_by', 'reason']);
 
             // CHECK(id=1): inserting id=2 must throw
@@ -288,7 +294,7 @@ describe('Phase 20 — Schema v5→v6 pause_state + chain_state.antirug_dry_run_
         it('Test 4: chain_state has 4 columns including antirug_dry_run_started (PRAGMA table_info)', () => {
             applyV6Migration(db);
             const cols = db.prepare("PRAGMA table_info('chain_state')").all() as Array<{ name: string; type: string }>;
-            const colNames = cols.map(c => c.name);
+            const colNames = cols.map((c) => c.name);
             expect(colNames).toContain('chain');
             expect(colNames).toContain('last_seen_block');
             expect(colNames).toContain('last_updated_ts');
@@ -310,7 +316,7 @@ describe('Phase 20 — Schema v5→v6 pause_state + chain_state.antirug_dry_run_
 
             // Still exactly one antirug_dry_run_started column
             const cols = db.prepare("PRAGMA table_info('chain_state')").all() as Array<{ name: string }>;
-            const dryRunCount = cols.filter(c => c.name === 'antirug_dry_run_started').length;
+            const dryRunCount = cols.filter((c) => c.name === 'antirug_dry_run_started').length;
             expect(dryRunCount).toBe(1);
 
             db.close();

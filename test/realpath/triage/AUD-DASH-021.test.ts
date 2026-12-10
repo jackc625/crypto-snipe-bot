@@ -37,46 +37,60 @@ import { callsOf, dashboardSource, importsOf, nodesUnder } from './fixtures/AUD-
 const RESUME_FAULT = 'test: the resume write is refused';
 
 describe('AUD-DASH-021: the Resume button stays disabled after a successful Resume, and a failed Resume is not shown', () => {
-    it('resume-stays-disabled: after a successful Resume and a new pause the button is still "Resuming...", and a failed Resume shows no message', { timeout: 120_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
-        const { dash, cookie } = await openDashboard(sc);
-        const pause = async (): Promise<void> => {
-            expect((await dash.request('POST', '/api/controls/pause', { cookie, json: { reason: 'AUD-DASH-021', pausedBy: 'dashboard' } })).status).toBe(200);
-        };
+    it(
+        'resume-stays-disabled: after a successful Resume and a new pause the button is still "Resuming...", and a failed Resume shows no message',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+            const { dash, cookie } = await openDashboard(sc);
+            const pause = async (): Promise<void> => {
+                expect((await dash.request('POST', '/api/controls/pause', { cookie, json: { reason: 'AUD-DASH-021', pausedBy: 'dashboard' } })).status).toBe(
+                    200,
+                );
+            };
 
-        // Setup facts through the real routes: pause, a Resume that succeeds, a second pause, a Resume that fails.
-        await pause();
-        const paused = await dash.request('GET', '/api/controls/pause', { cookie });
-        expect(paused).toMatchObject({ status: 200, body: { paused: true, pausedBy: 'dashboard' } });
-        const resumeOk = await dash.request('POST', '/api/controls/resume', { cookie });
-        expect(resumeOk.status).toBe(200);
-        await pause();
-        const repaused = await dash.request('GET', '/api/controls/pause', { cookie });
-        expect(repaused).toMatchObject({ status: 200, body: { paused: true, pausedBy: 'dashboard' } });
-        sc.graph.db.exec(`CREATE TRIGGER csb_fault_resume BEFORE UPDATE ON pause_state BEGIN SELECT RAISE(ABORT, '${RESUME_FAULT}'); END;`);
-        const resumeFailed = await dash.request('POST', '/api/controls/resume', { cookie });
-        expect(resumeFailed).toMatchObject({ status: 500, body: { error: `Resume failed: ${RESUME_FAULT}` } });
+            // Setup facts through the real routes: pause, a Resume that succeeds, a second pause, a Resume that fails.
+            await pause();
+            const paused = await dash.request('GET', '/api/controls/pause', { cookie });
+            expect(paused).toMatchObject({ status: 200, body: { paused: true, pausedBy: 'dashboard' } });
+            const resumeOk = await dash.request('POST', '/api/controls/resume', { cookie });
+            expect(resumeOk.status).toBe(200);
+            await pause();
+            const repaused = await dash.request('GET', '/api/controls/pause', { cookie });
+            expect(repaused).toMatchObject({ status: 200, body: { paused: true, pausedBy: 'dashboard' } });
+            sc.graph.db.exec(`CREATE TRIGGER csb_fault_resume BEFORE UPDATE ON pause_state BEGIN SELECT RAISE(ABORT, '${RESUME_FAULT}'); END;`);
+            const resumeFailed = await dash.request('POST', '/api/controls/resume', { cookie });
+            expect(resumeFailed).toMatchObject({ status: 500, body: { error: `Resume failed: ${RESUME_FAULT}` } });
 
-        const banner = dashboardSource('components/PauseBanner.tsx');
-        const uses = (name: string): boolean => importsOf(banner, name).includes('../lib/pauseState');
-        const bannerUsesModule = uses('resumePressed') && uses('resumeAnswered') && uses('resumeButton') && callsOf(banner.file, 'resumeButton').length > 0;
-        // The rendered error is the button view's error (button.error), not a console line.
-        const rendersError = nodesUnder(banner.file).some((n) => ts.isJsxExpression(n) && n.expression !== undefined && /\bbutton\.error\b/.test(n.expression.getText()));
-        // The first and the second pause as the banner holds them (GET /pause's answers through the hook's module).
-        const firstPause = pauseStateFromRest({ status: paused.status, body: paused.body });
-        const secondPause = pauseStateFromRest({ status: repaused.status, body: repaused.body });
-        const afterSuccess = resumeAnswered(resumePressed(firstPause), { status: resumeOk.status, body: resumeOk.body });
-        const onRepause = resumeButton(afterSuccess, secondPause);
-        const afterFailure = resumeButton(resumeAnswered(resumePressed(secondPause), { status: resumeFailed.status, body: resumeFailed.body }), secondPause);
+            const banner = dashboardSource('components/PauseBanner.tsx');
+            const uses = (name: string): boolean => importsOf(banner, name).includes('../lib/pauseState');
+            const bannerUsesModule = uses('resumePressed') && uses('resumeAnswered') && uses('resumeButton') && callsOf(banner.file, 'resumeButton').length > 0;
+            // The rendered error is the button view's error (button.error), not a console line.
+            const rendersError = nodesUnder(banner.file).some(
+                (n) => ts.isJsxExpression(n) && n.expression !== undefined && /\bbutton\.error\b/.test(n.expression.getText()),
+            );
+            // The first and the second pause as the banner holds them (GET /pause's answers through the hook's module).
+            const firstPause = pauseStateFromRest({ status: paused.status, body: paused.body });
+            const secondPause = pauseStateFromRest({ status: repaused.status, body: repaused.body });
+            const afterSuccess = resumeAnswered(resumePressed(firstPause), { status: resumeOk.status, body: resumeOk.body });
+            const onRepause = resumeButton(afterSuccess, secondPause);
+            const afterFailure = resumeButton(
+                resumeAnswered(resumePressed(secondPause), { status: resumeFailed.status, body: resumeFailed.body }),
+                secondPause,
+            );
 
-        // closes-finding: AUD-DASH-021
-        fixedBug(ctx, 'AUD-DASH-021', {
-            claim: 'resume-stays-disabled',
-            correct: { buttonEnabledAfterRepause: true, failureShown: true },
-            actual: {
-                buttonEnabledAfterRepause: bannerUsesModule && !onRepause.disabled && onRepause.label === 'Resume',
-                failureShown: bannerUsesModule && rendersError && afterFailure.error === `Resume failed (HTTP 500: ${RESUME_FAULT}). Try again or run npm run resume on the host.`,
-            },
-        });
-    });
+            // closes-finding: AUD-DASH-021
+            fixedBug(ctx, 'AUD-DASH-021', {
+                claim: 'resume-stays-disabled',
+                correct: { buttonEnabledAfterRepause: true, failureShown: true },
+                actual: {
+                    buttonEnabledAfterRepause: bannerUsesModule && !onRepause.disabled && onRepause.label === 'Resume',
+                    failureShown:
+                        bannerUsesModule &&
+                        rendersError &&
+                        afterFailure.error === `Resume failed (HTTP 500: ${RESUME_FAULT}). Try again or run npm run resume on the host.`,
+                },
+            });
+        },
+    );
 });

@@ -44,7 +44,8 @@ const BOOT_ENV = { DASHBOARD_HOST: '127.0.0.1', DASHBOARD_PORT: '0', DASHBOARD_A
 
 function deployContracts(sc: Scenario): void {
     sc.node.setCode(sc.checker, CONTRACT_CODE);
-    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3]) if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, CONTRACT_CODE);
+    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3])
+        if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, CONTRACT_CODE);
 }
 
 /** The wallet's buys sent to the node (transactions that spend ETH; an approval spends none). */
@@ -69,7 +70,13 @@ async function withBoot(sc: Scenario, body: () => Promise<void>): Promise<void> 
     try {
         const from = recordedLogs().length;
         await stepUntil(sc.graph.bot.startMultiChainBot(), { maxSteps: 20_000 });
-        await stepUntilTrue(() => recordedLogs().slice(from).some((l) => l.msg === 'Dashboard API server started'), { what: "the API server's listen callback" });
+        await stepUntilTrue(
+            () =>
+                recordedLogs()
+                    .slice(from)
+                    .some((l) => l.msg === 'Dashboard API server started'),
+            { what: "the API server's listen callback" },
+        );
         await body();
     } finally {
         for (const l of process.listeners('SIGINT').filter((x) => !sigintBefore.includes(x))) process.removeListener('SIGINT', l);
@@ -86,56 +93,68 @@ function beginShutdown(sc: Scenario): void {
 }
 
 describe('AUD-BUY-045: a new buy is signed after a shutdown begins', () => {
-    it('http-poller-buys-after-shutdown: after the controlled shutdown began, the HTTP DEX poller sees a launch and the bot signs a buy', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...BOOT_ENV, ETH_WS_URL: '' } });
-        let buys = -1;
-        await withBoot(sc, async () => {
-            // One HTTP poller per V2 DEX of the chain. Plan 24-25 Task 3 (AUD-BUY-050): the pollers start at
-            // the end of the boot (after the resume), and each logs after its first head read.
-            await stepUntilTrue(() => logged('Listening for PairCreated events via HTTP polling') >= 1, { what: 'the HTTP DEX pollers starting' });
-            beginShutdown(sc);
-            await sc.fireNewPair();
-            await driveChain(sc, { mode: 'land', until: () => false, what: 'any buy after the shutdown began', maxVirtualMs: 60_000 }).catch(() => undefined);
-            buys = walletBuys(sc);
-        });
-        // closes-finding: AUD-BUY-045
-        fixedBug(ctx, 'AUD-BUY-045', {
-            claim: 'http-poller-buys-after-shutdown',
-            correct: { buys: 0 },
-            actual: { buys },
-        });
-    });
-
-    it('queued-buy-signs-after-shutdown: a snipe waiting for the wallet lock when the controlled shutdown begins signs once the lock frees', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...BOOT_ENV } });
-        let buys = -1;
-        await withBoot(sc, async () => {
-            const withNonceLock = await graphWithNonceLock();
-            let entered = false;
-            let release!: () => void;
-            const gate = new Promise<void>((r) => (release = r));
-            const lockHeld = withNonceLock(sc.ctx.chain.name, sc.wallet.address, async () => {
-                entered = true;
-                await gate;
+    it(
+        'http-poller-buys-after-shutdown: after the controlled shutdown began, the HTTP DEX poller sees a launch and the bot signs a buy',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...BOOT_ENV, ETH_WS_URL: '' } });
+            let buys = -1;
+            await withBoot(sc, async () => {
+                // One HTTP poller per V2 DEX of the chain. Plan 24-25 Task 3 (AUD-BUY-050): the pollers start at
+                // the end of the boot (after the resume), and each logs after its first head read.
+                await stepUntilTrue(() => logged('Listening for PairCreated events via HTTP polling') >= 1, { what: 'the HTTP DEX pollers starting' });
+                beginShutdown(sc);
+                await sc.fireNewPair();
+                await driveChain(sc, { mode: 'land', until: () => false, what: 'any buy after the shutdown began', maxVirtualMs: 60_000 }).catch(
+                    () => undefined,
+                );
+                buys = walletBuys(sc);
             });
-            await stepUntilTrue(() => entered, { what: 'the test taking the wallet nonce lock' });
-            const launch = await sc.fireNewPair();
-            const [token0, token1] = [launch.log.topics[1], launch.log.topics[2]].map((t) => getAddress('0x' + t.slice(26)));
-            sc.graph.bot.handleNewPairForChain(sc.ctx, sc.dex, token0, token1, sc.pair).catch(() => undefined);
-            await stepUntilTrue(() => logged('All safety checks passed, buying') >= 1, { what: 'the buy passing its gates', maxSteps: 20_000 });
-            await stepFor(5_000);
-            expect(walletBuys(sc)).toBe(0);
-            beginShutdown(sc);
-            release();
-            await stepUntil(lockHeld);
-            await driveChain(sc, { mode: 'land', until: () => false, what: 'any buy after the shutdown began', maxVirtualMs: 60_000 }).catch(() => undefined);
-            buys = walletBuys(sc);
-        });
-        // closes-finding: AUD-BUY-045
-        fixedBug(ctx, 'AUD-BUY-045', {
-            claim: 'queued-buy-signs-after-shutdown',
-            correct: { buys: 0 },
-            actual: { buys },
-        });
-    });
+            // closes-finding: AUD-BUY-045
+            fixedBug(ctx, 'AUD-BUY-045', {
+                claim: 'http-poller-buys-after-shutdown',
+                correct: { buys: 0 },
+                actual: { buys },
+            });
+        },
+    );
+
+    it(
+        'queued-buy-signs-after-shutdown: a snipe waiting for the wallet lock when the controlled shutdown begins signs once the lock frees',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...BOOT_ENV } });
+            let buys = -1;
+            await withBoot(sc, async () => {
+                const withNonceLock = await graphWithNonceLock();
+                let entered = false;
+                let release!: () => void;
+                const gate = new Promise<void>((r) => (release = r));
+                const lockHeld = withNonceLock(sc.ctx.chain.name, sc.wallet.address, async () => {
+                    entered = true;
+                    await gate;
+                });
+                await stepUntilTrue(() => entered, { what: 'the test taking the wallet nonce lock' });
+                const launch = await sc.fireNewPair();
+                const [token0, token1] = [launch.log.topics[1], launch.log.topics[2]].map((t) => getAddress('0x' + t.slice(26)));
+                sc.graph.bot.handleNewPairForChain(sc.ctx, sc.dex, token0, token1, sc.pair).catch(() => undefined);
+                await stepUntilTrue(() => logged('All safety checks passed, buying') >= 1, { what: 'the buy passing its gates', maxSteps: 20_000 });
+                await stepFor(5_000);
+                expect(walletBuys(sc)).toBe(0);
+                beginShutdown(sc);
+                release();
+                await stepUntil(lockHeld);
+                await driveChain(sc, { mode: 'land', until: () => false, what: 'any buy after the shutdown began', maxVirtualMs: 60_000 }).catch(
+                    () => undefined,
+                );
+                buys = walletBuys(sc);
+            });
+            // closes-finding: AUD-BUY-045
+            fixedBug(ctx, 'AUD-BUY-045', {
+                claim: 'queued-buy-signs-after-shutdown',
+                correct: { buys: 0 },
+                actual: { buys },
+            });
+        },
+    );
 });

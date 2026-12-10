@@ -73,7 +73,7 @@
     }
   ],
   "sibling_sites_checked": "All 23 test/fork files and the three config files at the base SHA. Every provider in the fork suite targets 127.0.0.1:8545 (grep JsonRpcProvider/WebSocketProvider over test/fork); the only process spawned is the Hardhat child in setup.ts (D-03 documented exemption). hardhat_reset calls (captureRehearsal:335, deliberateBuyReplay:259, exitStatePersistence:424, realLaunchReplay:258, honeypotChecker:272, antiRugDetector:785) send the fork RPC URL to the local node only.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -106,5 +106,11 @@
       ],
       "outcome": "No: no path signs with the real key or sends to real mainnet. The real .env is read (exposure, AUD-TESTI-011) but not used for signing, so this is not a rail-class reach (D-16) and the run is not stopped."
     }
-  ]
+  ],
+  "triage": {
+    "outcome": "fixed",
+    "phase": "25",
+    "note": "The Hardhat child env drops PRIVATE_KEY, DEPLOY_PRIVATE_KEY and ALCHEMY_URL; hardhat.config.ts skips dotenv under the fork rails and forks from ETH_FORK_RPC_URL only, no ALCHEMY_URL fallback (plan 25-05)",
+    "fix_commit": "1fb65810fa2cd6137d15c3b24e321edd123d9d55"
+  }
 }

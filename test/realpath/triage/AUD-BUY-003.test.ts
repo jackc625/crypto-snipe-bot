@@ -81,7 +81,10 @@ function msgLogged(msg: string): boolean {
 async function listen(sc: Scenario): Promise<void> {
     await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
     await stepUntilTrue(
-        () => sc.node.subscriptions.some((s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === sc.dex.factoryAddress.toLowerCase()),
+        () =>
+            sc.node.subscriptions.some(
+                (s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === sc.dex.factoryAddress.toLowerCase(),
+            ),
         { what: 'the listener subscribing to the factory' },
     );
 }
@@ -91,9 +94,13 @@ async function mineAndArm(sc: Scenario, hash: string, block: number): Promise<vo
     await stepFor(12_000);
     expect(sc.node.mine({ include: [hash] })).toBe(block);
     await stepUntilTrue(() => sc.graph.db.prepare('SELECT 1 FROM trades').get() !== undefined, { what: 'the trades row for the buy', maxSteps: 20_000 });
-    const cursor = (): number | undefined => (sc.graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get(sc.chain) as { b: number } | undefined)?.b;
+    const cursor = (): number | undefined =>
+        (sc.graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get(sc.chain) as { b: number } | undefined)?.b;
     await stepUntilTrue(
-        () => opLogged('exit.monitor.started') && sc.node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(sc.pair.toLowerCase())) && cursor() === sc.node.head,
+        () =>
+            opLogged('exit.monitor.started') &&
+            sc.node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(sc.pair.toLowerCase())) &&
+            cursor() === sc.node.head,
         { what: 'the position being armed' },
     );
 }
@@ -125,7 +132,9 @@ describe('AUD-BUY-003: the snipe buy minOut fails open when the quote fails (RC-
         decisionWindow = false;
 
         // Setup facts: the failed read was the snipe-size quote on [WETH, token].
-        const failed = node.callLog.filter((c) => c.method === 'eth_call' && c.to === dex.routerAddress.toLowerCase() && c.selector === V2_QUOTE_SELECTOR).at(-1)!;
+        const failed = node.callLog
+            .filter((c) => c.method === 'eth_call' && c.to === dex.routerAddress.toLowerCase() && c.selector === V2_QUOTE_SELECTOR)
+            .at(-1)!;
         const quoted = V2_QUOTE.decodeFunctionData('getAmountsOut', failed.data!);
         expect(quoted[0]).toBe(parseEther(sc.ctx.chain.snipeAmount));
         expect((quoted[1] as string[]).map((a) => getAddress(a))).toEqual([getAddress(sc.weth), getAddress(sc.token)]);
@@ -150,7 +159,11 @@ describe('AUD-BUY-003: the snipe buy minOut fails open when the quote fails (RC-
         // one buy.skip.no-floor line (route v2, reason quote-failed), the skip alert, no trades row.
         expect(decoded).toHaveLength(0);
         expect(node.submitted).toHaveLength(0);
-        expect(recordedLogs().filter((l) => l.obj?.op === 'buy.skip.no-floor').map((l) => ({ route: l.obj?.route, reason: l.obj?.reason, token: l.obj?.token }))).toEqual([{ route: 'v2', reason: 'quote-failed', token: sc.token }]);
+        expect(
+            recordedLogs()
+                .filter((l) => l.obj?.op === 'buy.skip.no-floor')
+                .map((l) => ({ route: l.obj?.route, reason: l.obj?.reason, token: l.obj?.token })),
+        ).toEqual([{ route: 'v2', reason: 'quote-failed', token: sc.token }]);
         expect(recordedAlerts().some((a) => String(a.message).includes('*Buy skipped: no price floor* (v2, quote-failed)'))).toBe(true);
         expect(sc.graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
         expect(launch.block).toBe(node.head);
@@ -176,9 +189,21 @@ describe('AUD-BUY-003: the snipe buy minOut fails open when the quote fails (RC-
         decisionWindow = false;
 
         // Setup facts: the failed read was the snipe-size quote of WETH for the token at the pool's fee.
-        const failed = node.callLog.filter((c) => c.method === 'eth_call' && c.to === dex.quoterAddress.toLowerCase() && c.selector === V3_QUOTE_SELECTOR).at(-1)!;
-        const q = V3_QUOTER.decodeFunctionData('quoteExactInputSingle', failed.data!)[0] as unknown as { tokenIn: string; tokenOut: string; amountIn: bigint; fee: bigint };
-        expect([getAddress(q.tokenIn), getAddress(q.tokenOut), q.amountIn, Number(q.fee)]).toEqual([getAddress(sc.weth), getAddress(sc.token), parseEther(sc.ctx.chain.snipeAmount), sc.feeTier]);
+        const failed = node.callLog
+            .filter((c) => c.method === 'eth_call' && c.to === dex.quoterAddress.toLowerCase() && c.selector === V3_QUOTE_SELECTOR)
+            .at(-1)!;
+        const q = V3_QUOTER.decodeFunctionData('quoteExactInputSingle', failed.data!)[0] as unknown as {
+            tokenIn: string;
+            tokenOut: string;
+            amountIn: bigint;
+            fee: bigint;
+        };
+        expect([getAddress(q.tokenIn), getAddress(q.tokenOut), q.amountIn, Number(q.fee)]).toEqual([
+            getAddress(sc.weth),
+            getAddress(sc.token),
+            parseEther(sc.ctx.chain.snipeAmount),
+            sc.feeTier,
+        ]);
 
         const sent = node.submitted.filter((s) => s.tx.to?.toLowerCase() === dex.swapRouterAddress.toLowerCase());
         const decoded = sent.map((s) => {
@@ -204,7 +229,11 @@ describe('AUD-BUY-003: the snipe buy minOut fails open when the quote fails (RC-
         // alert, no trades row.
         expect(decoded).toHaveLength(0);
         expect(node.submitted).toHaveLength(0);
-        expect(recordedLogs().filter((l) => l.obj?.op === 'buy.skip.no-floor').map((l) => ({ route: l.obj?.route, reason: l.obj?.reason, token: l.obj?.token }))).toEqual([{ route: 'v3', reason: 'quote-failed', token: sc.token }]);
+        expect(
+            recordedLogs()
+                .filter((l) => l.obj?.op === 'buy.skip.no-floor')
+                .map((l) => ({ route: l.obj?.route, reason: l.obj?.reason, token: l.obj?.token })),
+        ).toEqual([{ route: 'v3', reason: 'quote-failed', token: sc.token }]);
         expect(recordedAlerts().some((a) => String(a.message).includes('*Buy skipped: no price floor* (v3, quote-failed)'))).toBe(true);
         expect(sc.graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
         expect(launch.block).toBe(node.head);
@@ -218,7 +247,12 @@ describe('AUD-BUY-003: the snipe buy minOut fails open when the quote fails (RC-
         const amountIn = parseEther(sc.ctx.chain.snipeAmount);
         // The private leg's quote, the first getAmountsOut after the pre-buy balance snapshot, fails.
         const baselineRead = (): boolean => node.callLog.some((c) => c.method === 'eth_call' && c.to === sc.token.toLowerCase() && c.selector === '0x70a08231');
-        const quote = node.failNext('eth_call', { selector: 'getAmountsOut(uint256,address[])', to: dex.routerAddress, after: baselineRead, error: { code: -32000, message: 'header not found' } });
+        const quote = node.failNext('eth_call', {
+            selector: 'getAmountsOut(uint256,address[])',
+            to: dex.routerAddress,
+            after: baselineRead,
+            error: { code: -32000, message: 'header not found' },
+        });
 
         let settled = false;
         let buyError: unknown;
@@ -250,7 +284,11 @@ describe('AUD-BUY-003: the snipe buy minOut fails open when the quote fails (RC-
         expect(node.submitted).toHaveLength(0);
         expect((buyError as Error | undefined)?.name).toBe('DeliberateBuyRefused');
         expect((buyError as Error).message).toMatch(/^quote failed: .+; no buy was sent$/);
-        expect(recordedLogs().filter((l) => l.obj?.op === 'buy.deliberate.quote-failed').map((l) => l.obj?.token)).toEqual([sc.token]);
+        expect(
+            recordedLogs()
+                .filter((l) => l.obj?.op === 'buy.deliberate.quote-failed')
+                .map((l) => l.obj?.token),
+        ).toEqual([sc.token]);
         expect(sc.graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
         expect(getAddress(wallet.address)).toBe(getAddress(sc.wallet.address));
     });
@@ -268,7 +306,8 @@ describe('AUD-BUY-003: the snipe buy minOut fails open when the quote fails (RC-
             const amt = args[0] as bigint;
             const p = (args[1] as string[]).map((a) => a.toLowerCase());
             if (publicPhase && p[0] === sc.weth.toLowerCase()) return encodeResult(['uint256[]'], [[amt, 0n]]);
-            const out = p[0] === sc.weth.toLowerCase() ? v2AmountOut(amt, sc.reserves.weth, sc.reserves.token) : v2AmountOut(amt, sc.reserves.token, sc.reserves.weth);
+            const out =
+                p[0] === sc.weth.toLowerCase() ? v2AmountOut(amt, sc.reserves.weth, sc.reserves.token) : v2AmountOut(amt, sc.reserves.token, sc.reserves.weth);
             return encodeResult(['uint256[]'], [[amt, out]]);
         });
 
@@ -311,7 +350,11 @@ describe('AUD-BUY-003: the snipe buy minOut fails open when the quote fails (RC-
         await stepUntilTrue(() => settled, { what: 'the deliberate buy settling', maxSteps: 30_000 });
         expect(buyResult).toBeNull();
         expect(publicSends()).toHaveLength(0);
-        expect(recordedLogs().filter((l) => l.obj?.op === 'buy.fallback.floor-refused').map((l) => ({ reason: l.obj?.reason, expectedOut: l.obj?.expectedOut }))).toEqual([{ reason: 'quote-zero', expectedOut: '0' }]);
+        expect(
+            recordedLogs()
+                .filter((l) => l.obj?.op === 'buy.fallback.floor-refused')
+                .map((l) => ({ reason: l.obj?.reason, expectedOut: l.obj?.expectedOut })),
+        ).toEqual([{ reason: 'quote-zero', expectedOut: '0' }]);
         expect(recordedAlerts().some((a) => String(a.message).includes('public buy NOT broadcast: quote 0 gives no floor'))).toBe(true);
         expect(sc.graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
     });

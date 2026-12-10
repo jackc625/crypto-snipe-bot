@@ -69,7 +69,9 @@ const V2 = new Interface([
     'event PairCreated(address indexed token0, address indexed token1, address pair, uint256)',
 ]);
 /** Runtime code of a plain ERC-20 (a PUSH4 per selector), built like the scenario token's. */
-const ERC20_CODE = '0x608060405234801561001057600080fd5b50600436106100a95760003560e01c' + ['06fdde03', '95d89b41', '313ce567', '18160ddd', '70a08231', 'a9059cbb', '095ea7b3', '23b872dd'].map((s) => `8063${s}14`).join('');
+const ERC20_CODE =
+    '0x608060405234801561001057600080fd5b50600436106100a95760003560e01c' +
+    ['06fdde03', '95d89b41', '313ce567', '18160ddd', '70a08231', 'a9059cbb', '095ea7b3', '23b872dd'].map((s) => `8063${s}14`).join('');
 const PAIR_CODE = '0x608060405234801561001057600080fd5b50600436106101b05760003560e01c80630902f1ac14';
 
 function logged(msg: string): Array<Record<string, unknown> | undefined> {
@@ -106,17 +108,41 @@ describe('AUD-BUY-027: factory events are not filtered to wrapped-native pairs',
         node.setRead(abPair, 'token1()', encodeResult(['address'], [other]));
         node.setRead(abPair, 'getReserves()', encodeResult(['uint112', 'uint112', 'uint32'], [reserveA, reserveB, Math.floor(Date.now() / 1000)]));
         node.setRead(abPair, 'totalSupply()', encodeResult(['uint256'], [lpSupply]));
-        node.setRead(abPair, 'balanceOf(address)', ({ args }) => encodeResult(['uint256'], [String(args[0]).toLowerCase() === DEAD.toLowerCase() ? (lpSupply * 95n) / 100n : 0n]));
+        node.setRead(abPair, 'balanceOf(address)', ({ args }) =>
+            encodeResult(['uint256'], [String(args[0]).toLowerCase() === DEAD.toLowerCase() ? (lpSupply * 95n) / 100n : 0n]),
+        );
 
         await graph.bot.startDexListener(sc.ctx, dex, sc.registry);
-        await stepUntilTrue(() => node.subscriptions.some((s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === dex.factoryAddress.toLowerCase()), { what: 'the factory subscription' });
+        await stepUntilTrue(
+            () =>
+                node.subscriptions.some(
+                    (s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === dex.factoryAddress.toLowerCase(),
+                ),
+            { what: 'the factory subscription' },
+        );
 
         // The A/B launch: a real signed addLiquidity, mined with its PairCreated.
         const launcher = new Wallet(ethers.id('realpath.aud-buy-027.launcher'));
         node.setBalance(launcher.address, parseEther('1'));
         const raw = await launcher.signTransaction({
-            chainId: 1, nonce: 0, to: dex.routerAddress, value: 0n, gasLimit: 4_000_000n, type: 2, maxFeePerGas: 60_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n,
-            data: V2.encodeFunctionData('addLiquidity', [token, other, reserveA, reserveB, reserveA, reserveB, launcher.address, Math.floor(Date.now() / 1000) + 600]),
+            chainId: 1,
+            nonce: 0,
+            to: dex.routerAddress,
+            value: 0n,
+            gasLimit: 4_000_000n,
+            type: 2,
+            maxFeePerGas: 60_000_000_000n,
+            maxPriorityFeePerGas: 1_000_000_000n,
+            data: V2.encodeFunctionData('addLiquidity', [
+                token,
+                other,
+                reserveA,
+                reserveB,
+                reserveA,
+                reserveB,
+                launcher.address,
+                Math.floor(Date.now() / 1000) + 600,
+            ]),
         });
         const hash = node.addForeignTransaction(raw);
         const created = V2.encodeEventLog('PairCreated', [token, other, abPair, 2n]);
@@ -139,13 +165,21 @@ describe('AUD-BUY-027: factory events are not filtered to wrapped-native pairs',
         // the A/B pair and both tokens, no New Token alert, no read of the A/B pair, nothing
         // submitted, no trades row, no anti-rug registration.
         expect(logged('Pair or pool has no wrapped-native side, skipping before any safety read')).toEqual([
-            { op: 'buy.skip.pair-not-wrapped-native', reason: 'pair-not-wrapped-native', token0: token.toLowerCase(), token1: other.toLowerCase(), pair: abPair, dex: dex.name, route: 'v2' },
+            {
+                op: 'buy.skip.pair-not-wrapped-native',
+                reason: 'pair-not-wrapped-native',
+                token0: token.toLowerCase(),
+                token1: other.toLowerCase(),
+                pair: abPair,
+                dex: dex.name,
+                route: 'v2',
+            },
         ]);
         expect(recordedAlerts().some((a) => String(a.message).startsWith('*New Token Detected!*'))).toBe(false);
         expect(node.callLog.filter((c) => c.method === 'eth_call' && c.to === abPair.toLowerCase())).toHaveLength(0);
         expect(node.submitted).toHaveLength(0);
         expect(graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
-        expect(graph.detector.getRegisteredPositions('eth')).toEqual([]);
+        expect(graph.registry.getRegisteredPositions('eth')).toEqual([]);
         expect([getAddress(weth), getAddress(wallet.address)]).toEqual([getAddress(sc.weth), getAddress(sc.wallet.address)]);
     });
 
@@ -160,7 +194,11 @@ describe('AUD-BUY-027: factory events are not filtered to wrapped-native pairs',
             if (token.toLowerCase() < other.toLowerCase()) break;
         }
         expect(other.toLowerCase()).not.toBe(weth.toLowerCase());
-        const abPool = getCreate2Address(dex.factoryAddress, ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(['address', 'address', 'uint24'], [token, other, fee])), UNISWAP_V3_POOL_INIT_CODE_HASH);
+        const abPool = getCreate2Address(
+            dex.factoryAddress,
+            ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(['address', 'address', 'uint24'], [token, other, fee])),
+            UNISWAP_V3_POOL_INIT_CODE_HASH,
+        );
         expect(abPool.toLowerCase()).not.toBe(sc.pair.toLowerCase());
         node.setCode(other, ERC20_CODE);
         node.setCode(abPool, PAIR_CODE);
@@ -177,18 +215,33 @@ describe('AUD-BUY-027: factory events are not filtered to wrapped-native pairs',
         node.setRead(abPool, 'slot0()', encodeResult(['uint160', 'int24', 'uint16', 'uint16', 'uint16', 'uint8', 'bool'], [sqrtPriceX96, 0, 0, 1, 1, 0, true]));
 
         await graph.bot.startDexListener(sc.ctx, dex, sc.registry);
-        await stepUntilTrue(() => node.subscriptions.some((s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === dex.factoryAddress.toLowerCase()), { what: 'the factory subscription' });
+        await stepUntilTrue(
+            () =>
+                node.subscriptions.some(
+                    (s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === dex.factoryAddress.toLowerCase(),
+                ),
+            { what: 'the factory subscription' },
+        );
 
         // The A/B launch: a real signed position-manager multicall, mined with PoolCreated and Mint.
         const launcher = new Wallet(ethers.id('realpath.aud-buy-027.v3-launcher'));
         node.setBalance(launcher.address, parseEther('1'));
         const deadline = Math.floor(Date.now() / 1000) + 600;
         const raw = await launcher.signTransaction({
-            chainId: 1, nonce: 0, to: ETH_V3_NPM, value: 0n, gasLimit: 6_000_000n, type: 2, maxFeePerGas: 60_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n,
-            data: V3.encodeFunctionData('multicall', [[
-                V3.encodeFunctionData('createAndInitializePoolIfNecessary', [token, other, fee, sqrtPriceX96]),
-                V3.encodeFunctionData('mint', [[token, other, fee, -tickBound, tickBound, amountA, amountB, 0n, 0n, launcher.address, deadline]]),
-            ]]),
+            chainId: 1,
+            nonce: 0,
+            to: ETH_V3_NPM,
+            value: 0n,
+            gasLimit: 6_000_000n,
+            type: 2,
+            maxFeePerGas: 60_000_000_000n,
+            maxPriorityFeePerGas: 1_000_000_000n,
+            data: V3.encodeFunctionData('multicall', [
+                [
+                    V3.encodeFunctionData('createAndInitializePoolIfNecessary', [token, other, fee, sqrtPriceX96]),
+                    V3.encodeFunctionData('mint', [[token, other, fee, -tickBound, tickBound, amountA, amountB, 0n, 0n, launcher.address, deadline]]),
+                ],
+            ]),
         });
         const hash = node.addForeignTransaction(raw);
         const created = V3.encodeEventLog('PoolCreated', [token, other, fee, 60, abPool]);
@@ -202,7 +255,12 @@ describe('AUD-BUY-027: factory events are not filtered to wrapped-native pairs',
         });
 
         const v3Refused = (): boolean =>
-            ['V3 pool below min liquidity threshold, skipping', 'Known bad token or creator, skipping', 'Risk check failed, skipping V3 snipe', 'V3 safety checks failed, skipping'].some((m) => logged(m).length > 0);
+            [
+                'V3 pool below min liquidity threshold, skipping',
+                'Known bad token or creator, skipping',
+                'Risk check failed, skipping V3 snipe',
+                'V3 safety checks failed, skipping',
+            ].some((m) => logged(m).length > 0);
         await stepUntilOrFor(() => node.submitted.length > 0 || v3Refused(), 60_000);
         const processedAsSnipe = logged('New V3 pool detected').some((o) => String(o?.pool).toLowerCase() === abPool.toLowerCase());
         // closes-finding: AUD-BUY-027
@@ -216,7 +274,16 @@ describe('AUD-BUY-027: factory events are not filtered to wrapped-native pairs',
         // through the swap router, mined and armed" -> one buy.skip.pair-not-wrapped-native line naming
         // the A/B pool, nothing submitted, no trades row.
         expect(logged('Pair or pool has no wrapped-native side, skipping before any safety read')).toEqual([
-            { op: 'buy.skip.pair-not-wrapped-native', reason: 'pair-not-wrapped-native', token0: token.toLowerCase(), token1: other.toLowerCase(), pool: abPool, dex: dex.name, route: 'v3', feeTier: fee },
+            {
+                op: 'buy.skip.pair-not-wrapped-native',
+                reason: 'pair-not-wrapped-native',
+                token0: token.toLowerCase(),
+                token1: other.toLowerCase(),
+                pool: abPool,
+                dex: dex.name,
+                route: 'v3',
+                feeTier: fee,
+            },
         ]);
         expect(node.submitted).toHaveLength(0);
         expect(graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();

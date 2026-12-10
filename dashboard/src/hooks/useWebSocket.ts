@@ -93,7 +93,7 @@ export function useWebSocket(): UseWebSocketResult {
         fetch('/api/anti-rug/circuit-breaker', { credentials: 'include' }),
       ]);
       if (cbRes.ok) {
-        const cbData = await cbRes.json() as { trips?: Record<string, CbTrippedPayload> };
+        const cbData = (await cbRes.json()) as { trips?: Record<string, CbTrippedPayload> };
         // A chain tripped or reset by a push since the request keeps the pushed state.
         setCircuitBreakerTrips((prev) => mergeTrips(clock, prev, cbData.trips ?? {}, requestedAt));
       }
@@ -122,170 +122,170 @@ export function useWebSocket(): UseWebSocketResult {
 
   // One message from the socket, dispatched by its type.
   const handleMessage = useCallback((data: unknown) => {
-      try {
-        const msg = JSON.parse(String(data)) as WsEvent<unknown>;
-        setLastMessage(msg);
+    try {
+      const msg = JSON.parse(String(data)) as WsEvent<unknown>;
+      setLastMessage(msg);
 
-        switch (msg.type) {
-          case 'positions_update': {
-            const data = msg.data as { positions: Position[] };
-            pushReceived(hydrationClock.current, 'positions');
-            setPositions(data.positions || []);
-            setPositionsLoaded(true);
-            break;
-          }
-          case 'notification': {
-            const notif = msg.data as NotificationEvent;
-            const enriched: NotificationEvent = {
-              ...notif,
-              timestamp: notif.timestamp || msg.timestamp,
-            };
-            setNotifications((prev) => [enriched, ...prev].slice(0, 100));
-            break;
-          }
-          case 'chain_status_change': {
-            const data = msg.data as { chains: ChainStatus[] };
-            pushReceived(hydrationClock.current, 'chains');
-            setChainStatuses(data.chains || []);
-            break;
-          }
-          // ─────────────────────────────────────────────────────────────────
-          // Phase 19 / Plan 19-06 — Anti-Rug push event dispatch
-          // ─────────────────────────────────────────────────────────────────
-          case 'antirug_state_update': {
-            // Defensive narrowing per threat T-19-06-06: never throw on parse failure.
-            try {
-              const update = msg.data as AntiRugStateUpdate;
-              if (!update || typeof update.tradeId !== 'number') break;
-              setAntiRugActivity((n) => n + 1);
-              // CR-06: normalise `lastSignals: null` (from the
-              // 'unknown'-verdict variant of RugEvaluation) to
-              // `undefined` so downstream consumers can use simple
-              // `if (signals)` checks without worrying about null being
-              // a truthy object (e.g. the AntiRugExitDetailModal would
-              // otherwise render an empty signals panel instead of the
-              // 'no signals available' fallback).
-              const lastSignals = update.lastSignals ?? undefined;
-              // CR-06-FOLLOWUP (iter-2): the wire payload's `success`
-              // boolean was being silently dropped — only `state`,
-              // `lastEventTs`, and `lastSignals` were destructured into
-              // the Position row. Capturing it into the new
-              // `antiRugLastSuccess` field lets AntiRugStateBadge and
-              // AntiRugExitDetailModal differentiate
-              // `exit-fired-success` from `exit-fired-failure` on the
-              // dashboard (the most operationally-important signal
-              // before live-execute graduation).
-              setPositions((prev) =>
-                prev.map((p) =>
-                  p.tradeId === update.tradeId
-                    ? {
-                        ...p,
-                        antiRugState: update.state,
-                        antiRugLastEventTs: update.lastEventTs,
-                        antiRugLastSignals: lastSignals,
-                        antiRugLastSuccess: update.success,
-                      }
-                    : p,
-                ),
-              );
-            } catch (err) {
-              // WR-09: log to DevTools so malformed payload regressions are
-              // visible (still doesn't break dispatch).
-              console.warn('[WS] antirug_state_update: malformed payload', err);
-            }
-            break;
-          }
-          case 'antirug_event': {
-            try {
-              const evt = msg.data as AntiRugEvent;
-              if (!evt || typeof evt.chain !== 'string') break;
-              setAntiRugActivity((n) => n + 1);
-              setAntiRugEvents((prev) => {
-                const existing = prev[evt.chain] ?? [];
-                return {
-                  ...prev,
-                  // Prepend newest, cap at 100 per-chain (matches notification cap)
-                  [evt.chain]: [evt, ...existing].slice(0, 100),
-                };
-              });
-            } catch (err) {
-              console.warn('[WS] antirug_event: malformed payload', err);
-            }
-            break;
-          }
-          case 'chain_ws_health_change': {
-            try {
-              const health = msg.data as ChainWsHealthChange;
-              if (!health || typeof health.chain !== 'string') break;
-              setChainWsHealth((prev) => ({ ...prev, [health.chain]: health }));
-            } catch (err) {
-              console.warn('[WS] chain_ws_health_change: malformed payload', err);
-            }
-            break;
-          }
-          case 'cb_tripped': {
-            try {
-              const trip = msg.data as CbTrippedPayload;
-              if (!trip || typeof trip.chain !== 'string') break;
-              pushReceived(hydrationClock.current, tripKey(trip.chain));
-              setCircuitBreakerTrips((prev) => ({ ...prev, [trip.chain]: trip }));
-            } catch (err) {
-              console.warn('[WS] cb_tripped: malformed payload', err);
-            }
-            break;
-          }
-          case 'cb_reset': {
-            try {
-              const reset = msg.data as CbResetPayload;
-              if (!reset || typeof reset.chain !== 'string') break;
-              pushReceived(hydrationClock.current, tripKey(reset.chain));
-              setCircuitBreakerTrips((prev) => {
-                // Remove the chain key; per UI-SPEC §CB-banner: if no chains
-                // remain tripped, the banner hides automatically.
-                const { [reset.chain]: _removed, ...rest } = prev;
-                void _removed;
-                return rest;
-              });
-            } catch (err) {
-              console.warn('[WS] cb_reset: malformed payload', err);
-            }
-            break;
-          }
-          // ─────────────────────────────────────────────────────────────────
-          // Phase 20 / Plan 20-06 — Global pause-state push (D-PAUSE-UI)
-          // Broadcast sources (Plan 20-04 + 20-05):
-          //   - bot mid-run wallet-undercut setInterval (src/bot.ts)
-          //   - POST /api/controls/pause (src/api/routes/controls.ts)
-          //   - POST /api/controls/resume (src/api/routes/controls.ts)
-          // Defensive narrowing per T-19-06-06 carry-forward: never throw on parse failure.
-          // ─────────────────────────────────────────────────────────────────
-          case 'pause_state_change': {
-            try {
-              const payload = msg.data as PauseStateChangePayload;
-              if (!payload || typeof payload.paused !== 'boolean') break;
-              pushReceived(hydrationClock.current, 'pause');
-              setPauseState({
-                paused: payload.paused,
-                pausedAt: payload.pausedAt ?? null,
-                pausedBy: payload.pausedBy ?? null,
-                reason: payload.reason ?? null,
-              });
-            } catch (err) {
-              console.warn('[WS] pause_state_change: malformed payload', err);
-            }
-            break;
-          }
-          default: {
-            // WR-09: surface unknown event types (typo / version mismatch
-            // between bot and dashboard). Previously fell through silently,
-            // making regressions impossible to diagnose.
-            console.warn('[WS] unknown event type:', msg.type);
-          }
+      switch (msg.type) {
+        case 'positions_update': {
+          const data = msg.data as { positions: Position[] };
+          pushReceived(hydrationClock.current, 'positions');
+          setPositions(data.positions || []);
+          setPositionsLoaded(true);
+          break;
         }
-      } catch (err) {
-        // WR-09: log JSON.parse failures instead of dropping silently
-        console.warn('[WS] failed to parse message:', err);
+        case 'notification': {
+          const notif = msg.data as NotificationEvent;
+          const enriched: NotificationEvent = {
+            ...notif,
+            timestamp: notif.timestamp || msg.timestamp,
+          };
+          setNotifications((prev) => [enriched, ...prev].slice(0, 100));
+          break;
+        }
+        case 'chain_status_change': {
+          const data = msg.data as { chains: ChainStatus[] };
+          pushReceived(hydrationClock.current, 'chains');
+          setChainStatuses(data.chains || []);
+          break;
+        }
+        // ─────────────────────────────────────────────────────────────────
+        // Phase 19 / Plan 19-06 — Anti-Rug push event dispatch
+        // ─────────────────────────────────────────────────────────────────
+        case 'antirug_state_update': {
+          // Defensive narrowing per threat T-19-06-06: never throw on parse failure.
+          try {
+            const update = msg.data as AntiRugStateUpdate;
+            if (!update || typeof update.tradeId !== 'number') break;
+            setAntiRugActivity((n) => n + 1);
+            // CR-06: normalise `lastSignals: null` (from the
+            // 'unknown'-verdict variant of RugEvaluation) to
+            // `undefined` so downstream consumers can use simple
+            // `if (signals)` checks without worrying about null being
+            // a truthy object (e.g. the AntiRugExitDetailModal would
+            // otherwise render an empty signals panel instead of the
+            // 'no signals available' fallback).
+            const lastSignals = update.lastSignals ?? undefined;
+            // CR-06-FOLLOWUP (iter-2): the wire payload's `success`
+            // boolean was being silently dropped — only `state`,
+            // `lastEventTs`, and `lastSignals` were destructured into
+            // the Position row. Capturing it into the new
+            // `antiRugLastSuccess` field lets AntiRugStateBadge and
+            // AntiRugExitDetailModal differentiate
+            // `exit-fired-success` from `exit-fired-failure` on the
+            // dashboard (the most operationally-important signal
+            // before live-execute graduation).
+            setPositions((prev) =>
+              prev.map((p) =>
+                p.tradeId === update.tradeId
+                  ? {
+                      ...p,
+                      antiRugState: update.state,
+                      antiRugLastEventTs: update.lastEventTs,
+                      antiRugLastSignals: lastSignals,
+                      antiRugLastSuccess: update.success,
+                    }
+                  : p,
+              ),
+            );
+          } catch (err) {
+            // WR-09: log to DevTools so malformed payload regressions are
+            // visible (still doesn't break dispatch).
+            console.warn('[WS] antirug_state_update: malformed payload', err);
+          }
+          break;
+        }
+        case 'antirug_event': {
+          try {
+            const evt = msg.data as AntiRugEvent;
+            if (!evt || typeof evt.chain !== 'string') break;
+            setAntiRugActivity((n) => n + 1);
+            setAntiRugEvents((prev) => {
+              const existing = prev[evt.chain] ?? [];
+              return {
+                ...prev,
+                // Prepend newest, cap at 100 per-chain (matches notification cap)
+                [evt.chain]: [evt, ...existing].slice(0, 100),
+              };
+            });
+          } catch (err) {
+            console.warn('[WS] antirug_event: malformed payload', err);
+          }
+          break;
+        }
+        case 'chain_ws_health_change': {
+          try {
+            const health = msg.data as ChainWsHealthChange;
+            if (!health || typeof health.chain !== 'string') break;
+            setChainWsHealth((prev) => ({ ...prev, [health.chain]: health }));
+          } catch (err) {
+            console.warn('[WS] chain_ws_health_change: malformed payload', err);
+          }
+          break;
+        }
+        case 'cb_tripped': {
+          try {
+            const trip = msg.data as CbTrippedPayload;
+            if (!trip || typeof trip.chain !== 'string') break;
+            pushReceived(hydrationClock.current, tripKey(trip.chain));
+            setCircuitBreakerTrips((prev) => ({ ...prev, [trip.chain]: trip }));
+          } catch (err) {
+            console.warn('[WS] cb_tripped: malformed payload', err);
+          }
+          break;
+        }
+        case 'cb_reset': {
+          try {
+            const reset = msg.data as CbResetPayload;
+            if (!reset || typeof reset.chain !== 'string') break;
+            pushReceived(hydrationClock.current, tripKey(reset.chain));
+            setCircuitBreakerTrips((prev) => {
+              // Remove the chain key; per UI-SPEC §CB-banner: if no chains
+              // remain tripped, the banner hides automatically.
+              const { [reset.chain]: _removed, ...rest } = prev;
+              void _removed;
+              return rest;
+            });
+          } catch (err) {
+            console.warn('[WS] cb_reset: malformed payload', err);
+          }
+          break;
+        }
+        // ─────────────────────────────────────────────────────────────────
+        // Phase 20 / Plan 20-06 — Global pause-state push (D-PAUSE-UI)
+        // Broadcast sources (Plan 20-04 + 20-05):
+        //   - bot mid-run wallet-undercut setInterval (src/bot.ts)
+        //   - POST /api/controls/pause (src/api/routes/controls.ts)
+        //   - POST /api/controls/resume (src/api/routes/controls.ts)
+        // Defensive narrowing per T-19-06-06 carry-forward: never throw on parse failure.
+        // ─────────────────────────────────────────────────────────────────
+        case 'pause_state_change': {
+          try {
+            const payload = msg.data as PauseStateChangePayload;
+            if (!payload || typeof payload.paused !== 'boolean') break;
+            pushReceived(hydrationClock.current, 'pause');
+            setPauseState({
+              paused: payload.paused,
+              pausedAt: payload.pausedAt ?? null,
+              pausedBy: payload.pausedBy ?? null,
+              reason: payload.reason ?? null,
+            });
+          } catch (err) {
+            console.warn('[WS] pause_state_change: malformed payload', err);
+          }
+          break;
+        }
+        default: {
+          // WR-09: surface unknown event types (typo / version mismatch
+          // between bot and dashboard). Previously fell through silently,
+          // making regressions impossible to diagnose.
+          console.warn('[WS] unknown event type:', msg.type);
+        }
       }
+    } catch (err) {
+      // WR-09: log JSON.parse failures instead of dropping silently
+      console.warn('[WS] failed to parse message:', err);
+    }
   }, []);
 
   // Plan 24-28 Task 6 (AUD-DASH-020, 24-REVIEW.md WR-43): the socket's connect and reconnect loop

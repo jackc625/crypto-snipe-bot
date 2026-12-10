@@ -70,6 +70,60 @@
     "phase": "24",
     "note": "24-11 Task 10: the V2 lock gate asks every lock provider of the chain (its lock provider, and GoPlus as token-security provider), reads LP totalSupply and each locker's and burn address's balanceOf on chain, and passes only if computeLockedShare (active per-lock amounts, max across providers per locker, custody cap, burns once, unreported fields count 0) reaches LP_LOCK_MIN_PCT (default 80)",
     "test_id": "AUD-BUY-028",
-    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-BUY-028.json"
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-BUY-028.json",
+    "assertion_edits": [
+      {
+        "claim": "unicrypt-one-percent-lock-passes",
+        "proof_correct_sha256": "7c5a392d6826f15c498d9720c7ae43f56b3855094f927ac95ee9bb0049812aa9",
+        "proof_actual_sha256": "98eba59334cc1a3fbbf10a446f53069b9da0a4fb434ba734f1f2defaacd2e4e6",
+        "head_correct_sha256": "7c5a392d6826f15c498d9720c7ae43f56b3855094f927ac95ee9bb0049812aa9",
+        "head_actual_sha256": "98eba59334cc1a3fbbf10a446f53069b9da0a4fb434ba734f1f2defaacd2e4e6",
+        "commits": [
+          "46011787805278cbd917665e32791a98c11bc81d"
+        ],
+        "verdict": "equivalent",
+        "reviewed_by": "wave-W4 gate",
+        "note": "Phase 25 close (25-REVIEW WR-91/WR-90), recorded by the orchestrator at the operator's request (\"please no agent right now. Just do it yourself\"), independent of the fix authors (the 25-17, 25-19 and 25-20 executors and the review fixer). The edit is outside the fixedBug call text, so proof and HEAD hashes are equal: in 46011787 (25-19, CLEAN-05, OD-76) the helper behind otherGatesPassed (launchAndDecide) replaced the term c.isHoneypot === false with (c.honeypot as { verdict?: unknown } | undefined)?.verdict === 'safe', because the skip line's constant isHoneypot field became checks.honeypot {verdict, method}. The old term was always true (isHoneypot was the constant false); the new one is true for every skip line the safety bank logs, because both handlers return before the bank on any honeypot verdict but 'safe' (src/bot.ts), so claim unicrypt-one-percent-lock-passes's measurement is unchanged: equivalent."
+      },
+      {
+        "claim": "mudra-one-percent-lock-passes",
+        "proof_correct_sha256": "7c5a392d6826f15c498d9720c7ae43f56b3855094f927ac95ee9bb0049812aa9",
+        "proof_actual_sha256": "98eba59334cc1a3fbbf10a446f53069b9da0a4fb434ba734f1f2defaacd2e4e6",
+        "head_correct_sha256": "7c5a392d6826f15c498d9720c7ae43f56b3855094f927ac95ee9bb0049812aa9",
+        "head_actual_sha256": "98eba59334cc1a3fbbf10a446f53069b9da0a4fb434ba734f1f2defaacd2e4e6",
+        "commits": [
+          "46011787805278cbd917665e32791a98c11bc81d"
+        ],
+        "verdict": "equivalent",
+        "reviewed_by": "wave-W4 gate",
+        "note": "Phase 25 close (25-REVIEW WR-91/WR-90), recorded by the orchestrator at the operator's request (\"please no agent right now. Just do it yourself\"), independent of the fix authors (the 25-17, 25-19 and 25-20 executors and the review fixer). The edit is outside the fixedBug call text, so proof and HEAD hashes are equal: in 46011787 (25-19, CLEAN-05, OD-76) the helper behind otherGatesPassed (launchAndDecide) replaced the term c.isHoneypot === false with (c.honeypot as { verdict?: unknown } | undefined)?.verdict === 'safe', because the skip line's constant isHoneypot field became checks.honeypot {verdict, method}. The old term was always true (isHoneypot was the constant false); the new one is true for every skip line the safety bank logs, because both handlers return before the bank on any honeypot verdict but 'safe' (src/bot.ts), so claim mudra-one-percent-lock-passes's measurement is unchanged: equivalent."
+      },
+      {
+        "claim": "double-reported-lock-counted-twice",
+        "proof_correct_sha256": "e16d097ab8bd11da3c8bba07f30b8ab084330028a2f3e094effa3c8c0aa7f3e5",
+        "proof_actual_sha256": "62d980044fb768c10fc015fbd4bca74b876a4c564b29e3c545a21b66b17c02e7",
+        "head_correct_sha256": "e16d097ab8bd11da3c8bba07f30b8ab084330028a2f3e094effa3c8c0aa7f3e5",
+        "head_actual_sha256": "62d980044fb768c10fc015fbd4bca74b876a4c564b29e3c545a21b66b17c02e7",
+        "commits": [
+          "46011787805278cbd917665e32791a98c11bc81d"
+        ],
+        "verdict": "equivalent",
+        "reviewed_by": "wave-W4 gate",
+        "note": "Phase 25 close (25-REVIEW WR-91/WR-90), recorded by the orchestrator at the operator's request (\"please no agent right now. Just do it yourself\"), independent of the fix authors (the 25-17, 25-19 and 25-20 executors and the review fixer). The edit is outside the fixedBug call text, so proof and HEAD hashes are equal: in 46011787 (25-19, CLEAN-05, OD-76) the helper behind otherGatesPassed (launchAndDecide) replaced the term c.isHoneypot === false with (c.honeypot as { verdict?: unknown } | undefined)?.verdict === 'safe', because the skip line's constant isHoneypot field became checks.honeypot {verdict, method}. The old term was always true (isHoneypot was the constant false); the new one is true for every skip line the safety bank logs, because both handlers return before the bank on any honeypot verdict but 'safe' (src/bot.ts), so claim double-reported-lock-counted-twice's measurement is unchanged: equivalent."
+      },
+      {
+        "claim": "expired-allocations-counted-as-locked",
+        "proof_correct_sha256": "370ccac4627af02cd189e0c61c7070a1e30db55997d09b64c9e7d4a4c573dc02",
+        "proof_actual_sha256": "62d980044fb768c10fc015fbd4bca74b876a4c564b29e3c545a21b66b17c02e7",
+        "head_correct_sha256": "370ccac4627af02cd189e0c61c7070a1e30db55997d09b64c9e7d4a4c573dc02",
+        "head_actual_sha256": "62d980044fb768c10fc015fbd4bca74b876a4c564b29e3c545a21b66b17c02e7",
+        "commits": [
+          "46011787805278cbd917665e32791a98c11bc81d"
+        ],
+        "verdict": "equivalent",
+        "reviewed_by": "wave-W4 gate",
+        "note": "Phase 25 close (25-REVIEW WR-91/WR-90), recorded by the orchestrator at the operator's request (\"please no agent right now. Just do it yourself\"), independent of the fix authors (the 25-17, 25-19 and 25-20 executors and the review fixer). The edit is outside the fixedBug call text, so proof and HEAD hashes are equal: in 46011787 (25-19, CLEAN-05, OD-76) the helper behind otherGatesPassed (launchAndDecide) replaced the term c.isHoneypot === false with (c.honeypot as { verdict?: unknown } | undefined)?.verdict === 'safe', because the skip line's constant isHoneypot field became checks.honeypot {verdict, method}. The old term was always true (isHoneypot was the constant false); the new one is true for every skip line the safety bank logs, because both handlers return before the bank on any honeypot verdict but 'safe' (src/bot.ts), so claim expired-allocations-counted-as-locked's measurement is unchanged: equivalent."
+      }
+    ]
   }
 }

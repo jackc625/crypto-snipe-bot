@@ -61,7 +61,10 @@ import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
-const V2_PAIR = new Interface(['function transfer(address to, uint256 value) returns (bool)', 'event Transfer(address indexed from, address indexed to, uint256 value)']);
+const V2_PAIR = new Interface([
+    'function transfer(address to, uint256 value) returns (bool)',
+    'event Transfer(address indexed from, address indexed to, uint256 value)',
+]);
 
 function covering(sc: Scenario, address: string): Subscription[] {
     return sc.node.subscriptions.filter((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(address.toLowerCase()));
@@ -103,10 +106,12 @@ async function dropAndReconnect(sc: Scenario): Promise<void> {
     const dropped = openSockets(sc)[0];
     sc.node.dropSocket();
     const reattached = (): boolean =>
-        dropped.readyState === FakeWebSocket.CLOSED
-        && FakeWebSocket.instances.some((w) => w !== dropped && w.url === sc.ctx.chain.wsRpcUrl && w.readyState === FakeWebSocket.OPEN)
-        && covering(sc, sc.pair).length >= 1
-        && sc.ctx.chain.dexes.every((d) => sc.node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(d.factoryAddress.toLowerCase())));
+        dropped.readyState === FakeWebSocket.CLOSED &&
+        FakeWebSocket.instances.some((w) => w !== dropped && w.url === sc.ctx.chain.wsRpcUrl && w.readyState === FakeWebSocket.OPEN) &&
+        covering(sc, sc.pair).length >= 1 &&
+        sc.ctx.chain.dexes.every((d) =>
+            sc.node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(d.factoryAddress.toLowerCase())),
+        );
     await stepUntilTrue(reattached, { what: 'the chain WebSocket re-attached after the drop (rug-log filter and every DEX factory)', maxSteps: 2_000 });
     // Let the re-subscriptions and the anti-rug backfill reach the node, then stay settled.
     await stepFor(5_000);
@@ -118,8 +123,14 @@ function lpTransfer(sc: Scenario): (pair: string, locker: string) => Promise<voi
     sc.node.setBalance(holder.address, parseEther('1'));
     return async (pair: string, locker: string): Promise<void> => {
         const raw = await holder.signTransaction({
-            chainId: 1, nonce: sc.node.minedCount(holder.address), to: pair, value: 0n, gasLimit: 80_000n, type: 2,
-            maxFeePerGas: 60_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n,
+            chainId: 1,
+            nonce: sc.node.minedCount(holder.address),
+            to: pair,
+            value: 0n,
+            gasLimit: 80_000n,
+            type: 2,
+            maxFeePerGas: 60_000_000_000n,
+            maxPriorityFeePerGas: 1_000_000_000n,
             data: V2_PAIR.encodeFunctionData('transfer', [locker, 1_000n]),
         });
         const hash = sc.node.addForeignTransaction(raw);
@@ -130,7 +141,8 @@ function lpTransfer(sc: Scenario): (pair: string, locker: string) => Promise<voi
 
 /** The evaluations of trade `tradeId` for a transfer to `destination`, logged since `from`. */
 function evaluations(tradeId: number, destination: string, from: number): number {
-    return opEntries('antirug.allowlist-hit', from).filter((o) => o.tradeId === tradeId && String(o.destination).toLowerCase() === destination.toLowerCase()).length;
+    return opEntries('antirug.allowlist-hit', from).filter((o) => o.tradeId === tradeId && String(o.destination).toLowerCase() === destination.toLowerCase())
+        .length;
 }
 
 describe('AUD-ANTIRUG-001: the anti-rug reconnect and the DEX reconnect loops each rewrite ctx.wsProvider', () => {
@@ -221,39 +233,45 @@ describe('AUD-ANTIRUG-001: the anti-rug reconnect and the DEX reconnect loops ea
         expect(sc.node.subscriptions.filter((s) => s.connection.socket !== ctxSocket(sc))).toEqual([]);
     });
 
-    it('five-reconnects-one-live-provider: five socket drops in a row, each observed for a bounded 10 s window, leave one live provider each time with the DEX and rug-log subscriptions re-sent on it and no subscription on a replaced socket', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        await armedPosition(sc);
-        await settleAntiRugArming(sc, 1);
-        const liveProvidersAfterEach: number[] = [];
-        const resubscribedAfterEach: boolean[] = [];
-        let subscribeOnDestroyedSocket = 0;
-        for (let i = 0; i < 5; i++) {
-            const replaced = openSockets(sc);
-            sc.node.dropSocket();
-            // A bounded window (never a wait on the outcome): the owner's first attempt is due within
-            // 1 s; ten seconds leave room for the re-attach and the anti-rug backfill. With the old
-            // loops each drop builds one provider per close handler, so the claim fails on its label.
-            await stepFor(10_000);
-            const current = ctxSocket(sc);
-            liveProvidersAfterEach.push(openSockets(sc).length);
-            const onCurrent = sc.node.subscriptions.filter((s) => s.kind === 'logs' && s.connection.socket === current);
-            const dexResent = sc.ctx.chain.dexes.every((d) => onCurrent.some((s) => JSON.stringify(s.filter).toLowerCase().includes(d.factoryAddress.toLowerCase())));
-            const rugResent = onCurrent.some((s) => JSON.stringify(s.filter).toLowerCase().includes(sc.pair.toLowerCase()));
-            resubscribedAfterEach.push(dexResent && rugResent && !replaced.includes(current as FakeWebSocket));
-            // Subscriptions the node holds on a socket that is not the chain's current one: a
-            // replaced provider still subscribing (none once every replaced provider is destroyed).
-            subscribeOnDestroyedSocket += sc.node.subscriptions.filter((s) => s.connection.socket !== current).length;
-        }
+    it(
+        'five-reconnects-one-live-provider: five socket drops in a row, each observed for a bounded 10 s window, leave one live provider each time with the DEX and rug-log subscriptions re-sent on it and no subscription on a replaced socket',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            await armedPosition(sc);
+            await settleAntiRugArming(sc, 1);
+            const liveProvidersAfterEach: number[] = [];
+            const resubscribedAfterEach: boolean[] = [];
+            let subscribeOnDestroyedSocket = 0;
+            for (let i = 0; i < 5; i++) {
+                const replaced = openSockets(sc);
+                sc.node.dropSocket();
+                // A bounded window (never a wait on the outcome): the owner's first attempt is due within
+                // 1 s; ten seconds leave room for the re-attach and the anti-rug backfill. With the old
+                // loops each drop builds one provider per close handler, so the claim fails on its label.
+                await stepFor(10_000);
+                const current = ctxSocket(sc);
+                liveProvidersAfterEach.push(openSockets(sc).length);
+                const onCurrent = sc.node.subscriptions.filter((s) => s.kind === 'logs' && s.connection.socket === current);
+                const dexResent = sc.ctx.chain.dexes.every((d) =>
+                    onCurrent.some((s) => JSON.stringify(s.filter).toLowerCase().includes(d.factoryAddress.toLowerCase())),
+                );
+                const rugResent = onCurrent.some((s) => JSON.stringify(s.filter).toLowerCase().includes(sc.pair.toLowerCase()));
+                resubscribedAfterEach.push(dexResent && rugResent && !replaced.includes(current as FakeWebSocket));
+                // Subscriptions the node holds on a socket that is not the chain's current one: a
+                // replaced provider still subscribing (none once every replaced provider is destroyed).
+                subscribeOnDestroyedSocket += sc.node.subscriptions.filter((s) => s.connection.socket !== current).length;
+            }
 
-        // closes-finding: AUD-ANTIRUG-001
-        fixedBug(ctx, 'AUD-ANTIRUG-001', {
-            claim: 'five-reconnects-one-live-provider',
-            correct: { liveProvidersAfterEach: [1, 1, 1, 1, 1], resubscribedAfterEach: [true, true, true, true, true], subscribeOnDestroyedSocket: 0 },
-            actual: { liveProvidersAfterEach, resubscribedAfterEach, subscribeOnDestroyedSocket },
-        });
-        // Each drop was one reconnect of the owner (one antirug.ws.reconnected per drop).
-        expect(opEntries('antirug.ws.reconnected')).toHaveLength(5);
-        await stepFor(5_000);
-    });
+            // closes-finding: AUD-ANTIRUG-001
+            fixedBug(ctx, 'AUD-ANTIRUG-001', {
+                claim: 'five-reconnects-one-live-provider',
+                correct: { liveProvidersAfterEach: [1, 1, 1, 1, 1], resubscribedAfterEach: [true, true, true, true, true], subscribeOnDestroyedSocket: 0 },
+                actual: { liveProvidersAfterEach, resubscribedAfterEach, subscribeOnDestroyedSocket },
+            });
+            // Each drop was one reconnect of the owner (one antirug.ws.reconnected per drop).
+            expect(opEntries('antirug.ws.reconnected')).toHaveLength(5);
+            await stepFor(5_000);
+        },
+    );
 });

@@ -101,15 +101,15 @@ export function PnLChart({ title = 'Cumulative P&L', dataPoints, range, onRangeC
   }, [dataPoints]);
 
   return (
-    <div className="bg-surface-light rounded-lg border border-border p-4">
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="text-xl font-bold leading-[1.2]">{title}</h3>
+    <div className="rounded-lg border border-border bg-surface-light p-4">
+      <div className="mb-4 flex items-center justify-between">
+        <h3 className="text-xl leading-[1.2] font-bold">{title}</h3>
         <TimeRangeSelector value={range} onChange={onRangeChange} />
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center h-[300px]">
-          <div className="text-accent animate-spin w-8 h-8 border-2 border-accent border-t-transparent rounded-full" />
+        <div className="flex h-[300px] items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-accent border-t-transparent text-accent" />
         </div>
       ) : (
         <div ref={containerRef} />

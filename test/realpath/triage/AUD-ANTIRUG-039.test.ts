@@ -42,42 +42,46 @@ const TRIGGERS = 100;
 const WINDOW_MS = 60_000;
 
 describe('AUD-ANTIRUG-039: an evaluation still running when the next block arrives has its rug event closed as handled-safe', () => {
-    it('event-closed-safe-while-evaluating: a 95 percent pull whose getReserves read times out after block N+1 reached the ticker is closed safe and never dispatched within 60 s of fake time', { timeout: 90_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(TRIGGERS) });
-        const { node } = sc;
-        liveGates(sc, TRIGGERS);
-        const pos = await heldPosition(sc);
+    it(
+        'event-closed-safe-while-evaluating: a 95 percent pull whose getReserves read times out after block N+1 reached the ticker is closed safe and never dispatched within 60 s of fake time',
+        { timeout: 90_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(TRIGGERS) });
+            const { node } = sc;
+            liveGates(sc, TRIGGERS);
+            const pos = await heldPosition(sc);
 
-        // A safe event first: the ticker is installed and has taken its baseline block.
-        await pullLiquidity(sc, { removeBps: 100n });
-        node.mine();
-        await stepFor(10_000);
-        await afterExitPoll(sc);
-        const fromLog = recordedLogs().length;
-        let pulled = false;
-        // One call only: the evaluator's first getReserves read after the pull is parked; later reads pass.
-        const held = node.hold('eth_call', { selector: 'getReserves()', to: sc.pair, after: () => pulled && held.heldCount === 0 });
-        pulled = true;
-        const pull = await pullLiquidity(sc, { removeBps: 9_500n });
-        await stepUntilTrue(() => held.parkedNow === 1, { what: "the evaluator's getReserves read parking", maxSteps: 20_000 });
-        // Block N+1, while the read is still out.
-        node.mine();
-        const evaluatorError = (): boolean => opEntries('antirug.evaluator.v2-error', fromLog).some((o) => o.tradeId === pos.tradeId);
-        await stepUntilTrue(evaluatorError, { what: 'the held read timing out at the bounded transport', maxSteps: 40_000 });
-        const dispatched = (): boolean => opEntries('antirug.exit.dispatch', fromLog).some((o) => o.tradeId === pos.tradeId);
-        await driveFor(sc, dispatched, WINDOW_MS);
-        // Setup facts: the one held read was the evaluator's, it failed once, and block N+1 was mined before it ended.
-        expect(held.heldCount).toBe(1);
-        expect(opEntries('antirug.evaluator.v2-error', fromLog).filter((o) => o.tradeId === pos.tradeId)).toHaveLength(1);
-        expect(node.head).toBeGreaterThan(pull.block + 1);
-        const eventId = `@${pull.hash.toLowerCase().slice(0, 18)}`;
-        const closedSafe = opEntries('antirug.event.closed-safe', fromLog).some((o) => o.tradeId === pos.tradeId && String(o.rugEventId).endsWith(eventId));
+            // A safe event first: the ticker is installed and has taken its baseline block.
+            await pullLiquidity(sc, { removeBps: 100n });
+            node.mine();
+            await stepFor(10_000);
+            await afterExitPoll(sc);
+            const fromLog = recordedLogs().length;
+            let pulled = false;
+            // One call only: the evaluator's first getReserves read after the pull is parked; later reads pass.
+            const held = node.hold('eth_call', { selector: 'getReserves()', to: sc.pair, after: () => pulled && held.heldCount === 0 });
+            pulled = true;
+            const pull = await pullLiquidity(sc, { removeBps: 9_500n });
+            await stepUntilTrue(() => held.parkedNow === 1, { what: "the evaluator's getReserves read parking", maxSteps: 20_000 });
+            // Block N+1, while the read is still out.
+            node.mine();
+            const evaluatorError = (): boolean => opEntries('antirug.evaluator.v2-error', fromLog).some((o) => o.tradeId === pos.tradeId);
+            await stepUntilTrue(evaluatorError, { what: 'the held read timing out at the bounded transport', maxSteps: 40_000 });
+            const dispatched = (): boolean => opEntries('antirug.exit.dispatch', fromLog).some((o) => o.tradeId === pos.tradeId);
+            await driveFor(sc, dispatched, WINDOW_MS);
+            // Setup facts: the one held read was the evaluator's, it failed once, and block N+1 was mined before it ended.
+            expect(held.heldCount).toBe(1);
+            expect(opEntries('antirug.evaluator.v2-error', fromLog).filter((o) => o.tradeId === pos.tradeId)).toHaveLength(1);
+            expect(node.head).toBeGreaterThan(pull.block + 1);
+            const eventId = `@${pull.hash.toLowerCase().slice(0, 18)}`;
+            const closedSafe = opEntries('antirug.event.closed-safe', fromLog).some((o) => o.tradeId === pos.tradeId && String(o.rugEventId).endsWith(eventId));
 
-        // closes-finding: AUD-ANTIRUG-039
-        fixedBug(ctx, 'AUD-ANTIRUG-039', {
-            claim: 'event-closed-safe-while-evaluating',
-            correct: { closedSafe: false, antiRugDispatched: true },
-            actual: { closedSafe, antiRugDispatched: dispatched() },
-        });
-    });
+            // closes-finding: AUD-ANTIRUG-039
+            fixedBug(ctx, 'AUD-ANTIRUG-039', {
+                claim: 'event-closed-safe-while-evaluating',
+                correct: { closedSafe: false, antiRugDispatched: true },
+                actual: { closedSafe, antiRugDispatched: dispatched() },
+            });
+        },
+    );
 });

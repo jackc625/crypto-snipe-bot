@@ -36,14 +36,19 @@ describe("AUD-DB-040: db:upgrade and a 'mainnet' buy with an 'eth' sell", () => 
         const db = new Database(path.join(folder, 'bot.db'));
         try {
             applyV4Schema(db);
-            const ins = db.prepare('INSERT INTO trades (id, token, chain, action, amount_in, amount_out, tx_hash, status, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+            const ins = db.prepare(
+                'INSERT INTO trades (id, token, chain, action, amount_in, amount_out, tx_hash, status, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            );
             ins.run(1, '0xtoken1', 'mainnet', 'buy', '0.01', null, '0xa1', 'sold', 1000);
             ins.run(2, '0xtoken1', 'eth', 'sell', '5000', '9000000000000000', '0xa2', 'sold', 1100);
 
             const result = runUpgradeTransaction(db, folder);
 
             const sell = db.prepare('SELECT buy_trade_id FROM trades WHERE id = 2').get() as { buy_trade_id: number | null };
-            const buy = db.prepare('SELECT chain, position_token_units FROM trades WHERE id = 1').get() as { chain: string; position_token_units: string | null };
+            const buy = db.prepare('SELECT chain, position_token_units FROM trades WHERE id = 1').get() as {
+                chain: string;
+                position_token_units: string | null;
+            };
             // closes-finding: AUD-DB-040
             fixedBug(ctx, 'AUD-DB-040', {
                 claim: 'mainnet-buy-unlinked-from-eth-sell',

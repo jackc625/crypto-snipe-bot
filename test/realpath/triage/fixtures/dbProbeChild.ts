@@ -93,7 +93,11 @@ try {
         (fsModule as { copyFileSync: typeof fs.copyFileSync }).copyFileSync = (src, dest, flags) => {
             if (!failed && String(src) === db) {
                 failed = true;
-                throw Object.assign(new Error(`EBUSY: resource busy or locked, copyfile '${String(src)}' -> '${String(dest)}'`), { code: 'EBUSY', errno: -4082, syscall: 'copyfile' });
+                throw Object.assign(new Error(`EBUSY: resource busy or locked, copyfile '${String(src)}' -> '${String(dest)}'`), {
+                    code: 'EBUSY',
+                    errno: -4082,
+                    syscall: 'copyfile',
+                });
             }
             realCopy(src, dest, flags);
         };

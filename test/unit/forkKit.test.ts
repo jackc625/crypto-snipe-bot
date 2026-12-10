@@ -190,12 +190,16 @@ const RECIPIENT = '0x9C937Efc05061b98838C5937302350e0d6B9e875';
 const MAX128 = (1n << 128n) - 1n;
 
 function rugMulticall(min0: bigint, min1: bigint, unwrapMin: bigint, sweepMin: bigint): string {
-    return NPM_IFACE.encodeFunctionData('multicall', [[
-        NPM_IFACE.encodeFunctionData('decreaseLiquidity', [{ tokenId: 777n, liquidity: 28483999892792455n, amount0Min: min0, amount1Min: min1, deadline: 1900000000n }]),
-        NPM_IFACE.encodeFunctionData('collect', [{ tokenId: 777n, recipient: ethers.ZeroAddress, amount0Max: MAX128, amount1Max: MAX128 }]),
-        NPM_IFACE.encodeFunctionData('unwrapWETH9', [unwrapMin, RECIPIENT]),
-        NPM_IFACE.encodeFunctionData('sweepToken', [TOKEN, sweepMin, RECIPIENT]),
-    ]]);
+    return NPM_IFACE.encodeFunctionData('multicall', [
+        [
+            NPM_IFACE.encodeFunctionData('decreaseLiquidity', [
+                { tokenId: 777n, liquidity: 28483999892792455n, amount0Min: min0, amount1Min: min1, deadline: 1900000000n },
+            ]),
+            NPM_IFACE.encodeFunctionData('collect', [{ tokenId: 777n, recipient: ethers.ZeroAddress, amount0Max: MAX128, amount1Max: MAX128 }]),
+            NPM_IFACE.encodeFunctionData('unwrapWETH9', [unwrapMin, RECIPIENT]),
+            NPM_IFACE.encodeFunctionData('sweepToken', [TOKEN, sweepMin, RECIPIENT]),
+        ],
+    ]);
 }
 
 describe('forkKit removal replay fallback (24-04 repair)', () => {
@@ -212,7 +216,8 @@ describe('forkKit removal replay fallback (24-04 repair)', () => {
     });
 
     it('zeroV3RemovalMins zeroes a bare decreaseLiquidity call', () => {
-        const bare = (a: bigint, b: bigint) => NPM_IFACE.encodeFunctionData('decreaseLiquidity', [{ tokenId: 1n, liquidity: 2n, amount0Min: a, amount1Min: b, deadline: 3n }]);
+        const bare = (a: bigint, b: bigint) =>
+            NPM_IFACE.encodeFunctionData('decreaseLiquidity', [{ tokenId: 1n, liquidity: 2n, amount0Min: a, amount1Min: b, deadline: 3n }]);
         expect(zeroV3RemovalMins(bare(4n, 0n))).toBe(bare(0n, 0n));
     });
 
@@ -235,9 +240,13 @@ describe('forkKit removal replay fallback (24-04 repair)', () => {
 // nonce, funds or replacement error, and keeps the node's own JSON-RPC error in `error`. Hardhat's
 // node sends { code, message, data: { message, txHash, data: <return data> } }
 // (hardhat/internal/hardhat-network/jsonrpc/handler.js _handleError).
-const REVERT_REASON = "UniswapV2: INSUFFICIENT_OUTPUT_AMOUNT";
+const REVERT_REASON = 'UniswapV2: INSUFFICIENT_OUTPUT_AMOUNT';
 const ERROR_STRING_DATA = ethers.concat(['0x08c379a0', ethers.AbiCoder.defaultAbiCoder().encode(['string'], [REVERT_REASON])]);
-const hardhatRevert = (message: string, data?: string) => ({ code: -32603, message, data: { message, txHash: TX_HASH, ...(data === undefined ? {} : { data }) } });
+const hardhatRevert = (message: string, data?: string) => ({
+    code: -32603,
+    message,
+    data: { message, txHash: TX_HASH, ...(data === undefined ? {} : { data }) },
+});
 
 async function sendRejection(error: { code: number; message: string; data?: unknown }): Promise<unknown> {
     const provider = freshProvider();
@@ -258,12 +267,16 @@ async function sendRejection(error: { code: number; message: string; data?: unkn
 
 describe('forkKit safeReason (24-04 repair: the node reason behind ethers "could not coalesce error")', () => {
     it('control: ethers turns a Hardhat revert on eth_sendTransaction into shortMessage "could not coalesce error"', async () => {
-        const err = (await sendRejection(hardhatRevert(`Error: VM Exception while processing transaction: reverted with reason string '${REVERT_REASON}'`, ERROR_STRING_DATA))) as { shortMessage?: string };
+        const err = (await sendRejection(
+            hardhatRevert(`Error: VM Exception while processing transaction: reverted with reason string '${REVERT_REASON}'`, ERROR_STRING_DATA),
+        )) as { shortMessage?: string };
         expect(err.shortMessage).toBe('could not coalesce error');
     });
 
     it("records the node's revert reason, not ethers' fallback text", async () => {
-        const err = await sendRejection(hardhatRevert(`Error: VM Exception while processing transaction: reverted with reason string '${REVERT_REASON}'`, ERROR_STRING_DATA));
+        const err = await sendRejection(
+            hardhatRevert(`Error: VM Exception while processing transaction: reverted with reason string '${REVERT_REASON}'`, ERROR_STRING_DATA),
+        );
         const r = safeReason(err);
         expect(r).toContain(`reverted with reason string '${REVERT_REASON}'`);
         expect(r).not.toBe('could not coalesce error');
@@ -276,7 +289,9 @@ describe('forkKit safeReason (24-04 repair: the node reason behind ethers "could
 
     it('a long hex run in the reason is shortened, so the extractor accepts the recorded text', async () => {
         const custom = '0x12345678' + 'ab'.repeat(64);
-        const err = await sendRejection(hardhatRevert(`Error: VM Exception while processing transaction: reverted with an unrecognized custom error (return data: ${custom})`, custom));
+        const err = await sendRejection(
+            hardhatRevert(`Error: VM Exception while processing transaction: reverted with an unrecognized custom error (return data: ${custom})`, custom),
+        );
         const r = safeReason(err);
         expect(r).toContain('0x12345678');
         expect(r).not.toContain('ab'.repeat(40));
@@ -302,14 +317,25 @@ describe('forkKit safeReason (24-04 repair: the node reason behind ethers "could
 // block order, then the removal. These are its pure pieces.
 describe('forkKit block-prefix replay (24-04 repair)', () => {
     it('blockPrefixOf keeps only the transactions mined ahead of the replayed one, in block order', () => {
-        const t = (index: number) => ({ index, hash: '0x' + String(index).padStart(64, '0'), from: HARDHAT_ACCOUNT_0, to: TOKEN, data: '0x', value: 0n, gasLimit: 21_000n });
+        const t = (index: number) => ({
+            index,
+            hash: '0x' + String(index).padStart(64, '0'),
+            from: HARDHAT_ACCOUNT_0,
+            to: TOKEN,
+            data: '0x',
+            value: 0n,
+            gasLimit: 21_000n,
+        });
         const prefix = blockPrefixOf([t(3), t(0), t(5), t(1), t(2)], 3);
         expect(prefix.map((p) => p.hash)).toEqual([t(0).hash, t(1).hash, t(2).hash]);
         expect(blockPrefixOf([t(0), t(1)], 0)).toEqual([]);
     });
 
     it('blockPrefixOf keeps a contract creation (no `to`) as to null', () => {
-        const prefix = blockPrefixOf([{ index: 0, hash: '0x' + '0'.repeat(64), from: HARDHAT_ACCOUNT_0, to: null, data: '0x6000', value: 0n, gasLimit: 90_000n }], 1);
+        const prefix = blockPrefixOf(
+            [{ index: 0, hash: '0x' + '0'.repeat(64), from: HARDHAT_ACCOUNT_0, to: null, data: '0x6000', value: 0n, gasLimit: 90_000n }],
+            1,
+        );
         expect(prefix).toHaveLength(1);
         expect(prefix[0].to).toBeNull();
     });
@@ -384,7 +410,7 @@ describe('forkKit fee fields of impersonated sends (24-04 repair: the node-fille
     const GWEI = 1_000_000_000n;
     const BASE = 9_070_071_007n;
 
-    it('replayFeeFields keeps an EIP-1559 transaction\'s own fees when its maxFeePerGas covers the next base fee', () => {
+    it("replayFeeFields keeps an EIP-1559 transaction's own fees when its maxFeePerGas covers the next base fee", () => {
         const r = replayFeeFields({ gasPrice: null, maxFeePerGas: 40n * GWEI, maxPriorityFeePerGas: 3n * GWEI }, BASE);
         expect(r).toEqual({ fields: { maxFeePerGas: 40n * GWEI, maxPriorityFeePerGas: 3n * GWEI }, source: 'original' });
     });
@@ -395,12 +421,21 @@ describe('forkKit fee fields of impersonated sends (24-04 repair: the node-fille
     });
 
     it('replayFeeFields keeps a legacy gasPrice that covers the next base fee, else raises it', () => {
-        expect(replayFeeFields({ gasPrice: 12n * GWEI, maxFeePerGas: null, maxPriorityFeePerGas: null }, BASE)).toEqual({ fields: { gasPrice: 12n * GWEI }, source: 'original' });
-        expect(replayFeeFields({ gasPrice: 5n * GWEI, maxFeePerGas: null, maxPriorityFeePerGas: null }, BASE)).toEqual({ fields: { gasPrice: 2n * BASE + FORK_DEFAULT_PRIORITY_FEE }, source: 'raised' });
+        expect(replayFeeFields({ gasPrice: 12n * GWEI, maxFeePerGas: null, maxPriorityFeePerGas: null }, BASE)).toEqual({
+            fields: { gasPrice: 12n * GWEI },
+            source: 'original',
+        });
+        expect(replayFeeFields({ gasPrice: 5n * GWEI, maxFeePerGas: null, maxPriorityFeePerGas: null }, BASE)).toEqual({
+            fields: { gasPrice: 2n * BASE + FORK_DEFAULT_PRIORITY_FEE },
+            source: 'raised',
+        });
     });
 
     it('replayFeeFields with no fee fields gives 2 x base + the default priority fee', () => {
-        expect(replayFeeFields(null, BASE)).toEqual({ fields: { maxFeePerGas: 2n * BASE + FORK_DEFAULT_PRIORITY_FEE, maxPriorityFeePerGas: FORK_DEFAULT_PRIORITY_FEE }, source: 'default' });
+        expect(replayFeeFields(null, BASE)).toEqual({
+            fields: { maxFeePerGas: 2n * BASE + FORK_DEFAULT_PRIORITY_FEE, maxPriorityFeePerGas: FORK_DEFAULT_PRIORITY_FEE },
+            source: 'default',
+        });
     });
 
     it('nextBlockBaseFee reads the pending block; without one, the 12.5 % bound over the latest block', async () => {
@@ -427,12 +462,23 @@ describe('forkKit fee fields of impersonated sends (24-04 repair: the node-fille
             latestBlock = { baseFeePerGas: ethers.toQuantity(BASE) };
             const signer = await impersonate(provider, IMPERSONATED);
             await signer.sendUncheckedTransaction({ to: HARDHAT_ACCOUNT_0, data: '0x', value: 0n, gasLimit: 21_000n });
-            const first = calls.filter((c) => c.method === 'eth_sendTransaction')[0].params[0] as { maxFeePerGas?: string; maxPriorityFeePerGas?: string; gasPrice?: string };
+            const first = calls.filter((c) => c.method === 'eth_sendTransaction')[0].params[0] as {
+                maxFeePerGas?: string;
+                maxPriorityFeePerGas?: string;
+                gasPrice?: string;
+            };
             expect(first.maxFeePerGas, 'the send carries a maxFeePerGas (not left for the node to fill in)').toBeDefined();
             expect(BigInt(first.maxFeePerGas!)).toBe(2n * BASE + FORK_DEFAULT_PRIORITY_FEE);
             expect(BigInt(first.maxPriorityFeePerGas!)).toBe(FORK_DEFAULT_PRIORITY_FEE);
             expect(first.gasPrice).toBeUndefined();
-            await signer.sendUncheckedTransaction({ to: HARDHAT_ACCOUNT_0, data: '0x', value: 0n, gasLimit: 21_000n, maxFeePerGas: 40n * GWEI, maxPriorityFeePerGas: 2n * GWEI });
+            await signer.sendUncheckedTransaction({
+                to: HARDHAT_ACCOUNT_0,
+                data: '0x',
+                value: 0n,
+                gasLimit: 21_000n,
+                maxFeePerGas: 40n * GWEI,
+                maxPriorityFeePerGas: 2n * GWEI,
+            });
             const second = calls.filter((c) => c.method === 'eth_sendTransaction')[1].params[0] as { maxFeePerGas?: string; maxPriorityFeePerGas?: string };
             expect(BigInt(second.maxFeePerGas!)).toBe(40n * GWEI);
             expect(BigInt(second.maxPriorityFeePerGas!)).toBe(2n * GWEI);
@@ -443,11 +489,35 @@ describe('forkKit fee fields of impersonated sends (24-04 repair: the node-fille
         }
     });
 
-    it('blockPrefixOf carries each earlier transaction\'s own fee fields (legacy gasPrice only for a pre-1559 type)', () => {
+    it("blockPrefixOf carries each earlier transaction's own fee fields (legacy gasPrice only for a pre-1559 type)", () => {
         const prefix = blockPrefixOf(
             [
-                { index: 0, hash: '0x' + '0'.repeat(64), from: HARDHAT_ACCOUNT_0, to: TOKEN, data: '0x', value: 0n, gasLimit: 21_000n, type: 2, gasPrice: 10n * GWEI, maxFeePerGas: 30n * GWEI, maxPriorityFeePerGas: GWEI },
-                { index: 1, hash: '0x' + '1'.repeat(64), from: HARDHAT_ACCOUNT_0, to: TOKEN, data: '0x', value: 0n, gasLimit: 21_000n, type: 0, gasPrice: 11n * GWEI, maxFeePerGas: null, maxPriorityFeePerGas: null },
+                {
+                    index: 0,
+                    hash: '0x' + '0'.repeat(64),
+                    from: HARDHAT_ACCOUNT_0,
+                    to: TOKEN,
+                    data: '0x',
+                    value: 0n,
+                    gasLimit: 21_000n,
+                    type: 2,
+                    gasPrice: 10n * GWEI,
+                    maxFeePerGas: 30n * GWEI,
+                    maxPriorityFeePerGas: GWEI,
+                },
+                {
+                    index: 1,
+                    hash: '0x' + '1'.repeat(64),
+                    from: HARDHAT_ACCOUNT_0,
+                    to: TOKEN,
+                    data: '0x',
+                    value: 0n,
+                    gasLimit: 21_000n,
+                    type: 0,
+                    gasPrice: 11n * GWEI,
+                    maxFeePerGas: null,
+                    maxPriorityFeePerGas: null,
+                },
             ],
             2,
         );
@@ -478,7 +548,7 @@ describe('forkKit fee fields of test-side sends (24-16 repair: a buy priced from
             expect(fees).toEqual({ maxFeePerGas: 2n * SET + FORK_DEFAULT_PRIORITY_FEE, maxPriorityFeePerGas: FORK_DEFAULT_PRIORITY_FEE });
             // The node refuses a send whose maxFeePerGas is below the next block's base fee; run 1's cap was.
             expect(fees.maxFeePerGas >= SET + FORK_DEFAULT_PRIORITY_FEE, 'the cap covers the set base fee and the tip').toBe(true);
-            expect(2n * AGI_PINNED_BASE + FORK_DEFAULT_PRIORITY_FEE, 'run 1: ethers\' cap from the pinned block').toBe(1_328_283_430n);
+            expect(2n * AGI_PINNED_BASE + FORK_DEFAULT_PRIORITY_FEE, "run 1: ethers' cap from the pinned block").toBe(1_328_283_430n);
             expect(2n * AGI_PINNED_BASE + FORK_DEFAULT_PRIORITY_FEE < SET, 'run 1: that cap was below the set base fee').toBe(true);
         } finally {
             pendingBlock = null;
@@ -486,7 +556,7 @@ describe('forkKit fee fields of test-side sends (24-16 repair: a buy priced from
         }
     });
 
-    it('forkSendFees follows the next block\'s base fee when it is above the floor, and with no floor', async () => {
+    it("forkSendFees follows the next block's base fee when it is above the floor, and with no floor", async () => {
         const provider = freshProvider();
         try {
             pendingBlock = { baseFeePerGas: ethers.toQuantity(88n * GWEI) };
@@ -499,7 +569,7 @@ describe('forkKit fee fields of test-side sends (24-16 repair: a buy priced from
         }
     });
 
-    it('v2Buy signs the fee fields it is given (the replay\'s buys), not an estimate from the pinned block', async () => {
+    it("v2Buy signs the fee fields it is given (the replay's buys), not an estimate from the pinned block", async () => {
         const provider = freshProvider();
         try {
             latestBlock = {

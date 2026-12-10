@@ -121,7 +121,10 @@ function hydrate(): boolean {
     try {
         rows = selectTrippedBreakers();
     } catch (err) {
-        log.error({ err, op: 'antirug.cb.restore-failed' }, 'Anti-rug circuit breaker: the persisted trips could not be read; only trips made since this start apply');
+        log.error(
+            { err, op: 'antirug.cb.restore-failed' },
+            'Anti-rug circuit breaker: the persisted trips could not be read; only trips made since this start apply',
+        );
         return false;
     }
     hydrated = true;
@@ -134,7 +137,10 @@ function hydrate(): boolean {
             if (Array.isArray(parsed)) events = parsed as TriggerEvent[];
             else throw new Error('events_json is not a JSON array');
         } catch (err) {
-            log.warn({ err, chain: row.chain, op: 'antirug.cb.restore-events-unreadable' }, 'Anti-rug circuit breaker: the stored trigger events of a standing trip could not be read; the trip stands without them');
+            log.warn(
+                { err, chain: row.chain, op: 'antirug.cb.restore-events-unreadable' },
+                'Anti-rug circuit breaker: the stored trigger events of a standing trip could not be read; the trip stands without them',
+            );
         }
         if (!recentTriggerEvents.has(row.chain)) recentTriggerEvents.set(row.chain, events);
     }
@@ -148,7 +154,10 @@ function persistTrip(chain: string, at: number, events: TriggerEvent[], firstWri
         else updateBreakerTripEvents(chain, JSON.stringify(events));
         return true;
     } catch (err) {
-        log.error({ err, chain, op: 'antirug.cb.persist-failed' }, 'Anti-rug circuit breaker: the trip could not be saved; it holds until a restart, which would clear it');
+        log.error(
+            { err, chain, op: 'antirug.cb.persist-failed' },
+            'Anti-rug circuit breaker: the trip could not be saved; it holds until a restart, which would clear it',
+        );
         return false;
     }
 }
@@ -169,10 +178,7 @@ function persistTrip(chain: string, at: number, events: TriggerEvent[], firstWri
  * @param evt The TriggerEvent payload (added to the ring buffer for the
  *            CB-reset modal in Plan 19-06).
  */
-export function incrementCircuitBreaker(
-    ctx: ChainContext,
-    evt: TriggerEvent,
-): void {
+export function incrementCircuitBreaker(ctx: ChainContext, evt: TriggerEvent): void {
     hydrate();
     const chain = ctx.chain.name;
     const now = Date.now();
@@ -186,7 +192,10 @@ export function incrementCircuitBreaker(
         for (const [id, at] of counted) if (now - at >= windowMs) counted.delete(id);
         countedRugEvents.set(chain, counted);
         if (counted.has(evt.rugEventId)) {
-            log.info({ chain, rugEventId: evt.rugEventId, outcome: evt.outcome, op: 'antirug.cb.event-already-counted' }, 'Anti-rug trigger of a rug event already counted toward the breaker; not counted again');
+            log.info(
+                { chain, rugEventId: evt.rugEventId, outcome: evt.outcome, op: 'antirug.cb.event-already-counted' },
+                'Anti-rug trigger of a rug event already counted toward the breaker; not counted again',
+            );
             return;
         }
         counted.set(evt.rugEventId, now);
@@ -287,7 +296,12 @@ export async function restoreCircuitBreakers(contexts: ChainContext[]): Promise<
     if (!hydrate()) {
         for (const ctx of contexts) {
             await Promise.resolve()
-                .then(() => sendCtxAlert(ctx, `*[ANTI-RUG HALTED?]* the anti-rug circuit breaker state for ${ctx.chain.name} could not be read at boot; a trip made before this restart may not apply. Check the database.`))
+                .then(() =>
+                    sendCtxAlert(
+                        ctx,
+                        `*[ANTI-RUG HALTED?]* the anti-rug circuit breaker state for ${ctx.chain.name} could not be read at boot; a trip made before this restart may not apply. Check the database.`,
+                    ),
+                )
                 .catch((err: unknown) => {
                     log.warn({ err, chain: ctx.chain.name, op: 'antirug.cb.restore-alert-failed' }, 'CB restore alert failed');
                 });
@@ -301,7 +315,10 @@ export async function restoreCircuitBreakers(contexts: ChainContext[]): Promise<
         const at = trippedAtMs.get(chain);
         const since = at === undefined || !Number.isFinite(at) ? 'an unknown time' : new Date(at).toISOString();
         const triggers = (recentTriggerEvents.get(chain) ?? []).slice();
-        log.warn({ chain, trippedAt: at ?? null, triggers: triggers.length, op: 'antirug.cb.restored' }, 'Anti-rug circuit breaker is still tripped after the restart');
+        log.warn(
+            { chain, trippedAt: at ?? null, triggers: triggers.length, op: 'antirug.cb.restored' },
+            'Anti-rug circuit breaker is still tripped after the restart',
+        );
         broadcast('cb_tripped', {
             chain,
             triggers,
@@ -310,7 +327,12 @@ export async function restoreCircuitBreakers(contexts: ChainContext[]): Promise<
             trippedAt: at ?? null,
         });
         await Promise.resolve()
-            .then(() => sendCtxAlert(ctx, `*[ANTI-RUG HALTED]* anti-rug circuit breaker for ${chain} is still tripped since ${since}; reset it on the dashboard after review`))
+            .then(() =>
+                sendCtxAlert(
+                    ctx,
+                    `*[ANTI-RUG HALTED]* anti-rug circuit breaker for ${chain} is still tripped since ${since}; reset it on the dashboard after review`,
+                ),
+            )
             .catch((err: unknown) => {
                 log.warn({ err, chain, op: 'antirug.cb.restore-alert-failed' }, 'CB restore alert failed');
             });

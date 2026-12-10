@@ -89,16 +89,16 @@ export function AntiRugExitDetailModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-surface/70" onClick={onDismiss} />
 
-      <div className="relative bg-surface-light rounded-lg p-6 w-[640px] max-h-[80vh] overflow-y-auto border border-border shadow-xl">
-        <h2 className="text-xl font-bold leading-[1.2]">
+      <div className="relative max-h-[80vh] w-[640px] overflow-y-auto rounded-lg border border-border bg-surface-light p-6 shadow-xl">
+        <h2 className="text-xl leading-[1.2] font-bold">
           Anti-Rug Exit — {tokenSymbol} on {chain.toUpperCase()}
         </h2>
 
         {/* Signals fired — always rendered when signals provided */}
         {signals && (
           <div className="mt-4">
-            <h3 className="text-sm font-bold mb-2">Signals fired</h3>
-            <div className="bg-surface rounded p-3 space-y-1 text-sm">
+            <h3 className="mb-2 text-sm font-bold">Signals fired</h3>
+            <div className="space-y-1 rounded bg-surface p-3 text-sm">
               <div className="flex justify-between">
                 <span className="text-xs text-text-muted">LP removed</span>
                 <span className="font-mono">{signals.lpRemovedPct}%</span>
@@ -113,9 +113,7 @@ export function AntiRugExitDetailModal({
               </div>
               <div className="flex justify-between">
                 <span className="text-xs text-text-muted">Sell-sim slippage</span>
-                <span className="font-mono">
-                  {signals.sellSimSlippagePct ?? signals.v2ReservePctBelow ?? 'n/a'}%
-                </span>
+                <span className="font-mono">{signals.sellSimSlippagePct ?? signals.v2ReservePctBelow ?? 'n/a'}%</span>
               </div>
             </div>
           </div>
@@ -129,16 +127,18 @@ export function AntiRugExitDetailModal({
             important signal (position still open, trigger slot
             consumed, CB one step closer to tripping). */}
         {variant === 'live' && success === true && (
-          <div className="mt-4 border-l-2 border-profit bg-surface rounded-r px-3 py-3">
+          <div className="mt-4 rounded-r border-l-2 border-profit bg-surface px-3 py-3">
             <p className="text-sm text-profit">
-              <span className="font-bold">EXIT SUCCEEDED</span> — executeFullSell returned true on {chain.toUpperCase()}. The position is closed; see the tx artifacts below for the receipt.
+              <span className="font-bold">EXIT SUCCEEDED</span> — executeFullSell returned true on {chain.toUpperCase()}. The position is closed; see the tx
+              artifacts below for the receipt.
             </p>
           </div>
         )}
         {variant === 'live' && success === false && (
-          <div className="mt-4 border-l-2 border-loss bg-surface rounded-r px-3 py-3">
+          <div className="mt-4 rounded-r border-l-2 border-loss bg-surface px-3 py-3">
             <p className="text-sm text-loss">
-              <span className="font-bold">EXIT FAILED</span> — executeFullSell returned false on {chain.toUpperCase()}. The position is still open AND a trigger slot was consumed (circuit breaker is one step closer to tripping). Review the bot logs and consider a manual Force Sell.
+              <span className="font-bold">EXIT FAILED</span> — executeFullSell returned false on {chain.toUpperCase()}. The position is still open AND a trigger
+              slot was consumed (circuit breaker is one step closer to tripping). Review the bot logs and consider a manual Force Sell.
             </p>
           </div>
         )}
@@ -146,20 +146,14 @@ export function AntiRugExitDetailModal({
         {/* Variant-specific content */}
         {variant === 'live' && txHash && (
           <div className="mt-4">
-            <h3 className="text-sm font-bold mb-2">Exit transaction</h3>
-            <div className="bg-surface rounded p-3 space-y-1 text-sm">
-              <div className="flex justify-between items-center">
+            <h3 className="mb-2 text-sm font-bold">Exit transaction</h3>
+            <div className="space-y-1 rounded bg-surface p-3 text-sm">
+              <div className="flex items-center justify-between">
                 <span className="text-xs text-text-muted">Tx hash</span>
-                <button
-                  onClick={handleCopyTxHash}
-                  className="font-mono text-right hover:underline"
-                  title="Click to copy"
-                >
+                <button onClick={handleCopyTxHash} className="text-right font-mono hover:underline" title="Click to copy">
                   {formatAddress(txHash)}
                 </button>
-                {copied && (
-                  <span className="text-profit text-xs ml-2">Copied!</span>
-                )}
+                {copied && <span className="ml-2 text-xs text-profit">Copied!</span>}
               </div>
               {block !== undefined && (
                 <div className="flex justify-between">
@@ -192,12 +186,7 @@ export function AntiRugExitDetailModal({
                 </div>
               )}
               {explorerUrl && (
-                <a
-                  href={explorerUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="block text-accent underline text-xs mt-2"
-                >
+                <a href={explorerUrl} target="_blank" rel="noopener noreferrer" className="mt-2 block text-xs text-accent underline">
                   View on Etherscan
                 </a>
               )}
@@ -206,27 +195,26 @@ export function AntiRugExitDetailModal({
         )}
 
         {variant === 'dry-run' && (
-          <div className="mt-4 border-l-2 border-warning bg-surface rounded-r px-3 py-3">
+          <div className="mt-4 rounded-r border-l-2 border-warning bg-surface px-3 py-3">
             <p className="text-sm text-warning">
-              Dry-run only — no transaction submitted. This panel shows what the bot WOULD have executed had {chain.toUpperCase()}_ANTIRUG_LIVE_EXECUTE been set to true.
+              Dry-run only — no transaction submitted. This panel shows what the bot WOULD have executed had {chain.toUpperCase()}_ANTIRUG_LIVE_EXECUTE been set
+              to true.
             </p>
           </div>
         )}
 
         {variant === 'pending-confirm' && (
-          <div className="mt-4 border-l-2 border-info bg-surface rounded-r px-3 py-3">
+          <div className="mt-4 rounded-r border-l-2 border-info bg-surface px-3 py-3">
             <p className="text-sm text-text">
-              Exit pending confirmation. The bot has detected a confirmed rug signal and will submit the exit transaction after {confirmBlocksRemaining ?? '?'} blocks of confirmation delay.
+              Exit pending confirmation. The bot has detected a confirmed rug signal and will submit the exit transaction after {confirmBlocksRemaining ?? '?'}{' '}
+              blocks of confirmation delay.
             </p>
           </div>
         )}
 
         {/* Footer — no confirm button, only Close */}
-        <div className="flex justify-end mt-6">
-          <button
-            onClick={onDismiss}
-            className="px-4 py-2 rounded text-sm bg-surface-lighter text-text-muted hover:text-text transition-colors"
-          >
+        <div className="mt-6 flex justify-end">
+          <button onClick={onDismiss} className="rounded bg-surface-lighter px-4 py-2 text-sm text-text-muted transition-colors hover:text-text">
             Close
           </button>
         </div>

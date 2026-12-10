@@ -72,7 +72,7 @@
 // replace objects and lazy fetches are disabled, and only plumbing commands are used, so user
 // configuration such as log.follow cannot change what is read.
 //
-// Usage (Node 22.16.0, D-21):
+// Usage (Node 26 or newer, .nvmrc):
 //   npm run check:commits                                       judge the real history at HEAD
 //   node node_modules/ts-node/dist/bin.js scripts/check-commit-taxonomy.ts [--self-test]
 //   --self-test   every rule on throwaway repos under the OS temp folder (AC-43); the real
@@ -80,10 +80,9 @@
 // Exit codes: 0 pass, 1 a violating commit, 2 usage error, wrong Node, shallow clone, no first
 // recording commit, nothing to judge, or a git failure (a broken scan is never a pass).
 
-if (process.versions.modules !== '127') {
-    console.error(`check-commit-taxonomy requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}).`);
-    process.exit(2);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('check-commit-taxonomy', { exitCode: 2 });
 
 import * as fs from 'fs';
 import * as path from 'path';
@@ -152,7 +151,10 @@ function gitText(root: string, args: string[], env: NodeJS.ProcessEnv): string {
 }
 
 function shaList(text: string, what: string): string[] {
-    const out = text.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    const out = text
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
     for (const s of out) if (!SHA_RE.test(s)) throw new UsageError(`${what} returned ${JSON.stringify(s.slice(0, 80))}, not a commit SHA`);
     return out;
 }
@@ -179,12 +181,17 @@ interface Entry {
 function diffEntries(root: string, shas: string[], env: NodeJS.ProcessEnv): Map<string, Entry[]> {
     const out = new Map<string, Entry[]>();
     if (!shas.length) return out;
-    const r = gitRun(root, ['diff-tree', '--stdin', '--always', '--root', '-r', '--no-renames', '--name-status', '-z', '--', PROTECTED_SPEC], env, shas.join('\n') + '\n');
+    const r = gitRun(
+        root,
+        ['diff-tree', '--stdin', '--always', '--root', '-r', '--no-renames', '--name-status', '-z', '--', PROTECTED_SPEC],
+        env,
+        shas.join('\n') + '\n',
+    );
     if (r.status !== 0) throw new UsageError(`git diff-tree --stdin failed (exit ${r.status}): ${r.stderr.trim()}`);
     const f = nulFields(r.stdout.toString('utf8'));
     const order: string[] = [];
     let cur: Entry[] | null = null;
-    for (let i = 0; i < f.length; ) {
+    for (let i = 0; i < f.length;) {
         const x = f[i].replace(/^\n+/, '');
         if (SHA_RE.test(x)) {
             if (out.has(x)) throw new UsageError(`git diff-tree --stdin printed ${short(x)} twice`);
@@ -195,12 +202,14 @@ function diffEntries(root: string, shas: string[], env: NodeJS.ProcessEnv): Map<
             continue;
         }
         const p = f[i + 1];
-        if (!cur || p === undefined || !/^[A-Z]$/.test(x)) throw new UsageError(`git diff-tree --stdin printed ${quote(x)} where a commit id or a status was expected`);
+        if (!cur || p === undefined || !/^[A-Z]$/.test(x))
+            throw new UsageError(`git diff-tree --stdin printed ${quote(x)} where a commit id or a status was expected`);
         if (!p.toLowerCase().startsWith(PROTECTED_DIR)) throw new UsageError(`git diff-tree --stdin printed ${quote(p)}, outside ${PROTECTED_DIR}`);
         cur.push({ status: x, path: p });
         i += 2;
     }
-    if (JSON.stringify(order) !== JSON.stringify(shas)) throw new UsageError(`git diff-tree --stdin answered for ${order.length} commit(s), asked for ${shas.length}`);
+    if (JSON.stringify(order) !== JSON.stringify(shas))
+        throw new UsageError(`git diff-tree --stdin answered for ${order.length} commit(s), asked for ${shas.length}`);
     return out;
 }
 
@@ -301,7 +310,9 @@ function describeEntry(kind: EntryKind, p: string): string {
 export function judgeHistory(root: string, env: NodeJS.ProcessEnv = readGitEnv()): Judgement {
     const shallow = gitText(root, ['rev-parse', '--is-shallow-repository'], env).trim();
     if (shallow === 'true')
-        throw new UsageError(`${root} is a shallow clone: the first recording commit would be the fetched commit and the check would judge nothing (T-23-31). Use the full history (actions/checkout fetch-depth: 0). Refusing to pass.`);
+        throw new UsageError(
+            `${root} is a shallow clone: the first recording commit would be the fetched commit and the check would judge nothing (T-23-31). Use the full history (actions/checkout fetch-depth: 0). Refusing to pass.`,
+        );
     if (shallow !== 'false') throw new UsageError(`git rev-parse --is-shallow-repository printed ${quote(shallow)}`);
 
     // The whole commit graph reachable from HEAD.
@@ -313,7 +324,8 @@ export function judgeHistory(root: string, env: NodeJS.ProcessEnv = readGitEnv()
         for (const s of parts) if (!SHA_RE.test(s)) throw new UsageError(`git rev-list --parents printed ${quote(t)}`);
         graph.set(parts[0], parts.slice(1));
     }
-    for (const [c, ps] of graph) for (const p of ps) if (!graph.has(p)) throw new UsageError(`history incomplete: parent ${short(p)} of ${short(c)} is missing`);
+    for (const [c, ps] of graph)
+        for (const p of ps) if (!graph.has(p)) throw new UsageError(`history incomplete: parent ${short(p)} of ${short(c)} is missing`);
     const ancestorsCache = new Map<string, Set<string>>();
     /** Every commit reachable from c's parents (c itself excluded). */
     const ancestors = (c: string): Set<string> => {
@@ -332,12 +344,18 @@ export function judgeHistory(root: string, env: NodeJS.ProcessEnv = readGitEnv()
     };
 
     // Every non-merge commit that touches the folder, anywhere in HEAD's history, oldest first.
-    const touching = shaList(gitText(root, ['rev-list', '--full-history', '--no-merges', '--topo-order', '--reverse', 'HEAD', '--', PROTECTED_SPEC], env), 'git rev-list (folder history)');
+    const touching = shaList(
+        gitText(root, ['rev-list', '--full-history', '--no-merges', '--topo-order', '--reverse', 'HEAD', '--', PROTECTED_SPEC], env),
+        'git rev-list (folder history)',
+    );
     const diffs = diffEntries(root, touching, env);
 
     // The first recording commit: the topologically earliest non-merge commit that adds a path (AC-44).
     const first = touching.find((c) => (diffs.get(c) ?? []).some((e) => e.status === 'A'));
-    if (!first) throw new UsageError(`no commit in HEAD's history adds a file under ${PROTECTED_DIR}; there is no recording to protect, so the check judged nothing. Refusing to pass.`);
+    if (!first)
+        throw new UsageError(
+            `no commit in HEAD's history adds a file under ${PROTECTED_DIR}; there is no recording to protect, so the check judged nothing. Refusing to pass.`,
+        );
 
     const judged = shaList(gitText(root, ['rev-list', '--no-merges', '--reverse', '--topo-order', `${first}..HEAD`], env), 'git rev-list (judged commits)');
     if (!judged.length)
@@ -350,12 +368,18 @@ export function judgeHistory(root: string, env: NodeJS.ProcessEnv = readGitEnv()
     const judgedSet = new Set(judged);
     const nonMerges = inRange.filter((c) => (graph.get(c) as string[]).length < 2);
     if (nonMerges.length !== judged.length || nonMerges.some((c) => !judgedSet.has(c)))
-        throw new UsageError(`git disagrees with itself: rev-list --no-merges ${short(first)}..HEAD lists ${judged.length} commit(s), the commit graph ${nonMerges.length}`);
+        throw new UsageError(
+            `git disagrees with itself: rev-list --no-merges ${short(first)}..HEAD lists ${judged.length} commit(s), the commit graph ${nonMerges.length}`,
+        );
     const mergeShas = inRange.filter((c) => (graph.get(c) as string[]).length >= 2).sort();
 
     // Every judged commit gets its own diff-tree; the folder history listing must agree with it.
     const touchingSet = new Set(touching);
-    const others = diffEntries(root, judged.filter((c) => !touchingSet.has(c)), env);
+    const others = diffEntries(
+        root,
+        judged.filter((c) => !touchingSet.has(c)),
+        env,
+    );
     for (const [c, own] of others) {
         if (own.length) throw new UsageError(`git disagrees with itself: ${short(c)} changes ${PROTECTED_DIR} but the folder history does not list it`);
         diffs.set(c, own);
@@ -386,8 +410,11 @@ export function judgeHistory(root: string, env: NodeJS.ProcessEnv = readGitEnv()
     // those paths (git diff-tree --cc lists exactly them); a clean merge is not (AC-42).
     const mergeOwn = new Map<string, string[]>();
     for (const m of mergeShas) {
-        const paths = nulFields(gitText(root, ['diff-tree', '--cc', '--no-commit-id', '-r', '--name-only', '-z', m, '--', PROTECTED_SPEC], env)).filter(Boolean);
-        for (const p of paths) if (!p.toLowerCase().startsWith(PROTECTED_DIR)) throw new UsageError(`git diff-tree --cc printed ${quote(p)}, outside ${PROTECTED_DIR}`);
+        const paths = nulFields(gitText(root, ['diff-tree', '--cc', '--no-commit-id', '-r', '--name-only', '-z', m, '--', PROTECTED_SPEC], env)).filter(
+            Boolean,
+        );
+        for (const p of paths)
+            if (!p.toLowerCase().startsWith(PROTECTED_DIR)) throw new UsageError(`git diff-tree --cc printed ${quote(p)}, outside ${PROTECTED_DIR}`);
         if (paths.length) mergeOwn.set(m, paths);
     }
     // Every ID a behavior: commit cites, looked up in that commit's own tree in one call.
@@ -416,9 +443,11 @@ export function judgeHistory(root: string, env: NodeJS.ProcessEnv = readGitEnv()
             if (!RATIFIES_ANY_RE.test(l)) continue;
             const exact = RATIFIES_LINE_RE.exec(l)?.[1];
             let problem: string | null = null;
-            if (mergeSet.has(c)) problem = `carries ${quote(l)} on a merge commit; only a judged non-merge behavior: commit can ratify, and a merge's own violation cannot be ratified`;
+            if (mergeSet.has(c))
+                problem = `carries ${quote(l)} on a merge commit; only a judged non-merge behavior: commit can ratify, and a merge's own violation cannot be ratified`;
             else if (!isBehavior) problem = `carries ${quote(l)} on a commit whose subject is not behavior:; only a behavior: commit can ratify`;
-            else if (!exact) problem = `carries the malformed line ${quote(l)}; a ratification is exactly "Ratifies: <the full 40-character lower-case hex SHA>" on its own line, with nothing after the SHA`;
+            else if (!exact)
+                problem = `carries the malformed line ${quote(l)}; a ratification is exactly "Ratifies: <the full 40-character lower-case hex SHA>" on its own line, with nothing after the SHA`;
             if (problem) misplaced.push({ sha: c, subject, code: 'ratification-invalid', message: problem });
             else rs.push(exact as string);
         }
@@ -436,8 +465,12 @@ export function judgeHistory(root: string, env: NodeJS.ProcessEnv = readGitEnv()
     if (uniqueWant.length) {
         const r = gitRun(root, ['cat-file', '--batch-check'], env, uniqueWant.join('\n') + '\n');
         if (r.status !== 0) throw new UsageError(`git cat-file --batch-check failed (exit ${r.status}): ${r.stderr.trim()}`);
-        const lines = r.stdout.toString('utf8').split('\n').filter((l, i, a) => l !== '' || i < a.length - 1);
-        if (lines.length !== uniqueWant.length) throw new UsageError(`git cat-file --batch-check answered ${lines.length} line(s) for ${uniqueWant.length} lookup(s)`);
+        const lines = r.stdout
+            .toString('utf8')
+            .split('\n')
+            .filter((l, i, a) => l !== '' || i < a.length - 1);
+        if (lines.length !== uniqueWant.length)
+            throw new UsageError(`git cat-file --batch-check answered ${lines.length} line(s) for ${uniqueWant.length} lookup(s)`);
         uniqueWant.forEach((q, i) => {
             const l = lines[i].replace(/\r$/, '');
             if (l === `${q} missing`) lookups.set(q, false);
@@ -450,13 +483,23 @@ export function judgeHistory(root: string, env: NodeJS.ProcessEnv = readGitEnv()
     const judgeIds = (c: string, subject: string, msg: string): void => {
         const ids = [...new Set([...msg.matchAll(CITED_ID_RE)].map((m) => m[1]))];
         if (!ids.length)
-            violations.push({ sha: c, subject, code: 'behavior-without-id', message: 'a behavior: commit must cite an OD-<n> or AUD-<AREA>-<NNN> ID; its message cites none (AC-41)' });
+            violations.push({
+                sha: c,
+                subject,
+                code: 'behavior-without-id',
+                message: 'a behavior: commit must cite an OD-<n> or AUD-<AREA>-<NNN> ID; its message cites none (AC-41)',
+            });
         for (const id of ids) {
             const rel = idPath(id);
             const found = lookups.get(`${c}:${rel}`);
             if (found === undefined) throw new UsageError(`internal: no tree lookup for ${id} in ${short(c)}`);
             if (!found)
-                violations.push({ sha: c, subject, code: 'behavior-unknown-id', message: `cites ${id}, but ${rel} is not in this commit's own tree (AC-41; an ID registered later does not count)` });
+                violations.push({
+                    sha: c,
+                    subject,
+                    code: 'behavior-unknown-id',
+                    message: `cites ${id}, but ${rel} is not in this commit's own tree (AC-41; an ID registered later does not count)`,
+                });
         }
     };
     let touchingJudged = 0;
@@ -479,7 +522,9 @@ export function judgeHistory(root: string, env: NodeJS.ProcessEnv = readGitEnv()
                 // cherry-picked new scenario) replaces nothing, so it stays a new path.
                 const parallel =
                     !earlier &&
-                    [...(addedBy.get(key) ?? new Map<string, string>())].some(([d, dp]) => d !== c && !anc.has(d) && !ancestors(d).has(c) && blobAt(d, dp) !== blobAt(c, e.path));
+                    [...(addedBy.get(key) ?? new Map<string, string>())].some(
+                        ([d, dp]) => d !== c && !anc.has(d) && !ancestors(d).has(c) && blobAt(d, dp) !== blobAt(c, e.path),
+                    );
                 kinds.push({ kind: earlier ? 're-added' : parallel ? 'added-on-two-lines' : 'new', path: e.path });
             }
         }
@@ -542,10 +587,12 @@ export function judgeHistory(root: string, env: NodeJS.ProcessEnv = readGitEnv()
                 const mine = new Set(citedIn(c).filter((id) => lookups.get(`${c}:${idPath(id)}`) === true));
                 if (target.code === 'protected-change-not-behavior') {
                     ids = citedIn(r).filter((id) => mine.has(id) && lookups.get(`${r}:${idPath(id)}`) === true);
-                    if (!ids.length) problem = `names ${short(r)}, but cites no ID that ${short(r)} also cites with the register record in both commits' own trees (AC-41)`;
+                    if (!ids.length)
+                        problem = `names ${short(r)}, but cites no ID that ${short(r)} also cites with the register record in both commits' own trees (AC-41)`;
                 } else {
                     ids = [...mine].filter((id) => lookups.get(`${r}:${idPath(id)}`) === true);
-                    if (!ids.length) problem = `names ${short(r)}, a behavior: commit that cites no ID, but cites no ID of its own with the register record in both commits' own trees (AC-41; an ID registered after ${short(r)} does not count)`;
+                    if (!ids.length)
+                        problem = `names ${short(r)}, a behavior: commit that cites no ID, but cites no ID of its own with the register record in both commits' own trees (AC-41; an ID registered after ${short(r)} does not count)`;
                 }
             }
             if (problem) invalid.push({ sha: c, subject, code: 'ratification-invalid', message: problem });
@@ -709,8 +756,10 @@ function checkJudgement(name: string, j: Judgement, x: Expect): CaseOutcome {
         return { name, ok: false, detail: `expected violations on [${x.shas.map(short).join(', ')}], got ${shown}` };
     if (x.judged !== undefined && j.judged.length !== x.judged) return { name, ok: false, detail: `expected ${x.judged} judged commit(s), got ${shown}` };
     if (x.merges !== undefined && j.merges !== x.merges) return { name, ok: false, detail: `expected ${x.merges} merge(s), got ${shown}` };
-    if (x.judgedMerges !== undefined && j.judgedMerges !== x.judgedMerges) return { name, ok: false, detail: `expected ${x.judgedMerges} judged merge(s), got ${shown}` };
-    if (x.first !== undefined && j.first !== x.first) return { name, ok: false, detail: `expected first recording commit ${short(x.first)}, got ${short(j.first)}` };
+    if (x.judgedMerges !== undefined && j.judgedMerges !== x.judgedMerges)
+        return { name, ok: false, detail: `expected ${x.judgedMerges} judged merge(s), got ${shown}` };
+    if (x.first !== undefined && j.first !== x.first)
+        return { name, ok: false, detail: `expected first recording commit ${short(x.first)}, got ${short(j.first)}` };
     const extra = x.extra ? x.extra(j) : null;
     if (extra) return { name, ok: false, detail: `${extra}; ${shown}` };
     return { name, ok: true, detail: shown };
@@ -771,12 +820,22 @@ function selfTestCases(): CaseOutcome[] {
             fx.put('src/app.ts', 'export const a = 3;\n');
             fx.commit('fix: unrelated source change');
             const r = runGate(fx.dir, fx.env);
-            if (!r.judgement) return { name: 'AC-44-clean-history-passes-and-names-the-first-recording-commit', ok: false, detail: `the gate could not judge: ${r.out.join(' | ')}` };
+            if (!r.judgement)
+                return {
+                    name: 'AC-44-clean-history-passes-and-names-the-first-recording-commit',
+                    ok: false,
+                    detail: `the gate could not judge: ${r.out.join(' | ')}`,
+                };
             const outcome = checkJudgement('AC-44-clean-history-passes-and-names-the-first-recording-commit', r.judgement, { codes: [], judged: 2, first });
             if (!outcome.ok) return outcome;
             const said = r.out.join(' | ');
-            const ok = r.code === 0 && r.out.includes('RESULT PASS') && said.includes(`first recording commit ${short(first)}`) && said.includes('judged 2 commit(s)');
-            return { ...outcome, ok, detail: ok ? `exit 0; ${r.out.join(' | ')}` : `expected exit 0 naming ${short(first)} and 2 judged commits, got exit ${r.code}: ${said}` };
+            const ok =
+                r.code === 0 && r.out.includes('RESULT PASS') && said.includes(`first recording commit ${short(first)}`) && said.includes('judged 2 commit(s)');
+            return {
+                ...outcome,
+                ok,
+                detail: ok ? `exit 0; ${r.out.join(' | ')}` : `expected exit 0 naming ${short(first)} and 2 judged commits, got exit ${r.code}: ${said}`,
+            };
         });
 
         caseRun('AC-44-commits-before-the-first-recording-commit-are-not-judged', () => {
@@ -793,12 +852,25 @@ function selfTestCases(): CaseOutcome[] {
 
         caseRun('AC-39-edit-by-any-non-behavior-type-fails', () => {
             start();
-            const types = ['feat: retune a', 'fix: retune a', 'test: re-record a', 'chore: re-record a', 'docs: re-record a', 'refactor: re-record a', `Behavior: re-record a (${AUD_REAL})`, `behaviour: re-record a (${AUD_REAL})`, `fix(behavior): re-record a (${AUD_REAL})`];
+            const types = [
+                'feat: retune a',
+                'fix: retune a',
+                'test: re-record a',
+                'chore: re-record a',
+                'docs: re-record a',
+                'refactor: re-record a',
+                `Behavior: re-record a (${AUD_REAL})`,
+                `behaviour: re-record a (${AUD_REAL})`,
+                `fix(behavior): re-record a (${AUD_REAL})`,
+            ];
             const shas = types.map((t, i) => {
                 edit(`${REC}a.jsonl`, `{"edit":${i}}`);
                 return fx.commit(t);
             });
-            return checkJudgement('AC-39-edit-by-any-non-behavior-type-fails', judge(), { codes: types.map(() => 'protected-change-not-behavior' as const), shas });
+            return checkJudgement('AC-39-edit-by-any-non-behavior-type-fails', judge(), {
+                codes: types.map(() => 'protected-change-not-behavior' as const),
+                shas,
+            });
         });
 
         caseRun('AC-39-edit-as-behavior-citing-a-real-id-passes', () => {
@@ -823,11 +895,21 @@ function selfTestCases(): CaseOutcome[] {
             const outcome = checkJudgement(name, g.judgement, {
                 codes: [],
                 judged: 2,
-                extra: (j) => (JSON.stringify(j.ratified) === JSON.stringify([{ sha: r, by: c, ids: [AUD_REAL] }]) ? null : `expected one ratification of ${short(r)} by ${short(c)}, got ${JSON.stringify(j.ratified)}`),
+                extra: (j) =>
+                    JSON.stringify(j.ratified) === JSON.stringify([{ sha: r, by: c, ids: [AUD_REAL] }])
+                        ? null
+                        : `expected one ratification of ${short(r)} by ${short(c)}, got ${JSON.stringify(j.ratified)}`,
             });
             if (!outcome.ok) return outcome;
-            const ok = g.code === 0 && g.out.includes('RESULT PASS') && g.out.some((l) => l.startsWith(`RATIFIED ${short(r)} by behavior: commit ${short(c)} (${AUD_REAL})`));
-            return { ...outcome, ok, detail: ok ? `exit 0; ${g.out.join(' | ')}` : `expected exit 0 with a RATIFIED line, got exit ${g.code}: ${g.out.join(' | ')}` };
+            const ok =
+                g.code === 0 &&
+                g.out.includes('RESULT PASS') &&
+                g.out.some((l) => l.startsWith(`RATIFIED ${short(r)} by behavior: commit ${short(c)} (${AUD_REAL})`));
+            return {
+                ...outcome,
+                ok,
+                detail: ok ? `exit 0; ${g.out.join(' | ')}` : `expected exit 0 with a RATIFIED line, got exit ${g.code}: ${g.out.join(' | ')}`,
+            };
         });
 
         caseRun('24-20-ratify-without-a-shared-id-fails-and-keeps-the-violation', () => {
@@ -852,7 +934,10 @@ function selfTestCases(): CaseOutcome[] {
             const r = fx.commit('test: re-record a (AUD-BUY-777)');
             fx.put(`${FINDINGS_DIR}AUD-BUY-777.json`, '{"id":"AUD-BUY-777"}\n');
             const c = fx.commit('behavior: ratify (AUD-BUY-777)', `Ratifies: ${r}`);
-            return checkJudgement('24-20-ratify-by-an-id-registered-after-the-ratified-commit-fails', judge(), { codes: ['protected-change-not-behavior', 'ratification-invalid'], shas: [r, c] });
+            return checkJudgement('24-20-ratify-by-an-id-registered-after-the-ratified-commit-fails', judge(), {
+                codes: ['protected-change-not-behavior', 'ratification-invalid'],
+                shas: [r, c],
+            });
         });
 
         caseRun('24-20-ratify-of-nothing-unknown-or-repeated-fails', () => {
@@ -872,7 +957,10 @@ function selfTestCases(): CaseOutcome[] {
             return checkJudgement('24-20-ratify-of-nothing-unknown-or-repeated-fails', judge(), {
                 codes: ['ratification-invalid', 'ratification-invalid', 'ratification-invalid'],
                 shas: [c1, c2, c4],
-                extra: (j) => (j.ratified.length === 1 && j.ratified[0].sha === r ? null : `expected exactly one ratification (of ${short(r)}), got ${JSON.stringify(j.ratified)}`),
+                extra: (j) =>
+                    j.ratified.length === 1 && j.ratified[0].sha === r
+                        ? null
+                        : `expected exactly one ratification (of ${short(r)}), got ${JSON.stringify(j.ratified)}`,
             });
         });
 
@@ -886,7 +974,12 @@ function selfTestCases(): CaseOutcome[] {
             return checkJudgement('24-20-a-ratifies-line-on-a-non-behavior-commit-is-invalid', judge(), {
                 codes: ['protected-change-not-behavior', 'ratification-invalid'],
                 shas: [r, c],
-                extra: (j) => (j.ratified.length !== 0 ? 'a non-behavior commit ratified' : j.violations[1].message.includes('not behavior:') ? null : 'the reason does not name the non-behavior subject'),
+                extra: (j) =>
+                    j.ratified.length !== 0
+                        ? 'a non-behavior commit ratified'
+                        : j.violations[1].message.includes('not behavior:')
+                          ? null
+                          : 'the reason does not name the non-behavior subject',
             });
         });
 
@@ -900,7 +993,10 @@ function selfTestCases(): CaseOutcome[] {
             return checkJudgement('WR-57-a-short-sha-ratifies-line-is-invalid', judge(), {
                 codes: ['protected-change-not-behavior', 'ratification-invalid'],
                 shas: [r, c],
-                extra: (j) => (j.ratified.length === 0 && j.violations[1].message.includes('malformed line') ? null : 'expected no ratification and a malformed-line reason'),
+                extra: (j) =>
+                    j.ratified.length === 0 && j.violations[1].message.includes('malformed line')
+                        ? null
+                        : 'expected no ratification and a malformed-line reason',
             });
         });
 
@@ -913,7 +1009,10 @@ function selfTestCases(): CaseOutcome[] {
             return checkJudgement('WR-57-text-after-the-sha-is-invalid', judge(), {
                 codes: ['protected-change-not-behavior', 'ratification-invalid'],
                 shas: [r, c],
-                extra: (j) => (j.ratified.length === 0 && j.violations[1].message.includes('malformed line') ? null : 'expected no ratification and a malformed-line reason'),
+                extra: (j) =>
+                    j.ratified.length === 0 && j.violations[1].message.includes('malformed line')
+                        ? null
+                        : 'expected no ratification and a malformed-line reason',
             });
         });
 
@@ -931,7 +1030,10 @@ function selfTestCases(): CaseOutcome[] {
                 codes: ['protected-change-not-behavior', 'ratification-invalid'],
                 shas: [r, c],
                 merges: 1,
-                extra: (j) => (j.ratified.length === 0 && j.violations[1].message.includes('is not an ancestor of this commit') ? null : 'expected no ratification and a not-an-ancestor reason'),
+                extra: (j) =>
+                    j.ratified.length === 0 && j.violations[1].message.includes('is not an ancestor of this commit')
+                        ? null
+                        : 'expected no ratification and a not-an-ancestor reason',
             });
         });
 
@@ -950,7 +1052,10 @@ function selfTestCases(): CaseOutcome[] {
                 codes: ['protected-change-not-behavior', 'ratification-invalid'],
                 shas: [r, m],
                 merges: 1,
-                extra: (j) => (j.ratified.length === 0 && j.violations[1].message.includes('on a merge commit') ? null : 'expected no ratification and an on-a-merge reason'),
+                extra: (j) =>
+                    j.ratified.length === 0 && j.violations[1].message.includes('on a merge commit')
+                        ? null
+                        : 'expected no ratification and an on-a-merge reason',
             });
         });
 
@@ -968,11 +1073,21 @@ function selfTestCases(): CaseOutcome[] {
             const outcome = checkJudgement(name, g.judgement, {
                 codes: [],
                 judged: 2,
-                extra: (j) => (JSON.stringify(j.ratified) === JSON.stringify([{ sha: r, by: c, ids: [AUD_REAL] }]) ? null : `expected one ratification of ${short(r)} by ${short(c)}, got ${JSON.stringify(j.ratified)}`),
+                extra: (j) =>
+                    JSON.stringify(j.ratified) === JSON.stringify([{ sha: r, by: c, ids: [AUD_REAL] }])
+                        ? null
+                        : `expected one ratification of ${short(r)} by ${short(c)}, got ${JSON.stringify(j.ratified)}`,
             });
             if (!outcome.ok) return outcome;
-            const ok = g.code === 0 && g.out.includes('RESULT PASS') && g.out.some((l) => l.startsWith(`RATIFIED ${short(r)} by behavior: commit ${short(c)} (${AUD_REAL})`));
-            return { ...outcome, ok, detail: ok ? `exit 0; ${g.out.join(' | ')}` : `expected exit 0 with a RATIFIED line, got exit ${g.code}: ${g.out.join(' | ')}` };
+            const ok =
+                g.code === 0 &&
+                g.out.includes('RESULT PASS') &&
+                g.out.some((l) => l.startsWith(`RATIFIED ${short(r)} by behavior: commit ${short(c)} (${AUD_REAL})`));
+            return {
+                ...outcome,
+                ok,
+                detail: ok ? `exit 0; ${g.out.join(' | ')}` : `expected exit 0 with a RATIFIED line, got exit ${g.code}: ${g.out.join(' | ')}`,
+            };
         });
 
         caseRun('D-499-ratify-a-behavior-commit-citing-no-id-by-an-id-registered-after-it-fails', () => {
@@ -984,7 +1099,10 @@ function selfTestCases(): CaseOutcome[] {
             return checkJudgement('D-499-ratify-a-behavior-commit-citing-no-id-by-an-id-registered-after-it-fails', judge(), {
                 codes: ['behavior-without-id', 'ratification-invalid'],
                 shas: [r, c],
-                extra: (j) => (j.ratified.length === 0 && j.violations[1].message.includes("both commits' own trees") ? null : 'expected no ratification and a both-trees reason'),
+                extra: (j) =>
+                    j.ratified.length === 0 && j.violations[1].message.includes("both commits' own trees")
+                        ? null
+                        : 'expected no ratification and a both-trees reason',
             });
         });
 
@@ -999,7 +1117,14 @@ function selfTestCases(): CaseOutcome[] {
             fx.put('src/app.ts', 'export const a = 4997;\n');
             const c2 = fx.commit('behavior: ratify it with an unregistered ID (AUD-BUY-999)', `Ratifies: ${r2}`);
             return checkJudgement('D-499-a-ratifier-citing-no-id-or-an-unregistered-id-is-invalid', judge(), {
-                codes: ['behavior-without-id', 'behavior-without-id', 'behavior-without-id', 'behavior-unknown-id', 'ratification-invalid', 'ratification-invalid'],
+                codes: [
+                    'behavior-without-id',
+                    'behavior-without-id',
+                    'behavior-without-id',
+                    'behavior-unknown-id',
+                    'ratification-invalid',
+                    'ratification-invalid',
+                ],
                 shas: [r1, c1, r2, c2, c1, c2],
                 extra: (j) => (j.ratified.length === 0 ? null : `expected no ratification, got ${JSON.stringify(j.ratified)}`),
             });
@@ -1017,7 +1142,8 @@ function selfTestCases(): CaseOutcome[] {
                 codes: ['behavior-unknown-id', 'ratification-invalid', 'ratification-invalid'],
                 shas: [r, c1, c2],
                 extra: (j) =>
-                    j.ratified.length === 0 && j.violations.slice(1).every((v) => v.message.includes('no protected-change-not-behavior or behavior-without-id violation to ratify'))
+                    j.ratified.length === 0 &&
+                    j.violations.slice(1).every((v) => v.message.includes('no protected-change-not-behavior or behavior-without-id violation to ratify'))
                         ? null
                         : 'expected no ratification and a nothing-to-ratify reason naming both ratifiable kinds',
             });
@@ -1048,7 +1174,8 @@ function selfTestCases(): CaseOutcome[] {
             });
             if (!both.ok) return both;
             const said = [r1, r2].every((x) => g.out.some((l) => l.startsWith(`RATIFIED ${short(x)} by behavior: commit ${short(c)} (${AUD_REAL})`)));
-            if (g.code !== 0 || !g.out.includes('RESULT PASS') || !said) return { name, ok: false, detail: `expected exit 0 with two RATIFIED lines, got exit ${g.code}: ${g.out.join(' | ')}` };
+            if (g.code !== 0 || !g.out.includes('RESULT PASS') || !said)
+                return { name, ok: false, detail: `expected exit 0 with two RATIFIED lines, got exit ${g.code}: ${g.out.join(' | ')}` };
             fx.put('src/app.ts', 'export const a = 5003;\n');
             const r3 = fx.commit('behavior: a third source change whose message cites no ID');
             fx.put('src/app.ts', 'export const a = 5004;\n');
@@ -1076,7 +1203,10 @@ function selfTestCases(): CaseOutcome[] {
             const c = fx.commit('behavior: re-record a (AUD-BUY-999)');
             edit(`${REC}b.jsonl`, '{"edit":2}');
             const d = fx.commit(`behavior: re-record b (${AUD_REAL}, OD-77)`);
-            return checkJudgement('AC-41-behavior-citing-an-id-absent-from-the-register-fails', judge(), { codes: ['behavior-unknown-id', 'behavior-unknown-id'], shas: [c, d] });
+            return checkJudgement('AC-41-behavior-citing-an-id-absent-from-the-register-fails', judge(), {
+                codes: ['behavior-unknown-id', 'behavior-unknown-id'],
+                shas: [c, d],
+            });
         });
 
         caseRun('AC-41-an-id-inside-a-longer-token-is-not-an-id', () => {
@@ -1095,7 +1225,10 @@ function selfTestCases(): CaseOutcome[] {
             return checkJudgement('AC-41-an-id-that-exists-only-in-a-later-commit-fails', judge(), {
                 codes: ['behavior-unknown-id'],
                 shas: [c],
-                extra: () => (fx.may(['cat-file', '-e', `HEAD:${FINDINGS_DIR}AUD-TX-030.json`]).status === 0 ? null : 'the ID should exist at HEAD (the lookup must use the judged commit)'),
+                extra: () =>
+                    fx.may(['cat-file', '-e', `HEAD:${FINDINGS_DIR}AUD-TX-030.json`]).status === 0
+                        ? null
+                        : 'the ID should exist at HEAD (the lookup must use the judged commit)',
             });
         });
 
@@ -1103,7 +1236,10 @@ function selfTestCases(): CaseOutcome[] {
             start();
             fx.put(`${REC}new-scenario.jsonl`, '{"scenario":"new","tag":"KEEP"}\n{"submitted":[]}\n');
             fx.commit('test: add a brand-new scenario');
-            return checkJudgement('AC-40-a-brand-new-scenario-passes', judge(), { codes: [], extra: (j) => (j.added === 1 && j.changed === 0 ? null : `expected 1 new path, 0 changed (got ${j.added}, ${j.changed})`) });
+            return checkJudgement('AC-40-a-brand-new-scenario-passes', judge(), {
+                codes: [],
+                extra: (j) => (j.added === 1 && j.changed === 0 ? null : `expected 1 new path, 0 changed (got ${j.added}, ${j.changed})`),
+            });
         });
 
         caseRun('AC-40-a-near-identical-new-file-passes-as-an-add-not-a-copy', () => {
@@ -1113,7 +1249,12 @@ function selfTestCases(): CaseOutcome[] {
             const withCopies = fx.git('diff-tree', '--no-commit-id', '-r', '-C', '--find-copies-harder', '--name-status', c);
             return checkJudgement('AC-40-a-near-identical-new-file-passes-as-an-add-not-a-copy', judge(), {
                 codes: [],
-                extra: (j) => (j.added !== 1 ? `expected 1 new path, got ${j.added}` : /^C\d+/m.test(withCopies) ? null : `copy detection should have read it as a copy (git printed ${quote(withCopies)})`),
+                extra: (j) =>
+                    j.added !== 1
+                        ? `expected 1 new path, got ${j.added}`
+                        : /^C\d+/m.test(withCopies)
+                          ? null
+                          : `copy detection should have read it as a copy (git printed ${quote(withCopies)})`,
             });
         });
 
@@ -1132,14 +1273,21 @@ function selfTestCases(): CaseOutcome[] {
             const d = fx.commit('chore: refresh the env baseline');
             fx.put(`${REC}env/FOO.json`, '{\n  "cases": {"unset": {"changed": 2}}\n}\n');
             fx.commit(`behavior: FOO now parses differently (${AUD_REAL})`);
-            return checkJudgement('A-2-changing-an-env-case-needs-a-behavior-commit', judge(), { codes: ['protected-change-not-behavior', 'protected-change-not-behavior'], shas: [c, d] });
+            return checkJudgement('A-2-changing-an-env-case-needs-a-behavior-commit', judge(), {
+                codes: ['protected-change-not-behavior', 'protected-change-not-behavior'],
+                shas: [c, d],
+            });
         });
 
         caseRun('AC-39-deleting-a-recording-fails-unless-behavior', () => {
             start();
             fx.git('rm', '-q', '--', `${REC}b.jsonl`);
             const c = fx.commitStaged('chore: drop scenario b');
-            return checkJudgement('AC-39-deleting-a-recording-fails-unless-behavior', judge(), { codes: ['protected-change-not-behavior'], shas: [c], extra: (j) => (/removes/.test(j.violations[0].message) ? null : 'the violation should say it removes the file') });
+            return checkJudgement('AC-39-deleting-a-recording-fails-unless-behavior', judge(), {
+                codes: ['protected-change-not-behavior'],
+                shas: [c],
+                extra: (j) => (/removes/.test(j.violations[0].message) ? null : 'the violation should say it removes the file'),
+            });
         });
 
         caseRun('AC-39-deleting-a-recording-as-behavior-citing-a-real-id-passes', () => {
@@ -1239,7 +1387,9 @@ function selfTestCases(): CaseOutcome[] {
             if (!r.judgement) return { name, ok: false, detail: `the gate could not judge: ${r.out.join(' | ')}` };
             const outcome = checkJudgement(name, r.judgement, x.shas ? x : { ...x, shas: x.codes.map(() => made.merge) });
             if (!outcome.ok) return outcome;
-            return r.code === code ? { ...outcome, detail: `exit ${code}; ${outcome.detail}` } : { name, ok: false, detail: `expected exit ${code}, got exit ${r.code}: ${r.out.join(' | ')}` };
+            return r.code === code
+                ? { ...outcome, detail: `exit ${code}; ${outcome.detail}` }
+                : { name, ok: false, detail: `expected exit ${code}, got exit ${r.code}: ${r.out.join(' | ')}` };
         };
 
         caseRun('WR-27-a-merge-whose-conflict-resolution-alone-changes-a-recording-fails', () => {
@@ -1267,7 +1417,12 @@ function selfTestCases(): CaseOutcome[] {
 
         caseRun('WR-27-a-behavior-merge-citing-an-unknown-id-fails', () => {
             const name = 'WR-27-a-behavior-merge-citing-an-unknown-id-fails';
-            return gateCase(name, conflictMerge(name, 'behavior: resolve the two re-records of a (AUD-NOPE-999)'), { codes: ['behavior-unknown-id'], merges: 1, judgedMerges: 1 }, 1);
+            return gateCase(
+                name,
+                conflictMerge(name, 'behavior: resolve the two re-records of a (AUD-NOPE-999)'),
+                { codes: ['behavior-unknown-id'], merges: 1, judgedMerges: 1 },
+                1,
+            );
         });
 
         caseRun('T-23-41-a-path-added-on-a-side-line-forked-before-the-recording-fails', () => {
@@ -1277,7 +1432,12 @@ function selfTestCases(): CaseOutcome[] {
             const side = fx.commit('test: add scenario a on an older line');
             fx.git('checkout', '-q', `case-${n}`);
             const m = fx.may(['merge', '-q', '--no-ff', `side-${n}`]);
-            if (m.status === 0) return { name: 'T-23-41-a-path-added-on-a-side-line-forked-before-the-recording-fails', ok: false, detail: 'the add/add merge was expected to conflict' };
+            if (m.status === 0)
+                return {
+                    name: 'T-23-41-a-path-added-on-a-side-line-forked-before-the-recording-fails',
+                    ok: false,
+                    detail: 'the add/add merge was expected to conflict',
+                };
             fx.put(`${REC}a.jsonl`, '{"scenario":"a","tag":"KEEP"}\n{"other":"version"}\n');
             fx.git('add', '--', `${REC}a.jsonl`);
             fx.commitStaged('Merge branch side');
@@ -1300,7 +1460,13 @@ function selfTestCases(): CaseOutcome[] {
             fx.put(`${REC}e.jsonl`, text);
             fx.commit('test: add scenario e (cherry-picked)');
             fx.git('merge', '-q', '--no-ff', '-m', 'Merge branch side', `side-${n}`);
-            return checkJudgement('AC-40-the-same-new-scenario-added-on-two-lines-passes', judge(), { codes: [], judged: 2, merges: 1, judgedMerges: 0, extra: (j) => (j.added === 2 ? null : `expected two new-path adds, got ${j.added}`) });
+            return checkJudgement('AC-40-the-same-new-scenario-added-on-two-lines-passes', judge(), {
+                codes: [],
+                judged: 2,
+                merges: 1,
+                judgedMerges: 0,
+                extra: (j) => (j.added === 2 ? null : `expected two new-path adds, got ${j.added}`),
+            });
         });
 
         caseRun('T-23-41-an-unrelated-root-commit-adding-an-existing-path-fails', () => {
@@ -1312,18 +1478,31 @@ function selfTestCases(): CaseOutcome[] {
             const root = fx.commit('test: add scenario a');
             fx.git('checkout', '-q', '-f', `case-${n}`);
             const m = fx.may(['merge', '-q', '--no-ff', '--allow-unrelated-histories', `orphan-${n}`]);
-            if (m.status === 0) return { name: 'T-23-41-an-unrelated-root-commit-adding-an-existing-path-fails', ok: false, detail: 'the add/add merge was expected to conflict' };
+            if (m.status === 0)
+                return {
+                    name: 'T-23-41-an-unrelated-root-commit-adding-an-existing-path-fails',
+                    ok: false,
+                    detail: 'the add/add merge was expected to conflict',
+                };
             fx.put(`${REC}a.jsonl`, '{"scenario":"a","tag":"KEEP"}\n{"orphan":true}\n');
             fx.git('add', '--', `${REC}a.jsonl`);
             fx.commitStaged('Merge unrelated history');
-            return checkJudgement('T-23-41-an-unrelated-root-commit-adding-an-existing-path-fails', judge(), { codes: ['protected-change-not-behavior'], shas: [root], merges: 1 });
+            return checkJudgement('T-23-41-an-unrelated-root-commit-adding-an-existing-path-fails', judge(), {
+                codes: ['protected-change-not-behavior'],
+                shas: [root],
+                merges: 1,
+            });
         });
 
         caseRun('nothing-after-the-first-recording-commit-exits-2', () => {
             start();
             const r = runGate(fx.dir, fx.env);
             const ok = r.code === 2 && r.out.some((s) => /judged nothing/.test(s));
-            return { name: 'nothing-after-the-first-recording-commit-exits-2', ok, detail: ok ? `exit 2: ${r.out.join(' | ')}` : `expected exit 2 (judged nothing), got exit ${r.code}: ${r.out.join(' | ')}` };
+            return {
+                name: 'nothing-after-the-first-recording-commit-exits-2',
+                ok,
+                detail: ok ? `exit 2: ${r.out.join(' | ')}` : `expected exit 2 (judged nothing), got exit ${r.code}: ${r.out.join(' | ')}`,
+            };
         });
 
         caseRun('T-23-31-a-shallow-clone-exits-non-zero', () => {
@@ -1334,10 +1513,15 @@ function selfTestCases(): CaseOutcome[] {
             try {
                 const url = process.platform === 'win32' ? `file:///${posix(fx.dir)}` : `file://${fx.dir}`;
                 const c = gitRun(clone, ['clone', '-q', '--depth', '1', '--', url, 'c'], fx.env);
-                if (c.status !== 0) return { name: 'T-23-31-a-shallow-clone-exits-non-zero', ok: false, detail: `git clone --depth 1 failed: ${c.stderr.trim()}` };
+                if (c.status !== 0)
+                    return { name: 'T-23-31-a-shallow-clone-exits-non-zero', ok: false, detail: `git clone --depth 1 failed: ${c.stderr.trim()}` };
                 const r = runGate(path.join(clone, 'c'), fx.env);
                 const ok = r.code === 2 && r.out.some((s) => /is a shallow clone/.test(s));
-                return { name: 'T-23-31-a-shallow-clone-exits-non-zero', ok, detail: ok ? 'exit 2 on a --depth 1 clone' : `expected exit 2 with a shallow-clone message, got exit ${r.code}: ${r.out.join(' | ')}` };
+                return {
+                    name: 'T-23-31-a-shallow-clone-exits-non-zero',
+                    ok,
+                    detail: ok ? 'exit 2 on a --depth 1 clone' : `expected exit 2 with a shallow-clone message, got exit ${r.code}: ${r.out.join(' | ')}`,
+                };
             } finally {
                 fs.rmSync(clone, { recursive: true, force: true });
             }
@@ -1351,13 +1535,17 @@ function selfTestCases(): CaseOutcome[] {
             // core.ignorecase=true at init); the entry is written to the index only.
             fx.git('config', '--local', 'core.ignorecase', 'false');
             const blob = fx.may(['hash-object', '-w', '--stdin'], '{"scenario":"a","tag":"KEEP"}\n{"case":"variant"}\n');
-            if (blob.status !== 0) return { name: 'a-case-variant-path-is-the-same-protected-file', ok: false, detail: `git hash-object failed: ${blob.stderr.trim()}` };
+            if (blob.status !== 0)
+                return { name: 'a-case-variant-path-is-the-same-protected-file', ok: false, detail: `git hash-object failed: ${blob.stderr.trim()}` };
             fx.git('update-index', '--add', '--cacheinfo', `100644,${blob.stdout.toString('utf8').trim()},test/realpath/RECORDINGS/a.jsonl`);
             const c = fx.commitStaged('test: add scenario a');
             return checkJudgement('a-case-variant-path-is-the-same-protected-file', judge(), {
                 codes: ['protected-change-not-behavior'],
                 shas: [c],
-                extra: (j) => (/re-adds "test\/realpath\/RECORDINGS\/a\.jsonl"/.test(j.violations[0].message) ? null : 'the violation should name the variant path as a re-add'),
+                extra: (j) =>
+                    /re-adds "test\/realpath\/RECORDINGS\/a\.jsonl"/.test(j.violations[0].message)
+                        ? null
+                        : 'the violation should name the variant path as a re-add',
             });
         });
     } finally {
@@ -1373,7 +1561,11 @@ function selfTestCases(): CaseOutcome[] {
             nf.commit('fix: change');
             const r = runGate(nf.dir, nf.env);
             const ok = r.code === 2 && r.out.some((s) => /no commit in HEAD's history adds a file/.test(s));
-            return { name: 'no-recording-commit-exits-2', ok, detail: ok ? `exit 2: ${r.out.join(' | ')}` : `expected exit 2 (no recording), got exit ${r.code}: ${r.out.join(' | ')}` };
+            return {
+                name: 'no-recording-commit-exits-2',
+                ok,
+                detail: ok ? `exit 2: ${r.out.join(' | ')}` : `expected exit 2 (no recording), got exit ${r.code}: ${r.out.join(' | ')}`,
+            };
         } finally {
             nf.cleanup();
         }
@@ -1398,8 +1590,14 @@ function selfTestCases(): CaseOutcome[] {
             lf.commit('chore: unrelated, with a CRLF save of the recording in the working tree');
             const blob = lf.git('cat-file', '-p', `HEAD:${REC}a.jsonl`);
             const clean = judgeHistory(lf.dir, lf.env);
-            if (working.includes(0x0d) || blob.includes('\r')) return { name, ok: false, detail: `expected LF only (working copy CR ${working.includes(0x0d)}, blob CR ${blob.includes('\r')})` };
-            if (clean.violations.length || clean.touching !== 0) return { name, ok: false, detail: `a line-ending-only save should not touch the folder (touching ${clean.touching}, violations ${clean.violations.length})` };
+            if (working.includes(0x0d) || blob.includes('\r'))
+                return { name, ok: false, detail: `expected LF only (working copy CR ${working.includes(0x0d)}, blob CR ${blob.includes('\r')})` };
+            if (clean.violations.length || clean.touching !== 0)
+                return {
+                    name,
+                    ok: false,
+                    detail: `a line-ending-only save should not touch the folder (touching ${clean.touching}, violations ${clean.violations.length})`,
+                };
             lf.put(`${REC}a.jsonl`, '{"scenario":"a","tag":"KEEP"}\n{"edited":true}\n');
             const c = lf.commit('chore: re-record a');
             return checkJudgement(name, judgeHistory(lf.dir, lf.env), { codes: ['protected-change-not-behavior'], shas: [c], judged: 2 });
@@ -1430,7 +1628,9 @@ if (require.main === module) {
     try {
         process.exitCode = main(process.argv.slice(2));
     } catch (e) {
-        console.error(`check-commit-taxonomy: ${e instanceof UsageError ? '' : 'crash: '}${e instanceof Error ? (e instanceof UsageError ? e.message : e.stack ?? e.message) : String(e)}`);
+        console.error(
+            `check-commit-taxonomy: ${e instanceof UsageError ? '' : 'crash: '}${e instanceof Error ? (e instanceof UsageError ? e.message : (e.stack ?? e.message)) : String(e)}`,
+        );
         process.exitCode = 2;
     }
 }

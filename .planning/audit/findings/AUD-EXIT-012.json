@@ -54,7 +54,13 @@
     }
   ],
   "sibling_sites_checked": "All overloads in exitManager.ts and every caller in src/ and scripts/ at the base SHA (command evidence). tryEnqueuePosition and hasExitMonitorTimer are two-argument only.",
-  "status": "confirmed",
+  "status": "fixed",
   "severity_rationale": "S4: latent, no caller uses the legacy form today. A future caller using it would not exclude a chain-keyed exit of the same token (a double sell). The three registrars are dead code.",
-  "recommendation": "Delete the single-argument overloads and the three dead registrars (Phase 25 audited dead-code removal). No behaviour change, so no card."
+  "recommendation": "Delete the single-argument overloads and the three dead registrars (Phase 25 audited dead-code removal). No behaviour change, so no card.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "25",
+    "note": "CLEAN-02 (plan 25-14): the single-argument sell-lock and timer overloads and the three dead registrars (with the always-empty registry they filled) deleted; one chain:token key space",
+    "fix_commit": "5a4ce07486fb8d2447a655fbfcb4733e11b51a0a"
+  }
 }

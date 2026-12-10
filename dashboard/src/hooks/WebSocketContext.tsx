@@ -1,15 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import { useWebSocket } from './useWebSocket';
-import type {
-  Position,
-  NotificationEvent,
-  ChainStatus,
-  WsEvent,
-  AntiRugEvent,
-  ChainWsHealthChange,
-  CbTrippedPayload,
-  PauseState,
-} from '../types/api';
+import type { Position, NotificationEvent, ChainStatus, WsEvent, AntiRugEvent, ChainWsHealthChange, CbTrippedPayload, PauseState } from '../types/api';
 
 interface WebSocketContextValue {
   connected: boolean;

@@ -1,5 +1,5 @@
 {
-  "source": "24-01-PLAN.md card mapping",
+  "source": "24-01-PLAN.md card mapping; OD-76 from 25-CONTEXT.md (plan 25-19, D-04, D-05, D-06); OD-13 from 25-CONTEXT.md (plan 25-25, D-10); OD-77 and OD-78 from 25-CONTEXT.md (25-REVIEW fixes, D-13, D-14)",
   "cards": {
     "OD-6": [
       "D-01"
@@ -12,6 +12,9 @@
     ],
     "OD-11": [
       "D-38"
+    ],
+    "OD-13": [
+      "D-10"
     ],
     "OD-14": [
       "D-28",
@@ -165,6 +168,17 @@
     ],
     "OD-75": [
       "D-120"
+    ],
+    "OD-76": [
+      "D-04",
+      "D-05",
+      "D-06"
+    ],
+    "OD-77": [
+      "D-13"
+    ],
+    "OD-78": [
+      "D-14"
     ]
   }
 }

@@ -37,7 +37,9 @@ describe('AUD-BUY-019: factory events are processed at the head only; a log the 
 
         // The poller starts one block late: its head reads begin at launch.block + 1.
         await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
-        await stepUntilTrue(() => recordedLogs().some((l) => l.msg === 'Listening for PairCreated events via HTTP polling'), { what: 'the HTTP poller starting' });
+        await stepUntilTrue(() => recordedLogs().some((l) => l.msg === 'Listening for PairCreated events via HTTP polling'), {
+            what: 'the HTTP poller starting',
+        });
         expect(recordedLogs().find((l) => l.msg === 'Listening for PairCreated events via HTTP polling')?.obj?.startBlock).toBe(launch.block);
 
         // The next block arrives; several polls run (one every 2 s), each reading only its head range.
@@ -55,7 +57,11 @@ describe('AUD-BUY-019: factory events are processed at the head only; a log the 
             actual: { evaluations: evaluations(sc.pair) },
         });
         // The evaluation came from the rescan (no head read ever returned the log).
-        expect(recordedLogs().filter((l) => l.obj?.op === 'dex.rescan.found').map((l) => String(l.obj?.pair).toLowerCase())).toEqual([sc.pair.toLowerCase()]);
+        expect(
+            recordedLogs()
+                .filter((l) => l.obj?.op === 'dex.rescan.found')
+                .map((l) => String(l.obj?.pair).toLowerCase()),
+        ).toEqual([sc.pair.toLowerCase()]);
         expect(sc.node.submitted).toHaveLength(0);
     });
 });

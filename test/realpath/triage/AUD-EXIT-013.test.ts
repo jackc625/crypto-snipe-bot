@@ -101,12 +101,19 @@ async function restartedSushiPosition(): Promise<RestartedPosition> {
 }
 
 /** The sushiswap-v2 snipe, armed in the running bot (the control quotes the sushiswap router). */
-async function armedSushiPosition(overrides: Record<string, string> = {}): Promise<{ sc: Awaited<ReturnType<typeof createScenario>>; tradeId: number; sushiRouter: string; uniRouter: string; savedState: NonNullable<ReturnType<typeof exitStateRow>> }> {
+async function armedSushiPosition(overrides: Record<string, string> = {}): Promise<{
+    sc: Awaited<ReturnType<typeof createScenario>>;
+    tradeId: number;
+    sushiRouter: string;
+    uniRouter: string;
+    savedState: NonNullable<ReturnType<typeof exitStateRow>>;
+}> {
     const sc = await createScenario({ chain: 'eth', dexType: 'v2', dexName: 'sushiswap-v2', db: { file: createTempDbFile() }, overrides });
     const { node } = sc;
     const pollMs = sc.graph.exitEngine.exitConfig.pollIntervalMs;
     // The anti-rug allowlist lockers are deployed contracts (verifyAllowlistAtStartup reads them).
-    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3]) if (e.address.toLowerCase() !== DEAD) node.setCode(e.address, LOCKER_CODE);
+    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3])
+        if (e.address.toLowerCase() !== DEAD) node.setCode(e.address, LOCKER_CODE);
     const v2Dexes = sc.ctx.chain.dexes.filter((d) => d.dexType === 'v2');
     expect(v2Dexes.map((d) => d.name)).toEqual(['uniswap-v2', 'sushiswap-v2']);
     const sushiRouter = getAddress(sc.dex.routerAddress);
@@ -154,15 +161,23 @@ describe('AUD-EXIT-013: after a restart a position bought on a second dex is quo
         // resumed quotes answer, so no null-quote cycle and the position is evaluated on every tick; the
         // uniswap-v2 router is never asked.
         expect(opEntries('exit.poll.cycle', fromLog).length).toBeGreaterThanOrEqual(2);
-        expect(recordedLogs().slice(fromLog).filter((l) => l.msg === 'Price query returned null, skipping cycle').length).toBe(0);
-        expect(recordedLogs().slice(fromLog).some((l) => l.msg === 'Exit engine tick')).toBe(true);
+        expect(
+            recordedLogs()
+                .slice(fromLog)
+                .filter((l) => l.msg === 'Price query returned null, skipping cycle').length,
+        ).toBe(0);
+        expect(
+            recordedLogs()
+                .slice(fromLog)
+                .some((l) => l.msg === 'Exit engine tick'),
+        ).toBe(true);
         expect(after.some((q) => q.to === uniRouter)).toBe(false);
         expect(opEntries('exit.dex.unresolved', fromLog)).toEqual([]);
     });
 
     it('antirug-resume-registers-first-v2-dex: a sushiswap-v2 position is re-registered with anti-rug on uniswap-v2 after a restart', async (ctx) => {
         const { sc, tradeId } = await restartedSushiPosition();
-        const registered = sc.graph.detector.getRegisteredPositions('eth').filter((p) => p.tradeId === tradeId);
+        const registered = sc.graph.registry.getRegisteredPositions('eth').filter((p) => p.tradeId === tradeId);
         expect(registered).toHaveLength(1);
         // closes-finding: AUD-EXIT-013
         fixedBug(ctx, 'AUD-EXIT-013', {
@@ -192,10 +207,14 @@ describe('AUD-EXIT-013: after a restart a position bought on a second dex is quo
         await stepUntilTrue(() => opEntries('exit.dex.unresolved', fromLog).length >= 2, { what: 'both resume paths reporting the unresolved DEX' });
         await stepFor(3 * pollMs, 50);
 
-        expect(opEntries('exit.dex.unresolved', fromLog).map((o) => o.where).sort()).toEqual(['resume (anti-rug)', 'resume (exit monitor)']);
+        expect(
+            opEntries('exit.dex.unresolved', fromLog)
+                .map((o) => o.where)
+                .sort(),
+        ).toEqual(['resume (anti-rug)', 'resume (exit monitor)']);
         expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(false);
         expect(exitQuotes(sc, fromCall)).toEqual([]);
-        expect(sc.graph.detector.getRegisteredPositions('eth').filter((p) => p.tradeId === tradeId)).toEqual([]);
+        expect(sc.graph.registry.getRegisteredPositions('eth').filter((p) => p.tradeId === tradeId)).toEqual([]);
         expect(exitStatusOf(sc, tradeId)?.exit_status).toBe('exit_failed_held');
 
         // The dashboard force-sell refuses it too, and no second alert is sent for the same position.
@@ -205,7 +224,10 @@ describe('AUD-EXIT-013: after a restart a position bought on a second dex is quo
         expect(String((reply.body as { error?: string }).error)).toContain('stored DEX is missing or not configured');
         expect(opEntries('exit.dex.unresolved', fromLog).map((o) => o.where)).toContain('dashboard force-sell');
         expect(node.submitted.slice(fromSubmit)).toEqual([]);
-        const alerts = recordedAlerts().slice(fromAlert).map((a) => String(a.message)).filter((m) => m.includes('[EXIT DEX UNRESOLVED]'));
+        const alerts = recordedAlerts()
+            .slice(fromAlert)
+            .map((a) => String(a.message))
+            .filter((m) => m.includes('[EXIT DEX UNRESOLVED]'));
         expect(alerts).toHaveLength(1);
         expect(alerts[0]).toContain('dex_name missing');
         expect(buyRow(sc)?.status).toBe('pending');

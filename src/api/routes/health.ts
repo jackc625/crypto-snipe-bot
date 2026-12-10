@@ -26,10 +26,7 @@ const pkg = JSON.parse(readFileSync(join(__dirname, '../../../package.json'), 'u
  * Create health route handler bound to the given chain contexts.
  * Response shape per D-29; status codes per D-30.
  */
-export function healthRoutes(
-    contexts: ChainContext[],
-    getTelegramStatus?: () => { connected: boolean; error: string | null },
-): Router {
+export function healthRoutes(contexts: ChainContext[], getTelegramStatus?: () => { connected: boolean; error: string | null }): Router {
     const router = Router();
 
     router.get(
@@ -63,9 +60,7 @@ export function healthRoutes(
             );
 
             const chains = chainResults.map((r) =>
-                r.status === 'fulfilled'
-                    ? r.value
-                    : { name: 'unknown', displayName: '?', connected: false, latestBlock: null, wsConnected: false },
+                r.status === 'fulfilled' ? r.value : { name: 'unknown', displayName: '?', connected: false, latestBlock: null, wsConnected: false },
             );
 
             const anyDisconnected = chains.some((c) => !c.connected);
@@ -93,9 +88,7 @@ export function healthRoutes(
             const statusCode = anyDisconnected ? 503 : 200;
 
             // D-19: Telegram connection status
-            const telegramStatus = getTelegramStatus
-                ? getTelegramStatus()
-                : { connected: false, error: 'Not configured' };
+            const telegramStatus = getTelegramStatus ? getTelegramStatus() : { connected: false, error: 'Not configured' };
 
             res.status(statusCode).json({
                 status,
@@ -109,8 +102,8 @@ export function healthRoutes(
                     totalExposureByCurrency: exposure.byCurrency,
                     dailyPnLByCurrency,
                 },
-                telegramConnected: telegramStatus.connected,    // D-19
-                telegramError: telegramStatus.error,             // D-19
+                telegramConnected: telegramStatus.connected, // D-19
+                telegramError: telegramStatus.error, // D-19
             });
         }),
     );

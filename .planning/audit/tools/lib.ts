@@ -25,14 +25,9 @@
 // and the JSON register under .planning/audit/. They never read `.env`, never
 // open `data/`, and load no native module.
 
-if (process.versions.modules !== '127') {
-    process.stderr.write(
-        `audit lib: requires Node 22.16.0 (ABI 127); this is Node ${process.version} ` +
-            `(ABI ${process.versions.modules}). Run it with ` +
-            `/c/Users/jackc/AppData/Local/nvm/v22.16.0/node.exe (D-21).\n`,
-    );
-    process.exit(2);
-}
+import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
+
+assertNodeFloor('audit lib', { exitCode: 2 });
 
 import * as fs from 'fs';
 import * as path from 'path';
@@ -105,6 +100,12 @@ export const ASSERTION_EDIT_KEYS = [
 ];
 /** The only verdicts an independent gate reviewer records for a converted assertion edited after its proof (a weaker one is never recorded). */
 export const ASSERTION_EDIT_VERDICTS = ['stricter', 'equivalent'];
+/**
+ * Who may record an assertion edit: an independent wave-gate reviewer, never the fix author. Phase 24's wave
+ * gates are A-D; Phase 25's are W1-W4 (operator ruling at plan 25-21, 2026-12-09). One rule, read by both
+ * set-triage.ts (write) and check.ts (validate).
+ */
+export const ASSERTION_EDIT_REVIEWER_RE = /^wave-([A-D]|W[1-4]) gate$/;
 /** The fork checks a phase-24 needs_fork record may name: exactly the IDs plan 24-04 writes into 24-FORK-RESULTS.json. */
 export const PHASE24_FORK_CHECKS = ['UFV-06', 'UFV-07', 'UFV-08', 'UFV-09', 'OD-14', 'D-34', 'D-42'];
 /** Where a Phase 24 R2 proof record lives, repo-relative (24-FIX-PROTOCOL.md section 3 step 5). */

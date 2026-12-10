@@ -1,0 +1,272 @@
+{
+  "wave": "W1",
+  "head": "01aac6ac21a6d101d49c5ee764a4cc38a885b455",
+  "node": "v22.16.0",
+  "started": "2026-12-09T14:38:00Z",
+  "finished": "2026-12-09T14:59:43Z",
+  "steps": [
+    {
+      "name": "node --version",
+      "command": "node --version",
+      "exit": 0
+    },
+    {
+      "name": "tsc tsconfig.json",
+      "command": "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
+      "exit": 0
+    },
+    {
+      "name": "tsc tsconfig.bot.json",
+      "command": "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.bot.json",
+      "exit": 0
+    },
+    {
+      "name": "tsc dashboard/tsconfig.json",
+      "command": "node node_modules/typescript/bin/tsc --noEmit -p dashboard/tsconfig.json",
+      "exit": 0
+    },
+    {
+      "name": "full railed suite",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --require-ledger --expect-projects unit,integration,realpath --report /c/Users/jackc/AppData/Local/Temp/gate-25-W1-run3/vitest.json -- node node_modules/vitest/vitest.mjs run --project unit --project integration --project realpath --reporter=verbose --reporter=json --outputFile.json=/c/Users/jackc/AppData/Local/Temp/gate-25-W1-run3/vitest.json",
+      "exit": 0
+    },
+    {
+      "name": "check-recordings-compared --run-log",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/check-recordings-compared.ts --run-log /c/Users/jackc/AppData/Local/Temp/gate-25-W1-run3/vitest.log",
+      "exit": 0
+    },
+    {
+      "name": "check-realpath-mocks",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/check-realpath-mocks.ts",
+      "exit": 0
+    },
+    {
+      "name": "check-vi-mock-paths",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/check-vi-mock-paths.ts",
+      "exit": 0
+    },
+    {
+      "name": "check-signing-census",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/check-signing-census.ts",
+      "exit": 0
+    },
+    {
+      "name": "check-signing-census --check-floor-history",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/check-signing-census.ts --check-floor-history",
+      "exit": 0
+    },
+    {
+      "name": "check-commit-taxonomy",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/check-commit-taxonomy.ts",
+      "exit": 0
+    },
+    {
+      "name": "check.ts --stage triage",
+      "command": "node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts --stage triage",
+      "exit": 0
+    },
+    {
+      "name": "check.ts --stage phase24 --through-wave D",
+      "command": "node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts --stage phase24 --through-wave D",
+      "exit": 0
+    },
+    {
+      "name": "npm run format:check (not yet present)",
+      "command": "npm run format:check",
+      "exit": null
+    },
+    {
+      "name": "npm run knip (not yet present)",
+      "command": "npm run knip",
+      "exit": null
+    },
+    {
+      "name": "npm run check:cycles (not yet present)",
+      "command": "npm run check:cycles",
+      "exit": null
+    },
+    {
+      "name": "src scripts test dashboard contracts clean",
+      "command": "git status --porcelain src scripts test dashboard contracts",
+      "exit": 0
+    }
+  ],
+  "suite": {
+    "files": 468,
+    "tests": 2605,
+    "passed": 2605,
+    "failed": 0,
+    "skipped": 0
+  },
+  "census": "check-signing-census: 17 transaction-signing sites (locked 15, unlocked 2, unknown 0, dead 0), floor 17; excluded 0 by auditor and 53 by census; message-signing 1; files src 90, scripts 35; 0 problem(s)",
+  "gate_fail": 0,
+  "census_note": {
+    "baseline": "27 sites (locked 15, unlocked 12), floor 24, at Phase 25 start",
+    "now": "check-signing-census: 17 transaction-signing sites (locked 15, unlocked 2, unknown 0, dead 0), floor 17; excluded 0 by auditor and 53 by census; message-signing 1; files src 90, scripts 35; 0 problem(s)",
+    "removed": [
+      {
+        "id": "SIG-001",
+        "file": "scripts/addLiquidity.ts",
+        "line": 35,
+        "function": "main",
+        "call": "token.mint(...)",
+        "api": "contract.mint",
+        "lock_status": "unlocked"
+      },
+      {
+        "id": "SIG-002",
+        "file": "scripts/addLiquidity.ts",
+        "line": 43,
+        "function": "main",
+        "call": "weth.deposit(...)",
+        "api": "contract.deposit",
+        "lock_status": "unlocked"
+      },
+      {
+        "id": "SIG-003",
+        "file": "scripts/addLiquidity.ts",
+        "line": 48,
+        "function": "main",
+        "call": "token.approve(...)",
+        "api": "contract.approve",
+        "lock_status": "unlocked"
+      },
+      {
+        "id": "SIG-004",
+        "file": "scripts/addLiquidity.ts",
+        "line": 53,
+        "function": "main",
+        "call": "weth.approve(...)",
+        "api": "contract.approve",
+        "lock_status": "unlocked"
+      },
+      {
+        "id": "SIG-005",
+        "file": "scripts/addLiquidity.ts",
+        "line": 58,
+        "function": "main",
+        "call": "router.addLiquidity(...)",
+        "api": "contract.addLiquidity",
+        "lock_status": "unlocked"
+      },
+      {
+        "id": "SIG-007",
+        "file": "scripts/deploySepoliaTest.ts",
+        "line": 22,
+        "function": "main",
+        "call": "WETHFactory.deploy(...)",
+        "api": "ContractFactory.deploy",
+        "lock_status": "unlocked"
+      },
+      {
+        "id": "SIG-008",
+        "file": "scripts/deploySepoliaTest.ts",
+        "line": 32,
+        "function": "main",
+        "call": "FakeTokenFactory.deploy(...)",
+        "api": "ContractFactory.deploy",
+        "lock_status": "unlocked"
+      },
+      {
+        "id": "SIG-009",
+        "file": "scripts/deploySepoliaTest.ts",
+        "line": 42,
+        "function": "main",
+        "call": "FactoryFactory.deploy(...)",
+        "api": "ContractFactory.deploy",
+        "lock_status": "unlocked"
+      },
+      {
+        "id": "SIG-010",
+        "file": "scripts/deploySepoliaTest.ts",
+        "line": 52,
+        "function": "main",
+        "call": "RouterFactory.deploy(...)",
+        "api": "ContractFactory.deploy",
+        "lock_status": "unlocked"
+      },
+      {
+        "id": "SIG-011",
+        "file": "scripts/deploySepoliaTest.ts",
+        "line": 61,
+        "function": "main",
+        "call": "factoryContract.createPair(...)",
+        "api": "contract.createPair",
+        "lock_status": "unlocked"
+      }
+    ],
+    "excluded_not_counted": {
+      "id": "SIG-006",
+      "file": "scripts/addLiquidity.ts",
+      "line": 73,
+      "function": "main",
+      "call": "factory.getPair(...)",
+      "reason": "view call (getPair), excluded by the auditor; never counted, so its deletion does not change the count"
+    },
+    "cause": "scripts/addLiquidity.ts and scripts/deploySepoliaTest.ts deleted in 3653e509 (D-07, plan 25-07; AUD-SCRIPTS-001); census rows removed and floor 24 -> 17 in dea2c108"
+  },
+  "runs": [
+    {
+      "run": 1,
+      "head": "ba7038ef3ad83320f2ff182e83350c211c0e9dae",
+      "node": "v22.16.0",
+      "started": "2026-12-09T08:24:39Z",
+      "finished": "2026-12-09T08:47:27Z",
+      "suite": {
+        "files": 468,
+        "tests": 2605,
+        "passed": 2603,
+        "failed": 2,
+        "skipped": 0
+      },
+      "gate_fail": 1,
+      "failed_steps": [
+        "full railed suite"
+      ],
+      "failed_tests": [
+        "test/integration/backupState.test.ts > exits 0 and every fixture case passes",
+        "test/realpath/triage/AUD-SCRIPTS-004.test.ts > guard-changed-during-confirmation"
+      ],
+      "why": "backupState.test.ts pinned 12/12 self-check cases while backup-state --self-check printed 15/15 (plan 25-03, 90ce32ea, added cases m, n and o); fixed in 4b538cab with every case required. AUD-SCRIPTS-004: SqliteError disk I/O error, code SQLITE_IOERR_TRUNCATE, at src/utils/db.ts:40:38 (the first read of the database, the user_version pragma) in restartGraph, when withLauncher (test/realpath/triage/fixtures/deliberateLauncher.ts) reopened the database after force-killing the launcher (killProcessTree, taskkill /F /T) and after its exclusive-mode probe had opened the file."
+    },
+    {
+      "run": 2,
+      "head": "4b538cab29932cc4e3c4606d017c799686888d3a",
+      "node": "v22.16.0",
+      "started": "2026-12-09T08:48:43Z",
+      "finished": "2026-12-09T09:10:49Z",
+      "suite": {
+        "files": 468,
+        "tests": 2605,
+        "passed": 2603,
+        "failed": 2,
+        "skipped": 0
+      },
+      "gate_fail": 1,
+      "failed_steps": [
+        "full railed suite"
+      ],
+      "failed_tests": [
+        "test/realpath/triage/AUD-SCRIPTS-004.test.ts > no-typed-confirmation",
+        "test/realpath/triage/AUD-SCRIPTS-004.test.ts > guard-changed-during-confirmation"
+      ],
+      "why": "AUD-SCRIPTS-004: SqliteError disk I/O error, code SQLITE_IOERR_TRUNCATE, at src/utils/db.ts:40:38 (the first read of the database, the user_version pragma) in restartGraph, when withLauncher (test/realpath/triage/fixtures/deliberateLauncher.ts) reopened the database after force-killing the launcher (killProcessTree, taskkill /F /T) and after its exclusive-mode probe had opened the file. The file passes alone (9/9). Inferred cause (not proven): a force-killed process on Windows closes its handles before its memory-mapped view of the WAL index (<db>-shm) is released, so the probe of the main file passes while SQLite cannot yet truncate the -shm. Fixed in d6c01145: the harness watches the launcher's process tree before the force-kill and waits until every process of it has fully exited before the probe and the reopen. A timeout is a named world fault, not a pass. The possible real-world version (a start right after the operator force-kills the bot) is registered as AUD-DB-047 (S3, owner Phase 29, inferred, not reproduced, fails safe) in 01aac6ac."
+    },
+    {
+      "run": 3,
+      "head": "01aac6ac21a6d101d49c5ee764a4cc38a885b455",
+      "node": "v22.16.0",
+      "started": "2026-12-09T14:38:00Z",
+      "finished": "2026-12-09T14:59:43Z",
+      "suite": {
+        "files": 468,
+        "tests": 2605,
+        "passed": 2605,
+        "failed": 0,
+        "skipped": 0
+      },
+      "gate_fail": 0,
+      "note": "This record. The operator approved this run (25-08 decision checkpoint, Option B \"fix + track it\", 2026-12-09); it is one more than the plan's \"run the gate once more\" after a failure."
+    }
+  ]
+}

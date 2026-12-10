@@ -59,7 +59,13 @@ import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
 const RUG = {
     verdict: 'unsafe' as const,
     reason: 'three-signal-trigger' as const,
-    signals: { lpRemovedPct: 80, destination: '0x000000000000000000000000000000000000dead', allowlistHit: 'unsafe' as const, sellSimSlippagePct: 90, v2ReservePctBelow: null },
+    signals: {
+        lpRemovedPct: 80,
+        destination: '0x000000000000000000000000000000000000dead',
+        allowlistHit: 'unsafe' as const,
+        sellSimSlippagePct: 90,
+        v2ReservePctBelow: null,
+    },
 };
 
 /** WATCHDOG_BUDGET_MS in test/.env.test (the anti-rug exit's watchdog and the run hold's bound). */
@@ -68,83 +74,125 @@ const WATCHDOG_MS = 60_000;
 describe('AUD-TX-032: a routine sell escalation that steps aside for an anti-rug exit serves only its approval acquisition', () => {
     // Own time limit: about 4 minutes of fake time (two buys, the cooldown, the escalation and the
     // anti-rug exit) in 50 ms steps with a real event-loop turn each.
-    it('antirug-sell-waits-routine-next-attempt: an anti-rug exit queued behind another position\'s routine private sell is signed at the routine attempt boundary, before its next attempt, and succeeds', { timeout: 300_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(10) })) as Scenario<'v2'>;
-        const { node } = sc;
-        liveGates(sc, 10);
-        const wallet = sc.wallet.address.toLowerCase();
-        const b = secondLaunch(sc);
-        // A: the scenario token, bought and armed, its router allowance in place.
-        const a = await heldPosition(sc);
-        node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
-        // B: sniped 31 s later (past SNIPE_COOLDOWN_MS), landed and armed, its router allowance in place.
-        node.setRead(b.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
-        await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
-        await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the second listener subscribing to PairCreated' });
-        await stepFor(31_000, 100);
-        await b.fire();
-        const bRow = (): { id: number } | undefined => sc.graph.db.prepare("SELECT id FROM trades WHERE token = ? AND action = 'buy'").get(b.token.toLowerCase()) as { id: number } | undefined;
-        await driveChain(sc, { mode: 'land', until: () => bRow() !== undefined && subscribedTo(sc, b.pair) && opEntries('exit.monitor.started').length >= 2, what: 'B bought and armed', maxVirtualMs: 180_000 });
-        await driveChain(sc, { mode: 'land', until: () => opEntries('antirug.register').length >= 2, what: "B's anti-rug registration", maxVirtualMs: 60_000 });
-        const bTradeId = bRow()!.id;
+    it(
+        "antirug-sell-waits-routine-next-attempt: an anti-rug exit queued behind another position's routine private sell is signed at the routine attempt boundary, before its next attempt, and succeeds",
+        { timeout: 300_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(10) })) as Scenario<'v2'>;
+            const { node } = sc;
+            liveGates(sc, 10);
+            const wallet = sc.wallet.address.toLowerCase();
+            const b = secondLaunch(sc);
+            // A: the scenario token, bought and armed, its router allowance in place.
+            const a = await heldPosition(sc);
+            node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
+            // B: sniped 31 s later (past SNIPE_COOLDOWN_MS), landed and armed, its router allowance in place.
+            node.setRead(b.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the second listener subscribing to PairCreated' });
+            await stepFor(31_000, 100);
+            await b.fire();
+            const bRow = (): { id: number } | undefined =>
+                sc.graph.db.prepare("SELECT id FROM trades WHERE token = ? AND action = 'buy'").get(b.token.toLowerCase()) as { id: number } | undefined;
+            await driveChain(sc, {
+                mode: 'land',
+                until: () => bRow() !== undefined && subscribedTo(sc, b.pair) && opEntries('exit.monitor.started').length >= 2,
+                what: 'B bought and armed',
+                maxVirtualMs: 180_000,
+            });
+            await driveChain(sc, {
+                mode: 'land',
+                until: () => opEntries('antirug.register').length >= 2,
+                what: "B's anti-rug registration",
+                maxVirtualMs: 60_000,
+            });
+            const bTradeId = bRow()!.id;
 
-        // B's routine stop-loss exit: its private sell bundles are never included.
-        const bSells = (): Submitted[] => node.submitted.filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && decodeSellRaw(s.raw, b.dex.routerAddress, b.token) !== null);
-        const aSells = (): Submitted[] => {
-            const hashes = new Set(sellsSubmitted(sc).map((x) => x.hash));
-            return node.submitted.filter((s) => hashes.has(s.hash));
-        };
-        const fromLog = recordedLogs().length;
-        let bResult: boolean | 'threw' | undefined;
-        sc.graph.exitEngine.executeFullSell(sc.ctx, b.dex, b.token, null, 'stop-loss', { kind: 'trade', tradeId: bTradeId }, 'triage AUD-TX-032 routine escalation').then(
-            (v) => (bResult = v),
-            () => (bResult = 'threw'),
-        );
-        await driveChain(sc, { mode: 'land', landIf: (s) => !bSells().includes(s), until: () => bSells().length === 1, what: "B's first private sell attempt", maxVirtualMs: 60_000 });
-        const bFirst = bSells()[0];
-        expect(bFirst.route).toBe('bundle');
-        // Setup fact: B's first attempt holds the wallet's next nonce.
-        expect(node.minedCount(sc.wallet.address)).toBe(bFirst.tx.nonce);
-        // Setup timing: two of B's three target blocks pass before the anti-rug dispatch (see the header).
-        await driveChain(sc, { mode: 'land', landIf: (s) => !bSells().includes(s), until: () => node.head >= bFirst.targetBlocks[1], what: "two of B's first attempt's target blocks passing", maxVirtualMs: 60_000 });
+            // B's routine stop-loss exit: its private sell bundles are never included.
+            const bSells = (): Submitted[] =>
+                node.submitted.filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && decodeSellRaw(s.raw, b.dex.routerAddress, b.token) !== null);
+            const aSells = (): Submitted[] => {
+                const hashes = new Set(sellsSubmitted(sc).map((x) => x.hash));
+                return node.submitted.filter((s) => hashes.has(s.hash));
+            };
+            const fromLog = recordedLogs().length;
+            let bResult: boolean | 'threw' | undefined;
+            sc.graph.exitEngine
+                .executeFullSell(sc.ctx, b.dex, b.token, null, 'stop-loss', { kind: 'trade', tradeId: bTradeId }, 'triage AUD-TX-032 routine escalation')
+                .then(
+                    (v) => (bResult = v),
+                    () => (bResult = 'threw'),
+                );
+            await driveChain(sc, {
+                mode: 'land',
+                landIf: (s) => !bSells().includes(s),
+                until: () => bSells().length === 1,
+                what: "B's first private sell attempt",
+                maxVirtualMs: 60_000,
+            });
+            const bFirst = bSells()[0];
+            expect(bFirst.route).toBe('bundle');
+            // Setup fact: B's first attempt holds the wallet's next nonce.
+            expect(node.minedCount(sc.wallet.address)).toBe(bFirst.tx.nonce);
+            // Setup timing: two of B's three target blocks pass before the anti-rug dispatch (see the header).
+            await driveChain(sc, {
+                mode: 'land',
+                landIf: (s) => !bSells().includes(s),
+                until: () => node.head >= bFirst.targetBlocks[1],
+                what: "two of B's first attempt's target blocks passing",
+                maxVirtualMs: 60_000,
+            });
 
-        // The anti-rug exit of A, queued behind B's escalation.
-        const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
-        let aResult: boolean | 'threw' | undefined;
-        triggerAntiRugExit(sc.ctx, sc.dex, sc.token, null, { kind: 'trade', tradeId: a.tradeId }, RUG).then(
-            (v) => (aResult = v),
-            () => (aResult = 'threw'),
-        );
-        const bNext = (): Submitted | undefined => bSells().find((s) => s.hash !== bFirst.hash);
-        await driveChain(sc, { mode: 'land', landIf: (s) => !bSells().includes(s), until: () => aResult !== undefined && (aSells().length > 0 || bNext() !== undefined), what: "A's anti-rug exit ending", maxVirtualMs: 180_000 });
-        const aSell = aSells()[0];
-        const index = (s: Submitted | undefined): number => (s ? node.submitted.indexOf(s) : -1);
-        const sellBeforeNext = aSell !== undefined && (bNext() === undefined || index(aSell) < index(bNext()));
+            // The anti-rug exit of A, queued behind B's escalation.
+            const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+            let aResult: boolean | 'threw' | undefined;
+            triggerAntiRugExit(sc.ctx, sc.dex, sc.token, null, { kind: 'trade', tradeId: a.tradeId }, RUG).then(
+                (v) => (aResult = v),
+                () => (aResult = 'threw'),
+            );
+            const bNext = (): Submitted | undefined => bSells().find((s) => s.hash !== bFirst.hash);
+            await driveChain(sc, {
+                mode: 'land',
+                landIf: (s) => !bSells().includes(s),
+                until: () => aResult !== undefined && (aSells().length > 0 || bNext() !== undefined),
+                what: "A's anti-rug exit ending",
+                maxVirtualMs: 180_000,
+            });
+            const aSell = aSells()[0];
+            const index = (s: Submitted | undefined): number => (s ? node.submitted.indexOf(s) : -1);
+            const sellBeforeNext = aSell !== undefined && (bNext() === undefined || index(aSell) < index(bNext()));
 
-        // closes-finding: AUD-TX-032
-        fixedBug(ctx, 'AUD-TX-032', {
-            claim: 'antirug-sell-waits-routine-next-attempt',
-            correct: { antiRugSellBeforeRoutineNextAttempt: true, antiRugExitSucceeded: true },
-            actual: { antiRugSellBeforeRoutineNextAttempt: sellBeforeNext, antiRugExitSucceeded: aResult === true },
-        });
-        // Correct-behavior details (each replaces a bug-shape assertion of the RED test): B stepped
-        // aside, the anti-rug exit's run kept the wallet between its approval wrap and its sell, A's one
-        // sell was signed and the exit was not aborted at its watchdog.
-        expect(opEntries('mev.escalation.step-aside', fromLog).length).toBeGreaterThanOrEqual(1);
-        expect(opLogged('nonce.lock.run-hold', fromLog)).toBe(true);
-        expect(aSells().length).toBe(1);
-        expect(opLogged('antirug.exit.bounded-abort', fromLog)).toBe(false);
-        expect(getAddress(sc.token)).not.toBe(getAddress(b.token));
-        // Let B's escalation end (its public fallback lands) before teardown; B resumed only after A's
-        // exit finished, and its next attempt came after A's sell.
-        await driveChain(sc, { mode: 'land', landIf: (s) => !bSells().includes(s) || s.route === 'public', until: () => bResult !== undefined, what: "B's routine exit ending", maxVirtualMs: 300_000 });
-        expect(opLogged('mev.escalation.resumed', fromLog)).toBe(true);
-        expect(bNext()).toBeDefined();
-        expect(index(aSell)).toBeLessThan(index(bNext()));
-    });
+            // closes-finding: AUD-TX-032
+            fixedBug(ctx, 'AUD-TX-032', {
+                claim: 'antirug-sell-waits-routine-next-attempt',
+                correct: { antiRugSellBeforeRoutineNextAttempt: true, antiRugExitSucceeded: true },
+                actual: { antiRugSellBeforeRoutineNextAttempt: sellBeforeNext, antiRugExitSucceeded: aResult === true },
+            });
+            // Correct-behavior details (each replaces a bug-shape assertion of the RED test): B stepped
+            // aside, the anti-rug exit's run kept the wallet between its approval wrap and its sell, A's one
+            // sell was signed and the exit was not aborted at its watchdog.
+            expect(opEntries('mev.escalation.step-aside', fromLog).length).toBeGreaterThanOrEqual(1);
+            expect(opLogged('nonce.lock.run-hold', fromLog)).toBe(true);
+            expect(aSells().length).toBe(1);
+            expect(opLogged('antirug.exit.bounded-abort', fromLog)).toBe(false);
+            expect(getAddress(sc.token)).not.toBe(getAddress(b.token));
+            // Let B's escalation end (its public fallback lands) before teardown; B resumed only after A's
+            // exit finished, and its next attempt came after A's sell.
+            await driveChain(sc, {
+                mode: 'land',
+                landIf: (s) => !bSells().includes(s) || s.route === 'public',
+                until: () => bResult !== undefined,
+                what: "B's routine exit ending",
+                maxVirtualMs: 300_000,
+            });
+            expect(opLogged('mev.escalation.resumed', fromLog)).toBe(true);
+            expect(bNext()).toBeDefined();
+            expect(index(aSell)).toBeLessThan(index(bNext()));
+        },
+    );
 });
 
-describe('AUD-TX-032 plain cases: the exit run hold on the graph\'s own nonce lock (D-93)', () => {
+describe("AUD-TX-032 plain cases: the exit run hold on the graph's own nonce lock (D-93)", () => {
     async function api() {
         await createScenario({ chain: 'eth', dexType: 'v2' });
         return import('../../../src/utils/nonceAuthority');
@@ -165,14 +213,24 @@ describe('AUD-TX-032 plain cases: the exit run hold on the graph\'s own nonce lo
      * A routine holder (op exit.sell) that, once released by `go`, steps aside for the queued priority
      * waiter and records when it holds the lock again.
      */
-    function routineHolder(m: Api, wallet: string, order: string[], go: { wait: () => Promise<void> }): { done: Promise<void>; resumedAt: () => number | null } {
+    function routineHolder(
+        m: Api,
+        wallet: string,
+        order: string[],
+        go: { wait: () => Promise<void> },
+    ): { done: Promise<void>; resumedAt: () => number | null } {
         let at: number | null = null;
-        const done = m.withNonceLock('eth', wallet, async () => {
-            await go.wait();
-            await m.currentNonceLockScope('eth', wallet)!.stepAside();
-            at = Date.now();
-            order.push('routine-resumed');
-        }, { lane: 'routine', op: 'exit.sell' });
+        const done = m.withNonceLock(
+            'eth',
+            wallet,
+            async () => {
+                await go.wait();
+                await m.currentNonceLockScope('eth', wallet)!.stepAside();
+                at = Date.now();
+                order.push('routine-resumed');
+            },
+            { lane: 'routine', op: 'exit.sell' },
+        );
         return { done, resumedAt: () => at };
     }
 
@@ -187,7 +245,12 @@ describe('AUD-TX-032 plain cases: the exit run hold on the graph\'s own nonce lo
             const run = m.createNonceLockTicket();
             const watchdog = new AbortController();
             const t0 = Date.now();
-            const approve = m.withNonceLock('eth', wallet, async () => void order.push('antirug-approve'), { lane: 'priority', op: 'antirug.approve', ticket: run, ...(variant === 'watchdog-abort' ? { signal: watchdog.signal } : {}) });
+            const approve = m.withNonceLock('eth', wallet, async () => void order.push('antirug-approve'), {
+                lane: 'priority',
+                op: 'antirug.approve',
+                ticket: run,
+                ...(variant === 'watchdog-abort' ? { signal: watchdog.signal } : {}),
+            });
             go.open();
             await approve;
             await stepFor(10, 1);
@@ -252,10 +315,15 @@ describe('AUD-TX-032 plain cases: the exit run hold on the graph\'s own nonce lo
         const go = gate();
         const h = routineHolder(m, wallet, order, go);
         let doneAt = 0;
-        const p = m.withNonceLock('eth', wallet, async () => {
-            order.push('priority-op');
-            doneAt = Date.now();
-        }, { lane: 'priority', op: 'test.priority' });
+        const p = m.withNonceLock(
+            'eth',
+            wallet,
+            async () => {
+                order.push('priority-op');
+                doneAt = Date.now();
+            },
+            { lane: 'priority', op: 'test.priority' },
+        );
         go.open();
         await p;
         await stepFor(20, 1);

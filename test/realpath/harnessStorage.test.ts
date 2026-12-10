@@ -87,10 +87,12 @@ describe('HARNESS-SELFTEST FakeNode.setStorage and eth_getStorageAt (plan 24-03)
         expect(fault.fired).toBe(1);
         const hold = node.hold('eth_getStorageAt', { to: PROXY });
         const pending = provider.getStorage(PROXY, IMPLEMENTATION_SLOT);
-        await stepUntil(new Promise<void>((resolve) => {
-            const tick = (): void => (hold.parkedNow === 1 ? resolve() : void setTimeout(tick, 10));
-            tick();
-        }));
+        await stepUntil(
+            new Promise<void>((resolve) => {
+                const tick = (): void => (hold.parkedNow === 1 ? resolve() : void setTimeout(tick, 10));
+                tick();
+            }),
+        );
         hold.release();
         expect(await stepUntil(pending)).toBe(ethers.zeroPadValue(IMPL, 32).toLowerCase());
         expect(hold.heldCount).toBe(1);

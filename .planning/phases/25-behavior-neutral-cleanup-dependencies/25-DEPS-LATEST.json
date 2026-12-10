@@ -1,0 +1,31 @@
+{
+  "plan": "25-23",
+  "resolved_at": "2026-12-10T01:17:30Z",
+  "source": "npm view <pkg> version for every root runtime dependency in package.json (Node 22.16.0, npm 11.17.0); current = the version installed in node_modules before this plan",
+  "packages": {
+    "@flashbots/ethers-provider-bundle": { "current": "1.0.0", "latest": "1.0.0", "major_change": false, "exception": "OD-2: kept until Phase 29 (DEPS-05); its ethers peer pin is overridden to the root ethers" },
+    "axios": { "current": "1.10.0", "latest": "1.22.0", "major_change": false, "exception": null },
+    "better-sqlite3": { "current": "13.2.0", "latest": "13.2.0", "major_change": false, "exception": null, "note": "bumped in 25-22 (DEPS-06)" },
+    "cookie-parser": { "current": "1.4.7", "latest": "1.4.7", "major_change": false, "exception": null },
+    "cors": { "current": "2.8.6", "latest": "2.8.6", "major_change": false, "exception": null },
+    "dotenv": { "current": "17.2.0", "latest": "18.0.10", "major_change": true, "exception": null },
+    "ethers": { "current": "6.16.0", "latest": "6.17.0", "major_change": false, "exception": null },
+    "express": { "current": "5.2.1", "latest": "5.3.0", "major_change": false, "exception": null },
+    "helmet": { "current": "8.1.0", "latest": "9.0.0", "major_change": true, "exception": null },
+    "pino": { "current": "10.3.1", "latest": "10.4.0", "major_change": false, "exception": null },
+    "telegram": { "current": "2.26.22", "latest": "2.26.22", "major_change": false, "exception": null, "note": "archived upstream (continues as teleproto); out of scope" },
+    "uuid": { "current": "13.0.0", "latest": "14.0.3", "major_change": true, "exception": "removed in Task 2 (crypto.randomUUID()); no bump commit" },
+    "ws": { "current": "8.20.0", "latest": "8.23.2", "major_change": false, "exception": null, "note": "8.23.2 published 2026-12-09T20:45Z (after RESEARCH's 8.23.1); same sole maintainer lpinca, no install scripts; ws approved by name at latest (D-12)" }
+  },
+  "majors_found": ["dotenv", "helmet"],
+  "majors_without_commit": ["uuid (removed in Task 2)"],
+  "legitimacy_checks": {
+    "dotenv@18.0.10": "publisher motdotla, repo motdotla/dotenv, no install scripts",
+    "helmet@9.0.0": "publisher evanhahn, repo helmetjs/helmet, no install scripts, engines node >=22",
+    "axios@1.22.0": "GitHub Actions trusted publisher approved by jasonsaayman, SLSA provenance, repo axios/axios, no install scripts; deps form-data, follow-redirects, https-proxy-agent (https-proxy-agent present since 1.18.0, proxy-from-env dropped in 1.22.0)",
+    "express@5.3.0": "GitHub Actions trusted publisher approved by ulisesgascon, SLSA provenance, no install scripts",
+    "pino@10.4.0": "GitHub Actions publisher, SLSA provenance, no install scripts",
+    "ethers@6.17.0": "publisher ricmoo, repo ethers-io/ethers.js, no install scripts; pins ws 8.21.0 exactly",
+    "ws@8.23.2": "publisher lpinca, repo websockets/ws, no install scripts"
+  }
+}

@@ -34,28 +34,32 @@ function asBody(v: unknown): Body {
 }
 
 describe('AUD-API-026: the unauthenticated /health exposes the stuck-wallet quarantine and the anti-rug state', () => {
-    it('health-exposes-quarantine: GET /health with no session answers stuckWallets and each chain\'s antiRug, and no authenticated detail route has them', { timeout: 120_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
-        const { dash, cookie } = await openDashboard(sc);
-        await markBlocked(sc);
+    it(
+        "health-exposes-quarantine: GET /health with no session answers stuckWallets and each chain's antiRug, and no authenticated detail route has them",
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+            const { dash, cookie } = await openDashboard(sc);
+            await markBlocked(sc);
 
-        const health = asBody((await stepUntil(dash.request('GET', '/health', {}))).body);
-        const detailNoSession = await stepUntil(dash.request('GET', '/api/health/detail', {}));
-        const detail = await stepUntil(dash.request('GET', '/api/health/detail', { cookie }));
-        const detailBody = asBody(detail.body);
-        const ethRow = (b: Body) => b?.chains?.find((c) => c.name === 'eth') ?? null;
+            const health = asBody((await stepUntil(dash.request('GET', '/health', {}))).body);
+            const detailNoSession = await stepUntil(dash.request('GET', '/api/health/detail', {}));
+            const detail = await stepUntil(dash.request('GET', '/api/health/detail', { cookie }));
+            const detailBody = asBody(detail.body);
+            const ethRow = (b: Body) => b?.chains?.find((c) => c.name === 'eth') ?? null;
 
-        // closes-finding: AUD-API-026
-        fixedBug(ctx, 'AUD-API-026', {
-            claim: 'health-exposes-quarantine',
-            correct: { healthStuckWallets: false, healthAntiRug: false, detailNoSessionStatus: 401, detailStuckNonces: [STUCK_NONCE], detailAntiRug: true },
-            actual: {
-                healthStuckWallets: health !== null && 'stuckWallets' in health,
-                healthAntiRug: ethRow(health) !== null && 'antiRug' in ethRow(health)!,
-                detailNoSessionStatus: detailNoSession.status,
-                detailStuckNonces: Array.isArray(detailBody?.stuckWallets) ? detailBody!.stuckWallets!.map((w) => w.nonce) : null,
-                detailAntiRug: typeof ethRow(detailBody)?.antiRug === 'string',
-            },
-        });
-    });
+            // closes-finding: AUD-API-026
+            fixedBug(ctx, 'AUD-API-026', {
+                claim: 'health-exposes-quarantine',
+                correct: { healthStuckWallets: false, healthAntiRug: false, detailNoSessionStatus: 401, detailStuckNonces: [STUCK_NONCE], detailAntiRug: true },
+                actual: {
+                    healthStuckWallets: health !== null && 'stuckWallets' in health,
+                    healthAntiRug: ethRow(health) !== null && 'antiRug' in ethRow(health)!,
+                    detailNoSessionStatus: detailNoSession.status,
+                    detailStuckNonces: Array.isArray(detailBody?.stuckWallets) ? detailBody!.stuckWallets!.map((w) => w.nonce) : null,
+                    detailAntiRug: typeof ethRow(detailBody)?.antiRug === 'string',
+                },
+            });
+        },
+    );
 });

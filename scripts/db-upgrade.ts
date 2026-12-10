@@ -7,7 +7,7 @@
 // script is the step the refusal names. It is never part of boot and no bot flag or env var runs it.
 //
 // Order (each step only after the one before it succeeded):
-//   1. Node 22.16.0 (ABI 127); --backup-root <folder> is required, must exist, and must be outside
+//   1. Node 26 or newer (scripts/lib/nodeFloor.ts, .nvmrc); --backup-root <folder> is required, must exist, and must be outside
 //      the repo and outside OneDrive (backup-state.ts enforces the same, D-09).
 //   2. The database path is resolved with the same function db.ts uses (DB_PATH, else
 //      <repo>/data/bot.db) and printed. The script runs from the folder that holds data/bot.db (the
@@ -75,7 +75,16 @@
 // Usage (one line, from the repo root, with the bot stopped):
 //   npm run db:upgrade -- --backup-root C:/Users/jackc/crypto-snipe-bot-backups
 
-import * as dotenv from 'dotenv';
+import '../src/env/loadLegacyLogOrder';
+// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
+// loader (src/env/loadEnv.ts), before any other module loads. It holds LOG_LEVEL back: before the loader
+// this script's logger read LOG_LEVEL before .env was loaded, so a LOG_LEVEL set only in .env stays ignored
+// (Phase 29, OD-10). Under Vitest the file is skipped (the loader's VITEST gate). .env loads before the
+// Node-floor refusal right below (plan 25-24, scripts/lib/nodeFloor.ts), which reads no env, so nothing it does changes.
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('db-upgrade', { code: 'DB_UPGRADE_BAD_RUNTIME' });
+
 import * as cp from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
@@ -85,7 +94,14 @@ import { findRepoRoot } from '../src/utils/repoRoot';
 import { assertDbOpenable, canonicalDbPath, probeExistingDb, resolveDbPath } from '../src/utils/dbPath';
 import { CURRENT_SCHEMA_VERSION, finishLegacyJsonRename, pendingLegacyItems, type LegacyUpgradeResult } from '../src/utils/dbSchema';
 import { runUpgradeTransaction, UpgradeBeginError, UpgradeOwnerError } from '../src/utils/dbUpgrade';
-import { acquireProcessLock, defaultLockDir, legacyPerUserLockDirs, openDatabaseExclusively, ProcessLockError, refuseIfLegacyPerUserLockHeld } from '../src/utils/processLock';
+import {
+    acquireProcessLock,
+    defaultLockDir,
+    legacyPerUserLockDirs,
+    openDatabaseExclusively,
+    ProcessLockError,
+    refuseIfLegacyPerUserLockHeld,
+} from '../src/utils/processLock';
 
 /** The database no longer equals the backup just taken (thrown inside the upgrade's hold, so it rolls back). */
 class ChangedSinceBackupError extends Error {
@@ -104,12 +120,6 @@ function refuse(code: string, message: string): never {
     process.exit(1);
 }
 
-function assertRuntime(): void {
-    if (process.versions.modules !== '127') {
-        refuse('DB_UPGRADE_BAD_RUNTIME', `requires Node 22.16.0 (ABI 127); this is Node ${process.version} (ABI ${process.versions.modules})`);
-    }
-}
-
 function argValue(args: string[], name: string): string | undefined {
     for (let i = 0; i < args.length; i += 1) {
         if (args[i] === name) return args[i + 1];
@@ -123,7 +133,10 @@ function walletAddress(): string {
     const raw = process.env.PRIVATE_KEY;
     const key = typeof raw === 'string' ? (raw.startsWith('0x') ? raw : `0x${raw}`) : '';
     if (!/^0x[0-9a-fA-F]{64}$/.test(key)) {
-        refuse('DB_UPGRADE_NO_WALLET', 'PRIVATE_KEY is not a valid key, so the process lock for the bot wallet cannot be taken (the script must hold it to prove no bot is running)');
+        refuse(
+            'DB_UPGRADE_NO_WALLET',
+            'PRIVATE_KEY is not a valid key, so the process lock for the bot wallet cannot be taken (the script must hold it to prove no bot is running)',
+        );
     }
     return computeAddress(key).toLowerCase();
 }
@@ -137,7 +150,12 @@ function isBusy(err: unknown): boolean {
 function runBackupState(repoRoot: string, args: string[]): string {
     const tsNodeBin = require.resolve('ts-node/dist/bin.js', { paths: [repoRoot] });
     const script = path.join(repoRoot, 'scripts', 'backup-state.ts');
-    const r = cp.spawnSync(process.execPath, [tsNodeBin, '--transpile-only', script, ...args], { cwd: repoRoot, encoding: 'utf8', env: process.env, maxBuffer: 64 * 1024 * 1024 });
+    const r = cp.spawnSync(process.execPath, [tsNodeBin, '--transpile-only', script, ...args], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+        env: process.env,
+        maxBuffer: 64 * 1024 * 1024,
+    });
     const out = `${r.stdout ?? ''}${r.stderr ?? ''}`;
     if (r.error) throw new Error(`backup-state.ts could not run: ${r.error.message}`);
     if (r.status !== 0) throw new Error(`backup-state.ts ${args[0]} exited ${String(r.status)}:\n${out.trim()}`);
@@ -156,7 +174,12 @@ const SHA_CHILD_SCRIPT =
  * any other descriptor of the file in this process would drop SQLite's lock (D-636).
  */
 function shaOrNullInChild(files: string[]): (string | null)[] {
-    const r = cp.spawnSync(process.execPath, ['-e', SHA_CHILD_SCRIPT, ...files], { encoding: 'utf8', env: process.env, windowsHide: true, maxBuffer: 1024 * 1024 });
+    const r = cp.spawnSync(process.execPath, ['-e', SHA_CHILD_SCRIPT, ...files], {
+        encoding: 'utf8',
+        env: process.env,
+        windowsHide: true,
+        maxBuffer: 1024 * 1024,
+    });
     if (r.error) throw new Error(`the hash child could not run: ${r.error.message}`);
     if (r.status !== 0) throw new Error(`the hash child exited ${String(r.status)}: ${`${r.stdout ?? ''}${r.stderr ?? ''}`.trim()}`);
     const out = JSON.parse(r.stdout) as unknown;
@@ -168,9 +191,14 @@ function shaOrNullInChild(files: string[]): (string | null)[] {
 
 /** The data/bot.db and data/bot.db-wal entries of the backup's manifest that no longer match the live files. */
 function changedSinceBackup(folder: string, dbPath: string): string[] {
-    const manifest = JSON.parse(fs.readFileSync(path.join(folder, 'MANIFEST.json'), 'utf8')) as { entries: Array<{ path: string; status: string; sha256: string | null }> };
+    const manifest = JSON.parse(fs.readFileSync(path.join(folder, 'MANIFEST.json'), 'utf8')) as {
+        entries: Array<{ path: string; status: string; sha256: string | null }>;
+    };
     const out: string[] = [];
-    const pairs = [['data/bot.db', dbPath], ['data/bot.db-wal', `${dbPath}-wal`]] as const;
+    const pairs = [
+        ['data/bot.db', dbPath],
+        ['data/bot.db-wal', `${dbPath}-wal`],
+    ] as const;
     const hashes = shaOrNullInChild(pairs.map(([, file]) => file));
     for (const [i, [rel]] of pairs.entries()) {
         const entry = manifest.entries.find((e) => e.path === rel);
@@ -190,15 +218,16 @@ function changedSinceBackup(folder: string, dbPath: string): string[] {
 const EMPTY_SHA256 = crypto.createHash('sha256').update(Buffer.alloc(0)).digest('hex');
 
 function main(): void {
-    assertRuntime();
-    // SAFE-02 / D-01 (src layer): skip the .env file under Vitest. The setup layer blocks the read independently.
-    if (!process.env.VITEST) dotenv.config({ quiet: true });
-
     const args = process.argv.slice(2);
     const backupRootArg = argValue(args, '--backup-root');
-    if (!backupRootArg) refuse('DB_UPGRADE_NO_BACKUP_ROOT', 'pass --backup-root <folder outside the repo and outside OneDrive>; the upgrade always takes a fresh backup there first');
+    if (!backupRootArg)
+        refuse(
+            'DB_UPGRADE_NO_BACKUP_ROOT',
+            'pass --backup-root <folder outside the repo and outside OneDrive>; the upgrade always takes a fresh backup there first',
+        );
     const backupRoot = path.resolve(backupRootArg);
-    if (!fs.existsSync(backupRoot) || !fs.statSync(backupRoot).isDirectory()) refuse('DB_UPGRADE_NO_BACKUP_ROOT', `the backup root ${backupRoot} does not exist; create it first`);
+    if (!fs.existsSync(backupRoot) || !fs.statSync(backupRoot).isDirectory())
+        refuse('DB_UPGRADE_NO_BACKUP_ROOT', `the backup root ${backupRoot} does not exist; create it first`);
 
     const repoRoot = findRepoRoot(__filename);
     const dbPath = resolveDbPath(process.env.DB_PATH, repoRoot, { vitest: false });
@@ -207,7 +236,10 @@ function main(): void {
     const source = fs.realpathSync.native(process.cwd());
     const same = (a: string, b: string): boolean => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
     if (!same(canonicalDbPath(dbPath), canonicalDbPath(path.join(source, 'data', 'bot.db')))) {
-        refuse('DB_UPGRADE_BAD_SOURCE', `run this from the folder that holds data/bot.db (the backup copies that folder); the database is ${dbPath}, the working folder is ${source}`);
+        refuse(
+            'DB_UPGRADE_BAD_SOURCE',
+            `run this from the folder that holds data/bot.db (the backup copies that folder); the database is ${dbPath}, the working folder is ${source}`,
+        );
     }
 
     // 3. Read-only probe: the boot's own refusals for a missing, empty, uninitialised or newer file.
@@ -224,7 +256,10 @@ function main(): void {
         acquireProcessLock(defaultLockDir(), wallet);
     } catch (err) {
         if (err instanceof ProcessLockError && err.code === 'PROCESS_LOCK_HELD') {
-            refuse('DB_UPGRADE_BOT_RUNNING', `a bot holds the process lock for wallet ${wallet}; stop it first. The database was not touched and no backup was taken. (${err.message})`);
+            refuse(
+                'DB_UPGRADE_BOT_RUNNING',
+                `a bot holds the process lock for wallet ${wallet}; stop it first. The database was not touched and no backup was taken. (${err.message})`,
+            );
         }
         throw err;
     }
@@ -262,7 +297,10 @@ function main(): void {
             db.exec('BEGIN EXCLUSIVE');
         } catch (err) {
             if (isBusy(err)) {
-                refuse('DB_UPGRADE_BOT_RUNNING', `another connection is writing to ${dbPath} (the exclusive lock was refused ${when}); stop whatever is using it first. The database was not touched${when === 'before the backup' ? ' and no backup was taken' : ''}.`);
+                refuse(
+                    'DB_UPGRADE_BOT_RUNNING',
+                    `another connection is writing to ${dbPath} (the exclusive lock was refused ${when}); stop whatever is using it first. The database was not touched${when === 'before the backup' ? ' and no backup was taken' : ''}.`,
+                );
             }
             throw err;
         }
@@ -314,7 +352,10 @@ function main(): void {
     } catch (err) {
         if (err instanceof UpgradeBeginError) {
             if (isBusy(err.cause)) {
-                refuse('DB_UPGRADE_BOT_RUNNING', `another connection is writing to ${dbPath} (the exclusive lock was refused after the backup); stop whatever is using it first. The database was not touched.`);
+                refuse(
+                    'DB_UPGRADE_BOT_RUNNING',
+                    `another connection is writing to ${dbPath} (the exclusive lock was refused after the backup); stop whatever is using it first. The database was not touched.`,
+                );
             }
             throw err.cause;
         }
@@ -322,7 +363,10 @@ function main(): void {
             refuse(err.code, `${err.message}\nThe upgrade was rolled back; the backup taken first is ${folder}.`);
         }
         if (err instanceof ChangedSinceBackupError) {
-            refuse('DB_UPGRADE_CHANGED_SINCE_BACKUP', `${err.changed.join('; ')}: something wrote to the database after the backup; nothing was upgraded. Stop whatever is using it and run the upgrade again.`);
+            refuse(
+                'DB_UPGRADE_CHANGED_SINCE_BACKUP',
+                `${err.changed.join('; ')}: something wrote to the database after the backup; nothing was upgraded. Stop whatever is using it and run the upgrade again.`,
+            );
         }
         refuse('DB_UPGRADE_FAILED', `${(err as Error).message}\nThe upgrade was rolled back; the backup taken first is ${folder}.`);
     }
@@ -339,7 +383,11 @@ function main(): void {
     }
     db.close();
     const items = [
-        ...(legacy.jsonImported > 0 ? [`imported ${legacy.jsonImported} row(s) from .bot-state.json (${renameFailure === null ? 'renamed to .bot-state.json.bak' : 'NOT renamed, see the warning'})`] : []),
+        ...(legacy.jsonImported > 0
+            ? [
+                  `imported ${legacy.jsonImported} row(s) from .bot-state.json (${renameFailure === null ? 'renamed to .bot-state.json.bak' : 'NOT renamed, see the warning'})`,
+              ]
+            : []),
         ...(legacy.mainnetNormalized > 0 ? [`rewrote ${legacy.mainnetNormalized} trades row(s) from chain 'mainnet' to 'eth'`] : []),
     ];
     // Plan 24-31 (AUD-DB-043): the owner the upgrade left, claimed now or already this wallet's.

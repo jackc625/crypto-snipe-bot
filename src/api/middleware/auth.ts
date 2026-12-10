@@ -3,8 +3,7 @@
 // In-memory session store with TTL-based expiry.
 
 import type { Request, Response, NextFunction } from 'express';
-import { timingSafeEqual } from 'crypto';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID, timingSafeEqual } from 'crypto';
 import { logger } from '../../utils/logger';
 
 const log = logger.child({ module: 'api:auth' });
@@ -36,9 +35,14 @@ _sessionCleanupTimer.unref(); // Do not block process exit
  * Validates req.body.apiKey against process.env.DASHBOARD_API_KEY.
  * On match: generates UUID session, sets httpOnly cookie, returns { ok: true }.
  * On mismatch: returns 401 with descriptive error.
+ * 25-REVIEW PRE-A1 (OD-78, D-14): a malformed body never throws into a 500. A present apiKey that is
+ * not a string gets 400; no parsed body (not JSON), no apiKey or a null one is a missing key (401); the key is
+ * compared as UTF-8 bytes of equal length, so a non-ASCII key never reaches timingSafeEqual with
+ * buffers of different lengths.
  */
 export function loginHandler(req: Request, res: Response): void {
-    const { apiKey } = req.body as { apiKey?: string };
+    const body: unknown = req.body;
+    const apiKey: unknown = typeof body === 'object' && body !== null ? (body as { apiKey?: unknown }).apiKey : undefined;
     const expected = process.env.DASHBOARD_API_KEY;
 
     // Defense-in-depth: startup validation (REQUIRED_ENV_VARS in config.ts) makes this branch unreachable in normal lifecycle, but it protects against test harnesses, hot-reload, and direct module imports where process.env.DASHBOARD_API_KEY can be mutated post-startup. See Phase 15 D-09.
@@ -48,17 +52,22 @@ export function loginHandler(req: Request, res: Response): void {
         return;
     }
 
-    if (
-        !apiKey ||
-        apiKey.length !== expected.length ||
-        !timingSafeEqual(Buffer.from(apiKey), Buffer.from(expected))
-    ) {
+    if (apiKey !== undefined && apiKey !== null && typeof apiKey !== 'string') {
+        log.warn('Failed login attempt: apiKey is not a string');
+        res.status(400).json({ error: 'apiKey must be a string' });
+        return;
+    }
+
+    const given = Buffer.from(typeof apiKey === 'string' ? apiKey : '', 'utf8');
+    const wanted = Buffer.from(expected, 'utf8');
+    if (given.length === 0 || given.length !== wanted.length || !timingSafeEqual(given, wanted)) {
         log.warn('Failed login attempt');
         res.status(401).json({ error: 'Invalid API key. Check DASHBOARD_API_KEY in your .env file.' });
         return;
     }
 
-    const token = uuidv4();
+    // crypto.randomUUID(): an RFC 4122 v4 UUID from the CSPRNG, the same format uuid's v4() gave.
+    const token = randomUUID();
     sessions.set(token, { createdAt: Date.now() });
 
     const isProduction = process.env.NODE_ENV === 'production';

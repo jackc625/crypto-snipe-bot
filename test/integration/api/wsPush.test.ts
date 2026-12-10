@@ -34,7 +34,6 @@ vi.mock('../../../src/api/ws/broadcaster', () => ({
     broadcast: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(1), // Simulate 1 connected client
     addClient: vi.fn(),
-    removeClient: vi.fn(),
 }));
 
 vi.mock('../../../src/api/ws/handler', () => ({
@@ -246,9 +245,6 @@ describe('chain_status_change WS push (D-16)', () => {
         // broadcaster.ts itself is already tested to deliver to authenticated clients.
         expect(broadcast).toBeDefined();
         broadcast('chain_status_change', { chains: [{ name: 'eth', status: 'stopped' }] });
-        expect(broadcast).toHaveBeenCalledWith(
-            'chain_status_change',
-            expect.objectContaining({ chains: expect.any(Array) })
-        );
+        expect(broadcast).toHaveBeenCalledWith('chain_status_change', expect.objectContaining({ chains: expect.any(Array) }));
     });
 });

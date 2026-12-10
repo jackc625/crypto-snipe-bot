@@ -73,11 +73,11 @@ function rejectingInstall(rec: InstallRecord): Promise<never> {
 }
 
 describe('AUD-ANTIRUG-037: the confirm gate installs its block listener uncontained', () => {
-    it('confirm-gate-block-listener-uncontained: a rejected on(\'block\') of the confirm gate is left unhandled', { timeout: 60_000 }, async (ctx) => {
+    it("confirm-gate-block-listener-uncontained: a rejected on('block') of the confirm gate is left unhandled", { timeout: 60_000 }, async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         expect(sc.ctx.chain.antiRug.confirmBlocks).toBe(1);
         const pos = await heldPosition(sc);
-        const position = sc.graph.detector.getRegisteredPositions(sc.chain).find((p) => p.tradeId === pos.tradeId)!;
+        const position = sc.graph.registry.getRegisteredPositions(sc.chain).find((p) => p.tradeId === pos.tradeId)!;
         expect(position).toBeDefined();
 
         const pull = await pullLiquidity(sc, { removeBps: 9_500n });
@@ -90,7 +90,8 @@ describe('AUD-ANTIRUG-037: the confirm gate installs its block listener uncontai
         const stubProvider = new Proxy(real, {
             get(target, prop) {
                 if (prop === 'on') {
-                    return (event: unknown, listener: (...args: unknown[]) => void) => (event === 'block' ? rejectingInstall(rec) : target.on(event as string, listener));
+                    return (event: unknown, listener: (...args: unknown[]) => void) =>
+                        event === 'block' ? rejectingInstall(rec) : target.on(event as string, listener);
                 }
                 const v: unknown = Reflect.get(target, prop, target);
                 return typeof v === 'function' ? (v as (...args: unknown[]) => unknown).bind(target) : v;

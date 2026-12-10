@@ -60,7 +60,8 @@ function keysOfTwoInOneToken(scope: Record<string, unknown> = {}): unknown[] {
 function badgeAtZero(scope: Record<string, unknown> = {}): string {
     const table = dashboardSource('components/PositionTable.tsx');
     const span = nodesUnder(table.file).find(
-        (n): n is ts.JsxElement => ts.isJsxElement(n) && n.openingElement.tagName.getText() === 'span' && n.openingElement.attributes.getText().includes('The last sell failed'),
+        (n): n is ts.JsxElement =>
+            ts.isJsxElement(n) && n.openingElement.tagName.getText() === 'span' && n.openingElement.attributes.getText().includes('The last sell failed'),
     );
     expect(span, 'the failed-held badge').toBeDefined();
     return jsxText(span!, { pos: { exitStatus: 'exit_failed_held', exitFailureCount: 0 }, ...scope }).trim();
@@ -75,7 +76,11 @@ describe('AUD-DASH-025: the position table keys rows by token and counts zero at
         fixedBug(ctx, 'AUD-DASH-025', {
             claim: 'row-key-badge-trade-id',
             correct: { keysDistinct: true, badgeAtZero: 'Exit failed — still held', dashboardTradeIdType: 'number | null' },
-            actual: { keysDistinct: a !== b, badgeAtZero: badgeAtZero({ failedHeldBadge }), dashboardTradeIdType: tradeIdType(dashboardSource('types/api.ts').file, 'Position') },
+            actual: {
+                keysDistinct: a !== b,
+                badgeAtZero: badgeAtZero({ failedHeldBadge }),
+                dashboardTradeIdType: tradeIdType(dashboardSource('types/api.ts').file, 'Position'),
+            },
         });
     });
 });

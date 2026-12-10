@@ -48,7 +48,7 @@ function parseUnits(row: AmountRow, column: string, text: string): bigint {
     return BigInt(text);
 }
 
-export function isSellSide(row: Pick<AmountRow, 'action'>): boolean {
+function isSellSide(row: Pick<AmountRow, 'action'>): boolean {
     return (SELL_SIDE_ACTIONS as readonly string[]).includes(row.action);
 }
 

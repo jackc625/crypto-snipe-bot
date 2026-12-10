@@ -42,7 +42,8 @@ async function main(): Promise<void> {
     if (!/^0x[0-9a-f]{40}$/.test(other)) fail(2, `the other wallet argument is not an address: ${JSON.stringify(process.argv[2])}`);
     const dbPath = process.env.DB_PATH ?? '';
     const rel = path.relative(fs.realpathSync.native(os.tmpdir()), path.resolve(dbPath));
-    if (!path.isAbsolute(dbPath) || rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) fail(2, `DB_PATH is not a file inside the temp folder: ${JSON.stringify(dbPath)}`);
+    if (!path.isAbsolute(dbPath) || rel === '' || rel.startsWith('..') || path.isAbsolute(rel))
+        fail(2, `DB_PATH is not a file inside the temp folder: ${JSON.stringify(dbPath)}`);
     const bound = setTimeout(() => fail(9, `no boot outcome within ${OUTCOME_BOUND_MS} ms`), OUTCOME_BOUND_MS);
     void bound;
 

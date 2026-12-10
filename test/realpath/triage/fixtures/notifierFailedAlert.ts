@@ -3,7 +3,8 @@
 // secretRedaction.test.ts. Started only through spawnRailedChild with VITEST unset (so the real
 // production branch of src/utils/notifier.ts sends; under Vitest it refuses before axios.post), the
 // inert sentinel env plus a sentinel TELEGRAM_BOT_TOKEN through envOverrides, and the working
-// directory in a throwaway temp folder (so the notifier's dotenv.config() finds no .env).
+// directory in a throwaway temp folder (so no .env is found there; since plan 25-15 nothing in the
+// child loads .env at all, as the notifier no longer loads it).
 //
 // Nothing reaches Telegram: a loopback HTTP server stands in for the Telegram API, and an axios
 // request interceptor (axios is on the AC-02 list: relay HTTP) moves only the scheme and host of an

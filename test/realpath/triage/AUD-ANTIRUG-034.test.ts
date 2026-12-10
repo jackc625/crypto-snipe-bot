@@ -39,57 +39,67 @@ function cursor(sc: Scenario): number | undefined {
 }
 
 describe('AUD-ANTIRUG-034: a heartbeat before the first backfill moves the checkpoint over the downtime', () => {
-    it('heartbeat-before-first-backfill-skips-downtime: the restarted bot\'s first anti-rug arm waits in a busy owner queue across one heartbeat, which writes the checkpoint past the downtime before the backfill reads it', { timeout: 90_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
-        const b = secondLaunch(sc);
-        await listen(sc);
-        await buyAndMine(sc);
-        await waitAntiRugArmed(sc);
+    it(
+        "heartbeat-before-first-backfill-skips-downtime: the restarted bot's first anti-rug arm waits in a busy owner queue across one heartbeat, which writes the checkpoint past the downtime before the backfill reads it",
+        { timeout: 90_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
+            const b = secondLaunch(sc);
+            await listen(sc);
+            await buyAndMine(sc);
+            await waitAntiRugArmed(sc);
 
-        // The bot stops; three blocks are mined while it is down.
-        await restartGraph(sc);
-        const preRestart = cursor(sc)!;
-        for (let i = 0; i < 3; i++) sc.node.mine();
-        const downEnd = sc.node.head;
-        expect(downEnd).toBeGreaterThan(preRestart + 1);
+            // The bot stops; three blocks are mined while it is down.
+            await restartGraph(sc);
+            const preRestart = cursor(sc)!;
+            for (let i = 0; i < 3; i++) sc.node.mine();
+            const downEnd = sc.node.head;
+            expect(downEnd).toBeGreaterThan(preRestart + 1);
 
-        const owner = sc.ctx.wsOwner!;
-        const fromLog = recordedLogs().length;
-        // A real snipe of token B on the restarted bot (past the per-chain 30 s snipe cooldown).
-        await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
-        await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the second listener subscribing to its factory' });
-        await stepFor(31_000, 100);
-        // The first queued change holds the owner's queue until anti-rug's registration is queued behind it.
-        let releaseFirst!: () => void;
-        const first = owner.serialize(() => new Promise<void>((resolve) => (releaseFirst = resolve)));
-        await b.fire();
-        await driveChain(sc, {
-            mode: 'land',
-            until: () => opEntries('antirug.register', fromLog).some((o) => o.pair === b.pair.toLowerCase()),
-            what: "token B's buy registering with anti-rug",
-        });
-        // The second change is queued now, behind anti-rug's registration and ahead of its refresh.
-        let releaseSecond!: () => void;
-        const second = owner.serialize(() => new Promise<void>((resolve) => (releaseSecond = resolve)));
-        releaseFirst();
-        await first;
-        await stepUntilTrue(() => owner.subscribers().some((s) => s.name === 'antirug' && s.state === 'active'), { what: "anti-rug's registration with the owner" });
-        // One heartbeat (30 s) passes with the refresh, and so the first backfill, waiting in the queue.
-        await stepFor(31_000, 100);
-        expect(opEntries('antirug.backfill.window', fromLog)).toEqual([]);
-        const checkpointBeforeFirstBackfill = cursor(sc);
-        releaseSecond();
-        await second;
-        await stepUntilTrue(() => subscribedTo(sc, b.pair) && opEntries('antirug.listener.subscribed', fromLog).length >= 1, { what: "token B's rug-log subscription", maxSteps: 20_000 });
-        await stepFor(3_000);
-        const downtimeRead = opEntries('antirug.backfill.window', fromLog).some((w) => Number(w.fromBlock) <= preRestart + 1 && Number(w.toBlock) >= downEnd);
+            const owner = sc.ctx.wsOwner!;
+            const fromLog = recordedLogs().length;
+            // A real snipe of token B on the restarted bot (past the per-chain 30 s snipe cooldown).
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the second listener subscribing to its factory' });
+            await stepFor(31_000, 100);
+            // The first queued change holds the owner's queue until anti-rug's registration is queued behind it.
+            let releaseFirst!: () => void;
+            const first = owner.serialize(() => new Promise<void>((resolve) => (releaseFirst = resolve)));
+            await b.fire();
+            await driveChain(sc, {
+                mode: 'land',
+                until: () => opEntries('antirug.register', fromLog).some((o) => o.pair === b.pair.toLowerCase()),
+                what: "token B's buy registering with anti-rug",
+            });
+            // The second change is queued now, behind anti-rug's registration and ahead of its refresh.
+            let releaseSecond!: () => void;
+            const second = owner.serialize(() => new Promise<void>((resolve) => (releaseSecond = resolve)));
+            releaseFirst();
+            await first;
+            await stepUntilTrue(() => owner.subscribers().some((s) => s.name === 'antirug' && s.state === 'active'), {
+                what: "anti-rug's registration with the owner",
+            });
+            // One heartbeat (30 s) passes with the refresh, and so the first backfill, waiting in the queue.
+            await stepFor(31_000, 100);
+            expect(opEntries('antirug.backfill.window', fromLog)).toEqual([]);
+            const checkpointBeforeFirstBackfill = cursor(sc);
+            releaseSecond();
+            await second;
+            await stepUntilTrue(() => subscribedTo(sc, b.pair) && opEntries('antirug.listener.subscribed', fromLog).length >= 1, {
+                what: "token B's rug-log subscription",
+                maxSteps: 20_000,
+            });
+            await stepFor(3_000);
+            const downtimeRead = opEntries('antirug.backfill.window', fromLog).some(
+                (w) => Number(w.fromBlock) <= preRestart + 1 && Number(w.toBlock) >= downEnd,
+            );
 
-        // closes-finding: AUD-ANTIRUG-034
-        fixedBug(ctx, 'AUD-ANTIRUG-034', {
-            claim: 'heartbeat-before-first-backfill-skips-downtime',
-            correct: { checkpointBeforeFirstBackfill: preRestart, downtimeRead: true },
-            actual: { checkpointBeforeFirstBackfill, downtimeRead },
-        });
-    });
+            // closes-finding: AUD-ANTIRUG-034
+            fixedBug(ctx, 'AUD-ANTIRUG-034', {
+                claim: 'heartbeat-before-first-backfill-skips-downtime',
+                correct: { checkpointBeforeFirstBackfill: preRestart, downtimeRead: true },
+                actual: { checkpointBeforeFirstBackfill, downtimeRead },
+            });
+        },
+    );
 });
-

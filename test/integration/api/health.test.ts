@@ -2,16 +2,13 @@
 // Health endpoint tests: 200 ok when connected, 503 degraded when disconnected.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
-import { createMockChainContext, createDisconnectedContext } from '../../fixtures/api.fixtures';
+import { createMockChainContext, createDisconnectedChainContext } from '../../fixtures/api.fixtures';
 
 // Mock db module to avoid SQLite initialization in tests
 vi.mock('../../../src/utils/db', () => ({
     getOpenPositionCount: { get: () => ({ count: 3 }) },
     getTotalExposure: { get: () => ({ total: 0.15 }) },
-    getPnL: () => [
-        { realized_pnl: 0.05 },
-        { realized_pnl: -0.02 },
-    ],
+    getPnL: () => [{ realized_pnl: 0.05 }, { realized_pnl: -0.02 }],
 }));
 
 // Mock riskManager
@@ -40,18 +37,20 @@ async function requestHealth(app: express.Express, path = '/health'): Promise<{ 
         const server = http.createServer(app);
         server.listen(0, '127.0.0.1', () => {
             const addr = server.address() as { port: number };
-            const req = http.request(
-                { hostname: '127.0.0.1', port: addr.port, path, method: 'GET' },
-                (res) => {
-                    let data = '';
-                    res.on('data', (chunk: Buffer) => { data += chunk; });
-                    res.on('end', () => {
-                        server.close();
-                        resolve({ status: res.statusCode!, body: JSON.parse(data) });
-                    });
-                },
-            );
-            req.on('error', (err) => { server.close(); reject(err); });
+            const req = http.request({ hostname: '127.0.0.1', port: addr.port, path, method: 'GET' }, (res) => {
+                let data = '';
+                res.on('data', (chunk: Buffer) => {
+                    data += chunk;
+                });
+                res.on('end', () => {
+                    server.close();
+                    resolve({ status: res.statusCode!, body: JSON.parse(data) });
+                });
+            });
+            req.on('error', (err) => {
+                server.close();
+                reject(err);
+            });
             req.end();
         });
     });
@@ -81,7 +80,7 @@ describe('GET /health', () => {
     });
 
     it('returns 503 when chain disconnected', async () => {
-        const ctx = createDisconnectedContext();
+        const ctx = createDisconnectedChainContext();
         const app = express();
         app.use('/health', healthRoutes([ctx]));
 
@@ -183,10 +182,26 @@ describe('Phase 8 harm-prevention: DASH/MON /health emits version from package.j
         app.use('/api/health', healthDetailRoutes([createMockChainContext()]));
         const requestDetail = () => requestHealth(app, '/api/health/detail');
         expect((await requestDetail()).body.stuckWallets).toEqual([]);
-        nonceAuthority.markWalletStuck('eth', '0xAbC0000000000000000000000000000000000001', { nonce: 7, hash: '0x' + '11'.repeat(32), since: 1_700_000_000_000, reason: 'test', ownerOp: 'test', takeoverBlocked: false });
+        nonceAuthority.markWalletStuck('eth', '0xAbC0000000000000000000000000000000000001', {
+            nonce: 7,
+            hash: '0x' + '11'.repeat(32),
+            since: 1_700_000_000_000,
+            reason: 'test',
+            ownerOp: 'test',
+            takeoverBlocked: false,
+        });
         try {
             expect((await requestDetail()).body.stuckWallets).toEqual([
-                { chain: 'eth', wallet: '0xabc0000000000000000000000000000000000001', nonce: 7, hash: '0x' + '11'.repeat(32), since: 1_700_000_000_000, reason: 'test', ownerOp: 'test', takeoverBlocked: false },
+                {
+                    chain: 'eth',
+                    wallet: '0xabc0000000000000000000000000000000000001',
+                    nonce: 7,
+                    hash: '0x' + '11'.repeat(32),
+                    since: 1_700_000_000_000,
+                    reason: 'test',
+                    ownerOp: 'test',
+                    takeoverBlocked: false,
+                },
             ]);
             expect('stuckWallets' in (await requestHealth(app)).body).toBe(false);
         } finally {

@@ -55,11 +55,21 @@ function expectRailedLoopbackOnly(runId: string): void {
     const entries: Array<{ kind: string; target?: { class?: string } }> = [];
     for (const name of fs.readdirSync(dir)) {
         if (!name.endsWith('.jsonl')) continue;
-        for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n')) if (line.trim() !== '') entries.push(JSON.parse(line) as { kind: string });
+        for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n'))
+            if (line.trim() !== '') entries.push(JSON.parse(line) as { kind: string });
     }
-    expect(entries.some((e) => e.kind === 'worker-start'), 'the child ran with the rails').toBe(true);
-    expect(entries.filter((e) => e.kind === 'net-allow' && e.target?.class !== 'loopback'), 'only loopback connections').toEqual([]);
-    expect(entries.filter((e) => /deny|blocked|tripwire/.test(e.kind)), 'nothing denied').toEqual([]);
+    expect(
+        entries.some((e) => e.kind === 'worker-start'),
+        'the child ran with the rails',
+    ).toBe(true);
+    expect(
+        entries.filter((e) => e.kind === 'net-allow' && e.target?.class !== 'loopback'),
+        'only loopback connections',
+    ).toEqual([]);
+    expect(
+        entries.filter((e) => /deny|blocked|tripwire/.test(e.kind)),
+        'nothing denied',
+    ).toEqual([]);
 }
 
 function describeRun(r: CliResult): string {
@@ -83,7 +93,13 @@ describe('AUD-BUY-051: the GoPlus lock read has no wall-clock bound', () => {
         expect(run.status, 'the child exited 0').toBe(0);
         const done = run.stdout.split(/\r?\n/).find((l) => l.startsWith('GOPLUS_DONE '));
         expect(done, 'the child printed GOPLUS_DONE').toBeDefined();
-        const out = JSON.parse(done!.slice('GOPLUS_DONE '.length)) as { boundMs: number; settled: boolean; elapsedMs: number | null; records: unknown; requests: number };
+        const out = JSON.parse(done!.slice('GOPLUS_DONE '.length)) as {
+            boundMs: number;
+            settled: boolean;
+            elapsedMs: number | null;
+            records: unknown;
+            requests: number;
+        };
         // Setup facts: the bound is 2 x RPC_TIMEOUT_MS and the request reached the held server.
         expect(out.boundMs).toBe(2 * Number(RPC_TIMEOUT_MS));
         expect(out.requests).toBeGreaterThanOrEqual(1);
@@ -101,30 +117,40 @@ describe('AUD-BUY-051: the GoPlus lock read has no wall-clock bound', () => {
     });
 
     // Plain case (no fixedBug claim): the sibling Mudra read has the same bound.
-    it('mudra-lock-read-bounded: a Mudra answer held open leaves mudraLocks settled within 2 x RPC_TIMEOUT_MS with no lock counted', { timeout: TEST_TIMEOUT_MS }, () => {
-        const cwd = tempFolder('cwd-mudra');
-        const ledgerRunId = newCaseId('mudra-held');
-        const run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', MUDRA_FIXTURE], {
-            cwd,
-            envOverrides: { RPC_TIMEOUT_MS },
-            ledgerRunId,
-            timeoutMs: CHILD_TIMEOUT_MS,
-        });
-        onTestFailed(() => {
-            console.error(`[AUD-BUY-051 mudra] ${describeRun(run)}`);
-        });
-        expect(run.stdout, 'the fixture reported no setup error').not.toContain('FIXTURE_SETUP_ERROR');
-        expect(run.status, 'the child exited 0').toBe(0);
-        const done = run.stdout.split(/\r?\n/).find((l) => l.startsWith('MUDRA_DONE '));
-        expect(done, 'the child printed MUDRA_DONE').toBeDefined();
-        const out = JSON.parse(done!.slice('MUDRA_DONE '.length)) as { boundMs: number; settled: boolean; elapsedMs: number | null; records: unknown; requests: number };
-        // Setup facts: the bound is 2 x RPC_TIMEOUT_MS and the request reached the held server.
-        expect(out.boundMs).toBe(2 * Number(RPC_TIMEOUT_MS));
-        expect(out.requests).toBeGreaterThanOrEqual(1);
-        expectRailedLoopbackOnly(ledgerRunId);
+    it(
+        'mudra-lock-read-bounded: a Mudra answer held open leaves mudraLocks settled within 2 x RPC_TIMEOUT_MS with no lock counted',
+        { timeout: TEST_TIMEOUT_MS },
+        () => {
+            const cwd = tempFolder('cwd-mudra');
+            const ledgerRunId = newCaseId('mudra-held');
+            const run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', MUDRA_FIXTURE], {
+                cwd,
+                envOverrides: { RPC_TIMEOUT_MS },
+                ledgerRunId,
+                timeoutMs: CHILD_TIMEOUT_MS,
+            });
+            onTestFailed(() => {
+                console.error(`[AUD-BUY-051 mudra] ${describeRun(run)}`);
+            });
+            expect(run.stdout, 'the fixture reported no setup error').not.toContain('FIXTURE_SETUP_ERROR');
+            expect(run.status, 'the child exited 0').toBe(0);
+            const done = run.stdout.split(/\r?\n/).find((l) => l.startsWith('MUDRA_DONE '));
+            expect(done, 'the child printed MUDRA_DONE').toBeDefined();
+            const out = JSON.parse(done!.slice('MUDRA_DONE '.length)) as {
+                boundMs: number;
+                settled: boolean;
+                elapsedMs: number | null;
+                records: unknown;
+                requests: number;
+            };
+            // Setup facts: the bound is 2 x RPC_TIMEOUT_MS and the request reached the held server.
+            expect(out.boundMs).toBe(2 * Number(RPC_TIMEOUT_MS));
+            expect(out.requests).toBeGreaterThanOrEqual(1);
+            expectRailedLoopbackOnly(ledgerRunId);
 
-        expect(out.settled, 'mudraLocks settled within the bound').toBe(true);
-        expect(out.records).toEqual([]);
-        expect(out.requests).toBe(1);
-    });
+            expect(out.settled, 'mudraLocks settled within the bound').toBe(true);
+            expect(out.records).toEqual([]);
+            expect(out.requests).toBe(1);
+        },
+    );
 });

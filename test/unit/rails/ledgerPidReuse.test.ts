@@ -42,7 +42,11 @@ let out: ReuseProbeOut;
 
 beforeAll(() => {
     const r = spawnRailedChild(process.execPath, [PROBE], { timeoutMs: CHILD_MS, ledgerRunId: runId });
-    const line = r.stdout.trim().split(/\r?\n/).filter((l) => l.startsWith('{')).pop();
+    const line = r.stdout
+        .trim()
+        .split(/\r?\n/)
+        .filter((l) => l.startsWith('{'))
+        .pop();
     if (r.status !== 0 || !line) throw new Error(`ledgerPidReuseProbe failed (status ${r.status}): ${r.stderr.slice(0, 2000)}`);
     out = JSON.parse(line) as ReuseProbeOut;
 }, CHILD_MS);

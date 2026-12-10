@@ -52,14 +52,7 @@
 // dynamic await import() inside the test body — same module-isolation pattern
 // as Phase 18 / Plan 19-04a/b tests.
 
-import {
-    describe,
-    it,
-    expect,
-    vi,
-    beforeEach,
-    afterEach,
-} from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 
@@ -240,7 +233,9 @@ beforeEach(() => {
 
     // Capture upsertChainState.run + getChainState.get bindings.
     vi.doMock('../../../src/utils/db', () => ({
-        listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
+        listChainStops: { all: () => [] },
+        insertChainStop: { run: () => ({ changes: 1 }) },
+        deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
         upsertChainState: { run: upsertChainStateRun },
         getChainState: { get: getChainStateGet },
         // Stubs for any other db symbols that detector.ts may import.
@@ -345,12 +340,14 @@ interface StubChainCtx {
     };
 }
 
-function buildCtx(opts: {
-    withWs?: boolean;
-    backfillCapBlocks?: number;
-    maxBackfillBlocks?: number;
-    chainName?: string;
-} = {}): StubChainCtx {
+function buildCtx(
+    opts: {
+        withWs?: boolean;
+        backfillCapBlocks?: number;
+        maxBackfillBlocks?: number;
+        chainName?: string;
+    } = {},
+): StubChainCtx {
     const withWs = opts.withWs ?? true;
     return {
         chain: {
@@ -381,11 +378,13 @@ function buildCtx(opts: {
 
 // Build a ctx whose wsProvider is the chain WebSocket owner's current provider, as
 // createChainContext defines it (the owner's first provider is built by getWsProvider).
-async function buildCtxWithWs(opts: {
-    backfillCapBlocks?: number;
-    maxBackfillBlocks?: number;
-    chainName?: string;
-} = {}): Promise<{ ctx: StubChainCtx; wsProvider: MockWsInstance }> {
+async function buildCtxWithWs(
+    opts: {
+        backfillCapBlocks?: number;
+        maxBackfillBlocks?: number;
+        chainName?: string;
+    } = {},
+): Promise<{ ctx: StubChainCtx; wsProvider: MockWsInstance }> {
     const ctx = buildCtx({ ...opts, withWs: true });
     const provider = await import('../../../src/utils/provider');
     provider.getWsProvider(ctx.chain.name, ctx.chain.wsRpcUrl!, ctx.chain.chainId);
@@ -450,9 +449,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: heartbeat', () => {
         );
         // No prior chain_state — backfill returns early.
         getChainStateGet.mockReturnValue(undefined);
-        await mod.startChainAntiRugListener(
-            ctx as unknown as Parameters<typeof mod.startChainAntiRugListener>[0],
-        );
+        await mod.startChainAntiRugListener(ctx as unknown as Parameters<typeof mod.startChainAntiRugListener>[0]);
 
         // Sanity: one WS subscription installed.
         expect(wsProvider.onCalls.length).toBeGreaterThan(0);
@@ -475,9 +472,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: heartbeat', () => {
         const terminateCountBefore = wsProvider.websocket.terminateCount;
         await vi.advanceTimersByTimeAsync(30_000);
         // ws.terminate() was called because no pong arrived between intervals.
-        expect(wsProvider.websocket.terminateCount).toBeGreaterThan(
-            terminateCountBefore,
-        );
+        expect(wsProvider.websocket.terminateCount).toBeGreaterThan(terminateCountBefore);
         // Terminate fires the 'close' handler, which triggers the reconnect
         // path. Advance through reconnect backoff (1s) + buffer for the
         // reconnect await chain. We do NOT use runAllTimersAsync here because
@@ -510,9 +505,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: reconnect', () => {
             null,
         );
         getChainStateGet.mockReturnValue(undefined);
-        await mod.startChainAntiRugListener(
-            ctx as unknown as Parameters<typeof mod.startChainAntiRugListener>[0],
-        );
+        await mod.startChainAntiRugListener(ctx as unknown as Parameters<typeof mod.startChainAntiRugListener>[0]);
 
         // Capture the original filter from the initial subscription.
         const originalFilter = wsProvider.onCalls[wsProvider.onCalls.length - 1][0] as {
@@ -544,10 +537,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: reconnect', () => {
         expect(newFilter.topics.length).toBe(originalFilter.topics.length);
         expect(newFilter.topics[0]).toEqual(originalFilter.topics[0]);
         // Reconnect succeeded — health broadcast went out.
-        expect(broadcastMock).toHaveBeenCalledWith(
-            'chain_ws_health_change',
-            expect.objectContaining({ state: 'connected' }),
-        );
+        expect(broadcastMock).toHaveBeenCalledWith('chain_ws_health_change', expect.objectContaining({ state: 'connected' }));
     });
 
     it('Test 27: 3 consecutive WebSocketProvider construction failures → WS RECONNECT FAILED Telegram alert (D-VIS-WS-HEALTH)', async () => {
@@ -567,9 +557,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: reconnect', () => {
             null,
         );
         getChainStateGet.mockReturnValue(undefined);
-        await mod.startChainAntiRugListener(
-            ctx as unknown as Parameters<typeof mod.startChainAntiRugListener>[0],
-        );
+        await mod.startChainAntiRugListener(ctx as unknown as Parameters<typeof mod.startChainAntiRugListener>[0]);
 
         // The next 3 reconnect attempts fail: each attempt's socket emits 'error' before 'open'
         // (was: the next 3 WebSocketProvider constructions throw, which never happens in production).
@@ -584,10 +572,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: reconnect', () => {
 
         // sendCtxAlert was called with the WS RECONNECT FAILED message format.
         const reconnectFailedCall = sendCtxAlertMock.mock.calls.find(
-            (c) =>
-                typeof c[1] === 'string' &&
-                c[1].includes('[WS RECONNECT FAILED]') &&
-                c[1].includes('3 consecutive reconnect attempts failed'),
+            (c) => typeof c[1] === 'string' && c[1].includes('[WS RECONNECT FAILED]') && c[1].includes('3 consecutive reconnect attempts failed'),
         );
         expect(reconnectFailedCall).toBeTruthy();
         // Chain name in the alert.
@@ -618,9 +603,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: reconnect', () => {
             null,
         );
         getChainStateGet.mockReturnValue(undefined);
-        await mod.startChainAntiRugListener(
-            ctx as unknown as Parameters<typeof mod.startChainAntiRugListener>[0],
-        );
+        await mod.startChainAntiRugListener(ctx as unknown as Parameters<typeof mod.startChainAntiRugListener>[0]);
 
         // Make ALL subsequent attempts fail (each socket emits 'error' before 'open') so the
         // reconnect loop keeps spinning past the 60s threshold.
@@ -633,11 +616,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: reconnect', () => {
         await vi.advanceTimersByTimeAsync(90_000);
 
         // sendCtxAlert called with WS DISCONNECTED >60s.
-        const disconnect60sCall = sendCtxAlertMock.mock.calls.find(
-            (c) =>
-                typeof c[1] === 'string' &&
-                c[1].includes('[WS DISCONNECTED >60s]'),
-        );
+        const disconnect60sCall = sendCtxAlertMock.mock.calls.find((c) => typeof c[1] === 'string' && c[1].includes('[WS DISCONNECTED >60s]'));
         expect(disconnect60sCall).toBeTruthy();
         // Chain name + UNMONITORED phrasing in the alert.
         const msg = disconnect60sCall![1] as string;
@@ -646,9 +625,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: reconnect', () => {
 
         // chain_ws_health_change broadcast with state='disconnected'.
         const disconnectedHealthCall = broadcastMock.mock.calls.find(
-            (c) =>
-                c[0] === 'chain_ws_health_change' &&
-                (c[1] as { state?: string }).state === 'disconnected',
+            (c) => c[0] === 'chain_ws_health_change' && (c[1] as { state?: string }).state === 'disconnected',
         );
         expect(disconnectedHealthCall).toBeTruthy();
     });
@@ -709,11 +686,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: backfillSinceLastSeen', () => {
         ]);
 
         // chain_state.last_seen_block updated to the current block.
-        expect(upsertChainStateRun).toHaveBeenCalledWith(
-            'eth',
-            18_000_030,
-            expect.any(Number),
-        );
+        expect(upsertChainStateRun).toHaveBeenCalledWith('eth', 18_000_030, expect.any(Number));
     });
 
     it('Test 24: backfill gap > maxBackfillBlocks → FAIL CLOSED (no getLogs calls); GAP DETECTED alert + broadcast', async () => {
@@ -751,11 +724,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: backfillSinceLastSeen', () => {
         expect(ctx.httpProvider.getLogs).not.toHaveBeenCalled();
 
         // GAP DETECTED Telegram alert.
-        const gapAlert = sendCtxAlertMock.mock.calls.find(
-            (c) =>
-                typeof c[1] === 'string' &&
-                c[1].includes('[GAP DETECTED]'),
-        );
+        const gapAlert = sendCtxAlertMock.mock.calls.find((c) => typeof c[1] === 'string' && c[1].includes('[GAP DETECTED]'));
         expect(gapAlert).toBeTruthy();
         const msg = gapAlert![1] as string;
         expect(msg).toContain('eth');
@@ -763,11 +732,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: backfillSinceLastSeen', () => {
         expect(msg).toContain('17900000-18000000'); // range
 
         // antirug_event broadcast with kind='gap-detected'.
-        const gapBroadcast = broadcastMock.mock.calls.find(
-            (c) =>
-                c[0] === 'antirug_event' &&
-                (c[1] as { kind?: string }).kind === 'gap-detected',
-        );
+        const gapBroadcast = broadcastMock.mock.calls.find((c) => c[0] === 'antirug_event' && (c[1] as { kind?: string }).kind === 'gap-detected');
         expect(gapBroadcast).toBeTruthy();
     });
 
@@ -778,16 +743,16 @@ describe('Phase 19 — Anti-rug WS lifecycle: backfillSinceLastSeen', () => {
         // Inject a verdict='unsafe' evaluator so backfilled events reach the unsafe branch
         // deterministically (the stub schedules nothing itself).
         const evaluator = vi.fn().mockResolvedValue({
-                verdict: 'unsafe',
-                reason: 'three-signal-trigger',
-                signals: {
-                    lpRemovedPct: 90,
-                    destination: '0xattacker',
-                    allowlistHit: 'unsafe',
-                    sellSimSlippagePct: null,
-                    v2ReservePctBelow: 80,
-                },
-            });
+            verdict: 'unsafe',
+            reason: 'three-signal-trigger',
+            signals: {
+                lpRemovedPct: 90,
+                destination: '0xattacker',
+                allowlistHit: 'unsafe',
+                sellSimSlippagePct: null,
+                v2ReservePctBelow: 80,
+            },
+        });
         mod._setEvaluateRugSignalsForTesting(evaluator);
 
         const { ctx, wsProvider } = await buildCtxWithWs({ backfillCapBlocks: 10 });
@@ -829,20 +794,13 @@ describe('Phase 19 — Anti-rug WS lifecycle: backfillSinceLastSeen', () => {
 
         // antirug.backfill.unsafe log line emitted at warn level, with the event id.
         const unsafeLog = logWarn.mock.calls.find(
-            (c) =>
-                typeof c[0] === 'object' &&
-                c[0] !== null &&
-                (c[0] as { op?: string }).op === 'antirug.backfill.unsafe',
+            (c) => typeof c[0] === 'object' && c[0] !== null && (c[0] as { op?: string }).op === 'antirug.backfill.unsafe',
         );
         expect(unsafeLog).toBeTruthy();
         expect((unsafeLog![0] as { rugEventId?: string }).rugEventId).toMatch(/^trade:25@/);
 
         // No 'too-late' broadcast: the verdict is acted on, not reported as too late.
-        const tooLateBroadcast = broadcastMock.mock.calls.find(
-            (c) =>
-                c[0] === 'antirug_event' &&
-                (c[1] as { outcome?: string }).outcome === 'too-late',
-        );
+        const tooLateBroadcast = broadcastMock.mock.calls.find((c) => c[0] === 'antirug_event' && (c[1] as { outcome?: string }).outcome === 'too-late');
         expect(tooLateBroadcast).toBeUndefined();
     });
 
@@ -876,11 +834,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: backfillSinceLastSeen', () => {
         dropSocket(wsProvider);
         await vi.advanceTimersByTimeAsync(5_000);
 
-        const gapAlert = sendCtxAlertMock.mock.calls.find(
-            (c) =>
-                typeof c[1] === 'string' &&
-                c[1].includes('[GAP DETECTED]'),
-        );
+        const gapAlert = sendCtxAlertMock.mock.calls.find((c) => typeof c[1] === 'string' && c[1].includes('[GAP DETECTED]'));
         expect(gapAlert).toBeTruthy();
         const msg = gapAlert![1] as string;
         // Verbatim phrasing per CONTEXT.md D-VIS-WS-HEALTH (Warning 9):
@@ -935,9 +889,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: HTTP polling fallback', () => {
         await vi.advanceTimersByTimeAsync(2_500);
 
         // upsertChainState.run called with the new block (18_000_005).
-        const upsertCall = upsertChainStateRun.mock.calls.find(
-            (c) => c[0] === 'eth' && c[1] === 18_000_005,
-        );
+        const upsertCall = upsertChainStateRun.mock.calls.find((c) => c[0] === 'eth' && c[1] === 18_000_005);
         expect(upsertCall).toBeTruthy();
 
         // getLogs was called for the poll window.

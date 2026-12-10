@@ -166,7 +166,13 @@ export class ForkCaptureRelay {
         const p = (params[0] ?? {}) as { txs?: unknown; blockNumber?: unknown };
         const raws = Array.isArray(p.txs) ? p.txs.filter((t): t is string => typeof t === 'string') : [];
         this.seq += 1;
-        const event: RelayEvent = { seq: this.seq, method, txHashes: raws.map((r) => ethers.keccak256(r)), targetBlock: typeof p.blockNumber === 'string' ? p.blockNumber : null, signedRequest };
+        const event: RelayEvent = {
+            seq: this.seq,
+            method,
+            txHashes: raws.map((r) => ethers.keccak256(r)),
+            targetBlock: typeof p.blockNumber === 'string' ? p.blockNumber : null,
+            signedRequest,
+        };
         this.events.push(event);
         const bundleHash = raws.length > 0 ? ethers.keccak256(ethers.concat(event.txHashes)) : ethers.ZeroHash;
         switch (method) {
@@ -187,7 +193,18 @@ export class ForkCaptureRelay {
                     }
                 }
                 const head = Number(await this.node.getBlockNumber());
-                return { result: { bundleGasPrice: '0', bundleHash, coinbaseDiff: '0', ethSentToCoinbase: '0', gasFees: '0', results, stateBlockNumber: head, totalGasUsed: 0 } };
+                return {
+                    result: {
+                        bundleGasPrice: '0',
+                        bundleHash,
+                        coinbaseDiff: '0',
+                        ethSentToCoinbase: '0',
+                        gasFees: '0',
+                        results,
+                        stateBlockNumber: head,
+                        totalGasUsed: 0,
+                    },
+                };
             }
             case 'eth_sendBundle': {
                 for (const raw of raws) {

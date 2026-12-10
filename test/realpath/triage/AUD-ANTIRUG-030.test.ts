@@ -45,61 +45,83 @@ const WINDOW_MS = 60_000;
 const HEADER_NOT_FOUND = { code: -32000, message: 'header not found' };
 
 describe('AUD-ANTIRUG-030: the confirm gate drops a confirmed rug on one RPC error', () => {
-    it('confirm-reread-error-drops-rug: the gate\'s re-read at the confirm block fails once, and the rug is never dispatched within 60 s of fake time', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(TRIGGERS) });
-        const { node } = sc;
-        liveGates(sc, TRIGGERS);
-        const pos = await heldPosition(sc);
+    it(
+        "confirm-reread-error-drops-rug: the gate's re-read at the confirm block fails once, and the rug is never dispatched within 60 s of fake time",
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(TRIGGERS) });
+            const { node } = sc;
+            liveGates(sc, TRIGGERS);
+            const pos = await heldPosition(sc);
 
-        await afterExitPoll(sc);
-        const fromLog = recordedLogs().length;
-        const fault = node.failNext('eth_call', { selector: 'getReserves()', to: sc.pair, after: () => opLogged('antirug.confirm-gate.scheduled', fromLog), times: 1, error: HEADER_NOT_FOUND });
-        await pullLiquidity(sc, { removeBps: 9_500n });
-        await stepUntilTrue(() => opLogged('antirug.confirm-gate.scheduled', fromLog), { what: 'the anti-rug confirm gate being scheduled', maxSteps: 2_000 });
-        const dispatched = (): boolean => opEntries('antirug.exit.dispatch', fromLog).some((o) => o.tradeId === pos.tradeId);
-        await driveFor(sc, dispatched, WINDOW_MS);
-        // Setup facts: the one failed read was the gate's re-read, for this position.
-        expect(fault.fired).toBe(1);
-        expect(opEntries('antirug.confirm-gate.reeval-error', fromLog).filter((o) => o.tradeId === pos.tradeId).length).toBeGreaterThanOrEqual(1);
+            await afterExitPoll(sc);
+            const fromLog = recordedLogs().length;
+            const fault = node.failNext('eth_call', {
+                selector: 'getReserves()',
+                to: sc.pair,
+                after: () => opLogged('antirug.confirm-gate.scheduled', fromLog),
+                times: 1,
+                error: HEADER_NOT_FOUND,
+            });
+            await pullLiquidity(sc, { removeBps: 9_500n });
+            await stepUntilTrue(() => opLogged('antirug.confirm-gate.scheduled', fromLog), {
+                what: 'the anti-rug confirm gate being scheduled',
+                maxSteps: 2_000,
+            });
+            const dispatched = (): boolean => opEntries('antirug.exit.dispatch', fromLog).some((o) => o.tradeId === pos.tradeId);
+            await driveFor(sc, dispatched, WINDOW_MS);
+            // Setup facts: the one failed read was the gate's re-read, for this position.
+            expect(fault.fired).toBe(1);
+            expect(opEntries('antirug.confirm-gate.reeval-error', fromLog).filter((o) => o.tradeId === pos.tradeId).length).toBeGreaterThanOrEqual(1);
 
-        // closes-finding: AUD-ANTIRUG-030
-        fixedBug(ctx, 'AUD-ANTIRUG-030', {
-            claim: 'confirm-reread-error-drops-rug',
-            correct: { antiRugDispatched: true },
-            actual: { antiRugDispatched: dispatched() },
-        });
-    });
+            // closes-finding: AUD-ANTIRUG-030
+            fixedBug(ctx, 'AUD-ANTIRUG-030', {
+                claim: 'confirm-reread-error-drops-rug',
+                correct: { antiRugDispatched: true },
+                actual: { antiRugDispatched: dispatched() },
+            });
+        },
+    );
 
-    it('blocknumber-error-after-claim-loses-event: the gate\'s first getBlockNumber after claim() fails, and the rug is never dispatched within 60 s of fake time', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(TRIGGERS) });
-        const { node } = sc;
-        liveGates(sc, TRIGGERS);
-        const pos = await heldPosition(sc);
+    it(
+        "blocknumber-error-after-claim-loses-event: the gate's first getBlockNumber after claim() fails, and the rug is never dispatched within 60 s of fake time",
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(TRIGGERS) });
+            const { node } = sc;
+            liveGates(sc, TRIGGERS);
+            const pos = await heldPosition(sc);
 
-        await afterExitPoll(sc);
-        const fromLog = recordedLogs().length;
-        const fromCall = node.callLog.length;
-        // Armed from the moment the evaluator's totalSupply read of the pull reached the node until the
-        // evaluator's error is logged: the gate's getBlockNumber falls inside it (the block poller's
-        // own reads in that window fail too, which ethers' poller absorbs).
-        const signalReadsSent = (): boolean => node.callLog.slice(fromCall).some((c) => c.method === 'eth_call' && c.to === sc.pair.toLowerCase() && c.selector === '0x18160ddd');
-        const fault = node.failNext('eth_blockNumber', { after: () => signalReadsSent() && !opLogged('antirug.evaluator.v2-error', fromLog), times: 1_000, error: HEADER_NOT_FOUND });
-        await pullLiquidity(sc, { removeBps: 9_500n });
-        await stepUntilTrue(() => opLogged('antirug.evaluator.v2-error', fromLog), { what: "the evaluator's error after its claim", maxSteps: 2_000 });
-        const dispatched = (): boolean => opEntries('antirug.exit.dispatch', fromLog).some((o) => o.tradeId === pos.tradeId);
-        await driveFor(sc, dispatched, WINDOW_MS);
-        // Setup facts: the evaluator failed on the block-number read, after its signal reads, and no
-        // gate was scheduled for the claimed event.
-        expect(fault.fired).toBeGreaterThanOrEqual(1);
-        const errors = opEntries('antirug.evaluator.v2-error', fromLog).filter((o) => o.tradeId === pos.tradeId);
-        expect(errors.length).toBeGreaterThanOrEqual(1);
-        expect(String(errors[0].err)).toMatch(/header not found/);
+            await afterExitPoll(sc);
+            const fromLog = recordedLogs().length;
+            const fromCall = node.callLog.length;
+            // Armed from the moment the evaluator's totalSupply read of the pull reached the node until the
+            // evaluator's error is logged: the gate's getBlockNumber falls inside it (the block poller's
+            // own reads in that window fail too, which ethers' poller absorbs).
+            const signalReadsSent = (): boolean =>
+                node.callLog.slice(fromCall).some((c) => c.method === 'eth_call' && c.to === sc.pair.toLowerCase() && c.selector === '0x18160ddd');
+            const fault = node.failNext('eth_blockNumber', {
+                after: () => signalReadsSent() && !opLogged('antirug.evaluator.v2-error', fromLog),
+                times: 1_000,
+                error: HEADER_NOT_FOUND,
+            });
+            await pullLiquidity(sc, { removeBps: 9_500n });
+            await stepUntilTrue(() => opLogged('antirug.evaluator.v2-error', fromLog), { what: "the evaluator's error after its claim", maxSteps: 2_000 });
+            const dispatched = (): boolean => opEntries('antirug.exit.dispatch', fromLog).some((o) => o.tradeId === pos.tradeId);
+            await driveFor(sc, dispatched, WINDOW_MS);
+            // Setup facts: the evaluator failed on the block-number read, after its signal reads, and no
+            // gate was scheduled for the claimed event.
+            expect(fault.fired).toBeGreaterThanOrEqual(1);
+            const errors = opEntries('antirug.evaluator.v2-error', fromLog).filter((o) => o.tradeId === pos.tradeId);
+            expect(errors.length).toBeGreaterThanOrEqual(1);
+            expect(String(errors[0].err)).toMatch(/header not found/);
 
-        // closes-finding: AUD-ANTIRUG-030
-        fixedBug(ctx, 'AUD-ANTIRUG-030', {
-            claim: 'blocknumber-error-after-claim-loses-event',
-            correct: { antiRugDispatched: true },
-            actual: { antiRugDispatched: dispatched() },
-        });
-    });
+            // closes-finding: AUD-ANTIRUG-030
+            fixedBug(ctx, 'AUD-ANTIRUG-030', {
+                claim: 'blocknumber-error-after-claim-loses-event',
+                correct: { antiRugDispatched: true },
+                actual: { antiRugDispatched: dispatched() },
+            });
+        },
+    );
 });

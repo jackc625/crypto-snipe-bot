@@ -40,12 +40,7 @@ import { simulateViaSimulator } from './simulator';
  *                  Defaults to 3000 (0.3%) per iter-2 Blocker #1 spec
  *                  if the caller omits it.
  */
-export async function simulateHoneypotRoundtrip(
-    ctx: ChainContext,
-    dex: DexConfig,
-    token: string,
-    feeTier?: number,
-): Promise<HoneypotResult> {
+export async function simulateHoneypotRoundtrip(ctx: ChainContext, dex: DexConfig, token: string, feeTier?: number): Promise<HoneypotResult> {
     const cfg: HoneypotCheckerConfig = ctx.chain.honeypotChecker;
 
     if (cfg.method === 'on-chain-contract') {

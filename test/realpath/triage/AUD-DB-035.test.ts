@@ -29,9 +29,13 @@ describe('AUD-DB-035: an exit_state row with no trades row at schema step 13', (
         const db = new Database(':memory:');
         try {
             applyV4Schema(db);
-            db.prepare("INSERT INTO trades (id, token, chain, action, amount_in, tx_hash, status, timestamp) VALUES (1, '0xtoken1', 'eth', 'buy', '0.01', '0xa1', 'pending', 1000)").run();
+            db.prepare(
+                "INSERT INTO trades (id, token, chain, action, amount_in, tx_hash, status, timestamp) VALUES (1, '0xtoken1', 'eth', 'buy', '0.01', '0xa1', 'pending', 1000)",
+            ).run();
             db.pragma('foreign_keys = OFF');
-            db.prepare("INSERT INTO exit_state (trade_id, entry_price, high_water_mark, original_token_amount, urgency_start_ts) VALUES (99, 1.0, 1.0, '1000', 1000)").run();
+            db.prepare(
+                "INSERT INTO exit_state (trade_id, entry_price, high_water_mark, original_token_amount, urgency_start_ts) VALUES (99, 1.0, 1.0, '1000', 1000)",
+            ).run();
             db.pragma('foreign_keys = ON');
 
             let message: string | null = null;
@@ -43,7 +47,8 @@ describe('AUD-DB-035: an exit_state row with no trades row at schema step 13', (
             // closes-finding: AUD-DB-035
             fixedBug(ctx, 'AUD-DB-035', {
                 claim: 'orphan-exit-state-unnamed-abort',
-                correct: 'schema version 13 refused: 1 exit_state row(s) have no trades row (trade_id 99); nothing was rebuilt and the whole migration was rolled back. Find out why each row has no trades row before changing it, then run the upgrade again',
+                correct:
+                    'schema version 13 refused: 1 exit_state row(s) have no trades row (trade_id 99); nothing was rebuilt and the whole migration was rolled back. Find out why each row has no trades row before changing it, then run the upgrade again',
                 actual: message,
             });
             expect(Number(db.pragma('user_version', { simple: true }))).toBe(4);

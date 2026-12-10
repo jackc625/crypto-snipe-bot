@@ -39,66 +39,77 @@ import { TAKEOVER_WINDOW_MS, dispatchExit, driveWallet, heldT, heldU, senderOf }
 const APPROVE = ERC20.getFunction('approve')!.selector;
 
 describe('AUD-EXIT-039: ensureApproval reads a reset-to-zero approval taken over by an anti-rug op as approved', () => {
-    it('reset-leg-preempted-read-as-approved: the reset-first approve(router, 0) of a routine exit is taken over by another position\'s anti-rug exit, and the exit goes on to sign its sell over the short allowance', { timeout: 300_000 }, async (ctx) => {
-        const { sc, tradeId: tTradeId } = await heldT('base');
-        const { node } = sc;
-        expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
-        const { u, tradeId: uTradeId } = await heldU(sc);
-        const wallet = sc.wallet.address.toLowerCase();
-        const router = sellRouterOf(sc);
-        const mined = () => node.submitted.filter((s) => senderOf(s) === wallet && node.statusOf(s.hash) === 'mined').sort((a, b) => a.tx.nonce - b.tx.nonce);
-        // T's router allowance: 1 raw unit left over, then replayed from the wallet's mined approvals and sells.
-        node.setRead(sc.token, 'allowance(address,address)', ({ args }) => {
-            if (String(args[0]).toLowerCase() !== wallet || getAddress(String(args[1])) !== router) return encodeResult(['uint256'], [0n]);
-            let allowance = 1n;
-            for (const s of mined()) {
-                if (s.tx.to && getAddress(s.tx.to) === getAddress(sc.token) && s.tx.data.slice(0, 10) === APPROVE) {
-                    allowance = ERC20.decodeFunctionData('approve', s.tx.data)[1] as bigint;
-                    continue;
+    it(
+        "reset-leg-preempted-read-as-approved: the reset-first approve(router, 0) of a routine exit is taken over by another position's anti-rug exit, and the exit goes on to sign its sell over the short allowance",
+        { timeout: 300_000 },
+        async (ctx) => {
+            const { sc, tradeId: tTradeId } = await heldT('base');
+            const { node } = sc;
+            expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
+            const { u, tradeId: uTradeId } = await heldU(sc);
+            const wallet = sc.wallet.address.toLowerCase();
+            const router = sellRouterOf(sc);
+            const mined = () =>
+                node.submitted.filter((s) => senderOf(s) === wallet && node.statusOf(s.hash) === 'mined').sort((a, b) => a.tx.nonce - b.tx.nonce);
+            // T's router allowance: 1 raw unit left over, then replayed from the wallet's mined approvals and sells.
+            node.setRead(sc.token, 'allowance(address,address)', ({ args }) => {
+                if (String(args[0]).toLowerCase() !== wallet || getAddress(String(args[1])) !== router) return encodeResult(['uint256'], [0n]);
+                let allowance = 1n;
+                for (const s of mined()) {
+                    if (s.tx.to && getAddress(s.tx.to) === getAddress(sc.token) && s.tx.data.slice(0, 10) === APPROVE) {
+                        allowance = ERC20.decodeFunctionData('approve', s.tx.data)[1] as bigint;
+                        continue;
+                    }
+                    const d = decodeSellRaw(s.raw, router, sc.token);
+                    if (d) allowance = allowance > d.amountIn ? allowance - d.amountIn : 0n;
                 }
-                const d = decodeSellRaw(s.raw, router, sc.token);
-                if (d) allowance = allowance > d.amountIn ? allowance - d.amountIn : 0n;
-            }
-            return encodeResult(['uint256'], [allowance]);
-        });
-        // T's direct approval does not estimate (the USDT pattern), so the exit resets the allowance to 0 first.
-        node.failNext('eth_estimateGas', { to: sc.token, selector: 'approve(address,uint256)', times: 1 });
+                return encodeResult(['uint256'], [allowance]);
+            });
+            // T's direct approval does not estimate (the USDT pattern), so the exit resets the allowance to 0 first.
+            node.failNext('eth_estimateGas', { to: sc.token, selector: 'approve(address,uint256)', times: 1 });
 
-        const fromLog = recordedLogs().length;
-        const from = node.submitted.length;
-        const isTApprove = (s: { tx: { to?: string | null; data: string } }): boolean => s.tx.to !== null && s.tx.to !== undefined && getAddress(s.tx.to) === getAddress(sc.token) && s.tx.data.slice(0, 10) === APPROVE;
-        const zeroOf = () => node.submitted.slice(from).find((s) => senderOf(s) === wallet && isTApprove(s) && (ERC20.decodeFunctionData('approve', s.tx.data)[1] as bigint) === 0n);
-        const tSells = () => node.submitted.slice(from).filter((s) => senderOf(s) === wallet && decodeSellRaw(s.raw, router, sc.token) !== null);
-        let tResult: boolean | 'threw' | undefined;
-        sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, sc.feeTier, 'stop-loss', { kind: 'trade', tradeId: tTradeId }, 'triage AUD-EXIT-039').then(
-            (v) => (tResult = v),
-            () => (tResult = 'threw'),
-        );
-        const held = new Set<string>();
-        await driveWallet(sc, { forMs: 60_000, held, until: () => zeroOf() !== undefined || tResult !== undefined, holdIf: (s) => s === zeroOf() });
-        const zero = zeroOf();
-        if (!zero) throw new Error(`setup: T's exit sent no reset-to-zero approval (exit result ${String(tResult)})`);
-        held.add(zero.hash);
-        await driveWallet(sc, { forMs: 4_000, held });
-        // U's anti-rug exit queues behind T's settling reset approval and takes its nonce over.
-        const d = await dispatchExit(sc, u.dex, u.token, null, uTradeId);
-        await driveWallet(sc, { forMs: TAKEOVER_WINDOW_MS, held, until: () => d.settled() && tResult !== undefined });
-        // Precondition: the anti-rug op took the reset approval's nonce over.
-        expect(node.statusOf(zero.hash)).not.toBe('mined');
-        expect(opEntries('tx.preempted.antirug', fromLog).length + opEntries('approval.preempted-by-antirug', fromLog).length).toBeGreaterThanOrEqual(1);
+            const fromLog = recordedLogs().length;
+            const from = node.submitted.length;
+            const isTApprove = (s: { tx: { to?: string | null; data: string } }): boolean =>
+                s.tx.to !== null && s.tx.to !== undefined && getAddress(s.tx.to) === getAddress(sc.token) && s.tx.data.slice(0, 10) === APPROVE;
+            const zeroOf = () =>
+                node.submitted
+                    .slice(from)
+                    .find((s) => senderOf(s) === wallet && isTApprove(s) && (ERC20.decodeFunctionData('approve', s.tx.data)[1] as bigint) === 0n);
+            const tSells = () => node.submitted.slice(from).filter((s) => senderOf(s) === wallet && decodeSellRaw(s.raw, router, sc.token) !== null);
+            let tResult: boolean | 'threw' | undefined;
+            sc.graph.exitEngine
+                .executeFullSell(sc.ctx, sc.dex, sc.token, sc.feeTier, 'stop-loss', { kind: 'trade', tradeId: tTradeId }, 'triage AUD-EXIT-039')
+                .then(
+                    (v) => (tResult = v),
+                    () => (tResult = 'threw'),
+                );
+            const held = new Set<string>();
+            await driveWallet(sc, { forMs: 60_000, held, until: () => zeroOf() !== undefined || tResult !== undefined, holdIf: (s) => s === zeroOf() });
+            const zero = zeroOf();
+            if (!zero) throw new Error(`setup: T's exit sent no reset-to-zero approval (exit result ${String(tResult)})`);
+            held.add(zero.hash);
+            await driveWallet(sc, { forMs: 4_000, held });
+            // U's anti-rug exit queues behind T's settling reset approval and takes its nonce over.
+            const d = await dispatchExit(sc, u.dex, u.token, null, uTradeId);
+            await driveWallet(sc, { forMs: TAKEOVER_WINDOW_MS, held, until: () => d.settled() && tResult !== undefined });
+            // Precondition: the anti-rug op took the reset approval's nonce over.
+            expect(node.statusOf(zero.hash)).not.toBe('mined');
+            expect(opEntries('tx.preempted.antirug', fromLog).length + opEntries('approval.preempted-by-antirug', fromLog).length).toBeGreaterThanOrEqual(1);
 
-        // closes-finding: AUD-EXIT-039
-        fixedBug(ctx, 'AUD-EXIT-039', {
-            claim: 'reset-leg-preempted-read-as-approved',
-            correct: { exitPreempted: true, sellsSigned: 0, failureCount: 0 },
-            actual: {
-                exitPreempted: opEntries('exit.preempted-by-antirug', fromLog).some((e) => String(e.token).toLowerCase() === sc.token.toLowerCase()),
-                sellsSigned: tSells().length,
-                failureCount: exitStatusOf(sc, tTradeId)?.exit_failure_count ?? 0,
-            },
-        });
-        // The cancelled exit kept T held and armed; U's anti-rug exit sold U.
-        expect(tResult).toBe(false);
-        expect(d.result()).toBe(true);
-    });
+            // closes-finding: AUD-EXIT-039
+            fixedBug(ctx, 'AUD-EXIT-039', {
+                claim: 'reset-leg-preempted-read-as-approved',
+                correct: { exitPreempted: true, sellsSigned: 0, failureCount: 0 },
+                actual: {
+                    exitPreempted: opEntries('exit.preempted-by-antirug', fromLog).some((e) => String(e.token).toLowerCase() === sc.token.toLowerCase()),
+                    sellsSigned: tSells().length,
+                    failureCount: exitStatusOf(sc, tTradeId)?.exit_failure_count ?? 0,
+                },
+            });
+            // The cancelled exit kept T held and armed; U's anti-rug exit sold U.
+            expect(tResult).toBe(false);
+            expect(d.result()).toBe(true);
+        },
+    );
 });

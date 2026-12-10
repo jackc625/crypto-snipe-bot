@@ -106,9 +106,7 @@ vi.mock('../../../src/utils/exitManager', () => ({
 // withNonceLock: pass-through that still serializes (Finding C worker wraps the
 // submit in it). Kept real so the drain semantics are exercised end-to-end.
 vi.mock('../../../src/utils/nonceAuthority', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/nonceAuthority')>(
-        '../../../src/utils/nonceAuthority',
-    );
+    const actual = await vi.importActual<typeof import('../../../src/utils/nonceAuthority')>('../../../src/utils/nonceAuthority');
     return { ...actual };
 });
 
@@ -117,7 +115,7 @@ vi.mock('../../../src/utils/txManager', () => ({ sendTxWithRetry: vi.fn().mockRe
 vi.mock('../../../src/utils/receiptDecoder', () => ({
     decodeReceipt: vi.fn().mockResolvedValue({ amountOut: '1', gasCost: '1', blockNumber: 1 }),
 }));
-vi.mock('../../../src/anti-rug/detector', () => ({ unregisterAntiRugPosition: vi.fn() }));
+vi.mock('../../../src/anti-rug/registry', () => ({ unregisterAntiRugPosition: vi.fn() }));
 
 // ethers Contract mock with a controllable price (getAmountsOut) so queryPrice
 // returns a number and the poll cycle runs to the telemetry log. The price is
@@ -132,7 +130,7 @@ vi.mock('ethers', async () => {
         this.approve = () => Promise.resolve({ wait: () => Promise.resolve(null) });
         // price == entry (default) so no trigger fires; a test sets priceState
         // below to force a stop-loss trigger.
-// Plan 24-17 Task 2 (AUD-EXIT-003, D-30): the exit price is WETH wei per whole token from the probe quote and
+        // Plan 24-17 Task 2 (AUD-EXIT-003, D-30): the exit price is WETH wei per whole token from the probe quote and
         // the token's decimals; a resumed position probes with the buy amount (1e16), so 16 decimals keep this mock's
         // price equal to its quote, as before.
         (this as unknown as { decimals: () => Promise<bigint> }).decimals = () => Promise.resolve(16n);
@@ -147,7 +145,12 @@ vi.mock('ethers', async () => {
 // -----------------------------------------------------------------------------
 
 type LogSpy = ReturnType<typeof vi.fn>;
-interface CtxLog { info: LogSpy; warn: LogSpy; debug: LogSpy; error: LogSpy; }
+interface CtxLog {
+    info: LogSpy;
+    warn: LogSpy;
+    debug: LogSpy;
+    error: LogSpy;
+}
 
 function buildCtx(): { ctx: unknown; log: CtxLog } {
     const log: CtxLog = { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() };
@@ -223,10 +226,7 @@ afterEach(() => {
 // durationMs is forced by the sequence of performance.now() return values:
 // the implementation calls performance.now() once before and once after the
 // await, so [t0, t1] yields durationMs = t1 - t0.
-async function runOnePollCycle(
-    monitor: 'start' | 'resume',
-    perfSequence: number[],
-): Promise<{ telemetry: Record<string, unknown> | undefined; log: CtxLog }> {
+async function runOnePollCycle(monitor: 'start' | 'resume', perfSequence: number[]): Promise<{ telemetry: Record<string, unknown> | undefined; log: CtxLog }> {
     let i = 0;
     perfSpy = vi.spyOn(performance, 'now').mockImplementation(() => {
         const v = perfSequence[Math.min(i, perfSequence.length - 1)];
@@ -351,10 +351,13 @@ describe('Finding C — poll trigger enqueues and returns (overruns stays false)
 
         let executorStarted = false;
         let resolveSell: (() => void) | undefined;
-        const sellExecutor = vi.fn(() => new Promise<boolean>((res) => {
-            executorStarted = true;
-            resolveSell = () => res(true);
-        }));
+        const sellExecutor = vi.fn(
+            () =>
+                new Promise<boolean>((res) => {
+                    executorStarted = true;
+                    resolveSell = () => res(true);
+                }),
+        );
 
         perfSpy = vi.spyOn(performance, 'now').mockReturnValue(0);
         const mod = await import('../../../src/exitEngine');
@@ -399,7 +402,12 @@ describe('Finding C — poll trigger enqueues and returns (overruns stays false)
         // A sell that never resolves within the cycle — if the poll AWAITED it
         // inline, durationMs would be huge and overruns would be true. The worker
         // runs it off-tick, so the cycle stays fast.
-        const sellExecutor = vi.fn(() => new Promise<boolean>(() => { /* never resolves */ }));
+        const sellExecutor = vi.fn(
+            () =>
+                new Promise<boolean>(() => {
+                    /* never resolves */
+                }),
+        );
 
         // The cycle measures performance.now() before/after pollExitStrategy. With
         // enqueue-and-return, that delta is tiny → force [t0=0, t1=10] (10ms).
@@ -440,7 +448,12 @@ describe('Finding C — poll trigger enqueues and returns (overruns stays false)
         priceState.amountOut = 500n; // stop-loss trigger
 
         let resolveSell: (() => void) | undefined;
-        const sellExecutor = vi.fn(() => new Promise<boolean>((res) => { resolveSell = () => res(true); }));
+        const sellExecutor = vi.fn(
+            () =>
+                new Promise<boolean>((res) => {
+                    resolveSell = () => res(true);
+                }),
+        );
 
         perfSpy = vi.spyOn(performance, 'now').mockReturnValue(0);
         const mod = await import('../../../src/exitEngine');
@@ -461,13 +474,9 @@ describe('Finding C — poll trigger enqueues and returns (overruns stays false)
         // SECOND cycle would never emit telemetry. With enqueue-and-return the
         // timer stays armed → a second cycle runs and emits another log.
         await vi.advanceTimersByTimeAsync(5000);
-        const firstCount = log.info.mock.calls.filter(
-            (c) => c[0] && typeof c[0] === 'object' && c[0].op === 'exit.poll.cycle',
-        ).length;
+        const firstCount = log.info.mock.calls.filter((c) => c[0] && typeof c[0] === 'object' && c[0].op === 'exit.poll.cycle').length;
         await vi.advanceTimersByTimeAsync(5000);
-        const secondCount = log.info.mock.calls.filter(
-            (c) => c[0] && typeof c[0] === 'object' && c[0].op === 'exit.poll.cycle',
-        ).length;
+        const secondCount = log.info.mock.calls.filter((c) => c[0] && typeof c[0] === 'object' && c[0].op === 'exit.poll.cycle').length;
 
         expect(firstCount).toBeGreaterThanOrEqual(1);
         // Timer still armed → at least one MORE cycle ran after the trigger.

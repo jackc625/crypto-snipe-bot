@@ -1,0 +1,43 @@
+{
+  "id": "OD-76",
+  "title": "What the New-Token alert says about the honeypot check (CLEAN-05, AUD-BUY-009)",
+  "area": "BUY",
+  "capital": false,
+  "status": "decided",
+  "options": [
+    {
+      "id": "keep-current",
+      "name": "Keep current behaviour: both New-Token alerts print \"Honeypot: No\" from a constant hard-coded to false, and the skip log carries that constant as isHoneypot",
+      "behavior_impact": "none",
+      "risk": "The alert implies a separate honeypot check that no longer runs; the printed value is tied to no check, and the isHoneypot term in both skip conditions is dead code (AUD-BUY-009)."
+    },
+    {
+      "id": "real-verdict",
+      "name": "Report the real verdict: the V2 and V3 alert line and the skip-log field report the verdict and evidence.method of the honeypot result that gated the buy. The line prints D-04's words `Honeypot check: passed (<method>)` with the value `passed (<method>)` in backticks, the alert's convention for every field value, which D-04's text does not show; `failed (<method>)` and `unknown (<method>)` for the other verdicts",
+      "behavior_impact": "Alert text and one log field only (checks.honeypot {verdict, method} replaces isHoneypot); no trading decision changes, because the gate returns early on any verdict but safe, so the removed isHoneypot term in the skip conditions was always false.",
+      "risk": "Operators or tools that read the old \"Honeypot: No\" line or the isHoneypot log field see a different shape; nothing outside src/bot.ts and its tests reads isHoneypot (D-05)."
+    }
+  ],
+  "keep_current_option_id": "keep-current",
+  "recommendation": "real-verdict: the alert then reports the check that actually gated the buy, in words that claim nothing beyond its verdict (25-SPEC P8, AC-62).",
+  "default": "Keep current behaviour until the operator rules (milestone contract)",
+  "behavior_impact": "Decides what the V2 and V3 New-Token alerts and the skip decision log say about the honeypot check; alert text and one log field only, no trading decision changes.",
+  "findings": [
+    "AUD-BUY-009"
+  ],
+  "decided": {
+    "date": "2026-12-08",
+    "ruling": "- **D-04 (operator, 2026-12-08):** In both the V2 and V3 New-Token alerts, the honeypot line reads `Honeypot check: passed (<method>)`.\n  - `<method>` is the gating result's `evidence.method` (`on-chain-contract` or `eth_simulateV1`).\n  - The alert builder renders `failed (<method>)` for `unsafe` and `unknown (<method>)` for `unknown`, so AC-17's test can pass each verdict.\n  - It replaces `Honeypot: Yes/No`. The BuyTax/SellTax lines are unchanged.\n\n- **D-05 (2026-12-08):** The decision log carries the same verdict and method as the alert. Its exact shape is the planner's call: nothing outside `src/bot.ts` and its tests reads `isHoneypot`. The `isHoneypot ||` term in both skip conditions (`src/bot.ts:2393`, `:2786`) goes with the constant.\n\n- **D-06 (2026-12-08):** The CLEAN-05 decision card (new, in `.planning/audit/decisions/`) records D-04 and D-05 as the operator's ruling of 2026-12-08.\n  - Fact (grep, 2026-12-08): the golden-master recordings under `test/realpath/recordings/` contain neither the alert text nor `isHoneypot`. \"Honeypot\" appears only in three `env/*_HONEYPOT_CHECKER_ADDRESS.json` files.\n  - So the `behavior:` commit is expected to change no recording, and AC-17's new test carries the proof.",
+    "ruling_ids": [
+      "D-04",
+      "D-05",
+      "D-06"
+    ],
+    "ruling_sha256": "09c851c4220cc69be709a7734398839010641a2b1a8f42528358a1fb0d0e1386",
+    "option_ids": [
+      "real-verdict"
+    ],
+    "ruling_ref": ".planning/phases/25-behavior-neutral-cleanup-dependencies/25-CONTEXT.md"
+  },
+  "needed_by": "Phase 25 (CLEAN-05)"
+}

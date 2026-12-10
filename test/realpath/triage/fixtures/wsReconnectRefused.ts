@@ -48,7 +48,19 @@
 // bot handled the refused connect at its source, not because a process-level handler caught it
 // (the D-01 global handler is installed only by startMultiChainBot, which never runs here).
 
-import { installContainment, finishAlive, mark, parseMode, runFixture, setupError, sleep, startLoopbackChain, startTicker, until, type Mode } from './loopbackChain';
+import {
+    installContainment,
+    finishAlive,
+    mark,
+    parseMode,
+    runFixture,
+    setupError,
+    sleep,
+    startLoopbackChain,
+    startTicker,
+    until,
+    type Mode,
+} from './loopbackChain';
 
 const SITES = ['detector', 'dex-v3', 'dex-v2', 'boot'] as const;
 type Site = (typeof SITES)[number];

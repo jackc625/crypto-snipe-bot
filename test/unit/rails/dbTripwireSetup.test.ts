@@ -83,7 +83,11 @@ function expectRealDbOpenRefused(target: string): void {
 
 function childSha256(file: string): string {
     // A railed child reads the FAKE fixture (its own rails protect only its repo root).
-    const r = spawnRailedChild(process.execPath, ['-e', "process.stdout.write(require('crypto').createHash('sha256').update(require('fs').readFileSync(process.argv[1])).digest('hex'))", file]);
+    const r = spawnRailedChild(process.execPath, [
+        '-e',
+        "process.stdout.write(require('crypto').createHash('sha256').update(require('fs').readFileSync(process.argv[1])).digest('hex'))",
+        file,
+    ]);
     if (r.status !== 0) throw new Error(`child hash failed: ${r.stderr}`);
     return r.stdout.trim();
 }
@@ -220,6 +224,47 @@ describe('D-01: the setup layer does not depend on VITEST', () => {
             else process.env.VITEST = saved;
         }
         expect(process.env.VITEST).toBe(saved);
+    });
+});
+
+describe('25-REVIEW WR-50: an open by file descriptor is refused (no path the rail can check)', () => {
+    it('new Database(fd, { journalFd }) throws RAIL_DB_TRIPWIRE, even for a temp file outside data/', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-fddb-'));
+        const fd = fs.openSync(path.join(dir, 'fd.db'), 'w+');
+        const journalFd = fs.openSync(path.join(dir, 'fd.db-journal'), 'w+');
+        try {
+            // better-sqlite3 13 swaps the filename for 'fd:<n>' and hands the descriptors to the
+            // native constructor; a descriptor opened through a data/ alias would reach the live DB.
+            expect(codeOf(() => new Database(fd as unknown as string, { journalFd } as unknown as Database.Options))).toBe('RAIL_DB_TRIPWIRE');
+        } finally {
+            fs.closeSync(fd);
+            fs.closeSync(journalFd);
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+});
+
+describe('25-REVIEW PRE-C2: an addon copy under another name is wrapped too (nativeBinding path or process.dlopen)', () => {
+    it('a copied better-sqlite3 addon, loaded by nativeBinding path or by process.dlopen, still refuses a protected database', () => {
+        requireLive();
+        const addonPath = Object.keys(req.cache).find((k) => k.endsWith('.node') && /better[-_]sqlite3/i.test(k));
+        expect(addonPath, 'the better-sqlite3 addon is loaded').toBeDefined();
+        // The copies' names match neither better_sqlite3.node nor better-sqlite3/prebuilds/*.node.
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-addoncopy-'));
+        const byPath = path.join(dir, 'copy-a.node');
+        const byDlopen = path.join(dir, 'copy-b.node');
+        fs.copyFileSync(addonPath!, byPath);
+        fs.copyFileSync(addonPath!, byDlopen);
+        const target = path.join(fakeData, 'bot.db');
+        // An open that is not refused is closed at once (it must not stay open on the fake data/).
+        const openCode = (opts: unknown): string => codeOf(() => new Database(target, opts as Database.Options).close());
+        expect(openCode({ nativeBinding: byPath })).toBe('RAIL_DB_TRIPWIRE');
+        const m = { exports: {} as unknown };
+        process.dlopen(m as unknown as NodeJS.Module, byDlopen);
+        expect(openCode({ nativeBinding: m.exports })).toBe('RAIL_DB_TRIPWIRE');
+        expect(fs.existsSync(target)).toBe(false);
+        // The loaded copies stay mapped for the life of the worker, so the folder is left for the OS
+        // temp cleanup (removing a loaded DLL fails on win32).
     });
 });
 

@@ -108,8 +108,8 @@ Config granularity `fine` applies to plan sizing, not phase count.
 - [x] **Phase 22: Safety Rails & Audit** - Back up Ignition state and the live DB first, wall tests off from production, then a read-only audit with findings register and decision cards (completed 2026-11-09)
 - [x] **Phase 23: Test Safety Net (Harness, Triage, Characterization)** - Real-path harness, all 28 candidates proven RED or NOT-A-BUG, golden-master trace and commit-taxonomy check (completed 2026-11-12)
 - [x] **Phase 24: Capital-Safety Fixes** - Every confirmed S0/S1 fixed on the current layout with RED→GREEN real-path proof: nonce/containment, buy path, exit/anti-rug (completed 2026-12-08)
-- [ ] **Phase 25: Behavior-Neutral Cleanup & Dependencies** - Line endings and Prettier, dead code and cycles out, contracts package on Hardhat 2, all runtime deps at latest with 0 prod vulns
-- [ ] **Phase 26: Toolchain & ESM** - Vitest 5, ESLint 10 config, nodenext tsconfigs, SHA-pinned Node 24/26 CI, ESM under Node type stripping, TS 7 gate
+- [x] **Phase 25: Behavior-Neutral Cleanup & Dependencies** - Line endings and Prettier, dead code and cycles out, contracts package on Hardhat 2, all runtime deps at latest with 0 prod vulns (completed 2026-12-10)
+- [ ] **Phase 26: Toolchain & ESM** - Vitest 5, ESLint 10 config, nodenext tsconfigs, SHA-pinned Node 26 CI, ESM under Node type stripping, TS 7 gate
 - [ ] **Phase 27: Domain Restructure & Runtime Seams** - Domain layout with `bot.ts` dissolved last, 400-line gate, dependency-cruiser rules, side-effect-free imports, single config module
 - [ ] **Phase 28: Lint-Zero & Real-Path Test Quality** - `strictTypeChecked` at zero, typed bindings, mechanism mocks rewritten and banned, property tests, money-path coverage floors
 - [ ] **Phase 29: Remaining Findings, Relay Client & Dashboard** - S2–S4 findings closed, in-repo Flashbots relay client, dashboard upgrade and hardening, operator scripts audit
@@ -382,11 +382,11 @@ Plans:
 - [x] 24-31-PLAN.md — Round-2 review gaps under D-669 (only the open criticals): T-24-11213 not reachable at HEAD, its live cases WR-66 and WR-75 fixed (AUD-EXIT-049) with a backstop (D-635); CR-19..CR-28 fixed (CR-27 per D-636: db:upgrade and the boot refuse while another process has the database open); WR-67, WR-68, WR-71, WR-73, WR-101 and five info items fixed on the way; the other 61 open round-2 IDs carried to Phase 29; gate run F, R10 preflight re-run, SEAL-24d
 
 ### Phase 25: Behavior-Neutral Cleanup & Dependencies
-**Goal**: The codebase is normalized, formatted, and de-junked, with dead code and import cycles removed. Contracts tooling lives in its own package on Hardhat 2. Every runtime dependency is at latest, with zero production vulnerabilities and a clean install that does not need `--legacy-peer-deps`. Every step is provably behavior-neutral except one cited fix: the honeypot alert text.
+**Goal**: The codebase is normalized, formatted, and de-junked, with dead code and import cycles removed. Contracts tooling lives in its own package on Hardhat 2. Every runtime dependency is at latest, with zero production vulnerabilities and a clean install that does not need `--legacy-peer-deps`. Every step is provably behavior-neutral except one cited fix, the honeypot alert text, and seven review fixes the operator approved on cards OD-77 and OD-78 (accepted in 25-UAT.md, 2026-12-10).
 **Depends on**: Phase 24 (the safety net and the capital fixes are in place before the reformat)
 **Requirements**: CLEAN-01, CLEAN-02, CLEAN-03, CLEAN-04, CLEAN-05, HYG-01, HYG-02, HH-01, DEPS-01, DEPS-02, DEPS-03, DEPS-04, DEPS-06
 **Success Criteria** (what must be TRUE):
-  1. `.gitattributes` and `git add --renormalize .` land in their own commit. Prettier (+ Tailwind plugin) then lands as one isolated `fmt:` commit registered in `.git-blame-ignore-revs`, excluding `contracts/`, `.planning/`, `ignition/deployments/`, and fork fixtures. Every cleanup and `deps:` commit has zero decision-trace diff. The one `behavior:` commit cites its decision ID: New-Token alerts reporting the real honeypot result.
+  1. `.gitattributes` and `git add --renormalize .` land in their own commit. Prettier (+ Tailwind plugin) then lands as one isolated `fmt:` commit registered in `.git-blame-ignore-revs`, excluding `contracts/`, `.planning/`, `ignition/deployments/`, and fork fixtures. Every cleanup and `deps:` commit has zero decision-trace diff. The planned `behavior:` commit cites its decision ID: New-Token alerts reporting the real honeypot result. The seven `behavior(25-review)` commits each cite card OD-77 or OD-78.
   2. Audited dead code is gone, and the root is clean:
      - knip reports zero unused files, exports, and dependencies at the root.
      - The cycle check reports zero cycles.
@@ -402,20 +402,85 @@ Plans:
      - `npm ci` succeeds without `--legacy-peer-deps` on Windows and Linux.
   5. better-sqlite3 13 opens a copy of the production DB, never the live file, with migrations, WAL, and the persisted kill-switch state intact.
   6. The first real mainnet fork run and the unrun fork verifications it answers moved to Phase 24 (24-SPEC R8).
-**Waves** (each gated by a zero decision-trace diff):
-  - Wave 1: `.gitattributes` + renormalize.
-  - Wave 2: the Prettier commit.
-  - Wave 3: dead code, cycles, env-first loading, repo junk, and the cited behavior fix (the honeypot alert text).
-  - Wave 4: contracts package relocation on Hardhat 2, plus root dev-dep prune and manifest metadata.
-  - Wave 5: runtime dependency bumps, one major per commit.
-  - Wave 6: better-sqlite3 13 verified on a prod-DB copy.
+**Waves** (the four gate-waves as run; each ends in a gate plan, 25-08, 25-13, 25-21 and 25-26, with a zero decision-trace diff):
+  - W1: hygiene and fork harness.
+  - W2: contracts package, `.env.example` and format.
+  - W3: dead code, cycles, env-first, CLEAN-05 and knip.
+  - W4: better-sqlite3 13 on a prod-DB copy, runtime dependencies, Node 26 and the clean install.
 **Conventions**: D-STOP-THE-LINE (a cleanup or bump that moves the trace on a money path, or any change to the Ignition record or bytecode during relocation, halts the wave and is re-surfaced); D-ROLLBACK (dead paths deleted outright; no shims at the old Hardhat paths); D-NONCE-AUTHORITY-ALL (census unchanged except for deleted dead signing sites, including across the ethers bump); D-EVIDENCE-BAR (submission-path bumps are not live-proven until Phase 32).
-**Operator decisions**: OD-9 (ruled in Phase 24, D-53: delete-after-audit) applies in Wave 3, plus the CLEAN-05 alert-text card. OD-1 is resolved (OpenZeppelin stays at 5.4.0). OD-3 defaults to keeping axios 1.21. OD-2 interim: keep the Flashbots library with `overrides` until Phase 29. OD-13 floor: `engines` ≥ 24.12.
+**Operator decisions**: OD-9 (ruled in Phase 24, D-53: delete-after-audit) applies in Wave 3, plus the CLEAN-05 alert-text card. OD-1 is resolved (OpenZeppelin stays at 5.4.0). OD-3 defaults to keeping axios 1.21. OD-2 interim: keep the Flashbots library with `overrides` until Phase 29. OD-13 is ruled Node 26 (D-10, card OD-13): `engines` ≥ 26.15.0 and `.nvmrc` 26.15.0 (the operator chose the 26.15.0 security release over the planned 26.14.0).
 **Research flag**: No (mechanical; the versions and the `allowScripts` fix are verified). The relocation needs care around Ignition state paths and the fork-harness spawn path.
-**Plans**: TBD
+**Plans**: 26/26 plans complete in four gate-waves (W1 hygiene and fork harness; W2 contracts package, `.env.example`, format; W3 dead code, cycles, env-first, CLEAN-05, knip; W4 better-sqlite3 13, runtime deps, Node 26, clean install)
+
+Plans:
+**Wave 1**
+- [x] 25-01-PLAN.md — `.gitattributes` + renormalize (AUD-OD21-001); merge-aware AC-14 proof chain (Phase 24 check passes on main after the PR #4 merge); Phase 25 closure record in the audit register
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 25-02-PLAN.md — Phase 25 wave-gate script; SPEC traceability (D-07 Boundaries, D-11 note on AC-13)
+- [x] 25-03-PLAN.md — Repo junk sweep with operator before/after hashes; backup-state no longer requires the root `.bak` (HYG-01)
+- [x] 25-04-PLAN.md — `check-empty-files.sh` checks the staged blob (AUD-SCRIPTS-010, failing test first)
+- [x] 25-05-PLAN.md — Hardhat child env without keys; config isolation (AUD-TESTI-017, failing test first)
+- [x] 25-06-PLAN.md — Fork harness fails closed, zero-executed check, shared tripwire (AUD-TESTI-021/-024, failing test first)
+- [x] 25-07-PLAN.md — Delete `addLiquidity.ts` and `deploySepoliaTest.ts` (D-07); census 27 → 17, floor 24 → 17
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 25-08-PLAN.md — W1 closures (AUD-TESTI-019/-022/-023 to Phase 28) and the W1 gate
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 25-09-PLAN.md — `contracts/` package on Hardhat 2: pure rename, exact pins, Ignition hashes and byte-identical bytecode
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 25-10-PLAN.md — Root rewiring to the package; Hardhat leaves the root; CI contracts jobs and docs
+- [x] 25-11-PLAN.md — `.env.example` two-way sync test and edits (AUD-ROOT-004)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [x] 25-12-PLAN.md — Dev tools (D-12), Prettier config, the one `fmt:` commit, `.git-blame-ignore-revs`
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [x] 25-13-PLAN.md — W2 closures, commit-order checks and the W2 gate
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [x] 25-14-PLAN.md — Dead code: gasManager, raceTelemetry (OD-9), pairDiscovery, legacy tokenSafety, exitManager overloads
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [x] 25-15-PLAN.md — Env loader as the first import in `src/` (D-03 LOG_LEVEL order kept; env matrix unchanged)
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [x] 25-16-PLAN.md — Env-loading scripts switch to the loader; AC-13 / D-11 partition test
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [x] 25-17-PLAN.md — Cycle 1: anti-rug registry state leaf; dependency-cruiser config (D-09)
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [x] 25-18-PLAN.md — Cycle 2: alpha-drop handlers passed in; `check:cycles` at zero
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [x] 25-19-PLAN.md — CLEAN-05: card OD-76, failing tests, the one `behavior:` commit (AUD-BUY-009)
+
+**Wave 14** *(blocked on Wave 13 completion)*
+- [x] 25-20-PLAN.md — knip at zero (entry points only); unused root deps and `main` removed
+
+**Wave 15** *(blocked on Wave 14 completion)*
+- [x] 25-21-PLAN.md — W3 closures and the W3 gate
+
+**Wave 16** *(blocked on Wave 15 completion)*
+- [x] 25-22-PLAN.md — better-sqlite3 13 verified on the operator's prod-DB copy (DEPS-06)
+
+**Wave 17** *(blocked on Wave 16 completion)*
+- [x] 25-23-PLAN.md — Runtime deps at registry latest re-resolved at run time (dotenv 18 and helmet 9 each alone), two named overrides, `crypto.randomUUID()`; audit 0; `npm outdated` check
+
+**Wave 18** *(blocked on Wave 17 completion)*
+- [x] 25-24-PLAN.md — Node 26 (26.15.0, the operator's choice over the planned 26.14.0): operator install, shared Node-floor helper, `.nvmrc`, engines, CI
+
+**Wave 19** *(blocked on Wave 18 completion)*
+- [x] 25-25-PLAN.md — `npm ci` without the legacy peer setting (AUD-ROOT-001); OD-13 ruled in card, ROADMAP, REQUIREMENTS, STATE
+
+**Wave 20** *(blocked on Wave 19 completion)*
+- [x] 25-26-PLAN.md — Final gate on Node 26, operator fork run and preflight, phase-wide checks, register views
 
 ### Phase 26: Toolchain & ESM
-**Goal**: The bot runs as ES modules under Node's built-in type stripping, with no ts-node and no wrapper process. Tests run on Vitest 5 with none dropped. ESLint 10 is configured but not yet blocking. Consolidated `nodenext` tsconfigs type-check `test/` and `scripts/`, TS 7 is the type-check gate, and CI runs on SHA-pinned actions across Node 24 and 26. Trading behavior is unchanged.
+**Goal**: The bot runs as ES modules under Node's built-in type stripping, with no ts-node and no wrapper process. Tests run on Vitest 5 with none dropped. ESLint 10 is configured but not yet blocking. Consolidated `nodenext` tsconfigs type-check `test/` and `scripts/`, TS 7 is the type-check gate, and CI runs on SHA-pinned actions on Node 26 only (OD-13, ruled in Phase 25). Trading behavior is unchanged.
 **Depends on**: Phase 25 (contracts are already isolated, so Hardhat stays out of the bot's module system)
 **Requirements**: TOOL-01, TOOL-02, TOOL-03, TOOL-04, TOOL-05, TOOL-06, TOOL-07, CI-04
 **Success Criteria** (what must be TRUE):
@@ -431,15 +496,15 @@ Plans:
      - Each lock and registry singleton loads exactly once.
      - The Flashbots bundle path is rehearsed under ESM on both the harness and the fork, with no cross-boundary `instanceof`.
   3. Under the exact new start command, a single Ctrl+C in Git Bash and in PowerShell triggers only stage-1 graceful shutdown. This is proven with an entry point that installs the real SIGINT handler, not by booting the trading bot. The runbook, `package.json` scripts, and STATE.md operating notes change in the same plan as the command, and nothing still names `npx ts-node`.
-  4. GitHub Actions are pinned by commit SHA, workflows declare `permissions: contents: read`, and unit + integration tests run on a Node 24 + 26 matrix (OD-13). Any Node 26 failure is triaged as a finding, never allowlisted.
+  4. GitHub Actions are pinned by commit SHA, workflows declare `permissions: contents: read`, and unit + integration tests run on Node 26, the version `.nvmrc` names (OD-13, ruled in Phase 25: one Node version, no matrix). Any Node 26 failure is triaged as a finding, never allowlisted.
 **Waves**:
   - Wave 1: Vitest 5 on CommonJS, with a test-count diff.
   - Wave 2: TS 6 alias, ESLint 10 config (non-blocking), consolidated `nodenext` tsconfigs covering `test/` and `scripts/`.
-  - Wave 3: SHA-pinned actions + Node 24/26 matrix.
+  - Wave 3: SHA-pinned actions on Node 26 (no version matrix).
   - Wave 4: ESM + type stripping + import smoke + Flashbots ESM rehearsal + Ctrl+C test, with the runbook, scripts, and STATE start-command updates in the same plan (TOOL-07).
   - Wave 5: TS 7 `tsc` gate, plus a final sweep confirming nothing names `npx ts-node`.
 **Conventions**: D-NONCE-AUTHORITY-ALL (a dual-loaded `withNonceLock` would split the nonce authority, so the SAFE-03 guards must hold under ESM); D-STOP-THE-LINE (a money-path test that drops or changes outcome under Vitest 5 is investigated, never deleted to get green); D-FORK-REHEARSAL; D-EVIDENCE-BAR (the ESM runtime on the submission path is live-proven only at Phase 32); D-ROLLBACK (ts-node removed outright; no dual start command).
-**Operator decisions**: OD-4, OD-5, and OD-23 (strictness target) before Wave 2. OD-7 was decided at scoping (fallback if blocked: stay CommonJS with contracts still isolated). OD-13: matrix 24 + 26, building on 24, decided by the end of the phase.
+**Operator decisions**: OD-4, OD-5, and OD-23 (strictness target) before Wave 2. OD-7 was decided at scoping (fallback if blocked: stay CommonJS with contracts still isolated). OD-13 is ruled in Phase 25 (D-10, card OD-13): Node 26 only (26.15.0 in `.nvmrc`); CI tests that one version, with no Node 24 leg.
 **Research flag**: Yes (ESM boot spike: dual ethers with the Flashbots bundle, gramjs subpaths, `import.meta.main`, `package.json#imports` with Vitest/knip/dependency-cruiser, Vitest 5 mocking under type stripping).
 **Plans**: TBD
 
@@ -578,7 +643,7 @@ Plans:
   - Wave 3: architecture doc and ADR backfill.
   - Wave 4: README, runbook, and the CI checks for the env reference and `npm run` names.
 **Conventions**: D-NONCE-AUTHORITY-ALL and D-EVIDENCE-BAR (recorded as ADRs); D-ENV-EXAMPLE [USER-BINDING] (the env reference, `.env.example`, and the config schema agree); D-STOP-THE-LINE.
-**Operator decisions**: OD-13 (keep the 24 + 26 matrix).
+**Operator decisions**: none open; OD-13 was ruled in Phase 25 (Node 26 only; card OD-13, D-10).
 **Research flag**: No (the versions are verified and the gate order is specified).
 **Plans**: TBD
 
@@ -601,7 +666,7 @@ Plans:
   - Wave 2: re-entry pre-flight and paused boot.
   - Wave 3: the live roundtrip as an operator checkpoint.
 **Conventions**: D-EVIDENCE-BAR; D-STOP-THE-LINE; D-NONCE-AUTHORITY-ALL (live signing goes through `withNonceLock`, and the single-instance lock is verified); D-FORK-REHEARSAL; D-ROLLBACK (a revert is the v6.17 tag plus the pre-boot DB backup, never a runtime fallback flag); the high-stakes-ops protocol (address checks, step-by-step verification).
-**Operator decisions**: OD-13 (final Node runtime) before Wave 1. OD-19 (anti-rug dry-run state at re-entry) before resume.
+**Operator decisions**: OD-13 is already ruled (Node 26, in Phase 25; card OD-13, D-10). OD-19 (anti-rug dry-run state at re-entry) before resume.
 **Research flag**: Yes (review the live-proof procedure against the high-stakes-ops convention).
 **Plans**: TBD
 
@@ -623,7 +688,7 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 | OD-10 | Honor `LOG_LEVEL` from `.env` | **Ruled in Phase 24 (D-53):** honor-after-redaction; moved from Phase 25 to Phase 29, right after the OD-57 logger-level redaction. |
 | OD-11 | H1/H2 single per-chain WS owner | Phase 24 discussion (before Wave C); re-surfaced if confirmed in Phase 23 |
 | OD-12 | Money-path function decomposition | Before Phase 27 Wave 4 |
-| OD-13 | Node 24 vs 26 | `engines` floor in Phase 25; matrix in Phase 26; build target by the end of Phase 26; final runtime before Phase 32 |
+| OD-13 | Node runtime | **Ruled in Phase 25 (D-10, card OD-13):** Node 26 everywhere (local, tests, CI): 26.15.0 in `.nvmrc`, `engines` ≥ 26.15.0; the operator chose the 26.15.0 security release over the planned 26.14.0. Phase 26 tests Node 26 only. |
 | OD-14 | Private-sell minOut | Phase 24 discussion (before Wave C) |
 | OD-15 | Buy minOut on quote failure | Phase 24 discussion (before Wave B) |
 | OD-16 | Telegram allowlist default and AND/OR semantics | Phase 24 discussion (before Wave B) |
@@ -650,9 +715,9 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 22. Safety Rails & Audit | 29/29 | Complete | 2026-11-09 |
-| 23. Test Safety Net (Harness, Triage, Characterization) | 33/33 | In Progress | - |
+| 23. Test Safety Net (Harness, Triage, Characterization) | 33/33 | Complete    | 2026-11-12 |
 | 24. Capital-Safety Fixes | 31/31 | Complete    | 2026-12-08 |
-| 25. Behavior-Neutral Cleanup & Dependencies | 0/TBD | Not started | - |
+| 25. Behavior-Neutral Cleanup & Dependencies | 26/26 | Complete    | 2026-12-10 |
 | 26. Toolchain & ESM | 0/TBD | Not started | - |
 | 27. Domain Restructure & Runtime Seams | 0/TBD | Not started | - |
 | 28. Lint-Zero & Real-Path Test Quality | 0/TBD | Not started | - |

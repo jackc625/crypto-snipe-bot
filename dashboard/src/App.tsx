@@ -27,8 +27,8 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
 
   if (checking) {
     return (
-      <div className="flex items-center justify-center h-screen">
-        <div className="text-accent animate-spin w-8 h-8 border-2 border-accent border-t-transparent rounded-full" />
+      <div className="flex h-screen items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-accent border-t-transparent text-accent" />
         <span className="ml-3 text-text-muted">Loading...</span>
       </div>
     );
@@ -46,49 +46,49 @@ export function App() {
     <BrowserRouter>
       {/* Plan 24-28 Task 7 (AUD-DASH-022): the top-level boundary, so a render error shows a message, not a blank page. */}
       <ErrorBoundary label="This page">
-      <Routes>
-        <Route path="/login" element={<Login />} />
-        <Route
-          path="/"
-          element={
-            <AuthGuard>
-              <Layout>
-                <Overview />
-              </Layout>
-            </AuthGuard>
-          }
-        />
-        <Route
-          path="/trades"
-          element={
-            <AuthGuard>
-              <Layout>
-                <TradeHistory />
-              </Layout>
-            </AuthGuard>
-          }
-        />
-        <Route
-          path="/risk"
-          element={
-            <AuthGuard>
-              <Layout>
-                <RiskExposure />
-              </Layout>
-            </AuthGuard>
-          }
-        />
-        <Route
-          path="/chains"
-          element={
-            <AuthGuard>
-              <Layout>
-                <ChainControls />
-              </Layout>
-            </AuthGuard>
-          }
-        />
-      </Routes>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route
+            path="/"
+            element={
+              <AuthGuard>
+                <Layout>
+                  <Overview />
+                </Layout>
+              </AuthGuard>
+            }
+          />
+          <Route
+            path="/trades"
+            element={
+              <AuthGuard>
+                <Layout>
+                  <TradeHistory />
+                </Layout>
+              </AuthGuard>
+            }
+          />
+          <Route
+            path="/risk"
+            element={
+              <AuthGuard>
+                <Layout>
+                  <RiskExposure />
+                </Layout>
+              </AuthGuard>
+            }
+          />
+          <Route
+            path="/chains"
+            element={
+              <AuthGuard>
+                <Layout>
+                  <ChainControls />
+                </Layout>
+              </AuthGuard>
+            }
+          />
+        </Routes>
       </ErrorBoundary>
     </BrowserRouter>
   );

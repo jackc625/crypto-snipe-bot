@@ -8,7 +8,12 @@
 //
 // No private key needed — read-only.
 
-import 'dotenv/config';
+import '../src/env/load';
+// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
+// loader (src/env/loadEnv.ts), before any other module loads. It is the plain variant: a LOG_LEVEL set
+// only in .env is honored, as it was with the old first import of dotenv's config entry (the logger
+// loads later, through src/chainRegistry). Under Vitest the file is now skipped (the loader's VITEST
+// gate; the old import here was unguarded, and only test processes see the difference).
 import { ethers } from 'ethers';
 
 const CHECKER_ADDR = '0x8243dBeA5caD296B9e72a6ed557D7E0fEBee13eD';
@@ -78,7 +83,9 @@ async function main() {
                         console.log(`Total outgoing transactions: ${wdata.result.length}`);
                         console.log(`Most recent transactions (last 5):`);
                         for (const tx of wdata.result.slice(0, 5)) {
-                            console.log(`  ${new Date(Number(tx.timeStamp) * 1000).toISOString()} -> ${tx.to || '(contract creation)'} (${tx.isError === '1' ? 'FAILED' : 'ok'})  tx: ${tx.hash}`);
+                            console.log(
+                                `  ${new Date(Number(tx.timeStamp) * 1000).toISOString()} -> ${tx.to || '(contract creation)'} (${tx.isError === '1' ? 'FAILED' : 'ok'})  tx: ${tx.hash}`,
+                            );
                         }
                     } else {
                         console.log(`(Etherscan returned: ${wdata.message || 'unknown'})`);

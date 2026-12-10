@@ -68,6 +68,34 @@
     "phase": "24",
     "note": "Fixed in 24-10 Task 5 (D-66): the trades row and its LP baseline are written in one transaction on every snipe path and the chain-truth recovery (a6baa0e), and the anti-rug resume re-baselines an open position with no lp_baseline row from the chain, registers it and alerts once, or alerts loudly and retries each block when the read fails",
     "test_id": "AUD-ANTIRUG-027",
-    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-ANTIRUG-027.json"
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-ANTIRUG-027.json",
+    "assertion_edits": [
+      {
+        "claim": "kill-window-position-unregistered",
+        "proof_correct_sha256": "12caabcfcb818ea3de9d457e0007985e87b6d9cc7a64896e976e08ffaaa241e5",
+        "proof_actual_sha256": "f64bec828928144985b8784113ed3ab1df7b31c8c525eebf78c5e715420e9967",
+        "head_correct_sha256": "12caabcfcb818ea3de9d457e0007985e87b6d9cc7a64896e976e08ffaaa241e5",
+        "head_actual_sha256": "f64bec828928144985b8784113ed3ab1df7b31c8c525eebf78c5e715420e9967",
+        "commits": [
+          "081e7eb2025855ec25ea0b06d91827096cf21869"
+        ],
+        "verdict": "equivalent",
+        "reviewed_by": "wave-W4 gate",
+        "note": "Phase 25 close (25-REVIEW WR-91/WR-90), recorded by the orchestrator at the operator's request (\"please no agent right now. Just do it yourself\"), independent of the fix authors (the 25-17, 25-19 and 25-20 executors and the review fixer). The edit is outside the fixedBug call text, so proof and HEAD hashes are equal: the helper registered() changed only from sc.graph.detector.getRegisteredPositions(...) to sc.graph.registry.getRegisteredPositions(...) in 081e7eb2 (25-17, CLEAN-03). getRegisteredPositions moved byte-identical from the detector to src/anti-rug/registry.ts and reads the same positionRegistry the detector writes in registerAntiRugPosition, and the harness graph loads the one registry module the detector imports (registerSingleton('antiRugRegistry') refuses a second instance), so claim kill-window-position-unregistered reads the same state through the same function: equivalent, as the W3 gate recorded for AUD-ANTIRUG-008."
+      },
+      {
+        "claim": "restart-no-baseline-skipped-silently",
+        "proof_correct_sha256": "e1ea87d06e33f553feca8b592717a337d958ef7b405a58e422631be5c7491519",
+        "proof_actual_sha256": "3746830062ff2d7b95646aab327e40bb1fb602d389cfa2f326099e02b138d0a8",
+        "head_correct_sha256": "e1ea87d06e33f553feca8b592717a337d958ef7b405a58e422631be5c7491519",
+        "head_actual_sha256": "3746830062ff2d7b95646aab327e40bb1fb602d389cfa2f326099e02b138d0a8",
+        "commits": [
+          "081e7eb2025855ec25ea0b06d91827096cf21869"
+        ],
+        "verdict": "equivalent",
+        "reviewed_by": "wave-W4 gate",
+        "note": "Phase 25 close (25-REVIEW WR-91/WR-90), recorded by the orchestrator at the operator's request (\"please no agent right now. Just do it yourself\"), independent of the fix authors (the 25-17, 25-19 and 25-20 executors and the review fixer). The edit is outside the fixedBug call text, so proof and HEAD hashes are equal: the helper registered() changed only from sc.graph.detector.getRegisteredPositions(...) to sc.graph.registry.getRegisteredPositions(...) in 081e7eb2 (25-17, CLEAN-03). getRegisteredPositions moved byte-identical from the detector to src/anti-rug/registry.ts and reads the same positionRegistry the detector writes in registerAntiRugPosition, and the harness graph loads the one registry module the detector imports (registerSingleton('antiRugRegistry') refuses a second instance), so claim restart-no-baseline-skipped-silently reads the same state through the same function: equivalent, as the W3 gate recorded for AUD-ANTIRUG-008."
+      }
+    ]
   }
 }

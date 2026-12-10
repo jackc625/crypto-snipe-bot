@@ -32,10 +32,12 @@ export const ERC20 = new Interface([
 ]);
 
 export const GET_AMOUNTS_OUT = V2_ROUTER.getFunction('getAmountsOut')!.selector;
-export const QUOTE_EXACT_INPUT_SINGLE = V3_QUOTER.getFunction('quoteExactInputSingle')!.selector;
+const QUOTE_EXACT_INPUT_SINGLE = V3_QUOTER.getFunction('quoteExactInputSingle')!.selector;
 
 export function opLogged(op: string, from = 0): boolean {
-    return recordedLogs().slice(from).some((l) => l.obj?.op === op);
+    return recordedLogs()
+        .slice(from)
+        .some((l) => l.obj?.op === op);
 }
 
 export function opEntries(op: string, from = 0): Array<Record<string, unknown>> {
@@ -46,7 +48,9 @@ export function opEntries(op: string, from = 0): Array<Record<string, unknown>> 
 }
 
 export function msgLogged(msg: string, from = 0): boolean {
-    return recordedLogs().slice(from).some((l) => l.msg === msg);
+    return recordedLogs()
+        .slice(from)
+        .some((l) => l.msg === msg);
 }
 
 export function subscribedTo(sc: Scenario, address: string): boolean {
@@ -106,7 +110,9 @@ export async function waitAntiRugArmed(sc: Scenario, opts: { cursorAtLeast?: num
     const fromLog = recordedLogs().length;
     await stepUntilTrue(
         () => {
-            const pending = sc.node.submitted.filter((s) => s.route === 'public' && s.status === 'accepted' && s.tx.from?.toLowerCase() === wallet).map((s) => s.hash);
+            const pending = sc.node.submitted
+                .filter((s) => s.route === 'public' && s.status === 'accepted' && s.tx.from?.toLowerCase() === wallet)
+                .map((s) => s.hash);
             if (pending.length > 0) sc.node.mine({ include: pending });
             const c = cursor(sc);
             return subscribedTo(sc, sc.pair) && c !== undefined && c >= atStart;
@@ -159,14 +165,22 @@ export async function settleApproveAtBuy(sc: Scenario, opts: { fromLog?: number;
     while (started().length === 0 && Date.now() < startBy) await stepFor(10);
     const starts = started();
     if (starts.length === 0) return;
-    const ended = (tradeId: unknown): boolean => recordedLogs().slice(fromLog).some((l) => APPROVE_AT_BUY_ENDS.includes(String(l.obj?.op)) && l.obj?.tradeId === tradeId);
+    const ended = (tradeId: unknown): boolean =>
+        recordedLogs()
+            .slice(fromLog)
+            .some((l) => APPROVE_AT_BUY_ENDS.includes(String(l.obj?.op)) && l.obj?.tradeId === tradeId);
     const tokens = new Set(starts.map((s) => getAddress(String(s.token))));
     const firstSeen = new Map<string, number>();
     await stepUntilTrue(
         () => {
             // Cheap fields first: Transaction.from recovers the sender on every read.
             const waiting = sc.node.submitted.filter(
-                (s) => s.status === 'accepted' && s.tx.data.slice(0, 10) === APPROVE_SELECTOR && !!s.tx.to && tokens.has(getAddress(s.tx.to)) && s.tx.from?.toLowerCase() === wallet,
+                (s) =>
+                    s.status === 'accepted' &&
+                    s.tx.data.slice(0, 10) === APPROVE_SELECTOR &&
+                    !!s.tx.to &&
+                    tokens.has(getAddress(s.tx.to)) &&
+                    s.tx.from?.toLowerCase() === wallet,
             );
             const publicTxs = waiting.filter((s) => s.route === 'public').map((s) => s.hash);
             if (publicTxs.length > 0) sc.node.mine({ include: publicTxs });
@@ -214,9 +228,11 @@ export interface ExitStateRow {
 }
 
 export function exitStateRow(sc: Scenario, tradeId: number): ExitStateRow | undefined {
-    return sc.graph.db.prepare('SELECT trade_id, entry_price, high_water_mark, original_token_amount, urgency_start_ts, probe_amount_raw, token_decimals FROM exit_state WHERE trade_id = ?').get(tradeId) as
-        | ExitStateRow
-        | undefined;
+    return sc.graph.db
+        .prepare(
+            'SELECT trade_id, entry_price, high_water_mark, original_token_amount, urgency_start_ts, probe_amount_raw, token_decimals FROM exit_state WHERE trade_id = ?',
+        )
+        .get(tradeId) as ExitStateRow | undefined;
 }
 
 export interface QuoteCall {

@@ -87,9 +87,9 @@
 // The Hardhat #0 key is public; it is read at runtime from
 // test/fork/helpers/realMainnetGate.ts so this file adds no copy of it.
 //
-// Usage (Node 22.16.0 only, D-21):
-//   N22=/c/Users/jackc/AppData/Local/nvm/v22.16.0
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js \
+// Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
+//   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js \
 //       .planning/audit/tools/betterleaks/fixture-check.ts \
 //       --bin C:/Users/jackc/tools/betterleaks-1.10.0/betterleaks.exe \
 //       --out .planning/audit/tools/betterleaks/FIXTURES.json
@@ -99,14 +99,9 @@
 // Node built-ins only, plus better-sqlite3 (loaded lazily, only to build the
 // case (g) fixture file).
 
-if (process.versions.modules !== '127') {
-    console.error(
-        `fixture-check: requires Node 22.16.0 (ABI 127); this is Node ${process.version} ` +
-            `(ABI ${process.versions.modules}). Run it with ` +
-            'C:\\Users\\jackc\\AppData\\Local\\nvm\\v22.16.0\\node.exe (D-21).',
-    );
-    process.exit(1);
-}
+import { assertNodeFloor } from '../../../../scripts/lib/nodeFloor';
+
+assertNodeFloor('fixture-check');
 
 import * as fs from 'fs';
 import * as path from 'path';

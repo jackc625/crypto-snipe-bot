@@ -35,7 +35,9 @@ import { sendTelegramAlert } from '../../src/utils/notifier';
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 function opLogged(op: string, from = 0): boolean {
-    return recordedLogs().slice(from).some((l) => l.obj?.op === op);
+    return recordedLogs()
+        .slice(from)
+        .some((l) => l.obj?.op === op);
 }
 
 /**
@@ -47,7 +49,10 @@ async function buyAndArm(sc: Scenario<'v2'>): Promise<{ buyHash: string }> {
     const { node, graph, ctx, dex } = sc;
     await graph.bot.startDexListener(ctx, dex, sc.registry);
     await stepUntilTrue(
-        () => node.subscriptions.some((s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === dex.factoryAddress.toLowerCase()),
+        () =>
+            node.subscriptions.some(
+                (s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === dex.factoryAddress.toLowerCase(),
+            ),
         { what: 'the listener subscribing to PairCreated on the factory' },
     );
     await sc.fireNewPair();
@@ -56,9 +61,13 @@ async function buyAndArm(sc: Scenario<'v2'>): Promise<{ buyHash: string }> {
     await stepFor(12_000);
     node.mine({ include: [buyHash] });
     await stepUntilTrue(() => graph.db.prepare('SELECT 1 FROM trades').get() !== undefined, { what: 'the trades row for the buy' });
-    const cursor = (): number | undefined => (graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get('eth') as { b: number } | undefined)?.b;
+    const cursor = (): number | undefined =>
+        (graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get('eth') as { b: number } | undefined)?.b;
     await stepUntilTrue(
-        () => opLogged('exit.monitor.started') && node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(sc.pair.toLowerCase())) && cursor() === node.head,
+        () =>
+            opLogged('exit.monitor.started') &&
+            node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(sc.pair.toLowerCase())) &&
+            cursor() === node.head,
         { what: 'the position being armed (exit monitor, anti-rug subscription, block cursor)' },
     );
     return { buyHash };
@@ -74,7 +83,12 @@ describe('realpath harness: restart on a temp-file database (plan 23-27 Task 1)'
         expect(path.resolve(sc.graph.dbModule.getDbFilePath())).toBe(path.resolve(file));
         expect(sc.graph.db.pragma('journal_mode', { simple: true })).toBe('wal');
 
-        const trade = sc.graph.db.prepare("SELECT id, status, action, tx_hash FROM trades WHERE action = 'buy'").get() as { id: number; status: string; action: string; tx_hash: string };
+        const trade = sc.graph.db.prepare("SELECT id, status, action, tx_hash FROM trades WHERE action = 'buy'").get() as {
+            id: number;
+            status: string;
+            action: string;
+            tx_hash: string;
+        };
         expect(trade).toMatchObject({ status: 'pending', action: 'buy', tx_hash: buyHash });
         const before = sc.graph.db.prepare('SELECT * FROM exit_state WHERE trade_id = ?').get(trade.id) as Record<string, unknown> | undefined;
         expect(before).toBeDefined();
@@ -218,7 +232,22 @@ describe('realpath harness: restart on a temp-file database (plan 23-27 Task 1)'
                     fromOld.retryRan = true;
                 }, 1_000);
                 try {
-                    old.dbModule.insertTrade.run({ token, chain: 'eth', action: 'buy', txHash: null, block: null, timestamp: Math.floor(Date.now() / 1000), amountIn: '1', amountOut: null, gasCost: null, priceAtAction: null, status: 'failed', poolType: 'v2', feeTier: null, dexName: 'uniswap-v2' });
+                    old.dbModule.insertTrade.run({
+                        token,
+                        chain: 'eth',
+                        action: 'buy',
+                        txHash: null,
+                        block: null,
+                        timestamp: Math.floor(Date.now() / 1000),
+                        amountIn: '1',
+                        amountOut: null,
+                        gasCost: null,
+                        priceAtAction: null,
+                        status: 'failed',
+                        poolType: 'v2',
+                        feeTier: null,
+                        dexName: 'uniswap-v2',
+                    });
                 } catch (e) {
                     fromOld.dbError = e instanceof Error ? e.message : String(e);
                 }
@@ -240,7 +269,11 @@ describe('realpath harness: restart on a temp-file database (plan 23-27 Task 1)'
         expect(recordedLogs().some((l) => l.obj?.op === 'harness.old-graph.catch')).toBe(false);
         expect(sc.timeline.entries.some((e) => e.kind === 'op' && e.op === 'harness.old-graph.catch')).toBe(false);
         expect(recordedAlerts().some((a) => String(a.message).includes('an alert from the old graph'))).toBe(false);
-        expect(harnessState().broadcasts.slice(broadcastsBefore).some((b) => b.type === 'harness-old-graph')).toBe(false);
+        expect(
+            harnessState()
+                .broadcasts.slice(broadcastsBefore)
+                .some((b) => b.type === 'harness-old-graph'),
+        ).toBe(false);
         expect(recordedLogs().some((l) => l.msg === 'Database connection closed')).toBe(false);
         await stepFor(2_000);
         expect(fromOld.retryRan).toBe(false);
@@ -251,8 +284,26 @@ describe('realpath harness: restart on a temp-file database (plan 23-27 Task 1)'
         expect(sc.timeline.entries.some((e) => e.kind === 'op' && e.op === 'harness.new-graph')).toBe(true);
         await (await import('../../src/utils/notifier')).sendTelegramAlert('realpath restart: an alert from the new graph');
         await sendTelegramAlert('realpath restart: an alert from the test itself');
-        expect(recordedAlerts().map((a) => a.message)).toEqual(['realpath restart: an alert from the new graph', 'realpath restart: an alert from the test itself']);
-        sc.graph.dbModule.insertTrade.run({ token, chain: 'eth', action: 'buy', txHash: null, block: null, timestamp: Math.floor(Date.now() / 1000), amountIn: '1', amountOut: null, gasCost: null, priceAtAction: null, status: 'pending', poolType: 'v2', feeTier: null, dexName: 'uniswap-v2' });
+        expect(recordedAlerts().map((a) => a.message)).toEqual([
+            'realpath restart: an alert from the new graph',
+            'realpath restart: an alert from the test itself',
+        ]);
+        sc.graph.dbModule.insertTrade.run({
+            token,
+            chain: 'eth',
+            action: 'buy',
+            txHash: null,
+            block: null,
+            timestamp: Math.floor(Date.now() / 1000),
+            amountIn: '1',
+            amountOut: null,
+            gasCost: null,
+            priceAtAction: null,
+            status: 'pending',
+            poolType: 'v2',
+            feeTier: null,
+            dexName: 'uniswap-v2',
+        });
         expect(sc.graph.db.prepare('SELECT status FROM trades WHERE token = ?').all(token)).toEqual([{ status: 'pending' }]);
     });
 });
@@ -357,7 +408,9 @@ describe('realpath harness: a real child shares the database and the chain (plan
             expect(childCalls.every((c) => c.endpoint === 'rpc')).toBe(true);
             // The row, read through the parent's real connection (the graph's db.ts handle).
             const rows = sc.graph.db.prepare('SELECT token, chain, action, block, status, tx_hash FROM trades').all();
-            expect(rows).toEqual([{ token: sc.token.toLowerCase(), chain: 'eth', action: 'buy', block: sc.node.head, status: 'pending', tx_hash: `0x${'c'.repeat(64)}` }]);
+            expect(rows).toEqual([
+                { token: sc.token.toLowerCase(), chain: 'eth', action: 'buy', block: sc.node.head, status: 'pending', tx_hash: `0x${'c'.repeat(64)}` },
+            ]);
             expectLoopbackOnly(takeCaseLedger(ledgerRunId));
             expect(sc.node.strays).toEqual([]);
         },
@@ -399,7 +452,16 @@ describe('realpath harness: a real child shares the database and the chain (plan
             // A block holding a real transaction, so a log can come from it.
             const sender = new Wallet(ethers.id('realpath.loopback.sender'));
             node.setBalance(sender.address, parseEther('1'));
-            const raw = await sender.signTransaction({ chainId: 1, nonce: 0, to: labelAddress('loopback.recipient'), value: 1n, gasLimit: 21_000n, type: 2, maxFeePerGas: 30_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n });
+            const raw = await sender.signTransaction({
+                chainId: 1,
+                nonce: 0,
+                to: labelAddress('loopback.recipient'),
+                value: 1n,
+                gasLimit: 21_000n,
+                type: 2,
+                maxFeePerGas: 30_000_000_000n,
+                maxPriorityFeePerGas: 1_000_000_000n,
+            });
             const txHash = node.addForeignTransaction(raw);
             node.mine({ include: [txHash] });
 
@@ -427,8 +489,14 @@ describe('realpath harness: a real child shares the database and the chain (plan
 
             expect(run.status, describeRun(run)).toBe(0);
             const lines = run.stdout.split(/\r?\n/);
-            expect(lines.filter((l) => l.startsWith('CHILD_WS_LOG ')), describeRun(run)).toEqual([`CHILD_WS_LOG ${watched.toLowerCase()} ${syncTopic}`]);
-            expect(lines.filter((l) => l.startsWith('CHILD_WS_HEAD ')), describeRun(run)).toEqual([`CHILD_WS_HEAD ${head}`]);
+            expect(
+                lines.filter((l) => l.startsWith('CHILD_WS_LOG ')),
+                describeRun(run),
+            ).toEqual([`CHILD_WS_LOG ${watched.toLowerCase()} ${syncTopic}`]);
+            expect(
+                lines.filter((l) => l.startsWith('CHILD_WS_HEAD ')),
+                describeRun(run),
+            ).toEqual([`CHILD_WS_HEAD ${head}`]);
             expect(lines).toContain('CHILD_WS_READY 1');
             const subscribes = node.callLog.filter((c) => c.method === 'eth_subscribe');
             expect(subscribes.map((c) => (c.params as unknown[])[0]).sort()).toEqual(['logs', 'newHeads']);
@@ -441,7 +509,18 @@ describe('realpath harness: a real child shares the database and the chain (plan
             await lb.whenSocketsClosed();
             expect(lb.socketsAccepted).toBe(1);
             expect(node.subscriptions).toEqual([]);
-            const later = node.addForeignTransaction(await sender.signTransaction({ chainId: 1, nonce: 1, to: labelAddress('loopback.recipient'), value: 1n, gasLimit: 21_000n, type: 2, maxFeePerGas: 30_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n }));
+            const later = node.addForeignTransaction(
+                await sender.signTransaction({
+                    chainId: 1,
+                    nonce: 1,
+                    to: labelAddress('loopback.recipient'),
+                    value: 1n,
+                    gasLimit: 21_000n,
+                    type: 2,
+                    maxFeePerGas: 30_000_000_000n,
+                    maxPriorityFeePerGas: 1_000_000_000n,
+                }),
+            );
             node.mine({ include: [later] });
             expect(() => node.emitLogs([{ address: watched, topics: sync.topics, data: sync.data, transactionHash: later }])).not.toThrow();
             node.mine();
@@ -457,18 +536,26 @@ describe('realpath harness: a real child shares the database and the chain (plan
         const post = (body: string, method = 'POST', urlPath = '/'): Promise<{ status: number; text: string }> =>
             new Promise((resolve, reject) => {
                 const u = new URL(lb.httpUrl);
-                const req = http.request({ host: u.hostname, port: Number(u.port), path: urlPath, method, headers: { 'content-type': 'application/json' } }, (res) => {
-                    let text = '';
-                    res.on('data', (c: Buffer) => (text += c.toString('utf8')));
-                    res.on('end', () => resolve({ status: res.statusCode ?? 0, text }));
-                });
+                const req = http.request(
+                    { host: u.hostname, port: Number(u.port), path: urlPath, method, headers: { 'content-type': 'application/json' } },
+                    (res) => {
+                        let text = '';
+                        res.on('data', (c: Buffer) => (text += c.toString('utf8')));
+                        res.on('end', () => resolve({ status: res.statusCode ?? 0, text }));
+                    },
+                );
                 req.on('error', reject);
                 req.end(body);
             });
         const single = await post(JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'eth_chainId', params: [] }));
         expect(single.status).toBe(200);
         expect(JSON.parse(single.text)).toEqual({ jsonrpc: '2.0', id: 7, result: '0x1' });
-        const batch = await post(JSON.stringify([{ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }, { jsonrpc: '2.0', id: 2, method: 'eth_blockNumber', params: [] }]));
+        const batch = await post(
+            JSON.stringify([
+                { jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] },
+                { jsonrpc: '2.0', id: 2, method: 'eth_blockNumber', params: [] },
+            ]),
+        );
         expect(JSON.parse(batch.text)).toEqual([
             { jsonrpc: '2.0', id: 1, result: '0x1' },
             { jsonrpc: '2.0', id: 2, result: ethers.toQuantity(node.head) },
@@ -476,7 +563,12 @@ describe('realpath harness: a real child shares the database and the chain (plan
         // Over HTTP a subscription is refused with geth's text: it needs a socket.
         const sub = await post(JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'eth_subscribe', params: ['newHeads'] }));
         expect(JSON.parse(sub.text)).toEqual({ jsonrpc: '2.0', id: 3, error: { code: -32601, message: 'notifications not supported' } });
-        expect(node.callLog.filter((c) => c.url === lb.httpUrl).map((c) => c.method)).toEqual(['eth_chainId', 'eth_chainId', 'eth_blockNumber', 'eth_subscribe']);
+        expect(node.callLog.filter((c) => c.url === lb.httpUrl).map((c) => c.method)).toEqual([
+            'eth_chainId',
+            'eth_chainId',
+            'eth_blockNumber',
+            'eth_subscribe',
+        ]);
 
         const get = await post('', 'GET');
         expect(get.status).toBe(404);

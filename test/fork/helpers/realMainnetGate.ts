@@ -2,20 +2,30 @@
 // Phase 21 plan 21-02 Task 1 — EXIT-LIVE-08 test-safety gate (D-GATE-BOTH-LAYERS layer b).
 //
 // Centralizes the chainId===1 / ALLOW_REAL_MAINNET=1 guard that previously
-// lived inline in honeypotChecker.fork.test.ts:57-63 (`isHardhatFork`). This is
+// lived inline in honeypotChecker.fork.test.ts:57-63. Plan 25-06 deleted the
+// boolean predicate that resolved false instead of throwing (D-ROLLBACK: no
+// caller was left once every fork file used the throwing gate). This is
 // PURE test infrastructure (D-ROLLBACK): there is no production-code change and
 // no bypass beyond the explicit ALLOW_REAL_MAINNET=1 opt-in.
 //
-// Two layers enforce the guard (D-GATE-BOTH-LAYERS):
-//   (a) a GLOBAL tripwire in test/fork/setup.ts that aborts the whole fork run
-//       if the spawned node reports chainId 1 without ALLOW_REAL_MAINNET=1
-//       (protects every test, including future ones that forget to opt in); and
-//   (b) the per-test decorator `requireRealMainnetGate()` exported here, an
-//       explicit intent marker any deliberate real-mainnet test must call.
-//
-// The local `hardhat node --fork` reports chainId 31337 (NOT 1) even when
-// forking mainnet, so both layers pass naturally in CI; the guard only fires
-// against a misconfigured real-mainnet RPC. CI NEVER sets ALLOW_REAL_MAINNET.
+// Plan 25-06 (R10, AC-29; AUD-TESTI-024): the single source of truth is
+// `requireRealMainnetGate()`, which THROWS when tripped (a node reporting
+// chainId 1 without ALLOW_REAL_MAINNET=1). It is used in two layers
+// (D-GATE-BOTH-LAYERS):
+//   (a) test/fork/setup.ts calls it on the node that run spawned (a local fork
+//       reports 31337, so this layer passes for that node; a node already on
+//       127.0.0.1:8545 makes the spawn fail with EADDRINUSE instead); and
+//   (b) every fork test file that talks to the node calls it (directly or through
+//       prepareFork), awaited and outside any try-with-catch, so a node answering
+//       chainId 1 fails that file. Most files call it in a before-hook; the d34,
+//       od14 and ufv07 phase-24 files call prepareFork inside each test, and ufv09
+//       pins its fork block before prepareFork. Each still gates before any
+//       transaction. test/unit/forkHarnessGuards.test.ts checks statically that
+//       each such file holds at least one awaited gate call outside a
+//       try-with-catch; it does NOT check that the call is in a before-hook or
+//       comes before the file's first node call (25-REVIEW IN-50), and it tests
+//       the gate against a loopback chainId-1 node.
+// No fork file holds its own chainId predicate. CI NEVER sets ALLOW_REAL_MAINNET.
 
 import { ethers } from 'ethers';
 
@@ -31,27 +41,7 @@ import { ethers } from 'ethers';
  * of an accidental real-mainnet transaction. This constant exists precisely so
  * tests never reach for the prod key.
  */
-export const FORK_ONLY_TEST_KEY =
-    '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
-
-/**
- * The centralized fork predicate (D-GATE-BOTH-LAYERS).
- *
- * Copied verbatim from honeypotChecker.fork.test.ts:57-63 so there is a single
- * source of truth for the gate logic.
- *
- * Resolves `true` when it is safe to transact — i.e. the connected provider is
- * NOT real mainnet (chainId !== 1), OR the operator has explicitly opted in via
- * ALLOW_REAL_MAINNET=1. Resolves `false` when the provider reports chainId 1 and
- * the gate is unset.
- */
-export function isHardhatFork(provider: ethers.JsonRpcProvider): Promise<boolean> {
-    return provider.getNetwork().then((n) => {
-        // hardhat node default chainId is 31337; mainnet is 1.
-        // Per Pitfall F: only allow chainId !== 1 OR ALLOW_REAL_MAINNET=1.
-        return Number(n.chainId) !== 1 || process.env.ALLOW_REAL_MAINNET === '1';
-    });
-}
+export const FORK_ONLY_TEST_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
 
 /**
  * Per-test decorator (D-GATE-BOTH-LAYERS layer b).
@@ -68,8 +58,7 @@ export async function requireRealMainnetGate(provider: ethers.JsonRpcProvider): 
     const network = await provider.getNetwork();
     if (Number(network.chainId) === 1 && process.env.ALLOW_REAL_MAINNET !== '1') {
         throw new Error(
-            'Refusing to run against chainId 1 (mainnet) without ALLOW_REAL_MAINNET=1 — ' +
-                'this guard protects the prod wallet from accidental transactions',
+            'Refusing to run against chainId 1 (mainnet) without ALLOW_REAL_MAINNET=1 — ' + 'this guard protects the prod wallet from accidental transactions',
         );
     }
 }

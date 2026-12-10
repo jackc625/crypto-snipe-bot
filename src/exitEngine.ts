@@ -12,17 +12,66 @@ import { logger } from './utils/logger';
 import type { ChainContext, DexConfig, DexConfigV2, DexConfigV3 } from './chainRegistry';
 import { ROUTER_ABI, ERC20_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './utils/abis';
 import { ExitAbort, exitLadderBudgetMs, isExitAbort, type ExitBudget } from './utils/exitBudget';
-import { tryAcquireSellLock, releaseSellLock, registerExitMonitor, rebindExitMonitor, clearAllTimersForToken, hasExitMonitorTimer, tryEnqueuePosition, releasePositionQueue, requestAntiRugUpgrade, markAntiRugAttempt, sellLockHolder, antiRugUpgradeRequested, whenAntiRugUpgradeRequested, type SellLockHandoff, type SellLockRelease } from './utils/exitManager';
+import {
+    tryAcquireSellLock,
+    releaseSellLock,
+    registerExitMonitor,
+    rebindExitMonitor,
+    clearAllTimersForToken,
+    hasExitMonitorTimer,
+    tryEnqueuePosition,
+    releasePositionQueue,
+    requestAntiRugUpgrade,
+    markAntiRugAttempt,
+    sellLockHolder,
+    antiRugUpgradeRequested,
+    whenAntiRugUpgradeRequested,
+    type SellLockHandoff,
+    type SellLockRelease,
+} from './utils/exitManager';
 import { withNonceLock, createNonceLockTicket, type NonceLockErrorCode, type NonceLockOptions, type NonceLockTicket } from './utils/nonceAuthority';
 import { MAX_SCAN_BLOCKS, currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from './utils/txSettle';
 import type { NonceTakeoverGrant } from './utils/nonceAuthority';
-import { insertTrade, runInTransaction, updateTradeStatus, upsertExitState, rebaselineExitState, getExitState, deleteExitState, markExitFailedHeld, resetExitFailures, updateTradeStatusById, updateTradeBlockById, getTradeById, getLpBaseline, deleteTradeById, insertExitAttempt, appendExitAttemptHash, resolveExitAttempt, markExitAttemptReorgedOut, getExitAttempt, selectUnresolvedExitAttempts, hasUnresolvedExitAttempt, selectOtherExitAttemptsOnChain, recordLandedExitSell, parseExitAttemptHashes, deleteClosedTradeExitStates } from './utils/db';
+import {
+    insertTrade,
+    runInTransaction,
+    updateTradeStatus,
+    upsertExitState,
+    rebaselineExitState,
+    getExitState,
+    deleteExitState,
+    markExitFailedHeld,
+    resetExitFailures,
+    updateTradeStatusById,
+    updateTradeBlockById,
+    getTradeById,
+    getLpBaseline,
+    deleteTradeById,
+    insertExitAttempt,
+    appendExitAttemptHash,
+    resolveExitAttempt,
+    markExitAttemptReorgedOut,
+    getExitAttempt,
+    selectUnresolvedExitAttempts,
+    hasUnresolvedExitAttempt,
+    selectOtherExitAttemptsOnChain,
+    recordLandedExitSell,
+    parseExitAttemptHashes,
+    deleteClosedTradeExitStates,
+} from './utils/db';
 import type { ExitAttemptHash, ExitAttemptKind, ExitAttemptRow, ExitAttemptState, UnresolvedExitAttempt } from './utils/db';
 import type { BroadcastHandle, FinalityHandler, FinalityOutcome, InclusionInfo, TakeoverInput } from './utils/mevStrategies/types';
 import { TakeoverLostRaceError } from './utils/mevStrategies/types';
 import { sendCtxAlert } from './utils/notifier';
+import { escapeTelegramMarkdown } from './utils/telegramMarkdown';
 import { sendTxWithRetry, escalatePrivateSell, type PrivateSellResult } from './utils/txManager';
-import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, publicFeeOverrides, type ReconcileOutcome } from './utils/mevStrategies/reconciliation';
+import {
+    reconcileInclusion,
+    buildReconcileConfig,
+    startInclusionRecheck,
+    publicFeeOverrides,
+    type ReconcileOutcome,
+} from './utils/mevStrategies/reconciliation';
 import { bundleTargetBlocks, waitPastTargetBlock } from './utils/mevStrategies/flashbots';
 import { decodeReceipt } from './utils/receiptDecoder';
 import { scanForWalletNonce } from './utils/walletNonceScan';
@@ -31,7 +80,11 @@ import { approvePrivatelyLocked, directApprovalEstimate } from './utils/privateA
 // every full-close path per CONTEXT.md D-TERMINATION. Imported under the
 // shorter `unsubscribeAntiRug` alias to read cleanly at the call site
 // (caller does not care about internal registry mechanics).
-import { unregisterAntiRugPosition as unsubscribeAntiRug, registerAntiRugPosition } from './anti-rug/detector';
+// Plan 25-17 (CLEAN-03, R4): both come from the anti-rug registry state leaf, never the detector (the
+// detector imports this module through exitTrigger and dryRunOutcomes: import cycle 1). The reorg
+// restore's re-registration goes through armAntiRugPosition, the detector's registerAntiRugPosition as
+// the detector bound it at load; unbound, it rejects (ANTIRUG_ARM_UNBOUND) into the restore's catch.
+import { unregisterAntiRugPosition as unsubscribeAntiRug, armAntiRugPosition } from './anti-rug/registry';
 import { EPOCH } from './guards/epoch';
 import { registerSingleton } from './guards/singleton';
 import { asTradeId, positionKey, positionLabel, positionLogFields, tradeRef, type PositionRef } from './utils/positionRef';
@@ -49,8 +102,8 @@ const log = logger.child({ module: 'exitEngine' });
 // ---------------------------------------------------------------------------
 
 export interface PartialTier {
-    multiple: number;  // e.g., 2.0 for "2x"
-    percent: number;   // e.g., 50 for "50%"
+    multiple: number; // e.g., 2.0 for "2x"
+    percent: number; // e.g., 50 for "50%"
 }
 
 export interface ExitConfig {
@@ -128,18 +181,18 @@ export function tierTargetKey(multiple: number): string {
 // DB row shape for exit_state table
 export interface ExitStateRow {
     trade_id: number;
-    entry_price: number | null;      // NULL while unbaselined (schema 13, D-29)
-    high_water_mark: number | null;  // NULL while unbaselined (schema 13, D-29)
-    trailing_activated: number;  // 0 or 1
-    partial_tiers_completed: string;  // JSON array of completed tier indices
-    original_token_amount: string;    // BigInt as string
+    entry_price: number | null; // NULL while unbaselined (schema 13, D-29)
+    high_water_mark: number | null; // NULL while unbaselined (schema 13, D-29)
+    trailing_activated: number; // 0 or 1
+    partial_tiers_completed: string; // JSON array of completed tier indices
+    original_token_amount: string; // BigInt as string
     urgency_start_ts: number;
-    volatility_samples: string;       // JSON array of price samples
+    volatility_samples: string; // JSON array of price samples
     probe_amount_raw?: string | null; // schema 13 (D-30): the stored probe, raw token units
-    token_decimals?: number | null;   // schema 13 (D-30): the token's decimals
-    sell_tax_bps?: number | null;     // schema 13 (D-28, 24-16): the buy's measured sell tax
+    token_decimals?: number | null; // schema 13 (D-30): the token's decimals
+    sell_tax_bps?: number | null; // schema 13 (D-28, 24-16): the buy's measured sell tax
     partial_tiers_completed_targets?: string | null; // schema 14 (D-36): completed tiers by target value (JSON of decimal strings)
-    tiers_legacy?: number;            // schema 14 (D-36): 1 for a pre-upgrade non-empty index list (partial tiers suspended)
+    tiers_legacy?: number; // schema 14 (D-36): 1 for a pre-upgrade non-empty index list (partial tiers suspended)
 }
 
 // ---------------------------------------------------------------------------
@@ -158,7 +211,7 @@ export function parsePartialSellTargets(envVal: string | undefined): PartialTier
     // <multiple>x:<percent> (the whole entry, so `2abc:50` or `2x:50pct` is refused instead of read as
     // 2 and 50), the multiple above 1 (a tier at 1x or below sells at the first tick) and the percent
     // a whole number from 1 to 99.
-    const tiers = envVal.split(',').map(entry => {
+    const tiers = envVal.split(',').map((entry) => {
         const m = /^(\d+(?:\.\d+)?)x?:(\d+)$/.exec(entry.trim());
         const multiple = m ? Number(m[1]) : NaN;
         const percent = m ? Number(m[2]) : NaN;
@@ -270,7 +323,9 @@ export class VolatilityTracker {
             if (Array.isArray(parsed)) {
                 tracker.samples = parsed.slice(-maxSamples);
             }
-        } catch { /* start fresh on corrupt data */ }
+        } catch {
+            /* start fresh on corrupt data */
+        }
         return tracker;
     }
 }
@@ -288,7 +343,7 @@ export function computeUrgencyMultiplier(urgencyStartTs: number, nowMs: number, 
     const ageMs = nowMs - urgencyStartTs;
     if (ageMs <= 0) return 1.0;
     if (ageMs >= windowMs) return 0.0;
-    return 1.0 - (ageMs / windowMs);
+    return 1.0 - ageMs / windowMs;
 }
 
 /**
@@ -311,14 +366,8 @@ export function computeEffectiveTrailingPct(
  * Get unfilled tiers that the current price multiple has reached.
  * D-08: If price gaps past multiple tiers, all are returned for combined sell.
  */
-export function getUnfilledTiers(
-    tiers: PartialTier[],
-    completedIndices: Set<number>,
-    priceMultiple: number,
-): { tier: PartialTier; index: number }[] {
-    return tiers
-        .map((tier, index) => ({ tier, index }))
-        .filter(({ tier, index }) => !completedIndices.has(index) && priceMultiple >= tier.multiple);
+export function getUnfilledTiers(tiers: PartialTier[], completedIndices: Set<number>, priceMultiple: number): { tier: PartialTier; index: number }[] {
+    return tiers.map((tier, index) => ({ tier, index })).filter(({ tier, index }) => !completedIndices.has(index) && priceMultiple >= tier.multiple);
 }
 
 /**
@@ -326,12 +375,9 @@ export function getUnfilledTiers(
  * D-07: percentage of ORIGINAL buy amount, not current balance.
  * Uses BigInt math exclusively to avoid precision loss (Pitfall 1).
  */
-export function calculatePartialSellAmount(
-    originalAmount: bigint,
-    tiers: { tier: PartialTier; index: number }[],
-): bigint {
+export function calculatePartialSellAmount(originalAmount: bigint, tiers: { tier: PartialTier; index: number }[]): bigint {
     const totalPct = tiers.reduce((sum, { tier }) => sum + tier.percent, 0);
-    return originalAmount * BigInt(totalPct) / 100n;
+    return (originalAmount * BigInt(totalPct)) / 100n;
 }
 
 /** The position reference of an exit state (its `ref`, else its trade id). */
@@ -397,8 +443,12 @@ export function deserializeExitState(row: ExitStateRow): ExitStateData {
     try {
         const parsed = row.partial_tiers_completed_targets ? JSON.parse(row.partial_tiers_completed_targets) : [];
         if (Array.isArray(parsed)) for (const t of parsed) storedTargets.push(String(t));
-    } catch { /* no targets on corrupt data */ }
-    const tiersLegacy = row.tiers_legacy === 1 || ((row.partial_tiers_completed_targets === null || row.partial_tiers_completed_targets === undefined) && legacyTierList.trim() !== '[]');
+    } catch {
+        /* no targets on corrupt data */
+    }
+    const tiersLegacy =
+        row.tiers_legacy === 1 ||
+        ((row.partial_tiers_completed_targets === null || row.partial_tiers_completed_targets === undefined) && legacyTierList.trim() !== '[]');
     const completedSet = new Set<number>();
     const matched = new Set<string>();
     if (!tiersLegacy) {
@@ -555,7 +605,11 @@ export function buildV2SellTx(
         const path = [tokenAddress, wethAddress];
         const deadline = Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC;
         const data = router.interface.encodeFunctionData('swapExactTokensForETHSupportingFeeOnTransferTokens', [
-            amount, minOut(), path, walletAddress, deadline,
+            amount,
+            minOut(),
+            path,
+            walletAddress,
+            deadline,
         ]);
         return {
             to: dex.routerAddress,
@@ -631,13 +685,23 @@ function takeoverInput(t: ExitTakeover, token?: string): TakeoverInput {
  * executePublicFallbackSell send these transactions straight to the node on a Flashbots or bloXroute chain too); a
  * private sell's takeover goes through the chain's own strategy (submitPrivateSell; the Flashbots and bloXroute takers).
  */
-async function sendAsTakeover(ctx: ChainContext, t: ExitTakeover | null, build: () => Promise<TransactionRequest>, token: string, what: 'approval' | 'sell', onSigned?: BroadcastHandle['onSigned']): Promise<string | null> {
+async function sendAsTakeover(
+    ctx: ChainContext,
+    t: ExitTakeover | null,
+    build: () => Promise<TransactionRequest>,
+    token: string,
+    what: 'approval' | 'sell',
+    onSigned?: BroadcastHandle['onSigned'],
+): Promise<string | null> {
     if (t === null) return null;
     // Read past ethers' 250 ms identical-request cache (the lender's own reads of the same nonce may be cached).
     const latest = Number(BigInt(String(await ctx.httpProvider.send('eth_getTransactionCount', [ctx.wallet.address, 'latest']))));
     if (latest > t.grant.nonce) {
         settleTakeover(t, { status: 'lost-race' });
-        ctx.log.warn({ op: 'tx.takeover.lost-race', token, nonce: t.grant.nonce, latest, what }, 'The lent nonce was consumed before this exit signed (the settling transaction mined): signing on the next nonce at the normal bid');
+        ctx.log.warn(
+            { op: 'tx.takeover.lost-race', token, nonce: t.grant.nonce, latest, what },
+            'The lent nonce was consumed before this exit signed (the settling transaction mined): signing on the next nonce at the normal bid',
+        );
         return null;
     }
     // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): a sell's takeover hash reaches its exit attempt before any send.
@@ -712,7 +776,13 @@ function exitSettleLeg(o: ExitSettleOpts): 'sell' | 'antirug-sell' {
 async function settleExitSend(
     ctx: ChainContext,
     sent: SentTransaction,
-    o: ExitSettleOpts & { what: 'approval' | 'sell'; tokenAddress: string; spender?: string; rebuild: () => Promise<TransactionRequest>; onSigned?: ExitAttemptRecorder['onSettleSigned'] },
+    o: ExitSettleOpts & {
+        what: 'approval' | 'sell';
+        tokenAddress: string;
+        spender?: string;
+        rebuild: () => Promise<TransactionRequest>;
+        onSigned?: ExitAttemptRecorder['onSettleSigned'];
+    },
 ): Promise<string> {
     const leg = exitSettleLeg(o);
     const outcome = await settleUnderLock(sent, ctx.wallet, ctx, leg, {
@@ -723,9 +793,13 @@ async function settleExitSend(
         token: o.tokenAddress,
         spender: o.spender,
         what: o.what === 'approval' ? 'exit approval' : 'exit sell',
-        antiRugUpgraded: leg === 'antirug-sell'
-            ? undefined
-            : { requested: () => antiRugUpgradeRequested(ctx.chain.name, o.tokenAddress), whenRequested: () => whenAntiRugUpgradeRequested(ctx.chain.name, o.tokenAddress) },
+        antiRugUpgraded:
+            leg === 'antirug-sell'
+                ? undefined
+                : {
+                      requested: () => antiRugUpgradeRequested(ctx.chain.name, o.tokenAddress),
+                      whenRequested: () => whenAntiRugUpgradeRequested(ctx.chain.name, o.tokenAddress),
+                  },
     });
     switch (outcome.kind) {
         case 'mined':
@@ -740,10 +814,19 @@ async function settleExitSend(
         }
         case 'nonce-consumed':
             ctx.log.warn(
-                { token: o.tokenAddress, reason: o.reason, nonce: outcome.nonce, consumedBy: outcome.hash, signedTxHash: sent.hash, op: 'exit.public.nonce-consumed' },
+                {
+                    token: o.tokenAddress,
+                    reason: o.reason,
+                    nonce: outcome.nonce,
+                    consumedBy: outcome.hash,
+                    signedTxHash: sent.hash,
+                    op: 'exit.public.nonce-consumed',
+                },
                 `Exit ${o.what}: its nonce was consumed by another transaction (not ours); deciding from the balance`,
             );
-            throw new Error(`the exit ${o.what} at nonce ${outcome.nonce} did not mine: the nonce was consumed by ${outcome.hash ?? 'a transaction the bot could not find'}`);
+            throw new Error(
+                `the exit ${o.what} at nonce ${outcome.nonce} did not mine: the nonce was consumed by ${outcome.hash ?? 'a transaction the bot could not find'}`,
+            );
         case 'preempted-by-antirug':
             throw new ExitPreemptedByAntiRug(o.what, outcome);
         case 'antirug-takeover-due':
@@ -781,7 +864,10 @@ async function sendDueTakeover(
         settle: () => undefined,
         stopOnLostRace: true,
     };
-    ctx.log.warn({ op: 'tx.takeover.upgraded-exit', token, nonce: due.nonce, what, cancelled: due.grant.hashes.map((hash) => ({ hash })) }, `Upgraded exit takes its own settling ${what} over at the anti-rug bid`);
+    ctx.log.warn(
+        { op: 'tx.takeover.upgraded-exit', token, nonce: due.nonce, what, cancelled: due.grant.hashes.map((hash) => ({ hash })) },
+        `Upgraded exit takes its own settling ${what} over at the anti-rug bid`,
+    );
     try {
         return await sendTxWithRetry(rebuild, ctx, 0, undefined, undefined, undefined, { leg: 'antirug-sell', takeover: input, publicRoute: true });
     } catch (e) {
@@ -791,8 +877,12 @@ async function sendDueTakeover(
             if (mined !== null) break;
             if (await ctx.httpProvider.getTransactionReceipt(h)) mined = h;
         }
-        if (mined === null) throw new Error(`the upgraded exit's ${what} at nonce ${due.nonce} found its nonce consumed by a transaction that is not one of its hashes`);
-        ctx.log.warn({ op: 'tx.takeover.lost-race', token, nonce: due.nonce, what, minedPriorHash: mined }, `The upgraded exit's own settling ${what} mined before its takeover: going on from chain truth`);
+        if (mined === null)
+            throw new Error(`the upgraded exit's ${what} at nonce ${due.nonce} found its nonce consumed by a transaction that is not one of its hashes`);
+        ctx.log.warn(
+            { op: 'tx.takeover.lost-race', token, nonce: due.nonce, what, minedPriorHash: mined },
+            `The upgraded exit's own settling ${what} mined before its takeover: going on from chain truth`,
+        );
         return mined;
     }
 }
@@ -832,7 +922,11 @@ export async function ensureApproval(
     // first step to sign) and is checked right before the approval is signed.
     beforeSign?.();
     {
-        const r = await approvePrivatelyLocked(ctx, tokenAddress, spender, amount, exitSettleLeg(settle), { caller: 'exitEngine.ensureApproval', publicSettle: 'caller', currentAllowance });
+        const r = await approvePrivatelyLocked(ctx, tokenAddress, spender, amount, exitSettleLeg(settle), {
+            caller: 'exitEngine.ensureApproval',
+            publicSettle: 'caller',
+            currentAllowance,
+        });
         // Plan 24-12 Task 12 (AUD-EXIT-009; OD-54, OD-17; D-52, D-04, D-05, D-57, D-58): on a public-only
         // chain the approval settles inside the caller's wallet lock through the settle helper.
         if (r.kind === 'sent-public') await settleExitSend(ctx, r.sent, { ...settle, what: 'approval', tokenAddress, spender, rebuild: r.rebuild });
@@ -901,11 +995,12 @@ export interface FullSellReport {
 export function nonceLockOptsForExit(reason: FullSellReason | 'partial-sell', step: 'approve' | 'sell', ticket?: NonceLockTicket): NonceLockOptions {
     // Plan 24-18 Task 6 (AUD-API-004, D-48, D-58 (a)): Emergency Sell All takes the priority lane with its own
     // ops (both in TAKEOVER_ELIGIBLE_OPS), at the same two acquisitions; no outer lock is ever taken around them.
-    const base: NonceLockOptions = reason === 'anti-rug' || ticket?.promoted === true
-        ? { lane: 'priority', op: step === 'approve' ? 'antirug.approve' : 'antirug.sell' }
-        : reason === 'operator-emergency'
-          ? { lane: 'priority', op: step === 'approve' ? 'operator.emergency-approve' : 'operator.emergency-sell' }
-          : { lane: 'routine', op: step === 'approve' ? 'exit.approve' : 'exit.sell' };
+    const base: NonceLockOptions =
+        reason === 'anti-rug' || ticket?.promoted === true
+            ? { lane: 'priority', op: step === 'approve' ? 'antirug.approve' : 'antirug.sell' }
+            : reason === 'operator-emergency'
+              ? { lane: 'priority', op: step === 'approve' ? 'operator.emergency-approve' : 'operator.emergency-sell' }
+              : { lane: 'routine', op: step === 'approve' ? 'exit.approve' : 'exit.sell' };
     return ticket === undefined ? base : { ...base, ticket };
 }
 
@@ -935,7 +1030,10 @@ export function exitGiveUpMs(ctx: ChainContext, reason: FullSellReason): number 
         ladder = exitLadderBudgetMs(ctx, privateAttemptBudget(reason));
     } catch (err) {
         // The exit is still attempted: a bound that cannot be computed falls back to the floor, logged.
-        ctx.log.error({ err, reason, floorMs: floor, op: 'exit.watchdog.ladder-unknown' }, 'The exit ladder bound could not be computed: the watchdog gives up at WATCHDOG_BUDGET_MS');
+        ctx.log.error(
+            { err, reason, floorMs: floor, op: 'exit.watchdog.ladder-unknown' },
+            'The exit ladder bound could not be computed: the watchdog gives up at WATCHDOG_BUDGET_MS',
+        );
         return floor;
     }
     return Math.max(floor, ladder);
@@ -1031,7 +1129,13 @@ function floorSellTaxBps(ctx: ChainContext, position: SellQuotePosition): number
     if (!sellTaxAssumedLogged.has(key)) {
         sellTaxAssumedLogged.add(key);
         ctx.log.warn(
-            { token: position.tokenAddress, ...positionLogFields(position.ref), assumedSellTaxBps: assumed, measured: measured ?? null, op: 'exit.sell-tax.assumed-max' },
+            {
+                token: position.tokenAddress,
+                ...positionLogFields(position.ref),
+                assumedSellTaxBps: assumed,
+                measured: measured ?? null,
+                op: 'exit.sell-tax.assumed-max',
+            },
             'No measured sell tax for this position: its V2 sell floor is computed net of the chain maximum sell tax the buy gate allowed',
         );
     }
@@ -1153,7 +1257,14 @@ function nullQuoteAlertCount(): number {
  * when the streak reaches EXIT_NULL_QUOTE_ALERT_COUNT (op exit.sell-quote.null-streak). Signs nothing,
  * counts no failure and never pauses routine exits: the caller returns and the next poll retries.
  */
-async function routineSellNotSent(ctx: ChainContext, tokenAddress: string, ref: PositionRef, reason: FullSellReason | 'partial-sell', amount: bigint, cause: string): Promise<void> {
+async function routineSellNotSent(
+    ctx: ChainContext,
+    tokenAddress: string,
+    ref: PositionRef,
+    reason: FullSellReason | 'partial-sell',
+    amount: bigint,
+    cause: string,
+): Promise<void> {
     const key = floorStateKey(ctx.chain.name, ref);
     const streak = (noFloorStreaks.get(key) ?? 0) + 1;
     noFloorStreaks.set(key, streak);
@@ -1166,7 +1277,7 @@ async function routineSellNotSent(ctx: ChainContext, tokenAddress: string, ref: 
         alertNoWait(
             ctx,
             `*[EXIT NOT SENT]* \`${tokenAddress}\` (${reason}): sell not sent: ${cause}; a routine sell never uses a 0 floor (D-28); ` +
-            `retrying every poll; only anti-rug may sell at 0 (anti-rug is ${ctx.chain.antiRug.liveExecute ? 'live' : 'dry-run'} on ${ctx.chain.name})`,
+                `retrying every poll; only anti-rug may sell at 0 (anti-rug is ${ctx.chain.antiRug.liveExecute ? 'live' : 'dry-run'} on ${ctx.chain.name})`,
         );
     }
     if (streak === threshold) {
@@ -1177,7 +1288,7 @@ async function routineSellNotSent(ctx: ChainContext, tokenAddress: string, ref: 
         alertNoWait(
             ctx,
             `*[EXIT SELL QUOTE]* \`${tokenAddress}\` (${reason}): ${streak} consecutive exit polls without a usable sell quote (EXIT_NULL_QUOTE_ALERT_COUNT ${threshold}). ` +
-            `The sell is still not sent and is retried every poll; a routine sell never uses a 0 floor (D-28). Check the chain RPC and the token's pool.`,
+                `The sell is still not sent and is retried every poll; a routine sell never uses a 0 floor (D-28). Check the chain RPC and the token's pool.`,
         );
     }
 }
@@ -1208,9 +1319,9 @@ async function probeQuoteNull(ctx: ChainContext, tokenAddress: string, ref: Posi
     alertNoWait(
         ctx,
         `*[EXIT PRICE]* \`${tokenAddress}\` on ${ctx.chain.name}: ${streak} consecutive exit polls without a price quote (EXIT_NULL_QUOTE_ALERT_COUNT ${threshold}). ` +
-        (baselined
-            ? 'Stop-loss, trailing and partial take-profit cannot trigger until a quote succeeds; the monitor stays armed. Check the chain RPC and the token\'s pool.'
-            : 'The position has NO price baseline yet, so stop-loss, trailing and partial take-profit are not active until a quote succeeds; the monitor stays armed and the 30-minute exit counts from the buy. Check the chain RPC and the token\'s pool.'),
+            (baselined
+                ? "Stop-loss, trailing and partial take-profit cannot trigger until a quote succeeds; the monitor stays armed. Check the chain RPC and the token's pool."
+                : "The position has NO price baseline yet, so stop-loss, trailing and partial take-profit are not active until a quote succeeds; the monitor stays armed and the 30-minute exit counts from the buy. Check the chain RPC and the token's pool."),
     );
 }
 
@@ -1220,7 +1331,10 @@ function probeQuoteOk(ctx: ChainContext, tokenAddress: string, ref: PositionRef)
     const streak = probeNullStreaks.get(key);
     if (streak === undefined) return;
     probeNullStreaks.delete(key);
-    ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), afterPolls: streak, op: 'exit.quote.recovered' }, 'A price quote again: the null-quote streak is reset');
+    ctx.log.info(
+        { token: tokenAddress, ...positionLogFields(ref), afterPolls: streak, op: 'exit.quote.recovered' },
+        'A price quote again: the null-quote streak is reset',
+    );
 }
 
 /** A usable sell quote ends the position's no-floor streak (logged when one was running). */
@@ -1229,7 +1343,10 @@ function sellQuoteUsable(ctx: ChainContext, tokenAddress: string, ref: PositionR
     const streak = noFloorStreaks.get(key);
     if (streak === undefined) return;
     noFloorStreaks.delete(key);
-    ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), afterPolls: streak, op: 'exit.sell-quote.recovered' }, 'A usable sell quote again: the no-floor streak is reset');
+    ctx.log.info(
+        { token: tokenAddress, ...positionLogFields(ref), afterPolls: streak, op: 'exit.sell-quote.recovered' },
+        'A usable sell quote again: the no-floor streak is reset',
+    );
 }
 
 /** Forget a position's floor state when its monitoring is torn down. */
@@ -1257,10 +1374,24 @@ async function adoptFallbackUpgrade(
     if (antiRugPct <= o.slippagePct) return null;
     const g = await floorAt(antiRugPct);
     if (!g.ok) {
-        ctx.log.warn({ token: o.tokenAddress, ...positionLogFields(o.ref), from: o.reason, cause: g.cause, op: 'exit.fallback.public.upgrade-requote-failed' }, 'Public fallback upgraded to anti-rug, but its requote at the anti-rug slippage failed: the routine floor is kept');
+        ctx.log.warn(
+            { token: o.tokenAddress, ...positionLogFields(o.ref), from: o.reason, cause: g.cause, op: 'exit.fallback.public.upgrade-requote-failed' },
+            'Public fallback upgraded to anti-rug, but its requote at the anti-rug slippage failed: the routine floor is kept',
+        );
         return null;
     }
-    ctx.log.warn({ token: o.tokenAddress, ...positionLogFields(o.ref), from: o.reason, quote: g.quote.toString(), minOut: g.floor.toString(), slippagePct: antiRugPct, op: 'exit.fallback.public.upgraded' }, 'Public fallback upgraded to anti-rug by an anti-rug exit of the same token: anti-rug floor and leg');
+    ctx.log.warn(
+        {
+            token: o.tokenAddress,
+            ...positionLogFields(o.ref),
+            from: o.reason,
+            quote: g.quote.toString(),
+            minOut: g.floor.toString(),
+            slippagePct: antiRugPct,
+            op: 'exit.fallback.public.upgraded',
+        },
+        'Public fallback upgraded to anti-rug by an anti-rug exit of the same token: anti-rug floor and leg',
+    );
     return { floor: g.floor, slippagePct: antiRugPct };
 }
 
@@ -1331,9 +1462,13 @@ async function executePublicFallbackSell(
 
     ctx.log.info(
         {
-            token: tokenAddress, reason, amountIn: heldBalance.toString(),
-            expectedOut: expectedOut.toString(), minOut: minOut.toString(),
-            slippagePct, op: 'exit.fallback.public.submit',
+            token: tokenAddress,
+            reason,
+            amountIn: heldBalance.toString(),
+            expectedOut: expectedOut.toString(),
+            minOut: minOut.toString(),
+            slippagePct,
+            op: 'exit.fallback.public.submit',
         },
         'Public-mempool fallback sell (private escalation did not land)',
     );
@@ -1348,50 +1483,96 @@ async function executePublicFallbackSell(
         alertNoWait(
             ctx,
             `*[EXIT FALLBACK → PUBLIC]* ${reason}: private escalation did not land — selling on the public mempool ` +
-            `(slippage ${slippagePct}%). Remediation: if this recurs at calm gas, raise MEV_SELL_MAX_PRIORITY_FEE_GWEI ` +
-            `or inspect relay inclusion.`,
+                `(slippage ${slippagePct}%). Remediation: if this recurs at calm gas, raise MEV_SELL_MAX_PRIORITY_FEE_GWEI ` +
+                `or inspect relay inclusion.`,
         );
     };
 
     // Approval (nonce-locked). Only fires when the current allowance is short.
     const currentAllowance: bigint = await token.allowance(ctx.wallet.address, dex.routerAddress);
     if (currentAllowance < heldBalance) {
-        await withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
-            // Plan 24-12 Task 10 (D-57; plan check round 3): every exit acquisition body reads its
-            // takeover grant first, whatever its call-time reason (a promoted waiter can hold one).
-            const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
-            const buildApprove = async (): Promise<TransactionRequest> => ({ ...(await token.approve.populateTransaction(dex.routerAddress, heldBalance)), from: undefined });
-            if (takeover !== null && (await sendAsTakeover(ctx, takeover, buildApprove, tokenAddress, 'approval')) !== null) {
-                sent();
-                return;
-            }
-            // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31, D-17): the fallback's approval precedes a public
-            // sell, so it stays public (it announces nothing the sell itself does not, and needs no relay
-            // that may be the reason the private leg missed), capped by the exit leg's total ceiling.
-            const approveLeg = exitSettleLeg({ reason, ticket: lockOpts.ticket });
-            // AUD-EXIT-024 (OD-37, D-31): as in approvePrivatelyLocked, reset first only when the token
-            // needs it: over a non-zero allowance the direct approval is estimated, and on an execution
-            // revert or a failed estimate approve(router, 0) is sent (public, capped, D-92) and settled
-            // before approve(router, held).
-            if (currentAllowance > 0n) {
-                const estimate = await directApprovalEstimate(ctx, tokenAddress, dex.routerAddress, heldBalance);
-                if (estimate === 'ok') {
-                    ctx.log.info({ op: 'approval.direct', token: tokenAddress, spender: dex.routerAddress, current: currentAllowance.toString(), amount: heldBalance.toString(), caller: 'exitEngine.publicFallback' }, 'Fallback approval over a short non-zero allowance: the direct approval estimates, sent alone');
-                } else {
-                    ctx.log.info({ op: 'approval.reset-first', token: tokenAddress, spender: dex.routerAddress, current: currentAllowance.toString(), amount: heldBalance.toString(), estimate, caller: 'exitEngine.publicFallback' }, 'Fallback approval over a short non-zero allowance: the direct approval would not execute here, so the allowance is reset to 0 first');
-                    const zeroFees = await publicFeeOverrides(ctx, approveLeg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
-                    const zeroTx = await token.approve(dex.routerAddress, 0n, zeroFees);
+        await withNonceLock(
+            ctx.chain.name,
+            ctx.wallet.address,
+            async () => {
+                // Plan 24-12 Task 10 (D-57; plan check round 3): every exit acquisition body reads its
+                // takeover grant first, whatever its call-time reason (a promoted waiter can hold one).
+                const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
+                const buildApprove = async (): Promise<TransactionRequest> => ({
+                    ...(await token.approve.populateTransaction(dex.routerAddress, heldBalance)),
+                    from: undefined,
+                });
+                if (takeover !== null && (await sendAsTakeover(ctx, takeover, buildApprove, tokenAddress, 'approval')) !== null) {
                     sent();
-                    const buildZero = async (): Promise<TransactionRequest> => ({ ...(await token.approve.populateTransaction(dex.routerAddress, 0n)), from: undefined });
-                    await settleExitSend(ctx, zeroTx, { reason, ticket: lockOpts.ticket, what: 'approval', tokenAddress, spender: dex.routerAddress, rebuild: buildZero });
+                    return;
                 }
-            }
-            const approveFees = await publicFeeOverrides(ctx, approveLeg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
-            const approveTx = await token.approve(dex.routerAddress, heldBalance, approveFees);
-            sent();
-            // Plan 24-12 Task 12 (AUD-EXIT-009; D-04, D-05, D-57, D-58): settled through the settle helper.
-            await settleExitSend(ctx, approveTx, { reason, ticket: lockOpts.ticket, what: 'approval', tokenAddress, spender: dex.routerAddress, rebuild: buildApprove });
-        }, { ...nonceLockOptsForExit(reason, 'approve', lockOpts.ticket), ...lockOpts });
+                // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31, D-17): the fallback's approval precedes a public
+                // sell, so it stays public (it announces nothing the sell itself does not, and needs no relay
+                // that may be the reason the private leg missed), capped by the exit leg's total ceiling.
+                const approveLeg = exitSettleLeg({ reason, ticket: lockOpts.ticket });
+                // AUD-EXIT-024 (OD-37, D-31): as in approvePrivatelyLocked, reset first only when the token
+                // needs it: over a non-zero allowance the direct approval is estimated, and on an execution
+                // revert or a failed estimate approve(router, 0) is sent (public, capped, D-92) and settled
+                // before approve(router, held).
+                if (currentAllowance > 0n) {
+                    const estimate = await directApprovalEstimate(ctx, tokenAddress, dex.routerAddress, heldBalance);
+                    if (estimate === 'ok') {
+                        ctx.log.info(
+                            {
+                                op: 'approval.direct',
+                                token: tokenAddress,
+                                spender: dex.routerAddress,
+                                current: currentAllowance.toString(),
+                                amount: heldBalance.toString(),
+                                caller: 'exitEngine.publicFallback',
+                            },
+                            'Fallback approval over a short non-zero allowance: the direct approval estimates, sent alone',
+                        );
+                    } else {
+                        ctx.log.info(
+                            {
+                                op: 'approval.reset-first',
+                                token: tokenAddress,
+                                spender: dex.routerAddress,
+                                current: currentAllowance.toString(),
+                                amount: heldBalance.toString(),
+                                estimate,
+                                caller: 'exitEngine.publicFallback',
+                            },
+                            'Fallback approval over a short non-zero allowance: the direct approval would not execute here, so the allowance is reset to 0 first',
+                        );
+                        const zeroFees = await publicFeeOverrides(ctx, approveLeg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
+                        const zeroTx = await token.approve(dex.routerAddress, 0n, zeroFees);
+                        sent();
+                        const buildZero = async (): Promise<TransactionRequest> => ({
+                            ...(await token.approve.populateTransaction(dex.routerAddress, 0n)),
+                            from: undefined,
+                        });
+                        await settleExitSend(ctx, zeroTx, {
+                            reason,
+                            ticket: lockOpts.ticket,
+                            what: 'approval',
+                            tokenAddress,
+                            spender: dex.routerAddress,
+                            rebuild: buildZero,
+                        });
+                    }
+                }
+                const approveFees = await publicFeeOverrides(ctx, approveLeg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
+                const approveTx = await token.approve(dex.routerAddress, heldBalance, approveFees);
+                sent();
+                // Plan 24-12 Task 12 (AUD-EXIT-009; D-04, D-05, D-57, D-58): settled through the settle helper.
+                await settleExitSend(ctx, approveTx, {
+                    reason,
+                    ticket: lockOpts.ticket,
+                    what: 'approval',
+                    tokenAddress,
+                    spender: dex.routerAddress,
+                    rebuild: buildApprove,
+                });
+            },
+            { ...nonceLockOptsForExit(reason, 'approve', lockOpts.ticket), ...lockOpts },
+        );
         // Plan 24-16 Task 6 (AUD-EXIT-011, OD-43, D-32): the approval waited (a bounded settle) while the
         // pool may have moved, so the floor's quote is taken again now, right before the swap.
         // Plan 24-27 (AUD-EXIT-030, D-250): the requote refuses a 0 floor too.
@@ -1399,7 +1580,16 @@ async function executePublicFallbackSell(
         if (!f.ok) return refuse(f.cause, 'v2-public-fallback-requote');
         minOut = f.floor;
         ctx.log.info(
-            { token: tokenAddress, reason, amountIn: heldBalance.toString(), preApproveQuote: expectedOut.toString(), quote: f.quote.toString(), minOut: minOut.toString(), slippagePct, op: 'exit.fallback.public.requoted' },
+            {
+                token: tokenAddress,
+                reason,
+                amountIn: heldBalance.toString(),
+                preApproveQuote: expectedOut.toString(),
+                quote: f.quote.toString(),
+                minOut: minOut.toString(),
+                slippagePct,
+                op: 'exit.fallback.public.requoted',
+            },
             'Public fallback floor taken again after its approval settled (D-32)',
         );
     }
@@ -1407,67 +1597,119 @@ async function executePublicFallbackSell(
     // The swap (nonce-locked). Fee-on-transfer-safe variant + a generous deadline
     // (promoted from recover-sell-ladys.ts:76-80).
     const deadline = Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
-    const txHash = await withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
-        // Plan 24-12 Task 10 (D-57): the takeover grant first (see the approval body above).
-        const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
-        // Plan 24-27 Task 5 (AUD-EXIT-037, WR-12): an anti-rug exit of the token may have promoted this routine
-        // exit since the fallback began (its quote, its approval, its wait for this lock). The swap is then an
-        // anti-rug sell: its floor is taken again at the anti-rug slippage, and it is priced on the anti-rug leg.
-        const upgraded = await adoptFallbackUpgrade(ctx, { reason, ticket: lockOpts.ticket, tokenAddress, ref, slippagePct }, (pct) => floorFor(heldBalance, pct));
-        if (upgraded !== null) {
-            slippagePct = upgraded.slippagePct;
-            minOut = upgraded.floor;
-        }
-        if (takeover !== null) {
-            // Plan 24-17 Task 10 (D-57): the taker's attempt records the stuck hashes it races (contested).
-            rec?.contest(takeover.payload.hashes);
-            const taken = await sendAsTakeover(ctx, takeover, async () => ({ ...(await router.swapExactTokensForETHSupportingFeeOnTransferTokens.populateTransaction(heldBalance, minOut, path, ctx.wallet.address, deadline)), from: undefined }), tokenAddress, 'sell', sellSigned);
-            rec?.clearContest();
-            if (taken !== null) {
-                sent();
-                ctx.log.info({ token: tokenAddress, reason, txHash: taken, op: 'exit.fallback.public.mined' }, 'Public-mempool fallback sell mined (on the lent nonce)');
-                return taken;
+    const txHash = await withNonceLock(
+        ctx.chain.name,
+        ctx.wallet.address,
+        async () => {
+            // Plan 24-12 Task 10 (D-57): the takeover grant first (see the approval body above).
+            const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
+            // Plan 24-27 Task 5 (AUD-EXIT-037, WR-12): an anti-rug exit of the token may have promoted this routine
+            // exit since the fallback began (its quote, its approval, its wait for this lock). The swap is then an
+            // anti-rug sell: its floor is taken again at the anti-rug slippage, and it is priced on the anti-rug leg.
+            const upgraded = await adoptFallbackUpgrade(ctx, { reason, ticket: lockOpts.ticket, tokenAddress, ref, slippagePct }, (pct) =>
+                floorFor(heldBalance, pct),
+            );
+            if (upgraded !== null) {
+                slippagePct = upgraded.slippagePct;
+                minOut = upgraded.floor;
             }
-        }
-        // AUD-TX-019 (OD-55, D-17): the fee ethers would fill, clamped to the leg's total gas-price
-        // ceiling (the anti-rug one for an anti-rug exit, or a routine one promoted to it, AUD-EXIT-037); above it
-        // the sell is not sent (alerted).
-        const feeOverrides = await publicFeeOverrides(ctx, exitSettleLeg({ reason, ticket: lockOpts.ticket }), { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
-        // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): signed, recorded in the exit attempt, then broadcast.
-        // The steps the wallet's own sendTransaction runs (populate, drop `from`, sign, broadcast through the
-        // wallet's provider), so the signed bytes and the RPC calls are the same, with the signed hash reported to
-        // the exit attempt in between (a throw there broadcasts nothing).
-        const swapReq = await router.swapExactTokensForETHSupportingFeeOnTransferTokens.populateTransaction(heldBalance, minOut, path, ctx.wallet.address, deadline, feeOverrides);
-        const swapPop = await ctx.wallet.populateTransaction(swapReq);
-        delete swapPop.from;
-        const swapRaw = await ctx.wallet.signTransaction(ethers.Transaction.from(swapPop));
-        sellSigned({ hash: ethers.keccak256(swapRaw), nonce: Number(swapPop.nonce) });
-        if (!ctx.wallet.provider) throw new Error('the wallet has no provider to broadcast the fallback sell through');
-        const stx = await ctx.wallet.provider.broadcastTransaction(swapRaw);
-        sent();
-        // Plan 24-12 Task 12 (AUD-EXIT-009, AUD-EXIT-010; OD-54, OD-42; D-04, D-05, D-36, D-57, D-58): the
-        // fallback sell settles through the settle helper (was an unbounded wait() whose errors fell into
-        // the generic catch): our own repriced copy that mined is our sell under its hash, a status-0
-        // receipt is recorded as a revert naming its hash. An upgraded routine exit (antirug-takeover-due)
-        // takes its own stuck sell over with a sell rebuilt with anti-rug settings: a fresh quote and the
-        // anti-rug slippage floor (MEV_SELL_ANTIRUG_SLIPPAGE_PCT), for the balance still held. Plan 24-27
-        // (AUD-EXIT-030, AUD-EXIT-031, D-250): floored at the net-of-tax quote and never 0, as the V3
-        // fallback's rebuild (no usable floor means no rebuild).
-        const rebuildAntiRug = async (): Promise<TransactionRequest> => {
-            const held: bigint = await token.balanceOf(ctx.wallet.address);
-            const g = await floorFor(held, fallbackSlippagePct('anti-rug'));
-            if (!g.ok) throw new Error(`the V2 fallback rebuild has no usable floor: ${g.cause}`);
-            const antiRugMinOut = g.floor;
-            const antiRugDeadline = Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
-            return { ...(await router.swapExactTokensForETHSupportingFeeOnTransferTokens.populateTransaction(held, antiRugMinOut, path, ctx.wallet.address, antiRugDeadline)), from: undefined };
-        };
-        const minedHash = await settleExitSend(ctx, stx, { reason, ticket: lockOpts.ticket, what: 'sell', tokenAddress, rebuild: rebuildAntiRug, onSigned: rec?.onSettleSigned });
-        ctx.log.info(
-            { token: tokenAddress, reason, txHash: minedHash, signedTxHash: stx.hash, op: 'exit.fallback.public.mined' },
-            'Public-mempool fallback sell mined',
-        );
-        return minedHash;
-    }, { ...nonceLockOptsForExit(reason, 'sell', lockOpts.ticket), ...lockOpts });
+            if (takeover !== null) {
+                // Plan 24-17 Task 10 (D-57): the taker's attempt records the stuck hashes it races (contested).
+                rec?.contest(takeover.payload.hashes);
+                const taken = await sendAsTakeover(
+                    ctx,
+                    takeover,
+                    async () => ({
+                        ...(await router.swapExactTokensForETHSupportingFeeOnTransferTokens.populateTransaction(
+                            heldBalance,
+                            minOut,
+                            path,
+                            ctx.wallet.address,
+                            deadline,
+                        )),
+                        from: undefined,
+                    }),
+                    tokenAddress,
+                    'sell',
+                    sellSigned,
+                );
+                rec?.clearContest();
+                if (taken !== null) {
+                    sent();
+                    ctx.log.info(
+                        { token: tokenAddress, reason, txHash: taken, op: 'exit.fallback.public.mined' },
+                        'Public-mempool fallback sell mined (on the lent nonce)',
+                    );
+                    return taken;
+                }
+            }
+            // AUD-TX-019 (OD-55, D-17): the fee ethers would fill, clamped to the leg's total gas-price
+            // ceiling (the anti-rug one for an anti-rug exit, or a routine one promoted to it, AUD-EXIT-037); above it
+            // the sell is not sent (alerted).
+            const feeOverrides = await publicFeeOverrides(ctx, exitSettleLeg({ reason, ticket: lockOpts.ticket }), {
+                alert: (m) => sendCtxAlert(ctx, m),
+                logSink: ctx.log,
+            });
+            // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): signed, recorded in the exit attempt, then broadcast.
+            // The steps the wallet's own sendTransaction runs (populate, drop `from`, sign, broadcast through the
+            // wallet's provider), so the signed bytes and the RPC calls are the same, with the signed hash reported to
+            // the exit attempt in between (a throw there broadcasts nothing).
+            const swapReq = await router.swapExactTokensForETHSupportingFeeOnTransferTokens.populateTransaction(
+                heldBalance,
+                minOut,
+                path,
+                ctx.wallet.address,
+                deadline,
+                feeOverrides,
+            );
+            const swapPop = await ctx.wallet.populateTransaction(swapReq);
+            delete swapPop.from;
+            const swapRaw = await ctx.wallet.signTransaction(ethers.Transaction.from(swapPop));
+            sellSigned({ hash: ethers.keccak256(swapRaw), nonce: Number(swapPop.nonce) });
+            if (!ctx.wallet.provider) throw new Error('the wallet has no provider to broadcast the fallback sell through');
+            const stx = await ctx.wallet.provider.broadcastTransaction(swapRaw);
+            sent();
+            // Plan 24-12 Task 12 (AUD-EXIT-009, AUD-EXIT-010; OD-54, OD-42; D-04, D-05, D-36, D-57, D-58): the
+            // fallback sell settles through the settle helper (was an unbounded wait() whose errors fell into
+            // the generic catch): our own repriced copy that mined is our sell under its hash, a status-0
+            // receipt is recorded as a revert naming its hash. An upgraded routine exit (antirug-takeover-due)
+            // takes its own stuck sell over with a sell rebuilt with anti-rug settings: a fresh quote and the
+            // anti-rug slippage floor (MEV_SELL_ANTIRUG_SLIPPAGE_PCT), for the balance still held. Plan 24-27
+            // (AUD-EXIT-030, AUD-EXIT-031, D-250): floored at the net-of-tax quote and never 0, as the V3
+            // fallback's rebuild (no usable floor means no rebuild).
+            const rebuildAntiRug = async (): Promise<TransactionRequest> => {
+                const held: bigint = await token.balanceOf(ctx.wallet.address);
+                const g = await floorFor(held, fallbackSlippagePct('anti-rug'));
+                if (!g.ok) throw new Error(`the V2 fallback rebuild has no usable floor: ${g.cause}`);
+                const antiRugMinOut = g.floor;
+                const antiRugDeadline = Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
+                return {
+                    ...(await router.swapExactTokensForETHSupportingFeeOnTransferTokens.populateTransaction(
+                        held,
+                        antiRugMinOut,
+                        path,
+                        ctx.wallet.address,
+                        antiRugDeadline,
+                    )),
+                    from: undefined,
+                };
+            };
+            const minedHash = await settleExitSend(ctx, stx, {
+                reason,
+                ticket: lockOpts.ticket,
+                what: 'sell',
+                tokenAddress,
+                rebuild: rebuildAntiRug,
+                onSigned: rec?.onSettleSigned,
+            });
+            ctx.log.info(
+                { token: tokenAddress, reason, txHash: minedHash, signedTxHash: stx.hash, op: 'exit.fallback.public.mined' },
+                'Public-mempool fallback sell mined',
+            );
+            return minedHash;
+        },
+        { ...nonceLockOptsForExit(reason, 'sell', lockOpts.ticket), ...lockOpts },
+    );
     return { sent: true, hash: txHash };
 }
 
@@ -1527,7 +1769,16 @@ async function executePublicFallbackSellV3(
     let f = await floorFor(heldBalance);
     if (!f.ok) return refuse(f.cause, 'v3-public-fallback');
     ctx.log.info(
-        { token: tokenAddress, reason, dexType: 'v3', amountIn: heldBalance.toString(), expectedOut: f.quote.toString(), minOut: f.floor.toString(), slippagePct, op: 'exit.fallback.public.submit' },
+        {
+            token: tokenAddress,
+            reason,
+            dexType: 'v3',
+            amountIn: heldBalance.toString(),
+            expectedOut: f.quote.toString(),
+            minOut: f.floor.toString(),
+            slippagePct,
+            op: 'exit.fallback.public.submit',
+        },
         'Public-mempool fallback sell (V3; private escalation did not land)',
     );
     let fallbackAnnounced = false;
@@ -1538,8 +1789,8 @@ async function executePublicFallbackSellV3(
         alertNoWait(
             ctx,
             `*[EXIT FALLBACK → PUBLIC]* ${reason}: V3 private escalation did not land — selling on the public mempool ` +
-            `(exactInputSingle, slippage ${slippagePct}%). Remediation: if this recurs at calm gas, raise MEV_SELL_MAX_PRIORITY_FEE_GWEI ` +
-            `or inspect relay inclusion.`,
+                `(exactInputSingle, slippage ${slippagePct}%). Remediation: if this recurs at calm gas, raise MEV_SELL_MAX_PRIORITY_FEE_GWEI ` +
+                `or inspect relay inclusion.`,
         );
     };
 
@@ -1547,96 +1798,173 @@ async function executePublicFallbackSellV3(
     // spender, so it is usually in place; it fires only when the allowance is short.
     const currentAllowance: bigint = await token.allowance(ctx.wallet.address, dex.swapRouterAddress);
     if (currentAllowance < heldBalance) {
-        await withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
-            const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
-            const buildApprove = async (): Promise<TransactionRequest> => ({ ...(await token.approve.populateTransaction(dex.swapRouterAddress, heldBalance)), from: undefined });
-            if (takeover !== null && (await sendAsTakeover(ctx, takeover, buildApprove, tokenAddress, 'approval')) !== null) {
-                sent();
-                return;
-            }
-            const approveLeg = exitSettleLeg({ reason, ticket: lockOpts.ticket });
-            if (currentAllowance > 0n) {
-                const estimate = await directApprovalEstimate(ctx, tokenAddress, dex.swapRouterAddress, heldBalance);
-                if (estimate !== 'ok') {
-                    ctx.log.info({ op: 'approval.reset-first', token: tokenAddress, spender: dex.swapRouterAddress, current: currentAllowance.toString(), amount: heldBalance.toString(), estimate, caller: 'exitEngine.publicFallbackV3' }, 'V3 fallback approval over a short non-zero allowance: reset to 0 first');
-                    const zeroFees = await publicFeeOverrides(ctx, approveLeg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
-                    const zeroTx = await token.approve(dex.swapRouterAddress, 0n, zeroFees);
+        await withNonceLock(
+            ctx.chain.name,
+            ctx.wallet.address,
+            async () => {
+                const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
+                const buildApprove = async (): Promise<TransactionRequest> => ({
+                    ...(await token.approve.populateTransaction(dex.swapRouterAddress, heldBalance)),
+                    from: undefined,
+                });
+                if (takeover !== null && (await sendAsTakeover(ctx, takeover, buildApprove, tokenAddress, 'approval')) !== null) {
                     sent();
-                    const buildZero = async (): Promise<TransactionRequest> => ({ ...(await token.approve.populateTransaction(dex.swapRouterAddress, 0n)), from: undefined });
-                    await settleExitSend(ctx, zeroTx, { reason, ticket: lockOpts.ticket, what: 'approval', tokenAddress, spender: dex.swapRouterAddress, rebuild: buildZero });
+                    return;
                 }
-            }
-            const approveFees = await publicFeeOverrides(ctx, approveLeg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
-            const approveTx = await token.approve(dex.swapRouterAddress, heldBalance, approveFees);
-            sent();
-            await settleExitSend(ctx, approveTx, { reason, ticket: lockOpts.ticket, what: 'approval', tokenAddress, spender: dex.swapRouterAddress, rebuild: buildApprove });
-        }, { ...nonceLockOptsForExit(reason, 'approve', lockOpts.ticket), ...lockOpts });
+                const approveLeg = exitSettleLeg({ reason, ticket: lockOpts.ticket });
+                if (currentAllowance > 0n) {
+                    const estimate = await directApprovalEstimate(ctx, tokenAddress, dex.swapRouterAddress, heldBalance);
+                    if (estimate !== 'ok') {
+                        ctx.log.info(
+                            {
+                                op: 'approval.reset-first',
+                                token: tokenAddress,
+                                spender: dex.swapRouterAddress,
+                                current: currentAllowance.toString(),
+                                amount: heldBalance.toString(),
+                                estimate,
+                                caller: 'exitEngine.publicFallbackV3',
+                            },
+                            'V3 fallback approval over a short non-zero allowance: reset to 0 first',
+                        );
+                        const zeroFees = await publicFeeOverrides(ctx, approveLeg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
+                        const zeroTx = await token.approve(dex.swapRouterAddress, 0n, zeroFees);
+                        sent();
+                        const buildZero = async (): Promise<TransactionRequest> => ({
+                            ...(await token.approve.populateTransaction(dex.swapRouterAddress, 0n)),
+                            from: undefined,
+                        });
+                        await settleExitSend(ctx, zeroTx, {
+                            reason,
+                            ticket: lockOpts.ticket,
+                            what: 'approval',
+                            tokenAddress,
+                            spender: dex.swapRouterAddress,
+                            rebuild: buildZero,
+                        });
+                    }
+                }
+                const approveFees = await publicFeeOverrides(ctx, approveLeg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
+                const approveTx = await token.approve(dex.swapRouterAddress, heldBalance, approveFees);
+                sent();
+                await settleExitSend(ctx, approveTx, {
+                    reason,
+                    ticket: lockOpts.ticket,
+                    what: 'approval',
+                    tokenAddress,
+                    spender: dex.swapRouterAddress,
+                    rebuild: buildApprove,
+                });
+            },
+            { ...nonceLockOptsForExit(reason, 'approve', lockOpts.ticket), ...lockOpts },
+        );
         // D-32: the approval waited while the pool may have moved, so the floor's quote is taken again.
         f = await floorFor(heldBalance);
         if (!f.ok) return refuse(f.cause, 'v3-public-fallback-requote');
         ctx.log.info(
-            { token: tokenAddress, reason, dexType: 'v3', amountIn: heldBalance.toString(), quote: f.quote.toString(), minOut: f.floor.toString(), slippagePct, op: 'exit.fallback.public.requoted' },
+            {
+                token: tokenAddress,
+                reason,
+                dexType: 'v3',
+                amountIn: heldBalance.toString(),
+                quote: f.quote.toString(),
+                minOut: f.floor.toString(),
+                slippagePct,
+                op: 'exit.fallback.public.requoted',
+            },
             'V3 public fallback floor taken again after its approval settled (D-32)',
         );
     }
     let minOut = f.floor;
     const swapRouter = new Contract(dex.swapRouterAddress, V3_SWAP_ROUTER_ABI, ctx.wallet);
     const swapData = (amountIn: bigint, amountOutMinimum: bigint): string =>
-        swapRouter.interface.encodeFunctionData('exactInputSingle', [{
-            tokenIn: tokenAddress,
-            tokenOut: ctx.chain.wethAddress,
-            fee: feeTier,
-            recipient: ctx.wallet.address,
-            amountIn,
-            amountOutMinimum,
-            sqrtPriceLimitX96: 0n,
-        }]);
+        swapRouter.interface.encodeFunctionData('exactInputSingle', [
+            {
+                tokenIn: tokenAddress,
+                tokenOut: ctx.chain.wethAddress,
+                fee: feeTier,
+                recipient: ctx.wallet.address,
+                amountIn,
+                amountOutMinimum,
+                sqrtPriceLimitX96: 0n,
+            },
+        ]);
     const deadline = Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
-    const hash = await withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
-        // D-57: the takeover grant first, whatever the call-time reason.
-        const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
-        // AUD-EXIT-037 (WR-12): a promotion since the fallback began makes this swap an anti-rug sell (see the V2 fallback).
-        const upgraded = await adoptFallbackUpgrade(ctx, { reason, ticket: lockOpts.ticket, tokenAddress, ref, slippagePct }, (pct) => floorFor(heldBalance, pct));
-        if (upgraded !== null) {
-            slippagePct = upgraded.slippagePct;
-            minOut = upgraded.floor;
-        }
-        if (takeover !== null) {
-            rec?.contest(takeover.payload.hashes);
-            const taken = await sendAsTakeover(ctx, takeover, async () => ({ ...(await swapRouter.multicall.populateTransaction(deadline, [swapData(heldBalance, minOut)])), from: undefined }), tokenAddress, 'sell', sellSigned);
-            rec?.clearContest();
-            if (taken !== null) {
-                sent();
-                ctx.log.info({ token: tokenAddress, reason, dexType: 'v3', txHash: taken, op: 'exit.fallback.public.mined' }, 'V3 public-mempool fallback sell mined (on the lent nonce)');
-                return taken;
+    const hash = await withNonceLock(
+        ctx.chain.name,
+        ctx.wallet.address,
+        async () => {
+            // D-57: the takeover grant first, whatever the call-time reason.
+            const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
+            // AUD-EXIT-037 (WR-12): a promotion since the fallback began makes this swap an anti-rug sell (see the V2 fallback).
+            const upgraded = await adoptFallbackUpgrade(ctx, { reason, ticket: lockOpts.ticket, tokenAddress, ref, slippagePct }, (pct) =>
+                floorFor(heldBalance, pct),
+            );
+            if (upgraded !== null) {
+                slippagePct = upgraded.slippagePct;
+                minOut = upgraded.floor;
             }
-        }
-        const feeOverrides = await publicFeeOverrides(ctx, exitSettleLeg({ reason, ticket: lockOpts.ticket }), { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
-        // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): signed, recorded in the exit attempt, then broadcast (the wallet's
-        // own sendTransaction steps, as the V2 fallback).
-        const swapReq = await swapRouter.multicall.populateTransaction(deadline, [swapData(heldBalance, minOut)], feeOverrides);
-        const swapPop = await ctx.wallet.populateTransaction(swapReq);
-        delete swapPop.from;
-        const swapRaw = await ctx.wallet.signTransaction(ethers.Transaction.from(swapPop));
-        sellSigned({ hash: ethers.keccak256(swapRaw), nonce: Number(swapPop.nonce) });
-        if (!ctx.wallet.provider) throw new Error('the wallet has no provider to broadcast the V3 fallback sell through');
-        const stx = await ctx.wallet.provider.broadcastTransaction(swapRaw);
-        sent();
-        // An upgraded routine exit takes its own stuck sell over with a sell rebuilt with anti-rug
-        // settings: the balance still held, a fresh quote, the anti-rug slippage floor (never 0: no
-        // usable quote means no rebuild).
-        const rebuildAntiRug = async (): Promise<TransactionRequest> => {
-            const held: bigint = await token.balanceOf(ctx.wallet.address);
-            const quote = await sellQuoteForFloor(ctx, position, held);
-            if (quote === null) throw new Error('the V3 fallback rebuild has no usable quote for its floor');
-            const antiRugFloor = floorFromQuote(quote, pctToBps(Math.min(fallbackSlippagePct('anti-rug'), 99)));
-            const antiRugDeadline = Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
-            return { ...(await swapRouter.multicall.populateTransaction(antiRugDeadline, [swapData(held, antiRugFloor)])), from: undefined };
-        };
-        const minedHash = await settleExitSend(ctx, stx, { reason, ticket: lockOpts.ticket, what: 'sell', tokenAddress, rebuild: rebuildAntiRug, onSigned: rec?.onSettleSigned });
-        ctx.log.info({ token: tokenAddress, reason, dexType: 'v3', txHash: minedHash, signedTxHash: stx.hash, op: 'exit.fallback.public.mined' }, 'V3 public-mempool fallback sell mined');
-        return minedHash;
-    }, { ...nonceLockOptsForExit(reason, 'sell', lockOpts.ticket), ...lockOpts });
+            if (takeover !== null) {
+                rec?.contest(takeover.payload.hashes);
+                const taken = await sendAsTakeover(
+                    ctx,
+                    takeover,
+                    async () => ({ ...(await swapRouter.multicall.populateTransaction(deadline, [swapData(heldBalance, minOut)])), from: undefined }),
+                    tokenAddress,
+                    'sell',
+                    sellSigned,
+                );
+                rec?.clearContest();
+                if (taken !== null) {
+                    sent();
+                    ctx.log.info(
+                        { token: tokenAddress, reason, dexType: 'v3', txHash: taken, op: 'exit.fallback.public.mined' },
+                        'V3 public-mempool fallback sell mined (on the lent nonce)',
+                    );
+                    return taken;
+                }
+            }
+            const feeOverrides = await publicFeeOverrides(ctx, exitSettleLeg({ reason, ticket: lockOpts.ticket }), {
+                alert: (m) => sendCtxAlert(ctx, m),
+                logSink: ctx.log,
+            });
+            // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): signed, recorded in the exit attempt, then broadcast (the wallet's
+            // own sendTransaction steps, as the V2 fallback).
+            const swapReq = await swapRouter.multicall.populateTransaction(deadline, [swapData(heldBalance, minOut)], feeOverrides);
+            const swapPop = await ctx.wallet.populateTransaction(swapReq);
+            delete swapPop.from;
+            const swapRaw = await ctx.wallet.signTransaction(ethers.Transaction.from(swapPop));
+            sellSigned({ hash: ethers.keccak256(swapRaw), nonce: Number(swapPop.nonce) });
+            if (!ctx.wallet.provider) throw new Error('the wallet has no provider to broadcast the V3 fallback sell through');
+            const stx = await ctx.wallet.provider.broadcastTransaction(swapRaw);
+            sent();
+            // An upgraded routine exit takes its own stuck sell over with a sell rebuilt with anti-rug
+            // settings: the balance still held, a fresh quote, the anti-rug slippage floor (never 0: no
+            // usable quote means no rebuild).
+            const rebuildAntiRug = async (): Promise<TransactionRequest> => {
+                const held: bigint = await token.balanceOf(ctx.wallet.address);
+                const quote = await sellQuoteForFloor(ctx, position, held);
+                if (quote === null) throw new Error('the V3 fallback rebuild has no usable quote for its floor');
+                const antiRugFloor = floorFromQuote(quote, pctToBps(Math.min(fallbackSlippagePct('anti-rug'), 99)));
+                const antiRugDeadline = Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
+                return { ...(await swapRouter.multicall.populateTransaction(antiRugDeadline, [swapData(held, antiRugFloor)])), from: undefined };
+            };
+            const minedHash = await settleExitSend(ctx, stx, {
+                reason,
+                ticket: lockOpts.ticket,
+                what: 'sell',
+                tokenAddress,
+                rebuild: rebuildAntiRug,
+                onSigned: rec?.onSettleSigned,
+            });
+            ctx.log.info(
+                { token: tokenAddress, reason, dexType: 'v3', txHash: minedHash, signedTxHash: stx.hash, op: 'exit.fallback.public.mined' },
+                'V3 public-mempool fallback sell mined',
+            );
+            return minedHash;
+        },
+        { ...nonceLockOptsForExit(reason, 'sell', lockOpts.ticket), ...lockOpts },
+    );
     return { sent: true, hash };
 }
 
@@ -1745,7 +2073,10 @@ async function readPositionDecimals(ctx: ChainContext, tokenAddress: string, ref
         );
         if (!positionDecimalsAlerted.has(key)) {
             positionDecimalsAlerted.add(key);
-            alertNoWait(ctx, `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}): the token's decimals could not be read, so no remaining balance is treated as dust; the position stays monitored until its balance reads 0.`);
+            alertNoWait(
+                ctx,
+                `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}): the token's decimals could not be read, so no remaining balance is treated as dust; the position stays monitored until its balance reads 0.`,
+            );
         }
         return null;
     }
@@ -1771,7 +2102,10 @@ async function readProbeDecimals(ctx: ChainContext, tokenAddress: string, ref: P
         probeDecimals.set(key, decimals);
         return decimals;
     } catch (err) {
-        ctx.log.warn({ err, token: tokenAddress, ...positionLogFields(ref), op: 'exit.price.decimals-unknown' }, 'Could not read the token decimals for the exit price: no usable price this poll');
+        ctx.log.warn(
+            { err, token: tokenAddress, ...positionLogFields(ref), op: 'exit.price.decimals-unknown' },
+            'Could not read the token decimals for the exit price: no usable price this poll',
+        );
         return null;
     }
 }
@@ -1797,7 +2131,7 @@ function legacyTiersSuspended(ctx: ChainContext, tokenAddress: string, state: Ex
     alertNoWait(
         ctx,
         `\`${tokenAddress}\` on ${ctx.chain.name}: partial take-profit sells are suspended because its completed-tier record from before this upgrade cannot be matched to target values; ` +
-        `stop-loss, trailing, urgency and anti-rug still protect it; to take partial profit, sell from the dashboard (single sell); the suspension ends when the position closes`,
+            `stop-loss, trailing, urgency and anti-rug still protect it; to take partial profit, sell from the dashboard (single sell); the suspension ends when the position closes`,
     );
 }
 
@@ -1821,11 +2155,22 @@ function rebaselineLegacyState(ctx: ChainContext, tokenAddress: string, state: E
  * Plan 24-17 Task 4 (AUD-EXIT-005, OD-38, D-33): probePricePerToken bounded by RPC_TIMEOUT_MS (label
  * exit.quote); a timeout answers null, logged at warn.
  */
-async function boundedProbePrice(ctx: ChainContext, dex: DexConfig, tokenAddress: string, feeTier: number | null, probe: bigint, decimals: number, ref: PositionRef): Promise<number | null> {
+async function boundedProbePrice(
+    ctx: ChainContext,
+    dex: DexConfig,
+    tokenAddress: string,
+    feeTier: number | null,
+    probe: bigint,
+    decimals: number,
+    ref: PositionRef,
+): Promise<number | null> {
     try {
         return await withTimeout(() => probePricePerToken(ctx, dex, tokenAddress, feeTier, probe, decimals), readEnvNumber('RPC_TIMEOUT_MS'), 'exit.quote');
     } catch (err) {
-        ctx.log.warn({ err, token: tokenAddress, ...positionLogFields(ref), op: 'exit.quote.timeout' }, 'Exit price quote timed out (RPC_TIMEOUT_MS): no price this poll');
+        ctx.log.warn(
+            { err, token: tokenAddress, ...positionLogFields(ref), op: 'exit.quote.timeout' },
+            'Exit price quote timed out (RPC_TIMEOUT_MS): no price this poll',
+        );
         return null;
     }
 }
@@ -1848,7 +2193,10 @@ function pollTick(
     let inFlight = false;
     return async () => {
         if (inFlight) {
-            ctx.log.debug({ token: tokenAddress, ...positionLogFields(stateRef(state)), op: 'exit.poll.skipped-in-flight' }, 'Exit poll tick skipped: the previous cycle is still running');
+            ctx.log.debug(
+                { token: tokenAddress, ...positionLogFields(stateRef(state)), op: 'exit.poll.skipped-in-flight' },
+                'Exit poll tick skipped: the previous cycle is still running',
+            );
             return;
         }
         inFlight = true;
@@ -1859,14 +2207,17 @@ function pollTick(
             const t0 = performance.now();
             const result = await pollExitStrategy(ctx, dex, tokenAddress, feeTier, buyAmountWei, state);
             const durationMs = performance.now() - t0;
-            ctx.log.info({
-                op: 'exit.poll.cycle',
-                token: tokenAddress,
-                positions: 1,
-                durationMs,
-                budgetMs: exitConfig.pollIntervalMs,
-                overruns: durationMs > exitConfig.pollIntervalMs,
-            }, 'Exit poll cycle');
+            ctx.log.info(
+                {
+                    op: 'exit.poll.cycle',
+                    token: tokenAddress,
+                    positions: 1,
+                    durationMs,
+                    budgetMs: exitConfig.pollIntervalMs,
+                    overruns: durationMs > exitConfig.pollIntervalMs,
+                },
+                'Exit poll cycle',
+            );
             // Finding C: a trigger ENQUEUES on the serial worker and returns 'continue', so the interval
             // stays armed; it is cleared only on a genuine close (the 'exited' seam).
             if (result === 'exited') clear();
@@ -1897,7 +2248,12 @@ function urgencyWithoutPrice(ctx: ChainContext, dex: DexConfig, tokenAddress: st
 }
 
 /** The dust threshold of a position (AUD-EXIT-022): its original amount from exit_state, its decimals. */
-async function dustThresholdFor(ctx: ChainContext, tokenAddress: string, ref: PositionRef, originalTokenAmount: bigint = readOriginalTokenAmount(ref)): Promise<bigint> {
+async function dustThresholdFor(
+    ctx: ChainContext,
+    tokenAddress: string,
+    ref: PositionRef,
+    originalTokenAmount: bigint = readOriginalTokenAmount(ref),
+): Promise<bigint> {
     return computeDustThreshold(originalTokenAmount, await readPositionDecimals(ctx, tokenAddress, ref));
 }
 
@@ -1913,7 +2269,9 @@ function readOriginalTokenAmount(ref: PositionRef): bigint {
     try {
         const row = getExitState.get(ref.tradeId) as ExitStateRow | undefined;
         if (row && row.original_token_amount) return BigInt(row.original_token_amount);
-    } catch { /* fall through to 0n */ }
+    } catch {
+        /* fall through to 0n */
+    }
     return 0n;
 }
 
@@ -1987,7 +2345,10 @@ function landedSaleEndsFailures(ctx: ChainContext, tokenAddress: string, ref: Po
         resetExitFailures.run(ref.tradeId);
     }
     if (routinePausedPositions.delete(pauseKey(ctx.chain.name, tokenAddress))) {
-        ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), op: 'exit.routine.unpaused' }, 'A sale of the position landed: its failure count is reset and routine exit retries are resumed');
+        ctx.log.info(
+            { token: tokenAddress, ...positionLogFields(ref), op: 'exit.routine.unpaused' },
+            'A sale of the position landed: its failure count is reset and routine exit retries are resumed',
+        );
     }
 }
 
@@ -1999,7 +2360,13 @@ function landedSaleEndsFailures(ctx: ChainContext, tokenAddress: string, ref: Po
  * does not repeat it; the streak ends when a sale of the position lands or the position closes. The text says what
  * the exit does next (its no-double-sell check and its public fallback sell), never to resubmit by hand.
  */
-function privateMissAlert(ctx: ChainContext, tokenAddress: string, ref: PositionRef, exitReason: FullSellReason, missed: NonNullable<PrivateSellResult['missed']>): void {
+function privateMissAlert(
+    ctx: ChainContext,
+    tokenAddress: string,
+    ref: PositionRef,
+    exitReason: FullSellReason,
+    missed: NonNullable<PrivateSellResult['missed']>,
+): void {
     const streakKey = floorStateKey(ctx.chain.name, ref);
     const alertKey = `${exitReason === 'anti-rug' ? 'anti-rug' : 'routine'}:private-miss`;
     let streak = nonClosingAlerted.get(streakKey);
@@ -2010,21 +2377,30 @@ function privateMissAlert(ctx: ChainContext, tokenAddress: string, ref: Position
     const alertNow = !streak.has(alertKey);
     streak.add(alertKey);
     ctx.log.warn(
-        { token: tokenAddress, reason: exitReason, ...positionLogFields(ref), cause: missed.cause, attempts: missed.attempts, alerted: alertNow, op: 'exit.private.missed' },
+        {
+            token: tokenAddress,
+            reason: exitReason,
+            ...positionLogFields(ref),
+            cause: missed.cause,
+            attempts: missed.attempts,
+            alerted: alertNow,
+            op: 'exit.private.missed',
+        },
         'The private sell was not included: going on to the no-double-sell check and the public fallback',
     );
     if (!alertNow) return;
     const header = exitReason === 'anti-rug' ? '*[ANTI-RUG EXIT]' : `*${exitReason}`;
     const n = missed.attempts;
-    const why = missed.cause === 'budget'
-        ? `its attempt budget ran out after ${n} attempt(s), below the priority-fee ceiling`
-        : missed.cause === 'ceiling'
-          ? `its bid reached the priority-fee ceiling (MEV_SELL_MAX_PRIORITY_FEE_GWEI) after ${n} attempt(s)`
-          : `its bid stopped at what the wallet can afford after ${n} attempt(s)`;
+    const why =
+        missed.cause === 'budget'
+            ? `its attempt budget ran out after ${n} attempt(s), below the priority-fee ceiling`
+            : missed.cause === 'ceiling'
+              ? `its bid reached the priority-fee ceiling (MEV_SELL_MAX_PRIORITY_FEE_GWEI) after ${n} attempt(s)`
+              : `its bid stopped at what the wallet can afford after ${n} attempt(s)`;
     alertNoWait(
         ctx,
         `${header} private sell not included:* \`${tokenAddress}\` (${positionLabel(ref)}): ${why}. The exit goes on to its no-double-sell check and its public fallback sell; nothing needs to be sent by hand. ` +
-        `This alert is not repeated while this position's private sells keep missing. If they miss at calm gas, raise MEV_SELL_MAX_PRIORITY_FEE_GWEI or MEV_SELL_FALLBACK_ATTEMPTS, or inspect relay inclusion.`,
+            `This alert is not repeated while this position's private sells keep missing. If they miss at calm gas, raise MEV_SELL_MAX_PRIORITY_FEE_GWEI or MEV_SELL_FALLBACK_ATTEMPTS, or inspect relay inclusion.`,
     );
 }
 
@@ -2210,9 +2586,15 @@ function teardownIntentClose(ctx: ChainContext, tokenAddress: string, ref: Extra
     liveExitStates.delete(positionKey(ref));
     const pos = intentPositions.get(ref.intentId);
     intentPositions.delete(ref.intentId);
-    ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), sells: pos?.sells.length ?? 0, op: 'exit.close.intent-identity' }, 'Position closed while monitored under its buy intent (no trades row yet): its closed records are written once the trades table accepts them');
+    ctx.log.warn(
+        { token: tokenAddress, ...positionLogFields(ref), sells: pos?.sells.length ?? 0, op: 'exit.close.intent-identity' },
+        'Position closed while monitored under its buy intent (no trades row yet): its closed records are written once the trades table accepts them',
+    );
     if (!pos) {
-        ctx.log.error({ token: tokenAddress, ...positionLogFields(ref), op: 'exit.close.intent-unregistered' }, 'Intent-identity position closed with no close hook registered');
+        ctx.log.error(
+            { token: tokenAddress, ...positionLogFields(ref), op: 'exit.close.intent-unregistered' },
+            'Intent-identity position closed with no close hook registered',
+        );
         alertNoWait(ctx, `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}) closed, but its buy intent has no close handler; check its records by hand.`);
         return;
     }
@@ -2316,12 +2698,19 @@ function removedRowText(row: Record<string, unknown>): string {
 
 /** Log every column of the row, then (after the caller's alert named it) delete it by its exact id. */
 function logRemovedSellRow(ctx: ChainContext, row: Record<string, unknown>, why: string, hash: string): void {
-    ctx.log.error({ rowId: row.id, row, hash, why, op: 'exit.sell.reorged-row-removed' }, 'Reorged-out sell can no longer land: its trade row is removed (every column in row)');
+    ctx.log.error(
+        { rowId: row.id, row, hash, why, op: 'exit.sell.reorged-row-removed' },
+        'Reorged-out sell can no longer land: its trade row is removed (every column in row)',
+    );
 }
 
 function deleteRemovedSellRow(ctx: ChainContext, row: Record<string, unknown>): void {
     const res = deleteTradeById.run(row.id);
-    if (res.changes !== 1) ctx.log.error({ rowId: row.id, changes: res.changes, op: 'exit.sell.reorged-row-delete-mismatch' }, 'Reorged-out sell row delete did not remove exactly one row');
+    if (res.changes !== 1)
+        ctx.log.error(
+            { rowId: row.id, changes: res.changes, op: 'exit.sell.reorged-row-delete-mismatch' },
+            'Reorged-out sell row delete did not remove exactly one row',
+        );
 }
 
 /**
@@ -2350,15 +2739,22 @@ export async function restoreHeldAfterReorg(ctx: ChainContext, tradeId: number, 
     const dex = storedPositionDex(ctx, { dex_name: row.dex_name, pool_type: poolType });
     updateTradeStatusById.run('pending', tradeId);
     if (!dex) {
-        ctx.log.error({ tradeId, reason, dexName: row.dex_name, op: 'exit.sell.reorged-restore-failed' }, 'Reorg restore: the position DEX is missing or not configured on this chain');
+        ctx.log.error(
+            { tradeId, reason, dexName: row.dex_name, op: 'exit.sell.reorged-restore-failed' },
+            'Reorg restore: the position DEX is missing or not configured on this chain',
+        );
         positionDexUnresolved(ctx, { tradeId, token: tokenAddress, dexName: row.dex_name, poolType, where: 'reorg restore' });
-        alertNoWait(ctx, `*[REORG]* ${tokenAddress} sell was reorged out and the wallet still holds the position; it is recorded pending again, but its DEX is not configured, so it is NOT monitored. Inspect it by hand.${note}`);
+        alertNoWait(
+            ctx,
+            `*[REORG]* ${tokenAddress} sell was reorged out and the wallet still holds the position; it is recorded pending again, but its DEX is not configured, so it is NOT monitored. Inspect it by hand.${note}`,
+        );
         return;
     }
     // exit_state: re-seed from its last stored values, or re-baseline when none was kept.
     if (!getExitState.get(tradeId) && saved) upsertExitState.run(serializeExitState(deserializeExitState(saved)));
     if (getExitState.get(tradeId)) {
-        if (!hasExitMonitorTimer(ctx.chain.name, tokenAddress, positionKey(tradeRef(tradeId)))) await resumeExitMonitor(ctx, dex, tokenAddress, feeTier, ctx.chain.snipeAmount, tradeRef(tradeId));
+        if (!hasExitMonitorTimer(ctx.chain.name, tokenAddress, positionKey(tradeRef(tradeId))))
+            await resumeExitMonitor(ctx, dex, tokenAddress, feeTier, ctx.chain.snipeAmount, tradeRef(tradeId));
     } else {
         const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
         await startExitMonitor(ctx, dex, tokenAddress, feeTier, ctx.chain.snipeAmount, tradeRef(tradeId), held);
@@ -2366,18 +2762,28 @@ export async function restoreHeldAfterReorg(ctx: ChainContext, tradeId: number, 
     // Anti-rug: re-register from the position's LP baseline (kept across the teardown).
     const lp = getLpBaseline.get(tradeId) as { pair_or_pool_address?: string } | undefined;
     let antiRug = false;
+    // 25-REVIEW IN-07/IN-90 (OD-78, D-14): why anti-rug is not re-armed, for the alert. With a baseline,
+    // a failed re-registration (ANTIRUG_ARM_UNBOUND included) names the caught error's code, or its
+    // message when it has none, escaped for the alert's legacy Markdown.
+    let antiRugWhy = 'no LP baseline';
     if (lp?.pair_or_pool_address) {
         try {
-            await registerAntiRugPosition(ctx, dex, tokenAddress, lp.pair_or_pool_address, tradeRef(tradeId), feeTier);
+            await armAntiRugPosition(ctx, dex, tokenAddress, lp.pair_or_pool_address, tradeRef(tradeId), feeTier);
             antiRug = true;
         } catch (err) {
+            const code = (err as { code?: unknown } | null)?.code;
+            const cause = typeof code === 'string' && code !== '' ? code : err instanceof Error ? err.message : String(err);
+            antiRugWhy = `re-registration failed: ${escapeTelegramMarkdown(cause)}`;
             ctx.log.error({ err, tradeId, op: 'exit.sell.reorged-restore-antirug-failed' }, 'Reorg restore: anti-rug re-registration failed');
         }
     }
-    ctx.log.warn({ token: tokenAddress, tradeId, reason, antiRug, op: 'exit.sell.reorged-restored' }, 'Sell reorged out: the still-held position is restored (pending, exit monitor and anti-rug re-armed)');
+    ctx.log.warn(
+        { token: tokenAddress, tradeId, reason, antiRug, op: 'exit.sell.reorged-restored' },
+        'Sell reorged out: the still-held position is restored (pending, exit monitor and anti-rug re-armed)',
+    );
     alertNoWait(
         ctx,
-        `*[REORG]* ${tokenAddress} sell was reorged out of the chain and the wallet still holds the position: restored as held (pending), exit monitor re-armed, anti-rug ${antiRug ? 're-armed' : 'NOT re-armed (no LP baseline; inspect by hand)'}.${note}`,
+        `*[REORG]* ${tokenAddress} sell was reorged out of the chain and the wallet still holds the position: restored as held (pending), exit monitor re-armed, anti-rug ${antiRug ? 're-armed' : `NOT re-armed (${antiRugWhy}; inspect by hand)`}.${note}`,
     );
 }
 
@@ -2387,13 +2793,26 @@ export async function restoreHeldAfterReorg(ctx: ChainContext, tradeId: number, 
  * restore, so the operator is told to inspect it by hand (its monitor and anti-rug registration were
  * not torn down by an intent close, which waits for nothing).
  */
-async function restoreHeldOrAlert(ctx: ChainContext, ref: PositionRef, tokenAddress: string, reason: string, saved?: ExitStateRow, alertNote = ''): Promise<void> {
+async function restoreHeldOrAlert(
+    ctx: ChainContext,
+    ref: PositionRef,
+    tokenAddress: string,
+    reason: string,
+    saved?: ExitStateRow,
+    alertNote = '',
+): Promise<void> {
     if (ref.kind === 'trade') {
         await restoreHeldAfterReorg(ctx, ref.tradeId, reason, saved, alertNote);
         return;
     }
-    ctx.log.error({ token: tokenAddress, ...positionLogFields(ref), reason, op: 'exit.sell.reorged-intent-position' }, 'A sell of a position monitored under its buy intent was reorged out: no trades row to restore; inspect by hand');
-    alertNoWait(ctx, `*[REORG]* ${tokenAddress} (${positionLabel(ref)}): a sell was reorged out (${reason}) while the position had no trades row; inspect the position by hand.${alertNote ? ' ' + alertNote : ''}`);
+    ctx.log.error(
+        { token: tokenAddress, ...positionLogFields(ref), reason, op: 'exit.sell.reorged-intent-position' },
+        'A sell of a position monitored under its buy intent was reorged out: no trades row to restore; inspect by hand',
+    );
+    alertNoWait(
+        ctx,
+        `*[REORG]* ${tokenAddress} (${positionLabel(ref)}): a sell was reorged out (${reason}) while the position had no trades row; inspect the position by hand.${alertNote ? ' ' + alertNote : ''}`,
+    );
 }
 
 /**
@@ -2447,7 +2866,14 @@ interface NonClosingOpts {
 }
 
 /** The truthful alert of a counted non-closing outcome (sent once per reason per streak). */
-function nonClosingAlertText(tokenAddress: string, exitReason: FullSellReason, why: NonClosingReason, held: bigint, failureCount: number, detail: string | undefined): string {
+function nonClosingAlertText(
+    tokenAddress: string,
+    exitReason: FullSellReason,
+    why: NonClosingReason,
+    held: bigint,
+    failureCount: number,
+    detail: string | undefined,
+): string {
     const header = exitReason === 'anti-rug' ? '*[ANTI-RUG EXIT]' : `*${exitReason}`;
     const kept = `The position is STILL HELD (balance ${held < 0n ? 'unknown, assumed held' : held.toString()}); anti-rug protection is kept and the poll timer is armed (failure ${failureCount}/${routineMaxFailures()}); this alert is not repeated while the same reason recurs.`;
     const d = detail ? ` (${detail})` : '';
@@ -2519,7 +2945,10 @@ async function handleNonClosingExit(
         }
     }
     if (opts.heldAboveDust !== true && held >= 0n && held <= (await dustThresholdFor(ctx, tokenAddress, ref))) {
-        ctx.log.info({ token: tokenAddress, reason: exitReason, why, ...positionLogFields(ref), heldBalance: held.toString(), op: 'exit.nonclosing.closed' }, 'Non-closing exit outcome, but the re-read balance is at or below dust: a genuine close');
+        ctx.log.info(
+            { token: tokenAddress, reason: exitReason, why, ...positionLogFields(ref), heldBalance: held.toString(), op: 'exit.nonclosing.closed' },
+            'Non-closing exit outcome, but the re-read balance is at or below dust: a genuine close',
+        );
         teardownGenuineClose(ctx, tokenAddress, ref);
         return 'closed';
     }
@@ -2530,7 +2959,10 @@ async function handleNonClosingExit(
             'Exit ended without closing the position and without a failed exit (nothing of the attempt was signed, a takeover cancelled it, or a landed sale left tokens): no failure recorded; the position stays pending and armed',
         );
         if (!hasExitMonitorTimer(ctx.chain.name, tokenAddress, positionKey(ref))) {
-            ctx.log.info({ token: tokenAddress, reason: exitReason, why, ...positionLogFields(ref), op: 'exit.failed.held.rearm-timer' }, 'Re-arming the routine poll timer for a still-held position');
+            ctx.log.info(
+                { token: tokenAddress, reason: exitReason, why, ...positionLogFields(ref), op: 'exit.failed.held.rearm-timer' },
+                'Re-arming the routine poll timer for a still-held position',
+            );
             await resumeExitMonitor(ctx, dex, tokenAddress, feeTier, ctx.chain.snipeAmount, ref);
         }
         return 'held';
@@ -2548,7 +2980,9 @@ async function handleNonClosingExit(
         try {
             const row = getExitState.get(ref.tradeId) as (ExitStateRow & { exit_failure_count?: number }) | undefined;
             failureCount = row?.exit_failure_count ?? 0;
-        } catch { /* leave 0: still monitored, just not paused yet */ }
+        } catch {
+            /* leave 0: still monitored, just not paused yet */
+        }
     }
 
     const streakKey = floorStateKey(ctx.chain.name, ref);
@@ -2561,7 +2995,17 @@ async function handleNonClosingExit(
     const alertNow = !streak.has(alertKey);
     streak.add(alertKey);
     ctx.log.error(
-        { token: tokenAddress, reason: exitReason, why, ...positionLogFields(ref), heldBalance: held.toString(), failureCount, alerted: alertNow, detail: opts.detail, op: 'exit.failed.held' },
+        {
+            token: tokenAddress,
+            reason: exitReason,
+            why,
+            ...positionLogFields(ref),
+            heldBalance: held.toString(),
+            failureCount,
+            alerted: alertNow,
+            detail: opts.detail,
+            op: 'exit.failed.held',
+        },
         'Exit FAILED on a STILL-HELD position — keeping anti-rug + the poll timer (balance-is-truth)',
     );
 
@@ -2583,14 +3027,22 @@ async function handleNonClosingExit(
     if (exitReason !== 'anti-rug' && failureCount >= routineMaxFailures() && !routinePausedPositions.has(key)) {
         routinePausedPositions.add(key);
         ctx.log.fatal(
-            { token: tokenAddress, reason: exitReason, why, ...positionLogFields(ref), failureCount, max: routineMaxFailures(), op: 'exit.failed.held.routine-paused' },
+            {
+                token: tokenAddress,
+                reason: exitReason,
+                why,
+                ...positionLogFields(ref),
+                failureCount,
+                max: routineMaxFailures(),
+                op: 'exit.failed.held.routine-paused',
+            },
             'ROUTINE exit retries PAUSED after consecutive failures — anti-rug emergency exits still fire',
         );
         alertNoWait(
             ctx,
             `*[EXIT ROUTINE PAUSED]* ${exitReason}: ${failureCount} consecutive failed exits on a still-held position. ` +
-            `Routine retries are PAUSED to stop burning gas; anti-rug emergency exits STILL fire. ` +
-            `Remediation: inspect the position (sell-reverting? honeypot?) and resume manually.`,
+                `Routine retries are PAUSED to stop burning gas; anti-rug emergency exits STILL fire. ` +
+                `Remediation: inspect the position (sell-reverting? honeypot?) and resume manually.`,
         );
     }
     return 'held';
@@ -2609,10 +3061,16 @@ async function routinePausedSkip(ctx: ChainContext, p: NonClosingPosition, reaso
     try {
         held = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
     } catch (err) {
-        ctx.log.warn({ err, token: tokenAddress, reason, ...positionLogFields(ref), op: 'exit.routine.paused-balance-failed' }, 'Could not read the balance of a paused position; keeping it armed (fail safe)');
+        ctx.log.warn(
+            { err, token: tokenAddress, reason, ...positionLogFields(ref), op: 'exit.routine.paused-balance-failed' },
+            'Could not read the balance of a paused position; keeping it armed (fail safe)',
+        );
     }
     if (held >= 0n && held <= (await dustThresholdFor(ctx, tokenAddress, ref))) {
-        ctx.log.info({ token: tokenAddress, reason, ...positionLogFields(ref), heldBalance: held.toString(), op: 'exit.routine.paused-closed' }, 'Paused position: the re-read balance is at or below dust, a genuine close');
+        ctx.log.info(
+            { token: tokenAddress, reason, ...positionLogFields(ref), heldBalance: held.toString(), op: 'exit.routine.paused-closed' },
+            'Paused position: the re-read balance is at or below dust, a genuine close',
+        );
         teardownGenuineClose(ctx, tokenAddress, ref);
         return;
     }
@@ -2660,44 +3118,50 @@ export function submitPrivateSell(
     onTakeover?: (priorHashes: readonly string[]) => void,
     afterMiss?: (missed: PrivateSellResult) => Promise<void>,
 ): Promise<PrivateSellResult> {
-    return withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
-        // Plan 24-12 Task 10 (D-57, D-58; plan check round 3): the takeover grant first, whatever the
-        // call-time reason (24-05's ticket.promote() can rename this queued routine waiter antirug.sell):
-        // the first attempt then signs on the lent nonce at the takeover bid.
-        const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
-        let takeoverFirst: TakeoverInput | undefined = takeover !== null ? takeoverInput(takeover) : undefined;
-        // Plan 24-17 Task 10 (D-57): the taker's exit attempt records the stuck hashes it races (contested).
-        if (takeoverFirst !== undefined) onTakeover?.(takeoverFirst.priorHashes);
-        // AUD-EXIT-014 (OD-45, D-03): a routine exit upgraded by an anti-rug exit of the same token
-        // switches to the anti-rug attempt budget and gas multiplier: at once when the upgrade came
-        // before this body's first attempt, else at the attempt boundary where the escalation ends
-        // (EscalationUpgradedError, once that attempt can no longer land), under this same lock hold.
-        let antiRug = upgrade?.ticket.promoted === true;
-        for (;;) {
-            if (antiRug) upgrade?.onAntiRugAttempt();
-            const result = await escalatePrivateSell(
-                txBuilder, ctx,
-                antiRug && upgrade ? upgrade.antiRug().attempts : attempts,
-                antiRug && upgrade ? upgrade.antiRug().gasMultiplier : gasMultiplier,
-                onFinality,
-                upgrade && !antiRug ? () => upgrade.ticket.promoted : undefined,
-                // AUD-TX-010 (OD-55, D-17): an upgraded routine exit sells on the anti-rug leg.
-                // D-57: a takeover sells on the anti-rug leg (its bid is held under the anti-rug ceilings).
-                antiRug && upgrade ? 'antirug-sell' : takeoverFirst !== undefined ? 'antirug-sell' : leg,
-                takeoverFirst,
-                onSigned,
-            );
-            takeoverFirst = undefined;
-            if (!result.upgraded || antiRug) {
-                // Plan 24-27 Task 4 (AUD-EXIT-034, CR-09): the caller's no-double-sell guard (its reconcile of the
-                // last attempt and its balance re-read) runs under this same lock hold, so no other op of the
-                // wallet can sign at the nonce the missed attempt left free while the guard decides.
-                if (!result.landed) await afterMiss?.(result);
-                return result;
+    return withNonceLock(
+        ctx.chain.name,
+        ctx.wallet.address,
+        async () => {
+            // Plan 24-12 Task 10 (D-57, D-58; plan check round 3): the takeover grant first, whatever the
+            // call-time reason (24-05's ticket.promote() can rename this queued routine waiter antirug.sell):
+            // the first attempt then signs on the lent nonce at the takeover bid.
+            const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
+            let takeoverFirst: TakeoverInput | undefined = takeover !== null ? takeoverInput(takeover) : undefined;
+            // Plan 24-17 Task 10 (D-57): the taker's exit attempt records the stuck hashes it races (contested).
+            if (takeoverFirst !== undefined) onTakeover?.(takeoverFirst.priorHashes);
+            // AUD-EXIT-014 (OD-45, D-03): a routine exit upgraded by an anti-rug exit of the same token
+            // switches to the anti-rug attempt budget and gas multiplier: at once when the upgrade came
+            // before this body's first attempt, else at the attempt boundary where the escalation ends
+            // (EscalationUpgradedError, once that attempt can no longer land), under this same lock hold.
+            let antiRug = upgrade?.ticket.promoted === true;
+            for (;;) {
+                if (antiRug) upgrade?.onAntiRugAttempt();
+                const result = await escalatePrivateSell(
+                    txBuilder,
+                    ctx,
+                    antiRug && upgrade ? upgrade.antiRug().attempts : attempts,
+                    antiRug && upgrade ? upgrade.antiRug().gasMultiplier : gasMultiplier,
+                    onFinality,
+                    upgrade && !antiRug ? () => upgrade.ticket.promoted : undefined,
+                    // AUD-TX-010 (OD-55, D-17): an upgraded routine exit sells on the anti-rug leg.
+                    // D-57: a takeover sells on the anti-rug leg (its bid is held under the anti-rug ceilings).
+                    antiRug && upgrade ? 'antirug-sell' : takeoverFirst !== undefined ? 'antirug-sell' : leg,
+                    takeoverFirst,
+                    onSigned,
+                );
+                takeoverFirst = undefined;
+                if (!result.upgraded || antiRug) {
+                    // Plan 24-27 Task 4 (AUD-EXIT-034, CR-09): the caller's no-double-sell guard (its reconcile of the
+                    // last attempt and its balance re-read) runs under this same lock hold, so no other op of the
+                    // wallet can sign at the nonce the missed attempt left free while the guard decides.
+                    if (!result.landed) await afterMiss?.(result);
+                    return result;
+                }
+                antiRug = true;
             }
-            antiRug = true;
-        }
-    }, lockOpts);
+        },
+        lockOpts,
+    );
 }
 
 /** A routine full exit's upgrade hook for {@link submitPrivateSell} (AUD-EXIT-014). */
@@ -2754,17 +3218,18 @@ export async function executeFullSell(
     // body of this exit (withNonceLock's atBody, after the grant and before the body's own first statement): a
     // swap or fallback-sell body starts the clock if no approval did, then checks it; an approval body checks it
     // once started (its clock starts only right before an approval is signed, ensureApproval's beforeSign).
-    const atBody = budget === undefined
-        ? undefined
-        : (op: string): void => {
-              budget.enter();
-              if (op.endsWith('approve')) {
-                  if (budget.startedAt !== null) budget.check();
-                  return;
-              }
-              budget.begin('sell-acquisition');
-              budget.check();
-          };
+    const atBody =
+        budget === undefined
+            ? undefined
+            : (op: string): void => {
+                  budget.enter();
+                  if (op.endsWith('approve')) {
+                      if (budget.startedAt !== null) budget.check();
+                      return;
+                  }
+                  budget.begin('sell-acquisition');
+                  budget.check();
+              };
     const lockOpts: NonceLockOptions = { signal: opts.signal, ticket, ...(atBody === undefined ? {} : { atBody }) };
     // An anti-rug exit's own run cannot be upgraded (no ticket on its sell-lock entry), so a second
     // anti-rug dispatch of the token while it runs is refused as before (AUD-ANTIRUG-003's claim).
@@ -2777,9 +3242,17 @@ export async function executeFullSell(
         // attempt. It waits inside this dispatch's watchdog (opts.signal); a watchdog abort cancels
         // the handoff, and the in-flight exit keeps the position monitored.
         if (reason === 'anti-rug') {
-            const upgraded = requestAntiRugUpgrade(ctx.chain.name, tokenAddress, (h) => antiRugHandoff(ctx, dex, tokenAddress, feeTier, ref, reasonDetail, h, lockOpts), opts.signal);
+            const upgraded = requestAntiRugUpgrade(
+                ctx.chain.name,
+                tokenAddress,
+                (h) => antiRugHandoff(ctx, dex, tokenAddress, feeTier, ref, reasonDetail, h, lockOpts),
+                opts.signal,
+            );
             if (upgraded !== null) {
-                ctx.log.info({ token: tokenAddress, reason, ...positionLogFields(ref), op: 'exit.antirug.upgraded-inflight' }, 'Anti-rug exit upgraded the in-flight exit of the same token; waiting for the position\'s result');
+                ctx.log.info(
+                    { token: tokenAddress, reason, ...positionLogFields(ref), op: 'exit.antirug.upgraded-inflight' },
+                    "Anti-rug exit upgraded the in-flight exit of the same token; waiting for the position's result",
+                );
                 const done = await upgraded;
                 if (report) Object.assign(report, { sold: done, reason: done ? null : 'the in-flight exit it upgraded left the position held' });
                 return done;
@@ -2800,7 +3273,10 @@ export async function executeFullSell(
         // before it ran does nothing (checked with the sell lock held, so no close of the token runs meanwhile):
         // no balance read, no sale, no write. A re-entry into the token is never sold under the closed trade.
         if (opts.monitor !== undefined && monitorClosed(opts.monitor)) {
-            ctx.log.info({ token: tokenAddress, reason, ...positionLogFields(ref), op: 'exit.queued.closed-skip' }, 'Queued exit dropped: its position was closed after it was queued');
+            ctx.log.info(
+                { token: tokenAddress, reason, ...positionLogFields(ref), op: 'exit.queued.closed-skip' },
+                'Queued exit dropped: its position was closed after it was queued',
+            );
             if (report) Object.assign(report, { sold: false, reason: 'position already closed' });
             return false;
         }
@@ -2877,15 +3353,24 @@ async function antiRugHandoffBody(
     const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
     const dust = await dustThresholdFor(ctx, tokenAddress, ref);
     if (held <= dust) {
-        ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), held: held.toString(), op: 'exit.antirug.upgraded-closed' }, 'Upgraded anti-rug exit: the position is closed');
+        ctx.log.info(
+            { token: tokenAddress, ...positionLogFields(ref), held: held.toString(), op: 'exit.antirug.upgraded-closed' },
+            'Upgraded anti-rug exit: the position is closed',
+        );
         return true;
     }
     if (h.antiRugAttempted) {
-        ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), held: held.toString(), op: 'exit.antirug.upgraded-still-held' }, 'Upgraded anti-rug exit: the in-flight exit sold with anti-rug settings and the position is still held');
+        ctx.log.warn(
+            { token: tokenAddress, ...positionLogFields(ref), held: held.toString(), op: 'exit.antirug.upgraded-still-held' },
+            'Upgraded anti-rug exit: the in-flight exit sold with anti-rug settings and the position is still held',
+        );
         await rearmPollIfHeld(ctx, dex, tokenAddress, feeTier, ref);
         return false;
     }
-    ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), held: held.toString(), op: 'exit.antirug.upgraded-remainder' }, 'Upgraded anti-rug exit: selling the remainder with a full anti-rug sell');
+    ctx.log.info(
+        { token: tokenAddress, ...positionLogFields(ref), held: held.toString(), op: 'exit.antirug.upgraded-remainder' },
+        'Upgraded anti-rug exit: selling the remainder with a full anti-rug sell',
+    );
     const run = createNonceLockTicket();
     try {
         return await fullSellLocked(ctx, dex, tokenAddress, feeTier, 'anti-rug', ref, reasonDetail, { signal: lockOpts.signal, ticket: run });
@@ -2901,10 +3386,16 @@ async function rearmPollIfHeld(ctx: ChainContext, dex: DexConfig, tokenAddress: 
         const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
         if (held <= (await dustThresholdFor(ctx, tokenAddress, ref))) return;
     } catch (err) {
-        ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), err, op: 'exit.antirug.rearm-balance-failed' }, 'Could not read the balance before re-arming; re-arming (fail safe)');
+        ctx.log.warn(
+            { token: tokenAddress, ...positionLogFields(ref), err, op: 'exit.antirug.rearm-balance-failed' },
+            'Could not read the balance before re-arming; re-arming (fail safe)',
+        );
     }
     if (hasExitMonitorTimer(ctx.chain.name, tokenAddress, positionKey(ref))) return;
-    ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), op: 'exit.failed.held.rearm-timer' }, 'Re-arming the routine poll timer for a still-held position (the anti-rug dispatch cleared it and gave up)');
+    ctx.log.info(
+        { token: tokenAddress, ...positionLogFields(ref), op: 'exit.failed.held.rearm-timer' },
+        'Re-arming the routine poll timer for a still-held position (the anti-rug dispatch cleared it and gave up)',
+    );
     await resumeExitMonitor(ctx, dex, tokenAddress, feeTier, ctx.chain.snipeAmount, ref);
 }
 
@@ -2917,8 +3408,14 @@ async function rearmPollOrAlert(ctx: ChainContext, dex: DexConfig, tokenAddress:
     try {
         await rearmPollIfHeld(ctx, dex, tokenAddress, feeTier, ref);
     } catch (err) {
-        ctx.log.error({ err, token: tokenAddress, ...positionLogFields(ref), op: 'exit.rearm.failed' }, 'Could not re-arm the poll of a position that may still be held: it has no exit poll');
-        alertNoWait(ctx, `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}): its exit poll could not be re-armed (${err instanceof Error ? err.message : String(err)}); it may have no stop-loss, trailing or urgency exit until the bot restarts. Inspect it.`);
+        ctx.log.error(
+            { err, token: tokenAddress, ...positionLogFields(ref), op: 'exit.rearm.failed' },
+            'Could not re-arm the poll of a position that may still be held: it has no exit poll',
+        );
+        alertNoWait(
+            ctx,
+            `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}): its exit poll could not be re-armed (${err instanceof Error ? err.message : String(err)}); it may have no stop-loss, trailing or urgency exit until the bot restarts. Inspect it.`,
+        );
     }
 }
 
@@ -2972,17 +3469,21 @@ async function fullSellLocked(
     // populate: nonce and gas) can outlast the budget; a budget that ended there sends nothing (ExitAbort
     // 'budget-expired'), and a check that passes marks the sell signed in the same step, so the job never gives up a
     // row whose fallback sell then goes out.
-    const fallbackBeforeSend = budget === undefined
-        ? undefined
-        : (): void => {
-              budget.check();
-              budget.markSellSigned();
-          };
+    const fallbackBeforeSend =
+        budget === undefined
+            ? undefined
+            : (): void => {
+                  budget.check();
+                  budget.markSellSigned();
+              };
     // AUD-EXIT-014 (OD-45, D-03): an exit an anti-rug exit of the same token upgraded is an anti-rug
     // exit from then on (attempt budget, gas multiplier, fallback slippage, failed-held handling).
     const adoptUpgrade = (): void => {
         if (reason === 'anti-rug' || ticket?.promoted !== true) return;
-        ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), from: reason, op: 'exit.full.upgraded-to-antirug' }, 'Routine exit upgraded by an anti-rug exit of the same token: continuing with anti-rug settings');
+        ctx.log.warn(
+            { token: tokenAddress, ...positionLogFields(ref), from: reason, op: 'exit.full.upgraded-to-antirug' },
+            'Routine exit upgraded by an anti-rug exit of the same token: continuing with anti-rug settings',
+        );
         reason = 'anti-rug';
     };
 
@@ -3013,10 +3514,19 @@ async function fullSellLocked(
     let closePending = false;
     const finishClose = (): void => {
         if (ref.kind === 'trade') deleteExitState.run(ref.tradeId);
-        ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), op: 'exit.full.final-teardown' }, 'Sell final at the confirmation depth and the balance is still at or below dust: exit_state deleted');
+        ctx.log.info(
+            { token: tokenAddress, ...positionLogFields(ref), op: 'exit.full.final-teardown' },
+            'Sell final at the confirmation depth and the balance is still at or below dust: exit_state deleted',
+        );
     };
     const onSellFinality: FinalityHandler = async (outcome, info) => {
-        await Promise.race([sellRowReady, new Promise<void>((r) => { const t = setTimeout(r, 120_000); if (t.unref) t.unref(); })]);
+        await Promise.race([
+            sellRowReady,
+            new Promise<void>((r) => {
+                const t = setTimeout(r, 120_000);
+                if (t.unref) t.unref();
+            }),
+        ]);
         if (outcome.kind === 'final') {
             if (!closePending) return;
             closePending = false;
@@ -3025,18 +3535,27 @@ async function fullSellLocked(
                 finishClose();
                 return;
             }
-            ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), hash: info.hash, held: heldAtDepth.toString(), op: 'exit.full.held-at-depth' }, 'Sell final, but the re-read balance is above dust: the position is restored as held');
+            ctx.log.warn(
+                { token: tokenAddress, ...positionLogFields(ref), hash: info.hash, held: heldAtDepth.toString(), op: 'exit.full.held-at-depth' },
+                'Sell final, but the re-read balance is above dust: the position is restored as held',
+            );
             await restoreHeldOrAlert(ctx, ref, tokenAddress, 'held-at-depth', savedExitState);
             return;
         }
         if (outcome.kind === 'relanded') {
             if (sellRowId !== null) updateTradeBlockById.run(outcome.blockNumber, sellRowId);
-            ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), sellRowId, hash: info.hash, block: outcome.blockNumber, op: 'exit.sell.relanded' }, 'Sell relanded in another block after a reorg');
+            ctx.log.warn(
+                { token: tokenAddress, ...positionLogFields(ref), sellRowId, hash: info.hash, block: outcome.blockNumber, op: 'exit.sell.relanded' },
+                'Sell relanded in another block after a reorg',
+            );
             return;
         }
         const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
         if (held <= (await dustAtSell())) {
-            ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), hash: info.hash, held: held.toString(), op: 'exit.sell.reorged-closed' }, 'Sell reorged out, but the wallet no longer holds the position; nothing to restore');
+            ctx.log.warn(
+                { token: tokenAddress, ...positionLogFields(ref), hash: info.hash, held: held.toString(), op: 'exit.sell.reorged-closed' },
+                'Sell reorged out, but the wallet no longer holds the position; nothing to restore',
+            );
             if (closePending) {
                 closePending = false;
                 finishClose();
@@ -3066,8 +3585,21 @@ async function fullSellLocked(
         if (settled === 'landed') {
             const r = await ctx.httpProvider.getTransactionReceipt(info.hash);
             if (r) updateTradeBlockById.run(r.blockNumber, sellRowId);
-            ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), sellRowId, hash: info.hash, block: r?.blockNumber ?? null, op: 'exit.sell.relanded-after-reorg' }, 'The reorged-out sell landed again; its trade row stays');
-            alertNoWait(ctx, `*[REORG]* ${tokenAddress} sell ${info.hash} landed again after the reorg; its trade row stays and the restored monitor sees the balance.`);
+            ctx.log.warn(
+                {
+                    token: tokenAddress,
+                    ...positionLogFields(ref),
+                    sellRowId,
+                    hash: info.hash,
+                    block: r?.blockNumber ?? null,
+                    op: 'exit.sell.relanded-after-reorg',
+                },
+                'The reorged-out sell landed again; its trade row stays',
+            );
+            alertNoWait(
+                ctx,
+                `*[REORG]* ${tokenAddress} sell ${info.hash} landed again after the reorg; its trade row stays and the restored monitor sees the balance.`,
+            );
             return;
         }
         const later = await sellRowForRemoval(ctx, sellRowId);
@@ -3125,21 +3657,34 @@ async function fullSellLocked(
         let routineFloor: bigint | null = null;
         if (reason !== 'anti-rug') {
             // Plan 24-18 Task 6 (AUD-API-004, D-48): Emergency Sell All's floor is 15% under the same net quote.
-            const f = reason === 'operator-emergency'
-                ? await emergencySellFloor(ctx, { dex, tokenAddress, feeTier, ref }, balance)
-                : await routineSellFloor(ctx, { dex, tokenAddress, feeTier, ref }, balance);
+            const f =
+                reason === 'operator-emergency'
+                    ? await emergencySellFloor(ctx, { dex, tokenAddress, feeTier, ref }, balance)
+                    : await routineSellFloor(ctx, { dex, tokenAddress, feeTier, ref }, balance);
             if (!f.ok) {
                 await routineSellNotSent(ctx, tokenAddress, ref, reason, balance, f.cause);
                 // Plan 24-17 Task 5 (AUD-EXIT-007, D-35): the enumerated no-floor outcome; nothing of this
                 // attempt is signed yet, so it is not a failed exit (24-16's rule; plan check round 3). Plan
                 // 24-18 Task 6: Emergency Sell All names it no-sell-quote (the same uncounted outcome).
-                await nonClosing(position, reason, reason === 'operator-emergency' ? 'no-sell-quote' : 'no-floor', { countsAsFailure: attempt.signedAny, detail: f.cause });
+                await nonClosing(position, reason, reason === 'operator-emergency' ? 'no-sell-quote' : 'no-floor', {
+                    countsAsFailure: attempt.signedAny,
+                    detail: f.cause,
+                });
                 return false;
             }
             sellQuoteUsable(ctx, tokenAddress, ref);
             routineFloor = f.floor;
             ctx.log.info(
-                { token: tokenAddress, reason, ...positionLogFields(ref), amountIn: balance.toString(), quote: f.quote.toString(), floor: f.floor.toString(), slippageBps: f.slippageBps, op: 'exit.sell.floor' },
+                {
+                    token: tokenAddress,
+                    reason,
+                    ...positionLogFields(ref),
+                    amountIn: balance.toString(),
+                    quote: f.quote.toString(),
+                    floor: f.floor.toString(),
+                    slippageBps: f.slippageBps,
+                    op: 'exit.sell.floor',
+                },
                 'Routine sell floor from a fresh sell quote of the amount sold',
             );
         }
@@ -3158,27 +3703,58 @@ async function fullSellLocked(
         let approvedAtExit = false;
         // Plan 24-18 Task 6 (AUD-API-004, D-48): a dashboard sell's budget starts right before an exit-time approval
         // is signed (the exit's first acquisition that signs), and is checked there.
-        const approvalBeforeSign = budget === undefined
-            ? undefined
-            : (): void => {
-                  budget.begin('approval-acquisition');
-                  budget.check();
-              };
+        const approvalBeforeSign =
+            budget === undefined
+                ? undefined
+                : (): void => {
+                      budget.begin('approval-acquisition');
+                      budget.check();
+                  };
         if (dex.dexType === 'v3' && feeTier != null) {
             // Plan 24-12 Task 10 (D-57): the takeover grant is read first, whatever the call-time reason.
-            await withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
-                const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
-                approvedAtExit = await ensureApproval(token, dex.swapRouterAddress, balance, ctx.wallet.address, ctx, takeover, tokenAddress, { reason, ticket }, approvalBeforeSign);
-                if (approvedAtExit) markSigned();
-            }, { ...nonceLockOptsForExit(reason, 'approve', ticket), ...lockOpts });
+            await withNonceLock(
+                ctx.chain.name,
+                ctx.wallet.address,
+                async () => {
+                    const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
+                    approvedAtExit = await ensureApproval(
+                        token,
+                        dex.swapRouterAddress,
+                        balance,
+                        ctx.wallet.address,
+                        ctx,
+                        takeover,
+                        tokenAddress,
+                        { reason, ticket },
+                        approvalBeforeSign,
+                    );
+                    if (approvedAtExit) markSigned();
+                },
+                { ...nonceLockOptsForExit(reason, 'approve', ticket), ...lockOpts },
+            );
             txBuilder = buildV3SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, balance, feeTier, gasLimit, privateSellMinOut);
         } else {
             const v2 = dex as DexConfigV2;
-            await withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
-                const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
-                approvedAtExit = await ensureApproval(token, v2.routerAddress, balance, ctx.wallet.address, ctx, takeover, tokenAddress, { reason, ticket }, approvalBeforeSign);
-                if (approvedAtExit) markSigned();
-            }, { ...nonceLockOptsForExit(reason, 'approve', ticket), ...lockOpts });
+            await withNonceLock(
+                ctx.chain.name,
+                ctx.wallet.address,
+                async () => {
+                    const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
+                    approvedAtExit = await ensureApproval(
+                        token,
+                        v2.routerAddress,
+                        balance,
+                        ctx.wallet.address,
+                        ctx,
+                        takeover,
+                        tokenAddress,
+                        { reason, ticket },
+                        approvalBeforeSign,
+                    );
+                    if (approvedAtExit) markSigned();
+                },
+                { ...nonceLockOptsForExit(reason, 'approve', ticket), ...lockOpts },
+            );
             txBuilder = buildV2SellTx(v2, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, balance, gasLimit, privateSellMinOut);
         }
         // Plan 24-16 Task 6 (AUD-EXIT-011, OD-43, D-32): an exit-time approval can take blocks to settle,
@@ -3196,7 +3772,16 @@ async function fullSellLocked(
             }
             routineFloor = g.floor;
             ctx.log.info(
-                { token: tokenAddress, reason, ...positionLogFields(ref), amountIn: balance.toString(), quote: g.quote.toString(), floor: g.floor.toString(), slippageBps: g.slippageBps, op: 'exit.sell.floor-requoted' },
+                {
+                    token: tokenAddress,
+                    reason,
+                    ...positionLogFields(ref),
+                    amountIn: balance.toString(),
+                    quote: g.quote.toString(),
+                    floor: g.floor.toString(),
+                    slippageBps: g.slippageBps,
+                    op: 'exit.sell.floor-requoted',
+                },
                 'Routine sell floor taken again after the exit-time approval settled (D-32)',
             );
         }
@@ -3233,13 +3818,14 @@ async function fullSellLocked(
         // signing site executeFullSell left outside withNonceLock after the CR-01
         // worker fix removed the outer lock (D-NONCE-AUTHORITY-ALL).
         if (reason === 'anti-rug') markAntiRugAttempt(ctx.chain.name, tokenAddress);
-        const upgrade: PrivateSellUpgrade | undefined = ticket && reason !== 'anti-rug'
-            ? {
-                ticket,
-                antiRug: () => ({ attempts: privateAttemptBudget('anti-rug'), gasMultiplier: ctx.chain.antiRug.gasMultiplier }),
-                onAntiRugAttempt: () => markAntiRugAttempt(ctx.chain.name, tokenAddress),
-            }
-            : undefined;
+        const upgrade: PrivateSellUpgrade | undefined =
+            ticket && reason !== 'anti-rug'
+                ? {
+                      ticket,
+                      antiRug: () => ({ attempts: privateAttemptBudget('anti-rug'), gasMultiplier: ctx.chain.antiRug.gasMultiplier }),
+                      onAntiRugAttempt: () => markAntiRugAttempt(ctx.chain.name, tokenAddress),
+                  }
+                : undefined;
         // AUD-TX-010 (OD-55, D-17): the sell is priced on its leg (the anti-rug leg for an anti-rug exit).
         // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the private sell's exit attempt, recorded synchronously with its
         // first signed hash before any send (the strategy's onSigned).
@@ -3251,22 +3837,32 @@ async function fullSellLocked(
         // again from a fresh quote (the quote before the lock may be blocks old); with no usable quote nothing is
         // signed (no-sell-quote). The budget is checked again after that quote returns.
         const baseBuilder = txBuilder;
-        const sellBuilder = budget === undefined && reason !== 'operator-emergency'
-            ? baseBuilder
-            : async (): Promise<TransactionRequest> => {
-                  budget?.check();
-                  if (reason === 'operator-emergency' && ticket?.promoted !== true) {
-                      const g = await emergencySellFloor(ctx, { dex, tokenAddress, feeTier, ref }, balance);
-                      if (!g.ok) throw new ExitAbort('no-sell-quote', g.cause);
-                      routineFloor = g.floor;
-                      ctx.log.info(
-                          { token: tokenAddress, reason, ...positionLogFields(ref), amountIn: balance.toString(), quote: g.quote.toString(), floor: g.floor.toString(), slippageBps: g.slippageBps, op: 'exit.sell.floor-requoted' },
-                          'Emergency sell floor taken again from a fresh quote right before the sell is signed',
-                      );
-                  }
-                  budget?.check();
-                  return baseBuilder();
-              };
+        const sellBuilder =
+            budget === undefined && reason !== 'operator-emergency'
+                ? baseBuilder
+                : async (): Promise<TransactionRequest> => {
+                      budget?.check();
+                      if (reason === 'operator-emergency' && ticket?.promoted !== true) {
+                          const g = await emergencySellFloor(ctx, { dex, tokenAddress, feeTier, ref }, balance);
+                          if (!g.ok) throw new ExitAbort('no-sell-quote', g.cause);
+                          routineFloor = g.floor;
+                          ctx.log.info(
+                              {
+                                  token: tokenAddress,
+                                  reason,
+                                  ...positionLogFields(ref),
+                                  amountIn: balance.toString(),
+                                  quote: g.quote.toString(),
+                                  floor: g.floor.toString(),
+                                  slippageBps: g.slippageBps,
+                                  op: 'exit.sell.floor-requoted',
+                              },
+                              'Emergency sell floor taken again from a fresh quote right before the sell is signed',
+                          );
+                      }
+                      budget?.check();
+                      return baseBuilder();
+                  };
         // Plan 24-27 Task 4 (AUD-EXIT-034, CR-09): the no-double-sell guard's reconcile (2a) and balance re-read
         // (2b) run inside the private sell's lock hold (submitPrivateSell's afterMiss): a buy or any other op of
         // the wallet that would sign at the nonce the missed attempt left free waits until the guard decided.
@@ -3278,42 +3874,71 @@ async function fullSellLocked(
         // the exit ends budget-expired). Plan 24-30 (AUD-TX-052, D-600): a bloXroute nonce cancel's transfer is recorded
         // on the attempt, tagged; it is not this sell, so no budget check and the sell is not marked signed by it. Plan
         // 24-31 (T-24-11213, D-635): the same for a D-57 taker's transaction tagged takeover (privateSellSignedHook).
-        const priv = await submitPrivateSell(ctx, sellBuilder, attempts, gasMultiplier, onSellFinality, { ...nonceLockOptsForExit(reason, 'sell', ticket), ...lockOpts }, upgrade, exitLegForReason(reason), privateSellSignedHook({ onSigned: pRec.onSigned, markSigned, budget }), (prior) => pRec.contest(prior), async (missed) => {
-            let recon: ReconcileOutcome | null = null;
-            if (missed.lastSignedHash && missed.lastNonce != null) {
-                const rcfg = buildReconcileConfig(process.env, ctx.chain.gas.maxGasLimit, attempts, 'sell', ctx.chain);
-                // Plan 24-31 (AUD-EXIT-050, 24-REVIEW.md CR-22, D-625; replaces D-466): no second confirm window
-                // under the lock. The escalation already ran the window on this attempt. When the last attempt is
-                // a Flashbots bundle, wait only until the head is past its last target block (after it the bundle
-                // cannot land), then reconcile once with window 0 and release. The wait's bound is elapsed time from
-                // existing settings: the head is past lastTargetBlock (that head + MEV_BUY_TARGET_BLOCKS) about
-                // MEV_BUY_TARGET_BLOCKS + 1 block times after the read that planned it, and RPC_TIMEOUT_MS covers
-                // that read and propagation. waitForHead fixes its end when it starts, logs a failed read and polls
-                // on within the bound, and never sleeps past the end, so a failed or non-advancing head read cannot
-                // extend it (the wait ends at the bound plus at most the one head read in flight). A release at the
-                // bound while the last bundle could still land in a late block is safe: under the lock the public
-                // fallback signs at the same nonce, so a late private landing and the fallback cannot both mine.
-                if (missed.lastTargetBlock !== undefined) {
-                    const plannedAt = missed.lastTargetPlannedAt ?? Date.now();
-                    const boundMs = Math.max(0, plannedAt + (bundleTargetBlocks() + 1) * ctx.chain.blockTimeMs + readEnvNumber('RPC_TIMEOUT_MS') - Date.now());
-                    const end = await waitPastTargetBlock(ctx.httpProvider, missed.lastTargetBlock, boundMs, rcfg.pollMs);
-                    ctx.log.info(
-                        { token: tokenAddress, reason, end, lastTargetBlock: missed.lastTargetBlock, boundMs, signedTxHash: missed.lastSignedHash, submittedNonce: missed.lastNonce, op: 'exit.guard.target-wait' },
-                        end === 'passed'
-                            ? "No-double-sell guard: the last private attempt's last target block has passed; reconciling it once"
-                            : "No-double-sell guard: the bound for the last private attempt's last target block passed; reconciling it once (the public fallback signs at the same nonce)",
+        const priv = await submitPrivateSell(
+            ctx,
+            sellBuilder,
+            attempts,
+            gasMultiplier,
+            onSellFinality,
+            { ...nonceLockOptsForExit(reason, 'sell', ticket), ...lockOpts },
+            upgrade,
+            exitLegForReason(reason),
+            privateSellSignedHook({ onSigned: pRec.onSigned, markSigned, budget }),
+            (prior) => pRec.contest(prior),
+            async (missed) => {
+                let recon: ReconcileOutcome | null = null;
+                if (missed.lastSignedHash && missed.lastNonce != null) {
+                    const rcfg = buildReconcileConfig(process.env, ctx.chain.gas.maxGasLimit, attempts, 'sell', ctx.chain);
+                    // Plan 24-31 (AUD-EXIT-050, 24-REVIEW.md CR-22, D-625; replaces D-466): no second confirm window
+                    // under the lock. The escalation already ran the window on this attempt. When the last attempt is
+                    // a Flashbots bundle, wait only until the head is past its last target block (after it the bundle
+                    // cannot land), then reconcile once with window 0 and release. The wait's bound is elapsed time from
+                    // existing settings: the head is past lastTargetBlock (that head + MEV_BUY_TARGET_BLOCKS) about
+                    // MEV_BUY_TARGET_BLOCKS + 1 block times after the read that planned it, and RPC_TIMEOUT_MS covers
+                    // that read and propagation. waitForHead fixes its end when it starts, logs a failed read and polls
+                    // on within the bound, and never sleeps past the end, so a failed or non-advancing head read cannot
+                    // extend it (the wait ends at the bound plus at most the one head read in flight). A release at the
+                    // bound while the last bundle could still land in a late block is safe: under the lock the public
+                    // fallback signs at the same nonce, so a late private landing and the fallback cannot both mine.
+                    if (missed.lastTargetBlock !== undefined) {
+                        const plannedAt = missed.lastTargetPlannedAt ?? Date.now();
+                        const boundMs = Math.max(
+                            0,
+                            plannedAt + (bundleTargetBlocks() + 1) * ctx.chain.blockTimeMs + readEnvNumber('RPC_TIMEOUT_MS') - Date.now(),
+                        );
+                        const end = await waitPastTargetBlock(ctx.httpProvider, missed.lastTargetBlock, boundMs, rcfg.pollMs);
+                        ctx.log.info(
+                            {
+                                token: tokenAddress,
+                                reason,
+                                end,
+                                lastTargetBlock: missed.lastTargetBlock,
+                                boundMs,
+                                signedTxHash: missed.lastSignedHash,
+                                submittedNonce: missed.lastNonce,
+                                op: 'exit.guard.target-wait',
+                            },
+                            end === 'passed'
+                                ? "No-double-sell guard: the last private attempt's last target block has passed; reconciling it once"
+                                : "No-double-sell guard: the bound for the last private attempt's last target block passed; reconciling it once (the public fallback signs at the same nonce)",
+                        );
+                    }
+                    // AUD-TX-051 (CR-14, D-57): a last attempt that is a takeover left unsettled is reconciled
+                    // against its lender's receipts too (one nonce, one transaction).
+                    recon = await reconcileInclusion(
+                        missed.lastSignedHash,
+                        missed.lastNonce,
+                        ctx.wallet,
+                        ctx.httpProvider,
+                        0,
+                        rcfg.pollMs,
+                        missed.lastLenderHashes !== undefined && missed.lastLenderHashes.length > 0 ? { lenderHashes: missed.lastLenderHashes } : {},
                     );
                 }
-                // AUD-TX-051 (CR-14, D-57): a last attempt that is a takeover left unsettled is reconciled
-                // against its lender's receipts too (one nonce, one transaction).
-                recon = await reconcileInclusion(
-                    missed.lastSignedHash, missed.lastNonce, ctx.wallet, ctx.httpProvider, 0, rcfg.pollMs,
-                    missed.lastLenderHashes !== undefined && missed.lastLenderHashes.length > 0 ? { lenderHashes: missed.lastLenderHashes } : {},
-                );
-            }
-            const held: bigint = recon?.outcome === 'included' ? -1n : await token.balanceOf(ctx.wallet.address);
-            guard = { recon, held };
-        });
+                const held: bigint = recon?.outcome === 'included' ? -1n : await token.balanceOf(ctx.wallet.address);
+                guard = { recon, held };
+            },
+        );
         adoptUpgrade();
         // Plan 24-27 slice 6 (AUD-EXIT-047): a private escalation that ended missed is alerted here, once per failure
         // streak, naming what the exit does next (the helper no longer alerts it on every poll).
@@ -3358,7 +3983,14 @@ async function fullSellLocked(
                     // guard (2b) and the public fallback below go on, on the next nonce (the fallback's
                     // takeover check settles a grant still open as lost-race).
                     ctx.log.warn(
-                        { token: tokenAddress, reason, signedTxHash: priv.lastSignedHash, submittedNonce: priv.lastNonce, minedPriorHash: recon.hash, op: 'exit.fallback.lost-race' },
+                        {
+                            token: tokenAddress,
+                            reason,
+                            signedTxHash: priv.lastSignedHash,
+                            submittedNonce: priv.lastNonce,
+                            minedPriorHash: recon.hash,
+                            op: 'exit.fallback.lost-race',
+                        },
                         'No-double-sell guard: the takeover lost the race (the settling transaction mined at its nonce) — our private sell did not land; going on to the public fallback',
                     );
                 } else if (recon.outcome === 'included') {
@@ -3370,8 +4002,7 @@ async function fullSellLocked(
                     );
                     alertNoWait(
                         ctx,
-                        `*[EXIT GUARD]* ${reason}: private bundle landed late (reconciled) — public fallback ABORTED ` +
-                        `to prevent a double-sell.`,
+                        `*[EXIT GUARD]* ${reason}: private bundle landed late (reconciled) — public fallback ABORTED ` + `to prevent a double-sell.`,
                     );
                 } else if (recon.outcome === 'landed-not-ours') {
                     // The submitted nonce was consumed but our broadcast hash has no
@@ -3381,14 +4012,20 @@ async function fullSellLocked(
                     // next poll (or anti-rug) re-evaluates against balanceOf truth.
                     privateInclusionInconclusive = true;
                     ctx.log.warn(
-                        { token: tokenAddress, reason, signedTxHash: priv.lastSignedHash, submittedNonce: priv.lastNonce, op: 'exit.fallback.failsafe.inconclusive' },
+                        {
+                            token: tokenAddress,
+                            reason,
+                            signedTxHash: priv.lastSignedHash,
+                            submittedNonce: priv.lastNonce,
+                            op: 'exit.fallback.failsafe.inconclusive',
+                        },
                         'No-double-sell guard: private inclusion INCONCLUSIVE (landed-not-ours) — failing SAFE, NOT running the public fallback (avoid double-sell)',
                     );
                     alertNoWait(
                         ctx,
                         `*[EXIT GUARD]* ${reason}: private inclusion is INCONCLUSIVE (nonce consumed, our receipt not visible) — ` +
-                        `public fallback DEFERRED to avoid a double-sell. Position stays held + monitored; it will retry on the next ` +
-                        `poll cycle (anti-rug always still fires). Remediation: inspect whether the private sell landed.`,
+                            `public fallback DEFERRED to avoid a double-sell. Position stays held + monitored; it will retry on the next ` +
+                            `poll cycle (anti-rug always still fires). Remediation: inspect whether the private sell landed.`,
                     );
                 }
             }
@@ -3428,10 +4065,7 @@ async function fullSellLocked(
                         { token: tokenAddress, reason, op: 'exit.fallback.aborted.zero-held' },
                         'No-double-sell guard: re-fetched balance is 0 — aborting the public fallback (already sold)',
                     );
-                    alertNoWait(
-                        ctx,
-                        `*[EXIT GUARD]* ${reason}: re-fetched balance is 0 — public fallback ABORTED (position already closed).`,
-                    );
+                    alertNoWait(ctx, `*[EXIT GUARD]* ${reason}: re-fetched balance is 0 — public fallback ABORTED (position already closed).`);
                     // txHash stays null; the success teardown below treats it as a close.
                     soldAmountIn = 0n;
                 } else if (dex.dexType === 'v2') {
@@ -3446,7 +4080,19 @@ async function fullSellLocked(
                     budget?.check();
                     // AUD-EXIT-037 (WR-12): a promotion since the private leg is adopted right before the fallback.
                     adoptUpgrade();
-                    const v2 = await executePublicFallbackSell(ctx, dex, token, tokenAddress, held, reason, ref, lockOpts, markSellSigned, fallbackRec, fallbackBeforeSend);
+                    const v2 = await executePublicFallbackSell(
+                        ctx,
+                        dex,
+                        token,
+                        tokenAddress,
+                        held,
+                        reason,
+                        ref,
+                        lockOpts,
+                        markSellSigned,
+                        fallbackRec,
+                        fallbackBeforeSend,
+                    );
                     if (!v2.sent) {
                         await nonClosing(position, reason, 'v2-fallback-no-floor', { countsAsFailure: attempt.signedAny, detail: v2.cause });
                         return false;
@@ -3464,7 +4110,20 @@ async function fullSellLocked(
                     fallbackRec = new ExitAttemptRecorder(ctx, tokenAddress, ref, 'fallback', held, createdBlock, PUBLIC_SELL_DEADLINE_SEC);
                     budget?.check();
                     adoptUpgrade();
-                    const v3 = await executePublicFallbackSellV3(ctx, dex as DexConfigV3, token, tokenAddress, held, feeTier as number, reason, ref, lockOpts, markSellSigned, fallbackRec, fallbackBeforeSend);
+                    const v3 = await executePublicFallbackSellV3(
+                        ctx,
+                        dex as DexConfigV3,
+                        token,
+                        tokenAddress,
+                        held,
+                        feeTier as number,
+                        reason,
+                        ref,
+                        lockOpts,
+                        markSellSigned,
+                        fallbackRec,
+                        fallbackBeforeSend,
+                    );
                     if (!v3.sent) {
                         await nonClosing(position, reason, 'v3-fallback-no-floor', { countsAsFailure: attempt.signedAny, detail: v3.cause });
                         return false;
@@ -3499,13 +4158,16 @@ async function fullSellLocked(
             // op:exit.receipt.decoded makes receipt decoding filterable (EXIT-LIVE-10).
             // D-OP-DB-TRUTH: this log MUST NOT be read as exit-success proof — the DB
             // trades.amount_out row + on-chain receipt remain the only ground truth.
-            ctx.log.info({
-                token: tokenAddress,
-                txHash,
-                amountOut: receiptData.amountOut,
-                blockNumber: receiptData.blockNumber,
-                op: 'exit.receipt.decoded',
-            }, 'Exit sell receipt decoded');
+            ctx.log.info(
+                {
+                    token: tokenAddress,
+                    txHash,
+                    amountOut: receiptData.amountOut,
+                    blockNumber: receiptData.blockNumber,
+                    op: 'exit.receipt.decoded',
+                },
+                'Exit sell receipt decoded',
+            );
         }
 
         // Finding D balance-truth teardown (D-BALANCE-IS-TRUTH). Even on the "success" path the submit-report
@@ -3559,8 +4221,14 @@ async function fullSellLocked(
                     if (ins?.lastInsertRowid !== undefined) intentSell.rowId = Number(ins.lastInsertRowid);
                 }
             } catch (writeErr) {
-                ctx.log.error({ err: writeErr, token: tokenAddress, ...positionLogFields(ref), txHash, op: 'exit.sell.row-write-failed' }, 'The sell landed, but its trades row could not be written: kept in memory for the position\'s closed records');
-                alertNoWait(ctx, `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}): the sell ${String(txHash)} landed, but its trades row could not be written (${writeErr instanceof Error ? writeErr.message : String(writeErr)}); it is kept in memory and written with the position's closed records.`);
+                ctx.log.error(
+                    { err: writeErr, token: tokenAddress, ...positionLogFields(ref), txHash, op: 'exit.sell.row-write-failed' },
+                    "The sell landed, but its trades row could not be written: kept in memory for the position's closed records",
+                );
+                alertNoWait(
+                    ctx,
+                    `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}): the sell ${String(txHash)} landed, but its trades row could not be written (${writeErr instanceof Error ? writeErr.message : String(writeErr)}); it is kept in memory and written with the position's closed records.`,
+                );
             }
             sellRowId = intentSell.rowId;
         } else if (txHash) {
@@ -3598,7 +4266,10 @@ async function fullSellLocked(
                         try {
                             nonce = (await ctx.httpProvider.getTransaction(txHash))?.nonce;
                         } catch (err) {
-                            ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), txHash, err, op: 'exit.full.close-nonce-read-failed' }, 'Could not read the landed sell\'s nonce for its finality re-check; closing now');
+                            ctx.log.warn(
+                                { token: tokenAddress, ...positionLogFields(ref), txHash, err, op: 'exit.full.close-nonce-read-failed' },
+                                "Could not read the landed sell's nonce for its finality re-check; closing now",
+                            );
                         }
                     }
                     if (nonce != null) {
@@ -3609,7 +4280,11 @@ async function fullSellLocked(
                             lastTargetBlock: null,
                             wallet: ctx.wallet,
                             provider: ctx.httpProvider,
-                            finality: { depth: ctx.chain.confirmDepth ?? 3, blockTimeMs: ctx.chain.blockTimeMs ?? 12_000, alert: (m: string) => sendCtxAlert(ctx, m) },
+                            finality: {
+                                depth: ctx.chain.confirmDepth ?? 3,
+                                blockTimeMs: ctx.chain.blockTimeMs ?? 12_000,
+                                alert: (m: string) => sendCtxAlert(ctx, m),
+                            },
                             onFinality: onSellFinality,
                         });
                         watched = true;
@@ -3620,7 +4295,10 @@ async function fullSellLocked(
                     closePending = false;
                     finishClose();
                 }
-                ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), txHash, watched, op: 'exit.full.close-pending' }, 'Position closed; exit_state is kept until the sell is final at the confirmation depth');
+                ctx.log.info(
+                    { token: tokenAddress, ...positionLogFields(ref), txHash, watched, op: 'exit.full.close-pending' },
+                    'Position closed; exit_state is kept until the sell is final at the confirmation depth',
+                );
             } else {
                 teardownGenuineClose(ctx, tokenAddress, ref);
             }
@@ -3637,7 +4315,10 @@ async function fullSellLocked(
         // exit_state goes at the confirmation depth, and a reorg that restores it means the sale did not land.)
         if (txHash) landedSaleEndsFailures(ctx, tokenAddress, ref);
         await nonClosing(position, reason, 'still-held-after-sell', { heldBalance: postSellBalance, heldAboveDust: true, countsAsFailure: false });
-        alertNoWait(ctx, `${reason === 'anti-rug' ? '*[ANTI-RUG EXIT]' : `*${reason}`} sell left tokens:* \`${tokenAddress}\`: a sell landed but the wallet still holds more than dust (balance ${postSellBalance.toString()}). Not a failed exit: the position stays monitored, anti-rug is kept and the poll timer is armed.`);
+        alertNoWait(
+            ctx,
+            `${reason === 'anti-rug' ? '*[ANTI-RUG EXIT]' : `*${reason}`} sell left tokens:* \`${tokenAddress}\`: a sell landed but the wallet still holds more than dust (balance ${postSellBalance.toString()}). Not a failed exit: the position stays monitored, anti-rug is kept and the poll timer is armed.`,
+        );
         return false;
     } catch (e) {
         if (e instanceof ExitPreemptedByAntiRug) {
@@ -3650,13 +4331,27 @@ async function fullSellLocked(
             // monitor and anti-rug registration armed; the per-token sell lock is released below and the next
             // poll re-evaluates.
             ctx.log.warn(
-                { token: tokenAddress, reason, ...positionLogFields(ref), what: e.what, nonce: e.outcome.nonce, takeoverHash: e.outcome.takeoverHash, takenBy: e.outcome.takenBy, op: 'exit.preempted-by-antirug' },
+                {
+                    token: tokenAddress,
+                    reason,
+                    ...positionLogFields(ref),
+                    what: e.what,
+                    nonce: e.outcome.nonce,
+                    takeoverHash: e.outcome.takeoverHash,
+                    takenBy: e.outcome.takenBy,
+                    op: 'exit.preempted-by-antirug',
+                },
                 'Exit attempt cancelled: an anti-rug op took its settling nonce over; the position stays pending and armed (not a failed exit)',
             );
             // Plan 24-17 Task 10 (D-57, OD-17, OD-54): the attempt whose transaction was taken over resolves
             // preempted-by-antirug, the takeover hash in its outcome (never failed or not-landed, no failure count).
             const taken = [fallbackRec, privRec].find((r) => r !== null && e.outcome.cancelledHashes.some((h) => r.owns(h)));
-            taken?.resolve('preempted-by-antirug', { takeoverHash: e.outcome.takeoverHash, takenBy: e.outcome.takenBy, nonce: e.outcome.nonce, cancelledHashes: e.outcome.cancelledHashes });
+            taken?.resolve('preempted-by-antirug', {
+                takeoverHash: e.outcome.takeoverHash,
+                takenBy: e.outcome.takenBy,
+                nonce: e.outcome.nonce,
+                cancelledHashes: e.outcome.cancelledHashes,
+            });
             // Plan 24-17 Task 5 (AUD-EXIT-007, OD-40, D-35; D-57, D-58, OD-17, OD-54): the takeover cancel
             // gets the balance-truth handling but is never a failed exit, signed or not.
             await nonClosing(position, reason, 'preempted-by-antirug', { countsAsFailure: false });
@@ -3672,14 +4367,20 @@ async function fullSellLocked(
         // an enumerated no-signature outcome, recognized by name, not a failed exit unless part of this attempt
         // (an exit-time approval) was signed, which counts once.
         if (isExitAbort(e)) {
-            ctx.log.warn({ token: tokenAddress, reason, ...positionLogFields(ref), why: e.why, signedAny: attempt.signedAny, op: 'exit.dashboard-sell.stopped' }, `Dashboard sell stopped without signing further: ${e.message}`);
+            ctx.log.warn(
+                { token: tokenAddress, reason, ...positionLogFields(ref), why: e.why, signedAny: attempt.signedAny, op: 'exit.dashboard-sell.stopped' },
+                `Dashboard sell stopped without signing further: ${e.message}`,
+            );
             await nonClosing(position, reason, e.why, { countsAsFailure: attempt.signedAny, detail: e.message });
             if (report) report.reason = e.why;
             return false;
         }
         if (lockWaitEnded(e) && report) report.heldBy = (e as { heldBy?: string | null }).heldBy ?? null;
         if (lockWaitEnded(e) && !attempt.signedAny) {
-            ctx.log.warn({ token: tokenAddress, reason, ...positionLogFields(ref), code: (e as { code: NonceLockErrorCode }).code, op: 'exit.lock-wait.not-counted' }, 'Exit ended at a wallet lock wait before anything was signed: not a failed exit');
+            ctx.log.warn(
+                { token: tokenAddress, reason, ...positionLogFields(ref), code: (e as { code: NonceLockErrorCode }).code, op: 'exit.lock-wait.not-counted' },
+                'Exit ended at a wallet lock wait before anything was signed: not a failed exit',
+            );
             await nonClosing(position, reason, 'lock-wait-ended', { countsAsFailure: false });
             return false;
         }
@@ -3688,7 +4389,10 @@ async function fullSellLocked(
         // counted once: 'lock-wait-ended', with its own alert, never the generic 'exit-error'.
         if (lockWaitEnded(e)) {
             const code = (e as { code: NonceLockErrorCode }).code;
-            ctx.log.warn({ token: tokenAddress, reason, ...positionLogFields(ref), code, op: 'exit.lock-wait.after-signature' }, 'Exit ended at a wallet lock wait after part of it was signed: a counted failed exit');
+            ctx.log.warn(
+                { token: tokenAddress, reason, ...positionLogFields(ref), code, op: 'exit.lock-wait.after-signature' },
+                'Exit ended at a wallet lock wait after part of it was signed: a counted failed exit',
+            );
             await nonClosing(position, reason, 'lock-wait-ended', { detail: `${code}: ${e instanceof Error ? e.message : String(e)}` });
             return false;
         }
@@ -3733,7 +4437,8 @@ async function fullSellLocked(
             // teardownGenuineClose marks the trade 'sold' (the position is closed,
             // not failed) + clears timers + deletes exit_state + unsubscribes.
             teardownGenuineClose(ctx, tokenAddress, ref);
-            const failHeader = reason === 'anti-rug' ? '*[ANTI-RUG EXIT]* sell reported failure but position closed' : `*${reason}* sell reported failure but position closed`;
+            const failHeader =
+                reason === 'anti-rug' ? '*[ANTI-RUG EXIT]* sell reported failure but position closed' : `*${reason}* sell reported failure but position closed`;
             alertNoWait(ctx, `${failHeader}: ${errMsg}`);
             if (report) Object.assign(report, { sold: true, reason: `the sell reported failure but the balance shows the position closed: ${errMsg}` });
             return false;
@@ -3752,7 +4457,8 @@ async function fullSellLocked(
         sellRowSettled();
         // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): an attempt this run did not settle is decided from chain truth,
         // re-checked each block.
-        for (const r of [privRec as ExitAttemptRecorder | null, fallbackRec as ExitAttemptRecorder | null]) if (r !== null && r.id !== null && r.unresolved()) watchExitAttempt(ctx, r.id);
+        for (const r of [privRec as ExitAttemptRecorder | null, fallbackRec as ExitAttemptRecorder | null])
+            if (r !== null && r.id !== null && r.unresolved()) watchExitAttempt(ctx, r.id);
     }
 }
 
@@ -3896,10 +4602,25 @@ export class ExitAttemptRecorder {
         if (this.id === null) return false;
         try {
             const done = resolveExitAttempt(this.id, state, outcome);
-            if (done) this.ctx.log.info({ token: this.tokenAddress, ...positionLogFields(this.ref), attemptId: this.id, kind: this.kind, state, outcome, op: 'exit.attempt.resolved' }, `Exit attempt resolved ${state}`);
+            if (done)
+                this.ctx.log.info(
+                    {
+                        token: this.tokenAddress,
+                        ...positionLogFields(this.ref),
+                        attemptId: this.id,
+                        kind: this.kind,
+                        state,
+                        outcome,
+                        op: 'exit.attempt.resolved',
+                    },
+                    `Exit attempt resolved ${state}`,
+                );
             return done;
         } catch (err) {
-            this.ctx.log.error({ err, token: this.tokenAddress, ...positionLogFields(this.ref), attemptId: this.id, state, op: 'exit.attempt.write-failed' }, 'Exit attempt resolution could not be written; chain truth decides it at the next re-check');
+            this.ctx.log.error(
+                { err, token: this.tokenAddress, ...positionLogFields(this.ref), attemptId: this.id, state, op: 'exit.attempt.write-failed' },
+                'Exit attempt resolution could not be written; chain truth decides it at the next re-check',
+            );
             return false;
         }
     }
@@ -3918,7 +4639,11 @@ export class ExitAttemptRecorder {
                   ? { hash: a.hash, nonce: a.nonce, cancel: true }
                   : a.lastTargetBlock !== undefined
                     ? { hash: a.hash, nonce: a.nonce, lastTargetBlock: a.lastTargetBlock }
-                    : { hash: a.hash, nonce: a.nonce, deadlineTs: deadlineTs ?? Math.floor(Date.now() / 1000) + this.deadlineSec + EXIT_ATTEMPT_DEADLINE_MARGIN_SEC };
+                    : {
+                          hash: a.hash,
+                          nonce: a.nonce,
+                          deadlineTs: deadlineTs ?? Math.floor(Date.now() / 1000) + this.deadlineSec + EXIT_ATTEMPT_DEADLINE_MARGIN_SEC,
+                      };
             if (!a.takeover && a.cancel !== true) this.own.add(a.hash.toLowerCase());
             if (this.id === null) {
                 const contested: ExitAttemptHash[] = this.contested.map((hash) => ({ hash, nonce: a.nonce, contested: true }));
@@ -3935,7 +4660,19 @@ export class ExitAttemptRecorder {
                 this.rowNonce = a.nonce;
                 this.rowContested = contested.length > 0;
                 this.contested = [];
-                this.ctx.log.info({ token: this.tokenAddress, ...positionLogFields(this.ref), attemptId: this.id, kind: this.kind, hash: a.hash, nonce: a.nonce, contested: contested.length, op: 'exit.attempt.recorded' }, 'Exit attempt recorded before its first send');
+                this.ctx.log.info(
+                    {
+                        token: this.tokenAddress,
+                        ...positionLogFields(this.ref),
+                        attemptId: this.id,
+                        kind: this.kind,
+                        hash: a.hash,
+                        nonce: a.nonce,
+                        contested: contested.length,
+                        op: 'exit.attempt.recorded',
+                    },
+                    'Exit attempt recorded before its first send',
+                );
             } else {
                 appendExitAttemptHash(this.id, el);
             }
@@ -3949,10 +4686,24 @@ export class ExitAttemptRecorder {
             // would reach the taker's recordSigned and stop an anti-rug sell, so it is never refused by this record.
             if (this.opts.failClosed && a.cancel !== true && a.takeover === undefined) throw err;
             const whose = a.takeover !== undefined ? `the takeover transaction of ${a.takeover.by}` : a.cancel === true ? 'the nonce cancel' : 'the sell';
-            this.ctx.log.error({ err, token: this.tokenAddress, ...positionLogFields(this.ref), attemptId: this.id, hash: a.hash, takeover: a.takeover ?? null, op: 'exit.attempt.write-failed' }, `Exit attempt record could not be written; ${whose} is sent anyway`);
+            this.ctx.log.error(
+                {
+                    err,
+                    token: this.tokenAddress,
+                    ...positionLogFields(this.ref),
+                    attemptId: this.id,
+                    hash: a.hash,
+                    takeover: a.takeover ?? null,
+                    op: 'exit.attempt.write-failed',
+                },
+                `Exit attempt record could not be written; ${whose} is sent anyway`,
+            );
             if (!this.alerted) {
                 this.alerted = true;
-                alertNoWait(this.ctx, `*[EXIT RECORD]* \`${this.tokenAddress}\` (${positionLabel(this.ref)}): the exit attempt record could not be written (${err instanceof Error ? err.message : String(err)}); ${whose} is sent anyway. If the bot restarts before it records the sale, check the wallet by hand.`);
+                alertNoWait(
+                    this.ctx,
+                    `*[EXIT RECORD]* \`${this.tokenAddress}\` (${positionLabel(this.ref)}): the exit attempt record could not be written (${err instanceof Error ? err.message : String(err)}); ${whose} is sent anyway. If the bot restarts before it records the sale, check the wallet by hand.`,
+                );
             }
         }
     }
@@ -4016,10 +4767,16 @@ async function exitAttemptScanStart(ctx: ChainContext, row: UnresolvedExitAttemp
             else lo = mid + 1;
         }
         start = lo;
-        ctx.log.info({ token: row.token, attemptId: row.id, nonce, block: start, op: 'exit.attempt.scan-located' }, 'Exit attempt with no recorded start block: the block where its nonce was used, located by the wallet nonce at a block');
+        ctx.log.info(
+            { token: row.token, attemptId: row.id, nonce, block: start, op: 'exit.attempt.scan-located' },
+            'Exit attempt with no recorded start block: the block where its nonce was used, located by the wallet nonce at a block',
+        );
     } catch (err) {
         start = Math.max(0, head - MAX_SCAN_BLOCKS);
-        ctx.log.warn({ err, token: row.token, attemptId: row.id, nonce, from: start, op: 'exit.attempt.scan-bounded' }, `Exit attempt with no recorded start block, and the node refused a historical nonce read: its scan reads the last ${MAX_SCAN_BLOCKS} blocks only`);
+        ctx.log.warn(
+            { err, token: row.token, attemptId: row.id, nonce, from: start, op: 'exit.attempt.scan-bounded' },
+            `Exit attempt with no recorded start block, and the node refused a historical nonce read: its scan reads the last ${MAX_SCAN_BLOCKS} blocks only`,
+        );
     }
     exitAttemptScanCursor.set(key, start);
     return start;
@@ -4049,7 +4806,13 @@ function exitAttemptAlertOnce(ctx: ChainContext, id: number, key: string, messag
 /** The token units this receipt moved out of the wallet (a Transfer of the token from the wallet). */
 function receiptSoldToken(receipt: ethers.TransactionReceipt, token: string, wallet: string): boolean {
     const topic = ethers.id('Transfer(address,address,uint256)');
-    return receipt.logs.some((l) => l.address.toLowerCase() === token.toLowerCase() && l.topics[0] === topic && l.topics.length >= 3 && `0x${l.topics[1].slice(26)}`.toLowerCase() === wallet.toLowerCase());
+    return receipt.logs.some(
+        (l) =>
+            l.address.toLowerCase() === token.toLowerCase() &&
+            l.topics[0] === topic &&
+            l.topics.length >= 3 &&
+            `0x${l.topics[1].slice(26)}`.toLowerCase() === wallet.toLowerCase(),
+    );
 }
 
 /**
@@ -4059,10 +4822,18 @@ function receiptSoldToken(receipt: ethers.TransactionReceipt, token: string, wal
  * confirmation depth, the teardown; 'partial_sell' when the wallet still holds the position, which stays
  * monitored), each in one transaction with the attempt's resolution.
  */
-async function recordAttemptFromChain(ctx: ChainContext, row: UnresolvedExitAttempt, hash: string, receipt: ethers.TransactionReceipt): Promise<ExitAttemptDecision> {
+async function recordAttemptFromChain(
+    ctx: ChainContext,
+    row: UnresolvedExitAttempt,
+    hash: string,
+    receipt: ethers.TransactionReceipt,
+): Promise<ExitAttemptDecision> {
     const ref = attemptRef(row);
     const tokenAddress = row.token;
-    const trade = row.trade_id !== null ? (getTradeById.get(row.trade_id) as { pool_type: string | null; fee_tier: number | null; dex_name: string | null } | undefined) : undefined;
+    const trade =
+        row.trade_id !== null
+            ? (getTradeById.get(row.trade_id) as { pool_type: string | null; fee_tier: number | null; dex_name: string | null } | undefined)
+            : undefined;
     const decoded = await decodeReceipt(hash, ctx.httpProvider, ctx.chain.wethAddress, ctx.wallet.address);
     const base: Omit<InsertTradeParams, 'action'> = {
         token: tokenAddress.toLowerCase(),
@@ -4086,7 +4857,11 @@ async function recordAttemptFromChain(ctx: ChainContext, row: UnresolvedExitAtte
         const rec = recordLandedExitSell(row.id, { ...base, action: 'partial_sell' }, () => {
             if (row.trade_id === null) return;
             if (live) {
-                const copy: ExitStateData = { ...live, completedTierIndices: new Set(live.completedTierIndices), extraCompletedTargets: [...(live.extraCompletedTargets ?? [])] };
+                const copy: ExitStateData = {
+                    ...live,
+                    completedTierIndices: new Set(live.completedTierIndices),
+                    extraCompletedTargets: [...(live.extraCompletedTargets ?? [])],
+                };
                 markTargetsCompleted(copy, targets);
                 upsertExitState.run(serializeExitState(copy));
                 return;
@@ -4100,8 +4875,25 @@ async function recordAttemptFromChain(ctx: ChainContext, row: UnresolvedExitAtte
         if (live) markTargetsCompleted(live, targets);
         // Plan 24-27 Task 4 (AUD-EXIT-036, WR-11): a landed sale, recorded from chain truth, ends the run of failures.
         landedSaleEndsFailures(ctx, tokenAddress, ref);
-        ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), attemptId: row.id, hash, block: receipt.blockNumber, targets, sellRowId: rec.rowId, inserted: rec.inserted, op: 'exit.attempt.recovered-partial' }, 'A landed partial sell recorded from chain truth: its row and its tiers completed, once');
-        if (rec.inserted) alertNoWait(ctx, `*[EXIT RECOVERED]* \`${tokenAddress}\` (${positionLabel(ref)}): the partial sell ${hash} landed while the bot was not tracking it; recorded from the chain (tiers ${targets.join(', ')} completed), it is not sold again.`);
+        ctx.log.warn(
+            {
+                token: tokenAddress,
+                ...positionLogFields(ref),
+                attemptId: row.id,
+                hash,
+                block: receipt.blockNumber,
+                targets,
+                sellRowId: rec.rowId,
+                inserted: rec.inserted,
+                op: 'exit.attempt.recovered-partial',
+            },
+            'A landed partial sell recorded from chain truth: its row and its tiers completed, once',
+        );
+        if (rec.inserted)
+            alertNoWait(
+                ctx,
+                `*[EXIT RECOVERED]* \`${tokenAddress}\` (${positionLabel(ref)}): the partial sell ${hash} landed while the bot was not tracking it; recorded from the chain (tiers ${targets.join(', ')} completed), it is not sold again.`,
+            );
         // Plan 24-31 Task 4 (AUD-EXIT-053, 24-REVIEW.md WR-71; OD-42, D-36): balance-is-truth after a partial sale
         // recorded from chain truth, as the live path (AUD-EXIT-040): a sale that left the wallet at or below dust
         // closed the position. A trade position's close waits for the sale to be final at the confirmation depth
@@ -4111,10 +4903,23 @@ async function recordAttemptFromChain(ctx: ChainContext, row: UnresolvedExitAtte
         try {
             heldAfter = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
         } catch (err) {
-            ctx.log.warn({ err, token: tokenAddress, ...positionLogFields(ref), attemptId: row.id, op: 'exit.attempt.recovered-partial.balance-failed' }, 'Could not re-read the balance after the partial sale recorded from chain truth: the position stays open (fail safe)');
+            ctx.log.warn(
+                { err, token: tokenAddress, ...positionLogFields(ref), attemptId: row.id, op: 'exit.attempt.recovered-partial.balance-failed' },
+                'Could not re-read the balance after the partial sale recorded from chain truth: the position stays open (fail safe)',
+            );
         }
         if (heldAfter < 0n || heldAfter > (await dustThresholdFor(ctx, tokenAddress, ref))) return { kind: 'resolved', state: 'landed' };
-        ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), attemptId: row.id, hash, held: heldAfter.toString(), op: 'exit.attempt.recovered-partial.closed-position' }, 'The partial sale recorded from chain truth left the wallet at or below dust: the position is closed');
+        ctx.log.info(
+            {
+                token: tokenAddress,
+                ...positionLogFields(ref),
+                attemptId: row.id,
+                hash,
+                held: heldAfter.toString(),
+                op: 'exit.attempt.recovered-partial.closed-position',
+            },
+            'The partial sale recorded from chain truth left the wallet at or below dust: the position is closed',
+        );
         if (ref.kind !== 'trade') {
             teardownGenuineClose(ctx, tokenAddress, ref);
             return { kind: 'resolved', state: 'landed' };
@@ -4130,8 +4935,28 @@ async function recordAttemptFromChain(ctx: ChainContext, row: UnresolvedExitAtte
             if (buy && buy.status === 'pending') updateTradeStatusById.run('sold', row.trade_id);
         }
     });
-    ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), attemptId: row.id, hash, block: receipt.blockNumber, held: held.toString(), closed, sellRowId: rec.rowId, inserted: rec.inserted, op: 'exit.attempt.recovered-sell' }, closed ? 'A landed sell recorded from chain truth: the position is closed (sold), once' : 'A landed sell recorded from chain truth: the wallet still holds the position, which stays monitored');
-    if (rec.inserted) alertNoWait(ctx, `*[EXIT RECOVERED]* \`${tokenAddress}\` (${positionLabel(ref)}): the sell ${hash} landed while the bot was not tracking it; recorded from the chain${closed ? ' and the position closed (sold)' : '; the wallet still holds part of the position, which stays monitored'}.`);
+    ctx.log.warn(
+        {
+            token: tokenAddress,
+            ...positionLogFields(ref),
+            attemptId: row.id,
+            hash,
+            block: receipt.blockNumber,
+            held: held.toString(),
+            closed,
+            sellRowId: rec.rowId,
+            inserted: rec.inserted,
+            op: 'exit.attempt.recovered-sell',
+        },
+        closed
+            ? 'A landed sell recorded from chain truth: the position is closed (sold), once'
+            : 'A landed sell recorded from chain truth: the wallet still holds the position, which stays monitored',
+    );
+    if (rec.inserted)
+        alertNoWait(
+            ctx,
+            `*[EXIT RECOVERED]* \`${tokenAddress}\` (${positionLabel(ref)}): the sell ${hash} landed while the bot was not tracking it; recorded from the chain${closed ? ' and the position closed (sold)' : '; the wallet still holds part of the position, which stays monitored'}.`,
+        );
     if (!closed) landedSaleEndsFailures(ctx, tokenAddress, ref);
     if (!closed || ref.kind !== 'trade') return { kind: 'resolved', state: 'landed' };
     return await closeRecordedSale(ctx, row, ref, tokenAddress, hash, receipt, rec.rowId);
@@ -4145,7 +4970,15 @@ async function recordAttemptFromChain(ctx: ChainContext, row: UnresolvedExitAtte
  * sale's finality re-check deletes exit_state at the depth (a reorg restores the position from it), as the live
  * path does.
  */
-async function closeRecordedSale(ctx: ChainContext, row: UnresolvedExitAttempt, ref: Extract<PositionRef, { kind: 'trade' }>, tokenAddress: string, hash: string, receipt: ethers.TransactionReceipt, sellRowId: number): Promise<ExitAttemptDecision> {
+async function closeRecordedSale(
+    ctx: ChainContext,
+    row: UnresolvedExitAttempt,
+    ref: Extract<PositionRef, { kind: 'trade' }>,
+    tokenAddress: string,
+    hash: string,
+    receipt: ethers.TransactionReceipt,
+    sellRowId: number,
+): Promise<ExitAttemptDecision> {
     const depth = ctx.chain.confirmDepth ?? 3;
     const head = await ctx.httpProvider.getBlockNumber();
     if (head - receipt.blockNumber + 1 >= depth) {
@@ -4175,7 +5008,13 @@ async function closeRecordedSale(ctx: ChainContext, row: UnresolvedExitAttempt, 
             }
             const removable = await sellRowForRemoval(ctx, sellRowId);
             markExitAttemptReorgedOut(row.id, { hash: info.hash, reason: outcome.kind });
-            await restoreHeldAfterReorg(ctx, ref.tradeId, outcome.kind === 'final' ? 'held-at-depth' : 'reorged-out', saved, removable ? `The sell can no longer land: ${removedRowText(removable)}` : '');
+            await restoreHeldAfterReorg(
+                ctx,
+                ref.tradeId,
+                outcome.kind === 'final' ? 'held-at-depth' : 'reorged-out',
+                saved,
+                removable ? `The sell can no longer land: ${removedRowText(removable)}` : '',
+            );
             if (removable && outcome.kind !== 'final') {
                 logRemovedSellRow(ctx, removable, 'reorged-out', info.hash);
                 deleteRemovedSellRow(ctx, removable);
@@ -4195,8 +5034,16 @@ export async function decideExitAttempt(ctx: ChainContext, row: UnresolvedExitAt
     try {
         hashes = parseExitAttemptHashes(row);
     } catch (err) {
-        ctx.log.error({ err, attemptId: row.id, token: row.token, op: 'exit.attempt.unreadable' }, 'Exit attempt unreadable: its signed hashes cannot be parsed');
-        exitAttemptAlertOnce(ctx, row.id, 'unreadable', `*[EXIT ATTEMPT UNREADABLE]* \`${row.token}\` attempt ${row.id}: its signed hashes cannot be parsed; check the wallet by hand.`);
+        ctx.log.error(
+            { err, attemptId: row.id, token: row.token, op: 'exit.attempt.unreadable' },
+            'Exit attempt unreadable: its signed hashes cannot be parsed',
+        );
+        exitAttemptAlertOnce(
+            ctx,
+            row.id,
+            'unreadable',
+            `*[EXIT ATTEMPT UNREADABLE]* \`${row.token}\` attempt ${row.id}: its signed hashes cannot be parsed; check the wallet by hand.`,
+        );
         return { kind: 'open', why: 'unreadable' };
     }
     const own = hashes.filter((h) => !h.takeover && !h.contested && !h.cancel);
@@ -4204,7 +5051,11 @@ export async function decideExitAttempt(ctx: ChainContext, row: UnresolvedExitAt
     const contested = hashes.filter((h) => h.contested);
     const cancels = hashes.filter((h) => h.cancel && !h.takeover);
     const done = (state: Exclude<ExitAttemptState, 'signed'>, outcome: Record<string, unknown>): ExitAttemptDecision => {
-        if (resolveExitAttempt(row.id, state, outcome)) ctx.log.info({ token: row.token, ...positionLogFields(ref), attemptId: row.id, kind: row.kind, state, outcome, op: 'exit.attempt.resolved' }, `Exit attempt resolved ${state} from chain truth`);
+        if (resolveExitAttempt(row.id, state, outcome))
+            ctx.log.info(
+                { token: row.token, ...positionLogFields(ref), attemptId: row.id, kind: row.kind, state, outcome, op: 'exit.attempt.resolved' },
+                `Exit attempt resolved ${state} from chain truth`,
+            );
         forgetExitAttemptState(row.id);
         return { kind: 'resolved', state };
     };
@@ -4219,7 +5070,8 @@ export async function decideExitAttempt(ctx: ChainContext, row: UnresolvedExitAt
             const receipt = await ctx.httpProvider.getTransactionReceipt(t.hash);
             if (!receipt) continue;
             // An upgraded exit's own takeover of its stuck sell (it sold this position's token) is this attempt's sale.
-            if (receipt.status === 1 && receiptSoldToken(receipt, row.token, ctx.wallet.address)) return await recordAttemptFromChain(ctx, row, t.hash, receipt);
+            if (receipt.status === 1 && receiptSoldToken(receipt, row.token, ctx.wallet.address))
+                return await recordAttemptFromChain(ctx, row, t.hash, receipt);
             // D-57 (OD-17, OD-54): an anti-rug transaction took this attempt's nonce over and mined; nothing of the
             // attempt executed and it is not a failed exit.
             return done('preempted-by-antirug', { takeoverHash: t.hash, takenBy: t.takeover?.by ?? null, nonce: row.nonce, block: receipt.blockNumber });
@@ -4303,7 +5155,12 @@ export async function decideExitAttempt(ctx: ChainContext, row: UnresolvedExitAt
                 const since = exitAttemptUnresolvedSince.get(row.id) ?? head;
                 exitAttemptUnresolvedSince.set(row.id, since);
                 if (head - since >= 2 * depth) {
-                    exitAttemptAlertOnce(ctx, row.id, 'by-hand', `*[EXIT UNRESOLVED]* \`${row.token}\` (${positionLabel(ref)}): the exit attempt ${row.id}'s nonce ${nonce} is used but no receipt of its hashes is visible; the bot keeps checking each block and does not sell this attempt's tokens again meanwhile. Check the wallet by hand.`);
+                    exitAttemptAlertOnce(
+                        ctx,
+                        row.id,
+                        'by-hand',
+                        `*[EXIT UNRESOLVED]* \`${row.token}\` (${positionLabel(ref)}): the exit attempt ${row.id}'s nonce ${nonce} is used but no receipt of its hashes is visible; the bot keeps checking each block and does not sell this attempt's tokens again meanwhile. Check the wallet by hand.`,
+                    );
                 }
                 return { kind: 'open', why: scan.found ? 'nonce used by our hash, no receipt visible yet' : 'nonce used, transaction not identified yet' };
             }
@@ -4311,7 +5168,13 @@ export async function decideExitAttempt(ctx: ChainContext, row: UnresolvedExitAt
             if (latestBlock === undefined) latestBlock = await ctx.httpProvider.getBlock('latest');
             const tip = latestBlock;
             const windowed = own.filter((h) => h.nonce === nonce && (h.lastTargetBlock !== undefined || h.deadlineTs !== undefined));
-            const passed = windowed.length > 0 && windowed.every((h) => (h.lastTargetBlock === undefined || head > h.lastTargetBlock) && (h.deadlineTs === undefined || (tip !== null && tip.timestamp > h.deadlineTs)));
+            const passed =
+                windowed.length > 0 &&
+                windowed.every(
+                    (h) =>
+                        (h.lastTargetBlock === undefined || head > h.lastTargetBlock) &&
+                        (h.deadlineTs === undefined || (tip !== null && tip.timestamp > h.deadlineTs)),
+                );
             if (!passed) return { kind: 'open', why: 'window open' };
             decided.push({ reason: 'window-passed', head });
         }
@@ -4319,7 +5182,10 @@ export async function decideExitAttempt(ctx: ChainContext, row: UnresolvedExitAt
         const last = decided[decided.length - 1];
         return done('not-landed', decided.length === 1 ? last : { ...last, perNonce: decided });
     } catch (err) {
-        ctx.log.warn({ err, attemptId: row.id, token: row.token, op: 'exit.attempt.inconclusive' }, 'Exit attempt re-check inconclusive (a chain read or a write failed): left open, re-checked at the next block');
+        ctx.log.warn(
+            { err, attemptId: row.id, token: row.token, op: 'exit.attempt.inconclusive' },
+            'Exit attempt re-check inconclusive (a chain read or a write failed): left open, re-checked at the next block',
+        );
         return { kind: 'open', why: 'inconclusive' };
     }
 }
@@ -4362,19 +5228,29 @@ export async function reconcileExitAttempts(contexts: ChainContext[]): Promise<v
     // Plan 24-27 Task 3 (AUD-EXIT-043, IN-10): first, the exit_state rows a restart left behind for trades already
     // closed by a landed sell of ours (their finality re-check was in memory); the resume never selects them.
     const cleared = deleteClosedTradeExitStates();
-    if (cleared.length > 0) logger.info({ op: 'exit.state.closed-cleared', trades: cleared }, 'Deleted the exit_state rows of trades already closed by a landed sell (a restart before the confirmation depth left them)');
+    if (cleared.length > 0)
+        logger.info(
+            { op: 'exit.state.closed-cleared', trades: cleared },
+            'Deleted the exit_state rows of trades already closed by a landed sell (a restart before the confirmation depth left them)',
+        );
     const rows = selectUnresolvedExitAttempts();
     if (rows.length === 0) return;
     logger.info({ op: 'exit.attempt.reconcile', count: rows.length }, 'Reconciling unresolved exit attempts against the chain before the resume');
     for (const row of rows) {
         const ctx = contexts.find((c) => c.chain.name === row.chain);
         if (!ctx) {
-            logger.warn({ op: 'exit.attempt.no-chain', attemptId: row.id, chain: row.chain, token: row.token }, 'An unresolved exit attempt names a chain that is not enabled: left open');
+            logger.warn(
+                { op: 'exit.attempt.no-chain', attemptId: row.id, chain: row.chain, token: row.token },
+                'An unresolved exit attempt names a chain that is not enabled: left open',
+            );
             continue;
         }
         const d = await decideExitAttempt(ctx, row);
         if (d.kind === 'open') {
-            ctx.log.warn({ op: 'exit.attempt.open', attemptId: row.id, token: row.token, why: d.why }, 'An exit attempt is still unresolved after the boot check: re-checked each block');
+            ctx.log.warn(
+                { op: 'exit.attempt.open', attemptId: row.id, token: row.token, why: d.why },
+                'An exit attempt is still unresolved after the boot check: re-checked each block',
+            );
             watchExitAttempt(ctx, row.id);
         }
     }
@@ -4435,14 +5311,14 @@ export type ExitReason = 'trailing-stop' | 'stop-loss' | 'urgency-market-sell' |
 export interface ExitWorkItem {
     ctx: ChainContext;
     dex: DexConfig;
-    chain?: string;            // optional convenience; ctx.chain.name is canonical
+    chain?: string; // optional convenience; ctx.chain.name is canonical
     tokenAddress: string;
     feeTier: number | null;
     /** Plan 24-10 Task 4 (AUD-BUY-002, D-12): the position (its trades row, or its buy intent). */
     ref: PositionRef;
     reason: ExitReason;
     reasonDetail: string;
-    priority?: number;         // explicit override; otherwise derived from reason
+    priority?: number; // explicit override; otherwise derived from reason
     /**
      * Plan 24-17 Task 11 (AUD-EXIT-023, OD-42, D-36): the monitor state that queued this exit. The exit is
      * dropped when that monitor's position was closed before the exit runs.
@@ -4463,11 +5339,16 @@ export interface ExitWorkItem {
  */
 function reasonRank(reason: ExitReason): number {
     switch (reason) {
-        case 'anti-rug': return 0;   // reserved — anti-rug is NOT queued (WR-03)
-        case 'urgency-market-sell': return 1;
-        case 'stop-loss': return 1;
-        case 'trailing-stop': return 2;
-        default: return 3;
+        case 'anti-rug':
+            return 0; // reserved — anti-rug is NOT queued (WR-03)
+        case 'urgency-market-sell':
+            return 1;
+        case 'stop-loss':
+            return 1;
+        case 'trailing-stop':
+            return 2;
+        default:
+            return 3;
     }
 }
 
@@ -4558,10 +5439,7 @@ class ExitWorker {
         while (i > 0 && this.queue[i - 1].rank > rank) i--;
         this.queue.splice(i, 0, entry);
 
-        item.ctx.log.info(
-            { token: item.tokenAddress, reason: item.reason, rank, queueDepth: this.queue.length, op: 'exit.worker.enqueued' },
-            'Exit enqueued',
-        );
+        item.ctx.log.info({ token: item.tokenAddress, reason: item.reason, rank, queueDepth: this.queue.length, op: 'exit.worker.enqueued' }, 'Exit enqueued');
 
         if (!this.running) {
             // Kick the drain loop. We deliberately do NOT await it here — the
@@ -4712,7 +5590,10 @@ export async function executePartialSell(
     }
     let yielded = false;
     const yieldToAntiRug = (stage: string): false => {
-        ctx.log.info({ token: tokenAddress, ...positionLogFields(stateRef(state)), stage, op: 'exit.partial.yielded-to-antirug' }, 'Partial sell yields to an anti-rug exit of the same token: nothing signed');
+        ctx.log.info(
+            { token: tokenAddress, ...positionLogFields(stateRef(state)), stage, op: 'exit.partial.yielded-to-antirug' },
+            'Partial sell yields to an anti-rug exit of the same token: nothing signed',
+        );
         return false;
     };
 
@@ -4737,17 +5618,29 @@ export async function executePartialSell(
     let partialClosePending = false;
     let closeSaved: ExitStateRow | undefined;
     const onPartialFinality: FinalityHandler = async (outcome, info) => {
-        await Promise.race([partialRowReady, new Promise<void>((r) => { const t = setTimeout(r, 120_000); if (t.unref) t.unref(); })]);
+        await Promise.race([
+            partialRowReady,
+            new Promise<void>((r) => {
+                const t = setTimeout(r, 120_000);
+                if (t.unref) t.unref();
+            }),
+        ]);
         if (outcome.kind === 'final') {
             if (!partialClosePending || ref.kind !== 'trade') return;
             partialClosePending = false;
             const heldAtDepth: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
             if (heldAtDepth <= (await dustThresholdFor(ctx, tokenAddress, ref))) {
                 deleteExitState.run(ref.tradeId);
-                ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), hash: info.hash, op: 'exit.partial.final-teardown' }, 'The partial sell that closed the position is final at the confirmation depth and the balance is still at or below dust: exit_state deleted');
+                ctx.log.info(
+                    { token: tokenAddress, ...positionLogFields(ref), hash: info.hash, op: 'exit.partial.final-teardown' },
+                    'The partial sell that closed the position is final at the confirmation depth and the balance is still at or below dust: exit_state deleted',
+                );
                 return;
             }
-            ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), hash: info.hash, held: heldAtDepth.toString(), op: 'exit.partial.held-at-depth' }, 'The partial sell that closed the position is final, but the re-read balance is above dust: the position is restored as held');
+            ctx.log.warn(
+                { token: tokenAddress, ...positionLogFields(ref), hash: info.hash, held: heldAtDepth.toString(), op: 'exit.partial.held-at-depth' },
+                'The partial sell that closed the position is final, but the re-read balance is above dust: the position is restored as held',
+            );
             await restoreHeldOrAlert(ctx, ref, tokenAddress, 'held-at-depth', closeSaved);
             return;
         }
@@ -4759,7 +5652,10 @@ export async function executePartialSell(
         try {
             held = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
         } catch (err) {
-            ctx.log.warn({ err, token: tokenAddress, ...positionLogFields(ref), op: 'exit.partial.reorg-balance-failed' }, 'Could not re-read the balance after a reorg of the partial sell that closed the position: restoring it as held (fail safe)');
+            ctx.log.warn(
+                { err, token: tokenAddress, ...positionLogFields(ref), op: 'exit.partial.reorg-balance-failed' },
+                'Could not re-read the balance after a reorg of the partial sell that closed the position: restoring it as held (fail safe)',
+            );
         }
         if (held >= 0n && held <= (await dustThresholdFor(ctx, tokenAddress, ref))) return;
         partialClosePending = false;
@@ -4767,25 +5663,51 @@ export async function executePartialSell(
     };
     const repairPartialAfterReorg = async (outcome: Exclude<FinalityOutcome, { kind: 'final' }>, info: InclusionInfo): Promise<void> => {
         if (partialRowId === null) {
-            ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), hash: info.hash, outcome: outcome.kind, op: 'exit.partial.reorged-unbound' }, 'Partial sell inclusion changed after a reorg, but the partial sell wrote no row; nothing to repair');
+            ctx.log.warn(
+                { token: tokenAddress, ...positionLogFields(ref), hash: info.hash, outcome: outcome.kind, op: 'exit.partial.reorged-unbound' },
+                'Partial sell inclusion changed after a reorg, but the partial sell wrote no row; nothing to repair',
+            );
             return;
         }
         const rowId = partialRowId;
         if (outcome.kind === 'relanded') {
             updateTradeBlockById.run(outcome.blockNumber, rowId);
-            ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), rowId, hash: info.hash, block: outcome.blockNumber, op: 'exit.partial.relanded' }, 'Partial sell relanded in another block after a reorg');
+            ctx.log.warn(
+                { token: tokenAddress, ...positionLogFields(ref), rowId, hash: info.hash, block: outcome.blockNumber, op: 'exit.partial.relanded' },
+                'Partial sell relanded in another block after a reorg',
+            );
             return;
         }
         const deadlineSec = partialDeadlineSec ?? Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC;
         let settled = await reorgedSellState(ctx, outcome, info, deadlineSec);
         if (settled === 'can-land') {
-            ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), rowId, hash: info.hash, lastTargetBlock: info.lastTargetBlock, op: 'exit.partial.reorged-pending' }, 'Partial sell reorged out, but it could still land: its row and completed tiers stay until it lands again or can no longer land');
+            ctx.log.warn(
+                {
+                    token: tokenAddress,
+                    ...positionLogFields(ref),
+                    rowId,
+                    hash: info.hash,
+                    lastTargetBlock: info.lastTargetBlock,
+                    op: 'exit.partial.reorged-pending',
+                },
+                'Partial sell reorged out, but it could still land: its row and completed tiers stay until it lands again or can no longer land',
+            );
             settled = await settleReorgedSell(ctx, outcome, info, deadlineSec);
         }
         if (settled === 'landed') {
             const r = await ctx.httpProvider.getTransactionReceipt(info.hash);
             if (r) updateTradeBlockById.run(r.blockNumber, rowId);
-            ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), rowId, hash: info.hash, block: r?.blockNumber ?? null, op: 'exit.partial.relanded-after-reorg' }, 'The reorged-out partial sell landed again; its row and tiers stay');
+            ctx.log.warn(
+                {
+                    token: tokenAddress,
+                    ...positionLogFields(ref),
+                    rowId,
+                    hash: info.hash,
+                    block: r?.blockNumber ?? null,
+                    op: 'exit.partial.relanded-after-reorg',
+                },
+                'The reorged-out partial sell landed again; its row and tiers stay',
+            );
             return;
         }
         const row = await sellRowForRemoval(ctx, rowId);
@@ -4793,7 +5715,10 @@ export async function executePartialSell(
         logRemovedSellRow(ctx, row, 'reorged-out', info.hash);
         if (partialRec?.id != null) markExitAttemptReorgedOut(partialRec.id, { hash: info.hash });
         const labels = tiers.map((t) => `${t.tier.multiple}x:${t.tier.percent}%`).join('+');
-        alertNoWait(ctx, `*[REORG]* \`${tokenAddress}\` partial sell (${labels}) was reorged out of the chain and can no longer land: ${removedRowText(row)}; the take-profit target(s) can be sold again.`);
+        alertNoWait(
+            ctx,
+            `*[REORG]* \`${tokenAddress}\` partial sell (${labels}) was reorged out of the chain and can no longer land: ${removedRowText(row)}; the take-profit target(s) can be sold again.`,
+        );
         deleteRemovedSellRow(ctx, row);
         for (const i of tierIndices) state.completedTierIndices.delete(i);
         const stored = ref.kind === 'trade' ? (getExitState.get(ref.tradeId) as ExitStateRow | undefined) : undefined;
@@ -4802,20 +5727,29 @@ export async function executePartialSell(
             for (const i of tierIndices) fresh.completedTierIndices.delete(i);
             upsertExitState.run(serializeExitState(fresh));
         }
-        ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), tiers: tierIndices, stored: stored !== undefined, op: 'exit.partial.reorged-tiers-reopened' }, 'Reorged-out partial sell: its tiers are reopened');
+        ctx.log.warn(
+            { token: tokenAddress, ...positionLogFields(ref), tiers: tierIndices, stored: stored !== undefined, op: 'exit.partial.reorged-tiers-reopened' },
+            'Reorged-out partial sell: its tiers are reopened',
+        );
     };
 
     try {
         // Plan 24-17 Task 11 (AUD-EXIT-023, OD-42, D-36): a partial sell dispatched by a monitor whose position was
         // closed before it got the sell lock does nothing (no balance read, no sale, no write).
         if (monitorClosed(state)) {
-            ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), op: 'exit.partial.closed-skip' }, 'Partial sell dropped: its position was closed after it was dispatched');
+            ctx.log.info(
+                { token: tokenAddress, ...positionLogFields(ref), op: 'exit.partial.closed-skip' },
+                'Partial sell dropped: its position was closed after it was dispatched',
+            );
             return false;
         }
         // Plan 24-17 Task 10 (AUD-EXIT-017, OD-42, D-36): while an exit attempt of this position is unresolved (its
         // sale may have landed and is not recorded yet), no partial sell is sent: a tier is never sold twice.
         if (hasUnresolvedExitAttempt(ref)) {
-            ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), op: 'exit.partial.attempt-unresolved' }, 'An exit attempt of this position is still unresolved: no partial sell this cycle');
+            ctx.log.info(
+                { token: tokenAddress, ...positionLogFields(ref), op: 'exit.partial.attempt-unresolved' },
+                'An exit attempt of this position is still unresolved: no partial sell this cycle',
+            );
             return false;
         }
         const token = new Contract(tokenAddress, ERC20_ABI, ctx.wallet);
@@ -4847,7 +5781,16 @@ export async function executePartialSell(
         let partialFloor = f.floor;
         let partialApproved = false;
         ctx.log.info(
-            { token: tokenAddress, reason: 'partial-sell', ...positionLogFields(ref), amountIn: actualSellAmount.toString(), quote: f.quote.toString(), floor: partialFloor.toString(), slippageBps: f.slippageBps, op: 'exit.sell.floor' },
+            {
+                token: tokenAddress,
+                reason: 'partial-sell',
+                ...positionLogFields(ref),
+                amountIn: actualSellAmount.toString(),
+                quote: f.quote.toString(),
+                floor: partialFloor.toString(),
+                slippageBps: f.slippageBps,
+                op: 'exit.sell.floor',
+            },
             'Routine sell floor from a fresh sell quote of the amount sold',
         );
         // Build txBuilder for MEV-protected submission. Phase 21.2-07
@@ -4858,26 +5801,42 @@ export async function executePartialSell(
         // could contend for the nonce with a concurrent full-exit/buy.
         let txBuilder: () => Promise<TransactionRequest>;
         if (dex.dexType === 'v3' && feeTier != null) {
-            await withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
-                // Plan 24-12 Task 10 (D-57): the grant first; a promoted body returns without signing and
-                // leaves it unsettled (finishTakerTurn hands it on).
-                const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
-                if (ticket.promoted) {
-                    yielded = true;
-                    return;
-                }
-                partialApproved = await ensureApproval(token, dex.swapRouterAddress, actualSellAmount, ctx.wallet.address, ctx, takeover, tokenAddress, { reason: 'partial-sell', ticket });
-            }, nonceLockOptsForExit('partial-sell', 'approve', ticket));
+            await withNonceLock(
+                ctx.chain.name,
+                ctx.wallet.address,
+                async () => {
+                    // Plan 24-12 Task 10 (D-57): the grant first; a promoted body returns without signing and
+                    // leaves it unsettled (finishTakerTurn hands it on).
+                    const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
+                    if (ticket.promoted) {
+                        yielded = true;
+                        return;
+                    }
+                    partialApproved = await ensureApproval(token, dex.swapRouterAddress, actualSellAmount, ctx.wallet.address, ctx, takeover, tokenAddress, {
+                        reason: 'partial-sell',
+                        ticket,
+                    });
+                },
+                nonceLockOptsForExit('partial-sell', 'approve', ticket),
+            );
             txBuilder = buildV3SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, actualSellAmount, feeTier, gasLimit, () => partialFloor);
         } else if (dex.dexType === 'v2') {
-            await withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
-                const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
-                if (ticket.promoted) {
-                    yielded = true;
-                    return;
-                }
-                partialApproved = await ensureApproval(token, dex.routerAddress, actualSellAmount, ctx.wallet.address, ctx, takeover, tokenAddress, { reason: 'partial-sell', ticket });
-            }, nonceLockOptsForExit('partial-sell', 'approve', ticket));
+            await withNonceLock(
+                ctx.chain.name,
+                ctx.wallet.address,
+                async () => {
+                    const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
+                    if (ticket.promoted) {
+                        yielded = true;
+                        return;
+                    }
+                    partialApproved = await ensureApproval(token, dex.routerAddress, actualSellAmount, ctx.wallet.address, ctx, takeover, tokenAddress, {
+                        reason: 'partial-sell',
+                        ticket,
+                    });
+                },
+                nonceLockOptsForExit('partial-sell', 'approve', ticket),
+            );
             txBuilder = buildV2SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, actualSellAmount, gasLimit, () => partialFloor);
         } else {
             ctx.log.error({ token: tokenAddress }, 'Unknown DEX type for partial sell');
@@ -4895,11 +5854,20 @@ export async function executePartialSell(
             }
             partialFloor = g.floor;
             ctx.log.info(
-                { token: tokenAddress, reason: 'partial-sell', ...positionLogFields(ref), amountIn: actualSellAmount.toString(), quote: g.quote.toString(), floor: g.floor.toString(), slippageBps: g.slippageBps, op: 'exit.sell.floor-requoted' },
+                {
+                    token: tokenAddress,
+                    reason: 'partial-sell',
+                    ...positionLogFields(ref),
+                    amountIn: actualSellAmount.toString(),
+                    quote: g.quote.toString(),
+                    floor: g.floor.toString(),
+                    slippageBps: g.slippageBps,
+                    op: 'exit.sell.floor-requoted',
+                },
                 'Routine sell floor taken again after the exit-time approval settled (D-32)',
             );
         }
-        const tierLabels = tiers.map(t => `${t.tier.multiple}x:${t.tier.percent}%`).join('+');
+        const tierLabels = tiers.map((t) => `${t.tier.multiple}x:${t.tier.percent}%`).join('+');
         ctx.log.info({ token: tokenAddress, tiers: tierLabels, op: 'exit.partial.submitted' }, 'Submitting partial sell via MEV-protected path');
         alertNoWait(ctx, `*Partial sell:* ${tierLabels} at ${currentMultiple.toFixed(2)}x`);
 
@@ -4913,20 +5881,33 @@ export async function executePartialSell(
         // antiRugReason.test.ts Test 7 (source) + Test 8 (runtime).
         // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the attempt row is written with the first signed hash, before any
         // send; a write that fails sends nothing (a take-profit is not a protective sell).
-        const pRec = new ExitAttemptRecorder(ctx, tokenAddress, ref, 'partial', actualSellAmount, await attemptCreatedBlock(ctx), SELL_TX_DEADLINE_SEC, { tierTarget: JSON.stringify(tiers.map((t) => tierTargetKey(t.tier.multiple))), failClosed: true });
+        const pRec = new ExitAttemptRecorder(ctx, tokenAddress, ref, 'partial', actualSellAmount, await attemptCreatedBlock(ctx), SELL_TX_DEADLINE_SEC, {
+            tierTarget: JSON.stringify(tiers.map((t) => tierTargetKey(t.tier.multiple))),
+            failClosed: true,
+        });
         partialRec = pRec;
-        const txHash = await withNonceLock(ctx.chain.name, ctx.wallet.address, async () => {
-            // Plan 24-12 Task 10 (D-57): the grant first (a partial sell holds one only once promoted, and
-            // a promoted body returns here without signing, leaving it unsettled).
-            const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
-            if (ticket.promoted) {
-                yielded = true;
-                return null;
-            }
-            // AUD-TX-010 (OD-55, D-17): a partial sell is a sell: the sell tip ceiling, no further sell reserved.
-            if (takeover !== null) pRec.contest(takeover.payload.hashes);
-            return sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, { onFinality: onPartialFinality, onSigned: pRec.onSigned, leg: takeover !== null ? 'antirug-sell' : 'sell', ...(takeover !== null ? { takeover: takeoverInput(takeover, tokenAddress) } : {}) });
-        }, nonceLockOptsForExit('partial-sell', 'sell', ticket));
+        const txHash = await withNonceLock(
+            ctx.chain.name,
+            ctx.wallet.address,
+            async () => {
+                // Plan 24-12 Task 10 (D-57): the grant first (a partial sell holds one only once promoted, and
+                // a promoted body returns here without signing, leaving it unsettled).
+                const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
+                if (ticket.promoted) {
+                    yielded = true;
+                    return null;
+                }
+                // AUD-TX-010 (OD-55, D-17): a partial sell is a sell: the sell tip ceiling, no further sell reserved.
+                if (takeover !== null) pRec.contest(takeover.payload.hashes);
+                return sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, {
+                    onFinality: onPartialFinality,
+                    onSigned: pRec.onSigned,
+                    leg: takeover !== null ? 'antirug-sell' : 'sell',
+                    ...(takeover !== null ? { takeover: takeoverInput(takeover, tokenAddress) } : {}),
+                });
+            },
+            nonceLockOptsForExit('partial-sell', 'sell', ticket),
+        );
         if (yielded || txHash === null) return yieldToAntiRug('sell');
         partialDeadlineSec = Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC;
 
@@ -4979,8 +5960,14 @@ export async function executePartialSell(
                     if (ins?.lastInsertRowid !== undefined) intentPartial.rowId = Number(ins.lastInsertRowid);
                 }
             } catch (writeErr) {
-                ctx.log.error({ err: writeErr, token: tokenAddress, ...positionLogFields(ref), txHash, op: 'exit.partial.row-write-failed' }, 'The partial sell landed, but its trades row could not be written: kept in memory for the position\'s closed records');
-                alertNoWait(ctx, `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}): the partial sell ${String(txHash)} landed, but its trades row could not be written (${writeErr instanceof Error ? writeErr.message : String(writeErr)}); its tiers are marked sold and it is written with the position's closed records.`);
+                ctx.log.error(
+                    { err: writeErr, token: tokenAddress, ...positionLogFields(ref), txHash, op: 'exit.partial.row-write-failed' },
+                    "The partial sell landed, but its trades row could not be written: kept in memory for the position's closed records",
+                );
+                alertNoWait(
+                    ctx,
+                    `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}): the partial sell ${String(txHash)} landed, but its trades row could not be written (${writeErr instanceof Error ? writeErr.message : String(writeErr)}); its tiers are marked sold and it is written with the position's closed records.`,
+                );
             }
             partialRowId = intentPartial.rowId;
         } else {
@@ -4991,7 +5978,9 @@ export async function executePartialSell(
             const marked = new Set(state.completedTierIndices);
             for (const { index } of tiers) marked.add(index);
             const recorded = txHash
-                ? recordLandedExitSell(pRec.id, partialRow, () => { if (!monitorClosed(state)) persistMonitorState({ ...state, completedTierIndices: marked }); })
+                ? recordLandedExitSell(pRec.id, partialRow, () => {
+                      if (!monitorClosed(state)) persistMonitorState({ ...state, completedTierIndices: marked });
+                  })
                 : { rowId: Number(insertTrade.run(partialRow).lastInsertRowid) };
             partialRowId = recorded.rowId;
             for (const { index } of tiers) state.completedTierIndices.add(index);
@@ -5008,7 +5997,10 @@ export async function executePartialSell(
         try {
             heldAfter = await token.balanceOf(ctx.wallet.address);
         } catch (err) {
-            ctx.log.warn({ err, token: tokenAddress, ...positionLogFields(ref), op: 'exit.partial.balance-reread-failed' }, 'Could not re-read the balance after the partial sell: the position stays open (fail safe)');
+            ctx.log.warn(
+                { err, token: tokenAddress, ...positionLogFields(ref), op: 'exit.partial.balance-reread-failed' },
+                'Could not re-read the balance after the partial sell: the position stays open (fail safe)',
+            );
         }
         if (heldAfter >= 0n && heldAfter <= (await dustThresholdFor(ctx, tokenAddress, ref))) {
             if (ref.kind === 'trade' && txHash) {
@@ -5018,18 +6010,33 @@ export async function executePartialSell(
             } else {
                 teardownGenuineClose(ctx, tokenAddress, ref);
             }
-            ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), txHash, heldBalance: heldAfter.toString(), closePending: partialClosePending, op: 'exit.partial.closed-position' }, 'The partial sell left the wallet at or below dust: the position is closed');
-            alertNoWait(ctx, `*Partial sell confirmed:* sold ${totalPctSold}% (the whole remaining balance) | the wallet holds no more than dust: the position is closed`);
+            ctx.log.info(
+                {
+                    token: tokenAddress,
+                    ...positionLogFields(ref),
+                    txHash,
+                    heldBalance: heldAfter.toString(),
+                    closePending: partialClosePending,
+                    op: 'exit.partial.closed-position',
+                },
+                'The partial sell left the wallet at or below dust: the position is closed',
+            );
+            alertNoWait(
+                ctx,
+                `*Partial sell confirmed:* sold ${totalPctSold}% (the whole remaining balance) | the wallet holds no more than dust: the position is closed`,
+            );
             return true;
         }
 
         // Plan 24-27 Task 4 (AUD-EXIT-036, WR-11): a landed partial sale that leaves the position held ends its run
         // of failed exits.
         if (txHash) landedSaleEndsFailures(ctx, tokenAddress, ref);
-        const remainingPct = 100 - Array.from(state.completedTierIndices).reduce((sum, i) => {
-            const tier = exitConfig.partialSellTiers[i];
-            return tier ? sum + tier.percent : sum;
-        }, 0);
+        const remainingPct =
+            100 -
+            Array.from(state.completedTierIndices).reduce((sum, i) => {
+                const tier = exitConfig.partialSellTiers[i];
+                return tier ? sum + tier.percent : sum;
+            }, 0);
 
         alertNoWait(ctx, `*Partial sell confirmed:* sold ${totalPctSold}% | Remaining: ${remainingPct}% trailing`);
         return true;
@@ -5037,8 +6044,19 @@ export async function executePartialSell(
         if (e instanceof ExitPreemptedByAntiRug) {
             // Plan 24-12 Task 12 (D-57): the partial sell's settling approval was taken over by an anti-rug op;
             // nothing executed, nothing is counted, the next poll re-evaluates (the settle sent the one alert).
-            ctx.log.warn({ token: tokenAddress, what: e.what, nonce: e.outcome.nonce, takeoverHash: e.outcome.takeoverHash, takenBy: e.outcome.takenBy, op: 'exit.preempted-by-antirug' }, 'Partial sell cancelled: an anti-rug op took its settling nonce over');
-            if (partialRec !== null && e.outcome.cancelledHashes.some((h) => partialRec!.owns(h))) partialRec.resolve('preempted-by-antirug', { takeoverHash: e.outcome.takeoverHash, takenBy: e.outcome.takenBy, nonce: e.outcome.nonce });
+            ctx.log.warn(
+                {
+                    token: tokenAddress,
+                    what: e.what,
+                    nonce: e.outcome.nonce,
+                    takeoverHash: e.outcome.takeoverHash,
+                    takenBy: e.outcome.takenBy,
+                    op: 'exit.preempted-by-antirug',
+                },
+                'Partial sell cancelled: an anti-rug op took its settling nonce over',
+            );
+            if (partialRec !== null && e.outcome.cancelledHashes.some((h) => partialRec!.owns(h)))
+                partialRec.resolve('preempted-by-antirug', { takeoverHash: e.outcome.takeoverHash, takenBy: e.outcome.takenBy, nonce: e.outcome.nonce });
             return false;
         }
         // Pitfall 6: partial sell failure does NOT kill exit monitor
@@ -5057,7 +6075,8 @@ export async function executePartialSell(
         // held the sell lock (a refused force-sell or Emergency Sell All) left the position with no poll; it
         // is re-armed here, once the partial's tiers are stored, when the position is still held. Not when the
         // lock went to a waiting anti-rug dispatch (its own outcome re-arms), nor for a closed monitor.
-        if (released === 'upgrade-cancelled' || (released !== 'handed-off' && !monitorClosed(state))) await rearmPollOrAlert(ctx, dex, tokenAddress, feeTier, ref);
+        if (released === 'upgrade-cancelled' || (released !== 'handed-off' && !monitorClosed(state)))
+            await rearmPollOrAlert(ctx, dex, tokenAddress, feeTier, ref);
     }
 }
 
@@ -5133,12 +6152,12 @@ export function formatExitReason(
     reason: string,
     ctx: { entryPrice: number; highWaterMark: number; currentPrice: number; priceMultiple: number; effectivePct?: number },
 ): string {
-    const pnlPct = ((ctx.currentPrice - ctx.entryPrice) / ctx.entryPrice * 100).toFixed(1);
+    const pnlPct = (((ctx.currentPrice - ctx.entryPrice) / ctx.entryPrice) * 100).toFixed(1);
     const sign = ctx.currentPrice >= ctx.entryPrice ? '+' : '';
 
     switch (reason) {
         case 'trailing-stop': {
-            const pullback = ((ctx.highWaterMark - ctx.currentPrice) / ctx.highWaterMark * 100).toFixed(1);
+            const pullback = (((ctx.highWaterMark - ctx.currentPrice) / ctx.highWaterMark) * 100).toFixed(1);
             return `Trailing stop: peak ${ctx.highWaterMark.toFixed(0)}, pullback ${pullback}% (threshold ${ctx.effectivePct?.toFixed(1)}%) | ${ctx.priceMultiple.toFixed(2)}x (${sign}${pnlPct}%)`;
         }
         case 'stop-loss':
@@ -5203,14 +6222,20 @@ async function pollExitStrategy(
     // AUD-EXIT-023: the position was closed while this poll awaited its reads: nothing more (no trigger, no
     // partial sell, no exit_state write for the closed trade).
     if (monitorClosed(state)) {
-        ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), op: 'exit.poll.closed-skip' }, 'Exit poll ended: the position was closed while the poll was in flight');
+        ctx.log.info(
+            { token: tokenAddress, ...positionLogFields(ref), op: 'exit.poll.closed-skip' },
+            'Exit poll ended: the position was closed while the poll was in flight',
+        );
         return 'exited';
     }
     // A NaN or Infinity price is no price (D-30); before the baseline, a 0 is not one either.
     const currentPrice = quoted !== null && Number.isFinite(quoted) && (baselined || quoted > 0) ? quoted : null;
     if (currentPrice === null) {
         if (quoted !== null) {
-            ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), price: String(quoted), op: 'exit.baseline.rejected' }, 'Probe price rejected (0 or not finite): no baseline yet, re-probing next poll');
+            ctx.log.warn(
+                { token: tokenAddress, ...positionLogFields(ref), price: String(quoted), op: 'exit.baseline.rejected' },
+                'Probe price rejected (0 or not finite): no baseline yet, re-probing next poll',
+            );
         }
         // Plan 24-17 Task 1 (AUD-EXIT-002, D-29): counted toward the null-quote streak alert. Task 2
         // (D-30): the urgency exit still fires on schedule without a price.
@@ -5227,7 +6252,10 @@ async function pollExitStrategy(
         state.entryPrice = currentPrice;
         state.highWaterMark = currentPrice;
         persistMonitorState(state);
-        ctx.log.info({ token: tokenAddress, ...positionLogFields(stateRef(state)), entryPrice: currentPrice.toFixed(0), op: 'exit.monitor.baselined' }, 'Exit monitor baselined at the first good price quote');
+        ctx.log.info(
+            { token: tokenAddress, ...positionLogFields(stateRef(state)), entryPrice: currentPrice.toFixed(0), op: 'exit.monitor.baselined' },
+            'Exit monitor baselined at the first good price quote',
+        );
     }
     const entryPrice = state.entryPrice;
     const priceMultiple = currentPrice / entryPrice;
@@ -5263,9 +6291,7 @@ async function pollExitStrategy(
     // Step 4: Compute effective trailing stop %
     const volMultiplier = state.volatilityTracker.getMultiplier();
     const urgencyMult = computeUrgencyMultiplier(state.urgencyStartTs, Date.now());
-    const effectivePct = computeEffectiveTrailingPct(
-        exitConfig.trailingStopPct, volMultiplier, urgencyMult,
-    );
+    const effectivePct = computeEffectiveTrailingPct(exitConfig.trailingStopPct, volMultiplier, urgencyMult);
 
     // Step 5: Check trailing stop (only active at >= 2x per D-01)
     if (state.trailingActivated) {
@@ -5287,8 +6313,14 @@ async function pollExitStrategy(
             // 'exited') so the interval stays armed — the position keeps polling
             // until a GENUINE close tears it down (worker/teardown, 21.2-07).
             enqueueExit({
-                ctx, dex, tokenAddress, feeTier,
-                ref: stateRef(state), reason: 'trailing-stop', reasonDetail: detail, monitor: state,
+                ctx,
+                dex,
+                tokenAddress,
+                feeTier,
+                ref: stateRef(state),
+                reason: 'trailing-stop',
+                reasonDetail: detail,
+                monitor: state,
             });
             return 'continue';
         }
@@ -5311,8 +6343,14 @@ async function pollExitStrategy(
             ctx.log.info({ token: tokenAddress, detail, ...intentLogFields(state), op: 'exit.trigger.stop-loss' }, 'Fixed stop-loss triggered');
             // Finding C: enqueue + return 'continue' (see trailing-stop note).
             enqueueExit({
-                ctx, dex, tokenAddress, feeTier,
-                ref: stateRef(state), reason: 'stop-loss', reasonDetail: detail, monitor: state,
+                ctx,
+                dex,
+                tokenAddress,
+                feeTier,
+                ref: stateRef(state),
+                reason: 'stop-loss',
+                reasonDetail: detail,
+                monitor: state,
             });
             return 'continue';
         }
@@ -5329,8 +6367,14 @@ async function pollExitStrategy(
         ctx.log.info({ token: tokenAddress, detail, ...intentLogFields(state), op: 'exit.trigger.urgency' }, 'Urgency hard exit at 30min deadline');
         // Finding C: enqueue + return 'continue' (see trailing-stop note).
         enqueueExit({
-            ctx, dex, tokenAddress, feeTier,
-            ref: stateRef(state), reason: 'urgency-market-sell', reasonDetail: detail, monitor: state,
+            ctx,
+            dex,
+            tokenAddress,
+            feeTier,
+            ref: stateRef(state),
+            reason: 'urgency-market-sell',
+            reasonDetail: detail,
+            monitor: state,
         });
         return 'continue';
     }
@@ -5340,10 +6384,7 @@ async function pollExitStrategy(
     // not preempted. Runs OFF the poll critical path (WR-06); the per-token
     // sell-lock still prevents a duplicate partial while one is in flight.
     if (pendingPartial) {
-        dispatchPartialSell(
-            ctx, dex, tokenAddress, feeTier,
-            pendingPartial.sellAmount, pendingPartial.unfilledTiers, state, priceMultiple,
-        );
+        dispatchPartialSell(ctx, dex, tokenAddress, feeTier, pendingPartial.sellAmount, pendingPartial.unfilledTiers, state, priceMultiple);
     }
 
     // Step 8: Persist state to DB for restart resilience (D-23). An intent-identity position keeps its
@@ -5351,15 +6392,18 @@ async function pollExitStrategy(
     // when the position is rebound to its trade row.
     persistMonitorState(state);
 
-    ctx.log.debug({
-        token: tokenAddress,
-        priceMultiple: priceMultiple.toFixed(3),
-        hwm: highWaterMark.toFixed(0),
-        trailing: state.trailingActivated,
-        effectivePct: effectivePct.toFixed(1),
-        volMult: volMultiplier.toFixed(2),
-        urgencyMult: urgencyMult.toFixed(3),
-    }, 'Exit engine tick');
+    ctx.log.debug(
+        {
+            token: tokenAddress,
+            priceMultiple: priceMultiple.toFixed(3),
+            hwm: highWaterMark.toFixed(0),
+            trailing: state.trailingActivated,
+            effectivePct: effectivePct.toFixed(1),
+            volMult: volMultiplier.toFixed(2),
+            urgencyMult: urgencyMult.toFixed(3),
+        },
+        'Exit engine tick',
+    );
 
     return 'continue';
 }
@@ -5409,7 +6453,10 @@ export async function startExitMonitor(
     const entryPrice = usableBaseline(entryQuote) ? entryQuote : null;
     if (entryPrice === null) {
         if (entryQuote !== null) {
-            ctx.log.warn({ token: tokenAddress, ...positionLogFields(ref), price: String(entryQuote), op: 'exit.baseline.rejected' }, 'Probe price rejected (0 or not finite): no baseline yet, re-probing next poll');
+            ctx.log.warn(
+                { token: tokenAddress, ...positionLogFields(ref), price: String(entryQuote), op: 'exit.baseline.rejected' },
+                'Probe price rejected (0 or not finite): no baseline yet, re-probing next poll',
+            );
         }
         ctx.log.error(
             { token: tokenAddress, ...positionLogFields(ref), op: 'exit.monitor.unbaselined' },
@@ -5443,21 +6490,27 @@ export async function startExitMonitor(
     if (ref.kind === 'trade') upsertExitState.run(serializeExitState(state));
     liveExitStates.set(positionKey(ref), state);
 
-    ctx.log.info({
-        token: tokenAddress,
-        ...positionLogFields(ref),
-        entryPrice: entryPrice === null ? null : entryPrice.toFixed(0),
-        dex: dex.name,
-        feeTier,
-        pollMs: exitConfig.pollIntervalMs,
-        trailingStopPct: exitConfig.trailingStopPct,
-        tiers: exitConfig.partialSellTiers.map(t => `${t.multiple}x:${t.percent}%`).join(',') || 'none',
-        op: 'exit.monitor.started',
-    }, 'Exit monitor started');
+    ctx.log.info(
+        {
+            token: tokenAddress,
+            ...positionLogFields(ref),
+            entryPrice: entryPrice === null ? null : entryPrice.toFixed(0),
+            dex: dex.name,
+            feeTier,
+            pollMs: exitConfig.pollIntervalMs,
+            trailingStopPct: exitConfig.trailingStopPct,
+            tiers: exitConfig.partialSellTiers.map((t) => `${t.multiple}x:${t.percent}%`).join(',') || 'none',
+            op: 'exit.monitor.started',
+        },
+        'Exit monitor started',
+    );
 
     // Create the unified poll interval (D-04: 5s, D-21: single loop); plan 24-17 Task 4 (AUD-EXIT-005):
     // one cycle at a time (pollTick).
-    const interval: ReturnType<typeof setInterval> = setInterval(pollTick(ctx, dex, tokenAddress, feeTier, buyAmountWei, state, () => clearInterval(interval)), exitConfig.pollIntervalMs);
+    const interval: ReturnType<typeof setInterval> = setInterval(
+        pollTick(ctx, dex, tokenAddress, feeTier, buyAmountWei, state, () => clearInterval(interval)),
+        exitConfig.pollIntervalMs,
+    );
 
     // Register in timer registry for cleanup on shutdown/external sell
     // Plan 24-10 Task 8 (AUD-EXIT-018, OD-28, D-13): one monitor per position, never one per token.
@@ -5489,7 +6542,15 @@ export async function resumeExitMonitor(
     let state: ExitStateData;
     if (memory) {
         state = memory;
-        ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), highWaterMark: state.highWaterMark === null ? null : state.highWaterMark.toFixed(0), op: 'exit.monitor.resumed' }, 'Resumed exit monitor from its in-memory state');
+        ctx.log.info(
+            {
+                token: tokenAddress,
+                ...positionLogFields(ref),
+                highWaterMark: state.highWaterMark === null ? null : state.highWaterMark.toFixed(0),
+                op: 'exit.monitor.resumed',
+            },
+            'Resumed exit monitor from its in-memory state',
+        );
     } else if (row) {
         state = deserializeExitState(row);
         // Plan 24-17 Task 3 (AUD-EXIT-015, OD-36, D-30): resume (and the re-arm after a failed exit, which
@@ -5497,14 +6558,17 @@ export async function resumeExitMonitor(
         // amount; a row with no stored probe (written before schema 13) is re-baselined unbaselined.
         if (state.probeAmountRaw === undefined) rebaselineLegacyState(ctx, tokenAddress, state);
         if (state.tiersLegacy === true) legacyTiersSuspended(ctx, tokenAddress, state);
-        ctx.log.info({
-            token: tokenAddress,
-            tradeId,
-            highWaterMark: state.highWaterMark === null ? null : state.highWaterMark.toFixed(0),
-            trailing: state.trailingActivated,
-            completedTiers: Array.from(state.completedTierIndices),
-            op: 'exit.monitor.resumed',
-        }, 'Resumed exit monitor from DB state');
+        ctx.log.info(
+            {
+                token: tokenAddress,
+                tradeId,
+                highWaterMark: state.highWaterMark === null ? null : state.highWaterMark.toFixed(0),
+                trailing: state.trailingActivated,
+                completedTiers: Array.from(state.completedTierIndices),
+                op: 'exit.monitor.resumed',
+            },
+            'Resumed exit monitor from DB state',
+        );
     } else {
         // No exit_state row -- trade predates Phase 7. Start fresh. Plan 24-17 Task 1 (AUD-EXIT-002, D-29):
         // a failed quote arms the monitor unbaselined here too, never "skipping" the position. Task 2 (D-30):
@@ -5542,12 +6606,18 @@ export async function resumeExitMonitor(
         if (entryPrice !== null) state.volatilityTracker.addSample(entryPrice);
         if (ref.kind === 'trade') upsertExitState.run(serializeExitState(state));
 
-        ctx.log.info({ token: tokenAddress, ...positionLogFields(ref), entryPrice: entryPrice === null ? null : entryPrice.toFixed(0) }, 'Created fresh exit state for pre-Phase7 trade');
+        ctx.log.info(
+            { token: tokenAddress, ...positionLogFields(ref), entryPrice: entryPrice === null ? null : entryPrice.toFixed(0) },
+            'Created fresh exit state for pre-Phase7 trade',
+        );
     }
 
     // Start poll loop (same as startExitMonitor but using loaded/created state); plan 24-17 Task 4
     // (AUD-EXIT-005): one cycle at a time (pollTick).
-    const interval: ReturnType<typeof setInterval> = setInterval(pollTick(ctx, dex, tokenAddress, feeTier, buyAmountWei, state, () => clearInterval(interval)), exitConfig.pollIntervalMs);
+    const interval: ReturnType<typeof setInterval> = setInterval(
+        pollTick(ctx, dex, tokenAddress, feeTier, buyAmountWei, state, () => clearInterval(interval)),
+        exitConfig.pollIntervalMs,
+    );
 
     liveExitStates.set(positionKey(ref), state);
     // Plan 24-10 Task 8 (AUD-EXIT-018, OD-28, D-13): one monitor per position, never one per token.

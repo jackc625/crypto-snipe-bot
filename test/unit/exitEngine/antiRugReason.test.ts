@@ -2,7 +2,7 @@
 // Phase 19 Plan 19-05 / Task 1a — extend exitEngine.ts `executeFullSell` reason
 // union to include 'anti-rug', wire elevated-gas branch reading
 // ctx.chain.antiRug.gasMultiplier, and call unsubscribeAntiRug
-// (re-export of detector.unregisterAntiRugPosition) on every full-close path
+// (an alias of the anti-rug registry's unregisterAntiRugPosition, plan 25-17) on every full-close path
 // per CONTEXT.md D-TERMINATION.
 //
 // Tests (1-7):
@@ -64,7 +64,9 @@ const deleteExitStateRun = vi.fn();
 // reads as > dust).
 const markExitFailedHeldRun = vi.fn();
 let exitStateRow: Record<string, unknown> | undefined = undefined;
-function setExitStateRow(row: Record<string, unknown> | undefined) { exitStateRow = row; }
+function setExitStateRow(row: Record<string, unknown> | undefined) {
+    exitStateRow = row;
+}
 
 // Plan 24-12 Task 12 (AUD-EXIT-009, OD-54, D-04, D-05): the exit approvals and the public fallback sell settle
 // through the bounded settle helper; this file's stub sends are modelled by their stub wait(), exactly what
@@ -197,11 +199,11 @@ vi.mock('../../../src/utils/receiptDecoder', () => ({
     decodeReceipt: decodeReceiptMock,
 }));
 
-// detector mock: unregisterAntiRugPosition is the symbol called from
-// exitEngine via the `unsubscribeAntiRug as unregisterAntiRugPosition`
-// import rename. We mock the actual export name.
+// registry mock: unregisterAntiRugPosition is the symbol called from
+// exitEngine via the `unregisterAntiRugPosition as unsubscribeAntiRug`
+// import rename (from src/anti-rug/registry since plan 25-17). We mock the actual export name.
 const unregisterAntiRugPositionMock = vi.fn();
-vi.mock('../../../src/anti-rug/detector', () => ({
+vi.mock('../../../src/anti-rug/registry', () => ({
     unregisterAntiRugPosition: unregisterAntiRugPositionMock,
 }));
 
@@ -218,7 +220,14 @@ function setMockBalance(b: bigint) {
 }
 vi.mock('ethers', async () => {
     const actual = await vi.importActual<typeof import('ethers')>('ethers');
-    function MockContract(this: { balanceOf: () => Promise<bigint>; decimals: () => Promise<bigint>; allowance: () => Promise<bigint>; approve: () => Promise<{ wait: () => Promise<null> }>; getAmountsOut: (amountIn: bigint) => Promise<bigint[]>; interface: { encodeFunctionData: () => string } }) {
+    function MockContract(this: {
+        balanceOf: () => Promise<bigint>;
+        decimals: () => Promise<bigint>;
+        allowance: () => Promise<bigint>;
+        approve: () => Promise<{ wait: () => Promise<null> }>;
+        getAmountsOut: (amountIn: bigint) => Promise<bigint[]>;
+        interface: { encodeFunctionData: () => string };
+    }) {
         this.balanceOf = () => Promise.resolve(mockBalance);
         // Plan 24-16 (AUD-EXIT-001, D-28): the router's quote of the amount sold, which a routine sell's floor needs.
         this.getAmountsOut = (amountIn: bigint) => Promise.resolve([amountIn, 1_000_000_000_000_000n]);
@@ -343,9 +352,7 @@ function walkTs(dir: string, out: string[] = []): string[] {
 function exportedFunction(sf: ts.SourceFile, name: string): ts.FunctionDeclaration | undefined {
     return sf.statements.find(
         (s): s is ts.FunctionDeclaration =>
-            ts.isFunctionDeclaration(s) &&
-            s.name?.text === name &&
-            (ts.getCombinedModifierFlags(s) & ts.ModifierFlags.Export) !== 0,
+            ts.isFunctionDeclaration(s) && s.name?.text === name && (ts.getCombinedModifierFlags(s) & ts.ModifierFlags.Export) !== 0,
     );
 }
 
@@ -454,7 +461,7 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
             expect(finals).toEqual([undefined, undefined, undefined]);
         });
 
-        it("Test 3b: gasMultiplier is threaded into the private escalation (Gap-1 closure + Finding A)", async () => {
+        it('Test 3b: gasMultiplier is threaded into the private escalation (Gap-1 closure + Finding A)', async () => {
             // Phase 21.2-06: the private leg is escalatePrivateSell(txBuilder, ctx,
             // attempts, gasMultiplier); the multiplier is its final positional arg
             // (the pre-Gap-1 code discarded it with `void gasMultiplier`).

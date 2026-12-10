@@ -178,12 +178,7 @@ describe('EXIT-LIVE-04 — Flashbots bundleHash → minedTxHash mapping log', ()
         const { FlashbotsMevStrategy } = await import('../../../src/utils/mevStrategies/flashbots');
         const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
 
-        await strategy.sendTransaction(
-            { to: '0xRouter', data: '0x', gasLimit: 200_000n },
-            makeWallet(),
-            makeProvider(),
-            0,
-        );
+        await strategy.sendTransaction({ to: '0xRouter', data: '0x', gasLimit: 200_000n }, makeWallet(), makeProvider(), 0);
 
         const logged = bundleIncludedLog();
         expect(logged).toBeDefined();
@@ -199,12 +194,7 @@ describe('EXIT-LIVE-04 — Flashbots bundleHash → minedTxHash mapping log', ()
         const { FlashbotsMevStrategy } = await import('../../../src/utils/mevStrategies/flashbots');
         const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
 
-        await strategy.sendTransaction(
-            { to: '0xRouter', data: '0x', gasLimit: 200_000n },
-            makeWallet(),
-            makeProvider(),
-            0,
-        );
+        await strategy.sendTransaction({ to: '0xRouter', data: '0x', gasLimit: 200_000n }, makeWallet(), makeProvider(), 0);
 
         const logged = bundleIncludedLog();
         expect(logged).toBeDefined();

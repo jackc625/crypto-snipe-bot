@@ -85,79 +85,86 @@ function renameBlockedHere(root: string): boolean {
 }
 
 describe('AUD-SCRIPTS-016: db:upgrade and a legacy JSON rename that fails after the commit', () => {
-    it('a committed upgrade whose .bot-state.json cannot be renamed prints the upgraded line and a WARNING and exits 0', { timeout: TEST_TIMEOUT_MS }, async (ctx) => {
-        const root = tempFolder('scripts-016');
-        const repo = path.join(root, 'repo');
-        const backupRoot = path.join(root, 'backups');
-        fs.mkdirSync(repo);
-        fs.mkdirSync(backupRoot);
-        makeTempRepo(repo);
-        const dbFile = path.join(repo, 'data', 'bot.db');
-        const setup = new Database(dbFile);
-        try {
-            setup.pragma('journal_mode = WAL');
-            migrateSchema(setup);
-            setup.pragma('wal_checkpoint(TRUNCATE)');
-        } finally {
-            setup.close();
-        }
-        for (const s of ['-wal', '-shm']) fs.rmSync(`${dbFile}${s}`, { force: true });
-        const json = path.join(repo, '.bot-state.json');
-        fs.writeFileSync(json, JSON.stringify({ sniped: { '0xAbC': { txHash: '0x01', timestamp: 1700000000000, status: 'sold' } } }));
-        const bak = path.join(repo, '.bot-state.json.bak');
-        expect(renameBlockedHere(root), 'a rename can be made to fail on this machine (the case needs it)').toBe(true);
-        const unblock = blockRename(repo, bak);
+    it(
+        'a committed upgrade whose .bot-state.json cannot be renamed prints the upgraded line and a WARNING and exits 0',
+        { timeout: TEST_TIMEOUT_MS },
+        async (ctx) => {
+            const root = tempFolder('scripts-016');
+            const repo = path.join(root, 'repo');
+            const backupRoot = path.join(root, 'backups');
+            fs.mkdirSync(repo);
+            fs.mkdirSync(backupRoot);
+            makeTempRepo(repo);
+            const dbFile = path.join(repo, 'data', 'bot.db');
+            const setup = new Database(dbFile);
+            try {
+                setup.pragma('journal_mode = WAL');
+                migrateSchema(setup);
+                setup.pragma('wal_checkpoint(TRUNCATE)');
+            } finally {
+                setup.close();
+            }
+            for (const s of ['-wal', '-shm']) fs.rmSync(`${dbFile}${s}`, { force: true });
+            const json = path.join(repo, '.bot-state.json');
+            fs.writeFileSync(json, JSON.stringify({ sniped: { '0xAbC': { txHash: '0x01', timestamp: 1700000000000, status: 'sold' } } }));
+            const bak = path.join(repo, '.bot-state.json.bak');
+            expect(renameBlockedHere(root), 'a rename can be made to fail on this machine (the case needs it)').toBe(true);
+            const unblock = blockRename(repo, bak);
 
-        let run: CliResult | undefined;
-        const ledgerRunId = newCaseId('scripts016');
-        try {
-            await withSentinelWalletMutex(async () => {
-                try {
-                    run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', UPGRADE_CHILD, '--backup-root', backupRoot], {
-                        cwd: repo,
-                        withVitestEnv: false,
-                        envOverrides: { DB_PATH: dbFile },
-                        homeOverride: tempFolder('scripts-016-home'),
-                        ledgerRunId,
-                        timeoutMs: CHILD_TIMEOUT_MS,
-                    });
-                } finally {
-                    for (const f of [`${sentinelWalletAddress()}.lock`, `${sentinelWalletAddress()}.lock-journal`]) fs.rmSync(path.join(defaultLockDir(), f), { force: true });
-                }
+            let run: CliResult | undefined;
+            const ledgerRunId = newCaseId('scripts016');
+            try {
+                await withSentinelWalletMutex(async () => {
+                    try {
+                        run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', UPGRADE_CHILD, '--backup-root', backupRoot], {
+                            cwd: repo,
+                            withVitestEnv: false,
+                            envOverrides: { DB_PATH: dbFile },
+                            homeOverride: tempFolder('scripts-016-home'),
+                            ledgerRunId,
+                            timeoutMs: CHILD_TIMEOUT_MS,
+                        });
+                    } finally {
+                        for (const f of [`${sentinelWalletAddress()}.lock`, `${sentinelWalletAddress()}.lock-journal`])
+                            fs.rmSync(path.join(defaultLockDir(), f), { force: true });
+                    }
+                });
+            } finally {
+                unblock();
+            }
+            const r = run!;
+            onTestFailed(() => {
+                console.error(`[AUD-SCRIPTS-016] ${describeRun(r)}`);
             });
-        } finally {
-            unblock();
-        }
-        const r = run!;
-        onTestFailed(() => {
-            console.error(`[AUD-SCRIPTS-016] ${describeRun(r)}`);
-        });
-        const out = `${r.stdout}\n${r.stderr}`;
-        expect(out).not.toContain('FIXTURE_SETUP_ERROR');
-        expectRailedLoopbackOnly(ledgerRunId);
-        // The path check: the backup was taken and verified, and the import committed (the rows are
-        // in the database) while the JSON file is still there, not renamed.
-        expect(out, 'the backup step ran').toMatch(/^backup: .+ \(verified\)$/m);
-        const check = new Database(dbFile, { readonly: true });
-        try {
-            expect(check.prepare('SELECT token, chain, action, status FROM trades').all(), 'the import committed').toEqual([{ token: '0xabc', chain: 'eth', action: 'buy', status: 'sold' }]);
-        } finally {
-            check.close();
-        }
-        expect(fs.existsSync(json), 'the JSON file was not renamed').toBe(true);
-        const lines = outputLines(r);
-        // closes-finding: AUD-SCRIPTS-016
-        fixedBug(ctx, 'AUD-SCRIPTS-016', {
-            claim: 'post-commit-rename-failure-exits-2',
-            correct: { exit: 0, upgradedLine: true, renameWarning: true },
-            actual: {
-                exit: r.status,
-                upgradedLine: lines.some((l) => l.startsWith(`upgraded ${CURRENT_SCHEMA_VERSION} → ${CURRENT_SCHEMA_VERSION}`)),
-                renameWarning: lines.some((l) => l.includes('WARNING: .bot-state.json was imported but could not be renamed')),
-            },
-        });
-        // Correct-behavior details: no "uncaught error", and the upgraded line says the file was not renamed.
-        expect(out).not.toContain('db-upgrade: uncaught error');
-        expect(lines.some((l) => l.includes('imported 1 row(s) from .bot-state.json (NOT renamed, see the warning)'))).toBe(true);
-    });
+            const out = `${r.stdout}\n${r.stderr}`;
+            expect(out).not.toContain('FIXTURE_SETUP_ERROR');
+            expectRailedLoopbackOnly(ledgerRunId);
+            // The path check: the backup was taken and verified, and the import committed (the rows are
+            // in the database) while the JSON file is still there, not renamed.
+            expect(out, 'the backup step ran').toMatch(/^backup: .+ \(verified\)$/m);
+            const check = new Database(dbFile, { readonly: true });
+            try {
+                expect(check.prepare('SELECT token, chain, action, status FROM trades').all(), 'the import committed').toEqual([
+                    { token: '0xabc', chain: 'eth', action: 'buy', status: 'sold' },
+                ]);
+            } finally {
+                check.close();
+            }
+            expect(fs.existsSync(json), 'the JSON file was not renamed').toBe(true);
+            const lines = outputLines(r);
+            // closes-finding: AUD-SCRIPTS-016
+            fixedBug(ctx, 'AUD-SCRIPTS-016', {
+                claim: 'post-commit-rename-failure-exits-2',
+                correct: { exit: 0, upgradedLine: true, renameWarning: true },
+                actual: {
+                    exit: r.status,
+                    upgradedLine: lines.some((l) => l.startsWith(`upgraded ${CURRENT_SCHEMA_VERSION} → ${CURRENT_SCHEMA_VERSION}`)),
+                    renameWarning: lines.some((l) => l.includes('WARNING: .bot-state.json was imported but could not be renamed')),
+                },
+            });
+            // Correct-behavior details: no "uncaught error", and the upgraded line says the file was not renamed.
+            expect(out).not.toContain('db-upgrade: uncaught error');
+            expect(lines.some((l) => l.includes('imported 1 row(s) from .bot-state.json (NOT renamed, see the warning)'))).toBe(true);
+        },
+    );
 });

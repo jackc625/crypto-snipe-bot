@@ -9,9 +9,10 @@
 //        wrapper returns verdict !== 'safe' (D-AGGREGATION fail-closed).
 //        Mode 1 (lying-balanceOf) additionally surfaces a BUY_BAL_ZERO
 //        reason; mode 3 (silent-zero-ETH) surfaces SELL_ETH_ZERO.
-//   5.   V3 real-mainnet fixture — eth-v3-honeypot.json. Iterated and
-//        skipped if forkBlockNumber is null (Wave-1 follow-up policy from
-//        plan 18-01 Task 2). Iter-2 Blocker #1 verifies V3 dispatch.
+//   5.   V3 real-mainnet fixture — eth-v3-honeypot.json. A Vitest skip with
+//        its reason while tokenAddress or forkBlockNumber is null (the fixture
+//        is unpinned; Phase 28 owns pinning or deleting it, AUD-TESTI-021).
+//        Iter-2 Blocker #1 verifies V3 dispatch.
 //   6.   V3 contrived dispatch test — exercises simulateViaContractV3 on
 //        the dispatch layer with a known V3 dex shape, proving the V3
 //        path is wired even when the contract reverts via QuoteFailed
@@ -19,17 +20,19 @@
 //        more involved than the V2 case; the contrived path validates
 //        the V3 dispatcher reaches the contract).
 //
-// Pitfall F (RESEARCH.md lines 1234-1246): chainId guard. The test must
-// not run against real mainnet without explicit ALLOW_REAL_MAINNET=1 env
-// gate. The hardhat node defaults to chainId 31337 even when forking
-// mainnet, so the local fork passes the guard naturally.
+// chainId tripwire (plan 25-06, AC-29): beforeAll calls the shared
+// requireRealMainnetGate (test/fork/helpers/realMainnetGate.ts), which throws
+// on a node reporting chainId 1 without ALLOW_REAL_MAINNET=1, so this file
+// fails. The local hardhat fork reports 31337 and passes. A missing compiled
+// artifact or fixture file also throws (AC-28).
 
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, type TestContext } from 'vitest';
 import { ethers, Interface } from 'ethers';
 import * as fs from 'fs';
 import * as path from 'path';
 import { HONEYPOT_CHECKER_ABI } from '../../src/utils/honeypot/abi';
 import { resolveForkRpcUrl } from './helpers/forkRpcUrl';
+import { requireRealMainnetGate } from './helpers/realMainnetGate';
 
 // Real Uniswap V2 + V3 mainnet addresses (available on the fork)
 const UNISWAP_V2_FACTORY = '0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f';
@@ -39,8 +42,7 @@ const UNISWAP_V3_QUOTER = '0x61fFE014bA17989E743c5F6cB21bF9697530B21e';
 const WETH = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
 
 // Hardhat default account #0 — preloaded with 10000 ETH on fork
-const DEPLOYER_PRIVATE_KEY =
-    '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
+const DEPLOYER_PRIVATE_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
 
 const V2_FACTORY_ABI = [
     'function createPair(address tokenA, address tokenB) external returns (address pair)',
@@ -55,12 +57,10 @@ const HONEYPOT_ABI_EXTRA = [
     'function approve(address spender, uint256 amount) external returns (bool)',
 ];
 
-function isHardhatFork(provider: ethers.JsonRpcProvider): Promise<boolean> {
-    return provider.getNetwork().then((n) => {
-        // hardhat node default chainId is 31337; mainnet is 1.
-        // Per Pitfall F: only allow chainId !== 1 OR ALLOW_REAL_MAINNET=1.
-        return Number(n.chainId) !== 1 || process.env.ALLOW_REAL_MAINNET === '1';
-    });
+/** A compiled artifact, or a thrown Error naming the missing file (plan 25-06, AC-28). */
+function readArtifact(p: string): { abi: unknown[]; bytecode: string } {
+    if (!fs.existsSync(p)) throw new Error(`compiled artifact missing: ${p} (test/fork/setup.ts compiles before the run)`);
+    return JSON.parse(fs.readFileSync(p, 'utf-8'));
 }
 
 describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', () => {
@@ -69,7 +69,6 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
     let checkerArtifact: { abi: unknown[]; bytecode: string };
     let honeypotArtifact: { abi: unknown[]; bytecode: string };
     let checkerAddress: string;
-    let chainGuardOk = false;
 
     beforeAll(async () => {
         provider = new ethers.JsonRpcProvider('http://127.0.0.1:8545', undefined, {
@@ -77,30 +76,17 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
         });
         deployer = new ethers.Wallet(DEPLOYER_PRIVATE_KEY, provider);
 
-        chainGuardOk = await isHardhatFork(provider);
-        if (!chainGuardOk) {
-            // Don't deploy anything if we'd hit real mainnet.
-            return;
-        }
+        // Shared chainId tripwire (plan 25-06, AC-29): throws on a chainId-1 node, before any deploy.
+        await requireRealMainnetGate(provider);
 
         // Load compiled artifacts.
-        const checkerArtifactPath = path.resolve(
-            __dirname,
-            '../../artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json',
-        );
-        const honeypotArtifactPath = path.resolve(
-            __dirname,
-            '../../artifacts/test/fixtures/contracts/Honeypot.sol/Honeypot.json',
-        );
-        checkerArtifact = JSON.parse(fs.readFileSync(checkerArtifactPath, 'utf-8'));
-        honeypotArtifact = JSON.parse(fs.readFileSync(honeypotArtifactPath, 'utf-8'));
+        const checkerArtifactPath = path.resolve(__dirname, '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json');
+        const honeypotArtifactPath = path.resolve(__dirname, '../../contracts/artifacts/test/fixtures/contracts/Honeypot.sol/Honeypot.json');
+        checkerArtifact = readArtifact(checkerArtifactPath);
+        honeypotArtifact = readArtifact(honeypotArtifactPath);
 
         // Deploy HoneypotChecker once for the whole suite.
-        const checkerFactory = new ethers.ContractFactory(
-            checkerArtifact.abi,
-            checkerArtifact.bytecode,
-            deployer,
-        );
+        const checkerFactory = new ethers.ContractFactory(checkerArtifact.abi, checkerArtifact.bytecode, deployer);
         const checkerDeployed = await checkerFactory.deploy();
         await checkerDeployed.waitForDeployment();
         checkerAddress = await checkerDeployed.getAddress();
@@ -117,34 +103,19 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
     // working: the wrapper successfully detects the honeypot and refuses to
     // recommend the buy. We assert only verdict !== 'safe' and probeResults
     // length === 3 per D-AGGREGATION.
+    // 25-REVIEW PRE-D3: the modes whose LP add is known to revert, with the revert they give. Any other
+    // failed LP add fails the case: with no pool every buy reverts, so verdict !== 'safe' would pass for
+    // any reason and prove nothing about the mode.
+    const LP_ADD_REVERTS: Readonly<Record<number, RegExp>> = { 1: /ds-math-sub-underflow/, 2: /TRANSFER_FROM_FAILED|MAX_WALLET/ };
+
     describe.each([0, 1, 2, 3])('V2 mode %i', (mode) => {
         it(`verdict !== 'safe' when deployed against real Uniswap V2 on fork`, async () => {
-            if (!chainGuardOk) {
-                console.warn(
-                    'chainGuardOk=false (mainnet without ALLOW_REAL_MAINNET=1) — skipping',
-                );
-                return;
-            }
-
             // Deploy Honeypot.sol(name, symbol, mode, 0). Modes 0-3 ignore amountTierThreshold.
-            const honeypotFactory = new ethers.ContractFactory(
-                honeypotArtifact.abi,
-                honeypotArtifact.bytecode,
-                deployer,
-            );
-            const honeypotDeployed = await honeypotFactory.deploy(
-                `HP${mode}`,
-                `HP${mode}`,
-                mode,
-                0,
-            );
+            const honeypotFactory = new ethers.ContractFactory(honeypotArtifact.abi, honeypotArtifact.bytecode, deployer);
+            const honeypotDeployed = await honeypotFactory.deploy(`HP${mode}`, `HP${mode}`, mode, 0);
             await honeypotDeployed.waitForDeployment();
             const honeypotAddr = await honeypotDeployed.getAddress();
-            const honeypot = new ethers.Contract(
-                honeypotAddr,
-                [...honeypotArtifact.abi, ...HONEYPOT_ABI_EXTRA],
-                deployer,
-            );
+            const honeypot = new ethers.Contract(honeypotAddr, [...honeypotArtifact.abi, ...HONEYPOT_ABI_EXTRA], deployer);
 
             // Mint supply + create V2 pair + (best-effort) add liquidity.
             // Modes 1 (lying-balanceOf) and 2 (max-wallet) may revert
@@ -168,41 +139,29 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
             const liquidityEth = ethers.parseEther('1');
             try {
                 await (await honeypot.approve(UNISWAP_V2_ROUTER, liquidityTokens)).wait();
-                const router = new ethers.Contract(
-                    UNISWAP_V2_ROUTER,
-                    V2_ROUTER_ABI,
-                    deployer,
-                );
+                const router = new ethers.Contract(UNISWAP_V2_ROUTER, V2_ROUTER_ABI, deployer);
                 const block = await provider.getBlock('latest');
                 const deadline = block!.timestamp + 300;
-                await (
-                    await router.addLiquidityETH(
-                        honeypotAddr,
-                        liquidityTokens,
-                        0,
-                        0,
-                        deployer.address,
-                        deadline,
-                        { value: liquidityEth },
-                    )
-                ).wait();
+                await (await router.addLiquidityETH(honeypotAddr, liquidityTokens, 0, 0, deployer.address, deadline, { value: liquidityEth })).wait();
             } catch (e) {
                 // Modes 1 (ds-math-sub-underflow because lying-balanceOf
                 // breaks the AMM curve math) and 2 (TRANSFER_FROM_FAILED
                 // because max-wallet rejects the LP-add transfer) end
                 // up here. The wrapper still asserts unsafe via the buy
                 // leg failing at the router level (no pool).
-                console.warn(
-                    `mode ${mode}: addLiquidityETH failed (expected for some modes): ${(e as Error).message?.slice(0, 80)}`,
-                );
+                const lpErr = e as { message?: string; reason?: string; shortMessage?: string };
+                const text = `${lpErr.message ?? ''} ${lpErr.reason ?? ''} ${lpErr.shortMessage ?? ''}`;
+                const expected = LP_ADD_REVERTS[mode];
+                if (!expected || !expected.test(text)) {
+                    throw new Error(`mode ${mode}: addLiquidityETH failed unexpectedly, so the case would prove nothing about the mode: ${text.slice(0, 200)}`);
+                }
+                console.log(`mode ${mode}: addLiquidityETH failed as expected for this mode: ${text.slice(0, 80)}`);
             }
 
             // Now invoke the wrapper. Build a ctx shape that satisfies what
             // simulateViaContractV2 reads (httpProvider, wallet, chain.snipeAmount,
             // chain.honeypotChecker.{maxBuyTaxBps,maxSellTaxBps}, log).
-            const { simulateViaContractV2 } = await import(
-                '../../src/utils/honeypot/checkerContract'
-            );
+            const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract');
 
             const ctx = {
                 chain: {
@@ -251,23 +210,17 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
         const fixtureFile = 'eth-v3-honeypot.json';
         const fixturePath = path.join(fixtureDir, fixtureFile);
 
-        it('V3 honeypot fixture: forkBlockNumber resolved → verdict === unsafe; null → skip', async () => {
-            if (!chainGuardOk) {
-                console.warn('chainGuardOk=false — skipping');
-                return;
-            }
+        it('V3 honeypot fixture: forkBlockNumber resolved → verdict === unsafe; null → skip', async (testCtx: TestContext) => {
+            // A missing fixture file fails the run; an unpinned fixture is a Vitest skip with its
+            // reason (plan 25-06, AC-28).
             if (!fs.existsSync(fixturePath)) {
-                console.warn(`fixture not found: ${fixturePath} — skipping`);
-                return;
+                throw new Error(`fixture not found: ${fixturePath}`);
             }
             const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf-8'));
-
-            if (fixture.forkBlockNumber === null || fixture.forkBlockNumber === undefined) {
-                console.warn(
-                    `V3 fixture eth-v3-honeypot.json has null forkBlockNumber — skipping per plan-18-01 Wave-1 follow-up policy`,
-                );
-                return;
-            }
+            testCtx.skip(
+                fixture.tokenAddress == null || fixture.forkBlockNumber == null,
+                'eth-v3-honeypot.json is unpinned (tokenAddress and forkBlockNumber are null); Phase 28 owns pinning or deleting it (AUD-TESTI-021)',
+            );
 
             // Re-pin fork to the fixture's block.
             await provider.send('hardhat_reset', [
@@ -280,18 +233,12 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
             ]);
 
             // Re-deploy the checker on the new fork state.
-            const checkerFactory = new ethers.ContractFactory(
-                checkerArtifact.abi,
-                checkerArtifact.bytecode,
-                deployer,
-            );
+            const checkerFactory = new ethers.ContractFactory(checkerArtifact.abi, checkerArtifact.bytecode, deployer);
             const checkerDeployed = await checkerFactory.deploy();
             await checkerDeployed.waitForDeployment();
             const pinnedCheckerAddr = await checkerDeployed.getAddress();
 
-            const { simulateViaContractV3 } = await import(
-                '../../src/utils/honeypot/checkerContract'
-            );
+            const { simulateViaContractV3 } = await import('../../src/utils/honeypot/checkerContract');
 
             const ctx = {
                 chain: {
@@ -322,13 +269,7 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
             };
 
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const result = await simulateViaContractV3(
-                ctx as any,
-                dex,
-                fixture.tokenAddress,
-                pinnedCheckerAddr,
-                fixture.feeTier ?? 3000,
-            );
+            const result = await simulateViaContractV3(ctx as any, dex, fixture.tokenAddress, pinnedCheckerAddr, fixture.feeTier ?? 3000);
 
             // Expected verdict per fixture is 'unsafe'.
             expect(result.verdict).toBe(fixture.expectedVerdict);
@@ -340,17 +281,8 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
     // -----------------------------------------------------------------
     describe('V3 contrived dispatch via real mainnet Uniswap V3 SwapRouter02 + QuoterV2', () => {
         it('exercises simulateViaContractV3 dispatch — verdict !== safe for a Honeypot.sol mode-0 token', async () => {
-            if (!chainGuardOk) {
-                console.warn('chainGuardOk=false — skipping');
-                return;
-            }
-
             // Deploy a mode-0 Honeypot.sol — sell-blocked.
-            const honeypotFactory = new ethers.ContractFactory(
-                honeypotArtifact.abi,
-                honeypotArtifact.bytecode,
-                deployer,
-            );
+            const honeypotFactory = new ethers.ContractFactory(honeypotArtifact.abi, honeypotArtifact.bytecode, deployer);
             const honeypotDeployed = await honeypotFactory.deploy('HPV3', 'HPV3', 0, 0);
             await honeypotDeployed.waitForDeployment();
             const honeypotAddr = await honeypotDeployed.getAddress();
@@ -359,9 +291,7 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
             // revert with a quoter-side failure. The wrapper's V3 decode path turns
             // that into a 'quote-failed' reason — proving the V3 dispatch path was
             // exercised (vs the V2 path). verdict !== 'safe' is the fail-closed semantic.
-            const { simulateViaContractV3 } = await import(
-                '../../src/utils/honeypot/checkerContract'
-            );
+            const { simulateViaContractV3 } = await import('../../src/utils/honeypot/checkerContract');
 
             const ctx = {
                 chain: {
@@ -392,13 +322,7 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
             };
 
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const result = await simulateViaContractV3(
-                ctx as any,
-                dex,
-                honeypotAddr,
-                checkerAddress,
-                3000,
-            );
+            const result = await simulateViaContractV3(ctx as any, dex, honeypotAddr, checkerAddress, 3000);
 
             expect(result.verdict).not.toBe('safe');
         }, 60000);

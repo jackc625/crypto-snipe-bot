@@ -51,7 +51,9 @@ interface RecordedRelayResponse {
 
 /** The one recorded live answer (AC-15), read from the evidence file so the test cannot drift from it. */
 function recordedRelayResponse(): RecordedRelayResponse {
-    const rec = JSON.parse(readFileSync(new URL('../../../.planning/audit/inputs/aud-tx-006-relay-response.json', import.meta.url), 'utf8')) as RecordedRelayResponse;
+    const rec = JSON.parse(
+        readFileSync(new URL('../../../.planning/audit/inputs/aud-tx-006-relay-response.json', import.meta.url), 'utf8'),
+    ) as RecordedRelayResponse;
     // The record must be what this test claims to replay: an answered, untruncated 403 to this method.
     expect(rec.state).toBe('answered');
     expect(JSON.parse(rec.request.body).method).toBe('flashbots_getBundleStatsV2');
@@ -86,7 +88,10 @@ function opLogged(op: string): boolean {
 async function listen(sc: Scenario): Promise<void> {
     await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
     await stepUntilTrue(
-        () => sc.node.subscriptions.some((s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === sc.dex.factoryAddress.toLowerCase()),
+        () =>
+            sc.node.subscriptions.some(
+                (s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === sc.dex.factoryAddress.toLowerCase(),
+            ),
         { what: 'the listener subscribing to PairCreated on the factory' },
     );
 }
@@ -97,7 +102,8 @@ function tradeRow(sc: Scenario): { status: string; action: string; tx_hash: stri
 
 /** Wait until the buy's position is armed, so the handler has finished before teardown. */
 async function untilArmed(sc: Scenario): Promise<void> {
-    const cursor = (): number | undefined => (sc.graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get('eth') as { b: number } | undefined)?.b;
+    const cursor = (): number | undefined =>
+        (sc.graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get('eth') as { b: number } | undefined)?.b;
     await stepUntilTrue(
         () =>
             opLogged('exit.monitor.started') &&
@@ -131,7 +137,7 @@ function whenTrue(predicate: () => boolean): Promise<void> {
 const HELD_MS = 10_000;
 
 describe('AUD-TX-006: Flashbots per-builder telemetry runs inside the wallet nonce lock (candidate 26, RC-26)', () => {
-    it('control: the withNonceLock this file imports is the one the bot\'s buy waits on (while the test holds the wallet lock, no bundle is sent; after release the buy goes through)', async () => {
+    it("control: the withNonceLock this file imports is the one the bot's buy waits on (while the test holds the wallet lock, no bundle is sent; after release the buy goes through)", async () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const { node } = sc;
         replayRecordedStatsAnswer(node, recordedRelayResponse());
@@ -166,7 +172,7 @@ describe('AUD-TX-006: Flashbots per-builder telemetry runs inside the wallet non
         await untilArmed(sc);
     });
 
-    it('stats-call-inside-lock: while the bot\'s flashbots_getBundleStatsV2 request is held, a second operation for the same wallet cannot start; it starts only after the answer is released', async (ctx) => {
+    it("stats-call-inside-lock: while the bot's flashbots_getBundleStatsV2 request is held, a second operation for the same wallet cannot start; it starts only after the answer is released", async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const { node } = sc;
         const rec = recordedRelayResponse();
@@ -188,7 +194,9 @@ describe('AUD-TX-006: Flashbots per-builder telemetry runs inside the wallet non
         expect(node.mine({ include: [buy.hash] })).toBe(target);
         // Either the telemetry call arrives and is held, or (once fixed by removing the call) the
         // buy completes without one; both are measured the same way below.
-        await stepUntilTrue(() => stats.parkedNow === 1 || tradeRow(sc) !== undefined, { what: 'the bot\'s flashbots_getBundleStatsV2 call being held (or the buy completing)' });
+        await stepUntilTrue(() => stats.parkedNow === 1 || tradeRow(sc) !== undefined, {
+            what: "the bot's flashbots_getBundleStatsV2 call being held (or the buy completing)",
+        });
         const statsHeld = stats.parkedNow === 1;
         if (statsHeld) {
             // The held call is the bot's own, for the bundle it just sent and the target block.
@@ -216,7 +224,8 @@ describe('AUD-TX-006: Flashbots per-builder telemetry runs inside the wallet non
             correct: { secondOperationWaitedForTelemetry: false },
             observed: { secondOperationWaitedForTelemetry: true },
             actual: { secondOperationWaitedForTelemetry: !startedWhileHeld },
-            expectedPlain: 'The Flashbots per-builder report request runs outside the wallet lock, so another trade for the same wallet can start while the report is still being fetched.',
+            expectedPlain:
+                'The Flashbots per-builder report request runs outside the wallet lock, so another trade for the same wallet can start while the report is still being fetched.',
             actualPlain: `The report request runs inside the wallet lock: while the relay had not answered it (held ${HELD_MS / 1000} s), another operation for the same wallet could not start, and the bot's buy was not recorded.`,
         });
 
@@ -224,7 +233,11 @@ describe('AUD-TX-006: Flashbots per-builder telemetry runs inside the wallet non
         // after the locked submit returns).
         expect(statsHeld).toBe(true);
         expect(stats.parkedNow).toBe(1);
-        await expectStillPending(whenTrue(() => tradeRow(sc) !== undefined), 1_000, { what: 'the bot\'s buy submission (its trades row)' });
+        await expectStillPending(
+            whenTrue(() => tradeRow(sc) !== undefined),
+            1_000,
+            { what: "the bot's buy submission (its trades row)" },
+        );
 
         // Release the answer: the bot's locked section ends and the second operation then starts.
         const releasedAt = Date.now();
@@ -246,7 +259,9 @@ describe('AUD-TX-006: Flashbots per-builder telemetry runs inside the wallet non
         expect(statsErrors[0].obj!.bundleHash).toBe(heldParams.bundleHash);
         expect(statsErrors[0].obj!.targetBlock).toBe(target);
         expect(statsErrors[0].obj!.err).toBeInstanceOf(Error);
-        expect((statsErrors[0].obj!.err as Error).message).toBe(`Request failed with status ${rec.response.status} (URL: ${sc.ctx.chain.mevConfig.relayUrl}): ${rec.response.body_text}`);
+        expect((statsErrors[0].obj!.err as Error).message).toBe(
+            `Request failed with status ${rec.response.status} (URL: ${sc.ctx.chain.mevConfig.relayUrl}): ${rec.response.body_text}`,
+        );
         expect(opLogged('flashbots.bundle.stats')).toBe(false);
 
         await stepUntilTrue(() => tradeRow(sc) !== undefined, { what: 'the trades row for the buy' });

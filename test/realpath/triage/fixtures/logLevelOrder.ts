@@ -1,23 +1,31 @@
 // test/realpath/triage/fixtures/logLevelOrder.ts
 // Phase 23 plan 23-13 Task 3 (AUDIT-02): the child process for AUD-DB-005.test.ts. Started only
-// through spawnRailedChild with VITEST unset (withVitestEnv: false), so src/config.ts takes its
-// production branch and calls dotenv.config(), from a throwaway working folder whose inert .env
-// sets LOG_LEVEL=debug (the real .env is never involved; the rails block it underneath).
+// through spawnRailedChild with VITEST unset (withVitestEnv: false), so the env loader takes its
+// production branch and reads .env, from a throwaway working folder whose inert .env sets
+// LOG_LEVEL=debug and one probe key (the real .env is never involved; the rails block it underneath).
 //
-// The first statement deletes LOG_LEVEL: the child's sentinel env sets it (test/.env.test), and
-// dotenv never overwrites a key that is already set, so without the delete the file's value could
-// never load. Then it imports src/config (what src/bot.ts imports as its first project module) and
-// only then src/utils/logger, both dynamically, so nothing loads before the delete. It prints one
-// JSON line, { vitest, levelFromConfigFile, loggerLevel }:
-//   vitest               whether VITEST was set (must be false, or the proof says nothing about
-//                        production);
-//   levelFromConfigFile  process.env.LOG_LEVEL after src/config loaded (the .env value, when
-//                        dotenv ran);
-//   loggerLevel          the level of the logger src/utils/logger.ts created.
+// Phase 25 plan 25-15 (CLEAN-04, SPEC R5; D-03): it loads what the bot loads, in the bot's order: the
+// env entry module src/main.ts imports first (src/env/loadLegacyLogOrder.ts, which holds LOG_LEVEL
+// back), then src/utils/logger (the bot's first project module after its direct-entry guard), then
+// src/config.
+//
+// The first statement deletes LOG_LEVEL: the child's sentinel env sets it (test/.env.test), and a
+// shell value always wins over the file, so without the delete the file's value could never apply.
+// The modules are imported dynamically, so nothing loads before the delete. It prints one JSON line,
+// { vitest, envFileLoaded, levelInProcessEnv, loggerLevel }:
+//   vitest             whether VITEST was set (must be false, or the proof says nothing about
+//                      production);
+//   envFileLoaded      whether the .env file's probe key reached process.env (the loader really
+//                      read the file);
+//   levelInProcessEnv  process.env.LOG_LEVEL after the loader and src/config loaded;
+//   loggerLevel        the level of the logger src/utils/logger.ts created.
 // A failed import prints FIXTURE_SETUP_ERROR <why> and exits 3, so the parent reports it as a real
 // failure (AC-09).
 
 delete process.env.LOG_LEVEL;
+
+const PROBE_KEY = 'FAKE_ENV_PROBE_KEY';
+const PROBE_VALUE = 'from-fake-env-file';
 
 function setupError(why: string): never {
     process.stdout.write(`FIXTURE_SETUP_ERROR ${why}\n`);
@@ -27,11 +35,10 @@ function setupError(why: string): never {
 async function main(): Promise<void> {
     const vitestSet = !!process.env.VITEST;
     try {
-        await import('../../../../src/config');
+        await import('../../../../src/env/loadLegacyLogOrder');
     } catch (err) {
-        setupError(`import of src/config failed: ${String((err as Error)?.message ?? err)}`);
+        setupError(`import of the env loader failed: ${String((err as Error)?.message ?? err)}`);
     }
-    const levelFromConfigFile = process.env.LOG_LEVEL ?? null;
     let loggerLevel: string;
     try {
         const { logger } = await import('../../../../src/utils/logger');
@@ -39,7 +46,14 @@ async function main(): Promise<void> {
     } catch (err) {
         setupError(`import of src/utils/logger failed: ${String((err as Error)?.message ?? err)}`);
     }
-    process.stdout.write(`${JSON.stringify({ vitest: vitestSet, levelFromConfigFile, loggerLevel })}\n`);
+    try {
+        await import('../../../../src/config');
+    } catch (err) {
+        setupError(`import of src/config failed: ${String((err as Error)?.message ?? err)}`);
+    }
+    const envFileLoaded = process.env[PROBE_KEY] === PROBE_VALUE;
+    const levelInProcessEnv = process.env.LOG_LEVEL ?? null;
+    process.stdout.write(`${JSON.stringify({ vitest: vitestSet, envFileLoaded, levelInProcessEnv, loggerLevel })}\n`);
     process.exit(0);
 }
 

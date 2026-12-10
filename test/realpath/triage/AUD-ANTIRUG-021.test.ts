@@ -44,7 +44,9 @@ const PAIR = new Interface([
     'event Sync(uint112 reserve0, uint112 reserve1)',
     'event Burn(address indexed sender, uint256 amount0, uint256 amount1, address indexed to)',
 ]);
-const ROUTER = new Interface(['function removeLiquidity(address tokenA, address tokenB, uint256 liquidity, uint256 amountAMin, uint256 amountBMin, address to, uint256 deadline)']);
+const ROUTER = new Interface([
+    'function removeLiquidity(address tokenA, address tokenB, uint256 liquidity, uint256 amountAMin, uint256 amountBMin, address to, uint256 deadline)',
+]);
 /** Unicrypt UniLockerV2 ETH, on the hardcoded V2 allowlist (src/chainRegistry.ts). */
 const UNICRYPT_V2_ETH = getAddress('0x59d7d55ddc58494fbbbca29904f108ece82ac7fb');
 
@@ -60,7 +62,17 @@ async function lockerWithdrawal(sc: Scenario<'v2'>, removeBps: bigint): Promise<
     const outWeth = (reserves.weth * liquidity) / supply;
     const outToken = (reserves.token * liquidity) / supply;
     const data = ROUTER.encodeFunctionData('removeLiquidity', [token, weth, liquidity, 0n, 0n, UNICRYPT_V2_ETH, BigInt(Math.floor(Date.now() / 1000) + 600)]);
-    const raw = await deployer.signTransaction({ chainId: node.chainId, nonce: node.minedCount(deployer.address), to: UNICRYPT_V2_ETH, value: 0n, gasLimit: 400_000n, type: 2, maxFeePerGas: 200_000_000_000n, maxPriorityFeePerGas: 2_000_000_000n, data });
+    const raw = await deployer.signTransaction({
+        chainId: node.chainId,
+        nonce: node.minedCount(deployer.address),
+        to: UNICRYPT_V2_ETH,
+        value: 0n,
+        gasLimit: 400_000n,
+        type: 2,
+        maxFeePerGas: 200_000_000_000n,
+        maxPriorityFeePerGas: 2_000_000_000n,
+        data,
+    });
     const hash = node.addForeignTransaction(raw);
     reserves.weth -= outWeth;
     reserves.token -= outToken;
@@ -79,34 +91,40 @@ async function lockerWithdrawal(sc: Scenario<'v2'>, removeBps: bigint): Promise<
 }
 
 describe('AUD-ANTIRUG-021: the V2 LP Transfer destination', () => {
-    it('lp-transfer-to-used-as-destination: a 95 percent removal whose withdrawal goes to an allowlisted locker is suppressed for its Burn but dispatched through its two LP Transfer logs', { timeout: 60_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { STOP_LOSS_PCT: '99' } })) as Scenario<'v2'>;
-        await listen(sc);
-        await buyAndMine(sc);
-        await waitAntiRugArmed(sc);
-        expect(sc.ctx.chain.antiRug.allowlistV2.some((e) => getAddress(e.address) === UNICRYPT_V2_ETH)).toBe(true);
-        expect(sc.ctx.chain.antiRug.liveExecute).toBe(false);
-        const fromLog = recordedLogs().length;
-        const removal = await lockerWithdrawal(sc, 9_500n);
-        // The confirm block, then time for the gates.
-        await stepFor(12_000);
-        sc.node.mine();
-        await stepFor(12_000);
-        const dispatched = opEntries('antirug.dry-run.would-have-sold', fromLog).map((e) => String((e.signals as { destination?: string } | undefined)?.destination ?? '').toLowerCase());
-        // Reachability: the Burn of this removal reached the evaluation and was judged by its `to`.
-        expect(opEntries('antirug.allowlist-hit', fromLog).some((e) => e.destination === UNICRYPT_V2_ETH.toLowerCase())).toBe(true);
-        expect(sc.node.logs.filter((l) => l.transactionHash === removal.hash && l.address === sc.pair.toLowerCase())).toHaveLength(4);
+    it(
+        'lp-transfer-to-used-as-destination: a 95 percent removal whose withdrawal goes to an allowlisted locker is suppressed for its Burn but dispatched through its two LP Transfer logs',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { STOP_LOSS_PCT: '99' } })) as Scenario<'v2'>;
+            await listen(sc);
+            await buyAndMine(sc);
+            await waitAntiRugArmed(sc);
+            expect(sc.ctx.chain.antiRug.allowlistV2.some((e) => getAddress(e.address) === UNICRYPT_V2_ETH)).toBe(true);
+            expect(sc.ctx.chain.antiRug.liveExecute).toBe(false);
+            const fromLog = recordedLogs().length;
+            const removal = await lockerWithdrawal(sc, 9_500n);
+            // The confirm block, then time for the gates.
+            await stepFor(12_000);
+            sc.node.mine();
+            await stepFor(12_000);
+            const dispatched = opEntries('antirug.dry-run.would-have-sold', fromLog).map((e) =>
+                String((e.signals as { destination?: string } | undefined)?.destination ?? '').toLowerCase(),
+            );
+            // Reachability: the Burn of this removal reached the evaluation and was judged by its `to`.
+            expect(opEntries('antirug.allowlist-hit', fromLog).some((e) => e.destination === UNICRYPT_V2_ETH.toLowerCase())).toBe(true);
+            expect(sc.node.logs.filter((l) => l.transactionHash === removal.hash && l.address === sc.pair.toLowerCase())).toHaveLength(4);
 
-        // closes-finding: AUD-ANTIRUG-021
-        fixedBug(ctx, 'AUD-ANTIRUG-021', {
-            claim: 'lp-transfer-to-used-as-destination',
-            correct: { allowlistedWithdrawalDispatched: false },
-            actual: { allowlistedWithdrawalDispatched: dispatched.length > 0 },
-        });
-        // Details (plan 24-19 Task 3): both LP Transfers waited for the Burn, and the one allowlist
-        // hit is the Burn's, which judged the whole removal.
-        expect(opEntries('antirug.event.awaiting-burn', fromLog)).toHaveLength(2);
-        expect(opEntries('antirug.allowlist-hit', fromLog)).toHaveLength(1);
-        expect(ZeroAddress).toBe('0x0000000000000000000000000000000000000000');
-    });
+            // closes-finding: AUD-ANTIRUG-021
+            fixedBug(ctx, 'AUD-ANTIRUG-021', {
+                claim: 'lp-transfer-to-used-as-destination',
+                correct: { allowlistedWithdrawalDispatched: false },
+                actual: { allowlistedWithdrawalDispatched: dispatched.length > 0 },
+            });
+            // Details (plan 24-19 Task 3): both LP Transfers waited for the Burn, and the one allowlist
+            // hit is the Burn's, which judged the whole removal.
+            expect(opEntries('antirug.event.awaiting-burn', fromLog)).toHaveLength(2);
+            expect(opEntries('antirug.allowlist-hit', fromLog)).toHaveLength(1);
+            expect(ZeroAddress).toBe('0x0000000000000000000000000000000000000000');
+        },
+    );
 });

@@ -27,12 +27,18 @@ vi.mock('ethers', async () => {
         url: string;
         body: string | Uint8Array | null = null;
         private headers: Record<string, string> = {};
-        constructor(url: string) { this.url = url; }
-        setHeader(key: string, value: string): void { this.headers[key.toLowerCase()] = value; }
+        constructor(url: string) {
+            this.url = url;
+        }
+        setHeader(key: string, value: string): void {
+            this.headers[key.toLowerCase()] = value;
+        }
         async send(): Promise<unknown> {
             return {
                 statusCode: 200,
-                assertOk(): void { /* ok */ },
+                assertOk(): void {
+                    /* ok */
+                },
                 bodyJson: { result: { bundleHash: '0x' + 'ab'.repeat(32) } },
             };
         }
@@ -47,11 +53,16 @@ vi.mock('ethers', async () => {
 function setupBaseMocks() {
     vi.doMock('../../src/utils/db', () => ({ db: {} }));
     vi.doMock('../../src/utils/logger', () => ({
-        listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
+        listChainStops: { all: () => [] },
+        insertChainStop: { run: () => ({ changes: 1 }) },
+        deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
         logger: {
             child: () => ({
-                info: vi.fn(), warn: vi.fn(), debug: vi.fn(),
-                error: vi.fn(), fatal: vi.fn(),
+                info: vi.fn(),
+                warn: vi.fn(),
+                debug: vi.fn(),
+                error: vi.fn(),
+                fatal: vi.fn(),
             }),
         },
     }));
@@ -148,10 +159,10 @@ describe('sendTxWithRetry (multi-chain path)', () => {
         // block time, the chain alert); this mock chain sets neither, so the defaults 3 and 12000 apply.
         // Plan 24-27 (AUD-EXIT-035): the handle also carries the caller's builder as `rebuild` on every send, so each
         // later attempt signs a fresh build (was: only a buy's).
-        expect(mockStrategy.sendTransaction).toHaveBeenCalledWith(
-            expect.any(Object), expect.anything(), expect.anything(), 5, undefined,
-            { finality: { depth: 3, blockTimeMs: 12_000, alert: expect.any(Function) }, rebuild: txBuilder },
-        );
+        expect(mockStrategy.sendTransaction).toHaveBeenCalledWith(expect.any(Object), expect.anything(), expect.anything(), 5, undefined, {
+            finality: { depth: 3, blockTimeMs: 12_000, alert: expect.any(Function) },
+            rebuild: txBuilder,
+        });
     });
 
     it('defaults to 3 retries when not specified', async () => {
@@ -161,10 +172,10 @@ describe('sendTxWithRetry (multi-chain path)', () => {
 
         await sendTxWithRetry(txBuilder, ctx);
 
-        expect(mockStrategy.sendTransaction).toHaveBeenCalledWith(
-            expect.any(Object), expect.anything(), expect.anything(), 3, undefined,
-            { finality: { depth: 3, blockTimeMs: 12_000, alert: expect.any(Function) }, rebuild: txBuilder },
-        );
+        expect(mockStrategy.sendTransaction).toHaveBeenCalledWith(expect.any(Object), expect.anything(), expect.anything(), 3, undefined, {
+            finality: { depth: 3, blockTimeMs: 12_000, alert: expect.any(Function) },
+            rebuild: txBuilder,
+        });
     });
 
     it('Phase 19 Gap-1: propagates gasMultiplier to strategy.sendTransaction', async () => {
@@ -177,10 +188,10 @@ describe('sendTxWithRetry (multi-chain path)', () => {
         // unused on the multi-chain path; slot 6 carries the multiplier.
         await sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, 2.0);
 
-        expect(mockStrategy.sendTransaction).toHaveBeenCalledWith(
-            expect.any(Object), expect.anything(), expect.anything(), 3, 2.0,
-            { finality: { depth: 3, blockTimeMs: 12_000, alert: expect.any(Function) }, rebuild: txBuilder },
-        );
+        expect(mockStrategy.sendTransaction).toHaveBeenCalledWith(expect.any(Object), expect.anything(), expect.anything(), 3, 2.0, {
+            finality: { depth: 3, blockTimeMs: 12_000, alert: expect.any(Function) },
+            rebuild: txBuilder,
+        });
     });
 
     it('propagates strategy sendTransaction errors', async () => {
@@ -189,8 +200,7 @@ describe('sendTxWithRetry (multi-chain path)', () => {
         const ctx = createMockChainContext();
         const txBuilder = vi.fn().mockResolvedValue(createMockTxRequest());
 
-        await expect(sendTxWithRetry(txBuilder, ctx, 3))
-            .rejects.toThrow('MEV submission failed');
+        await expect(sendTxWithRetry(txBuilder, ctx, 3)).rejects.toThrow('MEV submission failed');
     });
 });
 
@@ -260,8 +270,11 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
         vi.doMock('../../src/utils/logger', () => ({
             logger: {
                 child: () => ({
-                    info: vi.fn(), warn: vi.fn(), debug: vi.fn(),
-                    error: vi.fn(), fatal: vi.fn(),
+                    info: vi.fn(),
+                    warn: vi.fn(),
+                    debug: vi.fn(),
+                    error: vi.fn(),
+                    fatal: vi.fn(),
                 }),
             },
         }));
@@ -297,9 +310,7 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
         // reconciles rather than trusting the relay.
         const mockProvider = createMockProvider({
             getTransactionCount: vi.fn().mockResolvedValue(42),
-            getTransactionReceipt: vi.fn().mockImplementation(async () =>
-                sendBundleCalls.length >= 3 ? { status: 1, blockNumber: 18000099 } : null
-            ),
+            getTransactionReceipt: vi.fn().mockImplementation(async () => (sendBundleCalls.length >= 3 ? { status: 1, blockNumber: 18000099 } : null)),
         });
 
         const FlashbotsMevStrategy = await importFlashbotsStrategy({
@@ -315,17 +326,20 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
             }),
         });
 
-        const strategy = new FlashbotsMevStrategy({
-            relayUrl: 'https://relay.flashbots.net',
-            network: 'mainnet',
-            authKey: '0x' + '1'.repeat(64),
-        }, STRATEGY_CHAIN.eth);
+        const strategy = new FlashbotsMevStrategy(
+            {
+                relayUrl: 'https://relay.flashbots.net',
+                network: 'mainnet',
+                authKey: '0x' + '1'.repeat(64),
+            },
+            STRATEGY_CHAIN.eth,
+        );
 
         const mockWallet = { address: '0x1234' } as any;
         await strategy.sendTransaction(createMockTxRequest(), mockWallet, mockProvider as any, 3);
 
         expect(sendBundleCalls.length).toBe(3);
-        const nonces = sendBundleCalls.map(b => b[0].transaction.nonce);
+        const nonces = sendBundleCalls.map((b) => b[0].transaction.nonce);
         // The load-bearing nonce-safety assertion: re-fetched 'latest' each time,
         // never base+attempt.
         expect(nonces).toEqual([42, 42, 42]);
@@ -355,11 +369,14 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
             }),
         });
 
-        const strategy = new FlashbotsMevStrategy({
-            relayUrl: 'https://relay.flashbots.net',
-            network: 'mainnet',
-            authKey: '0x' + '1'.repeat(64),
-        }, STRATEGY_CHAIN.eth);
+        const strategy = new FlashbotsMevStrategy(
+            {
+                relayUrl: 'https://relay.flashbots.net',
+                network: 'mainnet',
+                authKey: '0x' + '1'.repeat(64),
+            },
+            STRATEGY_CHAIN.eth,
+        );
 
         const mockWallet = { address: '0x1234' } as any;
         await strategy.sendTransaction(createMockTxRequest(), mockWallet, mockProvider as any, 0);
@@ -384,17 +401,18 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
             sendBundle: mockSendBundle,
         });
 
-        const strategy = new FlashbotsMevStrategy({
-            relayUrl: 'https://relay.flashbots.net',
-            network: 'mainnet',
-            authKey: '0x' + '1'.repeat(64),
-        }, STRATEGY_CHAIN.eth);
+        const strategy = new FlashbotsMevStrategy(
+            {
+                relayUrl: 'https://relay.flashbots.net',
+                network: 'mainnet',
+                authKey: '0x' + '1'.repeat(64),
+            },
+            STRATEGY_CHAIN.eth,
+        );
 
         const mockWallet = { address: '0x1234' } as any;
 
-        await expect(
-            strategy.sendTransaction(createMockTxRequest(), mockWallet, mockProvider as any, 2)
-        ).rejects.toThrow(/Flashbots error/i);
+        await expect(strategy.sendTransaction(createMockTxRequest(), mockWallet, mockProvider as any, 2)).rejects.toThrow(/Flashbots error/i);
 
         // Exactly ONE sendBundle — no same-nonce resubmit on a relay rejection.
         expect(mockSendBundle).toHaveBeenCalledTimes(1);
@@ -417,17 +435,18 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
             sendBundle: mockSendBundle,
         });
 
-        const strategy = new FlashbotsMevStrategy({
-            relayUrl: 'https://relay.flashbots.net',
-            network: 'mainnet',
-            authKey: '0x' + '1'.repeat(64),
-        }, STRATEGY_CHAIN.eth);
+        const strategy = new FlashbotsMevStrategy(
+            {
+                relayUrl: 'https://relay.flashbots.net',
+                network: 'mainnet',
+                authKey: '0x' + '1'.repeat(64),
+            },
+            STRATEGY_CHAIN.eth,
+        );
 
         const mockWallet = { address: '0x1234' } as any;
 
-        await expect(
-            strategy.sendTransaction(createMockTxRequest(), mockWallet, mockProvider as any, 2)
-        ).rejects.toThrow(/revert/i);
+        await expect(strategy.sendTransaction(createMockTxRequest(), mockWallet, mockProvider as any, 2)).rejects.toThrow(/revert/i);
 
         // The reverting bundle was NEVER broadcast.
         expect(mockSendBundle).not.toHaveBeenCalled();
@@ -436,11 +455,14 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
     it('healthCheck returns true when auth key is valid', async () => {
         const FlashbotsMevStrategy = await importFlashbotsStrategy({});
 
-        const strategy = new FlashbotsMevStrategy({
-            relayUrl: 'https://relay.flashbots.net',
-            network: 'mainnet',
-            authKey: '0x' + '1'.repeat(64),
-        }, STRATEGY_CHAIN.eth);
+        const strategy = new FlashbotsMevStrategy(
+            {
+                relayUrl: 'https://relay.flashbots.net',
+                network: 'mainnet',
+                authKey: '0x' + '1'.repeat(64),
+            },
+            STRATEGY_CHAIN.eth,
+        );
 
         expect(await strategy.healthCheck()).toBe(true);
     });
@@ -451,10 +473,13 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
 
         const FlashbotsMevStrategy = await importFlashbotsStrategy({});
 
-        const strategy = new FlashbotsMevStrategy({
-            relayUrl: 'https://relay.flashbots.net',
-            network: 'mainnet',
-        }, STRATEGY_CHAIN.eth);
+        const strategy = new FlashbotsMevStrategy(
+            {
+                relayUrl: 'https://relay.flashbots.net',
+                network: 'mainnet',
+            },
+            STRATEGY_CHAIN.eth,
+        );
 
         expect(await strategy.healthCheck()).toBe(false);
 

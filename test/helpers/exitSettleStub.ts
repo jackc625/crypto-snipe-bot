@@ -15,13 +15,13 @@ type StubSent = { hash: string; nonce?: number; wait?: () => Promise<unknown> };
 type SettleArgs = [StubSent, unknown, unknown, unknown, { what?: string } | undefined];
 
 /** True for the settle of an exit approval or exit sell (exitEngine settleExitSend). */
-export function isExitSettle(args: readonly unknown[]): boolean {
+function isExitSettle(args: readonly unknown[]): boolean {
     const opts = args[4] as { what?: string } | undefined;
     return typeof opts?.what === 'string' && opts.what.startsWith('exit ');
 }
 
 /** The settle outcome the old `await tx.wait()` of a stub exit send stood for. */
-export async function settleExitByStubWait(sent: StubSent): Promise<unknown> {
+async function settleExitByStubWait(sent: StubSent): Promise<unknown> {
     const receipt = (await sent.wait?.()) as { status?: number | null } | null | undefined;
     if (receipt && receipt.status === 0) return { kind: 'reverted', hash: sent.hash, receipt };
     return { kind: 'mined', hash: sent.hash, receipt: receipt ?? { status: 1 }, replaced: false };

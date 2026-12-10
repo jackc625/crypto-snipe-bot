@@ -127,9 +127,7 @@ vi.mock('../../../src/utils/db', () => ({
     getBreakerRow: vi.fn(() => undefined),
 }));
 
-vi.mock('../../../src/utils/provider', () => ({
-    removeWsProvider: vi.fn(),
-}));
+vi.mock('../../../src/utils/provider', () => ({}));
 
 // Per-Contract mock — same shape as detectorEvaluator.test.ts (the
 // production evaluator imports `Contract` directly from ethers, so the
@@ -152,8 +150,7 @@ vi.mock('ethers', async () => {
         constructor(address: string, abi: unknown[]) {
             this.address = address;
             const abiStr = JSON.stringify(abi);
-            const mocks = (globalThis as Record<string, unknown>)
-                .__antiRugE2EMocks as {
+            const mocks = (globalThis as Record<string, unknown>).__antiRugE2EMocks as {
                 pairGetReserves: ReturnType<typeof vi.fn>;
                 pairTotalSupply: ReturnType<typeof vi.fn>;
                 poolLiquidity: ReturnType<typeof vi.fn>;
@@ -194,13 +191,15 @@ interface StubProvider {
 type BlockHandler = (blockNumber: number) => void | Promise<void>;
 const blockHandlers: BlockHandler[] = [];
 
-function buildCtx(opts: {
-    liveExecute?: boolean;
-    chain?: string;
-    lpRemovalPct?: number;
-    confirmBlocks?: number;
-    allowlistV2?: Array<{ address: string; lockerName: string; provenance: string }>;
-} = {}) {
+function buildCtx(
+    opts: {
+        liveExecute?: boolean;
+        chain?: string;
+        lpRemovalPct?: number;
+        confirmBlocks?: number;
+        allowlistV2?: Array<{ address: string; lockerName: string; provenance: string }>;
+    } = {},
+) {
     const onSpy = vi.fn((evt: string, fn: BlockHandler) => {
         if (evt === 'block') blockHandlers.push(fn);
     });
@@ -282,28 +281,16 @@ function makeBaselineV2(addr: string, tradeId: number) {
 }
 
 /** Encode V2 Pair.Burn log shape — matches detectorEvaluator.test.ts. */
-function makeV2BurnLog(
-    pairAddress: string,
-    toAddress: string,
-    amount0 = '500000000000000000',
-    amount1 = '1000000000000000000',
-) {
-    const PAIR_BURN_TOPIC = ethers.id(
-        'Burn(address,uint256,uint256,address)',
-    );
+function makeV2BurnLog(pairAddress: string, toAddress: string, amount0 = '500000000000000000', amount1 = '1000000000000000000') {
+    const PAIR_BURN_TOPIC = ethers.id('Burn(address,uint256,uint256,address)');
     return {
         address: pairAddress,
         topics: [
             PAIR_BURN_TOPIC,
-            '0x000000000000000000000000' +
-                '1111111111111111111111111111111111111111',
-            '0x000000000000000000000000' +
-                toAddress.slice(2).toLowerCase().padStart(40, '0'),
+            '0x000000000000000000000000' + '1111111111111111111111111111111111111111',
+            '0x000000000000000000000000' + toAddress.slice(2).toLowerCase().padStart(40, '0'),
         ],
-        data: ethers.AbiCoder.defaultAbiCoder().encode(
-            ['uint256', 'uint256'],
-            [BigInt(amount0), BigInt(amount1)],
-        ),
+        data: ethers.AbiCoder.defaultAbiCoder().encode(['uint256', 'uint256'], [BigInt(amount0), BigInt(amount1)]),
         blockNumber: 18_000_100,
     };
 }
@@ -326,21 +313,13 @@ function configureV2OnlySignal1() {
     // LP removed > 50%
     pairTotalSupplyMock.mockResolvedValue(BigInt('400000000')); // 60% removed
     // Reserves still high (90% of baseline) — signal-3 does NOT trip
-    pairGetReservesMock.mockResolvedValue([
-        BigInt('900000000000000000'),
-        BigInt('1800000000000000000'),
-        0n,
-    ]);
+    pairGetReservesMock.mockResolvedValue([BigInt('900000000000000000'), BigInt('1800000000000000000'), 0n]);
 }
 
 /** Configure mock reserves + totalSupply so reserves recover (signal-3 not tripped). */
 function configureV2Recovery() {
     pairTotalSupplyMock.mockResolvedValue(BigInt('900000000')); // 10% removed
-    pairGetReservesMock.mockResolvedValue([
-        BigInt('900000000000000000'),
-        BigInt('1800000000000000000'),
-        0n,
-    ]);
+    pairGetReservesMock.mockResolvedValue([BigInt('900000000000000000'), BigInt('1800000000000000000'), 0n]);
 }
 
 // ---------------------------------------------------------------------------
@@ -398,11 +377,8 @@ afterEach(async () => {
 
 describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
     it('Test 15: dry-run path — all 3 signals trip → would-have-sold broadcast + [DRY-RUN] alert + NO executeFullSell', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xPair15000000000000000000000000000000aaaa';
         const dest = '0xScammer15000000000000000000000000000bbbb';
@@ -445,19 +421,14 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
 
         // Broadcast state='would-have-sold'
         const wouldHaveSold = broadcastMock.mock.calls.find(
-            (c) =>
-                c[0] === 'antirug_state_update' &&
-                (c[1] as Record<string, unknown>).state === 'would-have-sold',
+            (c) => c[0] === 'antirug_state_update' && (c[1] as Record<string, unknown>).state === 'would-have-sold',
         );
         expect(wouldHaveSold).toBeTruthy();
     });
 
     it('Test 16: live path — all 3 signals trip → clearAllTimersForToken THEN executeFullSell with reason=anti-rug', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xPair16000000000000000000000000000000aaaa';
         const dest = '0xScammer16000000000000000000000000000bbbb';
@@ -484,10 +455,7 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
         );
 
         // Live sell fired — order: clearAllTimersForToken THEN executeFullSell.
-        expect(clearAllTimersForTokenMock).toHaveBeenCalledWith(
-            'eth',
-            '0xToken16000000000000000000000000000000ccc',
-        );
+        expect(clearAllTimersForTokenMock).toHaveBeenCalledWith('eth', '0xToken16000000000000000000000000000000ccc');
         expect(executeFullSellMock).toHaveBeenCalled();
         const clearOrder = clearAllTimersForTokenMock.mock.invocationCallOrder[0];
         const execOrder = executeFullSellMock.mock.invocationCallOrder[0];
@@ -499,20 +467,13 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
         expect(args[5]).toEqual({ kind: 'trade', tradeId: 16 });
 
         // Broadcast state='exit-fired'
-        const exitFired = broadcastMock.mock.calls.find(
-            (c) =>
-                c[0] === 'antirug_state_update' &&
-                (c[1] as Record<string, unknown>).state === 'exit-fired',
-        );
+        const exitFired = broadcastMock.mock.calls.find((c) => c[0] === 'antirug_state_update' && (c[1] as Record<string, unknown>).state === 'exit-fired');
         expect(exitFired).toBeTruthy();
     });
 
     it('Test 17: allowlist suppression — destination IS a UNCX locker → verdict=allowlisted, NO triggerAntiRugExit', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xPair17000000000000000000000000000000aaaa';
         const locker = '0x59d7d55ddc58494fbbbca29904f108ece82ac7fb'; // UNCX UniLockerV2 ETH
@@ -559,20 +520,13 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
         expect(clearAllTimersForTokenMock).not.toHaveBeenCalled();
 
         // Structured allowlist-hit log emitted.
-        const allowlistLog = logInfo.mock.calls.find(
-            (c) =>
-                typeof c[0] === 'object' &&
-                (c[0] as Record<string, unknown>).op === 'antirug.allowlist-hit',
-        );
+        const allowlistLog = logInfo.mock.calls.find((c) => typeof c[0] === 'object' && (c[0] as Record<string, unknown>).op === 'antirug.allowlist-hit');
         expect(allowlistLog).toBeTruthy();
     });
 
     it('Test 18: partial-signal — LP-removed below threshold → verdict=safe, no exit', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xPair18000000000000000000000000000000aaaa';
         const dest = '0xScammer18000000000000000000000000000bbbb';
@@ -613,11 +567,8 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
     });
 
     it('Test 19: vacuous-pass guard — getReserves rejects → verdict=unknown, no exit, evaluator error log', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xPair19000000000000000000000000000000aaaa';
         const dest = '0xScammer19000000000000000000000000000bbbb';
@@ -658,18 +609,14 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
         const errLog = logError.mock.calls.find(
             (c) =>
                 typeof c[0] === 'object' &&
-                ((c[0] as Record<string, unknown>).op === 'antirug.evaluator.v2-error' ||
-                    (c[0] as Record<string, unknown>).op === 'antirug.evaluation-failed'),
+                ((c[0] as Record<string, unknown>).op === 'antirug.evaluator.v2-error' || (c[0] as Record<string, unknown>).op === 'antirug.evaluation-failed'),
         );
         expect(errLog).toBeTruthy();
     });
 
     it('Test 20: confirm-blocks de-trip — reserves recover during delay → no exit, signal-detripped log', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xPair20000000000000000000000000000000aaaa';
         const dest = '0xScammer20000000000000000000000000000bbbb';
@@ -711,20 +658,13 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
         expect(executeFullSellMock).not.toHaveBeenCalled();
 
         // 'antirug.signal-detripped' log emitted by the confirm-gate.
-        const detrippedLog = logInfo.mock.calls.find(
-            (c) =>
-                typeof c[0] === 'object' &&
-                (c[0] as Record<string, unknown>).op === 'antirug.signal-detripped',
-        );
+        const detrippedLog = logInfo.mock.calls.find((c) => typeof c[0] === 'object' && (c[0] as Record<string, unknown>).op === 'antirug.signal-detripped');
         expect(detrippedLog).toBeTruthy();
     });
 
     it('Test 21: circuit-breaker trip — 3 successful exits → CB tripped → 4th evaluation returns early', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         // Drive 3 exits → CB trips
         for (let i = 0; i < 3; i++) {
@@ -787,26 +727,15 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
         expect(executeFullSellMock).not.toHaveBeenCalled();
 
         // CB-suppressed log emitted.
-        const cbSuppressLog = [
-            ...logFatal.mock.calls,
-            ...logError.mock.calls,
-            ...logWarn.mock.calls,
-        ].find(
-            (c) =>
-                typeof c[0] === 'object' &&
-                (c[0] as Record<string, unknown>).op ===
-                    'antirug.cb-tripped.exit-suppressed',
+        const cbSuppressLog = [...logFatal.mock.calls, ...logError.mock.calls, ...logWarn.mock.calls].find(
+            (c) => typeof c[0] === 'object' && (c[0] as Record<string, unknown>).op === 'antirug.cb-tripped.exit-suppressed',
         );
         expect(cbSuppressLog).toBeTruthy();
     });
 
     it('Test 22: partial sell preserves subscription — entry remains; subsequent Burn still dispatches', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-            unregisterAntiRugPosition,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions, unregisterAntiRugPosition } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xPair22000000000000000000000000000000aaaa';
         const dest = '0xScammer22000000000000000000000000000bbbb';
@@ -852,12 +781,8 @@ describe('Phase 19 — Anti-rug end-to-end multi-signal pipeline', () => {
     });
 
     it('Test 23: full close terminates subscription — unregisterAntiRugPosition called → subsequent Burn finds no position', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-            unregisterAntiRugPosition,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions, unregisterAntiRugPosition } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xPair23000000000000000000000000000000aaaa';
         const dest = '0xScammer23000000000000000000000000000bbbb';

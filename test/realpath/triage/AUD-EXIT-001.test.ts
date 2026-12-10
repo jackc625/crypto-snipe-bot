@@ -124,7 +124,9 @@ async function runChain(sc: Scenario, until: () => boolean, maxMs: number, what:
         if (Date.now() >= end) throw new Error(`${what} did not happen within ${maxMs} ms of fake time`);
         await stepFor(1_000, 1_000);
         if (Date.now() - lastBlock >= 12_000) {
-            const pending = sc.node.submitted.filter((s) => s.route === 'public' && s.status === 'accepted' && s.tx.from?.toLowerCase() === wallet).map((s) => s.hash);
+            const pending = sc.node.submitted
+                .filter((s) => s.route === 'public' && s.status === 'accepted' && s.tx.from?.toLowerCase() === wallet)
+                .map((s) => s.hash);
             sc.node.mine({ include: pending });
             lastBlock = Date.now();
         }
@@ -142,11 +144,16 @@ function noFloorAlerts(from = 0): number {
  * A bought and armed position whose urgency exit fires while the node fails the held-amount sell
  * quote, observed until the bot sends a sell or its exit was evaluated on two polls without one.
  */
-async function urgencyWithoutSellQuote(sc: Scenario): Promise<{ sellsSent: number; noFloorAlerts: number; monitorArmed: boolean; triedAgainNextPoll: boolean }> {
+async function urgencyWithoutSellQuote(
+    sc: Scenario,
+): Promise<{ sellsSent: number; noFloorAlerts: number; monitorArmed: boolean; triedAgainNextPoll: boolean }> {
     await listen(sc);
     const { buy } = await buyAndMine(sc);
     await waitAntiRugArmed(sc);
-    const bought = sc.dex.dexType === 'v2' ? v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) : v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!);
+    const bought =
+        sc.dex.dexType === 'v2'
+            ? v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token)
+            : v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!);
     installSellPath(sc, { bought });
     const failing = { on: true, failed: 0 };
     failSellQuote(sc, failing);
@@ -186,7 +193,10 @@ async function privateSell(sc: Scenario, move: 'dump' | 'pump'): Promise<SellCas
     // approves at buy time does not stall the setup of this file.
     await waitAntiRugArmed(sc);
     expect(opLogged('exit.monitor.started')).toBe(true);
-    const bought = sc.dex.dexType === 'v2' ? v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) : v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!);
+    const bought =
+        sc.dex.dexType === 'v2'
+            ? v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token)
+            : v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!);
     installSellPath(sc, { bought });
     const fromLog = recordedLogs().length;
     const fromSubmit = node.submitted.length;
@@ -195,13 +205,14 @@ async function privateSell(sc: Scenario, move: 'dump' | 'pump'): Promise<SellCas
     // The reserves the bot's sell is built against: after the other wallet's trade, before any sell.
     const atSell = { weth: sc.reserves.weth, token: sc.reserves.token };
     const { sell } = await landNextSell(sc, { fromSubmit });
-    const quote = sc.dex.dexType === 'v2' ? v2AmountOut(sell.amountIn, atSell.token, atSell.weth) : v3AmountOut(sell.amountIn, atSell.token, atSell.weth, sc.feeTier!);
+    const quote =
+        sc.dex.dexType === 'v2' ? v2AmountOut(sell.amountIn, atSell.token, atSell.weth) : v3AmountOut(sell.amountIn, atSell.token, atSell.weth, sc.feeTier!);
     expect(quote).toBeGreaterThan(0n);
     expect(sell.route).toBe('bundle');
     // The same transaction, as the relay received it in eth_sendBundle.
     const bodies = node.relay
         .filter((r) => r.method === 'eth_sendBundle')
-        .flatMap((r) => ((r.params as Array<{ txs?: string[] }>)[0]?.txs ?? []))
+        .flatMap((r) => (r.params as Array<{ txs?: string[] }>)[0]?.txs ?? [])
         .filter((raw) => Transaction.from(raw).hash === sell.hash);
     expect(bodies.length).toBeGreaterThanOrEqual(1);
     const fromBody = decodeSellRaw(bodies[0], sellRouterOf(sc), sc.token)!;
@@ -220,7 +231,15 @@ describe('AUD-EXIT-001: private sells accept any output (RC-03)', () => {
         const c = await privateSell(sc, 'dump');
         // Setup facts, true under the bug and a fix: the whole position, through the V2 router.
         expect(c.trigger).toBe('exit.full.submitted');
-        expect(c.sell).toEqual(expect.objectContaining({ to: getAddress(sc.dex.routerAddress), call: 'swapExactTokensForETHSupportingFeeOnTransferTokens', amountIn: c.bought, tokenOut: getAddress(sc.weth), recipient: getAddress(sc.wallet.address) }));
+        expect(c.sell).toEqual(
+            expect.objectContaining({
+                to: getAddress(sc.dex.routerAddress),
+                call: 'swapExactTokensForETHSupportingFeeOnTransferTokens',
+                amountIn: c.bought,
+                tokenOut: getAddress(sc.weth),
+                recipient: getAddress(sc.wallet.address),
+            }),
+        );
 
         // closes-finding: AUD-EXIT-001
         fixedBug(ctx, 'AUD-EXIT-001', {
@@ -240,7 +259,14 @@ describe('AUD-EXIT-001: private sells accept any output (RC-03)', () => {
         const c = await privateSell(sc, 'dump');
         expect(c.trigger).toBe('exit.full.submitted');
         // (Who receives the WETH is AUD-EXIT-027's claim, proven in that file.)
-        expect(c.sell).toEqual(expect.objectContaining({ to: getAddress(sc.dex.swapRouterAddress), call: 'multicall/exactInputSingle', amountIn: c.bought, tokenOut: getAddress(sc.weth) }));
+        expect(c.sell).toEqual(
+            expect.objectContaining({
+                to: getAddress(sc.dex.swapRouterAddress),
+                call: 'multicall/exactInputSingle',
+                amountIn: c.bought,
+                tokenOut: getAddress(sc.weth),
+            }),
+        );
 
         // closes-finding: AUD-EXIT-001
         fixedBug(ctx, 'AUD-EXIT-001', {
@@ -259,7 +285,13 @@ describe('AUD-EXIT-001: private sells accept any output (RC-03)', () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { PARTIAL_SELL_TARGETS: '2x:25' } });
         const c = await privateSell(sc, 'pump');
         expect(c.trigger).toBe('exit.partial.submitted');
-        expect(c.sell).toEqual(expect.objectContaining({ to: getAddress(sc.dex.routerAddress), call: 'swapExactTokensForETHSupportingFeeOnTransferTokens', amountIn: (c.bought * 25n) / 100n }));
+        expect(c.sell).toEqual(
+            expect.objectContaining({
+                to: getAddress(sc.dex.routerAddress),
+                call: 'swapExactTokensForETHSupportingFeeOnTransferTokens',
+                amountIn: (c.bought * 25n) / 100n,
+            }),
+        );
 
         // closes-finding: AUD-EXIT-001
         fixedBug(ctx, 'AUD-EXIT-001', {
@@ -277,7 +309,9 @@ describe('AUD-EXIT-001: private sells accept any output (RC-03)', () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v3', overrides: { PARTIAL_SELL_TARGETS: '2x:25' } });
         const c = await privateSell(sc, 'pump');
         expect(c.trigger).toBe('exit.partial.submitted');
-        expect(c.sell).toEqual(expect.objectContaining({ to: getAddress(sc.dex.swapRouterAddress), call: 'multicall/exactInputSingle', amountIn: (c.bought * 25n) / 100n }));
+        expect(c.sell).toEqual(
+            expect.objectContaining({ to: getAddress(sc.dex.swapRouterAddress), call: 'multicall/exactInputSingle', amountIn: (c.bought * 25n) / 100n }),
+        );
 
         // closes-finding: AUD-EXIT-001
         fixedBug(ctx, 'AUD-EXIT-001', {
@@ -296,29 +330,37 @@ describe('AUD-EXIT-001: private sells accept any output (RC-03)', () => {
     // the node fails every sell quote of the held amount (the price probe still answers). Correct: no
     // sell is sent, one alert says so, the monitor stays armed and the next poll evaluates the exit
     // again. Today the bot quotes nothing for the sell and sends it privately with a 0 floor.
-    it('v2-routine-sell-no-sell-quote-sends-zero-floor: a V2 urgency exit whose held-amount sell quote fails is sent with no floor', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const r = await urgencyWithoutSellQuote(sc);
+    it(
+        'v2-routine-sell-no-sell-quote-sends-zero-floor: a V2 urgency exit whose held-amount sell quote fails is sent with no floor',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const r = await urgencyWithoutSellQuote(sc);
 
-        // closes-finding: AUD-EXIT-001
-        fixedBug(ctx, 'AUD-EXIT-001', {
-            claim: 'v2-routine-sell-no-sell-quote-sends-zero-floor',
-            correct: { sellsSent: 0, noFloorAlerts: 1, monitorArmed: true, triedAgainNextPoll: true },
-            actual: r,
-        });
-    });
+            // closes-finding: AUD-EXIT-001
+            fixedBug(ctx, 'AUD-EXIT-001', {
+                claim: 'v2-routine-sell-no-sell-quote-sends-zero-floor',
+                correct: { sellsSent: 0, noFloorAlerts: 1, monitorArmed: true, triedAgainNextPoll: true },
+                actual: r,
+            });
+        },
+    );
 
-    it('v3-routine-sell-no-sell-quote-sends-zero-floor: a V3 urgency exit whose held-amount sell quote fails is sent with no floor', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v3' });
-        const r = await urgencyWithoutSellQuote(sc);
+    it(
+        'v3-routine-sell-no-sell-quote-sends-zero-floor: a V3 urgency exit whose held-amount sell quote fails is sent with no floor',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v3' });
+            const r = await urgencyWithoutSellQuote(sc);
 
-        // closes-finding: AUD-EXIT-001
-        fixedBug(ctx, 'AUD-EXIT-001', {
-            claim: 'v3-routine-sell-no-sell-quote-sends-zero-floor',
-            correct: { sellsSent: 0, noFloorAlerts: 1, monitorArmed: true, triedAgainNextPoll: true },
-            actual: r,
-        });
-    });
+            // closes-finding: AUD-EXIT-001
+            fixedBug(ctx, 'AUD-EXIT-001', {
+                claim: 'v3-routine-sell-no-sell-quote-sends-zero-floor',
+                correct: { sellsSent: 0, noFloorAlerts: 1, monitorArmed: true, triedAgainNextPoll: true },
+                actual: r,
+            });
+        },
+    );
 
     // Plan 24-16 Task 1 (review L379@0b6e6a0, plan check round 1): a V2 position whose buy measured a
     // 5 percent sell tax (the HoneypotChecker round trip RoundtripResult(0, 500, 0x07), under the ETH
@@ -379,7 +421,10 @@ describe('AUD-EXIT-001: private sells accept any output (RC-03)', () => {
         await listen(sc);
         const { buy } = await buyAndMine(sc);
         await waitAntiRugArmed(sc);
-        const bought = sc.dex.dexType === 'v2' ? v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) : v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!);
+        const bought =
+            sc.dex.dexType === 'v2'
+                ? v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token)
+                : v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!);
         installSellPath(sc, { bought });
         const tradeId = buyRow(sc)!.id;
         const failing = { on: true, failed: 0 };
@@ -398,7 +443,9 @@ describe('AUD-EXIT-001: private sells accept any output (RC-03)', () => {
             polls * 5_000 + 60_000,
             `${polls} polls without a sell quote`,
         );
-        const windowAlerts = recordedAlerts().slice(fromAlert).map((a) => String(a.message));
+        const windowAlerts = recordedAlerts()
+            .slice(fromAlert)
+            .map((a) => String(a.message));
 
         expect(sellsSince()).toBe(0);
         expect(opEntries('exit.sell.no-floor')).toHaveLength(polls);
@@ -427,44 +474,56 @@ describe('AUD-EXIT-001: private sells accept any output (RC-03)', () => {
         await stepUntilTrue(() => buyRow(sc)!.status === 'sold', { what: 'the position closing', maxSteps: 20_000 });
     }
 
-    it('no-sell-quote-retries-past-routine-max-failures: a V2 urgency exit with no sell quote for 7 polls is never counted or paused, and sells floored once the quote answers', { timeout: 120_000 }, async () => {
-        await retriesPastRoutineMaxFailures(await createScenario({ chain: 'eth', dexType: 'v2' }));
-    });
+    it(
+        'no-sell-quote-retries-past-routine-max-failures: a V2 urgency exit with no sell quote for 7 polls is never counted or paused, and sells floored once the quote answers',
+        { timeout: 120_000 },
+        async () => {
+            await retriesPastRoutineMaxFailures(await createScenario({ chain: 'eth', dexType: 'v2' }));
+        },
+    );
 
-    it('no-sell-quote-retries-past-routine-max-failures-v3: a V3 urgency exit with no QuoterV2 sell quote for 7 polls is never counted or paused, and sells floored once the quote answers', { timeout: 120_000 }, async () => {
-        await retriesPastRoutineMaxFailures(await createScenario({ chain: 'eth', dexType: 'v3' }));
-    });
+    it(
+        'no-sell-quote-retries-past-routine-max-failures-v3: a V3 urgency exit with no QuoterV2 sell quote for 7 polls is never counted or paused, and sells floored once the quote answers',
+        { timeout: 120_000 },
+        async () => {
+            await retriesPastRoutineMaxFailures(await createScenario({ chain: 'eth', dexType: 'v3' }));
+        },
+    );
 
     // Plan 24-16 Task 1 (review L379@0b6e6a0): a V2 position resumed after a restart has no measured
     // sell tax (exit_state does not carry it until 24-17's sell_tax_bps), so its floor is computed net
     // of the chain's ETH_MAX_SELL_TAX_BPS (the most the buy gate allowed), logged once
     // (exit.sell-tax.assumed-max). At the fix's parent the floor is 0 (RED in the 24-16 SUMMARY).
-    it('resumed-v2-position-assumes-max-sell-tax: a V2 position resumed with no measured sell tax floors its sell net of the chain maximum, logged once', { timeout: 60_000 }, async () => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
-        const { node } = sc;
-        await listen(sc);
-        const { buy } = await buyAndMine(sc);
-        await waitAntiRugArmed(sc);
-        const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
-        installSellPath(sc, { bought });
-        // Plan 24-17 Task 3 (D-30): arming now stores the buy's measured sell tax (exit_state.sell_tax_bps)
-        // and resume reads it back; this case's position is one with none stored (a row from before 24-17,
-        // or a buy with no verdict), so the test clears it in its own temp database before the restart.
-        const tradeId = buyRow(sc)!.id;
-        sc.graph.db.prepare('UPDATE exit_state SET sell_tax_bps = NULL WHERE trade_id = ?').run(tradeId);
-        await restartGraph(sc);
-        const fromLog = recordedLogs().length;
-        await stepUntil(sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]));
-        await stepUntilTrue(() => opLogged('exit.monitor.resumed', fromLog), { what: 'the restarted bot resuming the exit monitor' });
-        const fromSubmit = node.submitted.length;
-        await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
-        const atSell = { weth: sc.reserves.weth, token: sc.reserves.token };
-        const { sell } = await landNextSell(sc, { fromSubmit });
-        const maxTax = BigInt(sc.ctx.chain.honeypotChecker.maxSellTaxBps);
-        expect(maxTax).toBe(1_000n);
-        const netQuote = v2AmountOut((bought * (10_000n - maxTax)) / 10_000n, atSell.token, atSell.weth);
-        expect(sell).toEqual(expect.objectContaining({ route: 'bundle', amountIn: bought, minOut: (netQuote * 9_500n) / 10_000n }));
-        expect(opEntries('exit.sell-tax.assumed-max', fromLog)).toEqual([expect.objectContaining({ assumedSellTaxBps: 1_000, measured: null })]);
-        await stepUntilTrue(() => buyRow(sc)!.status === 'sold', { what: 'the position closing', maxSteps: 20_000 });
-    });
+    it(
+        'resumed-v2-position-assumes-max-sell-tax: a V2 position resumed with no measured sell tax floors its sell net of the chain maximum, logged once',
+        { timeout: 60_000 },
+        async () => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
+            const { node } = sc;
+            await listen(sc);
+            const { buy } = await buyAndMine(sc);
+            await waitAntiRugArmed(sc);
+            const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
+            installSellPath(sc, { bought });
+            // Plan 24-17 Task 3 (D-30): arming now stores the buy's measured sell tax (exit_state.sell_tax_bps)
+            // and resume reads it back; this case's position is one with none stored (a row from before 24-17,
+            // or a buy with no verdict), so the test clears it in its own temp database before the restart.
+            const tradeId = buyRow(sc)!.id;
+            sc.graph.db.prepare('UPDATE exit_state SET sell_tax_bps = NULL WHERE trade_id = ?').run(tradeId);
+            await restartGraph(sc);
+            const fromLog = recordedLogs().length;
+            await stepUntil(sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]));
+            await stepUntilTrue(() => opLogged('exit.monitor.resumed', fromLog), { what: 'the restarted bot resuming the exit monitor' });
+            const fromSubmit = node.submitted.length;
+            await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
+            const atSell = { weth: sc.reserves.weth, token: sc.reserves.token };
+            const { sell } = await landNextSell(sc, { fromSubmit });
+            const maxTax = BigInt(sc.ctx.chain.honeypotChecker.maxSellTaxBps);
+            expect(maxTax).toBe(1_000n);
+            const netQuote = v2AmountOut((bought * (10_000n - maxTax)) / 10_000n, atSell.token, atSell.weth);
+            expect(sell).toEqual(expect.objectContaining({ route: 'bundle', amountIn: bought, minOut: (netQuote * 9_500n) / 10_000n }));
+            expect(opEntries('exit.sell-tax.assumed-max', fromLog)).toEqual([expect.objectContaining({ assumedSellTaxBps: 1_000, measured: null })]);
+            await stepUntilTrue(() => buyRow(sc)!.status === 'sold', { what: 'the position closing', maxSteps: 20_000 });
+        },
+    );
 });

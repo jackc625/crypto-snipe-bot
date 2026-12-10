@@ -4,7 +4,8 @@
 //
 // TypeScript compiler API over source text only: no fork test file is imported, setup() is never
 // called and Hardhat is never started. The checks:
-//   (a) no .ts file under test/fork names the old fallback variable;
+//   (a) no .ts file under test/fork names the old fallback variable (sole exemption, 25-05 AC-27:
+//       an element of a delete-only DROPPED_KEYS list, which removes it from a child env);
 //   (b) ETH_FORK_RPC_URL is read only by test/fork/helpers/forkRpcUrl.ts (and the rails tests);
 //   (c) outside test/fork/rails/, every process.env.<KEY> read is a key the same file assigns,
 //       or ALLOW_REAL_MAINNET (a FORK_SHELL_KEY). A test cannot silently depend on a value the
@@ -75,12 +76,68 @@ function isRailsFile(rel: string): boolean {
 
 // ---- (a) ---------------------------------------------------------------------------------
 
+// Phase 25 plan 25-05 (AC-27): test/fork/helpers/hardhatChildEnv.ts must name the fallback
+// variable to remove it from the Hardhat child env. The one accepted form is a string element of a
+// top-level `const DROPPED_KEYS = Object.freeze([...])` whose every other use in the file is
+// `for (const k of DROPPED_KEYS) delete <obj>[k];`. Any other use of DROPPED_KEYS withdraws the
+// exemption, so the list can only ever delete, never read.
+const DROP_LIST_NAME = 'DROPPED_KEYS';
+
+/** The DROPPED_KEYS array literal when the file uses it only as a delete list, else null. */
+function deleteOnlyDropList(sf: ts.SourceFile): ts.ArrayLiteralExpression | null {
+    let list: ts.ArrayLiteralExpression | null = null;
+    let declName: ts.Identifier | null = null;
+    for (const stmt of sf.statements) {
+        if (!ts.isVariableStatement(stmt) || !(stmt.declarationList.flags & ts.NodeFlags.Const)) continue;
+        for (const decl of stmt.declarationList.declarations) {
+            if (!ts.isIdentifier(decl.name) || decl.name.text !== DROP_LIST_NAME || !decl.initializer) continue;
+            const init = decl.initializer;
+            if (
+                ts.isCallExpression(init) &&
+                init.expression.getText(sf) === 'Object.freeze' &&
+                init.arguments.length === 1 &&
+                ts.isArrayLiteralExpression(init.arguments[0])
+            ) {
+                list = init.arguments[0];
+                declName = decl.name;
+            }
+        }
+    }
+    if (!list || !declName) return null;
+    let deleteOnly = true;
+    walk(sf, (node) => {
+        if (!ts.isIdentifier(node) || node.text !== DROP_LIST_NAME || node === declName) return;
+        const loop = node.parent;
+        const ok =
+            ts.isForOfStatement(loop) &&
+            loop.expression === node &&
+            ts.isVariableDeclarationList(loop.initializer) &&
+            loop.initializer.declarations.length === 1 &&
+            ts.isIdentifier(loop.initializer.declarations[0].name) &&
+            isDeleteOf(loop.statement, loop.initializer.declarations[0].name.text);
+        if (!ok) deleteOnly = false;
+    });
+    return deleteOnly ? list : null;
+}
+
+/** True for `delete <obj>[<loopVar>];`, alone or as the only statement of a block. */
+function isDeleteOf(stmt: ts.Statement, loopVar: string): boolean {
+    const only = ts.isBlock(stmt) ? (stmt.statements.length === 1 ? stmt.statements[0] : null) : stmt;
+    if (!only || !ts.isExpressionStatement(only) || !ts.isDeleteExpression(only.expression)) return false;
+    const target = only.expression.expression;
+    return ts.isElementAccessExpression(target) && ts.isIdentifier(target.argumentExpression) && target.argumentExpression.text === loopVar;
+}
+
 function scanFallback(file: string, source: string): Finding[] {
     const sf = parse(file, source);
     const found: Finding[] = [];
+    const dropList = deleteOnlyDropList(sf);
     walk(sf, (node) => {
-        if (ts.isIdentifier(node) && node.text === FALLBACK_VARIABLE) found.push({ file, line: lineOf(sf, node), why: 'identifier names the fallback variable' });
-        if (ts.isStringLiteralLike(node) && node.text.includes(FALLBACK_VARIABLE)) found.push({ file, line: lineOf(sf, node), why: 'string names the fallback variable' });
+        if (ts.isIdentifier(node) && node.text === FALLBACK_VARIABLE)
+            found.push({ file, line: lineOf(sf, node), why: 'identifier names the fallback variable' });
+        if (ts.isStringLiteralLike(node) && node.text.includes(FALLBACK_VARIABLE) && !(dropList && node.parent === dropList)) {
+            found.push({ file, line: lineOf(sf, node), why: 'string names the fallback variable' });
+        }
     });
     return found;
 }
@@ -91,7 +148,8 @@ function scanDirectForkUrlReads(file: string, source: string): Finding[] {
     const sf = parse(file, source);
     const found: Finding[] = [];
     walk(sf, (node) => {
-        if (ts.isPropertyAccessExpression(node) && node.name.text === FORK_URL_VARIABLE) found.push({ file, line: lineOf(sf, node), why: `direct read of ${FORK_URL_VARIABLE}` });
+        if (ts.isPropertyAccessExpression(node) && node.name.text === FORK_URL_VARIABLE)
+            found.push({ file, line: lineOf(sf, node), why: `direct read of ${FORK_URL_VARIABLE}` });
         if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && node.argumentExpression.text === FORK_URL_VARIABLE) {
             found.push({ file, line: lineOf(sf, node), why: `direct read of ${FORK_URL_VARIABLE}` });
         }
@@ -109,11 +167,21 @@ function isProcessEnv(node: ts.Expression): boolean {
 function isAssignedOrDeleted(node: ts.Node): boolean {
     const parent = node.parent;
     if (ts.isDeleteExpression(parent)) return true;
-    return ts.isBinaryExpression(parent) && parent.left === node && parent.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && parent.operatorToken.kind <= ts.SyntaxKind.LastAssignment;
+    return (
+        ts.isBinaryExpression(parent) &&
+        parent.left === node &&
+        parent.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+        parent.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+    );
 }
 
 function isAssignment(node: ts.Node): boolean {
-    return ts.isBinaryExpression(node.parent) && node.parent.left === node && node.parent.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.parent.operatorToken.kind <= ts.SyntaxKind.LastAssignment;
+    return (
+        ts.isBinaryExpression(node.parent) &&
+        node.parent.left === node &&
+        node.parent.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+        node.parent.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+    );
 }
 
 function keyOf(node: ts.PropertyAccessExpression | ts.ElementAccessExpression): string | null {
@@ -141,7 +209,8 @@ function scanEnvReads(file: string, source: string): Finding[] {
     const found: Finding[] = [];
     for (const { key, node } of reads) {
         if (key === null) found.push({ file, line: lineOf(sf, node), why: 'non-literal process.env access' });
-        else if (!assigned.has(key) && !SHELL_READS_ALLOWED.includes(key)) found.push({ file, line: lineOf(sf, node), why: `reads process.env.${key}, which this file does not assign and the fork rails replace` });
+        else if (!assigned.has(key) && !SHELL_READS_ALLOWED.includes(key))
+            found.push({ file, line: lineOf(sf, node), why: `reads process.env.${key}, which this file does not assign and the fork rails replace` });
     }
     return found;
 }
@@ -174,13 +243,16 @@ function isErasedImport(node: ts.ImportDeclaration): boolean {
     if (clause === undefined) return false;
     if (clause.isTypeOnly) return true;
     const named = clause.namedBindings;
-    return clause.name === undefined && named !== undefined && ts.isNamedImports(named) && named.elements.length > 0 && named.elements.every((e) => e.isTypeOnly);
+    return (
+        clause.name === undefined && named !== undefined && ts.isNamedImports(named) && named.elements.length > 0 && named.elements.every((e) => e.isTypeOnly)
+    );
 }
 
 function dependenciesOf(sf: ts.SourceFile): Dependency[] {
     const deps: Dependency[] = [];
     walk(sf, (node) => {
-        if (ts.isImportDeclaration(node) && !isErasedImport(node)) deps.push({ spec: ts.isStringLiteralLike(node.moduleSpecifier) ? node.moduleSpecifier.text : null, node });
+        if (ts.isImportDeclaration(node) && !isErasedImport(node))
+            deps.push({ spec: ts.isStringLiteralLike(node.moduleSpecifier) ? node.moduleSpecifier.text : null, node });
         if (ts.isExportDeclaration(node) && node.moduleSpecifier !== undefined && !node.isTypeOnly) {
             deps.push({ spec: ts.isStringLiteralLike(node.moduleSpecifier) ? node.moduleSpecifier.text : null, node });
         }
@@ -202,7 +274,12 @@ function dotenvBindings(sf: ts.SourceFile): { modules: Set<string>; functions: S
     const functions = new Set<string>();
     const isLoader = (name: string): boolean => name === 'config' || name === 'configDotenv';
     walk(sf, (node) => {
-        if (ts.isImportDeclaration(node) && ts.isStringLiteralLike(node.moduleSpecifier) && node.moduleSpecifier.text === 'dotenv' && node.importClause !== undefined) {
+        if (
+            ts.isImportDeclaration(node) &&
+            ts.isStringLiteralLike(node.moduleSpecifier) &&
+            node.moduleSpecifier.text === 'dotenv' &&
+            node.importClause !== undefined
+        ) {
             const clause = node.importClause;
             if (clause.name !== undefined) modules.add(clause.name.text);
             const named = clause.namedBindings;
@@ -214,7 +291,13 @@ function dotenvBindings(sf: ts.SourceFile): { modules: Set<string>; functions: S
         if (ts.isVariableDeclaration(node) && node.initializer !== undefined && ts.isCallExpression(node.initializer)) {
             const call = node.initializer;
             const arg = call.arguments[0];
-            if (ts.isIdentifier(call.expression) && call.expression.text === 'require' && arg !== undefined && ts.isStringLiteralLike(arg) && arg.text === 'dotenv') {
+            if (
+                ts.isIdentifier(call.expression) &&
+                call.expression.text === 'require' &&
+                arg !== undefined &&
+                ts.isStringLiteralLike(arg) &&
+                arg.text === 'dotenv'
+            ) {
                 if (ts.isIdentifier(node.name)) modules.add(node.name.text);
                 if (ts.isObjectBindingPattern(node.name)) {
                     for (const e of node.name.elements) {
@@ -238,7 +321,13 @@ function scanDotenvCalls(file: string, sf: ts.SourceFile): Finding[] {
         if (ts.isPropertyAccessExpression(callee) && (callee.name.text === 'config' || callee.name.text === 'configDotenv')) {
             const receiver = callee.expression;
             const isModule = ts.isIdentifier(receiver) && modules.has(receiver.text);
-            const isInline = ts.isCallExpression(receiver) && ts.isIdentifier(receiver.expression) && receiver.expression.text === 'require' && receiver.arguments[0] !== undefined && ts.isStringLiteralLike(receiver.arguments[0]) && receiver.arguments[0].text === 'dotenv';
+            const isInline =
+                ts.isCallExpression(receiver) &&
+                ts.isIdentifier(receiver.expression) &&
+                receiver.expression.text === 'require' &&
+                receiver.arguments[0] !== undefined &&
+                ts.isStringLiteralLike(receiver.arguments[0]) &&
+                receiver.arguments[0].text === 'dotenv';
             if (isModule || isInline) found.push({ file, line: lineOf(sf, node), why: `calls dotenv ${callee.name.text}()` });
         }
     });
@@ -250,6 +339,10 @@ function scanClosure(startFiles: string[]): { closure: string[]; findings: Findi
     const findings: Finding[] = [];
     const queue = [...startFiles];
     const srcRoot = path.join(REPO_ROOT, 'src') + path.sep;
+    // Plan 25-10 (R11, HH-01): Hardhat lives in the contracts/ package, so its config is
+    // contracts/hardhat.config.ts. Importing that config, or anything else in the package, from
+    // the Vitest main process is a finding; the basename test still catches a config anywhere else.
+    const contractsRoot = path.join(REPO_ROOT, 'contracts') + path.sep;
     while (queue.length > 0) {
         const file = queue.pop() as string;
         if (seen.has(file)) continue;
@@ -270,6 +363,8 @@ function scanClosure(startFiles: string[]): { closure: string[]; findings: Findi
                     findings.push({ file: label, line, why: `reaches src/ through ${spec}` });
                 } else if (/^hardhat\.config/.test(path.basename(resolved))) {
                     findings.push({ file: label, line, why: `imports ${spec}` });
+                } else if (resolved.startsWith(contractsRoot)) {
+                    findings.push({ file: label, line, why: `reaches the contracts/ package through ${spec}` });
                 } else {
                     queue.push(resolved);
                 }
@@ -352,8 +447,8 @@ describe('scanner self-check', () => {
         expect(scanFallback('fixture.ts', `const u = process.env.${FALLBACK_VARIABLE};\n`).length).toBeGreaterThan(0);
         expect(scanDirectForkUrlReads('fixture.ts', `const u = process.env.${FORK_URL_VARIABLE};\n`).length).toBe(1);
         expect(scanEnvReads('fixture.ts', 'const k = process.env.PRIVATE_KEY;\n').length).toBe(1);
-        expect(scanEnvReads('fixture.ts', "const k = process.env[name];\n").length).toBe(1);
-        expect(scanEnvReads('fixture.ts', "const { PRIVATE_KEY } = process.env;\n").length).toBe(1);
+        expect(scanEnvReads('fixture.ts', 'const k = process.env[name];\n').length).toBe(1);
+        expect(scanEnvReads('fixture.ts', 'const { PRIVATE_KEY } = process.env;\n').length).toBe(1);
     });
 
     it('(e) accepts self-assigned keys, ALLOW_REAL_MAINNET and message strings', () => {
@@ -361,6 +456,18 @@ describe('scanner self-check', () => {
         expect(scanEnvReads('fixture.ts', "const g = process.env.ALLOW_REAL_MAINNET === '1';\n")).toEqual([]);
         expect(scanEnvReads('fixture.ts', 'delete process.env.SOMETHING;\n')).toEqual([]);
         expect(scanDirectForkUrlReads('fixture.ts', `const m = '${FORK_URL_VARIABLE} is required';\n`)).toEqual([]);
+    });
+
+    it('(e) accepts the fallback name only in a delete-only DROPPED_KEYS list (AC-27)', () => {
+        const list = `const DROPPED_KEYS = Object.freeze(['PRIVATE_KEY', '${FALLBACK_VARIABLE}']);\n`;
+        expect(scanFallback('fixture.ts', `${list}for (const key of DROPPED_KEYS) delete env[key];\n`)).toEqual([]);
+        expect(scanFallback('fixture.ts', `${list}for (const key of DROPPED_KEYS) { delete env[key]; }\n`)).toEqual([]);
+        // Any other use of the list withdraws the exemption.
+        expect(scanFallback('fixture.ts', `${list}for (const key of DROPPED_KEYS) delete env[key];\nconst u = process.env[DROPPED_KEYS[1]];\n`).length).toBe(1);
+        expect(scanFallback('fixture.ts', `${list}for (const key of DROPPED_KEYS) env[key] = process.env[key];\n`).length).toBe(1);
+        // Not the accepted shape: a mutable list, or a string outside the list.
+        expect(scanFallback('fixture.ts', `let DROPPED_KEYS = ['${FALLBACK_VARIABLE}'];\nfor (const key of DROPPED_KEYS) delete env[key];\n`).length).toBe(1);
+        expect(scanFallback('fixture.ts', `${list}for (const key of DROPPED_KEYS) delete env[key];\nconst m = '${FALLBACK_VARIABLE}';\n`).length).toBe(1);
     });
 
     it('(e) the closure scanner flags dotenv/config, dotenv config calls, src/ and hardhat', () => {
@@ -380,9 +487,36 @@ describe('scanner self-check', () => {
             expect(check('g.ts', 'require(name);\n').length).toBeGreaterThan(0);
             expect(check('h.ts', "import { parse } from 'dotenv';\nparse('A=1');\n")).toEqual([]);
             const srcFile = path.join(dir, 'i.ts');
-            const toSrc = path.relative(dir, path.join(REPO_ROOT, 'src', 'config')).split(path.sep).join('/');
+            const toSrc = path
+                .relative(dir, path.join(REPO_ROOT, 'src', 'config'))
+                .split(path.sep)
+                .join('/');
             fs.writeFileSync(srcFile, `import '${toSrc}';\n`, 'utf8');
-            expect(scanClosure([srcFile]).findings.map((x) => x.why).join(' ')).toMatch(/reaches src\//);
+            expect(
+                scanClosure([srcFile])
+                    .findings.map((x) => x.why)
+                    .join(' '),
+            ).toMatch(/reaches src\//);
+            // Plan 25-10: the package's config, and any other file in contracts/, is a finding.
+            const toContracts = (rel: string): string =>
+                path
+                    .relative(dir, path.join(REPO_ROOT, 'contracts', rel))
+                    .split(path.sep)
+                    .join('/');
+            const configFile = path.join(dir, 'j.ts');
+            fs.writeFileSync(configFile, `import '${toContracts('hardhat.config')}';\n`, 'utf8');
+            expect(
+                scanClosure([configFile])
+                    .findings.map((x) => x.why)
+                    .join(' '),
+            ).toMatch(/imports .*contracts\/hardhat\.config/);
+            const moduleFile = path.join(dir, 'k.ts');
+            fs.writeFileSync(moduleFile, `import '${toContracts('ignition/modules/HoneypotChecker')}';\n`, 'utf8');
+            expect(
+                scanClosure([moduleFile])
+                    .findings.map((x) => x.why)
+                    .join(' '),
+            ).toMatch(/reaches the contracts\/ package/);
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }

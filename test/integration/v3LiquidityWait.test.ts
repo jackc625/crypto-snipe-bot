@@ -60,7 +60,9 @@ vi.doMock('../../src/utils/db', () => {
     // modules (e.g., src/riskManager.ts:48). Return a Statement-shaped stub.
     const stmt = { run: vi.fn(), get: vi.fn(), all: vi.fn().mockReturnValue([]) };
     return {
-        listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
+        listChainStops: { all: () => [] },
+        insertChainStop: { run: () => ({ changes: 1 }) },
+        deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
         db: {
             prepare: vi.fn().mockReturnValue(stmt),
             pragma: vi.fn(),
@@ -121,50 +123,51 @@ describe('Phase 5 harm-prevention: V3-02 liquidity wait drops snipe on Mint time
     // The first test in this file pays the cold import of the module under test inside its body,
     // which runs against testTimeout, not hookTimeout. Measured on Node 22: 1.8 s alone, 2.7 s (wave 5 gate) and 10.7 s (wave 6 gate) under the full parallel npm test,
     // when several workers compile the same module graph at once. The explicit limit is headroom.
-    it('waitForLiquidity resolves to false AND logs "Mint timeout (30s), dropping opportunity" when no Mint event arrives within 30s', { timeout: 45_000 }, async () => {
-        // Re-import bot.ts AFTER mocks are registered (option (a) — waitForLiquidity must be export-marked at src/bot.ts:86).
-        const bot = await import('../../src/bot');
+    it(
+        'waitForLiquidity resolves to false AND logs "Mint timeout (30s), dropping opportunity" when no Mint event arrives within 30s',
+        { timeout: 45_000 },
+        async () => {
+            // Re-import bot.ts AFTER mocks are registered (option (a) — waitForLiquidity must be export-marked at src/bot.ts:86).
+            const bot = await import('../../src/bot');
 
-        // Construct a minimal mock ChainContext for the function under test.
-        // The real type from src/types is loose enough at module boundary for an `as any` cast
-        // — D-04 rigor is preserved by the observable effects asserted below, NOT the type strictness.
-        const mockCtx = {
-            chain: { name: 'eth' },
-            httpProvider: {} as unknown,
-            wsProvider: {} as unknown,
-            log: {
-                info: loggerInfoMock,
-                warn: loggerWarnMock,
-                debug: vi.fn(),
-                error: vi.fn(),
-            },
-        } as unknown as Parameters<typeof bot.waitForLiquidity>[0];
+            // Construct a minimal mock ChainContext for the function under test.
+            // The real type from src/types is loose enough at module boundary for an `as any` cast
+            // — D-04 rigor is preserved by the observable effects asserted below, NOT the type strictness.
+            const mockCtx = {
+                chain: { name: 'eth' },
+                httpProvider: {} as unknown,
+                wsProvider: {} as unknown,
+                log: {
+                    info: loggerInfoMock,
+                    warn: loggerWarnMock,
+                    debug: vi.fn(),
+                    error: vi.fn(),
+                },
+            } as unknown as Parameters<typeof bot.waitForLiquidity>[0];
 
-        const poolAddress = '0xpool0000000000000000000000000000000000000000';
-        const blockNumber = 12_345_678;
+            const poolAddress = '0xpool0000000000000000000000000000000000000000';
+            const blockNumber = 12_345_678;
 
-        // Call waitForLiquidity; it returns a Promise<boolean> that resolves AFTER the 30s timeout fires.
-        const resultPromise = bot.waitForLiquidity(mockCtx, poolAddress, blockNumber);
+            // Call waitForLiquidity; it returns a Promise<boolean> that resolves AFTER the 30s timeout fires.
+            const resultPromise = bot.waitForLiquidity(mockCtx, poolAddress, blockNumber);
 
-        // Allow microtask queue to drain so the same-block queryFilter resolves and the subscription is set up.
-        await Promise.resolve();
-        await Promise.resolve();
+            // Allow microtask queue to drain so the same-block queryFilter resolves and the subscription is set up.
+            await Promise.resolve();
+            await Promise.resolve();
 
-        // Advance fake timers past 30s — fires the setTimeout callback inside waitForLiquidity, resolving false.
-        await vi.advanceTimersByTimeAsync(31_000);
+            // Advance fake timers past 30s — fires the setTimeout callback inside waitForLiquidity, resolving false.
+            await vi.advanceTimersByTimeAsync(31_000);
 
-        const result = await resultPromise;
+            const result = await resultPromise;
 
-        // D-04 observable effect 1: function returned false (no Mint received in window).
-        expect(result).toBe(false);
+            // D-04 observable effect 1: function returned false (no Mint received in window).
+            expect(result).toBe(false);
 
-        // D-04 observable effect 2: structured pino info emitted with the timeout drop message (src/bot.ts:110).
-        expect(loggerInfoMock).toHaveBeenCalledWith(
-            expect.objectContaining({ pool: poolAddress }),
-            'Mint timeout (30s), dropping opportunity',
-        );
+            // D-04 observable effect 2: structured pino info emitted with the timeout drop message (src/bot.ts:110).
+            expect(loggerInfoMock).toHaveBeenCalledWith(expect.objectContaining({ pool: poolAddress }), 'Mint timeout (30s), dropping opportunity');
 
-        // D-04 observable effect 3: pool subscription was registered for 'Mint' (proves the subscribe-and-wait path was exercised).
-        expect(onMock).toHaveBeenCalledWith('Mint', expect.any(Function));
-    });
+            // D-04 observable effect 3: pool subscription was registered for 'Mint' (proves the subscribe-and-wait path was exercised).
+            expect(onMock).toHaveBeenCalledWith('Mint', expect.any(Function));
+        },
+    );
 });

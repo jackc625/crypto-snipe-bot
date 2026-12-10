@@ -16,7 +16,7 @@
 import { describe, expect, it } from 'vitest';
 import { harnessState, labelAddress, type CallLogEntry } from './harness/chain';
 import { recordedLogs } from './harness/capture';
-import { deliverTelegramMessage, telegramHandlerCount } from './harness/telegram';
+import { botAlphaDropHandlers, deliverTelegramMessage, telegramHandlerCount } from './harness/telegram';
 import { createScenario, stepUntil } from './harness/world';
 
 function getCodeCalls(calls: readonly CallLogEntry[], address: string): CallLogEntry[] {
@@ -32,7 +32,7 @@ function logged(msg: string): Array<Record<string, unknown> | undefined> {
 describe('realpath harness: the Telegram client fake and the real inline handler (plan 23-27 Task 3)', () => {
     it('the real startTelegramListener connects through the client fake and registers one NewMessage handler', async () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const handle = await sc.graph.telegramListener.startTelegramListener([sc.ctx]);
+        const handle = await sc.graph.telegramListener.startTelegramListener([sc.ctx], { alphaDropHandlers: botAlphaDropHandlers(sc.graph) });
         expect(handle.connected).toBe(true);
         expect(telegramHandlerCount()).toBe(1);
         const tg = harnessState().telegram;
@@ -54,8 +54,12 @@ describe('realpath harness: the Telegram client fake and the real inline handler
     });
 
     it('with the sender on the sender list (mode sender), an address the node has no code for runs the real route: eth_getCode for it reaches the node and "Contract not found on any chain" is logged', async () => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { TELEGRAM_ALLOW_MODE: 'sender', TELEGRAM_ALLOWED_SENDERS: '424242', TELEGRAM_ALLOWED_CHANNELS: '' } });
-        await sc.graph.telegramListener.startTelegramListener([sc.ctx]);
+        const sc = await createScenario({
+            chain: 'eth',
+            dexType: 'v2',
+            overrides: { TELEGRAM_ALLOW_MODE: 'sender', TELEGRAM_ALLOWED_SENDERS: '424242', TELEGRAM_ALLOWED_CHANNELS: '' },
+        });
+        await sc.graph.telegramListener.startTelegramListener([sc.ctx], { alphaDropHandlers: botAlphaDropHandlers(sc.graph) });
         const address = labelAddress('telegram.alpha.no-code');
         expect(getCodeCalls(sc.node.callLog, address)).toHaveLength(0);
 
@@ -71,13 +75,15 @@ describe('realpath harness: the Telegram client fake and the real inline handler
 
     it('with both allowlists set and neither matching, the real handler rejects before any chain call; an allowed sender on the same listener reaches the chain', async () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { TELEGRAM_ALLOWED_SENDERS: '111', TELEGRAM_ALLOWED_CHANNELS: '-100222' } });
-        await sc.graph.telegramListener.startTelegramListener([sc.ctx]);
+        await sc.graph.telegramListener.startTelegramListener([sc.ctx], { alphaDropHandlers: botAlphaDropHandlers(sc.graph) });
         const address = labelAddress('telegram.alpha.rejected');
 
         await stepUntil(deliverTelegramMessage({ text: `new gem ${address}`, senderId: 999, chatId: '-100333' }));
         expect(sc.node.callLog.filter((c) => c.method === 'eth_getCode')).toHaveLength(0);
         // The real handler's own reason, with the IDs as the real library's toString() gives them.
-        expect(logged('Rejected message from non-whitelisted source')).toEqual([{ op: 'telegram.rejected', mode: 'either', senderId: '999', chatId: '-100333' }]);
+        expect(logged('Rejected message from non-whitelisted source')).toEqual([
+            { op: 'telegram.rejected', mode: 'either', senderId: '999', chatId: '-100333' },
+        ]);
         expect(logged('Found contract address, routing to matching chains')).toHaveLength(0);
 
         // Control: the allowlist, and nothing else, stopped it. An allowed sender gets through.
@@ -90,7 +96,7 @@ describe('realpath harness: the Telegram client fake and the real inline handler
         await expect(deliverTelegramMessage({ text: 'hello' })).rejects.toThrow('no Telegram handler registered');
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         await expect(deliverTelegramMessage({ text: 'hello' })).rejects.toThrow('no Telegram handler registered');
-        await sc.graph.telegramListener.startTelegramListener([sc.ctx]);
+        await sc.graph.telegramListener.startTelegramListener([sc.ctx], { alphaDropHandlers: botAlphaDropHandlers(sc.graph) });
         expect(telegramHandlerCount()).toBe(1);
         await sc.dispose();
         expect(telegramHandlerCount()).toBe(0);

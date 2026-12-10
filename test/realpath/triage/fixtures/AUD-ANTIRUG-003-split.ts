@@ -17,7 +17,9 @@ import { encodeResult } from '../../harness/chain';
 import type { Scenario } from '../../harness/world';
 import { lpTotalSupply } from './AUD-EXIT-014-rug';
 
-const ROUTER = new Interface(['function removeLiquidityETH(address token, uint256 liquidity, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline) returns (uint256 amountToken, uint256 amountETH)']);
+const ROUTER = new Interface([
+    'function removeLiquidityETH(address token, uint256 liquidity, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline) returns (uint256 amountToken, uint256 amountETH)',
+]);
 const PAIR = new Interface([
     'event Transfer(address indexed from, address indexed to, uint256 value)',
     'event Sync(uint112 reserve0, uint112 reserve1)',
@@ -42,8 +44,14 @@ export async function splitPull(sc: Scenario, opts: { removeBps: bigint }): Prom
     const outWeth = (reserves.weth * liquidity) / supply;
     const outToken = (reserves.token * liquidity) / supply;
     const raw = await deployer.signTransaction({
-        chainId: node.chainId, nonce: node.minedCount(deployer.address), to: sc.dex.routerAddress, value: 0n, gasLimit: 300_000n, type: 2,
-        maxFeePerGas: 200_000_000_000n, maxPriorityFeePerGas: 2_000_000_000n,
+        chainId: node.chainId,
+        nonce: node.minedCount(deployer.address),
+        to: sc.dex.routerAddress,
+        value: 0n,
+        gasLimit: 300_000n,
+        type: 2,
+        maxFeePerGas: 200_000_000_000n,
+        maxPriorityFeePerGas: 2_000_000_000n,
         data: ROUTER.encodeFunctionData('removeLiquidityETH', [token, liquidity, 0n, 0n, deployer.address, BigInt(Math.floor(Date.now() / 1000) + 600)]),
     });
     const hash = node.addForeignTransaction(raw);

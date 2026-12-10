@@ -59,7 +59,8 @@ function declaredLimitMs(relFile: string, titlePrefix: string): number | null {
     for (const a of found[0].arguments.slice(1)) {
         if (ts.isObjectLiteralExpression(a)) {
             for (const p of a.properties) {
-                if (ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === 'timeout' && ts.isNumericLiteral(p.initializer)) limit = Number(p.initializer.text.replace(/_/g, ''));
+                if (ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === 'timeout' && ts.isNumericLiteral(p.initializer))
+                    limit = Number(p.initializer.text.replace(/_/g, ''));
             }
         } else if (ts.isNumericLiteral(a)) limit = Number(a.text.replace(/_/g, ''));
     }
@@ -106,7 +107,7 @@ describe('AUD-TESTI-042: four realpath first cases run under the 15 s project de
         });
     });
 
-    it('recordings-scan-case-under-project-default: the recordings guard\'s whole-folder case declares a limit of its own of at least twice its recorded time', (ctx) => {
+    it("recordings-scan-case-under-project-default: the recordings guard's whole-folder case declares a limit of its own of at least twice its recorded time", (ctx) => {
         const actual = limitFacts('test/realpath/recordingsGuard.test.ts', 'every recording under test/realpath/recordings passes', RECORDED_GUARD_MS);
         // closes-finding: AUD-TESTI-042
         fixedBug(ctx, 'AUD-TESTI-042', {

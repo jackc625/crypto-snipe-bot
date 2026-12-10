@@ -4,10 +4,10 @@
 // the backed-up live DB (D-12 two-image method, RESEARCH.md STL-3 header-patch
 // correction).
 //
-// Usage (Node 22.16.0 by absolute path, D-21):
-//   N22=/c/Users/jackc/AppData/Local/nvm/v22.16.0
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/forensic-db.ts --self-test
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/forensic-db.ts \
+// Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
+//   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/forensic-db.ts --self-test
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/forensic-db.ts \
 //       --source <backup dated folder> --out <report folder outside the repo> \
 //       --test-literals-sha <40-hex commit>
 //
@@ -73,14 +73,9 @@
 // side effects there open the live DB). The self-test runs only on temp
 // fixtures under os.tmpdir().
 
-if (process.versions.modules !== '127') {
-    console.error(
-        `forensic-db: requires Node 22.16.0 (ABI 127); this is Node ${process.version} ` +
-            `(ABI ${process.versions.modules}). Run it with ` +
-            'C:\\Users\\jackc\\AppData\\Local\\nvm\\v22.16.0\\node.exe (D-21).',
-    );
-    process.exit(1);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('forensic-db');
 
 import * as fs from 'fs';
 import * as path from 'path';
@@ -111,11 +106,7 @@ const EXPECTED_PK: Record<TableName, string> = {
 };
 /** Columns cross-referenced against test literals (pair_or_pool_address: see SUMMARY deviation). */
 const MATCH_COLUMNS = ['pair_or_pool_address', 'token', 'tx_hash'] as const;
-const PUBLIC_HISTORICAL_PREFIXES = [
-    'test/fork/fixtures/honeypots/',
-    'test/fork/fixtures/realLaunches/',
-    'test/fork/fixtures/rugs/',
-];
+const PUBLIC_HISTORICAL_PREFIXES = ['test/fork/fixtures/honeypots/', 'test/fork/fixtures/realLaunches/', 'test/fork/fixtures/rugs/'];
 const WINDOW_LINES = 30;
 const IMAGE_A = 'A_merged_2025';
 const IMAGE_B = 'B_checkpoint_1733';
@@ -250,11 +241,7 @@ interface MatchEntry {
     test_paths: string[];
     in_diff: 'added' | 'changed' | 'unchanged' | 'removed';
     corroboration: string[];
-    attribution:
-        | 'attributed-test-write'
-        | 'literal-match-uncorroborated'
-        | 'public-historical-literal'
-        | 'production-constant-literal';
+    attribution: 'attributed-test-write' | 'literal-match-uncorroborated' | 'public-historical-literal' | 'production-constant-literal';
     linked_rows: { table: string; key: string }[];
     row: Row;
 }
@@ -794,12 +781,7 @@ function literalHitsOfRow(row: Row, idx: LiteralIndex): { column: string; li: Li
     return out;
 }
 
-function classify(
-    A: ImageData,
-    B: ImageData,
-    diff: Record<string, TableDiff>,
-    idx: LiteralIndex,
-): { matches: MatchEntry[]; unknown: UnknownOriginRow[] } {
+function classify(A: ImageData, B: ImageData, diff: Record<string, TableDiff>, idx: LiteralIndex): { matches: MatchEntry[]; unknown: UnknownOriginRow[] } {
     const matches: MatchEntry[] = [];
     const matchedKeys = new Set<string>();
     const tradeAttribution = new Map<string, string>();
@@ -825,7 +807,10 @@ function classify(
                 const va = rowsA.get(k)?.[col];
                 const vb = rowsB.get(k)?.[col];
                 const lits = new Map<string, Set<'A' | 'B'>>();
-                for (const [img, v] of [['A', va], ['B', vb]] as const) {
+                for (const [img, v] of [
+                    ['A', va],
+                    ['B', vb],
+                ] as const) {
                     if (typeof v !== 'string') continue;
                     const lv = v.toLowerCase();
                     if (!idx.literals.has(lv)) continue;
@@ -894,7 +879,7 @@ function classify(
                 key: e.key,
                 change: e.change,
                 linked_trade_id: linked,
-                linked_trade_attribution: linked !== null ? tradeAttribution.get(linked) ?? null : null,
+                linked_trade_attribution: linked !== null ? (tradeAttribution.get(linked) ?? null) : null,
             });
         }
     }
@@ -904,7 +889,9 @@ function classify(
             ? a.table < b.table
                 ? -1
                 : 1
-            : compareKeys(a.key, b.key) || (a.matched_column < b.matched_column ? -1 : a.matched_column > b.matched_column ? 1 : 0) || (a.literal < b.literal ? -1 : a.literal > b.literal ? 1 : 0),
+            : compareKeys(a.key, b.key) ||
+              (a.matched_column < b.matched_column ? -1 : a.matched_column > b.matched_column ? 1 : 0) ||
+              (a.literal < b.literal ? -1 : a.literal > b.literal ? 1 : 0),
     );
     return { matches, unknown };
 }
@@ -1101,7 +1088,10 @@ function residualHex(E: string, A: ImageData, B: ImageData, idx: LiteralIndex): 
         // No boundary assertions: record bytes are packed, so the next column ('eth', digits)
         // often continues the hex run. Each run is judged by its 40- and 64-hex prefixes.
         const found = new Map<string, { candidates: string[]; li: LiteralInfo | undefined; count: number }>();
-        for (const m of fs.readFileSync(p).toString('latin1').matchAll(/0x([0-9a-fA-F]{40,})/g)) {
+        for (const m of fs
+            .readFileSync(p)
+            .toString('latin1')
+            .matchAll(/0x([0-9a-fA-F]{40,})/g)) {
             const h = m[1].toLowerCase();
             const c40 = '0x' + h.slice(0, 40);
             const c64 = h.length >= 64 ? '0x' + h.slice(0, 64) : null;
@@ -1184,8 +1174,10 @@ function runForensic(o: { source: string; out: string; literals: LiteralInput; l
     const startedAt = new Date().toISOString();
     const source = path.resolve(o.source);
     const out = path.resolve(o.out);
-    if (isInside(source, REPO_ROOT)) throw new ForensicFailure([`--source ${source} is inside the repository; only a backup copy outside the repo may be read (NAC-03)`]);
-    if (isInside(out, REPO_ROOT)) throw new ForensicFailure([`--out ${out} is inside the repository; the report holds trade history and must stay outside the repo`]);
+    if (isInside(source, REPO_ROOT))
+        throw new ForensicFailure([`--source ${source} is inside the repository; only a backup copy outside the repo may be read (NAC-03)`]);
+    if (isInside(out, REPO_ROOT))
+        throw new ForensicFailure([`--out ${out} is inside the repository; the report holds trade history and must stay outside the repo`]);
     if (!fs.existsSync(path.join(source, 'data', 'bot.db'))) throw new ForensicFailure([`--source ${source} has no data/bot.db`]);
     fs.mkdirSync(out, { recursive: true });
     const reportPath = path.join(out, 'report.json');
@@ -1496,27 +1488,53 @@ async function selfTest(): Promise<number> {
 
         const imgA = rep.images[IMAGE_A] as { counts: Record<string, unknown>; header_patched: boolean };
         const imgB = rep.images[IMAGE_B] as { counts: Record<string, unknown>; header_patched: boolean };
-        check('WAL-only rows are in image A counts', imgA.counts.trades === 7 && imgA.counts.exit_state === 1 && imgA.counts.lp_baseline === 1, JSON.stringify(imgA.counts));
-        check('image B (checkpoint) does not contain the WAL-only rows', imgB.counts.trades === 4 && imgB.counts.exit_state === 0 && imgB.counts.lp_baseline === 0, JSON.stringify(imgB.counts));
+        check(
+            'WAL-only rows are in image A counts',
+            imgA.counts.trades === 7 && imgA.counts.exit_state === 1 && imgA.counts.lp_baseline === 1,
+            JSON.stringify(imgA.counts),
+        );
+        check(
+            'image B (checkpoint) does not contain the WAL-only rows',
+            imgB.counts.trades === 4 && imgB.counts.exit_state === 0 && imgB.counts.lp_baseline === 0,
+            JSON.stringify(imgB.counts),
+        );
         check('both in-memory images were header-patched 2 -> 1', imgA.header_patched && imgB.header_patched);
         const addedKeys = (rep.diff?.trades.added ?? []).map((r) => String(r.id));
         check('WAL-only rows are added in the B -> A diff', addedKeys.join(',') === '5,6,7', addedKeys.join(','));
-        check('pause_state change detected (changed row, state_changes)', rep.state_changes?.pause_state_changed === true && (rep.diff?.pause_state.changed.length ?? 0) === 1);
+        check(
+            'pause_state change detected (changed row, state_changes)',
+            rep.state_changes?.pause_state_changed === true && (rep.diff?.pause_state.changed.length ?? 0) === 1,
+        );
 
-        const m = (key: string, col = 'token'): MatchEntry | undefined => rep.test_literal_matches.find((x) => x.table === 'trades' && x.key === key && x.matched_column === col);
+        const m = (key: string, col = 'token'): MatchEntry | undefined =>
+            rep.test_literal_matches.find((x) => x.table === 'trades' && x.key === key && x.matched_column === col);
         const S = m('5');
-        check('S (synthetic + added) is attributed-test-write', S?.attribution === 'attributed-test-write' && S.in_diff === 'added', JSON.stringify(S?.corroboration));
+        check(
+            'S (synthetic + added) is attributed-test-write',
+            S?.attribution === 'attributed-test-write' && S.in_diff === 'added',
+            JSON.stringify(S?.corroboration),
+        );
         const Stx = m('5', 'tx_hash');
         check('S tx_hash literal match is attributed-test-write', Stx?.attribution === 'attributed-test-write');
-        check('S is linked to its exit_state row', (S?.linked_rows ?? []).some((l) => l.table === 'exit_state'));
+        check(
+            'S is linked to its exit_state row',
+            (S?.linked_rows ?? []).some((l) => l.table === 'exit_state'),
+        );
         const P = m('6');
-        check('P (realLaunches fixture literal) is public-historical-literal, not attributed', P?.attribution === 'public-historical-literal' && P.literal_provenance === 'public-historical', String(P?.attribution));
+        check(
+            'P (realLaunches fixture literal) is public-historical-literal, not attributed',
+            P?.attribution === 'public-historical-literal' && P.literal_provenance === 'public-historical',
+            String(P?.attribution),
+        );
         const U = rep.unknown_origin_diff_rows.find((x) => x.table === 'trades' && x.key === '7');
         check('U (no literal) is an unknown-origin diff row', U?.change === 'added' && m('7') === undefined);
         const lp = rep.unknown_origin_diff_rows.find((x) => x.table === 'lp_baseline' && x.key === '6');
         check('linked lp_baseline row is unknown-origin with the trade attribution attached', lp?.linked_trade_attribution === 'public-historical-literal');
         const R = m('1');
-        check('R (synthetic, unchanged, no matching columns) is literal-match-uncorroborated', R?.attribution === 'literal-match-uncorroborated' && R.in_diff === 'unchanged' && R.corroboration.length === 0);
+        check(
+            'R (synthetic, unchanged, no matching columns) is literal-match-uncorroborated',
+            R?.attribution === 'literal-match-uncorroborated' && R.in_diff === 'unchanged' && R.corroboration.length === 0,
+        );
         const V = m('2');
         check(
             'V (synthetic, unchanged, two matching column values) is attributed-test-write by values',
@@ -1526,9 +1544,16 @@ async function selfTest(): Promise<number> {
         const C = m('3');
         check('C (also in src/) is production-constant-literal', C?.attribution === 'production-constant-literal');
         const X = m('4');
-        check("X ('0x' + 'ab'.repeat(20)) is matched via concat expansion", X?.attribution === 'literal-match-uncorroborated' && (X?.literal_forms ?? []).includes('concat-expanded'));
+        check(
+            "X ('0x' + 'ab'.repeat(20)) is matched via concat expansion",
+            X?.attribution === 'literal-match-uncorroborated' && (X?.literal_forms ?? []).includes('concat-expanded'),
+        );
         const lim = rep.extraction_limits.find((e) => e.path === 'test/unit/random.test.ts');
-        check('extraction limits list the runtime-generating test file', !!lim && lim.patterns.includes('createRandom') && lim.patterns.some((p) => p.startsWith('computed')), JSON.stringify(lim?.patterns));
+        check(
+            'extraction limits list the runtime-generating test file',
+            !!lim && lim.patterns.includes('createRandom') && lim.patterns.some((p) => p.startsWith('computed')),
+            JSON.stringify(lim?.patterns),
+        );
         const wal = rep.wal;
         check(
             'WAL replay visits every commit frame (8 single-statement commits)',
@@ -1542,14 +1567,26 @@ async function selfTest(): Promise<number> {
             JSON.stringify(T?.corroboration),
         );
         const unrelatedTransient = (wal?.transient_rows ?? []).filter((x) => !(x.table === 'trades' && x.key === '9'));
-        check('no other row is reported transient (rows added once are not transient)', unrelatedTransient.length === 0, JSON.stringify(unrelatedTransient.map((x) => `${x.table}:${x.key}`)));
+        check(
+            'no other row is reported transient (rows added once are not transient)',
+            unrelatedTransient.length === 0,
+            JSON.stringify(unrelatedTransient.map((x) => `${x.table}:${x.key}`)),
+        );
         const res = (rep.residual_hex_strings ?? []).find((x) => x.literal === L.RES && x.file === 'data/bot.db');
-        check('RES (deleted before the checkpoint) is found as a residual hex string in the main file', res?.test_literal_provenance === 'synthetic', JSON.stringify(res));
+        check(
+            'RES (deleted before the checkpoint) is found as a residual hex string in the main file',
+            res?.test_literal_provenance === 'synthetic',
+            JSON.stringify(res),
+        );
         const resT = (rep.residual_hex_strings ?? []).find((x) => x.literal === L.T && x.file === 'data/bot.db-wal');
         check('T (transient) also leaves residual bytes in the -wal', resT?.test_literal_provenance === 'synthetic');
         const liveVals = new Set([L.R, L.V, L.C, L.X, L.S, L.STX, L.P, L.U, L.PAIR]);
         const liveReported = (rep.residual_hex_strings ?? []).filter((x) => x.candidates.some((c) => liveVals.has(c)));
-        check('no live value is reported as residual (packed record bytes handled)', liveReported.length === 0, JSON.stringify(liveReported.map((x) => x.literal)));
+        check(
+            'no live value is reported as residual (packed record bytes handled)',
+            liveReported.length === 0,
+            JSON.stringify(liveReported.map((x) => x.literal)),
+        );
         const seqB = (rep.images[IMAGE_B] as { sqlite_sequence: Row[] }).sqlite_sequence.find((r) => r.name === 'trades');
         check('sqlite_sequence shows the deleted id (trades seq 8 in B)', seqB?.seq === '8', JSON.stringify(seqB));
         check('E hashes unchanged and E equals the source', r1.meta.e_unchanged && r1.meta.e_equals_source && r2.meta.e_unchanged);
@@ -1561,7 +1598,8 @@ async function selfTest(): Promise<number> {
         // --- STL-3: the unpatched serialized buffer is refused ---
         const W2 = path.join(root, 'stl3');
         fs.mkdirSync(W2);
-        for (const f of ['bot.db', 'bot.db-wal', 'bot.db-shm']) if (fs.existsSync(path.join(src, 'data', f))) fs.copyFileSync(path.join(src, 'data', f), path.join(W2, f));
+        for (const f of ['bot.db', 'bot.db-wal', 'bot.db-shm'])
+            if (fs.existsSync(path.join(src, 'data', f))) fs.copyFileSync(path.join(src, 'data', f), path.join(W2, f));
         const w2 = new Database(path.join(W2, 'bot.db'));
         const raw = w2.serialize();
         w2.close();
@@ -1609,7 +1647,11 @@ async function selfTest(): Promise<number> {
         fs.writeFileSync(badDb, bytes);
         const rb = runForensic({ source: bad, out: path.join(root, 'bad-run'), literals, log: quiet });
         const rbJson = JSON.parse(fs.readFileSync(rb.reportPath, 'utf8')) as { integrity_failed: boolean };
-        check('corrupted fixture exits 1 with integrity_failed: true', rb.exitCode === 1 && rbJson.integrity_failed === true, rb.meta.failures[0]?.split('\n')[0] ?? '');
+        check(
+            'corrupted fixture exits 1 with integrity_failed: true',
+            rb.exitCode === 1 && rbJson.integrity_failed === true,
+            rb.meta.failures[0]?.split('\n')[0] ?? '',
+        );
 
         // --- guards ---
         let guard = '';
@@ -1620,7 +1662,7 @@ async function selfTest(): Promise<number> {
         }
         check('a --source inside the repository is refused', /inside the repository/.test(guard));
     } catch (e) {
-        check('self-test crashed', false, e instanceof Error ? e.stack ?? e.message : String(e));
+        check('self-test crashed', false, e instanceof Error ? (e.stack ?? e.message) : String(e));
     } finally {
         fs.rmSync(root, { recursive: true, force: true });
     }
@@ -1685,7 +1727,7 @@ main().then(
             for (const r of e.reasons) console.error(`forensic-db: FAIL: ${r}`);
             process.exitCode = 1;
         } else {
-            console.error(`forensic-db: CRASH: ${e instanceof Error ? e.stack ?? e.message : String(e)}`);
+            console.error(`forensic-db: CRASH: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
             process.exitCode = 2;
         }
     },

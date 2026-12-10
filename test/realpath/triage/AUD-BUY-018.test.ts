@@ -38,7 +38,9 @@ import { listen, opEntries } from './fixtures/AUD-EXIT-002-position';
 
 /** The snipe's swap deadline window (src/bot.ts, now + 60 s). */
 const WINDOW_SEC = 60n;
-const V2_BUY = new Interface(['function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)']);
+const V2_BUY = new Interface([
+    'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
+]);
 
 /**
  * Step the fake clock stepMs (default 50 ms) at a time until `until()` holds. Each of the wallet's bundle transactions
@@ -63,56 +65,67 @@ async function missBundlesEarly(sc: Scenario, until: () => boolean, what: string
 
 // Timing: the fixed escalation runs all four attempts (about 50 s of fake time each) before it ends;
 // measured 12.8 s alone (Node 22.16.0), so the test has its own 60 s limit.
-describe('AUD-BUY-018: later escalation attempts of a snipe reuse the first attempt\'s deadline (OD-32, D-16)', () => {
-    it('stale-deadline-reused: a Flashbots buy whose first attempt misses signs its second attempt with the same swap deadline, seconds from expiry', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const { node } = sc;
-        await listen(sc);
-        await sc.fireNewPair();
-        const fromLog = recordedLogs().length;
-        const buys = () => node.submitted.filter((s) => s.route === 'bundle');
-        // Attempt 0 is never included; the escalation's confirm window runs out and it retries.
-        await missBundlesEarly(sc, () => buys().length >= 2 || opEntries('flashbots.simulate.revert', fromLog).length >= 1, 'the escalation sending its second attempt');
-        expect(opEntries('flashbots.simulate.revert', fromLog)).toEqual([]);
-        const [s0, s1] = buys().slice(0, 2);
-        const [t0, t1] = [Transaction.from(s0.raw), Transaction.from(s1.raw)];
-        // Setup facts: both are the bot's V2 buy of this token, at one nonce.
-        expect(t0.from).toBe(sc.wallet.address);
-        expect(t1.nonce).toBe(t0.nonce);
-        const deadlineOf = (t: Transaction): bigint => V2_BUY.decodeFunctionData('swapExactETHForTokens', t.data)[3] as bigint;
-        expect((V2_BUY.decodeFunctionData('swapExactETHForTokens', t1.data)[1] as string[]).map((a) => a.toLowerCase())).toEqual([sc.weth.toLowerCase(), sc.token.toLowerCase()]);
-        expect(opEntries('mev.reconcile.not-landed', fromLog).length).toBeGreaterThanOrEqual(1);
-        const [d0, d1] = [deadlineOf(t0), deadlineOf(t1)];
-        const sentAt1 = sc.timeline.entries.find((e: TimelineEntry) => e.kind === 'submit' && (e as { hash?: string }).hash === s1.hash)!.at;
-        const sentSec1 = BigInt(Math.floor(sentAt1 / 1000));
+describe("AUD-BUY-018: later escalation attempts of a snipe reuse the first attempt's deadline (OD-32, D-16)", () => {
+    it(
+        'stale-deadline-reused: a Flashbots buy whose first attempt misses signs its second attempt with the same swap deadline, seconds from expiry',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const { node } = sc;
+            await listen(sc);
+            await sc.fireNewPair();
+            const fromLog = recordedLogs().length;
+            const buys = () => node.submitted.filter((s) => s.route === 'bundle');
+            // Attempt 0 is never included; the escalation's confirm window runs out and it retries.
+            await missBundlesEarly(
+                sc,
+                () => buys().length >= 2 || opEntries('flashbots.simulate.revert', fromLog).length >= 1,
+                'the escalation sending its second attempt',
+            );
+            expect(opEntries('flashbots.simulate.revert', fromLog)).toEqual([]);
+            const [s0, s1] = buys().slice(0, 2);
+            const [t0, t1] = [Transaction.from(s0.raw), Transaction.from(s1.raw)];
+            // Setup facts: both are the bot's V2 buy of this token, at one nonce.
+            expect(t0.from).toBe(sc.wallet.address);
+            expect(t1.nonce).toBe(t0.nonce);
+            const deadlineOf = (t: Transaction): bigint => V2_BUY.decodeFunctionData('swapExactETHForTokens', t.data)[3] as bigint;
+            expect((V2_BUY.decodeFunctionData('swapExactETHForTokens', t1.data)[1] as string[]).map((a) => a.toLowerCase())).toEqual([
+                sc.weth.toLowerCase(),
+                sc.token.toLowerCase(),
+            ]);
+            expect(opEntries('mev.reconcile.not-landed', fromLog).length).toBeGreaterThanOrEqual(1);
+            const [d0, d1] = [deadlineOf(t0), deadlineOf(t1)];
+            const sentAt1 = sc.timeline.entries.find((e: TimelineEntry) => e.kind === 'submit' && (e as { hash?: string }).hash === s1.hash)!.at;
+            const sentSec1 = BigInt(Math.floor(sentAt1 / 1000));
 
-        // closes-finding: AUD-BUY-018
-        fixedBug(ctx, 'AUD-BUY-018', {
-            claim: 'stale-deadline-reused',
-            correct: { secondDeadlineLater: true, secondDeadlineFullWindowAhead: true },
-            actual: { secondDeadlineLater: d1 > d0, secondDeadlineFullWindowAhead: d1 - sentSec1 >= WINDOW_SEC - 1n },
-        });
-        // Counterparts (old -> new, plan 24-12 Task 9): "the one deadline, seconds from expiry" -> the
-        // second attempt's deadline is its own build time + 60 s, and only its calldata changed: the
-        // same router, value, path and minimum output as attempt 0.
-        expect(d1 - sentSec1 <= WINDOW_SEC).toBe(true);
-        expect(t1.to).toBe(t0.to);
-        expect(t1.value).toBe(t0.value);
-        const args0 = V2_BUY.decodeFunctionData('swapExactETHForTokens', t0.data);
-        const args1 = V2_BUY.decodeFunctionData('swapExactETHForTokens', t1.data);
-        expect(args1[0]).toBe(args0[0]);
-        expect(args1[2]).toBe(args0[2]);
-        // Let the escalation end (its later attempts pass the deadline and the pre-submit simulation
-        // refuses them, or the budget runs out), so nothing is in flight at teardown.
-        await missBundlesEarly(
-            sc,
-            () =>
-                opEntries('flashbots.simulate.revert', fromLog).length >= 1 ||
-                opEntries('mev.escalation.ceiling-hit', fromLog).length >= 1 ||
-                opEntries('mev.escalation.budget-exhausted', fromLog).length >= 1,
-            'the escalation ending',
-            400_000,
-            250,
-        );
-    });
+            // closes-finding: AUD-BUY-018
+            fixedBug(ctx, 'AUD-BUY-018', {
+                claim: 'stale-deadline-reused',
+                correct: { secondDeadlineLater: true, secondDeadlineFullWindowAhead: true },
+                actual: { secondDeadlineLater: d1 > d0, secondDeadlineFullWindowAhead: d1 - sentSec1 >= WINDOW_SEC - 1n },
+            });
+            // Counterparts (old -> new, plan 24-12 Task 9): "the one deadline, seconds from expiry" -> the
+            // second attempt's deadline is its own build time + 60 s, and only its calldata changed: the
+            // same router, value, path and minimum output as attempt 0.
+            expect(d1 - sentSec1 <= WINDOW_SEC).toBe(true);
+            expect(t1.to).toBe(t0.to);
+            expect(t1.value).toBe(t0.value);
+            const args0 = V2_BUY.decodeFunctionData('swapExactETHForTokens', t0.data);
+            const args1 = V2_BUY.decodeFunctionData('swapExactETHForTokens', t1.data);
+            expect(args1[0]).toBe(args0[0]);
+            expect(args1[2]).toBe(args0[2]);
+            // Let the escalation end (its later attempts pass the deadline and the pre-submit simulation
+            // refuses them, or the budget runs out), so nothing is in flight at teardown.
+            await missBundlesEarly(
+                sc,
+                () =>
+                    opEntries('flashbots.simulate.revert', fromLog).length >= 1 ||
+                    opEntries('mev.escalation.ceiling-hit', fromLog).length >= 1 ||
+                    opEntries('mev.escalation.budget-exhausted', fromLog).length >= 1,
+                'the escalation ending',
+                400_000,
+                250,
+            );
+        },
+    );
 });

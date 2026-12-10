@@ -57,7 +57,10 @@ export function secondPendingRow(sc: Scenario, tradeId: number): number {
     const list = cols.join(', ');
     const info = sc.graph.db.prepare(`INSERT INTO trades (${list}) SELECT ${list} FROM trades WHERE id = ?`).run(tradeId);
     const id = Number(info.lastInsertRowid);
-    expect((sc.graph.db.prepare("SELECT status, action FROM trades WHERE id = ?").get(id) as { status: string; action: string })).toEqual({ status: 'pending', action: 'buy' });
+    expect(sc.graph.db.prepare('SELECT status, action FROM trades WHERE id = ?').get(id) as { status: string; action: string }).toEqual({
+        status: 'pending',
+        action: 'buy',
+    });
     return id;
 }
 

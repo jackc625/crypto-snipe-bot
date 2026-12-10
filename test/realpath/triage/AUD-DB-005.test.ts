@@ -2,31 +2,34 @@
 // Phase 23 plan 23-13 Task 3 (AUDIT-02, D-07, D-08): AUD-DB-005 (S3, RC-23), LOG_LEVEL in .env is
 // never applied.
 //
-// The finding: src/config.ts imports the logger (src/utils/logger.ts, which creates its pino logger
-// with process.env.LOG_LEVEL || 'info' when it is first imported) one line before it calls
-// dotenv.config(), and src/bot.ts imports config as its first project module. So a LOG_LEVEL set in
-// .env is loaded into process.env only after the logger has already read it. The entry point keeps
-// that order on purpose: src/main.ts reads .env into a private object and leaves process.env as it
-// was ("including logger.ts reading LOG_LEVEL before config.ts loads .env", src/main.ts:39-42).
+// The finding (as registered in Phase 23): src/config.ts imported the logger (src/utils/logger.ts,
+// which creates its pino logger with process.env.LOG_LEVEL || 'info' when it is first imported) one
+// line before it loaded .env, and src/bot.ts imports the logger before config. So a LOG_LEVEL set in
+// .env reached process.env only after the logger had already read it.
 //
-// How (review concern Codex 23-13 HIGH: with VITEST set, src/config.ts:5 skips dotenv, so a railed
-// child that keeps it proves nothing about production): fixtures/logLevelOrder.ts runs as a railed
-// child with VITEST unset (withVitestEnv: false, the form test/unit/rails/dotenvSrcSkip.test.ts case
-// (f) already runs), from a throwaway working folder holding an inert .env that sets
-// LOG_LEVEL=debug. Its first statement deletes LOG_LEVEL (the sentinel env sets it, and dotenv never
-// overwrites a set key), then it imports src/config and then src/utils/logger. Before the marker the
-// test requires vitest false and the file's value loaded (levelFromConfigFile 'debug'), so the proof
-// cannot pass in test mode or with no file loaded.
+// Phase 25 plan 25-15 (CLEAN-04, SPEC R5; D-03, Phase 24 D-53): .env now loads once, as each entry
+// point's first import, through the shared loader. To keep this behavior until Phase 29, src/main.ts
+// imports the variant that holds LOG_LEVEL back (src/env/loadLegacyLogOrder.ts): every other key
+// loads before the logger, but a LOG_LEVEL set only in .env still never reaches process.env or the
+// logger. The claim and its values are unchanged.
+//
+// How (review concern Codex 23-13 HIGH: with VITEST set the env load is skipped, so a railed child
+// that keeps it proves nothing about production): fixtures/logLevelOrder.ts runs as a railed child
+// with VITEST unset (withVitestEnv: false, the form test/unit/rails/dotenvSrcSkip.test.ts case (f)
+// already runs), from a throwaway working folder holding an inert .env that sets LOG_LEVEL=debug and
+// one probe key. Its first statement deletes LOG_LEVEL (the sentinel env sets it, and a shell value
+// always wins over the file), then it imports, in the bot's order, the legacy-log-order env entry
+// module, src/utils/logger and src/config. Before the marker the test requires vitest false and the
+// file loaded (its probe key reached process.env, envFileLoaded), so the proof cannot pass in test
+// mode or with no file loaded; it also requires LOG_LEVEL to stay out of process.env (the hold-back).
 //   Correct:  { loggerLevel: 'debug' }, the .env value applied to the logger.
-//   Observed: { loggerLevel: 'info' }, the default, because the logger read LOG_LEVEL during its
-//             import, before dotenv ran.
+//   Observed: { loggerLevel: 'info' }, the default, because the .env value never reaches the logger.
 // The child's own case ledger is checked: the rails started, no network use, nothing denied.
 //
-// Phase 29 reading (card OD-10): loading .env before the logger is first imported, or reading the
-// level lazily, flips the claim to "looks fixed" (shown by a fix-shaped mutation that loads dotenv
-// at the top of src/utils/logger.ts, src restored byte for byte). The finding's rationale holds: a
-// fix is a behavior change, because debug output carries whole ethers error objects (RPC URLs with
-// API keys, AUD-TX-014), so it should land after redaction.
+// Phase 29 reading (card OD-10): dropping the LOG_LEVEL hold-back (src/main.ts importing the plain
+// env entry module), or reading the level lazily, flips the claim to "looks fixed". The finding's
+// rationale holds: a fix is a behavior change, because debug output carries whole ethers error
+// objects (RPC URLs with API keys, AUD-TX-014), so it should land after redaction.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
@@ -38,7 +41,7 @@ import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRa
 import { harnessState } from '../harness/chain';
 import { knownBug } from '../harness/knownBug';
 
-// One railed child that loads ts-node and src/config. The explicit limit is headroom for a child
+// One railed child that loads ts-node, the env loader, the logger and src/config. The explicit limit is headroom for a child
 // process on a loaded machine (measured times are in the plan summary).
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 120_000;
@@ -60,9 +63,13 @@ function expectRailedNoNetwork(runId: string): void {
     const entries: Array<{ kind: string }> = [];
     for (const name of fs.readdirSync(dir)) {
         if (!name.endsWith('.jsonl')) continue;
-        for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n')) if (line.trim() !== '') entries.push(JSON.parse(line) as { kind: string });
+        for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n'))
+            if (line.trim() !== '') entries.push(JSON.parse(line) as { kind: string });
     }
-    expect(entries.some((e) => e.kind === 'worker-start'), 'the child ran with the rails').toBe(true);
+    expect(
+        entries.some((e) => e.kind === 'worker-start'),
+        'the child ran with the rails',
+    ).toBe(true);
     expect(entries.filter((e) => e.kind.startsWith('net-') || /deny|blocked|tripwire/.test(e.kind))).toEqual([]);
 }
 
@@ -74,23 +81,34 @@ describe('AUD-DB-005: LOG_LEVEL in .env is never applied, because the logger is 
     it('log-level-from-env-file-not-applied: with VITEST unset and LOG_LEVEL=debug in .env, the logger runs at info', { timeout: TEST_TIMEOUT_MS }, (ctx) => {
         const cwd = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'csb-aud-db-005-')));
         harnessState().disposers.push(async () => fs.rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
-        // An inert .env in the throwaway working folder: one key, no secret.
-        fs.writeFileSync(path.join(cwd, '.env'), 'LOG_LEVEL=debug\n');
+        // An inert .env in the throwaway working folder: LOG_LEVEL and one probe key, no secret.
+        fs.writeFileSync(path.join(cwd, '.env'), 'LOG_LEVEL=debug\nFAKE_ENV_PROBE_KEY=from-fake-env-file\n');
 
         const ledgerRunId = newCaseId('order');
-        const r = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE], { cwd, withVitestEnv: false, ledgerRunId, timeoutMs: CHILD_TIMEOUT_MS });
+        const r = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE], {
+            cwd,
+            withVitestEnv: false,
+            ledgerRunId,
+            timeoutMs: CHILD_TIMEOUT_MS,
+        });
         onTestFailed(() => {
             console.error(`[AUD-DB-005] ${describeRun(r)}`);
         });
         // The path check (AC-09): the child ran to its result line under the rails.
         expect(r.stdout, 'the fixture reported no setup error').not.toContain('FIXTURE_SETUP_ERROR');
         expect(r.status, 'the child exited 0').toBe(0);
-        const last = r.stdout.split(/\r?\n/).filter((l) => l.trim() !== '').pop() ?? '';
-        const result = JSON.parse(last) as { vitest: boolean; levelFromConfigFile: string | null; loggerLevel: string };
+        const last =
+            r.stdout
+                .split(/\r?\n/)
+                .filter((l) => l.trim() !== '')
+                .pop() ?? '';
+        const result = JSON.parse(last) as { vitest: boolean; envFileLoaded: boolean; levelInProcessEnv: string | null; loggerLevel: string };
         expectRailedNoNetwork(ledgerRunId);
-        // The proof is about production: VITEST was unset and src/config really loaded the .env file.
+        // The proof is about production: VITEST was unset and the env loader really read the .env file,
+        // holding its LOG_LEVEL back (D-03).
         expect(result.vitest, 'the child ran with VITEST unset').toBe(false);
-        expect(result.levelFromConfigFile, 'src/config loaded LOG_LEVEL from the .env file').toBe('debug');
+        expect(result.envFileLoaded, 'the env loader loaded the .env file').toBe(true);
+        expect(result.levelInProcessEnv, 'the .env LOG_LEVEL is held back from process.env').toBeNull();
 
         knownBug(ctx, 'AUD-DB-005', {
             claim: 'log-level-from-env-file-not-applied',
@@ -98,7 +116,8 @@ describe('AUD-DB-005: LOG_LEVEL in .env is never applied, because the logger is 
             observed: { loggerLevel: 'info' },
             actual: { loggerLevel: result.loggerLevel },
             expectedPlain: 'Setting LOG_LEVEL=debug in .env makes the bot log at debug level.',
-            actualPlain: 'LOG_LEVEL in .env does nothing: the logger is created before .env is loaded, so the bot always logs at info.',
+            actualPlain:
+                'LOG_LEVEL in .env does nothing: the entry point loads .env but holds LOG_LEVEL back (D-03, src/env/loadLegacyLogOrder.ts), so the bot always logs at info.',
         });
     });
 });

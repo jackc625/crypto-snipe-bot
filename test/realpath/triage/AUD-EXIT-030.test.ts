@@ -116,7 +116,15 @@ async function exitWithFallbackQuote(reason: Reason, quote: bigint): Promise<Run
 
     if (reason === 'stop-loss') {
         let settled = false;
-        const exit = sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', { kind: 'trade', tradeId: pos.tradeId }, 'triage AUD-EXIT-030');
+        const exit = sc.graph.exitEngine.executeFullSell(
+            sc.ctx,
+            sc.dex,
+            sc.token,
+            null,
+            'stop-loss',
+            { kind: 'trade', tradeId: pos.tradeId },
+            'triage AUD-EXIT-030',
+        );
         exit.then(
             () => (settled = true),
             () => (settled = true),
@@ -177,7 +185,9 @@ function refusalPins(run: Run): void {
     expect(opEntries('exit.fallback.public.submit', fromLog)).toEqual([]);
     expect(opEntries('exit.failed.held', fromLog).map((o) => o.why)).toEqual(['v2-fallback-no-floor']);
     expect(exitStatusOf(sc, pos.tradeId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: 1 });
-    const alerts = recordedAlerts().slice(fromAlert).map((a) => String(a.message));
+    const alerts = recordedAlerts()
+        .slice(fromAlert)
+        .map((a) => String(a.message));
     expect(alerts.filter((m) => m.includes('V2 public fallback has no usable floor') && m.toLowerCase().includes(sc.token.toLowerCase()))).toHaveLength(1);
     expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(true);
 }

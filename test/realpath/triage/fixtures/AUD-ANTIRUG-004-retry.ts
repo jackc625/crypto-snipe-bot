@@ -15,7 +15,9 @@ import { encodeResult, type Submitted } from '../../harness/chain';
 import { stepFor, type Scenario } from '../../harness/world';
 import type { SecondV2Launch } from './AUD-TX-002-two-tokens';
 
-const ROUTER = new Interface(['function removeLiquidityETH(address token, uint256 liquidity, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline) returns (uint256 amountToken, uint256 amountETH)']);
+const ROUTER = new Interface([
+    'function removeLiquidityETH(address token, uint256 liquidity, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline) returns (uint256 amountToken, uint256 amountETH)',
+]);
 const PAIR = new Interface([
     'event Transfer(address indexed from, address indexed to, uint256 value)',
     'event Sync(uint112 reserve0, uint112 reserve1)',
@@ -34,7 +36,11 @@ function isqrt(n: bigint): bigint {
 }
 
 /** See the file header. `supply` is T's LP totalSupply before the pull (secondV2Launch serves isqrt(weth*token) at launch). */
-export async function pullSecondV2(sc: Scenario, t: SecondV2Launch, opts: { removeBps: bigint; supply?: bigint }): Promise<{ hash: string; block: number; supplyAfter: bigint }> {
+export async function pullSecondV2(
+    sc: Scenario,
+    t: SecondV2Launch,
+    opts: { removeBps: bigint; supply?: bigint },
+): Promise<{ hash: string; block: number; supplyAfter: bigint }> {
     const { node, weth } = sc;
     const supply = opts.supply ?? isqrt(ethers.parseEther('5') * ethers.parseEther('1000000'));
     const deployer = new Wallet(ethers.id(`realpath.deployer.${sc.chain}`));
@@ -42,8 +48,14 @@ export async function pullSecondV2(sc: Scenario, t: SecondV2Launch, opts: { remo
     const outWeth = (t.reserves.weth * liquidity) / supply;
     const outToken = (t.reserves.token * liquidity) / supply;
     const raw = await deployer.signTransaction({
-        chainId: node.chainId, nonce: node.minedCount(deployer.address), to: t.dex.routerAddress, value: 0n, gasLimit: 300_000n, type: 2,
-        maxFeePerGas: 200_000_000_000n, maxPriorityFeePerGas: 2_000_000_000n,
+        chainId: node.chainId,
+        nonce: node.minedCount(deployer.address),
+        to: t.dex.routerAddress,
+        value: 0n,
+        gasLimit: 300_000n,
+        type: 2,
+        maxFeePerGas: 200_000_000_000n,
+        maxPriorityFeePerGas: 2_000_000_000n,
         data: ROUTER.encodeFunctionData('removeLiquidityETH', [t.token, liquidity, 0n, 0n, deployer.address, BigInt(Math.floor(Date.now() / 1000) + 600)]),
     });
     const hash = node.addForeignTransaction(raw);
@@ -64,15 +76,19 @@ export async function pullSecondV2(sc: Scenario, t: SecondV2Launch, opts: { remo
     return { hash, block, supplyAfter };
 }
 
-
 /** The wallet's public transactions the node holds as accepted, but those in `held`. */
 function walletAccepted(sc: Scenario, held: ReadonlySet<string>): string[] {
     const w = sc.wallet.address.toLowerCase();
-    return sc.node.submitted.filter((s) => s.route === 'public' && s.status === 'accepted' && (s.tx.from ?? '').toLowerCase() === w && !held.has(s.hash)).map((s) => s.hash);
+    return sc.node.submitted
+        .filter((s) => s.route === 'public' && s.status === 'accepted' && (s.tx.from ?? '').toLowerCase() === w && !held.has(s.hash))
+        .map((s) => s.hash);
 }
 
 /** See the file header. Returns whether `until` held. */
-export async function driveBlocks(sc: Scenario, opts: { blockMs: number; forMs: number; held: Set<string>; until?: () => boolean; holdIf?: (s: Submitted) => boolean }): Promise<boolean> {
+export async function driveBlocks(
+    sc: Scenario,
+    opts: { blockMs: number; forMs: number; held: Set<string>; until?: () => boolean; holdIf?: (s: Submitted) => boolean },
+): Promise<boolean> {
     const end = Date.now() + opts.forMs;
     while (Date.now() < end) {
         if (opts.until?.()) return true;

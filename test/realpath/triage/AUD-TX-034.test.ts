@@ -31,38 +31,45 @@ import { createScenario, stepFor, stepUntilTrue } from '../harness/world';
 import { listen, opLogged } from './fixtures/AUD-EXIT-002-position';
 
 describe('AUD-TX-034: a reconnect socket that closes before #finishAttempt leaves the owner up on a dead socket', () => {
-    it('attempt-closed-before-finish-counted-up: a reconnect socket that opens and closes while the owner queue is busy leaves isUp() true with no socket open and no reconnect', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const { node } = sc;
-        await listen(sc);
-        const owner = sc.ctx.wsOwner!;
-        expect(owner.isUp()).toBe(true);
+    it(
+        'attempt-closed-before-finish-counted-up: a reconnect socket that opens and closes while the owner queue is busy leaves isUp() true with no socket open and no reconnect',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const { node } = sc;
+            await listen(sc);
+            const owner = sc.ctx.wsOwner!;
+            expect(owner.isUp()).toBe(true);
 
-        const fromLog = recordedLogs().length;
-        const genBefore = owner.generation;
-        node.dropSocket();
-        node.hangSocketOpens(true);
-        await stepUntilTrue(() => owner.reconnecting && owner.generation > genBefore, { what: 'the reconnect attempt building its socket', maxSteps: 5_000 });
-        // Another change is queued in the owner while the attempt's handshake is held.
-        let releaseBusy!: () => void;
-        const busy = owner.serialize(() => new Promise<void>((resolve) => (releaseBusy = resolve)));
-        node.hangSocketOpens(false);
-        await stepUntilTrue(() => node.openSocketCount === 1, { what: "the attempt's socket opening" });
-        await stepFor(200);
-        // The node closes the just-opened socket while the owner's queue is still busy.
-        node.dropSocket();
-        await stepFor(200);
-        expect(node.openSocketCount).toBe(0);
-        releaseBusy();
-        await busy;
-        await stepFor(30_000, 50);
+            const fromLog = recordedLogs().length;
+            const genBefore = owner.generation;
+            node.dropSocket();
+            node.hangSocketOpens(true);
+            await stepUntilTrue(() => owner.reconnecting && owner.generation > genBefore, {
+                what: 'the reconnect attempt building its socket',
+                maxSteps: 5_000,
+            });
+            // Another change is queued in the owner while the attempt's handshake is held.
+            let releaseBusy!: () => void;
+            const busy = owner.serialize(() => new Promise<void>((resolve) => (releaseBusy = resolve)));
+            node.hangSocketOpens(false);
+            await stepUntilTrue(() => node.openSocketCount === 1, { what: "the attempt's socket opening" });
+            await stepFor(200);
+            // The node closes the just-opened socket while the owner's queue is still busy.
+            node.dropSocket();
+            await stepFor(200);
+            expect(node.openSocketCount).toBe(0);
+            releaseBusy();
+            await busy;
+            await stepFor(30_000, 50);
 
-        // closes-finding: AUD-TX-034
-        fixedBug(ctx, 'AUD-TX-034', {
-            claim: 'attempt-closed-before-finish-counted-up',
-            correct: { ownerUp: true, openSockets: 1 },
-            actual: { ownerUp: owner.isUp(), openSockets: node.openSocketCount },
-        });
-        expect(opLogged('ws.reconnected', fromLog)).toBe(true);
-    });
+            // closes-finding: AUD-TX-034
+            fixedBug(ctx, 'AUD-TX-034', {
+                claim: 'attempt-closed-before-finish-counted-up',
+                correct: { ownerUp: true, openSockets: 1 },
+                actual: { ownerUp: owner.isUp(), openSockets: node.openSocketCount },
+            });
+            expect(opLogged('ws.reconnected', fromLog)).toBe(true);
+        },
+    );
 });

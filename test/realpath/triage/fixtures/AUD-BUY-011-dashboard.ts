@@ -127,7 +127,10 @@ const LISTEN_ERROR = 'tracing:net.server.listen:error';
 export async function startDashboard(startApiServer: (contexts: never[]) => { close: () => void }, contexts: unknown[]): Promise<Dashboard> {
     const host = process.env.DASHBOARD_HOST;
     const envPort = Number(process.env.DASHBOARD_PORT);
-    if (host !== '127.0.0.1' || !Number.isInteger(envPort) || envPort < 0) throw new Error(`startDashboard: DASHBOARD_HOST/PORT must be 127.0.0.1 and 0 (or a free port), got ${String(host)}:${String(process.env.DASHBOARD_PORT)}`);
+    if (host !== '127.0.0.1' || !Number.isInteger(envPort) || envPort < 0)
+        throw new Error(
+            `startDashboard: DASHBOARD_HOST/PORT must be 127.0.0.1 and 0 (or a free port), got ${String(host)}:${String(process.env.DASHBOARD_PORT)}`,
+        );
     // The server(s) that start listening during the startApiServer call, and any listen failure.
     // asyncStart is published synchronously inside server.listen (Node 22), so the call below is
     // the whole window; a test file's tests run one at a time in their worker, so nothing else in
@@ -153,13 +156,18 @@ export async function startDashboard(startApiServer: (contexts: never[]) => { cl
     try {
         if (started.length !== 1) throw new Error(`startDashboard: expected startApiServer to start exactly one listen, saw ${started.length}`);
         const { server, options } = started[0];
-        if (JSON.stringify(options) !== JSON.stringify({ port: envPort, host: '127.0.0.1' })) throw new Error(`startDashboard: the server listened with ${JSON.stringify(options)}, not 127.0.0.1:${envPort}`);
+        if (JSON.stringify(options) !== JSON.stringify({ port: envPort, host: '127.0.0.1' }))
+            throw new Error(`startDashboard: the server listened with ${JSON.stringify(options)}, not 127.0.0.1:${envPort}`);
         // The bind is real I/O: turn the event loop (no timer) until it listens or fails.
         for (let i = 0; i < 2_000 && !server.listening && listenError === undefined; i++) await new Promise<void>((resolve) => REAL_SET_IMMEDIATE(resolve));
-        if (listenError !== undefined) throw new Error(`startDashboard: the API server could not listen on 127.0.0.1:${envPort}: ${String((listenError as Error)?.message ?? listenError)}`);
+        if (listenError !== undefined)
+            throw new Error(
+                `startDashboard: the API server could not listen on 127.0.0.1:${envPort}: ${String((listenError as Error)?.message ?? listenError)}`,
+            );
         if (!server.listening) throw new Error('startDashboard: the API server never started listening');
         const addr = server.address() as net.AddressInfo;
-        if (addr.address !== '127.0.0.1' || (envPort !== 0 && addr.port !== envPort)) throw new Error(`startDashboard: the API server is bound to ${addr.address}:${addr.port}, not 127.0.0.1:${envPort || '<os port>'}`);
+        if (addr.address !== '127.0.0.1' || (envPort !== 0 && addr.port !== envPort))
+            throw new Error(`startDashboard: the API server is bound to ${addr.address}:${addr.port}, not 127.0.0.1:${envPort || '<os port>'}`);
         return await connectDashboard(addr.port);
     } finally {
         dc.unsubscribe(LISTEN_ERROR, onError);

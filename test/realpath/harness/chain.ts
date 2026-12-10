@@ -49,25 +49,14 @@
 import { createRequire } from 'node:module';
 import { EventEmitter } from 'node:events';
 import { STATUS_CODES } from 'node:http';
-import {
-    ethers,
-    AbiCoder,
-    FetchRequest,
-    FunctionFragment,
-    Transaction,
-    getAddress,
-    keccak256,
-    toQuantity,
-    concat,
-    toUtf8Bytes,
-} from 'ethers';
+import { ethers, AbiCoder, FetchRequest, FunctionFragment, Transaction, getAddress, keccak256, toQuantity, concat, toUtf8Bytes } from 'ethers';
 import type { Timeline } from './capture';
 
 // ---------------------------------------------------------------------------------------------
 // Shared state
 // ---------------------------------------------------------------------------------------------
 
-export const HARNESS_KEY = Symbol.for('csb.realpath.harness');
+const HARNESS_KEY = Symbol.for('csb.realpath.harness');
 
 export interface LogSinkEntry {
     seq: number;
@@ -102,7 +91,7 @@ export interface Stray {
     detail: string;
 }
 
-export interface HttpRoute {
+interface HttpRoute {
     prefix: string;
     handler: HttpHandler;
 }
@@ -381,8 +370,9 @@ const CLOSED = 3;
  * send, ping, terminate, close, readyState, onopen, onmessage, onclose, onerror (src/ calls
  * `.websocket.on('close' | 'pong')`, `ping()` and `terminate()` directly).
  *
- * Off the OPEN path it follows ws 8.17.1 (node_modules/ethers/node_modules/ws/lib/websocket.js,
- * the copy production loads; Phase 23 review WR-03):
+ * Off the OPEN path it follows ws (node_modules/ws/lib/websocket.js, the copy production loads:
+ * the root ws, which ethers also uses through the package.json `ws` override since plan 25-23;
+ * written against ws 8.17.1, and ws 8.23.2 is unchanged on these paths; Phase 23 review WR-03):
  *   - send(data, options?, cb?) and ping(data?, mask?, cb?) throw only while CONNECTING. On
  *     CLOSING or CLOSED the frame is dropped and a callback, if given, gets "WebSocket is not
  *     open: readyState N (NAME)" on the next tick (ws sendAfterClose). So a request ethers writes
@@ -536,7 +526,13 @@ export class FakeWebSocket extends EventEmitter {
         } catch {
             /* keep the defaults */
         }
-        const err = Object.assign(new Error(`connect ECONNREFUSED ${address}:${port}`), { errno: -4078, code: 'ECONNREFUSED', syscall: 'connect', address, port });
+        const err = Object.assign(new Error(`connect ECONNREFUSED ${address}:${port}`), {
+            errno: -4078,
+            code: 'ECONNREFUSED',
+            syscall: 'connect',
+            address,
+            port,
+        });
         process.nextTick(() => {
             this.#emitError(err);
             this.#closeNow(1006, '');
@@ -610,7 +606,7 @@ export interface ReadRevert {
     revert: string;
 }
 
-export interface ReadCall {
+interface ReadCall {
     to: string;
     from: string | undefined;
     data: string;
@@ -639,7 +635,7 @@ export interface CallLogEntry {
 }
 
 /** How a transaction reached the node: the public pool, a relay, or a harness-made other actor. */
-export type TxRoute = 'public' | 'bundle' | 'bloxroute' | 'foreign';
+type TxRoute = 'public' | 'bundle' | 'bloxroute' | 'foreign';
 
 /**
  * Where a transaction is now. `accepted` is pending (public pool, next nonce in line) or held by a
@@ -808,13 +804,20 @@ function toRelayHttpReply(answer: RelayHttpAnswer): RelayHttpReply {
         throw new Error(`relay http answer: status must be an integer from 200 to 599, got ${String(status)}`);
     }
     if (typeof body !== 'string') throw new Error(`relay http answer: body must be the raw response text (a string), got ${typeof body}`);
-    if (statusMessage !== undefined && typeof statusMessage !== 'string') throw new Error(`relay http answer: statusMessage must be a string, got ${typeof statusMessage}`);
+    if (statusMessage !== undefined && typeof statusMessage !== 'string')
+        throw new Error(`relay http answer: statusMessage must be a string, got ${typeof statusMessage}`);
     const out: Record<string, string> = { 'content-type': 'application/json' };
     for (const [k, v] of Object.entries(headers ?? {})) {
         if (typeof v !== 'string') throw new Error(`relay http answer: header ${k} must be a string, got ${typeof v}`);
         out[k.toLowerCase()] = v;
     }
-    return Object.freeze({ [RELAY_HTTP_REPLY]: true as const, status, statusMessage: statusMessage ?? STATUS_CODES[status] ?? '', headers: Object.freeze(out), body });
+    return Object.freeze({
+        [RELAY_HTTP_REPLY]: true as const,
+        status,
+        statusMessage: statusMessage ?? STATUS_CODES[status] ?? '',
+        headers: Object.freeze(out),
+        body,
+    });
 }
 
 const ZERO_HASH = '0x' + '00'.repeat(32);
@@ -965,8 +968,12 @@ export class FakeNode {
      * slot. Storage is not versioned: every block tag reads the value set last.
      */
     setStorage(address: string, slot: number | bigint | string, value: string): void {
-        if (typeof value !== 'string' || !/^0x[0-9a-fA-F]{0,64}$/.test(value)) throw new Error(`setStorage: value must be a hex word of at most 32 bytes, got ${String(value)}`);
-        this.#storage.set(`${lc(address)}|${storageSlotKey(slot, 'setStorage')}`, ethers.zeroPadValue(value.length % 2 === 0 ? value : `0x0${value.slice(2)}`, 32).toLowerCase());
+        if (typeof value !== 'string' || !/^0x[0-9a-fA-F]{0,64}$/.test(value))
+            throw new Error(`setStorage: value must be a hex word of at most 32 bytes, got ${String(value)}`);
+        this.#storage.set(
+            `${lc(address)}|${storageSlotKey(slot, 'setStorage')}`,
+            ethers.zeroPadValue(value.length % 2 === 0 ? value : `0x0${value.slice(2)}`, 32).toLowerCase(),
+        );
     }
 
     /**
@@ -1008,7 +1015,13 @@ export class FakeNode {
      */
     failNext(method: string, opts: FaultOptions = {}): FaultHandle {
         if (opts.http !== undefined && opts.error !== undefined) throw new Error(`failNext ${method}: give an http answer or a JSON-RPC error, not both`);
-        const f = new Fault(method, normaliseMatch(method, opts), opts.times ?? 1, opts.error, opts.http === undefined ? undefined : toRelayHttpReply({ http: opts.http }));
+        const f = new Fault(
+            method,
+            normaliseMatch(method, opts),
+            opts.times ?? 1,
+            opts.error,
+            opts.http === undefined ? undefined : toRelayHttpReply({ http: opts.http }),
+        );
         this.faults.push(f);
         return f;
     }
@@ -1071,7 +1084,8 @@ export class FakeNode {
         if (!sub) {
             sub = { raw, hash: tx.hash, tx, route, status: 'accepted', targetBlocks: [], block: null };
             this.#pushSubmitted(sub);
-            if (!this.#txs.has(tx.hash)) this.#txs.set(tx.hash, { seq: nextSeq(), raw, hash: tx.hash, tx, from: tx.from, route, status: 'accepted', block: null, index: null });
+            if (!this.#txs.has(tx.hash))
+                this.#txs.set(tx.hash, { seq: nextSeq(), raw, hash: tx.hash, tx, from: tx.from, route, status: 'accepted', block: null, index: null });
             this.history.push({ seq: nextSeq(), event: 'accepted', hash: tx.hash, from: tx.from, nonce: tx.nonce, route, block: this.#head.number + 1 });
         }
         return tx.hash;
@@ -1198,7 +1212,9 @@ export class FakeNode {
     /** Public-pool transactions from `address` still waiting (pending or queued). */
     #poolOf(address: string): KnownTx[] {
         const a = lc(address);
-        return [...this.#txs.values()].filter((t) => (t.route === 'public' || t.route === 'foreign') && (t.status === 'accepted' || t.status === 'queued') && lc(t.from) === a);
+        return [...this.#txs.values()].filter(
+            (t) => (t.route === 'public' || t.route === 'foreign') && (t.status === 'accepted' || t.status === 'queued') && lc(t.from) === a,
+        );
     }
 
     /**
@@ -1229,7 +1245,8 @@ export class FakeNode {
         // geth answers "already known" only for a hash still in its pool; a mined one falls
         // through to the nonce check, and a relay-held one is not in the public pool at all.
         const known = this.#txs.get(tx.hash);
-        if (known && (known.route === 'public' || known.route === 'foreign') && (known.status === 'accepted' || known.status === 'queued')) return refuse('already known');
+        if (known && (known.route === 'public' || known.route === 'foreign') && (known.status === 'accepted' || known.status === 'queued'))
+            return refuse('already known');
         const from = tx.from;
         const next = this.minedCount(from);
         if (tx.nonce < next) return refuse(`nonce too low: next nonce ${next}, tx nonce ${tx.nonce}`);
@@ -1245,16 +1262,21 @@ export class FakeNode {
         if (existing) {
             const bump = cost - txCost(existing.tx);
             const need = spent + bump;
-            if (balance < need) return refuse(`insufficient funds for gas * price + value: balance ${balance}, queued cost ${spent}, tx bumped ${bump}, overshot ${need - balance}`);
+            if (balance < need)
+                return refuse(
+                    `insufficient funds for gas * price + value: balance ${balance}, queued cost ${spent}, tx bumped ${bump}, overshot ${need - balance}`,
+                );
             // geth PriceBump 10: both the fee cap and the tip must clear old * 110 / 100.
             const capFloor = (feeCap(existing.tx) * 110n) / 100n;
             const tipFloor = (tipCap(existing.tx) * 110n) / 100n;
             if (feeCap(tx) < capFloor || tipCap(tx) < tipFloor) return refuse('replacement transaction underpriced');
         } else {
             const need = spent + cost;
-            if (balance < need) return refuse(`insufficient funds for gas * price + value: balance ${balance}, queued cost ${spent}, overshot ${need - balance}`);
+            if (balance < need)
+                return refuse(`insufficient funds for gas * price + value: balance ${balance}, queued cost ${spent}, overshot ${need - balance}`);
             const pendingNext = this.pendingCount(from);
-            if (tx.nonce > pendingNext && this.#futureNoncePolicy === 'reject') return refuse(`nonce too high: next nonce ${pendingNext}, tx nonce ${tx.nonce}`);
+            if (tx.nonce > pendingNext && this.#futureNoncePolicy === 'reject')
+                return refuse(`nonce too high: next nonce ${pendingNext}, tx nonce ${tx.nonce}`);
         }
 
         const status: TxStatus = existing ? existing.status : tx.nonce > this.pendingCount(from) ? 'queued' : 'accepted';
@@ -1262,10 +1284,27 @@ export class FakeNode {
         this.#txs.set(tx.hash, entry);
         if (route === 'foreign') this.foreign.push(entry);
         else this.#pushSubmitted({ raw, hash: tx.hash, tx, route, status, targetBlocks: [], block: null });
-        this.history.push({ seq: nextSeq(), event: status === 'queued' ? 'queued' : 'accepted', hash: tx.hash, from, nonce: tx.nonce, route, block: this.#head.number + 1 });
+        this.history.push({
+            seq: nextSeq(),
+            event: status === 'queued' ? 'queued' : 'accepted',
+            hash: tx.hash,
+            from,
+            nonce: tx.nonce,
+            route,
+            block: this.#head.number + 1,
+        });
         if (existing) {
             this.#setStatus(existing, 'replaced');
-            this.history.push({ seq: nextSeq(), event: 'replaced', hash: existing.hash, from, nonce: existing.tx.nonce, route: existing.route, block: this.#head.number + 1, by: tx.hash });
+            this.history.push({
+                seq: nextSeq(),
+                event: 'replaced',
+                hash: existing.hash,
+                from,
+                nonce: existing.tx.nonce,
+                route: existing.route,
+                block: this.#head.number + 1,
+                by: tx.hash,
+            });
         }
         this.#promote(from);
         return { hash: tx.hash };
@@ -1280,7 +1319,15 @@ export class FakeNode {
             if (!t) return;
             if (t.status === 'queued') {
                 this.#setStatus(t, 'accepted');
-                this.history.push({ seq: nextSeq(), event: 'promoted', hash: t.hash, from: t.from, nonce: t.tx.nonce, route: t.route, block: this.#head.number + 1 });
+                this.history.push({
+                    seq: nextSeq(),
+                    event: 'promoted',
+                    hash: t.hash,
+                    from: t.from,
+                    nonce: t.tx.nonce,
+                    route: t.route,
+                    block: this.#head.number + 1,
+                });
             }
             n += 1;
         }
@@ -1335,7 +1382,8 @@ export class FakeNode {
         const expectedOf = (t: KnownTx): number => nextNonce.get(lc(t.from)) ?? this.minedCount(t.from);
         const take = (t: KnownTx): void => {
             const used = t.tx.gasLimit < DEFAULT_ESTIMATE ? t.tx.gasLimit : DEFAULT_ESTIMATE;
-            const effectiveGasPrice = this.#legacy || t.tx.type !== 2 ? (t.tx.gasPrice ?? 0n) : minBig(t.tx.maxFeePerGas!, baseFeePerGas + t.tx.maxPriorityFeePerGas!);
+            const effectiveGasPrice =
+                this.#legacy || t.tx.type !== 2 ? (t.tx.gasPrice ?? 0n) : minBig(t.tx.maxFeePerGas!, baseFeePerGas + t.tx.maxPriorityFeePerGas!);
             const key = lc(t.from);
             nextNonce.set(key, t.tx.nonce + 1);
             spent.set(key, (spent.get(key) ?? 0n) + used * effectiveGasPrice + t.tx.value);
@@ -1356,9 +1404,16 @@ export class FakeNode {
             }
         } else {
             const pool = [...this.#txs.values()]
-                .filter((t) => (t.route === 'public' || t.route === 'foreign') && t.status === 'accepted' && !exclude.has(t.hash) && !this.#neverMine.has(t.hash) && !this.#reorgedOut.has(t.hash))
+                .filter(
+                    (t) =>
+                        (t.route === 'public' || t.route === 'foreign') &&
+                        t.status === 'accepted' &&
+                        !exclude.has(t.hash) &&
+                        !this.#neverMine.has(t.hash) &&
+                        !this.#reorgedOut.has(t.hash),
+                )
                 .sort((a, b) => a.seq - b.seq);
-            for (let progress = true; progress; ) {
+            for (let progress = true; progress;) {
                 progress = false;
                 for (const t of pool) {
                     if (picked.some((p) => p.t === t) || whyNot(t) !== undefined) continue;
@@ -1373,7 +1428,10 @@ export class FakeNode {
         // transaction in its own block.
         const explicit = (opts.logs ?? []).map((l, i) => {
             const txHash = l.transactionHash ?? (hashes.length === 1 ? hashes[0] : undefined);
-            if (txHash === undefined) throw new Error(`mine: logs[${i}] names no transactionHash and block ${number} holds ${hashes.length} transactions (a log must come from one of them)`);
+            if (txHash === undefined)
+                throw new Error(
+                    `mine: logs[${i}] names no transactionHash and block ${number} holds ${hashes.length} transactions (a log must come from one of them)`,
+                );
             if (!hashes.includes(txHash)) throw new Error(`mine: logs[${i}] names ${txHash}, which is not in block ${number}`);
             return { ...l, transactionHash: txHash };
         });
@@ -1404,7 +1462,16 @@ export class FakeNode {
             if (!senders.has(lc(other.from)) || other.tx.nonce >= nextNonce.get(lc(other.from))!) continue;
             const winner = picked.find((p) => lc(p.t.from) === lc(other.from) && p.t.tx.nonce === other.tx.nonce);
             this.#setStatus(other, 'dropped');
-            this.history.push({ seq: nextSeq(), event: 'dropped', hash: other.hash, from: other.from, nonce: other.tx.nonce, route: other.route, block: number, ...(winner ? { by: winner.t.hash } : {}) });
+            this.history.push({
+                seq: nextSeq(),
+                event: 'dropped',
+                hash: other.hash,
+                from: other.from,
+                nonce: other.tx.nonce,
+                route: other.route,
+                block: number,
+                ...(winner ? { by: winner.t.hash } : {}),
+            });
         }
         const block: BlockRecord = {
             number,
@@ -1439,10 +1506,18 @@ export class FakeNode {
             }
             // A log from a reverted transaction cannot exist: a scenario asking for one is a
             // harness mistake, never a node answer.
-            this.strays.push({ seq: nextSeq(), kind: 'method', method: 'mine', detail: `harness error in mine: a log was given for ${l.transactionHash}, which reverted in block ${number} (a reverted transaction leaves no logs)` });
+            this.strays.push({
+                seq: nextSeq(),
+                kind: 'method',
+                method: 'mine',
+                detail: `harness error in mine: a log was given for ${l.transactionHash}, which reverted in block ${number} (a reverted transaction leaves no logs)`,
+            });
         }
         const ordered = queued.map((l, i) => ({ l, i })).sort((a, b) => hashes.indexOf(a.l.transactionHash) - hashes.indexOf(b.l.transactionHash) || a.i - b.i);
-        const stored = this.#storeLogs(block, ordered.map((x) => x.l));
+        const stored = this.#storeLogs(
+            block,
+            ordered.map((x) => x.l),
+        );
         // A real node announces the head, then each matching log, in block order.
         for (const s of this.subscriptions) {
             if (s.kind === 'newHeads') this.#push(s, this.#formatBlock(block, false, true));
@@ -1497,7 +1572,9 @@ export class FakeNode {
             const t = this.#txs.get(h)!;
             for (const other of this.#txs.values()) {
                 if (other.status !== 'mined' || dropSet.has(other.hash) || lc(other.from) !== lc(t.from) || other.tx.nonce <= t.tx.nonce) continue;
-                throw new Error(`reorg: dropping ${h} (nonce ${t.tx.nonce} of ${t.from}) leaves ${other.hash} at nonce ${other.tx.nonce} of the same sender mined; drop it too`);
+                throw new Error(
+                    `reorg: dropping ${h} (nonce ${t.tx.nonce} of ${t.from}) leaves ${other.hash} at nonce ${other.tx.nonce} of the same sender mined; drop it too`,
+                );
             }
         }
 
@@ -1637,9 +1714,11 @@ export class FakeNode {
             const full = l as Partial<FakeLog>;
             const b = full.blockNumber !== undefined ? this.#blocks.get(Number(BigInt(full.blockNumber))) : this.#head;
             if (!b) throw new Error(`emitLogs: logs[${i}] names block ${full.blockNumber}, which this node never mined`);
-            if (full.blockHash !== undefined && full.blockHash.toLowerCase() !== b.hash) throw new Error(`emitLogs: logs[${i}] block hash ${full.blockHash} is not the hash of block ${b.number}`);
+            if (full.blockHash !== undefined && full.blockHash.toLowerCase() !== b.hash)
+                throw new Error(`emitLogs: logs[${i}] block hash ${full.blockHash} is not the hash of block ${b.number}`);
             const txHash = l.transactionHash ?? (b.transactions.length === 1 ? b.transactions[0] : undefined);
-            if (txHash === undefined) throw new Error(`emitLogs: logs[${i}] names no transactionHash and block ${b.number} holds ${b.transactions.length} transactions`);
+            if (txHash === undefined)
+                throw new Error(`emitLogs: logs[${i}] names no transactionHash and block ${b.number} holds ${b.transactions.length} transactions`);
             const [log] = this.#storeLogs(b, [{ address: l.address, topics: l.topics, data: l.data, transactionHash: txHash }]);
             for (const k of ['transactionIndex', 'logIndex'] as const) {
                 if (full[k] !== undefined && BigInt(full[k]!) !== BigInt(log[k])) {
@@ -1786,7 +1865,12 @@ export class FakeNode {
                     // One HTTP response carries one status: a harness error, never a node answer.
                     const rq = r as JsonRpcRequest;
                     const m = typeof rq?.method === 'string' ? rq.method : '';
-                    this.strays.push({ seq: nextSeq(), kind: 'method', method: m, detail: `harness error answering ${m}: a relay http answer cannot be sent inside a JSON-RPC batch (one HTTP response carries one status)` });
+                    this.strays.push({
+                        seq: nextSeq(),
+                        kind: 'method',
+                        method: m,
+                        detail: `harness error answering ${m}: a relay http answer cannot be sent inside a JSON-RPC batch (one HTTP response carries one status)`,
+                    });
                     out.push({ jsonrpc: '2.0', id: rq?.id ?? null, error: { code: -32603, message: 'internal error' } });
                     continue;
                 }
@@ -1877,7 +1961,14 @@ export class FakeNode {
         return entry;
     }
 
-    async #dispatch(method: string, params: unknown, connection: Connection | undefined, via: Via, entry: CallLogEntry, relayEntry?: RelayEntry): Promise<Outcome | RelayHttpAnswer> {
+    async #dispatch(
+        method: string,
+        params: unknown,
+        connection: Connection | undefined,
+        via: Via,
+        entry: CallLogEntry,
+        relayEntry?: RelayEntry,
+    ): Promise<Outcome | RelayHttpAnswer> {
         if (via.endpoint === 'relay') return this.#relayMethod(method, params, relayEntry ?? { seq: nextSeq(), method, params, url: via.url });
         const p = (Array.isArray(params) ? params : []) as unknown[];
         switch (method) {
@@ -2134,7 +2225,12 @@ export class FakeNode {
         try {
             outcome = this.#evaluate({ to: tx.to, from: tx.from, data: tx.data, value: tx.value });
         } catch (e) {
-            this.strays.push({ seq: nextSeq(), kind: 'method', method: 'mine', detail: `harness error deciding ${tx.hash} in mine: ${e instanceof Error ? e.message : String(e)}` });
+            this.strays.push({
+                seq: nextSeq(),
+                kind: 'method',
+                method: 'mine',
+                detail: `harness error deciding ${tx.hash} in mine: ${e instanceof Error ? e.message : String(e)}`,
+            });
             return false;
         }
         return outcome === undefined || typeof outcome === 'string';
@@ -2147,7 +2243,14 @@ export class FakeNode {
         const selector = data.slice(0, 10);
         const result = this.#evaluate({ to: tx.to, from: tx.from, data, value: asBigInt(tx.value), blockTag: p[1] });
         if (result === undefined) {
-            this.strays.push({ seq: entry.seq, kind: 'read', method: 'eth_call', to, selector, detail: `unknown contract read ${selector} on ${to || '(no target)'}` });
+            this.strays.push({
+                seq: entry.seq,
+                kind: 'read',
+                method: 'eth_call',
+                to,
+                selector,
+                detail: `unknown contract read ${selector} on ${to || '(no target)'}`,
+            });
             return { error: { code: -32000, message: 'execution reverted' } };
         }
         if (typeof result === 'string') return { result };
@@ -2237,7 +2340,8 @@ export class FakeNode {
             if (!sub) {
                 sub = { raw, hash, tx, route: 'bundle', status: 'accepted', targetBlocks: [], block: null };
                 this.#pushSubmitted(sub);
-                if (!this.#txs.has(hash)) this.#txs.set(hash, { seq: nextSeq(), raw, hash, tx, from: tx.from!, route: 'bundle', status: 'accepted', block: null, index: null });
+                if (!this.#txs.has(hash))
+                    this.#txs.set(hash, { seq: nextSeq(), raw, hash, tx, from: tx.from!, route: 'bundle', status: 'accepted', block: null, index: null });
             }
             if (!sub.targetBlocks.includes(target)) {
                 sub.targetBlocks.push(target);
@@ -2366,8 +2470,6 @@ export interface HoldHandle {
     release(): void;
     describe(): string;
 }
-
-export type { JsonRpcError };
 
 interface Operation {
     method: string;
@@ -2625,7 +2727,7 @@ function intrinsicGas(tx: Transaction): bigint {
 }
 
 /** eth_subscribe / eth_getLogs filter: address (one or a list) and positional topics with OR lists. */
-export function logMatches(log: FakeLog, filter: unknown): boolean {
+function logMatches(log: FakeLog, filter: unknown): boolean {
     const f = (filter ?? {}) as { address?: string | string[]; topics?: Array<string | string[] | null> };
     if (f.address !== undefined && f.address !== null) {
         const list = (Array.isArray(f.address) ? f.address : [f.address]).map(lc);

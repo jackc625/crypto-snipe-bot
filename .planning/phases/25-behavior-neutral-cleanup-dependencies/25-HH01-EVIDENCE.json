@@ -1,0 +1,256 @@
+{
+  "plan": "25-09",
+  "requirement": "HH-01",
+  "acceptance": [
+    "AC-32",
+    "AC-34",
+    "AC-35"
+  ],
+  "generated_at": "2026-12-09T15:07:50.975Z",
+  "rename_commit": "67607944",
+  "package_commit": "a382a6f9",
+  "compile": {
+    "hardhat": "2.26.0",
+    "solc": "0.8.28",
+    "evm_target": "paris",
+    "command": "npx hardhat compile --force --quiet",
+    "env": "buildHardhatChildEnv(process.env) from test/fork/helpers/hardhatChildEnv.ts (inert sentinels, fork rails preload; no real .env read)",
+    "pre_cwd": "<repo root> (before the rename commit)",
+    "post_cwd": "contracts/ (after npm install in the package)",
+    "table_rule": "every artifacts/**/*.json with a bytecode field, excluding build-info/ and *.dbg.json, keyed sourceName:contractName, sha256 of the bytecode and deployedBytecode strings (the CBOR metadata hash is the tail of both)",
+    "pre_post_tables_byte_identical": true,
+    "raw_bytecode_strings_byte_identical": true
+  },
+  "contract_count": 18,
+  "all_equal": true,
+  "contracts": [
+    {
+      "key": "@openzeppelin/contracts/interfaces/IERC1363.sol:IERC1363",
+      "pre_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "pre_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "equal": true
+    },
+    {
+      "key": "@openzeppelin/contracts/interfaces/draft-IERC6093.sol:IERC1155Errors",
+      "pre_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "pre_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "equal": true
+    },
+    {
+      "key": "@openzeppelin/contracts/interfaces/draft-IERC6093.sol:IERC20Errors",
+      "pre_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "pre_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "equal": true
+    },
+    {
+      "key": "@openzeppelin/contracts/interfaces/draft-IERC6093.sol:IERC721Errors",
+      "pre_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "pre_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "equal": true
+    },
+    {
+      "key": "@openzeppelin/contracts/token/ERC20/ERC20.sol:ERC20",
+      "pre_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "pre_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "equal": true
+    },
+    {
+      "key": "@openzeppelin/contracts/token/ERC20/IERC20.sol:IERC20",
+      "pre_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "pre_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "equal": true
+    },
+    {
+      "key": "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol:IERC20Metadata",
+      "pre_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "pre_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "equal": true
+    },
+    {
+      "key": "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol:SafeERC20",
+      "pre_bytecode_sha256": "6a5e41046dc25eff808b185e8e7a7289618ce05559d41c27a770ac3de039b3be",
+      "post_bytecode_sha256": "6a5e41046dc25eff808b185e8e7a7289618ce05559d41c27a770ac3de039b3be",
+      "pre_deployedBytecode_sha256": "2ad0bc5f2e696a5f28dad1251aaf9769f3747d6e85192e130cbfa8b8775d305a",
+      "post_deployedBytecode_sha256": "2ad0bc5f2e696a5f28dad1251aaf9769f3747d6e85192e130cbfa8b8775d305a",
+      "equal": true
+    },
+    {
+      "key": "@openzeppelin/contracts/utils/Context.sol:Context",
+      "pre_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "pre_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "equal": true
+    },
+    {
+      "key": "@openzeppelin/contracts/utils/introspection/IERC165.sol:IERC165",
+      "pre_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "pre_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "equal": true
+    },
+    {
+      "key": "contracts/FakeToken.sol:FakeToken",
+      "pre_bytecode_sha256": "1bb9ca393613a13b5bb0df81db1735d738885d409faef98473e44b6fbb06f80d",
+      "post_bytecode_sha256": "1bb9ca393613a13b5bb0df81db1735d738885d409faef98473e44b6fbb06f80d",
+      "pre_deployedBytecode_sha256": "55f1e9322fe35c743f3935f1dbb3feb7bce11246bb21fb067c6fdb22fdd94003",
+      "post_deployedBytecode_sha256": "55f1e9322fe35c743f3935f1dbb3feb7bce11246bb21fb067c6fdb22fdd94003",
+      "equal": true
+    },
+    {
+      "key": "contracts/honeypot/HoneypotChecker.sol:HoneypotChecker",
+      "pre_bytecode_sha256": "74d5a836fce3eec9e8d45169b21e25e567571894b3cededba377645fb357f8b2",
+      "post_bytecode_sha256": "74d5a836fce3eec9e8d45169b21e25e567571894b3cededba377645fb357f8b2",
+      "pre_deployedBytecode_sha256": "15b9da44ca91fa27e0451020b8fa010ab96aeb209eb631744e7112fc507c561f",
+      "post_deployedBytecode_sha256": "15b9da44ca91fa27e0451020b8fa010ab96aeb209eb631744e7112fc507c561f",
+      "equal": true
+    },
+    {
+      "key": "contracts/honeypot/HoneypotChecker.sol:IQuoterV2",
+      "pre_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "pre_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "equal": true
+    },
+    {
+      "key": "contracts/honeypot/HoneypotChecker.sol:ISwapRouter02",
+      "pre_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "pre_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "equal": true
+    },
+    {
+      "key": "contracts/honeypot/HoneypotChecker.sol:IUniswapV2Router02",
+      "pre_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "pre_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "equal": true
+    },
+    {
+      "key": "contracts/honeypot/HoneypotChecker.sol:IWETH",
+      "pre_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_bytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "pre_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "post_deployedBytecode_sha256": "a54942c8e365f3784f38b8d437f9d708290db60738b00cdcfb934c32d1be97f3",
+      "equal": true
+    },
+    {
+      "key": "test/fixtures/contracts/Honeypot.sol:Honeypot",
+      "pre_bytecode_sha256": "3bfd8b33aa6c0e66cf71166727f6b7e812842beee4cbd969082c8464e6d9a908",
+      "post_bytecode_sha256": "3bfd8b33aa6c0e66cf71166727f6b7e812842beee4cbd969082c8464e6d9a908",
+      "pre_deployedBytecode_sha256": "7046d3388b6e5a17db36193b149d81942117d37403b3b2da023e60d794788cc3",
+      "post_deployedBytecode_sha256": "7046d3388b6e5a17db36193b149d81942117d37403b3b2da023e60d794788cc3",
+      "equal": true
+    },
+    {
+      "key": "test/fixtures/contracts/RugPull.sol:RugPull",
+      "pre_bytecode_sha256": "0b15bf0c0859ed8a15b0f94d3fda582491dab35edde5f9aff2d466e1a2ce8303",
+      "post_bytecode_sha256": "0b15bf0c0859ed8a15b0f94d3fda582491dab35edde5f9aff2d466e1a2ce8303",
+      "pre_deployedBytecode_sha256": "4d368e30beb62b699177345e6336e3b23d34f56daae6648dbccf80629c66ab16",
+      "post_deployedBytecode_sha256": "4d368e30beb62b699177345e6336e3b23d34f56daae6648dbccf80629c66ab16",
+      "equal": true
+    }
+  ],
+  "ignition_manifest": "~/crypto-snipe-bot-backups/2026-12-08-2/MANIFEST.json",
+  "ignition_file_count": 10,
+  "ignition_all_equal": true,
+  "ignition": [
+    {
+      "old_path": "ignition/deployments/chain-1/artifacts/HoneypotCheckerModule#HoneypotChecker.dbg.json",
+      "path": "contracts/ignition/deployments/chain-1/artifacts/HoneypotCheckerModule#HoneypotChecker.dbg.json",
+      "sha256": "e5979f5f415155b7b7051d20f70057ccbce6dff98a7f7051bae5816a9db89fac",
+      "manifest_sha256": "e5979f5f415155b7b7051d20f70057ccbce6dff98a7f7051bae5816a9db89fac",
+      "equal": true
+    },
+    {
+      "old_path": "ignition/deployments/chain-1/artifacts/HoneypotCheckerModule#HoneypotChecker.json",
+      "path": "contracts/ignition/deployments/chain-1/artifacts/HoneypotCheckerModule#HoneypotChecker.json",
+      "sha256": "e6ae6c57bff73e608cc0f1938fa54bfcaec8ec5dc4a4ccdfe7079d91d2c202ef",
+      "manifest_sha256": "e6ae6c57bff73e608cc0f1938fa54bfcaec8ec5dc4a4ccdfe7079d91d2c202ef",
+      "equal": true
+    },
+    {
+      "old_path": "ignition/deployments/chain-1/build-info/55eb2c5abedae6ebafb8dd8c43d739a9.json",
+      "path": "contracts/ignition/deployments/chain-1/build-info/55eb2c5abedae6ebafb8dd8c43d739a9.json",
+      "sha256": "f323e57fc551a240764e3bcdcaf2165272035ba9690e718087ed56b5d9123c46",
+      "manifest_sha256": "f323e57fc551a240764e3bcdcaf2165272035ba9690e718087ed56b5d9123c46",
+      "equal": true
+    },
+    {
+      "old_path": "ignition/deployments/chain-1/deployed_addresses.json",
+      "path": "contracts/ignition/deployments/chain-1/deployed_addresses.json",
+      "sha256": "e7334fddb9a4d4d80921aba5b7c963d869dd8cf9db21ccb5dbd8a1a6239d9d72",
+      "manifest_sha256": "e7334fddb9a4d4d80921aba5b7c963d869dd8cf9db21ccb5dbd8a1a6239d9d72",
+      "equal": true
+    },
+    {
+      "old_path": "ignition/deployments/chain-1/journal.jsonl",
+      "path": "contracts/ignition/deployments/chain-1/journal.jsonl",
+      "sha256": "f81740e9d0241b884e843653d69ffd7b745671c15667e6c86c24063f3b4d900a",
+      "manifest_sha256": "f81740e9d0241b884e843653d69ffd7b745671c15667e6c86c24063f3b4d900a",
+      "equal": true
+    },
+    {
+      "old_path": "ignition/deployments/chain-11155111/artifacts/HoneypotCheckerModule#HoneypotChecker.dbg.json",
+      "path": "contracts/ignition/deployments/chain-11155111/artifacts/HoneypotCheckerModule#HoneypotChecker.dbg.json",
+      "sha256": "e5979f5f415155b7b7051d20f70057ccbce6dff98a7f7051bae5816a9db89fac",
+      "manifest_sha256": "e5979f5f415155b7b7051d20f70057ccbce6dff98a7f7051bae5816a9db89fac",
+      "equal": true
+    },
+    {
+      "old_path": "ignition/deployments/chain-11155111/artifacts/HoneypotCheckerModule#HoneypotChecker.json",
+      "path": "contracts/ignition/deployments/chain-11155111/artifacts/HoneypotCheckerModule#HoneypotChecker.json",
+      "sha256": "e6ae6c57bff73e608cc0f1938fa54bfcaec8ec5dc4a4ccdfe7079d91d2c202ef",
+      "manifest_sha256": "e6ae6c57bff73e608cc0f1938fa54bfcaec8ec5dc4a4ccdfe7079d91d2c202ef",
+      "equal": true
+    },
+    {
+      "old_path": "ignition/deployments/chain-11155111/build-info/55eb2c5abedae6ebafb8dd8c43d739a9.json",
+      "path": "contracts/ignition/deployments/chain-11155111/build-info/55eb2c5abedae6ebafb8dd8c43d739a9.json",
+      "sha256": "f323e57fc551a240764e3bcdcaf2165272035ba9690e718087ed56b5d9123c46",
+      "manifest_sha256": "f323e57fc551a240764e3bcdcaf2165272035ba9690e718087ed56b5d9123c46",
+      "equal": true
+    },
+    {
+      "old_path": "ignition/deployments/chain-11155111/deployed_addresses.json",
+      "path": "contracts/ignition/deployments/chain-11155111/deployed_addresses.json",
+      "sha256": "e7334fddb9a4d4d80921aba5b7c963d869dd8cf9db21ccb5dbd8a1a6239d9d72",
+      "manifest_sha256": "e7334fddb9a4d4d80921aba5b7c963d869dd8cf9db21ccb5dbd8a1a6239d9d72",
+      "equal": true
+    },
+    {
+      "old_path": "ignition/deployments/chain-11155111/journal.jsonl",
+      "path": "contracts/ignition/deployments/chain-11155111/journal.jsonl",
+      "sha256": "b6d04cdfc528759e9a79d8c71e793189e8065ed32b31566d4d9996e1101fdcd1",
+      "manifest_sha256": "b6d04cdfc528759e9a79d8c71e793189e8065ed32b31566d4d9996e1101fdcd1",
+      "equal": true
+    }
+  ],
+  "deployed_addresses": {
+    "chain-1": {
+      "HoneypotCheckerModule#HoneypotChecker": "0x8243dBeA5caD296B9e72a6ed557D7E0fEBee13eD"
+    },
+    "chain-11155111": {
+      "HoneypotCheckerModule#HoneypotChecker": "0x8243dBeA5caD296B9e72a6ed557D7E0fEBee13eD"
+    }
+  },
+  "deployed_addresses_read": "offline, from contracts/ignition/deployments/<chain>/deployed_addresses.json; no network call"
+}

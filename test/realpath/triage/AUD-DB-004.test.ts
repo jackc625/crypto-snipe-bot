@@ -88,7 +88,8 @@ describe('AUD-DB-004 and AUD-DB-021: a landed buy has no durable record until it
             what: 'the first two target blocks passing without the buy',
         });
         // Then a builder includes it.
-        const buySubmits = (): SubmitEntry[] => entries.filter((e): e is SubmitEntry => e.kind === 'submit' && e.from.toLowerCase() === wallet && e.nonce === nonce);
+        const buySubmits = (): SubmitEntry[] =>
+            entries.filter((e): e is SubmitEntry => e.kind === 'submit' && e.from.toLowerCase() === wallet && e.nonce === nonce);
         let landedAt = -1;
         let rowsWhenLanded = -1;
         let landedHash = '';
@@ -145,7 +146,9 @@ describe('AUD-DB-004 and AUD-DB-021: a landed buy has no durable record until it
         expect(entries[recordIdx]).toMatchObject({ kind: 'db', table: 'buy_intents', op: 'insert', row: { token, state: 'claimed' } });
         expect(recordIdx).toBeLessThan(firstSubmitIdx);
         expect(recordIdx).toBeLessThan(tradesInsertIdx);
-        const hashRecordedIdx = entries.findIndex((e) => e.kind === 'db' && e.table === 'buy_intents' && e.op === 'update' && rowText(e.row).includes(first.hash.toLowerCase()));
+        const hashRecordedIdx = entries.findIndex(
+            (e) => e.kind === 'db' && e.table === 'buy_intents' && e.op === 'update' && rowText(e.row).includes(first.hash.toLowerCase()),
+        );
         expect(hashRecordedIdx).toBeGreaterThan(recordIdx);
         expect(hashRecordedIdx).toBeLessThan(firstSubmitIdx);
         // INTEGER columns arrive as BigInt in the capture (safeIntegers).
@@ -162,12 +165,17 @@ describe('AUD-DB-004 and AUD-DB-021: a landed buy has no durable record until it
         expect(lastRelayIdx).toBeLessThan(tradesInsertIdx);
         expect(rowDuringHold).toBe(false);
         expect(rowsWhenLanded).toBe(0);
-        expect(entries[tradesInsertIdx]).toMatchObject({ kind: 'db', table: 'trades', op: 'insert', row: { token, action: 'buy', status: 'pending', tx_hash: landedHash } });
+        expect(entries[tradesInsertIdx]).toMatchObject({
+            kind: 'db',
+            table: 'trades',
+            op: 'insert',
+            row: { token, action: 'buy', status: 'pending', tx_hash: landedHash },
+        });
         expect(buyRow(sc)?.status).toBe('pending');
         expect(opLogged('exit.monitor.started')).toBe(true);
     });
 
-    it('synchronous-normal: the connection that wrote a real buy\'s position record runs at PRAGMA synchronous NORMAL in WAL mode', async (ctx) => {
+    it("synchronous-normal: the connection that wrote a real buy's position record runs at PRAGMA synchronous NORMAL in WAL mode", async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
         await listen(sc);
         await buyAndMine(sc);

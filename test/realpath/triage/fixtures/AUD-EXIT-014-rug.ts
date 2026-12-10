@@ -42,7 +42,9 @@ const POOL = new Interface([
 /** Uniswap V3 fee tier to tick spacing (the factory defaults; the scenario launches full range). */
 const V3_TICK_SPACING: Record<number, number> = { 100: 1, 500: 10, 3000: 60, 10000: 200 };
 
-const ROUTER = new Interface(['function removeLiquidityETH(address token, uint256 liquidity, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline) returns (uint256 amountToken, uint256 amountETH)']);
+const ROUTER = new Interface([
+    'function removeLiquidityETH(address token, uint256 liquidity, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline) returns (uint256 amountToken, uint256 amountETH)',
+]);
 const PAIR = new Interface([
     'function totalSupply() view returns (uint256)',
     'event Transfer(address indexed from, address indexed to, uint256 value)',
@@ -52,7 +54,12 @@ const PAIR = new Interface([
 
 /** The pair's LP totalSupply as the node answers it (read straight from the node, not via ethers). */
 export async function lpTotalSupply(sc: Scenario): Promise<bigint> {
-    const reply = (await sc.node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: sc.pair, data: PAIR.encodeFunctionData('totalSupply') }, 'latest'] })) as { result?: string; error?: unknown };
+    const reply = (await sc.node.handle({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'eth_call',
+        params: [{ to: sc.pair, data: PAIR.encodeFunctionData('totalSupply') }, 'latest'],
+    })) as { result?: string; error?: unknown };
     if (typeof reply.result !== 'string') throw new Error(`lpTotalSupply: the pair did not answer totalSupply: ${JSON.stringify(reply.error)}`);
     return PAIR.decodeFunctionResult('totalSupply', reply.result)[0] as bigint;
 }
@@ -76,8 +83,14 @@ export async function pullLiquidity(sc: Scenario, opts: { removeBps: bigint }): 
     const outWeth = (reserves.weth * liquidity) / supply;
     const outToken = (reserves.token * liquidity) / supply;
     const raw = await deployer.signTransaction({
-        chainId: node.chainId, nonce: node.minedCount(deployer.address), to: sc.dex.routerAddress, value: 0n, gasLimit: 300_000n, type: 2,
-        maxFeePerGas: 200_000_000_000n, maxPriorityFeePerGas: 2_000_000_000n,
+        chainId: node.chainId,
+        nonce: node.minedCount(deployer.address),
+        to: sc.dex.routerAddress,
+        value: 0n,
+        gasLimit: 300_000n,
+        type: 2,
+        maxFeePerGas: 200_000_000_000n,
+        maxPriorityFeePerGas: 2_000_000_000n,
         data: ROUTER.encodeFunctionData('removeLiquidityETH', [token, liquidity, 0n, 0n, deployer.address, BigInt(Math.floor(Date.now() / 1000) + 600)]),
     });
     const hash = node.addForeignTransaction(raw);
@@ -100,7 +113,12 @@ export async function pullLiquidity(sc: Scenario, opts: { removeBps: bigint }): 
 
 /** One eth_call answer straight from the node (not via ethers). */
 async function poolRead(sc: Scenario, fn: 'liquidity' | 'token0'): Promise<string | bigint> {
-    const reply = (await sc.node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: sc.pair, data: POOL.encodeFunctionData(fn) }, 'latest'] })) as { result?: string; error?: unknown };
+    const reply = (await sc.node.handle({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'eth_call',
+        params: [{ to: sc.pair, data: POOL.encodeFunctionData(fn) }, 'latest'],
+    })) as { result?: string; error?: unknown };
     if (typeof reply.result !== 'string') throw new Error(`pullV3Liquidity: the pool did not answer ${fn}: ${JSON.stringify(reply.error)}`);
     return POOL.decodeFunctionResult(fn, reply.result)[0] as string | bigint;
 }
@@ -116,7 +134,8 @@ export interface V3LiquidityPull {
 
 /** The deployer removes `removeBps` (of 10000) of the pool's liquidity through the NPM (see the header). */
 export async function pullV3Liquidity(sc: Scenario, opts: { removeBps: bigint }): Promise<V3LiquidityPull> {
-    if (sc.dex.dexType !== 'v3' || sc.chain !== 'eth' || sc.dex.name !== 'uniswap-v3') throw new Error('pullV3Liquidity: an ETH Uniswap V3 scenario is required');
+    if (sc.dex.dexType !== 'v3' || sc.chain !== 'eth' || sc.dex.name !== 'uniswap-v3')
+        throw new Error('pullV3Liquidity: an ETH Uniswap V3 scenario is required');
     const { node, reserves, pair, weth } = sc;
     const deployer = new Wallet(ethers.id(`realpath.deployer.${sc.chain}`));
     if (node.minedCount(deployer.address) < 1) throw new Error('pullV3Liquidity: the deployer never launched the pool (fire the launch first)');
@@ -137,8 +156,15 @@ export async function pullV3Liquidity(sc: Scenario, opts: { removeBps: bigint })
         ],
     ]);
     const raw = await deployer.signTransaction({
-        chainId: node.chainId, nonce: node.minedCount(deployer.address), to: ETH_V3_NPM, value: 0n, gasLimit: 400_000n, type: 2,
-        maxFeePerGas: 200_000_000_000n, maxPriorityFeePerGas: 2_000_000_000n, data,
+        chainId: node.chainId,
+        nonce: node.minedCount(deployer.address),
+        to: ETH_V3_NPM,
+        value: 0n,
+        gasLimit: 400_000n,
+        type: 2,
+        maxFeePerGas: 200_000_000_000n,
+        maxPriorityFeePerGas: 2_000_000_000n,
+        data,
     });
     const hash = node.addForeignTransaction(raw);
     reserves.weth -= outWeth;

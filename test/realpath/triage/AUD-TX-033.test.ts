@@ -34,7 +34,8 @@ const DEAD = '0x000000000000000000000000000000000000dead';
 const LOCKER_CODE = '0x608060405234801561001057600080fd5b50600436106100365760003560e01c8063';
 
 function deployLockers(sc: Scenario): void {
-    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3]) if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, LOCKER_CODE);
+    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3])
+        if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, LOCKER_CODE);
 }
 
 /** The boot's own steps, in its order (src/bot.ts startMultiChainBot). */
@@ -45,33 +46,37 @@ async function bootSteps(sc: Scenario): Promise<void> {
 }
 
 describe('AUD-TX-033: the first WebSocket connection has no opening deadline', () => {
-    it('stalled-first-handshake-silent: a boot whose first WebSocket handshake stalls gives no timeout, no reconnect and no lifecycle event', { timeout: 90_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
-        deployLockers(sc);
-        await listen(sc);
-        await buyAndMine(sc);
-        await waitAntiRugArmed(sc);
+    it(
+        'stalled-first-handshake-silent: a boot whose first WebSocket handshake stalls gives no timeout, no reconnect and no lifecycle event',
+        { timeout: 90_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
+            deployLockers(sc);
+            await listen(sc);
+            await buyAndMine(sc);
+            await waitAntiRugArmed(sc);
 
-        sc.node.hangSocketOpens(true);
-        const fromLog = recordedLogs().length;
-        await restartGraph(sc);
-        deployLockers(sc);
-        await bootSteps(sc);
-        await stepFor(20_000, 50);
-        // Setup facts: the restarted bot resumed the position with anti-rug, and its first socket never opened.
-        expect(opEntries('antirug.register', fromLog)).toHaveLength(1);
-        expect(sc.node.openSocketCount).toBe(0);
+            sc.node.hangSocketOpens(true);
+            const fromLog = recordedLogs().length;
+            await restartGraph(sc);
+            deployLockers(sc);
+            await bootSteps(sc);
+            await stepFor(20_000, 50);
+            // Setup facts: the restarted bot resumed the position with anti-rug, and its first socket never opened.
+            expect(opEntries('antirug.register', fromLog)).toHaveLength(1);
+            expect(sc.node.openSocketCount).toBe(0);
 
-        const owner = sc.ctx.wsOwner!;
-        // closes-finding: AUD-TX-033
-        fixedBug(ctx, 'AUD-TX-033', {
-            claim: 'stalled-first-handshake-silent',
-            correct: { initialConnectTimeouts: 1, ownerReconnecting: true, antiRugDisconnected: true },
-            actual: {
-                initialConnectTimeouts: opEntries('ws.connect.timeout', fromLog).filter((o) => o.initial === true).length,
-                ownerReconnecting: owner.reconnecting,
-                antiRugDisconnected: opLogged('antirug.ws.disconnected', fromLog),
-            },
-        });
-    });
+            const owner = sc.ctx.wsOwner!;
+            // closes-finding: AUD-TX-033
+            fixedBug(ctx, 'AUD-TX-033', {
+                claim: 'stalled-first-handshake-silent',
+                correct: { initialConnectTimeouts: 1, ownerReconnecting: true, antiRugDisconnected: true },
+                actual: {
+                    initialConnectTimeouts: opEntries('ws.connect.timeout', fromLog).filter((o) => o.initial === true).length,
+                    ownerReconnecting: owner.reconnecting,
+                    antiRugDisconnected: opLogged('antirug.ws.disconnected', fromLog),
+                },
+            });
+        },
+    );
 });

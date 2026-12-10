@@ -29,7 +29,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { expect } from 'vitest';
 
 /** One proven sub-claim, as stored on ctx.task.meta.knownBugs. */
-export interface KnownBugRecord {
+interface KnownBugRecord {
     id: string;
     claim: string;
     /** What correct behavior would give (`correct`), BigInt as text. */
@@ -92,10 +92,15 @@ function usage(id: unknown, message: string): Error {
  */
 export function knownBug<T>(ctx: KnownBugContext, id: string, spec: KnownBugSpec<T>): void {
     // Usage errors first: a malformed marker must never pass as a proof.
-    if (!ctx || !ctx.task || typeof ctx.task.meta !== 'object' || ctx.task.meta === null) throw usage(id, 'the first argument must be the test context (it callback ctx)');
-    if (typeof id !== 'string' || !ID_RE.test(id)) throw usage(id, `the id must be a finding ID such as AUD-BUY-002 (or HARNESS-SELFTEST), got ${JSON.stringify(id)}`);
+    if (!ctx || !ctx.task || typeof ctx.task.meta !== 'object' || ctx.task.meta === null)
+        throw usage(id, 'the first argument must be the test context (it callback ctx)');
+    if (typeof id !== 'string' || !ID_RE.test(id))
+        throw usage(id, `the id must be a finding ID such as AUD-BUY-002 (or HARNESS-SELFTEST), got ${JSON.stringify(id)}`);
     if (typeof spec?.claim !== 'string' || !CLAIM_RE.test(spec.claim) || spec.claim.length > CLAIM_MAX) {
-        throw usage(id, `claim must be a short kebab-case literal (a-z, 0-9, single hyphens, at most ${CLAIM_MAX} characters), got ${JSON.stringify(spec?.claim)}`);
+        throw usage(
+            id,
+            `claim must be a short kebab-case literal (a-z, 0-9, single hyphens, at most ${CLAIM_MAX} characters), got ${JSON.stringify(spec?.claim)}`,
+        );
     }
     for (const k of ['expectedPlain', 'actualPlain'] as const) {
         if (typeof spec[k] !== 'string' || spec[k].trim() === '') throw usage(id, `${k} must be a short plain sentence for the operator report`);

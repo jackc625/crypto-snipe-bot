@@ -45,14 +45,22 @@ interface Run {
  * Send one public transaction from the bot wallet inside its real wallet lock and settle it there.
  * `fees`: EIP-1559 maxFee/tip in gwei, or a legacy gasPrice.
  */
-async function sendAndSettle(sc: Scenario, fees: { maxFee: bigint; tip: bigint } | { gasPrice: bigint }, opts: Parameters<TxSettleModule['settleUnderLock']>[4] = {}, leg: 'buy' | 'sell' | 'antirug-sell' = 'buy'): Promise<Run> {
+async function sendAndSettle(
+    sc: Scenario,
+    fees: { maxFee: bigint; tip: bigint } | { gasPrice: bigint },
+    opts: Parameters<TxSettleModule['settleUnderLock']>[4] = {},
+    leg: 'buy' | 'sell' | 'antirug-sell' = 'buy',
+): Promise<Run> {
     const { settle, lock } = await graphModules();
     let sentResolve!: (tx: TransactionResponse) => void;
     const sentP = new Promise<TransactionResponse>((r) => (sentResolve = r));
     let done = false;
     let value: unknown;
     const result = lock.withNonceLock(sc.ctx.chain.name, sc.ctx.wallet.address, async () => {
-        const fee = 'gasPrice' in fees ? { type: 0, gasPrice: fees.gasPrice * GWEI } : { type: 2, maxFeePerGas: fees.maxFee * GWEI, maxPriorityFeePerGas: fees.tip * GWEI };
+        const fee =
+            'gasPrice' in fees
+                ? { type: 0, gasPrice: fees.gasPrice * GWEI }
+                : { type: 2, maxFeePerGas: fees.maxFee * GWEI, maxPriorityFeePerGas: fees.tip * GWEI };
         const tx = await sc.ctx.wallet.sendTransaction({ to: TARGET, value: parseEther('0.001'), gasLimit: 21_000n, ...fee });
         sentResolve(tx);
         return settle.settleUnderLock(tx, sc.ctx.wallet, sc.ctx, leg, opts);
@@ -96,7 +104,9 @@ function opCount(op: string): number {
 }
 
 function alertsMatching(re: RegExp): string[] {
-    return recordedAlerts().map((a) => String(a.message)).filter((m) => re.test(m));
+    return recordedAlerts()
+        .map((a) => String(a.message))
+        .filter((m) => re.test(m));
 }
 
 describe('settleUnderLock (plan 24-12 Task 10, D-04, D-05)', () => {
@@ -116,7 +126,17 @@ describe('settleUnderLock (plan 24-12 Task 10, D-04, D-05)', () => {
         const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n });
         sc.node.neverMine(run.sent.hash);
         const o = run.sent;
-        const raw = await sc.wallet.signTransaction({ type: 2, chainId: o.chainId, nonce: o.nonce, to: o.to!, data: o.data, value: o.value, gasLimit: o.gasLimit, maxFeePerGas: (o.maxFeePerGas! * 12n) / 10n, maxPriorityFeePerGas: (o.maxPriorityFeePerGas! * 12n) / 10n });
+        const raw = await sc.wallet.signTransaction({
+            type: 2,
+            chainId: o.chainId,
+            nonce: o.nonce,
+            to: o.to!,
+            data: o.data,
+            value: o.value,
+            gasLimit: o.gasLimit,
+            maxFeePerGas: (o.maxFeePerGas! * 12n) / 10n,
+            maxPriorityFeePerGas: (o.maxPriorityFeePerGas! * 12n) / 10n,
+        });
         const copy = sc.node.addForeignTransaction(raw);
         sc.node.mine({ include: [copy] });
         await blocksUntil(sc, run.done, 60_000);
@@ -129,30 +149,44 @@ describe('settleUnderLock (plan 24-12 Task 10, D-04, D-05)', () => {
         const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n });
         sc.node.neverMine(run.sent.hash);
         const o = run.sent;
-        const raw = await sc.wallet.signTransaction({ type: 2, chainId: o.chainId, nonce: o.nonce, to: labelAddress('tx-settle.other'), data: '0x', value: 1n, gasLimit: 21_000n, maxFeePerGas: 40n * GWEI, maxPriorityFeePerGas: 3n * GWEI });
+        const raw = await sc.wallet.signTransaction({
+            type: 2,
+            chainId: o.chainId,
+            nonce: o.nonce,
+            to: labelAddress('tx-settle.other'),
+            data: '0x',
+            value: 1n,
+            gasLimit: 21_000n,
+            maxFeePerGas: 40n * GWEI,
+            maxPriorityFeePerGas: 3n * GWEI,
+        });
         const other = sc.node.addForeignTransaction(raw);
         sc.node.mine({ include: [other] });
         await blocksUntil(sc, run.done, 60_000);
         expect(run.value()).toMatchObject({ kind: 'nonce-consumed', nonce: o.nonce, hash: other });
     });
 
-    it('(4) stuck then replaced: still unmined at PUBLIC_TX_WAIT_MS, it is resent on the same nonce with both fee fields >= 1.125 x, and the replacement mining settles it', { timeout: 60_000 }, async () => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n });
-        sc.node.neverMine(run.sent.hash);
-        await blocksUntil(sc, () => walletSends(sc).length === 2, 90_000);
-        const [orig, repl] = walletSends(sc);
-        expect(repl.nonce).toBe(orig.nonce);
-        expect(repl.data).toBe(orig.data);
-        expect(repl.maxFeePerGas! * 8n).toBeGreaterThanOrEqual(orig.maxFeePerGas! * 9n);
-        expect(repl.maxPriorityFeePerGas! * 8n).toBeGreaterThanOrEqual(orig.maxPriorityFeePerGas! * 9n);
-        expect(repl.maxFeePerGas!).toBeLessThanOrEqual(sc.ctx.chain.gas.maxGasPriceWei);
-        expect(alertsMatching(/TX REPLACED/)).toHaveLength(1);
-        expect(run.done()).toBe(false);
-        sc.node.mine({ include: [repl.hash!] });
-        await blocksUntil(sc, run.done, 60_000);
-        expect(run.value()).toMatchObject({ kind: 'mined', hash: repl.hash, replaced: true });
-    });
+    it(
+        '(4) stuck then replaced: still unmined at PUBLIC_TX_WAIT_MS, it is resent on the same nonce with both fee fields >= 1.125 x, and the replacement mining settles it',
+        { timeout: 60_000 },
+        async () => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n });
+            sc.node.neverMine(run.sent.hash);
+            await blocksUntil(sc, () => walletSends(sc).length === 2, 90_000);
+            const [orig, repl] = walletSends(sc);
+            expect(repl.nonce).toBe(orig.nonce);
+            expect(repl.data).toBe(orig.data);
+            expect(repl.maxFeePerGas! * 8n).toBeGreaterThanOrEqual(orig.maxFeePerGas! * 9n);
+            expect(repl.maxPriorityFeePerGas! * 8n).toBeGreaterThanOrEqual(orig.maxPriorityFeePerGas! * 9n);
+            expect(repl.maxFeePerGas!).toBeLessThanOrEqual(sc.ctx.chain.gas.maxGasPriceWei);
+            expect(alertsMatching(/TX REPLACED/)).toHaveLength(1);
+            expect(run.done()).toBe(false);
+            sc.node.mine({ include: [repl.hash!] });
+            await blocksUntil(sc, run.done, 60_000);
+            expect(run.value()).toMatchObject({ kind: 'mined', hash: repl.hash, replaced: true });
+        },
+    );
 
     it('(5) legacy fee market (BSC-shaped): stuck then replaced with gasPrice >= 1.125 x the previous bid', { timeout: 60_000 }, async () => {
         const sc = await createScenario({ chain: 'bsc', dexType: 'v2' });
@@ -170,40 +204,49 @@ describe('settleUnderLock (plan 24-12 Task 10, D-04, D-05)', () => {
         expect(run.value()).toMatchObject({ kind: 'mined', hash: repl.hash });
     });
 
-    it('(6) stuck at the ceiling (base fee above ETH_MAX_GAS_PRICE_GWEI) keeps the lock and alerts; when the fee falls a valid replacement is sent and its mining recovers the wallet', { timeout: 60_000 }, async () => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const { lock } = await graphModules();
-        const run = await sendAndSettle(sc, { maxFee: 60n, tip: 2n });
-        sc.node.neverMine(run.sent.hash);
-        sc.node.mine({ include: [], baseFeePerGas: 150n * GWEI });
-        await blocksUntil(sc, () => alertsMatching(/WALLET STUCK/).length > 0, 90_000, 150n);
-        expect(walletSends(sc)).toHaveLength(1);
-        expect(opCount('tx.stuck.ceiling')).toBe(1);
-        expect(alertsMatching(/WALLET STUCK/)[0]).toContain('ETH_MAX_GAS_PRICE_GWEI');
-        // Two more minutes at the high fee: no replacement, no repeated alert (at most once per 10 x the bound), lock kept.
-        await blocksUntil(sc, () => false, 120_000, 150n);
-        expect(walletSends(sc)).toHaveLength(1);
-        expect(alertsMatching(/WALLET STUCK/)).toHaveLength(1);
-        expect(run.done()).toBe(false);
-        // The fee falls: the next block's re-check sends a valid replacement.
-        await blocksUntil(sc, () => walletSends(sc).length === 2, 60_000, 20n);
-        const [orig, repl] = walletSends(sc);
-        expect(repl.maxFeePerGas! * 8n).toBeGreaterThanOrEqual(orig.maxFeePerGas! * 9n);
-        expect(lock.getStuckWallets()).toHaveLength(1);
-        sc.node.mine({ include: [repl.hash!] });
-        await blocksUntil(sc, run.done, 60_000, 20n);
-        expect(run.value()).toMatchObject({ kind: 'mined', hash: repl.hash });
-        expect(lock.getStuckWallets()).toEqual([]);
-        expect(alertsMatching(/WALLET RECOVERED/)).toHaveLength(1);
-    });
+    it(
+        '(6) stuck at the ceiling (base fee above ETH_MAX_GAS_PRICE_GWEI) keeps the lock and alerts; when the fee falls a valid replacement is sent and its mining recovers the wallet',
+        { timeout: 60_000 },
+        async () => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const { lock } = await graphModules();
+            const run = await sendAndSettle(sc, { maxFee: 60n, tip: 2n });
+            sc.node.neverMine(run.sent.hash);
+            sc.node.mine({ include: [], baseFeePerGas: 150n * GWEI });
+            await blocksUntil(sc, () => alertsMatching(/WALLET STUCK/).length > 0, 90_000, 150n);
+            expect(walletSends(sc)).toHaveLength(1);
+            expect(opCount('tx.stuck.ceiling')).toBe(1);
+            expect(alertsMatching(/WALLET STUCK/)[0]).toContain('ETH_MAX_GAS_PRICE_GWEI');
+            // Two more minutes at the high fee: no replacement, no repeated alert (at most once per 10 x the bound), lock kept.
+            await blocksUntil(sc, () => false, 120_000, 150n);
+            expect(walletSends(sc)).toHaveLength(1);
+            expect(alertsMatching(/WALLET STUCK/)).toHaveLength(1);
+            expect(run.done()).toBe(false);
+            // The fee falls: the next block's re-check sends a valid replacement.
+            await blocksUntil(sc, () => walletSends(sc).length === 2, 60_000, 20n);
+            const [orig, repl] = walletSends(sc);
+            expect(repl.maxFeePerGas! * 8n).toBeGreaterThanOrEqual(orig.maxFeePerGas! * 9n);
+            expect(lock.getStuckWallets()).toHaveLength(1);
+            sc.node.mine({ include: [repl.hash!] });
+            await blocksUntil(sc, run.done, 60_000, 20n);
+            expect(run.value()).toMatchObject({ kind: 'mined', hash: repl.hash });
+            expect(lock.getStuckWallets()).toEqual([]);
+            expect(alertsMatching(/WALLET RECOVERED/)).toHaveLength(1);
+        },
+    );
 
-    it('(7) a replacement\'s hash is passed to onSigned before the node receives it', { timeout: 60_000 }, async () => {
+    it("(7) a replacement's hash is passed to onSigned before the node receives it", { timeout: 60_000 }, async () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const seen: Array<{ hash: string; nonce: number; nodeHadIt: boolean; deadlineTs?: number }> = [];
-        const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n }, {
-            deadlineTs: 1_800_000_000,
-            onSigned: (hash, nonce, validity) => seen.push({ hash, nonce, nodeHadIt: sc.node.statusOf(hash) !== undefined, deadlineTs: validity.deadlineTs }),
-        });
+        const run = await sendAndSettle(
+            sc,
+            { maxFee: 30n, tip: 2n },
+            {
+                deadlineTs: 1_800_000_000,
+                onSigned: (hash, nonce, validity) =>
+                    seen.push({ hash, nonce, nodeHadIt: sc.node.statusOf(hash) !== undefined, deadlineTs: validity.deadlineTs }),
+            },
+        );
         sc.node.neverMine(run.sent.hash);
         await blocksUntil(sc, () => walletSends(sc).length === 2, 90_000);
         const repl = walletSends(sc)[1];
@@ -216,12 +259,16 @@ describe('settleUnderLock (plan 24-12 Task 10, D-04, D-05)', () => {
     it('(8) a throwing onSigned sends nothing, alerts, and keeps the lock until the nonce settles', { timeout: 60_000 }, async () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         let calls = 0;
-        const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n }, {
-            onSigned: () => {
-                calls += 1;
-                throw new Error('intent row write refused');
+        const run = await sendAndSettle(
+            sc,
+            { maxFee: 30n, tip: 2n },
+            {
+                onSigned: () => {
+                    calls += 1;
+                    throw new Error('intent row write refused');
+                },
             },
-        });
+        );
         await blocksUntil(sc, () => calls > 0, 90_000);
         await blocksUntil(sc, () => false, 24_000);
         expect(walletSends(sc)).toHaveLength(1);
@@ -234,49 +281,63 @@ describe('settleUnderLock (plan 24-12 Task 10, D-04, D-05)', () => {
         expect(run.value()).toMatchObject({ kind: 'mined', hash: run.sent.hash });
     });
 
-    it('(9) getStuckWallets and GET /health list the stuck wallet with its nonce and hash, a lock-wait timeout on it names the stuck nonce, and the mark is dropped on recovery', { timeout: 60_000 }, async () => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { NONCE_LOCK_WAIT_MS: '400000', ...(await dashboardOverrides()) } });
-        const { dash, cookie } = await openDashboard(sc);
-        // Plan 24-28 Task 2 (AUD-API-026, IN-36): the quarantine is served behind the session, at /api/health/detail.
-        const health = async (): Promise<unknown> => ((await stepUntil(dash.request('GET', '/api/health/detail', { cookie }))).body as { stuckWallets: unknown }).stuckWallets;
-        expect(await health()).toEqual([]);
-        const { lock } = await graphModules();
-        const run = await sendAndSettle(sc, { maxFee: 60n, tip: 2n });
-        sc.node.mine({ include: [], baseFeePerGas: 150n * GWEI });
-        await blocksUntil(sc, () => lock.getStuckWallets().length > 0, 90_000, 150n);
-        const [mark] = lock.getStuckWallets();
-        expect(mark).toMatchObject({ chain: 'eth', wallet: sc.ctx.wallet.address.toLowerCase(), nonce: run.sent.nonce, hash: run.sent.hash });
-        expect(mark.reason).toContain('ETH_MAX_GAS_PRICE_GWEI');
-        expect(await health()).toEqual([mark]);
-        // A later op for the wallet waits its bound and is dropped; its alert names the stuck nonce.
-        const probe = lock.withNonceLock(sc.ctx.chain.name, sc.ctx.wallet.address, async () => 'ran');
-        let probeErr: unknown;
-        probe.catch((e) => (probeErr = e));
-        await blocksUntil(sc, () => probeErr !== undefined, 430_000, 150n);
-        expect(String((probeErr as Error).message)).toContain('wait timeout');
-        expect(alertsMatching(new RegExp(`STUCK behind nonce ${run.sent.nonce} \\(transaction ${run.sent.hash}`))).toHaveLength(1);
-        // The original mines once the fee falls: the mark is dropped.
-        sc.node.mine({ include: [run.sent.hash], baseFeePerGas: 20n * GWEI });
-        await blocksUntil(sc, run.done, 60_000, 20n);
-        expect(run.value()).toMatchObject({ kind: 'mined', hash: run.sent.hash });
-        expect(lock.getStuckWallets()).toEqual([]);
-        expect(await health()).toEqual([]);
-    });
+    it(
+        '(9) getStuckWallets and GET /health list the stuck wallet with its nonce and hash, a lock-wait timeout on it names the stuck nonce, and the mark is dropped on recovery',
+        { timeout: 60_000 },
+        async () => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { NONCE_LOCK_WAIT_MS: '400000', ...(await dashboardOverrides()) } });
+            const { dash, cookie } = await openDashboard(sc);
+            // Plan 24-28 Task 2 (AUD-API-026, IN-36): the quarantine is served behind the session, at /api/health/detail.
+            const health = async (): Promise<unknown> =>
+                ((await stepUntil(dash.request('GET', '/api/health/detail', { cookie }))).body as { stuckWallets: unknown }).stuckWallets;
+            expect(await health()).toEqual([]);
+            const { lock } = await graphModules();
+            const run = await sendAndSettle(sc, { maxFee: 60n, tip: 2n });
+            sc.node.mine({ include: [], baseFeePerGas: 150n * GWEI });
+            await blocksUntil(sc, () => lock.getStuckWallets().length > 0, 90_000, 150n);
+            const [mark] = lock.getStuckWallets();
+            expect(mark).toMatchObject({ chain: 'eth', wallet: sc.ctx.wallet.address.toLowerCase(), nonce: run.sent.nonce, hash: run.sent.hash });
+            expect(mark.reason).toContain('ETH_MAX_GAS_PRICE_GWEI');
+            expect(await health()).toEqual([mark]);
+            // A later op for the wallet waits its bound and is dropped; its alert names the stuck nonce.
+            const probe = lock.withNonceLock(sc.ctx.chain.name, sc.ctx.wallet.address, async () => 'ran');
+            let probeErr: unknown;
+            probe.catch((e) => (probeErr = e));
+            await blocksUntil(sc, () => probeErr !== undefined, 430_000, 150n);
+            expect(String((probeErr as Error).message)).toContain('wait timeout');
+            expect(alertsMatching(new RegExp(`STUCK behind nonce ${run.sent.nonce} \\(transaction ${run.sent.hash}`))).toHaveLength(1);
+            // The original mines once the fee falls: the mark is dropped.
+            sc.node.mine({ include: [run.sent.hash], baseFeePerGas: 20n * GWEI });
+            await blocksUntil(sc, run.done, 60_000, 20n);
+            expect(run.value()).toMatchObject({ kind: 'mined', hash: run.sent.hash });
+            expect(lock.getStuckWallets()).toEqual([]);
+            expect(await health()).toEqual([]);
+        },
+    );
 });
 
 /**
  * A priority waiter on the bot wallet, queued now through the graph's real withNonceLock with `op`.
  * `body` runs inside its turn (it reads the takeover grant there, as every exit acquisition body does).
  */
-async function queueWaiter(sc: Scenario, op: string, body: () => Promise<unknown> = async () => 'ran'): Promise<{ started(): boolean; done(): boolean; value(): unknown }> {
+async function queueWaiter(
+    sc: Scenario,
+    op: string,
+    body: () => Promise<unknown> = async () => 'ran',
+): Promise<{ started(): boolean; done(): boolean; value(): unknown }> {
     const { lock } = await graphModules();
     let started = false;
     let done = false;
     let value: unknown;
-    lock.withNonceLock(sc.ctx.chain.name, sc.ctx.wallet.address, async () => {
-        started = true;
-        return body();
-    }, { lane: 'priority', op }).then(
+    lock.withNonceLock(
+        sc.ctx.chain.name,
+        sc.ctx.wallet.address,
+        async () => {
+            started = true;
+            return body();
+        },
+        { lane: 'priority', op },
+    ).then(
         (v) => {
             done = true;
             value = v;
@@ -295,7 +356,11 @@ async function queueWaiter(sc: Scenario, op: string, body: () => Promise<unknown
  * the lender's bid through replacementBid's takeover mode, records the hash before the broadcast,
  * broadcasts it, and returns what it did. `before` runs first (to mine the stuck hash for a lost race).
  */
-function takerBody(sc: Scenario, seen: { grantNonce?: number; hash?: string; lostRace?: boolean; recordedBeforeNode?: boolean }, before?: () => void): () => Promise<unknown> {
+function takerBody(
+    sc: Scenario,
+    seen: { grantNonce?: number; hash?: string; lostRace?: boolean; recordedBeforeNode?: boolean },
+    before?: () => void,
+): () => Promise<unknown> {
     return async () => {
         const { settle } = await graphModules();
         const rec = await import('../../src/utils/mevStrategies/reconciliation');
@@ -312,7 +377,16 @@ function takerBody(sc: Scenario, seen: { grantNonce?: number; hash?: string; los
         }
         const r = rec.replacementBid(t.payload.previousBid, t.payload.previousBid, t.payload.ceilings, t.payload.feeMarket, { takeover: true });
         if (r.kind !== 'bid') throw new Error(`takerBody: no valid takeover bid (${r.field})`);
-        const raw = await sc.ctx.wallet.signTransaction({ type: 2, chainId: 1n, nonce: t.grant.nonce, to: labelAddress('tx-settle.antirug'), data: '0x', value: 0n, gasLimit: 21_000n, ...(r.bid as { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint }) });
+        const raw = await sc.ctx.wallet.signTransaction({
+            type: 2,
+            chainId: 1n,
+            nonce: t.grant.nonce,
+            to: labelAddress('tx-settle.antirug'),
+            data: '0x',
+            value: 0n,
+            gasLimit: 21_000n,
+            ...(r.bid as { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint }),
+        });
         const hash = Transaction.from(raw).hash!;
         t.payload.recordSigned(hash, t.grant.nonce, { token: labelAddress('tx-settle.token-t') });
         seen.recordedBeforeNode = sc.node.statusOf(hash) === undefined;
@@ -326,102 +400,153 @@ function takerBody(sc: Scenario, seen: { grantNonce?: number; hash?: string; los
 
 describe('settleUnderLock D-57 / D-58 takeover (plan 24-12 Task 10)', () => {
     // Each case: limit 60 s (same basis as above).
-    it('lend: an anti-rug waiter queued behind a settling buy is lent the nonce within one wake, below the ceiling, with no replacement of the buy; the taken hash mining returns preempted-by-antirug with one alert naming both', { timeout: 60_000 }, async () => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const recorded: Array<{ hash: string; takeover?: { by: string } }> = [];
-        const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n }, { onSigned: (hash, _n, v) => recorded.push({ hash, takeover: v.takeover }), token: labelAddress('tx-settle.token-u'), kind: 'buy' });
-        sc.node.neverMine(run.sent.hash);
-        // The settle has made its first chain read and is asleep in its per-block wait (next re-check
-        // at 12 s) before the waiter queues, so only the wake can lend within the bound below.
-        await blocksUntil(sc, () => false, 3_000);
-        expect(run.done()).toBe(false);
-        const queuedAt = Date.now();
-        const seen: { grantNonce?: number; hash?: string; recordedBeforeNode?: boolean } = {};
-        const taker = await queueWaiter(sc, 'antirug.sell', takerBody(sc, seen));
-        await blocksUntil(sc, taker.done, 30_000);
-        expect(taker.value()).toBe('taken');
-        // Within one wake: under 2 s of fake time, so the queueing itself woke the settle (one eth
-        // per-block re-check is 12 s; a settle that saw the waiter only at its next re-check fails
-        // here), and well before the buy's 60 s wait bound; no replacement of the buy was signed.
-        expect(Date.now() - queuedAt).toBeLessThan(2_000);
-        expect(seen.grantNonce).toBe(run.sent.nonce);
-        const [, takeover] = walletSends(sc);
-        expect(walletSends(sc)).toHaveLength(2);
-        expect(takeover.hash).toBe(seen.hash);
-        expect(takeover.maxFeePerGas! * 8n).toBeGreaterThanOrEqual(run.sent.maxFeePerGas! * 9n);
-        expect(takeover.maxPriorityFeePerGas! * 8n).toBeGreaterThanOrEqual(run.sent.maxPriorityFeePerGas! * 9n);
-        expect(seen.recordedBeforeNode).toBe(true);
-        expect(recorded).toEqual([{ hash: seen.hash, takeover: { by: 'antirug.sell' } }]);
-        await blocksUntil(sc, run.done, 30_000);
-        expect(run.value()).toMatchObject({ kind: 'preempted-by-antirug', nonce: run.sent.nonce, cancelledHashes: [run.sent.hash], takeoverHash: seen.hash, takenBy: 'antirug.sell' });
-        expect(opCount('tx.replaced.stuck')).toBe(0);
-        const both = alertsMatching(/TAKEN OVER BY ANTI-RUG/);
-        expect(both).toHaveLength(1);
-        expect(both[0]).toContain(run.sent.hash);
-        expect(both[0]).toContain(seen.hash!);
-    });
+    it(
+        'lend: an anti-rug waiter queued behind a settling buy is lent the nonce within one wake, below the ceiling, with no replacement of the buy; the taken hash mining returns preempted-by-antirug with one alert naming both',
+        { timeout: 60_000 },
+        async () => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const recorded: Array<{ hash: string; takeover?: { by: string } }> = [];
+            const run = await sendAndSettle(
+                sc,
+                { maxFee: 30n, tip: 2n },
+                { onSigned: (hash, _n, v) => recorded.push({ hash, takeover: v.takeover }), token: labelAddress('tx-settle.token-u'), kind: 'buy' },
+            );
+            sc.node.neverMine(run.sent.hash);
+            // The settle has made its first chain read and is asleep in its per-block wait (next re-check
+            // at 12 s) before the waiter queues, so only the wake can lend within the bound below.
+            await blocksUntil(sc, () => false, 3_000);
+            expect(run.done()).toBe(false);
+            const queuedAt = Date.now();
+            const seen: { grantNonce?: number; hash?: string; recordedBeforeNode?: boolean } = {};
+            const taker = await queueWaiter(sc, 'antirug.sell', takerBody(sc, seen));
+            await blocksUntil(sc, taker.done, 30_000);
+            expect(taker.value()).toBe('taken');
+            // Within one wake: under 2 s of fake time, so the queueing itself woke the settle (one eth
+            // per-block re-check is 12 s; a settle that saw the waiter only at its next re-check fails
+            // here), and well before the buy's 60 s wait bound; no replacement of the buy was signed.
+            expect(Date.now() - queuedAt).toBeLessThan(2_000);
+            expect(seen.grantNonce).toBe(run.sent.nonce);
+            const [, takeover] = walletSends(sc);
+            expect(walletSends(sc)).toHaveLength(2);
+            expect(takeover.hash).toBe(seen.hash);
+            expect(takeover.maxFeePerGas! * 8n).toBeGreaterThanOrEqual(run.sent.maxFeePerGas! * 9n);
+            expect(takeover.maxPriorityFeePerGas! * 8n).toBeGreaterThanOrEqual(run.sent.maxPriorityFeePerGas! * 9n);
+            expect(seen.recordedBeforeNode).toBe(true);
+            expect(recorded).toEqual([{ hash: seen.hash, takeover: { by: 'antirug.sell' } }]);
+            await blocksUntil(sc, run.done, 30_000);
+            expect(run.value()).toMatchObject({
+                kind: 'preempted-by-antirug',
+                nonce: run.sent.nonce,
+                cancelledHashes: [run.sent.hash],
+                takeoverHash: seen.hash,
+                takenBy: 'antirug.sell',
+            });
+            expect(opCount('tx.replaced.stuck')).toBe(0);
+            const both = alertsMatching(/TAKEN OVER BY ANTI-RUG/);
+            expect(both).toHaveLength(1);
+            expect(both[0]).toContain(run.sent.hash);
+            expect(both[0]).toContain(seen.hash!);
+        },
+    );
 
-    it('lost race: the stuck hash mines before the taker signs; the taker settles lost-race and the lender returns its own mined outcome', { timeout: 60_000 }, async () => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n });
-        const seen: { lostRace?: boolean } = {};
-        const taker = await queueWaiter(sc, 'antirug.sell', takerBody(sc, seen, () => sc.node.mine({ include: [run.sent.hash] })));
-        await blocksUntil(sc, () => taker.done() && run.done(), 30_000);
-        expect(taker.value()).toBe('lost-race');
-        expect(seen.lostRace).toBe(true);
-        expect(run.value()).toMatchObject({ kind: 'mined', hash: run.sent.hash });
-        expect(alertsMatching(/TAKEN OVER BY ANTI-RUG/)).toHaveLength(0);
-    });
+    it(
+        'lost race: the stuck hash mines before the taker signs; the taker settles lost-race and the lender returns its own mined outcome',
+        { timeout: 60_000 },
+        async () => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n });
+            const seen: { lostRace?: boolean } = {};
+            const taker = await queueWaiter(
+                sc,
+                'antirug.sell',
+                takerBody(sc, seen, () => sc.node.mine({ include: [run.sent.hash] })),
+            );
+            await blocksUntil(sc, () => taker.done() && run.done(), 30_000);
+            expect(taker.value()).toBe('lost-race');
+            expect(seen.lostRace).toBe(true);
+            expect(run.value()).toMatchObject({ kind: 'mined', hash: run.sent.hash });
+            expect(alertsMatching(/TAKEN OVER BY ANTI-RUG/)).toHaveLength(0);
+        },
+    );
 
-    it('lost race after signing: a taker whose prior hash (the settling transaction it took over) mines after the taker signed settles lost-race with that hash, never mined: that receipt is not the taker\'s landing', { timeout: 60_000 }, async () => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const priorNonce = sc.node.minedCount(sc.ctx.wallet.address);
-        // The lender's transaction reaches this node after the taker's, priced above it so the node
-        // admits it (a mempool that kept the lender's copy and mined it); the settle sees what it would
-        // on any node: a receipt for the prior hash and none for its own.
-        const priorRaw = await sc.wallet.signTransaction({ type: 2, chainId: 1n, nonce: priorNonce, to: labelAddress('tx-settle.lender'), data: '0x', value: 1n, gasLimit: 21_000n, maxFeePerGas: 60n * GWEI, maxPriorityFeePerGas: 6n * GWEI });
-        const priorHash = Transaction.from(priorRaw).hash!;
-        const run = await sendAndSettle(sc, { maxFee: 40n, tip: 3n }, { priorHashes: [priorHash] }, 'antirug-sell');
-        expect(run.sent.nonce).toBe(priorNonce);
-        sc.node.neverMine(run.sent.hash);
-        expect(sc.node.addForeignTransaction(priorRaw)).toBe(priorHash);
-        sc.node.mine({ include: [priorHash] });
-        await blocksUntil(sc, run.done, 30_000);
-        expect(run.value()).toMatchObject({ kind: 'lost-race', nonce: priorNonce, hash: priorHash });
-        expect(sc.node.statusOf(run.sent.hash)).not.toBe('mined');
-    });
+    it(
+        "lost race after signing: a taker whose prior hash (the settling transaction it took over) mines after the taker signed settles lost-race with that hash, never mined: that receipt is not the taker's landing",
+        { timeout: 60_000 },
+        async () => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const priorNonce = sc.node.minedCount(sc.ctx.wallet.address);
+            // The lender's transaction reaches this node after the taker's, priced above it so the node
+            // admits it (a mempool that kept the lender's copy and mined it); the settle sees what it would
+            // on any node: a receipt for the prior hash and none for its own.
+            const priorRaw = await sc.wallet.signTransaction({
+                type: 2,
+                chainId: 1n,
+                nonce: priorNonce,
+                to: labelAddress('tx-settle.lender'),
+                data: '0x',
+                value: 1n,
+                gasLimit: 21_000n,
+                maxFeePerGas: 60n * GWEI,
+                maxPriorityFeePerGas: 6n * GWEI,
+            });
+            const priorHash = Transaction.from(priorRaw).hash!;
+            const run = await sendAndSettle(sc, { maxFee: 40n, tip: 3n }, { priorHashes: [priorHash] }, 'antirug-sell');
+            expect(run.sent.nonce).toBe(priorNonce);
+            sc.node.neverMine(run.sent.hash);
+            expect(sc.node.addForeignTransaction(priorRaw)).toBe(priorHash);
+            sc.node.mine({ include: [priorHash] });
+            await blocksUntil(sc, run.done, 30_000);
+            expect(run.value()).toMatchObject({ kind: 'lost-race', nonce: priorNonce, hash: priorHash });
+            expect(sc.node.statusOf(run.sent.hash)).not.toBe('mined');
+        },
+    );
 
-    it('unused grant: a taker that signs nothing hands the nonce back; the settle keeps holding the lock and settles its own transaction', { timeout: 60_000 }, async () => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n });
-        const taker = await queueWaiter(sc, 'antirug.approve', async () => 'allowance-sufficient');
-        await blocksUntil(sc, taker.done, 30_000);
-        expect(taker.value()).toBe('allowance-sufficient');
-        expect(recordedLogs().filter((l) => l.obj?.op === 'tx.takeover.returned').map((l) => l.obj?.status)).toEqual(['unused']);
-        const routine = (await graphModules()).lock.withNonceLock(sc.ctx.chain.name, sc.ctx.wallet.address, async () => 'routine-ran');
-        let routineDone = false;
-        routine.then(() => (routineDone = true), () => (routineDone = true));
-        await blocksUntil(sc, () => false, 24_000);
-        expect(run.done()).toBe(false);
-        expect(routineDone).toBe(false);
-        expect(walletSends(sc)).toHaveLength(1);
-        sc.node.mine({ include: [run.sent.hash] });
-        await blocksUntil(sc, () => run.done() && routineDone, 30_000);
-        expect(run.value()).toMatchObject({ kind: 'mined', hash: run.sent.hash });
-    });
+    it(
+        'unused grant: a taker that signs nothing hands the nonce back; the settle keeps holding the lock and settles its own transaction',
+        { timeout: 60_000 },
+        async () => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n });
+            const taker = await queueWaiter(sc, 'antirug.approve', async () => 'allowance-sufficient');
+            await blocksUntil(sc, taker.done, 30_000);
+            expect(taker.value()).toBe('allowance-sufficient');
+            expect(
+                recordedLogs()
+                    .filter((l) => l.obj?.op === 'tx.takeover.returned')
+                    .map((l) => l.obj?.status),
+            ).toEqual(['unused']);
+            const routine = (await graphModules()).lock.withNonceLock(sc.ctx.chain.name, sc.ctx.wallet.address, async () => 'routine-ran');
+            let routineDone = false;
+            routine.then(
+                () => (routineDone = true),
+                () => (routineDone = true),
+            );
+            await blocksUntil(sc, () => false, 24_000);
+            expect(run.done()).toBe(false);
+            expect(routineDone).toBe(false);
+            expect(walletSends(sc)).toHaveLength(1);
+            sc.node.mine({ include: [run.sent.hash] });
+            await blocksUntil(sc, () => run.done() && routineDone, 30_000);
+            expect(run.value()).toMatchObject({ kind: 'mined', hash: run.sent.hash });
+        },
+    );
 
-    it('a priority waiter outside TAKEOVER_ELIGIBLE_OPS (test.priority-other) is never lent the nonce and does not wake the settle', { timeout: 60_000 }, async () => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n });
-        const other = await queueWaiter(sc, 'test.priority-other');
-        await blocksUntil(sc, () => false, 30_000);
-        expect(other.started()).toBe(false);
-        expect(opCount('tx.takeover.lend')).toBe(0);
-        sc.node.mine({ include: [run.sent.hash] });
-        await blocksUntil(sc, () => run.done() && other.done(), 30_000);
-        expect(run.value()).toMatchObject({ kind: 'mined', hash: run.sent.hash });
-        expect(other.value()).toBe('ran');
-    });
+    it(
+        'a priority waiter outside TAKEOVER_ELIGIBLE_OPS (test.priority-other) is never lent the nonce and does not wake the settle',
+        { timeout: 60_000 },
+        async () => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n });
+            const other = await queueWaiter(sc, 'test.priority-other');
+            await blocksUntil(sc, () => false, 30_000);
+            expect(other.started()).toBe(false);
+            expect(opCount('tx.takeover.lend')).toBe(0);
+            sc.node.mine({ include: [run.sent.hash] });
+            await blocksUntil(sc, () => run.done() && other.done(), 30_000);
+            expect(run.value()).toMatchObject({ kind: 'mined', hash: run.sent.hash });
+            expect(other.value()).toBe('ran');
+        },
+    );
 
     it('a settle on the antirug-sell leg is never lent to a later anti-rug waiter (AC-24 arrival order)', { timeout: 60_000 }, async () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
@@ -436,58 +561,77 @@ describe('settleUnderLock D-57 / D-58 takeover (plan 24-12 Task 10)', () => {
         expect(waiter.value()).toBe('ran');
     });
 
-    it('a healthy antirug-sell settle with an eligible waiter queued sets no stuck mark through its first wait and after a valid self-replacement; only once a later bound elapses with the anti-rug ceiling blocking it is it takeoverBlocked (one blocked alert), and false again after a valid replacement', { timeout: 60_000 }, async () => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { NONCE_LOCK_PRIORITY_WAIT_MS: '600000' } });
-        const { lock } = await graphModules();
-        const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n }, {}, 'antirug-sell');
-        sc.node.neverMine(run.sent.hash);
-        const waiter = await queueWaiter(sc, 'antirug.sell');
-        await blocksUntil(sc, () => false, 50_000);
-        expect(lock.getStuckWallets()).toEqual([]);
-        expect(alertsMatching(/WALLET STUCK|ANTI-RUG BLOCKED/)).toHaveLength(0);
-        await blocksUntil(sc, () => walletSends(sc).length === 2, 30_000);
-        expect(lock.getStuckWallets()).toEqual([]);
-        expect(waiter.started()).toBe(false);
-        const repl = walletSends(sc)[1];
-        sc.node.neverMine(repl.hash!);
-        await blocksUntil(sc, () => lock.getStuckWallets().length > 0, 120_000, 400n);
-        expect(lock.getStuckWallets()[0]).toMatchObject({ nonce: run.sent.nonce, takeoverBlocked: true, ownerOp: 'unnamed' });
-        expect(opCount('tx.stuck.antirug-blocked')).toBe(1);
-        await blocksUntil(sc, () => walletSends(sc).length === 3, 60_000, 20n);
-        expect(lock.getStuckWallets()[0]).toMatchObject({ takeoverBlocked: false });
-        sc.node.mine({ include: [walletSends(sc)[2].hash!] });
-        await blocksUntil(sc, () => run.done() && waiter.done(), 60_000, 20n);
-        expect(lock.getStuckWallets()).toEqual([]);
-        expect(waiter.value()).toBe('ran');
-    });
+    it(
+        'a healthy antirug-sell settle with an eligible waiter queued sets no stuck mark through its first wait and after a valid self-replacement; only once a later bound elapses with the anti-rug ceiling blocking it is it takeoverBlocked (one blocked alert), and false again after a valid replacement',
+        { timeout: 60_000 },
+        async () => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { NONCE_LOCK_PRIORITY_WAIT_MS: '600000' } });
+            const { lock } = await graphModules();
+            const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n }, {}, 'antirug-sell');
+            sc.node.neverMine(run.sent.hash);
+            const waiter = await queueWaiter(sc, 'antirug.sell');
+            await blocksUntil(sc, () => false, 50_000);
+            expect(lock.getStuckWallets()).toEqual([]);
+            expect(alertsMatching(/WALLET STUCK|ANTI-RUG BLOCKED/)).toHaveLength(0);
+            await blocksUntil(sc, () => walletSends(sc).length === 2, 30_000);
+            expect(lock.getStuckWallets()).toEqual([]);
+            expect(waiter.started()).toBe(false);
+            const repl = walletSends(sc)[1];
+            sc.node.neverMine(repl.hash!);
+            await blocksUntil(sc, () => lock.getStuckWallets().length > 0, 120_000, 400n);
+            expect(lock.getStuckWallets()[0]).toMatchObject({ nonce: run.sent.nonce, takeoverBlocked: true, ownerOp: 'unnamed' });
+            expect(opCount('tx.stuck.antirug-blocked')).toBe(1);
+            await blocksUntil(sc, () => walletSends(sc).length === 3, 60_000, 20n);
+            expect(lock.getStuckWallets()[0]).toMatchObject({ takeoverBlocked: false });
+            sc.node.mine({ include: [walletSends(sc)[2].hash!] });
+            await blocksUntil(sc, () => run.done() && waiter.done(), 60_000, 20n);
+            expect(lock.getStuckWallets()).toEqual([]);
+            expect(waiter.value()).toBe('ran');
+        },
+    );
 
-    it('antiRugUpgraded.requested() turning true at a below-ceiling wait returns antirug-takeover-due with the anti-rug ceilings, woken by whenRequested()', { timeout: 60_000 }, async () => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        let flag = false;
-        let wake!: () => void;
-        const woken = new Promise<void>((r) => (wake = r));
-        const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n }, { antiRugUpgraded: { requested: () => flag, whenRequested: () => ({ promise: woken, dispose: () => {} }) } }, 'sell');
-        await blocksUntil(sc, () => false, 5_000);
-        expect(run.done()).toBe(false);
-        flag = true;
-        wake();
-        const at = Date.now();
-        await blocksUntil(sc, run.done, 30_000);
-        expect(Date.now() - at).toBeLessThan(2_000);
-        const v = run.value() as { kind: string; nonce: number; grant: { ceilings: { totalWei: bigint } } };
-        expect(v.kind).toBe('antirug-takeover-due');
-        expect(v.nonce).toBe(run.sent.nonce);
-        expect(v.grant.ceilings.totalWei).toBe(sc.ctx.chain.gas.antiRugMaxGasPriceWei);
-    });
+    it(
+        'antiRugUpgraded.requested() turning true at a below-ceiling wait returns antirug-takeover-due with the anti-rug ceilings, woken by whenRequested()',
+        { timeout: 60_000 },
+        async () => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            let flag = false;
+            let wake!: () => void;
+            const woken = new Promise<void>((r) => (wake = r));
+            const run = await sendAndSettle(
+                sc,
+                { maxFee: 30n, tip: 2n },
+                { antiRugUpgraded: { requested: () => flag, whenRequested: () => ({ promise: woken, dispose: () => {} }) } },
+                'sell',
+            );
+            await blocksUntil(sc, () => false, 5_000);
+            expect(run.done()).toBe(false);
+            flag = true;
+            wake();
+            const at = Date.now();
+            await blocksUntil(sc, run.done, 30_000);
+            expect(Date.now() - at).toBeLessThan(2_000);
+            const v = run.value() as { kind: string; nonce: number; grant: { ceilings: { totalWei: bigint } } };
+            expect(v.kind).toBe('antirug-takeover-due');
+            expect(v.nonce).toBe(run.sent.nonce);
+            expect(v.grant.ceilings.totalWei).toBe(sc.ctx.chain.gas.antiRugMaxGasPriceWei);
+        },
+    );
 
     // Plan 24-18 Task 6 (AUD-API-004, D-58 (a)): Emergency Sell All's two acquisitions are eligible too.
-    it('TAKEOVER_ELIGIBLE_OPS equals the ops nonceLockOptsForExit gives the anti-rug and operator-emergency reasons on the priority lane, both steps', { timeout: 60_000 }, async () => {
-        await createScenario({ chain: 'eth', dexType: 'v2' });
-        const { settle } = await graphModules();
-        const exit = await import('../../src/exitEngine');
-        const ops = (['anti-rug', 'operator-emergency'] as const).flatMap((reason) => (['approve', 'sell'] as const).map((step) => exit.nonceLockOptsForExit(reason, step)));
-        expect(ops.map((o) => o.op)).toEqual(['antirug.approve', 'antirug.sell', 'operator.emergency-approve', 'operator.emergency-sell']);
-        expect(ops.every((o) => o.lane === 'priority')).toBe(true);
-        expect(new Set(ops.map((o) => o.op))).toEqual(new Set(settle.TAKEOVER_ELIGIBLE_OPS));
-    });
+    it(
+        'TAKEOVER_ELIGIBLE_OPS equals the ops nonceLockOptsForExit gives the anti-rug and operator-emergency reasons on the priority lane, both steps',
+        { timeout: 60_000 },
+        async () => {
+            await createScenario({ chain: 'eth', dexType: 'v2' });
+            const { settle } = await graphModules();
+            const exit = await import('../../src/exitEngine');
+            const ops = (['anti-rug', 'operator-emergency'] as const).flatMap((reason) =>
+                (['approve', 'sell'] as const).map((step) => exit.nonceLockOptsForExit(reason, step)),
+            );
+            expect(ops.map((o) => o.op)).toEqual(['antirug.approve', 'antirug.sell', 'operator.emergency-approve', 'operator.emergency-sell']);
+            expect(ops.every((o) => o.lane === 'priority')).toBe(true);
+            expect(new Set(ops.map((o) => o.op))).toEqual(new Set(settle.TAKEOVER_ELIGIBLE_OPS));
+        },
+    );
 });

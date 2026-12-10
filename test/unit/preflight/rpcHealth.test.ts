@@ -112,7 +112,13 @@ describe('checkRpcChainId', () => {
         const chain = makeChain({ chainId: 1, provider });
         const { checkRpcChainId } = await import('../../../src/preflight');
         const result = await checkRpcChainId(chain as never);
-        expect(result).toMatchObject({ chain: 'eth', check: 'rpc-chainid', passed: false, reason: 'chainId mismatch: expected 1, got 56', details: { expected: 1, got: 56 } });
+        expect(result).toMatchObject({
+            chain: 'eth',
+            check: 'rpc-chainid',
+            passed: false,
+            reason: 'chainId mismatch: expected 1, got 56',
+            details: { expected: 1, got: 56 },
+        });
         expect(provider.getNetwork).not.toHaveBeenCalled();
     });
 

@@ -32,9 +32,7 @@ const TRIP = { chain: 'eth', triggers: [], windowHours: 6, triggerCount: 3, trip
 /** The banner's h2 text for one tripped chain. */
 function singleHeadline(): string {
     const banner = dashboardSource('components/anti-rug/CircuitBreakerBanner.tsx');
-    const h2 = nodesUnder(banner.file).find(
-        (n): n is ts.JsxElement => ts.isJsxElement(n) && n.openingElement.tagName.getText() === 'h2',
-    );
+    const h2 = nodesUnder(banner.file).find((n): n is ts.JsxElement => ts.isJsxElement(n) && n.openingElement.tagName.getText() === 'h2');
     expect(h2, 'the banner headline').toBeDefined();
     const trips = { eth: TRIP };
     return jsxText(h2!, { trips, trippedChains: ['eth'], isSingle: true, single: TRIP, breakerHeadline }).trim();

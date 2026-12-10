@@ -46,11 +46,23 @@ describe('AUD-TX-045: settle-loop listeners pile up for the whole length of a se
         };
         let sentResolve!: (tx: TransactionResponse) => void;
         const sentP = new Promise<TransactionResponse>((r) => (sentResolve = r));
-        lock.withNonceLock(chain, sc.ctx.wallet.address, async () => {
-            const tx = await sc.ctx.wallet.sendTransaction({ to: TARGET, value: parseEther('0.001'), gasLimit: 21_000n, type: 2, maxFeePerGas: 30n * GWEI, maxPriorityFeePerGas: 2n * GWEI });
-            sentResolve(tx);
-            return settle.settleUnderLock(tx, sc.ctx.wallet, sc.ctx, 'sell', { kind: 'sell', token: TOKEN, antiRugUpgraded });
-        }, { op: 'exit.sell' }).then(
+        lock.withNonceLock(
+            chain,
+            sc.ctx.wallet.address,
+            async () => {
+                const tx = await sc.ctx.wallet.sendTransaction({
+                    to: TARGET,
+                    value: parseEther('0.001'),
+                    gasLimit: 21_000n,
+                    type: 2,
+                    maxFeePerGas: 30n * GWEI,
+                    maxPriorityFeePerGas: 2n * GWEI,
+                });
+                sentResolve(tx);
+                return settle.settleUnderLock(tx, sc.ctx.wallet, sc.ctx, 'sell', { kind: 'sell', token: TOKEN, antiRugUpgraded });
+            },
+            { op: 'exit.sell' },
+        ).then(
             (v) => {
                 done = true;
                 value = v;

@@ -102,7 +102,16 @@ describe('AUD-TX-001: withNonceLock has no owner tracking, so a nested same-wall
             }),
         );
         // Either settling ends the watch; expectStillPending throws only when one did.
-        const either = Promise.race([outer.promise.then(() => undefined, () => undefined), third.promise.then(() => undefined, () => undefined)]);
+        const either = Promise.race([
+            outer.promise.then(
+                () => undefined,
+                () => undefined,
+            ),
+            third.promise.then(
+                () => undefined,
+                () => undefined,
+            ),
+        ]);
         const start = Date.now();
         let settledInWindow = false;
         try {
@@ -112,7 +121,14 @@ describe('AUD-TX-001: withNonceLock has no owner tracking, so a nested same-wall
             settledInWindow = true;
         }
         // Let a settled outer call hand the lock on, so a fix shows the third op starting too.
-        if (settledInWindow) await stepUntil(third.promise.then(() => undefined, () => undefined), { maxSteps: 100 });
+        if (settledInWindow)
+            await stepUntil(
+                third.promise.then(
+                    () => undefined,
+                    () => undefined,
+                ),
+                { maxSteps: 100 },
+            );
 
         // closes-finding: AUD-TX-001
         fixedBug(ctx, 'AUD-TX-001', {
@@ -150,12 +166,18 @@ describe('AUD-TX-001: withNonceLock has no owner tracking, so a nested same-wall
         const outer = track(
             withNonceLock(sc.ctx.chain.name, wallet, async () => {
                 // Fire-and-forget work started inside the hold (see the file header for the binding).
-                setTimeout(AsyncResource.bind(() => {
-                    duringHold = track(withNonceLock(sc.ctx.chain.name, wallet, async () => 'during'));
-                }), 1_000);
-                setTimeout(AsyncResource.bind(() => {
-                    afterRelease = track(withNonceLock(sc.ctx.chain.name, wallet, async () => 'after'));
-                }), 10_000);
+                setTimeout(
+                    AsyncResource.bind(() => {
+                        duringHold = track(withNonceLock(sc.ctx.chain.name, wallet, async () => 'during'));
+                    }),
+                    1_000,
+                );
+                setTimeout(
+                    AsyncResource.bind(() => {
+                        afterRelease = track(withNonceLock(sc.ctx.chain.name, wallet, async () => 'after'));
+                    }),
+                    10_000,
+                );
                 // The outer op holds the lock for 5 s of fake time.
                 await new Promise<void>((r) => setTimeout(r, 5_000));
                 releasedAt = Date.now();

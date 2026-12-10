@@ -1,0 +1,20 @@
+{
+    "$schema": "https://unpkg.com/knip@6/schema.json",
+    "entry": [
+        "src/main.ts",
+        "scripts/*.ts",
+        "scripts/*.cjs",
+        "test/rails/*.cjs",
+        "test/rails/probes/*.{ts,cjs}",
+        "test/fixtures/viMockGate/**/*.ts",
+        "test/integration/fixtures/{cliDialProbe,dbGuardChild,dbUpgradeChild,dbUpgradeOldNodeChild,dbWriteHolder,directEntryFixture,directEntryLateFixture,directEntryStarterFixture,loadedModulesProbe,lockHolder,startupFailureChild}.ts",
+        "test/realpath/env/fixtures/vitestFlagChild.ts",
+        "test/realpath/fixtures/{buyKillChild,exitKillChild,globalRejectionChild,sharedDbChild,wsSubscribeChild}.ts",
+        "test/realpath/operator/*.ts",
+        "test/realpath/triage/fixtures/{AUD-DB-015-bootChild,AUD-DB-015-resumeChild,AUD-EXIT-017-exitChild,AUD-SCRIPTS-020-boot,AUD-SCRIPTS-020-midbackup,bundleWaitCrash,dbImportWrites,dbOpenHolder,dbProbeChild,deliberateLauncherEntry,goplusHeldAnswer,hostHeaderCrash,logLevelOrder,loopbackChain,mudraHeldAnswer,notifierFailedAlert,preflightDbChild,preflightLoadedChild,preflightRpcFailure,processLockChild,ratifiesFormsChild,unhandledRejectionCrash,wsReconnectRefused}.ts",
+        "test/realpath/triage/fixtures/launcherForwardSeam.cjs",
+        "test/unit/env/fixtures/loadEnvProbe.ts",
+        "test/unit/rails/fixtures/verifyProdRedactChild.ts"
+    ],
+    "project": ["src/**/*.ts", "scripts/**/*.{ts,cjs}", "test/**/*.{ts,cjs}"]
+}

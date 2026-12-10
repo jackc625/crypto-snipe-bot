@@ -90,123 +90,145 @@ describe('AUD-TX-003: a snipe buy holds the wallet nonce lock through its privat
     // Own time limit: about 6 minutes of fake time are stepped. Measured on Node 22.16.0: 1.8 s alone
     // and 6.2 s in the full parallel `npm test` run, above 40 percent of the 15 s default (before
     // the submission classifier was cached it took 9 s alone and timed out at 15 s in the full run).
-    it('antirug-exit-queued-behind-buy: a rug of position A while a snipe of token B escalates privately gets an emergency sell that does not start within its 60 s budget and runs only after the buy lets go', { timeout: 30_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true' } });
-        const { node } = sc;
-        expect(sc.ctx.chain.antiRug.liveExecute).toBe(true);
-        const b = secondLaunch(sc);
+    it(
+        'antirug-exit-queued-behind-buy: a rug of position A while a snipe of token B escalates privately gets an emergency sell that does not start within its 60 s budget and runs only after the buy lets go',
+        { timeout: 30_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true' } });
+            const { node } = sc;
+            expect(sc.ctx.chain.antiRug.liveExecute).toBe(true);
+            const b = secondLaunch(sc);
 
-        // 1. Position A, bought and armed.
-        const pos = await heldPosition(sc);
-        expect(sc.graph.detector.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([pos.tradeId]);
+            // 1. Position A, bought and armed.
+            const pos = await heldPosition(sc);
+            expect(sc.graph.registry.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([pos.tradeId]);
 
-        // 2. Token B launches 31 s later (past the 30 s cooldown) and the bot snipes it; its bundles miss.
-        await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
-        await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
-        await stepFor(31_000, 100);
-        const bRouter = getAddress(b.dex.routerAddress);
-        const bBuys = (): string[] => node.submitted.filter((s) => s.route === 'bundle' && s.tx.to !== null && getAddress(s.tx.to) === bRouter).map((s) => s.hash);
-        await b.fire();
-        await missBundlesUntil(sc, { until: () => bBuys().length === 1, what: "B's first private buy attempt", maxVirtualMs: 60_000 });
-        const bFirstSubmit = submitsAt(sc).find((e) => e.hash === bBuys()[0])!;
+            // 2. Token B launches 31 s later (past the 30 s cooldown) and the bot snipes it; its bundles miss.
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
+            await stepFor(31_000, 100);
+            const bRouter = getAddress(b.dex.routerAddress);
+            const bBuys = (): string[] =>
+                node.submitted.filter((s) => s.route === 'bundle' && s.tx.to !== null && getAddress(s.tx.to) === bRouter).map((s) => s.hash);
+            await b.fire();
+            await missBundlesUntil(sc, { until: () => bBuys().length === 1, what: "B's first private buy attempt", maxVirtualMs: 60_000 });
+            const bFirstSubmit = submitsAt(sc).find((e) => e.hash === bBuys()[0])!;
 
-        // 3. Right after one of A's exit polls, the rug; the confirm block; the anti-rug dispatch.
-        const quotesBefore = exitQuotes(sc).length;
-        await missBundlesUntil(sc, { until: () => exitQuotes(sc).length > quotesBefore, what: "one of A's exit-monitor polls", maxVirtualMs: 10_000 });
-        const fromLog = recordedLogs().length;
-        const fromEntry = sc.timeline.entries.length;
-        await pullLiquidity(sc, { removeBps: 9_500n });
-        await stepUntilTrue(() => opLogged('antirug.confirm-gate.scheduled', fromLog), { what: 'the anti-rug confirm gate being scheduled', maxSteps: 2_000 });
-        node.mine({ include: [] });
-        await stepUntilTrue(() => opLogged('antirug.exit.dispatch', fromLog), { what: 'the anti-rug exit being dispatched', maxSteps: 2_000 });
-        const dispatch = opsAt(sc, 'antirug.exit.dispatch', fromEntry)[0];
-        expect(dispatch.fields.tradeId).toBe(pos.tradeId);
+            // 3. Right after one of A's exit polls, the rug; the confirm block; the anti-rug dispatch.
+            const quotesBefore = exitQuotes(sc).length;
+            await missBundlesUntil(sc, { until: () => exitQuotes(sc).length > quotesBefore, what: "one of A's exit-monitor polls", maxVirtualMs: 10_000 });
+            const fromLog = recordedLogs().length;
+            const fromEntry = sc.timeline.entries.length;
+            await pullLiquidity(sc, { removeBps: 9_500n });
+            await stepUntilTrue(() => opLogged('antirug.confirm-gate.scheduled', fromLog), {
+                what: 'the anti-rug confirm gate being scheduled',
+                maxSteps: 2_000,
+            });
+            node.mine({ include: [] });
+            await stepUntilTrue(() => opLogged('antirug.exit.dispatch', fromLog), { what: 'the anti-rug exit being dispatched', maxSteps: 2_000 });
+            const dispatch = opsAt(sc, 'antirug.exit.dispatch', fromEntry)[0];
+            expect(dispatch.fields.tradeId).toBe(pos.tradeId);
 
-        // A's emergency sell has started once the wallet sends an approve or sell of A, or logs it.
-        // Each submission is classified once (a Transaction recovers its sender on every read of
-        // `from`, too slow to repeat at every 50 ms step); the timeline entry already carries the
-        // sender and target, and the raw transaction is decoded with real ethers.
-        const isAExit = new Map<string, boolean>();
-        const classify = (e: SubmitEntry): boolean => {
-            let v = isAExit.get(e.hash);
-            if (v === undefined) {
-                const fromWallet = e.from === getAddress(sc.wallet.address);
-                const approveOfA = e.to === getAddress(sc.token) && Transaction.from(e.raw).data.startsWith(APPROVE);
-                v = fromWallet && (approveOfA || decodeSellRaw(e.raw, sellRouterOf(sc), sc.token) !== null);
-                isAExit.set(e.hash, v);
-            }
-            return v;
-        };
-        const aStarts = (): number[] => [
-            ...submitsAt(sc, fromEntry)
+            // A's emergency sell has started once the wallet sends an approve or sell of A, or logs it.
+            // Each submission is classified once (a Transaction recovers its sender on every read of
+            // `from`, too slow to repeat at every 50 ms step); the timeline entry already carries the
+            // sender and target, and the raw transaction is decoded with real ethers.
+            const isAExit = new Map<string, boolean>();
+            const classify = (e: SubmitEntry): boolean => {
+                let v = isAExit.get(e.hash);
+                if (v === undefined) {
+                    const fromWallet = e.from === getAddress(sc.wallet.address);
+                    const approveOfA = e.to === getAddress(sc.token) && Transaction.from(e.raw).data.startsWith(APPROVE);
+                    v = fromWallet && (approveOfA || decodeSellRaw(e.raw, sellRouterOf(sc), sc.token) !== null);
+                    isAExit.set(e.hash, v);
+                }
+                return v;
+            };
+            const aStarts = (): number[] => [
+                ...submitsAt(sc, fromEntry)
+                    .filter(classify)
+                    .map((e) => e.at),
+                ...opsAt(sc, 'exit.full.submitted', fromEntry)
+                    .filter((e) => e.fields.reason === 'anti-rug')
+                    .map((e) => e.at),
+            ];
+            await missBundlesUntil(sc, {
+                until: () => aStarts().length > 0 || opLogged('antirug.exit.bounded-abort', fromLog),
+                what: "A's emergency sell starting or its budget running out",
+                maxVirtualMs: BUDGET_MS + 10_000,
+            });
+            const startedInBudget = aStarts().some((at) => at - dispatch.at <= BUDGET_MS);
+            const firstAStart = aStarts().length > 0 ? Math.min(...aStarts()) : null;
+            // B's buy attempts signed after the dispatch and before A's emergency sell started (AC-24: none).
+            const bAttemptsBeforeEmergencySell = submitsAt(sc, fromEntry).filter(
+                (e) => bBuys().includes(e.hash) && (firstAStart === null || e.at < firstAStart),
+            ).length;
+
+            // Phase 24 plan 24-05 (AUD-TX-003 commit B, OD-17, D-02): converted to fixedBug; correct is
+            // stricter (the anti-rug exit starts within its budget AND no further buy attempt is signed
+            // before it, AC-24).
+            // closes-finding: AUD-TX-003
+            fixedBug(ctx, 'AUD-TX-003', {
+                claim: 'antirug-exit-queued-behind-buy',
+                correct: { emergencySellStartedWithinBudget: true, buyAttemptsSignedBeforeEmergencySell: 0 },
+                actual: { emergencySellStartedWithinBudget: startedInBudget, buyAttemptsSignedBeforeEmergencySell: bAttemptsBeforeEmergencySell },
+            });
+
+            // Correct-behavior detail, after the marker. The anti-rug exit waited in the wallet lock's
+            // priority lane; B's buy escalation, holding the lock, read yieldRequested, waited until its
+            // one in-flight attempt could no longer land (the head past its last target block, no
+            // receipt, nonce not advanced) and gave up: one mev.escalation.preempted, one
+            // buy.preempted-by-antirug, no fail-clean, no second attempt. A's emergency sell then started
+            // inside its budget (no watchdog abort), first with the very nonce B's attempt had used, which
+            // B's bundle never consumed and no longer could. Pins replaced (old -> new): the 60 s abort ->
+            // no abort; no A send at the abort -> A's first send inside the budget; B still escalating with
+            // 2 or more attempts -> B gave up after 1; B failing clean after the relay refused its expired
+            // third attempt (about 105 s of lock hold) -> B preempted within one "can no longer land"
+            // window; A's abandoned exit sending only after B let go -> A selling the position now.
+            expect(opsAt(sc, 'antirug.exit.bounded-abort', fromEntry)).toEqual([]);
+            expect(firstAStart).not.toBeNull();
+            expect(firstAStart! - dispatch.at).toBeLessThan(BUDGET_MS);
+            const preempted = opsAt(sc, 'mev.escalation.preempted', fromEntry);
+            expect(preempted).toHaveLength(1);
+            expect(preempted[0].at).toBeLessThanOrEqual(firstAStart!);
+            expect(bBuys()).toHaveLength(1);
+            expect(opLogged('buy.snipe.fail-clean')).toBe(false);
+            const bNonce = node.submitted.find((s) => s.hash === bBuys()[0])!.tx.nonce;
+            // Plan 24-19 (AUD-ANTIRUG-003): the one dispatch's sell is logged (exit.full.submitted, which
+            // ended the wait above) a step before its submission reaches the node; wait for that send.
+            await missBundlesUntil(sc, {
+                until: () => submitsAt(sc, fromEntry).some(classify),
+                what: "A's first emergency send reaching the node",
+                maxVirtualMs: 10_000,
+            });
+            const firstASend = submitsAt(sc, fromEntry)
                 .filter(classify)
-                .map((e) => e.at),
-            ...opsAt(sc, 'exit.full.submitted', fromEntry).filter((e) => e.fields.reason === 'anti-rug').map((e) => e.at),
-        ];
-        await missBundlesUntil(sc, { until: () => aStarts().length > 0 || opLogged('antirug.exit.bounded-abort', fromLog), what: "A's emergency sell starting or its budget running out", maxVirtualMs: BUDGET_MS + 10_000 });
-        const startedInBudget = aStarts().some((at) => at - dispatch.at <= BUDGET_MS);
-        const firstAStart = aStarts().length > 0 ? Math.min(...aStarts()) : null;
-        // B's buy attempts signed after the dispatch and before A's emergency sell started (AC-24: none).
-        const bAttemptsBeforeEmergencySell = submitsAt(sc, fromEntry).filter((e) => bBuys().includes(e.hash) && (firstAStart === null || e.at < firstAStart)).length;
+                .sort((x, y) => x.at - y.at)[0];
+            expect(firstASend.nonce).toBe(bNonce);
+            // The one "can no longer land" window: B's first submission to its yield, at most 3 target
+            // blocks x 12 s + a poll and an RPC bound (24-FIX-PROTOCOL.md section 11, about 51 s).
+            expect(preempted[0].at - bFirstSubmit.at).toBeLessThanOrEqual(3 * 12_000 + 15_000 + 4_000);
+            // No routine exit of A ran before the anti-rug dispatch or took A's sell lock from it. The
+            // first anti-rug exit took the lock; the pull's other pair logs each dispatched again at the
+            // same fake time (how many is AUD-ANTIRUG-003's claim, not asserted here), and each of those
+            // was refused by that held sell lock, for reason anti-rug, at once.
+            expect(opsAt(sc, 'exit.full.submitted').filter((e) => e.at < dispatch.at)).toEqual([]);
+            const dispatches = opsAt(sc, 'antirug.exit.dispatch', fromEntry);
+            expect(dispatches.every((d) => d.at === dispatch.at && d.fields.tradeId === pos.tradeId)).toBe(true);
+            const refusals = recordedLogs()
+                .slice(fromLog)
+                .filter((l) => l.msg === 'Another exit already handling token, skipping');
+            expect(refusals).toHaveLength(dispatches.length - 1);
+            expect(refusals.every((l) => l.obj?.reason === 'anti-rug' && l.obj?.token === sc.token)).toBe(true);
 
-        // Phase 24 plan 24-05 (AUD-TX-003 commit B, OD-17, D-02): converted to fixedBug; correct is
-        // stricter (the anti-rug exit starts within its budget AND no further buy attempt is signed
-        // before it, AC-24).
-        // closes-finding: AUD-TX-003
-        fixedBug(ctx, 'AUD-TX-003', {
-            claim: 'antirug-exit-queued-behind-buy',
-            correct: { emergencySellStartedWithinBudget: true, buyAttemptsSignedBeforeEmergencySell: 0 },
-            actual: { emergencySellStartedWithinBudget: startedInBudget, buyAttemptsSignedBeforeEmergencySell: bAttemptsBeforeEmergencySell },
-        });
-
-        // Correct-behavior detail, after the marker. The anti-rug exit waited in the wallet lock's
-        // priority lane; B's buy escalation, holding the lock, read yieldRequested, waited until its
-        // one in-flight attempt could no longer land (the head past its last target block, no
-        // receipt, nonce not advanced) and gave up: one mev.escalation.preempted, one
-        // buy.preempted-by-antirug, no fail-clean, no second attempt. A's emergency sell then started
-        // inside its budget (no watchdog abort), first with the very nonce B's attempt had used, which
-        // B's bundle never consumed and no longer could. Pins replaced (old -> new): the 60 s abort ->
-        // no abort; no A send at the abort -> A's first send inside the budget; B still escalating with
-        // 2 or more attempts -> B gave up after 1; B failing clean after the relay refused its expired
-        // third attempt (about 105 s of lock hold) -> B preempted within one "can no longer land"
-        // window; A's abandoned exit sending only after B let go -> A selling the position now.
-        expect(opsAt(sc, 'antirug.exit.bounded-abort', fromEntry)).toEqual([]);
-        expect(firstAStart).not.toBeNull();
-        expect(firstAStart! - dispatch.at).toBeLessThan(BUDGET_MS);
-        const preempted = opsAt(sc, 'mev.escalation.preempted', fromEntry);
-        expect(preempted).toHaveLength(1);
-        expect(preempted[0].at).toBeLessThanOrEqual(firstAStart!);
-        expect(bBuys()).toHaveLength(1);
-        expect(opLogged('buy.snipe.fail-clean')).toBe(false);
-        const bNonce = node.submitted.find((s) => s.hash === bBuys()[0])!.tx.nonce;
-        // Plan 24-19 (AUD-ANTIRUG-003): the one dispatch's sell is logged (exit.full.submitted, which
-        // ended the wait above) a step before its submission reaches the node; wait for that send.
-        await missBundlesUntil(sc, { until: () => submitsAt(sc, fromEntry).some(classify), what: "A's first emergency send reaching the node", maxVirtualMs: 10_000 });
-        const firstASend = submitsAt(sc, fromEntry).filter(classify).sort((x, y) => x.at - y.at)[0];
-        expect(firstASend.nonce).toBe(bNonce);
-        // The one "can no longer land" window: B's first submission to its yield, at most 3 target
-        // blocks x 12 s + a poll and an RPC bound (24-FIX-PROTOCOL.md section 11, about 51 s).
-        expect(preempted[0].at - bFirstSubmit.at).toBeLessThanOrEqual(3 * 12_000 + 15_000 + 4_000);
-        // No routine exit of A ran before the anti-rug dispatch or took A's sell lock from it. The
-        // first anti-rug exit took the lock; the pull's other pair logs each dispatched again at the
-        // same fake time (how many is AUD-ANTIRUG-003's claim, not asserted here), and each of those
-        // was refused by that held sell lock, for reason anti-rug, at once.
-        expect(opsAt(sc, 'exit.full.submitted').filter((e) => e.at < dispatch.at)).toEqual([]);
-        const dispatches = opsAt(sc, 'antirug.exit.dispatch', fromEntry);
-        expect(dispatches.every((d) => d.at === dispatch.at && d.fields.tradeId === pos.tradeId)).toBe(true);
-        const refusals = recordedLogs()
-            .slice(fromLog)
-            .filter((l) => l.msg === 'Another exit already handling token, skipping');
-        expect(refusals).toHaveLength(dispatches.length - 1);
-        expect(refusals.every((l) => l.obj?.reason === 'anti-rug' && l.obj?.token === sc.token)).toBe(true);
-
-        // B's handler reports the yield (once) and does not retry; A's exit sells the position.
-        await stepUntilTrue(() => opLogged('buy.preempted-by-antirug', fromLog), { what: "B's handler reporting the yield", maxSteps: 2_000 });
-        expect(opsAt(sc, 'buy.preempted-by-antirug', fromEntry)).toHaveLength(1);
-        await driveChain(sc, { mode: 'land', until: () => buyRow(sc)!.status === 'sold', what: "A's emergency sell landing" });
-        expect(sellsSubmitted(sc).length).toBeGreaterThanOrEqual(1);
-        expect(bBuys()).toHaveLength(1);
-    });
+            // B's handler reports the yield (once) and does not retry; A's exit sells the position.
+            await stepUntilTrue(() => opLogged('buy.preempted-by-antirug', fromLog), { what: "B's handler reporting the yield", maxSteps: 2_000 });
+            expect(opsAt(sc, 'buy.preempted-by-antirug', fromEntry)).toHaveLength(1);
+            await driveChain(sc, { mode: 'land', until: () => buyRow(sc)!.status === 'sold', what: "A's emergency sell landing" });
+            expect(sellsSubmitted(sc).length).toBeGreaterThanOrEqual(1);
+            expect(bBuys()).toHaveLength(1);
+        },
+    );
 
     it('timed-out-waiter-never-runs: a routine waiter behind a holder kept past NONCE_LOCK_WAIT_MS is dropped and never runs after the holder releases', async (ctx) => {
         // Phase 24 plan 24-05 (OD-17, D-06; the finding's "left queued" part): the graph's own
@@ -221,9 +243,14 @@ describe('AUD-TX-003: a snipe buy holds the wallet nonce lock through its privat
         const gate = new Promise<void>((r) => (open = r));
         const holder = withNonceLock('eth', wallet, () => gate, { op: 'test.holder' });
         let bodyRan = false;
-        const waiter = withNonceLock('eth', wallet, async () => {
-            bodyRan = true;
-        }, { op: 'test.routine-waiter' });
+        const waiter = withNonceLock(
+            'eth',
+            wallet,
+            async () => {
+                bodyRan = true;
+            },
+            { op: 'test.routine-waiter' },
+        );
         // Settle handlers are attached before time is stepped, so the waiter's rejection (if any) is handled.
         const outcomes = Promise.allSettled([holder, waiter]);
         await stepFor(ROUTINE_WAIT_MS + 1_000, 1_000);

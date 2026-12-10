@@ -199,11 +199,15 @@ describe('golden master: Flashbots V2 buys with each exit type (CHAR-02)', () =>
                 // The partial-sell row carries the receipt the node returns for the sell.
                 const out = await receiptWethOut(sc, sell.hash);
                 const partial = rowsOf(sc, 'partial_sell');
-                expect(partial).toEqual([expect.objectContaining({ tx_hash: sell.hash, amount_in: quarter.toString(), amount_out: out.toString(), status: 'sold' })]);
+                expect(partial).toEqual([
+                    expect.objectContaining({ tx_hash: sell.hash, amount_in: quarter.toString(), amount_out: out.toString(), status: 'sold' }),
+                ]);
                 // The position stays open with its tier recorded; no full exit fired.
                 expect(rowsOf(sc, 'buy')[0].status).toBe('pending');
                 // Plan 24-17 Task 9 (AUD-EXIT-025, D-36): the completed tier is stored by target value (was the index '[0]').
-                const st = sc.graph.db.prepare('SELECT partial_tiers_completed, partial_tiers_completed_targets FROM exit_state WHERE trade_id = ?').get(held.tradeId) as { partial_tiers_completed: string; partial_tiers_completed_targets: string } | undefined;
+                const st = sc.graph.db
+                    .prepare('SELECT partial_tiers_completed, partial_tiers_completed_targets FROM exit_state WHERE trade_id = ?')
+                    .get(held.tradeId) as { partial_tiers_completed: string; partial_tiers_completed_targets: string } | undefined;
                 expect(st).toEqual({ partial_tiers_completed: '[]', partial_tiers_completed_targets: '["2"]' });
                 expect(rowsOf(sc, 'sell')).toEqual([]);
                 for (const op of ['exit.trigger.trailing-stop', 'exit.trigger.stop-loss', 'exit.trigger.urgency']) expect(opLogged(op)).toBe(false);
@@ -249,7 +253,12 @@ describe('golden master: Flashbots V2 buys with each exit type (CHAR-02)', () =>
                 expect(sc.graph.exitEngine.exitConfig.urgencyWindowMs).toBe(30 * 60_000);
                 const fromSubmit = sc.node.submitted.length;
                 // The quiet window: a block every 12 s, 1 s steps, until the urgency exit fires.
-                const lastBlockAt = await driveSlots(sc, { until: () => opLogged('exit.trigger.urgency'), what: 'the urgency exit firing', maxVirtualMs: 40 * 60_000, stepMs: 1_000 });
+                const lastBlockAt = await driveSlots(sc, {
+                    until: () => opLogged('exit.trigger.urgency'),
+                    what: 'the urgency exit firing',
+                    maxVirtualMs: 40 * 60_000,
+                    stepMs: 1_000,
+                });
                 // Then the exit itself at the normal step.
                 await driveSlots(sc, { until: () => closed(sc, held), what: 'the urgency exit closing the position', lastBlockAt });
                 sell = onlySell(sc, fromSubmit);

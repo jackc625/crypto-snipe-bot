@@ -84,7 +84,13 @@
     }
   ],
   "sibling_sites_checked": "Searched src, test, scripts and dashboard at the base for every export (measureDetectionLatency, flashbotsRaceVerdict, postHocReality): only the unit test uses measureDetectionLatency. The dashboard frontrun panel (DASH slice) has no data source from this module.",
-  "status": "confirmed",
+  "status": "fixed",
   "severity_rationale": "S3: no runtime effect today. It is dead code in the money-path module tree whose telemetry would mislead the go-live review if wired as written, and whose race check would hand a signed sell to an ordinary RPC. Section-C item SC-18.",
-  "recommendation": "Decide keep or delete on card OD-9; if race telemetry is wanted for the Phase 32 live gate (OD-19), rebuild it against the relay with correct post-hoc math rather than wiring this module."
+  "recommendation": "Decide keep or delete on card OD-9; if race telemetry is wanted for the Phase 32 live gate (OD-19), rebuild it against the relay with correct post-hoc math rather than wiring this module.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "25",
+    "note": "CLEAN-02 (plan 25-14, OD-9, D-53): src/anti-rug/raceTelemetry.ts and its unit test deleted; the test was the only caller of any export",
+    "fix_commit": "e689c7f53ad5343b63083c103c4075f556fbfb4c"
+  }
 }

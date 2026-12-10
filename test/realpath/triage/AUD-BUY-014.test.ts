@@ -104,7 +104,9 @@ describe('AUD-BUY-014: the mutable-token bytecode scan', () => {
         // Counterparts of the old detail pins (the bank passed; nothing read the implementation slot):
         // the bank refused on the implementation's setter, and the token's implementation slot was read.
         expect(r.skippedChecks).toEqual(expect.objectContaining({ mutable: true, mutableHits: [SET_TAX] }));
-        expect(sc.node.callLog.some((c) => c.method === 'eth_getStorageAt' && String((c.params as unknown[])[0]).toLowerCase() === sc.token.toLowerCase())).toBe(true);
+        expect(
+            sc.node.callLog.some((c) => c.method === 'eth_getStorageAt' && String((c.params as unknown[])[0]).toLowerCase() === sc.token.toLowerCase()),
+        ).toBe(true);
     });
 
     it('selector-substring-false-match: a plain token whose only copy of a listed selector is inside a PUSH32 constant is flagged mutable and skipped', async (ctx) => {

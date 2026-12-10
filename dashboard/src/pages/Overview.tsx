@@ -16,7 +16,15 @@ import { ErrorBoundary } from '../components/ErrorBoundary';
 import type { RiskExposure, RiskLimits, HealthResponse, AntiRugEvent } from '../types/api';
 import { dailyPnLCardText, exposureCardText, totalPnLCardText } from '../lib/currencyFigures';
 import { antiRugTileChains } from '../lib/antiRugSurfaces';
-import { FORCE_SELL_BUSY_LABEL, FORCE_SELL_IDLE, FORCE_SELL_LABEL, forceSellAnswered, forceSellFailureText, forceSellPressed, type ForceSellState } from '../lib/forceSellDialog';
+import {
+  FORCE_SELL_BUSY_LABEL,
+  FORCE_SELL_IDLE,
+  FORCE_SELL_LABEL,
+  forceSellAnswered,
+  forceSellFailureText,
+  forceSellPressed,
+  type ForceSellState,
+} from '../lib/forceSellDialog';
 
 export function Overview() {
   const { positions, notifications, antiRugEvents, circuitBreakerTrips, chainWsHealth, chainStatuses } = useWs();
@@ -114,9 +122,7 @@ export function Overview() {
     return 'bg-accent';
   };
 
-  const positionPct = limits
-    ? Math.min((limits.positionLimit.used / limits.positionLimit.max) * 100, 100)
-    : 0;
+  const positionPct = limits ? Math.min((limits.positionLimit.used / limits.positionLimit.max) * 100, 100) : 0;
   // Plan 24-09 Task 12 (AUD-API-017, OD-58, D-21): one daily-loss gauge per enabled chain, the chain's
   // loss as a percentage of its own breaker threshold (the API's pct); amber from 75%, red from 100%.
   const dailyLossByChain = limits ? Object.entries(limits.dailyLoss.byChain) : [];
@@ -128,33 +134,20 @@ export function Overview() {
 
   // Triggers for the CB-reset modal — pulled from circuitBreakerTrips for the
   // currently-targeted chain.
-  const resetModalTriggers = resetModalTarget
-    ? circuitBreakerTrips[resetModalTarget]?.triggers ?? []
-    : [];
-  const resetModalWindowHours = resetModalTarget
-    ? circuitBreakerTrips[resetModalTarget]?.windowHours ?? 1
-    : 1;
+  const resetModalTriggers = resetModalTarget ? (circuitBreakerTrips[resetModalTarget]?.triggers ?? []) : [];
+  const resetModalWindowHours = resetModalTarget ? (circuitBreakerTrips[resetModalTarget]?.windowHours ?? 1) : 1;
 
   // Build detail modal props — for v6.17 the modal renders signals from the
   // position's antiRugLastSignals (the future fork test fleshes out tx
   // artifacts). Variant inferred from the position's antiRugState.
-  const detailPosition = antiRugDetailTarget
-    ? positions.find((p) => p.tradeId === antiRugDetailTarget.tradeId)
-    : null;
+  const detailPosition = antiRugDetailTarget ? positions.find((p) => p.tradeId === antiRugDetailTarget.tradeId) : null;
   const detailVariant: 'live' | 'dry-run' | 'pending-confirm' =
-    detailPosition?.antiRugState === 'exit-fired'
-      ? 'live'
-      : detailPosition?.antiRugState === 'would-have-sold'
-      ? 'dry-run'
-      : 'pending-confirm';
+    detailPosition?.antiRugState === 'exit-fired' ? 'live' : detailPosition?.antiRugState === 'would-have-sold' ? 'dry-run' : 'pending-confirm';
 
   return (
     <div className="space-y-8">
       {/* Phase 19 — CB-tripped banner (sticky at top when any chain tripped) */}
-      <CircuitBreakerBanner
-        trips={circuitBreakerTrips}
-        onResetClick={(chain) => setResetModalTarget(chain)}
-      />
+      <CircuitBreakerBanner trips={circuitBreakerTrips} onResetClick={(chain) => setResetModalTarget(chain)} />
 
       {/* Phase 19 — Per-chain gap-detected banners */}
       {Object.entries(gapEventByChain).map(([chain, evt]) => (
@@ -165,7 +158,7 @@ export function Overview() {
       <h1 className="text-xl font-bold">Overview</h1>
 
       {/* Stat cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Total P&L" value={stats.totalPnL} />
         <StatCard label="Open Positions" value={stats.openPositions} />
         <StatCard label="Total Exposure" value={stats.totalExposure} />
@@ -179,50 +172,40 @@ export function Overview() {
           setForceSellState(FORCE_SELL_IDLE);
           setForceSellTarget({ tradeId, token, chain });
         }}
-        onAntiRugBadgeClick={(tradeId, token, chain) =>
-          setAntiRugDetailTarget({ tradeId, token, chain })
-        }
+        onAntiRugBadgeClick={(tradeId, token, chain) => setAntiRugDetailTarget({ tradeId, token, chain })}
       />
 
       {/* Risk gauges + Event feed side-by-side */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Risk gauges */}
-        <div className="bg-surface-light border border-border rounded-lg p-4">
-          <h3 className="text-xl font-bold mb-4">Risk Limits</h3>
+        <div className="rounded-lg border border-border bg-surface-light p-4">
+          <h3 className="mb-4 text-xl font-bold">Risk Limits</h3>
 
           {/* Position Limit gauge */}
           <div className="mb-4">
-            <div className="flex justify-between text-xs text-text-muted mb-1">
+            <div className="mb-1 flex justify-between text-xs text-text-muted">
               <span>Position Limit</span>
-              <span>
-                {limits ? `${limits.positionLimit.used} / ${limits.positionLimit.max}` : '-- / --'}
-              </span>
+              <span>{limits ? `${limits.positionLimit.used} / ${limits.positionLimit.max}` : '-- / --'}</span>
             </div>
-            <div className="h-3 bg-surface-lighter rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all ${gaugeColor(positionPct)}`}
-                style={{ width: `${positionPct}%` }}
-              />
+            <div className="h-3 overflow-hidden rounded-full bg-surface-lighter">
+              <div className={`h-full rounded-full transition-all ${gaugeColor(positionPct)}`} style={{ width: `${positionPct}%` }} />
             </div>
           </div>
 
           {/* Daily loss gauges, one per enabled chain */}
           {dailyLossByChain.length === 0 && (
-            <div className="flex justify-between text-xs text-text-muted mb-1">
+            <div className="mb-1 flex justify-between text-xs text-text-muted">
               <span>Daily loss</span>
               <span>--</span>
             </div>
           )}
           {dailyLossByChain.map(([chain, d]) => (
             <div key={chain} className="mb-3">
-              <div className="flex justify-between text-xs text-text-muted mb-1">
+              <div className="mb-1 flex justify-between text-xs text-text-muted">
                 <span>{`${chain} daily loss: ${d.pct}% of breaker`}</span>
               </div>
-              <div className="h-3 bg-surface-lighter rounded-full overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all ${dailyLossColor(d.pct)}`}
-                  style={{ width: `${Math.min(d.pct, 100)}%` }}
-                />
+              <div className="h-3 overflow-hidden rounded-full bg-surface-lighter">
+                <div className={`h-full rounded-full transition-all ${dailyLossColor(d.pct)}`} style={{ width: `${Math.min(d.pct, 100)}%` }} />
               </div>
             </div>
           ))}
@@ -236,38 +219,34 @@ export function Overview() {
 
       {/* Phase 19 — Anti-Rug Monitor tile + dry-run panel, one pair per chain (plan 24-28 AUD-DASH-024); each in its
           own ErrorBoundary (AUD-DASH-022), so a panel that cannot render leaves the positions and Force Sell on screen. */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {antiRugChains.length === 0 && (
-          <div className="bg-surface-light border border-border rounded-lg p-4 text-sm text-text-muted">
-            Anti-rug: waiting for the list of enabled chains.
-          </div>
+          <div className="rounded-lg border border-border bg-surface-light p-4 text-sm text-text-muted">Anti-rug: waiting for the list of enabled chains.</div>
         )}
         {antiRugChains.map((chain) => (
-        <Fragment key={chain}>
-        <ErrorBoundary label={`The ${chain.toUpperCase()} Anti-Rug Monitor`}>
-        <AntiRugMonitorTile
-          chain={chain}
-          events={antiRugEvents[chain] ?? []}
-          wsHealth={chainWsHealth[chain]}
-          onEventClick={(evt) => {
-            // Find the matching position by pair (best-effort — fallback opens modal with empty target)
-            const matchPos = positions.find(
-              (p) => p.chain === evt.chain && p.token.toLowerCase() === (evt.token ?? '').toLowerCase(),
-            );
-            if (matchPos && matchPos.tradeId !== null) {
-              setAntiRugDetailTarget({
-                tradeId: matchPos.tradeId,
-                token: matchPos.token,
-                chain: matchPos.chain,
-              });
-            }
-          }}
-        />
-        </ErrorBoundary>
-        <ErrorBoundary label={`The ${chain.toUpperCase()} dry-run review`}>
-          <FrontrunDistributionPanel chain={chain} />
-        </ErrorBoundary>
-        </Fragment>
+          <Fragment key={chain}>
+            <ErrorBoundary label={`The ${chain.toUpperCase()} Anti-Rug Monitor`}>
+              <AntiRugMonitorTile
+                chain={chain}
+                events={antiRugEvents[chain] ?? []}
+                wsHealth={chainWsHealth[chain]}
+                onEventClick={(evt) => {
+                  // Find the matching position by pair (best-effort — fallback opens modal with empty target)
+                  const matchPos = positions.find((p) => p.chain === evt.chain && p.token.toLowerCase() === (evt.token ?? '').toLowerCase());
+                  if (matchPos && matchPos.tradeId !== null) {
+                    setAntiRugDetailTarget({
+                      tradeId: matchPos.tradeId,
+                      token: matchPos.token,
+                      chain: matchPos.chain,
+                    });
+                  }
+                }}
+              />
+            </ErrorBoundary>
+            <ErrorBoundary label={`The ${chain.toUpperCase()} dry-run review`}>
+              <FrontrunDistributionPanel chain={chain} />
+            </ErrorBoundary>
+          </Fragment>
         ))}
       </div>
 
@@ -314,7 +293,6 @@ export function Overview() {
         success={detailPosition?.antiRugLastSuccess}
         onDismiss={() => setAntiRugDetailTarget(null)}
       />
-
     </div>
   );
 }

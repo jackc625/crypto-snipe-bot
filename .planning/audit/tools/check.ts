@@ -5,10 +5,10 @@
 // audit register under .planning/audit/. The written contract it enforces is
 // PROTOCOL.md.
 //
-// Usage (Node 22.16.0, ABI 127; D-21):
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts \
+// Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts \
 //       --stage partial|triage|consolidation|final|phase24 [--through-wave 0|A|B|C|D] [--slice <SLICE>]... [--root <dir>] [--repo <dir>]
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts --self-test
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts --self-test
 //
 // Stages:
 //   partial        schema and fields of every file in scope, ID format and
@@ -35,6 +35,11 @@
 //                  must equal its entry in inputs/phase24-ruling-map.json; and
 //                  a finding with found_phase "24" that a Phase 24 decided card
 //                  lists stays out of the Phase 23 triage population.
+//                  Phase 25 (plan 25-01; PROTOCOL.md section 11): a phase "25"
+//                  record is outcome fixed only and names fix_commit, a non-merge
+//                  commit of frozen_at_sha..HEAD whose message has the line
+//                  "Fixes: <ID>" (d120.ts judgePhase25Fix); no proof, rail_test,
+//                  closes-finding marker or Phase 23 run evidence.
 //   phase24        (Phase 24, plan 24-02; PROTOCOL.md section 9) triage's checks
 //                  plus the closure rules over inputs/phase24-population.json,
 //                  judged against lib.ts's frozen constants. --through-wave
@@ -69,14 +74,9 @@
 // stage and that render.ts is byte-deterministic, prints one line per case,
 // and exits 0 only if every case behaves as expected.
 
-if (process.versions.modules !== '127') {
-    process.stderr.write(
-        `check: requires Node 22.16.0 (ABI 127); this is Node ${process.version} ` +
-            `(ABI ${process.versions.modules}). Run it with ` +
-            `/c/Users/jackc/AppData/Local/nvm/v22.16.0/node.exe (D-21).\n`,
-    );
-    process.exit(2);
-}
+import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
+
+assertNodeFloor('check', { exitCode: 2 });
 
 import * as fs from 'fs';
 import * as path from 'path';
@@ -128,6 +128,7 @@ import {
     PHASE24_ONLY_OUTCOMES,
     ASSERTION_EDIT_KEYS,
     ASSERTION_EDIT_VERDICTS,
+    ASSERTION_EDIT_REVIEWER_RE,
     AREAS,
     CLASS_IDS,
     RC_IDS,
@@ -154,7 +155,7 @@ import { run as runSetTriage } from './set-triage';
 import { run as runSetRuling } from './set-ruling';
 import { scanFixedBugSource, sharedClaimTests, FIXED_BUG_DECL_PATH, FixedBugCall } from './fixed-bug-scan';
 import { validateProofRecord, judgeProofRecordFile, ProofFacts } from '../../../scripts/revert-proof';
-import { D120_ANCHOR, D120Switch, D120Facts, d120Switch, d120GitFacts, judgeD120Fix } from './d120';
+import { D120_ANCHOR, D120Switch, D120Facts, d120Switch, d120GitFacts, judgeD120Fix, judgePhase25Fix } from './d120';
 
 type Level = 'FAIL' | 'PENDING' | 'WARN';
 type Stage = 'partial' | 'triage' | 'consolidation' | 'final' | 'phase24';
@@ -482,8 +483,11 @@ function checkTriageField(R: Reg, file: string, d: any): void {
     }
     for (const k of Object.keys(t)) if (!TRIAGE_KEYS.includes(k)) add(`triage.${k}`, `unknown triage key ${k} (allowed: ${TRIAGE_KEYS.join(', ')})`);
     if (!TRIAGE_OUTCOMES.includes(t.outcome)) add('triage.outcome', `must be one of ${TRIAGE_OUTCOMES.join(', ')}`);
-    if (t.phase !== '23' && t.phase !== '24') add('triage.phase', 'must be the string "23" or "24" (the phase that recorded the outcome)');
+    if (t.phase !== '23' && t.phase !== '24' && t.phase !== '25') add('triage.phase', 'must be the string "23", "24" or "25" (the phase that recorded the outcome)');
     if (PHASE24_ONLY_OUTCOMES.includes(t.outcome) && t.phase !== '24') add('triage.outcome', `outcome ${t.outcome} is valid only on a Phase 24 record (phase "24")`);
+    // Plan 25-01 (PROTOCOL.md section 11): a Phase 25 record is a closure only, fixed with its fix commit.
+    if (t.phase === '25' && t.outcome !== 'fixed') add('triage.outcome', `a phase-25 record is a Phase 25 closure record, outcome fixed only (outcome is ${t.outcome}; PROTOCOL.md section 11)`);
+    if (t.phase === '25' && t.outcome === 'fixed' && !('fix_commit' in t)) add('triage.fix_commit', 'a phase-25 fixed record needs fix_commit, the full 40-hex SHA of the commit that completes the fix (PROTOCOL.md section 11)');
     if (!isStr(t.note)) add('triage.note', 'must be a non-empty one-line note');
     const allowed = OUTCOME_STATUS[String(t.outcome)];
     if (allowed && !allowed.includes(d.status))
@@ -493,7 +497,8 @@ function checkTriageField(R: Reg, file: string, d: any): void {
     if ('fix_commit' in t) {
         // D-120: a finding fixed after the D-120 commit names its fix commit instead of an R2 proof record.
         if (!ID_RE.sha.test(String(t.fix_commit))) add('triage.fix_commit', 'must be the full 40-hex SHA of the fix commit (D-120)');
-        if (t.phase !== '24' || t.outcome !== 'fixed') add('triage.fix_commit', 'fix_commit is recorded only on a phase-24 fixed record (D-120)');
+        // A phase-25 record carries fix_commit by its own rule above (outcome fixed only); phase 23/24 as before.
+        if (t.phase !== '25' && (t.phase !== '24' || t.outcome !== 'fixed')) add('triage.fix_commit', 'fix_commit is recorded only on a phase-24 fixed record (D-120)');
     }
     if ('ruling_ref' in t && !REVIEW_ID_RE.test(String(t.ruling_ref))) add('triage.ruling_ref', 'must name an operator review record (reviews/<ID>.json, for example TRIAGE-REVIEW-01)');
     if ('fork_ref' in t) {
@@ -537,7 +542,7 @@ function checkTriageField(R: Reg, file: string, d: any): void {
                 for (const k of ['proof_correct_sha256', 'proof_actual_sha256', 'head_correct_sha256', 'head_actual_sha256']) if (!/^[0-9a-f]{64}$/.test(String(x[k]))) add(`${at}.${k}`, 'must be a 64-hex sha256');
                 if (!Array.isArray(x.commits) || !x.commits.length || x.commits.some((c: unknown) => !ID_RE.sha.test(String(c)))) add(`${at}.commits`, 'must be a non-empty array of 40-hex commit SHAs');
                 if (!ASSERTION_EDIT_VERDICTS.includes(x.verdict)) add(`${at}.verdict`, `must be ${ASSERTION_EDIT_VERDICTS.join(' or ')} (a weaker assertion is never recorded)`);
-                if (!/^wave-[A-D] gate$/.test(String(x.reviewed_by))) add(`${at}.reviewed_by`, 'must be "wave-<W> gate" (an independent gate reviewer, never the fix author)');
+                if (!ASSERTION_EDIT_REVIEWER_RE.test(String(x.reviewed_by))) add(`${at}.reviewed_by`, 'must be "wave-<W> gate", W one of A-D (Phase 24) or W1-W4 (Phase 25): an independent gate reviewer, never the fix author');
                 if (!isStr(x.note)) add(`${at}.note`, 'must be a non-empty note');
             });
     }
@@ -825,6 +830,14 @@ function checkTriage(R: Reg): void {
     R.frozenSev23 = pop.frozenSev;
     const evidence = loadEvidence(R);
     const ufv = loadUfv(R);
+    // Plan 25-01: the commit reading a phase-25 closure record is judged against (d120.ts), read on first use.
+    let p25Facts: D120Facts | null | undefined;
+    const phase25Facts = (): D120Facts | null => {
+        if (p25Facts !== undefined) return p25Facts;
+        if (R.hooks.d120Facts) return (p25Facts = R.hooks.d120Facts);
+        const frozen = phase24FrozenAtQuiet(R);
+        return (p25Facts = frozen ? d120GitFacts(R.repo, frozen, d120Of(R)) : null);
+    };
     for (const p of scan.problems) R.r.add('FAIL', p.file, `knownBug(line ${p.line})`, p.msg);
     // fixedBug (plan 24-02 Task 3): the same location guard, and ONE fixedBug call per it/test
     // (review L60@0b6e6a0: the first failing claim would stop the test and hide the next one).
@@ -893,7 +906,8 @@ function checkTriage(R: Reg): void {
         const rec = isStr(t.ruling_ref) ? reviews.get(t.ruling_ref) : undefined;
         const testFiles = isStr(t.test_id) ? scan.zoneFiles.filter((z) => path.posix.basename(z) === `${t.test_id}.test.ts`) : [];
         // A phase-24 fixed record's test may be a converted pin outside the zone; --stage phase24 rule 7 resolves it.
-        if (isStr(t.test_id) && !testFiles.length && !(t.phase === '24' && t.outcome === 'fixed'))
+        // A phase-25 closure record's test may be anywhere under test/ (PROTOCOL.md section 11).
+        if (isStr(t.test_id) && !testFiles.length && !((t.phase === '24' || t.phase === '25') && t.outcome === 'fixed'))
             add('FAIL', `${id}: test_id ${t.test_id} names no test file ${TRIAGE_DIR}**/${t.test_id}.test.ts`, 'triage.test_id');
         if (isStr(t.manual_evidence) && (t.manual_evidence.includes('\\') || path.isAbsolute(t.manual_evidence) || t.manual_evidence.split('/').includes('..') || !fs.existsSync(path.join(R.repo, ...t.manual_evidence.split('/')))))
             add('FAIL', `${id}: manual_evidence ${t.manual_evidence} must name an existing repo-relative file`, 'triage.manual_evidence');
@@ -917,6 +931,13 @@ function checkTriage(R: Reg): void {
                 else if (rec.rulings?.[id]?.ruling !== 'not-a-bug')
                     add('FAIL', `${id}: review record ${t.ruling_ref} does not rule not-a-bug on ${id} (its rulings must list this exact finding; a general reply does not count) (AC-17)`, 'triage.ruling_ref');
             }
+        } else if (t.outcome === 'fixed' && t.phase === '25') {
+            // Plan 25-01 (PROTOCOL.md section 11): a Phase 25 closure record is judged by its fix commit only
+            // (in HEAD's history, message line "Fixes: <ID>"); no proof, rail_test, closes-finding marker or
+            // Phase 23 run evidence. The commit reading is d120.ts's (frozen_at_sha..HEAD).
+            const facts = phase25Facts();
+            if (!facts) add('FAIL', `${id}: a phase-25 fixed record cannot be judged: ${PHASE24_POPULATION_REL} has no frozen_at_sha that HEAD descends from (the commit reading starts there)`, 'triage.fix_commit');
+            else if ('fix_commit' in t) for (const p of judgePhase25Fix(id, t.fix_commit, facts)) add('FAIL', `${id}: ${p}`, 'triage.fix_commit');
         } else if (t.outcome === 'fixed') {
             const marker = new RegExp(`(^|[^A-Za-z0-9-])closes-finding: ${escapeRe(id)}(?![A-Za-z0-9-])`, 'm');
             if (![...scan.texts.values()].some((txt) => marker.test(txt))) add('FAIL', `${id}: outcome fixed needs a marker line "closes-finding: ${id}" next to the rail test in a file under test/ (D-21)`);
@@ -1137,6 +1158,14 @@ function judgeProofFile(R: Reg, id: string, proofRel: string, kind: 'finding' | 
 }
 
 /** The Phase 24 frozen IDs (ids ∪ additions ∪ removals), read silently for the review-record rule; empty when the file is absent or unreadable. */
+/** Plan 25-01: the Phase 24 population's frozen_at_sha when it is a full SHA HEAD descends from, else null (no FAIL rows of its own). */
+function phase24FrozenAtQuiet(R: Reg): string | null {
+    const f = readJson(path.join(R.root, ...PHASE24_POPULATION_REL.split('/')), PHASE24_POPULATION_REL);
+    if (f.error || !isObj(f.data) || !ID_RE.sha.test(String(f.data.frozen_at_sha))) return null;
+    const sha = String(f.data.frozen_at_sha);
+    return isAncestor(R.repo, sha, 'HEAD') ? sha : null;
+}
+
 function phase24FrozenIdsQuiet(R: Reg): Set<string> {
     const f = readJson(path.join(R.root, ...PHASE24_POPULATION_REL.split('/')), PHASE24_POPULATION_REL);
     const out = new Set<string>();
@@ -4411,6 +4440,38 @@ function selfTest(io: Io): number {
                     `weak=${weak.code} untouched=${untouched} strict=${strict.code} ${strict.lines.join(' ')} edits=${JSON.stringify(edits)} triage=${tri24.code} ${firstFail(tri24, 'FAIL')}`,
                 );
             }
+            // (xv-b) reviewer label: a Phase 25 wave gate (W1-W4) may record an edit; any other label is refused and writes nothing
+            {
+                const root = p24Root('123w', fixSrcb);
+                const entry = (reviewed_by: string) => ({
+                    claim: 'fixture-claim',
+                    proof_correct_sha256: 'a'.repeat(64),
+                    proof_actual_sha256: 'b'.repeat(64),
+                    head_correct_sha256: 'a'.repeat(64),
+                    head_actual_sha256: 'c'.repeat(64),
+                    commits: ['d'.repeat(40)],
+                    verdict: 'equivalent',
+                    reviewed_by,
+                    note: 'fixture: a rename to the same moved function',
+                });
+                const before = fs.readFileSync(path.join(root, 'findings', 'AUD-SRCB-002.json'));
+                const refused = ['wave-W5 gate', 'wave-E gate', 'wave-W3', '25-17 executor'].map((label, i) => {
+                    const f = path.join(fx.tmp, `edit-label-${i}.json`);
+                    fs.writeFileSync(f, JSON.stringify(entry(label)));
+                    return st(root, ['--id', 'AUD-SRCB-002', '--phase', '24', '--outcome', 'fixed', '--assertion-edit', f]);
+                });
+                const untouched = fs.readFileSync(path.join(root, 'findings', 'AUD-SRCB-002.json')).equals(before);
+                const w3File = path.join(fx.tmp, 'edit-label-w3.json');
+                fs.writeFileSync(w3File, JSON.stringify(entry('wave-W3 gate')));
+                const w3 = st(root, ['--id', 'AUD-SRCB-002', '--phase', '24', '--outcome', 'fixed', '--assertion-edit', w3File]);
+                const edits = getJson(root, 'findings/AUD-SRCB-002.json').triage.assertion_edits;
+                const tri = withFiles(p24Files(P24_VALID), () => runCheckIn(root, repo, 'triage'));
+                record(
+                    '123w (xv-b) --assertion-edit accepts reviewed_by "wave-W3 gate" (Phase 25) and refuses wave-W5, wave-E, an unlabelled wave and a fix author, writing nothing',
+                    refused.every((r) => r.code === 2 && r.lines.some((l) => l.includes('reviewed_by must be "wave-<W> gate"'))) && untouched && w3.code === 0 && Array.isArray(edits) && edits.length === 1 && edits[0].reviewed_by === 'wave-W3 gate' && passes(tri),
+                    `refused=${refused.map((r) => r.code).join(',')} untouched=${untouched} w3=${w3.code} ${w3.lines.join(' ')} edits=${JSON.stringify(edits)} triage=${tri.code} ${firstFail(tri, 'FAIL')}`,
+                );
+            }
             // 124. set-triage.ts --phase 24 refusals and writes (run on throwaway fixture copies, never a real finding)
             {
                 const root = mutate('124', () => undefined);
@@ -4746,6 +4807,118 @@ function selfTest(io: Io): number {
                     '146 d120Switch/d120GitFacts on a real git repository: the anchor resolves from its short SHA and only later commits are after it (an unresolvable anchor relaxes nothing); the RED commit cites the ID by whole token; the fix closes, also with the RED commit before the anchor, and not with the anchor at the fix or unresolved',
                     order && cites && facts.commits.length === 3 && ok.length === 0 && redPreAnchor.length === 0 && fixAtAnchor.some((p) => p.includes('no non-merge commit after')) && unresolved.some((p) => p.includes('no non-merge commit after')),
                     JSON.stringify({ order, cites, n: facts.commits.length, ok, redPreAnchor, fixAtAnchor, unresolved }),
+                );
+            }
+            // 147-149. Plan 25-01 (PROTOCOL.md section 11): the Phase 25 closure record {outcome fixed, phase "25", note,
+            // fix_commit}: fix_commit is in HEAD's history and its message has the line "Fixes: <ID>"; nothing else is needed.
+            // 147. the judge over the real adapter on a throwaway git repository
+            {
+                const g = path.join(fx.tmp, 'p25-repo');
+                const hooksDir = path.join(fx.tmp, 'nohooks');
+                fs.mkdirSync(g, { recursive: true });
+                sh(g, ['init', '-q', '-b', 'main'], hooksDir);
+                const commitAll = (msg: string) => {
+                    sh(g, ['add', '-A'], hooksDir);
+                    sh(g, ['commit', '-q', '-m', msg], hooksDir);
+                    return sh(g, ['rev-parse', 'HEAD'], hooksDir);
+                };
+                put(g, 'src/x.ts', 'export const x = 1;\n');
+                const c0 = commitAll('chore: base (the freeze)');
+                put(g, 'src/x.ts', 'export const x = 2;\n');
+                const c1 = commitAll(`chore(25-01): the fix\n\nThe body.\n\nFixes: ${ID}`);
+                put(g, 'docs/d.md', `# mentions ${ID} but has no Fixes line\n`);
+                const c2 = commitAll(`docs(25-01): about ${ID}`);
+                put(g, 'src/y.ts', 'export const y = 1;\n');
+                const c3 = commitAll('chore(25-01): fixes another finding\n\nFixes: AUD-SRCB-0021');
+                put(g, 'src/z.ts', 'export const z = 1;\n');
+                const c4 = commitAll(`chore(25-01): an inline mention is not the line\n\nThis Fixes: ${ID} sits inside a sentence.`);
+                sh(g, ['checkout', '-q', '-b', 'side'], hooksDir);
+                put(g, 'src/side.ts', 'export const side = 1;\n');
+                const cs = commitAll(`chore(25-01): an unmerged fix\n\nFixes: ${ID}`);
+                sh(g, ['checkout', '-q', 'main'], hooksDir);
+                const facts = d120GitFacts(g, c0, d120Switch(g, c0));
+                const ok = judgePhase25Fix(ID, c1, facts);
+                const noLine = judgePhase25Fix(ID, c2, facts);
+                const otherId = judgePhase25Fix(ID, c3, facts);
+                const inline = judgePhase25Fix(ID, c4, facts);
+                const offHistory = judgePhase25Fix(ID, cs, facts);
+                const atFreeze = judgePhase25Fix(ID, c0, facts);
+                const shortSha = judgePhase25Fix(ID, c1.slice(0, 7), facts);
+                const missing = judgePhase25Fix(ID, undefined, facts);
+                const has = (p: string[], s: string) => p.length === 1 && p[0].includes(s);
+                const NOLINE = `has no line "Fixes: ${ID}"`;
+                const OFF = "is not a non-merge commit in HEAD's history after the Phase 24 freeze";
+                record(
+                    '147 Phase 25 judge (judgePhase25Fix over d120GitFacts on a real git repository): a commit in HEAD\'s history with the line "Fixes: <ID>" stands; no Fixes line, a Fixes line for another ID, an inline mention, a commit on an unmerged branch, the freeze commit itself, a short SHA or none does not',
+                    ok.length === 0 && has(noLine, NOLINE) && has(otherId, NOLINE) && has(inline, NOLINE) && has(offHistory, OFF) && has(atFreeze, OFF) && has(shortSha, 'must be the full 40-hex SHA') && has(missing, 'must be the full 40-hex SHA'),
+                    JSON.stringify({ ok, noLine, otherId, inline, offHistory, atFreeze, shortSha, missing }),
+                );
+            }
+            const fixP25 = (over: Record<string, unknown>, status = 'fixed') => (r: string) =>
+                edit(r, `findings/${ID}.json`, (d) => {
+                    d.status = status;
+                    d.triage = { outcome: 'fixed', phase: '25', note: 'fixture: fixed in Phase 25', fix_commit: D_FIX, ...over };
+                });
+            const runTriageH = (root: string, hooks: CheckHooks): Res => {
+                const io = captureIo();
+                const code = run(['--stage', 'triage', '--root', root, '--repo', repo], io, hooks);
+                return { code, lines: [...io.lines, ...io.errLines] };
+            };
+            // 148. --stage triage judges a phase-25 record by its fix commit only
+            {
+                const ok = runTriageH(p24Root('148a', fixP25({})), dHooks(GOOD));
+                const noLine = runTriageH(p24Root('148b', fixP25({ fix_commit: D_RED })), dHooks(GOOD));
+                const offHistory = runTriageH(p24Root('148c', fixP25({ fix_commit: D_OTHER })), dHooks(GOOD));
+                const shortSha = runTriageH(p24Root('148d', fixP25({ fix_commit: 'abc1234' })), dHooks(GOOD));
+                const missing = runTriageH(p24Root('148e', (r) => (fixP25({})(r), edit(r, `findings/${ID}.json`, (d) => delete d.triage.fix_commit))), dHooks(GOOD));
+                const notFixed = runTriageH(p24Root('148f', fixP25({ outcome: 'confirmed', test_id: ID }, 'confirmed')), dHooks(GOOD));
+                const unknownPhase = runTriageH(p24Root('148g', fixP25({ phase: '26' })), dHooks(GOOD));
+                record(
+                    '148 triage (Phase 25 closure record): a phase-25 fixed record whose fix_commit is in HEAD\'s history with "Fixes: <ID>" passes with no proof, rail_test, closes-finding marker or run evidence; no Fixes line, a commit outside the history, a short SHA, no fix_commit, an outcome other than fixed, or phase "26" fails',
+                    passes(ok) && cleanFor(ok, ID) &&
+                        hasFail(noLine, `${ID}: triage.fix_commit ${D_RED.slice(0, 7)} has no line "Fixes: ${ID}"`) &&
+                        hasFail(offHistory, "is not a non-merge commit in HEAD's history") &&
+                        hasFail(shortSha, 'must be the full 40-hex SHA') &&
+                        hasFail(missing, 'a phase-25 fixed record needs fix_commit') &&
+                        hasFail(notFixed, 'a phase-25 record is a Phase 25 closure record, outcome fixed only') &&
+                        hasFail(unknownPhase, 'must be the string "23", "24" or "25"'),
+                    `${firstFail(ok, 'FAIL')} | ${firstFail(noLine, 'Fixes')} | ${firstFail(offHistory, 'history')} | ${firstFail(shortSha, '40-hex')} | ${firstFail(missing, 'needs fix_commit')} | ${firstFail(notFixed, 'closure record')} | ${firstFail(unknownPhase, 'triage.phase')}`,
+                );
+            }
+            // 149. set-triage.ts --phase 25: written only as {outcome fixed, phase "25", note, fix_commit[, test_id]} and only when the judge accepts the commit
+            {
+                const stP = (root: string, args: string[], facts: D120Facts = GOOD): Res => {
+                    const io = captureIo();
+                    const code = runSetTriage([...args, '--root', root, '--repo', repo], io, { d120Facts: facts });
+                    return { code, lines: [...io.lines, ...io.errLines] };
+                };
+                const base = ['--id', ID, '--phase', '25', '--outcome', 'fixed', '--note', 'fixture: fixed in Phase 25'];
+                const root = p24Root('149a');
+                const wrote = stP(root, [...base, '--fix-commit', D_FIX]);
+                const rec = getJson(root, `findings/${ID}.json`);
+                const written = wrote.code === 0 && rec.status === 'fixed' && JSON.stringify(rec.triage) === JSON.stringify({ outcome: 'fixed', phase: '25', note: 'fixture: fixed in Phase 25', fix_commit: D_FIX });
+                const judged = runTriageH(root, dHooks(GOOD));
+                const withTest = stP(p24Root('149b'), [...base, '--fix-commit', D_FIX, '--test-id', ID]);
+                const root2 = p24Root('149c');
+                const before2 = fs.readFileSync(path.join(root2, 'findings', `${ID}.json`), 'utf8');
+                const noFix = stP(root2, base);
+                const notFixed = stP(root2, ['--id', ID, '--phase', '25', '--outcome', 'confirmed', '--fix-commit', D_FIX, '--note', 'x']);
+                const noLine = stP(root2, [...base, '--fix-commit', D_RED]);
+                const offHistory = stP(root2, [...base, '--fix-commit', D_OTHER]);
+                const shortSha = stP(root2, [...base, '--fix-commit', 'abc1234']);
+                const withProof = stP(root2, [...base, '--fix-commit', D_FIX, '--proof', P24_PROOF]);
+                const withStatus = stP(root2, [...base, '--fix-commit', D_FIX, '--status', 'verified']);
+                const noNote = stP(root2, ['--id', ID, '--phase', '25', '--outcome', 'fixed', '--fix-commit', D_FIX]);
+                const untouched = fs.readFileSync(path.join(root2, 'findings', `${ID}.json`), 'utf8') === before2;
+                const err = (r: Res, s: string) => r.code === 2 && r.lines.some((l) => l.includes(s));
+                const ONLY = '--phase 25 is accepted only with --outcome fixed --fix-commit <sha>';
+                record(
+                    '149 set-triage.ts --phase 25: writes exactly {outcome fixed, phase "25", note, fix_commit} (status fixed; --test-id optional) and check.ts --stage triage passes it; refuses no --fix-commit, another outcome, a commit with no Fixes line or outside the history, a short SHA, --proof, --status and a missing note, writing nothing',
+                    written && passes(judged) && withTest.code === 0 && err(noFix, ONLY) && err(notFixed, ONLY) &&
+                        err(noLine, 'fix_commit refused (Phase 25 closure record)') && err(noLine, `has no line "Fixes: ${ID}"`) &&
+                        err(offHistory, "is not a non-merge commit in HEAD's history") && err(shortSha, 'must be a full 40-hex commit SHA') &&
+                        err(withProof, 'refused: --proof') && err(withStatus, '--status is not accepted with --phase 25') && err(noNote, '--note is required') && untouched,
+                    `wrote=${wrote.code} ${JSON.stringify(rec.triage)} judged=${firstFail(judged, 'FAIL')} withTest=${withTest.code} noFix=${noFix.code} notFixed=${notFixed.code} noLine=${noLine.code} off=${offHistory.code} short=${shortSha.code} proof=${withProof.code} status=${withStatus.code} noNote=${noNote.code} untouched=${untouched} ${[...noLine.lines, ...withProof.lines].join(' / ')}`,
                 );
             }
         }

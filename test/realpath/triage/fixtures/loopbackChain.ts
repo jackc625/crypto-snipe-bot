@@ -633,5 +633,5 @@ export async function finishAlive(ticker: { ticks: () => number }, readBlock: ()
 
 /** Run a fixture's main: any error of the fixture's own (never the bot's) is a setup error. */
 export function runFixture(main: () => Promise<void>): void {
-    main().catch((e: unknown) => setupError(`fixture: ${e instanceof Error ? e.stack ?? e.message : String(e)}`));
+    main().catch((e: unknown) => setupError(`fixture: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`));
 }

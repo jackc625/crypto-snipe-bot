@@ -67,21 +67,25 @@ describe('AUD-API-027: the published exposure adds ETH and BNB', () => {
         });
     });
 
-    it('overview-exposure-card-sums-currencies: GET /api/risk/exposure publishes only the sum, and the Overview Total Exposure card shows it', { timeout: 120_000 }, async (ctx) => {
-        const { get, byCurrency } = await twoCurrencies();
-        const exposure = await get('/api/risk/exposure');
-        const overview = fs.readFileSync(OVERVIEW, 'utf8');
+    it(
+        'overview-exposure-card-sums-currencies: GET /api/risk/exposure publishes only the sum, and the Overview Total Exposure card shows it',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const { get, byCurrency } = await twoCurrencies();
+            const exposure = await get('/api/risk/exposure');
+            const overview = fs.readFileSync(OVERVIEW, 'utf8');
 
-        // closes-finding: AUD-API-027
-        fixedBug(ctx, 'AUD-API-027', {
-            claim: 'overview-exposure-card-sums-currencies',
-            correct: { routeByCurrency: byCurrency, cardShowsTotal: false },
-            actual: { routeByCurrency: exposure.byCurrency ?? null, cardShowsTotal: /exposure\?\.total\b/.test(overview) },
-        });
-        // The card's text for the route's real answer: each currency on its own, never their sum; and the card takes it
-        // from the pure module.
-        expect(exposure.total).toBeUndefined();
-        expect(exposureCardText(exposure.byCurrency as Record<string, number>)).toBe(`${byCurrency.BNB.toFixed(4)} BNB · ${byCurrency.ETH.toFixed(4)} ETH`);
-        expect(overview).toMatch(/totalExposure: exposureCardText\(exposure\?\.byCurrency\)/);
-    });
+            // closes-finding: AUD-API-027
+            fixedBug(ctx, 'AUD-API-027', {
+                claim: 'overview-exposure-card-sums-currencies',
+                correct: { routeByCurrency: byCurrency, cardShowsTotal: false },
+                actual: { routeByCurrency: exposure.byCurrency ?? null, cardShowsTotal: /exposure\?\.total\b/.test(overview) },
+            });
+            // The card's text for the route's real answer: each currency on its own, never their sum; and the card takes it
+            // from the pure module.
+            expect(exposure.total).toBeUndefined();
+            expect(exposureCardText(exposure.byCurrency as Record<string, number>)).toBe(`${byCurrency.BNB.toFixed(4)} BNB · ${byCurrency.ETH.toFixed(4)} ETH`);
+            expect(overview).toMatch(/totalExposure: exposureCardText\(exposure\?\.byCurrency\)/);
+        },
+    );
 });

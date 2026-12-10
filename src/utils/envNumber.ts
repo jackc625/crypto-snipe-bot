@@ -139,7 +139,8 @@ export const ENV_NUMBER_SPECS: Readonly<Record<string, EnvNumberSpec>> = Object.
         integer: true,
         allowZero: false,
         unit: 'ms',
-        description: 'how long a public transaction may stay unmined inside the wallet lock before it is resent on the same nonce at a higher fee (capped by the gas ceilings); the lock is kept until the nonce settles',
+        description:
+            'how long a public transaction may stay unmined inside the wallet lock before it is resent on the same nonce at a higher fee (capped by the gas ceilings); the lock is kept until the nonce settles',
     },
 
     // ---- Plan 24-09 Task 1 (AUD-DB-001, OD-25, D-19, D-20): the risk and config keys. Each default is
@@ -167,7 +168,8 @@ export const ENV_NUMBER_SPECS: Readonly<Record<string, EnvNumberSpec>> = Object.
         integer: false,
         allowZero: true,
         unit: 'native units',
-        description: 'most native currency held in open positions at once, compared per native currency (ETH chains eth, base, arb share one total, BNB bsc has its own); a buy that would pass it is refused',
+        description:
+            'most native currency held in open positions at once, compared per native currency (ETH chains eth, base, arb share one total, BNB bsc has its own); a buy that would pass it is refused',
     },
     // Percent of the chain's max capital; 0 is refused because the breaker would read "tripped"
     // with no loss at all (a loss of 0 already reaches a limit of 0).
@@ -305,7 +307,8 @@ export const ENV_NUMBER_SPECS: Readonly<Record<string, EnvNumberSpec>> = Object.
         integer: true,
         allowZero: false,
         unit: 'ms',
-        description: 'floor (ms) under each exit watchdog, which gives the exit up at the longer of this and its own ladder bound; at least MEV_CONFIRM_WINDOW_MS + RPC_TIMEOUT_MS (one confirm window plus one RPC bound)',
+        description:
+            'floor (ms) under each exit watchdog, which gives the exit up at the longer of this and its own ladder bound; at least MEV_CONFIRM_WINDOW_MS + RPC_TIMEOUT_MS (one confirm window plus one RPC bound)',
     },
 
     // ---- Plan 24-23 Task 4 (AUD-DB-033, 24-REVIEW.md WR-34, D-19, D-22): the five numeric MEV
@@ -487,7 +490,8 @@ export const CHAIN_ENV_NUMBER_SPECS: Readonly<Record<string, ChainEnvNumberSpec>
         integer: true,
         allowZero: false,
         unit: 'blocks',
-        description: 'confirmation depth: a reported inclusion is re-checked once the head reaches inclusion + depth - 1; a reorged-out buy or sell is repaired and alerted',
+        description:
+            'confirmation depth: a reported inclusion is re-checked once the head reaches inclusion + depth - 1; a reorged-out buy or sell is repaired and alerted',
     },
     // Plan 24-11 Task 8 (AUD-BUY-019, OD-33, D-16): every factory HTTP poll also re-reads the last
     // <PREFIX>_FACTORY_RESCAN_BLOCKS blocks behind the head, de-duplicated by pair, so a launch the
@@ -666,7 +670,8 @@ export const CHAIN_ENV_NUMBER_SPECS: Readonly<Record<string, ChainEnvNumberSpec>
         allowZero: false,
         maxDecimals: 9,
         unit: 'gwei',
-        description: 'total gas-price ceiling of a buy or routine sell: maxFeePerGas (legacy gasPrice) never above it; a send whose base fee is above it is not sent and is alerted',
+        description:
+            'total gas-price ceiling of a buy or routine sell: maxFeePerGas (legacy gasPrice) never above it; a send whose base fee is above it is not sent and is alerted',
     },
     ANTIRUG_MAX_GAS_PRICE_GWEI: {
         default: 300,
@@ -677,7 +682,8 @@ export const CHAIN_ENV_NUMBER_SPECS: Readonly<Record<string, ChainEnvNumberSpec>
         allowZero: false,
         maxDecimals: 9,
         unit: 'gwei',
-        description: 'total gas-price ceiling of an anti-rug sell, at least 1.125 x MAX_GAS_PRICE_GWEI (an anti-rug takeover bids 12.5% above a transaction at the routine ceiling)',
+        description:
+            'total gas-price ceiling of an anti-rug sell, at least 1.125 x MAX_GAS_PRICE_GWEI (an anti-rug takeover bids 12.5% above a transaction at the routine ceiling)',
     },
     // Plan 24-12 Task 6 (AUD-TX-016, OD-55, D-17): the tip each attempt of a send through the chain strategy bids is at
     // least FLOOR + STEP x attempt (attempt 0 bids the floor), or the market tip if higher, then the
@@ -696,7 +702,8 @@ export const CHAIN_ENV_NUMBER_SPECS: Readonly<Record<string, ChainEnvNumberSpec>
         allowZero: false,
         maxDecimals: 9,
         unit: 'gwei',
-        description: 'tip added per retry of a send through the chain strategy (attempt n bids FLOOR + n x STEP, or the market tip if higher), clamped by the ceilings and the affordability bound',
+        description:
+            'tip added per retry of a send through the chain strategy (attempt n bids FLOOR + n x STEP, or the market tip if higher), clamped by the ceilings and the affordability bound',
     },
     PRIORITY_FEE_FLOOR_GWEI: {
         default: 1,
@@ -707,7 +714,8 @@ export const CHAIN_ENV_NUMBER_SPECS: Readonly<Record<string, ChainEnvNumberSpec>
         allowZero: false,
         maxDecimals: 9,
         unit: 'gwei',
-        description: 'tip of the first attempt of a send through the chain strategy (or the market tip if higher), clamped by the ceilings and the affordability bound',
+        description:
+            'tip of the first attempt of a send through the chain strategy (or the market tip if higher), clamped by the ceilings and the affordability bound',
     },
     // Blocks per eth_getLogs call: 1..100000, the range the registry enforced.
     ANTIRUG_BACKFILL_CAP_BLOCKS: {
@@ -763,7 +771,7 @@ export function telegramListenerConfigured(env: NodeJS.ProcessEnv = process.env)
 }
 
 /** The Telegram allow modes (D-10): nothing is inferred from which allowlists are set. */
-export const TELEGRAM_ALLOW_MODES = Object.freeze(['sender', 'channel', 'both', 'either'] as const);
+const TELEGRAM_ALLOW_MODES = Object.freeze(['sender', 'channel', 'both', 'either'] as const);
 export type TelegramAllowMode = (typeof TELEGRAM_ALLOW_MODES)[number];
 
 /** Every non-numeric key a rule reads. */
@@ -803,13 +811,17 @@ function listAllowed(values: ReadonlyArray<string>): string {
  * unset or blank is a problem; a set value that is not one of the allowed values (trimmed, lowercase)
  * is a problem whether or not the key is required. Messages never start as a `KEY=` line (AC-26).
  */
-export function envRuleProblems(env: NodeJS.ProcessEnv = process.env, rules: ReadonlyArray<EnvRuleKey> = ENV_RULE_KEYS): Array<{ key: string; message: string; label?: string }> {
+export function envRuleProblems(
+    env: NodeJS.ProcessEnv = process.env,
+    rules: ReadonlyArray<EnvRuleKey> = ENV_RULE_KEYS,
+): Array<{ key: string; message: string; label?: string }> {
     const out: Array<{ key: string; message: string; label?: string }> = [];
     for (const rule of rules) {
         const raw = env[rule.key];
         const allowedText = rule.allowed ? `set it to ${listAllowed(rule.allowed)} (see .env.example)` : 'see .env.example';
         if (raw === undefined || raw.trim() === '') {
-            if (rule.requiredWhen?.(env)) out.push({ key: rule.key, message: `${rule.key} is required: ${allowedText}`, ...(rule.requiredLabel ? { label: rule.requiredLabel } : {}) });
+            if (rule.requiredWhen?.(env))
+                out.push({ key: rule.key, message: `${rule.key} is required: ${allowedText}`, ...(rule.requiredLabel ? { label: rule.requiredLabel } : {}) });
             continue;
         }
         if (rule.allowed && !rule.allowed.includes(raw.trim().toLowerCase())) {
@@ -851,7 +863,9 @@ export class EnvNumberError extends Error {
         const def = defaultShown !== null ? String(defaultShown) : (spec.unsetText ?? 'none');
         // Plan 24-09 Task 1: the message never starts as a `.env`-style `KEY=` line, so a refusal can
         // be recorded in the env snapshot without tripping its secret-line guard (AC-26).
-        super(`${key} (set to ${value}) is not valid: expected ${kind} from ${spec.min} to ${spec.max}${zero}${decimals} (${spec.unit}); leave it empty to use the default ${def}`);
+        super(
+            `${key} (set to ${value}) is not valid: expected ${kind} from ${spec.min} to ${spec.max}${zero}${decimals} (${spec.unit}); leave it empty to use the default ${def}`,
+        );
         this.name = 'EnvNumberError';
         this.key = key;
         this.value = value;
@@ -893,7 +907,11 @@ export function readEnvNumber(key: string, env: NodeJS.ProcessEnv = process.env,
 }
 
 /** Reads an optional numeric key with no numeric default (default: null). Unset, '' or whitespace -> null; a malformed value still throws. */
-export function readOptionalEnvNumber(key: string, env: NodeJS.ProcessEnv = process.env, specs: Readonly<Record<string, EnvNumberSpec>> = ENV_NUMBER_SPECS): number | null {
+export function readOptionalEnvNumber(
+    key: string,
+    env: NodeJS.ProcessEnv = process.env,
+    specs: Readonly<Record<string, EnvNumberSpec>> = ENV_NUMBER_SPECS,
+): number | null {
     const spec = specFor(key, specs);
     if (spec.default !== null) throw new Error(`envNumber: ${key} has a numeric default (${spec.default}); read it with readEnvNumber`);
     const raw = env[key];
@@ -902,7 +920,12 @@ export function readOptionalEnvNumber(key: string, env: NodeJS.ProcessEnv = proc
 }
 
 /** Reads `<PREFIX>_<SUFFIX>` with the chain's default (spec.defaults[chain], else spec.default). */
-export function readChainEnvNumber(prefix: ChainPrefix, suffix: string, env: NodeJS.ProcessEnv = process.env, specs: Readonly<Record<string, ChainEnvNumberSpec>> = CHAIN_ENV_NUMBER_SPECS): number {
+export function readChainEnvNumber(
+    prefix: ChainPrefix,
+    suffix: string,
+    env: NodeJS.ProcessEnv = process.env,
+    specs: Readonly<Record<string, ChainEnvNumberSpec>> = CHAIN_ENV_NUMBER_SPECS,
+): number {
     return readChainEnvSetting(prefix, suffix, env, specs).value;
 }
 
@@ -918,7 +941,8 @@ export function readChainEnvSetting(
     env: NodeJS.ProcessEnv = process.env,
     specs: Readonly<Record<string, ChainEnvNumberSpec>> = CHAIN_ENV_NUMBER_SPECS,
 ): { value: number; text: string | null } {
-    if (!(CHAIN_PREFIXES as readonly string[]).includes(prefix)) throw new Error(`envNumber: ${String(prefix)} is not a chain prefix (${CHAIN_PREFIXES.join(', ')})`);
+    if (!(CHAIN_PREFIXES as readonly string[]).includes(prefix))
+        throw new Error(`envNumber: ${String(prefix)} is not a chain prefix (${CHAIN_PREFIXES.join(', ')})`);
     const spec = specFor(suffix, specs);
     const chainKey = prefix.toLowerCase() as 'eth' | 'bsc' | 'base' | 'arb';
     const def = spec.defaults ? spec.defaults[chainKey] : spec.default;
@@ -936,14 +960,14 @@ export function readChainEnvSetting(
 const GWEI_TEXT_RE = /^(\d+)(?:\.(\d{1,9}))?$/;
 
 /** Exact gwei text (at most 9 decimals, no exponent) to wei. Throws on anything else. */
-export function gweiTextToWei(text: string): bigint {
+function gweiTextToWei(text: string): bigint {
     const m = GWEI_TEXT_RE.exec(text.trim());
     if (!m) throw new Error(`envNumber: ${JSON.stringify(text)} is not a gwei amount with at most 9 decimals`);
     return BigInt(m[1]) * 1_000_000_000n + BigInt((m[2] ?? '').padEnd(9, '0'));
 }
 
 /** Wei as gwei text, exact, trailing zeros trimmed (100000000000n -> "100", 1500000000n -> "1.5"). */
-export function weiToGweiText(wei: bigint): string {
+function weiToGweiText(wei: bigint): string {
     const whole = wei / 1_000_000_000n;
     const frac = (wei % 1_000_000_000n).toString().padStart(9, '0').replace(/0+$/, '');
     return frac ? `${whole}.${frac}` : whole.toString();
@@ -1019,7 +1043,7 @@ export interface GlobalCrossKeyRule {
 }
 
 /** Thrown by assertEnvNumbers when a GLOBAL_CROSS_KEY_RULES entry fails; the message names the keys. */
-export class EnvCrossKeyError extends Error {
+class EnvCrossKeyError extends Error {
     readonly code = 'ENV_CROSS_KEY_INVALID' as const;
     readonly keys: string[];
 
@@ -1047,7 +1071,7 @@ function effectiveValues(env: NodeJS.ProcessEnv, keys: string[]): number[] | nul
  * them with every other bad setting. A key whose own value is malformed is not judged here (its own
  * parse error reports it).
  */
-export const GLOBAL_CROSS_KEY_RULES: ReadonlyArray<GlobalCrossKeyRule> = Object.freeze([
+const GLOBAL_CROSS_KEY_RULES: ReadonlyArray<GlobalCrossKeyRule> = Object.freeze([
     {
         // 1. The exit watchdog covers one confirm window plus one RPC bound: an exit abandoned at a
         // shorter budget can never land (CR-17). `>=` because the defaults are exactly
@@ -1121,7 +1145,7 @@ export function assertEnvNumbers(
  * Keys a Phase 24 fix deleted with no alias (AC-69): preflight warns when the operator's .env still
  * sets one, naming what replaced it. A warning, not a failure: the bot reads none of them.
  */
-export const DELETED_ENV_KEYS: ReadonlyArray<{ key: string; replacedBy: string; ruling: string }> = Object.freeze([
+const DELETED_ENV_KEYS: ReadonlyArray<{ key: string; replacedBy: string; ruling: string }> = Object.freeze([
     Object.freeze({ key: 'MEV_MAX_PRIORITY_FEE_GWEI', replacedBy: '<PREFIX>_MAX_GAS_PRICE_GWEI (and <PREFIX>_ANTIRUG_MAX_GAS_PRICE_GWEI)', ruling: 'D-17' }),
     Object.freeze({ key: 'MEV_PRIORITY_FEE_STEP_GWEI', replacedBy: '<PREFIX>_PRIORITY_FEE_STEP_GWEI', ruling: 'D-17' }),
 ]);
@@ -1138,7 +1162,7 @@ export function isSecretSettingName(name: string): boolean {
     return /(?:^|_)(?:KEY|TOKEN|SECRET|PASSWORD|PASSPHRASE|SESSION|HASH|AUTH|MNEMONIC)(?:_|$)/.test(name) || /_URL$/.test(name);
 }
 
-export interface EnvProblem {
+interface EnvProblem {
     /** The key, or for a cross-key rule the keys it reads, joined with ' + '. */
     key: string;
     /** What the operator set ('' when unset; 'set' for a secret-named key). */
@@ -1147,7 +1171,7 @@ export interface EnvProblem {
     message: string;
 }
 
-export interface EnvEffectiveValue {
+interface EnvEffectiveValue {
     key: string;
     /** The value in effect: the operator's text, the default, 'none (...)' for an optional key, or 'set'/'unset' for a secret-named key. */
     value: string;
@@ -1230,7 +1254,13 @@ export function collectEnvProblems(env: NodeJS.ProcessEnv = process.env): EnvPro
     for (const rule of ENV_RULE_KEYS) {
         const raw = env[rule.key];
         const set = !isUnset(raw);
-        effective.push({ key: rule.key, value: set ? secretOr(rule.key, raw.trim()) : 'unset', source: set ? 'set' : 'default', secret: isSecretSettingName(rule.key), confirm: false });
+        effective.push({
+            key: rule.key,
+            value: set ? secretOr(rule.key, raw.trim()) : 'unset',
+            source: set ? 'set' : 'default',
+            secret: isSecretSettingName(rule.key),
+            confirm: false,
+        });
     }
 
     const failedKeys = new Set(errors.map((e) => e.key));
@@ -1276,7 +1306,10 @@ export function collectEnvProblems(env: NodeJS.ProcessEnv = process.env): EnvPro
 
     for (const d of DELETED_ENV_KEYS) {
         if (isUnset(env[d.key])) continue;
-        warnings.push({ key: d.key, message: `${d.key} is no longer used (deleted in Phase 24, ${d.ruling}); remove it from .env (replaced by ${d.replacedBy})` });
+        warnings.push({
+            key: d.key,
+            message: `${d.key} is no longer used (deleted in Phase 24, ${d.ruling}); remove it from .env (replaced by ${d.replacedBy})`,
+        });
     }
 
     return { errors, warnings, effective };

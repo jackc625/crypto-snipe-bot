@@ -8,6 +8,14 @@
 // The modules are found by the symbols they export in a directory walk of src/
 // (test/helpers/sourceGraph.ts), never by a file name (the AC-37 gate, test/unit/sourceTextGate.test.ts).
 //
+// Phase 25 plan 25-15 (CLEAN-04, SPEC R5, 25-RESEARCH.md Pitfall 4): the .env load moved out of the
+// config module into the shared env loader (the module exporting loadEnvOnce), which every entry
+// point imports first, ahead of the config module. Its literal names (VITEST, the gate the config
+// module had) are inventoried statically, from the AST only, under the config label, so the variable
+// list and every recording are unchanged. The worker never imports the loader, so its reads are not
+// observed at run time; a coverage failure for one of its names points at the loader file
+// (25-REVIEW IN-94).
+//
 // One case = one module load (RESEARCH Pattern 7): vi.resetModules(), the env applied, a
 // process.exit spy installed for this case only (mockReset strips a longer-lived one, RESEARCH
 // E6c), then each module evaluated in its own try, in the order config, registry, risk. The risk
@@ -45,8 +53,8 @@
 // repeats until a pass with every listed variable valid reads no new name. Every case asserts its
 // reads are a subset of the _baseline.json env keys, naming the first extra read, so a name read
 // only through a computed key under a varied value cannot surface after that file is committed.
-// VITEST is in the list but never varied in this worker (unsetting it would make the config module
-// load .env from the repo root); its five values run in railed children (test VITEST below), and
+// VITEST is in the list but never varied in this worker (unsetting it would make the env loader load
+// .env from the repo root); its five values run in railed children (test VITEST below), and
 // VITEST.json records, per case, the env input and the child's { dotenvLoaded } instead of `changes`.
 //
 // The only spy is vi.spyOn(process, 'exit'), the one the AC-02 mock gate permits. Writing happens
@@ -132,8 +140,13 @@ interface Discovered {
     files: Record<ModuleLabel, string>;
     /** Comparable absolute form (forward slashes; lower case on Windows) -> label. */
     byPath: Map<string, ModuleLabel>;
-    /** Every process.env.X / process.env['X'] literal name per label. */
+    /**
+     * Every process.env.X / process.env['X'] literal name per label. The config label also holds the
+     * env loader's names (plan 25-15): entry points load it first, ahead of the config module.
+     */
     astNames: Record<ModuleLabel, Set<string>>;
+    /** The env loader's file and the literal names only it reads (inventoried under the config label; IN-94). */
+    loader: { file: string; names: Set<string> };
     /**
      * Comparable absolute form of the shared numeric parser's file (the module exporting
      * ENV_NUMBER_SPECS). Phase 24 plan 24-09 Task 1 (AUD-DB-001, D-19): the three modules read their
@@ -175,11 +188,18 @@ function discover(): Discovered {
     for (const label of Object.keys(files) as ModuleLabel[]) byPath.set(comparable(path.join(REPO_ROOT, files[label])), label);
     if (byPath.size !== 3) throw new Error(`the three settings modules are not three distinct files: ${JSON.stringify(files)}`);
     const parser = moduleExporting(mods, 'ENV_NUMBER_SPECS');
+    // Plan 25-15: the env loader, by the symbol the entry modules import from it.
+    const loader = moduleExporting(mods, 'loadEnvOnce');
     return {
         files,
         byPath,
         parserPath: comparable(path.join(REPO_ROOT, parser.file)),
-        astNames: { config: envNamesIn(found.config.sf), registry: envNamesIn(found.registry.sf), risk: envNamesIn(found.risk.sf) },
+        astNames: {
+            config: new Set([...envNamesIn(found.config.sf), ...envNamesIn(loader.sf)]),
+            registry: envNamesIn(found.registry.sf),
+            risk: envNamesIn(found.risk.sf),
+        },
+        loader: { file: loader.file, names: new Set([...envNamesIn(loader.sf)].filter((k) => !envNamesIn(found.config.sf).has(k))) },
     };
 }
 
@@ -294,7 +314,12 @@ const LOGGED_LEVELS: ReadonlySet<string> = new Set(['warn', 'error', 'fatal']);
  * `raised` holds the errors earlier modules of the same case ended with: the same error object
  * caught again means an import raised that module's failure again, recorded as `from`.
  */
-async function evaluateModule<T>(label: ModuleLabel, raised: Map<unknown, ModuleLabel>, load: () => Promise<T>, observe?: (loaded: T) => unknown): Promise<ModuleOutcome> {
+async function evaluateModule<T>(
+    label: ModuleLabel,
+    raised: Map<unknown, ModuleLabel>,
+    load: () => Promise<T>,
+    observe?: (loaded: T) => unknown,
+): Promise<ModuleOutcome> {
     const start = recordedLogs().length;
     let end: number | null = null;
     const logs = (): LogLine[] =>
@@ -336,20 +361,39 @@ function riskProbes(risk: RiskModule, dbm: DbModule): Record<string, Probe> {
     const now = Math.floor(Date.now() / 1000);
     let n = 0;
     let lastId = 0;
-    const insert = (chain: string, action: 'buy' | 'sell', status: 'pending' | 'sold', amountIn: string | null, amountOut: string | null, token?: string, buyTradeId?: number): string => {
+    const insert = (
+        chain: string,
+        action: 'buy' | 'sell',
+        status: 'pending' | 'sold',
+        amountIn: string | null,
+        amountOut: string | null,
+        token?: string,
+        buyTradeId?: number,
+    ): string => {
         n += 1;
         const t = token ?? testAddress(0x7000 + n).toLowerCase();
-        lastId = Number(dbm.insertTrade.run({
-            // Plan 24-09 Task 8 (AUD-DB-002, D-21): rows store native amounts in wei, as the bot's writers do
-            // (a buy's amount_in, a sell's amount_out); the probe amounts below are given in ETH.
-            token: t, chain, action, txHash: null, block: null, timestamp: now,
-            amountIn: amountIn === null ? null : action === 'buy' ? parseEther(amountIn).toString() : amountIn,
-            amountOut: amountOut === null ? null : parseEther(amountOut).toString(),
-            gasCost: null, priceAtAction: null,
-            status, poolType: 'v2', feeTier: null, dexName: 'uniswap-v2',
-            // Plan 24-09 Task 9 (AUD-DB-013, D-21): a sell row names its buy, as the bot's sell writers do.
-            buyTradeId: buyTradeId ?? null,
-        }).lastInsertRowid);
+        lastId = Number(
+            dbm.insertTrade.run({
+                // Plan 24-09 Task 8 (AUD-DB-002, D-21): rows store native amounts in wei, as the bot's writers do
+                // (a buy's amount_in, a sell's amount_out); the probe amounts below are given in ETH.
+                token: t,
+                chain,
+                action,
+                txHash: null,
+                block: null,
+                timestamp: now,
+                amountIn: amountIn === null ? null : action === 'buy' ? parseEther(amountIn).toString() : amountIn,
+                amountOut: amountOut === null ? null : parseEther(amountOut).toString(),
+                gasCost: null,
+                priceAtAction: null,
+                status,
+                poolType: 'v2',
+                feeTier: null,
+                dexName: 'uniswap-v2',
+                // Plan 24-09 Task 9 (AUD-DB-013, D-21): a sell row names its buy, as the bot's sell writers do.
+                buyTradeId: buyTradeId ?? null,
+            }).lastInsertRowid,
+        );
         return t;
     };
     const clear = (): void => {
@@ -548,6 +592,11 @@ function takeCaseLedger(runId: string): LedgerEntry[] {
 }
 
 const lastLine = (s: string): string => s.trim().split(/\r?\n/).pop() ?? '';
+/** The line before the last (the child's loaded-keys line; fixtures/vitestFlagChild.ts). */
+const lineBeforeLast = (s: string): string => {
+    const lines = s.trimEnd().split(/\r?\n/);
+    return lines.length >= 2 ? lines[lines.length - 2] : '';
+};
 
 // ---------------------------------------------------------------------------------------------
 // The matrix
@@ -594,7 +643,11 @@ describe('env matrix (CHAR-03: AC-27, AC-28, AC-29, Amendment A-1)', () => {
         for (const label of ['config', 'registry', 'risk'] as ModuleLabel[]) {
             const readBy = [...b.reads].filter(([, by]) => by.has(label)).map(([k]) => k);
             expect(readBy.length, `the ${label} module (${b.found.files[label]}) read no variable on the baseline run`).toBeGreaterThan(0);
-            for (const k of b.found.astNames[label]) expect(b.list, `${k} (a literal read in ${b.found.files[label]})`).toContain(k);
+            for (const k of b.found.astNames[label]) {
+                // A loader-only name is a literal in the loader file, inventoried under the config label.
+                const where = label === 'config' && b.found.loader.names.has(k) ? b.found.loader.file : b.found.files[label];
+                expect(b.list, `${k} (a literal read in ${where})`).toContain(k);
+            }
         }
         for (const k of b.reads.keys()) expect(b.list).toContain(k);
         expect(b.list).toContain('VITEST');
@@ -604,8 +657,7 @@ describe('env matrix (CHAR-03: AC-27, AC-28, AC-29, Amendment A-1)', () => {
         }
         const env = Object.fromEntries(b.list.map((k) => [k, validValue(k)]));
         const text = fileText({
-            about:
-                'Plan 23-23 env snapshot (CHAR-03). env: every variable the config module, the chain registry and the risk gate read, at its valid value. outcome: what each module parses from that; risk.value.probes are the real canSnipe under one state per risk setting. Each <VAR>.json varies only VAR and records only the fields that differ from this outcome, at the same path ({"$absent":true} = removed; arrays whole). Written only by npm run recordings:update; see test/realpath/env/envMatrix.test.ts.',
+            about: 'Plan 23-23 env snapshot (CHAR-03). env: every variable the config module, the chain registry and the risk gate read, at its valid value. outcome: what each module parses from that; risk.value.probes are the real canSnipe under one state per risk setting. Each <VAR>.json varies only VAR and records only the fields that differ from this outcome, at the same path ({"$absent":true} = removed; arrays whole). Written only by npm run recordings:update; see test/realpath/env/envMatrix.test.ts.',
             env,
             outcome: b.outcome,
         });
@@ -655,10 +707,12 @@ describe('env matrix (CHAR-03: AC-27, AC-28, AC-29, Amendment A-1)', () => {
         // 24-09 Task 1, AUD-DB-001, D-19; before it, abc parsed to NaN and the rule never fired).
         const exposure = doc((await evaluateCase(b.list, { name: 'MAX_TOTAL_EXPOSURE', value: 'abc' }, b.found)).outcome) as CaseOutcome;
         expect(exposure.risk.kind).toBe('threw');
-        expect(JSON.stringify((exposure.risk as { error: unknown }).error)).toContain('MAX_TOTAL_EXPOSURE (set to abc) is not valid: expected number from 0 to 1000000');
+        expect(JSON.stringify((exposure.risk as { error: unknown }).error)).toContain(
+            'MAX_TOTAL_EXPOSURE (set to abc) is not valid: expected number from 0 to 1000000',
+        );
     });
 
-    // Five children in sequence, each ts-node on the config module (about 2 s each). Measured
+    // Five children in sequence, each ts-node on the env loader and the config module (about 2 s each). Measured
     // 2026-11-12: 6.9 to 9.0 s alone, 26.7 s under the full parallel run, of the 120 s the plan sets
     // (each child may take up to 110 s before spawnRailedChild stops it).
     it('VITEST: its five values, each in a railed child whose only reachable .env is a fake one in a temp cwd', { timeout: 120_000 }, () => {
@@ -668,18 +722,27 @@ describe('env matrix (CHAR-03: AC-27, AC-28, AC-29, Amendment A-1)', () => {
             const runId = `case-env-vitest-${c.key}-${process.pid}-${Math.random().toString(36).slice(2, 10)}`;
             try {
                 fs.writeFileSync(path.join(tmp, '.env'), FAKE_ENV_LINE);
-                const r = spawnRailedChild(process.execPath, [TS_NODE_BIN, FLAG_CHILD, c.key], { cwd: tmp, withVitestEnv: false, timeoutMs: CHILD_TIMEOUT_MS, ledgerRunId: runId });
+                const r = spawnRailedChild(process.execPath, [TS_NODE_BIN, FLAG_CHILD, c.key], {
+                    cwd: tmp,
+                    withVitestEnv: false,
+                    timeoutMs: CHILD_TIMEOUT_MS,
+                    ledgerRunId: runId,
+                });
                 const ledger = takeCaseLedger(runId);
                 expect(r.status, `child ${c.key}: status ${String(r.status)}\nstderr:\n${r.stderr.slice(-2000)}`).toBe(0);
                 // The child ran railed (its preload wrote worker-start) and reached no protected
                 // path: dotenv resolves .env against the cwd, the temp folder, so the repo's .env is
                 // never even attempted and no rail had anything to block (no env-read-blocked, no
                 // deny). Measured 2026-11-12: each child's ledger is exactly one worker-start.
-                expect(ledger.map((e) => e.kind), `child ${c.key} ledger`).toEqual(['worker-start']);
+                expect(
+                    ledger.map((e) => e.kind),
+                    `child ${c.key} ledger`,
+                ).toEqual(['worker-start']);
                 const out = JSON.parse(lastLine(r.stdout)) as { dotenvLoaded: boolean };
-                // When dotenv loads, it loads the one line of the fake file and nothing else.
-                if (out.dotenvLoaded) expect(r.stdout, `child ${c.key} stdout`).toContain('injecting env (1) from .env');
-                else expect(r.stdout, `child ${c.key} stdout`).not.toContain('injecting env');
+                // When the loader loads, it loads the one line of the fake file and nothing else; when it
+                // skips, it adds nothing (plan 25-15: the keys the loader import added, read in the child).
+                const expectedKeysLine = out.dotenvLoaded ? 'loaded-keys: FAKE_ENV_PROBE_KEY' : 'loaded-keys: ';
+                expect(lineBeforeLast(r.stdout), `child ${c.key} stdout`).toBe(expectedKeysLine);
                 cases[c.key] = { child: out, env: { VITEST: c.value === undefined ? { $unset: true } : c.value } };
             } finally {
                 fs.rmSync(tmp, { recursive: true, force: true });

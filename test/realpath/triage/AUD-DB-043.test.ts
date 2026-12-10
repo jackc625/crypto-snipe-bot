@@ -81,7 +81,8 @@ describe('AUD-DB-043: db:upgrade and a database another wallet owns', () => {
                     timeoutMs: CHILD_TIMEOUT_MS,
                 });
             } finally {
-                for (const f of [`${sentinelWalletAddress()}.lock`, `${sentinelWalletAddress()}.lock-journal`]) fs.rmSync(path.join(defaultLockDir(), f), { force: true });
+                for (const f of [`${sentinelWalletAddress()}.lock`, `${sentinelWalletAddress()}.lock-journal`])
+                    fs.rmSync(path.join(defaultLockDir(), f), { force: true });
             }
         });
         const r = run!;
@@ -110,7 +111,11 @@ describe('AUD-DB-043: db:upgrade and a database another wallet owns', () => {
             correct: { exit: 1, refusedNamingBothWallets: true, upgradedLine: false, userVersion: 7, owner: OTHER_WALLET },
             actual: {
                 exit: r.status,
-                refusedNamingBothWallets: refusal !== undefined && refusal.includes('DB_REFUSED_OTHER_WALLET') && refusal.includes(OTHER_WALLET) && refusal.includes(sentinelWalletAddress().toLowerCase()),
+                refusedNamingBothWallets:
+                    refusal !== undefined &&
+                    refusal.includes('DB_REFUSED_OTHER_WALLET') &&
+                    refusal.includes(OTHER_WALLET) &&
+                    refusal.includes(sentinelWalletAddress().toLowerCase()),
                 upgradedLine: lines.some((l) => l.startsWith('upgraded 7 → ')),
                 userVersion,
                 owner,
@@ -155,7 +160,8 @@ async function upgradeSummaryLine(tag: string, initialOwner: string | null): Pro
                 timeoutMs: CHILD_TIMEOUT_MS,
             });
         } finally {
-            for (const f of [`${sentinelWalletAddress()}.lock`, `${sentinelWalletAddress()}.lock-journal`]) fs.rmSync(path.join(defaultLockDir(), f), { force: true });
+            for (const f of [`${sentinelWalletAddress()}.lock`, `${sentinelWalletAddress()}.lock-journal`])
+                fs.rmSync(path.join(defaultLockDir(), f), { force: true });
         }
     });
     const r = run!;
@@ -173,15 +179,19 @@ ${r.stderr}`).not.toContain('FIXTURE_SETUP_ERROR');
 }
 
 describe('AUD-DB-043 plain cases: the upgrade summary names the owner', () => {
-    it('summary-owner-claimed: upgrading an unclaimed database prints owner: <this wallet> (claimed) and leaves it owned by that wallet', { timeout: TEST_TIMEOUT_MS }, async () => {
-        const wallet = sentinelWalletAddress().toLowerCase();
-        const { summary, r, owner } = await upgradeSummaryLine('db-043-claimed', null);
-        onTestFailed(() => console.error(`[AUD-DB-043 claimed] ${describeRun(r)}`));
-        expect(r.status).toBe(0);
-        expect(summary).toBeDefined();
-        expect(summary!.endsWith(`; owner: ${wallet} (claimed)`)).toBe(true);
-        expect(owner).toBe(wallet);
-    });
+    it(
+        'summary-owner-claimed: upgrading an unclaimed database prints owner: <this wallet> (claimed) and leaves it owned by that wallet',
+        { timeout: TEST_TIMEOUT_MS },
+        async () => {
+            const wallet = sentinelWalletAddress().toLowerCase();
+            const { summary, r, owner } = await upgradeSummaryLine('db-043-claimed', null);
+            onTestFailed(() => console.error(`[AUD-DB-043 claimed] ${describeRun(r)}`));
+            expect(r.status).toBe(0);
+            expect(summary).toBeDefined();
+            expect(summary!.endsWith(`; owner: ${wallet} (claimed)`)).toBe(true);
+            expect(owner).toBe(wallet);
+        },
+    );
 
     it('summary-owner-already: upgrading a database this wallet already owns prints owner: <this wallet> (already)', { timeout: TEST_TIMEOUT_MS }, async () => {
         const wallet = sentinelWalletAddress().toLowerCase();

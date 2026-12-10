@@ -63,7 +63,14 @@ async function sendApproval(sc: Scenario): Promise<Run> {
         sc.ctx.chain.name,
         sc.ctx.wallet.address,
         async () => {
-            const tx = await sc.ctx.wallet.sendTransaction({ to: sc.token, data: ERC20.encodeFunctionData('approve', [sc.dex.routerAddress, MaxUint256]), value: 0n, gasLimit: 60_000n, type: 0, gasPrice: 3n * GWEI });
+            const tx = await sc.ctx.wallet.sendTransaction({
+                to: sc.token,
+                data: ERC20.encodeFunctionData('approve', [sc.dex.routerAddress, MaxUint256]),
+                value: 0n,
+                gasLimit: 60_000n,
+                type: 0,
+                gasPrice: 3n * GWEI,
+            });
             sentResolve(tx);
             await startP;
             return settle.settleUnderLock(tx, sc.ctx.wallet, sc.ctx, 'sell', { what: 'approval', token: sc.token });
@@ -91,7 +98,15 @@ async function sendApproval(sc: Scenario): Promise<Run> {
 /** The operator's own transaction at the approval's nonce, mined in the next block; returns its block number. */
 async function consumeNonce(sc: Scenario, sent: TransactionResponse): Promise<number> {
     sc.node.neverMine(sent.hash);
-    const raw = await sc.wallet.signTransaction({ type: 0, chainId: sent.chainId, nonce: sent.nonce, to: OTHER, value: 1n, gasLimit: 21_000n, gasPrice: 6n * GWEI });
+    const raw = await sc.wallet.signTransaction({
+        type: 0,
+        chainId: sent.chainId,
+        nonce: sent.nonce,
+        to: OTHER,
+        value: 1n,
+        gasLimit: 21_000n,
+        gasPrice: 6n * GWEI,
+    });
     const consumer = sc.node.addForeignTransaction(raw);
     const block = sc.node.mine({ include: [consumer] });
     expect(sc.node.isMined(consumer)).toBe(true);
@@ -104,9 +119,14 @@ async function queueAntiRugSell(sc: Scenario): Promise<{ queuedAt: number; acqui
     const queuedAt = Date.now();
     let acquiredAt: number | null = null;
     let error: unknown;
-    lock.withNonceLock(sc.ctx.chain.name, sc.ctx.wallet.address, async () => {
-        acquiredAt = Date.now();
-    }, { lane: 'priority', op: 'antirug.sell' }).catch((e: unknown) => {
+    lock.withNonceLock(
+        sc.ctx.chain.name,
+        sc.ctx.wallet.address,
+        async () => {
+            acquiredAt = Date.now();
+        },
+        { lane: 'priority', op: 'antirug.sell' },
+    ).catch((e: unknown) => {
         error = e;
     });
     return { queuedAt, acquiredAt: () => acquiredAt, error: () => error };
@@ -129,94 +149,104 @@ const BOUND_MS = (): number => Number(process.env.PUBLIC_TX_WAIT_MS) + 2 * Numbe
 const PRIORITY_WAIT_MS = (): number => Number(process.env.NONCE_LOCK_PRIORITY_WAIT_MS);
 
 describe('AUD-TX-054: a consumed nonce whose consumer cannot be attributed holds the wallet lock without bound', () => {
-    it('failed-block-read-holds-lock: the read of the consumer\'s block fails at every pass; the settle returns nonce-consumed within the bound and the queued anti-rug sell takes the lock', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'bsc', dexType: 'v2' });
-        // A chain long enough that a pass with no start block reads its full MAX_SCAN_BLOCKS + 1 blocks.
-        for (let i = 0; i < 300; i++) sc.node.mine({ include: [] });
-        const run = await sendApproval(sc);
-        let armed = true;
-        const startRead = sc.node.failNext('eth_blockNumber', { after: () => armed });
-        run.start();
-        await stepUntilTrue(() => startRead.fired === 1, { what: "the settle's start-block read", maxSteps: 2_000 });
-        const consumerBlock = await consumeNonce(sc, run.sent);
-        const minedAt = Date.now();
-        const consumerTag = toQuantity(consumerBlock);
-        const blockReads = (): Array<{ params: unknown }> => sc.node.callLog.filter((c) => c.method === 'eth_getBlockByNumber');
-        const fromReads = blockReads().length;
-        const consumerRead = sc.node.failNext('eth_getBlockByNumber', {
-            times: 1_000_000,
-            after: () => {
-                if (!armed) return false;
-                const c = sc.node.callLog.at(-1);
-                return c !== undefined && c.method === 'eth_getBlockByNumber' && Array.isArray(c.params) && c.params[0] === consumerTag;
-            },
-        });
-        const antiRug = await queueAntiRugSell(sc);
-        await drive(sc, () => run.done() && (antiRug.acquiredAt() !== null || antiRug.error() !== undefined));
-        armed = false;
+    it(
+        "failed-block-read-holds-lock: the read of the consumer's block fails at every pass; the settle returns nonce-consumed within the bound and the queued anti-rug sell takes the lock",
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'bsc', dexType: 'v2' });
+            // A chain long enough that a pass with no start block reads its full MAX_SCAN_BLOCKS + 1 blocks.
+            for (let i = 0; i < 300; i++) sc.node.mine({ include: [] });
+            const run = await sendApproval(sc);
+            let armed = true;
+            const startRead = sc.node.failNext('eth_blockNumber', { after: () => armed });
+            run.start();
+            await stepUntilTrue(() => startRead.fired === 1, { what: "the settle's start-block read", maxSteps: 2_000 });
+            const consumerBlock = await consumeNonce(sc, run.sent);
+            const minedAt = Date.now();
+            const consumerTag = toQuantity(consumerBlock);
+            const blockReads = (): Array<{ params: unknown }> => sc.node.callLog.filter((c) => c.method === 'eth_getBlockByNumber');
+            const fromReads = blockReads().length;
+            const consumerRead = sc.node.failNext('eth_getBlockByNumber', {
+                times: 1_000_000,
+                after: () => {
+                    if (!armed) return false;
+                    const c = sc.node.callLog.at(-1);
+                    return c !== undefined && c.method === 'eth_getBlockByNumber' && Array.isArray(c.params) && c.params[0] === consumerTag;
+                },
+            });
+            const antiRug = await queueAntiRugSell(sc);
+            await drive(sc, () => run.done() && (antiRug.acquiredAt() !== null || antiRug.error() !== undefined));
+            armed = false;
 
-        // Preconditions: the start-block read failed, so a pass read back MAX_SCAN_BLOCKS from the head; the
-        // consumer's block read failed at every pass.
-        const readBlocks = blockReads().slice(fromReads).map((c) => Number(BigInt((c.params as string[])[0])));
-        expect(Math.min(...readBlocks)).toBeLessThanOrEqual(consumerBlock - 200);
-        expect(consumerRead.fired).toBeGreaterThan(0);
-        expect(opEntries('tx.settle.scan-incomplete').length).toBeGreaterThan(0);
+            // Preconditions: the start-block read failed, so a pass read back MAX_SCAN_BLOCKS from the head; the
+            // consumer's block read failed at every pass.
+            const readBlocks = blockReads()
+                .slice(fromReads)
+                .map((c) => Number(BigInt((c.params as string[])[0])));
+            expect(Math.min(...readBlocks)).toBeLessThanOrEqual(consumerBlock - 200);
+            expect(consumerRead.fired).toBeGreaterThan(0);
+            expect(opEntries('tx.settle.scan-incomplete').length).toBeGreaterThan(0);
 
-        const v = run.value() as { kind?: string; hash?: string | null } | undefined;
-        const settledAt = run.settledAt();
-        const acquiredAt = antiRug.acquiredAt();
-        // closes-finding: AUD-TX-054
-        fixedBug(ctx, 'AUD-TX-054', {
-            claim: 'failed-block-read-holds-lock',
-            correct: { settled: true, kind: 'nonce-consumed', hash: null, withinBound: true, antiRugAcquired: true, antiRugBeforeItsBound: true },
-            actual: {
-                settled: run.done(),
-                kind: v?.kind ?? null,
-                hash: v?.hash ?? null,
-                withinBound: settledAt !== null && settledAt - minedAt <= BOUND_MS(),
-                antiRugAcquired: acquiredAt !== null,
-                antiRugBeforeItsBound: acquiredAt !== null && acquiredAt - antiRug.queuedAt < PRIORITY_WAIT_MS(),
-            },
-        });
-        // It ended at the attribution deadline, not through a found consumer or MAX_EMPTY_SCANS.
-        expect(opEntries('tx.settle.nonce-consumed').map((e) => e.attribution)).toEqual(['incomplete']);
-    });
+            const v = run.value() as { kind?: string; hash?: string | null } | undefined;
+            const settledAt = run.settledAt();
+            const acquiredAt = antiRug.acquiredAt();
+            // closes-finding: AUD-TX-054
+            fixedBug(ctx, 'AUD-TX-054', {
+                claim: 'failed-block-read-holds-lock',
+                correct: { settled: true, kind: 'nonce-consumed', hash: null, withinBound: true, antiRugAcquired: true, antiRugBeforeItsBound: true },
+                actual: {
+                    settled: run.done(),
+                    kind: v?.kind ?? null,
+                    hash: v?.hash ?? null,
+                    withinBound: settledAt !== null && settledAt - minedAt <= BOUND_MS(),
+                    antiRugAcquired: acquiredAt !== null,
+                    antiRugBeforeItsBound: acquiredAt !== null && acquiredAt - antiRug.queuedAt < PRIORITY_WAIT_MS(),
+                },
+            });
+            // It ended at the attribution deadline, not through a found consumer or MAX_EMPTY_SCANS.
+            expect(opEntries('tx.settle.nonce-consumed').map((e) => e.attribution)).toEqual(['incomplete']);
+        },
+    );
 
-    it('failed-head-read-holds-lock: every head read fails after the nonce was consumed; the settle returns nonce-consumed within the bound and the queued anti-rug sell takes the lock', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'bsc', dexType: 'v2' });
-        const run = await sendApproval(sc);
-        run.start();
-        await stepFor(1_000, 50);
-        let consumed = false;
-        let armed = true;
-        const headReads = sc.node.failNext('eth_blockNumber', { times: 1_000_000, after: () => armed && consumed });
-        await consumeNonce(sc, run.sent);
-        consumed = true;
-        const minedAt = Date.now();
-        const antiRug = await queueAntiRugSell(sc);
-        await drive(sc, () => run.done() && (antiRug.acquiredAt() !== null || antiRug.error() !== undefined));
-        armed = false;
+    it(
+        'failed-head-read-holds-lock: every head read fails after the nonce was consumed; the settle returns nonce-consumed within the bound and the queued anti-rug sell takes the lock',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'bsc', dexType: 'v2' });
+            const run = await sendApproval(sc);
+            run.start();
+            await stepFor(1_000, 50);
+            let consumed = false;
+            let armed = true;
+            const headReads = sc.node.failNext('eth_blockNumber', { times: 1_000_000, after: () => armed && consumed });
+            await consumeNonce(sc, run.sent);
+            consumed = true;
+            const minedAt = Date.now();
+            const antiRug = await queueAntiRugSell(sc);
+            await drive(sc, () => run.done() && (antiRug.acquiredAt() !== null || antiRug.error() !== undefined));
+            armed = false;
 
-        // Precondition: the settle's head reads failed after the consumer mined.
-        expect(headReads.fired).toBeGreaterThan(0);
+            // Precondition: the settle's head reads failed after the consumer mined.
+            expect(headReads.fired).toBeGreaterThan(0);
 
-        const v = run.value() as { kind?: string; hash?: string | null } | undefined;
-        const settledAt = run.settledAt();
-        const acquiredAt = antiRug.acquiredAt();
-        // closes-finding: AUD-TX-054
-        fixedBug(ctx, 'AUD-TX-054', {
-            claim: 'failed-head-read-holds-lock',
-            correct: { settled: true, kind: 'nonce-consumed', hash: null, withinBound: true, antiRugAcquired: true, antiRugBeforeItsBound: true },
-            actual: {
-                settled: run.done(),
-                kind: v?.kind ?? null,
-                hash: v?.hash ?? null,
-                withinBound: settledAt !== null && settledAt - minedAt <= BOUND_MS(),
-                antiRugAcquired: acquiredAt !== null,
-                antiRugBeforeItsBound: acquiredAt !== null && acquiredAt - antiRug.queuedAt < PRIORITY_WAIT_MS(),
-            },
-        });
-        // It ended at the attribution deadline, not through a found consumer or MAX_EMPTY_SCANS.
-        expect(opEntries('tx.settle.nonce-consumed').map((e) => e.attribution)).toEqual(['incomplete']);
-    });
+            const v = run.value() as { kind?: string; hash?: string | null } | undefined;
+            const settledAt = run.settledAt();
+            const acquiredAt = antiRug.acquiredAt();
+            // closes-finding: AUD-TX-054
+            fixedBug(ctx, 'AUD-TX-054', {
+                claim: 'failed-head-read-holds-lock',
+                correct: { settled: true, kind: 'nonce-consumed', hash: null, withinBound: true, antiRugAcquired: true, antiRugBeforeItsBound: true },
+                actual: {
+                    settled: run.done(),
+                    kind: v?.kind ?? null,
+                    hash: v?.hash ?? null,
+                    withinBound: settledAt !== null && settledAt - minedAt <= BOUND_MS(),
+                    antiRugAcquired: acquiredAt !== null,
+                    antiRugBeforeItsBound: acquiredAt !== null && acquiredAt - antiRug.queuedAt < PRIORITY_WAIT_MS(),
+                },
+            });
+            // It ended at the attribution deadline, not through a found consumer or MAX_EMPTY_SCANS.
+            expect(opEntries('tx.settle.nonce-consumed').map((e) => e.attribution)).toEqual(['incomplete']);
+        },
+    );
 });

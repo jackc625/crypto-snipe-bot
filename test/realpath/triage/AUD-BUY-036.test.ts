@@ -71,7 +71,12 @@ describe('AUD-BUY-036: the HTTP DEX poller never recovers from an outage longer 
         expect(logged('Risk check failed, skipping snipe')).toHaveLength(1);
         // The limit is live: a 20-block query is refused, a 10-block one answered.
         const query = (span: number): Promise<unknown> =>
-            sc.node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_getLogs', params: [{ address: sc.dex.factoryAddress, fromBlock: toQuantity(sc.node.head - span + 1), toBlock: toQuantity(sc.node.head) }] });
+            sc.node.handle({
+                jsonrpc: '2.0',
+                id: 1,
+                method: 'eth_getLogs',
+                params: [{ address: sc.dex.factoryAddress, fromBlock: toQuantity(sc.node.head - span + 1), toBlock: toQuantity(sc.node.head) }],
+            });
         expect(((await query(20)) as { error?: { code: number } }).error?.code).toBe(-32600);
         expect(Array.isArray(((await query(FREE_TIER_LOG_RANGE)) as { result?: unknown }).result)).toBe(true);
     });
@@ -115,7 +120,12 @@ describe('AUD-BUY-036: the HTTP DEX poller never recovers from an outage longer 
         expect(logged('New pair detected', fromLog).map((o) => String(o?.pair).toLowerCase())).toEqual([sc.pair.toLowerCase()]);
         expect(logged('Risk check failed, skipping snipe', fromLog)).toHaveLength(1);
         // Control: the provider limit is live; a request one block wider than it is refused.
-        const over = (await sc.node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_getLogs', params: [{ address: sc.dex.factoryAddress, fromBlock: toQuantity(sc.node.head - FREE_TIER_LOG_RANGE), toBlock: toQuantity(sc.node.head) }] })) as { error?: { code: number } };
+        const over = (await sc.node.handle({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'eth_getLogs',
+            params: [{ address: sc.dex.factoryAddress, fromBlock: toQuantity(sc.node.head - FREE_TIER_LOG_RANGE), toBlock: toQuantity(sc.node.head) }],
+        })) as { error?: { code: number } };
         expect(over.error?.code).toBe(-32600);
         expect(limit.fired).toBe(1);
     });

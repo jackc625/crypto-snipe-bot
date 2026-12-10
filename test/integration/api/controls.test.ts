@@ -212,7 +212,10 @@ describe('Control Routes', () => {
             expect(res.status).toBe(200);
             expect(res.body).toEqual(expect.objectContaining({ jobId: expect.any(String), reused: false, positionCount: 2, paused: true }));
             const job = await finishedJob(app, res.body.jobId);
-            expect(job.positions.map((p: any) => [p.tradeId, p.state])).toEqual([[1, 'sold'], [2, 'sold']]);
+            expect(job.positions.map((p: any) => [p.tradeId, p.state])).toEqual([
+                [1, 'sold'],
+                [2, 'sold'],
+            ]);
 
             expect(mockClearAllTimersForToken).toHaveBeenCalledTimes(2);
             expect(mockExecuteFullSell).toHaveBeenCalledTimes(2);

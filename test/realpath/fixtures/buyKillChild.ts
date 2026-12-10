@@ -79,18 +79,28 @@ function forward(base: string, route: '/fetch' | '/axios', payload: unknown): Pr
     const body = Buffer.from(JSON.stringify(payload), 'utf8');
     const u = new URL(route, base);
     return new Promise((resolve, reject) => {
-        const req = http.request({ host: u.hostname, port: Number(u.port), path: u.pathname, method: 'POST', agent: false, headers: { 'content-type': 'application/json', 'content-length': body.length, connection: 'close' } }, (res) => {
-            const chunks: Buffer[] = [];
-            res.on('data', (c: Buffer) => chunks.push(c));
-            res.on('end', () => {
-                try {
-                    resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>);
-                } catch (e) {
-                    reject(e instanceof Error ? e : new Error(String(e)));
-                }
-            });
-            res.on('error', reject);
-        });
+        const req = http.request(
+            {
+                host: u.hostname,
+                port: Number(u.port),
+                path: u.pathname,
+                method: 'POST',
+                agent: false,
+                headers: { 'content-type': 'application/json', 'content-length': body.length, connection: 'close' },
+            },
+            (res) => {
+                const chunks: Buffer[] = [];
+                res.on('data', (c: Buffer) => chunks.push(c));
+                res.on('end', () => {
+                    try {
+                        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>);
+                    } catch (e) {
+                        reject(e instanceof Error ? e : new Error(String(e)));
+                    }
+                });
+                res.on('error', reject);
+            },
+        );
         req.on('error', reject);
         req.end(body);
     });
@@ -103,7 +113,11 @@ async function installThirdPartySeams(base: string): Promise<void> {
     const own = FetchRequest.createGetUrlFunc();
     FetchRequest.registerGetUrl(async (req, signal) => {
         if (isLoopbackUrl(req.url)) return own(req, signal);
-        const answer = await forward(base, '/fetch', { url: req.url, method: req.method || 'GET', body: req.body ? Buffer.from(req.body).toString('base64') : null });
+        const answer = await forward(base, '/fetch', {
+            url: req.url,
+            method: req.method || 'GET',
+            body: req.body ? Buffer.from(req.body).toString('base64') : null,
+        });
         return {
             statusCode: Number(answer.statusCode),
             statusMessage: String(answer.statusMessage ?? ''),
@@ -129,11 +143,30 @@ async function installThirdPartySeams(base: string): Promise<void> {
                 /* keep the text */
             }
         }
-        const answer = await forward(base, '/axios', { method: (config.method ?? 'get').toLowerCase(), url, data, params: config.params ?? null, headers: { ...(config.headers ?? {}) } });
-        const response = { data: answer.data, status: Number(answer.status), statusText: String(answer.statusText ?? ''), headers: (answer.headers ?? {}) as Record<string, string>, config, request: {} };
+        const answer = await forward(base, '/axios', {
+            method: (config.method ?? 'get').toLowerCase(),
+            url,
+            data,
+            params: config.params ?? null,
+            headers: { ...(config.headers ?? {}) },
+        });
+        const response = {
+            data: answer.data,
+            status: Number(answer.status),
+            statusText: String(answer.statusText ?? ''),
+            headers: (answer.headers ?? {}) as Record<string, string>,
+            config,
+            request: {},
+        };
         if (answer.error) {
             const e = answer.error as { message?: string; code?: string };
-            throw new axios.AxiosError(String(e.message ?? 'forwarded request failed'), e.code, config, {}, answer.status === undefined ? undefined : (response as never));
+            throw new axios.AxiosError(
+                String(e.message ?? 'forwarded request failed'),
+                e.code,
+                config,
+                {},
+                answer.status === undefined ? undefined : (response as never),
+            );
         }
         return response as never;
     };
@@ -154,18 +187,21 @@ async function main(): Promise<void> {
     if (!/^http:\/\/127\.0\.0\.1:\d+\/$/.test(rpc)) fail(2, `ETH_RPC_URL is not a harness loopback URL: ${JSON.stringify(rpc)}`);
     // kill and end: no WebSocket (the handler needs none); drain boots the real bot with its WebSocket.
     const wsUrl = process.env.ETH_WS_URL ?? '';
-    if (mode === 'drain' ? !/^ws:\/\/127\.0\.0\.1:\d+\/$/.test(wsUrl) : wsUrl !== '') fail(2, `ETH_WS_URL is not ${mode === 'drain' ? 'a loopback WebSocket URL' : 'empty'}: ${JSON.stringify(wsUrl)}`);
+    if (mode === 'drain' ? !/^ws:\/\/127\.0\.0\.1:\d+\/$/.test(wsUrl) : wsUrl !== '')
+        fail(2, `ETH_WS_URL is not ${mode === 'drain' ? 'a loopback WebSocket URL' : 'empty'}: ${JSON.stringify(wsUrl)}`);
     if (process.env.ENABLED_CHAINS !== 'eth') fail(2, `ENABLED_CHAINS is not eth: ${JSON.stringify(process.env.ENABLED_CHAINS)}`);
     const thirdParty = arg.third ?? '';
     if (!/^http:\/\/127\.0\.0\.1:\d+\/$/.test(thirdParty)) fail(2, `third is not a loopback URL: ${JSON.stringify(thirdParty)}`);
     const dbPath = process.env.DB_PATH ?? '';
     const rel = path.relative(fs.realpathSync.native(os.tmpdir()), path.resolve(dbPath));
-    if (!path.isAbsolute(dbPath) || rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) fail(2, `DB_PATH is not a file inside the temp folder: ${JSON.stringify(dbPath)}`);
+    if (!path.isAbsolute(dbPath) || rel === '' || rel.startsWith('..') || path.isAbsolute(rel))
+        fail(2, `DB_PATH is not a file inside the temp folder: ${JSON.stringify(dbPath)}`);
     if (!fs.existsSync(dbPath)) fail(2, `DB_PATH does not exist: ${JSON.stringify(dbPath)}`);
     const signalFile = arg.signal ?? '';
     if (mode === 'drain') {
         const srel = path.relative(fs.realpathSync.native(os.tmpdir()), path.resolve(signalFile));
-        if (!path.isAbsolute(signalFile) || srel === '' || srel.startsWith('..') || path.isAbsolute(srel)) fail(2, `signal is not a path inside the temp folder: ${JSON.stringify(signalFile)}`);
+        if (!path.isAbsolute(signalFile) || srel === '' || srel.startsWith('..') || path.isAbsolute(srel))
+            fail(2, `signal is not a path inside the temp folder: ${JSON.stringify(signalFile)}`);
         process.env.DASHBOARD_HOST = '127.0.0.1';
         process.env.DASHBOARD_PORT = '0';
         process.env.DASHBOARD_API_KEY = 'realpath-buy-shutdown-drain-key';
@@ -183,7 +219,8 @@ async function main(): Promise<void> {
     const botFile = require.resolve('../../../src/bot');
     if (path.resolve(botFile) !== path.resolve(__dirname, '../../../src/bot.ts')) fail(3, `src/bot resolved to ${botFile}`);
     const handler = kind === 'v2' ? bot.handleNewPairForChain : bot.handleNewV3PoolForChain;
-    if (typeof handler !== 'function' || handler.name !== (kind === 'v2' ? 'handleNewPairForChain' : 'handleNewV3PoolForChain')) fail(3, 'the buy handler is not the real src/bot.ts export');
+    if (typeof handler !== 'function' || handler.name !== (kind === 'v2' ? 'handleNewPairForChain' : 'handleNewV3PoolForChain'))
+        fail(3, 'the buy handler is not the real src/bot.ts export');
     const reg = await import('../../../src/chainRegistry');
 
     let exitState: Record<string, unknown> = {};
@@ -212,7 +249,15 @@ async function main(): Promise<void> {
     const run = (): Promise<void> =>
         kind === 'v2'
             ? bot.handleNewPairForChain(ctx, dex as Parameters<typeof bot.handleNewPairForChain>[1], token0, token1, pair)
-            : bot.handleNewV3PoolForChain(ctx, dex as Parameters<typeof bot.handleNewV3PoolForChain>[1], token0, token1, Number(arg.fee), pair, Number(arg.block));
+            : bot.handleNewV3PoolForChain(
+                  ctx,
+                  dex as Parameters<typeof bot.handleNewV3PoolForChain>[1],
+                  token0,
+                  token1,
+                  Number(arg.fee),
+                  pair,
+                  Number(arg.block),
+              );
 
     say('CHILD_READY');
     if (mode === 'drain') {

@@ -58,7 +58,9 @@ import { listen, subscribedTo } from './fixtures/AUD-EXIT-002-position';
 import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
 
-const V2_ROUTER = new Interface(['function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)']);
+const V2_ROUTER = new Interface([
+    'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
+]);
 
 function tokenMsgCount(msg: string, token: string): number {
     return recordedLogs().filter((l) => l.msg === msg && String(l.obj?.token ?? '').toLowerCase() === token.toLowerCase()).length;
@@ -88,7 +90,8 @@ describe('AUD-BUY-010: risk limits are checked long before the snipe is recorded
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { MAX_OPEN_POSITIONS: '1', SNIPE_COOLDOWN_MS: '0' } });
         const { node, dex } = sc;
         const b = secondLaunch(sc);
-        const openPositions = (): number => (sc.graph.db.prepare("SELECT COUNT(*) AS n FROM trades WHERE status = 'pending' AND action = 'buy'").get() as { n: number }).n;
+        const openPositions = (): number =>
+            (sc.graph.db.prepare("SELECT COUNT(*) AS n FROM trades WHERE status = 'pending' AND action = 'buy'").get() as { n: number }).n;
         expect(openPositions()).toBe(0);
         const sim = node.hold('eth_callBundle');
         await listen(sc);
@@ -117,12 +120,21 @@ describe('AUD-BUY-010: risk limits are checked long before the snipe is recorded
         sim.release();
         const handlersBuying = (): number => 1 + (bPassed() ? 1 : 0);
         const finished = (): number => recordedLogs().filter((l) => l.msg === 'MEV bundle submitted' || l.obj?.op === 'buy.snipe.fail-clean').length;
-        await driveChain(sc, { mode: 'land', until: () => (bPassed() || bRefused()) && finished() >= handlersBuying(), what: "token B's decision and the buys finishing" });
-        await stepUntilTrue(() => recordedLogs().filter((l) => l.obj?.op === 'exit.monitor.started').length >= handlersBuying(), { what: 'each bought position being armed', maxSteps: 20_000 });
+        await driveChain(sc, {
+            mode: 'land',
+            until: () => (bPassed() || bRefused()) && finished() >= handlersBuying(),
+            what: "token B's decision and the buys finishing",
+        });
+        await stepUntilTrue(() => recordedLogs().filter((l) => l.obj?.op === 'exit.monitor.started').length >= handlersBuying(), {
+            what: 'each bought position being armed',
+            maxSteps: 20_000,
+        });
         await settleAntiRugArming(sc, handlersBuying());
         const landed = walletBuys(sc).filter((x) => node.statusOf(x.sub.hash) === 'mined');
         // Which risk rule refused B, read from the bot's own refusal line (null: nothing refused it).
-        const bRefusal = recordedLogs().find((l) => l.msg === 'Risk check failed, skipping snipe' && String(l.obj?.token ?? '').toLowerCase() === b.token.toLowerCase());
+        const bRefusal = recordedLogs().find(
+            (l) => l.msg === 'Risk check failed, skipping snipe' && String(l.obj?.token ?? '').toLowerCase() === b.token.toLowerCase(),
+        );
         const bRefusedBy = bRefusal === undefined ? null : String(bRefusal.obj?.reason);
 
         // closes-finding: AUD-BUY-010
@@ -144,7 +156,11 @@ describe('AUD-BUY-010: risk limits are checked long before the snipe is recorded
         const buys = walletBuys(sc);
         expect(buys.map((x) => [x.router, x.token])).toEqual([[getAddress(dex.routerAddress), getAddress(sc.token)]]);
         expect(buys.every((x) => x.to === getAddress(sc.wallet.address) && x.sub.route === 'bundle')).toBe(true);
-        const rows = sc.graph.db.prepare("SELECT token, status, tx_hash FROM trades WHERE action = 'buy' ORDER BY id").all() as Array<{ token: string; status: string; tx_hash: string }>;
+        const rows = sc.graph.db.prepare("SELECT token, status, tx_hash FROM trades WHERE action = 'buy' ORDER BY id").all() as Array<{
+            token: string;
+            status: string;
+            tx_hash: string;
+        }>;
         expect(rows).toEqual([{ token: sc.token.toLowerCase(), status: 'pending', tx_hash: buys[0].sub.hash }]);
         expect(openPositions()).toBe(1);
         expect(Number(process.env.MAX_OPEN_POSITIONS)).toBe(1);

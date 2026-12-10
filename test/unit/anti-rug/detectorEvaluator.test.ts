@@ -157,8 +157,7 @@ vi.mock('ethers', async () => {
         constructor(address: string, abi: unknown[]) {
             this.address = address;
             const abiStr = JSON.stringify(abi);
-            const mocks = (globalThis as Record<string, unknown>)
-                .__antiRugEvaluatorMocks as {
+            const mocks = (globalThis as Record<string, unknown>).__antiRugEvaluatorMocks as {
                 pairGetReserves: ReturnType<typeof vi.fn>;
                 pairTotalSupply: ReturnType<typeof vi.fn>;
                 poolLiquidity: ReturnType<typeof vi.fn>;
@@ -178,9 +177,7 @@ vi.mock('ethers', async () => {
                 };
             } else if (abiStr.includes('balanceOf')) {
                 // ERC20 ABI dispatch — WR-03 probe-amount path.
-                this.balanceOf =
-                    mocks.erc20BalanceOf ??
-                    vi.fn().mockResolvedValue(BigInt('1000000000000000000'));
+                this.balanceOf = mocks.erc20BalanceOf ?? vi.fn().mockResolvedValue(BigInt('1000000000000000000'));
             }
         }
     }
@@ -360,11 +357,9 @@ function makeV2BurnLog(
     pairAddress: string,
     toAddress: string,
     amount0 = '500000000000000000', // 0.5e18
-    amount1 = '1000000000000000000' // 1.0e18
+    amount1 = '1000000000000000000', // 1.0e18
 ) {
-    const PAIR_BURN_TOPIC = ethers.id(
-        'Burn(address,uint256,uint256,address)'
-    );
+    const PAIR_BURN_TOPIC = ethers.id('Burn(address,uint256,uint256,address)');
     return {
         address: pairAddress,
         topics: [
@@ -374,22 +369,14 @@ function makeV2BurnLog(
             // to indexed
             '0x000000000000000000000000' + toAddress.slice(2).toLowerCase().padStart(40, '0'),
         ],
-        data: ethers.AbiCoder.defaultAbiCoder().encode(
-            ['uint256', 'uint256'],
-            [BigInt(amount0), BigInt(amount1)]
-        ),
+        data: ethers.AbiCoder.defaultAbiCoder().encode(['uint256', 'uint256'], [BigInt(amount0), BigInt(amount1)]),
         blockNumber: 18_000_100,
     };
 }
 
 // Encode the V2 Pair Transfer event as a Log structure.
 // `Transfer(address indexed from, address indexed to, uint256 value)`.
-function makeV2TransferLog(
-    pairAddress: string,
-    fromAddr: string,
-    toAddress: string,
-    value = '1000000000000000000'
-) {
+function makeV2TransferLog(pairAddress: string, fromAddr: string, toAddress: string, value = '1000000000000000000') {
     const PAIR_TRANSFER_TOPIC = ethers.id('Transfer(address,address,uint256)');
     return {
         address: pairAddress,
@@ -406,14 +393,8 @@ function makeV2TransferLog(
 // Encode the V3 Pool.Burn event with canonical layout
 // `Burn(address indexed owner, int24 indexed tickLower, int24 indexed tickUpper,
 //      uint128 amount, uint256 amount0, uint256 amount1)`.
-function makeV3BurnLog(
-    poolAddress: string,
-    ownerAddress: string,
-    blockNumber = 18_000_200
-) {
-    const POOL_BURN_TOPIC = ethers.id(
-        'Burn(address,int24,int24,uint128,uint256,uint256)'
-    );
+function makeV3BurnLog(poolAddress: string, ownerAddress: string, blockNumber = 18_000_200) {
+    const POOL_BURN_TOPIC = ethers.id('Burn(address,int24,int24,uint128,uint256,uint256)');
     return {
         address: poolAddress,
         topics: [
@@ -425,7 +406,7 @@ function makeV3BurnLog(
         ],
         data: ethers.AbiCoder.defaultAbiCoder().encode(
             ['uint128', 'uint256', 'uint256'],
-            [BigInt('1000000000000000000'), BigInt('500000000000000000'), BigInt('500000000000000000')]
+            [BigInt('1000000000000000000'), BigInt('500000000000000000'), BigInt('500000000000000000')],
         ),
         blockNumber,
     };
@@ -434,15 +415,8 @@ function makeV3BurnLog(
 // Encode the V3 Pool.Collect event with canonical layout
 // `Collect(address indexed owner, address recipient, int24 indexed tickLower,
 //         int24 indexed tickUpper, uint128 amount0, uint128 amount1)`.
-function makeV3CollectLog(
-    poolAddress: string,
-    ownerAddress: string,
-    recipientAddress: string,
-    blockNumber = 18_000_201
-) {
-    const POOL_COLLECT_TOPIC = ethers.id(
-        'Collect(address,address,int24,int24,uint128,uint128)'
-    );
+function makeV3CollectLog(poolAddress: string, ownerAddress: string, recipientAddress: string, blockNumber = 18_000_201) {
+    const POOL_COLLECT_TOPIC = ethers.id('Collect(address,address,int24,int24,uint128,uint128)');
     return {
         address: poolAddress,
         topics: [
@@ -453,7 +427,7 @@ function makeV3CollectLog(
         ],
         data: ethers.AbiCoder.defaultAbiCoder().encode(
             ['address', 'uint128', 'uint128'],
-            [recipientAddress, BigInt('500000000000000000'), BigInt('500000000000000000')]
+            [recipientAddress, BigInt('500000000000000000'), BigInt('500000000000000000')],
         ),
         blockNumber,
     };
@@ -532,10 +506,7 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
     // the type contract (signal-2 not tripping requires an allowlist
     // hit, which always short-circuits).
     it('Test 1: signal-1 trips + destination IS in allowlist → allowlisted (short-circuit)', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
 
         const pair = '0xAAAaaa00000000000000000000000000000000a1';
         const lockerAddr = '0xLockerAA000000000000000000000000000000a1';
@@ -555,10 +526,9 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
             '0xTokenA1000000000000000000000000000000000',
             pair,
             { kind: 'trade', tradeId: 1 },
-            null
+            null,
         );
-        const positions = (await import('../../../src/anti-rug/detector'))
-            .getRegisteredPositions('eth');
+        const positions = (await import('../../../src/anti-rug/registry')).getRegisteredPositions('eth');
         expect(positions).toHaveLength(1);
 
         // Signal 1: LP-removed > 50% (reserves dropped from 1e18 to 0.4e18 = 60% removed)
@@ -588,7 +558,7 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
         const verdict = await evaluateRugSignals(
             ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
             positions[0],
-            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2]
+            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2],
         );
 
         // Allowlisted destination short-circuits the chain → verdict='allowlisted'
@@ -671,11 +641,8 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
     });
 
     it('Test 2: only signal-2 trips (LP removed 30%, dest NOT allowlisted, reserves above threshold) → safe / partial-signal', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xBBBbbb00000000000000000000000000000000b2';
         const ctx = buildCtx({ allowlistV2: [] }); // empty allowlist
@@ -686,18 +653,14 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
             '0xTokenB2000000000000000000000000000000000',
             pair,
             { kind: 'trade', tradeId: 2 },
-            null
+            null,
         );
         const positions = getRegisteredPositions('eth');
 
         // Signal 1: LP removed = 30% (NOT > 50% threshold) → signal-1 does NOT trip
         pairTotalSupplyMock.mockResolvedValue(BigInt('700000000')); // 70% of baseline 1e9
         // Signal 3: reserves at 90% of baseline → signal-3 does NOT trip
-        pairGetReservesMock.mockResolvedValue([
-            BigInt('900000000000000000'),
-            BigInt('1800000000000000000'),
-            0n,
-        ]);
+        pairGetReservesMock.mockResolvedValue([BigInt('900000000000000000'), BigInt('1800000000000000000'), 0n]);
 
         // Destination NOT in allowlist (random address) → signal-2 trips
         const dest = '0xRandomDest00000000000000000000000000000a';
@@ -706,7 +669,7 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
         const verdict = await evaluateRugSignals(
             ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
             positions[0],
-            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2]
+            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2],
         );
 
         expect(verdict.verdict).toBe('safe');
@@ -717,11 +680,8 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
     });
 
     it('Test 3: only signal-3 trips (LP removed 30%, dest in allowlist, reserves < 50% baseline) → allowlisted (short-circuit)', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xCCCccc00000000000000000000000000000000c3';
         const locker = '0xLockerC3000000000000000000000000000000c3';
@@ -741,18 +701,14 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
             '0xTokenC3000000000000000000000000000000000',
             pair,
             { kind: 'trade', tradeId: 3 },
-            null
+            null,
         );
         const positions = getRegisteredPositions('eth');
 
         // Signal 1: LP removed 30% (signal-1 does NOT trip)
         pairTotalSupplyMock.mockResolvedValue(BigInt('700000000'));
         // Signal 3: reserves at 40% baseline (< 50% → signal-3 TRIPS)
-        pairGetReservesMock.mockResolvedValue([
-            BigInt('400000000000000000'),
-            BigInt('800000000000000000'),
-            0n,
-        ]);
+        pairGetReservesMock.mockResolvedValue([BigInt('400000000000000000'), BigInt('800000000000000000'), 0n]);
 
         // Destination IS in allowlist → short-circuit to verdict='allowlisted'
         const burnLog = makeV2BurnLog(pair, locker);
@@ -760,7 +716,7 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
         const verdict = await evaluateRugSignals(
             ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
             positions[0],
-            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2]
+            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2],
         );
 
         // Allowlist short-circuit per the discriminated-union semantics
@@ -771,11 +727,8 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
     });
 
     it('Test 4: signals 1+2 trip, signal 3 does NOT → safe / partial-signal (two-of-three is not enough)', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xDDDddd00000000000000000000000000000000d4';
         const ctx = buildCtx({ allowlistV2: [] });
@@ -786,18 +739,14 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
             '0xTokenD4000000000000000000000000000000000',
             pair,
             { kind: 'trade', tradeId: 4 },
-            null
+            null,
         );
         const positions = getRegisteredPositions('eth');
 
         // Signal 1: LP removed = 60% (TRIPS)
         pairTotalSupplyMock.mockResolvedValue(BigInt('400000000'));
         // Signal 3: reserves at 90% (does NOT trip)
-        pairGetReservesMock.mockResolvedValue([
-            BigInt('900000000000000000'),
-            BigInt('1800000000000000000'),
-            0n,
-        ]);
+        pairGetReservesMock.mockResolvedValue([BigInt('900000000000000000'), BigInt('1800000000000000000'), 0n]);
         // Signal 2: destination NOT in allowlist (TRIPS)
         const dest = '0xRandomD4000000000000000000000000000000a4';
         const burnLog = makeV2BurnLog(pair, dest);
@@ -805,7 +754,7 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
         const verdict = await evaluateRugSignals(
             ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
             positions[0],
-            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2]
+            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2],
         );
 
         expect(verdict.verdict).toBe('safe');
@@ -815,11 +764,8 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
     });
 
     it('Test 5: all three signals trip → unsafe / three-signal-trigger; all signal fields populated', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xEEEeee00000000000000000000000000000000e5';
         const ctx = buildCtx({ allowlistV2: [], confirmBlocks: 0 });
@@ -830,18 +776,14 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
             '0xTokenE5000000000000000000000000000000000',
             pair,
             { kind: 'trade', tradeId: 5 },
-            null
+            null,
         );
         const positions = getRegisteredPositions('eth');
 
         // Signal 1: LP removed = 80% (TRIPS)
         pairTotalSupplyMock.mockResolvedValue(BigInt('200000000'));
         // Signal 3: reserves at 30% baseline (TRIPS — < 50%)
-        pairGetReservesMock.mockResolvedValue([
-            BigInt('300000000000000000'),
-            BigInt('600000000000000000'),
-            0n,
-        ]);
+        pairGetReservesMock.mockResolvedValue([BigInt('300000000000000000'), BigInt('600000000000000000'), 0n]);
         // Signal 2: destination NOT in allowlist (TRIPS)
         const dest = '0xAttacker50000000000000000000000000000005';
         const burnLog = makeV2BurnLog(pair, dest);
@@ -849,7 +791,7 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
         const verdict = await evaluateRugSignals(
             ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
             positions[0],
-            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2]
+            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2],
         );
 
         expect(verdict.verdict).toBe('unsafe');
@@ -863,11 +805,8 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
     });
 
     it('Test 6: destination IS in allowlist regardless of other signals → allowlisted / lockerName', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0xFFFfff00000000000000000000000000000000f6';
         const locker = '0xUNICRYPT00000000000000000000000000000ff6';
@@ -887,24 +826,20 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
             '0xTokenF6000000000000000000000000000000000',
             pair,
             { kind: 'trade', tradeId: 6 },
-            null
+            null,
         );
         const positions = getRegisteredPositions('eth');
 
         // All other signals trip but allowlist short-circuits the verdict.
         pairTotalSupplyMock.mockResolvedValue(BigInt('100000000'));
-        pairGetReservesMock.mockResolvedValue([
-            BigInt('100000000000000000'),
-            BigInt('200000000000000000'),
-            0n,
-        ]);
+        pairGetReservesMock.mockResolvedValue([BigInt('100000000000000000'), BigInt('200000000000000000'), 0n]);
 
         const burnLog = makeV2BurnLog(pair, locker);
 
         const verdict = await evaluateRugSignals(
             ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
             positions[0],
-            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2]
+            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2],
         );
 
         expect(verdict.verdict).toBe('allowlisted');
@@ -921,11 +856,8 @@ describe('Phase 19 — Multi-signal evaluator (V2 path)', () => {
 
 describe('Phase 19 — Multi-signal evaluator (V3 path — Collect arrival)', () => {
     it('Test 7: V3 Collect with all-three trip (liquidity dropped, owner NOT allowlisted, QuoterV2 < 50%) → unsafe', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pool = '0xa3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3';
         const ctx = buildCtx({ allowlistV3: [], confirmBlocks: 0 });
@@ -936,7 +868,7 @@ describe('Phase 19 — Multi-signal evaluator (V3 path — Collect arrival)', ()
             '0xTokenA70000000000000000000000000000000007',
             pool,
             { kind: 'trade', tradeId: 7 },
-            3000
+            3000,
         );
         const positions = getRegisteredPositions('eth');
 
@@ -953,7 +885,7 @@ describe('Phase 19 — Multi-signal evaluator (V3 path — Collect arrival)', ()
         const verdict = await evaluateRugSignals(
             ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
             positions[0],
-            collectLog as unknown as Parameters<typeof evaluateRugSignals>[2]
+            collectLog as unknown as Parameters<typeof evaluateRugSignals>[2],
         );
 
         expect(verdict.verdict).toBe('unsafe');
@@ -965,11 +897,8 @@ describe('Phase 19 — Multi-signal evaluator (V3 path — Collect arrival)', ()
     });
 
     it('Test 8: V3 Collect with owner in V3 allowlist → not suppressed (V3 has no lock suppression) → unsafe', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pool = '0xb3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3';
         const lockerV3 = '0xUNCXV3B800000000000000000000000000000b88';
@@ -989,7 +918,7 @@ describe('Phase 19 — Multi-signal evaluator (V3 path — Collect arrival)', ()
             '0xTokenB80000000000000000000000000000000008',
             pool,
             { kind: 'trade', tradeId: 8 },
-            3000
+            3000,
         );
         const positions = getRegisteredPositions('eth');
 
@@ -997,16 +926,12 @@ describe('Phase 19 — Multi-signal evaluator (V3 path — Collect arrival)', ()
         mockHeldSellKeeps(1n);
 
         // Collect with owner = UNCX V3 Locker (in allowlist)
-        const collectLog = makeV3CollectLog(
-            pool,
-            lockerV3,
-            '0xb800000000000000000000000000000000000088'
-        );
+        const collectLog = makeV3CollectLog(pool, lockerV3, '0xb800000000000000000000000000000000000088');
 
         const verdict = await evaluateRugSignals(
             ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
             positions[0],
-            collectLog as unknown as Parameters<typeof evaluateRugSignals>[2]
+            collectLog as unknown as Parameters<typeof evaluateRugSignals>[2],
         );
 
         // Plan 24-19 Task 7 (D-42): the owner field of a V3 event is never the locker for a
@@ -1015,19 +940,13 @@ describe('Phase 19 — Multi-signal evaluator (V3 path — Collect arrival)', ()
         if (verdict.verdict === 'unsafe') {
             expect(verdict.signals.allowlistHit).toBe('unsafe');
         }
-        expect(logInfo).toHaveBeenCalledWith(
-            expect.objectContaining({ op: 'antirug.v3.no-lock-suppression', pool }),
-            expect.any(String),
-        );
+        expect(logInfo).toHaveBeenCalledWith(expect.objectContaining({ op: 'antirug.v3.no-lock-suppression', pool }), expect.any(String));
         expect(logInfo).not.toHaveBeenCalledWith(expect.objectContaining({ op: 'antirug.allowlist-hit' }), expect.any(String));
     });
 
     it('Test 9: V3 QuoterV2 reverts → signal-3 trips (fail-closed); combined with 1+2 trip → unsafe', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pool = '0xc3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3';
         const ctx = buildCtx({ allowlistV3: [], confirmBlocks: 0 });
@@ -1038,29 +957,23 @@ describe('Phase 19 — Multi-signal evaluator (V3 path — Collect arrival)', ()
             '0xTokenC9000000000000000000000000000000000c',
             pool,
             { kind: 'trade', tradeId: 9 },
-            500
+            500,
         );
         const positions = getRegisteredPositions('eth');
 
         // Signal 1: liquidity dropped > 50%
         poolLiquidityMock.mockResolvedValue(BigInt('200000000000000000'));
         // Signal 3: QuoterV2 REVERTS (e.g. pool empty / out of liquidity)
-        quoteExactInputSingleMock.mockRejectedValue(
-            new Error('execution reverted: insufficient liquidity')
-        );
+        quoteExactInputSingleMock.mockRejectedValue(new Error('execution reverted: insufficient liquidity'));
 
         // Signal 2: owner NOT in allowlist (TRIPS)
         const owner = '0xc900000000000000000000000000000000000099';
-        const collectLog = makeV3CollectLog(
-            pool,
-            owner,
-            '0xc900000000000000000000000000000000000aaa'
-        );
+        const collectLog = makeV3CollectLog(pool, owner, '0xc900000000000000000000000000000000000aaa');
 
         const verdict = await evaluateRugSignals(
             ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
             positions[0],
-            collectLog as unknown as Parameters<typeof evaluateRugSignals>[2]
+            collectLog as unknown as Parameters<typeof evaluateRugSignals>[2],
         );
 
         // All three signals trip (signal-3 via revert → fail-closed)
@@ -1077,11 +990,8 @@ describe('Phase 19 — Multi-signal evaluator (V3 path — Collect arrival)', ()
 
 describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
     it('Test 10: V3 Burn at block X; no Collect by X+5; grace timeout fires; all-three trip → unsafe (deterministic)', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pool = '0xd0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0';
         const ctx = buildCtx({ allowlistV3: [], confirmBlocks: 0 });
@@ -1092,7 +1002,7 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
             '0xTokenD0000000000000000000000000000000000a',
             pool,
             { kind: 'trade', tradeId: 10 },
-            3000
+            3000,
         );
         const positions = getRegisteredPositions('eth');
 
@@ -1105,7 +1015,7 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
         const burnVerdict = await evaluateRugSignals(
             ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
             positions[0],
-            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2]
+            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2],
         );
         // Burn-alone returns safe / partial-signal (held pending Collect or grace).
         expect(burnVerdict.verdict).toBe('safe');
@@ -1132,11 +1042,8 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
     });
 
     it('Test 10b: V3 Burn at X; grace timeout fires but signal-3 does NOT trip → safe / partial-signal (deterministic)', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pool = '0xe0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0';
         const ctx = buildCtx({ allowlistV3: [] });
@@ -1147,7 +1054,7 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
             '0xTokenE0000000000000000000000000000000000b',
             pool,
             { kind: 'trade', tradeId: 11 },
-            3000
+            3000,
         );
         const positions = getRegisteredPositions('eth');
 
@@ -1158,7 +1065,7 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
         await evaluateRugSignals(
             ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
             positions[0],
-            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2]
+            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2],
         );
 
         // For grace-timeout: signal-1 trips, signal-2 trips, but signal-3 does NOT.
@@ -1178,11 +1085,8 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
     });
 
     it('Test 10c: V3 Burn at X; V3 Collect arrives at X+2; pending Burn consumed; AND chain fires synchronously on Collect', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pool = '0xf0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0';
         const ctx = buildCtx({ allowlistV3: [], confirmBlocks: 0 });
@@ -1193,7 +1097,7 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
             '0xTokenF0000000000000000000000000000000000c',
             pool,
             { kind: 'trade', tradeId: 12 },
-            3000
+            3000,
         );
         const positions = getRegisteredPositions('eth');
 
@@ -1204,22 +1108,17 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
         await evaluateRugSignals(
             ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
             positions[0],
-            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2]
+            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2],
         );
 
         // 2. Collect at block X+2 — within grace window.
         poolLiquidityMock.mockResolvedValue(BigInt('200000000000000000'));
         mockHeldSellKeeps(5n);
-        const collectLog = makeV3CollectLog(
-            pool,
-            owner,
-            '0xf000000000000000000000000000000000000aaa',
-            burnBlock + 2
-        );
+        const collectLog = makeV3CollectLog(pool, owner, '0xf000000000000000000000000000000000000aaa', burnBlock + 2);
         const verdict = await evaluateRugSignals(
             ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
             positions[0],
-            collectLog as unknown as Parameters<typeof evaluateRugSignals>[2]
+            collectLog as unknown as Parameters<typeof evaluateRugSignals>[2],
         );
 
         // Synchronous AND chain evaluation on Collect — verdict='unsafe' because
@@ -1231,12 +1130,8 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
     });
 
     it('Test 10d: Multiple V3 Burns for same pool within grace window → LAST-WINS (latest burn held)', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-            _getPendingV3BurnForTesting,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition, _getPendingV3BurnForTesting } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pool = '0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1';
         const ctx = buildCtx({ allowlistV3: [], confirmBlocks: 0 });
@@ -1247,7 +1142,7 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
             '0xTokenA1000000000000000000000000000000000d',
             pool,
             { kind: 'trade', tradeId: 13 },
-            3000
+            3000,
         );
         const positions = getRegisteredPositions('eth');
 
@@ -1262,12 +1157,12 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
         await evaluateRugSignals(
             ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
             positions[0],
-            burn1 as unknown as Parameters<typeof evaluateRugSignals>[2]
+            burn1 as unknown as Parameters<typeof evaluateRugSignals>[2],
         );
         await evaluateRugSignals(
             ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
             positions[0],
-            burn2 as unknown as Parameters<typeof evaluateRugSignals>[2]
+            burn2 as unknown as Parameters<typeof evaluateRugSignals>[2],
         );
 
         // The pendingV3Burn entry for this pool should be the LATEST burn.
@@ -1297,11 +1192,8 @@ describe('Phase 19 — V3 Burn-without-Collect grace window', () => {
 
 describe('Phase 19 — Confirm-after-N-blocks gate', () => {
     it('Test 11: all-three trip → schedule confirm-blocks watcher → re-eval still all-three → triggerAntiRugExit fires', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0x1111111111111111111111111111111111111111';
         const ctx = buildCtx({
@@ -1315,24 +1207,20 @@ describe('Phase 19 — Confirm-after-N-blocks gate', () => {
             '0xToken1111000000000000000000000000000011',
             pair,
             { kind: 'trade', tradeId: 21 },
-            null
+            null,
         );
         const positions = getRegisteredPositions('eth');
 
         // All three signals trip on initial evaluation.
         pairTotalSupplyMock.mockResolvedValue(BigInt('100000000')); // 90% LP removed
-        pairGetReservesMock.mockResolvedValue([
-            BigInt('100000000000000000'),
-            BigInt('200000000000000000'),
-            0n,
-        ]);
+        pairGetReservesMock.mockResolvedValue([BigInt('100000000000000000'), BigInt('200000000000000000'), 0n]);
         const dest = '0xAttacker21000000000000000000000000000021';
         const burnLog = makeV2BurnLog(pair, dest);
 
         const verdict = await evaluateRugSignals(
             ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
             positions[0],
-            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2]
+            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2],
         );
 
         expect(verdict.verdict).toBe('unsafe');
@@ -1353,11 +1241,8 @@ describe('Phase 19 — Confirm-after-N-blocks gate', () => {
     });
 
     it('Test 12: all-three trip → during confirm delay signal de-trips → log signal-detripped → no exit', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0x2222222222222222222222222222222222222222';
         const ctx = buildCtx({
@@ -1371,24 +1256,20 @@ describe('Phase 19 — Confirm-after-N-blocks gate', () => {
             '0xToken2222000000000000000000000000000022',
             pair,
             { kind: 'trade', tradeId: 22 },
-            null
+            null,
         );
         const positions = getRegisteredPositions('eth');
 
         // All three signals trip initially.
         pairTotalSupplyMock.mockResolvedValue(BigInt('100000000'));
-        pairGetReservesMock.mockResolvedValue([
-            BigInt('100000000000000000'),
-            BigInt('200000000000000000'),
-            0n,
-        ]);
+        pairGetReservesMock.mockResolvedValue([BigInt('100000000000000000'), BigInt('200000000000000000'), 0n]);
         const dest = '0xAttacker22000000000000000000000000000022';
         const burnLog = makeV2BurnLog(pair, dest);
 
         await evaluateRugSignals(
             ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
             positions[0],
-            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2]
+            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2],
         );
 
         // Recovery: at confirm-block time, reserves recovered → signal-1 de-trips.
@@ -1419,11 +1300,8 @@ describe('Phase 19 — Confirm-after-N-blocks gate', () => {
     });
 
     it('Test 13: confirmBlocks=0 → synchronous dispatch without block watcher', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0x3333333333333333333333333333333333333333';
         const ctx = buildCtx({
@@ -1437,16 +1315,12 @@ describe('Phase 19 — Confirm-after-N-blocks gate', () => {
             '0xToken3333000000000000000000000000000023',
             pair,
             { kind: 'trade', tradeId: 23 },
-            null
+            null,
         );
         const positions = getRegisteredPositions('eth');
 
         pairTotalSupplyMock.mockResolvedValue(BigInt('100000000'));
-        pairGetReservesMock.mockResolvedValue([
-            BigInt('100000000000000000'),
-            BigInt('200000000000000000'),
-            0n,
-        ]);
+        pairGetReservesMock.mockResolvedValue([BigInt('100000000000000000'), BigInt('200000000000000000'), 0n]);
         const dest = '0xAttacker23000000000000000000000000000023';
         const burnLog = makeV2BurnLog(pair, dest);
 
@@ -1455,7 +1329,7 @@ describe('Phase 19 — Confirm-after-N-blocks gate', () => {
         await evaluateRugSignals(
             ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
             positions[0],
-            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2]
+            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2],
         );
 
         // With confirmBlocks=0, trigger fires synchronously — no new block
@@ -1472,11 +1346,8 @@ describe('Phase 19 — Confirm-after-N-blocks gate', () => {
 
 describe('Phase 19 — Allowlist evaluation', () => {
     it('Test 14: V2 Burn event with to=DEAD_ADDRESS → allowlisted, lockerName populated', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0x4444444444444444444444444444444444444444';
         const DEAD = '0x000000000000000000000000000000000000dead';
@@ -1496,23 +1367,19 @@ describe('Phase 19 — Allowlist evaluation', () => {
             '0xToken4444000000000000000000000000000044',
             pair,
             { kind: 'trade', tradeId: 30 },
-            null
+            null,
         );
         const positions = getRegisteredPositions('eth');
 
         pairTotalSupplyMock.mockResolvedValue(BigInt('100000000'));
-        pairGetReservesMock.mockResolvedValue([
-            BigInt('100000000000000000'),
-            BigInt('200000000000000000'),
-            0n,
-        ]);
+        pairGetReservesMock.mockResolvedValue([BigInt('100000000000000000'), BigInt('200000000000000000'), 0n]);
 
         const burnLog = makeV2BurnLog(pair, DEAD);
 
         const verdict = await evaluateRugSignals(
             ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
             positions[0],
-            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2]
+            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2],
         );
 
         expect(verdict.verdict).toBe('allowlisted');
@@ -1522,11 +1389,8 @@ describe('Phase 19 — Allowlist evaluation', () => {
     });
 
     it('Test 15: V2 LP Transfer with to=0x...dEaD value > 0 → allowlisted', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0x5555555555555555555555555555555555555555';
         const DEAD = '0x000000000000000000000000000000000000dead';
@@ -1546,28 +1410,24 @@ describe('Phase 19 — Allowlist evaluation', () => {
             '0xToken5555000000000000000000000000000055',
             pair,
             { kind: 'trade', tradeId: 31 },
-            null
+            null,
         );
         const positions = getRegisteredPositions('eth');
 
         pairTotalSupplyMock.mockResolvedValue(BigInt('100000000'));
-        pairGetReservesMock.mockResolvedValue([
-            BigInt('100000000000000000'),
-            BigInt('200000000000000000'),
-            0n,
-        ]);
+        pairGetReservesMock.mockResolvedValue([BigInt('100000000000000000'), BigInt('200000000000000000'), 0n]);
 
         const transferLog = makeV2TransferLog(
             pair,
             '0xFromAddr0000000000000000000000000000000a',
             DEAD,
-            '1000000000000000000' // value > 0
+            '1000000000000000000', // value > 0
         );
 
         const verdict = await evaluateRugSignals(
             ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
             positions[0],
-            transferLog as unknown as Parameters<typeof evaluateRugSignals>[2]
+            transferLog as unknown as Parameters<typeof evaluateRugSignals>[2],
         );
 
         expect(verdict.verdict).toBe('allowlisted');
@@ -1577,11 +1437,8 @@ describe('Phase 19 — Allowlist evaluation', () => {
     });
 
     it('Test 16: V3 Burn event with owner matching UNCX V3 Locker → not suppressed (V3 has no lock suppression) → exit dispatched', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pool = '0x6666666666666666666666666666666666666666';
         const UNCX = '0xFD235968e65B0990584585763f837A5b5330e6DE';
@@ -1602,7 +1459,7 @@ describe('Phase 19 — Allowlist evaluation', () => {
             '0xToken6666000000000000000000000000000066',
             pool,
             { kind: 'trade', tradeId: 32 },
-            3000
+            3000,
         );
         const positions = getRegisteredPositions('eth');
 
@@ -1618,7 +1475,7 @@ describe('Phase 19 — Allowlist evaluation', () => {
         await evaluateRugSignals(
             ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
             positions[0],
-            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2]
+            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2],
         );
 
         // Advance past grace window.
@@ -1638,11 +1495,8 @@ describe('Phase 19 — Allowlist evaluation', () => {
 
 describe('Phase 19 — Vacuous-pass guard (fail-closed)', () => {
     it('Test 17: RPC error during signal evaluation → verdict=unknown (NEVER safe)', async () => {
-        const {
-            evaluateRugSignals,
-            registerAntiRugPosition,
-            getRegisteredPositions,
-        } = await import('../../../src/anti-rug/detector');
+        const { evaluateRugSignals, registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
+        const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
 
         const pair = '0x7777777777777777777777777777777777777777';
         const ctx = buildCtx({ allowlistV2: [] });
@@ -1653,7 +1507,7 @@ describe('Phase 19 — Vacuous-pass guard (fail-closed)', () => {
             '0xToken7777000000000000000000000000000077',
             pair,
             { kind: 'trade', tradeId: 40 },
-            null
+            null,
         );
         const positions = getRegisteredPositions('eth');
 
@@ -1667,7 +1521,7 @@ describe('Phase 19 — Vacuous-pass guard (fail-closed)', () => {
         const verdict = await evaluateRugSignals(
             ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
             positions[0],
-            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2]
+            burnLog as unknown as Parameters<typeof evaluateRugSignals>[2],
         );
 
         expect(verdict.verdict).toBe('unknown');

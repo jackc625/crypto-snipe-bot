@@ -1,4 +1,4 @@
-import { logger } from "./logger";
+import { logger } from './logger';
 import { EPOCH } from '../guards/epoch';
 import { registerSingleton } from '../guards/singleton';
 import type { NonceLockTicket } from './nonceAuthority';
@@ -12,7 +12,8 @@ const log = logger.child({ module: 'exitManager' });
 // event loop tick.
 //
 // Multi-chain: keys are "chain:tokenAddress" composites to prevent
-// cross-chain collisions. Legacy single-arg overloads preserved.
+// cross-chain collisions. The legacy single-argument (token-only) overloads were
+// deleted (Phase 25 plan 25-14, AUD-EXIT-012), so there is one key space.
 
 registerSingleton('exitManager', __filename, EPOCH);
 
@@ -61,16 +62,12 @@ interface SellLockEntry {
 
 const sellingTokens = new Map<string, SellLockEntry>();
 
-function sellLockKey(chainOrToken: string, tokenAddress?: string): string {
-    return tokenAddress
-        ? `${chainOrToken}:${tokenAddress.toLowerCase()}`
-        : chainOrToken.toLowerCase();
+function sellLockKey(chainName: string, tokenAddress: string): string {
+    return `${chainName}:${tokenAddress.toLowerCase()}`;
 }
 
-export function tryAcquireSellLock(tokenAddress: string): boolean;
-export function tryAcquireSellLock(chainName: string, tokenAddress: string, opts?: { ticket?: NonceLockTicket; holder?: string }): boolean;
-export function tryAcquireSellLock(chainOrToken: string, tokenAddress?: string, opts: { ticket?: NonceLockTicket; holder?: string } = {}): boolean {
-    const key = sellLockKey(chainOrToken, tokenAddress);
+export function tryAcquireSellLock(chainName: string, tokenAddress: string, opts: { ticket?: NonceLockTicket; holder?: string } = {}): boolean {
+    const key = sellLockKey(chainName, tokenAddress);
     if (sellingTokens.has(key)) return false;
     sellingTokens.set(key, { ticket: opts.ticket ?? null, antiRugAttempted: false, upgrade: null, holder: opts.holder ?? 'exit' });
     return true;
@@ -89,10 +86,8 @@ export function sellLockHolder(chainName: string, tokenAddress: string): string 
  * the in-flight exit to re-arm the token's poll if the position is still held (the anti-rug
  * dispatch cleared its timers). Otherwise 'released'.
  */
-export function releaseSellLock(tokenAddress: string): SellLockRelease;
-export function releaseSellLock(chainName: string, tokenAddress: string): SellLockRelease;
-export function releaseSellLock(chainOrToken: string, tokenAddress?: string): SellLockRelease {
-    const key = sellLockKey(chainOrToken, tokenAddress);
+export function releaseSellLock(chainName: string, tokenAddress: string): SellLockRelease {
+    const key = sellLockKey(chainName, tokenAddress);
     const entry = sellingTokens.get(key);
     const up = entry?.upgrade ?? null;
     if (entry === undefined || up === null) {
@@ -102,7 +97,10 @@ export function releaseSellLock(chainOrToken: string, tokenAddress?: string): Se
     if (up.signal?.aborted) {
         sellingTokens.delete(key);
         up.resolve(false);
-        log.warn({ key, op: 'exit.antirug.upgrade-cancelled' }, 'The in-flight exit ended after the anti-rug dispatch gave up; the sell lock is freed and the in-flight exit keeps the position monitored');
+        log.warn(
+            { key, op: 'exit.antirug.upgrade-cancelled' },
+            'The in-flight exit ended after the anti-rug dispatch gave up; the sell lock is freed and the in-flight exit keeps the position monitored',
+        );
         return 'upgrade-cancelled';
     }
     const handoff: SellLockHandoff = { antiRugAttempted: entry.antiRugAttempted, run: entry.ticket };
@@ -120,7 +118,7 @@ export function releaseSellLock(chainOrToken: string, tokenAddress?: string): Se
             },
         )
         .finally(() => {
-            releaseSellLock(chainOrToken, tokenAddress as string);
+            releaseSellLock(chainName, tokenAddress);
         });
     return 'handed-off';
 }
@@ -151,7 +149,10 @@ export function requestAntiRugUpgrade(
         if (entry.upgrade.signal?.aborted === true && signal?.aborted !== true) {
             entry.upgrade.handoff = handoff;
             entry.upgrade.signal = signal;
-            log.info({ key, op: 'exit.antirug.upgrade-rejoined' }, 'The anti-rug dispatch that requested the upgrade gave up; the live dispatch takes its handoff');
+            log.info(
+                { key, op: 'exit.antirug.upgrade-rejoined' },
+                'The anti-rug dispatch that requested the upgrade gave up; the live dispatch takes its handoff',
+            );
         }
         return entry.upgrade.promise;
     }
@@ -275,72 +276,12 @@ export function _resetSellLocksForTesting(): void {
 }
 
 // ── Timer registry ───────────────────────────────────────────────────
-// Tracks all active setInterval/setTimeout handles keyed by token address.
-// Multi-chain: keys are "chain:tokenAddress" composites.
-// When any exit mechanism fires (stop-loss, take-profit, timed sell),
-// clearAllTimersForToken() cancels the others to prevent double-sells.
-
-interface TokenTimers {
-    stopLossInterval?: ReturnType<typeof setInterval>;
-    takeProfitInterval?: ReturnType<typeof setInterval>;
-    timedSellTimeout?: ReturnType<typeof setTimeout>;
-    exitMonitorInterval?: ReturnType<typeof setInterval>;
-}
-
-const timerRegistry = new Map<string, TokenTimers>();
-
-export function registerStopLoss(token: string, interval: ReturnType<typeof setInterval>): void;
-export function registerStopLoss(chainName: string, token: string, interval: ReturnType<typeof setInterval>): void;
-export function registerStopLoss(chainOrToken: string, tokenOrInterval: string | ReturnType<typeof setInterval>, interval?: ReturnType<typeof setInterval>): void {
-    let key: string;
-    let timerHandle: ReturnType<typeof setInterval>;
-    if (interval !== undefined && typeof tokenOrInterval === 'string') {
-        // Multi-chain overload: (chainName, token, interval)
-        key = `${chainOrToken}:${tokenOrInterval.toLowerCase()}`;
-        timerHandle = interval;
-    } else {
-        // Legacy overload: (token, interval)
-        key = chainOrToken.toLowerCase();
-        timerHandle = tokenOrInterval as ReturnType<typeof setInterval>;
-    }
-    const entry = timerRegistry.get(key) || {};
-    entry.stopLossInterval = timerHandle;
-    timerRegistry.set(key, entry);
-}
-
-export function registerTakeProfit(token: string, interval: ReturnType<typeof setInterval>): void;
-export function registerTakeProfit(chainName: string, token: string, interval: ReturnType<typeof setInterval>): void;
-export function registerTakeProfit(chainOrToken: string, tokenOrInterval: string | ReturnType<typeof setInterval>, interval?: ReturnType<typeof setInterval>): void {
-    let key: string;
-    let timerHandle: ReturnType<typeof setInterval>;
-    if (interval !== undefined && typeof tokenOrInterval === 'string') {
-        key = `${chainOrToken}:${tokenOrInterval.toLowerCase()}`;
-        timerHandle = interval;
-    } else {
-        key = chainOrToken.toLowerCase();
-        timerHandle = tokenOrInterval as ReturnType<typeof setInterval>;
-    }
-    const entry = timerRegistry.get(key) || {};
-    entry.takeProfitInterval = timerHandle;
-    timerRegistry.set(key, entry);
-}
-
-export function registerTimedSell(token: string, timeout: ReturnType<typeof setTimeout>): void;
-export function registerTimedSell(chainName: string, token: string, timeout: ReturnType<typeof setTimeout>): void;
-export function registerTimedSell(chainOrToken: string, tokenOrTimeout: string | ReturnType<typeof setTimeout>, timeout?: ReturnType<typeof setTimeout>): void {
-    let key: string;
-    let timerHandle: ReturnType<typeof setTimeout>;
-    if (timeout !== undefined && typeof tokenOrTimeout === 'string') {
-        key = `${chainOrToken}:${tokenOrTimeout.toLowerCase()}`;
-        timerHandle = timeout;
-    } else {
-        key = chainOrToken.toLowerCase();
-        timerHandle = tokenOrTimeout as ReturnType<typeof setTimeout>;
-    }
-    const entry = timerRegistry.get(key) || {};
-    entry.timedSellTimeout = timerHandle;
-    timerRegistry.set(key, entry);
-}
+// The per-position exit-monitor intervals below are the only exit timers, keyed by
+// "chain:tokenAddress". When an exit fires, clearAllTimersForToken() stops the
+// token's monitors to prevent double-sells. The legacy stop-loss / take-profit /
+// timed-sell registrars (registerStopLoss, registerTakeProfit, registerTimedSell)
+// had no caller and were deleted with the registry they filled (Phase 25 plan
+// 25-14, AUD-EXIT-012).
 
 // --- Phase 7: Unified exit monitor timer (single interval per position) ---
 //
@@ -362,14 +303,7 @@ export function registerExitMonitor(
     position: string = DEFAULT_POSITION,
 ): void {
     const key = `${chainName}:${tokenAddress.toLowerCase()}`;
-    // Clear the token's legacy timers and this position's previous interval (safety: prevents leak).
-    const existing = timerRegistry.get(key);
-    if (existing) {
-        if (existing.stopLossInterval) clearInterval(existing.stopLossInterval);
-        if (existing.takeProfitInterval) clearInterval(existing.takeProfitInterval);
-        if (existing.timedSellTimeout) clearTimeout(existing.timedSellTimeout);
-        timerRegistry.delete(key);
-    }
+    // Clear this position's previous interval (safety: prevents leak).
     let positions = exitMonitors.get(key);
     if (!positions) exitMonitors.set(key, (positions = new Map()));
     const previous = positions.get(position);
@@ -433,33 +367,10 @@ export function hasExitMonitorTimer(chainName: string, tokenAddress: string, pos
     return position === undefined ? positions.size > 0 : positions.has(position);
 }
 
-export function clearAllTimersForToken(token: string): void;
-export function clearAllTimersForToken(chainName: string, token: string): void;
-export function clearAllTimersForToken(chainOrToken: string, token?: string): void {
-    const key = token
-        ? `${chainOrToken}:${token.toLowerCase()}`
-        : chainOrToken.toLowerCase();
-    clearExitMonitorsForKey(key);
-    const entry = timerRegistry.get(key);
-    if (!entry) return;
-    if (entry.stopLossInterval) clearInterval(entry.stopLossInterval);
-    if (entry.takeProfitInterval) clearInterval(entry.takeProfitInterval);
-    if (entry.timedSellTimeout) clearTimeout(entry.timedSellTimeout);
-    if (entry.exitMonitorInterval) clearInterval(entry.exitMonitorInterval);
-    timerRegistry.delete(key);
+export function clearAllTimersForToken(chainName: string, tokenAddress: string): void {
+    clearExitMonitorsForKey(`${chainName}:${tokenAddress.toLowerCase()}`);
 }
 
 export function clearAllTimers(): void {
     for (const key of Array.from(exitMonitors.keys())) clearExitMonitorsForKey(key);
-    const keys = Array.from(timerRegistry.keys());
-    for (const key of keys) {
-        const entry = timerRegistry.get(key);
-        if (!entry) continue;
-        if (entry.stopLossInterval) clearInterval(entry.stopLossInterval);
-        if (entry.takeProfitInterval) clearInterval(entry.takeProfitInterval);
-        if (entry.timedSellTimeout) clearTimeout(entry.timedSellTimeout);
-        if (entry.exitMonitorInterval) clearInterval(entry.exitMonitorInterval);
-        timerRegistry.delete(key);
-    }
 }
-

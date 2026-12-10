@@ -45,11 +45,6 @@ export interface CrashActual {
 
 export const CORRECT: CrashActual = Object.freeze({ outcome: 'survived', exited: false, code: 0, stderrSignal: '' }) as CrashActual;
 
-/** What every crash finding observes today: the process ends with code 1 and the named error. */
-export function exitedWith(signalText: string): CrashActual {
-    return { outcome: 'process-exited', exited: true, code: 1, stderrSignal: signalText };
-}
-
 /** The fixture's per-run limit (spawnSync timeout) and each test's own limit (Vitest). */
 export const CHILD_TIMEOUT_MS = 110_000;
 export const TEST_TIMEOUT_MS = 120_000;
@@ -80,7 +75,7 @@ export function classify(r: CliResult): CrashOutcome {
     return settled ? 'survived' : 'survived-work-pending';
 }
 
-export function stderrSignal(r: CliResult, signalText: string): string {
+function stderrSignal(r: CliResult, signalText: string): string {
     return r.stderr.split(/\r?\n/).some((l) => l.includes(signalText)) ? signalText : '';
 }
 
@@ -102,7 +97,9 @@ let caseCounter = 0;
 /** A fresh ledger run id for one child; its folder is removed after the test. */
 export function newCaseId(finding: string, label: string): string {
     caseCounter += 1;
-    const id = `case-realpath-${finding}-${label}-${process.pid}-${caseCounter}-${Math.random().toString(36).slice(2, 10)}`.toLowerCase().replace(/[^a-z0-9-]/g, '-');
+    const id = `case-realpath-${finding}-${label}-${process.pid}-${caseCounter}-${Math.random().toString(36).slice(2, 10)}`
+        .toLowerCase()
+        .replace(/[^a-z0-9-]/g, '-');
     harnessState().disposers.push(async () => fs.rmSync(path.join(LEDGER_ROOT, id), { recursive: true, force: true }));
     return id;
 }
@@ -119,7 +116,10 @@ export function expectRailedLoopbackOnly(runId: string): void {
         if (!name.endsWith('.jsonl')) continue;
         for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n')) if (line.trim() !== '') entries.push(JSON.parse(line) as LedgerEntry);
     }
-    expect(entries.some((e) => e.kind === 'worker-start'), 'the child ran with the rails').toBe(true);
+    expect(
+        entries.some((e) => e.kind === 'worker-start'),
+        'the child ran with the rails',
+    ).toBe(true);
     const allowed = entries.filter((e) => e.kind === 'net-allow');
     expect(allowed.length, 'the child used its loopback chain').toBeGreaterThan(0);
     expect(allowed.filter((e) => typeof e.target !== 'object' || e.target === null || e.target.class !== 'loopback')).toEqual([]);

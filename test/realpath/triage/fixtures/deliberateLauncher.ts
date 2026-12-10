@@ -37,6 +37,18 @@
 // bot as its own child, which can still be releasing the database when the launcher has ended (a
 // force-kill), so the graph reopens only once the real exclusive-mode probe (openDatabaseExclusively)
 // opens the file, bounded in real time; a database still held then is a world fault.
+//
+// Plan 25-08 (the W1 gate): under the full suite the reopen after a force-kill failed at its first read
+// (src/utils/db.ts:40, the user_version pragma) with SQLITE_IOERR_TRUNCATE although the exclusive-mode
+// probe had already opened the file (AUD-SCRIPTS-004, cases no-typed-confirmation and
+// guard-changed-during-confirmation). Inferred, not
+// proven: taskkill /F /T makes the killed bot close its handles (so the probe of the main file passes)
+// before Windows unmaps its view of the WAL index (<db>-shm), and SQLite cannot truncate a file another
+// process still maps. So when withLauncher force-kills the launcher, it first watches the launcher's
+// process tree (watchProcessTree) and, after the kill, waits until every process of it has fully exited
+// (bounded in real time); only then does it run the probe and reopen. A tree not fully exited in time is a
+// world fault naming the processes, never a pass. A launcher that ends on its own needs no such wait: it
+// exits only on its bot child's exit event, which on Windows fires once that process has fully exited.
 
 import * as fs from 'node:fs';
 import * as http from 'node:http';
@@ -48,28 +60,31 @@ import { serveLoopback, type Loopback } from '../../harness/loopback';
 import { serveThirdParty, type ThirdParty } from '../../fixtures/buyKillParent';
 import { withSentinelWalletMutex } from '../../harness/sentinelWalletMutex';
 import { createScenario, createTempDbFile, restartGraph, type Scenario } from '../../harness/world';
-import { killProcessTree, spawnRailedChildAsync } from '../../../rails/spawnRailedChild';
+import { killProcessTree, spawnRailedChildAsync, watchProcessTree, type ProcessTreeExit } from '../../../rails/spawnRailedChild';
 import { openDatabaseExclusively } from '../../../../src/utils/processLock';
 
 const TS_NODE = ['-r', 'ts-node/register/transpile-only'];
 const ENTRY = 'test/realpath/triage/fixtures/deliberateLauncherEntry.ts';
 const FORWARD_SEAM = path.resolve(__dirname, 'launcherForwardSeam.cjs');
 /** The chain every launcher world runs on (AUD-EXIT-044: the boot refuses base and arb). */
-export const LAUNCHER_CHAIN = 'eth';
+const LAUNCHER_CHAIN = 'eth';
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 const DEAD = '0x000000000000000000000000000000000000dead';
 const CONTRACT_CODE = '0x608060405234801561001057600080fd5b50600436106100365760003560e01c8063';
 /** An inert dashboard key (the bot's preflight refuses one under 16 characters). */
-export const LAUNCHER_DASHBOARD_KEY = 'aud-scripts-004-test-dashboard-key';
+const LAUNCHER_DASHBOARD_KEY = 'aud-scripts-004-test-dashboard-key';
 export const LANDED_MARKER = '--- RESULT: BUY LANDED ---';
 
 // Real timers, captured when this module loads (before a scenario installs the fake clock).
 const REAL_SET_TIMEOUT: (cb: () => void, ms: number) => unknown = globalThis.setTimeout;
 const REAL_DATE_NOW: () => number = Date.now;
-export const realNow = (): number => REAL_DATE_NOW();
 const realSleep = (ms: number): Promise<void> => new Promise<void>((resolve) => REAL_SET_TIMEOUT(resolve, ms));
 /** How long the bot process may take to release the database after the launcher ended (real time). */
 const DB_RELEASE_MS = 60_000;
+/** How long the process-tree watch may take to start before a force-kill (real time). */
+const TREE_WATCH_SETUP_MS = 60_000;
+/** How long the force-killed launcher's process tree may take to fully exit (real time). */
+const TREE_EXIT_MS = 60_000;
 
 /** Wait until no other process has `file` open (the exclusive-mode probe opens it); false on timeout. */
 async function waitDbReleased(file: string, ms: number): Promise<{ released: boolean; last: string }> {
@@ -151,7 +166,7 @@ function bundlesForNextBlock(sc: Scenario): string[] {
     const next = node.head + 1;
     const expected = new Map<string, number>();
     const picked: string[] = [];
-    for (let progress = true; progress; ) {
+    for (let progress = true; progress;) {
         progress = false;
         for (const s of node.submitted) {
             if (s.route !== 'bundle' || s.status !== 'accepted' || !s.targetBlocks.includes(next) || picked.includes(s.hash)) continue;
@@ -222,6 +237,8 @@ export async function withLauncher(
     const { node } = sc;
     const ledgerRunId = newCaseId(opts.label);
     let out = '';
+    /** Set when withLauncher force-killed the launcher: whether its process tree then fully exited. */
+    let treeExit: ProcessTreeExit | null = null;
     // D-636: the boot refuses while this process holds the database open (see the file header).
     sc.graph.dbModule.closeDb();
     await withSentinelWalletMutex(async () => {
@@ -278,7 +295,10 @@ export async function withLauncher(
         const session: LauncherSession = {
             out: () => out,
             lines: () => childLines(out),
-            ops: () => childLines(out).map((l) => l.op).filter((o): o is string => typeof o === 'string'),
+            ops: () =>
+                childLines(out)
+                    .map((l) => l.op)
+                    .filter((o): o is string => typeof o === 'string'),
             alive: () => running,
             exitStatus: () => exitStatus,
             writeLine: (line) => {
@@ -304,26 +324,63 @@ export async function withLauncher(
         try {
             await fn(session);
         } finally {
-            if (running && child.pid !== undefined) killProcessTree(child.pid);
+            if (running && child.pid !== undefined) {
+                // Plan 25-08: watch the tree before the force-kill, then wait until it has fully exited
+                // (see the file header).
+                const watch = await watchProcessTree(child.pid, TREE_WATCH_SETUP_MS);
+                if (running) killProcessTree(child.pid);
+                await ended;
+                treeExit = await watch.waitForExit(TREE_EXIT_MS);
+            }
             await ended;
             await lb.whenSocketsClosed();
         }
     });
-    // The child has ended: once the bot process has released the file, the graph opens it again for the
-    // test's reads (D-636).
-    const release = await waitDbReleased(file, DB_RELEASE_MS);
-    if (!release.released) w.worldErrors.push(`the bot process still held the database ${DB_RELEASE_MS} ms after the launcher ended (${release.last})`);
-    else await restartGraph(sc);
-    if (w.worldErrors.length > 0) throw new Error(`launcher world fault (not a claim value): ${w.worldErrors.join('; ')}\noutput:\n${out.slice(-6000)}`);
+    // The child has ended: once every process of its tree has fully exited (after a force-kill) and the
+    // bot process has released the file, the graph opens it again for the test's reads (D-636).
+    const exit = treeExit as ProcessTreeExit | null;
+    if (exit !== null && !exit.exited) {
+        w.worldErrors.push(
+            `waited for the force-killed launcher's process tree (${exit.watched.join(', ') || 'not read'}) to fully exit before reopening the database, ` +
+                `and it had not within ${TREE_EXIT_MS} ms: ${exit.detail}`,
+        );
+    } else {
+        const release = await waitDbReleased(file, DB_RELEASE_MS);
+        if (!release.released) w.worldErrors.push(`the bot process still held the database ${DB_RELEASE_MS} ms after the launcher ended (${release.last})`);
+        else await restartGraph(sc);
+    }
+    if (w.worldErrors.length > 0) {
+        // 25-REVIEW PRE-E1: collect (and so remove) the child's rail-ledger folder on a world fault too, so
+        // it is not left under the OS temp folder; a failure to read it is reported with the fault.
+        let ledgerNote = '';
+        try {
+            ledgerNote = `; child rail ledger: ${takeCaseLedger(ledgerRunId).length} entries collected`;
+        } catch (err) {
+            ledgerNote = `; child rail ledger could not be collected: ${err instanceof Error ? err.message : String(err)}`;
+        }
+        throw new Error(`launcher world fault (not a claim value): ${w.worldErrors.join('; ')}${ledgerNote}\noutput:\n${out.slice(-6000)}`);
+    }
     return { ledger: takeCaseLedger(ledgerRunId), out };
 }
 
 /** One JSON request to the child's loopback dashboard (real http, never a mock). */
-function request(port: number, method: string, urlPath: string, body: unknown, cookie: string | null): Promise<{ status: number; body: string; setCookie: string[] }> {
+function request(
+    port: number,
+    method: string,
+    urlPath: string,
+    body: unknown,
+    cookie: string | null,
+): Promise<{ status: number; body: string; setCookie: string[] }> {
     return new Promise((resolve, reject) => {
         const data = body === undefined ? undefined : Buffer.from(JSON.stringify(body));
         const req = http.request(
-            { host: '127.0.0.1', port, method, path: urlPath, headers: { 'content-type': 'application/json', ...(data ? { 'content-length': String(data.length) } : {}), ...(cookie ? { cookie } : {}) } },
+            {
+                host: '127.0.0.1',
+                port,
+                method,
+                path: urlPath,
+                headers: { 'content-type': 'application/json', ...(data ? { 'content-length': String(data.length) } : {}), ...(cookie ? { cookie } : {}) },
+            },
             (res) => {
                 let text = '';
                 res.on('data', (c: Buffer) => (text += c.toString('utf8')));
@@ -351,5 +408,6 @@ export async function pauseThroughDashboard(port: number): Promise<number> {
 /** The wallet's buy transactions to the scenario router the node received (any status). */
 export function walletBuySends(w: LauncherWorld): number {
     const wallet = w.sc.wallet.address.toLowerCase();
-    return w.sc.node.submitted.filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() === w.sc.dex.routerAddress.toLowerCase()).length;
+    return w.sc.node.submitted.filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() === w.sc.dex.routerAddress.toLowerCase())
+        .length;
 }

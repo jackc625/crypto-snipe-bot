@@ -38,7 +38,8 @@ async function breaker(): Promise<CircuitBreakerModule> {
 }
 
 function deployLockers(sc: Scenario): void {
-    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3]) if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, LOCKER_CODE);
+    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3])
+        if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, LOCKER_CODE);
 }
 
 /** The boot's own steps, in its order (src/bot.ts startMultiChainBot). */
@@ -57,7 +58,13 @@ async function tripBreaker(sc: Scenario): Promise<void> {
         cb.incrementCircuitBreaker(sc.ctx, {
             token: sc.token,
             pair: sc.pair,
-            signals: { lpRemovedPct: 90, destination: sc.wallet.address.toLowerCase(), allowlistHit: 'unsafe', sellSimSlippagePct: null, v2ReservePctBelow: 10 },
+            signals: {
+                lpRemovedPct: 90,
+                destination: sc.wallet.address.toLowerCase(),
+                allowlistHit: 'unsafe',
+                sellSimSlippagePct: null,
+                v2ReservePctBelow: 10,
+            },
             outcome: 'exit-fired-success',
             timestamp: Date.now(),
             chain: sc.ctx.chain.name,
@@ -95,7 +102,10 @@ describe('AUD-ANTIRUG-010: a restart clears the anti-rug circuit breaker', () =>
         });
         // Details: the trip's evidence came back with it, and the alert carries the trip's time.
         expect(cb.getRecentTriggers('eth')).toHaveLength(sc.ctx.chain.antiRug.circuitBreakerTriggers);
-        const row = sc.graph.db.prepare('SELECT tripped_at, reset_at FROM antirug_breaker WHERE chain = ?').get('eth') as { tripped_at: number; reset_at: number | null };
+        const row = sc.graph.db.prepare('SELECT tripped_at, reset_at FROM antirug_breaker WHERE chain = ?').get('eth') as {
+            tripped_at: number;
+            reset_at: number | null;
+        };
         expect(row.reset_at).toBeNull();
         expect(stillTrippedAlerts(sc, fromAlert)[0]).toContain(new Date(row.tripped_at).toISOString());
     });
@@ -126,7 +136,10 @@ describe('AUD-ANTIRUG-010: a restart clears the anti-rug circuit breaker', () =>
         const reset = await stepUntil(dash.request('POST', '/api/anti-rug/circuit-breaker/eth/reset', { cookie }));
         expect(reset.status).toBe(200);
         expect((await breaker()).isCircuitBreakerTripped('eth')).toBe(false);
-        const resetRow = sc.graph.db.prepare('SELECT tripped_at, reset_at FROM antirug_breaker WHERE chain = ?').get('eth') as { tripped_at: number; reset_at: number };
+        const resetRow = sc.graph.db.prepare('SELECT tripped_at, reset_at FROM antirug_breaker WHERE chain = ?').get('eth') as {
+            tripped_at: number;
+            reset_at: number;
+        };
         expect(resetRow.tripped_at).toBe(trippedRow.tripped_at);
         expect(resetRow.reset_at).toBeGreaterThanOrEqual(beforeReset);
         const after = await stepUntil(dash.request('GET', '/api/anti-rug/circuit-breaker', { cookie }));

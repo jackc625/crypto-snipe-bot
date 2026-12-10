@@ -97,10 +97,7 @@ function refusal(code: string, message: string): Error {
 export function assertNotProdDbUnderVitest(p: string, repoRoot: string): void {
     if (p === MEMORY_DB) return;
     // Both forms, because <repo>/data can itself be a junction or symlink to somewhere else.
-    const dataDirs = [
-        comparisonForm(path.join(canonicalDbPath(repoRoot), 'data')),
-        comparisonForm(canonicalDbPath(path.join(repoRoot, 'data'))),
-    ];
+    const dataDirs = [comparisonForm(path.join(canonicalDbPath(repoRoot), 'data')), comparisonForm(canonicalDbPath(path.join(repoRoot, 'data')))];
     const target = comparisonForm(canonicalDbPath(p));
     if (dataDirs.some((dataDir) => target === dataDir || target.startsWith(dataDir + path.sep))) {
         throw refusal(
@@ -114,7 +111,7 @@ export function assertNotProdDbUnderVitest(p: string, repoRoot: string): void {
 // Read-only probe and the guarded open (SAFE-05: AC-24, AC-26, D-08)
 // ---------------------------------------------------------------------------
 
-export interface DbIdentity {
+interface DbIdentity {
     dev: bigint;
     ino: bigint;
 }
@@ -314,7 +311,10 @@ export function assertDbOpenable(p: string, probe: DbProbe, opts: OpenableCheckO
         }
     }
     if (probe.userVersion !== null && probe.userVersion > opts.current) {
-        throw refusal('DB_REFUSED_NEWER_SCHEMA', `DB_REFUSED_NEWER_SCHEMA: database at ${abs} has schema version ${probe.userVersion}, this build supports up to ${opts.current}; refusing to open it`);
+        throw refusal(
+            'DB_REFUSED_NEWER_SCHEMA',
+            `DB_REFUSED_NEWER_SCHEMA: database at ${abs} has schema version ${probe.userVersion}, this build supports up to ${opts.current}; refusing to open it`,
+        );
     }
 }
 
@@ -325,7 +325,7 @@ export function assertDbOpenable(p: string, probe: DbProbe, opts: OpenableCheckO
  * upgrades it after a fresh backup. Under Vitest a version-0 file is a fresh test database and is
  * not judged here (the caller creates it).
  */
-export function assertCurrentAndNoPendingUpgrade(p: string, version: number, current: number, pendingItems: readonly string[]): void {
+function assertCurrentAndNoPendingUpgrade(p: string, version: number, current: number, pendingItems: readonly string[]): void {
     const abs = path.resolve(p);
     const step = 'Stop here and run npm run db:upgrade (it takes a fresh backup first), then start again.';
     if (version < current) {
@@ -369,21 +369,33 @@ export function openGuardedDb(p: string, opts: OpenGuardedDbOptions): Database.D
         db = new Database(p, { fileMustExist: true });
     } catch (err) {
         if (!fs.existsSync(p)) {
-            throw refusal('DB_REFUSED_MISSING', `DB_REFUSED_MISSING: no database at ${abs}; it vanished before the write open and is not being created (first-time creation is only through: npm run db:init)`);
+            throw refusal(
+                'DB_REFUSED_MISSING',
+                `DB_REFUSED_MISSING: no database at ${abs}; it vanished before the write open and is not being created (first-time creation is only through: npm run db:init)`,
+            );
         }
         throw err;
     }
     // From here on a refusal throws without db.close() (see the comment above this function).
     const after = fs.statSync(p, { bigint: true });
     if (!probe?.identity || after.dev !== probe.identity.dev || after.ino !== probe.identity.ino) {
-        throw refusal('DB_REFUSED_REPLACED', `DB_REFUSED_REPLACED: database at ${abs} changed identity between the version probe and the write open; refusing to open it`);
+        throw refusal(
+            'DB_REFUSED_REPLACED',
+            `DB_REFUSED_REPLACED: database at ${abs} changed identity between the version probe and the write open; refusing to open it`,
+        );
     }
     const version = db.pragma('user_version', { simple: true }) as number;
     if (version > opts.current) {
-        throw refusal('DB_REFUSED_NEWER_SCHEMA', `DB_REFUSED_NEWER_SCHEMA: database at ${abs} has schema version ${version}, this build supports up to ${opts.current}; refusing to open it`);
+        throw refusal(
+            'DB_REFUSED_NEWER_SCHEMA',
+            `DB_REFUSED_NEWER_SCHEMA: database at ${abs} has schema version ${version}, this build supports up to ${opts.current}; refusing to open it`,
+        );
     }
     if (version === 0) {
-        throw refusal('DB_REFUSED_UNINITIALISED', `DB_REFUSED_UNINITIALISED: database at ${abs} has user_version 0 at the write open (first-time creation is only through: npm run db:init)`);
+        throw refusal(
+            'DB_REFUSED_UNINITIALISED',
+            `DB_REFUSED_UNINITIALISED: database at ${abs} has user_version 0 at the write open (first-time creation is only through: npm run db:init)`,
+        );
     }
     assertCurrentAndNoPendingUpgrade(p, version, opts.current, []);
     return db;

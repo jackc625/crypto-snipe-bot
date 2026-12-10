@@ -27,7 +27,16 @@
 import { describe, expect, it, onTestFailed } from 'vitest';
 import * as path from 'node:path';
 import { REPO_ROOT, spawnRailedChild, type CliResult } from '../rails/spawnRailedChild';
-import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, readCaseLedger, seedDatabase, tempFolder, TS_NODE_BIN } from './triage/fixtures/childCase';
+import {
+    describeRun,
+    expectRailedLoopbackOnly,
+    newCaseId,
+    outputLines,
+    readCaseLedger,
+    seedDatabase,
+    tempFolder,
+    TS_NODE_BIN,
+} from './triage/fixtures/childCase';
 
 // Two railed children per case (headroom for a loaded machine; measured times in the SUMMARY).
 const CHILD_TIMEOUT_MS = 110_000;
@@ -111,8 +120,13 @@ describe('R13 secret redaction on the operator preflight path (AC-66, AC-67)', (
             expect(cli.standIns.rpcRequests).toBeGreaterThan(0);
             expect(boot.run.status, 'the boot preflight exited 1').toBe(1);
             expect(boot.standIns.rpcRequests).toBeGreaterThan(0);
-            expect(boot.texts.some((t) => t.includes('PREFLIGHT FATAL') && t.includes('rpc-chainid')), 'the RPC failure was alerted').toBe(true);
-            expect(boot.lines.filter((l) => l.includes('Telegram alert error')).length, 'each refused alert was logged').toBe(boot.standIns.telegramBodies.length);
+            expect(
+                boot.texts.some((t) => t.includes('PREFLIGHT FATAL') && t.includes('rpc-chainid')),
+                'the RPC failure was alerted',
+            ).toBe(true);
+            expect(boot.lines.filter((l) => l.includes('Telegram alert error')).length, 'each refused alert was logged').toBe(
+                boot.standIns.telegramBodies.length,
+            );
 
             expect(leaks(cli.lines, forbidden), 'CLI output lines (log lines and their err fields)').toEqual([]);
             expect(leaks(boot.lines, forbidden), 'boot output lines (log lines and their err fields)').toEqual([]);

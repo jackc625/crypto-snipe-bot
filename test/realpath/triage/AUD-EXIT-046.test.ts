@@ -29,36 +29,51 @@ import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { opLogged } from './fixtures/AUD-EXIT-002-position';
 
 describe('AUD-EXIT-046: a fire-and-forget exit alert whose send throws is an unhandled rejection', () => {
-    it('discarded-alert-rejection-unhandled: the decimals-unknown alert of a dust check is discarded unhandled when the notifier throws', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const { node } = sc;
-        const pos = await heldPosition(sc);
-        // No routine floor: the sell quote reverts. The token's decimals() read fails once (the dust check's).
-        node.setRead(sc.dex.routerAddress, 'getAmountsOut(uint256,address[])', REVERT_EMPTY);
-        const decimalsFault = node.failNext('eth_call', { selector: 'decimals()', to: sc.token, times: 1, error: { code: 3, message: 'execution reverted', data: '0x' } });
-        const fromLog = recordedLogs().length;
-        const fromAlert = recordedAlerts().length;
-        const fail = failAlerts();
-        let result: boolean | 'threw' | undefined;
-        sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', { kind: 'trade', tradeId: pos.tradeId }, 'triage AUD-EXIT-046').then(
-            (v) => (result = v),
-            () => (result = 'threw'),
-        );
-        for (let i = 0; i < 100 && result === undefined; i++) await stepFor(50);
-        await stepFor(200);
-        fail.restore();
+    it(
+        'discarded-alert-rejection-unhandled: the decimals-unknown alert of a dust check is discarded unhandled when the notifier throws',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const { node } = sc;
+            const pos = await heldPosition(sc);
+            // No routine floor: the sell quote reverts. The token's decimals() read fails once (the dust check's).
+            node.setRead(sc.dex.routerAddress, 'getAmountsOut(uint256,address[])', REVERT_EMPTY);
+            const decimalsFault = node.failNext('eth_call', {
+                selector: 'decimals()',
+                to: sc.token,
+                times: 1,
+                error: { code: 3, message: 'execution reverted', data: '0x' },
+            });
+            const fromLog = recordedLogs().length;
+            const fromAlert = recordedAlerts().length;
+            const fail = failAlerts();
+            let result: boolean | 'threw' | undefined;
+            sc.graph.exitEngine
+                .executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', { kind: 'trade', tradeId: pos.tradeId }, 'triage AUD-EXIT-046')
+                .then(
+                    (v) => (result = v),
+                    () => (result = 'threw'),
+                );
+            for (let i = 0; i < 100 && result === undefined; i++) await stepFor(50);
+            await stepFor(200);
+            fail.restore();
 
-        // Precondition: the exit found no floor, the decimals read failed and its alert was sent.
-        expect(result).toBe(false);
-        expect(decimalsFault.fired).toBe(1);
-        expect(opLogged('exit.dust.decimals-unknown', fromLog)).toBe(true);
-        expect(recordedAlerts().slice(fromAlert).some((a) => String(a.message).includes('decimals could not be read'))).toBe(true);
+            // Precondition: the exit found no floor, the decimals read failed and its alert was sent.
+            expect(result).toBe(false);
+            expect(decimalsFault.fired).toBe(1);
+            expect(opLogged('exit.dust.decimals-unknown', fromLog)).toBe(true);
+            expect(
+                recordedAlerts()
+                    .slice(fromAlert)
+                    .some((a) => String(a.message).includes('decimals could not be read')),
+            ).toBe(true);
 
-        // closes-finding: AUD-EXIT-046
-        fixedBug(ctx, 'AUD-EXIT-046', {
-            claim: 'discarded-alert-rejection-unhandled',
-            correct: { unobservedRejections: 0, failureLogged: true },
-            actual: { unobservedRejections: fail.unobserved, failureLogged: opLogged('exit.alert.failed', fromLog) },
-        });
-    });
+            // closes-finding: AUD-EXIT-046
+            fixedBug(ctx, 'AUD-EXIT-046', {
+                claim: 'discarded-alert-rejection-unhandled',
+                correct: { unobservedRejections: 0, failureLogged: true },
+                actual: { unobservedRejections: fail.unobserved, failureLogged: opLogged('exit.alert.failed', fromLog) },
+            });
+        },
+    );
 });

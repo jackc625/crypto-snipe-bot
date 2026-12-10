@@ -87,10 +87,19 @@ async function withHeldBoot(sc: Scenario, whileHeld: (added: { sigint: number; s
         heldPhase = false;
         held.release();
         await stepUntil(boot, { maxSteps: 20_000 });
-        await stepUntilTrue(() => recordedLogs().slice(from).some((l) => l.msg === 'Dashboard API server started'), { what: "the API server's listen callback" });
+        await stepUntilTrue(
+            () =>
+                recordedLogs()
+                    .slice(from)
+                    .some((l) => l.msg === 'Dashboard API server started'),
+            { what: "the API server's listen callback" },
+        );
         // The DEX listeners' factory subscriptions reach the node before the shutdown destroys the
         // socket (a shutdown while ethers' own eth_subscribe is unanswered rejects it inside ethers).
-        await stepUntilTrue(() => factorySubscriptions(sc) === sc.ctx.chain.dexes.length, { what: 'the DEX listeners subscribing to their factories', maxSteps: 20_000 });
+        await stepUntilTrue(() => factorySubscriptions(sc) === sc.ctx.chain.dexes.length, {
+            what: 'the DEX listeners subscribing to their factories',
+            maxSteps: 20_000,
+        });
         await stepFor(1_000);
         expect(sc.graph.bot.beginControlledShutdown('aud-buy-050 test end')).toBe(true);
     } finally {
@@ -118,18 +127,22 @@ describe('AUD-BUY-050: snipes start before the boot resumed, and the signal hand
         });
     });
 
-    it('signal-handlers-missing-during-boot: while the boot is inside its resume, the process has no SIGINT or SIGTERM handler of the bot', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...BOOT_ENV } });
-        let added = { sigint: -1, sigterm: -1 };
-        await withHeldBoot(sc, async (a) => {
-            added = a;
-        });
+    it(
+        'signal-handlers-missing-during-boot: while the boot is inside its resume, the process has no SIGINT or SIGTERM handler of the bot',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...BOOT_ENV } });
+            let added = { sigint: -1, sigterm: -1 };
+            await withHeldBoot(sc, async (a) => {
+                added = a;
+            });
 
-        // closes-finding: AUD-BUY-050
-        fixedBug(ctx, 'AUD-BUY-050', {
-            claim: 'signal-handlers-missing-during-boot',
-            correct: { sigint: 1, sigterm: 1 },
-            actual: added,
-        });
-    });
+            // closes-finding: AUD-BUY-050
+            fixedBug(ctx, 'AUD-BUY-050', {
+                claim: 'signal-handlers-missing-during-boot',
+                correct: { sigint: 1, sigterm: 1 },
+                actual: added,
+            });
+        },
+    );
 });

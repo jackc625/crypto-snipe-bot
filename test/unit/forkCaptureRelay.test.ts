@@ -87,7 +87,10 @@ beforeEach(async () => {
     // Never contacted: the network is given (no detection), simulate gets a numeric block, and
     // sendRawBundle reads nothing from it.
     genericProvider = new ethers.JsonRpcProvider('http://127.0.0.1:9', Number(CHAIN_ID), { staticNetwork: true });
-    fb = await FlashbotsBundleProvider.create(genericProvider, ethers.Wallet.createRandom() as unknown as ethers.Wallet, relay.url, { chainId: Number(CHAIN_ID), name: 'fork' });
+    fb = await FlashbotsBundleProvider.create(genericProvider, ethers.Wallet.createRandom() as unknown as ethers.Wallet, relay.url, {
+        chainId: Number(CHAIN_ID),
+        name: 'fork',
+    });
 });
 
 afterEach(async () => {
@@ -132,7 +135,12 @@ describe('forkCaptureRelay (the relay hop of the post-fix production sell replay
         expect(res.bundleHash).toMatch(/^0x[0-9a-f]{64}$/);
         // The strategy's raw fanout (flashbots.ts rawSendBundle): the same bytes to blocks 101..103.
         for (const tb of [101, 102, 103]) {
-            const body = JSON.stringify({ method: 'eth_sendBundle', params: [{ txs: [raw], blockNumber: `0x${tb.toString(16)}`, builders: ['flashbots'] }], id: 1, jsonrpc: '2.0' });
+            const body = JSON.stringify({
+                method: 'eth_sendBundle',
+                params: [{ txs: [raw], blockNumber: `0x${tb.toString(16)}`, builders: ['flashbots'] }],
+                id: 1,
+                jsonrpc: '2.0',
+            });
             const req = new ethers.FetchRequest(relay.url);
             req.setHeader('Content-Type', 'application/json');
             req.setHeader('X-Flashbots-Signature', `${signer.address}:${await signer.signMessage(ethers.id(body))}`);

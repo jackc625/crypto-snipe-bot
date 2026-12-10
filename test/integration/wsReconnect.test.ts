@@ -1,6 +1,6 @@
 // test/integration/wsReconnect.test.ts
 // Integration tests for WebSocket reconnect behavior, provider caching/cleanup,
-// exponential backoff pattern, and HTTP polling fallback.
+// the real reconnect backoff schedule (the HTTP polling fallback is covered on the real path).
 // (D-20 category 4: WebSocket/connection failures)
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -11,7 +11,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createMockProvider } from '../helpers/mockProvider';
 
 // ---------------------------------------------------------------------------
-// Provider cache lifecycle (getWsProvider/removeWsProvider)
+// Provider cache lifecycle (getWsProvider; removeWsProvider, which no bot path called since plan
+// 24-07, and its two cases were removed in plan 25-20)
 // ---------------------------------------------------------------------------
 
 describe('WebSocket provider cache lifecycle', () => {
@@ -26,8 +27,11 @@ describe('WebSocket provider cache lifecycle', () => {
         vi.doMock('../../src/utils/logger', () => ({
             logger: {
                 child: () => ({
-                    info: vi.fn(), warn: vi.fn(), debug: vi.fn(),
-                    error: vi.fn(), fatal: vi.fn(),
+                    info: vi.fn(),
+                    warn: vi.fn(),
+                    debug: vi.fn(),
+                    error: vi.fn(),
+                    fatal: vi.fn(),
                 }),
             },
         }));
@@ -61,7 +65,10 @@ describe('WebSocket provider cache lifecycle', () => {
                         }
                     },
                     Wallet: class MockWallet {
-                        constructor(public key: string, public provider?: any) {}
+                        constructor(
+                            public key: string,
+                            public provider?: any,
+                        ) {}
                     },
                 },
             };
@@ -93,104 +100,47 @@ describe('WebSocket provider cache lifecycle', () => {
 
         expect(provider1).toBe(provider2);
     });
-
-    it('removeWsProvider removes from cache, next getWsProvider creates NEW instance', async () => {
-        const { mod, mockWsInstances } = await importProvider();
-
-        const provider1 = mod.getWsProvider('eth', 'wss://test.io', 1);
-        expect(mockWsInstances.length).toBe(1);
-
-        mod.removeWsProvider('eth');
-        expect(mockWsInstances[0].destroyed).toBe(true);
-
-        const provider2 = mod.getWsProvider('eth', 'wss://test.io', 1);
-        expect(mockWsInstances.length).toBe(2);
-        expect(provider2).not.toBe(provider1);
-    });
-
-    it('removeWsProvider is safe to call when no provider exists', async () => {
-        const { mod } = await importProvider();
-
-        // Should not throw
-        expect(() => mod.removeWsProvider('nonexistent')).not.toThrow();
-    });
 });
 
 // ---------------------------------------------------------------------------
 // Exponential backoff reconnect pattern
 // ---------------------------------------------------------------------------
 
-describe('WebSocket reconnect exponential backoff', () => {
-    it('delay doubles on failure: 1s -> 2s -> 4s -> ... up to 60s max', () => {
-        // This validates the reconnect delay logic from handleWsClose in bot.ts:
-        //   reconnectDelay = Math.min(reconnectDelay * 2, maxDelay)
-        let reconnectDelay = 1000;
-        const maxDelay = 60000;
-        const delays: number[] = [];
+describe('WebSocket reconnect exponential backoff (the real src/utils/provider.ts schedule)', () => {
+    // 25-REVIEW PRE-D4: these cases used to re-implement the backoff and assert on their own copy, so
+    // no src change could fail them. They now call the reconnect loop's own delay function.
+    async function delayFn(): Promise<(attempt: number, random?: () => number) => number> {
+        return (await import('../../src/utils/provider')).wsReconnectDelayMs;
+    }
 
-        for (let i = 0; i < 8; i++) {
-            delays.push(reconnectDelay);
-            reconnectDelay = Math.min(reconnectDelay * 2, maxDelay);
-        }
-
-        expect(delays).toEqual([
-            1000, 2000, 4000, 8000, 16000, 32000, 60000, 60000,
-        ]);
+    it('delay doubles per attempt: 1s -> 2s -> 4s -> ... up to the 60s cap (no jitter)', async () => {
+        const delay = await delayFn();
+        const full = () => 1; // the jitter factor's top: 100% of the step
+        expect([1, 2, 3, 4, 5, 6, 7, 8].map((a) => delay(a, full))).toEqual([1000, 2000, 4000, 8000, 16000, 32000, 60000, 60000]);
     });
 
-    it('successful reconnect resets delay to 1000ms', () => {
-        let reconnectDelay = 1000;
-        const maxDelay = 60000;
-
-        // Simulate 3 failures
-        for (let i = 0; i < 3; i++) {
-            reconnectDelay = Math.min(reconnectDelay * 2, maxDelay);
+    it('jitter only shortens a delay, to no less than 80% of its step', async () => {
+        const delay = await delayFn();
+        expect([1, 2, 7].map((a) => delay(a, () => 0))).toEqual([800, 1600, 48000]);
+        for (let i = 0; i < 50; i++) {
+            const d = delay(3);
+            expect(d).toBeGreaterThanOrEqual(3200);
+            expect(d).toBeLessThanOrEqual(4000);
         }
-        expect(reconnectDelay).toBe(8000); // 1000 -> 2000 -> 4000 -> 8000
-
-        // Simulate successful reconnect
-        reconnectDelay = 1000;
-        expect(reconnectDelay).toBe(1000);
     });
 
-    it('delay never exceeds 60s even after many failures', () => {
-        let reconnectDelay = 1000;
-        const maxDelay = 60000;
-
-        for (let i = 0; i < 100; i++) {
-            reconnectDelay = Math.min(reconnectDelay * 2, maxDelay);
-        }
-
-        expect(reconnectDelay).toBe(60000);
+    it('the first attempt (the one after a reset) waits at most 1s, and the delay never exceeds 60s even after many failures', async () => {
+        const delay = await delayFn();
+        expect(delay(1, () => 1)).toBe(1000);
+        expect(delay(100, () => 1)).toBe(60000);
+        expect(delay(10_000, () => 1)).toBe(60000);
     });
 });
 
-// ---------------------------------------------------------------------------
-// HTTP polling fallback
-// ---------------------------------------------------------------------------
-
-describe('HTTP polling fallback when wsProvider is null', () => {
-    it('wsProvider null condition triggers HTTP polling path', () => {
-        // In startDexListener (bot.ts line 752-757):
-        //   if (!wsProvider) {
-        //       ctx.log.info({ dex }, 'No WebSocket provider, falling back to HTTP polling');
-        //       startHttpPollingListener(ctx, dex);
-        //       return;
-        //   }
-        //
-        // Test: verify the guard condition that determines the fallback path
-
-        const ctxWithWs = { wsProvider: {} as any };
-        const ctxWithoutWs = { wsProvider: null };
-
-        expect(ctxWithWs.wsProvider === null).toBe(false);
-        expect(ctxWithoutWs.wsProvider === null).toBe(true);
-
-        // This is the condition that triggers HTTP polling fallback
-        expect(!ctxWithoutWs.wsProvider).toBe(true);
-        expect(!ctxWithWs.wsProvider).toBe(false);
-    });
-});
+// The HTTP polling fallback (a chain with no WebSocket URL) is exercised on the real path:
+// test/realpath/buyClaim.test.ts and test/realpath/factoryRescan.test.ts start the real DEX
+// listener with no WebSocket and wait for 'Listening for PairCreated events via HTTP polling'.
+// The local guard-condition copy that stood here (25-REVIEW PRE-D4) could not fail on a src change.
 
 // ---------------------------------------------------------------------------
 // Provider method throws after disconnect
@@ -200,24 +150,15 @@ describe('RPC disconnect behavior', () => {
     it('provider methods throw after disconnect, caller catches gracefully', async () => {
         // Create a mock provider that simulates disconnected state
         const disconnectedProvider = createMockProvider({
-            getBlockNumber: vi.fn().mockRejectedValue(
-                new Error('WebSocket is not connected')
-            ),
-            call: vi.fn().mockRejectedValue(
-                new Error('WebSocket is not connected')
-            ),
-            getTransactionCount: vi.fn().mockRejectedValue(
-                new Error('could not detect network')
-            ),
+            getBlockNumber: vi.fn().mockRejectedValue(new Error('WebSocket is not connected')),
+            call: vi.fn().mockRejectedValue(new Error('WebSocket is not connected')),
+            getTransactionCount: vi.fn().mockRejectedValue(new Error('could not detect network')),
         });
 
         // Verify methods throw with expected error messages
-        await expect(disconnectedProvider.getBlockNumber())
-            .rejects.toThrow('WebSocket is not connected');
-        await expect(disconnectedProvider.call())
-            .rejects.toThrow('WebSocket is not connected');
-        await expect(disconnectedProvider.getTransactionCount())
-            .rejects.toThrow('could not detect network');
+        await expect(disconnectedProvider.getBlockNumber()).rejects.toThrow('WebSocket is not connected');
+        await expect(disconnectedProvider.call()).rejects.toThrow('WebSocket is not connected');
+        await expect(disconnectedProvider.getTransactionCount()).rejects.toThrow('could not detect network');
 
         // Verify that wrapping in try/catch handles gracefully
         let fallbackUsed = false;
@@ -231,9 +172,7 @@ describe('RPC disconnect behavior', () => {
 
     it('ECONNRESET error is caught and logged without crashing', async () => {
         const errorProvider = createMockProvider({
-            getBlockNumber: vi.fn().mockRejectedValue(
-                new Error('read ECONNRESET')
-            ),
+            getBlockNumber: vi.fn().mockRejectedValue(new Error('read ECONNRESET')),
         });
 
         // Simulate how bot code handles provider errors:

@@ -12,10 +12,12 @@
 // It quotes first, prints the expected ETH, approves the router if needed, then
 // swaps the FULL LADYS balance with a 10% slippage floor. It never prints any key.
 
+import '../src/env/load';
+// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
+// loader (src/env/loadEnv.ts), before any other module loads. It is the plain variant: this script loads no logger.
+// Under Vitest the file is now skipped (the loader's VITEST gate; the old call here was unguarded,
+// and only test processes see the difference).
 import { ethers } from 'ethers';
-import * as dotenv from 'dotenv';
-
-dotenv.config();
 
 const UNISWAP_V2_ROUTER = '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D';
 const WETH = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
@@ -75,9 +77,7 @@ async function main(): Promise<void> {
 
     const deadline = Math.floor(Date.now() / 1000) + 600;
     console.log('Swapping LADYS -> ETH on the public mempool...');
-    const stx = await router.swapExactTokensForETHSupportingFeeOnTransferTokens(
-        bal, minOut, [LADYS, WETH], wallet.address, deadline,
-    );
+    const stx = await router.swapExactTokensForETHSupportingFeeOnTransferTokens(bal, minOut, [LADYS, WETH], wallet.address, deadline);
     console.log('  SELL tx hash:', stx.hash, '(waiting for it to mine)');
     const rec = await stx.wait();
     console.log('  mined in block', rec?.blockNumber, '| status', rec?.status === 1 ? 'SUCCESS' : 'FAILED');

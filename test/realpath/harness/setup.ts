@@ -32,7 +32,16 @@ vi.mock('../../../src/utils/logger', () => {
         seq: number;
         stoppingGraph: boolean;
         logs: Array<{ seq: number; level: string; bindings: Record<string, unknown>; obj: Record<string, unknown> | undefined; msg: string | undefined }>;
-        timeline: { record(entry: { kind: 'op'; level: string; op: string; msg: string | undefined; fields: Record<string, unknown>; bindings: Record<string, unknown> }): unknown } | null;
+        timeline: {
+            record(entry: {
+                kind: 'op';
+                level: string;
+                op: string;
+                msg: string | undefined;
+                fields: Record<string, unknown>;
+                bindings: Record<string, unknown>;
+            }): unknown;
+        } | null;
     };
     const sink = (): Sink => {
         const s = (globalThis as unknown as Record<symbol, Sink | undefined>)[KEY];
@@ -92,7 +101,10 @@ vi.mock('../../../src/utils/notifier', () => {
             this.#fire = fire;
             return this;
         }
-        override then<A = void, B = never>(onFulfilled?: ((v: void) => A | PromiseLike<A>) | null, onRejected?: ((r: unknown) => B | PromiseLike<B>) | null): Promise<A | B> {
+        override then<A = void, B = never>(
+            onFulfilled?: ((v: void) => A | PromiseLike<A>) | null,
+            onRejected?: ((r: unknown) => B | PromiseLike<B>) | null,
+        ): Promise<A | B> {
             const fire = this.#fire;
             this.#fire = null;
             fire?.();
@@ -138,9 +150,6 @@ vi.mock('../../../src/api/ws/broadcaster', () => {
     return {
         addClient: (): void => {
             clients += 1;
-        },
-        removeClient: (): void => {
-            clients = Math.max(0, clients - 1);
         },
         getClientCount: (): number => clients,
         broadcast: (type: string, data: unknown): void => {
@@ -284,7 +293,11 @@ afterEach(async () => {
         }
         const left = process.listeners(ev);
         if (left.length !== before.length || left.some((l, i) => l !== before[i])) {
-            errors.push(new Error(`realpath afterEach: the ${ev} listeners (${left.length}) differ from the test's start (${before.length}) after removing the ones it added`));
+            errors.push(
+                new Error(
+                    `realpath afterEach: the ${ev} listeners (${left.length}) differ from the test's start (${before.length}) after removing the ones it added`,
+                ),
+            );
         }
     }
     try {

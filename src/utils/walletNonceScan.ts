@@ -7,7 +7,7 @@
 import type { Provider } from 'ethers';
 
 /** Blocks one re-check scans at most (the scan resumes from there at the next re-check). */
-export const SCAN_BLOCKS_PER_CHECK = 64;
+const SCAN_BLOCKS_PER_CHECK = 64;
 
 /**
  * Find the wallet's transaction at `nonce` in the blocks from `fromBlock` to `head` (full transactions),

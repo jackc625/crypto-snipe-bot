@@ -55,7 +55,9 @@ async function oneMalformed(port: number, host: string): Promise<{ status: strin
         /* a reset is seen as the close that follows */
     });
     const closedP = new Promise<void>((resolve) => s.on('close', () => ((closed = true), resolve())));
-    s.write(`GET /ws HTTP/1.1\r\nHost: ${host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`);
+    s.write(
+        `GET /ws HTTP/1.1\r\nHost: ${host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`,
+    );
     await Promise.race([closedP, sleep(LEAK_REQUEST_MS)]);
     if (!closed) s.destroy();
     return { status: buffered.includes('\r\n') ? buffered.split('\r\n')[0] : '', closed };

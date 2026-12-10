@@ -1,7 +1,8 @@
 ---
 phase: 20-going-live-ops-hardening
 verified: 2026-05-26T08:00:00Z
-status: verified
+# status was verified (an older GSD value outside the closed set); mapped to passed 2026-12-10: 17/17 must-haves verified, human verification satisfied
+status: passed
 human_verification_satisfied: 2026-05-26T04:04:46Z  # operator retest of Test 2 (pause banner) PASSED — see 20-HUMAN-UAT.md
 score: 17/17 must-haves verified
 overrides_applied: 0

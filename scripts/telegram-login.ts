@@ -13,16 +13,17 @@
 // TELEGRAM_SESSION=... (replacing the old value). The session string is a
 // secret — it grants full access to the account; never commit or share it.
 
+import '../src/env/load';
+// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
+// loader (src/env/loadEnv.ts), before any other module loads. It is the plain variant: this script loads no logger.
+// Under Vitest the file is now skipped (the loader's VITEST gate; the old call here was unguarded,
+// and only test processes see the difference).
 import { TelegramClient } from 'telegram';
 import { StringSession } from 'telegram/sessions';
 import * as readline from 'readline';
-import * as dotenv from 'dotenv';
-
-dotenv.config();
 
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-const ask = (q: string): Promise<string> =>
-    new Promise((resolve) => rl.question(q, (answer) => resolve(answer.trim())));
+const ask = (q: string): Promise<string> => new Promise((resolve) => rl.question(q, (answer) => resolve(answer.trim())));
 
 async function main(): Promise<void> {
     const apiId = parseInt(process.env.TELEGRAM_API_ID || '', 10);

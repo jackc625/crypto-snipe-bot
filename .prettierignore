@@ -1,0 +1,10 @@
+# AC-06: paths the fmt: commit and format:check never touch
+contracts/
+.planning/
+test/fork/fixtures/
+test/realpath/recordings/
+test/fixtures/
+data/
+.env*
+**/package-lock.json
+dashboard/dist/

@@ -33,57 +33,77 @@ import { LOOPBACK_DASHBOARD_ENV, type DashboardReply } from './fixtures/AUD-BUY-
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
 
 describe('AUD-API-015: Emergency Sell All keeps buying', () => {
-    it('emergency-sell-keeps-buying: Emergency Sell All pauses buying before its first sell, and a launch during it is not bought', { timeout: 180_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
-        const { node } = sc;
-        const b = secondLaunch(sc as Scenario<'v2'>);
-        const pos = await heldPosition(sc);
-        await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
-        await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
-        // The per-chain snipe cooldown passes, so B qualifies when it launches.
-        await stepFor(31_000, 100);
-        const pausedNow = (): boolean => (sc.graph.dbModule.getPauseState.get() as { paused: number }).paused === 1;
-        const buyRowsOfB = (): number =>
-            (sc.graph.db.prepare("SELECT COUNT(*) AS n FROM trades WHERE lower(token) = lower(?) AND action = 'buy'").get(b.token) as { n: number }).n;
-        expect(pausedNow()).toBe(false);
-        expect(buyRowsOfB()).toBe(0);
+    it(
+        'emergency-sell-keeps-buying: Emergency Sell All pauses buying before its first sell, and a launch during it is not bought',
+        { timeout: 180_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
+            const { node } = sc;
+            const b = secondLaunch(sc as Scenario<'v2'>);
+            const pos = await heldPosition(sc);
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
+            // The per-chain snipe cooldown passes, so B qualifies when it launches.
+            await stepFor(31_000, 100);
+            const pausedNow = (): boolean => (sc.graph.dbModule.getPauseState.get() as { paused: number }).paused === 1;
+            const buyRowsOfB = (): number =>
+                (sc.graph.db.prepare("SELECT COUNT(*) AS n FROM trades WHERE lower(token) = lower(?) AND action = 'buy'").get(b.token) as { n: number }).n;
+            expect(pausedNow()).toBe(false);
+            expect(buyRowsOfB()).toBe(0);
 
-        // The operator presses Emergency Sell All.
-        const { dash, cookie } = await openDashboard(sc);
-        const fromSubmit = node.submitted.length;
-        const fromLog = recordedLogs().length;
-        let reply: DashboardReply | null = null;
-        void dash.request('POST', '/api/controls/emergency-sell', { cookie, json: {} }).then((r) => (reply = r));
-        await driveChain(sc, { mode: 'miss', until: () => sellsSince(sc, fromSubmit).length > 0, what: 'the emergency sell of the held position being submitted' });
-        const pausedAtFirstSell = pausedNow();
-        // Still during Emergency Sell All: its sell is submitted and has not landed.
-        expect(buyRow(sc)?.status).toBe('pending');
+            // The operator presses Emergency Sell All.
+            const { dash, cookie } = await openDashboard(sc);
+            const fromSubmit = node.submitted.length;
+            const fromLog = recordedLogs().length;
+            let reply: DashboardReply | null = null;
+            void dash.request('POST', '/api/controls/emergency-sell', { cookie, json: {} }).then((r) => (reply = r));
+            await driveChain(sc, {
+                mode: 'miss',
+                until: () => sellsSince(sc, fromSubmit).length > 0,
+                what: 'the emergency sell of the held position being submitted',
+            });
+            const pausedAtFirstSell = pausedNow();
+            // Still during Emergency Sell All: its sell is submitted and has not landed.
+            expect(buyRow(sc)?.status).toBe('pending');
 
-        // B launches while the emergency sell is still running; bundles land from here on.
-        await b.fire();
-        await driveChain(sc, { mode: 'land', until: () => reply !== null && buyRow(sc)?.status === 'sold', what: 'the answer to Emergency Sell All and its sell landing' });
-        // Bundles keep landing for a window after the answer (a buy of B in flight lands in it).
-        const windowEnd = Date.now() + 90_000;
-        await driveChain(sc, { mode: 'land', until: () => buyRowsOfB() > 0 || Date.now() >= windowEnd, what: 'a buy of B, or the end of the window' });
-        const launchBought = buyRowsOfB() > 0;
+            // B launches while the emergency sell is still running; bundles land from here on.
+            await b.fire();
+            await driveChain(sc, {
+                mode: 'land',
+                until: () => reply !== null && buyRow(sc)?.status === 'sold',
+                what: 'the answer to Emergency Sell All and its sell landing',
+            });
+            // Bundles keep landing for a window after the answer (a buy of B in flight lands in it).
+            const windowEnd = Date.now() + 90_000;
+            await driveChain(sc, { mode: 'land', until: () => buyRowsOfB() > 0 || Date.now() >= windowEnd, what: 'a buy of B, or the end of the window' });
+            const launchBought = buyRowsOfB() > 0;
 
-        // closes-finding: AUD-API-015
-        fixedBug(ctx, 'AUD-API-015', {
-            claim: 'emergency-sell-keeps-buying',
-            correct: { pausedBeforeFirstSell: true, launchBought: false },
-            actual: { pausedBeforeFirstSell: pausedAtFirstSell, launchBought },
-        });
-        // B's launch was seen and refused for the pause (the kill-switch checkpoint or the in-lock re-check).
-        expect(recordedLogs().slice(fromLog).some((l) => l.msg === 'New pair detected')).toBe(true);
-        const refusals = recordedLogs().slice(fromLog).filter((l) => l.obj?.op === 'killswitch.cp1' || l.obj?.op === 'buy.skip.paused-at-sign');
-        expect(refusals.length).toBeGreaterThanOrEqual(1);
-        // The pause row names Emergency Sell All, and was logged before the first sell was submitted.
-        expect(sc.graph.dbModule.getPauseState.get()).toEqual(expect.objectContaining({ paused: 1, paused_by: 'emergency-sell' }));
-        const ops = recordedLogs().slice(fromLog).map((l) => l.obj?.op);
-        expect(ops.indexOf('operator.emergency.paused')).toBeGreaterThanOrEqual(0);
-        expect(ops.indexOf('operator.emergency.paused')).toBeLessThan(ops.indexOf('exit.full.submitted'));
-        expect((reply! as DashboardReply).body).toEqual(expect.objectContaining({ jobId: expect.any(String), paused: true }));
-        expect(reply!.status).toBe(200);
-        expect(pos.tradeId).toBeGreaterThan(0);
-    });
+            // closes-finding: AUD-API-015
+            fixedBug(ctx, 'AUD-API-015', {
+                claim: 'emergency-sell-keeps-buying',
+                correct: { pausedBeforeFirstSell: true, launchBought: false },
+                actual: { pausedBeforeFirstSell: pausedAtFirstSell, launchBought },
+            });
+            // B's launch was seen and refused for the pause (the kill-switch checkpoint or the in-lock re-check).
+            expect(
+                recordedLogs()
+                    .slice(fromLog)
+                    .some((l) => l.msg === 'New pair detected'),
+            ).toBe(true);
+            const refusals = recordedLogs()
+                .slice(fromLog)
+                .filter((l) => l.obj?.op === 'killswitch.cp1' || l.obj?.op === 'buy.skip.paused-at-sign');
+            expect(refusals.length).toBeGreaterThanOrEqual(1);
+            // The pause row names Emergency Sell All, and was logged before the first sell was submitted.
+            expect(sc.graph.dbModule.getPauseState.get()).toEqual(expect.objectContaining({ paused: 1, paused_by: 'emergency-sell' }));
+            const ops = recordedLogs()
+                .slice(fromLog)
+                .map((l) => l.obj?.op);
+            expect(ops.indexOf('operator.emergency.paused')).toBeGreaterThanOrEqual(0);
+            expect(ops.indexOf('operator.emergency.paused')).toBeLessThan(ops.indexOf('exit.full.submitted'));
+            expect((reply! as DashboardReply).body).toEqual(expect.objectContaining({ jobId: expect.any(String), paused: true }));
+            expect(reply!.status).toBe(200);
+            expect(pos.tradeId).toBeGreaterThan(0);
+        },
+    );
 });

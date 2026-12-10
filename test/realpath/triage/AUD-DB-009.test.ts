@@ -56,11 +56,21 @@ function expectRailedLoopbackOnly(runId: string): void {
     const entries: Array<{ kind: string; target?: { class?: string } }> = [];
     for (const name of fs.readdirSync(dir)) {
         if (!name.endsWith('.jsonl')) continue;
-        for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n')) if (line.trim() !== '') entries.push(JSON.parse(line) as { kind: string });
+        for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n'))
+            if (line.trim() !== '') entries.push(JSON.parse(line) as { kind: string });
     }
-    expect(entries.some((e) => e.kind === 'worker-start'), 'the child ran with the rails').toBe(true);
-    expect(entries.filter((e) => e.kind === 'net-allow' && e.target?.class !== 'loopback'), 'only loopback connections').toEqual([]);
-    expect(entries.filter((e) => /deny|blocked|tripwire/.test(e.kind)), 'nothing denied').toEqual([]);
+    expect(
+        entries.some((e) => e.kind === 'worker-start'),
+        'the child ran with the rails',
+    ).toBe(true);
+    expect(
+        entries.filter((e) => e.kind === 'net-allow' && e.target?.class !== 'loopback'),
+        'only loopback connections',
+    ).toEqual([]);
+    expect(
+        entries.filter((e) => /deny|blocked|tripwire/.test(e.kind)),
+        'nothing denied',
+    ).toEqual([]);
 }
 
 function describeRun(r: CliResult): string {
@@ -68,51 +78,55 @@ function describeRun(r: CliResult): string {
 }
 
 describe('AUD-DB-009: a failed Telegram alert writes the bot token to the logs', () => {
-    it('token-logged-on-failed-alert: both failed alerts are logged and no log line holds the token (raw or percent-encoded)', { timeout: TEST_TIMEOUT_MS }, (ctx) => {
-        const cwd = tempFolder('cwd');
-        const ledgerRunId = newCaseId('alert');
-        const run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE], {
-            cwd,
-            withVitestEnv: false,
-            envOverrides: { TELEGRAM_BOT_TOKEN: SENTINEL_TOKEN, TELEGRAM_CHAT_ID: '1' },
-            ledgerRunId,
-            timeoutMs: CHILD_TIMEOUT_MS,
-        });
-        onTestFailed(() => {
-            console.error(`[AUD-DB-009] ${describeRun(run)}`);
-        });
-        // The path check (AC-09): the child sent both alerts to the stand-in server and ended cleanly.
-        expect(run.stdout, 'the fixture reported no setup error').not.toContain('FIXTURE_SETUP_ERROR');
-        expect(run.status, 'the child exited 0').toBe(0);
-        const done = run.stdout.split(/\r?\n/).find((l) => l.startsWith('ALERTS_DONE '));
-        expect(done, 'the child printed ALERTS_DONE').toBeDefined();
-        expect(JSON.parse(done!.slice('ALERTS_DONE '.length)), 'both alerts reached the stand-in Telegram server').toEqual({ requests: 2 });
-        expectRailedLoopbackOnly(ledgerRunId);
+    it(
+        'token-logged-on-failed-alert: both failed alerts are logged and no log line holds the token (raw or percent-encoded)',
+        { timeout: TEST_TIMEOUT_MS },
+        (ctx) => {
+            const cwd = tempFolder('cwd');
+            const ledgerRunId = newCaseId('alert');
+            const run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE], {
+                cwd,
+                withVitestEnv: false,
+                envOverrides: { TELEGRAM_BOT_TOKEN: SENTINEL_TOKEN, TELEGRAM_CHAT_ID: '1' },
+                ledgerRunId,
+                timeoutMs: CHILD_TIMEOUT_MS,
+            });
+            onTestFailed(() => {
+                console.error(`[AUD-DB-009] ${describeRun(run)}`);
+            });
+            // The path check (AC-09): the child sent both alerts to the stand-in server and ended cleanly.
+            expect(run.stdout, 'the fixture reported no setup error').not.toContain('FIXTURE_SETUP_ERROR');
+            expect(run.status, 'the child exited 0').toBe(0);
+            const done = run.stdout.split(/\r?\n/).find((l) => l.startsWith('ALERTS_DONE '));
+            expect(done, 'the child printed ALERTS_DONE').toBeDefined();
+            expect(JSON.parse(done!.slice('ALERTS_DONE '.length)), 'both alerts reached the stand-in Telegram server').toEqual({ requests: 2 });
+            expectRailedLoopbackOnly(ledgerRunId);
 
-        const lines = `${run.stdout}\n${run.stderr}`.split(/\r?\n/).filter((l) => l.trim() !== '');
-        const encoded = encodeURIComponent(SENTINEL_TOKEN);
-        const seen = {
-            alertFailureLines: lines.filter((l) => l.includes('Telegram alert error')).length,
-            linesWithToken: lines.filter((l) => l.includes(SENTINEL_TOKEN) || l.includes(encoded)).length,
-        };
-        // closes-finding: AUD-DB-009
-        fixedBug(ctx, 'AUD-DB-009', {
-            claim: 'token-logged-on-failed-alert',
-            correct: { alertFailureLines: 2, linesWithToken: 0 },
-            actual: seen,
-        });
-        // What each failure line carries instead (was: the whole axios error as err, holding the token).
-        const failures = lines.filter((l) => l.includes('Telegram alert error')).map((l) => JSON.parse(l) as Record<string, unknown>);
-        for (const f of failures) {
-            expect(f.op).toBe('notifier.telegram.failed');
-            expect(f.status).toBe(500);
-            expect(typeof f.message).toBe('string');
-            // err is the plain { code, message } summary, never the axios error (no config, request or response).
-            const err = f.err as Record<string, unknown>;
-            expect(err.message).toBe(f.message);
-            expect(err.config, 'no request config is logged').toBeUndefined();
-            expect(err.request, 'no request is logged').toBeUndefined();
-            expect(err.response, 'no response is logged').toBeUndefined();
-        }
-    });
+            const lines = `${run.stdout}\n${run.stderr}`.split(/\r?\n/).filter((l) => l.trim() !== '');
+            const encoded = encodeURIComponent(SENTINEL_TOKEN);
+            const seen = {
+                alertFailureLines: lines.filter((l) => l.includes('Telegram alert error')).length,
+                linesWithToken: lines.filter((l) => l.includes(SENTINEL_TOKEN) || l.includes(encoded)).length,
+            };
+            // closes-finding: AUD-DB-009
+            fixedBug(ctx, 'AUD-DB-009', {
+                claim: 'token-logged-on-failed-alert',
+                correct: { alertFailureLines: 2, linesWithToken: 0 },
+                actual: seen,
+            });
+            // What each failure line carries instead (was: the whole axios error as err, holding the token).
+            const failures = lines.filter((l) => l.includes('Telegram alert error')).map((l) => JSON.parse(l) as Record<string, unknown>);
+            for (const f of failures) {
+                expect(f.op).toBe('notifier.telegram.failed');
+                expect(f.status).toBe(500);
+                expect(typeof f.message).toBe('string');
+                // err is the plain { code, message } summary, never the axios error (no config, request or response).
+                const err = f.err as Record<string, unknown>;
+                expect(err.message).toBe(f.message);
+                expect(err.config, 'no request config is logged').toBeUndefined();
+                expect(err.request, 'no request is logged').toBeUndefined();
+                expect(err.response, 'no response is logged').toBeUndefined();
+            }
+        },
+    );
 });

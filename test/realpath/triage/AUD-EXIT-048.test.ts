@@ -43,69 +43,83 @@ interface AttemptRow {
 }
 
 describe('AUD-EXIT-048: a landed Flashbots partial sell whose receipt lags is closed not-landed', () => {
-    it('lagging-receipt-flashbots-partial-resold: the receipt of a landed Flashbots partial sell lags past every target block; the attempt is closed not-landed and the tier sold again', { timeout: 240_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { PARTIAL_SELL_TARGETS: '2x:25' } });
-        const { node } = sc;
-        expect(sc.ctx.chain.mevStrategy).toBe('flashbots');
-        const pos = await heldPosition(sc);
-        const fromSubmit = node.submitted.length;
-        const attempts = (): AttemptRow[] => sc.graph.db.prepare("SELECT id, kind, nonce, state, resolved_at, outcome_json FROM exit_attempts WHERE trade_id = ? AND kind = 'partial' ORDER BY id").all(pos.tradeId) as AttemptRow[];
-        const partialRows = (): Array<{ tx_hash: string | null }> => sc.graph.db.prepare("SELECT tx_hash FROM trades WHERE action = 'partial_sell' AND buy_trade_id = ? ORDER BY id").all(pos.tradeId) as Array<{ tx_hash: string | null }>;
+    it(
+        'lagging-receipt-flashbots-partial-resold: the receipt of a landed Flashbots partial sell lags past every target block; the attempt is closed not-landed and the tier sold again',
+        { timeout: 240_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { PARTIAL_SELL_TARGETS: '2x:25' } });
+            const { node } = sc;
+            expect(sc.ctx.chain.mevStrategy).toBe('flashbots');
+            const pos = await heldPosition(sc);
+            const fromSubmit = node.submitted.length;
+            const attempts = (): AttemptRow[] =>
+                sc.graph.db
+                    .prepare("SELECT id, kind, nonce, state, resolved_at, outcome_json FROM exit_attempts WHERE trade_id = ? AND kind = 'partial' ORDER BY id")
+                    .all(pos.tradeId) as AttemptRow[];
+            const partialRows = (): Array<{ tx_hash: string | null }> =>
+                sc.graph.db.prepare("SELECT tx_hash FROM trades WHERE action = 'partial_sell' AND buy_trade_id = ? ORDER BY id").all(pos.tradeId) as Array<{
+                    tx_hash: string | null;
+                }>;
 
-        // Every sell of the wallet at the first partial's nonce has its receipt withheld from its first read.
-        let firstNonce: number | null = null;
-        const lagged = new Set<string>();
-        const lagFirstNonce = (): void => {
-            for (const s of sellsSince(sc, fromSubmit)) {
-                firstNonce ??= s.tx.nonce;
-                if (s.tx.nonce !== firstNonce || lagged.has(s.hash)) continue;
-                node.hideReceipt(s.hash, 1_000_000);
-                lagged.add(s.hash);
-            }
-        };
+            // Every sell of the wallet at the first partial's nonce has its receipt withheld from its first read.
+            let firstNonce: number | null = null;
+            const lagged = new Set<string>();
+            const lagFirstNonce = (): void => {
+                for (const s of sellsSince(sc, fromSubmit)) {
+                    firstNonce ??= s.tx.nonce;
+                    if (s.tx.nonce !== firstNonce || lagged.has(s.hash)) continue;
+                    node.hideReceipt(s.hash, 1_000_000);
+                    lagged.add(s.hash);
+                }
+            };
 
-        // The chain keeps making blocks: an empty block every 12 s while no bundle of the wallet waits for a builder.
-        let lastHead = node.head;
-        let lastBlockAt = Date.now();
-        const chainTicks = (): void => {
-            if (node.head !== lastHead) {
-                lastHead = node.head;
-                lastBlockAt = Date.now();
-                return;
-            }
-            if (Date.now() - lastBlockAt < 12_000) return;
-            if (node.submitted.some((s) => s.status === 'accepted' && s.route === 'bundle')) return;
-            node.mine({ include: [] });
-        };
+            // The chain keeps making blocks: an empty block every 12 s while no bundle of the wallet waits for a builder.
+            let lastHead = node.head;
+            let lastBlockAt = Date.now();
+            const chainTicks = (): void => {
+                if (node.head !== lastHead) {
+                    lastHead = node.head;
+                    lastBlockAt = Date.now();
+                    return;
+                }
+                if (Date.now() - lastBlockAt < 12_000) return;
+                if (node.submitted.some((s) => s.status === 'accepted' && s.route === 'bundle')) return;
+                node.mine({ include: [] });
+            };
 
-        await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });
-        let end = Date.now() + 180_000;
-        await driveChain(sc, { mode: 'land', what: 'three minutes with the receipt lagging', until: () => (lagFirstNonce(), chainTicks(), Date.now() >= end) });
+            await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });
+            let end = Date.now() + 180_000;
+            await driveChain(sc, {
+                mode: 'land',
+                what: 'three minutes with the receipt lagging',
+                until: () => (lagFirstNonce(), chainTicks(), Date.now() >= end),
+            });
 
-        // Preconditions: the first partial went out as a bundle and its transaction is in a block.
-        const first = sellsSince(sc, fromSubmit).filter((s) => s.tx.nonce === firstNonce);
-        expect(first.length).toBeGreaterThanOrEqual(1);
-        expect(first.every((s) => s.route === 'bundle')).toBe(true);
-        const landed = first.find((s) => node.isMined(s.hash));
-        expect(landed).toBeDefined();
-        expect(opLogged('exit.partial.submitted')).toBe(true);
+            // Preconditions: the first partial went out as a bundle and its transaction is in a block.
+            const first = sellsSince(sc, fromSubmit).filter((s) => s.tx.nonce === firstNonce);
+            expect(first.length).toBeGreaterThanOrEqual(1);
+            expect(first.every((s) => s.route === 'bundle')).toBe(true);
+            const landed = first.find((s) => node.isMined(s.hash));
+            expect(landed).toBeDefined();
+            expect(opLogged('exit.partial.submitted')).toBe(true);
 
-        const firstAttempt = attempts()[0];
-        const closedNotLandedWhileLagging = firstAttempt?.state === 'not-landed';
-        const secondPartialSigned = attempts().length > 1 || sellsSince(sc, fromSubmit).some((s) => s.tx.nonce !== firstNonce);
+            const firstAttempt = attempts()[0];
+            const closedNotLandedWhileLagging = firstAttempt?.state === 'not-landed';
+            const secondPartialSigned = attempts().length > 1 || sellsSince(sc, fromSubmit).some((s) => s.tx.nonce !== firstNonce);
 
-        // The receipt appears (one more lagging read each, then served).
-        for (const h of lagged) node.hideReceipt(h, 1);
-        end = Date.now() + 60_000;
-        await driveChain(sc, { mode: 'land', what: 'one minute with the receipt visible', until: () => (chainTicks(), Date.now() >= end) });
-        const rows = partialRows();
-        const landedSaleRecordedOnce = rows.length === 1 && rows[0].tx_hash?.toLowerCase() === landed!.hash.toLowerCase();
+            // The receipt appears (one more lagging read each, then served).
+            for (const h of lagged) node.hideReceipt(h, 1);
+            end = Date.now() + 60_000;
+            await driveChain(sc, { mode: 'land', what: 'one minute with the receipt visible', until: () => (chainTicks(), Date.now() >= end) });
+            const rows = partialRows();
+            const landedSaleRecordedOnce = rows.length === 1 && rows[0].tx_hash?.toLowerCase() === landed!.hash.toLowerCase();
 
-        // closes-finding: AUD-EXIT-048
-        fixedBug(ctx, 'AUD-EXIT-048', {
-            claim: 'lagging-receipt-flashbots-partial-resold',
-            correct: { closedNotLandedWhileLagging: false, secondPartialSigned: false, landedSaleRecordedOnce: true },
-            actual: { closedNotLandedWhileLagging, secondPartialSigned, landedSaleRecordedOnce },
-        });
-    });
+            // closes-finding: AUD-EXIT-048
+            fixedBug(ctx, 'AUD-EXIT-048', {
+                claim: 'lagging-receipt-flashbots-partial-resold',
+                correct: { closedNotLandedWhileLagging: false, secondPartialSigned: false, landedSaleRecordedOnce: true },
+                actual: { closedNotLandedWhileLagging, secondPartialSigned, landedSaleRecordedOnce },
+            });
+        },
+    );
 });

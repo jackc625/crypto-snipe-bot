@@ -106,7 +106,8 @@ export function runUpgradeTransaction(db: Database.Database, cwd: string, opts: 
         let ownerResult: UpgradeTransactionResult['owner'];
         if (opts.ownerWallet !== undefined) {
             const owner = opts.ownerWallet.toLowerCase();
-            if (!/^0x[0-9a-f]{40}$/.test(owner)) throw new Error(`runUpgradeTransaction: ownerWallet ${JSON.stringify(opts.ownerWallet)} is not a wallet address`);
+            if (!/^0x[0-9a-f]{40}$/.test(owner))
+                throw new Error(`runUpgradeTransaction: ownerWallet ${JSON.stringify(opts.ownerWallet)} is not a wallet address`);
             const claimed = db.prepare('UPDATE db_meta SET owner_wallet = ? WHERE id = 1 AND owner_wallet IS NULL').run(owner).changes === 1;
             const row = db.prepare('SELECT owner_wallet FROM db_meta WHERE id = 1').get() as { owner_wallet: string | null } | undefined;
             if (row === undefined) {

@@ -12,10 +12,50 @@ import type { StrategyChainConfig } from '../../src/utils/mevStrategies/types';
 // <PREFIX>_PRIORITY_FEE_FLOOR_GWEI: ETH 1 / 1, BSC 0.1 / 0.1, Base and Arbitrum 0.01 / 0.01 gwei).
 const G = 1_000_000_000n;
 export const STRATEGY_CHAIN: Record<'eth' | 'bsc' | 'base' | 'arb', StrategyChainConfig> = {
-    eth: { name: 'eth', gas: { type: 'eip1559', maxGasLimit: 300_000n, maxGasPriceWei: 100n * G, antiRugMaxGasPriceWei: 300n * G, priorityFeeStepWei: G, priorityFeeFloorWei: G } },
-    bsc: { name: 'bsc', gas: { type: 'legacy', maxGasLimit: 500_000n, maxGasPriceWei: 20n * G, antiRugMaxGasPriceWei: 60n * G, priorityFeeStepWei: G / 10n, priorityFeeFloorWei: G / 10n } },
-    base: { name: 'base', gas: { type: 'eip1559', maxGasLimit: 500_000n, maxGasPriceWei: 5n * G, antiRugMaxGasPriceWei: 15n * G, priorityFeeStepWei: G / 100n, priorityFeeFloorWei: G / 100n } },
-    arb: { name: 'arb', gas: { type: 'eip1559', maxGasLimit: 1_000_000n, maxGasPriceWei: 5n * G, antiRugMaxGasPriceWei: 15n * G, priorityFeeStepWei: G / 100n, priorityFeeFloorWei: G / 100n } },
+    eth: {
+        name: 'eth',
+        gas: {
+            type: 'eip1559',
+            maxGasLimit: 300_000n,
+            maxGasPriceWei: 100n * G,
+            antiRugMaxGasPriceWei: 300n * G,
+            priorityFeeStepWei: G,
+            priorityFeeFloorWei: G,
+        },
+    },
+    bsc: {
+        name: 'bsc',
+        gas: {
+            type: 'legacy',
+            maxGasLimit: 500_000n,
+            maxGasPriceWei: 20n * G,
+            antiRugMaxGasPriceWei: 60n * G,
+            priorityFeeStepWei: G / 10n,
+            priorityFeeFloorWei: G / 10n,
+        },
+    },
+    base: {
+        name: 'base',
+        gas: {
+            type: 'eip1559',
+            maxGasLimit: 500_000n,
+            maxGasPriceWei: 5n * G,
+            antiRugMaxGasPriceWei: 15n * G,
+            priorityFeeStepWei: G / 100n,
+            priorityFeeFloorWei: G / 100n,
+        },
+    },
+    arb: {
+        name: 'arb',
+        gas: {
+            type: 'eip1559',
+            maxGasLimit: 1_000_000n,
+            maxGasPriceWei: 5n * G,
+            antiRugMaxGasPriceWei: 15n * G,
+            priorityFeeStepWei: G / 100n,
+            priorityFeeFloorWei: G / 100n,
+        },
+    },
 };
 
 /**
@@ -42,7 +82,7 @@ export function nonBinding(chain: StrategyChainConfig): StrategyChainConfig {
 }
 
 /** The Base GasPriceOracle predeploy (src/utils/mevStrategies/reconciliation.ts L1_FEE_ORACLES). */
-export const BASE_L1_FEE_ORACLE = '0x420000000000000000000000000000000000000F';
+const BASE_L1_FEE_ORACLE = '0x420000000000000000000000000000000000000F';
 
 /**
  * Plan 24-12 (AUD-TX-021, OD-55, D-17): on Base every strategy reads the exit's L1 data fee from the

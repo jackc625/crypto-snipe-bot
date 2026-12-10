@@ -130,6 +130,21 @@
     "phase": "24",
     "note": "24-17 Task 8 (OD-44, D-37 alert-only; 0 rows lack dex_name): resume, re-arm, anti-rug registration, reorg restore, intent recovery and dashboard sells use the stored dex_name; a missing or unconfigured DEX alerts (exit.dex.unresolved) and stays failed-held, never the first DEX",
     "test_id": "AUD-EXIT-013",
-    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-C/AUD-EXIT-013.json"
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-C/AUD-EXIT-013.json",
+    "assertion_edits": [
+      {
+        "claim": "antirug-resume-registers-first-v2-dex",
+        "proof_correct_sha256": "2b502b4afabe7419adbb9da3a84db52cdf169b2cbef64c2bd87444a5c9294bf6",
+        "proof_actual_sha256": "f22fee01cc0d07342def845dec478405f59113e9432adf0fcc2bcd2948f266bc",
+        "head_correct_sha256": "2b502b4afabe7419adbb9da3a84db52cdf169b2cbef64c2bd87444a5c9294bf6",
+        "head_actual_sha256": "f22fee01cc0d07342def845dec478405f59113e9432adf0fcc2bcd2948f266bc",
+        "commits": [
+          "081e7eb2025855ec25ea0b06d91827096cf21869"
+        ],
+        "verdict": "equivalent",
+        "reviewed_by": "wave-W4 gate",
+        "note": "Phase 25 close (25-REVIEW WR-91/WR-90), recorded by the orchestrator at the operator's request (\"please no agent right now. Just do it yourself\"), independent of the fix authors (the 25-17, 25-19 and 25-20 executors and the review fixer). The edit is outside the fixedBug call text, so proof and HEAD hashes are equal: the local registered changed only from sc.graph.detector.getRegisteredPositions(...) to sc.graph.registry.getRegisteredPositions(...) in 081e7eb2 (25-17, CLEAN-03). getRegisteredPositions moved byte-identical from the detector to src/anti-rug/registry.ts and reads the same positionRegistry the detector writes in registerAntiRugPosition, and the harness graph loads the one registry module the detector imports (registerSingleton('antiRugRegistry') refuses a second instance), so claim antirug-resume-registers-first-v2-dex reads the same state through the same function: equivalent, as the W3 gate recorded for AUD-ANTIRUG-008."
+      }
+    ]
   }
 }

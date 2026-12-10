@@ -16,10 +16,12 @@
 //
 // Rails installed (each block is appended to the per-process rail ledger,
 // <os.tmpdir()>/crypto-snipe-bot-rail-ledger/<runId>/<pid>-<nonce>.jsonl; see ledgerFileName):
-//   (1) env scrub + sentinel load (D-02): delete every app key, then load the committed
+//   (1) env scrub + sentinel load (D-02): delete every app key and every secret-shaped name
+//       (*_API_KEY, *_PRIVATE_KEY, *_SECRET, *_TOKEN; 25-REVIEW WR-51), then load the committed
 //       test/.env.test (inert sentinels). Fork mode re-applies exactly FORK_SHELL_KEYS from
 //       the first capture of the inherited (shell) env (SPEC R4 / AC-17).
-//   (2) .env block: any fs content access to <protected root>/.env or .env.* (except
+//   (2) .env block: any fs content access to <protected root>/.env or .env.*, or the same names
+//       under <protected root>/contracts/ (25-REVIEW PRE-C3) (except
 //       .env.example) fails with an ENOENT-coded RAIL_ENV_BLOCKED error, which dotenv
 //       swallows exactly as it swallows a missing file today (D-04).
 //   (3) data fs block: every content-reading/-writing fs API on a path canonically inside
@@ -30,6 +32,10 @@
 //   (4) DB tripwire (D-04): the better-sqlite3 native addon `Database` constructor (found in
 //       require.cache after one ':memory:' open) throws RAIL_DB_TRIPWIRE for any filename
 //       inside <protected root>/data/; ATTACH / VACUUM INTO / backup() targets are checked too.
+//       An open by file descriptor (better-sqlite3 13: `new Database(fd, { journalFd })`) carries
+//       no path to check, so it is refused outright (25-REVIEW WR-50; no production path uses it).
+//       A copy of the addon under another file name is wrapped as it loads, by its shape, through
+//       process.dlopen (the nativeBinding path and object routes; 25-REVIEW PRE-C2).
 //   (5) network deny (Claude's Discretion): one choke point at net.Socket.prototype.connect
 //       (`!!options.path` pipe test), plus dns lookup/resolve and dgram send/connect. Mode
 //       'full' denies every non-loopback destination; mode 'fork' denies Telegram only
@@ -75,34 +81,98 @@ const FORK_SHELL_ABSENT = Object.freeze({ ETH_FORK_RPC_URL: 'delete', ALLOW_REAL
 // on any uncovered key. `X` comes from a comment in src/preflight.ts:63 and NODE_ENV is an
 // OS/Node essential (listed for parity with the grep; never deleted, see ESSENTIAL_ENV_KEYS).
 const STATIC_SOURCE_ENV_KEYS = Object.freeze([
-    'ALCHEMY_URL', 'BLOXROUTE_AUTH_HEADER', 'BSC_RPC_URL', 'CAPTURE_ARCHIVE_RPC_URL',
-    'DAILY_LOSS_PCT', 'DASHBOARD_ALLOWED_ORIGINS', 'DASHBOARD_API_KEY', 'DASHBOARD_HOST',
-    'DASHBOARD_PORT', 'DASHBOARD_TRUST_PROXY_PROTO', 'DASHBOARD_URL', 'DB_PATH',
-    'DELIBERATE_BUY_GAS_BUFFER', 'DELIBERATE_BUY_PRIVATE_ATTEMPTS', 'DELIBERATE_BUY_SLIPPAGE_PCT',
-    'DEPLOY_PRIVATE_KEY', 'ENABLED_CHAINS', 'ETH_FORK_RPC_URL', 'ETH_RPC_URL', 'ETHERSCAN_API_KEY',
-    'EXIT_DUST_THRESHOLD_BPS', 'EXIT_GATE_SELL_GAS_BUFFER', 'EXIT_ROUTINE_MAX_FAILURES',
-    'FLASHBOTS_AUTH_KEY', 'LOG_LEVEL', 'MAX_OPEN_POSITIONS', 'MAX_POSITION_SIZE', 'MAX_TOTAL_EXPOSURE',
-    'MEV_BUILDERS', 'MEV_BUY_TARGET_BLOCKS', 'MEV_SELL_ANTIRUG_SLIPPAGE_PCT', 'MEV_SELL_FALLBACK_ATTEMPTS',
-    'MEV_STRATEGY', 'MID_RUN_CHECK_INTERVAL_SEC', 'NETWORK', 'NODE_ENV', 'PARTIAL_SELL_TARGETS',
-    'PRIVATE_KEY', 'SIGINT_GRACE_MS', 'SNIPE_COOLDOWN_MS', 'STALE_ERROR_SEC', 'STALE_WARN_SEC',
-    'STOP_LOSS_PCT', 'TELEGRAM_ALLOWED_CHANNELS', 'TELEGRAM_ALLOWED_SENDERS', 'TELEGRAM_API_HASH',
-    'TELEGRAM_API_ID', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID', 'TELEGRAM_SESSION',
-    'TRAILING_MAX_PCT', 'TRAILING_MIN_PCT', 'TRAILING_STOP_PCT', 'WATCHDOG_BUDGET_MS', 'X',
+    'ALCHEMY_URL',
+    'BLOXROUTE_AUTH_HEADER',
+    'BSC_RPC_URL',
+    'CAPTURE_ARCHIVE_RPC_URL',
+    'DAILY_LOSS_PCT',
+    'DASHBOARD_ALLOWED_ORIGINS',
+    'DASHBOARD_API_KEY',
+    'DASHBOARD_HOST',
+    'DASHBOARD_PORT',
+    'DASHBOARD_TRUST_PROXY_PROTO',
+    'DASHBOARD_URL',
+    'DB_PATH',
+    'DELIBERATE_BUY_GAS_BUFFER',
+    'DELIBERATE_BUY_PRIVATE_ATTEMPTS',
+    'DELIBERATE_BUY_SLIPPAGE_PCT',
+    'DEPLOY_PRIVATE_KEY',
+    'ENABLED_CHAINS',
+    'ETH_FORK_RPC_URL',
+    'ETH_RPC_URL',
+    'ETHERSCAN_API_KEY',
+    'EXIT_DUST_THRESHOLD_BPS',
+    'EXIT_GATE_SELL_GAS_BUFFER',
+    'EXIT_ROUTINE_MAX_FAILURES',
+    'FLASHBOTS_AUTH_KEY',
+    'LOG_LEVEL',
+    'MAX_OPEN_POSITIONS',
+    'MAX_POSITION_SIZE',
+    'MAX_TOTAL_EXPOSURE',
+    'MEV_BUILDERS',
+    'MEV_BUY_TARGET_BLOCKS',
+    'MEV_SELL_ANTIRUG_SLIPPAGE_PCT',
+    'MEV_SELL_FALLBACK_ATTEMPTS',
+    'MEV_STRATEGY',
+    'MID_RUN_CHECK_INTERVAL_SEC',
+    'NETWORK',
+    'NODE_ENV',
+    'PARTIAL_SELL_TARGETS',
+    'PRIVATE_KEY',
+    'SIGINT_GRACE_MS',
+    'SNIPE_COOLDOWN_MS',
+    'STALE_ERROR_SEC',
+    'STALE_WARN_SEC',
+    'STOP_LOSS_PCT',
+    'TELEGRAM_ALLOWED_CHANNELS',
+    'TELEGRAM_ALLOWED_SENDERS',
+    'TELEGRAM_API_HASH',
+    'TELEGRAM_API_ID',
+    'TELEGRAM_BOT_TOKEN',
+    'TELEGRAM_CHAT_ID',
+    'TELEGRAM_SESSION',
+    'TRAILING_MAX_PCT',
+    'TRAILING_MIN_PCT',
+    'TRAILING_STOP_PCT',
+    'WATCHDOG_BUDGET_MS',
+    'X',
 ]);
 // Keys D-02 names explicitly that no static grep finds (RESEARCH Runtime State Inventory).
 const EXTRA_SCRUB_KEYS = Object.freeze([
-    'STOP_LOSS_PERCENT', 'MEV_STRATEGY', 'TEST_WALLET_PRIVATE_KEY', ...FORK_SHELL_KEYS,
+    'STOP_LOSS_PERCENT',
+    'MEV_STRATEGY',
+    'TEST_WALLET_PRIVATE_KEY',
+    ...FORK_SHELL_KEYS,
+    // Plan 25-11 removed these from .env.example and test/.env.test; an old shell may still export
+    // them, and no scrub prefix matches them (BSCSCAN_ is not BSC_). 25-REVIEW WR-51.
+    'BSCSCAN_API_KEY',
+    'BASESCAN_API_KEY',
+    'ARBISCAN_API_KEY',
 ]);
 // Dynamically built keys (e.g. `${envPrefix}_SNIPE_AMOUNT`, src/chainRegistry.ts:663-674).
-const SCRUB_PREFIX_RE = new RegExp(
-    '^(ETH|BSC|BASE|ARB|SEPOLIA|TELEGRAM|DASHBOARD|MEV|DELIBERATE_BUY|EXIT|CAPTURE|ANTIRUG)_',
-    IS_WIN ? 'i' : '',
-);
+const SCRUB_PREFIX_RE = new RegExp('^(ETH|BSC|BASE|ARB|SEPOLIA|TELEGRAM|DASHBOARD|MEV|DELIBERATE_BUY|EXIT|CAPTURE|ANTIRUG)_', IS_WIN ? 'i' : '');
 const DOTENV_PREFIX_RE = new RegExp('^DOTENV_', IS_WIN ? 'i' : '');
+// Any secret-shaped name, whether or not a source file or an env file names it, so a key that leaves
+// .env.example cannot carry a real secret into a worker or child (25-REVIEW WR-51). Essential keys
+// are still never deleted.
+const SECRET_NAME_RE = new RegExp('(_API_KEY|_PRIVATE_KEY|_SECRET|_TOKEN)$', IS_WIN ? 'i' : '');
 // Never deleted and never overridable: OS / Node / Vitest essentials and the ledger labels.
 const ESSENTIAL_ENV_KEYS = Object.freeze([
-    'PATH', 'Path', 'SystemRoot', 'ComSpec', 'PATHEXT', 'APPDATA', 'LOCALAPPDATA', 'USERPROFILE',
-    'HOME', 'TEMP', 'TMP', 'TMPDIR', 'NODE_OPTIONS', 'NODE_ENV', 'CI',
+    'PATH',
+    'Path',
+    'SystemRoot',
+    'ComSpec',
+    'PATHEXT',
+    'APPDATA',
+    'LOCALAPPDATA',
+    'USERPROFILE',
+    'HOME',
+    'TEMP',
+    'TMP',
+    'TMPDIR',
+    'NODE_OPTIONS',
+    'NODE_ENV',
+    'CI',
 ]);
 const LABEL_ENV_KEYS = Object.freeze(['CSB_RAIL_RUN_ID', 'CSB_RAIL_PROJECT']);
 const VITEST_PREFIX_RE = new RegExp('^VITEST', IS_WIN ? 'i' : '');
@@ -125,8 +195,13 @@ function ledgerFileName(pid, nonce) {
 // published address ranges (gramjs connects to data-centre IPs directly).
 const TELEGRAM_HOST_SUFFIXES = Object.freeze(['telegram.org', 't.me', 'telegram.me', 'telegram.dog']);
 const TELEGRAM_V4_CIDRS = Object.freeze([
-    '91.108.4.0/22', '91.108.8.0/22', '91.108.12.0/22', '91.108.16.0/22', '91.108.56.0/22',
-    '149.154.160.0/20', '95.161.64.0/20',
+    '91.108.4.0/22',
+    '91.108.8.0/22',
+    '91.108.12.0/22',
+    '91.108.16.0/22',
+    '91.108.56.0/22',
+    '149.154.160.0/20',
+    '95.161.64.0/20',
 ]);
 const TELEGRAM_V6_PREFIXES48 = Object.freeze(['2001:67c:4e8::', '2001:b28:f23d::', '2001:b28:f23f::']);
 
@@ -257,7 +332,10 @@ function normalizeWinSegments(p) {
     if (!IS_WIN) return p;
     const root = path.parse(p).root;
     const rest = p.slice(root.length);
-    const segs = rest.split(/[\\/]+/).map((s) => s.replace(/:.*$/, '').replace(/[. ]+$/, '')).filter((s) => s !== '');
+    const segs = rest
+        .split(/[\\/]+/)
+        .map((s) => s.replace(/:.*$/, '').replace(/[. ]+$/, ''))
+        .filter((s) => s !== '');
     return root + segs.join('\\');
 }
 
@@ -367,9 +445,14 @@ function protectedEnvHit(p) {
     const cands = [lexicalAbs(p), canonicalAbs(p)];
     for (const c of cands) {
         if (!envBasenameBlocked(path.basename(c))) continue;
-        const dir = cmpForm(path.dirname(c));
+        const dirAbs = path.dirname(c);
+        const dir = cmpForm(dirAbs);
+        // 25-REVIEW PRE-C3: <root>/contracts/.env* too (the contracts/ package has its own dotenv).
+        const dirName = path.basename(dirAbs);
+        const contractsParent = (CASE_INSENSITIVE ? dirName.toLowerCase() === 'contracts' : dirName === 'contracts') ? cmpForm(path.dirname(dirAbs)) : null;
         for (const r of st.protectedRoots) {
             if (r.rootForms.includes(dir)) return c;
+            if (contractsParent !== null && r.rootForms.includes(contractsParent)) return c;
         }
     }
     return null;
@@ -497,7 +580,9 @@ function readLedger(opts) {
     if (!Number.isInteger(pid) || pid <= 0) throw new TypeError('readLedger: invalid pid');
     if (pid !== process.pid) {
         throw new TypeError(
-            "readLedger: refusing pid " + pid + ": only this process's own ledger can be read (another process's file name holds a nonce only that process knows); read the run folder instead",
+            'readLedger: refusing pid ' +
+                pid +
+                ": only this process's own ledger can be read (another process's file name holds a nonce only that process knows); read the run folder instead",
         );
     }
     if (!st) return [];
@@ -540,18 +625,14 @@ function envBlockedError(api, p) {
 }
 
 function dataBlockedError(api, p, dataDir) {
-    const e = new Error(
-        `RAIL_DATA_TRIPWIRE: refused fs.${api}('${p}') — the SAFE-02 test rail protects the live bot data folder (${dataDir})`,
-    );
+    const e = new Error(`RAIL_DATA_TRIPWIRE: refused fs.${api}('${p}') — the SAFE-02 test rail protects the live bot data folder (${dataDir})`);
     e.code = 'RAIL_DATA_TRIPWIRE';
     e.path = p;
     return e;
 }
 
 function dbBlockedError(what, dataDir) {
-    const e = new Error(
-        `RAIL_DB_TRIPWIRE: refused to open SQLite database ${what} — the SAFE-02 test rail protects the live bot DB (${dataDir})`,
-    );
+    const e = new Error(`RAIL_DB_TRIPWIRE: refused to open SQLite database ${what} — the SAFE-02 test rail protects the live bot DB (${dataDir})`);
     e.code = 'RAIL_DB_TRIPWIRE';
     return e;
 }
@@ -581,7 +662,7 @@ function inV4Cidr(ip, cidr) {
     const [base, bitsS] = cidr.split('/');
     const bits = Number(bitsS);
     const mask = bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0;
-    return ((ipv4ToInt(ip) & mask) >>> 0) === ((ipv4ToInt(base) & mask) >>> 0);
+    return (ipv4ToInt(ip) & mask) >>> 0 === (ipv4ToInt(base) & mask) >>> 0;
 }
 
 function expandIPv6(s) {
@@ -604,7 +685,9 @@ function expandIPv6(s) {
 }
 
 function normHost(host) {
-    let s = String(host === undefined || host === null ? '' : host).trim().toLowerCase();
+    let s = String(host === undefined || host === null ? '' : host)
+        .trim()
+        .toLowerCase();
     if (s.startsWith('[') && s.endsWith(']')) s = s.slice(1, -1);
     s = s.replace(/%.*$/, '');
     while (s.endsWith('.')) s = s.slice(0, -1);
@@ -937,27 +1020,50 @@ function wrapAddon(addon) {
     for (const m of ['exec', 'prepare', 'backup']) {
         if (typeof proto[m] !== 'function') throw new Error('SAFE-02 rails install failed: addon Database.prototype.' + m + ' missing');
     }
-    replaceMethod(proto, 'exec', (o) =>
-        function railExec(...args) {
-            checkSqlOrThrow(args[0]);
-            return Reflect.apply(o, this, args);
-        }, 'addon.Database.prototype.exec');
-    replaceMethod(proto, 'prepare', (o) =>
-        function railPrepare(...args) {
-            checkSqlOrThrow(args[0]);
-            return Reflect.apply(o, this, args);
-        }, 'addon.Database.prototype.prepare');
-    replaceMethod(proto, 'backup', (o) =>
-        function railBackup(...args) {
-            checkDbFilenameOrThrow(args[2], 'backup');
-            return Reflect.apply(o, this, args);
-        }, 'addon.Database.prototype.backup');
+    replaceMethod(
+        proto,
+        'exec',
+        (o) =>
+            function railExec(...args) {
+                checkSqlOrThrow(args[0]);
+                return Reflect.apply(o, this, args);
+            },
+        'addon.Database.prototype.exec',
+    );
+    replaceMethod(
+        proto,
+        'prepare',
+        (o) =>
+            function railPrepare(...args) {
+                checkSqlOrThrow(args[0]);
+                return Reflect.apply(o, this, args);
+            },
+        'addon.Database.prototype.prepare',
+    );
+    replaceMethod(
+        proto,
+        'backup',
+        (o) =>
+            function railBackup(...args) {
+                checkDbFilenameOrThrow(args[2], 'backup');
+                return Reflect.apply(o, this, args);
+            },
+        'addon.Database.prototype.backup',
+    );
     const wrapped = function Database(...args) {
         if (!new.target) return Reflect.apply(orig, this, args);
         // Native signature (lib/database.js:69): (filename, filenameGiven, anonymous, ...).
         // The `anonymous` flag is not trusted: both names are checked unless '' / ':memory:'.
         checkDbFilenameOrThrow(args[0], 'open');
         checkDbFilenameOrThrow(args[1], 'open');
+        // better-sqlite3 13 (lib/database.js:69): (..., verbose, buffer, fd, journalFd). A descriptor
+        // carries no path the rail can check (the filename is the literal 'fd:<n>'), and a descriptor
+        // opened through a junction or symlink alias of data/ would reach the live DB, so any
+        // descriptor open is refused (25-REVIEW WR-50). No src/ or test path opens by descriptor.
+        if ((args[8] !== null && args[8] !== undefined) || (args[9] !== null && args[9] !== undefined)) {
+            ledgerAppend({ kind: 'db-tripwire', target: { via: 'open by file descriptor', path: '<fd>' } });
+            throw dbBlockedError('by file descriptor (only a path can be checked)', dataDirForMessage());
+        }
         return Reflect.construct(orig, args, new.target === wrapped ? orig : new.target);
     };
     wrapped.prototype = proto;
@@ -967,8 +1073,23 @@ function wrapAddon(addon) {
     if (addon.Database !== wrapped) throw new Error('SAFE-02 rails install failed: could not replace addon Database');
 }
 
+// The better-sqlite3 native addon, wherever the package loads it from (lib/binding.js):
+//   - a node-gyp build: <pkg>/build/{Release,Debug}/better_sqlite3.node (any copy, by basename);
+//   - the prebuilt binary shipped inside the package since 13.0.0 (N-API):
+//     <pkg>/prebuilds/<platform>-<arch>.node, e.g. better-sqlite3/prebuilds/win32-x64.node.
+// The prebuild name carries no package name, so it is matched by its two parent folders.
 function isBetterSqliteAddonPath(p) {
-    return typeof p === 'string' && path.basename(p).toLowerCase() === 'better_sqlite3.node';
+    if (typeof p !== 'string') return false;
+    const base = path.basename(p).toLowerCase();
+    if (base === 'better_sqlite3.node') return true;
+    const dir = path.dirname(p);
+    return base.endsWith('.node') && path.basename(dir).toLowerCase() === 'prebuilds' && path.basename(path.dirname(dir)).toLowerCase() === 'better-sqlite3';
+}
+
+/** A native addon exports object with better-sqlite3's Database class (exec, prepare and backup on its prototype). */
+function looksLikeBetterSqliteAddon(e) {
+    if (!e || typeof e.Database !== 'function' || !e.Database.prototype) return false;
+    return ['exec', 'prepare', 'backup'].every((m) => typeof e.Database.prototype[m] === 'function');
 }
 
 function installDbTripwire(st) {
@@ -978,8 +1099,22 @@ function installDbTripwire(st) {
     const probe = new BetterSqlite(':memory:');
     probe.close();
     const keys = Object.keys(require.cache).filter(isBetterSqliteAddonPath);
-    if (keys.length === 0) throw new Error('SAFE-02 rails install failed: better_sqlite3.node not found in require.cache');
+    if (keys.length === 0) throw new Error('SAFE-02 rails install failed: the better-sqlite3 native addon (.node) not found in require.cache');
     for (const k of keys) wrapAddon(require.cache[k].exports);
+    // 25-REVIEW PRE-C2: every native addon load goes through process.dlopen (Module._extensions['.node']
+    // calls it too). A copy of the addon under another file name, loaded by better-sqlite3's
+    // nativeBinding path or by a direct process.dlopen, is wrapped by its shape (its Database class).
+    const origDlopen = process.dlopen;
+    if (typeof origDlopen === 'function' && !origDlopen[WRAP_MARK]) {
+        const dl = markWrapper(function railDlopen(module, filename, ...rest) {
+            const r = Reflect.apply(origDlopen, this, [module, filename, ...rest]);
+            const e = module && module.exports;
+            if (isBetterSqliteAddonPath(filename) || looksLikeBetterSqliteAddon(e)) wrapAddon(e);
+            return r;
+        }, origDlopen);
+        process.dlopen = dl;
+        if (process.dlopen !== dl) throw new Error('SAFE-02 rails install failed: could not replace process.dlopen');
+    }
     // Any copy of the addon loaded later is wrapped as it loads.
     const origNodeExt = Module._extensions['.node'];
     if (typeof origNodeExt === 'function' && !origNodeExt[WRAP_MARK]) {
@@ -1178,7 +1313,10 @@ function makeUdpSendWrapper(orig) {
         const dest = address === undefined || address === null || address === '' ? udpDefaultAddress(this) : String(address);
         const cls = classifyHost(dest);
         if (hostAllowed(cls, st.mode)) return Reflect.apply(orig, this, args);
-        ledgerAppend({ kind: cls === 'telegram' ? 'telegram-deny' : 'udp-deny', target: { host: dest, port: port === undefined ? null : String(port), api: 'dgram.send' } });
+        ledgerAppend({
+            kind: cls === 'telegram' ? 'telegram-deny' : 'udp-deny',
+            target: { host: dest, port: port === undefined ? null : String(port), api: 'dgram.send' },
+        });
         emitUdpError(this, netDeniedError(cls, dest, port), typeof callback === 'function' ? callback : null);
         return undefined;
     };
@@ -1194,7 +1332,10 @@ function makeUdpConnectWrapper(orig) {
         const dest = address === undefined || address === null || address === '' ? udpDefaultAddress(this) : String(address);
         const cls = classifyHost(dest);
         if (hostAllowed(cls, st.mode)) return Reflect.apply(orig, this, args);
-        ledgerAppend({ kind: cls === 'telegram' ? 'telegram-deny' : 'udp-deny', target: { host: dest, port: port === undefined ? null : String(port), api: 'dgram.connect' } });
+        ledgerAppend({
+            kind: cls === 'telegram' ? 'telegram-deny' : 'udp-deny',
+            target: { host: dest, port: port === undefined ? null : String(port), api: 'dgram.connect' },
+        });
         emitUdpError(this, netDeniedError(cls, dest, port), null);
         return undefined;
     };
@@ -1271,7 +1412,7 @@ function captureForkShellKeys(st) {
 function applyEnv(st) {
     const del = new Set([...st.exampleKeys, ...Object.keys(st.sentinels), ...STATIC_SOURCE_ENV_KEYS, ...EXTRA_SCRUB_KEYS]);
     for (const k of Object.keys(process.env)) {
-        if (SCRUB_PREFIX_RE.test(k) || DOTENV_PREFIX_RE.test(k)) del.add(k);
+        if (SCRUB_PREFIX_RE.test(k) || DOTENV_PREFIX_RE.test(k) || SECRET_NAME_RE.test(k)) del.add(k);
     }
     for (const k of del) {
         if (!isEssentialKey(k)) delete process.env[k];
@@ -1383,7 +1524,18 @@ function installRails(opts) {
 function railsStatus() {
     const st = getState();
     if (!st) {
-        return { installed: false, mode: null, envInstalled: false, envBlockInstalled: false, dataBlockInstalled: false, dbWrapperInstalled: false, netDenyInstalled: false, dnsDenyInstalled: false, udpDenyInstalled: false, telegramDenyInstalled: false };
+        return {
+            installed: false,
+            mode: null,
+            envInstalled: false,
+            envBlockInstalled: false,
+            dataBlockInstalled: false,
+            dbWrapperInstalled: false,
+            netDenyInstalled: false,
+            dnsDenyInstalled: false,
+            udpDenyInstalled: false,
+            telegramDenyInstalled: false,
+        };
     }
     const general = st.netWrappersInstalled && st.mode === 'full';
     const forkShellKeys = {};
@@ -1425,4 +1577,8 @@ module.exports = {
     readLedger,
     applyChildOverrides,
     FORK_SHELL_KEYS,
+    // Plan 25-11 (AC-25): the env-file lock-step tests leave these out of the sentinel key set,
+    // because applyEnv never deletes one and refuses a test/.env.test that sets one (NODE_ENV is
+    // documented in .env.example but comes from the OS or Vitest under test).
+    ESSENTIAL_ENV_KEYS,
 };

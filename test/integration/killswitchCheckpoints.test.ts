@@ -46,7 +46,6 @@ const loggerDebugMock = vi.fn();
 const loggerFatalMock = vi.fn();
 
 // Safety-bank spies (all return safe values so the buy path proceeds).
-const isBlacklistedTokenForChainMock = vi.fn();
 const isLiquidityLockedForChainMock = vi.fn();
 const isLiquiditySufficientForChainMock = vi.fn();
 const checkTokenMetadataForChainMock = vi.fn();
@@ -72,23 +71,12 @@ const pairGetReservesMock = vi.fn();
 const v3QuoterStaticCallMock = vi.fn();
 
 vi.doMock('../../src/utils/tokenSafety', () => ({
-    checkTokenMetadata: vi.fn(),
-    isLiquidityLocked: vi.fn(),
-    simulateSwap: vi.fn(),
-    checkHoneypot: vi.fn(),
-    isBlacklistedToken: vi.fn(),
-    isLiquiditySufficient: vi.fn(),
-    isKnownBadToken: vi.fn(),
-    hasHighTransferTax: vi.fn(),
-    hasMaxWalletOrTxLimits: vi.fn(),
-    simulateSell: vi.fn(),
     isLiquidityLockedForChain: isLiquidityLockedForChainMock,
     simulateSwapForChain: simulateSwapForChainMock,
     isLiquiditySufficientForChain: isLiquiditySufficientForChainMock,
     isKnownBadTokenForChain: isKnownBadTokenForChainMock,
     checkTokenMetadataForChain: checkTokenMetadataForChainMock,
     hasMaxWalletOrTxLimitsForChain: hasMaxWalletOrTxLimitsForChainMock,
-    isBlacklistedTokenForChain: isBlacklistedTokenForChainMock,
 }));
 
 vi.doMock('../../src/utils/honeypot', () => ({
@@ -103,7 +91,6 @@ vi.doMock('../../src/utils/honeypot/sanitize', () => ({
     sanitizeReason: (r: string) => r,
 }));
 
-
 vi.doMock('../../src/utils/notifier', () => ({
     sendTelegramAlert: vi.fn().mockResolvedValue(undefined),
     sendCtxAlert: sendCtxAlertMock,
@@ -112,7 +99,9 @@ vi.doMock('../../src/utils/notifier', () => ({
 vi.doMock('../../src/utils/db', () => {
     const stmt = { run: vi.fn(), get: vi.fn(), all: vi.fn().mockReturnValue([]) };
     return {
-        listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
+        listChainStops: { all: () => [] },
+        insertChainStop: { run: () => ({ changes: 1 }) },
+        deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
         db: {
             prepare: vi.fn().mockReturnValue(stmt),
             pragma: vi.fn(),
@@ -151,7 +140,10 @@ vi.doMock('../../src/utils/db', () => {
         appendIntentHash: { run: () => undefined },
         resolveBuyIntent: { run: () => undefined },
         getBuyIntent: { get: () => undefined },
-        insertTradeAndLinkIntent: (_id: number, p: unknown) => { insertTradeRunMock(p); return 1; },
+        insertTradeAndLinkIntent: (_id: number, p: unknown) => {
+            insertTradeRunMock(p);
+            return 1;
+        },
         updateTradeStatus: { run: updateTradeStatusRunMock },
         isTokenSniped: { get: isTokenSnipedGetMock },
         getTradeIdForPendingToken: { get: getTradeIdForPendingTokenGetMock },
@@ -181,7 +173,6 @@ vi.doMock('../../src/utils/provider', () => ({
     }),
     getWallet: vi.fn().mockReturnValue({ address: '0xWallet' }),
     getWsProvider: vi.fn().mockReturnValue(null),
-    removeWsProvider: vi.fn(),
 }));
 
 vi.doMock('../../src/utils/txManager', () => ({
@@ -217,7 +208,6 @@ vi.doMock('../../src/anti-rug/allowlist', () => ({
 vi.doMock('../../src/api/ws/broadcaster', () => ({
     broadcast: broadcastMock,
     addClient: vi.fn(),
-    removeClient: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(0),
 }));
 
@@ -227,7 +217,7 @@ vi.doMock('../../src/riskManager', () => ({
     // Plan 24-10 Task 7 (AUD-BUY-010, D-13): the handlers reserve the risk budget before their first await;
     // the reservation forwards to this file's canSnipe stub, so its answers decide the gate as before.
     reserveRiskBudget: (chain: string, amount: string, cap: string) => {
-        const result = (canSnipeMock)(chain, amount, cap);
+        const result = canSnipeMock(chain, amount, cap);
         return { result, reservation: result.allowed ? { id: 1, chain, wei: 0n, released: false } : null };
     },
     releaseRiskBudget: () => undefined,
@@ -258,7 +248,9 @@ class MockContract {
     // Plan 24-11 Task 6 (AUD-BUY-015): the V3 depth gate asks quoteExactOutputSingle (token -> WETH, the
     // threshold) and re-checks that input with quoteExactInputSingle; this mock answers a deep pool for it.
     quoteExactOutputSingle = { staticCall: async () => [123_456_789n] };
-    quoteExactInputSingle = { staticCall: (p?: { amountIn?: bigint }) => (p?.amountIn === 123_456_789n ? Promise.resolve([10n ** 30n]) : v3QuoterStaticCallMock(p)) };
+    quoteExactInputSingle = {
+        staticCall: (p?: { amountIn?: bigint }) => (p?.amountIn === 123_456_789n ? Promise.resolve([10n ** 30n]) : v3QuoterStaticCallMock(p)),
+    };
     // V3 pool methods (for waitForLiquidity same-block check)
     filters = { Mint: poolFiltersMintMock };
     queryFilter = poolQueryFilterMock;
@@ -293,12 +285,17 @@ function makeCtx() {
             snipeAmount: '0.01',
             maxCapital: '1.0',
             gasBuffer: '0.005',
-            // ETH chain template (chainRegistry.ts:204 / test/fixtures/chainConfig.ts:62).
+            // ETH chain template (chainRegistry.ts:204).
             // Required by the Plan 21.2-08 buy-time entry affordability gate, which
             // reads chain.gas.maxGasLimit to price the worst-case guaranteed exit.
             gas: { type: 'eip1559', multiplier: 1.2, maxGasLimit: 300_000n },
             blockAgeToleranceSec: 300,
-            honeypotChecker: { deployedAddress: '0x0000000000000000000000000000000000000001', method: 'exactInputSingle', maxBuyTaxBps: 1000, maxSellTaxBps: 1000 },
+            honeypotChecker: {
+                deployedAddress: '0x0000000000000000000000000000000000000001',
+                method: 'exactInputSingle',
+                maxBuyTaxBps: 1000,
+                maxSellTaxBps: 1000,
+            },
             antiRug: {},
             allowlist: [],
             explorerUrl: 'https://etherscan.io',
@@ -366,7 +363,6 @@ function rearmHappyPath() {
         reason: '',
         evidence: { buyTaxBps: 0, sellTaxBps: 0, method: 'exactInputSingle', dexType: 'v2' },
     });
-    isBlacklistedTokenForChainMock.mockReset().mockResolvedValue(false);
     isLiquidityLockedForChainMock.mockReset().mockResolvedValue(true);
     isLiquiditySufficientForChainMock.mockReset().mockResolvedValue(true);
     checkTokenMetadataForChainMock.mockReset().mockResolvedValue(true);
@@ -457,7 +453,7 @@ describe('killswitch CP2 (V2 path)', () => {
         let getCallCount = 0;
         getPauseStateGetMock.mockImplementation(() => {
             getCallCount += 1;
-            if (getCallCount === 1) return { paused: 0 };  // CP1 passes
+            if (getCallCount === 1) return { paused: 0 }; // CP1 passes
             return { paused: 1, paused_at: 123, paused_by: 'manual', reason: 'test' };
         });
 
@@ -555,15 +551,7 @@ describe('killswitch CP1 (V3 path)', () => {
         // logs. Drive via queryFilterMock returning a non-empty array.
         // Simpler path: directly call handleNewV3PoolForChain with the
         // pre-flight gates short-circuited by mocking checkMinLiquidity etc.
-        await (bot as any).handleNewV3PoolForChain(
-            ctx as any,
-            dex as any,
-            ctx.chain.wethAddress,
-            targetToken,
-            feeTier,
-            '0xPoolV3',
-            blockNumber,
-        );
+        await (bot as any).handleNewV3PoolForChain(ctx as any, dex as any, ctx.chain.wethAddress, targetToken, feeTier, '0xPoolV3', blockNumber);
 
         const cp1 = loggedKillswitchOp('killswitch.cp1');
         // The log may not fire if waitForLiquidity returns false first — but

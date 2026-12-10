@@ -35,38 +35,46 @@ import { callsOf, dashboardSource, functionNamed, nodesUnder, stringTextsUnder, 
 const PAUSE_FAULT = 'test: the pause write is refused';
 
 describe('AUD-DASH-012: a failed Emergency pause is never shown to the operator', () => {
-    it('emergency-pause-failure-not-shown: a 200 answer with paused false and a pauseError gives a decision with no pause failure, and the page shows none', { timeout: 120_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
-        const { dash, cookie } = await openDashboard(sc);
-        sc.graph.db.exec(`CREATE TRIGGER csb_fault_pause BEFORE UPDATE ON pause_state BEGIN SELECT RAISE(ABORT, '${PAUSE_FAULT}'); END;`);
-        const fromBroadcast = harnessState().broadcasts.length;
+    it(
+        'emergency-pause-failure-not-shown: a 200 answer with paused false and a pauseError gives a decision with no pause failure, and the page shows none',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+            const { dash, cookie } = await openDashboard(sc);
+            sc.graph.db.exec(`CREATE TRIGGER csb_fault_pause BEFORE UPDATE ON pause_state BEGIN SELECT RAISE(ABORT, '${PAUSE_FAULT}'); END;`);
+            const fromBroadcast = harnessState().broadcasts.length;
 
-        const reply = await dash.request('POST', '/api/controls/emergency-sell', { cookie });
-        const body = reply.body as { jobId?: unknown; paused?: unknown; pauseError?: unknown };
-        // Setup facts: the route sold anyway (a job id) and said the pause failed; no pause was broadcast.
-        expect(typeof body.jobId).toBe('string');
-        expect(harnessState().broadcasts.slice(fromBroadcast).filter((b) => b.type === 'pause_state_change')).toEqual([]);
+            const reply = await dash.request('POST', '/api/controls/emergency-sell', { cookie });
+            const body = reply.body as { jobId?: unknown; paused?: unknown; pauseError?: unknown };
+            // Setup facts: the route sold anyway (a job id) and said the pause failed; no pause was broadcast.
+            expect(typeof body.jobId).toBe('string');
+            expect(
+                harnessState()
+                    .broadcasts.slice(fromBroadcast)
+                    .filter((b) => b.type === 'pause_state_change'),
+            ).toEqual([]);
 
-        const decision = startOrReuse(null, { status: reply.status, body: reply.body });
-        const page = dashboardSource('pages/ChainControls.tsx');
-        const handler = variableInit(page, 'handleEmergencySell') ?? functionNamed(page, 'handleEmergencySell');
-        expect(handler, 'ChainControls handleEmergencySell').not.toBeNull();
-        // The handler reads the decision's pause failure and its message names it.
-        const readsPauseFailed = nodesUnder(handler!).some((n) => ts.isPropertyAccessExpression(n) && n.name.text === 'pauseFailed');
-        const namesIt = stringTextsUnder(handler!).some((t) => t.includes('Buying was NOT paused'));
-        const shows = readsPauseFailed && namesIt && callsOf(handler!, 'setEmergencyError').length > 0;
+            const decision = startOrReuse(null, { status: reply.status, body: reply.body });
+            const page = dashboardSource('pages/ChainControls.tsx');
+            const handler = variableInit(page, 'handleEmergencySell') ?? functionNamed(page, 'handleEmergencySell');
+            expect(handler, 'ChainControls handleEmergencySell').not.toBeNull();
+            // The handler reads the decision's pause failure and its message names it.
+            const readsPauseFailed = nodesUnder(handler!).some((n) => ts.isPropertyAccessExpression(n) && n.name.text === 'pauseFailed');
+            const namesIt = stringTextsUnder(handler!).some((t) => t.includes('Buying was NOT paused'));
+            const shows = readsPauseFailed && namesIt && callsOf(handler!, 'setEmergencyError').length > 0;
 
-        // closes-finding: AUD-DASH-012
-        fixedBug(ctx, 'AUD-DASH-012', {
-            claim: 'emergency-pause-failure-not-shown',
-            correct: { status: 200, paused: false, pauseError: PAUSE_FAULT, decisionPauseFailed: PAUSE_FAULT, pageShowsPauseFailure: true },
-            actual: {
-                status: reply.status,
-                paused: body.paused ?? null,
-                pauseError: body.pauseError ?? null,
-                decisionPauseFailed: decision.pauseFailed,
-                pageShowsPauseFailure: shows,
-            },
-        });
-    });
+            // closes-finding: AUD-DASH-012
+            fixedBug(ctx, 'AUD-DASH-012', {
+                claim: 'emergency-pause-failure-not-shown',
+                correct: { status: 200, paused: false, pauseError: PAUSE_FAULT, decisionPauseFailed: PAUSE_FAULT, pageShowsPauseFailure: true },
+                actual: {
+                    status: reply.status,
+                    paused: body.paused ?? null,
+                    pauseError: body.pauseError ?? null,
+                    decisionPauseFailed: decision.pauseFailed,
+                    pageShowsPauseFailure: shows,
+                },
+            });
+        },
+    );
 });

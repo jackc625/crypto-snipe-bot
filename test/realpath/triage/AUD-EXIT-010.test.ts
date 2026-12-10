@@ -63,7 +63,12 @@ function installExecutedBalance(sc: Scenario, pos: HeldPosition): void {
 }
 
 function isFallbackSell(sc: Scenario, s: Submitted): boolean {
-    return s.route === 'public' && s.tx.to !== null && getAddress(s.tx.to) === getAddress(sc.dex.routerAddress) && decodeSellRaw(s.raw, sellRouterOf(sc), sc.token) !== null;
+    return (
+        s.route === 'public' &&
+        s.tx.to !== null &&
+        getAddress(s.tx.to) === getAddress(sc.dex.routerAddress) &&
+        decodeSellRaw(s.raw, sellRouterOf(sc), sc.token) !== null
+    );
 }
 
 interface ToFallback {
@@ -84,7 +89,15 @@ async function toPublicFallback(sc: Scenario, pos: HeldPosition): Promise<ToFall
     const fromLog = recordedLogs().length;
     const fromSubmit = node.submitted.length;
     let settled = false;
-    const exit = sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', { kind: 'trade', tradeId: pos.tradeId }, 'triage AUD-EXIT-010');
+    const exit = sc.graph.exitEngine.executeFullSell(
+        sc.ctx,
+        sc.dex,
+        sc.token,
+        null,
+        'stop-loss',
+        { kind: 'trade', tradeId: pos.tradeId },
+        'triage AUD-EXIT-010',
+    );
     exit.then(
         () => (settled = true),
         () => (settled = true),
@@ -128,91 +141,109 @@ async function blocksUntil(sc: Scenario, done: () => boolean, windowMs = WINDOW_
 // post-sell balance check, as action 'partial_sell' when the read balance is still above dust (this file's
 // balance model reads the position as still held after the repriced copy mined), so both sell-side actions count.
 function sellRowHash(sc: Scenario): string | null {
-    const r = sc.graph.db.prepare("SELECT tx_hash FROM trades WHERE token = ? AND chain = ? AND action IN ('sell', 'partial_sell') ORDER BY id DESC LIMIT 1").get(sc.token.toLowerCase(), sc.chain) as { tx_hash: string | null } | undefined;
+    const r = sc.graph.db
+        .prepare("SELECT tx_hash FROM trades WHERE token = ? AND chain = ? AND action IN ('sell', 'partial_sell') ORDER BY id DESC LIMIT 1")
+        .get(sc.token.toLowerCase(), sc.chain) as { tx_hash: string | null } | undefined;
     return r?.tx_hash ?? null;
 }
 
 describe('AUD-EXIT-010: wait() errors on exit paths are not classified', () => {
     // Limit 120 s: one bought position, then an exit through two missed private attempts to its public
     // fallback, in 200 ms fake-clock steps (measured times in the plan's SUMMARY).
-    it('exit-repriced-replacement-unclassified: an exit\'s public fallback sell repriced at the same nonce and mined is reported as a failure instead of our sell under the replacement hash', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const pos = await heldPosition(sc);
-        installExecutedBalance(sc, pos);
-        const { exit, settled, sell, fromLog } = await toPublicFallback(sc, pos);
-        const o: Transaction = sell.tx;
-        // The speed-up: the same sell signed by the bot's wallet with both fee fields 20 percent higher.
-        const raw = await sc.wallet.signTransaction({
-            type: 2,
-            chainId: o.chainId,
-            nonce: o.nonce,
-            to: o.to!,
-            data: o.data,
-            value: o.value,
-            gasLimit: o.gasLimit,
-            maxFeePerGas: (o.maxFeePerGas! * 12n) / 10n,
-            maxPriorityFeePerGas: (o.maxPriorityFeePerGas! * 12n) / 10n,
-        });
-        const replacementHash = sc.node.addForeignTransaction(raw);
-        // Setup facts, true under the bug and every fix: the replacement took the pool slot and mined.
-        expect(sc.node.statusOf(sell.hash)).toBe('replaced');
-        sc.node.mine({ include: [replacementHash] });
-        expect(sc.node.succeeded(replacementHash)).toBe(true);
-        const callFrom = sc.node.callLog.length;
-        await blocksUntil(sc, settled);
-        if (settled()) await exit;
+    it(
+        "exit-repriced-replacement-unclassified: an exit's public fallback sell repriced at the same nonce and mined is reported as a failure instead of our sell under the replacement hash",
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const pos = await heldPosition(sc);
+            installExecutedBalance(sc, pos);
+            const { exit, settled, sell, fromLog } = await toPublicFallback(sc, pos);
+            const o: Transaction = sell.tx;
+            // The speed-up: the same sell signed by the bot's wallet with both fee fields 20 percent higher.
+            const raw = await sc.wallet.signTransaction({
+                type: 2,
+                chainId: o.chainId,
+                nonce: o.nonce,
+                to: o.to!,
+                data: o.data,
+                value: o.value,
+                gasLimit: o.gasLimit,
+                maxFeePerGas: (o.maxFeePerGas! * 12n) / 10n,
+                maxPriorityFeePerGas: (o.maxPriorityFeePerGas! * 12n) / 10n,
+            });
+            const replacementHash = sc.node.addForeignTransaction(raw);
+            // Setup facts, true under the bug and every fix: the replacement took the pool slot and mined.
+            expect(sc.node.statusOf(sell.hash)).toBe('replaced');
+            sc.node.mine({ include: [replacementHash] });
+            expect(sc.node.succeeded(replacementHash)).toBe(true);
+            const callFrom = sc.node.callLog.length;
+            await blocksUntil(sc, settled);
+            if (settled()) await exit;
 
-        // closes-finding: AUD-EXIT-010
-        fixedBug(ctx, 'AUD-EXIT-010', {
-            claim: 'exit-repriced-replacement-unclassified',
-            correct: { sellRecordedUnderHash: replacementHash, reportedAsFailure: false, exitEndedInWindow: true },
-            actual: { sellRecordedUnderHash: sellRowHash(sc), reportedAsFailure: opLogged('exit.failed.but-closed', fromLog), exitEndedInWindow: settled() },
-        });
-        // After the claim (each line replaces a pin of the buggy shape): the settle read the wallet nonce
-        // (was: never read), found it consumed by our own repriced copy (same target, calldata and value)
-        // and reported the sell mined under the replacement's hash (was: only the replaced hash polled).
-        const calls = sc.node.callLog.slice(callFrom);
-        expect(calls.some((c) => c.method === 'eth_getTransactionCount')).toBe(true);
-        expect(opEntries('tx.settle.repriced-landed', fromLog).map((o) => o.hash)).toEqual([replacementHash]);
-        expect(opEntries('exit.fallback.public.mined', fromLog).map((o) => o.txHash)).toEqual([replacementHash]);
-        // Plan 24-17 Task 10 (AUD-EXIT-017): the fallback's exit attempt is resolved landed under the hash the settle
-        // reported (the repriced copy), and the private attempt at the same nonce resolves not-landed from that at its
-        // next re-check; neither is left open.
-        type Att = { kind: string; state: string; outcome_json: string | null };
-        const atts = (): Att[] => sc.graph.db.prepare('SELECT kind, state, outcome_json FROM exit_attempts ORDER BY id').all() as Att[];
-        const fallbackAtt = atts().find((a) => a.kind === 'fallback');
-        expect(fallbackAtt?.state).toBe('landed');
-        expect(JSON.parse(fallbackAtt?.outcome_json ?? '{}')).toMatchObject({ hash: replacementHash, action: 'partial_sell' });
-        await blocksUntil(sc, () => atts().every((a) => a.state !== 'signed'), 60_000);
-        expect(atts().map((a) => [a.kind, a.state])).toEqual([['full', 'not-landed'], ['fallback', 'landed']]);
-        expect(JSON.parse(atts()[0].outcome_json ?? '{}')).toMatchObject({ reason: 'nonce-used-by-attempt' });
-    });
+            // closes-finding: AUD-EXIT-010
+            fixedBug(ctx, 'AUD-EXIT-010', {
+                claim: 'exit-repriced-replacement-unclassified',
+                correct: { sellRecordedUnderHash: replacementHash, reportedAsFailure: false, exitEndedInWindow: true },
+                // prettier-ignore
+                actual: { sellRecordedUnderHash: sellRowHash(sc), reportedAsFailure: opLogged('exit.failed.but-closed', fromLog), exitEndedInWindow: settled() },
+            });
+            // After the claim (each line replaces a pin of the buggy shape): the settle read the wallet nonce
+            // (was: never read), found it consumed by our own repriced copy (same target, calldata and value)
+            // and reported the sell mined under the replacement's hash (was: only the replaced hash polled).
+            const calls = sc.node.callLog.slice(callFrom);
+            expect(calls.some((c) => c.method === 'eth_getTransactionCount')).toBe(true);
+            expect(opEntries('tx.settle.repriced-landed', fromLog).map((o) => o.hash)).toEqual([replacementHash]);
+            expect(opEntries('exit.fallback.public.mined', fromLog).map((o) => o.txHash)).toEqual([replacementHash]);
+            // Plan 24-17 Task 10 (AUD-EXIT-017): the fallback's exit attempt is resolved landed under the hash the settle
+            // reported (the repriced copy), and the private attempt at the same nonce resolves not-landed from that at its
+            // next re-check; neither is left open.
+            type Att = { kind: string; state: string; outcome_json: string | null };
+            const atts = (): Att[] => sc.graph.db.prepare('SELECT kind, state, outcome_json FROM exit_attempts ORDER BY id').all() as Att[];
+            const fallbackAtt = atts().find((a) => a.kind === 'fallback');
+            expect(fallbackAtt?.state).toBe('landed');
+            expect(JSON.parse(fallbackAtt?.outcome_json ?? '{}')).toMatchObject({ hash: replacementHash, action: 'partial_sell' });
+            await blocksUntil(sc, () => atts().every((a) => a.state !== 'signed'), 60_000);
+            expect(atts().map((a) => [a.kind, a.state])).toEqual([
+                ['full', 'not-landed'],
+                ['fallback', 'landed'],
+            ]);
+            expect(JSON.parse(atts()[0].outcome_json ?? '{}')).toMatchObject({ reason: 'nonce-used-by-attempt' });
+        },
+    );
 
-    it('exit-status0-receipt-unclassified: an exit\'s public fallback sell that mines with status 0 falls into the generic catch with nothing naming the reverted transaction', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const pos = await heldPosition(sc);
-        installExecutedBalance(sc, pos);
-        const { exit, settled, sell, fromLog } = await toPublicFallback(sc, pos);
-        // The router reverts the sell when it executes (gas paid, nonce consumed, status 0).
-        sc.node.setRead(sc.dex.routerAddress, FOT_SELL_SIG, revertReason('UniswapV2: K'));
-        sc.node.mine({ include: [sell.hash] });
-        // Setup facts, true under the bug and every fix: the sell mined and reverted.
-        expect(sc.node.statusOf(sell.hash)).toBe('mined');
-        expect(sc.node.succeeded(sell.hash)).toBe(false);
-        await blocksUntil(sc, settled);
-        expect(settled()).toBe(true);
-        expect(await exit).toBe(false);
-        const reverted = opEntries('exit.fallback.public.reverted', fromLog);
+    it(
+        "exit-status0-receipt-unclassified: an exit's public fallback sell that mines with status 0 falls into the generic catch with nothing naming the reverted transaction",
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const pos = await heldPosition(sc);
+            installExecutedBalance(sc, pos);
+            const { exit, settled, sell, fromLog } = await toPublicFallback(sc, pos);
+            // The router reverts the sell when it executes (gas paid, nonce consumed, status 0).
+            sc.node.setRead(sc.dex.routerAddress, FOT_SELL_SIG, revertReason('UniswapV2: K'));
+            sc.node.mine({ include: [sell.hash] });
+            // Setup facts, true under the bug and every fix: the sell mined and reverted.
+            expect(sc.node.statusOf(sell.hash)).toBe('mined');
+            expect(sc.node.succeeded(sell.hash)).toBe(false);
+            await blocksUntil(sc, settled);
+            expect(settled()).toBe(true);
+            expect(await exit).toBe(false);
+            const reverted = opEntries('exit.fallback.public.reverted', fromLog);
 
-        // closes-finding: AUD-EXIT-010
-        fixedBug(ctx, 'AUD-EXIT-010', {
-            claim: 'exit-status0-receipt-unclassified',
-            correct: { revertRecorded: true, revertedHash: sell.hash },
-            actual: { revertRecorded: reverted.length === 1, revertedHash: (reverted[0]?.txHash as string | undefined) ?? null },
-        });
-        // After the claim: the reverted sell is then a failed exit on a still-held position, kept held and
-        // monitored (balance-is-truth), as the expected behavior states.
-        expect(recordedLogs().slice(fromLog).some((l) => l.obj?.op === 'exit.full.failed')).toBe(true);
-        expect(opLogged('exit.failed.held', fromLog)).toBe(true);
-    });
+            // closes-finding: AUD-EXIT-010
+            fixedBug(ctx, 'AUD-EXIT-010', {
+                claim: 'exit-status0-receipt-unclassified',
+                correct: { revertRecorded: true, revertedHash: sell.hash },
+                actual: { revertRecorded: reverted.length === 1, revertedHash: (reverted[0]?.txHash as string | undefined) ?? null },
+            });
+            // After the claim: the reverted sell is then a failed exit on a still-held position, kept held and
+            // monitored (balance-is-truth), as the expected behavior states.
+            expect(
+                recordedLogs()
+                    .slice(fromLog)
+                    .some((l) => l.obj?.op === 'exit.full.failed'),
+            ).toBe(true);
+            expect(opLogged('exit.failed.held', fromLog)).toBe(true);
+        },
+    );
 });

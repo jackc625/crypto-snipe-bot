@@ -30,7 +30,7 @@ const REAL_DATE_NOW: () => number = Date.now;
 export const realSleep = (ms: number): Promise<void> => new Promise<void>((resolve) => REAL_SET_TIMEOUT(resolve, ms));
 export const realNowMs = (): number => REAL_DATE_NOW();
 
-export const BUY_CHILD_FIXTURE = 'test/realpath/fixtures/buyKillChild.ts';
+const BUY_CHILD_FIXTURE = 'test/realpath/fixtures/buyKillChild.ts';
 
 interface Forwarded {
     readonly url: string;
@@ -71,16 +71,31 @@ export async function serveThirdParty(sc: Scenario): Promise<ThirdParty> {
                 const endpoint = sc.node.endpointOf(url, 'http');
                 if (endpoint === undefined) {
                     sc.node.strays.push({ seq: nextSeq(), kind: 'url', url, detail: `unknown URL ${url} (forwarded FetchRequest from the railed buy child)` });
-                    sendJson(res, { statusCode: 404, statusMessage: 'Not Found', headers: { 'content-type': 'application/json' }, body: Buffer.from('{"error":"not found"}').toString('base64') });
+                    sendJson(res, {
+                        statusCode: 404,
+                        statusMessage: 'Not Found',
+                        headers: { 'content-type': 'application/json' },
+                        body: Buffer.from('{"error":"not found"}').toString('base64'),
+                    });
                     return;
                 }
                 const text = payload.body ? Buffer.from(String(payload.body), 'base64').toString('utf8') : '';
                 const reply = await sc.node.handle(text, undefined, { endpoint, url });
                 if (isRelayHttpReply(reply)) {
-                    sendJson(res, { statusCode: reply.status, statusMessage: reply.statusMessage, headers: { ...reply.headers }, body: Buffer.from(reply.body, 'utf8').toString('base64') });
+                    sendJson(res, {
+                        statusCode: reply.status,
+                        statusMessage: reply.statusMessage,
+                        headers: { ...reply.headers },
+                        body: Buffer.from(reply.body, 'utf8').toString('base64'),
+                    });
                     return;
                 }
-                sendJson(res, { statusCode: 200, statusMessage: 'OK', headers: { 'content-type': 'application/json' }, body: Buffer.from(JSON.stringify(reply), 'utf8').toString('base64') });
+                sendJson(res, {
+                    statusCode: 200,
+                    statusMessage: 'OK',
+                    headers: { 'content-type': 'application/json' },
+                    body: Buffer.from(JSON.stringify(reply), 'utf8').toString('base64'),
+                });
                 return;
             }
             if (req.url === '/axios') {
@@ -90,18 +105,31 @@ export async function serveThirdParty(sc: Scenario): Promise<ThirdParty> {
                 if (!route) throw new Error('no axios router installed');
                 const config = { ...(payload.params ? { params: payload.params } : {}), headers: payload.headers ?? {} };
                 try {
-                    const r = (await route(String(payload.method), url, payload.data ?? undefined, config)) as { data: unknown; status: number; statusText: string; headers: Record<string, string> };
+                    const r = (await route(String(payload.method), url, payload.data ?? undefined, config)) as {
+                        data: unknown;
+                        status: number;
+                        statusText: string;
+                        headers: Record<string, string>;
+                    };
                     sendJson(res, { data: r.data, status: r.status, statusText: r.statusText, headers: r.headers });
                 } catch (e) {
                     const err = e as { message?: string; code?: string; response?: { status: number; data: unknown; headers: Record<string, string> } };
-                    sendJson(res, { error: { message: err.message ?? String(e), code: err.code }, ...(err.response ? { status: err.response.status, data: err.response.data, headers: err.response.headers } : {}) });
+                    sendJson(res, {
+                        error: { message: err.message ?? String(e), code: err.code },
+                        ...(err.response ? { status: err.response.status, data: err.response.data, headers: err.response.headers } : {}),
+                    });
                 }
                 return;
             }
             res.writeHead(404, { connection: 'close' });
             res.end();
         })().catch((e: unknown) => {
-            sc.node.strays.push({ seq: nextSeq(), kind: 'url', url: String(req.url), detail: `third-party forwarder error: ${e instanceof Error ? e.message : String(e)}` });
+            sc.node.strays.push({
+                seq: nextSeq(),
+                kind: 'url',
+                url: String(req.url),
+                detail: `third-party forwarder error: ${e instanceof Error ? e.message : String(e)}`,
+            });
             if (!res.headersSent) res.writeHead(500, { connection: 'close' });
             res.end();
         });
@@ -136,7 +164,11 @@ export interface BuyChild {
 
 /** Start the railed buy child; a child still running at teardown is killed there. */
 export function startBuyChild(args: string[], envOverrides: Record<string, string>, ledgerRunId: string, timeoutMs: number): BuyChild {
-    const child = spawnRailedChildAsync('node', ['-r', 'ts-node/register/transpile-only', BUY_CHILD_FIXTURE, ...args], { envOverrides, timeoutMs, ledgerRunId });
+    const child = spawnRailedChildAsync('node', ['-r', 'ts-node/register/transpile-only', BUY_CHILD_FIXTURE, ...args], {
+        envOverrides,
+        timeoutMs,
+        ledgerRunId,
+    });
     let stdout = '';
     let stderr = '';
     let running = true;
@@ -169,12 +201,18 @@ export function startBuyChild(args: string[], envOverrides: Record<string, strin
 
 /** The child logged a JSON line with this op (the real logger writes one JSON object per line). */
 export function childOp(c: BuyChild, op: string): boolean {
-    return c.out().split(/\r?\n/).some((l) => l.includes(`"op":"${op}"`));
+    return c
+        .out()
+        .split(/\r?\n/)
+        .some((l) => l.includes(`"op":"${op}"`));
 }
 
 /** The child printed this marker line (exactly, or followed by a space). */
 export function childMarker(c: BuyChild, marker: string): string | undefined {
-    return c.out().split(/\r?\n/).find((l) => l === marker || l.startsWith(`${marker} `));
+    return c
+        .out()
+        .split(/\r?\n/)
+        .find((l) => l === marker || l.startsWith(`${marker} `));
 }
 
 /** Wait on real time for `pred`; fails with the child's output tail if it ends first or the bound passes. */

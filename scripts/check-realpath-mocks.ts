@@ -79,15 +79,12 @@
 //   - --self-test: temp files written outside the repo, one PASS/FAIL line per case, exit 0 only
 //     when every case passes, else 1.
 //
-// D-21: runs on Node 22.16.0 (ABI 127). The Phase 26 Node upgrade must update the assert below.
+// Runs on Node 26 or newer (.nvmrc); the floor is scripts/lib/nodeFloor.ts (plan 25-24).
 // Zero new npm deps: Node built-ins plus the installed typescript package.
 
-if (process.versions.modules !== '127') {
-    console.error(
-        `check-realpath-mocks requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}).`,
-    );
-    process.exit(2);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('check-realpath-mocks', { exitCode: 2 });
 
 import * as fs from 'fs';
 import * as os from 'os';
@@ -210,7 +207,18 @@ function isValueReference(id: ts.Identifier): boolean {
     if (!p) return false;
     if (ts.isPropertyAccessExpression(p) && p.name === id) return false;
     if (ts.isQualifiedName(p) && p.right === id) return false;
-    if ((ts.isPropertyAssignment(p) || ts.isPropertyDeclaration(p) || ts.isPropertySignature(p) || ts.isMethodDeclaration(p) || ts.isMethodSignature(p) || ts.isGetAccessor(p) || ts.isSetAccessor(p) || ts.isEnumMember(p)) && p.name === id) return false;
+    if (
+        (ts.isPropertyAssignment(p) ||
+            ts.isPropertyDeclaration(p) ||
+            ts.isPropertySignature(p) ||
+            ts.isMethodDeclaration(p) ||
+            ts.isMethodSignature(p) ||
+            ts.isGetAccessor(p) ||
+            ts.isSetAccessor(p) ||
+            ts.isEnumMember(p)) &&
+        p.name === id
+    )
+        return false;
     if (ts.isBindingElement(p) && p.propertyName === id) return false;
     if ((ts.isImportSpecifier(p) || ts.isExportSpecifier(p)) && p.propertyName === id) return false;
     // `export { vi } from 'vitest'` names the other module's export, not a local value (the
@@ -229,7 +237,19 @@ function declaresName(sf: ts.SourceFile, name: string): boolean {
         if (found) return;
         const declName = (n as { name?: ts.Node }).name;
         if (
-            (ts.isVariableDeclaration(n) || ts.isParameter(n) || ts.isBindingElement(n) || ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) || ts.isClassDeclaration(n) || ts.isClassExpression(n) || ts.isImportSpecifier(n) || ts.isImportClause(n) || ts.isNamespaceImport(n) || ts.isImportEqualsDeclaration(n) || ts.isEnumDeclaration(n) || ts.isModuleDeclaration(n)) &&
+            (ts.isVariableDeclaration(n) ||
+                ts.isParameter(n) ||
+                ts.isBindingElement(n) ||
+                ts.isFunctionDeclaration(n) ||
+                ts.isFunctionExpression(n) ||
+                ts.isClassDeclaration(n) ||
+                ts.isClassExpression(n) ||
+                ts.isImportSpecifier(n) ||
+                ts.isImportClause(n) ||
+                ts.isNamespaceImport(n) ||
+                ts.isImportEqualsDeclaration(n) ||
+                ts.isEnumDeclaration(n) ||
+                ts.isModuleDeclaration(n)) &&
             declName !== undefined &&
             ts.isIdentifier(declName) &&
             declName.text === name
@@ -246,7 +266,15 @@ function declaresName(sf: ts.SourceFile, name: string): boolean {
 /** Climb through parentheses and type-only wrappers (as, satisfies, !, <T>): they change no value. */
 function outerOf(node: ts.Node): ts.Node {
     let n = node;
-    while (n.parent && (ts.isParenthesizedExpression(n.parent) || ts.isAsExpression(n.parent) || ts.isSatisfiesExpression(n.parent) || ts.isNonNullExpression(n.parent) || ts.isTypeAssertionExpression(n.parent))) n = n.parent;
+    while (
+        n.parent &&
+        (ts.isParenthesizedExpression(n.parent) ||
+            ts.isAsExpression(n.parent) ||
+            ts.isSatisfiesExpression(n.parent) ||
+            ts.isNonNullExpression(n.parent) ||
+            ts.isTypeAssertionExpression(n.parent))
+    )
+        n = n.parent;
     return n;
 }
 
@@ -254,7 +282,9 @@ function outerOf(node: ts.Node): ts.Node {
  * The member named on the vi object at `ref` (vi.name or vi['name'], also through a cast), or the
  * violation kind when `ref` is not a plain member access.
  */
-export function viMemberOf(ref: ts.Expression): { member: string; access: ts.PropertyAccessExpression | ts.ElementAccessExpression } | { escape: RealpathViolationKind } {
+export function viMemberOf(
+    ref: ts.Expression,
+): { member: string; access: ts.PropertyAccessExpression | ts.ElementAccessExpression } | { escape: RealpathViolationKind } {
     const node = outerOf(ref);
     const p = node.parent;
     if (p && ts.isPropertyAccessExpression(p) && p.expression === node) return { member: p.name.text, access: p };
@@ -318,7 +348,13 @@ export function checkRealpathMocks(files: string[], allow: AllowList = loadAllow
             const m = viMemberOf(ref);
             if ('escape' in m) {
                 const holder = ref.parent ?? ref;
-                add(holder, m.escape, m.escape === 'vi-computed-member' ? 'a vi member named by a computed, non-literal key cannot be checked' : 'the vi object is used other than as vi.<member>: an alias, destructuring, value or export could carry it past this check');
+                add(
+                    holder,
+                    m.escape,
+                    m.escape === 'vi-computed-member'
+                        ? 'a vi member named by a computed, non-literal key cannot be checked'
+                        : 'the vi object is used other than as vi.<member>: an alias, destructuring, value or export could carry it past this check',
+                );
                 return;
             }
             const { member, access } = m;
@@ -341,7 +377,11 @@ export function checkRealpathMocks(files: string[], allow: AllowList = loadAllow
                     return;
                 }
                 if (!allow.byPath.has(canonical(target))) {
-                    add(call, 'forbidden-mock', `vi.${member}('${specifier}') resolves to ${path.relative(REPO_ROOT, target).split(path.sep).join('/')}, which is not on the AC-02 list (logger, notifier, broadcaster, axios, telegram, telegram/sessions, telegram/events)`);
+                    add(
+                        call,
+                        'forbidden-mock',
+                        `vi.${member}('${specifier}') resolves to ${path.relative(REPO_ROOT, target).split(path.sep).join('/')}, which is not on the AC-02 list (logger, notifier, broadcaster, axios, telegram, telegram/sessions, telegram/events)`,
+                    );
                 }
                 return;
             }
@@ -390,13 +430,18 @@ export function checkRealpathMocks(files: string[], allow: AllowList = loadAllow
                     add(node, 'vitest-dynamic-load', 'vitest loaded by require() or import(): the vi object would escape the binding check');
                 }
             }
-            if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference) && isVitestSpecifier(node.moduleReference.expression)) {
+            if (
+                ts.isImportEqualsDeclaration(node) &&
+                ts.isExternalModuleReference(node.moduleReference) &&
+                isVitestSpecifier(node.moduleReference.expression)
+            ) {
                 add(node, 'vitest-dynamic-load', 'vitest loaded by import = require(): the vi object would escape the binding check');
             }
             // Re-exporting vi from vitest would hand it to another file under a name not checked.
             if (ts.isExportDeclaration(node) && isVitestSpecifier(node.moduleSpecifier as ts.Expression | undefined)) {
                 const clause = node.exportClause;
-                const carriesVi = clause === undefined || ts.isNamespaceExport(clause) || clause.elements.some((e) => VI_EXPORTS.has((e.propertyName ?? e.name).text));
+                const carriesVi =
+                    clause === undefined || ts.isNamespaceExport(clause) || clause.elements.some((e) => VI_EXPORTS.has((e.propertyName ?? e.name).text));
                 if (carriesVi) add(node, 'vitest-reexport', 're-exporting vi from vitest would carry it to another file under an unchecked name');
             }
             if (ts.isIdentifier(node) && isValueReference(node)) {
@@ -406,7 +451,8 @@ export function checkRealpathMocks(files: string[], allow: AllowList = loadAllow
                     // N.vi / N['vi'] is the vi object; N.other is fine; N itself as a value is an escape.
                     viUses += 1;
                     const m = viMemberOf(node);
-                    if ('escape' in m) add(node.parent ?? node, m.escape, 'the vitest namespace is used other than as N.<member>: it could carry vi past this check');
+                    if ('escape' in m)
+                        add(node.parent ?? node, m.escape, 'the vitest namespace is used other than as N.<member>: it could carry vi past this check');
                     else if (VI_EXPORTS.has(m.member)) checkViRef(m.access);
                 }
             }
@@ -421,8 +467,14 @@ export function checkRealpathMocks(files: string[], allow: AllowList = loadAllow
 function importSpecifiers(sf: ts.SourceFile): string[] {
     const out: string[] = [];
     const visit = (node: ts.Node): void => {
-        if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) out.push(node.moduleSpecifier.text);
-        else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference) && ts.isStringLiteral(node.moduleReference.expression)) out.push(node.moduleReference.expression.text);
+        if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier))
+            out.push(node.moduleSpecifier.text);
+        else if (
+            ts.isImportEqualsDeclaration(node) &&
+            ts.isExternalModuleReference(node.moduleReference) &&
+            ts.isStringLiteral(node.moduleReference.expression)
+        )
+            out.push(node.moduleReference.expression.text);
         else if (ts.isCallExpression(node) && node.arguments.length >= 1 && ts.isStringLiteralLike(node.arguments[0])) {
             const callee = node.expression;
             if ((ts.isIdentifier(callee) && callee.text === 'require') || callee.kind === ts.SyntaxKind.ImportKeyword) out.push(node.arguments[0].text);
@@ -495,7 +547,13 @@ export function checkVitestConfig(configFile: string): ConfigCheck {
     const problems: RealpathViolation[] = [];
     const setupFiles: string[] = [];
     const add = (n: ts.Node, kind: RealpathViolationKind, detail: string): void => {
-        problems.push({ file, line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1, kind, code: n.getText(sf).replace(/\s+/g, ' ').slice(0, 160), detail });
+        problems.push({
+            file,
+            line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1,
+            kind,
+            code: n.getText(sf).replace(/\s+/g, ' ').slice(0, 160),
+            detail,
+        });
     };
     /** The literal properties of an object, or null (with a problem) when one is a spread, a shorthand, a method or computed. */
     const propsOf = (o: ts.Expression, what: string): Map<string, ts.Expression> | null => {
@@ -507,7 +565,11 @@ export function checkVitestConfig(configFile: string): ConfigCheck {
         const m = new Map<string, ts.Expression>();
         for (const p of x.properties) {
             if (!ts.isPropertyAssignment(p) || !(ts.isIdentifier(p.name) || ts.isStringLiteral(p.name))) {
-                add(p, 'config-unreadable', `${what} has a property that is not a plain key: value (a spread or computed key could hide an alias or a setup file)`);
+                add(
+                    p,
+                    'config-unreadable',
+                    `${what} has a property that is not a plain key: value (a spread or computed key could hide an alias or a setup file)`,
+                );
                 return null;
             }
             m.set(p.name.text, p.initializer);
@@ -543,7 +605,8 @@ export function checkVitestConfig(configFile: string): ConfigCheck {
     const rootResolve = root.get('resolve');
     if (rootResolve) {
         const r = propsOf(rootResolve, 'the root resolve');
-        if (r?.has('alias')) add(r.get('alias')!, 'config-alias', 'a root resolve.alias is inherited by the realpath project (extends: true) and can swap a bot module');
+        if (r?.has('alias'))
+            add(r.get('alias')!, 'config-alias', 'a root resolve.alias is inherited by the realpath project (extends: true) and can swap a bot module');
     }
     const rootTest = root.get('test');
     const rt = rootTest ? propsOf(rootTest, 'the root test') : null;
@@ -569,7 +632,8 @@ export function checkVitestConfig(configFile: string): ConfigCheck {
         if (name.text !== 'realpath') continue;
         found += 1;
         const ext = p.get('extends');
-        if (ext && ext.kind !== ts.SyntaxKind.TrueKeyword && ext.kind !== ts.SyntaxKind.FalseKeyword) add(ext, 'config-unreadable', 'the realpath project extends a config this check cannot read');
+        if (ext && ext.kind !== ts.SyntaxKind.TrueKeyword && ext.kind !== ts.SyntaxKind.FalseKeyword)
+            add(ext, 'config-unreadable', 'the realpath project extends a config this check cannot read');
         if (p.has('plugins')) add(p.get('plugins')!, 'config-plugin', 'a plugin on the realpath project can swap any module');
         const res = p.get('resolve');
         const rp = res ? propsOf(res, 'the realpath resolve') : null;
@@ -588,7 +652,12 @@ export function checkVitestConfig(configFile: string): ConfigCheck {
                 find.text === ETHERS_ALIAS_FIND &&
                 !!repl &&
                 repl.getText(sf).replace(/\s+/g, '').replace(/"/g, "'") === ETHERS_ALIAS_REPLACEMENT;
-            if (alias && !ok) add(alias, 'config-alias', `the realpath project's resolve.alias must be exactly [{ find: ${ETHERS_ALIAS_FIND}, replacement: ${ETHERS_ALIAS_REPLACEMENT} }] (it selects ethers' CommonJS build); any other entry can swap a bot module`);
+            if (alias && !ok)
+                add(
+                    alias,
+                    'config-alias',
+                    `the realpath project's resolve.alias must be exactly [{ find: ${ETHERS_ALIAS_FIND}, replacement: ${ETHERS_ALIAS_REPLACEMENT} }] (it selects ethers' CommonJS build); any other entry can swap a bot module`,
+                );
         }
         if (tp?.has('alias')) add(tp.get('alias')!, 'config-alias', 'test.alias on the realpath project can swap a bot module');
         if (tp?.has('setupFiles')) readSetup(tp.get('setupFiles')!, 'the realpath test.setupFiles');
@@ -663,8 +732,13 @@ export function reportTreeScan(scan: TreeScan, io: Io): number {
         io.out(`${rel}:${v.line} ${v.kind} ${v.code} -- ${v.detail}`);
     }
     const reached = scan.files.length - scan.rootFiles.length;
-    const cfgNote = scan.configFile !== undefined ? `, realpath config ${path.relative(REPO_ROOT, scan.configFile).split(path.sep).join('/')} checked (${scan.cfg.setupFiles.length} setup files)` : ', no config read';
-    io.out(`check-realpath-mocks: ${scan.result.viUses} vi uses (${scan.result.mockCalls} mock calls) checked in ${scan.result.files} files (${reached} reached from outside the root)${cfgNote}, ${scan.violations.length} violations`);
+    const cfgNote =
+        scan.configFile !== undefined
+            ? `, realpath config ${path.relative(REPO_ROOT, scan.configFile).split(path.sep).join('/')} checked (${scan.cfg.setupFiles.length} setup files)`
+            : ', no config read';
+    io.out(
+        `check-realpath-mocks: ${scan.result.viUses} vi uses (${scan.result.mockCalls} mock calls) checked in ${scan.result.files} files (${reached} reached from outside the root)${cfgNote}, ${scan.violations.length} violations`,
+    );
     return scan.violations.length === 0 ? 0 : 1;
 }
 
@@ -693,27 +767,117 @@ export function selfTestCases(): SelfTestCase[] {
     const pkg = (name: string): string => posix(path.join(REPO_ROOT, 'node_modules', name));
     const head = "import { vi } from 'vitest';\n";
     return [
-        { id: 'allowed-mock-passes', what: 'mocks of the logger, the notifier, the broadcaster and axios (by resolved path) pass, and the fake clock needs no mock', source: `${head}vi.mock('${src('utils/logger')}', () => ({}));\nvi.mock('${src('utils/notifier')}');\nvi.doMock('${src('api/ws/broadcaster')}');\nvi.mock('${pkg('axios')}');\nvi.useFakeTimers();\nvi.resetModules();\n`, expect: [] },
-        { id: 'mock-src-db-refused', what: 'a vi.mock of src/utils/db is refused (the AC-02 demonstration)', source: `${head}vi.mock('${src('utils/db')}', () => ({ db: {} }));\n`, expect: ['forbidden-mock'] },
+        {
+            id: 'allowed-mock-passes',
+            what: 'mocks of the logger, the notifier, the broadcaster and axios (by resolved path) pass, and the fake clock needs no mock',
+            source: `${head}vi.mock('${src('utils/logger')}', () => ({}));\nvi.mock('${src('utils/notifier')}');\nvi.doMock('${src('api/ws/broadcaster')}');\nvi.mock('${pkg('axios')}');\nvi.useFakeTimers();\nvi.resetModules();\n`,
+            expect: [],
+        },
+        {
+            id: 'mock-src-db-refused',
+            what: 'a vi.mock of src/utils/db is refused (the AC-02 demonstration)',
+            source: `${head}vi.mock('${src('utils/db')}', () => ({ db: {} }));\n`,
+            expect: ['forbidden-mock'],
+        },
         { id: 'mock-ethers-refused', what: 'a vi.mock of ethers is refused', source: `${head}vi.mock('${pkg('ethers')}');\n`, expect: ['forbidden-mock'] },
-        { id: 'bare-ethers-refused', what: "a bare vi.mock('ethers') is refused too (from outside the repo it resolves to nothing)", source: `${head}vi.mock('ethers');\n`, expect: ['unresolved'] },
+        {
+            id: 'bare-ethers-refused',
+            what: "a bare vi.mock('ethers') is refused too (from outside the repo it resolves to nothing)",
+            source: `${head}vi.mock('ethers');\n`,
+            expect: ['unresolved'],
+        },
         { id: 'non-literal-refused', what: 'a non-literal specifier is refused', source: `${head}const p = 'axios';\nvi.mock(p);\n`, expect: ['non-literal'] },
-        { id: 'stub-global-refused', what: "vi.stubGlobal is refused, also as vi['stubGlobal']", source: `${head}vi.stubGlobal('fetch', () => 1);\nvi['stubGlobal']('WebSocket', class {});\n`, expect: ['stub-global', 'stub-global'] },
-        { id: 'spy-on-src-refused', what: 'vi.spyOn on an import from src/ is refused', source: `${head}import * as bot from '${src('bot')}';\nvi.spyOn(bot, 'startMultiChainBot');\n`, expect: ['spy-on'] },
-        { id: 'spy-on-process-kill-refused', what: "vi.spyOn(process, 'kill') and vi.spyOn(process, name) are refused", source: `${head}const name = 'exit';\nvi.spyOn(process, 'kill');\nvi.spyOn(process, name);\n`, expect: ['spy-on', 'spy-on'] },
-        { id: 'spy-on-process-exit-passes', what: "vi.spyOn(process, 'exit') passes", source: `${head}vi.spyOn(process, 'exit').mockImplementation((() => { throw new Error('exit'); }) as never);\n`, expect: [] },
-        { id: 'local-process-refused', what: "a local process variable makes vi.spyOn(process, 'exit') fail", source: `${head}const process = { exit(): void {} };\nvi.spyOn(process, 'exit');\n`, expect: ['spy-on'] },
-        { id: 'imported-process-refused', what: "an imported process makes vi.spyOn(process, 'exit') fail", source: `${head}import process from 'node:process';\nvi.spyOn(process, 'exit');\n`, expect: ['spy-on'] },
+        {
+            id: 'stub-global-refused',
+            what: "vi.stubGlobal is refused, also as vi['stubGlobal']",
+            source: `${head}vi.stubGlobal('fetch', () => 1);\nvi['stubGlobal']('WebSocket', class {});\n`,
+            expect: ['stub-global', 'stub-global'],
+        },
+        {
+            id: 'spy-on-src-refused',
+            what: 'vi.spyOn on an import from src/ is refused',
+            source: `${head}import * as bot from '${src('bot')}';\nvi.spyOn(bot, 'startMultiChainBot');\n`,
+            expect: ['spy-on'],
+        },
+        {
+            id: 'spy-on-process-kill-refused',
+            what: "vi.spyOn(process, 'kill') and vi.spyOn(process, name) are refused",
+            source: `${head}const name = 'exit';\nvi.spyOn(process, 'kill');\nvi.spyOn(process, name);\n`,
+            expect: ['spy-on', 'spy-on'],
+        },
+        {
+            id: 'spy-on-process-exit-passes',
+            what: "vi.spyOn(process, 'exit') passes",
+            source: `${head}vi.spyOn(process, 'exit').mockImplementation((() => { throw new Error('exit'); }) as never);\n`,
+            expect: [],
+        },
+        {
+            id: 'local-process-refused',
+            what: "a local process variable makes vi.spyOn(process, 'exit') fail",
+            source: `${head}const process = { exit(): void {} };\nvi.spyOn(process, 'exit');\n`,
+            expect: ['spy-on'],
+        },
+        {
+            id: 'imported-process-refused',
+            what: "an imported process makes vi.spyOn(process, 'exit') fail",
+            source: `${head}import process from 'node:process';\nvi.spyOn(process, 'exit');\n`,
+            expect: ['spy-on'],
+        },
         { id: 'import-mock-refused', what: 'vi.importMock is refused', source: `${head}void vi.importMock('${src('utils/db')}');\n`, expect: ['import-mock'] },
-        { id: 'destructured-vi-refused', what: 'const { spyOn } = vi is refused', source: `${head}const { spyOn } = vi;\nspyOn(Math, 'random');\n`, expect: ['vi-escape'] },
-        { id: 'aliased-vi-value-refused', what: 'const v = vi is refused', source: `${head}const v = vi;\nv.stubGlobal('fetch', () => 1);\n`, expect: ['vi-escape'] },
-        { id: 'aliased-import-refused', what: "import { vi as v } from 'vitest' with v.stubGlobal is refused", source: "import { vi as v } from 'vitest';\nv.stubGlobal('fetch', () => 1);\n", expect: ['stub-global'] },
-        { id: 'namespace-import-refused', what: "a namespace import (V.vi.mock of src/utils/db, V['vi'].stubGlobal) is checked the same way", source: `import * as V from 'vitest';\nV.vi.mock('${src('utils/db')}');\nV['vi'].stubGlobal('x', 1);\nV.describe('ok', () => {});\n`, expect: ['forbidden-mock', 'stub-global'] },
-        { id: 'computed-member-refused', what: 'a computed member with a non-literal name is refused', source: `${head}const m = 'stubGlobal';\n(vi as any)[m]('fetch', 1);\n`, expect: ['vi-computed-member'] },
-        { id: 'free-vi-refused', what: 'a free vi with no import (Vitest globals) is checked the same way', source: `vi.mock('${src('utils/db')}');\n`, expect: ['forbidden-mock'] },
-        { id: 'vitest-require-refused', what: "require('vitest') and a re-export of vi are refused", source: `const t = require('vitest');\nexport { vi } from 'vitest';\nvoid t;\n`, expect: ['vitest-dynamic-load', 'vitest-reexport'] },
-        { id: 'mock-member-value-refused', what: 'vi.mock taken as a value instead of called is refused', source: `${head}const m = vi.mock;\nvoid m;\n`, expect: ['vi-escape'] },
-        { id: 'mock-object-refused', what: 'vi.mockObject is refused', source: `${head}import * as db from '${src('utils/db')}';\nvoid vi.mockObject(db);\n`, expect: ['mock-object'] },
+        {
+            id: 'destructured-vi-refused',
+            what: 'const { spyOn } = vi is refused',
+            source: `${head}const { spyOn } = vi;\nspyOn(Math, 'random');\n`,
+            expect: ['vi-escape'],
+        },
+        {
+            id: 'aliased-vi-value-refused',
+            what: 'const v = vi is refused',
+            source: `${head}const v = vi;\nv.stubGlobal('fetch', () => 1);\n`,
+            expect: ['vi-escape'],
+        },
+        {
+            id: 'aliased-import-refused',
+            what: "import { vi as v } from 'vitest' with v.stubGlobal is refused",
+            source: "import { vi as v } from 'vitest';\nv.stubGlobal('fetch', () => 1);\n",
+            expect: ['stub-global'],
+        },
+        {
+            id: 'namespace-import-refused',
+            what: "a namespace import (V.vi.mock of src/utils/db, V['vi'].stubGlobal) is checked the same way",
+            source: `import * as V from 'vitest';\nV.vi.mock('${src('utils/db')}');\nV['vi'].stubGlobal('x', 1);\nV.describe('ok', () => {});\n`,
+            expect: ['forbidden-mock', 'stub-global'],
+        },
+        {
+            id: 'computed-member-refused',
+            what: 'a computed member with a non-literal name is refused',
+            source: `${head}const m = 'stubGlobal';\n(vi as any)[m]('fetch', 1);\n`,
+            expect: ['vi-computed-member'],
+        },
+        {
+            id: 'free-vi-refused',
+            what: 'a free vi with no import (Vitest globals) is checked the same way',
+            source: `vi.mock('${src('utils/db')}');\n`,
+            expect: ['forbidden-mock'],
+        },
+        {
+            id: 'vitest-require-refused',
+            what: "require('vitest') and a re-export of vi are refused",
+            source: `const t = require('vitest');\nexport { vi } from 'vitest';\nvoid t;\n`,
+            expect: ['vitest-dynamic-load', 'vitest-reexport'],
+        },
+        {
+            id: 'mock-member-value-refused',
+            what: 'vi.mock taken as a value instead of called is refused',
+            source: `${head}const m = vi.mock;\nvoid m;\n`,
+            expect: ['vi-escape'],
+        },
+        {
+            id: 'mock-object-refused',
+            what: 'vi.mockObject is refused',
+            source: `${head}import * as db from '${src('utils/db')}';\nvoid vi.mockObject(db);\n`,
+            expect: ['mock-object'],
+        },
     ];
 }
 

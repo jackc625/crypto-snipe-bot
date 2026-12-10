@@ -30,99 +30,123 @@ const GWEI = 1_000_000_000n;
 const ERC20 = new Interface(['function approve(address spender, uint256 amount) returns (bool)']);
 
 describe('AUD-TX-047: a same-token approval re-sent by a taker is reported as "nothing executed"', () => {
-    it('same-approval-taker-reported-nothing-executed: the anti-rug taker re-sends the identical approval on the lent nonce and it mines; the lender reports its approval mined (replaced)', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-        const settle = await import('../../../src/utils/txSettle');
-        const lock = await import('../../../src/utils/nonceAuthority');
-        const chain = sc.ctx.chain.name;
-        const wallet = sc.ctx.wallet.address;
-        const spender = sc.dex.routerAddress;
-        const data = ERC20.encodeFunctionData('approve', [spender, MaxUint256]);
+    it(
+        'same-approval-taker-reported-nothing-executed: the anti-rug taker re-sends the identical approval on the lent nonce and it mines; the lender reports its approval mined (replaced)',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const settle = await import('../../../src/utils/txSettle');
+            const lock = await import('../../../src/utils/nonceAuthority');
+            const chain = sc.ctx.chain.name;
+            const wallet = sc.ctx.wallet.address;
+            const spender = sc.dex.routerAddress;
+            const data = ERC20.encodeFunctionData('approve', [spender, MaxUint256]);
 
-        // The lender: a routine approval settling under the wallet lock.
-        let sentResolve!: (tx: TransactionResponse) => void;
-        const sentP = new Promise<TransactionResponse>((r) => (sentResolve = r));
-        let lenderDone = false;
-        let lenderValue: unknown;
-        lock.withNonceLock(chain, wallet, async () => {
-            const tx = await sc.ctx.wallet.sendTransaction({ to: sc.token, data, value: 0n, gasLimit: 60_000n, type: 2, maxFeePerGas: 30n * GWEI, maxPriorityFeePerGas: 2n * GWEI });
-            sentResolve(tx);
-            return settle.settleUnderLock(tx, sc.ctx.wallet, sc.ctx, 'sell', { what: 'approval', kind: 'approval', token: sc.token, spender });
-        }, { op: 'exit.approve' }).then(
-            (v) => {
-                lenderDone = true;
-                lenderValue = v;
-            },
-            (e) => {
-                lenderDone = true;
-                lenderValue = e;
-            },
-        );
-        await stepUntilTrue(() => sc.node.submitted.length > 0, { what: 'the approval reaching the node', maxSteps: 2_000 });
-        const sent = await sentP;
-        sc.node.neverMine(sent.hash);
+            // The lender: a routine approval settling under the wallet lock.
+            let sentResolve!: (tx: TransactionResponse) => void;
+            const sentP = new Promise<TransactionResponse>((r) => (sentResolve = r));
+            let lenderDone = false;
+            let lenderValue: unknown;
+            lock.withNonceLock(
+                chain,
+                wallet,
+                async () => {
+                    const tx = await sc.ctx.wallet.sendTransaction({
+                        to: sc.token,
+                        data,
+                        value: 0n,
+                        gasLimit: 60_000n,
+                        type: 2,
+                        maxFeePerGas: 30n * GWEI,
+                        maxPriorityFeePerGas: 2n * GWEI,
+                    });
+                    sentResolve(tx);
+                    return settle.settleUnderLock(tx, sc.ctx.wallet, sc.ctx, 'sell', { what: 'approval', kind: 'approval', token: sc.token, spender });
+                },
+                { op: 'exit.approve' },
+            ).then(
+                (v) => {
+                    lenderDone = true;
+                    lenderValue = v;
+                },
+                (e) => {
+                    lenderDone = true;
+                    lenderValue = e;
+                },
+            );
+            await stepUntilTrue(() => sc.node.submitted.length > 0, { what: 'the approval reaching the node', maxSteps: 2_000 });
+            const sent = await sentP;
+            sc.node.neverMine(sent.hash);
 
-        // The taker: lent the nonce, it re-sends the identical approval at the bump and settles the grant once it mined.
-        let takerHash: string | null = null;
-        let takerDone = false;
-        lock.withNonceLock(chain, wallet, async () => {
-            const scope = lock.currentNonceLockScope(chain, wallet);
-            const grant = scope?.takeoverGrant() ?? null;
-            const payload = settle.takeoverPayloadOf(grant);
-            if (scope === null || grant === null || payload === null) throw new Error('setup: the taker was not lent the settling nonce');
-            const prev = payload.previousBid as { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint };
-            const raw = await sc.wallet.signTransaction({
-                type: 2,
-                chainId: sc.ctx.chain.chainId,
-                nonce: grant.nonce,
-                to: sc.token,
-                data,
-                value: 0n,
-                gasLimit: 60_000n,
-                maxFeePerGas: (prev.maxFeePerGas * 12n) / 10n,
-                maxPriorityFeePerGas: (prev.maxPriorityFeePerGas * 12n) / 10n,
-            });
-            const hash = keccak256(raw);
-            payload.recordSigned(hash, grant.nonce, { token: sc.token });
-            await sc.ctx.httpProvider.broadcastTransaction(raw);
-            takerHash = hash;
-            const end = Date.now() + 60_000;
-            while (sc.node.statusOf(hash) !== 'mined' && Date.now() < end) await new Promise<void>((r) => setTimeout(r, 250));
-            grant.settle({ status: 'taken', hash });
-        }, { lane: 'priority', op: 'antirug.approve' }).then(
-            () => (takerDone = true),
-            () => (takerDone = true),
-        );
-        await stepUntilTrue(() => takerHash !== null, { what: 'the taker broadcasting its approval', maxSteps: 4_000 });
-        const taker: string = takerHash!;
-        // Setup facts: the taker signed on the lender's nonce, and its approval is the lender's in substance.
-        expect(opEntries('tx.takeover.lend').map((e) => e.takenBy)).toEqual(['antirug.approve']);
-        await stepFor(1_000, 50);
-        sc.node.mine({ include: [taker] });
-        const end = Date.now() + 2 * 60_000;
-        let next = Date.now() + 12_000;
-        while (!(lenderDone && takerDone) && Date.now() < end) {
-            await stepFor(250, 50);
-            if (Date.now() >= next) {
-                sc.node.mine({ include: [] });
-                next = Date.now() + 12_000;
+            // The taker: lent the nonce, it re-sends the identical approval at the bump and settles the grant once it mined.
+            let takerHash: string | null = null;
+            let takerDone = false;
+            lock.withNonceLock(
+                chain,
+                wallet,
+                async () => {
+                    const scope = lock.currentNonceLockScope(chain, wallet);
+                    const grant = scope?.takeoverGrant() ?? null;
+                    const payload = settle.takeoverPayloadOf(grant);
+                    if (scope === null || grant === null || payload === null) throw new Error('setup: the taker was not lent the settling nonce');
+                    const prev = payload.previousBid as { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint };
+                    const raw = await sc.wallet.signTransaction({
+                        type: 2,
+                        chainId: sc.ctx.chain.chainId,
+                        nonce: grant.nonce,
+                        to: sc.token,
+                        data,
+                        value: 0n,
+                        gasLimit: 60_000n,
+                        maxFeePerGas: (prev.maxFeePerGas * 12n) / 10n,
+                        maxPriorityFeePerGas: (prev.maxPriorityFeePerGas * 12n) / 10n,
+                    });
+                    const hash = keccak256(raw);
+                    payload.recordSigned(hash, grant.nonce, { token: sc.token });
+                    await sc.ctx.httpProvider.broadcastTransaction(raw);
+                    takerHash = hash;
+                    const end = Date.now() + 60_000;
+                    while (sc.node.statusOf(hash) !== 'mined' && Date.now() < end) await new Promise<void>((r) => setTimeout(r, 250));
+                    grant.settle({ status: 'taken', hash });
+                },
+                { lane: 'priority', op: 'antirug.approve' },
+            ).then(
+                () => (takerDone = true),
+                () => (takerDone = true),
+            );
+            await stepUntilTrue(() => takerHash !== null, { what: 'the taker broadcasting its approval', maxSteps: 4_000 });
+            const taker: string = takerHash!;
+            // Setup facts: the taker signed on the lender's nonce, and its approval is the lender's in substance.
+            expect(opEntries('tx.takeover.lend').map((e) => e.takenBy)).toEqual(['antirug.approve']);
+            await stepFor(1_000, 50);
+            sc.node.mine({ include: [taker] });
+            const end = Date.now() + 2 * 60_000;
+            let next = Date.now() + 12_000;
+            while (!(lenderDone && takerDone) && Date.now() < end) {
+                await stepFor(250, 50);
+                if (Date.now() >= next) {
+                    sc.node.mine({ include: [] });
+                    next = Date.now() + 12_000;
+                }
             }
-        }
-        const v = lenderValue as { kind?: string; hash?: string; replaced?: boolean } | undefined;
-        const nothingExecuted = recordedAlerts().map((a) => String(a.message)).filter((m) => m.includes('Nothing of the cancelled'));
+            const v = lenderValue as { kind?: string; hash?: string; replaced?: boolean } | undefined;
+            const nothingExecuted = recordedAlerts()
+                .map((a) => String(a.message))
+                .filter((m) => m.includes('Nothing of the cancelled'));
 
-        // closes-finding: AUD-TX-047
-        fixedBug(ctx, 'AUD-TX-047', {
-            claim: 'same-approval-taker-reported-nothing-executed',
-            correct: { settled: true, kind: 'mined', takerHash: true, replaced: true, preemptedLogged: 0, nothingExecutedAlerts: 0 },
-            actual: {
-                settled: lenderDone,
-                kind: v?.kind ?? null,
-                takerHash: v?.hash === taker,
-                replaced: v?.replaced ?? null,
-                preemptedLogged: opEntries('tx.preempted.antirug').length,
-                nothingExecutedAlerts: nothingExecuted.length,
-            },
-        });
-    });
+            // closes-finding: AUD-TX-047
+            fixedBug(ctx, 'AUD-TX-047', {
+                claim: 'same-approval-taker-reported-nothing-executed',
+                correct: { settled: true, kind: 'mined', takerHash: true, replaced: true, preemptedLogged: 0, nothingExecutedAlerts: 0 },
+                actual: {
+                    settled: lenderDone,
+                    kind: v?.kind ?? null,
+                    takerHash: v?.hash === taker,
+                    replaced: v?.replaced ?? null,
+                    preemptedLogged: opEntries('tx.preempted.antirug').length,
+                    nothingExecutedAlerts: nothingExecuted.length,
+                },
+            });
+        },
+    );
 });

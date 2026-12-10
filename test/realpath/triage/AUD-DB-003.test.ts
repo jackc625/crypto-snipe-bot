@@ -84,10 +84,18 @@ async function failedHeldPosition(): Promise<{ sc: Scenario; pos: HeldPosition }
     const revert = sc.node.failNext('eth_estimateGas', {
         selector: PUBLIC_FALLBACK_SWAP,
         to: sc.dex.routerAddress,
-        error: { code: 3, message: 'execution reverted: TransferHelper: TRANSFER_FROM_FAILED', data: revertReason('TransferHelper: TRANSFER_FROM_FAILED').revert },
+        error: {
+            code: 3,
+            message: 'execution reverted: TransferHelper: TRANSFER_FROM_FAILED',
+            data: revertReason('TransferHelper: TRANSFER_FROM_FAILED').revert,
+        },
     });
     await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
-    await driveChain(sc, { mode: 'miss', until: () => opEntries('exit.failed.held').length === 1, what: 'the stop-loss exit failing on a still-held position' });
+    await driveChain(sc, {
+        mode: 'miss',
+        until: () => opEntries('exit.failed.held').length === 1,
+        what: 'the stop-loss exit failing on a still-held position',
+    });
     await settleAntiRugArming(sc, 1);
 
     // Preconditions: the real catch path ran on a still-held position.
@@ -153,72 +161,104 @@ describe('AUD-DB-003: a still-held position whose exit failed drops out of the r
         expect(resumable(sc)).toEqual([pos.tradeId]);
     });
 
-    it('zero-balance-landed-row-reopened-or-failed: after the migration a resume closes a zero-balance landed row as sold and keeps a still-held one open', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
-        const held = sc.token.toLowerCase();
-        const gone = labelAddress('realpath.plan-24-09.zero-balance-token').toLowerCase();
-        const wallet = sc.wallet.address.toLowerCase();
-        // The chain: the wallet still holds 1000 tokens of the scenario's token and none of Z.
-        sc.node.setRead(sc.token, 'balanceOf(address)', ({ args }) => {
-            const who = String(args[0]).toLowerCase();
-            if (who === sc.pair.toLowerCase()) return encodeResult(['uint256'], [sc.reserves.token]);
-            return encodeResult(['uint256'], [who === wallet ? 1000n * 10n ** 18n : 0n]);
-        });
-        sc.node.setRead(gone, 'balanceOf(address)', encodeResult(['uint256'], [0n]));
+    it(
+        'zero-balance-landed-row-reopened-or-failed: after the migration a resume closes a zero-balance landed row as sold and keeps a still-held one open',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
+            const held = sc.token.toLowerCase();
+            const gone = labelAddress('realpath.plan-24-09.zero-balance-token').toLowerCase();
+            const wallet = sc.wallet.address.toLowerCase();
+            // The chain: the wallet still holds 1000 tokens of the scenario's token and none of Z.
+            sc.node.setRead(sc.token, 'balanceOf(address)', ({ args }) => {
+                const who = String(args[0]).toLowerCase();
+                if (who === sc.pair.toLowerCase()) return encodeResult(['uint256'], [sc.reserves.token]);
+                return encodeResult(['uint256'], [who === wallet ? 1000n * 10n ** 18n : 0n]);
+            });
+            sc.node.setRead(gone, 'balanceOf(address)', encodeResult(['uint256'], [0n]));
 
-        // The rows the old code wrote: two landed buys marked 'failed', each exit_state row stamped
-        // exit_failed_held (its failed exit) with one counted failure.
-        const nowSec = Math.floor(Date.now() / 1000);
-        const insertBuy = sc.graph.db.prepare(
-            `INSERT INTO trades (token, chain, action, tx_hash, block, timestamp, amount_in, amount_out, gas_cost, price_at_action, status, pool_type, fee_tier, dex_name)
+            // The rows the old code wrote: two landed buys marked 'failed', each exit_state row stamped
+            // exit_failed_held (its failed exit) with one counted failure.
+            const nowSec = Math.floor(Date.now() / 1000);
+            const insertBuy = sc.graph.db.prepare(
+                `INSERT INTO trades (token, chain, action, tx_hash, block, timestamp, amount_in, amount_out, gas_cost, price_at_action, status, pool_type, fee_tier, dex_name)
              VALUES (?, 'eth', 'buy', ?, NULL, ?, '0.01', NULL, NULL, NULL, 'failed', 'v2', NULL, ?)`,
-        );
-        const insertState = sc.graph.db.prepare(
-            `INSERT INTO exit_state (trade_id, entry_price, high_water_mark, trailing_activated, partial_tiers_completed, original_token_amount, urgency_start_ts, volatility_samples, exit_failure_count, exit_status)
+            );
+            const insertState = sc.graph.db.prepare(
+                `INSERT INTO exit_state (trade_id, entry_price, high_water_mark, trailing_activated, partial_tiers_completed, original_token_amount, urgency_start_ts, volatility_samples, exit_failure_count, exit_status)
              VALUES (?, 1, 1, 0, '[]', ?, ?, '[]', 1, 'exit_failed_held')`,
-        );
-        const goneId = Number(insertBuy.run(gone, `0x${'a1'.repeat(32)}`, nowSec - 600, sc.dex.name).lastInsertRowid);
-        insertState.run(goneId, '1000000', Date.now() - 600_000);
-        const heldId = Number(insertBuy.run(held, `0x${'b2'.repeat(32)}`, nowSec - 600, sc.dex.name).lastInsertRowid);
-        insertState.run(heldId, (1000n * 10n ** 18n).toString(), Date.now() - 600_000);
-        // The database's user_version is 8, as the old build left it, so the restart runs the version 9
-        // step. On the fixed tree this scenario's own load already added close_kind (the harness's
-        // capture triggers name every column, so it cannot be dropped here): the step's column guard
-        // skips the ALTER and its data step runs, which is what this claim exercises (the golden
-        // migration tests cover the ALTER from a real version 4 database).
-        const hasCloseKind = (): boolean => (sc.graph.db.prepare("SELECT name FROM pragma_table_info('trades')").all() as Array<{ name: string }>).some((c) => c.name === 'close_kind');
-        sc.graph.db.pragma('user_version = 8');
+            );
+            const goneId = Number(insertBuy.run(gone, `0x${'a1'.repeat(32)}`, nowSec - 600, sc.dex.name).lastInsertRowid);
+            insertState.run(goneId, '1000000', Date.now() - 600_000);
+            const heldId = Number(insertBuy.run(held, `0x${'b2'.repeat(32)}`, nowSec - 600, sc.dex.name).lastInsertRowid);
+            insertState.run(heldId, (1000n * 10n ** 18n).toString(), Date.now() - 600_000);
+            // The database's user_version is 8, as the old build left it, so the restart runs the version 9
+            // step. On the fixed tree this scenario's own load already added close_kind (the harness's
+            // capture triggers name every column, so it cannot be dropped here): the step's column guard
+            // skips the ALTER and its data step runs, which is what this claim exercises (the golden
+            // migration tests cover the ALTER from a real version 4 database).
+            const hasCloseKind = (): boolean =>
+                (sc.graph.db.prepare("SELECT name FROM pragma_table_info('trades')").all() as Array<{ name: string }>).some((c) => c.name === 'close_kind');
+            sc.graph.db.pragma('user_version = 8');
 
-        // Plan 24-14 (AUD-DB-006, D-54): a start no longer migrates an older database (it refuses with
-        // DB_REFUSED_OLDER_SCHEMA), so the deliberate upgrade runs first, as npm run db:upgrade does (the
-        // real migrations, on its own connection); then restart on that database and run the real resume.
-        runDeliberateUpgrade(sc.graph.db.name);
-        await restartGraph(sc);
-        const fromAlert = recordedAlerts().length;
-        await stepUntil(sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]));
+            // Plan 24-14 (AUD-DB-006, D-54): a start no longer migrates an older database (it refuses with
+            // DB_REFUSED_OLDER_SCHEMA), so the deliberate upgrade runs first, as npm run db:upgrade does (the
+            // real migrations, on its own connection); then restart on that database and run the real resume.
+            runDeliberateUpgrade(sc.graph.db.name);
+            await restartGraph(sc);
+            const fromAlert = recordedAlerts().length;
+            await stepUntil(sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]));
 
-        const statusOf = (id: number): string | undefined => (sc.graph.db.prepare('SELECT status FROM trades WHERE id = ?').get(id) as { status: string } | undefined)?.status;
-        const zeroBalanceCloseRows = hasCloseKind()
-            ? Number((sc.graph.db.prepare("SELECT COUNT(*) AS n FROM trades WHERE token = ? AND action = 'sell' AND close_kind = 'zero-balance' AND amount_out = '0'").get(gone) as { n: number }).n)
-            : 0;
-        const zeroAlerts = recordedAlerts().slice(fromAlert).filter((a) => String(a.message).includes('zero balance at resume')).length;
-        // closes-finding: AUD-DB-003
-        fixedBug(ctx, 'AUD-DB-003', {
-            claim: 'zero-balance-landed-row-reopened-or-failed',
-            correct: { zeroBalance: { status: 'sold', zeroBalanceCloseRows: 1, alerts: 1 }, held: { status: 'pending', monitored: true }, openPositions: 1 },
-            actual: {
-                zeroBalance: { status: statusOf(goneId), zeroBalanceCloseRows, alerts: zeroAlerts },
-                held: { status: statusOf(heldId), monitored: sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token) },
-                openPositions: openPositionCount(sc),
-            },
-        });
-        // The synthetic close row and the exit_state marks.
-        expect(sc.graph.db.prepare("SELECT tx_hash, amount_in, amount_out, gas_cost, status, pool_type, dex_name, close_kind FROM trades WHERE token = ? AND action = 'sell'").all(gone)).toEqual([
-            { tx_hash: null, amount_in: '1000000', amount_out: '0', gas_cost: '0', status: 'sold', pool_type: 'v2', dex_name: sc.dex.name, close_kind: 'zero-balance' },
-        ]);
-        expect(exitStatusOf(sc, goneId)?.exit_status).toBe('closed_zero_balance');
-        expect(exitStatusOf(sc, heldId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: 1 });
-        expect(opEntries('resume.closed-zero-balance').map((o) => o.tradeId)).toEqual([goneId]);
-        expect(resumable(sc)).toEqual([heldId]);
-    });
+            const statusOf = (id: number): string | undefined =>
+                (sc.graph.db.prepare('SELECT status FROM trades WHERE id = ?').get(id) as { status: string } | undefined)?.status;
+            const zeroBalanceCloseRows = hasCloseKind()
+                ? Number(
+                      (
+                          sc.graph.db
+                              .prepare(
+                                  "SELECT COUNT(*) AS n FROM trades WHERE token = ? AND action = 'sell' AND close_kind = 'zero-balance' AND amount_out = '0'",
+                              )
+                              .get(gone) as { n: number }
+                      ).n,
+                  )
+                : 0;
+            const zeroAlerts = recordedAlerts()
+                .slice(fromAlert)
+                .filter((a) => String(a.message).includes('zero balance at resume')).length;
+            // closes-finding: AUD-DB-003
+            fixedBug(ctx, 'AUD-DB-003', {
+                claim: 'zero-balance-landed-row-reopened-or-failed',
+                // prettier-ignore
+                correct: { zeroBalance: { status: 'sold', zeroBalanceCloseRows: 1, alerts: 1 }, held: { status: 'pending', monitored: true }, openPositions: 1 },
+                actual: {
+                    zeroBalance: { status: statusOf(goneId), zeroBalanceCloseRows, alerts: zeroAlerts },
+                    held: { status: statusOf(heldId), monitored: sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token) },
+                    openPositions: openPositionCount(sc),
+                },
+            });
+            // The synthetic close row and the exit_state marks.
+            expect(
+                sc.graph.db
+                    .prepare(
+                        "SELECT tx_hash, amount_in, amount_out, gas_cost, status, pool_type, dex_name, close_kind FROM trades WHERE token = ? AND action = 'sell'",
+                    )
+                    .all(gone),
+            ).toEqual([
+                {
+                    tx_hash: null,
+                    amount_in: '1000000',
+                    amount_out: '0',
+                    gas_cost: '0',
+                    status: 'sold',
+                    pool_type: 'v2',
+                    dex_name: sc.dex.name,
+                    close_kind: 'zero-balance',
+                },
+            ]);
+            expect(exitStatusOf(sc, goneId)?.exit_status).toBe('closed_zero_balance');
+            expect(exitStatusOf(sc, heldId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: 1 });
+            expect(opEntries('resume.closed-zero-balance').map((o) => o.tradeId)).toEqual([goneId]);
+            expect(resumable(sc)).toEqual([heldId]);
+        },
+    );
 });

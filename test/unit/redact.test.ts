@@ -88,7 +88,18 @@ describe('redactKnownSecrets', () => {
 
 describe('isSecretEnvName', () => {
     it('names the credentials and the URL keys, and not the numeric settings', () => {
-        for (const k of ['TELEGRAM_BOT_TOKEN', 'ETH_RPC_URL', 'BSC_WS_URL', 'ALCHEMY_URL', 'FLASHBOTS_AUTH_KEY', 'DASHBOARD_API_KEY', 'BLOXROUTE_AUTH_HEADER', 'PRIVATE_KEY', 'TELEGRAM_API_HASH', 'TELEGRAM_SESSION']) {
+        for (const k of [
+            'TELEGRAM_BOT_TOKEN',
+            'ETH_RPC_URL',
+            'BSC_WS_URL',
+            'ALCHEMY_URL',
+            'FLASHBOTS_AUTH_KEY',
+            'DASHBOARD_API_KEY',
+            'BLOXROUTE_AUTH_HEADER',
+            'PRIVATE_KEY',
+            'TELEGRAM_API_HASH',
+            'TELEGRAM_SESSION',
+        ]) {
             expect(isSecretEnvName(k), k).toBe(true);
         }
         for (const k of ['MAX_OPEN_POSITIONS', 'ETH_MAX_GAS_PRICE_GWEI', 'TELEGRAM_ALLOW_MODE', 'SNIPE_COOLDOWN_MS', 'TRAILING_STOP_PCT']) {

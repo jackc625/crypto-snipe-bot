@@ -1,0 +1,105 @@
+{
+  "id": "AUD-ANTIRUG-046",
+  "title": "After a restart with open positions on a chain without a WebSocket URL, the HTTP anti-rug poller reads the whole downtime in one tick with no ceiling, so no new block is read until that catch-up ends (about 1-2.5 min per day of downtime on ETH at backfillCapBlocks 10) while the chain reads connected; the WebSocket backfill evaluates live logs during its catch-up and fails closed above maxBackfillBlocks (code reading, not reproduced)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "ANTIRUG",
+  "severity": "S2",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C10"
+  ],
+  "files": [
+    "src/anti-rug/detector.ts",
+    "src/utils/logRange.ts",
+    "src/bot.ts",
+    "src/chainRegistry.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/anti-rug/detector.ts:2160-2171@2c107622bf3ebe0749f6d77a1ee538b40fa36166",
+      "note": "on a restart the poller seeds lastBlock from the stored checkpoint (or the earlier boot checkpoint, AUD-ANTIRUG-028), so the first tick's range is the whole downtime"
+    },
+    {
+      "type": "code",
+      "ref": "src/anti-rug/detector.ts:1019-1021@2c107622bf3ebe0749f6d77a1ee538b40fa36166",
+      "note": "resumed positions are registered with deferArm before the chain is armed (bot.ts:6544-6573 resume loop), so the first tick after a restart with open positions has addresses and scans instead of re-seeding to the head"
+    },
+    {
+      "type": "code",
+      "ref": "src/anti-rug/detector.ts:2190-2194@2c107622bf3ebe0749f6d77a1ee538b40fa36166",
+      "note": "tickRunning: while a tick is in flight every later interval returns at once, so blocks after the tick's head are read only after the whole catch-up ends"
+    },
+    {
+      "type": "code",
+      "ref": "src/anti-rug/detector.ts:2201-2241@2c107622bf3ebe0749f6d77a1ee538b40fa36166",
+      "note": "one head read, then chunkRanges(lastBlock + 1, head, backfillCapBlocks) in one sequential loop with dispatch and checkpoint per chunk; there is no maxBackfillBlocks check and no per-tick bound in the poller"
+    },
+    {
+      "type": "code",
+      "ref": "src/anti-rug/detector.ts:2203-2209@2c107622bf3ebe0749f6d77a1ee538b40fa36166",
+      "note": "httpPollCompleted and healthState connected are set at the first head read, before the catch-up, so antiRugHealth (:1217-1223) reads connected for the whole catch-up unless 3 polls in a row fail"
+    },
+    {
+      "type": "code",
+      "ref": "src/anti-rug/detector.ts:2128-2135@2c107622bf3ebe0749f6d77a1ee538b40fa36166",
+      "note": "the chunked catch-up is the deliberate AUD-ANTIRUG-018 fix (9bdfda16, OD-48, D-41); the comment notes a catch-up over many chunks can outlast the interval, but nothing covers the head meanwhile"
+    },
+    {
+      "type": "code",
+      "ref": "src/anti-rug/detector.ts:2026-2030@2c107622bf3ebe0749f6d77a1ee538b40fa36166",
+      "note": "contrast, WS path: runBackfill fails closed above maxBackfillBlocks (D-BACKFILL), and live blocks are evaluated while a backfill reads the gap (header comment :1700-1710)"
+    },
+    {
+      "type": "code",
+      "ref": "src/bot.ts:3835-3845@2c107622bf3ebe0749f6d77a1ee538b40fa36166",
+      "note": "contrast, DEX HTTP poller: a gap above maxBackfillBlocks is skipped with dex.poll.gap-too-large (D-179)"
+    },
+    {
+      "type": "code",
+      "ref": "src/chainRegistry.ts:269@2c107622bf3ebe0749f6d77a1ee538b40fa36166",
+      "note": "ETH defaultAntiRugBackfillCapBlocks 10: about 720 sequential eth_getLogs per day of downtime (about 1.2-2.4 min at 100-200 ms per request; latency is an inference, not measured)"
+    }
+  ],
+  "sibling_sites_checked": "WS path: runBackfill (detector.ts:1979-2080) evaluates live logs during a gap and fails closed above maxBackfillBlocks, so it has neither gap; only the HTTP poller (detector.ts:2160-2270) has both. DEX HTTP poller (bot.ts:3835-3845) skips oversized gaps. HTTP fallback runs only without a WebSocket URL (ctx.wsProvider is owner.current, chainRegistry.ts:1023-1025; a set but failing WebSocket reconnects instead, provider.ts:533-581). Chains that can run HTTP-only at HEAD: eth and bsc (config.ts:43,45; chainRegistry.ts:886-921); base and arb are refused at boot (bot.ts:4309-4321, :4367, D-258). Live anti-rug is possible on a restart (the 7-day dry-run gate, preflight.ts:657-687, only blocks the first week). Prior notice: 24-REVIEW.md:1138 (CR-26, registered as AUD-ANTIRUG-040 for its retry-count claim only) describes a restart catch-up with no maxBackfillBlocks limit; AUD-ANTIRUG-018's recommendation 'bound the catch-up' was implemented as chunking only. No test asserts head coverage during an HTTP catch-up. Whether the operator's .env sets ETH_WS_URL was not read (by rule) and is not known.",
+  "status": "candidate",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital_impact STRAND: a position is held without working anti-rug head coverage for a bounded time. Condition: a restart after downtime with open positions on a chain without a WebSocket URL (eth or bsc today) with live anti-rug. Effect: a rug at the head during the catch-up is read only after the catch-up ends, about 1-2.5 min per day of downtime on ETH (about 8-17 min after a week; latency inferred), while health reads connected; the 5 s price-based exit monitor keeps running (exitEngine.ts:6403-6406), so the position is not unprotected, only without its faster rug exit. Bounded in time and partial, so S2 rather than S1 (PROTOCOL.md section 2); S1 would be arguable if the operator's ETH runs without a WebSocket URL and long downtimes are routine. The bot is OFF for v7.0, so there is no exposure before the Phase 29 fix.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-ANTIRUG-045",
+    "AUD-ANTIRUG-018",
+    "AUD-ANTIRUG-040",
+    "AUD-ANTIRUG-028",
+    "AUD-ANTIRUG-035"
+  ],
+  "tags": [
+    "phase-25",
+    "http-fallback",
+    "inferred-not-reproduced"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "traces": [
+    {
+      "scenario": "ETH without ETH_WS_URL, live anti-rug, one open position, the bot restarted after one day down",
+      "steps": [
+        "The resume registers the open position with deferArm (detector.ts:1019-1021), then the arm starts the poller, which seeds lastBlock from the stored checkpoint about 7200 blocks back (:2160-2171).",
+        "The first tick reads the head and sets health connected (:2201-2209), then loops about 720 ten-block chunks one after another (:2219-2241); every later interval returns at once on tickRunning (:2190-2194).",
+        "The pair's liquidity is pulled at the head one minute into the catch-up; no tick reads that block until the catch-up ends about 1.2-2.4 min later, and only then does the evaluator's confirm gate start (:2227-2231)."
+      ],
+      "outcome": "The live anti-rug exit starts minutes late while the dashboard reads connected; only the price-based exit monitor acts meanwhile, selling into a pool already drained."
+    }
+  ],
+  "recommendation": "Fix in Phase 29 with AUD-ANTIRUG-045 / AUD-ANTIRUG-024: give the HTTP poller head coverage during a catch-up (read the head range each tick, or run the catch-up as a separate task while ticks keep reading new blocks), and/or apply the WS backfill's maxBackfillBlocks fail-closed rule with its alert (D-BACKFILL). Report the fallback connected only once the poller has reached the head it read. Add a real-path RED test first: HTTP-only chain, a stored checkpoint far behind the head, a registered position, a pull mined at the head during the catch-up; assert the pull is evaluated within a few ticks.",
+  "reported_by": [
+    "claude (read-only verification during the Phase 25 pause at 25-26)"
+  ],
+  "found_date": "2026-12-10",
+  "audited_sha": "2c107622bf3ebe0749f6d77a1ee538b40fa36166",
+  "owner_phase": "29",
+  "found_phase": "25"
+}

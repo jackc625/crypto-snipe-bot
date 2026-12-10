@@ -1,15 +1,22 @@
 // test/realpath/env/fixtures/vitestFlagChild.ts
 // Phase 23 plan 23-23 (CHAR-03, AC-27 for the one variable the env matrix never varies in its own
-// worker): the config module reads VITEST first (its dotenv guard), and unsetting it inside a Vitest
-// worker would make it load .env from the repo root. So each of its five values runs here, in a
-// railed child started by test/realpath/env/envMatrix.test.ts through spawnRailedChild with
-// withVitestEnv false and a NEW temp directory as its cwd. That directory holds one fake .env whose
-// only line sets FAKE_ENV_PROBE_KEY, so the only .env a dotenv load can reach is that fake file.
+// worker): the env load reads VITEST first (its skip gate), and unsetting it inside a Vitest worker
+// would make it load .env from the repo root. So each of its five values runs here, in a railed
+// child started by test/realpath/env/envMatrix.test.ts through spawnRailedChild with withVitestEnv
+// false and a NEW temp directory as its cwd. That directory holds one fake .env whose only line sets
+// FAKE_ENV_PROBE_KEY, so the only .env a load can reach is that fake file.
 // Never imported by a test: run only as a child.
 //
+// Phase 25 plan 25-15 (CLEAN-04, SPEC R5, Pitfall 4): the config module no longer loads .env; each
+// entry point loads it first through the shared loader. So the child does what an entry point does:
+// it imports the plain loader module (src/env/load.ts, the same VITEST gate the config module had),
+// then the config module. The recorded {dotenvLoaded} is unchanged.
+//
 // Usage: ts-node vitestFlagChild.ts <unset | empty | 0 | abc | valid>
-// Prints one last line: {"dotenvLoaded":<boolean>}, whether FAKE_ENV_PROBE_KEY holds the value the
-// fake file sets once the config module has loaded.
+// Prints two last lines:
+//   loaded-keys: <the keys the loader import added to process.env, sorted, comma-separated>
+//   {"dotenvLoaded":<boolean>}, whether FAKE_ENV_PROBE_KEY holds the value the fake file sets once
+//   the loader and the config module have loaded.
 
 export {};
 
@@ -36,13 +43,19 @@ const flagValue = FLAG_CASES[caseName];
 if (flagValue === undefined) delete process.env.VITEST;
 else process.env.VITEST = flagValue;
 if (process.env[FAKE_ENV_KEY] !== undefined) {
-    process.stderr.write(`vitestFlagChild: ${FAKE_ENV_KEY} was set before the config module loaded\n`);
+    process.stderr.write(`vitestFlagChild: ${FAKE_ENV_KEY} was set before the loader ran\n`);
     process.exit(3);
 }
 void (async (): Promise<void> => {
+    const before = new Set(Object.keys(process.env));
+    await import('../../../../src/env/load');
+    const added = Object.keys(process.env)
+        .filter((k) => !before.has(k))
+        .sort();
     await import('../../../../src/config');
+    process.stdout.write(`loaded-keys: ${added.join(',')}\n`);
     process.stdout.write(`${JSON.stringify({ dotenvLoaded: process.env[FAKE_ENV_KEY] === FAKE_ENV_VALUE })}\n`);
 })().catch((e: unknown) => {
-    process.stderr.write(`vitestFlagChild: the config module failed to load: ${e instanceof Error ? e.message : String(e)}\n`);
+    process.stderr.write(`vitestFlagChild: the loader or the config module failed to load: ${e instanceof Error ? e.message : String(e)}\n`);
     process.exit(4);
 });

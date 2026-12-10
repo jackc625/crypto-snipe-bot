@@ -83,10 +83,10 @@ export type GasTemplate = Omit<GasConfig, 'maxGasPriceWei' | 'antiRugMaxGasPrice
 
 export interface ChainConfig {
     chainId: number;
-    name: string;                    // 'eth', 'bsc', 'base', 'arb'
-    displayName: string;             // '[ETH]', '[BSC]', '[BASE]', '[ARB]'
+    name: string; // 'eth', 'bsc', 'base', 'arb'
+    displayName: string; // '[ETH]', '[BSC]', '[BASE]', '[ARB]'
     enabled: boolean;
-    nativeCurrency: string;          // 'ETH', 'BNB', 'ETH', 'ETH'
+    nativeCurrency: string; // 'ETH', 'BNB', 'ETH', 'ETH'
     wethAddress: string;
     httpRpcUrl: string;
     wsRpcUrl: string | null;
@@ -640,10 +640,7 @@ export { HARDCODED_V2_ALLOWLIST, HARDCODED_V3_ALLOWLIST };
  * does NOT silently de-dupe with a no-op; an exact-address duplicate ships as
  * one entry with provenance='env-overlay').
  */
-function mergeAllowlist(
-    base: AllowlistEntry[],
-    extras: AllowlistEntry[],
-): AllowlistEntry[] {
+function mergeAllowlist(base: AllowlistEntry[], extras: AllowlistEntry[]): AllowlistEntry[] {
     const merged = new Map<string, AllowlistEntry>();
     for (const e of base) {
         merged.set(e.address.toLowerCase(), e);
@@ -685,7 +682,9 @@ const VALID_CHAIN_NAMES = Object.keys(CHAIN_TEMPLATES);
  */
 function assertTemplateDefault(prefix: ChainPrefix, suffix: string, specDefault: number, templateDefault: string | number): void {
     if (Number(templateDefault) !== specDefault) {
-        throw new Error(`chainRegistry: ${prefix}_${suffix} template default ${String(templateDefault)} differs from the parser's default ${specDefault} (src/utils/envNumber.ts CHAIN_ENV_NUMBER_SPECS)`);
+        throw new Error(
+            `chainRegistry: ${prefix}_${suffix} template default ${String(templateDefault)} differs from the parser's default ${specDefault} (src/utils/envNumber.ts CHAIN_ENV_NUMBER_SPECS)`,
+        );
     }
 }
 
@@ -714,7 +713,10 @@ function chainDefaultChecked(prefix: ChainPrefix, suffix: string, templateDefaul
  * Validates that all required env vars are set for enabled chains.
  */
 export function buildChainRegistry(): Map<string, ChainConfig> {
-    const enabledRaw = (process.env.ENABLED_CHAINS || 'eth').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+    const enabledRaw = (process.env.ENABLED_CHAINS || 'eth')
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean);
 
     // Validate chain names
     for (const name of enabledRaw) {
@@ -830,7 +832,10 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
             const raw = process.env[envKey] ?? '';
             if (raw.trim().length === 0) return [];
             const out: AllowlistEntry[] = [];
-            const tokens = raw.split(',').map(s => s.trim()).filter(Boolean);
+            const tokens = raw
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean);
             for (const tok of tokens) {
                 try {
                     const checksummed = ethers.getAddress(tok);
@@ -847,7 +852,7 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
                             badAddress: tok,
                             err: (err as Error).message,
                         },
-                        'Anti-rug allowlist-extra contains invalid address (checksum fail)'
+                        'Anti-rug allowlist-extra contains invalid address (checksum fail)',
                     );
                     process.exit(1);
                 }
@@ -855,9 +860,7 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
             return out;
         };
 
-        const antiRugAllowlistExtraUnified = parseAllowlistExtra(
-            `${template.envPrefix}_ANTIRUG_ALLOWLIST_EXTRA`,
-        );
+        const antiRugAllowlistExtraUnified = parseAllowlistExtra(`${template.envPrefix}_ANTIRUG_ALLOWLIST_EXTRA`);
         if (antiRugAllowlistExtraUnified.length > 0) {
             log.warn(
                 {
@@ -870,14 +873,8 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
             );
         }
 
-        const antiRugAllowlistExtraV2 = [
-            ...antiRugAllowlistExtraUnified,
-            ...parseAllowlistExtra(`${template.envPrefix}_ANTIRUG_ALLOWLIST_EXTRA_V2`),
-        ];
-        const antiRugAllowlistExtraV3 = [
-            ...antiRugAllowlistExtraUnified,
-            ...parseAllowlistExtra(`${template.envPrefix}_ANTIRUG_ALLOWLIST_EXTRA_V3`),
-        ];
+        const antiRugAllowlistExtraV2 = [...antiRugAllowlistExtraUnified, ...parseAllowlistExtra(`${template.envPrefix}_ANTIRUG_ALLOWLIST_EXTRA_V2`)];
+        const antiRugAllowlistExtraV3 = [...antiRugAllowlistExtraUnified, ...parseAllowlistExtra(`${template.envPrefix}_ANTIRUG_ALLOWLIST_EXTRA_V3`)];
 
         // For ETH, fall back to ALCHEMY_URL if ETH_RPC_URL is not set (backward compat)
         let resolvedHttpRpcUrl = httpRpcUrl;
@@ -917,7 +914,7 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
             if (template.honeypotMethod === 'on-chain-contract' && !honeypotCheckerAddress) {
                 log.fatal(
                     { chain: chainName, envVar: `${template.envPrefix}_HONEYPOT_CHECKER_ADDRESS` },
-                    'HoneypotChecker not deployed for enabled chain — set env var or wait for plan 18-08 deploy'
+                    'HoneypotChecker not deployed for enabled chain — set env var or wait for plan 18-08 deploy',
                 );
                 process.exit(1);
             }
@@ -964,14 +961,8 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
                 // WR-08: per-pool-type allowlist extras feed only their
                 // matching list. The deprecated unified ALLOWLIST_EXTRA
                 // contributes to BOTH (preserved for backward compat).
-                allowlistV2: mergeAllowlist(
-                    HARDCODED_V2_ALLOWLIST[chainName] ?? [],
-                    antiRugAllowlistExtraV2
-                ),
-                allowlistV3: mergeAllowlist(
-                    HARDCODED_V3_ALLOWLIST[chainName] ?? [],
-                    antiRugAllowlistExtraV3
-                ),
+                allowlistV2: mergeAllowlist(HARDCODED_V2_ALLOWLIST[chainName] ?? [], antiRugAllowlistExtraV2),
+                allowlistV3: mergeAllowlist(HARDCODED_V3_ALLOWLIST[chainName] ?? [], antiRugAllowlistExtraV3),
             },
             gas: { ...template.gas, maxGasPriceWei, antiRugMaxGasPriceWei, priorityFeeStepWei, priorityFeeFloorWei },
             snipeAmount,
@@ -995,11 +986,8 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
         throw new Error(`chainRegistry: the gas-price ceilings are inconsistent: ${crossKeyMessages.join('; ')}`);
     }
 
-    const enabledChains = [...registry.values()].filter(c => c.enabled);
-    log.info(
-        { enabledChains: enabledChains.map(c => c.name), totalChains: registry.size },
-        'Chain registry built'
-    );
+    const enabledChains = [...registry.values()].filter((c) => c.enabled);
+    log.info({ enabledChains: enabledChains.map((c) => c.name), totalChains: registry.size }, 'Chain registry built');
 
     return registry;
 }
@@ -1012,7 +1000,7 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
  * Return array of ChainConfig where enabled === true.
  */
 export function getEnabledChains(registry: Map<string, ChainConfig>): ChainConfig[] {
-    return [...registry.values()].filter(c => c.enabled);
+    return [...registry.values()].filter((c) => c.enabled);
 }
 
 /**

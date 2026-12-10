@@ -75,39 +75,13 @@ TELEGRAM_CHAT_ID=<your_chat_id>
 
 ### Inbound listener (alpha drops via MTProto user account)
 1. Register an app at https://my.telegram.org/apps → save API ID and hash
-2. Generate a session string with this one-shot script:
+2. Put `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` in `.env`, then generate a session string with the committed helper, in your own terminal (it is interactive):
 
-```ts
-// gen-session.ts
-import { TelegramClient } from 'telegram';
-import { StringSession } from 'telegram/sessions';
-import readline from 'readline';
-
-const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-const ask = (q: string): Promise<string> => new Promise(r => rl.question(q, r));
-
-(async () => {
-  const client = new TelegramClient(
-    new StringSession(''),
-    Number(process.env.TELEGRAM_API_ID),
-    process.env.TELEGRAM_API_HASH!,
-    { connectionRetries: 5 },
-  );
-  await client.start({
-    phoneNumber: () => ask('phone: '),
-    password:    () => ask('2FA password (empty if none): '),
-    phoneCode:   () => ask('code from Telegram: '),
-    onError:     (e) => console.error(e),
-  });
-  console.log('SESSION:', (client.session as StringSession).save());
-  process.exit(0);
-})();
-```
-
-Run once, copy the printed string, delete the script:
 ```bash
-TELEGRAM_API_ID=<id> TELEGRAM_API_HASH=<hash> npx ts-node gen-session.ts
+npx ts-node scripts/telegram-login.ts
 ```
+
+It asks for the phone number of the Telegram account the bot uses, the login code Telegram sends, and the 2FA password (if set), then prints one `TELEGRAM_SESSION=...` line. Paste that whole line into `.env`. The session string grants full access to the account: never commit or share it. Run the same helper again whenever the session expires (messages to the bot do nothing; a `getMe()` returns 401 `AUTH_KEY_UNREGISTERED`).
 
 ```
 TELEGRAM_API_ID=<id>
@@ -170,8 +144,10 @@ PARTIAL_SELL_TARGETS=2x:50,5x:25
 
 ## 7. Pre-flight checks
 
+Use the Node version in `.nvmrc` (26.15.0) for every command below, run by its absolute path (for example `/c/Users/<you>/AppData/Local/nvm/v26.15.0/node` on Windows with nvm-windows). Do not switch Node machine-wide with `nvm use`. The database and gate scripts refuse an older major.
+
 ```bash
-npm install
+npm ci
 npm run build
 npm run test:unit
 ```
@@ -179,7 +155,7 @@ npm run test:unit
 **Build the dashboard SPA** — the bot serves the compiled dashboard from `dashboard/dist`, which is a **separate** build from the root `npm run build` (the root build is the bot's `tsc`; it does NOT build the React SPA). You MUST (re)build the dashboard before §8 or the bot serves a **stale** build — or returns a 404 `Dashboard not built. Run build in dashboard/ first.` (`src/api/server.ts`) if it was never built:
 
 ```bash
-cd dashboard && npm install && npm run build
+npm ci --prefix dashboard && cd dashboard && npm run build
 ```
 
 This is **required after pulling Phase-20 dashboard changes**: a stale pre-Phase-20 `dashboard/dist` will not contain the pause banner — the dashboard would look unchanged even though the new code is on disk. If the pause banner or any new UI does not appear after an update, a stale dashboard build is the usual cause (see §8). Re-run `cd dashboard && npm run build` from the repo root each time you pull dashboard changes.
@@ -409,8 +385,9 @@ Exit code 0 = all-pass; 1 = at least one FATAL; 2 = uncaught throw.
   2. Confirm the address exists on the target chain: `cast code <CHAIN>_HONEYPOT_CHECKER_ADDRESS --rpc-url $<CHAIN>_RPC_URL` should be non-empty.
   3. If not deployed, run the Phase 18 deployer:
      ```bash
-     npx ts-node scripts/deploy-honeypot-checker.ts <chain>   # chain = eth | bsc | base | arb
+     cd contracts && npx ts-node scripts/deploy-honeypot-checker.ts <chain>   # chain = eth | bsc | base | arb
      ```
+     Install both packages first (`npm ci` at the repo root and `cd contracts && npm ci`): the deployer imports the root `src/utils/logger`, whose `pino` comes from the root install.
      Then paste the printed address into `<CHAIN>_HONEYPOT_CHECKER_ADDRESS` and restart preflight.
 - **As of 2026-05-24:** ETH ships with `0x8243dBeA5caD296B9e72a6ed557D7E0fEBee13eD` already deployed and committed in `src/chainRegistry.ts`. BSC/Base/Arb deploys are pending Plan 18-08 — preflight on those chains will FATAL until the deploy lands.
 - **Example pino log:**
@@ -608,8 +585,9 @@ Base and Arb default to **passthrough** strategy (native private mempool — Fla
 The address in `<CHAIN>_HONEYPOT_CHECKER_ADDRESS` has no bytecode on the target chain. Two causes:
 1. **Contract not yet deployed** — run the Phase 18 deployer:
    ```bash
-   npx ts-node scripts/deploy-honeypot-checker.ts <chain>   # eth | bsc | base | arb
+   cd contracts && npx ts-node scripts/deploy-honeypot-checker.ts <chain>   # eth | bsc | base | arb
    ```
+   Install both packages first (`npm ci` at the repo root and `cd contracts && npm ci`): the deployer imports the root `src/utils/logger`, whose `pino` comes from the root install.
    Then paste the printed address into `<CHAIN>_HONEYPOT_CHECKER_ADDRESS`.
 2. **Wrong network** — the address is deployed on mainnet but your `<CHAIN>_RPC_URL` is testnet (or vice versa). Re-verify §2.
 

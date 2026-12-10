@@ -27,9 +27,7 @@ const recordSnipeMock = vi.fn();
 const insertTradeRunMock = vi.fn();
 const updateTradeStatusRunMock = vi.fn();
 const isTokenSnipedGetMock = vi.fn().mockReturnValue(undefined);
-const getTradeIdForPendingTokenGetMock = vi
-    .fn()
-    .mockReturnValue({ id: 1 });
+const getTradeIdForPendingTokenGetMock = vi.fn().mockReturnValue({ id: 1 });
 const startExitMonitorMock = vi.fn().mockResolvedValue(undefined);
 
 // Phase 20 / Plan 20-04 — pause-state mocks (hoisted to module scope so
@@ -45,8 +43,6 @@ const loggerErrorMock = vi.fn();
 // All safety-bank functions default to "happy path" so the path under test
 // reaches the gate-under-test. Tests can override per-case via mockReturnValueOnce
 // or by reassigning the resolved value before invoking the handler.
-const checkHoneypotForChainMock = vi.fn().mockResolvedValue(false);
-const isBlacklistedTokenForChainMock = vi.fn().mockResolvedValue(false);
 const isLiquidityLockedForChainMock = vi.fn().mockResolvedValue(true);
 const isLiquiditySufficientForChainMock = vi.fn().mockResolvedValue(true);
 const checkTokenMetadataForChainMock = vi.fn().mockResolvedValue(true);
@@ -65,9 +61,7 @@ const tokenNameMock = vi.fn().mockResolvedValue('Test Token');
 const tokenDecimalsMock = vi.fn().mockResolvedValue(18);
 const tokenBalanceOfMock = vi.fn().mockResolvedValue(1000000n);
 const lpToken0Mock = vi.fn().mockResolvedValue('0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2');
-const lpGetReservesMock = vi
-    .fn()
-    .mockResolvedValue({ reserve0: 1000000000000000000n, reserve1: 1000000000000000000n });
+const lpGetReservesMock = vi.fn().mockResolvedValue({ reserve0: 1000000000000000000n, reserve1: 1000000000000000000n });
 const routerGetAmountsOutMock = vi.fn().mockResolvedValue([0n, 1000000n]);
 const routerInterfaceEncodeMock = vi.fn().mockReturnValue('0xabcdef');
 
@@ -107,26 +101,13 @@ vi.doMock('../../src/utils/honeypot/bytecodeScan', () => ({
 }));
 
 vi.doMock('../../src/utils/tokenSafety', () => ({
-    // Legacy single-chain APIs (unused at the V2 path; still re-exported).
-    checkTokenMetadata: vi.fn(),
-    isLiquidityLocked: vi.fn(),
-    simulateSwap: vi.fn(),
-    checkHoneypot: vi.fn(),
-    isBlacklistedToken: vi.fn(),
-    isLiquiditySufficient: vi.fn(),
-    isKnownBadToken: vi.fn(),
-    hasHighTransferTax: vi.fn(),
-    hasMaxWalletOrTxLimits: vi.fn(),
-    simulateSell: vi.fn(),
     // Chain-aware versions used by handleNewPairForChain.
-    checkHoneypotForChain: checkHoneypotForChainMock,
     isLiquidityLockedForChain: isLiquidityLockedForChainMock,
     simulateSwapForChain: simulateSwapForChainMock,
     isLiquiditySufficientForChain: isLiquiditySufficientForChainMock,
     isKnownBadTokenForChain: isKnownBadTokenForChainMock,
     checkTokenMetadataForChain: checkTokenMetadataForChainMock,
     hasMaxWalletOrTxLimitsForChain: hasMaxWalletOrTxLimitsForChainMock,
-    isBlacklistedTokenForChain: isBlacklistedTokenForChainMock,
 }));
 
 vi.doMock('../../src/utils/notifier', () => ({
@@ -146,7 +127,7 @@ vi.doMock('../../src/riskManager', () => ({
     // Plan 24-10 Task 7 (AUD-BUY-010, D-13): the handlers reserve the risk budget before their first await;
     // the reservation forwards to this file's canSnipe stub, so its answers decide the gate as before.
     reserveRiskBudget: (chain: string, amount: string, cap: string) => {
-        const result = (canSnipeMock)(chain, amount, cap);
+        const result = canSnipeMock(chain, amount, cap);
         return { result, reservation: result.allowed ? { id: 1, chain, wei: 0n, released: false } : null };
     },
     releaseRiskBudget: () => undefined,
@@ -160,7 +141,9 @@ vi.doMock('../../src/exitEngine', () => ({
 vi.doMock('../../src/utils/db', () => {
     const stmt = { run: vi.fn(), get: vi.fn(), all: vi.fn().mockReturnValue([]) };
     return {
-        listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
+        listChainStops: { all: () => [] },
+        insertChainStop: { run: () => ({ changes: 1 }) },
+        deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
         db: {
             prepare: vi.fn().mockReturnValue(stmt),
             pragma: vi.fn(),
@@ -199,7 +182,10 @@ vi.doMock('../../src/utils/db', () => {
         appendIntentHash: { run: () => undefined },
         resolveBuyIntent: { run: () => undefined },
         getBuyIntent: { get: () => undefined },
-        insertTradeAndLinkIntent: (_id: number, p: unknown) => { insertTradeRunMock(p); return 1; },
+        insertTradeAndLinkIntent: (_id: number, p: unknown) => {
+            insertTradeRunMock(p);
+            return 1;
+        },
         updateTradeStatus: { run: updateTradeStatusRunMock },
         isTokenSniped: { get: isTokenSnipedGetMock },
         getTradeIdForPendingToken: { get: getTradeIdForPendingTokenGetMock },
@@ -270,7 +256,7 @@ function makeMockCtx() {
             snipeAmount: '0.003',
             maxCapital: '1.0',
             gasBuffer: '0.005',
-            // ETH chain template (chainRegistry.ts:204 / test/fixtures/chainConfig.ts:62).
+            // ETH chain template (chainRegistry.ts:204).
             // Required by the Plan 21.2-08 buy-time entry affordability gate, which
             // reads chain.gas.maxGasLimit + chain.gasBuffer to price the worst-case
             // guaranteed exit just before the buy submit.
@@ -341,8 +327,6 @@ describe('Phase 18 plan 18-10 — bot.ts V2 honeypot gate wiring (HONEY-07 + HON
         setPauseStateRunMock.mockReset();
         clearPauseStateRunMock.mockReset();
         // Safety-bank function mocks need re-establishing too.
-        checkHoneypotForChainMock.mockReset().mockResolvedValue(false);
-        isBlacklistedTokenForChainMock.mockReset().mockResolvedValue(false);
         isLiquidityLockedForChainMock.mockReset().mockResolvedValue(true);
         isLiquiditySufficientForChainMock.mockReset().mockResolvedValue(true);
         checkTokenMetadataForChainMock.mockReset().mockResolvedValue(true);
@@ -384,16 +368,10 @@ describe('Phase 18 plan 18-10 — bot.ts V2 honeypot gate wiring (HONEY-07 + HON
         await bot.handleNewPairForChain(ctx, v2Dex, WETH_ADDR, TARGET_TOKEN, PAIR_ADDR);
 
         // Dispatch was invoked on the V2 path with the V2 dex.
-        expect(simulateHoneypotRoundtripMock).toHaveBeenCalledWith(
-            expect.anything(),
-            v2Dex,
-            TARGET_TOKEN,
-        );
+        expect(simulateHoneypotRoundtripMock).toHaveBeenCalledWith(expect.anything(), v2Dex, TARGET_TOKEN);
 
         // *SKIP* tiered alert was sent (D-ALERTS).
-        const skipAlertCalls = sendCtxAlertMock.mock.calls.filter((c) =>
-            typeof c[1] === 'string' && c[1].includes('*SKIP*'),
-        );
+        const skipAlertCalls = sendCtxAlertMock.mock.calls.filter((c) => typeof c[1] === 'string' && c[1].includes('*SKIP*'));
         expect(skipAlertCalls.length).toBeGreaterThan(0);
 
         // sendTxWithRetry was NEVER called — the gate blocked the buy.
@@ -446,25 +424,15 @@ describe('Phase 18 plan 18-10 — bot.ts V2 honeypot gate wiring (HONEY-07 + HON
         await bot.handleNewPairForChain(ctx, v2Dex, WETH_ADDR, TARGET_TOKEN, PAIR_ADDR);
 
         // HONEY-12 gate was invoked as part of the parallel safety bank.
-        expect(isMutableTokenForChainMock).toHaveBeenCalledWith(
-            expect.anything(),
-            TARGET_TOKEN,
-        );
+        expect(isMutableTokenForChainMock).toHaveBeenCalledWith(expect.anything(), TARGET_TOKEN);
 
         // The "Safety checks failed" log was emitted with mutable=true + mutableHits.
         const blockedLog = loggerInfoMock.mock.calls.find((c) => {
             const arg = c[0];
-            return (
-                arg &&
-                typeof arg === 'object' &&
-                arg !== null &&
-                'checks' in arg &&
-                (arg as { checks: { mutable?: boolean } }).checks.mutable === true
-            );
+            return arg && typeof arg === 'object' && arg !== null && 'checks' in arg && (arg as { checks: { mutable?: boolean } }).checks.mutable === true;
         });
         expect(blockedLog).toBeDefined();
-        const checks = (blockedLog![0] as { checks: { mutable: boolean; mutableHits: string[] } })
-            .checks;
+        const checks = (blockedLog![0] as { checks: { mutable: boolean; mutableHits: string[] } }).checks;
         expect(checks.mutable).toBe(true);
         expect(checks.mutableHits).toEqual(['2e5bb6ff']);
 

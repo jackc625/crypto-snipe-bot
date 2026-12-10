@@ -121,9 +121,7 @@ describe('Phase 19 — Allowlist module', () => {
 
     describe('verifyAllowlistAtStartup (D-LIST-VERIFY)', () => {
         it('Test 1: getCode called on every non-DEAD entry across V2 + V3 lists', async () => {
-            const { verifyAllowlistAtStartup } = await import(
-                '../../../src/anti-rug/allowlist'
-            );
+            const { verifyAllowlistAtStartup } = await import('../../../src/anti-rug/allowlist');
             const ctx = buildCtx(async () => '0x1234'); // contract code (non-empty)
 
             await verifyAllowlistAtStartup(
@@ -132,39 +130,31 @@ describe('Phase 19 — Allowlist module', () => {
                 // ChainContext has more fields than the test stub.
                 ctx as unknown as Parameters<typeof verifyAllowlistAtStartup>[0],
                 [ENTRY_A, ENTRY_DEAD],
-                [ENTRY_B]
+                [ENTRY_B],
             );
 
             // Two non-DEAD entries → exactly 2 getCode calls
             expect(ctx.httpProvider.getCode).toHaveBeenCalledTimes(2);
             // The DEAD_ADDRESS must NOT have been called
-            const calledAddrs = ctx.httpProvider.getCode.mock.calls.map(c => c[0]);
+            const calledAddrs = ctx.httpProvider.getCode.mock.calls.map((c) => c[0]);
             expect(calledAddrs).not.toContain(DEAD_ADDRESS);
             expect(calledAddrs).toContain(LOCKER_A_ADDR);
             expect(calledAddrs).toContain(LOCKER_B_ADDR);
         });
 
         it('Test 2: EOA entry (getCode returns 0x) triggers log.fatal + process.exit(1)', async () => {
-            const { verifyAllowlistAtStartup } = await import(
-                '../../../src/anti-rug/allowlist'
-            );
+            const { verifyAllowlistAtStartup } = await import('../../../src/anti-rug/allowlist');
             // First entry returns '0x' (EOA) — must FATAL exit.
             const ctx = buildCtx(async (_addr: string) => '0x');
 
-            const exitSpy = vi
-                .spyOn(process, 'exit')
-                .mockImplementation(((_code?: number) => {
-                    throw new Error('process.exit-called');
-                }) as never);
+            const exitSpy = vi.spyOn(process, 'exit').mockImplementation(((_code?: number) => {
+                throw new Error('process.exit-called');
+            }) as never);
 
             try {
-                await expect(
-                    verifyAllowlistAtStartup(
-                        ctx as unknown as Parameters<typeof verifyAllowlistAtStartup>[0],
-                        [ENTRY_A],
-                        []
-                    )
-                ).rejects.toThrow('process.exit-called');
+                await expect(verifyAllowlistAtStartup(ctx as unknown as Parameters<typeof verifyAllowlistAtStartup>[0], [ENTRY_A], [])).rejects.toThrow(
+                    'process.exit-called',
+                );
 
                 expect(exitSpy).toHaveBeenCalledWith(1);
                 expect(logFatal).toHaveBeenCalled();
@@ -181,17 +171,11 @@ describe('Phase 19 — Allowlist module', () => {
         });
 
         it('Test 3: DEAD_ADDRESS in V2 list is skipped (getCode NOT called for that entry)', async () => {
-            const { verifyAllowlistAtStartup } = await import(
-                '../../../src/anti-rug/allowlist'
-            );
+            const { verifyAllowlistAtStartup } = await import('../../../src/anti-rug/allowlist');
             // Only DEAD is in the V2 list; V3 empty. No non-DEAD entries → 0 getCode calls.
             const ctx = buildCtx(async () => '0x1234');
 
-            await verifyAllowlistAtStartup(
-                ctx as unknown as Parameters<typeof verifyAllowlistAtStartup>[0],
-                [ENTRY_DEAD],
-                []
-            );
+            await verifyAllowlistAtStartup(ctx as unknown as Parameters<typeof verifyAllowlistAtStartup>[0], [ENTRY_DEAD], []);
 
             expect(ctx.httpProvider.getCode).not.toHaveBeenCalled();
             // No fatal (DEAD is the canonical exception)
@@ -199,16 +183,10 @@ describe('Phase 19 — Allowlist module', () => {
         });
 
         it('Test 4: All clean — exactly one log.info dump summarizing merged V2 + V3 with provenance', async () => {
-            const { verifyAllowlistAtStartup } = await import(
-                '../../../src/anti-rug/allowlist'
-            );
+            const { verifyAllowlistAtStartup } = await import('../../../src/anti-rug/allowlist');
             const ctx = buildCtx(async () => '0xabcd'); // all good
 
-            await verifyAllowlistAtStartup(
-                ctx as unknown as Parameters<typeof verifyAllowlistAtStartup>[0],
-                [ENTRY_A, ENTRY_DEAD],
-                [ENTRY_B]
-            );
+            await verifyAllowlistAtStartup(ctx as unknown as Parameters<typeof verifyAllowlistAtStartup>[0], [ENTRY_A, ENTRY_DEAD], [ENTRY_B]);
 
             // Exactly one info log line — the merged-list dump.
             expect(logInfo).toHaveBeenCalledTimes(1);
@@ -228,22 +206,20 @@ describe('Phase 19 — Allowlist module', () => {
             expect(allowlist).toHaveLength(3);
 
             // Verify each entry carries its poolType tag
-            const v2Entries = allowlist.filter(e => e.poolType === 'v2');
-            const v3Entries = allowlist.filter(e => e.poolType === 'v3');
+            const v2Entries = allowlist.filter((e) => e.poolType === 'v2');
+            const v3Entries = allowlist.filter((e) => e.poolType === 'v3');
             expect(v2Entries).toHaveLength(2);
             expect(v3Entries).toHaveLength(1);
 
             // Verify provenance is preserved
-            const provenances = allowlist.map(e => e.provenance);
+            const provenances = allowlist.map((e) => e.provenance);
             expect(provenances).toContain('hardcoded');
         });
     });
 
     describe('isAddressAllowlisted (signal-2 lookup)', () => {
         it('Test 5: hit — returns { hit: true, lockerName } case-insensitively', async () => {
-            const { isAddressAllowlisted } = await import(
-                '../../../src/anti-rug/allowlist'
-            );
+            const { isAddressAllowlisted } = await import('../../../src/anti-rug/allowlist');
 
             // Allowlist has lowercased address; query with uppercased one.
             const allowlist: AllowlistEntry[] = [ENTRY_A];
@@ -255,9 +231,7 @@ describe('Phase 19 — Allowlist module', () => {
         });
 
         it('Test 6: miss — returns { hit: false }', async () => {
-            const { isAddressAllowlisted } = await import(
-                '../../../src/anti-rug/allowlist'
-            );
+            const { isAddressAllowlisted } = await import('../../../src/anti-rug/allowlist');
 
             const allowlist: AllowlistEntry[] = [ENTRY_A, ENTRY_B];
             const unknownAddr = '0x9999999999999999999999999999999999999999';
@@ -280,9 +254,7 @@ describe('Phase 19 — Allowlist module', () => {
         // now structured-logs override events for the audit trail.
 
         it('Test 9: env-overlay DEAD_ADDRESS — verifyAllowlistAtStartup skips getCode on it too', async () => {
-            const { verifyAllowlistAtStartup } = await import(
-                '../../../src/anti-rug/allowlist'
-            );
+            const { verifyAllowlistAtStartup } = await import('../../../src/anti-rug/allowlist');
 
             // Operator manually added 0xdEaD via env overlay (degenerate but
             // syntactically valid).
@@ -292,15 +264,11 @@ describe('Phase 19 — Allowlist module', () => {
                 provenance: 'env-overlay',
             };
 
-            const ctx = buildCtx(async () => '0x');  // return EOA — would FATAL if called
+            const ctx = buildCtx(async () => '0x'); // return EOA — would FATAL if called
             // The DEAD entry must be skipped regardless of provenance; if the
             // function attempted getCode on it, we'd FATAL.
 
-            await verifyAllowlistAtStartup(
-                ctx as unknown as Parameters<typeof verifyAllowlistAtStartup>[0],
-                [DEAD_OVERLAY_ENTRY],
-                []
-            );
+            await verifyAllowlistAtStartup(ctx as unknown as Parameters<typeof verifyAllowlistAtStartup>[0], [DEAD_OVERLAY_ENTRY], []);
 
             expect(ctx.httpProvider.getCode).not.toHaveBeenCalled();
             expect(logFatal).not.toHaveBeenCalled();

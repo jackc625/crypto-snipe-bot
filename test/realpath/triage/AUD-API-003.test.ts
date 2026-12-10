@@ -77,46 +77,60 @@ async function enforcedLimits(sc: Scenario): Promise<Limits> {
 }
 
 describe('AUD-API-003: the dashboard re-reads the risk limits instead of asking the risk manager', () => {
-    it('dashboard-reparses-limits: after the limits change in the running process, both routes report the new values while canSnipe enforces the boot values', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({
-            chain: 'eth',
-            dexType: 'v2',
-            overrides: { ...LOOPBACK_DASHBOARD_ENV, MAX_OPEN_POSITIONS: '3', MAX_TOTAL_EXPOSURE: '5', DAILY_LOSS_PCT: '10' },
-        });
-        const { dash, cookie } = await openDashboard(sc);
-        const saved = { MAX_OPEN_POSITIONS: process.env.MAX_OPEN_POSITIONS, MAX_TOTAL_EXPOSURE: process.env.MAX_TOTAL_EXPOSURE, DAILY_LOSS_PCT: process.env.DAILY_LOSS_PCT };
-        try {
-            const enforced = await enforcedLimits(sc);
-            // Setup fact, true under the bug and every fix: canSnipe enforces the boot values.
-            expect(enforced).toEqual({ maxOpenPositions: 3, maxTotalExposure: 5, dailyLossPct: 10 });
-
-            // The running process's environment changes to other valid values after boot.
-            process.env.MAX_OPEN_POSITIONS = '4';
-            process.env.MAX_TOTAL_EXPOSURE = '7';
-            process.env.DAILY_LOSS_PCT = '20';
-
-            const limits = await dash.request('GET', '/api/risk/limits', { cookie });
-            const chains = await dash.request('GET', '/api/chains', { cookie });
-            expect(limits.status).toBe(200);
-            expect(chains.status).toBe(200);
-            const lb = limits.body as { positionLimit: { max: number }; exposureLimit: { max: number }; dailyLoss: { limitPct: number } };
-            const cb = (chains.body as { chains: Array<{ name: string; riskLimits: { maxOpenPositions: string; maxTotalExposure: string; dailyLossPct: string } }> }).chains.find((c) => c.name === 'eth');
-            const shown = {
-                limits: { maxOpenPositions: lb.positionLimit.max, maxTotalExposure: lb.exposureLimit.max, dailyLossPct: lb.dailyLoss.limitPct },
-                chains: { maxOpenPositions: Number(cb?.riskLimits.maxOpenPositions), maxTotalExposure: Number(cb?.riskLimits.maxTotalExposure), dailyLossPct: Number(cb?.riskLimits.dailyLossPct) },
-            };
-
-            // closes-finding: AUD-API-003
-            fixedBug(ctx, 'AUD-API-003', {
-                claim: 'dashboard-reparses-limits',
-                correct: { limits: enforced, chains: enforced },
-                actual: shown,
+    it(
+        'dashboard-reparses-limits: after the limits change in the running process, both routes report the new values while canSnipe enforces the boot values',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({
+                chain: 'eth',
+                dexType: 'v2',
+                overrides: { ...LOOPBACK_DASHBOARD_ENV, MAX_OPEN_POSITIONS: '3', MAX_TOTAL_EXPOSURE: '5', DAILY_LOSS_PCT: '10' },
             });
-        } finally {
-            for (const [k, v] of Object.entries(saved)) {
-                if (v === undefined) delete process.env[k];
-                else process.env[k] = v;
+            const { dash, cookie } = await openDashboard(sc);
+            const saved = {
+                MAX_OPEN_POSITIONS: process.env.MAX_OPEN_POSITIONS,
+                MAX_TOTAL_EXPOSURE: process.env.MAX_TOTAL_EXPOSURE,
+                DAILY_LOSS_PCT: process.env.DAILY_LOSS_PCT,
+            };
+            try {
+                const enforced = await enforcedLimits(sc);
+                // Setup fact, true under the bug and every fix: canSnipe enforces the boot values.
+                expect(enforced).toEqual({ maxOpenPositions: 3, maxTotalExposure: 5, dailyLossPct: 10 });
+
+                // The running process's environment changes to other valid values after boot.
+                process.env.MAX_OPEN_POSITIONS = '4';
+                process.env.MAX_TOTAL_EXPOSURE = '7';
+                process.env.DAILY_LOSS_PCT = '20';
+
+                const limits = await dash.request('GET', '/api/risk/limits', { cookie });
+                const chains = await dash.request('GET', '/api/chains', { cookie });
+                expect(limits.status).toBe(200);
+                expect(chains.status).toBe(200);
+                const lb = limits.body as { positionLimit: { max: number }; exposureLimit: { max: number }; dailyLoss: { limitPct: number } };
+                const cb = (
+                    chains.body as { chains: Array<{ name: string; riskLimits: { maxOpenPositions: string; maxTotalExposure: string; dailyLossPct: string } }> }
+                ).chains.find((c) => c.name === 'eth');
+                const shown = {
+                    limits: { maxOpenPositions: lb.positionLimit.max, maxTotalExposure: lb.exposureLimit.max, dailyLossPct: lb.dailyLoss.limitPct },
+                    chains: {
+                        maxOpenPositions: Number(cb?.riskLimits.maxOpenPositions),
+                        maxTotalExposure: Number(cb?.riskLimits.maxTotalExposure),
+                        dailyLossPct: Number(cb?.riskLimits.dailyLossPct),
+                    },
+                };
+
+                // closes-finding: AUD-API-003
+                fixedBug(ctx, 'AUD-API-003', {
+                    claim: 'dashboard-reparses-limits',
+                    correct: { limits: enforced, chains: enforced },
+                    actual: shown,
+                });
+            } finally {
+                for (const [k, v] of Object.entries(saved)) {
+                    if (v === undefined) delete process.env[k];
+                    else process.env[k] = v;
+                }
             }
-        }
-    });
+        },
+    );
 });

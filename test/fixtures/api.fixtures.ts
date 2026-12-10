@@ -79,9 +79,6 @@ export function createDisconnectedChainContext(overrides: Partial<ChainConfig> =
     return ctx;
 }
 
-// Alias for backward compatibility with health tests
-export const createDisconnectedContext = createDisconnectedChainContext;
-
 /** Create a BSC mock context with both Uniswap V3 and PancakeSwap V3 dexes */
 export function createMockBscMultiDexContext(): ChainContext {
     return createMockChainContext({

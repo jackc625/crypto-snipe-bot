@@ -36,7 +36,13 @@ describe('computeLockedShare (AUD-BUY-028, D-15)', () => {
     });
 
     it('a lock ending exactly now is expired (only an unlock time in the future counts)', () => {
-        const r = computeLockedShare({ locks: [lock({ amount: pct(90), unlockTs: NOW })], custodyByLocker: { [LOCKER]: pct(90) }, burnBalances: {}, totalSupply: SUPPLY, now: NOW });
+        const r = computeLockedShare({
+            locks: [lock({ amount: pct(90), unlockTs: NOW })],
+            custodyByLocker: { [LOCKER]: pct(90) },
+            burnBalances: {},
+            totalSupply: SUPPLY,
+            now: NOW,
+        });
         expect(r.shareBps).toBe(0);
         expect(r.ignored.map((i) => i.reason)).toEqual(['expired']);
     });
@@ -68,7 +74,11 @@ describe('computeLockedShare (AUD-BUY-028, D-15)', () => {
 
     it('the larger provider sum wins for a locker (one provider sees more of its locks than the other)', () => {
         const r = computeLockedShare({
-            locks: [lock({ provider: 'unicrypt', lockKey: 'a', amount: pct(40) }), lock({ provider: 'unicrypt', lockKey: 'b', amount: pct(40) }), lock({ provider: 'goplus', lockKey: 'x', amount: pct(50) })],
+            locks: [
+                lock({ provider: 'unicrypt', lockKey: 'a', amount: pct(40) }),
+                lock({ provider: 'unicrypt', lockKey: 'b', amount: pct(40) }),
+                lock({ provider: 'goplus', lockKey: 'x', amount: pct(50) }),
+            ],
             custodyByLocker: { [LOCKER]: pct(100) },
             burnBalances: {},
             totalSupply: SUPPLY,
@@ -77,8 +87,14 @@ describe('computeLockedShare (AUD-BUY-028, D-15)', () => {
         expect(r.shareBps).toBe(8000);
     });
 
-    it('a provider amount above the locker\'s on-chain LP balance is capped at that balance', () => {
-        const r = computeLockedShare({ locks: [lock({ amount: pct(95) })], custodyByLocker: { [LOCKER]: pct(50) }, burnBalances: {}, totalSupply: SUPPLY, now: NOW });
+    it("a provider amount above the locker's on-chain LP balance is capped at that balance", () => {
+        const r = computeLockedShare({
+            locks: [lock({ amount: pct(95) })],
+            custodyByLocker: { [LOCKER]: pct(50) },
+            burnBalances: {},
+            totalSupply: SUPPLY,
+            now: NOW,
+        });
         expect(r.shareBps).toBe(5000);
         expect(r.activeLockedByLocker[LOCKER]).toBe(pct(50));
     });
@@ -91,7 +107,11 @@ describe('computeLockedShare (AUD-BUY-028, D-15)', () => {
 
     it('a lock with no reported amount, no unlock time or no locker counts 0 and is listed (fail closed)', () => {
         const r = computeLockedShare({
-            locks: [lock({ lockKey: 'a', amount: null }), lock({ lockKey: 'b', unlockTs: null }), lock({ provider: 'mudra', locker: null, lockKey: 'c', amount: pct(90) })],
+            locks: [
+                lock({ lockKey: 'a', amount: null }),
+                lock({ lockKey: 'b', unlockTs: null }),
+                lock({ provider: 'mudra', locker: null, lockKey: 'c', amount: pct(90) }),
+            ],
             custodyByLocker: { [LOCKER]: pct(100) },
             burnBalances: {},
             totalSupply: SUPPLY,
@@ -106,7 +126,13 @@ describe('computeLockedShare (AUD-BUY-028, D-15)', () => {
     });
 
     it('burned LP (0xdEaD and the zero address, read on chain) adds to active locks', () => {
-        const r = computeLockedShare({ locks: [lock({ amount: pct(50) })], custodyByLocker: { [LOCKER]: pct(50) }, burnBalances: { [DEAD]: pct(20), [ZERO]: pct(10) }, totalSupply: SUPPLY, now: NOW });
+        const r = computeLockedShare({
+            locks: [lock({ amount: pct(50) })],
+            custodyByLocker: { [LOCKER]: pct(50) },
+            burnBalances: { [DEAD]: pct(20), [ZERO]: pct(10) },
+            totalSupply: SUPPLY,
+            now: NOW,
+        });
         expect(r.shareBps).toBe(8000);
         expect(r.burned).toBe(pct(30));
         expect(LP_BURN_ADDRESSES).toEqual([ZERO, DEAD]);
@@ -136,7 +162,8 @@ describe('computeLockedShare (AUD-BUY-028, D-15)', () => {
     });
 
     it('the 79.99 / 80 percent boundary in basis points, rounded down', () => {
-        const at = (amount: bigint, supply: bigint): number => computeLockedShare({ locks: [lock({ amount })], custodyByLocker: { [LOCKER]: amount }, burnBalances: {}, totalSupply: supply, now: NOW }).shareBps;
+        const at = (amount: bigint, supply: bigint): number =>
+            computeLockedShare({ locks: [lock({ amount })], custodyByLocker: { [LOCKER]: amount }, burnBalances: {}, totalSupply: supply, now: NOW }).shareBps;
         expect(at(7_999n, 10_000n)).toBe(7999);
         expect(at(8_000n, 10_000n)).toBe(8000);
         // 79.999... percent rounds down to 7999, never up to the threshold.
@@ -146,8 +173,19 @@ describe('computeLockedShare (AUD-BUY-028, D-15)', () => {
 
     it('very large amounts stay exact in BigInt; the share never exceeds 10000 and is 0 for a zero supply', () => {
         const huge = 2n ** 200n;
-        expect(computeLockedShare({ locks: [lock({ amount: huge })], custodyByLocker: { [LOCKER]: huge }, burnBalances: {}, totalSupply: huge + 1n, now: NOW }).shareBps).toBe(9999);
-        expect(computeLockedShare({ locks: [lock({ amount: pct(90) })], custodyByLocker: { [LOCKER]: pct(90) }, burnBalances: { [DEAD]: pct(90) }, totalSupply: SUPPLY, now: NOW }).shareBps).toBe(10000);
+        expect(
+            computeLockedShare({ locks: [lock({ amount: huge })], custodyByLocker: { [LOCKER]: huge }, burnBalances: {}, totalSupply: huge + 1n, now: NOW })
+                .shareBps,
+        ).toBe(9999);
+        expect(
+            computeLockedShare({
+                locks: [lock({ amount: pct(90) })],
+                custodyByLocker: { [LOCKER]: pct(90) },
+                burnBalances: { [DEAD]: pct(90) },
+                totalSupply: SUPPLY,
+                now: NOW,
+            }).shareBps,
+        ).toBe(10000);
         expect(computeLockedShare({ locks: [lock({})], custodyByLocker: { [LOCKER]: 1n }, burnBalances: {}, totalSupply: 0n, now: NOW }).shareBps).toBe(0);
     });
 });

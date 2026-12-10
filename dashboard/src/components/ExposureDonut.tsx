@@ -1,11 +1,5 @@
 import { Doughnut } from 'react-chartjs-2';
-import {
-  Chart as ChartJS,
-  ArcElement,
-  Tooltip,
-  Legend,
-  type Plugin,
-} from 'chart.js';
+import { Chart as ChartJS, ArcElement, Tooltip, Legend, type Plugin } from 'chart.js';
 import { formatEth } from '../utils/formatters';
 import { exposureCenterLines } from '../lib/currencyFigures';
 
@@ -37,7 +31,7 @@ const centerTextPlugin: Plugin<'doughnut'> = {
     const { ctx, width, height } = chart;
     const meta = chart.getDatasetMeta(0);
     if (!meta || !meta.data.length) return;
-    const lines = ((options as { lines?: string[] } | undefined)?.lines) ?? [];
+    const lines = (options as { lines?: string[] } | undefined)?.lines ?? [];
 
     ctx.save();
 
@@ -101,14 +95,14 @@ export function ExposureDonut({ exposure }: ExposureDonutProps) {
   };
 
   return (
-    <div className="bg-surface-light rounded-lg border border-border p-4">
-      <h3 className="text-xl font-bold leading-[1.2] mb-4">Exposure by Chain</h3>
+    <div className="rounded-lg border border-border bg-surface-light p-4">
+      <h3 className="mb-4 text-xl leading-[1.2] font-bold">Exposure by Chain</h3>
       <div className="h-[250px]">
         {chains.length > 0 ? (
           <Doughnut data={data} options={options} plugins={[centerTextPlugin]} />
         ) : (
-          <div className="flex items-center justify-center h-full">
-            <p className="text-text-muted text-sm">No exposure data available</p>
+          <div className="flex h-full items-center justify-center">
+            <p className="text-sm text-text-muted">No exposure data available</p>
           </div>
         )}
       </div>

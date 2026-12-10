@@ -77,7 +77,8 @@ interface Launched {
 /** Give the checker and every anti-rug allowlist address contract code, as on mainnet. */
 function deployContracts(sc: Scenario): void {
     sc.node.setCode(sc.checker, CONTRACT_CODE);
-    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3]) if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, CONTRACT_CODE);
+    for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3])
+        if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, CONTRACT_CODE);
 }
 
 /** An eth scenario on a temp-file database with its launch mined (no listener: the child gets the event). */
@@ -97,9 +98,22 @@ async function startChild(l: Launched, label: string, mode: 'kill' | 'end' = 'ki
     const third = await serveThirdParty(l.sc);
     const lb = await serveLoopback(l.sc.node);
     const runId = newCaseId('AUD-DB-004', label);
-    const args = [`kind=${l.kind}`, `mode=${mode}`, `third=${third.url}`, `dex=${l.sc.dex.name}`, `token0=${l.sc.token}`, `token1=${l.sc.weth}`, `pair=${l.sc.pair}`];
+    const args = [
+        `kind=${l.kind}`,
+        `mode=${mode}`,
+        `third=${third.url}`,
+        `dex=${l.sc.dex.name}`,
+        `token0=${l.sc.token}`,
+        `token1=${l.sc.weth}`,
+        `pair=${l.sc.pair}`,
+    ];
     if (l.kind === 'v3') args.push(`fee=${l.sc.feeTier}`, `block=${l.launchBlock}`);
-    const child = startBuyChild(args, { DB_PATH: l.file, ENABLED_CHAINS: 'eth', ETH_RPC_URL: lb.httpUrl, ETH_WS_URL: '', ETH_HONEYPOT_CHECKER_ADDRESS: l.sc.checker }, runId, CHILD_TIMEOUT_MS);
+    const child = startBuyChild(
+        args,
+        { DB_PATH: l.file, ENABLED_CHAINS: 'eth', ETH_RPC_URL: lb.httpUrl, ETH_WS_URL: '', ETH_HONEYPOT_CHECKER_ADDRESS: l.sc.checker },
+        runId,
+        CHILD_TIMEOUT_MS,
+    );
     return { child, runId };
 }
 
@@ -120,7 +134,9 @@ async function killAt(l: Launched, child: BuyChild, runId: string): Promise<void
 /** The wallet's buys of the scenario token as the node saw them (relay or public). */
 function walletBuys(sc: Scenario): Array<{ hash: string; mined: boolean; route: string }> {
     const wallet = sc.wallet.address.toLowerCase();
-    return sc.node.submitted.filter((s) => (s.tx.from ?? '').toLowerCase() === wallet).map((s) => ({ hash: s.hash, mined: sc.node.isMined(s.hash), route: s.route }));
+    return sc.node.submitted
+        .filter((s) => (s.tx.from ?? '').toLowerCase() === wallet)
+        .map((s) => ({ hash: s.hash, mined: sc.node.isMined(s.hash), route: s.route }));
 }
 
 /** eth_sendBundle calls the relay received (the library send and the per-target fan-out). */
@@ -129,11 +145,26 @@ function relaySends(sc: Scenario): number {
 }
 
 function buyRows(sc: Scenario): Array<{ id: number; status: string; tx_hash: string | null }> {
-    return sc.graph.db.prepare("SELECT id, status, tx_hash FROM trades WHERE token = ? AND action = 'buy' ORDER BY id").all(sc.token.toLowerCase()) as Array<{ id: number; status: string; tx_hash: string | null }>;
+    return sc.graph.db.prepare("SELECT id, status, tx_hash FROM trades WHERE token = ? AND action = 'buy' ORDER BY id").all(sc.token.toLowerCase()) as Array<{
+        id: number;
+        status: string;
+        tx_hash: string | null;
+    }>;
 }
 
-function intents(sc: Scenario): Array<{ id: number; state: string; resolution_reason: string | null; trade_id: number | null; nonce: number | null; signed_hashes: string; valid_until_block: number | null; created_block: number }> {
-    return sc.graph.db.prepare('SELECT id, state, resolution_reason, trade_id, nonce, signed_hashes, valid_until_block, created_block FROM buy_intents ORDER BY id').all() as never;
+function intents(sc: Scenario): Array<{
+    id: number;
+    state: string;
+    resolution_reason: string | null;
+    trade_id: number | null;
+    nonce: number | null;
+    signed_hashes: string;
+    valid_until_block: number | null;
+    created_block: number;
+}> {
+    return sc.graph.db
+        .prepare('SELECT id, state, resolution_reason, trade_id, nonce, signed_hashes, valid_until_block, created_block FROM buy_intents ORDER BY id')
+        .all() as never;
 }
 
 function alertsWith(text: string, from = 0): string[] {
@@ -153,7 +184,7 @@ function tracked(sc: Scenario, fromAlert: number): { trackedPositions: number; m
     return {
         trackedPositions: buyRows(sc).filter((r) => r.status === 'pending').length,
         monitorArmed: sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token.toLowerCase()),
-        antiRugRegistered: sc.graph.detector.getRegisteredPositions('eth').some((p) => p.pairOrPoolAddress === sc.pair.toLowerCase()),
+        antiRugRegistered: sc.graph.registry.getRegisteredPositions('eth').some((p) => p.pairOrPoolAddress === sc.pair.toLowerCase()),
         recoveryAlerts: alertsWith('[BUY RECOVERED]', fromAlert).length,
     };
 }
@@ -185,7 +216,13 @@ async function restartAndBoot(sc: Scenario): Promise<{ fromLog: number; fromAler
     const fromLog = recordedLogs().length;
     const fromAlert = recordedAlerts().length;
     await stepUntil(sc.graph.bot.startMultiChainBot(), { maxSteps: 20_000 });
-    await stepUntilTrue(() => recordedLogs().slice(fromLog).some((l) => l.msg === 'Dashboard API server started'), { what: "the API server's listen callback" });
+    await stepUntilTrue(
+        () =>
+            recordedLogs()
+                .slice(fromLog)
+                .some((l) => l.msg === 'Dashboard API server started'),
+        { what: "the API server's listen callback" },
+    );
     expect(exitCalls, 'process.exit calls during the boot').toEqual([]);
     return { fromLog, fromAlert };
 }
@@ -198,7 +235,12 @@ async function nextBlock(sc: Scenario): Promise<void> {
 
 /** The relay accepted the child's bundle: the library send and every fan-out target, one buy. */
 async function bundleAccepted(l: Launched, child: BuyChild): Promise<string> {
-    await untilReal(() => relaySends(l.sc) >= 1 + TARGET_BLOCKS && walletBuys(l.sc).length === 1, 90_000, 'the relay accepting the bundle for every target block', child);
+    await untilReal(
+        () => relaySends(l.sc) >= 1 + TARGET_BLOCKS && walletBuys(l.sc).length === 1,
+        90_000,
+        'the relay accepting the bundle for every target block',
+        child,
+    );
     const [buy] = walletBuys(l.sc);
     expect(buy).toMatchObject({ route: 'bundle', mined: false });
     return buy.hash;
@@ -294,8 +336,16 @@ describe('AC-33: a buy killed at each point restarts with exactly one tracked po
             expect(walletBuys(l.sc)).toEqual([]);
             const before = intents(l.sc);
             expect(before).toHaveLength(1);
-            expect(before[0]).toMatchObject({ state: 'signed', nonce: 0, trade_id: null, created_block: l.launchBlock, valid_until_block: l.launchBlock + TARGET_BLOCKS });
-            expect(JSON.parse(before[0].signed_hashes)).toEqual([{ hash: expect.stringMatching(/^0x[0-9a-f]{64}$/), nonce: 0, lastTargetBlock: l.launchBlock + TARGET_BLOCKS }]);
+            expect(before[0]).toMatchObject({
+                state: 'signed',
+                nonce: 0,
+                trade_id: null,
+                created_block: l.launchBlock,
+                valid_until_block: l.launchBlock + TARGET_BLOCKS,
+            });
+            expect(JSON.parse(before[0].signed_hashes)).toEqual([
+                { hash: expect.stringMatching(/^0x[0-9a-f]{64}$/), nonce: 0, lastTargetBlock: l.launchBlock + TARGET_BLOCKS },
+            ]);
 
             const r = await restartAndBoot(l.sc);
             // The window is open at the boot (head <= lastTargetBlock): left open and alerted once.
@@ -412,9 +462,17 @@ describe('AC-33: a buy killed at each point restarts with exactly one tracked po
             const rows = buyRows(l.sc);
             expect(rows).toEqual([{ id: rows[0].id, status: 'pending', tx_hash: hash }]);
             // Tracked at the boot from chain truth (held-receipt-pending), then resolved landed by its receipt.
-            expect(recordedLogs().slice(r.fromLog).some((x) => x.obj?.op === 'buy.intent.held-receipt-pending')).toBe(true);
+            expect(
+                recordedLogs()
+                    .slice(r.fromLog)
+                    .some((x) => x.obj?.op === 'buy.intent.held-receipt-pending'),
+            ).toBe(true);
             expect(intents(l.sc)).toMatchObject([{ state: 'landed', trade_id: rows[0].id }]);
-            expect(recordedLogs().slice(r.fromLog).some((x) => x.obj?.op === 'buy.intent.landed-not-ours')).toBe(false);
+            expect(
+                recordedLogs()
+                    .slice(r.fromLog)
+                    .some((x) => x.obj?.op === 'buy.intent.landed-not-ours'),
+            ).toBe(false);
             await settleTraffic(l.sc);
         },
         CASE_TIMEOUT_MS,
@@ -436,7 +494,11 @@ describe('AC-33: a buy killed at each point restarts with exactly one tracked po
             expect(lag.hidden).toBe(2);
             expect(intents(l.sc)).toMatchObject([{ state: 'signed', resolution_reason: null, trade_id: null }]);
             expect(tracked(l.sc, r.fromAlert)).toEqual(NOTHING_TRACKED);
-            expect(recordedLogs().slice(r.fromLog).some((x) => x.obj?.op === 'buy.intent.landed-not-ours')).toBe(false);
+            expect(
+                recordedLogs()
+                    .slice(r.fromLog)
+                    .some((x) => x.obj?.op === 'buy.intent.landed-not-ours'),
+            ).toBe(false);
             // The receipt appears (the last hidden read passes) and the token shows as held.
             balance = bought;
             await nextBlock(l.sc);
@@ -490,7 +552,9 @@ describe('AC-33: a buy killed at each point restarts with exactly one tracked po
             await untilReal(() => hold.parkedNow === 1, 90_000, 'the V3 bundle reaching the relay', child);
             await killAt(l, child, runId);
             expect(walletBuys(l.sc)).toEqual([]);
-            expect(intents(l.sc)).toMatchObject([{ state: 'signed', nonce: 0, trade_id: null, created_block: l.launchBlock, valid_until_block: l.launchBlock + TARGET_BLOCKS }]);
+            expect(intents(l.sc)).toMatchObject([
+                { state: 'signed', nonce: 0, trade_id: null, created_block: l.launchBlock, valid_until_block: l.launchBlock + TARGET_BLOCKS },
+            ]);
             const r = await restartAndBoot(l.sc);
             expect(intents(l.sc)[0]).toMatchObject({ state: 'signed', resolution_reason: null });
             expect(alertsWith('[BUY MAY STILL LAND]', r.fromAlert)).toHaveLength(1);
@@ -525,10 +589,15 @@ describe('AC-33: a buy killed at each point restarts with exactly one tracked po
             expect(refused).toMatchObject({ state: 'not-landed', trade_id: null, signed_hashes: '[]' });
             expect(refused.resolution_reason).toMatch(/^refused-before-sign: /);
             await restartAndBoot(l.sc);
-            expect(l.sc.graph.db.prepare("SELECT count(*) AS n FROM buy_intents WHERE state IN ('claimed', 'signed', 'held-receipt-pending')").get()).toEqual({ n: 0 });
+            expect(l.sc.graph.db.prepare("SELECT count(*) AS n FROM buy_intents WHERE state IN ('claimed', 'signed', 'held-receipt-pending')").get()).toEqual({
+                n: 0,
+            });
             // A later event for the same token buys (in this process, the restarted bot).
             const buy = l.sc.graph.bot.handleNewPairForChain(l.sc.ctx, l.sc.dex as never, l.sc.token, l.sc.weth, l.sc.pair);
-            await stepUntilTrue(() => walletBuys(l.sc).length === 1 && relaySends(l.sc) >= 1 + TARGET_BLOCKS, { what: 'the later buy reaching the relay', maxSteps: 20_000 });
+            await stepUntilTrue(() => walletBuys(l.sc).length === 1 && relaySends(l.sc) >= 1 + TARGET_BLOCKS, {
+                what: 'the later buy reaching the relay',
+                maxSteps: 20_000,
+            });
             l.sc.node.mine({ include: [walletBuys(l.sc)[0].hash] });
             await stepUntil(buy, { maxSteps: 20_000 });
             expect(buyRows(l.sc)).toMatchObject([{ status: 'pending', tx_hash: walletBuys(l.sc)[0].hash }]);
@@ -613,14 +682,21 @@ describe('T-24-11016: a hard-killed buy whose position closed before its trades 
             expect(l.sc.node.succeeded(buyHash)).toBe(true);
             // The price falls only after the exit monitor took its entry price and polled once (a dump
             // before that would become its entry price).
-            await untilReal(() => childOp(child, 'buy.intent.armed-in-memory') && childOp(child, 'exit.monitor.started') && childOp(child, 'exit.poll.cycle'), 90_000, 'the landed buy armed under its intent identity while its trades row is refused, and its exit monitor polling', child);
+            await untilReal(
+                () => childOp(child, 'buy.intent.armed-in-memory') && childOp(child, 'exit.monitor.started') && childOp(child, 'exit.poll.cycle'),
+                90_000,
+                'the landed buy armed under its intent identity while its trades row is refused, and its exit monitor polling',
+                child,
+            );
             expect(buyRows(l.sc)).toEqual([]);
             // The sell side, from the amount the buy really paid the wallet; then the price falls.
             installSellPath(l.sc, { bought: await walletTokenBalance(l.sc) });
             await foreignTrade(l.sc, { sellTokens: (l.sc.reserves.token * 3n) / 10n });
             const closed = (): boolean => {
                 const [i] = intents(l.sc);
-                return i?.state === 'landed' && (i.resolution_reason ?? '').startsWith('closed-before-row: ') && childOp(child, 'buy.intent.closed-records-retry');
+                return (
+                    i?.state === 'landed' && (i.resolution_reason ?? '').startsWith('closed-before-row: ') && childOp(child, 'buy.intent.closed-records-retry')
+                );
             };
             await driveChainReal(l.sc, closed, 120_000, 'the position closing under its intent identity and its closed-record writer failing', child);
 
@@ -655,18 +731,34 @@ describe('T-24-11016: a hard-killed buy whose position closed before its trades 
             await stepUntilTrue(() => intents(l.sc)[0]?.trade_id !== null, { what: 'the boot writing the closed records', maxSteps: 20_000 });
             await stepFor(24_000);
 
-            const rows = l.sc.graph.db.prepare('SELECT id, action, status, tx_hash, buy_trade_id FROM trades WHERE token = ? ORDER BY id').all(l.sc.token.toLowerCase()) as Array<{ id: number; action: string; status: string; tx_hash: string; buy_trade_id: number | null }>;
+            const rows = l.sc.graph.db
+                .prepare('SELECT id, action, status, tx_hash, buy_trade_id FROM trades WHERE token = ? ORDER BY id')
+                .all(l.sc.token.toLowerCase()) as Array<{ id: number; action: string; status: string; tx_hash: string; buy_trade_id: number | null }>;
             const buyId = rows[0]?.id;
             expect(rows).toEqual([
                 { id: buyId, action: 'buy', status: 'sold', tx_hash: buyHash, buy_trade_id: null },
                 { id: expect.any(Number), action: 'sell', status: 'sold', tx_hash: sellHash, buy_trade_id: buyId },
             ]);
             expect(intents(l.sc)).toMatchObject([{ id: left.id, state: 'landed', trade_id: buyId, resolution_reason: `closed-before-row: ${sellHash}` }]);
-            expect(l.sc.graph.db.prepare("SELECT count(*) AS n FROM buy_intents WHERE state IN ('claimed', 'signed', 'held-receipt-pending')").get()).toEqual({ n: 0 });
+            expect(l.sc.graph.db.prepare("SELECT count(*) AS n FROM buy_intents WHERE state IN ('claimed', 'signed', 'held-receipt-pending')").get()).toEqual({
+                n: 0,
+            });
             expect(tracked(l.sc, r.fromAlert)).toEqual(NOTHING_TRACKED);
-            expect(recordedLogs().slice(r.fromLog).filter((x) => x.obj?.op === 'buy.intent.closed-before-row.boot')).toHaveLength(1);
-            expect(recordedLogs().slice(r.fromLog).filter((x) => x.obj?.op === 'buy.intent.closed-records-written')).toHaveLength(1);
-            expect(recordedLogs().slice(r.fromLog).some((x) => x.obj?.op === 'buy.intent.landed-not-ours')).toBe(false);
+            expect(
+                recordedLogs()
+                    .slice(r.fromLog)
+                    .filter((x) => x.obj?.op === 'buy.intent.closed-before-row.boot'),
+            ).toHaveLength(1);
+            expect(
+                recordedLogs()
+                    .slice(r.fromLog)
+                    .filter((x) => x.obj?.op === 'buy.intent.closed-records-written'),
+            ).toHaveLength(1);
+            expect(
+                recordedLogs()
+                    .slice(r.fromLog)
+                    .some((x) => x.obj?.op === 'buy.intent.landed-not-ours'),
+            ).toBe(false);
             expect(alertsWith('[CLOSED POSITION RECORDED]', r.fromAlert)).toHaveLength(1);
             // The loss of the stop-loss sale counts in the daily loss (the threat: it went missing there).
             const risk = await import('../../src/riskManager');
@@ -694,74 +786,120 @@ describe('T-24-11016: a hard-killed buy whose position closed before its trades 
 // fixtures/buyKillChild.ts (one eth buy through the handler) does not run. The intent row is read
 // right after the restart, before the reconcile, so a teardown that resolved it would fail the case.
 describe('KP-takeover (D-57): a buy whose settling nonce an anti-rug sell took over, killed before it resolves its intent', () => {
-    it('KP-takeover: after the restart reconcileBuyIntents resolves the intent not-landed (preempted-by-antirug), writes no trades row for it, sends no landed-not-ours alert, and a later event for the token buys', { timeout: 60_000 }, async () => {
-        const { secondV2Launch } = await import('./triage/fixtures/AUD-TX-002-two-tokens');
-        const { buyAndMine, buyRow, listen, waitAntiRugArmed } = await import('./triage/fixtures/AUD-EXIT-002-position');
-        const { installSellPath } = await import('./triage/fixtures/AUD-EXIT-001-sell-path');
-        const { v3AmountOut } = await import('./harness/world');
-        const sc = await createScenario({ chain: 'base', dexType: 'v3', db: { file: createTempDbFile() }, overrides: { BASE_ANTIRUG_LIVE_EXECUTE: 'true' } });
-        const wallet = sc.wallet.address.toLowerCase();
-        const held = new Set<string>();
-        const accepted = (): string[] => sc.node.submitted.filter((s) => s.route === 'public' && s.status === 'accepted' && (s.tx.from ?? '').toLowerCase() === wallet && !held.has(s.hash)).map((s) => s.hash);
-        const drive = async (forMs: number, until?: () => boolean): Promise<void> => {
-            const end = Date.now() + forMs;
-            while (Date.now() < end && !(until?.() ?? false)) {
-                await stepFor(2_000, 50);
-                sc.node.mine({ include: accepted() });
-            }
-        };
-        await listen(sc);
-        const { buy: tBuy } = await buyAndMine(sc);
-        await waitAntiRugArmed(sc);
-        const tRow = buyRow(sc);
-        if (!tRow || tRow.status !== 'pending') throw new Error(`no pending buy row for T (${JSON.stringify(tRow)})`);
-        installSellPath(sc, { bought: v3AmountOut(tBuy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
-        sc.node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
-        const u = secondV2Launch(sc);
-        await u.listen();
-        await drive(31_000);
-        const fromU = sc.node.submitted.length;
-        const uSends = (): typeof sc.node.submitted => sc.node.submitted.slice(fromU).filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() === u.dex.routerAddress.toLowerCase());
-        await u.fire();
-        await stepUntilTrue(() => uSends().length === 1, { what: 'the snipe buy of U', maxSteps: 20_000 });
-        const buy = uSends()[0];
-        held.add(buy.hash);
-        await drive(5_000);
-        const takeoverOf = (): (typeof sc.node.submitted)[number] | undefined => sc.node.submitted.find((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.nonce === buy.tx.nonce && s.hash !== buy.hash);
-        // The kill point: the first receipt read once the takeover transaction reached the node.
-        const hold = sc.node.hold('eth_getTransactionReceipt', { after: () => takeoverOf() !== undefined });
-        const { triggerAntiRugExit } = await import('../../src/anti-rug/exitTrigger');
-        void triggerAntiRugExit(sc.ctx, sc.dex, sc.token, sc.feeTier, { kind: 'trade', tradeId: tRow.id }, { verdict: 'unsafe', reason: 'three-signal-trigger', signals: { lpRemovedPct: 80, destination: DEAD, allowlistHit: 'unsafe', sellSimSlippagePct: 90, v2ReservePctBelow: null } }).catch(() => undefined);
-        await drive(60_000, () => hold.parkedNow > 0);
-        expect(hold.parkedNow).toBeGreaterThan(0);
-        const takeover = takeoverOf()!;
-        if (sc.node.statusOf(takeover.hash) !== 'mined') sc.node.mine({ include: [takeover.hash] });
-        expect(sc.node.statusOf(takeover.hash)).toBe('mined');
-        // Durable before broadcast: the intent row already holds the takeover hash, tagged.
-        const before = intents(sc).find((i) => i.nonce === buy.tx.nonce)!;
-        expect(before.state).toBe('signed');
-        expect((JSON.parse(before.signed_hashes) as Array<{ hash: string; takeover?: { by: string } }>).filter((h) => h.takeover).map((h) => h.hash)).toEqual([takeover.hash]);
+    it(
+        'KP-takeover: after the restart reconcileBuyIntents resolves the intent not-landed (preempted-by-antirug), writes no trades row for it, sends no landed-not-ours alert, and a later event for the token buys',
+        { timeout: 60_000 },
+        async () => {
+            const { secondV2Launch } = await import('./triage/fixtures/AUD-TX-002-two-tokens');
+            const { buyAndMine, buyRow, listen, waitAntiRugArmed } = await import('./triage/fixtures/AUD-EXIT-002-position');
+            const { installSellPath } = await import('./triage/fixtures/AUD-EXIT-001-sell-path');
+            const { v3AmountOut } = await import('./harness/world');
+            const sc = await createScenario({
+                chain: 'base',
+                dexType: 'v3',
+                db: { file: createTempDbFile() },
+                overrides: { BASE_ANTIRUG_LIVE_EXECUTE: 'true' },
+            });
+            const wallet = sc.wallet.address.toLowerCase();
+            const held = new Set<string>();
+            const accepted = (): string[] =>
+                sc.node.submitted
+                    .filter((s) => s.route === 'public' && s.status === 'accepted' && (s.tx.from ?? '').toLowerCase() === wallet && !held.has(s.hash))
+                    .map((s) => s.hash);
+            const drive = async (forMs: number, until?: () => boolean): Promise<void> => {
+                const end = Date.now() + forMs;
+                while (Date.now() < end && !(until?.() ?? false)) {
+                    await stepFor(2_000, 50);
+                    sc.node.mine({ include: accepted() });
+                }
+            };
+            await listen(sc);
+            const { buy: tBuy } = await buyAndMine(sc);
+            await waitAntiRugArmed(sc);
+            const tRow = buyRow(sc);
+            if (!tRow || tRow.status !== 'pending') throw new Error(`no pending buy row for T (${JSON.stringify(tRow)})`);
+            installSellPath(sc, { bought: v3AmountOut(tBuy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
+            sc.node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
+            const u = secondV2Launch(sc);
+            await u.listen();
+            await drive(31_000);
+            const fromU = sc.node.submitted.length;
+            const uSends = (): typeof sc.node.submitted =>
+                sc.node.submitted
+                    .slice(fromU)
+                    .filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() === u.dex.routerAddress.toLowerCase());
+            await u.fire();
+            await stepUntilTrue(() => uSends().length === 1, { what: 'the snipe buy of U', maxSteps: 20_000 });
+            const buy = uSends()[0];
+            held.add(buy.hash);
+            await drive(5_000);
+            const takeoverOf = (): (typeof sc.node.submitted)[number] | undefined =>
+                sc.node.submitted.find((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.nonce === buy.tx.nonce && s.hash !== buy.hash);
+            // The kill point: the first receipt read once the takeover transaction reached the node.
+            const hold = sc.node.hold('eth_getTransactionReceipt', { after: () => takeoverOf() !== undefined });
+            const { triggerAntiRugExit } = await import('../../src/anti-rug/exitTrigger');
+            void triggerAntiRugExit(
+                sc.ctx,
+                sc.dex,
+                sc.token,
+                sc.feeTier,
+                { kind: 'trade', tradeId: tRow.id },
+                {
+                    verdict: 'unsafe',
+                    reason: 'three-signal-trigger',
+                    signals: { lpRemovedPct: 80, destination: DEAD, allowlistHit: 'unsafe', sellSimSlippagePct: 90, v2ReservePctBelow: null },
+                },
+            ).catch(() => undefined);
+            await drive(60_000, () => hold.parkedNow > 0);
+            expect(hold.parkedNow).toBeGreaterThan(0);
+            const takeover = takeoverOf()!;
+            if (sc.node.statusOf(takeover.hash) !== 'mined') sc.node.mine({ include: [takeover.hash] });
+            expect(sc.node.statusOf(takeover.hash)).toBe('mined');
+            // Durable before broadcast: the intent row already holds the takeover hash, tagged.
+            const before = intents(sc).find((i) => i.nonce === buy.tx.nonce)!;
+            expect(before.state).toBe('signed');
+            expect(
+                (JSON.parse(before.signed_hashes) as Array<{ hash: string; takeover?: { by: string } }>).filter((h) => h.takeover).map((h) => h.hash),
+            ).toEqual([takeover.hash]);
 
-        await restartGraph(sc);
-        const atRestart = intents(sc).find((i) => i.nonce === buy.tx.nonce)!;
-        expect(atRestart.state).toBe('signed');
-        const fromLog = recordedLogs().length;
-        const fromAlert = recordedAlerts().length;
-        await stepUntil(sc.graph.bot.reconcileBuyIntents([sc.ctx]), { maxSteps: 20_000 });
-        const after = intents(sc).find((i) => i.id === atRestart.id)!;
-        expect({ state: after.state, reason: after.resolution_reason, trade: after.trade_id }).toEqual({ state: 'not-landed', reason: `preempted-by-antirug: ${takeover.hash}`, trade: null });
-        expect(recordedLogs().slice(fromLog).filter((l) => l.obj?.op === 'buy.intent.preempted-by-antirug').length).toBe(1);
-        expect((sc.graph.db.prepare('SELECT COUNT(*) AS n FROM trades WHERE token = ?').get(u.token) as { n: number }).n).toBe(0);
-        expect(recordedAlerts().slice(fromAlert).filter((a) => /landed-not-ours|LANDED NOT OURS|NOT OURS/i.test(a.message))).toEqual([]);
-        // A later event for U buys.
-        const fromAgain = sc.node.submitted.length;
-        const again = sc.graph.bot.handleNewPairForChain(sc.ctx, u.dex, u.token0, u.token1, u.pair);
-        let againDone = false;
-        void again.then(() => (againDone = true), () => (againDone = true));
-        await drive(120_000, () => againDone);
-        await stepUntil(again, { maxSteps: 20_000 });
-        const rebuy = sc.node.submitted.slice(fromAgain).filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() === u.dex.routerAddress.toLowerCase());
-        expect(rebuy.map((s) => sc.node.statusOf(s.hash))).toEqual(['mined']);
-        expect((sc.graph.db.prepare("SELECT COUNT(*) AS n FROM trades WHERE token = ? AND action = 'buy'").get(u.token) as { n: number }).n).toBe(1);
-    });
+            await restartGraph(sc);
+            const atRestart = intents(sc).find((i) => i.nonce === buy.tx.nonce)!;
+            expect(atRestart.state).toBe('signed');
+            const fromLog = recordedLogs().length;
+            const fromAlert = recordedAlerts().length;
+            await stepUntil(sc.graph.bot.reconcileBuyIntents([sc.ctx]), { maxSteps: 20_000 });
+            const after = intents(sc).find((i) => i.id === atRestart.id)!;
+            expect({ state: after.state, reason: after.resolution_reason, trade: after.trade_id }).toEqual({
+                state: 'not-landed',
+                reason: `preempted-by-antirug: ${takeover.hash}`,
+                trade: null,
+            });
+            expect(
+                recordedLogs()
+                    .slice(fromLog)
+                    .filter((l) => l.obj?.op === 'buy.intent.preempted-by-antirug').length,
+            ).toBe(1);
+            expect((sc.graph.db.prepare('SELECT COUNT(*) AS n FROM trades WHERE token = ?').get(u.token) as { n: number }).n).toBe(0);
+            expect(
+                recordedAlerts()
+                    .slice(fromAlert)
+                    .filter((a) => /landed-not-ours|LANDED NOT OURS|NOT OURS/i.test(a.message)),
+            ).toEqual([]);
+            // A later event for U buys.
+            const fromAgain = sc.node.submitted.length;
+            const again = sc.graph.bot.handleNewPairForChain(sc.ctx, u.dex, u.token0, u.token1, u.pair);
+            let againDone = false;
+            void again.then(
+                () => (againDone = true),
+                () => (againDone = true),
+            );
+            await drive(120_000, () => againDone);
+            await stepUntil(again, { maxSteps: 20_000 });
+            const rebuy = sc.node.submitted
+                .slice(fromAgain)
+                .filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() === u.dex.routerAddress.toLowerCase());
+            expect(rebuy.map((s) => sc.node.statusOf(s.hash))).toEqual(['mined']);
+            expect((sc.graph.db.prepare("SELECT COUNT(*) AS n FROM trades WHERE token = ? AND action = 'buy'").get(u.token) as { n: number }).n).toBe(1);
+        },
+    );
 });

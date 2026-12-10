@@ -221,7 +221,6 @@ vi.mock('../../src/utils/db', () => ({
 vi.mock('../../src/api/ws/broadcaster', () => ({
     broadcast: broadcastSpy,
     addClient: vi.fn(),
-    removeClient: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(0),
 }));
 
@@ -277,12 +276,7 @@ vi.mock('../../src/utils/logger', () => ({
 
 // Helper: raw http POST/GET against a mounted express app (matches
 // test/integration/api/controls.test.ts pattern).
-async function httpRequest(
-    app: express.Express,
-    method: 'GET' | 'POST',
-    path: string,
-    body?: unknown,
-): Promise<{ status: number; body: any }> {
+async function httpRequest(app: express.Express, method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ status: number; body: any }> {
     return new Promise((resolve, reject) => {
         const http = require('http');
         const server = app.listen(0, '127.0.0.1', () => {
@@ -486,15 +480,18 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
             maxCapital: '1.0',
             gasBuffer: '0.005',
             blockAgeToleranceSec: 300,
-            honeypotChecker: { deployedAddress: '0x0000000000000000000000000000000000000001', method: 'exactInputSingle', maxBuyTaxBps: 1000, maxSellTaxBps: 1000 },
+            honeypotChecker: {
+                deployedAddress: '0x0000000000000000000000000000000000000001',
+                method: 'exactInputSingle',
+                maxBuyTaxBps: 1000,
+                maxSellTaxBps: 1000,
+            },
             antiRug: {},
             allowlist: [],
             explorerUrl: 'https://etherscan.io',
         };
         buildChainRegistrySpy.mockReturnValue(new Map([['eth', chainShape]]));
-        getEnabledChainsSpy.mockImplementation((reg: Map<string, unknown>) =>
-            Array.from(reg.values()).filter((c: any) => c.enabled),
-        );
+        getEnabledChainsSpy.mockImplementation((reg: Map<string, unknown>) => Array.from(reg.values()).filter((c: any) => c.enabled));
         createChainContextSpy.mockImplementation((chain: any) => ({
             chain,
             httpProvider: {
@@ -522,7 +519,9 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
         vi.doMock('../../src/utils/db', () => {
             const stmt = { run: vi.fn(), get: vi.fn(), all: vi.fn().mockReturnValue([]) };
             return {
-                listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
+                listChainStops: { all: () => [] },
+                insertChainStop: { run: () => ({ changes: 1 }) },
+                deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
                 db: { prepare: vi.fn().mockReturnValue(stmt), pragma: vi.fn(), exec: vi.fn(), transaction: vi.fn().mockImplementation((fn: any) => fn) },
                 insertTrade: { run: vi.fn() },
                 // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -601,7 +600,6 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
         vi.doMock('../../src/api/ws/broadcaster', () => ({
             broadcast: vi.fn(),
             addClient: vi.fn(),
-            removeClient: vi.fn(),
             getClientCount: vi.fn().mockReturnValue(0),
         }));
         vi.doMock('../../src/utils/provider', () => ({
@@ -611,7 +609,6 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
             }),
             getWallet: vi.fn().mockReturnValue({ address: '0xWallet' }),
             getWsProvider: vi.fn().mockReturnValue(null),
-            removeWsProvider: vi.fn(),
         }));
         vi.doMock('../../src/utils/txManager', () => ({
             sendTxWithRetry: sendTxWithRetrySpy,
@@ -628,16 +625,6 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
         }));
         // Safety-bank: all checks pass so CP1 is the gate that catches the pause.
         vi.doMock('../../src/utils/tokenSafety', () => ({
-            checkTokenMetadata: vi.fn(),
-            isLiquidityLocked: vi.fn(),
-            simulateSwap: vi.fn(),
-            checkHoneypot: vi.fn(),
-            isBlacklistedToken: vi.fn(),
-            isLiquiditySufficient: vi.fn(),
-            isKnownBadToken: vi.fn(),
-            hasHighTransferTax: vi.fn(),
-            hasMaxWalletOrTxLimits: vi.fn(),
-            simulateSell: vi.fn(),
             isLiquidityLockedForChain: vi.fn().mockResolvedValue(true),
             simulateSwapForChain: vi.fn().mockResolvedValue(true),
             isLiquiditySufficientForChain: vi.fn().mockResolvedValue(true),
@@ -646,7 +633,6 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
             // hasHighTransferTaxForChain removed (plan 21.1-03): function deleted
             // from tokenSafety.ts; this mock entry was inert (false = allow).
             hasMaxWalletOrTxLimitsForChain: vi.fn().mockResolvedValue(false),
-            isBlacklistedTokenForChain: vi.fn().mockResolvedValue(false),
         }));
         vi.doMock('../../src/utils/honeypot', () => ({
             simulateHoneypotRoundtrip: vi.fn().mockResolvedValue({
@@ -713,13 +699,7 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
         const dex = { name: 'uniswap-v2', dexType: 'v2', factoryAddress: '0xFactory', routerAddress: '0xRouter' };
         const targetToken = '0xToken0000000000000000000000000000000000001';
 
-        await (bot as any).handleNewPairForChain(
-            ctx as any,
-            dex as any,
-            ctx.chain.wethAddress,
-            targetToken,
-            '0xPair',
-        );
+        await (bot as any).handleNewPairForChain(ctx as any, dex as any, ctx.chain.wethAddress, targetToken, '0xPair');
 
         // Observable (e): CP1 fires.
         const cp1Log = loggerInfoSpy.mock.calls.find(([fields]: any) => fields && fields.op === 'killswitch.cp1');

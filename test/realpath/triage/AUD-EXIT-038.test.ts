@@ -34,47 +34,64 @@ import { buyRow, opLogged } from './fixtures/AUD-EXIT-002-position';
 type Outcome = boolean | 'threw' | undefined;
 
 describe('AUD-EXIT-038: a live anti-rug dispatch that joins an upgrade whose first requester gave up gets no handoff', () => {
-    it('live-dispatch-joins-aborted-upgrade: the second anti-rug dispatch joins the pending upgrade of an aborted first one and is resolved false with no handoff', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true' } });
-        const { node } = sc;
-        const pos = await heldPosition(sc);
-        node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
-        const ref = { kind: 'trade' as const, tradeId: pos.tradeId };
-        const fromLog = recordedLogs().length;
-        const settle = (p: Promise<boolean>, set: (v: Outcome) => void): void => {
-            p.then((v) => set(v), () => set('threw'));
-        };
-        let routine: Outcome;
-        settle(sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', ref, 'triage AUD-EXIT-038'), (v) => (routine = v));
-        await stepUntilTrue(() => opLogged('exit.attempt.recorded', fromLog), { what: "the routine exit's first private attempt" });
+    it(
+        'live-dispatch-joins-aborted-upgrade: the second anti-rug dispatch joins the pending upgrade of an aborted first one and is resolved false with no handoff',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true' } });
+            const { node } = sc;
+            const pos = await heldPosition(sc);
+            node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
+            const ref = { kind: 'trade' as const, tradeId: pos.tradeId };
+            const fromLog = recordedLogs().length;
+            const settle = (p: Promise<boolean>, set: (v: Outcome) => void): void => {
+                p.then(
+                    (v) => set(v),
+                    () => set('threw'),
+                );
+            };
+            let routine: Outcome;
+            settle(sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', ref, 'triage AUD-EXIT-038'), (v) => (routine = v));
+            await stepUntilTrue(() => opLogged('exit.attempt.recorded', fromLog), { what: "the routine exit's first private attempt" });
 
-        // The first anti-rug dispatch upgrades the routine exit, then its watchdog gives up.
-        const first = new AbortController();
-        let firstResult: Outcome;
-        settle(sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'anti-rug', ref, 'triage AUD-EXIT-038 rug 1', { signal: first.signal }), (v) => (firstResult = v));
-        expect(opLogged('exit.antirug.upgrade-requested', fromLog)).toBe(true);
-        first.abort();
-        // The second (live) dispatch joins the pending upgrade.
-        const second = new AbortController();
-        let secondResult: Outcome;
-        settle(sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'anti-rug', ref, 'triage AUD-EXIT-038 rug 2', { signal: second.signal }), (v) => (secondResult = v));
+            // The first anti-rug dispatch upgrades the routine exit, then its watchdog gives up.
+            const first = new AbortController();
+            let firstResult: Outcome;
+            settle(
+                sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'anti-rug', ref, 'triage AUD-EXIT-038 rug 1', { signal: first.signal }),
+                (v) => (firstResult = v),
+            );
+            expect(opLogged('exit.antirug.upgrade-requested', fromLog)).toBe(true);
+            first.abort();
+            // The second (live) dispatch joins the pending upgrade.
+            const second = new AbortController();
+            let secondResult: Outcome;
+            settle(
+                sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'anti-rug', ref, 'triage AUD-EXIT-038 rug 2', { signal: second.signal }),
+                (v) => (secondResult = v),
+            );
 
-        await driveChain(sc, { mode: 'miss', until: () => routine !== undefined && firstResult !== undefined && secondResult !== undefined, what: 'the three exits returning' });
+            await driveChain(sc, {
+                mode: 'miss',
+                until: () => routine !== undefined && firstResult !== undefined && secondResult !== undefined,
+                what: 'the three exits returning',
+            });
 
-        // Precondition: the upgraded routine exit sold the position (its anti-rug fallback mined).
-        expect(routine).toBe(true);
-        expect(buyRow(sc)?.status).toBe('sold');
+            // Precondition: the upgraded routine exit sold the position (its anti-rug fallback mined).
+            expect(routine).toBe(true);
+            expect(buyRow(sc)?.status).toBe('sold');
 
-        // closes-finding: AUD-EXIT-038
-        fixedBug(ctx, 'AUD-EXIT-038', {
-            claim: 'live-dispatch-joins-aborted-upgrade',
-            correct: { handedOff: true, upgradeCancelled: false, liveDispatchResult: true },
-            actual: {
-                handedOff: opLogged('exit.antirug.handoff', fromLog),
-                upgradeCancelled: opLogged('exit.antirug.upgrade-cancelled', fromLog),
-                liveDispatchResult: secondResult,
-            },
-        });
-        expect(opLogged('exit.antirug.upgrade-rejoined', fromLog)).toBe(true);
-    });
+            // closes-finding: AUD-EXIT-038
+            fixedBug(ctx, 'AUD-EXIT-038', {
+                claim: 'live-dispatch-joins-aborted-upgrade',
+                correct: { handedOff: true, upgradeCancelled: false, liveDispatchResult: true },
+                actual: {
+                    handedOff: opLogged('exit.antirug.handoff', fromLog),
+                    upgradeCancelled: opLogged('exit.antirug.upgrade-cancelled', fromLog),
+                    liveDispatchResult: secondResult,
+                },
+            });
+            expect(opLogged('exit.antirug.upgrade-rejoined', fromLog)).toBe(true);
+        },
+    );
 });

@@ -85,7 +85,12 @@ describe('HARNESS-SELFTEST failNext http answers (plan 24-31)', () => {
         }
         expect(fault.fired).toBe(1);
         // Both calls of the batch reached the node.
-        expect(node.callLog.map((c) => c.method).filter((m) => m === 'eth_getBalance' || m === 'eth_blockNumber').sort()).toEqual(['eth_blockNumber', 'eth_getBalance']);
+        expect(
+            node.callLog
+                .map((c) => c.method)
+                .filter((m) => m === 'eth_getBalance' || m === 'eth_blockNumber')
+                .sort(),
+        ).toEqual(['eth_blockNumber', 'eth_getBalance']);
     });
 
     it('HARNESS-SELFTEST http-fault-arming: http with a JSON-RPC error, or an invalid status, is refused when armed', () => {

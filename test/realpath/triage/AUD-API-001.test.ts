@@ -47,7 +47,15 @@ import { encodeResult, labelAddress, revertReason } from '../harness/chain';
 import { fixedBug } from '../harness/fixedBug';
 import { createScenario, createTempDbFile, restartGraph, stepUntil, type Scenario } from '../harness/world';
 import type { Dashboard } from './fixtures/AUD-BUY-011-dashboard';
-import { dashboardOverrides, exitStatusOf, heldPosition, openDashboard, postDriven, sellsSince, type HeldPosition } from './fixtures/AUD-API-001-dashboard-sell';
+import {
+    dashboardOverrides,
+    exitStatusOf,
+    heldPosition,
+    openDashboard,
+    postDriven,
+    sellsSince,
+    type HeldPosition,
+} from './fixtures/AUD-API-001-dashboard-sell';
 import { ERC20, buyRow, opEntries } from './fixtures/AUD-EXIT-002-position';
 import { emergencyJobDriven } from './fixtures/AUD-API-004-emergency';
 
@@ -79,7 +87,11 @@ async function failedHeldPosition(): Promise<FailedHeld> {
     const revert = sc.node.failNext('eth_estimateGas', {
         selector: PUBLIC_FALLBACK_SWAP,
         to: sc.dex.routerAddress,
-        error: { code: 3, message: 'execution reverted: TransferHelper: TRANSFER_FROM_FAILED', data: revertReason('TransferHelper: TRANSFER_FROM_FAILED').revert },
+        error: {
+            code: 3,
+            message: 'execution reverted: TransferHelper: TRANSFER_FROM_FAILED',
+            data: revertReason('TransferHelper: TRANSFER_FROM_FAILED').revert,
+        },
     });
     // The operator's first press: the sell runs, its private attempts miss their slots, and the
     // public fallback swap is refused. The route's answer to this press is not this finding's.
@@ -106,28 +118,34 @@ describe('AUD-API-001: dashboard force-sell and emergency-sell skip a still-held
     // Plan 24-28 slice 4 (AUD-TESTI-042): the file's first case (it carries the first scenario's module load). Measured
     // on Node 22 (2026-11-23): 3.0 to 6.0 s alone; it reached the realpath project's 15 s default under load (15.05 to
     // 15.17 s, timed out). 60 s keeps four times that.
-    it('force-sell-skips-failed-held: after the catch path marks the position failed while its tokens are still held, force-sell answers 404 and sends no sell', { timeout: 60_000 }, async (ctx) => {
-        const { sc, dash, cookie, pos } = await failedHeldPosition();
-        const fromSubmit = sc.node.submitted.length;
-        const reply = await postDriven(sc, dash, `/api/controls/force-sell/${pos.tradeId}`, cookie, 'land');
-        const newSells = sellsSince(sc, fromSubmit);
+    it(
+        'force-sell-skips-failed-held: after the catch path marks the position failed while its tokens are still held, force-sell answers 404 and sends no sell',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const { sc, dash, cookie, pos } = await failedHeldPosition();
+            const fromSubmit = sc.node.submitted.length;
+            const reply = await postDriven(sc, dash, `/api/controls/force-sell/${pos.tradeId}`, cookie, 'land');
+            const newSells = sellsSince(sc, fromSubmit);
 
-        // closes-finding: AUD-API-001
-        fixedBug(ctx, 'AUD-API-001', {
-            claim: 'force-sell-skips-failed-held',
-            correct: { operatorSellReachesPosition: true },
-            actual: { operatorSellReachesPosition: newSells.length > 0 },
-        });
-        // Counterparts of the old pins (404, no send, still held): the route accepts the sell, one sell
-        // of the position is sent and lands, the sale is recorded and the wallet no longer holds it.
-        expect(reply).toEqual({ status: 200, body: { ok: true, tradeId: pos.tradeId, token: sc.token.toLowerCase(), chain: 'eth' } });
-        expect(sc.node.submitted.length).toBe(fromSubmit + 1);
-        expect(newSells.map((s) => sc.node.statusOf(s.hash))).toEqual(['mined']);
-        expect(sc.graph.db.prepare("SELECT action, status, tx_hash FROM trades WHERE action != 'buy'").all()).toEqual([{ action: 'sell', status: 'sold', tx_hash: newSells[0].hash }]);
-        expect(buyRow(sc)?.status).toBe('sold');
-        expect(await heldBalance(sc)).toBe(0n);
-        expect(recordedLogs().some((l) => l.msg === 'Cleared exit timers for force sell' && l.bindings.tradeId === pos.tradeId)).toBe(true);
-    });
+            // closes-finding: AUD-API-001
+            fixedBug(ctx, 'AUD-API-001', {
+                claim: 'force-sell-skips-failed-held',
+                correct: { operatorSellReachesPosition: true },
+                actual: { operatorSellReachesPosition: newSells.length > 0 },
+            });
+            // Counterparts of the old pins (404, no send, still held): the route accepts the sell, one sell
+            // of the position is sent and lands, the sale is recorded and the wallet no longer holds it.
+            expect(reply).toEqual({ status: 200, body: { ok: true, tradeId: pos.tradeId, token: sc.token.toLowerCase(), chain: 'eth' } });
+            expect(sc.node.submitted.length).toBe(fromSubmit + 1);
+            expect(newSells.map((s) => sc.node.statusOf(s.hash))).toEqual(['mined']);
+            expect(sc.graph.db.prepare("SELECT action, status, tx_hash FROM trades WHERE action != 'buy'").all()).toEqual([
+                { action: 'sell', status: 'sold', tx_hash: newSells[0].hash },
+            ]);
+            expect(buyRow(sc)?.status).toBe('sold');
+            expect(await heldBalance(sc)).toBe(0n);
+            expect(recordedLogs().some((l) => l.msg === 'Cleared exit timers for force sell' && l.bindings.tradeId === pos.tradeId)).toBe(true);
+        },
+    );
 
     it('emergency-sell-skips-failed-held: after the catch path marks the position failed while its tokens are still held, emergency-sell answers "No open positions to sell" and sends no sell', async (ctx) => {
         const { sc, dash, cookie, pos } = await failedHeldPosition();
@@ -209,7 +227,11 @@ describe('AUD-API-001: the dashboard and the resume see a failed-held position a
         expect((sc.graph.dbModule.getResumeExitMonitorTrades.all() as Array<{ id: number }>).map((r) => r.id)).toEqual([]);
         expect(sc.graph.db.prepare('SELECT * FROM trades ORDER BY id').all()).toEqual(tradesBefore);
         expect(opEntries('resume.closed-zero-balance')).toEqual([]);
-        expect(recordedAlerts().slice(fromAlert).filter((a) => String(a.message).includes('zero balance at resume'))).toEqual([]);
+        expect(
+            recordedAlerts()
+                .slice(fromAlert)
+                .filter((a) => String(a.message).includes('zero balance at resume')),
+        ).toEqual([]);
         // The close itself refuses a position that is not open.
         expect(() => sc.graph.dbModule.closeZeroBalancePosition(buyId)).toThrow(/not an open position/);
         expect(sc.graph.db.prepare('SELECT * FROM trades ORDER BY id').all()).toEqual(tradesBefore);

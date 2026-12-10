@@ -69,7 +69,9 @@ vi.doMock('../../src/utils/db', () => {
     const stmt = { run: dbStmtRunMock, get: dbStmtGetMock, all: dbStmtAllMock };
     dbPrepareMock.mockReturnValue(stmt);
     return {
-        listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
+        listChainStops: { all: () => [] },
+        insertChainStop: { run: () => ({ changes: 1 }) },
+        deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
         db: {
             prepare: dbPrepareMock,
             pragma: vi.fn(),
@@ -155,7 +157,6 @@ vi.doMock('../../src/telegramListener', () => ({
 vi.doMock('../../src/api/ws/broadcaster', () => ({
     broadcast: broadcastMock,
     addClient: vi.fn(),
-    removeClient: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(0),
 }));
 
@@ -168,7 +169,6 @@ vi.doMock('../../src/utils/provider', () => ({
     // test, and since 24-06 (D-08) the boot reads the signing wallet's address for its owner step.
     getWallet: () => ({ address: '0xWallet' }),
     getWsProvider: vi.fn().mockReturnValue(null),
-    removeWsProvider: vi.fn(),
 }));
 
 vi.doMock('../../src/utils/txManager', () => ({
@@ -247,9 +247,7 @@ function rearmAllMocks() {
         registry.set('eth', defaultChain());
         return registry;
     });
-    getEnabledChainsMock.mockReset().mockImplementation((registry: Map<string, unknown>) =>
-        Array.from(registry.values()).filter((c: any) => c.enabled),
-    );
+    getEnabledChainsMock.mockReset().mockImplementation((registry: Map<string, unknown>) => Array.from(registry.values()).filter((c: any) => c.enabled));
     createChainContextMock.mockReset().mockImplementation((chain: any) => {
         callOrder.push('createChainContext');
         return {
@@ -337,5 +335,13 @@ describe('preflight() invocation', () => {
         expect(preflightMock).toHaveBeenCalledTimes(1);
         expect(exitSpy).not.toHaveBeenCalled();
         expect(createChainContextMock).toHaveBeenCalledTimes(1);
+        // Plan 25-18 (CLEAN-03): the bot passes its own alpha-drop handlers to the listener, the same
+        // function objects it exports (alphaDrop no longer imports the bot to reach them).
+        expect(startTelegramListenerMock).toHaveBeenCalledTimes(1);
+        const handlers = startTelegramListenerMock.mock.calls[0][1].alphaDropHandlers;
+        expect(Object.keys(handlers).sort()).toEqual(['handleNewPairForChain', 'handleNewV3PoolForChain', 'v3LiquidityGate']);
+        expect(handlers.handleNewPairForChain).toBe(bot.handleNewPairForChain);
+        expect(handlers.handleNewV3PoolForChain).toBe(bot.handleNewV3PoolForChain);
+        expect(handlers.v3LiquidityGate).toBe(bot.v3LiquidityGate);
     });
 });

@@ -50,7 +50,19 @@
 import { describe, expect, it, onTestFailed } from 'vitest';
 import { spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
 import { fixedBug } from '../harness/fixedBug';
-import { CHILD_TIMEOUT_MS, CORRECT, TEST_TIMEOUT_MS, actualOf, classify, describeRun, expectRailedLoopbackOnly, hasMarker, markerLine, newCaseId, stdoutLines } from './fixtures/crashRun';
+import {
+    CHILD_TIMEOUT_MS,
+    CORRECT,
+    TEST_TIMEOUT_MS,
+    actualOf,
+    classify,
+    describeRun,
+    expectRailedLoopbackOnly,
+    hasMarker,
+    markerLine,
+    newCaseId,
+    stdoutLines,
+} from './fixtures/crashRun';
 
 const FIXTURE = 'test/realpath/triage/fixtures/hostHeaderCrash.ts';
 const SIGNAL = 'TypeError: Invalid URL';
@@ -88,7 +100,13 @@ describe('AUD-API-008: one malformed Host header on an upgrade request ends the 
         expect(stdoutLines(r).filter((l) => l.includes('"op":"api.ws.upgrade-rejected"') && l.includes('malformed-url-or-host'))).toHaveLength(1 + 5);
         // No socket leak after N malformed requests: each answered 400 and closed by the server, and
         // the process holds as many TCP handles after them as before.
-        const leak = JSON.parse((markerLine(r, 'LEAK_CHECK') ?? 'LEAK_CHECK null').slice('LEAK_CHECK '.length)) as { requests: number; answered400: number; closedByServer: number; tcpBefore: number; tcpAfter: number } | null;
+        const leak = JSON.parse((markerLine(r, 'LEAK_CHECK') ?? 'LEAK_CHECK null').slice('LEAK_CHECK '.length)) as {
+            requests: number;
+            answered400: number;
+            closedByServer: number;
+            tcpBefore: number;
+            tcpAfter: number;
+        } | null;
         expect(leak).not.toBeNull();
         expect(leak).toMatchObject({ requests: 5, answered400: 5, closedByServer: 5 });
         expect(leak!.tcpAfter).toBe(leak!.tcpBefore);
@@ -103,17 +121,21 @@ describe('AUD-API-008: one malformed Host header on an upgrade request ends the 
         expect(r.stderr).not.toContain(SIGNAL);
     });
 
-    it('contained: with process handlers installed, the same request is answered 400 and closed at the source, so nothing reaches the handlers', { timeout: TEST_TIMEOUT_MS }, () => {
-        const r = runMode('contained');
-        expectReached(r);
-        expect(r.stdout).toContain('UNHANDLED_LISTENERS 1');
-        // Old -> new (24-06): "the fault reaches the process handler (CONTAINED uncaughtException with
-        // the signal), and the request is neither answered nor closed (survived-work-pending, no
-        // RAW_RESPONSE, no RAW_SOCKET_CLOSED)" and the "looks fixed" guard throw -> no CONTAINED line,
-        // the request answered 400 and closed, survived.
-        expect(stdoutLines(r).filter((l) => l.startsWith('CONTAINED '))).toEqual([]);
-        expect(markerLine(r, 'RAW_RESPONSE')).toBe('RAW_RESPONSE HTTP/1.1 400 Bad Request');
-        expect(hasMarker(r, 'RAW_SOCKET_CLOSED')).toBe(true);
-        expect(classify(r)).toBe('survived');
-    });
+    it(
+        'contained: with process handlers installed, the same request is answered 400 and closed at the source, so nothing reaches the handlers',
+        { timeout: TEST_TIMEOUT_MS },
+        () => {
+            const r = runMode('contained');
+            expectReached(r);
+            expect(r.stdout).toContain('UNHANDLED_LISTENERS 1');
+            // Old -> new (24-06): "the fault reaches the process handler (CONTAINED uncaughtException with
+            // the signal), and the request is neither answered nor closed (survived-work-pending, no
+            // RAW_RESPONSE, no RAW_SOCKET_CLOSED)" and the "looks fixed" guard throw -> no CONTAINED line,
+            // the request answered 400 and closed, survived.
+            expect(stdoutLines(r).filter((l) => l.startsWith('CONTAINED '))).toEqual([]);
+            expect(markerLine(r, 'RAW_RESPONSE')).toBe('RAW_RESPONSE HTTP/1.1 400 Bad Request');
+            expect(hasMarker(r, 'RAW_SOCKET_CLOSED')).toBe(true);
+            expect(classify(r)).toBe('survived');
+        },
+    );
 });

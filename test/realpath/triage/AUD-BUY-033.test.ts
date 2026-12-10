@@ -52,7 +52,10 @@ function opLogged(op: string): boolean {
 async function listen(sc: Scenario): Promise<void> {
     await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
     await stepUntilTrue(
-        () => sc.node.subscriptions.some((s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === sc.dex.factoryAddress.toLowerCase()),
+        () =>
+            sc.node.subscriptions.some(
+                (s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === sc.dex.factoryAddress.toLowerCase(),
+            ),
         { what: 'the listener subscribing to the V3 factory' },
     );
 }
@@ -72,7 +75,9 @@ describe('AUD-BUY-033: a V3 snipe sends the whole amount as ETH value and never 
         expect(getAddress(tx.to!)).toBe(getAddress(dex.swapRouterAddress));
         const outer = SWAP_ROUTER_02.parseTransaction({ data: tx.data, value: tx.value });
         expect(outer?.name).toBe('multicall');
-        const inner = (outer!.args[1] as string[]).map((d) => SWAP_ROUTER_02.parseTransaction({ data: d, value: tx.value })?.name ?? `unknown ${d.slice(0, 10)}`);
+        const inner = (outer!.args[1] as string[]).map(
+            (d) => SWAP_ROUTER_02.parseTransaction({ data: d, value: tx.value })?.name ?? `unknown ${d.slice(0, 10)}`,
+        );
 
         // closes-finding: AUD-BUY-033
         fixedBug(ctx, 'AUD-BUY-033', {
@@ -96,9 +101,13 @@ describe('AUD-BUY-033: a V3 snipe sends the whole amount as ETH value and never 
         await stepFor(12_000);
         expect(node.mine({ include: [buy.hash] })).toBe(launch.block + 1);
         await stepUntilTrue(() => sc.graph.db.prepare('SELECT 1 FROM trades').get() !== undefined, { what: 'the trades row for the V3 buy', maxSteps: 20_000 });
-        const cursor = (): number | undefined => (sc.graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get('eth') as { b: number } | undefined)?.b;
+        const cursor = (): number | undefined =>
+            (sc.graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get('eth') as { b: number } | undefined)?.b;
         await stepUntilTrue(
-            () => opLogged('exit.monitor.started') && node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(sc.pair.toLowerCase())) && cursor() === node.head,
+            () =>
+                opLogged('exit.monitor.started') &&
+                node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(sc.pair.toLowerCase())) &&
+                cursor() === node.head,
             { what: 'the V3 position being armed' },
         );
     });

@@ -39,7 +39,9 @@ import { settleApproveAtBuy } from './triage/fixtures/AUD-EXIT-002-position';
 import { logger } from '../../src/utils/logger';
 import { sendTelegramAlert } from '../../src/utils/notifier';
 
-const ROUTER = new Interface(['function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)']);
+const ROUTER = new Interface([
+    'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
+]);
 
 function opLogged(op: string): boolean {
     return recordedLogs().some((l) => l.obj?.op === op);
@@ -74,7 +76,10 @@ async function driveBuy(opts: { holdSend?: boolean } = {}): Promise<{ sc: Scenar
     const { node, graph, ctx, dex } = sc;
     await graph.bot.startDexListener(ctx, dex, sc.registry);
     await stepUntilTrue(
-        () => node.subscriptions.some((s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === dex.factoryAddress.toLowerCase()),
+        () =>
+            node.subscriptions.some(
+                (s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === dex.factoryAddress.toLowerCase(),
+            ),
         { what: 'the listener subscribing to PairCreated on the factory' },
     );
     const held = opts.holdSend ? node.hold('eth_sendBundle') : null;
@@ -97,9 +102,13 @@ async function driveBuy(opts: { holdSend?: boolean } = {}): Promise<{ sc: Scenar
     await stepFor(12_000);
     node.mine({ include: [buyHash] });
     await stepUntilTrue(() => graph.db.prepare('SELECT 1 FROM trades').get() !== undefined, { what: 'the trades row for the buy' });
-    const cursor = (): number | undefined => (graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get('eth') as { b: number } | undefined)?.b;
+    const cursor = (): number | undefined =>
+        (graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get('eth') as { b: number } | undefined)?.b;
     await stepUntilTrue(
-        () => opLogged('exit.monitor.started') && node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(sc.pair.toLowerCase())) && cursor() === node.head,
+        () =>
+            opLogged('exit.monitor.started') &&
+            node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(sc.pair.toLowerCase())) &&
+            cursor() === node.head,
         { what: 'the position being armed (exit monitor, anti-rug subscription, block cursor)' },
     );
     return { sc, buyHash, submittedAt };
@@ -123,7 +132,8 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
         expect(getAddress(submit.to!)).toBe(getAddress(sc.dex.routerAddress));
 
         // The relay bodies that carried it: the simulation, then the bundle naming this transaction.
-        const relayIdx = (method: string): number => entries.findIndex((e) => e.kind === 'relay' && e.method === method && textOf(e.params).includes(submit.raw.slice(2)));
+        const relayIdx = (method: string): number =>
+            entries.findIndex((e) => e.kind === 'relay' && e.method === method && textOf(e.params).includes(submit.raw.slice(2)));
         const callBundleIdx = relayIdx('eth_callBundle');
         const sendBundleIdx = relayIdx('eth_sendBundle');
         expect(callBundleIdx).toBeGreaterThanOrEqual(0);
@@ -136,7 +146,14 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
         const insertIdx = entries.indexOf(inserts[0]);
         expect(insertIdx).toBeGreaterThan(submitIdx);
         expect(insertIdx).toBeGreaterThan(sendBundleIdx);
-        expect(inserts[0].row).toMatchObject({ token: sc.token.toLowerCase(), chain: 'eth', action: 'buy', tx_hash: buyHash, status: 'pending', pool_type: 'v2' });
+        expect(inserts[0].row).toMatchObject({
+            token: sc.token.toLowerCase(),
+            chain: 'eth',
+            action: 'buy',
+            tx_hash: buyHash,
+            status: 'pending',
+            pool_type: 'v2',
+        });
         // Plan 24-10 (AUD-DB-004, D-12): the trades row and its intent link are written in one
         // transaction (insertTradeAndLinkIntent), and the intent row was inserted before the relay bodies.
         expect(inserts[0].inTransaction).toBe(true);
@@ -204,11 +221,22 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
     it('RESEARCH Refinement 2: a REAL value round-trips exactly and an integer above 2^53 stays whole in the capture (real upsertExitState)', async () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const { db, dbModule } = sc.graph;
-        const tradeId = Number(db.prepare("INSERT INTO trades (token, chain, action) VALUES (?, 'eth', 'buy')").run('0x00000000000000000000000000000000000d0a02').lastInsertRowid);
+        const tradeId = Number(
+            db.prepare("INSERT INTO trades (token, chain, action) VALUES (?, 'eth', 'buy')").run('0x00000000000000000000000000000000000d0a02').lastInsertRowid,
+        );
         const entryPrice = 0.1 + 0.2; // 0.30000000000000004: a JSON-building SQL function would print 0.3
         const highWater = 1 / 3;
         const urgency = 9007199254740993n; // 2^53 + 1: a plain JS number would read 9007199254740992
-        const params = { tradeId, entryPrice, highWaterMark: highWater, trailingActivated: 0, partialTiersCompleted: '[]', originalTokenAmount: '1000000000000000000000', urgencyStartTs: urgency, volatilitySamples: '[]' };
+        const params = {
+            tradeId,
+            entryPrice,
+            highWaterMark: highWater,
+            trailingActivated: 0,
+            partialTiersCompleted: '[]',
+            originalTokenAmount: '1000000000000000000000',
+            urgencyStartTs: urgency,
+            volatilitySamples: '[]',
+        };
         dbModule.upsertExitState.run(params);
         dbModule.upsertExitState.run({ ...params, highWaterMark: 2 / 3 });
         const writes = dbEntries(sc.timeline.entries, 'exit_state');
@@ -239,13 +267,37 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const { db, dbModule } = sc.graph;
         const token = '0x00000000000000000000000000000000000a0c03';
-        const row = { token, chain: 'eth', action: 'buy', txHash: '0x' + '0c'.repeat(32), block: 1, timestamp: Math.floor(Date.now() / 1000), amountIn: '1', amountOut: '2', gasCost: '0', priceAtAction: 0, status: 'pending', poolType: 'v2', feeTier: null, dexName: 'uniswap-v2' };
+        const row = {
+            token,
+            chain: 'eth',
+            action: 'buy',
+            txHash: '0x' + '0c'.repeat(32),
+            block: 1,
+            timestamp: Math.floor(Date.now() / 1000),
+            amountIn: '1',
+            amountOut: '2',
+            gasCost: '0',
+            priceAtAction: 0,
+            status: 'pending',
+            poolType: 'v2',
+            feeTier: null,
+            dexName: 'uniswap-v2',
+        };
         // Made before installDbCapture runs on this connection again, as src/utils/db.ts would make
         // a module-level transaction at import (before loadGraph installs the capture).
         const atomic = db.transaction(() => {
             const info = dbModule.insertTrade.run(row);
             logger.info({ op: 'harness.inside-transaction' }, 'between the two writes');
-            dbModule.upsertExitState.run({ tradeId: Number(info.lastInsertRowid), entryPrice: 1, highWaterMark: 1, trailingActivated: 0, partialTiersCompleted: '[]', originalTokenAmount: '2', urgencyStartTs: 0, volatilitySamples: '[]' });
+            dbModule.upsertExitState.run({
+                tradeId: Number(info.lastInsertRowid),
+                entryPrice: 1,
+                highWaterMark: 1,
+                trailingActivated: 0,
+                partialTiersCompleted: '[]',
+                originalTokenAmount: '2',
+                urgencyStartTs: 0,
+                volatilitySamples: '[]',
+            });
             return info;
         });
         installDbCapture(db, sc.timeline);
@@ -258,7 +310,12 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
         const added = sc.timeline.entries.slice(before);
         // Plan 24-09 Task 9 (AUD-DB-013, D-21): the exit_state upsert also writes the buy row's
         // position_token_units in its own (nested) transaction, so a trades update follows the seed.
-        expect(added.map((e) => (e.kind === 'db' ? `db ${e.op} ${e.table}` : e.kind === 'op' ? `op ${e.op}` : e.kind))).toEqual(['db insert trades', 'op harness.inside-transaction', 'db insert exit_state', 'db update trades']);
+        expect(added.map((e) => (e.kind === 'db' ? `db ${e.op} ${e.table}` : e.kind === 'op' ? `op ${e.op}` : e.kind))).toEqual([
+            'db insert trades',
+            'op harness.inside-transaction',
+            'db insert exit_state',
+            'db update trades',
+        ]);
         const [tradeInsert, , exitInsert] = added as [DbEntry, TimelineEntry, DbEntry];
         expect(tradeInsert.inTransaction).toBe(true);
         expect(tradeInsert.row).toMatchObject({ id: BigInt(stored.id), token, status: 'pending' });
@@ -270,7 +327,11 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
         expect(() => assertNoViolations()).not.toThrow();
         // A later autocommit write still lands after them, as before.
         dbModule.updateTradeStatus.run('failed', token, 'eth');
-        expect(dbEntries(sc.timeline.entries, 'trades').map((e) => [e.op, e.inTransaction])).toEqual([['insert', true], ['update', true], ['update', false]]);
+        expect(dbEntries(sc.timeline.entries, 'trades').map((e) => [e.op, e.inTransaction])).toEqual([
+            ['insert', true],
+            ['update', true],
+            ['update', false],
+        ]);
     });
 
     it('WR-05: a db.transaction that rolls back, even under a catch that swallows everything, leaves no entry and no violation', async () => {
@@ -342,7 +403,9 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
         sc.graph.dbModule.closeDb();
         expect(db.open).toBe(false);
         expect(dbEntries(sc.timeline.entries, 'trades')).toEqual([]);
-        expect(() => assertNoViolations()).toThrow(/capture violation: an insert on table trades was written inside a transaction that was still open when the connection closed/);
+        expect(() => assertNoViolations()).toThrow(
+            /capture violation: an insert on table trades was written inside a transaction that was still open when the connection closed/,
+        );
         expect(takeViolations()).toEqual([{ kind: 'db-transaction-open', table: 'trades', op: 'insert' }]);
         expect(() => assertNoViolations()).not.toThrow();
     });
@@ -381,7 +444,9 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
         expect(logs.some((l) => l.msg === 'Preflight passed' && l.level === 'info' && l.obj === undefined)).toBe(true);
         expect(logs.some((l) => l.msg === 'a decision line with fields but no op' && l.level === 'warn' && l.obj?.token === '0xabc')).toBe(true);
         const added = sc.timeline.entries.slice(before);
-        expect(added).toEqual([{ kind: 'op', level: 'info', op: 'harness.selftest', msg: 'an op line', fields: { op: 'harness.selftest', n: 1 }, bindings: {}, at: Date.now() }]);
+        expect(added).toEqual([
+            { kind: 'op', level: 'info', op: 'harness.selftest', msg: 'an op line', fields: { op: 'harness.selftest', n: 1 }, bindings: {}, at: Date.now() },
+        ]);
         expect(textOf(sc.timeline.entries)).not.toContain('Preflight passed');
         expect(textOf(sc.timeline.entries)).not.toContain('a decision line with fields but no op');
     });
@@ -395,7 +460,7 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
         expect(alert.chain).toBe('eth');
         const text = alert.message as string;
         expect(text.startsWith('*New Token Detected!*\nSymbol: `RPLT`\nDecimals: `18`\n')).toBe(true);
-        expect(text).toContain('\nLocked: `Yes`\nHoneypot: `No`\n');
+        expect(text).toContain('\nLocked: `Yes`\nHoneypot check: `passed (on-chain-contract)`\n');
         expect(text).toContain(`Token: [\`${sc.token}\`](${sc.ctx.chain.explorerUrl}/token/${sc.token})`);
         expect(text).toContain(`Pair: [\`${sc.pair}\`](${sc.ctx.chain.explorerUrl}/address/${sc.pair})`);
         // Alerts never feed the recording (AC-20; plan 23-20's secret scan relies on it).
@@ -427,20 +492,33 @@ describe('realpath harness: the known-bug marker (plan 23-02 Task 2, D-07, D-08)
 
     it('D-07: still broken exactly as recorded passes and records the proof on task meta, BigInt as text', (ctx) => {
         knownBug(ctx, 'HARNESS-SELFTEST', { claim: 'selftest-still-broken', correct: { owed: 5n }, observed: { owed: 4n }, actual: { owed: 4n }, ...plain });
-        const expected = [{ id: 'HARNESS-SELFTEST', claim: 'selftest-still-broken', expected: { owed: '5' }, actual: { owed: '4' }, expectedPlain: 'Five units are owed.', actualPlain: 'Four units are owed.' }];
+        const expected = [
+            {
+                id: 'HARNESS-SELFTEST',
+                claim: 'selftest-still-broken',
+                expected: { owed: '5' },
+                actual: { owed: '4' },
+                expectedPlain: 'Five units are owed.',
+                actualPlain: 'Four units are owed.',
+            },
+        ];
         expect(ctx.task.meta.knownBugs).toEqual(expected);
         // What the JSON reporter writes (E10): the stored record survives JSON as is.
         expect(JSON.parse(JSON.stringify(ctx.task.meta)).knownBugs).toEqual(expected);
     });
 
     it('D-08: a marked value that now equals the correct one throws the looks-fixed message and records nothing', (ctx) => {
-        const e = thrown(() => knownBug(ctx, 'HARNESS-SELFTEST', { claim: 'selftest-fixed', correct: { owed: 5n }, observed: { owed: 4n }, actual: { owed: 5n }, ...plain }));
+        const e = thrown(() =>
+            knownBug(ctx, 'HARNESS-SELFTEST', { claim: 'selftest-fixed', correct: { owed: 5n }, observed: { owed: 4n }, actual: { owed: 5n }, ...plain }),
+        );
         expect(e.message).toBe('HARNESS-SELFTEST now behaves correctly: remove this marker (it looks fixed)');
         expect(ctx.task.meta.knownBugs).toBeUndefined();
     });
 
     it('D-07: any third value fails with the failure-changed message and records nothing', (ctx) => {
-        const e = thrown(() => knownBug(ctx, 'HARNESS-SELFTEST', { claim: 'selftest-changed', correct: { owed: 5n }, observed: { owed: 4n }, actual: { owed: 3n }, ...plain }));
+        const e = thrown(() =>
+            knownBug(ctx, 'HARNESS-SELFTEST', { claim: 'selftest-changed', correct: { owed: 5n }, observed: { owed: 4n }, actual: { owed: 3n }, ...plain }),
+        );
         expect(e.message.startsWith('HARNESS-SELFTEST: the failure changed from what was recorded')).toBe(true);
         expect(e.message).toContain('3n');
         expect(e.message).toContain('4n');
@@ -448,8 +526,22 @@ describe('realpath harness: the known-bug marker (plan 23-02 Task 2, D-07, D-08)
     });
 
     it('AC-11: a shared-cause file calls the marker once per claim, and task meta holds both entries', (ctx) => {
-        knownBug(ctx, 'HARNESS-SELFTEST', { claim: 'selftest-first-claim', correct: 'locked', observed: 'unlocked', actual: 'unlocked', expectedPlain: 'The pair reads locked.', actualPlain: 'The pair reads unlocked.' });
-        knownBug(ctx, 'HARNESS-SELFTEST', { claim: 'selftest-second-claim', correct: [1n, 2n], observed: [1n], actual: [1n], expectedPlain: 'Two transactions are sent.', actualPlain: 'One transaction is sent.' });
+        knownBug(ctx, 'HARNESS-SELFTEST', {
+            claim: 'selftest-first-claim',
+            correct: 'locked',
+            observed: 'unlocked',
+            actual: 'unlocked',
+            expectedPlain: 'The pair reads locked.',
+            actualPlain: 'The pair reads unlocked.',
+        });
+        knownBug(ctx, 'HARNESS-SELFTEST', {
+            claim: 'selftest-second-claim',
+            correct: [1n, 2n],
+            observed: [1n],
+            actual: [1n],
+            expectedPlain: 'Two transactions are sent.',
+            actualPlain: 'One transaction is sent.',
+        });
         const bugs = ctx.task.meta.knownBugs!;
         expect(bugs).toHaveLength(2);
         expect(bugs.map((b) => [b.id, b.claim, b.expected, b.actual])).toEqual([
@@ -459,10 +551,16 @@ describe('realpath harness: the known-bug marker (plan 23-02 Task 2, D-07, D-08)
     });
 
     it('D-07: a malformed marker is refused before any assertion (claim not kebab-case, correct equal to observed, a repeated claim)', (ctx) => {
-        expect(thrown(() => knownBug(ctx, 'HARNESS-SELFTEST', { claim: 'Not Kebab', correct: 1, observed: 2, actual: 2, ...plain })).message).toMatch(/claim must be a short kebab-case literal/);
-        expect(thrown(() => knownBug(ctx, 'HARNESS-SELFTEST', { claim: 'selftest-same', correct: 2, observed: 2, actual: 2, ...plain })).message).toMatch(/correct and observed are equal/);
+        expect(thrown(() => knownBug(ctx, 'HARNESS-SELFTEST', { claim: 'Not Kebab', correct: 1, observed: 2, actual: 2, ...plain })).message).toMatch(
+            /claim must be a short kebab-case literal/,
+        );
+        expect(thrown(() => knownBug(ctx, 'HARNESS-SELFTEST', { claim: 'selftest-same', correct: 2, observed: 2, actual: 2, ...plain })).message).toMatch(
+            /correct and observed are equal/,
+        );
         knownBug(ctx, 'HARNESS-SELFTEST', { claim: 'selftest-once', correct: 1, observed: 2, actual: 2, ...plain });
-        expect(thrown(() => knownBug(ctx, 'HARNESS-SELFTEST', { claim: 'selftest-once', correct: 1, observed: 2, actual: 2, ...plain })).message).toMatch(/claim selftest-once is already recorded in this test/);
+        expect(thrown(() => knownBug(ctx, 'HARNESS-SELFTEST', { claim: 'selftest-once', correct: 1, observed: 2, actual: 2, ...plain })).message).toMatch(
+            /claim selftest-once is already recorded in this test/,
+        );
         expect(ctx.task.meta.knownBugs?.map((b) => b.claim)).toEqual(['selftest-once']);
     });
 
@@ -472,7 +570,15 @@ describe('realpath harness: the known-bug marker (plan 23-02 Task 2, D-07, D-08)
                 throw new TypeError('a broken value, not the bug');
             },
         };
-        const e = thrown(() => knownBug(ctx, 'HARNESS-SELFTEST', { claim: 'selftest-broken-value', correct: { owed: 5n }, observed: { owed: 4n }, actual: broken as { owed: bigint }, ...plain }));
+        const e = thrown(() =>
+            knownBug(ctx, 'HARNESS-SELFTEST', {
+                claim: 'selftest-broken-value',
+                correct: { owed: 5n },
+                observed: { owed: 4n },
+                actual: broken as { owed: bigint },
+                ...plain,
+            }),
+        );
         expect(e).toBeInstanceOf(TypeError);
         expect(e.message).toBe('a broken value, not the bug');
         expect(ctx.task.meta.knownBugs).toBeUndefined();
@@ -494,7 +600,11 @@ describe('realpath harness: the fixed-bug assertion (plan 24-02 Task 3, AC-68, A
     });
 
     it('BigInt correct and actual compare by value', (ctx) => {
-        fixedBug(ctx, 'HARNESS-SELFTEST', { claim: 'selftest-bigint-by-value', correct: { wei: 10n ** 18n, parts: [1n, 2n] }, actual: { wei: 1000000000000000000n, parts: [BigInt(1), BigInt('2')] } });
+        fixedBug(ctx, 'HARNESS-SELFTEST', {
+            claim: 'selftest-bigint-by-value',
+            correct: { wei: 10n ** 18n, parts: [1n, 2n] },
+            actual: { wei: 1000000000000000000n, parts: [BigInt(1), BigInt('2')] },
+        });
         expect(ctx.task.meta.fixedClaims).toEqual([{ id: 'HARNESS-SELFTEST', claim: 'selftest-bigint-by-value' }]);
     });
 

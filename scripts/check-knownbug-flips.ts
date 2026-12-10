@@ -45,12 +45,12 @@
 //       passes a flip an earlier commit of the range names; a --since that is not an ancestor of
 //       HEAD, or names no commit, exits 2 before any run. One PASS/FAIL line per case.
 //
-// Usage (Node 22.16.0 only, D-21):
-//   N22=/c/Users/jackc/AppData/Local/nvm/v22.16.0
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --head
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --head --since <task base sha>
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --report <file> [--since <sha>]
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --self-test
+// Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
+//   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --head
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --head --since <task base sha>
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --report <file> [--since <sha>]
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --self-test
 //
 // Output: one line per unnamed flip ("UNNAMED FLIP <ID> in <file> > <test>") and per plain failure
 // ("FAILED <file> > <test>: <first message line>"), then "FLIPS OK named=<ids> flipped=<ids>" or
@@ -66,10 +66,9 @@
 //
 // It never reads .env and never opens data/ (the wrapper only hashes it as raw bytes).
 
-if (process.versions.modules !== '127') {
-    console.error(`check-knownbug-flips requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}).`);
-    process.exit(2);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('check-knownbug-flips', { exitCode: 2 });
 
 import * as fs from 'fs';
 import * as os from 'os';
@@ -114,7 +113,8 @@ export interface Classified {
 
 /** Classifies a Vitest JSON report (`--reporter=json`): flips, plain failures and the realpath test count. */
 export function classifyReport(report: any, repoRoot: string): Classified {
-    if (!report || typeof report !== 'object' || !Array.isArray(report.testResults)) throw new UsageError('the report is not a Vitest JSON report (no testResults array)');
+    if (!report || typeof report !== 'object' || !Array.isArray(report.testResults))
+        throw new UsageError('the report is not a Vitest JSON report (no testResults array)');
     const rel = (abs: string) => {
         const r = path.isAbsolute(abs) ? path.relative(repoRoot, abs) : abs;
         return r.split(path.sep).join('/');
@@ -219,7 +219,10 @@ export function namedSince(bodies: string[]): string[] {
 export function fixesSince(repoRoot: string, since: string): { named: string[]; commits: number } {
     const list = gitRun(repoRoot, ['rev-list', '--no-merges', `${since}..HEAD`]);
     if (list.status !== 0) throw new UsageError(`git rev-list ${since.slice(0, 7)}..HEAD failed (exit ${list.status}): ${list.stderr}`);
-    const shas = list.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    const shas = list.stdout
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
     const bodies = shas.map((sha) => {
         const b = gitRun(repoRoot, ['log', '-1', '--format=%B', sha]);
         if (b.status !== 0) throw new UsageError(`git log -1 ${sha.slice(0, 7)} failed (exit ${b.status}): ${b.stderr}`);
@@ -253,7 +256,8 @@ export function runExitFailure(status: number | null, output: string, c: Classif
     const plain = output.replace(/\x1b\[[0-9;]*m/g, '');
     const banner = UNHANDLED_RE.exec(plain);
     if (banner) return `the wrapped realpath run exited ${status} and ${banner[0]}`;
-    if (c.flips.length === 0 && c.failures.length === 0) return `the wrapped realpath run exited ${status} but no failed test or file in the report accounts for it (an unhandled error, a teardown or a globalSetup failure)`;
+    if (c.flips.length === 0 && c.failures.length === 0)
+        return `the wrapped realpath run exited ${status} but no failed test or file in the report accounts for it (an unhandled error, a teardown or a globalSetup failure)`;
     return null;
 }
 
@@ -277,7 +281,13 @@ function runRealpath(repoRoot: string): { report: string; status: number | null;
         '--reporter=dot',
         `--outputFile=${report}`,
     ];
-    const r = cp.spawnSync(process.execPath, args, { cwd: repoRoot, encoding: 'utf8', windowsHide: true, maxBuffer: 512 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+    const r = cp.spawnSync(process.execPath, args, {
+        cwd: repoRoot,
+        encoding: 'utf8',
+        windowsHide: true,
+        maxBuffer: 512 * 1024 * 1024,
+        stdio: ['ignore', 'pipe', 'pipe'],
+    });
     if (r.error) throw new UsageError(`the wrapped realpath run could not start: ${r.error.message}`);
     const stdout = String(r.stdout ?? '');
     const stderr = String(r.stderr ?? '');
@@ -347,10 +357,27 @@ function selfTest(): number {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-flips-selftest-'));
     const results: [string, boolean, string][] = [];
     const file = (rel: string) => path.join(tmp, ...rel.split('/'));
-    const t = (title: string, status: string, msg = '') => ({ ancestorTitles: ['fixture'], title, fullName: `fixture ${title}`, status, failureMessages: msg ? [msg] : [] });
+    const t = (title: string, status: string, msg = '') => ({
+        ancestorTitles: ['fixture'],
+        title,
+        fullName: `fixture ${title}`,
+        status,
+        failureMessages: msg ? [msg] : [],
+    });
     const rep = (name: string, files: { rel: string; tests: any[]; status?: string; message?: string }[]) => {
         const p = path.join(tmp, `${name}.json`);
-        fs.writeFileSync(p, JSON.stringify({ numTotalTests: files.reduce((n, f) => n + f.tests.length, 0), testResults: files.map((f) => ({ name: file(f.rel), status: f.status ?? (f.tests.some((x) => x.status === 'failed') ? 'failed' : 'passed'), message: f.message ?? '', assertionResults: f.tests })) }));
+        fs.writeFileSync(
+            p,
+            JSON.stringify({
+                numTotalTests: files.reduce((n, f) => n + f.tests.length, 0),
+                testResults: files.map((f) => ({
+                    name: file(f.rel),
+                    status: f.status ?? (f.tests.some((x) => x.status === 'failed') ? 'failed' : 'passed'),
+                    message: f.message ?? '',
+                    assertionResults: f.tests,
+                })),
+            }),
+        );
         return classifyReport(readReport(p), tmp);
     };
     const kbFlip = 'Error: AUD-TX-001 now behaves correctly: remove this marker (it looks fixed)';
@@ -358,22 +385,60 @@ function selfTest(): number {
     try {
         const named = rep('named', [{ rel: 'test/realpath/triage/AUD-TX-001.test.ts', tests: [t('flips', 'failed', kbFlip), t('control', 'passed')] }]);
         const a = judgeFlips(named, ['AUD-TX-001']);
-        results.push(['a named flip passes (FLIPS OK flipped=AUD-TX-001)', a.code === 0 && a.lines.some((l) => l === 'FLIPS OK named=AUD-TX-001 flipped=AUD-TX-001'), a.lines.join(' | ')]);
+        results.push([
+            'a named flip passes (FLIPS OK flipped=AUD-TX-001)',
+            a.code === 0 && a.lines.some((l) => l === 'FLIPS OK named=AUD-TX-001 flipped=AUD-TX-001'),
+            a.lines.join(' | '),
+        ]);
         const b = judgeFlips(named, ['AUD-TX-003']);
-        results.push(['an unnamed flip fails (UNNAMED FLIP AUD-TX-001)', b.code === 1 && b.lines.some((l) => l.startsWith('UNNAMED FLIP AUD-TX-001 in test/realpath/triage/AUD-TX-001.test.ts > fixture flips')), b.lines.join(' | ')]);
-        const plain = rep('plain', [{ rel: 'test/realpath/scenarios/x.test.ts', tests: [t('breaks', 'failed', 'AssertionError: expected 1 to be 2'), t('ok', 'passed')] }, { rel: 'test/realpath/y.test.ts', tests: [], status: 'failed', message: 'Error: Failed to load url ./missing' }]);
+        results.push([
+            'an unnamed flip fails (UNNAMED FLIP AUD-TX-001)',
+            b.code === 1 && b.lines.some((l) => l.startsWith('UNNAMED FLIP AUD-TX-001 in test/realpath/triage/AUD-TX-001.test.ts > fixture flips')),
+            b.lines.join(' | '),
+        ]);
+        const plain = rep('plain', [
+            { rel: 'test/realpath/scenarios/x.test.ts', tests: [t('breaks', 'failed', 'AssertionError: expected 1 to be 2'), t('ok', 'passed')] },
+            { rel: 'test/realpath/y.test.ts', tests: [], status: 'failed', message: 'Error: Failed to load url ./missing' },
+        ]);
         const c = judgeFlips(plain, ['AUD-TX-001']);
-        results.push(['a non-flip failure (and a file that failed to load) fails', c.code === 1 && c.lines.some((l) => l.startsWith('FAILED test/realpath/scenarios/x.test.ts > fixture breaks')) && c.lines.some((l) => l.startsWith('FAILED test/realpath/y.test.ts > (file)')), c.lines.join(' | ')]);
+        results.push([
+            'a non-flip failure (and a file that failed to load) fails',
+            c.code === 1 &&
+                c.lines.some((l) => l.startsWith('FAILED test/realpath/scenarios/x.test.ts > fixture breaks')) &&
+                c.lines.some((l) => l.startsWith('FAILED test/realpath/y.test.ts > (file)')),
+            c.lines.join(' | '),
+        ]);
         const empty = rep('empty', []);
         const d = judgeFlips(empty, []);
-        results.push(['an empty report (zero realpath tests) fails', d.code === 1 && d.lines.some((l) => l.includes('zero realpath tests')), d.lines.join(' | ')]);
+        results.push([
+            'an empty report (zero realpath tests) fails',
+            d.code === 1 && d.lines.some((l) => l.includes('zero realpath tests')),
+            d.lines.join(' | '),
+        ]);
         const oos = rep('oos', [{ rel: 'test/realpath/scenarios/riskAndFees.test.ts', tests: [t('affordability refusal', 'failed', pinFlip)] }]);
         const e = judgeFlips(oos, ['AUD-TX-030']);
-        results.push(['an unnamed flip of an out-of-scope pin (AUD-BUY-037) fails', e.code === 1 && e.lines.some((l) => l.startsWith('UNNAMED FLIP AUD-BUY-037')), e.lines.join(' | ')]);
+        results.push([
+            'an unnamed flip of an out-of-scope pin (AUD-BUY-037) fails',
+            e.code === 1 && e.lines.some((l) => l.startsWith('UNNAMED FLIP AUD-BUY-037')),
+            e.lines.join(' | '),
+        ]);
         // WR-54: Vitest's own verdict on the report and the wrapped run's exit status.
         const repWith = (name: string, extra: Record<string, unknown>, tests: any[]) => {
             const p = path.join(tmp, `${name}.json`);
-            fs.writeFileSync(p, JSON.stringify({ ...extra, testResults: [{ name: file('test/realpath/triage/AUD-TX-001.test.ts'), status: tests.some((x) => x.status === 'failed') ? 'failed' : 'passed', message: '', assertionResults: tests }] }));
+            fs.writeFileSync(
+                p,
+                JSON.stringify({
+                    ...extra,
+                    testResults: [
+                        {
+                            name: file('test/realpath/triage/AUD-TX-001.test.ts'),
+                            status: tests.some((x) => x.status === 'failed') ? 'failed' : 'passed',
+                            message: '',
+                            assertionResults: tests,
+                        },
+                    ],
+                }),
+            );
             return classifyReport(readReport(p), tmp);
         };
         const unaccounted = repWith('unaccounted', { success: false, numFailedTestSuites: 0 }, [t('a', 'passed'), t('b', 'passed')]);
@@ -381,12 +446,19 @@ function selfTest(): number {
         const failedSuite = judgeFlips(repWith('failed-suite', { success: true, numFailedTestSuites: 1 }, [t('a', 'passed')]), []);
         results.push([
             'WR-54: a report Vitest marks failed (success false, or a failed suite) with no failed test or file fails (FAILED (report))',
-            g.code === 1 && g.lines.some((l) => l.startsWith('FAILED (report) > (summary): Vitest marks the run failed (success: false, numFailedTestSuites: 0)')) && failedSuite.code === 1 && failedSuite.lines.some((l) => l.startsWith('FAILED (report) > (summary)')),
+            g.code === 1 &&
+                g.lines.some((l) => l.startsWith('FAILED (report) > (summary): Vitest marks the run failed (success: false, numFailedTestSuites: 0)')) &&
+                failedSuite.code === 1 &&
+                failedSuite.lines.some((l) => l.startsWith('FAILED (report) > (summary)')),
             JSON.stringify([g, failedSuite]),
         ]);
         const namedFailed = repWith('named-failed', { success: false, numFailedTestSuites: 2 }, [t('flips', 'failed', kbFlip), t('control', 'passed')]);
         const h = judgeFlips(namedFailed, ['AUD-TX-001']);
-        results.push(['WR-54: a named flip in a report Vitest marks failed still passes (the flip accounts for success false)', h.code === 0 && h.lines.length === 1 && h.lines[0] === 'FLIPS OK named=AUD-TX-001 flipped=AUD-TX-001', h.lines.join(' | ')]);
+        results.push([
+            'WR-54: a named flip in a report Vitest marks failed still passes (the flip accounts for success false)',
+            h.code === 0 && h.lines.length === 1 && h.lines[0] === 'FLIPS OK named=AUD-TX-001 flipped=AUD-TX-001',
+            h.lines.join(' | '),
+        ]);
         const clean = repWith('clean', { success: true, numFailedTestSuites: 0 }, [t('a', 'passed')]);
         const banner = '\x1b[31m\x1b[1m\nVitest caught 2 unhandled errors during the test run.\x1b[22m\x1b[39m';
         const exitCases: [string, string | null, boolean][] = [
@@ -398,11 +470,16 @@ function selfTest(): number {
         ];
         results.push([
             'WR-54: a non-zero exit of the wrapped run fails unless a failed test accounts for it, and always with the unhandled-errors banner or no exit status',
-            exitCases.every(([, msg, fail]) => (msg !== null) === fail) && (exitCases[3][1] ?? '').includes('Vitest caught 2 unhandled errors during the test run'),
+            exitCases.every(([, msg, fail]) => (msg !== null) === fail) &&
+                (exitCases[3][1] ?? '').includes('Vitest caught 2 unhandled errors during the test run'),
             JSON.stringify(exitCases),
         ]);
         const trailers = fixesOf('behavior(24-05): x\n\nFixes AUD-TX-009 in prose\nFixes: AUD-TX-001\nFixes: AUD-TX-003\nFixes: XAUD-TX-004\n');
-        results.push(['Fixes: trailers are read from whole lines only, with the strict ID', JSON.stringify(trailers) === '["AUD-TX-001","AUD-TX-003"]', JSON.stringify(trailers)]);
+        results.push([
+            'Fixes: trailers are read from whole lines only, with the strict ID',
+            JSON.stringify(trailers) === '["AUD-TX-001","AUD-TX-003"]',
+            JSON.stringify(trailers),
+        ]);
 
         // D-61 --since: a throwaway git repository (the real history is never read here).
         const repo = path.join(tmp, 'repo');
@@ -410,7 +487,23 @@ function selfTest(): number {
         fs.mkdirSync(repo);
         fs.mkdirSync(hooks);
         const sh = (args: string[]) => {
-            const r = cp.spawnSync('git', ['-C', repo, '-c', `core.hooksPath=${hooks}`, '-c', 'commit.gpgsign=false', '-c', 'user.name=fixture', '-c', 'user.email=fixture@invalid', ...args], { encoding: 'utf8', windowsHide: true, env: gitEnv() });
+            const r = cp.spawnSync(
+                'git',
+                [
+                    '-C',
+                    repo,
+                    '-c',
+                    `core.hooksPath=${hooks}`,
+                    '-c',
+                    'commit.gpgsign=false',
+                    '-c',
+                    'user.name=fixture',
+                    '-c',
+                    'user.email=fixture@invalid',
+                    ...args,
+                ],
+                { encoding: 'utf8', windowsHide: true, env: gitEnv() },
+            );
             if (r.status !== 0) throw new Error(`fixture git ${args.join(' ')} failed: ${r.stderr}`);
             return r.stdout.trim();
         };
@@ -438,12 +531,27 @@ function selfTest(): number {
         const wantUnion = '["AUD-EXIT-014","AUD-TX-001","AUD-TX-003","AUD-TX-008","AUD-TX-020"]';
         results.push([
             '--since: the named set is the union of the Fixes: trailers of every non-merge commit in <sha>..HEAD (several bodies; a merge body, prose, a non-strict ID and a commit before <sha> excluded)',
-            JSON.stringify(union.named) === wantUnion && union.commits === 4 && JSON.stringify(namedSince(['Fixes: AUD-TX-003\n', 'x\n\nFixes: AUD-TX-001\nFixes: AUD-TX-003\n', 'no trailer\n'])) === '["AUD-TX-001","AUD-TX-003"]',
+            JSON.stringify(union.named) === wantUnion &&
+                union.commits === 4 &&
+                JSON.stringify(namedSince(['Fixes: AUD-TX-003\n', 'x\n\nFixes: AUD-TX-001\nFixes: AUD-TX-003\n', 'no trailer\n'])) ===
+                    '["AUD-TX-001","AUD-TX-003"]',
             `${JSON.stringify(union)}`,
         ]);
         // A report whose one flip (AUD-TX-001) only an earlier commit of the task names.
         const reportPath = path.join(tmp, 'since-report.json');
-        fs.writeFileSync(reportPath, JSON.stringify({ testResults: [{ name: path.join(repo, 'test', 'realpath', 'triage', 'AUD-TX-001.test.ts'), status: 'failed', message: '', assertionResults: [t('flips', 'failed', kbFlip), t('control', 'passed')] }] }));
+        fs.writeFileSync(
+            reportPath,
+            JSON.stringify({
+                testResults: [
+                    {
+                        name: path.join(repo, 'test', 'realpath', 'triage', 'AUD-TX-001.test.ts'),
+                        status: 'failed',
+                        message: '',
+                        assertionResults: [t('flips', 'failed', kbFlip), t('control', 'passed')],
+                    },
+                ],
+            }),
+        );
         const runGate = (argv: string[]) => {
             const lines: string[] = [];
             try {
@@ -453,10 +561,15 @@ function selfTest(): number {
             }
         };
         const headOnly = runGate(['--report', reportPath]);
-        const wantHeadOnly = ['UNNAMED FLIP AUD-TX-001 in test/realpath/triage/AUD-TX-001.test.ts > fixture flips', 'FLIPS FAIL unnamed=1 failed=0 named=AUD-EXIT-014 flipped=AUD-TX-001'];
+        const wantHeadOnly = [
+            'UNNAMED FLIP AUD-TX-001 in test/realpath/triage/AUD-TX-001.test.ts > fixture flips',
+            'FLIPS FAIL unnamed=1 failed=0 named=AUD-EXIT-014 flipped=AUD-TX-001',
+        ];
         results.push([
-            '--report without --since is today\'s HEAD-only rule: named is the HEAD commit\'s Fixes: trailers, a flip named only by an earlier commit fails, and no extra line is printed',
-            headOnly.code === 1 && JSON.stringify(headOnly.lines) === JSON.stringify(wantHeadOnly) && JSON.stringify(fixesOf(sh(['log', '-1', '--format=%B', 'HEAD']))) === '["AUD-EXIT-014"]',
+            "--report without --since is today's HEAD-only rule: named is the HEAD commit's Fixes: trailers, a flip named only by an earlier commit fails, and no extra line is printed",
+            headOnly.code === 1 &&
+                JSON.stringify(headOnly.lines) === JSON.stringify(wantHeadOnly) &&
+                JSON.stringify(fixesOf(sh(['log', '-1', '--format=%B', 'HEAD']))) === '["AUD-EXIT-014"]',
             JSON.stringify(headOnly),
         ]);
         const withSince = runGate(['--report', reportPath, '--since', base.slice(0, 10)]);
@@ -464,7 +577,8 @@ function selfTest(): number {
             '--report with --since <task base> passes the same flip (FIXES SINCE line, then FLIPS OK named=<union>)',
             withSince.code === 0 &&
                 withSince.lines.length === 2 &&
-                withSince.lines[0] === `FIXES SINCE ${base} (4 non-merge commits in ${base.slice(0, 7)}..HEAD): AUD-EXIT-014,AUD-TX-001,AUD-TX-003,AUD-TX-008,AUD-TX-020` &&
+                withSince.lines[0] ===
+                    `FIXES SINCE ${base} (4 non-merge commits in ${base.slice(0, 7)}..HEAD): AUD-EXIT-014,AUD-TX-001,AUD-TX-003,AUD-TX-008,AUD-TX-020` &&
                 withSince.lines[1] === 'FLIPS OK named=AUD-EXIT-014,AUD-TX-001,AUD-TX-003,AUD-TX-008,AUD-TX-020 flipped=AUD-TX-001',
             JSON.stringify(withSince),
         ]);
@@ -472,18 +586,25 @@ function selfTest(): number {
         const notAncHead = runGate(['--head', '--since', unmerged]);
         results.push([
             '--since naming a commit that is not an ancestor of HEAD exits 2, with --report and with --head (refused before any suite run)',
-            notAnc.code === 2 && notAnc.lines.some((l) => l.includes('is not an ancestor of HEAD')) && notAncHead.code === 2 && notAncHead.lines.length === 1 && notAncHead.lines[0].includes('is not an ancestor of HEAD'),
+            notAnc.code === 2 &&
+                notAnc.lines.some((l) => l.includes('is not an ancestor of HEAD')) &&
+                notAncHead.code === 2 &&
+                notAncHead.lines.length === 1 &&
+                notAncHead.lines[0].includes('is not an ancestor of HEAD'),
             JSON.stringify([notAnc, notAncHead]),
         ]);
         const noCommit = runGate(['--report', reportPath, '--since', '0'.repeat(40)]);
         const noValue = runGate(['--head', '--since']);
         results.push([
             '--since naming no commit, or with no value, exits 2',
-            noCommit.code === 2 && noCommit.lines.some((l) => l.includes('names no commit')) && noValue.code === 2 && noValue.lines.some((l) => l.startsWith('usage: ')),
+            noCommit.code === 2 &&
+                noCommit.lines.some((l) => l.includes('names no commit')) &&
+                noValue.code === 2 &&
+                noValue.lines.some((l) => l.startsWith('usage: ')),
             JSON.stringify([noCommit, noValue]),
         ]);
     } catch (err) {
-        results.push(['self-test crashed', false, err instanceof Error ? err.stack ?? err.message : String(err)]);
+        results.push(['self-test crashed', false, err instanceof Error ? (err.stack ?? err.message) : String(err)]);
     } finally {
         fs.rmSync(tmp, { recursive: true, force: true });
     }
@@ -497,7 +618,9 @@ if (require.main === module) {
     try {
         process.exitCode = gate(process.argv.slice(2));
     } catch (e) {
-        console.error(`check-knownbug-flips: ${e instanceof UsageError ? '' : 'crash: '}${e instanceof Error ? (e instanceof UsageError ? e.message : e.stack ?? e.message) : String(e)}`);
+        console.error(
+            `check-knownbug-flips: ${e instanceof UsageError ? '' : 'crash: '}${e instanceof Error ? (e instanceof UsageError ? e.message : (e.stack ?? e.message)) : String(e)}`,
+        );
         process.exitCode = 2;
     }
 }

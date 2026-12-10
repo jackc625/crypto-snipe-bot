@@ -116,38 +116,26 @@ vi.mock('../../../src/exitEngine', () => ({
 import { antiRugRoutes } from '../../../src/api/routes/antiRug';
 
 // Helper for Test 6: one request to a server already listening on `port`.
-async function requestPort(
-    port: number,
-    method: 'GET' | 'POST',
-    path: string,
-    headers: Record<string, string> = {},
-): Promise<{ status: number; body: any }> {
+async function requestPort(port: number, method: 'GET' | 'POST', path: string, headers: Record<string, string> = {}): Promise<{ status: number; body: any }> {
     return new Promise((resolveReq, reject) => {
-        const req = http.request(
-            { hostname: '127.0.0.1', port, path, method, headers: { 'Content-Type': 'application/json', ...headers } },
-            (res) => {
-                let data = '';
-                res.on('data', (chunk: string) => (data += chunk));
-                res.on('end', () => {
-                    try {
-                        resolveReq({ status: res.statusCode ?? 0, body: JSON.parse(data) });
-                    } catch {
-                        resolveReq({ status: res.statusCode ?? 0, body: data });
-                    }
-                });
-            },
-        );
+        const req = http.request({ hostname: '127.0.0.1', port, path, method, headers: { 'Content-Type': 'application/json', ...headers } }, (res) => {
+            let data = '';
+            res.on('data', (chunk: string) => (data += chunk));
+            res.on('end', () => {
+                try {
+                    resolveReq({ status: res.statusCode ?? 0, body: JSON.parse(data) });
+                } catch {
+                    resolveReq({ status: res.statusCode ?? 0, body: data });
+                }
+            });
+        });
         req.on('error', reject);
         req.end();
     });
 }
 
 // Helper: create supertest-like request function using raw http
-async function request(
-    app: express.Express,
-    method: 'GET' | 'POST',
-    path: string,
-): Promise<{ status: number; body: any }> {
+async function request(app: express.Express, method: 'GET' | 'POST', path: string): Promise<{ status: number; body: any }> {
     return new Promise((resolveReq, reject) => {
         const http = require('http');
         const server = app.listen(0, '127.0.0.1', () => {
@@ -327,10 +315,7 @@ describe('Phase 19 — src/api/server.ts mount', () => {
 describe('Phase 19 — dashboard/src/types/api.ts extensions', () => {
     let typesSrc: string;
     beforeEach(() => {
-        typesSrc = readFileSync(
-            resolve(__dirname, '../../../dashboard/src/types/api.ts'),
-            'utf-8',
-        ).replace(/\r\n/g, '\n');
+        typesSrc = readFileSync(resolve(__dirname, '../../../dashboard/src/types/api.ts'), 'utf-8').replace(/\r\n/g, '\n');
     });
 
     it('Test 7: Position interface includes antiRugState?: AntiRugMonitorState', () => {
@@ -360,10 +345,7 @@ describe('Phase 19 — dashboard/src/types/api.ts extensions', () => {
 describe('Phase 19 — dashboard/src/hooks/useWebSocket.ts switch dispatch', () => {
     let hookSrc: string;
     beforeEach(() => {
-        hookSrc = readFileSync(
-            resolve(__dirname, '../../../dashboard/src/hooks/useWebSocket.ts'),
-            'utf-8',
-        ).replace(/\r\n/g, '\n');
+        hookSrc = readFileSync(resolve(__dirname, '../../../dashboard/src/hooks/useWebSocket.ts'), 'utf-8').replace(/\r\n/g, '\n');
     });
 
     it('Test 9: handles antirug_state_update case', () => {

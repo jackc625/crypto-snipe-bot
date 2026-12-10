@@ -17,13 +17,18 @@ describe('Sell lock mutex (exitManager)', () => {
         vi.doMock('../../src/utils/logger', () => ({
             logger: {
                 child: () => ({
-                    info: vi.fn(), warn: vi.fn(), debug: vi.fn(),
-                    error: vi.fn(), fatal: vi.fn(),
+                    info: vi.fn(),
+                    warn: vi.fn(),
+                    debug: vi.fn(),
+                    error: vi.fn(),
+                    fatal: vi.fn(),
                 }),
             },
         }));
         vi.doMock('../../src/utils/db', () => ({
-            listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
+            listChainStops: { all: () => [] },
+            insertChainStop: { run: () => ({ changes: 1 }) },
+            deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
             closeDb: vi.fn(),
         }));
         return await import('../../src/utils/exitManager');
@@ -152,7 +157,9 @@ describe('Exit trigger correctness', () => {
 
     async function importExitEngine() {
         vi.doMock('../../src/utils/db', () => ({
-            listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
+            listChainStops: { all: () => [] },
+            insertChainStop: { run: () => ({ changes: 1 }) },
+            deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
             db: {},
             insertTrade: { run: vi.fn() },
             // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -186,8 +193,11 @@ describe('Exit trigger correctness', () => {
         vi.doMock('../../src/utils/logger', () => ({
             logger: {
                 child: () => ({
-                    info: vi.fn(), warn: vi.fn(), debug: vi.fn(),
-                    error: vi.fn(), fatal: vi.fn(),
+                    info: vi.fn(),
+                    warn: vi.fn(),
+                    debug: vi.fn(),
+                    error: vi.fn(),
+                    fatal: vi.fn(),
                 }),
             },
         }));
@@ -270,7 +280,7 @@ describe('Exit trigger correctness', () => {
         // The real pollExitStrategy checks: priceMultiple <= (1 - stopLossPct / 100)
         // 65 / 100 = 0.65 <= 0.70 -> true
         const priceMultiple = currentPrice / entryPrice;
-        expect(priceMultiple <= (1 - stopLossPct / 100)).toBe(true);
+        expect(priceMultiple <= 1 - stopLossPct / 100).toBe(true);
     });
 
     it('no premature sell for stable prices above stop-loss and below trailing activation', async () => {
@@ -383,9 +393,7 @@ describe('Exit trigger correctness', () => {
         const engine = await importExitEngine();
 
         const originalAmount = 1000000000000000000n; // 1e18
-        const tiers = [
-            { tier: { multiple: 2.0, percent: 50 }, index: 0 },
-        ];
+        const tiers = [{ tier: { multiple: 2.0, percent: 50 }, index: 0 }];
 
         const sellAmount = engine.calculatePartialSellAmount(originalAmount, tiers);
         expect(sellAmount).toBe(500000000000000000n); // 50% of 1e18
@@ -403,7 +411,9 @@ describe('Connection failure in exit monitor', () => {
 
     it('queryPrice returns null on ECONNRESET error (does not crash)', async () => {
         vi.doMock('../../src/utils/db', () => ({
-            listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
+            listChainStops: { all: () => [] },
+            insertChainStop: { run: () => ({ changes: 1 }) },
+            deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
             db: {},
             insertTrade: { run: vi.fn() },
             // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -437,8 +447,11 @@ describe('Connection failure in exit monitor', () => {
         vi.doMock('../../src/utils/logger', () => ({
             logger: {
                 child: () => ({
-                    info: vi.fn(), warn: vi.fn(), debug: vi.fn(),
-                    error: vi.fn(), fatal: vi.fn(),
+                    info: vi.fn(),
+                    warn: vi.fn(),
+                    debug: vi.fn(),
+                    error: vi.fn(),
+                    fatal: vi.fn(),
                 }),
             },
         }));
@@ -480,8 +493,11 @@ describe('Connection failure in exit monitor', () => {
             },
             httpProvider: {},
             log: {
-                info: vi.fn(), warn: vi.fn(), error: vi.fn(),
-                debug: vi.fn(), fatal: vi.fn(),
+                info: vi.fn(),
+                warn: vi.fn(),
+                error: vi.fn(),
+                debug: vi.fn(),
+                fatal: vi.fn(),
                 child: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
             },
         } as any;
@@ -495,13 +511,7 @@ describe('Connection failure in exit monitor', () => {
 
         // queryPrice internally creates a Contract that calls router.getAmountsOut
         // When the provider throws ECONNRESET, queryPrice catches it and returns null
-        const result = await engine.queryPrice(
-            mockCtx,
-            dex,
-            '0xabcdef1234567890abcdef1234567890abcdef12',
-            null,
-            1000000000000000000n,
-        );
+        const result = await engine.queryPrice(mockCtx, dex, '0xabcdef1234567890abcdef1234567890abcdef12', null, 1000000000000000000n);
 
         // queryPrice catches all errors and returns null (see line 333-336 in exitEngine.ts)
         expect(result).toBeNull();
@@ -509,7 +519,9 @@ describe('Connection failure in exit monitor', () => {
 
     it('stale price data recovery: null cycles followed by valid price', async () => {
         vi.doMock('../../src/utils/db', () => ({
-            listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
+            listChainStops: { all: () => [] },
+            insertChainStop: { run: () => ({ changes: 1 }) },
+            deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
             db: {},
             insertTrade: { run: vi.fn() },
             // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -543,8 +555,11 @@ describe('Connection failure in exit monitor', () => {
         vi.doMock('../../src/utils/logger', () => ({
             logger: {
                 child: () => ({
-                    info: vi.fn(), warn: vi.fn(), debug: vi.fn(),
-                    error: vi.fn(), fatal: vi.fn(),
+                    info: vi.fn(),
+                    warn: vi.fn(),
+                    debug: vi.fn(),
+                    error: vi.fn(),
+                    fatal: vi.fn(),
                 }),
             },
         }));
@@ -599,24 +614,26 @@ describe('Connection failure in exit monitor', () => {
 
         // All 5 null cycles result in 'continue' (no sell triggered)
         expect(nullResults).toEqual(['continue', 'continue', 'continue', 'continue', 'continue']);
-        expect(nullResults.filter(r => r === 'sell')).toHaveLength(0);
+        expect(nullResults.filter((r) => r === 'sell')).toHaveLength(0);
 
         // Now price recovers to 65 (below stop-loss of 70) -> sell triggers
         const recoveredPrice = 65;
         const priceMultiple = recoveredPrice / entryPrice;
-        const shouldTriggerStopLoss = priceMultiple <= (1 - stopLossPct / 100);
+        const shouldTriggerStopLoss = priceMultiple <= 1 - stopLossPct / 100;
         expect(shouldTriggerStopLoss).toBe(true);
 
         // And for a price of 100 (above stop-loss) -> no sell
         const normalPrice = 100;
         const normalMultiple = normalPrice / entryPrice;
-        const shouldNotTrigger = normalMultiple <= (1 - stopLossPct / 100);
+        const shouldNotTrigger = normalMultiple <= 1 - stopLossPct / 100;
         expect(shouldNotTrigger).toBe(false);
     });
 
     it('multiple consecutive connection failures do not corrupt exit state', async () => {
         vi.doMock('../../src/utils/db', () => ({
-            listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
+            listChainStops: { all: () => [] },
+            insertChainStop: { run: () => ({ changes: 1 }) },
+            deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
             db: {},
             insertTrade: { run: vi.fn() },
             // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -650,8 +667,11 @@ describe('Connection failure in exit monitor', () => {
         vi.doMock('../../src/utils/logger', () => ({
             logger: {
                 child: () => ({
-                    info: vi.fn(), warn: vi.fn(), debug: vi.fn(),
-                    error: vi.fn(), fatal: vi.fn(),
+                    info: vi.fn(),
+                    warn: vi.fn(),
+                    debug: vi.fn(),
+                    error: vi.fn(),
+                    fatal: vi.fn(),
                 }),
             },
         }));
@@ -736,13 +756,18 @@ describe('Phase 1 harm-prevention: FIX-01 exit-monitor sell-lock prevents double
         vi.doMock('../../src/utils/logger', () => ({
             logger: {
                 child: () => ({
-                    info: vi.fn(), warn: vi.fn(), debug: vi.fn(),
-                    error: vi.fn(), fatal: vi.fn(),
+                    info: vi.fn(),
+                    warn: vi.fn(),
+                    debug: vi.fn(),
+                    error: vi.fn(),
+                    fatal: vi.fn(),
                 }),
             },
         }));
         vi.doMock('../../src/utils/db', () => ({
-            listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
+            listChainStops: { all: () => [] },
+            insertChainStop: { run: () => ({ changes: 1 }) },
+            deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
             closeDb: vi.fn(),
         }));
         return await import('../../src/utils/exitManager');

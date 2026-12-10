@@ -73,6 +73,9 @@ describe('sentinel env (D-02, AC-13)', () => {
         expect(exampleKeys.length).toBeGreaterThan(100);
         const wrong: string[] = [];
         for (const k of exampleKeys) {
+            // Plan 25-11: NODE_ENV is documented in .env.example but is a rails essential key (never
+            // deleted, never set from test/.env.test); under test it comes from the OS or Vitest.
+            if (ESSENTIAL.includes(k.toUpperCase())) continue;
             if (process.env[k] !== sentinels[k]) wrong.push(k);
         }
         expect(wrong).toEqual([]);
@@ -110,6 +113,25 @@ describe('env block (D-04)', () => {
         expect(blocked.some((e) => typeof e.target === 'string' && canon(path.dirname(e.target)) === canon(fake))).toBe(true);
     });
 
+    // 25-REVIEW PRE-C3: the contracts/ package reads its own dotenv; a contracts/.env under a protected
+    // root is blocked like the root's.
+    it('a protected root contracts/.env (and contracts/.env.local) is invisible to fs.readFileSync', () => {
+        const fake = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-envblock-contracts-'));
+        fs.writeFileSync(path.join(fake, 'package.json'), JSON.stringify({ name: 'crypto-snipe-bot' }));
+        fs.mkdirSync(path.join(fake, 'contracts'));
+        for (const name of ['.env', '.env.local']) fs.writeFileSync(path.join(fake, 'contracts', name), `RAIL_ENV_MARKER=planted-${process.pid}\n`);
+        core.addProtectedRoot(fake);
+        for (const name of ['.env', '.env.local']) {
+            let err: NodeJS.ErrnoException | undefined;
+            try {
+                fs.readFileSync(path.join(fake, 'contracts', name), 'utf8');
+            } catch (e) {
+                err = e as NodeJS.ErrnoException;
+            }
+            expect((err as { railCode?: string } | undefined)?.railCode, `contracts/${name}`).toBe('RAIL_ENV_BLOCKED');
+        }
+    });
+
     it('the real repo root is a protected root', () => {
         const roots = core.railsStatus().protectedRoots.map(canon);
         expect(roots).toContain(canon(REPO));
@@ -118,7 +140,22 @@ describe('env block (D-04)', () => {
 
 // OS / Node / Vitest essentials the rails never delete (core.cjs ESSENTIAL_ENV_KEYS); a key in
 // this list is reported as essential, never planted.
-const ESSENTIAL = ['PATH', 'SYSTEMROOT', 'COMSPEC', 'PATHEXT', 'APPDATA', 'LOCALAPPDATA', 'USERPROFILE', 'HOME', 'TEMP', 'TMP', 'TMPDIR', 'NODE_OPTIONS', 'NODE_ENV', 'CI'];
+const ESSENTIAL = [
+    'PATH',
+    'SYSTEMROOT',
+    'COMSPEC',
+    'PATHEXT',
+    'APPDATA',
+    'LOCALAPPDATA',
+    'USERPROFILE',
+    'HOME',
+    'TEMP',
+    'TMP',
+    'TMPDIR',
+    'NODE_OPTIONS',
+    'NODE_ENV',
+    'CI',
+];
 
 function collectSourceFiles(dir: string, out: string[] = []): string[] {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -170,7 +207,8 @@ function tableKeys(sf: ts.SourceFile, name: string): string[] {
     if (!ts.isObjectLiteralExpression(init)) throw new Error(`scrub coverage: ${name} is not an object literal in ${sf.fileName}`);
     const out: string[] = [];
     for (const p of init.properties) {
-        if (!ts.isPropertyAssignment(p) || !(ts.isIdentifier(p.name) || ts.isStringLiteral(p.name))) throw new Error(`scrub coverage: ${name} has a property the scan cannot name in ${sf.fileName}`);
+        if (!ts.isPropertyAssignment(p) || !(ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)))
+            throw new Error(`scrub coverage: ${name} has a property the scan cannot name in ${sf.fileName}`);
         out.push(p.name.text);
     }
     if (out.length === 0) throw new Error(`scrub coverage: found no keys of ${name} in ${sf.fileName}`);
@@ -185,7 +223,8 @@ function tableKeys(sf: ts.SourceFile, name: string): string[] {
  */
 function parserTableKeys(files: string[]): { file: string; keys: string[] } {
     const parsers = files.filter((f) => /export\s+const\s+ENV_NUMBER_SPECS\b/.test(fs.readFileSync(f, 'utf8')));
-    if (parsers.length !== 1) throw new Error(`scrub coverage: expected one module exporting ENV_NUMBER_SPECS, found ${parsers.length}: ${JSON.stringify(parsers)}`);
+    if (parsers.length !== 1)
+        throw new Error(`scrub coverage: expected one module exporting ENV_NUMBER_SPECS, found ${parsers.length}: ${JSON.stringify(parsers)}`);
     const file = parsers[0];
     const sf = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
     const prefixesInit = constInitializer(sf, 'CHAIN_PREFIXES');
@@ -236,9 +275,38 @@ describe('scrub coverage (D-02)', () => {
         expect(essential.map((k) => k.toUpperCase()).every((k) => ESSENTIAL.includes(k) || /^VITEST|^CSB_RAIL_/.test(k))).toBe(true);
     });
 
+    // 25-REVIEW WR-51: keys that left .env.example (plan 25-11 removed the three explorer keys) and
+    // match no scrub prefix must still be scrubbed, as must any other secret-shaped name an old
+    // shell may export.
+    it('keys removed from .env.example and secret-shaped names are scrubbed by installRails (WR-51)', () => {
+        const planted = [
+            'BSCSCAN_API_KEY',
+            'BASESCAN_API_KEY',
+            'ARBISCAN_API_KEY',
+            'CSBPROBE_VENDOR_API_KEY',
+            'CSBPROBE_PRIVATE_KEY',
+            'CSBPROBE_SECRET',
+            'CSBPROBE_BOT_TOKEN',
+        ];
+        const saved = new Map(planted.map((k) => [k, process.env[k]]));
+        const survived: string[] = [];
+        try {
+            for (const k of planted) process.env[k] = `planted-secret-probe-${process.pid}`;
+            core.installRails({ mode: 'full' });
+            for (const k of planted) if (process.env[k] !== undefined && process.env[k] !== sentinels[k]) survived.push(k);
+        } finally {
+            for (const [k, v] of saved) {
+                if (v === undefined) delete process.env[k];
+                else process.env[k] = v;
+            }
+            core.installRails({ mode: 'full' });
+        }
+        expect(survived).toEqual([]);
+    });
+
     // D-64 self-check: the key set holds every setting in the shared parser's tables, and the
     // parser-table read found keys (it throws, failing this test, on a missing or empty table).
-    it('the key set holds every setting in the shared parser\'s tables (D-64)', () => {
+    it("the key set holds every setting in the shared parser's tables (D-64)", () => {
         const { file, keys: parserKeys } = parserTableKeys(collectSourceFiles(path.join(REPO, 'src')));
         expect(parserKeys.length).toBeGreaterThan(0);
         expect(path.relative(REPO, file).split(path.sep)[0]).toBe('src');
@@ -254,19 +322,25 @@ describe('scrub coverage (D-02)', () => {
             const planted = path.join(dir, 'planted.ts');
             const other = path.join(dir, 'other.ts');
             fs.writeFileSync(other, 'export const NOT_THE_PARSER = 1;\n');
-            fs.writeFileSync(planted, [
-                "export const CHAIN_PREFIXES = ['AA', 'BB'] as const;",
-                'export const ENV_NUMBER_SPECS: Readonly<Record<string, unknown>> = Object.freeze({ G_ONE: { default: 1 }, \'G_TWO\': { default: 2 } });',
-                'export const CHAIN_ENV_NUMBER_SPECS = Object.freeze({ SUF: { default: 3 } });',
-                '',
-            ].join('\n'));
+            fs.writeFileSync(
+                planted,
+                [
+                    "export const CHAIN_PREFIXES = ['AA', 'BB'] as const;",
+                    "export const ENV_NUMBER_SPECS: Readonly<Record<string, unknown>> = Object.freeze({ G_ONE: { default: 1 }, 'G_TWO': { default: 2 } });",
+                    'export const CHAIN_ENV_NUMBER_SPECS = Object.freeze({ SUF: { default: 3 } });',
+                    '',
+                ].join('\n'),
+            );
             expect(parserTableKeys([other, planted]).keys.sort()).toEqual(['AA_SUF', 'BB_SUF', 'G_ONE', 'G_TWO']);
-            fs.writeFileSync(planted, [
-                "export const CHAIN_PREFIXES = ['AA'] as const;",
-                'export const ENV_NUMBER_SPECS = Object.freeze({});',
-                'export const CHAIN_ENV_NUMBER_SPECS = Object.freeze({ SUF: { default: 3 } });',
-                '',
-            ].join('\n'));
+            fs.writeFileSync(
+                planted,
+                [
+                    "export const CHAIN_PREFIXES = ['AA'] as const;",
+                    'export const ENV_NUMBER_SPECS = Object.freeze({});',
+                    'export const CHAIN_ENV_NUMBER_SPECS = Object.freeze({ SUF: { default: 3 } });',
+                    '',
+                ].join('\n'),
+            );
             expect(() => parserTableKeys([other, planted])).toThrow(/found no keys of ENV_NUMBER_SPECS/);
             expect(() => parserTableKeys([other])).toThrow(/expected one module exporting ENV_NUMBER_SPECS, found 0/);
         } finally {

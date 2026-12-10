@@ -58,7 +58,9 @@ describe('check-recordings-compared.ts --self-test (AUDIT-06)', () => {
                 expect(result.stdout, `case ${name}\n${output}`).toMatch(new RegExp(`^ok   case:${escape(name)}: `, 'm'));
             }
             // The 23-25 gap: the commit check passes the swap and this check names the old file.
-            expect(result.stdout, output).toMatch(/^ok {3}case:23-25-gap-[^:]+: commit check passes [0-9a-f]{12} \(1 judged, 0 violations\); here exit 1: .*NEVER COMPARED "flashbots-v2-trailing\.jsonl"/m);
+            expect(result.stdout, output).toMatch(
+                /^ok {3}case:23-25-gap-[^:]+: commit check passes [0-9a-f]{12} \(1 judged, 0 violations\); here exit 1: .*NEVER COMPARED "flashbots-v2-trailing\.jsonl"/m,
+            );
             expect(output).not.toMatch(/^FAIL/m);
             expect(result.stdout, output).toMatch(new RegExp(`^SELF-TEST PASS ${CASES.length} of ${CASES.length} cases$`, 'm'));
         },

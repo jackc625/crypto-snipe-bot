@@ -1,0 +1,17 @@
+{
+    "printWidth": 160,
+    "tabWidth": 4,
+    "singleQuote": true,
+    "trailingComma": "all",
+    "endOfLine": "lf",
+    "overrides": [
+        {
+            "files": ["dashboard/src/**/*.{ts,tsx,css}"],
+            "options": {
+                "tabWidth": 2,
+                "plugins": ["prettier-plugin-tailwindcss"],
+                "tailwindStylesheet": "./dashboard/src/index.css"
+            }
+        }
+    ]
+}

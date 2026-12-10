@@ -27,14 +27,6 @@ export interface MockReceipt {
     logs: MockLog[];
 }
 
-export function createMockLog(overrides: Partial<MockLog> = {}): MockLog {
-    return {
-        address: WETH_ADDRESS,
-        topics: [],
-        data: '0x',
-        ...overrides,
-    };
-}
 
 export function createMockReceipt(overrides: Partial<MockReceipt> = {}): MockReceipt {
     return {

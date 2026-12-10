@@ -30,7 +30,9 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         const escalatePrivateSellMock = vi.fn().mockResolvedValue({ landed: true, txHash: '0xhash' });
 
         vi.doMock('../../src/utils/db', () => ({
-            listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
+            listChainStops: { all: () => [] },
+            insertChainStop: { run: () => ({ changes: 1 }) },
+            deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
             db: {},
             insertTrade: { run: insertTradeRun },
             // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -126,8 +128,12 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             const actual = await vi.importActual<typeof import('ethers')>('ethers');
             class MockContract {
                 balanceOf = balanceOf;
-                async allowance() { return 1n << 200n; }
-                async approve() { return { wait: async () => ({}) }; }
+                async allowance() {
+                    return 1n << 200n;
+                }
+                async approve() {
+                    return { wait: async () => ({}) };
+                }
             }
             return { ...actual, Contract: MockContract };
         });
@@ -176,9 +182,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
     it('returns true when balance is zero (position already gone)', async () => {
         const { executeFullSell } = await buildMocks(async () => 0n);
 
-        const result = await executeFullSell(
-            mockCtx, mockDex, TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: TRADE_ID }, 'zero balance test',
-        );
+        const result = await executeFullSell(mockCtx, mockDex, TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: TRADE_ID }, 'zero balance test');
 
         expect(result).toBe(true);
     });
@@ -186,38 +190,25 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
     it('marks status as sold when balance is zero', async () => {
         const { executeFullSell, updateTradeStatusRun } = await buildMocks(async () => 0n);
 
-        await executeFullSell(
-            mockCtx, mockDex, TOKEN, null, 'stop-loss', { kind: 'trade', tradeId: TRADE_ID }, 'zero balance test',
-        );
+        await executeFullSell(mockCtx, mockDex, TOKEN, null, 'stop-loss', { kind: 'trade', tradeId: TRADE_ID }, 'zero balance test');
 
         expect(updateTradeStatusRun).toHaveBeenCalledOnce();
-        expect(updateTradeStatusRun).toHaveBeenCalledWith(
-            'sold',
-            TOKEN.toLowerCase(),
-            mockCtx.chain.name,
-        );
+        expect(updateTradeStatusRun).toHaveBeenCalledWith('sold', TOKEN.toLowerCase(), mockCtx.chain.name);
     });
 
     it('clears all timers for the token when balance is zero', async () => {
         const { executeFullSell, clearAllTimersForTokenMock } = await buildMocks(async () => 0n);
 
-        await executeFullSell(
-            mockCtx, mockDex, TOKEN, null, 'stop-loss', { kind: 'trade', tradeId: TRADE_ID }, 'zero balance test',
-        );
+        await executeFullSell(mockCtx, mockDex, TOKEN, null, 'stop-loss', { kind: 'trade', tradeId: TRADE_ID }, 'zero balance test');
 
         expect(clearAllTimersForTokenMock).toHaveBeenCalledOnce();
-        expect(clearAllTimersForTokenMock).toHaveBeenCalledWith(
-            mockCtx.chain.name,
-            TOKEN,
-        );
+        expect(clearAllTimersForTokenMock).toHaveBeenCalledWith(mockCtx.chain.name, TOKEN);
     });
 
     it('deletes exit state from DB when balance is zero', async () => {
         const { executeFullSell, deleteExitStateRun } = await buildMocks(async () => 0n);
 
-        await executeFullSell(
-            mockCtx, mockDex, TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: TRADE_ID }, 'zero balance test',
-        );
+        await executeFullSell(mockCtx, mockDex, TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: TRADE_ID }, 'zero balance test');
 
         expect(deleteExitStateRun).toHaveBeenCalledOnce();
         expect(deleteExitStateRun).toHaveBeenCalledWith(TRADE_ID);
@@ -226,9 +217,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
     it('does NOT call sendTxWithRetry when balance is zero (no on-chain sell needed)', async () => {
         const { executeFullSell, sendTxWithRetryMock } = await buildMocks(async () => 0n);
 
-        await executeFullSell(
-            mockCtx, mockDex, TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: TRADE_ID }, 'zero balance test',
-        );
+        await executeFullSell(mockCtx, mockDex, TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: TRADE_ID }, 'zero balance test');
 
         expect(sendTxWithRetryMock).not.toHaveBeenCalled();
     });
@@ -236,9 +225,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
     it('does NOT record a trade row when balance is zero', async () => {
         const { executeFullSell, insertTradeRun } = await buildMocks(async () => 0n);
 
-        await executeFullSell(
-            mockCtx, mockDex, TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: TRADE_ID }, 'zero balance test',
-        );
+        await executeFullSell(mockCtx, mockDex, TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: TRADE_ID }, 'zero balance test');
 
         expect(insertTradeRun).not.toHaveBeenCalled();
     });
@@ -255,7 +242,9 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         const escalatePrivateSellMock = vi.fn().mockResolvedValue({ landed: true, txHash: '0xhash' });
 
         vi.doMock('../../src/utils/db', () => ({
-            listChainStops: { all: () => [] }, insertChainStop: { run: () => ({ changes: 1 }) }, deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
+            listChainStops: { all: () => [] },
+            insertChainStop: { run: () => ({ changes: 1 }) },
+            deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
             db: {},
             insertTrade: { run: insertTradeRun },
             // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -296,17 +285,26 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         vi.doMock('../../src/utils/logger', () => ({
             logger: {
                 child: () => ({
-                    info: vi.fn(), warn: vi.fn(), debug: vi.fn(),
-                    error: vi.fn(), fatal: vi.fn(),
+                    info: vi.fn(),
+                    warn: vi.fn(),
+                    debug: vi.fn(),
+                    error: vi.fn(),
+                    fatal: vi.fn(),
                 }),
             },
         }));
         vi.doMock('../../src/config', () => ({
             CONFIG: {
-                trailingStopPct: 15, trailingMinPct: 5, trailingMaxPct: 40,
-                stopLossPercent: 25, partialSellTargets: '',
-                exitPollIntervalMs: 5000, urgencyWindowMs: 30 * 60 * 1000,
-                volatilityBaselineCV: 0.03, volatilityMaxSamples: 60, volatilityMinSamples: 12,
+                trailingStopPct: 15,
+                trailingMinPct: 5,
+                trailingMaxPct: 40,
+                stopLossPercent: 25,
+                partialSellTargets: '',
+                exitPollIntervalMs: 5000,
+                urgencyWindowMs: 30 * 60 * 1000,
+                volatilityBaselineCV: 0.03,
+                volatilityMaxSamples: 60,
+                volatilityMinSamples: 12,
             },
         }));
         vi.doMock('../../src/utils/exitManager', () => ({
@@ -330,26 +328,34 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         }));
         vi.doMock('../../src/utils/receiptDecoder', () => ({
             decodeReceipt: vi.fn().mockResolvedValue({
-                amountOut: '1000', gasCost: '100', blockNumber: 1,
+                amountOut: '1000',
+                gasCost: '100',
+                blockNumber: 1,
             }),
         }));
         vi.doMock('ethers', async () => {
             const actual = await vi.importActual<typeof import('ethers')>('ethers');
             class MockContract {
-                async balanceOf() { return 1000000000000000000n; } // non-zero
-                async allowance() { return 1n << 200n; }
-                async approve() { return { wait: async () => ({}) }; }
+                async balanceOf() {
+                    return 1000000000000000000n;
+                } // non-zero
+                async allowance() {
+                    return 1n << 200n;
+                }
+                async approve() {
+                    return { wait: async () => ({}) };
+                }
                 // Plan 24-16 (AUD-EXIT-001, D-28): the router's quote of the amount sold, which a routine sell's floor needs.
-                async getAmountsOut(amountIn: bigint) { return [amountIn, 1_000_000_000_000_000n]; }
+                async getAmountsOut(amountIn: bigint) {
+                    return [amountIn, 1_000_000_000_000_000n];
+                }
             }
             return { ...actual, Contract: MockContract };
         });
 
         const { executeFullSell } = await import('../../src/exitEngine');
 
-        await executeFullSell(
-            mockCtx, mockDex, TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: TRADE_ID }, 'non-zero test',
-        );
+        await executeFullSell(mockCtx, mockDex, TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: TRADE_ID }, 'non-zero test');
 
         // The private leg of the inclusion ladder was driven (on-chain sell happened).
         expect(escalatePrivateSellMock).toHaveBeenCalledOnce();

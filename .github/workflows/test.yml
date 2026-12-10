@@ -9,9 +9,9 @@ jobs:
   test:
     runs-on: ubuntu-latest
     # WR-31: a hung self-test child or a git prompt must not hold the runner for GitHub's 6-hour
-    # default. Measured on the operator's machine (Node 22.16.0, 2026-11-12): npm run test:unit
+    # default. Measured on the operator's machine (2026-11-12, before the Node 26 switch): npm run test:unit
     # 71 s; the four railed self-test children allow 240 s each. 45 minutes covers the install,
-    # the three suites, the gates, the dashboard install and the three type checks with headroom.
+    # the three suites, the gates, the dashboard and contracts installs and the four type checks with headroom.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -21,9 +21,9 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version-file: '.nvmrc'
           cache: 'npm'
-      - run: npm ci --legacy-peer-deps
+      - run: npm ci
       - run: npm run test:unit
       - run: npm run test:integration
       - run: npm run test:realpath
@@ -106,7 +106,7 @@ jobs:
           test ! -e GOING-LIVE.md || { echo "ERROR: GOING-LIVE.md reappeared at repo root. Move to docs/operations/going-live.md."; exit 1; }
           test ! -e HONEYPOT-SIM-BRIEFING.md || { echo "ERROR: HONEYPOT-SIM-BRIEFING.md reappeared at repo root. The Phase 18 honeypot rebuild superseded this briefing; the file is deleted permanently."; exit 1; }
       - name: TypeScript check (root tsconfig.json)
-        run: npx tsc --noEmit -p tsconfig.json
+        run: npx tsc --noEmit
       - name: TypeScript check (tsconfig.bot.json)
         run: npx tsc --noEmit -p tsconfig.bot.json
       - name: Install dashboard dependencies
@@ -115,6 +115,16 @@ jobs:
         run: npm ci --prefix dashboard
       - name: TypeScript check (dashboard/tsconfig.json)
         run: npx tsc --noEmit -p dashboard/tsconfig.json
+      - name: Install the contracts package
+        # 25-REVIEW WR-34: the root tsconfig no longer includes hardhat.config.ts (25-10), and the
+        # hardhat-compile job loads the config transpile-only, so nothing else type-checks the
+        # contracts package. It runs here because the deploy CLI imports src/utils/logger, whose
+        # pino comes from the root install above.
+        working-directory: contracts
+        run: npm ci
+      - name: TypeScript check (contracts/tsconfig.json)
+        working-directory: contracts
+        run: npx tsc --noEmit
 
   # ---------------------------------------------------------------------------
   # Plan 18-05 (HONEY-02) — contracts/** evergreen audit gate.
@@ -129,7 +139,14 @@ jobs:
   # contract edit (regression to a medium+ finding fails the build).
   #
   # PRESERVED: the `test` job above retains all Phase 17 evergreen guards
-  # (`.todo` ban + `tsc --noEmit ×3`) per CONTEXT canonical refs line 303-304.
+  # (`.todo` ban + `tsc --noEmit` x4, the fourth being contracts/tsconfig.json since 25-REVIEW WR-34) per CONTEXT canonical refs line 303-304.
+  #
+  # Phase 25 plan 25-10 (R11, HH-01): Hardhat and the Solidity sources live in the
+  # contracts/ package (contracts/contracts/honeypot/HoneypotChecker.sol from the
+  # repo root). Each job installs that package with npm ci in working-directory
+  # contracts (its own lock, AC-32) and analyses from there;
+  # reports still land in the root reports/ folder (../reports from contracts/).
+  # Only mythril also installs the root, for the ts-node severity gate.
   # ---------------------------------------------------------------------------
 
   detect-contract-changes:
@@ -155,10 +172,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version-file: '.nvmrc'
           cache: 'npm'
-      - run: npm ci --legacy-peer-deps
+          cache-dependency-path: contracts/package-lock.json
+      - name: Install the contracts package
+        working-directory: contracts
+        run: npm ci
       - name: Hardhat compile (contracts/**)
+        working-directory: contracts
         run: npx hardhat compile
 
   slither:
@@ -170,12 +191,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version-file: '.nvmrc'
           cache: 'npm'
+          cache-dependency-path: contracts/package-lock.json
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: npm ci --legacy-peer-deps
+      - name: Install the contracts package
+        working-directory: contracts
+        run: npm ci
       - name: Install slither-analyzer + solc-select
         # WR-31: exact versions (confirmed on PyPI 2026-11-12), so a re-run cannot pick up a newer
         # analyzer that changes the --fail-medium result for the same commit. slither-analyzer
@@ -187,14 +211,24 @@ jobs:
           solc-select use 0.8.28
       - name: Prepare reports directory
         run: mkdir -p reports
-      - name: Slither --fail-medium on contracts/honeypot/HoneypotChecker.sol
+      - name: Slither --fail-medium on contracts/contracts/honeypot/HoneypotChecker.sol
+        # Paths are relative to the package: contracts/honeypot/HoneypotChecker.sol here is
+        # contracts/contracts/honeypot/HoneypotChecker.sol from the repo root.
+        # contracts/slither.db.json hides only the 11 findings the Phase 18 audit dispositioned as
+        # false positives (v6.17-honeypot-checker-audit.md, one row cited per entry). Slither matches
+        # each by its id (a hash of the flagged function, variable and statements, most with their
+        # line numbers), so any new finding still fails this job. After any edit to the contract,
+        # re-check every entry against the audit and regenerate the file (Linux, slither-analyzer
+        # 0.11.6, --triage-mode), since a stale entry could hide a changed finding.
+        working-directory: contracts
         run: |
           slither contracts/honeypot/HoneypotChecker.sol \
             --solc-remaps "@openzeppelin/=node_modules/@openzeppelin/" \
             --exclude-informational \
             --exclude-low \
             --filter-paths "node_modules" \
-            --json reports/slither-honeypot.json \
+            --triage-database slither.db.json \
+            --json ../reports/slither-honeypot.json \
             --fail-medium
 
   mythril:
@@ -206,12 +240,20 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version-file: '.nvmrc'
           cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            contracts/package-lock.json
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: npm ci --legacy-peer-deps
+      # Two installs: the root (ts-node for the severity gate below) and the contracts
+      # package (OpenZeppelin for the analysis).
+      - run: npm ci
+      - name: Install the contracts package
+        working-directory: contracts
+        run: npm ci
       - name: Install mythril
         # WR-31: an exact version (confirmed on PyPI 2026-11-12; the latest release, which the
         # unpinned install resolved to).
@@ -219,21 +261,24 @@ jobs:
           pip install --upgrade pip
           pip install mythril==0.24.8
       - name: Prepare reports directory + solc-settings
+        # Writes the root reports/ folder; the remapping is relative to the package.
+        working-directory: contracts
         run: |
-          mkdir -p reports
-          cat > reports/solc-settings.json <<'JSON'
+          mkdir -p ../reports
+          cat > ../reports/solc-settings.json <<'JSON'
           {
             "remappings": ["@openzeppelin/=node_modules/@openzeppelin/"],
             "optimizer": { "enabled": false }
           }
           JSON
-      - name: Mythril symbolic analysis on contracts/honeypot/HoneypotChecker.sol
+      - name: Mythril symbolic analysis on contracts/contracts/honeypot/HoneypotChecker.sol
+        working-directory: contracts
         run: |
           myth analyze contracts/honeypot/HoneypotChecker.sol \
-            --solc-json reports/solc-settings.json \
+            --solc-json ../reports/solc-settings.json \
             --solc-args "--allow-paths node_modules" \
             --execution-timeout 300 \
             --max-depth 30 \
-            -o json > reports/mythril-honeypot.json
+            -o json > ../reports/mythril-honeypot.json
       - name: Severity gate (scripts/check-mythril-report.ts — plan 18-03)
         run: npx ts-node scripts/check-mythril-report.ts reports/mythril-honeypot.json

@@ -37,51 +37,62 @@ import { opEntries, opLogged } from './fixtures/AUD-EXIT-002-position';
 const GWEI = 1_000_000_000n;
 
 describe('AUD-EXIT-037: a promotion that arrives during the public fallback leaves it priced as a routine sell', () => {
-    it('promotion-during-fallback-priced-routine: an anti-rug exit that promotes the routine exit while its fallback runs, in a base-fee spike between the ceilings, gets the fallback refused on the routine ceiling', { timeout: 120_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true' } });
-        const { node } = sc;
-        const pos = await heldPosition(sc);
-        const ref = { kind: 'trade' as const, tradeId: pos.tradeId };
-        const fromLog = recordedLogs().length;
-        let antiRug: Promise<boolean> | null = null;
-        let antiRugResult: boolean | 'threw' | undefined;
-        // The router allowance is in place. The first read of it by the public fallback dispatches the anti-rug exit.
-        node.setRead(sc.token, 'allowance(address,address)', () => {
-            if (antiRug === null && opLogged('exit.fallback.public.submit', fromLog)) {
-                antiRug = sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'anti-rug', ref, 'triage AUD-EXIT-037 rug');
-                antiRug.then((v) => (antiRugResult = v), () => (antiRugResult = 'threw'));
-            }
-            return encodeResult(['uint256'], [MaxUint256]);
-        });
-        // A base-fee spike between the routine sell ceiling (100 gwei) and the anti-rug one (300 gwei).
-        node.mine({ include: [], baseFeePerGas: 150n * GWEI });
-        let result: boolean | 'threw' | undefined;
-        sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', ref, 'triage AUD-EXIT-037').then(
-            (v) => (result = v),
-            () => (result = 'threw'),
-        );
-        await driveChain(sc, { mode: 'miss', until: () => result !== undefined && (antiRug === null || antiRugResult !== undefined), what: 'both exits returning' });
+    it(
+        'promotion-during-fallback-priced-routine: an anti-rug exit that promotes the routine exit while its fallback runs, in a base-fee spike between the ceilings, gets the fallback refused on the routine ceiling',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true' } });
+            const { node } = sc;
+            const pos = await heldPosition(sc);
+            const ref = { kind: 'trade' as const, tradeId: pos.tradeId };
+            const fromLog = recordedLogs().length;
+            let antiRug: Promise<boolean> | null = null;
+            let antiRugResult: boolean | 'threw' | undefined;
+            // The router allowance is in place. The first read of it by the public fallback dispatches the anti-rug exit.
+            node.setRead(sc.token, 'allowance(address,address)', () => {
+                if (antiRug === null && opLogged('exit.fallback.public.submit', fromLog)) {
+                    antiRug = sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'anti-rug', ref, 'triage AUD-EXIT-037 rug');
+                    antiRug.then(
+                        (v) => (antiRugResult = v),
+                        () => (antiRugResult = 'threw'),
+                    );
+                }
+                return encodeResult(['uint256'], [MaxUint256]);
+            });
+            // A base-fee spike between the routine sell ceiling (100 gwei) and the anti-rug one (300 gwei).
+            node.mine({ include: [], baseFeePerGas: 150n * GWEI });
+            let result: boolean | 'threw' | undefined;
+            sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', ref, 'triage AUD-EXIT-037').then(
+                (v) => (result = v),
+                () => (result = 'threw'),
+            );
+            await driveChain(sc, {
+                mode: 'miss',
+                until: () => result !== undefined && (antiRug === null || antiRugResult !== undefined),
+                what: 'both exits returning',
+            });
 
-        // Precondition: the anti-rug exit was dispatched during the fallback and promoted the routine exit.
-        expect(antiRug).not.toBeNull();
-        expect(opLogged('exit.antirug.upgrade-requested', fromLog)).toBe(true);
-        // The refusals of the fallback (the private leg's own refusal on the sell ceiling comes before it).
-        const fallbackAt = recordedLogs().findIndex((l, i) => i >= fromLog && l.obj?.op === 'exit.fallback.public.submit');
-        expect(fallbackAt).toBeGreaterThanOrEqual(0);
-        const routineCeilingRefusals = opEntries('mev.fee.total-ceiling', fallbackAt).filter((e) => e.leg === 'sell').length;
+            // Precondition: the anti-rug exit was dispatched during the fallback and promoted the routine exit.
+            expect(antiRug).not.toBeNull();
+            expect(opLogged('exit.antirug.upgrade-requested', fromLog)).toBe(true);
+            // The refusals of the fallback (the private leg's own refusal on the sell ceiling comes before it).
+            const fallbackAt = recordedLogs().findIndex((l, i) => i >= fromLog && l.obj?.op === 'exit.fallback.public.submit');
+            expect(fallbackAt).toBeGreaterThanOrEqual(0);
+            const routineCeilingRefusals = opEntries('mev.fee.total-ceiling', fallbackAt).filter((e) => e.leg === 'sell').length;
 
-        // closes-finding: AUD-EXIT-037
-        fixedBug(ctx, 'AUD-EXIT-037', {
-            claim: 'promotion-during-fallback-priced-routine',
-            correct: { routineCeilingRefusals: 0, routineExitSold: true, failureCount: 0 },
-            actual: {
-                routineCeilingRefusals,
-                routineExitSold: result,
-                failureCount: exitStatusOf(sc, pos.tradeId)?.exit_failure_count ?? 0,
-            },
-        });
-        // The swap adopted the promotion: floored again at the anti-rug slippage, and the anti-rug dispatch reports the sale.
-        expect(opLogged('exit.fallback.public.upgraded', fallbackAt)).toBe(true);
-        expect(antiRugResult).toBe(true);
-    });
+            // closes-finding: AUD-EXIT-037
+            fixedBug(ctx, 'AUD-EXIT-037', {
+                claim: 'promotion-during-fallback-priced-routine',
+                correct: { routineCeilingRefusals: 0, routineExitSold: true, failureCount: 0 },
+                actual: {
+                    routineCeilingRefusals,
+                    routineExitSold: result,
+                    failureCount: exitStatusOf(sc, pos.tradeId)?.exit_failure_count ?? 0,
+                },
+            });
+            // The swap adopted the promotion: floored again at the anti-rug slippage, and the anti-rug dispatch reports the sale.
+            expect(opLogged('exit.fallback.public.upgraded', fallbackAt)).toBe(true);
+            expect(antiRugResult).toBe(true);
+        },
+    );
 });

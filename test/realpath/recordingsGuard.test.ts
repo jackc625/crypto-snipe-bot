@@ -56,7 +56,8 @@ const SRC_DIR = path.join(REPO_ROOT, 'src');
 // The guard's scan lives in ./recordingsScan (WR-35); here its inputs default to this repo's.
 const readSentinels = (file: string = ENV_TEST_FILE): Sentinels => readSentinelsFrom(file);
 const knownFindingIds = (): Set<string> => knownFindingIdsIn(FINDINGS_DIR);
-const scanRecordingText = (rel: string, raw: Buffer, sentinels: Sentinels, findings: Set<string> = knownFindingIds()): string[] => scanRecordingTextWith(rel, raw, sentinels, findings);
+const scanRecordingText = (rel: string, raw: Buffer, sentinels: Sentinels, findings: Set<string> = knownFindingIds()): string[] =>
+    scanRecordingTextWith(rel, raw, sentinels, findings);
 const scanRecordingsDir = (dir: string, sentinels: Sentinels = readSentinels()): string[] => scanRecordingsDirWith(dir, sentinels, knownFindingIds());
 
 // ---------------------------------------------------------------------------------------------
@@ -92,7 +93,17 @@ const PLANTED_KEY = ethers.id('realpath.plan-23-20.planted-key');
 const ADDR = '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D';
 
 async function signedTx(nonce = 0, data = '0x'): Promise<Transaction> {
-    const raw = await SELF_TEST_WALLET.signTransaction({ chainId: 1, nonce, to: ADDR, value: 1n, gasLimit: 21_000n, type: 2, maxFeePerGas: 2n, maxPriorityFeePerGas: 1n, data });
+    const raw = await SELF_TEST_WALLET.signTransaction({
+        chainId: 1,
+        nonce,
+        to: ADDR,
+        value: 1n,
+        gasLimit: 21_000n,
+        type: 2,
+        maxFeePerGas: 2n,
+        maxPriorityFeePerGas: 1n,
+        data,
+    });
     return Transaction.from(raw);
 }
 
@@ -104,13 +115,19 @@ async function signedTx(nonce = 0, data = '0x'): Promise<Transaction> {
  */
 const planted = (() => {
     const bytes = (label: string, n = 32): Uint8Array => ethers.getBytes(ethers.id(`realpath.wr-34.${label}`)).slice(0, n);
-    const alphabet = (label: string, chars: string, n: number): string => Array.from(bytes(label), (b) => chars[b % chars.length]).join('').slice(0, n);
+    const alphabet = (label: string, chars: string, n: number): string =>
+        Array.from(bytes(label), (b) => chars[b % chars.length])
+            .join('')
+            .slice(0, n);
     const word = alphabet('word', 'abcdefghijklmnopqrstuvwxyz', 24);
     const userinfo = [alphabet('user', 'abcdefghijklmnopqrstuvwxyz', 6), alphabet('pass', 'abcdefghijklmnopqrstuvwxyz0123456789', 18)].join(':');
     return {
         word,
         headerWord: `live-${word}`,
-        telegram: [String(100_000_000 + bytes('tg')[0]), `AA${alphabet('tg-secret', 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-', 33)}`].join(':'),
+        telegram: [
+            String(100_000_000 + bytes('tg')[0]),
+            `AA${alphabet('tg-secret', 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-', 33)}`,
+        ].join(':'),
         hex32: ethers.id('realpath.wr-34.hex32').slice(2, 34),
         base64: Buffer.concat([Buffer.from(bytes('b64-a')), Buffer.from(bytes('b64-b'))]).toString('base64'),
         explorerKey: alphabet('explorer', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', 32) + alphabet('explorer-2', 'GHJKLMNPQRSTUVWXYZ', 2),
@@ -125,13 +142,31 @@ const planted = (() => {
 const bundleHashOf = (hashes: string[]): string => ethers.keccak256(`0x${hashes.map((h) => h.slice(2)).join('')}`);
 /** A submit line as the serializer writes it, request decoded from the raw transaction. */
 const submitOf = (tx: Transaction, at = 1, request: Record<string, unknown> = {}): string =>
-    JSON.stringify({ kind: 'submit', at, route: 'public', status: 'accepted', hash: tx.hash, from: tx.from, request: { value: '1', gasLimit: '21000', data: tx.data, ...request }, raw: tx.serialized });
+    JSON.stringify({
+        kind: 'submit',
+        at,
+        route: 'public',
+        status: 'accepted',
+        hash: tx.hash,
+        from: tx.from,
+        request: { value: '1', gasLimit: '21000', data: tx.data, ...request },
+        raw: tx.serialized,
+    });
 
 const header = (name: string, tag = 'KEEP'): string => JSON.stringify({ scenario: name, tag });
-const op = (fields: Record<string, unknown>, msg = 'message'): string => JSON.stringify({ kind: 'op', at: 1, level: 'info', op: 'x.y', msg, fields, bindings: {} });
+const op = (fields: Record<string, unknown>, msg = 'message'): string =>
+    JSON.stringify({ kind: 'op', at: 1, level: 'info', op: 'x.y', msg, fields, bindings: {} });
 /** A bloxroute.relay.accepted op line as src/utils/mevStrategies/bloxroute.ts logs it (plan 23-22 rule). */
 const relayAccepted = (relayHash: unknown, signedTxHash: string, opName = 'bloxroute.relay.accepted', extra: Record<string, unknown> = {}): string =>
-    JSON.stringify({ kind: 'op', at: 1, level: 'info', op: opName, msg: 'accepted', fields: { op: opName, relayHash, signedTxHash, attempt: 1, ...extra }, bindings: { module: 'mev-bloxroute' } });
+    JSON.stringify({
+        kind: 'op',
+        at: 1,
+        level: 'info',
+        op: opName,
+        msg: 'accepted',
+        fields: { op: opName, relayHash, signedTxHash, attempt: 1, ...extra },
+        bindings: { module: 'mev-bloxroute' },
+    });
 /** A one-scenario .jsonl text: header, the given lines, the empty list. */
 const recording = (name: string, ...body: string[]): string => `${[header(name), ...body, EMPTY_SUBMITTED_LINE].join('\n')}\n`;
 
@@ -147,7 +182,7 @@ describe('recordings guard (AC-21, AC-22, AC-26, AC-51)', () => {
         expect(scanRecordingsDir(RECORDINGS_DIR)).toEqual([]);
     });
 
-    it('WR-35: the scan the update command runs reads the same folder and passes it too, and the scan module keeps the serializer\'s tag rule and empty-list line', () => {
+    it("WR-35: the scan the update command runs reads the same folder and passes it too, and the scan module keeps the serializer's tag rule and empty-list line", () => {
         // scripts/update-recordings.ts calls scanRepoRecordings(<repo root>) after its Vitest run.
         expect(guardPaths(REPO_ROOT)).toEqual({ recordingsDir: RECORDINGS_DIR, findingsDir: FINDINGS_DIR, envTestFile: ENV_TEST_FILE });
         const r = scanRepoRecordings(REPO_ROOT);
@@ -181,7 +216,14 @@ describe('recordings guard (AC-21, AC-22, AC-26, AC-51)', () => {
                 else if (/\.ts$/.test(e.name) && !e.name.endsWith('.d.ts')) {
                     const sf = ts.createSourceFile(full, fs.readFileSync(full, 'utf8'), ts.ScriptTarget.Latest, false);
                     const take = (n: ts.Node): void => {
-                        if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) literals.push(n.text);
+                        if (
+                            ts.isStringLiteral(n) ||
+                            ts.isNoSubstitutionTemplateLiteral(n) ||
+                            ts.isTemplateHead(n) ||
+                            ts.isTemplateMiddle(n) ||
+                            ts.isTemplateTail(n)
+                        )
+                            literals.push(n.text);
                         n.forEachChild(take);
                     };
                     take(sf);
@@ -204,19 +246,43 @@ describe('recordings guard (AC-21, AC-22, AC-26, AC-51)', () => {
         const keyInData = await signedTx(2, `0xa9059cbb${SELF_TEST_WALLET.privateKey.slice(2)}`);
         const cases: Record<string, { text: string; rule: RegExp }> = {
             'planted-key-field.jsonl': { text: recording('planted-key-field', op({ note: PLANTED_KEY })), rule: /64-hex run outside a named hash field/ },
-            'planted-key-message.jsonl': { text: recording('planted-key-message', op({}, `signing with ${PLANTED_KEY} now`)), rule: /64-hex run outside a named hash field/ },
-            'wallet-key-not-sentinel.jsonl': { text: recording('wallet-key-not-sentinel', op({ walletPrivateKey: PLANTED_KEY })), rule: /64-hex run outside a named hash field/ },
-            'sentinel-wrong-key.jsonl': { text: recording('sentinel-wrong-key', op({ note: s.byName.get('PRIVATE_KEY') })), rule: /sentinel under a key that may not hold it/ },
-            'sentinel-in-text.jsonl': { text: recording('sentinel-in-text', op({}, 'header TEST-SENTINEL sent')), rule: /containing a test\/\.env\.test secret sentinel/ },
-            'raw-unparseable.jsonl': { text: recording('raw-unparseable', JSON.stringify({ kind: 'op', at: 1, fields: { raw: '0x02deadbeef' } })), rule: /signed transaction that does not parse/ },
+            'planted-key-message.jsonl': {
+                text: recording('planted-key-message', op({}, `signing with ${PLANTED_KEY} now`)),
+                rule: /64-hex run outside a named hash field/,
+            },
+            'wallet-key-not-sentinel.jsonl': {
+                text: recording('wallet-key-not-sentinel', op({ walletPrivateKey: PLANTED_KEY })),
+                rule: /64-hex run outside a named hash field/,
+            },
+            'sentinel-wrong-key.jsonl': {
+                text: recording('sentinel-wrong-key', op({ note: s.byName.get('PRIVATE_KEY') })),
+                rule: /sentinel under a key that may not hold it/,
+            },
+            'sentinel-in-text.jsonl': {
+                text: recording('sentinel-in-text', op({}, 'header TEST-SENTINEL sent')),
+                rule: /containing a test\/\.env\.test secret sentinel/,
+            },
+            'raw-unparseable.jsonl': {
+                text: recording('raw-unparseable', JSON.stringify({ kind: 'op', at: 1, fields: { raw: '0x02deadbeef' } })),
+                rule: /signed transaction that does not parse/,
+            },
             'raw-hash-mismatch.jsonl': {
                 text: `${[header('raw-hash-mismatch'), JSON.stringify({ kind: 'submit', at: 1, route: 'public', status: 'accepted', hash: other.hash, raw: tx.serialized })].join('\n')}\n`,
                 rule: /differs from the entry's hash/,
             },
             'url-host.jsonl': { text: recording('url-host', op({ url: 'https://evil.example.com/x' })), rule: /neither loopback nor a public host/ },
-            'url-userinfo.jsonl': { text: recording('url-userinfo', op({ url: 'https://user:pass@api.honeypot.is/v2/IsHoneypot' })), rule: /username or password/ },
-            'url-apikey.jsonl': { text: recording('url-apikey', op({ url: 'https://api.gopluslabs.io/api/v1/token_security/1?apiKey=abc' })), rule: /credential-like query parameter apiKey/ },
-            'url-long-segment.jsonl': { text: recording('url-long-segment', op({ url: 'https://etherscan.io/abcdefghijklmnopqrstuvwxyz012345' })), rule: /path segment of 32 characters/ },
+            'url-userinfo.jsonl': {
+                text: recording('url-userinfo', op({ url: 'https://user:pass@api.honeypot.is/v2/IsHoneypot' })),
+                rule: /username or password/,
+            },
+            'url-apikey.jsonl': {
+                text: recording('url-apikey', op({ url: 'https://api.gopluslabs.io/api/v1/token_security/1?apiKey=abc' })),
+                rule: /credential-like query parameter apiKey/,
+            },
+            'url-long-segment.jsonl': {
+                text: recording('url-long-segment', op({ url: 'https://etherscan.io/abcdefghijklmnopqrstuvwxyz012345' })),
+                rule: /path segment of 32 characters/,
+            },
             'cr.jsonl': { text: recording('cr', op({ a: 1 })).replace('\n', '\r\n'), rule: /carriage return/ },
             'backslash.jsonl': { text: recording('backslash', op({ path: 'C:\\Users\\someone' })), rule: /backslash in a parsed value/ },
             'amount-number.jsonl': {
@@ -228,56 +294,192 @@ describe('recordings guard (AC-21, AC-22, AC-26, AC-51)', () => {
             'env-line.jsonl': { text: recording('env-line', op({ e: 'PRIVATE_KEY=abc' })), rule: /\.env-style KEY= line/ },
             'unsafe-number.jsonl': { text: recording('unsafe-number', op({ n: 12345678901234567890 })), rule: /above Number\.MAX_SAFE_INTEGER/ },
             'calldata.jsonl': { text: recording('calldata', op({ data: '0xabc' })), rule: /not hex of a whole number of bytes/ },
-            'unknown-id.jsonl': { text: `${[header('unknown-id', 'SUSPECT(AUD-EXIT-999)'), EMPTY_SUBMITTED_LINE].join('\n')}\n`, rule: /not a finding in the register/ },
+            'unknown-id.jsonl': {
+                text: `${[header('unknown-id', 'SUSPECT(AUD-EXIT-999)'), EMPTY_SUBMITTED_LINE].join('\n')}\n`,
+                rule: /not a finding in the register/,
+            },
             'no-empty-list.jsonl': { text: `${header('no-empty-list')}\n`, rule: /must end in \{"submitted":\[\]\}/ },
             'env/BAD_VAR.json': { text: JSON.stringify({ note: PLANTED_KEY }), rule: /64-hex run outside a named hash field/ },
             // The plan 23-22 bloXroute answer rule is that one field of that one op, holding that one value.
-            'relay-answer-other-hash.jsonl': { text: recording('relay-answer-other-hash', relayAccepted({ txHash: PLANTED_KEY.slice(2) }, tx.hash!)), rule: /64-hex run outside a named hash field/ },
-            'relay-answer-other-op.jsonl': { text: recording('relay-answer-other-op', relayAccepted({ txHash: tx.hash!.slice(2) }, tx.hash!, 'x.y')), rule: /64-hex run outside a named hash field/ },
-            'relay-answer-other-field.jsonl': { text: recording('relay-answer-other-field', relayAccepted({ txHash: tx.hash!.slice(2) }, tx.hash!, 'bloxroute.relay.accepted', { note: tx.hash!.slice(2) })), rule: /64-hex run outside a named hash field/ },
-            'relay-answer-nested.jsonl': { text: recording('relay-answer-nested', relayAccepted({ txHash: tx.hash!.slice(2), inner: { txHash: tx.hash!.slice(2) } }, tx.hash!)), rule: /64-hex run outside a named hash field/ },
+            'relay-answer-other-hash.jsonl': {
+                text: recording('relay-answer-other-hash', relayAccepted({ txHash: PLANTED_KEY.slice(2) }, tx.hash!)),
+                rule: /64-hex run outside a named hash field/,
+            },
+            'relay-answer-other-op.jsonl': {
+                text: recording('relay-answer-other-op', relayAccepted({ txHash: tx.hash!.slice(2) }, tx.hash!, 'x.y')),
+                rule: /64-hex run outside a named hash field/,
+            },
+            'relay-answer-other-field.jsonl': {
+                text: recording(
+                    'relay-answer-other-field',
+                    relayAccepted({ txHash: tx.hash!.slice(2) }, tx.hash!, 'bloxroute.relay.accepted', { note: tx.hash!.slice(2) }),
+                ),
+                rule: /64-hex run outside a named hash field/,
+            },
+            'relay-answer-nested.jsonl': {
+                text: recording('relay-answer-nested', relayAccepted({ txHash: tx.hash!.slice(2), inner: { txHash: tx.hash!.slice(2) } }, tx.hash!)),
+                rule: /64-hex run outside a named hash field/,
+            },
             // WR-33: `data` is calldata only at a submit entry's request.data; a hash field holds a real hash.
             'planted-key-data.jsonl': { text: recording('planted-key-data', op({ data: PLANTED_KEY })), rule: /64-hex run outside a named hash field/ },
-            'planted-key-data-blob.jsonl': { text: recording('planted-key-data-blob', op({ data: `0x${'ab'.repeat(4)}${PLANTED_KEY.slice(2)}${'cd'.repeat(4)}` })), rule: /64-hex run outside a named hash field/ },
-            'planted-key-data-db.jsonl': { text: recording('planted-key-data-db', JSON.stringify({ kind: 'db', at: 1, table: 'trades', op: 'insert', inTransaction: false, row: { data: PLANTED_KEY } })), rule: /64-hex run outside a named hash field/ },
-            'planted-key-hash.jsonl': { text: recording('planted-key-hash', op({ hash: PLANTED_KEY })), rule: /not the hash of a signed transaction in this recording/ },
-            'planted-key-txhash.jsonl': { text: `${[header('planted-key-txhash'), submitOf(tx), op({ txHash: PLANTED_KEY })].join('\n')}\n`, rule: /not the hash of a signed transaction in this recording/ },
-            'planted-key-bundlehash.jsonl': { text: recording('planted-key-bundlehash', op({ bundleHash: PLANTED_KEY })), rule: /not the bundle hash of a bundle body in this recording/ },
-            'wallet-key-in-topics.jsonl': { text: recording('wallet-key-in-topics', op({ wallet: SELF_TEST_WALLET.address, topics: [SELF_TEST_WALLET.privateKey] })), rule: /private key of an address in this recording/ },
-            'wallet-key-in-db-hash.jsonl': {
-                text: recording('wallet-key-in-db-hash', op({ wallet: SELF_TEST_WALLET.address }), JSON.stringify({ kind: 'db', at: 1, table: 'trades', op: 'insert', inTransaction: false, row: { tx_hash: SELF_TEST_WALLET.privateKey } })),
+            'planted-key-data-blob.jsonl': {
+                text: recording('planted-key-data-blob', op({ data: `0x${'ab'.repeat(4)}${PLANTED_KEY.slice(2)}${'cd'.repeat(4)}` })),
+                rule: /64-hex run outside a named hash field/,
+            },
+            'planted-key-data-db.jsonl': {
+                text: recording(
+                    'planted-key-data-db',
+                    JSON.stringify({ kind: 'db', at: 1, table: 'trades', op: 'insert', inTransaction: false, row: { data: PLANTED_KEY } }),
+                ),
+                rule: /64-hex run outside a named hash field/,
+            },
+            'planted-key-hash.jsonl': {
+                text: recording('planted-key-hash', op({ hash: PLANTED_KEY })),
+                rule: /not the hash of a signed transaction in this recording/,
+            },
+            'planted-key-txhash.jsonl': {
+                text: `${[header('planted-key-txhash'), submitOf(tx), op({ txHash: PLANTED_KEY })].join('\n')}\n`,
+                rule: /not the hash of a signed transaction in this recording/,
+            },
+            'planted-key-bundlehash.jsonl': {
+                text: recording('planted-key-bundlehash', op({ bundleHash: PLANTED_KEY })),
+                rule: /not the bundle hash of a bundle body in this recording/,
+            },
+            'wallet-key-in-topics.jsonl': {
+                text: recording('wallet-key-in-topics', op({ wallet: SELF_TEST_WALLET.address, topics: [SELF_TEST_WALLET.privateKey] })),
                 rule: /private key of an address in this recording/,
             },
-            'submit-data-not-raw.jsonl': { text: `${[header('submit-data-not-raw'), submitOf(tx, 1, { data: `0x${'00'.repeat(4)}` })].join('\n')}\n`, rule: /request\.data is not the data of the entry's signed raw transaction/ },
-            'wallet-key-in-calldata.jsonl': { text: `${[header('wallet-key-in-calldata'), submitOf(keyInData)].join('\n')}\n`, rule: /private key of an address in this recording/ },
+            'wallet-key-in-db-hash.jsonl': {
+                text: recording(
+                    'wallet-key-in-db-hash',
+                    op({ wallet: SELF_TEST_WALLET.address }),
+                    JSON.stringify({ kind: 'db', at: 1, table: 'trades', op: 'insert', inTransaction: false, row: { tx_hash: SELF_TEST_WALLET.privateKey } }),
+                ),
+                rule: /private key of an address in this recording/,
+            },
+            'submit-data-not-raw.jsonl': {
+                text: `${[header('submit-data-not-raw'), submitOf(tx, 1, { data: `0x${'00'.repeat(4)}` })].join('\n')}\n`,
+                rule: /request\.data is not the data of the entry's signed raw transaction/,
+            },
+            'wallet-key-in-calldata.jsonl': {
+                text: `${[header('wallet-key-in-calldata'), submitOf(keyInData)].join('\n')}\n`,
+                rule: /private key of an address in this recording/,
+            },
             // WR-34: secret fields hold their sentinel or a case value only; secret shapes fail anywhere.
             // Every planted value is built at run time, so no secret-shaped literal sits in this file.
-            'secret-field-not-sentinel.jsonl': { text: recording('secret-field-not-sentinel', op({ mevConfig: { authHeader: planted.headerWord } })), rule: /secret field holding a value that is neither its test\/\.env\.test sentinel nor a case value/ },
-            'env/SECRET_VAR_NOT_SENTINEL.json': { text: JSON.stringify({ cases: { valid: { env: { TELEGRAM_SESSION: planted.word } } } }), rule: /secret field holding a value that is neither its test\/\.env\.test sentinel nor a case value/ },
+            'secret-field-not-sentinel.jsonl': {
+                text: recording('secret-field-not-sentinel', op({ mevConfig: { authHeader: planted.headerWord } })),
+                rule: /secret field holding a value that is neither its test\/\.env\.test sentinel nor a case value/,
+            },
+            'env/SECRET_VAR_NOT_SENTINEL.json': {
+                text: JSON.stringify({ cases: { valid: { env: { TELEGRAM_SESSION: planted.word } } } }),
+                rule: /secret field holding a value that is neither its test\/\.env\.test sentinel nor a case value/,
+            },
             'telegram-token.jsonl': { text: recording('telegram-token', op({}, `bot ${planted.telegram} rejected`)), rule: /Telegram bot token shape/ },
             'hex32.jsonl': { text: recording('hex32', op({ apiHash: planted.hex32 })), rule: /32-hex run/ },
             'base64-session.jsonl': { text: recording('base64-session', op({ session: planted.base64 })), rule: /long token-shaped run/ },
-            'explorer-key-text.jsonl': { text: recording('explorer-key-text', op({}, `explorer key ${planted.explorerKey} refused`)), rule: /long token-shaped run/ },
+            'explorer-key-text.jsonl': {
+                text: recording('explorer-key-text', op({}, `explorer key ${planted.explorerKey} refused`)),
+                rule: /long token-shaped run/,
+            },
             'bearer.jsonl': { text: recording('bearer', op({ header: planted.bearer })), rule: /Bearer credential/ },
-            'url-fragment.jsonl': { text: recording('url-fragment', op({ url: planted.fragmentUrl })), rule: /URL on etherscan\.io has a credential-like fragment parameter/ },
-            'credential-uri-other-scheme.jsonl': { text: recording('credential-uri-other-scheme', op({ cache: planted.otherSchemeUrl })), rule: /URL with a user name or password/ },
-            'url-userinfo-loopback.jsonl': { text: recording('url-userinfo-loopback', op({ rpc: planted.loopbackUrl })), rule: /URL with a user name or password/ },
+            'url-fragment.jsonl': {
+                text: recording('url-fragment', op({ url: planted.fragmentUrl })),
+                rule: /URL on etherscan\.io has a credential-like fragment parameter/,
+            },
+            'credential-uri-other-scheme.jsonl': {
+                text: recording('credential-uri-other-scheme', op({ cache: planted.otherSchemeUrl })),
+                rule: /URL with a user name or password/,
+            },
+            'url-userinfo-loopback.jsonl': {
+                text: recording('url-userinfo-loopback', op({ rpc: planted.loopbackUrl })),
+                rule: /URL with a user name or password/,
+            },
             // Plan 24-10 (D-12): a buy_intents row's signed_hashes is JSON text walked with every rule; a 64-hex
             // run outside an element's hash field, text that is not JSON, or JSON that is not an array of objects fails.
-            'intent-hashes-planted.jsonl': { text: recording('intent-hashes-planted', JSON.stringify({ kind: 'db', at: 1, table: 'buy_intents', op: 'update', inTransaction: true, row: { signed_hashes: JSON.stringify([{ hash: ethers.id('realpath.plan-24-10.intent'), nonce: 1, note: PLANTED_KEY }]) } })), rule: /64-hex run outside a named hash field/ },
-            'intent-hashes-not-json.jsonl': { text: recording('intent-hashes-not-json', JSON.stringify({ kind: 'db', at: 1, table: 'buy_intents', op: 'update', inTransaction: true, row: { signed_hashes: '[{' } })), rule: /signed_hashes is not JSON text/ },
-            'intent-hashes-not-array.jsonl': { text: recording('intent-hashes-not-array', JSON.stringify({ kind: 'db', at: 1, table: 'buy_intents', op: 'update', inTransaction: true, row: { signed_hashes: JSON.stringify({ hash: ethers.id('x') }) } })), rule: /signed_hashes is not a JSON array of objects/ },
+            'intent-hashes-planted.jsonl': {
+                text: recording(
+                    'intent-hashes-planted',
+                    JSON.stringify({
+                        kind: 'db',
+                        at: 1,
+                        table: 'buy_intents',
+                        op: 'update',
+                        inTransaction: true,
+                        row: { signed_hashes: JSON.stringify([{ hash: ethers.id('realpath.plan-24-10.intent'), nonce: 1, note: PLANTED_KEY }]) },
+                    }),
+                ),
+                rule: /64-hex run outside a named hash field/,
+            },
+            'intent-hashes-not-json.jsonl': {
+                text: recording(
+                    'intent-hashes-not-json',
+                    JSON.stringify({ kind: 'db', at: 1, table: 'buy_intents', op: 'update', inTransaction: true, row: { signed_hashes: '[{' } }),
+                ),
+                rule: /signed_hashes is not JSON text/,
+            },
+            'intent-hashes-not-array.jsonl': {
+                text: recording(
+                    'intent-hashes-not-array',
+                    JSON.stringify({
+                        kind: 'db',
+                        at: 1,
+                        table: 'buy_intents',
+                        op: 'update',
+                        inTransaction: true,
+                        row: { signed_hashes: JSON.stringify({ hash: ethers.id('x') }) },
+                    }),
+                ),
+                rule: /signed_hashes is not a JSON array of objects/,
+            },
             // Plan 24-19: an exit_attempts row's outcome_json is JSON text walked with every rule; a 64-hex run
             // outside its hash field, text that is not JSON, or JSON that is not an object fails.
-            'outcome-planted.jsonl': { text: recording('outcome-planted', JSON.stringify({ kind: 'db', at: 1, table: 'exit_attempts', op: 'update', inTransaction: true, row: { outcome_json: JSON.stringify({ hash: ethers.id('realpath.plan-24-19.outcome'), sellRowId: 2, note: PLANTED_KEY }) } })), rule: /64-hex run outside a named hash field/ },
-            'outcome-not-json.jsonl': { text: recording('outcome-not-json', JSON.stringify({ kind: 'db', at: 1, table: 'exit_attempts', op: 'update', inTransaction: true, row: { outcome_json: '{' } })), rule: /outcome_json is not JSON text/ },
-            'outcome-not-object.jsonl': { text: recording('outcome-not-object', JSON.stringify({ kind: 'db', at: 1, table: 'exit_attempts', op: 'update', inTransaction: true, row: { outcome_json: JSON.stringify([{ hash: ethers.id('x') }]) } })), rule: /outcome_json is not a JSON object/ },
+            'outcome-planted.jsonl': {
+                text: recording(
+                    'outcome-planted',
+                    JSON.stringify({
+                        kind: 'db',
+                        at: 1,
+                        table: 'exit_attempts',
+                        op: 'update',
+                        inTransaction: true,
+                        row: { outcome_json: JSON.stringify({ hash: ethers.id('realpath.plan-24-19.outcome'), sellRowId: 2, note: PLANTED_KEY }) },
+                    }),
+                ),
+                rule: /64-hex run outside a named hash field/,
+            },
+            'outcome-not-json.jsonl': {
+                text: recording(
+                    'outcome-not-json',
+                    JSON.stringify({ kind: 'db', at: 1, table: 'exit_attempts', op: 'update', inTransaction: true, row: { outcome_json: '{' } }),
+                ),
+                rule: /outcome_json is not JSON text/,
+            },
+            'outcome-not-object.jsonl': {
+                text: recording(
+                    'outcome-not-object',
+                    JSON.stringify({
+                        kind: 'db',
+                        at: 1,
+                        table: 'exit_attempts',
+                        op: 'update',
+                        inTransaction: true,
+                        row: { outcome_json: JSON.stringify([{ hash: ethers.id('x') }]) },
+                    }),
+                ),
+                rule: /outcome_json is not a JSON object/,
+            },
         };
         const dir = tempRecordings(Object.fromEntries(Object.entries(cases).map(([k, v]) => [k, v.text])));
         const findings = knownFindingIds();
         for (const [rel, c] of Object.entries(cases)) {
             const v = scanRecordingText(rel, fs.readFileSync(path.join(dir, rel)), s, findings);
-            expect.soft(v.some((x) => c.rule.test(x)), `${rel} must fail with ${c.rule}: ${JSON.stringify(v)}`).toBe(true);
+            expect
+                .soft(
+                    v.some((x) => c.rule.test(x)),
+                    `${rel} must fail with ${c.rule}: ${JSON.stringify(v)}`,
+                )
+                .toBe(true);
         }
         // The directory scan finds them too.
         expect(scanRecordingsDir(dir, s).length).toBeGreaterThanOrEqual(Object.keys(cases).length);
@@ -304,31 +506,116 @@ describe('recordings guard (AC-21, AC-22, AC-26, AC-51)', () => {
                 // The env matrix's case values ('', '0', 'abc') under the secret fields (WR-34).
                 op({ mevConfig: { authKey: '0', authHeader: '' }, walletPrivateKey: 'abc' }),
             ),
-            'env/PRIVATE_KEY.json': JSON.stringify({ variable: 'PRIVATE_KEY', cases: { empty: { env: { PRIVATE_KEY: '' } }, '0': { env: { PRIVATE_KEY: '0' } }, abc: { env: { PRIVATE_KEY: 'abc' } }, valid: { env: { PRIVATE_KEY: s.byName.get('PRIVATE_KEY') } } } }),
+            'env/PRIVATE_KEY.json': JSON.stringify({
+                variable: 'PRIVATE_KEY',
+                cases: {
+                    empty: { env: { PRIVATE_KEY: '' } },
+                    '0': { env: { PRIVATE_KEY: '0' } },
+                    abc: { env: { PRIVATE_KEY: 'abc' } },
+                    valid: { env: { PRIVATE_KEY: s.byName.get('PRIVATE_KEY') } },
+                },
+            }),
             'good-bodies.jsonl': `${[
                 header('good-bodies'),
-                JSON.stringify({ kind: 'relay', at: 1, relay: 'bloxroute', url: 'https://api.blxrbdn.com', method: 'bsc_private_tx', params: { transaction: tx.serialized.slice(2) } }),
-                JSON.stringify({ kind: 'relay', at: 2, relay: 'flashbots', url: 'https://relay.flashbots.net', method: 'eth_sendBundle', params: [{ txs: [tx.serialized, tx2.serialized], blockNumber: '0x1' }] }),
-                JSON.stringify({ kind: 'submit', at: 3, route: 'bundle', status: 'accepted', hash: tx.hash, request: { value: '1', gasLimit: '21000', maxFeePerGas: '2', maxPriorityFeePerGas: '1', data: '0x' }, raw: tx.serialized }),
-                op({ txHash: tx.hash, bundleHash: bundleHashOf([tx.hash!, tx2.hash!]), topics: [tx.hash], consideredByBuilders: [`0x${'ab'.repeat(48)}`], gasMultiplier: 1.2, amountOut: '5' }, 'Reconciled late inclusion — native confirm lied "not included"'),
+                JSON.stringify({
+                    kind: 'relay',
+                    at: 1,
+                    relay: 'bloxroute',
+                    url: 'https://api.blxrbdn.com',
+                    method: 'bsc_private_tx',
+                    params: { transaction: tx.serialized.slice(2) },
+                }),
+                JSON.stringify({
+                    kind: 'relay',
+                    at: 2,
+                    relay: 'flashbots',
+                    url: 'https://relay.flashbots.net',
+                    method: 'eth_sendBundle',
+                    params: [{ txs: [tx.serialized, tx2.serialized], blockNumber: '0x1' }],
+                }),
+                JSON.stringify({
+                    kind: 'submit',
+                    at: 3,
+                    route: 'bundle',
+                    status: 'accepted',
+                    hash: tx.hash,
+                    request: { value: '1', gasLimit: '21000', maxFeePerGas: '2', maxPriorityFeePerGas: '1', data: '0x' },
+                    raw: tx.serialized,
+                }),
+                op(
+                    {
+                        txHash: tx.hash,
+                        bundleHash: bundleHashOf([tx.hash!, tx2.hash!]),
+                        topics: [tx.hash],
+                        consideredByBuilders: [`0x${'ab'.repeat(48)}`],
+                        gasMultiplier: 1.2,
+                        amountOut: '5',
+                    },
+                    'Reconciled late inclusion — native confirm lied "not included"',
+                ),
                 // A seeded db row (the risk-gate scenario) holds a made-up hash of no signed transaction.
-                JSON.stringify({ kind: 'db', at: 4, table: 'trades', op: 'insert', inTransaction: false, row: { tx_hash: ethers.id('realpath.plan-23-20.seeded-row'), status: 'pending' } }),
+                JSON.stringify({
+                    kind: 'db',
+                    at: 4,
+                    table: 'trades',
+                    op: 'insert',
+                    inTransaction: false,
+                    row: { tx_hash: ethers.id('realpath.plan-23-20.seeded-row'), status: 'pending' },
+                }),
                 // Plan 24-10 (D-12): a buy_intents row's signed hashes, JSON text whose elements carry a hash field.
-                JSON.stringify({ kind: 'db', at: 5, table: 'buy_intents', op: 'update', inTransaction: true, row: { signed_hashes: JSON.stringify([{ hash: tx.hash, nonce: 0, lastTargetBlock: 3 }, { hash: tx2.hash, nonce: 1, deadlineTs: 1700000060 }]), state: 'signed' } }),
+                JSON.stringify({
+                    kind: 'db',
+                    at: 5,
+                    table: 'buy_intents',
+                    op: 'update',
+                    inTransaction: true,
+                    row: {
+                        signed_hashes: JSON.stringify([
+                            { hash: tx.hash, nonce: 0, lastTargetBlock: 3 },
+                            { hash: tx2.hash, nonce: 1, deadlineTs: 1700000060 },
+                        ]),
+                        state: 'signed',
+                    },
+                }),
                 // Plan 24-19: an exit_attempts row's outcome, JSON text whose object carries a hash field (or null).
-                JSON.stringify({ kind: 'db', at: 6, table: 'exit_attempts', op: 'update', inTransaction: true, row: { outcome_json: JSON.stringify({ hash: tx.hash, sellRowId: 2, action: 'sell' }), state: 'landed' } }),
+                JSON.stringify({
+                    kind: 'db',
+                    at: 6,
+                    table: 'exit_attempts',
+                    op: 'update',
+                    inTransaction: true,
+                    row: { outcome_json: JSON.stringify({ hash: tx.hash, sellRowId: 2, action: 'sell' }), state: 'landed' },
+                }),
                 JSON.stringify({ kind: 'db', at: 7, table: 'exit_attempts', op: 'insert', inTransaction: false, row: { outcome_json: null, state: 'signed' } }),
             ].join('\n')}\n`,
             // bloXroute's answer (hex without 0x) beside the hash the bot signed (the plan 23-22 rule),
             // each after the relay body that carried that signed transaction.
             'good-relay-answer.jsonl': recording(
                 'good-relay-answer',
-                JSON.stringify({ kind: 'relay', at: 1, relay: 'bloxroute', url: 'https://api.blxrbdn.com', method: 'bsc_private_tx', params: { transaction: tx.serialized.slice(2) } }),
+                JSON.stringify({
+                    kind: 'relay',
+                    at: 1,
+                    relay: 'bloxroute',
+                    url: 'https://api.blxrbdn.com',
+                    method: 'bsc_private_tx',
+                    params: { transaction: tx.serialized.slice(2) },
+                }),
                 relayAccepted({ txHash: tx.hash!.slice(2) }, tx.hash!),
-                JSON.stringify({ kind: 'relay', at: 2, relay: 'bloxroute', url: 'https://api.blxrbdn.com', method: 'bsc_private_tx', params: { transaction: tx2.serialized.slice(2) } }),
+                JSON.stringify({
+                    kind: 'relay',
+                    at: 2,
+                    relay: 'bloxroute',
+                    url: 'https://api.blxrbdn.com',
+                    method: 'bsc_private_tx',
+                    params: { transaction: tx2.serialized.slice(2) },
+                }),
                 relayAccepted({ txHash: tx2.hash!.slice(2).toUpperCase() }, tx2.hash!),
             ),
-            'env/_baseline.json': JSON.stringify({ PRIVATE_KEY: s.byName.get('PRIVATE_KEY'), FLASHBOTS_AUTH_KEY: s.byName.get('FLASHBOTS_AUTH_KEY'), ratio: { $nonFinite: 'Infinity' } }),
+            'env/_baseline.json': JSON.stringify({
+                PRIVATE_KEY: s.byName.get('PRIVATE_KEY'),
+                FLASHBOTS_AUTH_KEY: s.byName.get('FLASHBOTS_AUTH_KEY'),
+                ratio: { $nonFinite: 'Infinity' },
+            }),
         };
         const dir = tempRecordings(files);
         expect(scanRecordingsDir(dir, s)).toEqual([]);
@@ -349,16 +636,41 @@ describe('serializer (AC-22, AC-26)', () => {
         expect(serializeTimeline([], { scenario: 'empty', tag: 'KEEP' })).toBe('{"scenario":"empty","tag":"KEEP"}\n{"submitted":[]}\n');
 
         const tx = await signedTx();
-        const submit: TimelineEntry = { kind: 'submit', at: 6, route: 'public', hash: tx.hash!, raw: tx.serialized, from: tx.from!, to: tx.to, nonce: tx.nonce, status: 'accepted' };
+        const submit: TimelineEntry = {
+            kind: 'submit',
+            at: 6,
+            route: 'public',
+            hash: tx.hash!,
+            raw: tx.serialized,
+            from: tx.from!,
+            to: tx.to,
+            nonce: tx.nonce,
+            status: 'accepted',
+        };
         const withSubmit = serializeTimeline([opEntry, submit], { scenario: 'with-submit', tag: 'KEEP' });
         expect(withSubmit).not.toContain('"submitted":[]');
         // The submit line carries the decoded request, amounts as whole-number text.
         const line = JSON.parse(withSubmit.split('\n')[2]) as { request: Record<string, unknown> };
-        expect(line.request).toEqual({ type: 2, chainId: '1', nonce: 0, to: ADDR, value: '1', gasLimit: '21000', maxFeePerGas: '2', maxPriorityFeePerGas: '1', data: '0x' });
+        expect(line.request).toEqual({
+            type: 2,
+            chainId: '1',
+            nonce: 0,
+            to: ADDR,
+            value: '1',
+            gasLimit: '21000',
+            maxFeePerGas: '2',
+            maxPriorityFeePerGas: '1',
+            data: '0x',
+        });
     });
 
     it('normalization: BigInt text, distinct non-finite objects, unsafe doubles, errors without stack, no paths or line numbers, no ethers version', () => {
-        const err = Object.assign(new Error(`could not coalesce error (error={ }, payload=null, code=UNKNOWN_ERROR, version=6.16.0) at ${path.join(REPO_ROOT, 'src', 'bot.ts')}:120:7`), { code: 'UNKNOWN_ERROR' });
+        const err = Object.assign(
+            new Error(
+                `could not coalesce error (error={ }, payload=null, code=UNKNOWN_ERROR, version=6.16.0) at ${path.join(REPO_ROOT, 'src', 'bot.ts')}:120:7`,
+            ),
+            { code: 'UNKNOWN_ERROR' },
+        );
         const n = normalizeForRecording({
             big: 12345678901234567890123n,
             nan: NaN,
@@ -380,7 +692,9 @@ describe('serializer (AC-22, AC-26)', () => {
             unsafe: { $unsafeNumber: String(2 ** 60) },
             safe: 49849999502,
             negZero: 0,
-            err: { $error: { name: 'Error', code: 'UNKNOWN_ERROR', message: 'could not coalesce error (error={ }, payload=null, code=UNKNOWN_ERROR) at <path>' } },
+            err: {
+                $error: { name: 'Error', code: 'UNKNOWN_ERROR', message: 'could not coalesce error (error={ }, payload=null, code=UNKNOWN_ERROR) at <path>' },
+            },
             list: ['1', null],
             when: '1970-01-01T00:00:00.000Z',
         });
@@ -503,10 +817,12 @@ describe('compare and write (AC-25), order (AC-23)', () => {
             expect(() => compareRecording('x.jsonl', changed, { dir })).toThrow(/differs/);
             expect(fs.readFileSync(file).equals(before)).toBe(true);
         };
-        withLiveToken((token) => withEnv({ update: token, ci: 'true' }, () => {
-            expect(updateAllowed()).toBe(false);
-            unchanged();
-        }));
+        withLiveToken((token) =>
+            withEnv({ update: token, ci: 'true' }, () => {
+                expect(updateAllowed()).toBe(false);
+                unchanged();
+            }),
+        );
         for (const value of ['1', 'true', randomBytes(16).toString('hex'), 'A'.repeat(32)]) {
             withEnv({ update: value, ci: undefined }, () => {
                 expect(updateAllowed(), `switch ${JSON.stringify(value)}`).toBe(false);
@@ -514,28 +830,39 @@ describe('compare and write (AC-25), order (AC-23)', () => {
             });
         }
         // A token whose file names a process that is not running (the wrapper was killed) never writes.
-        withLiveToken((token) => withEnv({ update: token, ci: undefined }, () => {
-            expect(updateAllowed()).toBe(false);
-            unchanged();
-        }), deadPid());
+        withLiveToken(
+            (token) =>
+                withEnv({ update: token, ci: undefined }, () => {
+                    expect(updateAllowed()).toBe(false);
+                    unchanged();
+                }),
+            deadPid(),
+        );
         // A token file that is not the wrapper's record never writes either.
-        withLiveToken((token) => withEnv({ update: token, ci: undefined }, () => {
-            fs.writeFileSync(path.join(os.tmpdir(), `${UPDATE_TOKEN_PREFIX}${token}`), 'not a record');
-            expect(updateAllowed()).toBe(false);
-            unchanged();
-        }));
+        withLiveToken((token) =>
+            withEnv({ update: token, ci: undefined }, () => {
+                fs.writeFileSync(path.join(os.tmpdir(), `${UPDATE_TOKEN_PREFIX}${token}`), 'not a record');
+                expect(updateAllowed()).toBe(false);
+                unchanged();
+            }),
+        );
         // A live token with CI unset writes, and says so on stderr for every write.
-        withLiveToken((token) => withEnv({ update: token, ci: undefined }, () => {
-            expect(updateAllowed()).toBe(true);
-            const stderr = captureStderr(() => {
-                expect(compareRecording('x.jsonl', changed, { dir })).toBe('written');
-                expect(compareRecording('env/SOME_VAR.json', '{"a":1}\n', { dir })).toBe('written');
-                expect(compareRecording('x.jsonl', changed, { dir })).toBe('match');
-            });
-            expect(fs.readFileSync(file, 'utf8')).toBe(changed);
-            expect(fs.readFileSync(path.join(dir, 'env', 'SOME_VAR.json'), 'utf8')).toBe('{"a":1}\n');
-            expect(stderr.filter((l) => /^\[recordings\] WROTE /.test(l))).toEqual(['[recordings] WROTE x.jsonl (update run)', '[recordings] WROTE env/SOME_VAR.json (update run)']);
-        }));
+        withLiveToken((token) =>
+            withEnv({ update: token, ci: undefined }, () => {
+                expect(updateAllowed()).toBe(true);
+                const stderr = captureStderr(() => {
+                    expect(compareRecording('x.jsonl', changed, { dir })).toBe('written');
+                    expect(compareRecording('env/SOME_VAR.json', '{"a":1}\n', { dir })).toBe('written');
+                    expect(compareRecording('x.jsonl', changed, { dir })).toBe('match');
+                });
+                expect(fs.readFileSync(file, 'utf8')).toBe(changed);
+                expect(fs.readFileSync(path.join(dir, 'env', 'SOME_VAR.json'), 'utf8')).toBe('{"a":1}\n');
+                expect(stderr.filter((l) => /^\[recordings\] WROTE /.test(l))).toEqual([
+                    '[recordings] WROTE x.jsonl (update run)',
+                    '[recordings] WROTE env/SOME_VAR.json (update run)',
+                ]);
+            }),
+        );
     });
 
     it('a recording path is relative to the recordings folder, carries .jsonl or .json, and cannot leave it', () => {
@@ -603,7 +930,8 @@ describe('compare and write (AC-25), order (AC-23)', () => {
             const lines = bodyLines(text);
             const entries = lines.map((l) => JSON.parse(l) as { kind: string; at: number });
             // Recorded order is time order on the fake clock: `at` never goes back.
-            for (let i = 1; i < entries.length; i++) expect(entries[i].at, `${rel} body line ${i + 1} is in recorded (time) order`).toBeGreaterThanOrEqual(entries[i - 1].at);
+            for (let i = 1; i < entries.length; i++)
+                expect(entries[i].at, `${rel} body line ${i + 1} is in recorded (time) order`).toBeGreaterThanOrEqual(entries[i - 1].at);
             // Plan 23-22: a scenario with no submission (AC-22: it ends in the empty list) can be a
             // few entries of one kind (a risk-gate refusal seeds db rows only) or none at all
             // (today's AUD-BUY-016 skip), where "not sorted" cannot tell recorded order from a
@@ -623,14 +951,28 @@ describe('compare and write (AC-25), order (AC-23)', () => {
     });
 
     it('AC-23: the trailing-stop recording holds the known order of a buy and its exit, same-time entries included', () => {
-        type Line = { kind: string; at: number; op?: string; table?: string; route?: string; method?: string; row?: Record<string, unknown>; fields?: Record<string, unknown> };
+        type Line = {
+            kind: string;
+            at: number;
+            op?: string;
+            table?: string;
+            route?: string;
+            method?: string;
+            row?: Record<string, unknown>;
+            fields?: Record<string, unknown>;
+        };
         const lines = bodyLines(fs.readFileSync(path.join(RECORDINGS_DIR, 'flashbots-v2-trailing.jsonl'), 'utf8')).map((l) => JSON.parse(l) as Line);
         const at = (pred: (e: Line) => boolean, what: string): number => {
             const i = lines.findIndex(pred);
             expect(i, what).toBeGreaterThanOrEqual(0);
             return i;
         };
-        const buyBodies = lines.slice(0, at((e) => e.kind === 'db' && e.table === 'trades' && e.row?.action === 'buy', 'buy row')).filter((e) => e.kind === 'relay' && e.method === 'eth_sendBundle');
+        const buyBodies = lines
+            .slice(
+                0,
+                at((e) => e.kind === 'db' && e.table === 'trades' && e.row?.action === 'buy', 'buy row'),
+            )
+            .filter((e) => e.kind === 'relay' && e.method === 'eth_sendBundle');
         expect(buyBodies.length).toBeGreaterThanOrEqual(1);
         const order = [
             at((e) => e.kind === 'relay' && e.method === 'eth_callBundle', 'buy simulation'),
@@ -671,12 +1013,9 @@ describe('compare and write (AC-25), order (AC-23)', () => {
         // between: the inclusion op, the stats body and the stats op still share one time, and the
         // row is the next recorded entry, later.
         const included = order[2];
-        expect(lines.slice(included, included + 4).map((e) => `${e.kind}:${e.kind === 'db' ? `${e.table}.${e.op}` : e.kind === 'relay' ? e.method : e.op}`)).toEqual([
-            'op:flashbots.bundle.included',
-            'relay:flashbots_getBundleStatsV2',
-            'op:flashbots.bundle.stats',
-            'db:trades.insert',
-        ]);
+        expect(
+            lines.slice(included, included + 4).map((e) => `${e.kind}:${e.kind === 'db' ? `${e.table}.${e.op}` : e.kind === 'relay' ? e.method : e.op}`),
+        ).toEqual(['op:flashbots.bundle.included', 'relay:flashbots_getBundleStatsV2', 'op:flashbots.bundle.stats', 'db:trades.insert']);
         expect(new Set(lines.slice(included, included + 3).map((e) => e.at)).size).toBe(1);
         expect(lines[included + 3].at).toBeGreaterThan(lines[included].at);
     });

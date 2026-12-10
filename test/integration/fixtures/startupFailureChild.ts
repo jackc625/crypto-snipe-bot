@@ -54,7 +54,14 @@ const injected = (err: unknown): void => {
     process.exit(7);
 };
 
-const opts = { env: { PRIVATE_KEY: KEY }, lockDir, legacyLockDirs: [legacyLockDir], dbPath, startBot, ...(mode === 'default-async' ? {} : { onStartupFailure: injected }) };
+const opts = {
+    env: { PRIVATE_KEY: KEY },
+    lockDir,
+    legacyLockDirs: [legacyLockDir],
+    dbPath,
+    startBot,
+    ...(mode === 'default-async' ? {} : { onStartupFailure: injected }),
+};
 const r = runMain(opts as Parameters<typeof runMain>[0]);
 say(`LOCKED ${r.lockFile}`);
 setTimeout(() => {

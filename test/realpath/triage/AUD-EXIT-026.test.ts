@@ -40,42 +40,55 @@ const ANTIRUG_BREAKER_TRIGGERS = 10;
 const FOT_SAFE = 'swapExactTokensForETHSupportingFeeOnTransferTokens';
 
 describe('AUD-EXIT-026: the public fallback rounds its slippage to a whole percent', () => {
-    it('slippage-rounded-to-whole-percent: an anti-rug public fallback at 12.4 percent slippage keeps 88 percent of the quote instead of 87.6', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...liveOverrides(ANTIRUG_BREAKER_TRIGGERS), MEV_SELL_ANTIRUG_SLIPPAGE_PCT: '12.4' } });
-        const { node } = sc;
-        liveGates(sc, ANTIRUG_BREAKER_TRIGGERS);
-        await listen(sc);
-        const { buy } = await buyAndMine(sc);
-        await waitAntiRugArmed(sc);
-        const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
-        installSellPath(sc, { bought });
-        // The relay is down for every bundle call: the anti-rug private attempt fails at once.
-        for (const method of ['eth_callBundle', 'eth_sendBundle']) node.setRelay(method, () => ({ http: { status: 503, body: 'Service Unavailable', statusMessage: 'Service Unavailable' } }));
-        await afterExitPoll(sc);
-        const fromSubmit = node.submitted.length;
-        await pullLiquidity(sc, { removeBps: 9_500n });
-        await stepUntilTrue(() => opLogged('antirug.confirm-gate.scheduled'), { what: 'the anti-rug confirm gate being scheduled', maxSteps: 2_000 });
-        const router = sellRouterOf(sc);
-        const fallbackSell = (): ReturnType<typeof decodeSellRaw> =>
-            node.submitted
-                .slice(fromSubmit)
-                .filter((s) => s.route === 'public')
-                .map((s) => decodeSellRaw(s.raw, router, sc.token))
-                .find((d) => d?.call === FOT_SAFE) ?? null;
-        // A block every 12 s (the confirm block first), the wallet's public transactions in the next one.
-        const lastBlockAt = await driveSlots(sc, { until: () => fallbackSell() !== null, what: 'the anti-rug public fallback sell', maxVirtualMs: 120_000 });
-        const sell = fallbackSell()!;
-        // Setup facts, true under the bug and a fix: the whole position, quoted at the reserves left by the pull.
-        expect(sell.amountIn).toBe(bought);
-        const quote = v2AmountOut(sell.amountIn, sc.reserves.token, sc.reserves.weth);
-        expect(quote).toBeGreaterThan(0n);
+    it(
+        'slippage-rounded-to-whole-percent: an anti-rug public fallback at 12.4 percent slippage keeps 88 percent of the quote instead of 87.6',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({
+                chain: 'eth',
+                dexType: 'v2',
+                overrides: { ...liveOverrides(ANTIRUG_BREAKER_TRIGGERS), MEV_SELL_ANTIRUG_SLIPPAGE_PCT: '12.4' },
+            });
+            const { node } = sc;
+            liveGates(sc, ANTIRUG_BREAKER_TRIGGERS);
+            await listen(sc);
+            const { buy } = await buyAndMine(sc);
+            await waitAntiRugArmed(sc);
+            const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
+            installSellPath(sc, { bought });
+            // The relay is down for every bundle call: the anti-rug private attempt fails at once.
+            for (const method of ['eth_callBundle', 'eth_sendBundle'])
+                node.setRelay(method, () => ({ http: { status: 503, body: 'Service Unavailable', statusMessage: 'Service Unavailable' } }));
+            await afterExitPoll(sc);
+            const fromSubmit = node.submitted.length;
+            await pullLiquidity(sc, { removeBps: 9_500n });
+            await stepUntilTrue(() => opLogged('antirug.confirm-gate.scheduled'), { what: 'the anti-rug confirm gate being scheduled', maxSteps: 2_000 });
+            const router = sellRouterOf(sc);
+            const fallbackSell = (): ReturnType<typeof decodeSellRaw> =>
+                node.submitted
+                    .slice(fromSubmit)
+                    .filter((s) => s.route === 'public')
+                    .map((s) => decodeSellRaw(s.raw, router, sc.token))
+                    .find((d) => d?.call === FOT_SAFE) ?? null;
+            // A block every 12 s (the confirm block first), the wallet's public transactions in the next one.
+            const lastBlockAt = await driveSlots(sc, {
+                until: () => fallbackSell() !== null,
+                what: 'the anti-rug public fallback sell',
+                maxVirtualMs: 120_000,
+            });
+            const sell = fallbackSell()!;
+            // Setup facts, true under the bug and a fix: the whole position, quoted at the reserves left by the pull.
+            expect(sell.amountIn).toBe(bought);
+            const quote = v2AmountOut(sell.amountIn, sc.reserves.token, sc.reserves.weth);
+            expect(quote).toBeGreaterThan(0n);
 
-        // closes-finding: AUD-EXIT-026
-        fixedBug(ctx, 'AUD-EXIT-026', {
-            claim: 'slippage-rounded-to-whole-percent',
-            correct: { amountOutMin: (quote * 8_760n) / 10_000n },
-            actual: { amountOutMin: sell.minOut },
-        });
-        await driveSlots(sc, { until: () => buyRow(sc)?.status === 'sold', what: 'the position closing', maxVirtualMs: 120_000, lastBlockAt });
-    });
+            // closes-finding: AUD-EXIT-026
+            fixedBug(ctx, 'AUD-EXIT-026', {
+                claim: 'slippage-rounded-to-whole-percent',
+                correct: { amountOutMin: (quote * 8_760n) / 10_000n },
+                actual: { amountOutMin: sell.minOut },
+            });
+            await driveSlots(sc, { until: () => buyRow(sc)?.status === 'sold', what: 'the position closing', maxVirtualMs: 120_000, lastBlockAt });
+        },
+    );
 });

@@ -51,21 +51,18 @@
 // Exit conventions (preflight.ts): 0 success, 1 usage/expected failure,
 // 2 uncaught throw. Pino-only — no console API.
 
+import '../src/env/loadLegacyLogOrder';
+// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
+// loader (src/env/loadEnv.ts), before any other module loads. It holds LOG_LEVEL back: before the loader
+// this script's logger read LOG_LEVEL before .env was loaded, so a LOG_LEVEL set only in .env stays ignored
+// (Phase 29, OD-10). Under Vitest the file is skipped (the loader's VITEST gate; the old call here was
+// unguarded, and only test processes see the difference).
 import * as fs from 'fs';
 import * as path from 'path';
-import * as dotenv from 'dotenv';
 import { ethers } from 'ethers';
 
 import { logger } from '../src/utils/logger';
-import {
-    FACTORY_ABI,
-    V3_FACTORY_ABI,
-    V3_POOL_ABI,
-    PAIR_ABI,
-    ERC20_ABI,
-} from '../src/utils/abis';
-
-dotenv.config();
+import { FACTORY_ABI, V3_FACTORY_ABI, V3_POOL_ABI, PAIR_ABI, ERC20_ABI } from '../src/utils/abis';
 
 const log = logger.child({ module: 'capture-launch' });
 
@@ -82,9 +79,7 @@ const ETH = {
 } as const;
 
 // V2 Pair Swap event — used to locate the FIRST trade after the Mint.
-const PAIR_SWAP_ABI = [
-    'event Swap(address indexed sender, uint amount0In, uint amount1In, uint amount0Out, uint amount1Out, address indexed to)',
-];
+const PAIR_SWAP_ABI = ['event Swap(address indexed sender, uint amount0In, uint amount1In, uint amount0Out, uint amount1Out, address indexed to)'];
 // V3 Pool Swap event.
 const V3_POOL_SWAP_ABI = [
     'event Swap(address indexed sender, address indexed recipient, int256 amount0, int256 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick)',
@@ -232,10 +227,7 @@ async function findCreationEvent(
 ): Promise<{ otherToken: string; pairOrPool: string; fee: number | null; block: number }> {
     const token = args.tokenAddress;
     if (args.block === null) {
-        log.fatal(
-            { token },
-            'A --block launch-block hint is required (archive getLogs windows are bounded; supply the PairCreated/PoolCreated block).',
-        );
+        log.fatal({ token }, 'A --block launch-block hint is required (archive getLogs windows are bounded; supply the PairCreated/PoolCreated block).');
         process.exit(1);
     }
     // queryFilter block bounds are INCLUSIVE, so an N-block range spans
@@ -292,11 +284,7 @@ async function findCreationEvent(
  * contract, in MAX_GETLOGS_RANGE-block chunks (free-tier safe), up to
  * MAX_LOOKAHEAD_CHUNKS chunks. Returns the block of the earliest match, or null.
  */
-async function findFirstEventBlock(
-    contract: ethers.Contract,
-    filter: ethers.DeferredTopicFilter,
-    fromBlock: number,
-): Promise<number | null> {
+async function findFirstEventBlock(contract: ethers.Contract, filter: ethers.DeferredTopicFilter, fromBlock: number): Promise<number | null> {
     for (let chunk = 0; chunk < MAX_LOOKAHEAD_CHUNKS; chunk++) {
         const lo = fromBlock + chunk * MAX_GETLOGS_RANGE;
         // Inclusive bounds: an N-block range spans [lo, lo + N - 1].
@@ -304,9 +292,7 @@ async function findFirstEventBlock(
         const events = await contract.queryFilter(filter, lo, hi);
         if (events.length > 0) {
             // Earliest by block then logIndex.
-            const sorted = [...events].sort(
-                (a, b) => a.blockNumber - b.blockNumber || a.index - b.index,
-            );
+            const sorted = [...events].sort((a, b) => a.blockNumber - b.blockNumber || a.index - b.index);
             return sorted[0].blockNumber;
         }
     }
@@ -314,12 +300,7 @@ async function findFirstEventBlock(
 }
 
 /** Find the first Mint event on the pair/pool at or after the creation block. */
-async function findFirstMintBlock(
-    provider: ethers.JsonRpcProvider,
-    dex: 'v2' | 'v3',
-    pairOrPool: string,
-    fromBlock: number,
-): Promise<number | null> {
+async function findFirstMintBlock(provider: ethers.JsonRpcProvider, dex: 'v2' | 'v3', pairOrPool: string, fromBlock: number): Promise<number | null> {
     if (dex === 'v2') {
         // V2 Mint(address indexed sender, uint amount0, uint amount1)
         const v2PairMintAbi = ['event Mint(address indexed sender, uint amount0, uint amount1)'];
@@ -331,23 +312,14 @@ async function findFirstMintBlock(
 }
 
 /** Find the first Swap event on the pair/pool at or after the mint block. */
-async function findFirstSwapBlock(
-    provider: ethers.JsonRpcProvider,
-    dex: 'v2' | 'v3',
-    pairOrPool: string,
-    fromBlock: number,
-): Promise<number | null> {
+async function findFirstSwapBlock(provider: ethers.JsonRpcProvider, dex: 'v2' | 'v3', pairOrPool: string, fromBlock: number): Promise<number | null> {
     const abi = dex === 'v2' ? PAIR_SWAP_ABI : V3_POOL_SWAP_ABI;
     const contract = new ethers.Contract(pairOrPool, abi, provider);
     return findFirstEventBlock(contract, contract.filters.Swap(), fromBlock);
 }
 
 /** Read the token symbol via archive state at the creation block (best-effort). */
-async function readSymbol(
-    provider: ethers.JsonRpcProvider,
-    token: string,
-    atBlock: number,
-): Promise<string | null> {
+async function readSymbol(provider: ethers.JsonRpcProvider, token: string, atBlock: number): Promise<string | null> {
     try {
         const erc20 = new ethers.Contract(token, ERC20_ABI, provider);
         const sym = await erc20.symbol({ blockTag: atBlock });
@@ -377,12 +349,7 @@ async function main(): Promise<void> {
     const forkBlockNumber = launchBlock - 1;
 
     const mintBlock = await findFirstMintBlock(provider, args.dex, creation.pairOrPool, launchBlock);
-    const firstSwapBlock = await findFirstSwapBlock(
-        provider,
-        args.dex,
-        creation.pairOrPool,
-        mintBlock ?? launchBlock,
-    );
+    const firstSwapBlock = await findFirstSwapBlock(provider, args.dex, creation.pairOrPool, mintBlock ?? launchBlock);
 
     const onChainSymbol = args.symbol ?? (await readSymbol(provider, args.tokenAddress, launchBlock));
 

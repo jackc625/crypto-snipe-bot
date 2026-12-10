@@ -52,7 +52,13 @@
     }
   ],
   "sibling_sites_checked": "The registered env-contract findings: AUD-DB-016 (validateEnvVars list vs code, 18 unregistered keys), AUD-DB-011 (ALCHEMY_URL vs ETH_RPC_URL, NETWORK default), AUD-TX-008 (RPC_TIMEOUT_MS read nowhere), AUD-TESTI-019 (STOP_LOSS_PERCENT used by one fork test; src reads STOP_LOSS_PCT, which .env.example:70 documents). This entry adds only what those do not cover.",
-  "status": "confirmed",
+  "status": "fixed",
   "severity_rationale": "S4 hygiene: documentation drift; the behaviour-relevant cases are already registered at their own severity (AUD-TX-008, AUD-API-007, AUD-DB-016).",
-  "recommendation": "Phase 25 (cleanup): add ETH_FORK_RPC_URL (shell-only note, plan 22-05/22-11 already adds it) and NODE_ENV, delete or wire the unused keys, and add a sync test of .env.example against the keys the code reads (the 22-05 test/.env.test sync test is the model)."
+  "recommendation": "Phase 25 (cleanup): add ETH_FORK_RPC_URL (shell-only note, plan 22-05/22-11 already adds it) and NODE_ENV, delete or wire the unused keys, and add a sync test of .env.example against the keys the code reads (the 22-05 test/.env.test sync test is the model).",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "25",
+    "note": ".env.example lists exactly the keys the code reads: NODE_ENV added, the 7 keys read nowhere removed (ETH_FORK_RPC_URL was already listed; RPC_TIMEOUT_MS is read since Phase 24), held by the two-way sync test test/unit/envExampleReadSync.test.ts (plan 25-11)",
+    "fix_commit": "144c019d56b5e5233d86ac955ce13a91aeeaa4f7"
+  }
 }

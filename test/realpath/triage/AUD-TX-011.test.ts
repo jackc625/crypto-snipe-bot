@@ -37,71 +37,76 @@ import { listen, opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-0
 
 /** The buy row of the scenario token, with the hash it was stored under. */
 function buyRowWithHash(sc: Scenario): { id: number; status: string; tx_hash: string | null } | undefined {
-    return sc.graph.db.prepare("SELECT id, status, tx_hash FROM trades WHERE token = ? AND chain = ? AND action = 'buy'").get(sc.token.toLowerCase(), sc.chain) as
-        | { id: number; status: string; tx_hash: string | null }
-        | undefined;
+    return sc.graph.db
+        .prepare("SELECT id, status, tx_hash FROM trades WHERE token = ? AND chain = ? AND action = 'buy'")
+        .get(sc.token.toLowerCase(), sc.chain) as { id: number; status: string; tx_hash: string | null } | undefined;
 }
 
-describe('AUD-TX-011: a repriced replacement of the bot\'s own swap is read as not ours', () => {
-    it('repriced-replacement-read-as-not-ours: a base V3 public buy sped up at the same nonce and mined is reported as a failed snipe instead of a landed buy', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'base', dexType: 'v3' });
-        const { node } = sc;
-        await listen(sc);
-        await sc.fireNewPool();
-        await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot sending its base V3 buy' });
-        const original = node.submitted[0];
-        expect(original.route).toBe('public');
-        expect(original.tx.type).toBe(2);
+describe("AUD-TX-011: a repriced replacement of the bot's own swap is read as not ours", () => {
+    it(
+        'repriced-replacement-read-as-not-ours: a base V3 public buy sped up at the same nonce and mined is reported as a failed snipe instead of a landed buy',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'base', dexType: 'v3' });
+            const { node } = sc;
+            await listen(sc);
+            await sc.fireNewPool();
+            await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot sending its base V3 buy' });
+            const original = node.submitted[0];
+            expect(original.route).toBe('public');
+            expect(original.tx.type).toBe(2);
 
-        // The speed-up: the same swap (to, data, value, nonce, gas limit) signed by the bot's wallet
-        // with both fee fields 20 percent higher, sent to the public pool.
-        const o = original.tx;
-        const raw = await sc.wallet.signTransaction({
-            type: 2,
-            chainId: o.chainId,
-            nonce: o.nonce,
-            to: o.to!,
-            data: o.data,
-            value: o.value,
-            gasLimit: o.gasLimit,
-            maxFeePerGas: (o.maxFeePerGas! * 12n) / 10n,
-            maxPriorityFeePerGas: (o.maxPriorityFeePerGas! * 12n) / 10n,
-        });
-        const replacementHash = node.addForeignTransaction(raw);
-        expect(Transaction.from(raw).nonce).toBe(o.nonce);
-        expect(node.statusOf(original.hash)).toBe('replaced');
+            // The speed-up: the same swap (to, data, value, nonce, gas limit) signed by the bot's wallet
+            // with both fee fields 20 percent higher, sent to the public pool.
+            const o = original.tx;
+            const raw = await sc.wallet.signTransaction({
+                type: 2,
+                chainId: o.chainId,
+                nonce: o.nonce,
+                to: o.to!,
+                data: o.data,
+                value: o.value,
+                gasLimit: o.gasLimit,
+                maxFeePerGas: (o.maxFeePerGas! * 12n) / 10n,
+                maxPriorityFeePerGas: (o.maxPriorityFeePerGas! * 12n) / 10n,
+            });
+            const replacementHash = node.addForeignTransaction(raw);
+            expect(Transaction.from(raw).nonce).toBe(o.nonce);
+            expect(node.statusOf(original.hash)).toBe('replaced');
 
-        // The replacement mines in the next block, then blocks follow every 2 s (the base block
-        // time) until the bot has decided, within a bounded 120 s of fake time.
-        await stepFor(2_000, 50);
-        const replacementBlock = node.mine();
-        expect(node.isMined(replacementHash)).toBe(true);
-        expect(node.isMined(original.hash)).toBe(false);
-        for (let i = 0; i < 60; i++) {
-            if (buyRowWithHash(sc) !== undefined || opLogged('buy.snipe.fail-clean')) break;
+            // The replacement mines in the next block, then blocks follow every 2 s (the base block
+            // time) until the bot has decided, within a bounded 120 s of fake time.
             await stepFor(2_000, 50);
-            node.mine({ include: [] });
-        }
-        const row = buyRowWithHash(sc);
+            const replacementBlock = node.mine();
+            expect(node.isMined(replacementHash)).toBe(true);
+            expect(node.isMined(original.hash)).toBe(false);
+            for (let i = 0; i < 60; i++) {
+                if (buyRowWithHash(sc) !== undefined || opLogged('buy.snipe.fail-clean')) break;
+                await stepFor(2_000, 50);
+                node.mine({ include: [] });
+            }
+            const row = buyRowWithHash(sc);
 
-        // closes-finding: AUD-TX-011
-        fixedBug(ctx, 'AUD-TX-011', {
-            claim: 'repriced-replacement-read-as-not-ours',
-            correct: { buyRecorded: true, recordedHash: replacementHash },
-            actual: { buyRecorded: row !== undefined, recordedHash: row?.tx_hash ?? null },
-        });
-        // Correct-behavior detail (each replaces a pin of the buggy shape): the wait error was
-        // classified as our repriced swap landing under the replacement's hash (no swallowed
-        // passthrough.wait.timeout); no landed-not-ours reconcile; no fail-clean; a pending buy row.
-        const landed = opEntries('passthrough.wait.repriced-landed');
-        expect(landed).toHaveLength(1);
-        expect(landed[0].replacementHash).toBe(replacementHash);
-        expect(landed[0].txHash).toBe(original.hash);
-        expect(opLogged('passthrough.wait.timeout')).toBe(false);
-        expect(opLogged('mev.reconcile.landed-not-ours')).toBe(false);
-        expect(opLogged('buy.snipe.fail-clean')).toBe(false);
-        expect(row!.status).toBe('pending');
-        // Settle: with a recorded buy the position is armed before teardown.
-        if (row !== undefined) await stepUntilTrue(() => subscribedTo(sc, sc.pair), { what: 'the anti-rug arming of the bought position', maxSteps: 20_000 });
-    });
+            // closes-finding: AUD-TX-011
+            fixedBug(ctx, 'AUD-TX-011', {
+                claim: 'repriced-replacement-read-as-not-ours',
+                correct: { buyRecorded: true, recordedHash: replacementHash },
+                actual: { buyRecorded: row !== undefined, recordedHash: row?.tx_hash ?? null },
+            });
+            // Correct-behavior detail (each replaces a pin of the buggy shape): the wait error was
+            // classified as our repriced swap landing under the replacement's hash (no swallowed
+            // passthrough.wait.timeout); no landed-not-ours reconcile; no fail-clean; a pending buy row.
+            const landed = opEntries('passthrough.wait.repriced-landed');
+            expect(landed).toHaveLength(1);
+            expect(landed[0].replacementHash).toBe(replacementHash);
+            expect(landed[0].txHash).toBe(original.hash);
+            expect(opLogged('passthrough.wait.timeout')).toBe(false);
+            expect(opLogged('mev.reconcile.landed-not-ours')).toBe(false);
+            expect(opLogged('buy.snipe.fail-clean')).toBe(false);
+            expect(row!.status).toBe('pending');
+            // Settle: with a recorded buy the position is armed before teardown.
+            if (row !== undefined)
+                await stepUntilTrue(() => subscribedTo(sc, sc.pair), { what: 'the anti-rug arming of the bought position', maxSteps: 20_000 });
+        },
+    );
 });

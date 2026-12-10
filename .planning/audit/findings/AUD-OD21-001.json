@@ -48,7 +48,7 @@
     }
   ],
   "sibling_sites_checked": "Both chain folders (ignition/deployments/chain-1/ and ignition/deployments/chain-11155111/) and every file kind in them: journal.jsonl, artifacts/*.json and *.dbg.json, build-info/*.json and deployed_addresses.json. All 10 have text and eol unspecified and are pure LF on disk (0 CR bytes, re-hashed against the manifest before and after the OD-21 commit). The 4 build-info/ and deployed_addresses.json files were already tracked before Phase 22 with the same exposure, so the hazard predates OD-21 for them and OD-21 widens it to the journals and artifacts. Other attribute sources checked: the root .gitattributes (only .planning/intel/**), .planning/audit/.gitattributes (scoped to its own folder), and .git/info/attributes (absent). No ignition/.gitattributes exists.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -59,7 +59,16 @@
   "escalation_ref": null,
   "od_ref": null,
   "recommendation": "Add 'ignition/deployments/** -text' to the root .gitattributes in Phase 25 together with the rest of the line-ending work (out of Phase 22 scope per 22-SPEC.md Boundaries), then re-verify every working-tree file against the backup manifest. Until then the operator may choose to add the same rule to the untracked, machine-local .git/info/attributes (an operator action, not done in Phase 22). Stay on the phase branch until it merges into main; if the files go missing or change, restore with git checkout phase-22-safety-rails-audit -- ignition/deployments or by byte copy from C:/Users/jackc/crypto-snipe-bot-backups/2026-11-06. Nothing is fixed in Phase 22 (NAC-13).",
-  "reported_by": ["claude (22-07 executor)", "claude (22 phase researcher, Ignition specifics)"],
+  "reported_by": [
+    "claude (22-07 executor)",
+    "claude (22 phase researcher, Ignition specifics)"
+  ],
   "found_date": "2026-11-06",
-  "audited_sha": "eff3635126771b3241eae7127e39f59ed97f96fe"
+  "audited_sha": "eff3635126771b3241eae7127e39f59ed97f96fe",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "25",
+    "note": "LF pinned (* text=auto eol=lf), ignition/deployments/** -text, all 10 Ignition files hash-equal the 2026-12-08-2 SAFE-01 manifest after checkout",
+    "fix_commit": "6cb4be82f814ef190cbba4f1ed9af6711377f838"
+  }
 }

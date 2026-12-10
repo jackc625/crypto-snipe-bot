@@ -136,7 +136,12 @@ function installOverlay(spec, reach) {
     };
     fs.readFileSync = overlayReadFileSync;
     if (fs.readFileSync !== overlayReadFileSync) fail('installOverlay: could not replace fs.readFileSync');
-    Object.defineProperty(globalThis, STATE_KEY, { value: Object.freeze({ specJson, reach, target }), writable: false, configurable: false, enumerable: false });
+    Object.defineProperty(globalThis, STATE_KEY, {
+        value: Object.freeze({ specJson, reach, target }),
+        writable: false,
+        configurable: false,
+        enumerable: false,
+    });
     Module.syncBuiltinESMExports();
     return { installed: true, target };
 }

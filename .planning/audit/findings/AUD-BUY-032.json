@@ -57,6 +57,22 @@
     "phase": "24",
     "note": "24-11 Task 12: goplusHoneypotCheck, safetyProviders/honeypotIs.ts, tokenSafety checkHoneypotForChain and the legacy checkHoneypot deleted (the on-chain HoneypotChecker round trip stays the honeypot gate)",
     "test_id": "AUD-BUY-032",
-    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-BUY-032.json"
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-BUY-032.json",
+    "assertion_edits": [
+      {
+        "claim": "partial-honeypot-response-read-as-safe",
+        "proof_correct_sha256": "02d216537be134c642f681f934e86966268295da3463a468ef2a3a00c77bad5a",
+        "proof_actual_sha256": "e5c6fde86910ded72db5cc7afc32f850440d4ef7caa5dbb69f5bdc0d3e39cb3b",
+        "head_correct_sha256": "02d216537be134c642f681f934e86966268295da3463a468ef2a3a00c77bad5a",
+        "head_actual_sha256": "e5c6fde86910ded72db5cc7afc32f850440d4ef7caa5dbb69f5bdc0d3e39cb3b",
+        "commits": [
+          "15dfae8a8a0244d08f2aad2508e3361b5217852e",
+          "520312366ce5b77add6f520e7a9d0a569473de1f"
+        ],
+        "verdict": "stricter",
+        "reviewed_by": "wave-W4 gate",
+        "note": "Phase 25 close (25-REVIEW WR-91/WR-90), recorded by the orchestrator at the operator's request (\"please no agent right now. Just do it yourself\"), independent of the fix authors (the 25-17, 25-19 and 25-20 executors and the review fixer). The edit is outside the fixedBug call text, so proof and HEAD hashes are equal: actual.honeypotIsAdapter was verdict(honeypotIs?.honeypotIsCheck, ...) on a dynamic import of src/utils/safetyProviders/honeypotIs (deleted under D-14), and became a presence check on that module's files in 15dfae8a (25-20, knip forbids the unresolved import), widened to every Vite resolve extension and index file in 52031236 (25-REVIEW WR-90). With the module absent both give 'absent' (correct). With a file there again the old code gave 'safe-on-partial' or 'blocked-on-partial' (fail) when the export existed and 'absent' (pass) when it did not; the new code gives 'module-present' (fail) in both cases, so it fails in every case the old one did and in one more: stricter."
+      }
+    ]
   }
 }

@@ -165,10 +165,7 @@ function isBusy(err: unknown): boolean {
 
 function validatedAddress(address: string): string {
     if (typeof address !== 'string' || !ADDRESS_RE.test(address)) {
-        throw new ProcessLockError(
-            'PROCESS_LOCK_MECHANISM',
-            `Single-instance lock refused: ${JSON.stringify(address)} is not a wallet address.`,
-        );
+        throw new ProcessLockError('PROCESS_LOCK_MECHANISM', `Single-instance lock refused: ${JSON.stringify(address)} is not a wallet address.`);
     }
     return address.toLowerCase();
 }
@@ -178,8 +175,7 @@ function refuseIfPinned(): void {
     if (pin) {
         throw new ProcessLockError(
             'PROCESS_LOCK_MECHANISM',
-            `This process already holds the single-instance lock for wallet ${pin.address} (${pin.lockFile}); ` +
-                'a process may open the lock file only once.',
+            `This process already holds the single-instance lock for wallet ${pin.address} (${pin.lockFile}); ` + 'a process may open the lock file only once.',
         );
     }
 }

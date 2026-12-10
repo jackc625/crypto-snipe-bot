@@ -52,6 +52,22 @@ const GUARDED_MODULES: GuardedModule[] = [
         load: () => import('../../../src/anti-rug/detector'),
         loadAlias: () => import('../../../src/anti-rug/Detector'),
     },
+    // 25-REVIEW IN-52: the position-registry leaf the exit engine and the detector share since 25-17
+    // (a duplicate would split position state), and chainStop (guarded since 24-18).
+    {
+        name: 'antiRugRegistry',
+        relPath: 'src/anti-rug/registry.ts',
+        aliasBase: 'Registry.ts',
+        load: () => import('../../../src/anti-rug/registry'),
+        loadAlias: () => import('../../../src/anti-rug/Registry'),
+    },
+    {
+        name: 'chainStop',
+        relPath: 'src/chainStop.ts',
+        aliasBase: 'ChainStop.ts',
+        load: () => import('../../../src/chainStop'),
+        loadAlias: () => import('../../../src/ChainStop'),
+    },
 ];
 
 interface DuplicateError {
@@ -126,11 +142,12 @@ describe.each(GUARDED_MODULES)('duplicate-load guard: $name', (mod) => {
         async () => {
             await mod.load();
             vi.resetModules();
-            vi.doMock('../../../src/utils/retry', async (importOriginal) => await importOriginal());
+            // src/utils/logger: a module every guarded module imports (src/utils/retry until plan 25-20 deleted it).
+            vi.doMock('../../../src/utils/logger', async (importOriginal) => await importOriginal());
             try {
                 await expect(mod.load()).resolves.toBeDefined();
             } finally {
-                vi.doUnmock('../../../src/utils/retry');
+                vi.doUnmock('../../../src/utils/logger');
             }
         },
         TEST_TIMEOUT_MS,

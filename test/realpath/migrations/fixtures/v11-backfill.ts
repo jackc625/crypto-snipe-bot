@@ -20,7 +20,14 @@ const U = '0x00000000000000000000000000000000000000a1';
 const V = '0x00000000000000000000000000000000000000b2';
 const W = '0x00000000000000000000000000000000000000c3';
 
-function row(id: number, token: string, action: string, timestamp: number, status: string, amounts: { amount_in: string; amount_out?: string; gas_cost?: string }): FixtureRow {
+function row(
+    id: number,
+    token: string,
+    action: string,
+    timestamp: number,
+    status: string,
+    amounts: { amount_in: string; amount_out?: string; gas_cost?: string },
+): FixtureRow {
     return {
         id,
         token,

@@ -44,15 +44,25 @@ function newTokenAlertLines(): string[] {
 async function launchAndBuy(sc: Scenario<'v2'>): Promise<void> {
     const { node, dex, graph } = sc;
     await graph.bot.startDexListener(sc.ctx, dex, sc.registry);
-    await stepUntilTrue(() => node.subscriptions.some((s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === dex.factoryAddress.toLowerCase()), { what: 'the factory subscription' });
+    await stepUntilTrue(
+        () =>
+            node.subscriptions.some(
+                (s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === dex.factoryAddress.toLowerCase(),
+            ),
+        { what: 'the factory subscription' },
+    );
     await sc.fireNewPair();
     await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot sending its buy', maxSteps: 20_000 });
     await stepFor(12_000);
     node.mine({ include: [node.submitted[0].hash] });
     await stepUntilTrue(() => graph.db.prepare('SELECT 1 FROM trades').get() !== undefined, { what: 'the trades row', maxSteps: 20_000 });
-    const cursor = (): number | undefined => (graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get(sc.chain) as { b: number } | undefined)?.b;
+    const cursor = (): number | undefined =>
+        (graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get(sc.chain) as { b: number } | undefined)?.b;
     await stepUntilTrue(
-        () => recordedLogs().some((l) => l.obj?.op === 'exit.monitor.started') && node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(sc.pair.toLowerCase())) && cursor() === node.head,
+        () =>
+            recordedLogs().some((l) => l.obj?.op === 'exit.monitor.started') &&
+            node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(sc.pair.toLowerCase())) &&
+            cursor() === node.head,
         { what: 'the position being armed', maxSteps: 20_000 },
     );
 }
@@ -79,7 +89,10 @@ describe('AUD-BUY-013: the anti-bot selector scan and the blocklist can never fi
     it('blocklist-always-empty: the always-empty blocklist is still imported by the buy path and passes every token with no line in the alert', async (ctx) => {
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
         await launchAndBuy(sc);
-        const importers = [...loadRepoModules(['src']).values()].filter((m) => m.imports.includes('src/utils/blocklist.ts')).map((m) => m.file).sort();
+        const importers = [...loadRepoModules(['src']).values()]
+            .filter((m) => m.imports.includes('src/utils/blocklist.ts'))
+            .map((m) => m.file)
+            .sort();
         const blocklistLine = newTokenAlertLines().find((l) => /^Blocklist:/.test(l)) ?? null;
         // closes-finding: AUD-BUY-013
         fixedBug(ctx, 'AUD-BUY-013', {

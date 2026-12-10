@@ -116,7 +116,7 @@ function applyV3Migration(db: Database.Database): void {
 
 function applyV4Migration(db: Database.Database): void {
     const columns = db.prepare("PRAGMA table_info('trades')").all() as Array<{ name: string }>;
-    const hasColumn = columns.some(c => c.name === 'dex_name');
+    const hasColumn = columns.some((c) => c.name === 'dex_name');
     if (!hasColumn) {
         db.exec(`ALTER TABLE trades ADD COLUMN dex_name TEXT DEFAULT NULL`);
     }
@@ -163,7 +163,7 @@ function applyV6Migration(db: Database.Database): void {
         db.exec(`INSERT OR IGNORE INTO pause_state (id, paused, paused_at, paused_by, reason) VALUES (1, 0, NULL, NULL, NULL)`);
 
         const columns = db.prepare("PRAGMA table_info('chain_state')").all() as Array<{ name: string }>;
-        const hasColumn = columns.some(c => c.name === 'antirug_dry_run_started');
+        const hasColumn = columns.some((c) => c.name === 'antirug_dry_run_started');
         if (!hasColumn) {
             db.exec(`ALTER TABLE chain_state ADD COLUMN antirug_dry_run_started INTEGER`);
         }
@@ -180,7 +180,7 @@ function applyV6Migration(db: Database.Database): void {
 function applyV7Migration(db: Database.Database): void {
     db.transaction(() => {
         const columns = db.prepare("PRAGMA table_info('exit_state')").all() as Array<{ name: string }>;
-        const hasCol = columns.some(c => c.name === 'exit_failure_count');
+        const hasCol = columns.some((c) => c.name === 'exit_failure_count');
         if (!hasCol) {
             db.exec(`ALTER TABLE exit_state ADD COLUMN exit_failure_count INTEGER NOT NULL DEFAULT 0`);
             db.exec(`ALTER TABLE exit_state ADD COLUMN exit_status TEXT`);
@@ -224,25 +224,21 @@ function buildV6SeededDb(): Database.Database {
 }
 
 /** Insert a minimal trade row so exit_state FK references resolve. Returns the id. */
-function insertTradeRow(
-    db: Database.Database,
-    token: string,
-    status: 'pending' | 'sold' | 'failed' = 'pending',
-): number {
-    const result = db.prepare(
-        `INSERT INTO trades (token, chain, action, status, amount_in) VALUES (?, 'eth', 'buy', ?, '0.01')`
-    ).run(token, status);
+function insertTradeRow(db: Database.Database, token: string, status: 'pending' | 'sold' | 'failed' = 'pending'): number {
+    const result = db.prepare(`INSERT INTO trades (token, chain, action, status, amount_in) VALUES (?, 'eth', 'buy', ?, '0.01')`).run(token, status);
     return Number(result.lastInsertRowid);
 }
 
 /** Seed a v6-shaped exit_state row (8 columns, pre-v7) for a given trade_id. */
 function insertV6ExitStateRow(db: Database.Database, tradeId: number): void {
-    db.prepare(`
+    db.prepare(
+        `
         INSERT INTO exit_state (
             trade_id, entry_price, high_water_mark, trailing_activated,
             partial_tiers_completed, original_token_amount, urgency_start_ts, volatility_samples
         ) VALUES (?, 0.0001, 0.0002, 1, '[0]', '1000000000000000000', 1700000000, '[1.0,1.1]')
-    `).run(tradeId);
+    `,
+    ).run(tradeId);
 }
 
 // ---------------------------------------------------------------------------
@@ -272,9 +268,9 @@ describe('Phase 21.2 — Schema v6→v7 exit_failed_held + exit_failure_count mi
             expect(version).toBe(18);
         });
 
-        it("production exit_state table has exit_failure_count + exit_status columns after module load", async () => {
+        it('production exit_state table has exit_failure_count + exit_status columns after module load', async () => {
             const dbModule = await import('../../../src/utils/db');
-            const cols = (dbModule.db.prepare("PRAGMA table_info('exit_state')").all() as Array<{ name: string }>).map(c => c.name);
+            const cols = (dbModule.db.prepare("PRAGMA table_info('exit_state')").all() as Array<{ name: string }>).map((c) => c.name);
             expect(cols).toContain('exit_failure_count');
             expect(cols).toContain('exit_status');
         });
@@ -300,21 +296,24 @@ describe('Phase 21.2 — Schema v6→v7 exit_failed_held + exit_failure_count mi
             db.close();
         });
 
-        it("Test 2 (columns added): exit_state gains exit_failure_count (INTEGER NOT NULL DEFAULT 0) and exit_status (TEXT)", () => {
+        it('Test 2 (columns added): exit_state gains exit_failure_count (INTEGER NOT NULL DEFAULT 0) and exit_status (TEXT)', () => {
             applyV7Migration(db);
 
             const cols = db.prepare("PRAGMA table_info('exit_state')").all() as Array<{
-                name: string; type: string; notnull: number; dflt_value: unknown;
+                name: string;
+                type: string;
+                notnull: number;
+                dflt_value: unknown;
             }>;
 
-            const failureCount = cols.find(c => c.name === 'exit_failure_count');
+            const failureCount = cols.find((c) => c.name === 'exit_failure_count');
             expect(failureCount).toBeDefined();
             expect(failureCount!.type).toBe('INTEGER');
             expect(failureCount!.notnull).toBe(1);
             // dflt_value comes back as the literal text '0' from PRAGMA table_info
             expect(Number(failureCount!.dflt_value)).toBe(0);
 
-            const exitStatus = cols.find(c => c.name === 'exit_status');
+            const exitStatus = cols.find((c) => c.name === 'exit_status');
             expect(exitStatus).toBeDefined();
             expect(exitStatus!.type).toBe('TEXT');
 
@@ -335,8 +334,8 @@ describe('Phase 21.2 — Schema v6→v7 exit_failed_held + exit_failure_count mi
             expect(colsAfterSecond.length).toBe(countAfterFirst);
 
             // Exactly one of each new column.
-            expect(colsAfterSecond.filter(c => c.name === 'exit_failure_count').length).toBe(1);
-            expect(colsAfterSecond.filter(c => c.name === 'exit_status').length).toBe(1);
+            expect(colsAfterSecond.filter((c) => c.name === 'exit_failure_count').length).toBe(1);
+            expect(colsAfterSecond.filter((c) => c.name === 'exit_status').length).toBe(1);
 
             db.close();
         });

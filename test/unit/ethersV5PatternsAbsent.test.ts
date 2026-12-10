@@ -26,10 +26,7 @@ function collectTsFiles(dir: string): string[] {
     return files;
 }
 
-const SRC_FILES = [
-    ...collectTsFiles(join(ROOT, 'src')),
-    ...collectTsFiles(join(ROOT, 'scripts')),
-];
+const SRC_FILES = [...collectTsFiles(join(ROOT, 'src')), ...collectTsFiles(join(ROOT, 'scripts'))];
 
 /**
  * Patterns that must NOT appear anywhere in source/scripts files after ethers v6 migration.

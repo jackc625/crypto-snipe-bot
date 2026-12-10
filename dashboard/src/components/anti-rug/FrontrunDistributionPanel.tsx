@@ -57,7 +57,11 @@ const REFRESH_MS = 60 * 1000;
 function OutcomeCell({ e }: { e: DryRunEvent }) {
   // Plan 24-28 (AUD-DASH-022): the text comes from dashboard/src/lib/dryRunRows.ts, which never trusts the stored shape.
   const cell = outcomeCellText(e.outcome, LATE_SHOWN_MS);
-  return <span className={cell.text === 'pending' ? 'text-text-muted' : undefined} title={cell.title}>{cell.text}</span>;
+  return (
+    <span className={cell.text === 'pending' ? 'text-text-muted' : undefined} title={cell.title}>
+      {cell.text}
+    </span>
+  );
 }
 
 function CopyAddress({ address }: { address: string }) {
@@ -71,7 +75,7 @@ function CopyAddress({ address }: { address: string }) {
   return (
     <span className="whitespace-nowrap">
       <span title={address}>{formatAddress(address)}</span>{' '}
-      <button type="button" onClick={copy} className="text-xs text-text-muted hover:text-text underline">
+      <button type="button" onClick={copy} className="text-xs text-text-muted underline hover:text-text">
         {copyState === 'copied' ? 'copied' : copyState === 'failed' ? 'copy failed' : 'copy'}
       </button>
     </span>
@@ -109,33 +113,41 @@ export function FrontrunDistributionPanel({ chain }: FrontrunDistributionPanelPr
   const upper = chain.toUpperCase();
 
   return (
-    <div className="bg-surface-light border border-border rounded-lg p-4">
+    <div className="rounded-lg border border-border bg-surface-light p-4">
       <div className="mb-4">
-        <h3 className="text-xl font-bold leading-[1.2]">Anti-Rug Dry-Run Review</h3>
-        <p className="text-xs text-text-muted mt-1">
-          Dry-run detections recorded by the bot on {upper} (nothing was sold), and what happened an hour later.
-        </p>
+        <h3 className="text-xl leading-[1.2] font-bold">Anti-Rug Dry-Run Review</h3>
+        <p className="mt-1 text-xs text-text-muted">Dry-run detections recorded by the bot on {upper} (nothing was sold), and what happened an hour later.</p>
       </div>
 
       {error && !data ? (
-        <p className="text-sm text-red-400 py-4">{error}</p>
+        <p className="py-4 text-sm text-red-400">{error}</p>
       ) : loading && !data ? (
-        <p className="text-sm text-text-muted py-4">Loading dry-run detections...</p>
+        <p className="py-4 text-sm text-text-muted">Loading dry-run detections...</p>
       ) : events.length === 0 ? (
-        <p className="text-sm text-text-muted py-6 text-center">No dry-run detections recorded yet.</p>
+        <p className="py-6 text-center text-sm text-text-muted">No dry-run detections recorded yet.</p>
       ) : (
         <>
-          <div className="flex flex-wrap gap-4 mb-3 text-xs">
-            <span>Total: <strong>{counts.total}</strong></span>
-            <span>Pending: <strong>{counts.pending}</strong></span>
-            <span>Held: <strong>{counts.held}</strong></span>
-            <span>Sold: <strong>{counts.sold}</strong></span>
-            <span>Price unavailable: <strong>{counts.unavailable}</strong></span>
+          <div className="mb-3 flex flex-wrap gap-4 text-xs">
+            <span>
+              Total: <strong>{counts.total}</strong>
+            </span>
+            <span>
+              Pending: <strong>{counts.pending}</strong>
+            </span>
+            <span>
+              Held: <strong>{counts.held}</strong>
+            </span>
+            <span>
+              Sold: <strong>{counts.sold}</strong>
+            </span>
+            <span>
+              Price unavailable: <strong>{counts.unavailable}</strong>
+            </span>
           </div>
-          {error && <p className="text-xs text-red-400 mb-2">Refresh failed: {error}</p>}
+          {error && <p className="mb-2 text-xs text-red-400">Refresh failed: {error}</p>}
           <div className="max-h-[400px] overflow-auto">
             <table className="w-full text-sm">
-              <thead className="text-xs text-text-muted text-left">
+              <thead className="text-left text-xs text-text-muted">
                 <tr>
                   <th className="px-2 py-1">Detected</th>
                   <th className="px-2 py-1">Token</th>
@@ -150,7 +162,9 @@ export function FrontrunDistributionPanel({ chain }: FrontrunDistributionPanelPr
                 {events.map((e) => (
                   <tr key={e.id} className="border-t border-border align-top">
                     <td className="px-2 py-1 whitespace-nowrap">{new Date(e.detectedAt).toLocaleString()}</td>
-                    <td className="px-2 py-1"><CopyAddress address={e.token} /></td>
+                    <td className="px-2 py-1">
+                      <CopyAddress address={e.token} />
+                    </td>
                     <td className="px-2 py-1">{e.pool ? <span title={e.pool}>{formatAddress(e.pool)}</span> : '--'}</td>
                     <td className="px-2 py-1">{e.block ?? '--'}</td>
                     <td className="px-2 py-1">
@@ -161,7 +175,9 @@ export function FrontrunDistributionPanel({ chain }: FrontrunDistributionPanelPr
                       )) ?? '--'}
                     </td>
                     <td className="px-2 py-1">{e.verdict}</td>
-                    <td className="px-2 py-1"><OutcomeCell e={e} /></td>
+                    <td className="px-2 py-1">
+                      <OutcomeCell e={e} />
+                    </td>
                   </tr>
                 ))}
               </tbody>

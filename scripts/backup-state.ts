@@ -1,10 +1,16 @@
 // scripts/backup-state.ts
 //
 // Phase 22 / Plan 22-01 / SAFE-01 — raw-byte backup of the irreplaceable state:
-// every file under `ignition/deployments/` and `data/`, plus the repo-root
-// `.bot-state.json.bak`. The copy lands in a dated folder OUTSIDE the repo
+// every file under `contracts/ignition/deployments/` and `data/`, plus the repo-root
+// `.bot-state.json.bak` when it exists as a regular file (optional since
+// Phase 25 plan 25-03, HYG-01). The copy lands in a dated folder OUTSIDE the repo
 // under a sorted SHA-256 manifest, and one dated `.tar.gz` archive is built
 // for the off-machine copy (plan 22-03 uploads it).
+//
+// Phase 25 plan 25-10 (R11, HH-01): the Ignition record moved with Hardhat into the contracts/
+// package, so a new backup reads it from contracts/ignition/deployments/. --verify works from the
+// MANIFEST it is given and never consults these paths, so archives made before the move (record
+// at its old repo-root location) still verify unchanged.
 //
 // Modes:
 //   --self-check
@@ -12,8 +18,9 @@
 //       build/verify functions against them: missing bot.db / chain-1 journal,
 //       torn snapshot, no-overwrite re-run, flipped byte, forbidden
 //       destination, link inside the tree, missing derived artifact, copy
-//       omission, missing git-tracked file, absent -wal/-shm. Never touches
-//       real state. One PASS/FAIL line per case.
+//       omission, missing git-tracked file, absent -wal/-shm, absent
+//       .bot-state.json.bak, a directory or a link at .bot-state.json.bak.
+//       Never touches real state. One PASS/FAIL line per case.
 //   --source <repo root> --dest <backup root>
 //       Real build. <dest> must already exist and must be outside the repo
 //       and outside C:\Users\jackc\OneDrive (D-09). Writes
@@ -28,13 +35,13 @@
 //       every MANIFEST entry there, then deletes the temp folder.
 //   Flags accept both `--flag value` and `--flag=value`.
 //
-// Usage (Node 22.16.0 only, D-21):
-//   N22=/c/Users/jackc/AppData/Local/nvm/v22.16.0
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/backup-state.ts --self-check
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/backup-state.ts \
+// Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
+//   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/backup-state.ts --self-check
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/backup-state.ts \
 //       --source . --dest /c/Users/jackc/crypto-snipe-bot-backups
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/backup-state.ts --verify <folder|archive>
-//   (npm script: `npm run backup:state -- <args>`, which must also run on Node 22)
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/backup-state.ts --verify <folder|archive>
+//   (npm script: `npm run backup:state -- <args>`, which must also run on Node 26)
 //
 // Exit codes:
 //   0  ok (build verified / verify passed / every self-check case behaved)
@@ -47,15 +54,19 @@
 //     junction or other reparse point inside the walked trees FAILS the backup
 //     and is named.
 //   - The expected set is the union of the walk, every `git ls-files` path
-//     under ignition/deployments, and the mandatory per-deployment set derived
-//     from the files themselves: for each ignition/deployments/<chain>/ folder,
+//     under contracts/ignition/deployments, and the mandatory per-deployment set derived
+//     from the files themselves: for each contracts/ignition/deployments/<chain>/ folder,
 //     journal.jsonl, deployed_addresses.json, at least one build-info/*.json,
 //     and for every future id key in deployed_addresses.json the Ignition
 //     artifact pair artifacts/<futureId>.json + artifacts/<futureId>.dbg.json
-//     (naming observed on disk 2026-11-06). Plus data/bot.db, the chain-1
-//     journal and .bot-state.json.bak (required) and data/bot.db-wal /
-//     data/bot.db-shm (listed PRESENT or ABSENT — the only paths allowed to be
-//     ABSENT).
+//     (naming observed on disk 2026-11-06). Plus data/bot.db and the chain-1
+//     journal (required) and data/bot.db-wal / data/bot.db-shm /
+//     .bot-state.json.bak (listed PRESENT or ABSENT — the only paths allowed
+//     to be ABSENT).
+//   - .bot-state.json.bak is optional (Phase 25 plan 25-03, HYG-01 relocates
+//     the stale root copy out of the repo) but is copied only as a regular
+//     file: a directory, link or anything else at that path FAILS the backup
+//     and is named, so nothing is ever walked or followed through it.
 //   - After copying, the staging folder is walked the same way and its
 //     inventory must equal the source inventory exactly.
 //
@@ -79,14 +90,9 @@
 // Zero new npm deps — Node built-ins only (fs, path, crypto, os,
 // child_process for `git` and GNU `tar`).
 
-if (process.versions.modules !== '127') {
-    console.error(
-        `backup-state: requires Node 22.16.0 (ABI 127); this is Node ${process.version} ` +
-            `(ABI ${process.versions.modules}). Run it with ` +
-            'C:\\Users\\jackc\\AppData\\Local\\nvm\\v22.16.0\\node.exe (D-21).',
-    );
-    process.exit(1);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('backup-state');
 
 import * as fs from 'fs';
 import * as path from 'path';
@@ -191,14 +197,16 @@ class BackupFailure extends Error {
 // ---------------------------------------------------------------------------
 
 const TOOL = 'scripts/backup-state.ts';
-const IGNITION_ROOT = 'ignition/deployments';
+const IGNITION_ROOT = 'contracts/ignition/deployments';
 const DATA_ROOT = 'data';
 const BOT_STATE_BAK = '.bot-state.json.bak';
 const DB_FILE = 'data/bot.db';
 const DB_SET = ['data/bot.db', 'data/bot.db-wal', 'data/bot.db-shm'];
-const ALLOWED_ABSENT = ['data/bot.db-wal', 'data/bot.db-shm'];
-const CHAIN1_JOURNAL = 'ignition/deployments/chain-1/journal.jsonl';
-const FIXED_REQUIRED = [DB_FILE, CHAIN1_JOURNAL, BOT_STATE_BAK];
+const DB_SIDECARS = ['data/bot.db-wal', 'data/bot.db-shm'];
+// .bot-state.json.bak: optional since 25-03 (HYG-01); copied only when it is a regular file.
+const ALLOWED_ABSENT = [...DB_SIDECARS, BOT_STATE_BAK];
+const CHAIN1_JOURNAL = 'contracts/ignition/deployments/chain-1/journal.jsonl';
+const FIXED_REQUIRED = [DB_FILE, CHAIN1_JOURNAL];
 const MANIFEST_NAME = 'MANIFEST.json';
 const SUMS_NAME = 'SHA256SUMS';
 const ARCHIVE_PREFIX = 'crypto-snipe-bot-state-';
@@ -239,6 +247,21 @@ function lexists(abs: string): boolean {
         if (isErrno(e) && e.code === 'ENOENT') return false;
         throw e;
     }
+}
+
+/** What sits at `abs`, never following a link: a missing path is 'absent'. */
+function pathKind(abs: string): 'absent' | 'file' | 'directory' | 'link' | 'special' {
+    let st: fs.Stats;
+    try {
+        st = fs.lstatSync(abs);
+    } catch (e) {
+        if (isErrno(e) && e.code === 'ENOENT') return 'absent';
+        throw e;
+    }
+    if (st.isSymbolicLink()) return 'link';
+    if (st.isDirectory()) return 'directory';
+    if (st.isFile()) return 'file';
+    return 'special';
 }
 
 /** Resolve through the nearest existing ancestor so a link above a not-yet-created folder is seen. */
@@ -432,9 +455,7 @@ function runTar(args: string[]): string {
         const v = cp.spawnSync('tar', ['--version'], { encoding: 'utf8', windowsHide: true });
         if (v.error || v.status !== 0 || !/GNU tar/.test(v.stdout)) {
             const seen = v.error ? v.error.message : v.stdout.split('\n')[0];
-            throw new BackupFailure([
-                `GNU tar is required (run from Git Bash so its /usr/bin/tar is first on PATH); found: ${seen}`,
-            ]);
+            throw new BackupFailure([`GNU tar is required (run from Git Bash so its /usr/bin/tar is first on PATH); found: ${seen}`]);
         }
         gnuTarConfirmed = true;
     }
@@ -517,9 +538,7 @@ function checkDestination(dest: string, sourceCanon: string): string {
     const resolved = resolveThroughExisting(dest);
     const reasons: string[] = [];
     if (isInside(resolved, sourceCanon)) {
-        reasons.push(
-            `destination ${resolved} is inside the source repo ${sourceCanon}; backups must live outside the repo (D-09)`,
-        );
+        reasons.push(`destination ${resolved} is inside the source repo ${sourceCanon}; backups must live outside the repo (D-09)`);
     }
     for (const od of oneDriveRoots()) {
         if (isInside(resolved, od)) {
@@ -557,11 +576,15 @@ function sourceInventory(sourceCanon: string): SourceInventory {
     const w = newWalk();
     walkInto(sourceCanon, IGNITION_ROOT, w);
     walkInto(sourceCanon, DATA_ROOT, w);
-    walkInto(sourceCanon, BOT_STATE_BAK, w);
+    // .bot-state.json.bak is optional (25-03) but only ever copied as a regular file. A directory
+    // there would otherwise be walked into the backup, so anything that is not a plain file FAILS.
+    const bakKind = pathKind(toAbs(sourceCanon, BOT_STATE_BAK));
+    if (bakKind === 'file') walkInto(sourceCanon, BOT_STATE_BAK, w);
+    else if (bakKind !== 'absent') errors.push(`${BOT_STATE_BAK} exists but is not a regular file (${bakKind}); refused`);
     errors.push(...walkErrors(w, ' in source'));
 
-    // (a) every git-tracked path under ignition/deployments
-    const tracked = gitOrFail(sourceCanon, ['ls-files', '-z', '--', IGNITION_ROOT], 'git ls-files ignition/deployments')
+    // (a) every git-tracked path under contracts/ignition/deployments
+    const tracked = gitOrFail(sourceCanon, ['ls-files', '-z', '--', IGNITION_ROOT], 'git ls-files contracts/ignition/deployments')
         .split('\0')
         .filter((p) => p.length > 0)
         .sort();
@@ -584,9 +607,7 @@ function sourceInventory(sourceCanon: string): SourceInventory {
         mandatory.add(`${base}/journal.jsonl`);
         mandatory.add(`${base}/deployed_addresses.json`);
         const buildInfoPrefix = `${base}/build-info/`;
-        const hasBuildInfo = walkedPaths.some(
-            (p) => p.startsWith(buildInfoPrefix) && p.endsWith('.json') && !p.slice(buildInfoPrefix.length).includes('/'),
-        );
+        const hasBuildInfo = walkedPaths.some((p) => p.startsWith(buildInfoPrefix) && p.endsWith('.json') && !p.slice(buildInfoPrefix.length).includes('/'));
         if (!hasBuildInfo) {
             missingBuildInfo.push(`${buildInfoPrefix}*.json`);
             errors.push(`required file missing: ${buildInfoPrefix}*.json (no build-info JSON found)`);
@@ -991,11 +1012,11 @@ const FIXTURE_NOW = new Date(2026, 0, 2, 12, 0, 0);
 const FIXTURE_DATE = localDate(FIXTURE_NOW);
 const FIXTURE_TRACKED = [
     '.planning/baselines/phase-start.json',
-    'ignition/deployments/chain-1/build-info/aaa.json',
-    'ignition/deployments/chain-1/build-info/bbb.json',
-    'ignition/deployments/chain-1/deployed_addresses.json',
-    'ignition/deployments/chain-11155111/build-info/aaa.json',
-    'ignition/deployments/chain-11155111/deployed_addresses.json',
+    'contracts/ignition/deployments/chain-1/build-info/aaa.json',
+    'contracts/ignition/deployments/chain-1/build-info/bbb.json',
+    'contracts/ignition/deployments/chain-1/deployed_addresses.json',
+    'contracts/ignition/deployments/chain-11155111/build-info/aaa.json',
+    'contracts/ignition/deployments/chain-11155111/deployed_addresses.json',
 ];
 
 interface Fixture {
@@ -1040,11 +1061,18 @@ function makeFixture(selfRoot: string, name: string, withWalShm = true): Fixture
     gitOrFail(
         source,
         [
-            '-c', 'user.name=backup-state self-check',
-            '-c', 'user.email=self-check@invalid',
-            '-c', 'commit.gpgsign=false',
-            '-c', `core.hooksPath=${fwd(noHooks)}`,
-            'commit', '-q', '-m', 'fixture',
+            '-c',
+            'user.name=backup-state self-check',
+            '-c',
+            'user.email=self-check@invalid',
+            '-c',
+            'commit.gpgsign=false',
+            '-c',
+            `core.hooksPath=${fwd(noHooks)}`,
+            'commit',
+            '-q',
+            '-m',
+            'fixture',
         ],
         'fixture git commit',
     );
@@ -1084,7 +1112,7 @@ function expectBuildFailure(opts: BuildOptions, want: (r: string) => boolean, wa
         return { pass: false, detail: 'build unexpectedly succeeded' };
     } catch (e) {
         if (!(e instanceof BackupFailure)) {
-            return { pass: false, detail: `unexpected crash: ${e instanceof Error ? e.stack ?? e.message : String(e)}` };
+            return { pass: false, detail: `unexpected crash: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}` };
         }
         if (!e.reasons.some(want)) return { pass: false, detail: `failed for the wrong reason (wanted ${wantDesc}): ${e.reasons.join(' | ')}` };
         if (destMustStayEmpty && lexists(opts.dest) && fs.readdirSync(opts.dest).length > 0) {
@@ -1109,7 +1137,7 @@ function selfCheck(): number {
             const r = fn();
             results.push({ id, desc, pass: r.pass, detail: r.detail });
         } catch (e) {
-            results.push({ id, desc, pass: false, detail: `crash: ${e instanceof Error ? e.stack ?? e.message : String(e)}` });
+            results.push({ id, desc, pass: false, detail: `crash: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}` });
         }
     };
     const base = (f: Fixture, hooks?: SelfCheckHooks): BuildOptions => ({ source: f.source, dest: f.dest, now: FIXTURE_NOW, hooks });
@@ -1123,13 +1151,19 @@ function selfCheck(): number {
             const m = JSON.parse(fs.readFileSync(path.join(r.datedFolder, MANIFEST_NAME), 'utf8')) as Manifest;
             const ps = m.entries.map((e) => e.path);
             if (!ps.every((p, i) => i === 0 || ps[i - 1] < p)) problems.push('MANIFEST entries not sorted');
-            const sumsPaths = fs.readFileSync(path.join(r.datedFolder, SUMS_NAME), 'utf8').trim().split('\n').map((l) => l.slice(66));
+            const sumsPaths = fs
+                .readFileSync(path.join(r.datedFolder, SUMS_NAME), 'utf8')
+                .trim()
+                .split('\n')
+                .map((l) => l.slice(66));
             if (!sumsPaths.every((p, i) => i === 0 || sumsPaths[i - 1] < p)) problems.push('SHA256SUMS not sorted');
-            if (sumsPaths.length !== 16 || m.entries.length !== 16) problems.push(`expected 16 entries, got manifest ${m.entries.length} / sums ${sumsPaths.length}`);
+            if (sumsPaths.length !== 16 || m.entries.length !== 16)
+                problems.push(`expected 16 entries, got manifest ${m.entries.length} / sums ${sumsPaths.length}`);
             if (m.entries.some((e) => e.status !== 'PRESENT')) problems.push('an entry is not PRESENT');
             if (m.meta.phase_start_sha !== FIXTURE_PHASE_SHA) problems.push('meta.phase_start_sha not read from phase-start.json');
             if (m.meta.inventory_check.missing.length || m.meta.inventory_check.links.length) problems.push('inventory_check not clean');
-            if (m.meta.inventory_check.git_tracked_ignition.length !== 5) problems.push(`git_tracked_ignition ${m.meta.inventory_check.git_tracked_ignition.length} != 5`);
+            if (m.meta.inventory_check.git_tracked_ignition.length !== 5)
+                problems.push(`git_tracked_ignition ${m.meta.inventory_check.git_tracked_ignition.length} != 5`);
             const fv = verifyFolder(r.datedFolder);
             if (fv.errors.length) problems.push(`verifyFolder: ${fv.errors.join('; ')}`);
             const av = verifyArchive(r.archivePath);
@@ -1176,7 +1210,10 @@ function selfCheck(): number {
             if (hashFile(r1.archivePath) !== a1) problems.push('first archive bytes changed');
             if (fs.readFileSync(`${r1.archivePath}.sha256`, 'utf8') !== s1) problems.push('first .sha256 changed');
             if (verifyFolder(r2.datedFolder).errors.length) problems.push('second folder does not verify');
-            return { pass: problems.length === 0, detail: problems.join('; ') || `${path.basename(r1.datedFolder)} kept, ${path.basename(r2.datedFolder)} created` };
+            return {
+                pass: problems.length === 0,
+                detail: problems.join('; ') || `${path.basename(r1.datedFolder)} kept, ${path.basename(r2.datedFolder)} created`,
+            };
         });
 
         run('f', 'a flipped byte in a copied file makes --verify FAIL (folder and archive)', () => {
@@ -1185,7 +1222,8 @@ function selfCheck(): number {
             const problems: string[] = [];
             flipByte(toAbs(r.datedFolder, DB_FILE), 100);
             const fv = verifyFolder(r.datedFolder);
-            if (!fv.errors.some((e) => e.startsWith(`sha256 mismatch: ${DB_FILE}`))) problems.push(`folder verify did not flag ${DB_FILE}: ${fv.errors.join('; ')}`);
+            if (!fv.errors.some((e) => e.startsWith(`sha256 mismatch: ${DB_FILE}`)))
+                problems.push(`folder verify did not flag ${DB_FILE}: ${fv.errors.join('; ')}`);
             const tampered = path.join(f.caseRoot, 'tampered.tar.gz');
             fs.copyFileSync(r.archivePath, tampered);
             flipByte(tampered, Math.floor(fs.statSync(tampered).size / 2));
@@ -1221,7 +1259,7 @@ function selfCheck(): number {
             return { pass: problems.length === 0, detail: problems.join('; ') || 'both refused before any write' };
         });
 
-        run('h', `a ${process.platform === 'win32' ? 'directory junction' : 'symlink'} under ignition/deployments/ FAILS and names the link`, () => {
+        run('h', `a ${process.platform === 'win32' ? 'directory junction' : 'symlink'} under contracts/ignition/deployments/ FAILS and names the link`, () => {
             const f = makeFixture(selfRoot, 'h');
             const target = path.join(f.caseRoot, 'outside-target');
             fs.mkdirSync(target);
@@ -1259,7 +1297,7 @@ function selfCheck(): number {
             const r = buildBackup(base(f));
             const m = JSON.parse(fs.readFileSync(path.join(r.datedFolder, MANIFEST_NAME), 'utf8')) as Manifest;
             const problems: string[] = [];
-            for (const p of ALLOWED_ABSENT) {
+            for (const p of DB_SIDECARS) {
                 const e = m.entries.find((x) => x.path === p);
                 if (!e || e.status !== 'ABSENT') problems.push(`${p} not listed ABSENT`);
             }
@@ -1267,6 +1305,44 @@ function selfCheck(): number {
             if (verifyFolder(r.datedFolder).errors.length) problems.push('folder does not verify');
             if (verifyArchive(r.archivePath).errors.length) problems.push('archive does not verify');
             return { pass: problems.length === 0, detail: problems.join('; ') || 'wal/shm ABSENT, 14 PRESENT' };
+        });
+
+        // Case (a) is the .bot-state.json.bak-present case (copied and hashed, 16 PRESENT).
+        run('m', 'an absent .bot-state.json.bak is listed ABSENT and the build still verifies (25-03)', () => {
+            const f = makeFixture(selfRoot, 'm');
+            fs.unlinkSync(toAbs(f.source, BOT_STATE_BAK));
+            const r = buildBackup(base(f));
+            const m = JSON.parse(fs.readFileSync(path.join(r.datedFolder, MANIFEST_NAME), 'utf8')) as Manifest;
+            const problems: string[] = [];
+            const e = m.entries.find((x) => x.path === BOT_STATE_BAK);
+            if (!e || e.status !== 'ABSENT') problems.push(`${BOT_STATE_BAK} not listed ABSENT`);
+            if (lexists(toAbs(r.datedFolder, BOT_STATE_BAK))) problems.push(`${BOT_STATE_BAK} exists in the backup`);
+            if (r.absentCount !== 1 || r.presentCount !== 15) problems.push(`counts present=${r.presentCount} absent=${r.absentCount}`);
+            if (verifyFolder(r.datedFolder).errors.length) problems.push('folder does not verify');
+            if (verifyArchive(r.archivePath).errors.length) problems.push('archive does not verify');
+            return { pass: problems.length === 0, detail: problems.join('; ') || `${BOT_STATE_BAK} ABSENT, 15 PRESENT` };
+        });
+
+        run('n', 'a directory at .bot-state.json.bak FAILS (only a regular file is copied)', () => {
+            const f = makeFixture(selfRoot, 'n');
+            const bak = toAbs(f.source, BOT_STATE_BAK);
+            fs.unlinkSync(bak);
+            fs.mkdirSync(bak);
+            fs.writeFileSync(path.join(bak, 'inner.json'), '{}\n');
+            const want = `${BOT_STATE_BAK} exists but is not a regular file (directory); refused`;
+            return expectBuildFailure(base(f), (r) => r === want, want);
+        });
+
+        run('o', `a ${process.platform === 'win32' ? 'directory junction' : 'symlink'} at .bot-state.json.bak FAILS and is never followed`, () => {
+            const f = makeFixture(selfRoot, 'o');
+            const bak = toAbs(f.source, BOT_STATE_BAK);
+            fs.unlinkSync(bak);
+            const target = path.join(f.caseRoot, 'outside-bak');
+            fs.mkdirSync(target);
+            fs.writeFileSync(path.join(target, 'escaped.json'), '{}\n');
+            fs.symlinkSync(target, bak, process.platform === 'win32' ? 'junction' : 'dir');
+            const want = `${BOT_STATE_BAK} exists but is not a regular file (link); refused`;
+            return expectBuildFailure(base(f), (r) => r === want, want);
         });
     } finally {
         removeOwnTree(selfRoot);
@@ -1278,7 +1354,7 @@ function selfCheck(): number {
     const passed = results.filter((r) => r.pass).length;
     const leftover = lexists(selfRoot);
     if (leftover) console.log(`WARNING: self-check temp root still exists: ${selfRoot}`);
-    const ok = passed === results.length && results.length === 12 && !leftover;
+    const ok = passed === results.length && results.length === 15 && !leftover;
     console.log(`SELF-CHECK ${ok ? 'PASSED' : 'FAILED'}: ${passed}/${results.length} cases`);
     return ok ? 0 : 1;
 }
@@ -1291,7 +1367,7 @@ const KNOWN_FLAGS = new Set(['--self-check', '--verify', '--expected-sha', '--so
 const VALUE_FLAGS = new Set(['--verify', '--expected-sha', '--source', '--dest']);
 
 const USAGE = [
-    'Usage (Node 22.16.0):',
+    'Usage (Node 26 or newer, .nvmrc):',
     '  backup-state.ts --self-check',
     '  backup-state.ts --source <repo root> --dest <backup root>',
     '  backup-state.ts --verify <backup folder>',
@@ -1349,7 +1425,9 @@ function main(): number {
                 for (const e of v.errors) console.error(`VERIFY FAIL: ${e}`);
                 return 1;
             }
-            console.log(`VERIFY OK folder ${abs}: ${v.entryCount} entries (${v.presentCount} PRESENT, ${v.absentCount} ABSENT); MANIFEST.json sha256 ${v.manifestSha256}`);
+            console.log(
+                `VERIFY OK folder ${abs}: ${v.entryCount} entries (${v.presentCount} PRESENT, ${v.absentCount} ABSENT); MANIFEST.json sha256 ${v.manifestSha256}`,
+            );
             return 0;
         }
         if (st.isFile() && abs.endsWith('.tar.gz')) {
@@ -1378,7 +1456,9 @@ function main(): number {
     console.log(`archive sha256:   ${r.archiveSha256}`);
     console.log(`MANIFEST sha256:  ${r.manifestSha256}`);
     console.log(`entries:          ${r.entryCount} (${r.presentCount} PRESENT, ${r.absentCount} ABSENT)`);
-    console.log(`inventory check:  walked ${r.inventory.walked}, git-tracked ${r.inventory.git_tracked_ignition.length}, mandatory ${r.inventory.mandatory_derived.length}, missing ${r.inventory.missing.length}, links ${r.inventory.links.length}`);
+    console.log(
+        `inventory check:  walked ${r.inventory.walked}, git-tracked ${r.inventory.git_tracked_ignition.length}, mandatory ${r.inventory.mandatory_derived.length}, missing ${r.inventory.missing.length}, links ${r.inventory.links.length}`,
+    );
     for (const e of r.dbSet) {
         console.log(`db set:           ${e.path} ${e.status} size=${String(e.size)} sha256=${String(e.sha256)} mtime=${String(e.mtime)}`);
     }
@@ -1393,7 +1473,7 @@ try {
         for (const r of e.reasons) console.error(`backup-state: FAIL: ${r}`);
         process.exitCode = 1;
     } else {
-        console.error(`backup-state: CRASH: ${e instanceof Error ? e.stack ?? e.message : String(e)}`);
+        console.error(`backup-state: CRASH: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
         process.exitCode = 2;
     }
 }

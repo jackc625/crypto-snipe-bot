@@ -38,55 +38,61 @@ import { TAKEOVER_WINDOW_MS, dispatchAntiRug, driveBlocks, heldTAndSettlingU, se
 const APPROVE = ERC20.getFunction('approve')!.selector;
 
 describe('AUD-EXIT-041: a takeover approval over a short non-zero allowance skips the reset to 0', () => {
-    it('takeover-approval-skips-reset-first: an anti-rug exit lent a settling nonce signs approve(router, amount) there over a short non-zero allowance of a USDT-pattern token', { timeout: 300_000 }, async (ctx) => {
-        const w = await heldTAndSettlingU('base');
-        const { sc } = w;
-        const { node } = sc;
-        const wallet = sc.wallet.address.toLowerCase();
-        const router = sellRouterOf(sc);
-        const isTApprove = (s: { tx: { to?: string | null; data: string } }): boolean => s.tx.to != null && getAddress(s.tx.to) === getAddress(sc.token) && s.tx.data.slice(0, 10) === APPROVE;
-        const mined = () => node.submitted.filter((s) => senderOf(s) === wallet && node.statusOf(s.hash) === 'mined').sort((a, b) => a.tx.nonce - b.tx.nonce);
-        const allowance = (): bigint => {
-            let a = 1n;
-            for (const s of mined()) {
-                if (isTApprove(s)) {
-                    if (node.succeeded(s.hash)) a = ERC20.decodeFunctionData('approve', s.tx.data)[1] as bigint;
-                    continue;
+    it(
+        'takeover-approval-skips-reset-first: an anti-rug exit lent a settling nonce signs approve(router, amount) there over a short non-zero allowance of a USDT-pattern token',
+        { timeout: 300_000 },
+        async (ctx) => {
+            const w = await heldTAndSettlingU('base');
+            const { sc } = w;
+            const { node } = sc;
+            const wallet = sc.wallet.address.toLowerCase();
+            const router = sellRouterOf(sc);
+            const isTApprove = (s: { tx: { to?: string | null; data: string } }): boolean =>
+                s.tx.to != null && getAddress(s.tx.to) === getAddress(sc.token) && s.tx.data.slice(0, 10) === APPROVE;
+            const mined = () =>
+                node.submitted.filter((s) => senderOf(s) === wallet && node.statusOf(s.hash) === 'mined').sort((a, b) => a.tx.nonce - b.tx.nonce);
+            const allowance = (): bigint => {
+                let a = 1n;
+                for (const s of mined()) {
+                    if (isTApprove(s)) {
+                        if (node.succeeded(s.hash)) a = ERC20.decodeFunctionData('approve', s.tx.data)[1] as bigint;
+                        continue;
+                    }
+                    const d = decodeSellRaw(s.raw, router, sc.token);
+                    if (d && node.succeeded(s.hash)) a = a > d.amountIn ? a - d.amountIn : 0n;
                 }
-                const d = decodeSellRaw(s.raw, router, sc.token);
-                if (d && node.succeeded(s.hash)) a = a > d.amountIn ? a - d.amountIn : 0n;
-            }
-            return a;
-        };
-        node.setRead(sc.token, 'allowance(address,address)', ({ args }) =>
-            encodeResult(['uint256'], [String(args[0]).toLowerCase() === wallet && getAddress(String(args[1])) === router ? allowance() : 0n]),
-        );
-        // The USDT pattern: approve(spender, x > 0) reverts while the allowance is non-zero.
-        node.setRead(sc.token, 'approve(address,uint256)', ({ args }) =>
-            (args[1] as bigint) > 0n && allowance() > 0n ? revertReason('approve from non-zero to non-zero allowance') : encodeResult(['bool'], [true]),
-        );
-        await driveBlocks(sc, { forMs: 5_000, held: w.held });
-        const fromLog = recordedLogs().length;
-        const d = await dispatchAntiRug(w);
-        await driveBlocks(sc, { forMs: TAKEOVER_WINDOW_MS, held: w.held, until: () => d.settled() && walletAccepted(sc, w.held).length === 0 });
+                return a;
+            };
+            node.setRead(sc.token, 'allowance(address,address)', ({ args }) =>
+                encodeResult(['uint256'], [String(args[0]).toLowerCase() === wallet && getAddress(String(args[1])) === router ? allowance() : 0n]),
+            );
+            // The USDT pattern: approve(spender, x > 0) reverts while the allowance is non-zero.
+            node.setRead(sc.token, 'approve(address,uint256)', ({ args }) =>
+                (args[1] as bigint) > 0n && allowance() > 0n ? revertReason('approve from non-zero to non-zero allowance') : encodeResult(['bool'], [true]),
+            );
+            await driveBlocks(sc, { forMs: 5_000, held: w.held });
+            const fromLog = recordedLogs().length;
+            const d = await dispatchAntiRug(w);
+            await driveBlocks(sc, { forMs: TAKEOVER_WINDOW_MS, held: w.held, until: () => d.settled() && walletAccepted(sc, w.held).length === 0 });
 
-        const tApprovals = node.submitted.slice(d.from).filter((s) => senderOf(s) === wallet && isTApprove(s));
-        const onLent = tApprovals.filter((s) => s.tx.nonce === w.stuckNonce);
-        const amountOf = (s: { tx: { data: string } }): bigint => ERC20.decodeFunctionData('approve', s.tx.data)[1] as bigint;
-        // Precondition: T's approval wrap was lent U's settling nonce.
-        expect(opEntries('tx.takeover.lend', fromLog).length).toBeGreaterThanOrEqual(1);
+            const tApprovals = node.submitted.slice(d.from).filter((s) => senderOf(s) === wallet && isTApprove(s));
+            const onLent = tApprovals.filter((s) => s.tx.nonce === w.stuckNonce);
+            const amountOf = (s: { tx: { data: string } }): bigint => ERC20.decodeFunctionData('approve', s.tx.data)[1] as bigint;
+            // Precondition: T's approval wrap was lent U's settling nonce.
+            expect(opEntries('tx.takeover.lend', fromLog).length).toBeGreaterThanOrEqual(1);
 
-        // closes-finding: AUD-EXIT-041
-        fixedBug(ctx, 'AUD-EXIT-041', {
-            claim: 'takeover-approval-skips-reset-first',
-            correct: { lentNonceApproves: 'zero', amountOnNextNonce: true, approvalsReverted: 0, sold: true },
-            actual: {
-                lentNonceApproves: onLent.length === 0 ? 'none' : amountOf(onLent[0]) === 0n ? 'zero' : 'amount',
-                amountOnNextNonce: tApprovals.some((s) => s.tx.nonce === w.stuckNonce + 1 && amountOf(s) > 0n && node.succeeded(s.hash)),
-                approvalsReverted: tApprovals.filter((s) => node.statusOf(s.hash) === 'mined' && !node.succeeded(s.hash)).length,
-                sold: buyRow(sc)?.status === 'sold',
-            },
-        });
-        expect(d.result()).toBe(true);
-    });
+            // closes-finding: AUD-EXIT-041
+            fixedBug(ctx, 'AUD-EXIT-041', {
+                claim: 'takeover-approval-skips-reset-first',
+                correct: { lentNonceApproves: 'zero', amountOnNextNonce: true, approvalsReverted: 0, sold: true },
+                actual: {
+                    lentNonceApproves: onLent.length === 0 ? 'none' : amountOf(onLent[0]) === 0n ? 'zero' : 'amount',
+                    amountOnNextNonce: tApprovals.some((s) => s.tx.nonce === w.stuckNonce + 1 && amountOf(s) > 0n && node.succeeded(s.hash)),
+                    approvalsReverted: tApprovals.filter((s) => node.statusOf(s.hash) === 'mined' && !node.succeeded(s.hash)).length,
+                    sold: buyRow(sc)?.status === 'sold',
+                },
+            });
+            expect(d.result()).toBe(true);
+        },
+    );
 });

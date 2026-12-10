@@ -17,7 +17,12 @@ export interface NoteHealth {
   state: string;
 }
 
-export function stopNote(chainName: string, positions: readonly NotePosition[], positionsLoaded: boolean, chainWsHealth: Readonly<Record<string, NoteHealth | undefined>>): string {
+export function stopNote(
+  chainName: string,
+  positions: readonly NotePosition[],
+  positionsLoaded: boolean,
+  chainWsHealth: Readonly<Record<string, NoteHealth | undefined>>,
+): string {
   if (!positionsLoaded) return 'Stopped: no new buys.';
   const n = positions.filter((p) => p.chain === chainName).length;
   if (n === 0) return 'Stopped: no new buys. No positions held on this chain.';

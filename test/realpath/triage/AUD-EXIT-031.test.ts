@@ -95,7 +95,15 @@ describe('AUD-EXIT-031: the V2 public fallback floor uses the gross reserve quot
         const netFloor = (netQuote * 9_500n) / 10_000n;
 
         let settled = false;
-        const exit = sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, null, 'stop-loss', { kind: 'trade', tradeId: pos.tradeId }, 'triage AUD-EXIT-031');
+        const exit = sc.graph.exitEngine.executeFullSell(
+            sc.ctx,
+            sc.dex,
+            sc.token,
+            null,
+            'stop-loss',
+            { kind: 'trade', tradeId: pos.tradeId },
+            'triage AUD-EXIT-031',
+        );
         exit.then(
             () => (settled = true),
             () => (settled = true),
@@ -124,7 +132,9 @@ describe('AUD-EXIT-031: the V2 public fallback floor uses the gross reserve quot
         // The exit's own success path recorded the sell under the fallback's hash (not a balance-is-truth close
         // of a refused or failed exit).
         expect(sold).toBe(true);
-        const row = sc.graph.db.prepare("SELECT tx_hash FROM trades WHERE token = ? AND chain = ? AND action = 'sell' ORDER BY id DESC LIMIT 1").get(sc.token.toLowerCase(), sc.chain) as { tx_hash: string | null } | undefined;
+        const row = sc.graph.db
+            .prepare("SELECT tx_hash FROM trades WHERE token = ? AND chain = ? AND action = 'sell' ORDER BY id DESC LIMIT 1")
+            .get(sc.token.toLowerCase(), sc.chain) as { tx_hash: string | null } | undefined;
         expect(row?.tx_hash).toBe(executed[0].hash);
         expect(opEntries('exit.fallback.public.mined', fromLog).map((o) => o.txHash)).toEqual([executed[0].hash]);
         expect(netFloor <= netQuote && netQuote <= v2AmountOut(pos.bought, sc.reserves.token, sc.reserves.weth)).toBe(true);

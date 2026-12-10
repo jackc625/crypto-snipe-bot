@@ -41,19 +41,23 @@ export type RestartChainListenersCallback = (ctx: ChainContext) => Promise<{ war
  * @param contexts   -- Array of ChainContext for all enabled chains.
  * @param onRestart  -- Optional callback to re-subscribe factory events after start.
  */
-export function chainRoutes(
-    contexts: ChainContext[],
-    onRestart?: RestartChainListenersCallback,
-): Router {
+export function chainRoutes(contexts: ChainContext[], onRestart?: RestartChainListenersCallback): Router {
     const router = Router();
 
     /** Build chain status array -- shared by GET handler and stop/start broadcast (D-08). */
-    async function buildChainStatus(): Promise<Array<{
-        name: string; displayName: string; status: string; wsConnected: boolean;
-        snipeParams: Record<string, string>; riskLimits: Record<string, string>;
-        exitStrategy: Record<string, unknown>; connection: Record<string, unknown>;
-        dexes: string[];
-    }>> {
+    async function buildChainStatus(): Promise<
+        Array<{
+            name: string;
+            displayName: string;
+            status: string;
+            wsConnected: boolean;
+            snipeParams: Record<string, string>;
+            riskLimits: Record<string, string>;
+            exitStrategy: Record<string, unknown>;
+            connection: Record<string, unknown>;
+            dexes: string[];
+        }>
+    > {
         const limits = getRiskLimits();
         return Promise.all(
             contexts.map(async (ctx) => {
@@ -148,7 +152,8 @@ export function chainRoutes(
             return;
         }
         const warnings: string[] = [];
-        if (!stop.saved) warnings.push(`The stop could not be saved (${stop.error ?? 'unknown error'}): the chain is stopped now, but a restart would start it again`);
+        if (!stop.saved)
+            warnings.push(`The stop could not be saved (${stop.error ?? 'unknown error'}): the chain is stopped now, but a restart would start it again`);
 
         // Phase 24 plan 24-18 (AUD-API-002, OD-51, OD-11, D-39): Stop detaches only the chain's DEX
         // factory subscribers, through the WebSocket owner's serialized pause('dex'): a paused
@@ -176,11 +181,13 @@ export function chainRoutes(
         // D-06, D-07: Broadcast full chain list to all connected sessions.
         // Fire-and-forget so HTTP response is not delayed by async getBlockNumber() calls.
         // Addresses review concern: broadcast failures logged as warnings (not swallowed).
-        buildChainStatus().then(chains => {
-            broadcast('chain_status_change', { chains });
-        }).catch(err => {
-            log.warn({ err }, 'Failed to broadcast chain status after stop');
-        });
+        buildChainStatus()
+            .then((chains) => {
+                broadcast('chain_status_change', { chains });
+            })
+            .catch((err) => {
+                log.warn({ err }, 'Failed to broadcast chain status after stop');
+            });
     });
 
     // ── POST /:name/start ── restart chain listeners (D-12, D-40) ───────
@@ -214,15 +221,17 @@ export function chainRoutes(
                     ok: true,
                     chain: ctx.chain.name,
                     status: 'running',
-                    warnings: result.warnings,  // D-12: always include warnings array
+                    warnings: result.warnings, // D-12: always include warnings array
                 });
 
                 // D-06, D-07: Broadcast updated chain status
-                buildChainStatus().then(chains => {
-                    broadcast('chain_status_change', { chains });
-                }).catch(err => {
-                    log.warn({ err }, 'Failed to broadcast chain status after start');
-                });
+                buildChainStatus()
+                    .then((chains) => {
+                        broadcast('chain_status_change', { chains });
+                    })
+                    .catch((err) => {
+                        log.warn({ err }, 'Failed to broadcast chain status after start');
+                    });
             } catch (err) {
                 ctx.log.error({ err }, 'Failed to restart chain listeners');
                 // Even on full failure, chain was removed from stopped set
@@ -234,11 +243,13 @@ export function chainRoutes(
                 });
 
                 // Broadcast even on restart failure -- chain IS removed from stopped set
-                buildChainStatus().then(chains => {
-                    broadcast('chain_status_change', { chains });
-                }).catch(broadcastErr => {
-                    log.warn({ err: broadcastErr }, 'Failed to broadcast chain status after failed restart');
-                });
+                buildChainStatus()
+                    .then((chains) => {
+                        broadcast('chain_status_change', { chains });
+                    })
+                    .catch((broadcastErr) => {
+                        log.warn({ err: broadcastErr }, 'Failed to broadcast chain status after failed restart');
+                    });
             }
         } else {
             ctx.log.info('Chain removed from stopped set via dashboard (no restart callback)');
@@ -250,11 +261,13 @@ export function chainRoutes(
             });
 
             // Broadcast updated status
-            buildChainStatus().then(chains => {
-                broadcast('chain_status_change', { chains });
-            }).catch(err => {
-                log.warn({ err }, 'Failed to broadcast chain status after start (no callback)');
-            });
+            buildChainStatus()
+                .then((chains) => {
+                    broadcast('chain_status_change', { chains });
+                })
+                .catch((err) => {
+                    log.warn({ err }, 'Failed to broadcast chain status after start (no callback)');
+                });
         }
     });
 

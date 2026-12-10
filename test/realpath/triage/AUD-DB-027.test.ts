@@ -60,11 +60,21 @@ function expectRailedLoopbackOnly(runId: string): void {
     const entries: Array<{ kind: string; target?: { class?: string } }> = [];
     for (const name of fs.readdirSync(dir)) {
         if (!name.endsWith('.jsonl')) continue;
-        for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n')) if (line.trim() !== '') entries.push(JSON.parse(line) as { kind: string });
+        for (const line of fs.readFileSync(path.join(dir, name), 'utf8').split('\n'))
+            if (line.trim() !== '') entries.push(JSON.parse(line) as { kind: string });
     }
-    expect(entries.some((e) => e.kind === 'worker-start'), 'the child ran with the rails').toBe(true);
-    expect(entries.filter((e) => e.kind === 'net-allow' && e.target?.class !== 'loopback'), 'only loopback connections').toEqual([]);
-    expect(entries.filter((e) => /deny|blocked|tripwire/.test(e.kind)), 'nothing denied').toEqual([]);
+    expect(
+        entries.some((e) => e.kind === 'worker-start'),
+        'the child ran with the rails',
+    ).toBe(true);
+    expect(
+        entries.filter((e) => e.kind === 'net-allow' && e.target?.class !== 'loopback'),
+        'only loopback connections',
+    ).toEqual([]);
+    expect(
+        entries.filter((e) => /deny|blocked|tripwire/.test(e.kind)),
+        'nothing denied',
+    ).toEqual([]);
 }
 
 function describeRun(r: CliResult): string {
@@ -72,34 +82,38 @@ function describeRun(r: CliResult): string {
 }
 
 describe('AUD-DB-027: a Markdown alert holding a raw error is refused by Telegram and lost', () => {
-    it('markdown-alert-lost: Telegram answers 400 to both alerts holding code=CALL_EXCEPTION / UNKNOWN_ERROR, and neither is delivered', { timeout: TEST_TIMEOUT_MS }, (ctx) => {
-        const cwd = tempFolder('cwd');
-        const ledgerRunId = newCaseId('markdown');
-        const run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE, 'markdown-400'], {
-            cwd,
-            withVitestEnv: false,
-            envOverrides: { TELEGRAM_BOT_TOKEN: SENTINEL_TOKEN, TELEGRAM_CHAT_ID: '1' },
-            ledgerRunId,
-            timeoutMs: CHILD_TIMEOUT_MS,
-        });
-        onTestFailed(() => {
-            console.error(`[AUD-DB-027] ${describeRun(run)}`);
-        });
-        // The path check (AC-09): the child sent both alerts to the stand-in server and ended cleanly.
-        expect(run.stdout, 'the fixture reported no setup error').not.toContain('FIXTURE_SETUP_ERROR');
-        expect(run.status, 'the child exited 0').toBe(0);
-        const done = run.stdout.split(/\r?\n/).find((l) => l.startsWith('ALERTS_DONE '));
-        expect(done, 'the child printed ALERTS_DONE').toBeDefined();
-        const out = JSON.parse(done!.slice('ALERTS_DONE '.length)) as { requests: number; refused: number; sent: string[]; delivered: string[] };
-        expect(out.sent).toHaveLength(2);
-        expect(out.refused, 'the stand-in server refused the Markdown sends').toBeGreaterThanOrEqual(1);
-        expectRailedLoopbackOnly(ledgerRunId);
+    it(
+        'markdown-alert-lost: Telegram answers 400 to both alerts holding code=CALL_EXCEPTION / UNKNOWN_ERROR, and neither is delivered',
+        { timeout: TEST_TIMEOUT_MS },
+        (ctx) => {
+            const cwd = tempFolder('cwd');
+            const ledgerRunId = newCaseId('markdown');
+            const run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE, 'markdown-400'], {
+                cwd,
+                withVitestEnv: false,
+                envOverrides: { TELEGRAM_BOT_TOKEN: SENTINEL_TOKEN, TELEGRAM_CHAT_ID: '1' },
+                ledgerRunId,
+                timeoutMs: CHILD_TIMEOUT_MS,
+            });
+            onTestFailed(() => {
+                console.error(`[AUD-DB-027] ${describeRun(run)}`);
+            });
+            // The path check (AC-09): the child sent both alerts to the stand-in server and ended cleanly.
+            expect(run.stdout, 'the fixture reported no setup error').not.toContain('FIXTURE_SETUP_ERROR');
+            expect(run.status, 'the child exited 0').toBe(0);
+            const done = run.stdout.split(/\r?\n/).find((l) => l.startsWith('ALERTS_DONE '));
+            expect(done, 'the child printed ALERTS_DONE').toBeDefined();
+            const out = JSON.parse(done!.slice('ALERTS_DONE '.length)) as { requests: number; refused: number; sent: string[]; delivered: string[] };
+            expect(out.sent).toHaveLength(2);
+            expect(out.refused, 'the stand-in server refused the Markdown sends').toBeGreaterThanOrEqual(1);
+            expectRailedLoopbackOnly(ledgerRunId);
 
-        // closes-finding: AUD-DB-027
-        fixedBug(ctx, 'AUD-DB-027', {
-            claim: 'markdown-alert-lost',
-            correct: { delivered: out.sent },
-            actual: { delivered: out.delivered },
-        });
-    });
+            // closes-finding: AUD-DB-027
+            fixedBug(ctx, 'AUD-DB-027', {
+                claim: 'markdown-alert-lost',
+                correct: { delivered: out.sent },
+                actual: { delivered: out.delivered },
+            });
+        },
+    );
 });

@@ -1,0 +1,90 @@
+[
+  {
+    "id": "61d5886e5a64c44a571e6ab6a33fc49ea0fa0c5ccece9dcdb24d61e72e897ef5",
+    "check": "arbitrary-send-eth",
+    "impact": "High",
+    "confidence": "Medium",
+    "phase18_disposition": "false-positive: .planning/milestones/v6.17-honeypot-checker-audit.md, Slither Findings (Medium+) table, row 1",
+    "description": "HoneypotChecker._v2Buy(IUniswapV2Router02,address,address,uint256) (contracts/honeypot/HoneypotChecker.sol#150-182) sends eth to arbitrary user\n\tDangerous calls:\n\t- r.swapExactETHForTokens{value: amountIn}(0,pathBuy,address(this),block.timestamp + 60) (contracts/honeypot/HoneypotChecker.sol#164-172)\n"
+  },
+  {
+    "id": "3980274b931ad067d73aa05b311e64379fdce1ab10c940fab66a6c86dd6522b1",
+    "check": "arbitrary-send-eth",
+    "impact": "High",
+    "confidence": "Medium",
+    "phase18_disposition": "false-positive: .planning/milestones/v6.17-honeypot-checker-audit.md, Slither Findings (Medium+) table, row 2",
+    "description": "HoneypotChecker._v3Buy(address,address,address,address,uint256,uint24) (contracts/honeypot/HoneypotChecker.sol#271-330) sends eth to arbitrary user\n\tDangerous calls:\n\t- amountOut_scope_0 = ISwapRouter02(swapRouter).exactInputSingle{value: amountIn}(ISwapRouter02.ExactInputSingleParams({tokenIn:weth,tokenOut:token,fee:fee,recipient:address(this),amountIn:amountIn,amountOutMinimum:0,sqrtPriceLimitX96:0})) (contracts/honeypot/HoneypotChecker.sol#298-314)\n"
+  },
+  {
+    "id": "6dde88e5386d51f1476303c46cb1edc929d0f95b07f364f4ca270a2573a6db5f",
+    "check": "reentrancy-balance",
+    "impact": "High",
+    "confidence": "Medium",
+    "phase18_disposition": "false-positive: .planning/milestones/v6.17-honeypot-checker-audit.md, Slither Findings (Medium+) table, row 3",
+    "description": "Reentrancy in HoneypotChecker._v2Buy(IUniswapV2Router02,address,address,uint256) (contracts/honeypot/HoneypotChecker.sol#150-182):\n\tExternal call allowing reentrancy:\n\t- r.swapExactETHForTokens{value: amountIn}(0,pathBuy,address(this),block.timestamp + 60) (contracts/honeypot/HoneypotChecker.sol#164-172)\n\tBalance read before the call:\n\t- balBefore = IERC20(token).balanceOf(address(this)) (contracts/honeypot/HoneypotChecker.sol#163)\n\tPossible stale balance used after the call in a condition:\n\t- balAfter <= balBefore (contracts/honeypot/HoneypotChecker.sol#174)\n\t\t- stale variable `balBefore`\n"
+  },
+  {
+    "id": "1f890d229b46915558e54afe81df2731ae7619cf31bf65b70e65eee67677c889",
+    "check": "reentrancy-balance",
+    "impact": "High",
+    "confidence": "Medium",
+    "phase18_disposition": "false-positive: .planning/milestones/v6.17-honeypot-checker-audit.md, Slither Findings (Medium+) table, row 4",
+    "description": "Reentrancy in HoneypotChecker._v3Buy(address,address,address,address,uint256,uint24) (contracts/honeypot/HoneypotChecker.sol#271-330):\n\tExternal call allowing reentrancy:\n\t- amountOut_scope_0 = ISwapRouter02(swapRouter).exactInputSingle{value: amountIn}(ISwapRouter02.ExactInputSingleParams({tokenIn:weth,tokenOut:token,fee:fee,recipient:address(this),amountIn:amountIn,amountOutMinimum:0,sqrtPriceLimitX96:0})) (contracts/honeypot/HoneypotChecker.sol#298-314)\n\tBalance read before the call:\n\t- balBefore = IERC20(token).balanceOf(address(this)) (contracts/honeypot/HoneypotChecker.sol#296)\n\tPossible stale balance used after the call in a condition:\n\t- balAfter - balBefore < received (contracts/honeypot/HoneypotChecker.sol#319)\n\t\t- stale variable `balBefore`\n"
+  },
+  {
+    "id": "38b5dd0cd5ee1494313beb66bd5e4522358c3f297ae6caa2d5109acd9bfefa43",
+    "check": "incorrect-equality",
+    "impact": "Medium",
+    "confidence": "High",
+    "phase18_disposition": "false-positive: .planning/milestones/v6.17-honeypot-checker-audit.md, Slither Findings (Medium+) table, row 5",
+    "description": "HoneypotChecker._v3Sell(address,address,address,address,uint256,uint24,uint8) (contracts/honeypot/HoneypotChecker.sol#332-395) uses a dangerous strict equality:\n\t- wethReceived == 0 (contracts/honeypot/HoneypotChecker.sol#387)\n"
+  },
+  {
+    "id": "4f6da669b338a91429ae9f3c6c3eadafc2345cc73fb2f7634c87be911c8e2cb4",
+    "check": "uninitialized-local",
+    "impact": "Medium",
+    "confidence": "Medium",
+    "phase18_disposition": "false-positive: .planning/milestones/v6.17-honeypot-checker-audit.md, Slither Findings (Medium+) table, row 6",
+    "description": "HoneypotChecker._v3Buy(address,address,address,address,uint256,uint24).expectedTokensOut (contracts/honeypot/HoneypotChecker.sol#280) is a local variable never initialized\n"
+  },
+  {
+    "id": "978689dd984994549c4c9028d556c615bfd8733ec2af45d23c3eeed88110d896",
+    "check": "uninitialized-local",
+    "impact": "Medium",
+    "confidence": "Medium",
+    "phase18_disposition": "false-positive: .planning/milestones/v6.17-honeypot-checker-audit.md, Slither Findings (Medium+) table, row 7",
+    "description": "HoneypotChecker._v3Sell(address,address,address,address,uint256,uint24,uint8).expectedEthOut (contracts/honeypot/HoneypotChecker.sol#344) is a local variable never initialized\n"
+  },
+  {
+    "id": "bc29b53f0077d1b50590779e917ffcb4b9bb118a597102e660e01846b76819f9",
+    "check": "unused-return",
+    "impact": "Medium",
+    "confidence": "Medium",
+    "phase18_disposition": "false-positive: .planning/milestones/v6.17-honeypot-checker-audit.md, Slither Findings (Medium+) table, row 8",
+    "description": "HoneypotChecker._v2Buy(IUniswapV2Router02,address,address,uint256) (contracts/honeypot/HoneypotChecker.sol#150-182) ignores return value by r.swapExactETHForTokens{value: amountIn}(0,pathBuy,address(this),block.timestamp + 60) (contracts/honeypot/HoneypotChecker.sol#164-172)\n"
+  },
+  {
+    "id": "3ea1cad62a9f81f849ac29827a7dc7d312c8cecd89f3fdd22af5cb9ba406bbdb",
+    "check": "unused-return",
+    "impact": "Medium",
+    "confidence": "Medium",
+    "phase18_disposition": "false-positive: .planning/milestones/v6.17-honeypot-checker-audit.md, Slither Findings (Medium+) table, row 10",
+    "description": "HoneypotChecker._v3Buy(address,address,address,address,uint256,uint24) (contracts/honeypot/HoneypotChecker.sol#271-330) ignores return value by (amountOut) = IQuoterV2(quoter).quoteExactInputSingle(IQuoterV2.QuoteExactInputSingleParams({tokenIn:weth,tokenOut:token,amountIn:amountIn,fee:fee,sqrtPriceLimitX96:0})) (contracts/honeypot/HoneypotChecker.sol#281-293)\n"
+  },
+  {
+    "id": "cebeedef5745d6ce16b546f3744b22f9fa490b91106030c1baaba471167300b4",
+    "check": "unused-return",
+    "impact": "Medium",
+    "confidence": "Medium",
+    "phase18_disposition": "false-positive: .planning/milestones/v6.17-honeypot-checker-audit.md, Slither Findings (Medium+) table, row 11",
+    "description": "HoneypotChecker._v3Sell(address,address,address,address,uint256,uint24,uint8) (contracts/honeypot/HoneypotChecker.sol#332-395) ignores return value by (amountOut) = IQuoterV2(quoter).quoteExactInputSingle(IQuoterV2.QuoteExactInputSingleParams({tokenIn:token,tokenOut:weth,amountIn:received,fee:fee,sqrtPriceLimitX96:0})) (contracts/honeypot/HoneypotChecker.sol#345-357)\n"
+  },
+  {
+    "id": "0f106f6d3b63a28674ff4c50158a267e5514323fa310bfc461efe2142b74cab7",
+    "check": "unused-return",
+    "impact": "Medium",
+    "confidence": "Medium",
+    "phase18_disposition": "false-positive: .planning/milestones/v6.17-honeypot-checker-audit.md, Slither Findings (Medium+) table, row 13",
+    "description": "HoneypotChecker._v3Sell(address,address,address,address,uint256,uint24,uint8) (contracts/honeypot/HoneypotChecker.sol#332-395) ignores return value by ISwapRouter02(swapRouter).exactInputSingle(ISwapRouter02.ExactInputSingleParams({tokenIn:token,tokenOut:weth,fee:fee,recipient:address(this),amountIn:received,amountOutMinimum:0,sqrtPriceLimitX96:0})) (contracts/honeypot/HoneypotChecker.sol#364-380)\n"
+  }
+]

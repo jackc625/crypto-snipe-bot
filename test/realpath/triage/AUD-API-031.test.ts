@@ -35,22 +35,26 @@ function pauseRow(sc: Scenario): PauseRow {
 }
 
 describe('AUD-API-031: a second Emergency press re-writes the pause time', () => {
-    it('second-press-rewrites-pause-time: a press while already paused by Emergency Sell All moves paused_at to the latest press', { timeout: 120_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
-        const d = await openEmergencyDash(sc);
+    it(
+        'second-press-rewrites-pause-time: a press while already paused by Emergency Sell All moves paused_at to the latest press',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+            const d = await openEmergencyDash(sc);
 
-        expect((await pressed(sc, d)).status).toBe(200);
-        const first = pauseRow(sc);
-        expect(first).toMatchObject({ paused: 1, paused_by: 'emergency-sell' });
-        await driveFor(sc, 120_000, 'two minutes after the first press');
-        expect((await pressed(sc, d)).status).toBe(200);
-        const second = pauseRow(sc);
+            expect((await pressed(sc, d)).status).toBe(200);
+            const first = pauseRow(sc);
+            expect(first).toMatchObject({ paused: 1, paused_by: 'emergency-sell' });
+            await driveFor(sc, 120_000, 'two minutes after the first press');
+            expect((await pressed(sc, d)).status).toBe(200);
+            const second = pauseRow(sc);
 
-        // closes-finding: AUD-API-031
-        fixedBug(ctx, 'AUD-API-031', {
-            claim: 'second-press-rewrites-pause-time',
-            correct: { paused: 1, pausedBy: 'emergency-sell', pausedAtMovedBySeconds: 0 },
-            actual: { paused: second.paused, pausedBy: second.paused_by, pausedAtMovedBySeconds: (second.paused_at ?? 0) - (first.paused_at ?? 0) },
-        });
-    });
+            // closes-finding: AUD-API-031
+            fixedBug(ctx, 'AUD-API-031', {
+                claim: 'second-press-rewrites-pause-time',
+                correct: { paused: 1, pausedBy: 'emergency-sell', pausedAtMovedBySeconds: 0 },
+                actual: { paused: second.paused, pausedBy: second.paused_by, pausedAtMovedBySeconds: (second.paused_at ?? 0) - (first.paused_at ?? 0) },
+            });
+        },
+    );
 });

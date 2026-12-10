@@ -41,11 +41,11 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-surface">
-      <div className="bg-surface-light border border-border rounded-lg p-8 w-[400px]">
-        <h1 className="text-xl font-bold leading-[1.2] mb-6">Dashboard Login</h1>
+    <div className="flex min-h-screen items-center justify-center bg-surface">
+      <div className="w-[400px] rounded-lg border border-border bg-surface-light p-8">
+        <h1 className="mb-6 text-xl leading-[1.2] font-bold">Dashboard Login</h1>
         <form onSubmit={handleSubmit}>
-          <label className="block text-xs text-text-muted mb-1" htmlFor="apiKey">
+          <label className="mb-1 block text-xs text-text-muted" htmlFor="apiKey">
             API Key
           </label>
           <input
@@ -54,19 +54,17 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
             placeholder="Enter your dashboard API key"
-            className="w-full bg-surface border border-border rounded px-3 py-2 text-sm text-text placeholder-text-disabled focus:outline-none focus:border-accent mb-4"
+            className="mb-4 w-full rounded border border-border bg-surface px-3 py-2 text-sm text-text placeholder-text-disabled focus:border-accent focus:outline-none"
             autoFocus
           />
 
-          {error && (
-            <p className="text-xs text-loss mb-4">{error}</p>
-          )}
+          {error && <p className="mb-4 text-xs text-loss">{error}</p>}
 
           <button
             type="submit"
             disabled={loading || !apiKey}
-            className={`w-full py-2 rounded text-sm font-bold text-white bg-accent transition-colors ${
-              loading || !apiKey ? 'opacity-50 cursor-not-allowed' : 'hover:opacity-90'
+            className={`w-full rounded bg-accent py-2 text-sm font-bold text-white transition-colors ${
+              loading || !apiKey ? 'cursor-not-allowed opacity-50' : 'hover:opacity-90'
             }`}
           >
             {loading ? 'Signing in...' : 'Sign In'}

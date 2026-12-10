@@ -43,7 +43,7 @@ function helperStatements(): string[] {
     return found[0].body!.statements.map((s) => s.getText(sf));
 }
 
-describe('AUD-TESTI-043: KP-E3 reads the child\'s log before its exit.receipt.decoded line can arrive', () => {
+describe("AUD-TESTI-043: KP-E3 reads the child's log before its exit.receipt.decoded line can arrive", () => {
     it('kp-e3-reads-log-before-line: between the parked balance read and the decoded expectation the case waits for the decoded line itself', (ctx) => {
         const stmts = helperStatements();
         const parked = stmts.findIndex((s) => s.startsWith('await untilReal(') && s.includes('hold.parkedNow === 1'));

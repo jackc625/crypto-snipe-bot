@@ -39,29 +39,39 @@ const TRIGGERS = 100;
 const WINDOW_MS = 60_000;
 
 describe('AUD-ANTIRUG-029: one RPC error at evaluation closes the rug event as handled-safe', () => {
-    it('evaluation-error-closes-event-safe: a 95 percent pull whose first getReserves read fails once is never dispatched within 60 s of fake time', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(TRIGGERS) });
-        const { node } = sc;
-        liveGates(sc, TRIGGERS);
-        const pos = await heldPosition(sc);
+    it(
+        'evaluation-error-closes-event-safe: a 95 percent pull whose first getReserves read fails once is never dispatched within 60 s of fake time',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(TRIGGERS) });
+            const { node } = sc;
+            liveGates(sc, TRIGGERS);
+            const pos = await heldPosition(sc);
 
-        await afterExitPoll(sc);
-        const fromLog = recordedLogs().length;
-        let pulled = false;
-        const fault = node.failNext('eth_call', { selector: 'getReserves()', to: sc.pair, after: () => pulled, times: 1, error: { code: -32000, message: 'header not found' } });
-        pulled = true;
-        await pullLiquidity(sc, { removeBps: 9_500n });
-        const dispatched = (): boolean => opEntries('antirug.exit.dispatch', fromLog).some((o) => o.tradeId === pos.tradeId);
-        await driveFor(sc, dispatched, WINDOW_MS);
-        // Setup facts: the one failed read was the evaluator's, for this position.
-        expect(fault.fired).toBe(1);
-        expect(opEntries('antirug.evaluator.v2-error', fromLog).filter((o) => o.tradeId === pos.tradeId)).toHaveLength(1);
+            await afterExitPoll(sc);
+            const fromLog = recordedLogs().length;
+            let pulled = false;
+            const fault = node.failNext('eth_call', {
+                selector: 'getReserves()',
+                to: sc.pair,
+                after: () => pulled,
+                times: 1,
+                error: { code: -32000, message: 'header not found' },
+            });
+            pulled = true;
+            await pullLiquidity(sc, { removeBps: 9_500n });
+            const dispatched = (): boolean => opEntries('antirug.exit.dispatch', fromLog).some((o) => o.tradeId === pos.tradeId);
+            await driveFor(sc, dispatched, WINDOW_MS);
+            // Setup facts: the one failed read was the evaluator's, for this position.
+            expect(fault.fired).toBe(1);
+            expect(opEntries('antirug.evaluator.v2-error', fromLog).filter((o) => o.tradeId === pos.tradeId)).toHaveLength(1);
 
-        // closes-finding: AUD-ANTIRUG-029
-        fixedBug(ctx, 'AUD-ANTIRUG-029', {
-            claim: 'evaluation-error-closes-event-safe',
-            correct: { antiRugDispatched: true },
-            actual: { antiRugDispatched: dispatched() },
-        });
-    });
+            // closes-finding: AUD-ANTIRUG-029
+            fixedBug(ctx, 'AUD-ANTIRUG-029', {
+                claim: 'evaluation-error-closes-event-safe',
+                correct: { antiRugDispatched: true },
+                actual: { antiRugDispatched: dispatched() },
+            });
+        },
+    );
 });

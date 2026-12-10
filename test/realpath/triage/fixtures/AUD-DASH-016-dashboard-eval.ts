@@ -35,7 +35,13 @@ export function evalNode(node: ts.Node, scope: Record<string, unknown>): unknown
     const text = ts.isFunctionDeclaration(node) ? `(function ${node.getText().replace(/^(export\s+)?function\s*/, '')})` : `(${node.getText()})`;
     const out = ts.transpileModule(`__result = ${text};`, {
         fileName: 'expression.tsx',
-        compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None, jsx: ts.JsxEmit.React, jsxFactory: 'React.createElement', jsxFragmentFactory: 'React.Fragment' },
+        compilerOptions: {
+            target: ts.ScriptTarget.ES2022,
+            module: ts.ModuleKind.None,
+            jsx: ts.JsxEmit.React,
+            jsxFactory: 'React.createElement',
+            jsxFragmentFactory: 'React.Fragment',
+        },
     }).outputText;
     const names = Object.keys(scope);
     // eslint-disable-next-line @typescript-eslint/no-implied-eval

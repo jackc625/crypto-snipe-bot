@@ -5,9 +5,9 @@
 // plan, every snapshot and every export uses this tool (through lib.ts
 // enumerateSlice), never raw git pathspec globs.
 //
-// Usage (Node 22.16.0, ABI 127; D-21):
-//   N22=/c/Users/jackc/AppData/Local/nvm/v22.16.0
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/slice-files.ts <mode>
+// Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
+//   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/slice-files.ts <mode>
 //
 // Modes:
 //   --slice <SLICE> [--sha <rev>]
@@ -31,14 +31,9 @@
 //   Common: --root <register dir> (default .planning/audit), --repo <git dir>
 //   (default this repository). Exit 0 ok, 1 check failure, 2 crash/usage.
 
-if (process.versions.modules !== '127') {
-    process.stderr.write(
-        `slice-files: requires Node 22.16.0 (ABI 127); this is Node ${process.version} ` +
-            `(ABI ${process.versions.modules}). Run it with ` +
-            `/c/Users/jackc/AppData/Local/nvm/v22.16.0/node.exe (D-21).\n`,
-    );
-    process.exit(2);
-}
+import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
+
+assertNodeFloor('slice-files', { exitCode: 2 });
 
 import * as path from 'path';
 import {

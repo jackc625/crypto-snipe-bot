@@ -28,7 +28,7 @@ import { probeExistingDb } from '../../src/utils/dbPath';
 import { defaultLockDir } from '../../src/utils/processLock';
 import { sentinelWalletAddress, withSentinelWalletMutex } from '../realpath/harness/sentinelWalletMutex';
 import { applyV4Schema } from '../realpath/migrations/fixtures/v4Schema';
-import { makeTempRepo } from './fixtures/tempRepo';
+import { CHAIN1_JOURNAL_REL, makeTempRepo } from './fixtures/tempRepo';
 
 // Each case runs the script (one ts-node child) and, when it backs up, backup-state.ts twice more
 // (build and verify, each a ts-node child running git and tar); measured times are in the SUMMARY.
@@ -121,7 +121,11 @@ function upgrade(c: Case, args: string[]): UpgradeRun {
 
 /** The bot's own database load (the boot child of dbGuards.test.ts) on the case's file, from its folder. */
 function bootOpen(c: Case): string {
-    const r = spawnRailedChild(process.execPath, [TS_NODE, '--transpile-only', BOOT_CHILD, 'boot', c.dbFile], { cwd: c.repo, withVitestEnv: false, timeoutMs: CHILD_TIMEOUT_MS });
+    const r = spawnRailedChild(process.execPath, [TS_NODE, '--transpile-only', BOOT_CHILD, 'boot', c.dbFile], {
+        cwd: c.repo,
+        withVitestEnv: false,
+        timeoutMs: CHILD_TIMEOUT_MS,
+    });
     return `${r.stdout}\n${r.stderr}`;
 }
 
@@ -152,7 +156,9 @@ describe('npm run db:upgrade (D-54): backup first, never while a bot runs, prove
         await withLock(async () => {
             const c = newCase((db) => applyV4Schema(db));
             const before = mainPlusWal(c.dbFile);
-            const child = spawnRailedChildAsync(process.execPath, ['-r', 'ts-node/register/transpile-only', LOCK_HOLDER, 'default', sentinelWalletAddress()], { timeoutMs: CHILD_TIMEOUT_MS });
+            const child = spawnRailedChildAsync(process.execPath, ['-r', 'ts-node/register/transpile-only', LOCK_HOLDER, 'default', sentinelWalletAddress()], {
+                timeoutMs: CHILD_TIMEOUT_MS,
+            });
             let lines = '';
             let code: number | null | undefined;
             const exited = new Promise((resolve) => child.once('close', (x) => resolve((code = x))));
@@ -175,70 +181,82 @@ describe('npm run db:upgrade (D-54): backup first, never while a bot runs, prove
         });
     });
 
-    it('refuses with DB_UPGRADE_BOT_RUNNING while another connection holds a write transaction: database untouched, no backup', { timeout: CASE_TIMEOUT_MS }, async () => {
-        await withLock(async () => {
-            const c = newCase((db) => applyV4Schema(db));
-            // The writer is a process of its own (fixtures/dbWriteHolder.ts; its header says why): this
-            // process holds no SQLite connection, so the hash reads below cannot drop the writer's locks.
-            const child = spawnRailedChildAsync(process.execPath, ['-r', 'ts-node/register/transpile-only', WRITE_HOLDER, c.dbFile], { timeoutMs: CHILD_TIMEOUT_MS });
-            let lines = '';
-            let code: number | null | undefined;
-            const exited = new Promise((resolve) => child.once('close', (x) => resolve((code = x))));
-            holders.push({ pid: child.pid as number, exited, alive: () => code === undefined });
-            child.stdout?.on('data', (d: Buffer) => (lines += d.toString('utf8')));
-            child.stderr?.on('data', (d: Buffer) => (lines += d.toString('utf8')));
-            const deadline = Date.now() + 60_000;
-            while (!lines.includes('READY')) {
-                if (code !== undefined || Date.now() > deadline) throw new Error(`the write holder did not start its transaction: ${lines}`);
-                await new Promise((r) => setTimeout(r, 20));
-            }
-            const before = mainPlusWal(c.dbFile);
-            const u = upgrade(c, ['--backup-root', c.backupRoot]);
-            expect(u.r.status, u.out).toBe(1);
-            expect(u.out).toContain('DB_UPGRADE_BOT_RUNNING');
-            // D-636: a writer holding a write transaction when db:upgrade starts is refused at the exclusive open; it no longer reaches takeExclusive.
-            expect(u.out).toContain('Another process has the database');
-            expect(mainPlusWal(c.dbFile)).toBe(before);
-            expect(fs.readdirSync(c.backupRoot), 'no backup was taken').toEqual([]);
-            // The OS releases the holder's locks when it dies; its transaction wrote nothing.
-            killProcessTree(child.pid as number);
-            await exited;
-            expect(probeExistingDb(c.dbFile).userVersion).toBe(4);
-        });
-    });
+    it(
+        'refuses with DB_UPGRADE_BOT_RUNNING while another connection holds a write transaction: database untouched, no backup',
+        { timeout: CASE_TIMEOUT_MS },
+        async () => {
+            await withLock(async () => {
+                const c = newCase((db) => applyV4Schema(db));
+                // The writer is a process of its own (fixtures/dbWriteHolder.ts; its header says why): this
+                // process holds no SQLite connection, so the hash reads below cannot drop the writer's locks.
+                const child = spawnRailedChildAsync(process.execPath, ['-r', 'ts-node/register/transpile-only', WRITE_HOLDER, c.dbFile], {
+                    timeoutMs: CHILD_TIMEOUT_MS,
+                });
+                let lines = '';
+                let code: number | null | undefined;
+                const exited = new Promise((resolve) => child.once('close', (x) => resolve((code = x))));
+                holders.push({ pid: child.pid as number, exited, alive: () => code === undefined });
+                child.stdout?.on('data', (d: Buffer) => (lines += d.toString('utf8')));
+                child.stderr?.on('data', (d: Buffer) => (lines += d.toString('utf8')));
+                const deadline = Date.now() + 60_000;
+                while (!lines.includes('READY')) {
+                    if (code !== undefined || Date.now() > deadline) throw new Error(`the write holder did not start its transaction: ${lines}`);
+                    await new Promise((r) => setTimeout(r, 20));
+                }
+                const before = mainPlusWal(c.dbFile);
+                const u = upgrade(c, ['--backup-root', c.backupRoot]);
+                expect(u.r.status, u.out).toBe(1);
+                expect(u.out).toContain('DB_UPGRADE_BOT_RUNNING');
+                // D-636: a writer holding a write transaction when db:upgrade starts is refused at the exclusive open; it no longer reaches takeExclusive.
+                expect(u.out).toContain('Another process has the database');
+                expect(mainPlusWal(c.dbFile)).toBe(before);
+                expect(fs.readdirSync(c.backupRoot), 'no backup was taken').toEqual([]);
+                // The OS releases the holder's locks when it dies; its transaction wrote nothing.
+                killProcessTree(child.pid as number);
+                await exited;
+                expect(probeExistingDb(c.dbFile).userVersion).toBe(4);
+            });
+        },
+    );
 
-    it('an older database: backed up and verified first, then upgraded, never loading src/utils/db.ts; the bot then opens it', { timeout: CASE_TIMEOUT_MS }, async () => {
-        await withLock(async () => {
-            const c = newCase((db) => applyV4Schema(db));
-            const u = upgrade(c, ['--backup-root', c.backupRoot]);
-            expect(u.r.status, u.out).toBe(0);
-            const folders = backupFolders(c);
-            expect(folders, 'one dated backup folder').toHaveLength(1);
-            const folder = path.join(c.backupRoot, folders[0]);
-            expect(u.out).toContain(`backup: ${folder} (verified)`);
-            expect(u.out).toContain(`upgraded 4 → ${CURRENT_SCHEMA_VERSION}; legacy: none; backup: ${folder}`);
-            // The backup holds the database as it was before the upgrade (version 4).
-            const copy = new Database(path.join(folder, 'data', 'bot.db'), { readonly: true });
-            try {
-                expect(copy.pragma('user_version', { simple: true })).toBe(4);
-            } finally {
-                copy.close();
-            }
-            expect(probeExistingDb(c.dbFile).userVersion).toBe(CURRENT_SCHEMA_VERSION);
-            expect(u.loaded).toContain('scripts/db-upgrade.ts');
-            expect(u.loaded).toContain('src/utils/dbSchema.ts');
-            expect(u.loaded.filter((f) => f === 'src/utils/db.ts')).toEqual([]);
-            const boot = bootOpen(c);
-            expect(boot).toContain(`OPENED ${c.dbFile} v${CURRENT_SCHEMA_VERSION}`);
-            expect(boot).not.toContain('DB_REFUSED');
-        });
-    });
+    it(
+        'an older database: backed up and verified first, then upgraded, never loading src/utils/db.ts; the bot then opens it',
+        { timeout: CASE_TIMEOUT_MS },
+        async () => {
+            await withLock(async () => {
+                const c = newCase((db) => applyV4Schema(db));
+                const u = upgrade(c, ['--backup-root', c.backupRoot]);
+                expect(u.r.status, u.out).toBe(0);
+                const folders = backupFolders(c);
+                expect(folders, 'one dated backup folder').toHaveLength(1);
+                const folder = path.join(c.backupRoot, folders[0]);
+                expect(u.out).toContain(`backup: ${folder} (verified)`);
+                expect(u.out).toContain(`upgraded 4 → ${CURRENT_SCHEMA_VERSION}; legacy: none; backup: ${folder}`);
+                // The backup holds the database as it was before the upgrade (version 4).
+                const copy = new Database(path.join(folder, 'data', 'bot.db'), { readonly: true });
+                try {
+                    expect(copy.pragma('user_version', { simple: true })).toBe(4);
+                } finally {
+                    copy.close();
+                }
+                expect(probeExistingDb(c.dbFile).userVersion).toBe(CURRENT_SCHEMA_VERSION);
+                expect(u.loaded).toContain('scripts/db-upgrade.ts');
+                expect(u.loaded).toContain('src/utils/dbSchema.ts');
+                expect(u.loaded.filter((f) => f === 'src/utils/db.ts')).toEqual([]);
+                const boot = bootOpen(c);
+                expect(boot).toContain(`OPENED ${c.dbFile} v${CURRENT_SCHEMA_VERSION}`);
+                expect(boot).not.toContain('DB_REFUSED');
+            });
+        },
+    );
 
     it('a failed backup leaves the database untouched (DB_UPGRADE_BACKUP_FAILED)', { timeout: CASE_TIMEOUT_MS }, async () => {
         await withLock(async () => {
             const c = newCase((db) => applyV4Schema(db));
-            // A file the backup always requires is missing, so backup-state.ts fails.
-            fs.rmSync(path.join(c.repo, '.bot-state.json.bak'));
+            // A file the backup always requires is missing, so backup-state.ts fails: the chain-1
+            // Ignition journal is in FIXED_REQUIRED (scripts/backup-state.ts). .bot-state.json.bak is
+            // optional since 25-03, so removing it would no longer fail the backup.
+            fs.rmSync(path.join(c.repo, ...CHAIN1_JOURNAL_REL.split('/')));
             const before = mainPlusWal(c.dbFile);
             const u = upgrade(c, ['--backup-root', c.backupRoot]);
             expect(u.r.status, u.out).toBe(1);
@@ -262,51 +280,66 @@ describe('npm run db:upgrade (D-54): backup first, never while a bot runs, prove
         });
     });
 
-    it("a current database holding a 'mainnet' trades row: backed up, the row rewritten to 'eth', then the bot opens it", { timeout: CASE_TIMEOUT_MS }, async () => {
-        await withLock(async () => {
-            const c = newCase((db) => {
-                migrateSchema(db);
-                db.prepare('INSERT INTO trades (token, chain, action, status) VALUES (?, ?, ?, ?)').run('0xabc', 'mainnet', 'buy', 'sold');
+    it(
+        "a current database holding a 'mainnet' trades row: backed up, the row rewritten to 'eth', then the bot opens it",
+        { timeout: CASE_TIMEOUT_MS },
+        async () => {
+            await withLock(async () => {
+                const c = newCase((db) => {
+                    migrateSchema(db);
+                    db.prepare('INSERT INTO trades (token, chain, action, status) VALUES (?, ?, ?, ?)').run('0xabc', 'mainnet', 'buy', 'sold');
+                });
+                expect(bootOpen(c), 'refused before the upgrade').toContain('DB_REFUSED_PENDING_UPGRADE');
+                const u = upgrade(c, ['--backup-root', c.backupRoot]);
+                expect(u.r.status, u.out).toBe(0);
+                const folder = path.join(c.backupRoot, backupFolders(c)[0]);
+                expect(u.out).toContain(
+                    `upgraded ${CURRENT_SCHEMA_VERSION} → ${CURRENT_SCHEMA_VERSION}; legacy: rewrote 1 trades row(s) from chain 'mainnet' to 'eth'; backup: ${folder}`,
+                );
+                const check = new Database(c.dbFile, { readonly: true });
+                try {
+                    expect(check.prepare('SELECT chain FROM trades').all()).toEqual([{ chain: 'eth' }]);
+                } finally {
+                    check.close();
+                }
+                const boot = bootOpen(c);
+                expect(boot).toContain(`OPENED ${c.dbFile} v${CURRENT_SCHEMA_VERSION}`);
+                expect(boot).not.toContain('DB_REFUSED_PENDING_UPGRADE');
             });
-            expect(bootOpen(c), 'refused before the upgrade').toContain('DB_REFUSED_PENDING_UPGRADE');
-            const u = upgrade(c, ['--backup-root', c.backupRoot]);
-            expect(u.r.status, u.out).toBe(0);
-            const folder = path.join(c.backupRoot, backupFolders(c)[0]);
-            expect(u.out).toContain(`upgraded ${CURRENT_SCHEMA_VERSION} → ${CURRENT_SCHEMA_VERSION}; legacy: rewrote 1 trades row(s) from chain 'mainnet' to 'eth'; backup: ${folder}`);
-            const check = new Database(c.dbFile, { readonly: true });
-            try {
-                expect(check.prepare('SELECT chain FROM trades').all()).toEqual([{ chain: 'eth' }]);
-            } finally {
-                check.close();
-            }
-            const boot = bootOpen(c);
-            expect(boot).toContain(`OPENED ${c.dbFile} v${CURRENT_SCHEMA_VERSION}`);
-            expect(boot).not.toContain('DB_REFUSED_PENDING_UPGRADE');
-        });
-    });
+        },
+    );
 
-    it('a current database with an empty trades table and a legacy .bot-state.json: backed up, imported, renamed to .bak, then the bot opens it', { timeout: CASE_TIMEOUT_MS }, async () => {
-        await withLock(async () => {
-            const c = newCase(current);
-            const json = path.join(c.repo, '.bot-state.json');
-            fs.writeFileSync(json, JSON.stringify({ sniped: { '0xAbC': { txHash: '0x01', timestamp: 1700000000000, status: 'sold' } } }));
-            expect(bootOpen(c), 'refused before the upgrade').toContain('DB_REFUSED_PENDING_UPGRADE');
-            const u = upgrade(c, ['--backup-root', c.backupRoot]);
-            expect(u.r.status, u.out).toBe(0);
-            expect(u.out).toContain('legacy: imported 1 row(s) from .bot-state.json (renamed to .bot-state.json.bak); rewrote 1 trades row(s)');
-            expect(fs.existsSync(json)).toBe(false);
-            expect(fs.existsSync(`${json}.bak`)).toBe(true);
-            const check = new Database(c.dbFile, { readonly: true });
-            try {
-                expect(check.prepare('SELECT token, chain, action, status FROM trades').all()).toEqual([{ token: '0xabc', chain: 'eth', action: 'buy', status: 'sold' }]);
-            } finally {
-                check.close();
-            }
-            const boot = bootOpen(c);
-            expect(boot).toContain(`OPENED ${c.dbFile} v${CURRENT_SCHEMA_VERSION}`);
-            expect(boot).not.toContain('DB_REFUSED');
-        });
-    });
+    it(
+        'a current database with an empty trades table and a legacy .bot-state.json: backed up, imported, renamed to .bak, then the bot opens it',
+        { timeout: CASE_TIMEOUT_MS },
+        async () => {
+            await withLock(async () => {
+                const c = newCase(current);
+                const json = path.join(c.repo, '.bot-state.json');
+                const legacyJson = JSON.stringify({ sniped: { '0xAbC': { txHash: '0x01', timestamp: 1700000000000, status: 'sold' } } });
+                fs.writeFileSync(json, legacyJson);
+                expect(bootOpen(c), 'refused before the upgrade').toContain('DB_REFUSED_PENDING_UPGRADE');
+                const u = upgrade(c, ['--backup-root', c.backupRoot]);
+                expect(u.r.status, u.out).toBe(0);
+                expect(u.out).toContain('legacy: imported 1 row(s) from .bot-state.json (renamed to .bot-state.json.bak); rewrote 1 trades row(s)');
+                expect(fs.existsSync(json)).toBe(false);
+                // 25-REVIEW IN-71: tempRepo already writes a .bot-state.json.bak fixture, so existence
+                // alone held before the upgrade ran; the rename is proven by the content.
+                expect(fs.readFileSync(`${json}.bak`, 'utf8'), 'the imported JSON was renamed to .bak').toBe(legacyJson);
+                const check = new Database(c.dbFile, { readonly: true });
+                try {
+                    expect(check.prepare('SELECT token, chain, action, status FROM trades').all()).toEqual([
+                        { token: '0xabc', chain: 'eth', action: 'buy', status: 'sold' },
+                    ]);
+                } finally {
+                    check.close();
+                }
+                const boot = bootOpen(c);
+                expect(boot).toContain(`OPENED ${c.dbFile} v${CURRENT_SCHEMA_VERSION}`);
+                expect(boot).not.toContain('DB_REFUSED');
+            });
+        },
+    );
 
     it('a newer database is refused (DB_REFUSED_NEWER_SCHEMA), untouched, no backup', { timeout: CASE_TIMEOUT_MS }, async () => {
         await withLock(async () => {

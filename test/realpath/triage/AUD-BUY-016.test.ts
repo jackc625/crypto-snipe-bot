@@ -94,9 +94,13 @@ async function finishBuy(sc: Scenario<'v2'>): Promise<void> {
     await stepFor(12_000);
     node.mine({ include: [node.submitted[0].hash] });
     await stepUntilTrue(() => graph.db.prepare('SELECT 1 FROM trades').get() !== undefined, { what: 'the trades row', maxSteps: 20_000 });
-    const cursor = (): number | undefined => (graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get(sc.chain) as { b: number } | undefined)?.b;
+    const cursor = (): number | undefined =>
+        (graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get(sc.chain) as { b: number } | undefined)?.b;
     await stepUntilTrue(
-        () => recordedLogs().some((l) => l.obj?.op === 'exit.monitor.started') && node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(sc.pair.toLowerCase())) && cursor() === node.head,
+        () =>
+            recordedLogs().some((l) => l.obj?.op === 'exit.monitor.started') &&
+            node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(sc.pair.toLowerCase())) &&
+            cursor() === node.head,
         { what: 'the position being armed', maxSteps: 20_000 },
     );
 }
@@ -104,7 +108,13 @@ async function finishBuy(sc: Scenario<'v2'>): Promise<void> {
 async function startListener(sc: Scenario<'v2'>): Promise<void> {
     const { node, dex } = sc;
     await sc.graph.bot.startDexListener(sc.ctx, dex, sc.registry);
-    await stepUntilTrue(() => node.subscriptions.some((s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === dex.factoryAddress.toLowerCase()), { what: 'the factory subscription' });
+    await stepUntilTrue(
+        () =>
+            node.subscriptions.some(
+                (s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === dex.factoryAddress.toLowerCase(),
+            ),
+        { what: 'the factory subscription' },
+    );
 }
 
 /** The addresses GoPlus token_security was asked about, each named "token", "pair" or kept as is. */

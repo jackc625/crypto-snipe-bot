@@ -25,4 +25,3 @@ export class ExitAbort extends Error {
 export function isExitAbort(e: unknown): e is ExitAbort {
     return e instanceof ExitAbort || (typeof e === 'object' && e !== null && (e as { exitAbort?: unknown }).exitAbort === true);
 }
-

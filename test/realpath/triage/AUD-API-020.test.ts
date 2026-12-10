@@ -28,35 +28,39 @@ import { driveFor, jobOf, markBlocked, pressed, secondPendingRow } from './fixtu
 import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
 
 describe('AUD-API-020: a press while a blocked job runs never selects positions opened since', () => {
-    it('reused-press-skips-new-positions: a second press during a blocked job leaves a position opened since out of every job', { timeout: 240_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
-        const a = await heldPosition(sc);
-        await markBlocked(sc);
-        const d = await openEmergencyDash(sc);
+    it(
+        'reused-press-skips-new-positions: a second press during a blocked job leaves a position opened since out of every job',
+        { timeout: 240_000 },
+        async (ctx) => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+            const a = await heldPosition(sc);
+            await markBlocked(sc);
+            const d = await openEmergencyDash(sc);
 
-        const first = await pressed(sc, d);
-        await driveFor(sc, 3_000, 'three seconds after the first press');
-        const running = await jobOf(d, first);
-        expect(running.status).toBe('running');
-        expect(positionOf(running, a.tradeId)?.state).toBe('blocked');
+            const first = await pressed(sc, d);
+            await driveFor(sc, 3_000, 'three seconds after the first press');
+            const running = await jobOf(d, first);
+            expect(running.status).toBe('running');
+            expect(positionOf(running, a.tradeId)?.state).toBe('blocked');
 
-        const b = secondPendingRow(sc, a.tradeId);
-        const second = await pressed(sc, d);
-        await driveFor(sc, 3_000, 'three seconds after the second press');
-        const job = await jobOf(d, second);
-        const body = second.body as { jobId?: string; reused?: boolean; addedCount?: number };
+            const b = secondPendingRow(sc, a.tradeId);
+            const second = await pressed(sc, d);
+            await driveFor(sc, 3_000, 'three seconds after the second press');
+            const job = await jobOf(d, second);
+            const body = second.body as { jobId?: string; reused?: boolean; addedCount?: number };
 
-        // closes-finding: AUD-API-020
-        fixedBug(ctx, 'AUD-API-020', {
-            claim: 'reused-press-skips-new-positions',
-            correct: { sameJob: true, reused: true, addedCount: 1, tradeIds: [a.tradeId, b], bState: 'blocked' },
-            actual: {
-                sameJob: body.jobId === running.jobId,
-                reused: body.reused ?? null,
-                addedCount: body.addedCount ?? null,
-                tradeIds: job.positions.map((p) => p.tradeId),
-                bState: positionOf(job, b)?.state ?? null,
-            },
-        });
-    });
+            // closes-finding: AUD-API-020
+            fixedBug(ctx, 'AUD-API-020', {
+                claim: 'reused-press-skips-new-positions',
+                correct: { sameJob: true, reused: true, addedCount: 1, tradeIds: [a.tradeId, b], bState: 'blocked' },
+                actual: {
+                    sameJob: body.jobId === running.jobId,
+                    reused: body.reused ?? null,
+                    addedCount: body.addedCount ?? null,
+                    tradeIds: job.positions.map((p) => p.tradeId),
+                    bState: positionOf(job, b)?.state ?? null,
+                },
+            });
+        },
+    );
 });

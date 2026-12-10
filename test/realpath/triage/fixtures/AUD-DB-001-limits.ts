@@ -31,7 +31,7 @@ import { settleAntiRugArming } from './AUD-TX-002-lock';
 export type LoadOutcome = { loaded: true; result: RiskCheckResult } | { loaded: false; error: string };
 
 /** The reasons src/riskManager.ts canSnipe returns, one per rule, in the order it checks them. */
-export const RISK_RULE_REASONS = ['position_size', 'daily_loss_limit', 'max_positions', 'cooldown', 'exposure_cap'] as const;
+const RISK_RULE_REASONS = ['position_size', 'daily_loss_limit', 'max_positions', 'cooldown', 'exposure_cap'] as const;
 export type RiskRuleReason = (typeof RISK_RULE_REASONS)[number];
 
 async function closeLeakedConnection(): Promise<void> {
@@ -85,7 +85,13 @@ export interface LimitPair<F = undefined> {
 /** See the file header. `extra` is applied to both runs. */
 export async function limitPair<F = undefined>(
     sc: Scenario,
-    opts: { variable: string; valid: string; extra?: Record<string, string | undefined>; prepare?: () => Promise<void> | void; facts?: (sc: Scenario) => F | Promise<F> },
+    opts: {
+        variable: string;
+        valid: string;
+        extra?: Record<string, string | undefined>;
+        prepare?: () => Promise<void> | void;
+        facts?: (sc: Scenario) => F | Promise<F>;
+    },
 ): Promise<LimitPair<F>> {
     // The valid run must load: any failure there is rethrown.
     const valid = await reloadAndCheck(sc, { ...opts.extra, [opts.variable]: opts.valid }, opts.prepare);
@@ -124,7 +130,10 @@ export async function nearTotalLoss(sc: Scenario): Promise<HeldPosition> {
     const fromSubmit = sc.node.submitted.length;
     await foreignTrade(sc, { sellTokens: sc.reserves.token * 1000n });
     await landNextSell(sc, { fromSubmit });
-    await stepUntilTrue(() => buyRow(sc)?.status === 'sold' && tradeRows(sc).some((r) => r.action === 'sell'), { what: 'the near-total-loss sell row', maxSteps: 20_000 });
+    await stepUntilTrue(() => buyRow(sc)?.status === 'sold' && tradeRows(sc).some((r) => r.action === 'sell'), {
+        what: 'the near-total-loss sell row',
+        maxSteps: 20_000,
+    });
     await settleAntiRugArming(sc, 1);
     return pos;
 }

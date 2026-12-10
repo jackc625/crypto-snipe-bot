@@ -149,7 +149,9 @@ describe('AUD-DB-026: npm run preflight writes the live database', () => {
         // The note names the versions and the deliberate upgrade; it is not a failure, and nothing was written.
         const step = results.find((r) => r.check === 'db-schema');
         expect(step?.passed).toBe(true);
-        expect(step?.note).toBe(`schema upgrade pending: 4 → ${CURRENT_SCHEMA_VERSION}; run npm run db:upgrade (it takes a fresh backup first) before starting the bot`);
+        expect(step?.note).toBe(
+            `schema upgrade pending: 4 → ${CURRENT_SCHEMA_VERSION}; run npm run db:upgrade (it takes a fresh backup first) before starting the bot`,
+        );
         expect(seen).toEqual({ committedWrite: false, databaseBytesChanged: false, walFrames: 0 });
         expect(loaded.filter((f) => f === 'src/utils/db.ts')).toEqual([]);
     });

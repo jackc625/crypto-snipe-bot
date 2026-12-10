@@ -23,13 +23,19 @@ describe('attemptRequest (AUD-BUY-018, D-16)', () => {
         expect(calls).toBe(0);
     });
 
-    it('a later attempt signs the fresh calldata and keeps the first build\'s gas limit, target and value', async () => {
-        const out = await attemptRequest({ attempt: 1 }, first, { rebuild: async () => ({ to: ROUTER.toLowerCase(), value: 5n, data: '0xbb', gasLimit: 999_999n }) });
+    it("a later attempt signs the fresh calldata and keeps the first build's gas limit, target and value", async () => {
+        const out = await attemptRequest({ attempt: 1 }, first, {
+            rebuild: async () => ({ to: ROUTER.toLowerCase(), value: 5n, data: '0xbb', gasLimit: 999_999n }),
+        });
         expect(out).toEqual({ to: ROUTER, value: 5n, data: '0xbb', gasLimit: 200_000n });
     });
 
     it('a rebuild that changes the target or the value is refused (nothing to sign)', async () => {
-        await expect(attemptRequest({ attempt: 1 }, first, { rebuild: async () => ({ to: '0x0000000000000000000000000000000000000001', value: 5n, data: '0xbb' }) })).rejects.toThrow(/changed its target or value/);
-        await expect(attemptRequest({ attempt: 1 }, first, { rebuild: async () => ({ to: ROUTER, value: 6n, data: '0xbb' }) })).rejects.toThrow(/changed its target or value/);
+        await expect(
+            attemptRequest({ attempt: 1 }, first, { rebuild: async () => ({ to: '0x0000000000000000000000000000000000000001', value: 5n, data: '0xbb' }) }),
+        ).rejects.toThrow(/changed its target or value/);
+        await expect(attemptRequest({ attempt: 1 }, first, { rebuild: async () => ({ to: ROUTER, value: 6n, data: '0xbb' }) })).rejects.toThrow(
+            /changed its target or value/,
+        );
     });
 });

@@ -62,7 +62,7 @@
     }
   ],
   "sibling_sites_checked": "Per fork file: captureRehearsal (:161), deliberateBuyReplay (:130), exitStatePersistence (:125) and realLaunchReplay (:153) call the shared requireRealMainnetGate; antiRugDetector, honeypotChecker and honeypotMultiAmount use inline copies; snipeLifecycle has none; realMainnetGate.fork.test.ts tests the helper; setup.ts is the global layer. The real protection against a real-mainnet transaction is structural (every provider is the local node and every signer a Hardhat key, see the AUD-TESTI-017 trace), not the tripwire.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -83,5 +83,11 @@
     "claude (22-24 executor)"
   ],
   "found_date": "2026-11-07",
-  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820"
+  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "25",
+    "note": "One shared chainId tripwire (requireRealMainnetGate) guards every fork file, snipeLifecycle included; a tripped gate fails the before-hook instead of returning (plan 25-06)",
+    "fix_commit": "113160f4959f66336ecfc3cd89cdaf2aeac3c630"
+  }
 }

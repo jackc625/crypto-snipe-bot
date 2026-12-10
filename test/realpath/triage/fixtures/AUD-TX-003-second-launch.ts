@@ -31,7 +31,9 @@ import { Interface, Wallet, ethers, getAddress, getCreate2Address, parseEther, s
 import { REVERT_EMPTY, encodeResult, harnessState, labelAddress, revertReason, revertWith, type FakeLog, type HttpHandler } from '../../harness/chain';
 import { v2AmountOut, type Scenario } from '../../harness/world';
 
-const V2_ROUTER = new Interface(['function addLiquidityETH(address token, uint256 amountTokenDesired, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline) payable returns (uint256 amountToken, uint256 amountETH, uint256 liquidity)']);
+const V2_ROUTER = new Interface([
+    'function addLiquidityETH(address token, uint256 amountTokenDesired, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline) payable returns (uint256 amountToken, uint256 amountETH, uint256 liquidity)',
+]);
 const V2_FACTORY = new Interface(['event PairCreated(address indexed token0, address indexed token1, address pair, uint256)']);
 /** CREATE2 pair init code hash of the real SushiSwap V2 factory on Ethereum. */
 const SUSHI_INIT_CODE_HASH = '0xe18a34eb0e04b04f7a0ac29a6e80748dca96319b42c520363afb7d6c5a5f0f1a';
@@ -44,7 +46,7 @@ const ERC20_CODE = '0x608060405234801561001057600080fd5b50600436106100a957600035
 const PAIR_CODE = '0x608060405234801561001057600080fd5b50600436106101b05760003560e01c80630902f1ac14';
 
 function checkerInterface(): Interface {
-    const file = path.join(REPO_ROOT, 'ignition', 'deployments', 'chain-1', 'artifacts', 'HoneypotCheckerModule#HoneypotChecker.json');
+    const file = path.join(REPO_ROOT, 'contracts', 'ignition', 'deployments', 'chain-1', 'artifacts', 'HoneypotCheckerModule#HoneypotChecker.json');
     return new Interface((JSON.parse(fs.readFileSync(file, 'utf8')) as { abi: ethers.InterfaceAbi }).abi);
 }
 
@@ -74,7 +76,8 @@ export interface SecondLaunch {
 // a test can make a deliberate buy of a second token while the scenario token is held. A uniswap-v2
 // scenario gets B on sushiswap-v2, exactly as before (every earlier caller).
 export function secondLaunch(sc: Scenario<'v2'>): SecondLaunch {
-    if (sc.chain !== 'eth' || (sc.dex.name !== 'uniswap-v2' && sc.dex.name !== 'sushiswap-v2')) throw new Error('secondLaunch: needs an ETH uniswap-v2 or sushiswap-v2 scenario');
+    if (sc.chain !== 'eth' || (sc.dex.name !== 'uniswap-v2' && sc.dex.name !== 'sushiswap-v2'))
+        throw new Error('secondLaunch: needs an ETH uniswap-v2 or sushiswap-v2 scenario');
     const bName = sc.dex.name === 'uniswap-v2' ? 'sushiswap-v2' : 'uniswap-v2';
     const initCodeHash = bName === 'sushiswap-v2' ? SUSHI_INIT_CODE_HASH : UNISWAP_INIT_CODE_HASH;
     const dex = sc.ctx.chain.dexes.find((d) => d.dexType === 'v2' && d.name === bName) as Scenario<'v2'>['dex'] | undefined;
@@ -106,7 +109,9 @@ export function secondLaunch(sc: Scenario<'v2'>): SecondLaunch {
     for (const sig of ['maxWalletAmount()', 'maxWallet()', 'maxTxAmount()', 'maxTransactionAmount()']) node.setRead(token, sig, REVERT_EMPTY);
     const bought = (): bigint =>
         node.submitted
-            .filter((s) => s.status === 'mined' && s.tx.to?.toLowerCase() === router.toLowerCase() && (s.tx.from ?? '').toLowerCase() === wallet && s.tx.value > 0n)
+            .filter(
+                (s) => s.status === 'mined' && s.tx.to?.toLowerCase() === router.toLowerCase() && (s.tx.from ?? '').toLowerCase() === wallet && s.tx.value > 0n,
+            )
             .reduce((a, s) => a + (quote(s.tx.value, weth, token) ?? 0n), 0n);
     node.setRead(token, 'balanceOf(address)', ({ args }) => {
         const who = String(args[0]).toLowerCase();
@@ -124,7 +129,9 @@ export function secondLaunch(sc: Scenario<'v2'>): SecondLaunch {
     // Plan 24-11 (AUD-BUY-028, D-15): the lock gate reads LP balances on chain; pair B's whole LP sits
     // with the scenario's lock custodian (the registry Unicrypt locker the Unicrypt answer below is
     // counted against), as the scenario's own pair does (world.ts).
-    node.setRead(pair, 'balanceOf(address)', ({ args }) => encodeResult(['uint256'], [String(args[0]).toLowerCase() === sc.lpLockCustodian.toLowerCase() ? lpSupply : 0n]));
+    node.setRead(pair, 'balanceOf(address)', ({ args }) =>
+        encodeResult(['uint256'], [String(args[0]).toLowerCase() === sc.lpLockCustodian.toLowerCase() ? lpSupply : 0n]),
+    );
     node.setRead(router, 'getAmountsOut(uint256,address[])', ({ args }) => {
         const p = (args[1] as string[]).map(String);
         if (p.length !== 2) return revertReason('UniswapV2Library: INVALID_PATH');
@@ -167,10 +174,24 @@ export function secondLaunch(sc: Scenario<'v2'>): SecondLaunch {
         async fire() {
             if (fired) throw new Error('secondLaunch.fire: token B already launched');
             fired = true;
-            const data = V2_ROUTER.encodeFunctionData('addLiquidityETH', [token, reserves.token, reserves.token, reserves.weth, deployer.address, Math.floor(Date.now() / 1000) + 600]);
+            const data = V2_ROUTER.encodeFunctionData('addLiquidityETH', [
+                token,
+                reserves.token,
+                reserves.token,
+                reserves.weth,
+                deployer.address,
+                Math.floor(Date.now() / 1000) + 600,
+            ]);
             const raw = await deployer.signTransaction({
-                chainId: node.chainId, nonce: node.minedCount(deployer.address), to: router, value: reserves.weth, gasLimit: 4_000_000n, type: 2,
-                maxFeePerGas: 200_000_000_000n, maxPriorityFeePerGas: 2_000_000_000n, data,
+                chainId: node.chainId,
+                nonce: node.minedCount(deployer.address),
+                to: router,
+                value: reserves.weth,
+                gasLimit: 4_000_000n,
+                type: 2,
+                maxFeePerGas: 200_000_000_000n,
+                maxPriorityFeePerGas: 2_000_000_000n,
+                data,
             });
             const hash = node.addForeignTransaction(raw);
             const e = V2_FACTORY.encodeEventLog('PairCreated', [token0, token1, pair, 2n]);

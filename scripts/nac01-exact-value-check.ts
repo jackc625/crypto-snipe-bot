@@ -17,9 +17,9 @@
 // (a pure function); dotenv's loader (its config function) is never called
 // and nothing is copied into process.env.
 //
-// Usage (Node 22.16.0 only, D-21):
-//   N22=/c/Users/jackc/AppData/Local/nvm/v22.16.0
-//   PATH="$N22:$PATH" node node_modules/ts-node/dist/bin.js scripts/nac01-exact-value-check.ts \
+// Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
+//   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
+//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/nac01-exact-value-check.ts \
 //       --target C:/Users/jackc/crypto-snipe-bot-backups/2026-11-06 \
 //       --target C:/Users/jackc/crypto-snipe-bot-backups/crypto-snipe-bot-state-2026-11-06.tar.gz
 //   ... --env-file <path>   (default: <repo>/.env)
@@ -65,14 +65,9 @@
 // Node built-ins plus dotenv's `parse`; better-sqlite3 is loaded only by the
 // self-test, to build its binary-SQLite fixture.
 
-if (process.versions.modules !== '127') {
-    console.error(
-        `nac01-exact-value-check: requires Node 22.16.0 (ABI 127); this is Node ${process.version} ` +
-            `(ABI ${process.versions.modules}). Run it with ` +
-            'C:\\Users\\jackc\\AppData\\Local\\nvm\\v22.16.0\\node.exe (D-21).',
-    );
-    process.exit(1);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('nac01-exact-value-check');
 
 import * as fs from 'fs';
 import * as path from 'path';
@@ -85,14 +80,7 @@ import { parse as parseEnvFile } from 'dotenv';
 // Key sets and result enum
 // ---------------------------------------------------------------------------
 
-const D22_KEYS = [
-    'PRIVATE_KEY',
-    'TELEGRAM_BOT_TOKEN',
-    'TELEGRAM_SESSION',
-    'TELEGRAM_API_HASH',
-    'FLASHBOTS_AUTH_KEY',
-    'DASHBOARD_API_KEY',
-] as const;
+const D22_KEYS = ['PRIVATE_KEY', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_SESSION', 'TELEGRAM_API_HASH', 'FLASHBOTS_AUTH_KEY', 'DASHBOARD_API_KEY'] as const;
 
 const NAMED_ADDITIONAL = ['DEPLOY_PRIVATE_KEY', 'TEST_WALLET_PRIVATE_KEY', 'BLOXROUTE_AUTH_HEADER'];
 const MIN_VALUE_LENGTH = 8;
@@ -103,13 +91,7 @@ type Kind = 'folder' | 'archive';
 
 function isAdditionalKey(k: string): boolean {
     if ((D22_KEYS as readonly string[]).includes(k)) return false;
-    return (
-        NAMED_ADDITIONAL.includes(k) ||
-        k.endsWith('_API_KEY') ||
-        k.endsWith('_RPC_URL') ||
-        k.endsWith('_WS_URL') ||
-        k === 'ALCHEMY_URL'
-    );
+    return NAMED_ADDITIONAL.includes(k) || k.endsWith('_API_KEY') || k.endsWith('_RPC_URL') || k.endsWith('_WS_URL') || k === 'ALCHEMY_URL';
 }
 
 class Refusal extends Error {}
@@ -228,12 +210,7 @@ function needlesFor(value: string): Needle[] {
     if (/^(?:https?|wss?):\/\//i.test(value)) {
         try {
             const u = new URL(value);
-            const parts = [
-                ...u.pathname.split('/'),
-                ...[...u.searchParams.values()],
-                decodeURIComponent(u.username),
-                decodeURIComponent(u.password),
-            ];
+            const parts = [...u.pathname.split('/'), ...[...u.searchParams.values()], decodeURIComponent(u.username), decodeURIComponent(u.password)];
             for (const part of parts) {
                 if (part.length >= MIN_COMPONENT_LENGTH) out.push({ bytes: Buffer.from(part, 'utf8'), caseInsensitive: false });
             }
@@ -394,10 +371,7 @@ function selfTest(): number {
         };
         const mkArchive = (name: string, files: Record<string, string>): string => {
             const p = path.join(root, name);
-            fs.writeFileSync(
-                p,
-                buildTarGz(Object.entries(files).map(([n, c]) => ({ name: `snapshot/${n}`, data: Buffer.from(c) }))),
-            );
+            fs.writeFileSync(p, buildTarGz(Object.entries(files).map(([n, c]) => ({ name: `snapshot/${n}`, data: Buffer.from(c) }))));
             return p;
         };
         const cleanFiles = { 'data/notes.txt': 'nothing secret here\n', 'data/log.jsonl': '{"event":"start"}\n' };
@@ -406,8 +380,7 @@ function selfTest(): number {
             outputs.push(...r.lines, r.refusal ?? '');
             return r;
         };
-        const lineOf = (r: RunOutcome, key: string, kind: Kind): string | undefined =>
-            r.lines.find((l) => l.startsWith(`${key} ${kind}: `));
+        const lineOf = (r: RunOutcome, key: string, kind: Kind): string | undefined => r.lines.find((l) => l.startsWith(`${key} ${kind}: `));
         const valOf = (r: RunOutcome, key: string, kind: Kind): string | undefined => lineOf(r, key, kind)?.split(': ')[1];
 
         const cleanFolder = mkFolder('clean-folder', cleanFiles);
@@ -433,11 +406,7 @@ function selfTest(): number {
         {
             const r = runOut(envFull, [cleanFolder, cleanArchive]);
             const keyLines = r.lines.filter((l) => / (?:folder|archive): /.test(l));
-            const ok =
-                r.code === 0 &&
-                keyLines.length > 0 &&
-                keyLines.every((l) => l.endsWith(': no')) &&
-                r.lines[r.lines.length - 1] === 'RESULT: clean';
+            const ok = r.code === 0 && keyLines.length > 0 && keyLines.every((l) => l.endsWith(': no')) && r.lines[r.lines.length - 1] === 'RESULT: clean';
             check('clean', ok, `exit ${r.code}, ${keyLines.filter((l) => !l.endsWith(': no')).length} non-no lines`);
         }
         // 3. value only inside the archive -> archive yes, folder no (found only after gunzip)
@@ -445,11 +414,7 @@ function selfTest(): number {
             const a = mkArchive('planted.tar.gz', { ...cleanFiles, 'data/session.txt': `s=${v.TELEGRAM_SESSION}\n` });
             const gzHolds = fs.readFileSync(a).includes(Buffer.from(v.TELEGRAM_SESSION));
             const r = runOut(envFull, [cleanFolder, a]);
-            const ok =
-                r.code === 1 &&
-                valOf(r, 'TELEGRAM_SESSION', 'archive') === 'yes' &&
-                valOf(r, 'TELEGRAM_SESSION', 'folder') === 'no' &&
-                !gzHolds;
+            const ok = r.code === 1 && valOf(r, 'TELEGRAM_SESSION', 'archive') === 'yes' && valOf(r, 'TELEGRAM_SESSION', 'folder') === 'no' && !gzHolds;
             check('archive', ok, `exit ${r.code}, compressed bytes hold the value: ${gzHolds}`);
         }
         // 4. value stored in a SQLite file in the folder -> folder yes (binary case);

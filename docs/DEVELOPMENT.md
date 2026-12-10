@@ -12,9 +12,9 @@ This is a private repository (`"private": true` in `package.json`), so contribut
    git clone <repo-url>
    cd crypto-snipe-bot
    ```
-2. Install dependencies. The CI workflow uses `--legacy-peer-deps`, so the same flag is recommended locally to match the lockfile resolution:
+2. Install dependencies on the Node version in `.nvmrc`. CI runs plain `npm ci` (peer-dependency checks on, no extra flag), so do the same locally to install exactly the committed lockfile:
    ```bash
-   npm install --legacy-peer-deps
+   npm ci
    ```
 3. Copy the environment template and populate secrets and per-chain RPC endpoints:
    ```bash
@@ -30,9 +30,9 @@ This is a private repository (`"private": true` in `package.json`), so contribut
    npx ts-node src/main.ts
    ```
 
-Node.js 22 is used in CI (`.github/workflows/test.yml` pins `node-version: '22'`). The TypeScript target is ES2022 (`tsconfig.json`). The project is CommonJS (`"type": "commonjs"` in `package.json`).
+Use the Node version in `.nvmrc` (26.15.0; `engines.node` is `>=26.15.0`). CI runs that version: every job in `.github/workflows/test.yml` reads `.nvmrc` through `node-version-file`. The TypeScript target is ES2022 (`tsconfig.json`). The project is CommonJS (`"type": "commonjs"` in `package.json`).
 
-Smart-contract and fork-test workflows additionally use Hardhat with Solidity `0.8.28` (see `hardhat.config.ts`). Fork tests require `ETH_FORK_RPC_URL` or `ALCHEMY_URL` to be set in `.env`.
+Smart-contract work uses the standalone `contracts/` package: Hardhat 2.26.0 with Solidity `0.8.28` (see `contracts/hardhat.config.ts`), installed with `cd contracts && npm ci`. Fork tests (`npm run test:fork`) start Hardhat from that package and require `ETH_FORK_RPC_URL` in the shell; it is never read from `.env`.
 
 ## Build commands
 
@@ -41,30 +41,31 @@ All commands are defined in `package.json` `scripts` and run via `npm run <name>
 | Command | Description |
 | --- | --- |
 | `npm run build` | Compiles TypeScript with `tsc` using `tsconfig.json`; emits output to `dist/`. |
-| `npm test` | Runs the full Vitest suite (unit + integration + fork) with the verbose reporter. |
+| `npm test` | Runs the default Vitest suite (unit + integration + realpath; the fork project is not included) with the verbose reporter. |
 | `npm run test:unit` | Runs only the `unit` Vitest project (`test/unit/**/*.test.ts`, 5s timeout). |
 | `npm run test:integration` | Runs only the `integration` Vitest project (`test/integration/**/*.test.ts`, 15s timeout). |
-| `npm run test:fork` | Runs only the `fork` Vitest project (`test/fork/**/*.test.ts`, 120s timeout, requires fork RPC). |
-| `npm run test:all` | Alias for `npm test` — runs every Vitest project. |
-| `npm run test:coverage` | Runs the full suite with the v8 coverage provider; writes reports to `./coverage`. |
+| `npm run test:realpath` | Runs only the `realpath` Vitest project (`test/realpath/**/*.test.ts`, 15s timeout): the real bot modules on a fake chain. |
+| `npm run test:fork` | Runs the `fork` Vitest project through `scripts/run-fork-suite.ts` (`test/fork/**/*.test.ts`, 120s timeout, requires `ETH_FORK_RPC_URL` in the shell); fails when no node-talking fork test executed. |
+| `npm run test:all` | Runs every Vitest project, fork included (not the same as `npm test`). |
+| `npm run test:coverage` | Runs the `unit` and `integration` projects with the v8 coverage provider; writes reports to `./coverage`. |
 
-`npm start` runs `ts-node src/main.ts`, the same as `npx ts-node src/main.ts`: it takes the single-instance process lock and then starts the bot (see `README.md`). Starting `src/bot.ts` directly now refuses before it loads anything. There is no dedicated `lint` or `format` script — run ESLint directly (see below).
+`npm start` runs `ts-node src/main.ts`, the same as `npx ts-node src/main.ts`: it takes the single-instance process lock and then starts the bot (see `README.md`). Starting `src/bot.ts` directly now refuses before it loads anything. There is no dedicated `lint` script — run ESLint directly (see below). Formatting uses Prettier: `npm run format` rewrites, `npm run format:check` checks.
 
 Other project directories referenced by build tooling:
 - `dist/` — `tsc` output (git-ignored).
-- `artifacts/`, `cache/`, `typechain-types/` — Hardhat/TypeChain generated output (git-ignored).
+- `contracts/artifacts/`, `contracts/cache/`, `contracts/typechain-types/` — Hardhat/TypeChain generated output (git-ignored).
 - `coverage/` — Vitest coverage reports (git-ignored).
 
 ## Code style
 
-ESLint (flat config) is the single source of truth for lint rules. No Prettier, Biome, or `.editorconfig` file is configured in the repository.
+ESLint (flat config) is the single source of truth for lint rules. Prettier 3 owns formatting: `.prettierrc.json` holds the options and `.prettierignore` the excluded paths; run `npm run format` or `npm run format:check`. No Biome or `.editorconfig` file is configured.
 
 - **Linter**: ESLint 9 with `typescript-eslint`. Config: `eslint.config.mjs`.
 - **Config extends**: `tseslint.configs.recommendedTypeChecked` (type-aware rules; uses `projectService: true`).
 - **Custom rules enforced**:
   - `@typescript-eslint/restrict-plus-operands` (error) with `allowNumberAndString: false` and `skipCompoundAssignments: false` — flags BigInt/Number mixing at lint time (internal rule ID `D-07`).
   - `@typescript-eslint/no-unsafe-argument` (warn).
-- **Ignored paths**: `dist/`, `artifacts/`, `cache/`, `typechain-types/`, `node_modules/`.
+- **Ignored paths**: `dist/`, `artifacts/`, `cache/`, `typechain-types/`, `node_modules/`, `contracts/` (its own package).
 
 Run ESLint manually with:
 
@@ -89,7 +90,7 @@ No branch-naming convention is documented in the repository. No `CONTRIBUTING.md
 Because no PR template is committed, the following minimum expectations are derived from the CI configuration and repository state:
 
 - Open a pull request against `main` or `master` (both trigger CI).
-- CI must pass. The `Tests` workflow runs `npm ci --legacy-peer-deps`, then `npm run test:unit`, then `npm run test:integration` on Node.js 22 (Ubuntu).
+- CI must pass. The `Tests` workflow runs `npm ci`, then `npm run test:unit`, then `npm run test:integration` on the Node version in `.nvmrc` (Ubuntu).
 - Fork tests (`npm run test:fork`) are **not** part of CI because they require an RPC fork URL; run them locally when changes touch on-chain execution paths (`src/exitEngine.ts`, chain-registry code, or anything that calls a provider).
 - Run `npx eslint .` and `npx tsc --noEmit` locally before opening the PR — these are not enforced in CI but will surface type and BigInt-safety regressions early.
 - Never commit secrets. `.env`, `.env.*` (except `.env.example`), `cookies.txt`, `*.pem`, `*.key`, `data/`, and `.bot-state.json*` are all listed in `.gitignore`; verify any new credentials path is ignored before pushing.

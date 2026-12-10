@@ -53,7 +53,7 @@
 // file under src/ and scripts/ (.ts .tsx .mts .cts .js .jsx .mjs .cjs; Phase 23 review WR-25)
 // must be in the census program, which is built with allowJs so the JavaScript ones are typed.
 //
-// Usage (Node 22.16.0, D-21):
+// Usage (Node 26 or newer, .nvmrc):
 //   npm run check:census                                              gate on the working tree
 //   node node_modules/ts-node/dist/bin.js scripts/check-signing-census.ts [--self-test | --print | --check-floor-history]
 //   --self-test             the Phase 22 analysis fixtures plus the gate's own cases
@@ -155,10 +155,9 @@
 //
 // (The Phase 22 usage lines for --root / --sha / --out are replaced by the gate usage above.)
 
-if (process.versions.modules !== '127') {
-    console.error(`check-signing-census requires Node 22.16.0 (ABI 127); this is ${process.version} (ABI ${process.versions.modules}).`);
-    process.exit(2);
-}
+import { assertNodeFloor } from './lib/nodeFloor';
+
+assertNodeFloor('check-signing-census', { exitCode: 2 });
 
 import * as ts from 'typescript';
 import * as fs from 'fs';
@@ -504,7 +503,13 @@ class Census {
             const decls = p.getDeclarations() ?? [];
             for (const d of decls) {
                 const owner = d.parent;
-                if (owner && (ts.isClassDeclaration(owner) || ts.isInterfaceDeclaration(owner)) && owner.name && /^(BaseContract|Contract)$/.test(owner.name.text)) return true;
+                if (
+                    owner &&
+                    (ts.isClassDeclaration(owner) || ts.isInterfaceDeclaration(owner)) &&
+                    owner.name &&
+                    /^(BaseContract|Contract)$/.test(owner.name.text)
+                )
+                    return true;
                 if (posix(d.getSourceFile().fileName).includes('/ethers/') && !ts.isIndexSignatureDeclaration(d)) return true;
             }
         }
@@ -516,7 +521,14 @@ class Census {
     strip(e: ts.Expression): ts.Expression {
         let c = e;
         for (;;) {
-            if (ts.isParenthesizedExpression(c) || ts.isAsExpression(c) || ts.isNonNullExpression(c) || ts.isSatisfiesExpression(c) || ts.isTypeAssertionExpression(c)) c = c.expression;
+            if (
+                ts.isParenthesizedExpression(c) ||
+                ts.isAsExpression(c) ||
+                ts.isNonNullExpression(c) ||
+                ts.isSatisfiesExpression(c) ||
+                ts.isTypeAssertionExpression(c)
+            )
+                c = c.expression;
             else if (ts.isAwaitExpression(c)) c = c.expression;
             else return c;
         }
@@ -525,7 +537,15 @@ class Census {
     /** Climb wrapper nodes (parens, casts) above n. */
     private up(n: ts.Node): ts.Node {
         let c = n;
-        while (c.parent && (ts.isParenthesizedExpression(c.parent) || ts.isAsExpression(c.parent) || ts.isNonNullExpression(c.parent) || ts.isSatisfiesExpression(c.parent) || ts.isTypeAssertionExpression(c.parent))) c = c.parent;
+        while (
+            c.parent &&
+            (ts.isParenthesizedExpression(c.parent) ||
+                ts.isAsExpression(c.parent) ||
+                ts.isNonNullExpression(c.parent) ||
+                ts.isSatisfiesExpression(c.parent) ||
+                ts.isTypeAssertionExpression(c.parent))
+        )
+            c = c.parent;
         return c;
     }
 
@@ -538,13 +558,33 @@ class Census {
         if (ts.isReturnStatement(p)) return true;
         if (ts.isArrowFunction(p) && p.body === c) return true;
         if (ts.isConditionalExpression(p) && (p.whenTrue === c || p.whenFalse === c)) return this.consumed(p);
-        if (ts.isBinaryExpression(p) && p.right === c && [ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.AmpersandAmpersandToken].includes(p.operatorToken.kind)) return this.consumed(p);
-        if (ts.isPropertyAccessExpression(p) && p.expression === c && ['then', 'catch', 'finally'].includes(p.name.text) && ts.isCallExpression(p.parent) && p.parent.expression === p) return this.consumed(p.parent);
+        if (
+            ts.isBinaryExpression(p) &&
+            p.right === c &&
+            [ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.AmpersandAmpersandToken].includes(p.operatorToken.kind)
+        )
+            return this.consumed(p);
+        if (
+            ts.isPropertyAccessExpression(p) &&
+            p.expression === c &&
+            ['then', 'catch', 'finally'].includes(p.name.text) &&
+            ts.isCallExpression(p.parent) &&
+            p.parent.expression === p
+        )
+            return this.consumed(p.parent);
         return false;
     }
 
     isFnLike(n: ts.Node): n is ts.FunctionLikeDeclaration {
-        return ts.isFunctionDeclaration(n) || ts.isMethodDeclaration(n) || ts.isArrowFunction(n) || ts.isFunctionExpression(n) || ts.isConstructorDeclaration(n) || ts.isGetAccessorDeclaration(n) || ts.isSetAccessorDeclaration(n);
+        return (
+            ts.isFunctionDeclaration(n) ||
+            ts.isMethodDeclaration(n) ||
+            ts.isArrowFunction(n) ||
+            ts.isFunctionExpression(n) ||
+            ts.isConstructorDeclaration(n) ||
+            ts.isGetAccessorDeclaration(n) ||
+            ts.isSetAccessorDeclaration(n)
+        );
     }
 
     enclosingFn(n: ts.Node): ts.FunctionLikeDeclaration | undefined {
@@ -578,7 +618,8 @@ class Census {
     }
 
     handleOf(f: ts.FunctionLikeDeclaration): ts.Node | undefined {
-        if ((ts.isFunctionDeclaration(f) || ts.isMethodDeclaration(f) || ts.isGetAccessorDeclaration(f) || ts.isSetAccessorDeclaration(f)) && f.name) return f.name;
+        if ((ts.isFunctionDeclaration(f) || ts.isMethodDeclaration(f) || ts.isGetAccessorDeclaration(f) || ts.isSetAccessorDeclaration(f)) && f.name)
+            return f.name;
         if (ts.isConstructorDeclaration(f)) {
             const cls = f.parent;
             return ts.isClassDeclaration(cls) && cls.name ? cls.name : undefined;
@@ -588,7 +629,8 @@ class Census {
         if (!p) return undefined;
         if (ts.isVariableDeclaration(p) && p.initializer === c && ts.isIdentifier(p.name)) return p.name;
         if ((ts.isPropertyAssignment(p) || ts.isPropertyDeclaration(p)) && p.initializer === c) return p.name;
-        if (ts.isBinaryExpression(p) && p.right === c && p.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(p.left)) return p.left.name;
+        if (ts.isBinaryExpression(p) && p.right === c && p.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(p.left))
+            return p.left.name;
         return undefined;
     }
 
@@ -621,7 +663,11 @@ class Census {
         if (sym && sym.flags & ts.SymbolFlags.Alias) sym = this.checker.getAliasedSymbol(sym);
         // WR-24: only the real lock counts. A function of the same name declared anywhere else (a
         // script's local no-op withNonceLock) serializes nothing.
-        return !!sym?.getDeclarations()?.some((d) => ts.isFunctionDeclaration(d) && d.name?.text === 'withNonceLock' && !!d.body && this.rel(d.getSourceFile().fileName) === LOCK_MODULE_REL);
+        return !!sym
+            ?.getDeclarations()
+            ?.some(
+                (d) => ts.isFunctionDeclaration(d) && d.name?.text === 'withNonceLock' && !!d.body && this.rel(d.getSourceFile().fileName) === LOCK_MODULE_REL,
+            );
     }
 
     hop(n: ts.Node): string {
@@ -634,7 +680,7 @@ class Census {
     }
 
     isExported(f: ts.FunctionLikeDeclaration): boolean {
-        const mods = (n: ts.Node) => (ts.canHaveModifiers(n) ? ts.getModifiers(n) ?? [] : []);
+        const mods = (n: ts.Node) => (ts.canHaveModifiers(n) ? (ts.getModifiers(n) ?? []) : []);
         const exp = (n: ts.Node) => mods(n).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
         if (ts.isFunctionDeclaration(f)) return exp(f);
         if (ts.isMethodDeclaration(f) || ts.isConstructorDeclaration(f) || ts.isGetAccessorDeclaration(f) || ts.isSetAccessorDeclaration(f)) {
@@ -676,12 +722,29 @@ class Census {
         return out;
     }
 
-    useOf(id: ts.Identifier): { kind: 'call'; call: ts.CallExpression | ts.NewExpression } | { kind: 'arg'; call: ts.CallExpression; index: number } | { kind: 'skip' } | { kind: 'other'; node: ts.Node } {
+    useOf(
+        id: ts.Identifier,
+    ):
+        | { kind: 'call'; call: ts.CallExpression | ts.NewExpression }
+        | { kind: 'arg'; call: ts.CallExpression; index: number }
+        | { kind: 'skip' }
+        | { kind: 'other'; node: ts.Node } {
         let n: ts.Node = id;
         if (ts.isPropertyAccessExpression(id.parent) && id.parent.name === id) n = id.parent;
         const p0 = n.parent;
         if (!p0) return { kind: 'skip' };
-        if (ts.isImportSpecifier(p0) || ts.isImportClause(p0) || ts.isExportSpecifier(p0) || ts.isNamespaceImport(p0) || ts.isTypeQueryNode(p0) || ts.isExportAssignment(p0) || ts.isTypeReferenceNode(p0) || ts.isExpressionWithTypeArguments(p0) || ts.isQualifiedName(p0)) return { kind: 'skip' };
+        if (
+            ts.isImportSpecifier(p0) ||
+            ts.isImportClause(p0) ||
+            ts.isExportSpecifier(p0) ||
+            ts.isNamespaceImport(p0) ||
+            ts.isTypeQueryNode(p0) ||
+            ts.isExportAssignment(p0) ||
+            ts.isTypeReferenceNode(p0) ||
+            ts.isExpressionWithTypeArguments(p0) ||
+            ts.isQualifiedName(p0)
+        )
+            return { kind: 'skip' };
         const c = this.up(n);
         const q = c.parent;
         if (q && ts.isCallExpression(q) && q.expression === c) return { kind: 'call', call: q };
@@ -745,27 +808,51 @@ class Census {
         const handle = this.handleOf(f);
         if (!handle) {
             const p = this.up(f).parent;
-            return this.res('unknown', [[`${this.loc(f)} ${this.fnName(f)}`]], `function value used as ${p ? ts.SyntaxKind[p.kind] : 'a value'}; its invocation cannot be followed`);
+            return this.res(
+                'unknown',
+                [[`${this.loc(f)} ${this.fnName(f)}`]],
+                `function value used as ${p ? ts.SyntaxKind[p.kind] : 'a value'}; its invocation cannot be followed`,
+            );
         }
         visiting.add(f);
-        const uses = this.refsOf(handle).map((id) => this.useOf(id)).filter((u) => u.kind !== 'skip');
+        const uses = this.refsOf(handle)
+            .map((id) => this.useOf(id))
+            .filter((u) => u.kind !== 'skip');
         const rs: LockRes[] = [];
         for (const u of uses) {
             if (u.kind === 'call') {
                 const pr = this.lockOfPoint(u.call, visiting, depth + 1);
-                if (pr.status === 'locked' && !this.consumed(u.call)) rs.push(this.res('unknown', pr.chains, `call at ${this.loc(u.call)} is not awaited or returned, so the lock can be released before it finishes`, pr.deps));
+                if (pr.status === 'locked' && !this.consumed(u.call))
+                    rs.push(
+                        this.res(
+                            'unknown',
+                            pr.chains,
+                            `call at ${this.loc(u.call)} is not awaited or returned, so the lock can be released before it finishes`,
+                            pr.deps,
+                        ),
+                    );
                 else rs.push(pr);
             } else if (u.kind === 'arg') {
                 rs.push(this.lockOfArgUse(u.call, u.index, f, visiting, depth + 1));
             } else if (u.kind === 'other') {
-                rs.push(this.res('unknown', [[`${this.loc(u.node)} ${this.short(u.node.getText(), 60)}`]], `used as a value at ${this.loc(u.node)} (${ts.SyntaxKind[u.node.kind]}); its invocation cannot be followed`));
+                rs.push(
+                    this.res(
+                        'unknown',
+                        [[`${this.loc(u.node)} ${this.short(u.node.getText(), 60)}`]],
+                        `used as a value at ${this.loc(u.node)} (${ts.SyntaxKind[u.node.kind]}); its invocation cannot be followed`,
+                    ),
+                );
             }
         }
         visiting.delete(f);
         let r: LockRes;
         if (!uses.length) {
             r = this.isExported(f)
-                ? this.res('unlocked', [[`${this.loc(f)} ${this.fnName(f)} is exported with no in-program caller (entry: an importer can call it outside any lock)`]], 'exported entry with no in-program caller')
+                ? this.res(
+                      'unlocked',
+                      [[`${this.loc(f)} ${this.fnName(f)} is exported with no in-program caller (entry: an importer can call it outside any lock)`]],
+                      'exported entry with no in-program caller',
+                  )
                 : this.res('unknown', [[`${this.loc(f)} ${this.fnName(f)}`]], 'no in-program reference (dead code, or invoked dynamically)');
         } else r = this.combine(rs);
         r.deps.delete(f);
@@ -782,7 +869,11 @@ class Census {
             return this.res('unknown', [[this.hop(call)]], 'passed to withNonceLock in a position other than the op');
         }
         if (ENTRY_FUNCTIONS.includes(calleeName) || (ts.isPropertyAccessExpression(callee) && ENTRY_REGISTRARS.includes(calleeName)))
-            return this.res('unlocked', [[this.hop(call), 'event-loop / route callback (entry: runs outside any lock)']], `callback registered with ${calleeName}`);
+            return this.res(
+                'unlocked',
+                [[this.hop(call), 'event-loop / route callback (entry: runs outside any lock)']],
+                `callback registered with ${calleeName}`,
+            );
         if (ts.isPropertyAccessExpression(callee) && ['then', 'catch', 'finally'].includes(calleeName)) {
             if (!this.consumed(call)) return this.res('unknown', [[this.hop(call)]], `callback of a .${calleeName} chain that is not awaited or returned`);
             return this.lockOfPoint(call, visiting, depth + 1);
@@ -794,23 +885,47 @@ class Census {
             const g = ts.isVariableDeclaration(d) && d.initializer && this.isFnLike(this.strip(d.initializer)) ? this.strip(d.initializer) : d;
             return this.isFnLike(g) && !!(g as ts.FunctionLikeDeclaration).body && !g.getSourceFile().isDeclarationFile;
         });
-        if (decls.length !== 1) return this.res('unknown', [[this.hop(call)]], `passed as a callback to ${this.short(callee.getText(), 50)}; its invocation cannot be followed`);
+        if (decls.length !== 1)
+            return this.res('unknown', [[this.hop(call)]], `passed as a callback to ${this.short(callee.getText(), 50)}; its invocation cannot be followed`);
         const d0 = decls[0];
         const g = (ts.isVariableDeclaration(d0) ? this.strip(d0.initializer!) : d0) as ts.FunctionLikeDeclaration;
         const param = g.parameters[index];
         if (!param || param.dotDotDotToken || !ts.isIdentifier(param.name))
             return this.res('unknown', [[this.hop(call)]], `passed to ${this.fnName(g)} at an argument position with no simple parameter`);
-        const pUses = this.refsOf(param.name).map((id) => ({ id, u: this.useOf(id) })).filter((x) => x.u.kind !== 'skip');
+        const pUses = this.refsOf(param.name)
+            .map((id) => ({ id, u: this.useOf(id) }))
+            .filter((x) => x.u.kind !== 'skip');
         if (!pUses.length) return this.res('unknown', [[this.hop(call)]], `${this.fnName(g)} never invokes parameter ${param.name.text}`);
         for (const { id, u } of pUses) {
-            if (u.kind !== 'call') return this.res('unknown', [[this.hop(call), `${this.loc(id)} ${param.name.text}`]], `${this.fnName(g)} stores or passes on parameter ${param.name.text} at ${this.loc(id)}; its invocation cannot be followed`);
-            if (this.enclosingFn(u.call) !== g) return this.res('unknown', [[this.hop(call), this.hop(u.call)]], `${this.fnName(g)} invokes parameter ${param.name.text} inside a nested function at ${this.loc(u.call)}`);
-            if (!this.consumed(u.call)) return this.res('unknown', [[this.hop(call), this.hop(u.call)]], `${this.fnName(g)} does not await or return its call of ${param.name.text} at ${this.loc(u.call)}`);
+            if (u.kind !== 'call')
+                return this.res(
+                    'unknown',
+                    [[this.hop(call), `${this.loc(id)} ${param.name.text}`]],
+                    `${this.fnName(g)} stores or passes on parameter ${param.name.text} at ${this.loc(id)}; its invocation cannot be followed`,
+                );
+            if (this.enclosingFn(u.call) !== g)
+                return this.res(
+                    'unknown',
+                    [[this.hop(call), this.hop(u.call)]],
+                    `${this.fnName(g)} invokes parameter ${param.name.text} inside a nested function at ${this.loc(u.call)}`,
+                );
+            if (!this.consumed(u.call))
+                return this.res(
+                    'unknown',
+                    [[this.hop(call), this.hop(u.call)]],
+                    `${this.fnName(g)} does not await or return its call of ${param.name.text} at ${this.loc(u.call)}`,
+                );
         }
         const r = this.lockOfPoint(call, visiting, depth + 1);
         const via = `${this.loc(g)} ${this.fnName(g)} invokes parameter ${param.name.text} directly and awaits it (${pUses.map((x) => this.loc(x.id)).join(', ')})`;
         const tagged = { ...r, chains: r.chains.map((c) => [c[0], via, ...c.slice(1)]) };
-        if (tagged.status === 'locked' && !this.consumed(call)) return this.res('unknown', tagged.chains, `call at ${this.loc(call)} is not awaited or returned, so the lock can be released before it finishes`, tagged.deps);
+        if (tagged.status === 'locked' && !this.consumed(call))
+            return this.res(
+                'unknown',
+                tagged.chains,
+                `call at ${this.loc(call)} is not awaited or returned, so the lock can be released before it finishes`,
+                tagged.deps,
+            );
         return tagged;
     }
 
@@ -818,7 +933,13 @@ class Census {
         let r = this.lockOfPoint(site, new Set(), 0);
         if (r.status === 'cycle') r = this.res('unknown', r.chains, 'only recursive references reach this function');
         if (r.status === 'locked') {
-            if (!this.consumed(site)) return { status: 'unknown', evidence: null, chains: r.chains, reason: 'the signing call is not awaited or returned inside the locked body, so the lock can be released before the nonce is taken' };
+            if (!this.consumed(site))
+                return {
+                    status: 'unknown',
+                    evidence: null,
+                    chains: r.chains,
+                    reason: 'the signing call is not awaited or returned inside the locked body, so the lock can be released before the nonce is taken',
+                };
             const f = this.enclosingFn(site);
             const pos = f ? this.argPosition(f) : undefined;
             const lexical = !!pos && this.isLockCall(pos.call) && pos.index === LOCK_OP_ARG;
@@ -845,7 +966,8 @@ class Census {
         if (depth > 16) return null;
         const x = this.strip(e);
         if (ts.isPropertyAccessExpression(x)) return this.refOf(x.expression, [x.name.text, ...path], depth + 1);
-        if (ts.isElementAccessExpression(x) && ts.isStringLiteralLike(x.argumentExpression)) return this.refOf(x.expression, [x.argumentExpression.text, ...path], depth + 1);
+        if (ts.isElementAccessExpression(x) && ts.isStringLiteralLike(x.argumentExpression))
+            return this.refOf(x.expression, [x.argumentExpression.text, ...path], depth + 1);
         if (x.kind === ts.SyntaxKind.ThisKeyword) {
             let c: ts.Node | undefined = x.parent;
             while (c && !ts.isClassLike(c)) c = c.parent;
@@ -853,7 +975,8 @@ class Census {
             return cs ? { root: cs, isThis: true, path } : null;
         }
         if (path[0] === 'runner') {
-            if (ts.isNewExpression(x) && (this.isContract(this.typeAt(x)) || this.isFactory(this.typeAt(x)))) return x.arguments?.[2] ? this.refOf(x.arguments[2], path.slice(1), depth + 1) : null;
+            if (ts.isNewExpression(x) && (this.isContract(this.typeAt(x)) || this.isFactory(this.typeAt(x))))
+                return x.arguments?.[2] ? this.refOf(x.arguments[2], path.slice(1), depth + 1) : null;
             if (ts.isCallExpression(x) && ts.isPropertyAccessExpression(x.expression)) {
                 const n = x.expression.name.text;
                 const rt = this.typeAt(x.expression.expression);
@@ -863,7 +986,13 @@ class Census {
                 }
             }
         }
-        if (path.length === 0 && ts.isCallExpression(x) && ts.isPropertyAccessExpression(x.expression) && x.expression.name.text === 'getAddress' && x.arguments.length === 0)
+        if (
+            path.length === 0 &&
+            ts.isCallExpression(x) &&
+            ts.isPropertyAccessExpression(x.expression) &&
+            x.expression.name.text === 'getAddress' &&
+            x.arguments.length === 0
+        )
             return this.refOf(x.expression.expression, ['address'], depth + 1);
         if (ts.isIdentifier(x)) {
             const s = this.symOf(x);
@@ -893,7 +1022,8 @@ class Census {
         return ps
             .map((p) => {
                 if (!p.k) return `signer ${this.refText(p.b)}`;
-                if (p.c && this.sameRef(p.k, this.wantKey(p.b))) return `signer ${this.refText(p.b)}: the lock's chain ${this.refText(p.c)} is not traceable to the signer's context`;
+                if (p.c && this.sameRef(p.k, this.wantKey(p.b)))
+                    return `signer ${this.refText(p.b)}: the lock's chain ${this.refText(p.c)} is not traceable to the signer's context`;
                 return `signer ${this.refText(p.b)} vs lock key ${this.refText(p.k)}${p.c ? ` on chain ${this.refText(p.c)}` : ''}`;
             })
             .join('; ');
@@ -934,7 +1064,8 @@ class Census {
         if (r.isThis) {
             if (ts.isArrowFunction(f)) return r;
             const callee = this.strip(call.expression);
-            if (ts.isCallExpression(call) && ts.isPropertyAccessExpression(callee)) return this.refOf(callee.expression, r.path) ?? `the receiver of ${this.loc(call)} has no traceable form`;
+            if (ts.isCallExpression(call) && ts.isPropertyAccessExpression(callee))
+                return this.refOf(callee.expression, r.path) ?? `the receiver of ${this.loc(call)} has no traceable form`;
             return `${this.refText(r)} cannot be followed out of ${this.fnName(f)} at ${this.loc(call)}`;
         }
         const where = this.declaredIn(r.root, f);
@@ -952,7 +1083,8 @@ class Census {
         for (const p of pairs)
             for (const r of [p.b, p.k, p.c]) {
                 if (!r) continue;
-                if (r.isThis ? !ts.isArrowFunction(f) : this.declaredIn(r.root, f) !== null) return `${this.refText(r)} belongs to the callback ${this.fnName(f)} and cannot be followed out of it`;
+                if (r.isThis ? !ts.isArrowFunction(f) : this.declaredIn(r.root, f) !== null)
+                    return `${this.refText(r)} belongs to the callback ${this.fnName(f)} and cannot be followed out of it`;
             }
         return pairs;
     }
@@ -995,8 +1127,10 @@ class Census {
         const x0 = a0 ? this.strip(a0) : undefined;
         const literal = !!x0 && ts.isStringLiteralLike(x0);
         const chain = x0 && !literal ? this.refOf(x0) : null;
-        if (usesThisLock && literal) return `the lock at ${this.loc(lock)} names its chain as the string literal ${this.short(a0!.getText(), 40)}; a lock's chain must be the signer's own context's chain.name, so a literal is refused`;
-        if (usesThisLock && !chain) return `the lock's chain at ${this.loc(lock)} (${this.short(a0?.getText() ?? '', 40)}) is not traceable to the signer's context`;
+        if (usesThisLock && literal)
+            return `the lock at ${this.loc(lock)} names its chain as the string literal ${this.short(a0!.getText(), 40)}; a lock's chain must be the signer's own context's chain.name, so a literal is refused`;
+        if (usesThisLock && !chain)
+            return `the lock's chain at ${this.loc(lock)} (${this.short(a0?.getText() ?? '', 40)}) is not traceable to the signer's context`;
         const out: Pair[] = [];
         for (const p of pairs) {
             if (this.lockMatches(p.b, key, chain) || this.lockMatches(p.b, p.k, p.c)) continue;
@@ -1031,7 +1165,9 @@ class Census {
         const handle = this.handleOf(f);
         if (!handle) return { s: 'untied', why: `${this.fnName(f)} is used as a value; ${this.pairText(pairs)} cannot be followed` };
         visiting.add(f);
-        const uses = this.refsOf(handle).map((id) => this.useOf(id)).filter((u) => u.kind !== 'skip');
+        const uses = this.refsOf(handle)
+            .map((id) => this.useOf(id))
+            .filter((u) => u.kind !== 'skip');
         const rs: TieRes[] = [];
         for (const u of uses) {
             if (u.kind === 'call') {
@@ -1065,7 +1201,12 @@ class Census {
         if (!signers.refs.length) return { why: 'no signer expression is known for this site' };
         const bad = signers.refs.findIndex((r) => r === null);
         if (bad >= 0) return { why: 'the signer expression has no traceable form' };
-        const r = this.tieWalk(site, (signers.refs as Ref[]).map((b) => ({ b, k: null, c: null })), new Set(), 0);
+        const r = this.tieWalk(
+            site,
+            (signers.refs as Ref[]).map((b) => ({ b, k: null, c: null })),
+            new Set(),
+            0,
+        );
         if (r.s === 'tied') return { note: `tied (${(signers.refs as Ref[]).map((x) => `${this.refText(x)}.address`).join(', ')}; chain and wallet)` };
         if (r.s === 'cycle') return { why: 'only recursive references reach the site' };
         return { why: r.why };
@@ -1083,17 +1224,20 @@ class Census {
         const stringy = (t: ts.Type | undefined) => !!t && !this.isAnyish(t) && (this.checker.getNonNullableType(t).flags & ts.TypeFlags.StringLike) !== 0;
         const x = this.strip(a0);
         // A payload of signed transaction strings (signBundle's output) was signed at another counted site.
-        if (!ts.isArrayLiteralExpression(x) && stringy(this.checker.getIndexTypeOfType(this.typeAt(x), ts.IndexKind.Number))) return { presigned: 'sends transactions signed at a counted signBundle/signTransaction site' };
+        if (!ts.isArrayLiteralExpression(x) && stringy(this.checker.getIndexTypeOfType(this.typeAt(x), ts.IndexKind.Number)))
+            return { presigned: 'sends transactions signed at a counted signBundle/signTransaction site' };
         const items = ts.isArrayLiteralExpression(x) ? x.elements.map((el) => this.strip(el as ts.Expression)) : [x];
         const refs: (Ref | null)[] = [];
         for (const it of items) {
             if (stringy(this.typeAt(it))) continue;
             if (ts.isObjectLiteralExpression(it)) {
                 const p = it.properties.find((pp) => ts.isPropertyAssignment(pp) && pp.name.getText() === 'signer') as ts.PropertyAssignment | undefined;
-                const sh = it.properties.find((pp) => ts.isShorthandPropertyAssignment(pp) && pp.name.text === 'signer') as ts.ShorthandPropertyAssignment | undefined;
+                const sh = it.properties.find((pp) => ts.isShorthandPropertyAssignment(pp) && pp.name.text === 'signer') as
+                    ts.ShorthandPropertyAssignment | undefined;
                 if (p) refs.push(this.refOf(p.initializer));
                 else if (sh) refs.push(this.refOf(sh.name));
-                else if (!it.properties.some((pp) => !ts.isSpreadAssignment(pp) && pp.name !== undefined && pp.name.getText() === 'signedTransaction')) refs.push(null);
+                else if (!it.properties.some((pp) => !ts.isSpreadAssignment(pp) && pp.name !== undefined && pp.name.getText() === 'signedTransaction'))
+                    refs.push(null);
             } else refs.push(null);
         }
         if (refs.length) return { refs };
@@ -1117,7 +1261,17 @@ class Census {
         if (ts.isArrowFunction(f) || ts.isFunctionExpression(f)) {
             const u = this.up(f);
             const p = u.parent;
-            if (p && ts.isVariableDeclaration(p) && p.initializer === u && ts.isIdentifier(p.name) && ts.isVariableDeclarationList(p.parent) && (p.parent.flags & ts.NodeFlags.Const) !== 0 && ts.isVariableStatement(p.parent.parent) && ts.isSourceFile(p.parent.parent.parent)) return p.name.text;
+            if (
+                p &&
+                ts.isVariableDeclaration(p) &&
+                p.initializer === u &&
+                ts.isIdentifier(p.name) &&
+                ts.isVariableDeclarationList(p.parent) &&
+                (p.parent.flags & ts.NodeFlags.Const) !== 0 &&
+                ts.isVariableStatement(p.parent.parent) &&
+                ts.isSourceFile(p.parent.parent.parent)
+            )
+                return p.name.text;
         }
         return null;
     }
@@ -1146,9 +1300,12 @@ class Census {
     /** Prove a function unreachable: module-level, no export modifier, and no reference anywhere in the program. */
     unreachableProof(f: ts.FunctionLikeDeclaration): { unprovable: string } | { reachable: string[] } {
         const name = this.moduleFnName(f);
-        if (name === null) return { unprovable: `${this.fnName(f)} at ${this.loc(f)} is not a module-level function declaration or const function, the only shapes the census proves unreachable` };
+        if (name === null)
+            return {
+                unprovable: `${this.fnName(f)} at ${this.loc(f)} is not a module-level function declaration or const function, the only shapes the census proves unreachable`,
+            };
         const holder: ts.Node = ts.isFunctionDeclaration(f) ? f : this.up(f).parent!.parent!.parent!;
-        const mods = ts.canHaveModifiers(holder) ? ts.getModifiers(holder) ?? [] : [];
+        const mods = ts.canHaveModifiers(holder) ? (ts.getModifiers(holder) ?? []) : [];
         const reasons: string[] = [];
         if (mods.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) reasons.push(`${name} is exported (export modifier at ${this.loc(holder)})`);
         const handle = this.handleOf(f);
@@ -1249,7 +1406,12 @@ class Census {
         const sym = this.checker.getSymbolAtLocation(pa.name);
         return !!sym?.getDeclarations()?.some((d) => {
             const owner = d.parent;
-            return !!owner && ts.isInterfaceDeclaration(owner) && /^(Function|CallableFunction|NewableFunction)$/.test(owner.name.text) && d.getSourceFile().isDeclarationFile;
+            return (
+                !!owner &&
+                ts.isInterfaceDeclaration(owner) &&
+                /^(Function|CallableFunction|NewableFunction)$/.test(owner.name.text) &&
+                d.getSourceFile().isDeclarationFile
+            );
         });
     }
 
@@ -1267,7 +1429,6 @@ class Census {
         return null;
     }
 
-
     // ---------------------------------------------------------- contracts
 
     private abiOf(e: ts.Expression | undefined, depth = 0): { name: string; mut: string }[] | null {
@@ -1282,10 +1443,16 @@ class Census {
                     if (f) out.push(f);
                 } else if (ts.isObjectLiteralExpression(v)) {
                     const get = (k: string) => {
-                        const p = v.properties.find((pp) => ts.isPropertyAssignment(pp) && pp.name.getText().replace(/['"]/g, '') === k) as ts.PropertyAssignment | undefined;
-                        return p && ts.isStringLiteralLike(p.initializer) ? p.initializer.text : p && (p.initializer.kind === ts.SyntaxKind.TrueKeyword) ? 'true' : undefined;
+                        const p = v.properties.find((pp) => ts.isPropertyAssignment(pp) && pp.name.getText().replace(/['"]/g, '') === k) as
+                            ts.PropertyAssignment | undefined;
+                        return p && ts.isStringLiteralLike(p.initializer)
+                            ? p.initializer.text
+                            : p && p.initializer.kind === ts.SyntaxKind.TrueKeyword
+                              ? 'true'
+                              : undefined;
                     };
-                    if (get('type') === 'function' && get('name')) out.push({ name: get('name')!, mut: get('stateMutability') ?? (get('constant') === 'true' ? 'view' : 'unresolved') });
+                    if (get('type') === 'function' && get('name'))
+                        out.push({ name: get('name')!, mut: get('stateMutability') ?? (get('constant') === 'true' ? 'view' : 'unresolved') });
                 } else return null;
             }
             return out;
@@ -1327,7 +1494,8 @@ class Census {
         const x = this.strip(e);
         // `seen` is the current trace PATH (cycle guard), not a global visited set: two
         // call sites passing the same variable are two independent branches.
-        if (depth > 8 || seen.has(x)) return [{ runner: 'unresolved', abi: undefined, at: `${this.loc(x)} (${depth > 8 ? 'trace depth limit' : 'trace cycle'})` }];
+        if (depth > 8 || seen.has(x))
+            return [{ runner: 'unresolved', abi: undefined, at: `${this.loc(x)} (${depth > 8 ? 'trace depth limit' : 'trace cycle'})` }];
         seen.add(x);
         try {
             return this.originsBody(x, depth, seen);
@@ -1347,24 +1515,46 @@ class Census {
             const recv = x.expression.expression;
             const rt = this.typeAt(recv);
             if (name === 'connect' && (this.isContract(rt) || this.isFactory(rt)))
-                return this.originsOf(recv, depth + 1, seen).map((o) => ({ ...o, runner: this.runnerOf(x.arguments[0]), at: `${o.at} -> ${this.loc(x)} connect` }));
-            if ((name === 'attach' || name === 'deploy' || name === 'waitForDeployment') && (this.isContract(rt) || this.isFactory(rt))) return this.originsOf(recv, depth + 1, seen);
+                return this.originsOf(recv, depth + 1, seen).map((o) => ({
+                    ...o,
+                    runner: this.runnerOf(x.arguments[0]),
+                    at: `${o.at} -> ${this.loc(x)} connect`,
+                }));
+            if ((name === 'attach' || name === 'deploy' || name === 'waitForDeployment') && (this.isContract(rt) || this.isFactory(rt)))
+                return this.originsOf(recv, depth + 1, seen);
         }
         if (ts.isIdentifier(x) || ts.isPropertyAccessExpression(x)) {
             let sym = this.checker.getSymbolAtLocation(ts.isPropertyAccessExpression(x) ? x.name : x);
             if (sym && sym.flags & ts.SymbolFlags.Alias) sym = this.checker.getAliasedSymbol(sym);
             const out: Origin[] = [];
             for (const d of sym?.getDeclarations() ?? []) {
-                if ((ts.isVariableDeclaration(d) || ts.isPropertyDeclaration(d) || ts.isPropertyAssignment(d)) && d.initializer) out.push(...this.originsOf(d.initializer, depth + 1, seen));
+                if ((ts.isVariableDeclaration(d) || ts.isPropertyDeclaration(d) || ts.isPropertyAssignment(d)) && d.initializer)
+                    out.push(...this.originsOf(d.initializer, depth + 1, seen));
                 else if (ts.isParameter(d) && ts.isIdentifier(d.name)) {
                     const g = d.parent as ts.FunctionLikeDeclaration;
                     const idx = g.parameters.indexOf(d);
                     const h = this.isFnLike(g) ? this.handleOf(g) : undefined;
-                    const uses = h ? this.refsOf(h).map((id) => this.useOf(id)).filter((u) => u.kind !== 'skip') : [];
-                    if (!uses.length) out.push({ runner: 'unresolved', abi: undefined, at: `${this.loc(d)} parameter ${d.name.text} with no traceable call site` });
+                    const uses = h
+                        ? this.refsOf(h)
+                              .map((id) => this.useOf(id))
+                              .filter((u) => u.kind !== 'skip')
+                        : [];
+                    if (!uses.length)
+                        out.push({ runner: 'unresolved', abi: undefined, at: `${this.loc(d)} parameter ${d.name.text} with no traceable call site` });
                     for (const u of uses) {
-                        if (u.kind === 'call' && u.call.arguments && u.call.arguments[idx]) out.push(...this.originsOf(u.call.arguments[idx], depth + 1, seen).map((o) => ({ ...o, at: `${o.at} -> ${this.loc(u.call)} argument ${idx}` })));
-                        else out.push({ runner: 'unresolved', abi: undefined, at: `${this.loc(d)} parameter ${d.name.text} (a non-call use of ${this.fnName(g)})` });
+                        if (u.kind === 'call' && u.call.arguments && u.call.arguments[idx])
+                            out.push(
+                                ...this.originsOf(u.call.arguments[idx], depth + 1, seen).map((o) => ({
+                                    ...o,
+                                    at: `${o.at} -> ${this.loc(u.call)} argument ${idx}`,
+                                })),
+                            );
+                        else
+                            out.push({
+                                runner: 'unresolved',
+                                abi: undefined,
+                                at: `${this.loc(d)} parameter ${d.name.text} (a non-call use of ${this.fnName(g)})`,
+                            });
                     }
                 } else out.push({ runner: 'unresolved', abi: undefined, at: `${this.loc(d)} ${ts.SyntaxKind[d.kind]}` });
             }
@@ -1401,12 +1591,22 @@ class Census {
         for (const sf of this.auditedFiles()) {
             const diags = this.program.getSemanticDiagnostics(sf).concat(this.program.getSyntacticDiagnostics(sf));
             if (diags.length) errFiles++;
-            for (const dg of diags) if (dg.code === 2307) unresolvedModules.add(`${this.rel(sf.fileName)}: ${ts.flattenDiagnosticMessageText(dg.messageText, ' ').replace(/^Cannot find module '([^']+)'.*$/, '$1')}`);
+            for (const dg of diags)
+                if (dg.code === 2307)
+                    unresolvedModules.add(
+                        `${this.rel(sf.fileName)}: ${ts.flattenDiagnosticMessageText(dg.messageText, ' ').replace(/^Cannot find module '([^']+)'.*$/, '$1')}`,
+                    );
             const visit = (n: ts.Node) => {
                 const v = this.classifyMethodValue(n);
                 if (v) sites.push(v);
                 if (ts.isCallExpression(n)) {
-                    if (this.isLockCall(n)) lockCalls.push({ file: this.rel(sf.fileName), line: this.line(n), key: this.short(n.arguments[LOCK_KEY_ARG]?.getText() ?? '', 60), enclosing: this.fnName(this.enclosingFn(n)) });
+                    if (this.isLockCall(n))
+                        lockCalls.push({
+                            file: this.rel(sf.fileName),
+                            line: this.line(n),
+                            key: this.short(n.arguments[LOCK_KEY_ARG]?.getText() ?? '', 60),
+                            enclosing: this.fnName(this.enclosingFn(n)),
+                        });
                     const s = this.classify(n);
                     if (s) sites.push(s);
                 }
@@ -1464,7 +1664,10 @@ class Census {
                 const l = this.siteLock(call);
                 base.lock_status = 'unknown';
                 base.chains = l.chains;
-                base.reason = (extra.reason ? `${extra.reason}; ` : '') + `receiver type unresolved (${recvType})` + (l.status !== 'unknown' ? `; the reference chain alone reads ${l.status}` : l.reason ? `; ${l.reason}` : '');
+                base.reason =
+                    (extra.reason ? `${extra.reason}; ` : '') +
+                    `receiver type unresolved (${recvType})` +
+                    (l.status !== 'unknown' ? `; the reference chain alone reads ${l.status}` : l.reason ? `; ${l.reason}` : '');
             } else {
                 const l = this.siteLock(call);
                 base.lock_status = l.status;
@@ -1501,7 +1704,15 @@ class Census {
             if (BUNDLE_FNS.includes(callee.text)) {
                 let sym = this.checker.getSymbolAtLocation(callee);
                 if (sym && sym.flags & ts.SymbolFlags.Alias) sym = this.checker.getAliasedSymbol(sym);
-                if (sym?.getDeclarations()?.some((d) => ts.isFunctionDeclaration(d))) return this.mk(call, callee.text, 'tx-signing', 'function', { runner: 'relay' }, { presigned: 'a relay fanout of transactions signed at a counted signBundle/signTransaction site' });
+                if (sym?.getDeclarations()?.some((d) => ts.isFunctionDeclaration(d)))
+                    return this.mk(
+                        call,
+                        callee.text,
+                        'tx-signing',
+                        'function',
+                        { runner: 'relay' },
+                        { presigned: 'a relay fanout of transactions signed at a counted signBundle/signTransaction site' },
+                    );
             }
             // CR-09: calling a contract method object held in a name (`const approve = token.approve;
             // await approve(...)`, a getFunction value, a destructured method). Traced to its
@@ -1510,7 +1721,10 @@ class Census {
             if (!this.isAnyish(ct) && this.isMethod(ct)) {
                 const h = this.holderOrigin(callee);
                 if (h) return this.contractSite(call, h.recv, h.method, 'call', this.typeAt(h.recv));
-                return this.mk(call, `method-value.${callee.text}`, 'tx-signing', this.typeText(ct), { type_unresolved: true, reason: `a contract method object ${callee.text} is called; it cannot be traced to its contract` });
+                return this.mk(call, `method-value.${callee.text}`, 'tx-signing', this.typeText(ct), {
+                    type_unresolved: true,
+                    reason: `a contract method object ${callee.text} is called; it cannot be traced to its contract`,
+                });
             }
             return null;
         }
@@ -1538,11 +1752,17 @@ class Census {
         if (name === 'send' && !this.isMethod(rt)) {
             const a0 = call.arguments[0];
             if (a0 && ts.isStringLiteralLike(a0) && RPC_SEND_TX.includes(a0.text))
-                return this.mk(call, `rpc.${a0.text}`, 'tx-signing', this.typeText(rt), { type_unresolved: true, reason: `a raw JSON-RPC ${a0.text}: the signer and its nonce are outside the census's view` });
+                return this.mk(call, `rpc.${a0.text}`, 'tx-signing', this.typeText(rt), {
+                    type_unresolved: true,
+                    reason: `a raw JSON-RPC ${a0.text}: the signer and its nonce are outside the census's view`,
+                });
         }
         // WR-23: SigningKey.sign signs any digest, a transaction's unsignedHash included.
         if (name === 'sign' && !anyRecv && this.isSigningKey(rt))
-            return this.mk(call, 'signingKey.sign', 'tx-signing', this.typeText(rt), { type_unresolved: true, reason: 'SigningKey.sign signs an arbitrary digest (a transaction hash included); what it signs cannot be told statically' });
+            return this.mk(call, 'signingKey.sign', 'tx-signing', this.typeText(rt), {
+                type_unresolved: true,
+                reason: 'SigningKey.sign signs an arbitrary digest (a transaction hash included); what it signs cannot be told statically',
+            });
         // contract.m.send(...) / .staticCall(...) etc.
         if (name && !anyRecv && this.isMethod(rt) && (name === 'send' || name in METHOD_OPS_EXCLUDED)) {
             const inner = this.strip(recv);
@@ -1557,16 +1777,23 @@ class Census {
             } else if (ts.isCallExpression(inner) && ts.isPropertyAccessExpression(inner.expression) && inner.expression.name.text === 'getFunction') {
                 cRecv = inner.expression.expression;
                 m = inner.arguments[0] && ts.isStringLiteralLike(inner.arguments[0]) ? inner.arguments[0].text : null;
-            }
-            else if (ts.isIdentifier(inner)) {
+            } else if (ts.isIdentifier(inner)) {
                 // CR-09: `const m = token.approve; await m.send(...)`.
                 const h = this.holderOrigin(inner);
                 if (h) return this.contractSite(call, h.recv, h.method, name, this.typeAt(h.recv));
-                if (name === 'send') return this.mk(call, `method-value.${inner.text}.send`, 'tx-signing', this.typeText(rt), { type_unresolved: true, reason: `${inner.text}.send is called on a contract method object that cannot be traced to its contract` });
+                if (name === 'send')
+                    return this.mk(call, `method-value.${inner.text}.send`, 'tx-signing', this.typeText(rt), {
+                        type_unresolved: true,
+                        reason: `${inner.text}.send is called on a contract method object that cannot be traced to its contract`,
+                    });
                 return null;
             }
             if (!cRecv || !this.isContract(this.typeAt(cRecv))) {
-                if (name === 'send') return this.mk(call, 'method-value.send', 'tx-signing', this.typeText(rt), { type_unresolved: true, reason: '.send is called on a contract method object that cannot be traced to its contract' });
+                if (name === 'send')
+                    return this.mk(call, 'method-value.send', 'tx-signing', this.typeText(rt), {
+                        type_unresolved: true,
+                        reason: '.send is called on a contract method object that cannot be traced to its contract',
+                    });
                 return null;
             }
             return this.contractSite(call, cRecv, m, name, this.typeAt(cRecv));
@@ -1592,7 +1819,15 @@ class Census {
             return null;
         }
         if (SIGN_TX.includes(name) || SIGN_MSG.includes(name) || SIGNER_ONLY_TX.includes(name)) {
-            if (this.isSigner(rt)) return this.mk(call, `signer.${name}`, SIGN_MSG.includes(name) ? 'message-signing' : 'tx-signing', this.typeText(rt), {}, { refs: [this.refOf(recv)] });
+            if (this.isSigner(rt))
+                return this.mk(
+                    call,
+                    `signer.${name}`,
+                    SIGN_MSG.includes(name) ? 'message-signing' : 'tx-signing',
+                    this.typeText(rt),
+                    {},
+                    { refs: [this.refOf(recv)] },
+                );
             // CR-08: a receiver that is not structurally a Signer may still be one at run time
             // (ethers' ContractRunner, Pick<Wallet, 'sendTransaction'>, a local interface over a
             // Wallet), and its implementation may live outside the program (ethers' Wallet is never
@@ -1601,30 +1836,70 @@ class Census {
             if (SIGN_TX.includes(name)) {
                 // The signer: the receiver when it carries an address, else the Signer-typed arguments
                 // (MevStrategy.sendTransaction(tx, ctx.wallet, ...)).
-                const signers: SignerSpec = this.props(this.checker.getNonNullableType(rt)).has('address') ? { refs: [this.refOf(recv)] } : { refs: this.signerArgs(call) };
+                const signers: SignerSpec = this.props(this.checker.getNonNullableType(rt)).has('address')
+                    ? { refs: [this.refOf(recv)] }
+                    : { refs: this.signerArgs(call) };
                 return this.mk(call, `delegated.${name}`, 'tx-signing', this.typeText(rt), { delegated: true }, signers);
             }
             return null;
         }
-        if (BUNDLE.includes(name) && this.isBundler(rt)) return this.mk(call, `flashbots.${name}`, 'tx-signing', this.typeText(rt), { runner: 'bundle' }, name === 'sendRawBundle' ? { presigned: 'sends a bundle of transactions signed elsewhere' } : this.bundleSigners(call));
+        if (BUNDLE.includes(name) && this.isBundler(rt))
+            return this.mk(
+                call,
+                `flashbots.${name}`,
+                'tx-signing',
+                this.typeText(rt),
+                { runner: 'bundle' },
+                name === 'sendRawBundle' ? { presigned: 'sends a bundle of transactions signed elsewhere' } : this.bundleSigners(call),
+            );
         if (this.isFactory(rt) && (name === 'deploy' || name === 'getDeployTransaction')) {
             const origins = this.originsOf(recv);
             const runner = [...new Set(origins.map((o) => o.runner))].join('|');
             if (name === 'getDeployTransaction')
-                return this.mk(call, 'ContractFactory.getDeployTransaction', 'tx-signing', this.typeText(rt), { excluded: true, excluded_by: 'census', excluded_reason: 'getDeployTransaction builds an unsigned deployment request; the sendTransaction that signs it is counted separately', runner });
-            return this.mk(call, 'ContractFactory.deploy', 'tx-signing', this.typeText(rt), { runner, mutability: 'deployment' }, { refs: [this.refOf(recv, ['runner'])] });
+                return this.mk(call, 'ContractFactory.getDeployTransaction', 'tx-signing', this.typeText(rt), {
+                    excluded: true,
+                    excluded_by: 'census',
+                    excluded_reason: 'getDeployTransaction builds an unsigned deployment request; the sendTransaction that signs it is counted separately',
+                    runner,
+                });
+            return this.mk(
+                call,
+                'ContractFactory.deploy',
+                'tx-signing',
+                this.typeText(rt),
+                { runner, mutability: 'deployment' },
+                { refs: [this.refOf(recv, ['runner'])] },
+            );
         }
         if (this.isContract(rt) && !this.isOwnContractMember(rt, name)) return this.contractSite(call, recv, name, 'call', rt);
         // CR-09: a contract method object reached through a receiver that is not typed as a
         // Contract (Pick<Contract, 'approve'>, an object holding token.approve).
         const ct = this.typeAt(callee);
-        if (!this.isAnyish(ct) && this.isMethod(ct)) return this.mk(call, `method.${name}`, 'tx-signing', this.typeText(rt), { type_unresolved: true, reason: `${name} is a contract method object on a receiver that is not typed as a Contract` });
+        if (!this.isAnyish(ct) && this.isMethod(ct))
+            return this.mk(call, `method.${name}`, 'tx-signing', this.typeText(rt), {
+                type_unresolved: true,
+                reason: `${name} is a contract method object on a receiver that is not typed as a Contract`,
+            });
         // CR-09: a narrow interface over a contract or signer (`new Contract(...) as unknown as
         // IRouter`): a method declared only as a signature in the program, with no body the census
         // could look into, that returns a TransactionResponse. It may sign, so it is a site and its
         // lock is judged.
-        if (!this.isSigner(rt) && !this.isProvider(rt) && !this.isFactory(rt) && !this.isBundler(rt) && this.isTxResponse(this.typeAt(call)) && this.signatureOnlyInProgram(callee))
-            return this.mk(call, `interface.${name}`, 'tx-signing', this.typeText(rt), {}, { refs: this.props(this.checker.getNonNullableType(rt)).has('runner') ? [this.refOf(recv, ['runner'])] : [] });
+        if (
+            !this.isSigner(rt) &&
+            !this.isProvider(rt) &&
+            !this.isFactory(rt) &&
+            !this.isBundler(rt) &&
+            this.isTxResponse(this.typeAt(call)) &&
+            this.signatureOnlyInProgram(callee)
+        )
+            return this.mk(
+                call,
+                `interface.${name}`,
+                'tx-signing',
+                this.typeText(rt),
+                {},
+                { refs: this.props(this.checker.getNonNullableType(rt)).has('runner') ? [this.refOf(recv, ['runner'])] : [] },
+            );
         return null;
     }
 
@@ -1667,9 +1942,20 @@ class Census {
             const u = this.up(n);
             const p = u.parent;
             const calledHere = !!p && ts.isCallExpression(p) && p.expression === u;
-            const viaCallApply = !!p && ts.isPropertyAccessExpression(p) && p.expression === u && (p.name.text === 'call' || p.name.text === 'apply') && this.isFunctionProtoMember(p) && !!this.up(p).parent && ts.isCallExpression(this.up(p).parent!) && (this.up(p).parent as ts.CallExpression).expression === this.up(p);
+            const viaCallApply =
+                !!p &&
+                ts.isPropertyAccessExpression(p) &&
+                p.expression === u &&
+                (p.name.text === 'call' || p.name.text === 'apply') &&
+                this.isFunctionProtoMember(p) &&
+                !!this.up(p).parent &&
+                ts.isCallExpression(this.up(p).parent!) &&
+                (this.up(p).parent as ts.CallExpression).expression === this.up(p);
             if (calledHere || viaCallApply) return null;
-            return this.mk(n, `${sm.api}.value`, 'tx-signing', this.typeText(this.typeAt(sm.recv)), { type_unresolved: true, reason: `signing method ${sm.name} taken as a value at ${this.loc(n)}; where it is invoked cannot be followed` });
+            return this.mk(n, `${sm.api}.value`, 'tx-signing', this.typeText(this.typeAt(sm.recv)), {
+                type_unresolved: true,
+                reason: `signing method ${sm.name} taken as a value at ${this.loc(n)}; where it is invoked cannot be followed`,
+            });
         }
         const ref = this.methodRef(n);
         if (!ref || !this.methodEscapes(n)) return null;
@@ -1687,13 +1973,41 @@ class Census {
         if (op === 'value') {
             // CR-09: the method object is handed on (a callback, a stored value); where it is
             // called cannot be followed, so the lock reads unknown unless the method is a view.
-            if (method !== null && this.mutabilityOf(origins, method) === 'view') return this.mk(call, api, 'tx-signing', this.typeText(rt), { excluded: true, excluded_by: 'census', excluded_reason: `view/pure ABI fragment ${method} used as a value: a read-only eth_call; no transaction, no nonce`, runner, mutability: 'view', origins: traced });
-            return this.mk(call, api, 'tx-signing', this.typeText(rt), { type_unresolved: true, runner, origins: traced, reason: `contract method ${method ?? '(computed)'} used as a value at ${this.loc(call)}; where it is invoked cannot be followed` });
+            if (method !== null && this.mutabilityOf(origins, method) === 'view')
+                return this.mk(call, api, 'tx-signing', this.typeText(rt), {
+                    excluded: true,
+                    excluded_by: 'census',
+                    excluded_reason: `view/pure ABI fragment ${method} used as a value: a read-only eth_call; no transaction, no nonce`,
+                    runner,
+                    mutability: 'view',
+                    origins: traced,
+                });
+            return this.mk(call, api, 'tx-signing', this.typeText(rt), {
+                type_unresolved: true,
+                runner,
+                origins: traced,
+                reason: `contract method ${method ?? '(computed)'} used as a value at ${this.loc(call)}; where it is invoked cannot be followed`,
+            });
         }
         if (method === null) return this.mk(call, api, 'tx-signing', this.typeText(rt), { type_unresolved: true, runner, origins: traced });
-        if (op in METHOD_OPS_EXCLUDED) return this.mk(call, api, 'tx-signing', this.typeText(rt), { excluded: true, excluded_by: 'census', excluded_reason: METHOD_OPS_EXCLUDED[op], runner, origins: traced });
+        if (op in METHOD_OPS_EXCLUDED)
+            return this.mk(call, api, 'tx-signing', this.typeText(rt), {
+                excluded: true,
+                excluded_by: 'census',
+                excluded_reason: METHOD_OPS_EXCLUDED[op],
+                runner,
+                origins: traced,
+            });
         const mut = this.mutabilityOf(origins, method);
-        if (mut === 'view') return this.mk(call, api, 'tx-signing', this.typeText(rt), { excluded: true, excluded_by: 'census', excluded_reason: `view/pure ABI fragment ${method}: a read-only eth_call through the contract runner; no transaction, no nonce`, runner, mutability: 'view', origins: traced });
+        if (mut === 'view')
+            return this.mk(call, api, 'tx-signing', this.typeText(rt), {
+                excluded: true,
+                excluded_by: 'census',
+                excluded_reason: `view/pure ABI fragment ${method}: a read-only eth_call through the contract runner; no transaction, no nonce`,
+                runner,
+                mutability: 'view',
+                origins: traced,
+            });
         const extra: Partial<Site> = { runner, mutability: mut, origins: traced };
         if (!runners.has('signer')) extra.reason = `runner unresolved (${origins.map((o) => o.at).join('; ')})`;
         const s = this.mk(call, api, 'tx-signing', this.typeText(rt), extra, { refs: [this.refOf(recv, ['runner'])] });
@@ -1734,10 +2048,22 @@ function isDeclName(id: ts.Identifier): boolean {
     const p = id.parent as ts.Node & { name?: ts.Node };
     if (!p) return false;
     const declKinds = [
-        ts.SyntaxKind.FunctionDeclaration, ts.SyntaxKind.MethodDeclaration, ts.SyntaxKind.MethodSignature, ts.SyntaxKind.PropertyDeclaration,
-        ts.SyntaxKind.PropertySignature, ts.SyntaxKind.VariableDeclaration, ts.SyntaxKind.Parameter, ts.SyntaxKind.PropertyAssignment,
-        ts.SyntaxKind.ClassDeclaration, ts.SyntaxKind.InterfaceDeclaration, ts.SyntaxKind.GetAccessor, ts.SyntaxKind.SetAccessor,
-        ts.SyntaxKind.BindingElement, ts.SyntaxKind.FunctionExpression, ts.SyntaxKind.TypeAliasDeclaration, ts.SyntaxKind.EnumDeclaration,
+        ts.SyntaxKind.FunctionDeclaration,
+        ts.SyntaxKind.MethodDeclaration,
+        ts.SyntaxKind.MethodSignature,
+        ts.SyntaxKind.PropertyDeclaration,
+        ts.SyntaxKind.PropertySignature,
+        ts.SyntaxKind.VariableDeclaration,
+        ts.SyntaxKind.Parameter,
+        ts.SyntaxKind.PropertyAssignment,
+        ts.SyntaxKind.ClassDeclaration,
+        ts.SyntaxKind.InterfaceDeclaration,
+        ts.SyntaxKind.GetAccessor,
+        ts.SyntaxKind.SetAccessor,
+        ts.SyntaxKind.BindingElement,
+        ts.SyntaxKind.FunctionExpression,
+        ts.SyntaxKind.TypeAliasDeclaration,
+        ts.SyntaxKind.EnumDeclaration,
     ];
     return declKinds.includes(p.kind) && p.name === id;
 }
@@ -1797,14 +2123,27 @@ function assemble(c: Census, r: CensusResult, manual: any | null, manualPath: st
         const dC = declared(manual.missing_from_census);
         const dM = declared(manual.missing_from_manual);
         const same = (a: string[], b: Map<string, ManualDiff>) => a.length === b.size && a.every((k) => b.has(k));
-        if (!same(missingFromCensus, dC)) problems.push(`missing_from_census in ${manualPath} does not match the computed difference: computed [${missingFromCensus.join(', ')}], declared [${[...dC.keys()].join(', ')}]`);
-        if (!same(missingFromManual, dM)) problems.push(`missing_from_manual in ${manualPath} does not match the computed difference: computed [${missingFromManual.join(', ')}], declared [${[...dM.keys()].join(', ')}]`);
+        if (!same(missingFromCensus, dC))
+            problems.push(
+                `missing_from_census in ${manualPath} does not match the computed difference: computed [${missingFromCensus.join(', ')}], declared [${[...dC.keys()].join(', ')}]`,
+            );
+        if (!same(missingFromManual, dM))
+            problems.push(
+                `missing_from_manual in ${manualPath} does not match the computed difference: computed [${missingFromManual.join(', ')}], declared [${[...dM.keys()].join(', ')}]`,
+            );
         for (const d of [...dC.values(), ...dM.values()]) if (!d.explanation) problems.push(`reconciliation difference ${key(d)} has no explanation`);
-        reconciliation = { manual_inventory: manualPath, manual_tx_signing: manualTx.size, census_tx_signing: censusTx.size, missing_from_census: missingFromCensus, missing_from_manual: missingFromManual };
+        reconciliation = {
+            manual_inventory: manualPath,
+            manual_tx_signing: manualTx.size,
+            census_tx_signing: censusTx.size,
+            missing_from_census: missingFromCensus,
+            missing_from_manual: missingFromManual,
+        };
         for (const s of r.sites) {
             const needs = (s.kind === 'tx-signing' && !s.excluded && (s.lock_status !== 'locked' || /^contract\./.test(s.api))) || s.excluded_by === 'auditor';
             if (needs && !s.review_note) problems.push(`${s.id} ${key(s)} (${s.lock_status ?? 'excluded'}) has no review note in the manual inventory`);
-            if (s.lock_disagreement) problems.push(`${s.id} ${key(s)}: census lock_status ${s.lock_status} differs from the manual reading ${s.manual_lock_status}`);
+            if (s.lock_disagreement)
+                problems.push(`${s.id} ${key(s)}: census lock_status ${s.lock_status} differs from the manual reading ${s.manual_lock_status}`);
         }
     }
     const tx = r.sites.filter((s) => s.kind === 'tx-signing' && !s.excluded);
@@ -1816,7 +2155,11 @@ function assemble(c: Census, r: CensusResult, manual: any | null, manualPath: st
         else if (s.kind === 'tx-signing') b.tx_signing++;
         else b.message_signing++;
     }
-    const byLock: Record<string, Record<string, number>> = { all: { locked: 0, unlocked: 0, unknown: 0 }, src: { locked: 0, unlocked: 0, unknown: 0 }, scripts: { locked: 0, unlocked: 0, unknown: 0 } };
+    const byLock: Record<string, Record<string, number>> = {
+        all: { locked: 0, unlocked: 0, unknown: 0 },
+        src: { locked: 0, unlocked: 0, unknown: 0 },
+        scripts: { locked: 0, unlocked: 0, unknown: 0 },
+    };
     for (const s of tx) {
         byLock.all[s.lock_status!]++;
         byLock[s.file.startsWith('src/') ? 'src' : 'scripts'][s.lock_status!]++;
@@ -1827,9 +2170,11 @@ function assemble(c: Census, r: CensusResult, manual: any | null, manualPath: st
         method: {
             summary:
                 'TypeScript 5.8.3 type-checker census over a git archive snapshot of src/ and scripts/ at audited_sha (tsconfig.json root files plus scripts/**/*.ts; node_modules = per-entry junctions, type information only, nothing executed). Every CallExpression is classified by the TYPE of its receiver; contract runners and ABIs are traced to their constructions; lock status follows reference chains through the TypeScript language service (findReferences), cycle-safe, and requires every hop to be awaited or returned.',
-            tx_signing: 'sendTransaction/signTransaction on a Signer type, and on any other receiver type (delegated.*, CR-08); ContractFactory.deploy; state-changing contract method calls and .send on a Signer-runner Contract; Flashbots signBundle/sendBundle/sendRawBundle/sendPrivateTransaction; in-program rawSendBundle/sendRawBundle; unresolved receivers (type_unresolved, lock unknown)',
+            tx_signing:
+                'sendTransaction/signTransaction on a Signer type, and on any other receiver type (delegated.*, CR-08); ContractFactory.deploy; state-changing contract method calls and .send on a Signer-runner Contract; Flashbots signBundle/sendBundle/sendRawBundle/sendPrivateTransaction; in-program rawSendBundle/sendRawBundle; unresolved receivers (type_unresolved, lock unknown)',
             message_signing: 'signMessage/signTypedData on a Signer (no nonce; never a D-NONCE-AUTHORITY-ALL violation)',
-            excluded: 'view/pure ABI fragments, .staticCall/.estimateGas/.populateTransaction, getDeployTransaction (census), and auditor exclusions with evidence (manual inventory)',
+            excluded:
+                'view/pure ABI fragments, .staticCall/.estimateGas/.populateTransaction, getDeployTransaction (census), and auditor exclusions with evidence (manual inventory)',
             lock: 'locked lexical = the site function is the op of withNonceLock; locked transitive = every reference chain ends in such an op with every hop awaited/returned; unlocked = a chain reaches module top level, an event/route callback or an exported function with no in-program caller; unknown = unresolved type, unfollowable callback/value use, un-awaited hop, no reference',
             in_process_only: 'the lock is per process; a script is a separate process with its own lock (AUD-SCRIPTS-002)',
             program: r.program,
@@ -1930,7 +2275,10 @@ const deadEntryKey = (e: { file: string; function: string; call: string }): stri
 function recommendsDeleting(recommendation: unknown, fn: string): boolean {
     if (typeof recommendation !== 'string') return false;
     const esc = fn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return /\b(delete|deletes|deleted|deleting|remove|removes|removed|removing)\b/i.test(recommendation) && new RegExp(`(?<![A-Za-z0-9_$.])${esc}(?![A-Za-z0-9_$])`).test(recommendation);
+    return (
+        /\b(delete|deletes|deleted|deleting|remove|removes|removed|removing)\b/i.test(recommendation) &&
+        new RegExp(`(?<![A-Za-z0-9_$.])${esc}(?![A-Za-z0-9_$])`).test(recommendation)
+    );
 }
 
 interface GateRun {
@@ -1968,7 +2316,8 @@ function parseExceptions(raw: unknown, where: string): { ex: Exceptions | null; 
         bad('not a JSON object');
         return { ex: null, problems };
     }
-    for (const k of Object.keys(raw)) if (!['description', 'floor', 'unlocked', 'excluded', 'dead'].includes(k)) bad(`unknown top-level key ${JSON.stringify(k)}`);
+    for (const k of Object.keys(raw))
+        if (!['description', 'floor', 'unlocked', 'excluded', 'dead'].includes(k)) bad(`unknown top-level key ${JSON.stringify(k)}`);
     if (raw.dead !== undefined && !Array.isArray(raw.dead)) bad('dead must be an array');
     if (raw.description !== undefined && typeof raw.description !== 'string') bad('description must be a string');
     if (!posInt(raw.floor)) bad('floor must be a positive integer');
@@ -1989,7 +2338,8 @@ function parseExceptions(raw: unknown, where: string): { ex: Exceptions | null; 
         const at = `unlocked[${i}]`;
         if (!isObj(e)) return bad(`${at}: not an object`);
         let ok = common(e, at, ['file', 'enclosing', 'call', 'count', 'finding_id', 'decision_ref', 'note']);
-        if (!(typeof e.finding_id === 'string' && FINDING_ID_RE.test(e.finding_id))) (bad(`${at}: finding_id must be a finding ID (AUD-<AREA>-<nnn>)`), (ok = false));
+        if (!(typeof e.finding_id === 'string' && FINDING_ID_RE.test(e.finding_id)))
+            (bad(`${at}: finding_id must be a finding ID (AUD-<AREA>-<nnn>)`), (ok = false));
         let refs: string[] = [];
         const dr = e.decision_ref;
         if (dr === undefined || dr === '' || (Array.isArray(dr) && dr.length === 0)) refs = [];
@@ -1997,8 +2347,19 @@ function parseExceptions(raw: unknown, where: string): { ex: Exceptions | null; 
         else if (Array.isArray(dr) && dr.every(nonEmpty)) refs = dr as string[];
         else (bad(`${at}: decision_ref must be a record ID or an array of record IDs`), (ok = false));
         if (!ok) return;
-        const entry: UnlockedEntry = { file: e.file as string, enclosing: e.enclosing as string, call: e.call as string, count: e.count as number, finding_id: e.finding_id as string, decision_ref: refs };
-        if (!refs.length) problems.push({ code: 'missing-decision-ref', message: `${at} ${entryKey(entry)} (${entry.finding_id}) has no decision_ref: an unlocked signing site may be listed only under an operator decision (AC-53)` });
+        const entry: UnlockedEntry = {
+            file: e.file as string,
+            enclosing: e.enclosing as string,
+            call: e.call as string,
+            count: e.count as number,
+            finding_id: e.finding_id as string,
+            decision_ref: refs,
+        };
+        if (!refs.length)
+            problems.push({
+                code: 'missing-decision-ref',
+                message: `${at} ${entryKey(entry)} (${entry.finding_id}) has no decision_ref: an unlocked signing site may be listed only under an operator decision (AC-53)`,
+            });
         unlocked.push(entry);
     });
     const excluded: ExcludedEntry[] = [];
@@ -2009,21 +2370,38 @@ function parseExceptions(raw: unknown, where: string): { ex: Exceptions | null; 
         if (!nonEmpty(e.reason)) (bad(`${at}: reason must be a non-empty string`), (ok = false));
         if (!nonEmpty(e.evidence_ref)) (bad(`${at}: evidence_ref must be a non-empty string`), (ok = false));
         if (!ok) return;
-        excluded.push({ file: e.file as string, enclosing: e.enclosing as string, call: e.call as string, count: e.count as number, reason: e.reason as string, evidence_ref: e.evidence_ref as string });
+        excluded.push({
+            file: e.file as string,
+            enclosing: e.enclosing as string,
+            call: e.call as string,
+            count: e.count as number,
+            reason: e.reason as string,
+            evidence_ref: e.evidence_ref as string,
+        });
     });
     const dead: DeadEntry[] = [];
     ((raw.dead ?? []) as unknown[]).forEach((e, i) => {
         const at = `dead[${i}]`;
         if (!isObj(e)) return bad(`${at}: not an object`);
         let ok = true;
-        for (const k of Object.keys(e)) if (!['file', 'function', 'call', 'count', 'finding_id', 'reason', 'note'].includes(k)) (bad(`${at}: unknown key ${JSON.stringify(k)}`), (ok = false));
+        for (const k of Object.keys(e))
+            if (!['file', 'function', 'call', 'count', 'finding_id', 'reason', 'note'].includes(k))
+                (bad(`${at}: unknown key ${JSON.stringify(k)}`), (ok = false));
         for (const k of ['file', 'function', 'call', 'reason']) if (!nonEmpty(e[k])) (bad(`${at}: ${k} must be a non-empty string`), (ok = false));
         if (nonEmpty(e.file) && !/^(src|scripts)\//.test(e.file)) (bad(`${at}: file must be under src/ or scripts/`), (ok = false));
         if (!posInt(e.count)) (bad(`${at}: count must be a positive integer`), (ok = false));
-        if (!(typeof e.finding_id === 'string' && FINDING_ID_RE.test(e.finding_id))) (bad(`${at}: finding_id must be a finding ID (AUD-<AREA>-<NNN>)`), (ok = false));
+        if (!(typeof e.finding_id === 'string' && FINDING_ID_RE.test(e.finding_id)))
+            (bad(`${at}: finding_id must be a finding ID (AUD-<AREA>-<NNN>)`), (ok = false));
         if (e.note !== undefined && typeof e.note !== 'string') (bad(`${at}: note must be a string`), (ok = false));
         if (!ok) return;
-        dead.push({ file: e.file as string, function: e.function as string, call: e.call as string, count: e.count as number, finding_id: e.finding_id as string, reason: e.reason as string });
+        dead.push({
+            file: e.file as string,
+            function: e.function as string,
+            call: e.call as string,
+            count: e.count as number,
+            finding_id: e.finding_id as string,
+            reason: e.reason as string,
+        });
     });
     const deadKeys = dead.map(deadEntryKey);
     deadKeys.forEach((k, i) => {
@@ -2031,7 +2409,10 @@ function parseExceptions(raw: unknown, where: string): { ex: Exceptions | null; 
         if (i > 0 && !(deadKeys[i - 1] < k)) bad(`dead: entries must be sorted by key (file|function|call); ${k} comes after ${deadKeys[i - 1]}`);
     });
     const seen = new Set<string>();
-    for (const [list, name] of [[unlocked, 'unlocked'], [excluded, 'excluded']] as const) {
+    for (const [list, name] of [
+        [unlocked, 'unlocked'],
+        [excluded, 'excluded'],
+    ] as const) {
         const keys = list.map(entryKey);
         keys.forEach((k, i) => {
             if (seen.has(k)) bad(`${name}: key ${k} is listed twice`);
@@ -2050,7 +2431,10 @@ function loadExceptions(root: string): { ex: Exceptions | null; problems: Proble
     try {
         raw = JSON.parse(fs.readFileSync(p, 'utf8'));
     } catch (e) {
-        return { ex: null, problems: [{ code: 'bad-exceptions-file', message: `${EXCEPTIONS_REL} is not valid JSON: ${e instanceof Error ? e.message : String(e)}` }] };
+        return {
+            ex: null,
+            problems: [{ code: 'bad-exceptions-file', message: `${EXCEPTIONS_REL} is not valid JSON: ${e instanceof Error ? e.message : String(e)}` }],
+        };
     }
     return parseExceptions(raw, EXCEPTIONS_REL);
 }
@@ -2085,8 +2469,12 @@ function isProtectedPath(root: string, file: string): boolean {
 /** Build the census program over a checkout. Refuses a program holding .env or a data/ file. */
 function runCensus(root: string): GateRun {
     const census = new Census(root, 'worktree');
-    const held = census.program.getSourceFiles().map((sf) => sf.fileName).filter((f) => isProtectedPath(census.root, f));
-    if (held.length) throw new UsageError(`the census program holds ${held.join(', ')}; it may read only TypeScript sources and type information, never .env or data/`);
+    const held = census.program
+        .getSourceFiles()
+        .map((sf) => sf.fileName)
+        .filter((f) => isProtectedPath(census.root, f));
+    if (held.length)
+        throw new UsageError(`the census program holds ${held.join(', ')}; it may read only TypeScript sources and type information, never .env or data/`);
     return { census, result: census.run() };
 }
 
@@ -2121,20 +2509,43 @@ function evaluateGate(root: string, run: GateRun, ex: Exceptions): { problems: P
     const prog = result.program;
     // Work on copies: the census result is never changed, so one run can be evaluated against several lists.
     const sites = result.sites.map((s) => ({ ...s }));
-    const summary: GateSummary = { tx_signing: 0, locked: 0, unlocked: 0, unknown: 0, dead: 0, excluded_by_auditor: 0, excluded_by_census: 0, message_signing: 0, src_files: prog.src_files, script_files: prog.script_files, floor: ex.floor };
+    const summary: GateSummary = {
+        tx_signing: 0,
+        locked: 0,
+        unlocked: 0,
+        unknown: 0,
+        dead: 0,
+        excluded_by_auditor: 0,
+        excluded_by_census: 0,
+        message_signing: 0,
+        src_files: prog.src_files,
+        script_files: prog.script_files,
+        floor: ex.floor,
+    };
     // AC-53: every listed unlocked site names a registered finding and decision records that cover it.
     for (const e of ex.unlocked) {
         const k = entryKey(e);
-        if (!findingRegistered(root, e.finding_id)) problems.push({ code: 'finding-not-found', message: `unlocked ${k}: finding ${e.finding_id} has no record .planning/audit/findings/${e.finding_id}.json` });
+        if (!findingRegistered(root, e.finding_id))
+            problems.push({
+                code: 'finding-not-found',
+                message: `unlocked ${k}: finding ${e.finding_id} has no record .planning/audit/findings/${e.finding_id}.json`,
+            });
         for (const ref of e.decision_ref) {
             const rec = resolveRecord(root, ref);
             if ('error' in rec) problems.push({ code: 'decision-not-found', message: `unlocked ${k}: decision_ref ${ref} does not resolve (${rec.error})` });
-            else if (!rec.covers.has(e.finding_id)) problems.push({ code: 'decision-does-not-cover', message: `unlocked ${k}: decision_ref ${ref} (${rec.where}) does not list ${e.finding_id} in items, resolved_items or findings` });
+            else if (!rec.covers.has(e.finding_id))
+                problems.push({
+                    code: 'decision-does-not-cover',
+                    message: `unlocked ${k}: decision_ref ${ref} (${rec.where}) does not list ${e.finding_id} in items, resolved_items or findings`,
+                });
         }
     }
     // AC-36: a scan that checked nothing is a failure, never a pass.
     if (prog.src_files === 0 || prog.script_files === 0) {
-        problems.push({ code: 'no-files', message: `the census program has ${prog.src_files} src/ files and ${prog.script_files} scripts/ files; a scan that finds no files checked nothing` });
+        problems.push({
+            code: 'no-files',
+            message: `the census program has ${prog.src_files} src/ files and ${prog.script_files} scripts/ files; a scan that finds no files checked nothing`,
+        });
         return { problems, summary, sites };
     }
     // Every JavaScript or TypeScript source file under src/ and scripts/ (.ts .tsx .mts .cts .js
@@ -2143,12 +2554,20 @@ function evaluateGate(root: string, run: GateRun, ex: Exceptions): { problems: P
     const onDisk: string[] = [];
     walkSources(path.join(census.root, 'src'), onDisk);
     walkSources(path.join(census.root, 'scripts'), onDisk);
-    for (const f of onDisk.map((x) => census.rel(x)).sort()) if (!audited.has(f)) problems.push({ code: 'file-not-audited', message: `${f} is not in the census program (tsconfig.json include does not cover it), so its signing sites are not checked` });
+    for (const f of onDisk.map((x) => census.rel(x)).sort())
+        if (!audited.has(f))
+            problems.push({
+                code: 'file-not-audited',
+                message: `${f} is not in the census program (tsconfig.json include does not cover it), so its signing sites are not checked`,
+            });
     const counted = sites.filter((s) => s.kind === 'tx-signing' && !s.excluded);
     summary.excluded_by_census = sites.filter((s) => s.excluded && s.excluded_by === 'census').length;
     summary.message_signing = sites.filter((s) => s.kind === 'message-signing').length;
     if (counted.length === 0) {
-        problems.push({ code: 'no-sites', message: `the census found ${sites.length} sites and no transaction-signing site in ${prog.src_files} src/ and ${prog.script_files} scripts/ files; a scan that finds no signing site checked nothing` });
+        problems.push({
+            code: 'no-sites',
+            message: `the census found ${sites.length} sites and no transaction-signing site in ${prog.src_files} src/ and ${prog.script_files} scripts/ files; a scan that finds no signing site checked nothing`,
+        });
         return { problems, summary, sites };
     }
     // Auditor exclusions (F3): only a contract call whose mutability the census could not read.
@@ -2156,16 +2575,28 @@ function evaluateGate(root: string, run: GateRun, ex: Exceptions): { problems: P
         const k = entryKey(e);
         const matches = counted.filter((s) => siteKey(s) === k);
         if (matches.length !== e.count)
-            problems.push({ code: 'stale-excluded', message: `excluded ${k}: listed count ${e.count}, the census finds ${matches.length} counted site(s) at this key${matches.length ? ` (${matches.map((s) => `${s.file}:${s.line}`).join(', ')})` : ''}; correct or remove the entry` });
+            problems.push({
+                code: 'stale-excluded',
+                message: `excluded ${k}: listed count ${e.count}, the census finds ${matches.length} counted site(s) at this key${matches.length ? ` (${matches.map((s) => `${s.file}:${s.line}`).join(', ')})` : ''}; correct or remove the entry`,
+            });
         const evPath = insideRoot(census.root, e.evidence_ref);
         const ev = evPath ? readJsonOrNull(evPath) : null;
         const evSites = isObj(ev) && Array.isArray(ev.sites) ? (ev.sites as unknown[]) : [];
-        const cited = evSites.some((m) => isObj(m) && m.file === e.file && m.api === e.call && isObj(m.exclude) && nonEmpty(m.exclude.reason) && nonEmpty(m.exclude.evidence));
-        if (!cited) problems.push({ code: 'excluded-evidence', message: `excluded ${k}: evidence_ref ${e.evidence_ref} ${evPath ? (ev === null ? 'is missing or not JSON' : 'has no manual-inventory site excluding this file and call') : 'is not a path inside the repo'}` });
+        const cited = evSites.some(
+            (m) => isObj(m) && m.file === e.file && m.api === e.call && isObj(m.exclude) && nonEmpty(m.exclude.reason) && nonEmpty(m.exclude.evidence),
+        );
+        if (!cited)
+            problems.push({
+                code: 'excluded-evidence',
+                message: `excluded ${k}: evidence_ref ${e.evidence_ref} ${evPath ? (ev === null ? 'is missing or not JSON' : 'has no manual-inventory site excluding this file and call') : 'is not a path inside the repo'}`,
+            });
         for (const s of matches) {
             const unreadable = /^contract\./.test(s.api) && (s.mutability === 'unresolved' || s.mutability === 'not-in-abi');
             if (!unreadable) {
-                problems.push({ code: 'excluded-state-changing', message: `excluded ${k}: ${s.file}:${s.line} ${s.api} is a site the census reads as signing (mutability ${s.mutability ?? 'n/a'}); only a contract call whose ABI the census cannot read may be excluded` });
+                problems.push({
+                    code: 'excluded-state-changing',
+                    message: `excluded ${k}: ${s.file}:${s.line} ${s.api} is a site the census reads as signing (mutability ${s.mutability ?? 'n/a'}); only a contract call whose ABI the census cannot read may be excluded`,
+                });
                 continue;
             }
             s.excluded = true;
@@ -2180,24 +2611,39 @@ function evaluateGate(root: string, run: GateRun, ex: Exceptions): { problems: P
         let ok = true;
         const rec = readJsonOrNull(path.join(root, '.planning', 'audit', 'findings', `${e.finding_id}.json`));
         if (!isObj(rec) || rec.id !== e.finding_id) {
-            problems.push({ code: 'finding-not-found', message: `dead ${k}: finding ${e.finding_id} has no record .planning/audit/findings/${e.finding_id}.json` });
+            problems.push({
+                code: 'finding-not-found',
+                message: `dead ${k}: finding ${e.finding_id} has no record .planning/audit/findings/${e.finding_id}.json`,
+            });
             ok = false;
         } else if (!recommendsDeleting(rec.recommendation, e.function)) {
-            problems.push({ code: 'dead-finding-does-not-name', message: `dead ${k}: the recommendation of ${e.finding_id} does not name ${e.function} for deletion (it must say delete or remove and name the function): ${JSON.stringify(String(rec.recommendation ?? '').slice(0, 160))}` });
+            problems.push({
+                code: 'dead-finding-does-not-name',
+                message: `dead ${k}: the recommendation of ${e.finding_id} does not name ${e.function} for deletion (it must say delete or remove and name the function): ${JSON.stringify(String(rec.recommendation ?? '').slice(0, 160))}`,
+            });
             ok = false;
         }
         const matches = counted.filter((s) => !s.excluded && s.file === e.file && s.api === e.call && census.deadFunctionOf(s)?.name === e.function);
         if (!matches.length) {
-            problems.push({ code: 'stale-dead', message: `dead ${k} (${e.finding_id}): the census finds no ${e.call} site in ${e.function} (${census.moduleFunctionExists(e.file, e.function) ? 'the function remains but the site is gone' : 'the function is gone'}); remove the entry, and lower the floor in a commit naming ${e.finding_id} (AC-34)` });
+            problems.push({
+                code: 'stale-dead',
+                message: `dead ${k} (${e.finding_id}): the census finds no ${e.call} site in ${e.function} (${census.moduleFunctionExists(e.file, e.function) ? 'the function remains but the site is gone' : 'the function is gone'}); remove the entry, and lower the floor in a commit naming ${e.finding_id} (AC-34)`,
+            });
             continue;
         }
         if (matches.length !== e.count) {
-            problems.push({ code: 'dead-count', message: `dead ${k} (${e.finding_id}): listed count ${e.count}, the census finds ${matches.length} site(s) (${matches.map((s) => `${s.file}:${s.line}`).join(', ')})` });
+            problems.push({
+                code: 'dead-count',
+                message: `dead ${k} (${e.finding_id}): listed count ${e.count}, the census finds ${matches.length} site(s) (${matches.map((s) => `${s.file}:${s.line}`).join(', ')})`,
+            });
             ok = false;
         }
         const fns = [...new Set(matches.map((s) => census.deadFunctionOf(s)!.fn))];
         if (fns.length !== 1) {
-            problems.push({ code: 'dead-unprovable', message: `dead ${k}: ${fns.length} functions in ${e.file} go by the name ${e.function}; the entry cannot say which one is dead` });
+            problems.push({
+                code: 'dead-unprovable',
+                message: `dead ${k}: ${fns.length} functions in ${e.file} go by the name ${e.function}; the entry cannot say which one is dead`,
+            });
             ok = false;
         } else {
             const proof = census.unreachableProof(fns[0]);
@@ -2205,7 +2651,10 @@ function evaluateGate(root: string, run: GateRun, ex: Exceptions): { problems: P
                 problems.push({ code: 'dead-unprovable', message: `dead ${k}: ${proof.unprovable}` });
                 ok = false;
             } else if (proof.reachable.length) {
-                problems.push({ code: 'dead-reachable', message: `dead ${k} (${e.finding_id}): ${e.function} is reachable: ${proof.reachable.join('; ')}; a reachable signing site must be locked, not listed as dead` });
+                problems.push({
+                    code: 'dead-reachable',
+                    message: `dead ${k} (${e.finding_id}): ${e.function} is reachable: ${proof.reachable.join('; ')}; a reachable signing site must be locked, not listed as dead`,
+                });
                 ok = false;
             }
         }
@@ -2220,7 +2669,10 @@ function evaluateGate(root: string, run: GateRun, ex: Exceptions): { problems: P
     for (const s of live) summary[s.lock_status === 'locked' ? 'locked' : s.lock_status === 'unlocked' ? 'unlocked' : 'unknown']++;
     // F3: unknown is never counted as locked or excluded.
     for (const s of live.filter((x) => x.lock_status !== 'locked' && x.lock_status !== 'unlocked'))
-        problems.push({ code: 'unknown-lock', message: `${s.file}:${s.line} ${s.api} in ${s.enclosing}: lock status ${s.lock_status ?? 'none'}${s.reason ? ` (${s.reason})` : ''}; the census must prove a signing site locked or unlocked` });
+        problems.push({
+            code: 'unknown-lock',
+            message: `${s.file}:${s.line} ${s.api} in ${s.enclosing}: lock status ${s.lock_status ?? 'none'}${s.reason ? ` (${s.reason})` : ''}; the census must prove a signing site locked or unlocked`,
+        });
     // AC-32 / AC-35: the unlocked set equals the list, by key and count.
     const byKey = new Map<string, Site[]>();
     for (const s of live.filter((x) => x.lock_status === 'unlocked')) byKey.set(siteKey(s), [...(byKey.get(siteKey(s)) ?? []), s]);
@@ -2230,17 +2682,29 @@ function evaluateGate(root: string, run: GateRun, ex: Exceptions): { problems: P
         const got = byKey.get(k) ?? [];
         const lockedNow = live.filter((s) => siteKey(s) === k && s.lock_status === 'locked').length;
         if (got.length < e.count)
-            problems.push({ code: 'stale-unlocked', message: `unlocked ${k} (${e.finding_id}): listed count ${e.count}, the census finds ${got.length} unlocked site(s) at this key${lockedNow ? ` and ${lockedNow} now locked` : ''}; a fixed or removed site must come off the list (lower count or remove the entry)` });
+            problems.push({
+                code: 'stale-unlocked',
+                message: `unlocked ${k} (${e.finding_id}): listed count ${e.count}, the census finds ${got.length} unlocked site(s) at this key${lockedNow ? ` and ${lockedNow} now locked` : ''}; a fixed or removed site must come off the list (lower count or remove the entry)`,
+            });
         else if (got.length > e.count)
-            problems.push({ code: 'surplus-unlocked', message: `unlocked ${k} (${e.finding_id}): listed count ${e.count}, the census finds ${got.length} unlocked sites (${got.map((s) => `${s.file}:${s.line}`).join(', ')}); a new unlocked signing site must go through withNonceLock` });
+            problems.push({
+                code: 'surplus-unlocked',
+                message: `unlocked ${k} (${e.finding_id}): listed count ${e.count}, the census finds ${got.length} unlocked sites (${got.map((s) => `${s.file}:${s.line}`).join(', ')}); a new unlocked signing site must go through withNonceLock`,
+            });
     }
     for (const [k, sites] of byKey)
         if (!listed.has(k))
             for (const s of sites)
-                problems.push({ code: 'surplus-unlocked', message: `${s.file}:${s.line} ${s.api} in ${s.enclosing} is an unlocked signing site not on the list (${(s.chains[0] ?? []).slice(-1)[0] ?? s.reason ?? 'no chain'}); it must go through withNonceLock` });
+                problems.push({
+                    code: 'surplus-unlocked',
+                    message: `${s.file}:${s.line} ${s.api} in ${s.enclosing} is an unlocked signing site not on the list (${(s.chains[0] ?? []).slice(-1)[0] ?? s.reason ?? 'no chain'}); it must go through withNonceLock`,
+                });
     // AC-33: the floor.
     if (remaining.length < ex.floor)
-        problems.push({ code: 'below-floor', message: `${remaining.length} transaction-signing sites, below the floor of ${ex.floor}; if a finding's fix removed a site, lower the floor in a commit that names that finding (AC-34)` });
+        problems.push({
+            code: 'below-floor',
+            message: `${remaining.length} transaction-signing sites, below the floor of ${ex.floor}; if a finding's fix removed a site, lower the floor in a commit that names that finding (AC-34)`,
+        });
     return { problems, summary, sites };
 }
 
@@ -2309,16 +2773,47 @@ function baseGateExceptions(): Record<string, unknown> {
         floor: 23,
         unlocked: [
             { file: 'scripts/tool.ts', enclosing: 'main', call: 'signer.sendTransaction', count: 2, finding_id: 'AUD-FIX-002', decision_ref: ['OD-90'] },
-            { file: 'src/legacy.ts', enclosing: 'simulateSell', call: 'signer.sendTransaction', count: 1, finding_id: 'AUD-FIX-001', decision_ref: ['ESC-FIX-01'] },
+            {
+                file: 'src/legacy.ts',
+                enclosing: 'simulateSell',
+                call: 'signer.sendTransaction',
+                count: 1,
+                finding_id: 'AUD-FIX-001',
+                decision_ref: ['ESC-FIX-01'],
+            },
         ],
-        excluded: [{ file: 'scripts/tool.ts', enclosing: 'main', call: 'contract.getPair', count: 1, reason: 'getPair is a view function', evidence_ref: MANUAL_INVENTORY_REL }],
+        excluded: [
+            {
+                file: 'scripts/tool.ts',
+                enclosing: 'main',
+                call: 'contract.getPair',
+                count: 1,
+                reason: 'getPair is a view function',
+                evidence_ref: MANUAL_INVENTORY_REL,
+            },
+        ],
     };
 }
 
 /** The base fixture: `locked` locked sites plus the 3 listed unlocked sites and 1 excluded view call (20 locked gives 23). */
 export function baseGateFiles(locked: number): Record<string, string> {
     return {
-        'tsconfig.json': JSON.stringify({ compilerOptions: { target: 'ES2022', module: 'commonjs', moduleResolution: 'node', strict: true, esModuleInterop: true, skipLibCheck: true, types: [] }, include: ['src/**/*'] }, null, 2),
+        'tsconfig.json': JSON.stringify(
+            {
+                compilerOptions: {
+                    target: 'ES2022',
+                    module: 'commonjs',
+                    moduleResolution: 'node',
+                    strict: true,
+                    esModuleInterop: true,
+                    skipLibCheck: true,
+                    types: [],
+                },
+                include: ['src/**/*'],
+            },
+            null,
+            2,
+        ),
         [LOCK_MODULE_REL]: FIXTURE_LOCK,
         'src/locked.ts': lockedSitesSource(locked),
         'src/legacy.ts': GATE_LEGACY_UNLOCKED,
@@ -2329,13 +2824,25 @@ export function baseGateFiles(locked: number): Record<string, string> {
         '.planning/audit/escalations/ESC-FIX-01.json': JSON.stringify({ id: 'ESC-FIX-01', items: ['AUD-FIX-001'], resolved_items: [] }),
         '.planning/audit/decisions/OD-90.json': JSON.stringify({ id: 'OD-90', findings: ['AUD-FIX-002'] }),
         '.planning/audit/decisions/OD-91.json': JSON.stringify({ id: 'OD-91', findings: ['AUD-OTHER-009'] }),
-        [MANUAL_INVENTORY_REL]: JSON.stringify({ sites: [{ file: 'scripts/tool.ts', line: 14, api: 'contract.getPair', kind: 'tx-signing', note: 'fixture view call', exclude: { reason: 'getPair is a view function', evidence: 'fixture' } }] }),
+        [MANUAL_INVENTORY_REL]: JSON.stringify({
+            sites: [
+                {
+                    file: 'scripts/tool.ts',
+                    line: 14,
+                    api: 'contract.getPair',
+                    kind: 'tx-signing',
+                    note: 'fixture view call',
+                    exclude: { reason: 'getPair is a view function', evidence: 'fixture' },
+                },
+            ],
+        }),
     };
 }
 
 /** Write a fixture project (files: relative path -> text, or null to leave a path out) with node_modules/ethers as a junction to the repo's. */
 export function writeFixture(files: Record<string, string | null>): string {
-    if (!fs.existsSync(path.join(REPO_NODE_MODULES, 'ethers', 'package.json'))) throw new UsageError(`self-test: ethers types not found under ${REPO_NODE_MODULES}`);
+    if (!fs.existsSync(path.join(REPO_NODE_MODULES, 'ethers', 'package.json')))
+        throw new UsageError(`self-test: ethers types not found under ${REPO_NODE_MODULES}`);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'signing-census-gate-'));
     fs.mkdirSync(path.join(dir, 'node_modules'));
     fs.symlinkSync(path.join(REPO_NODE_MODULES, 'ethers'), path.join(dir, 'node_modules', 'ethers'), IS_WIN ? 'junction' : 'dir');
@@ -2360,7 +2867,13 @@ function expectCodes(name: string, problems: Problem[], expected: ProblemCode[],
     const want = [...new Set(expected)].sort();
     const ok = JSON.stringify(got) === JSON.stringify(want);
     const lines = problems.map((p) => `[${p.code}] ${p.message}`).join(' | ');
-    return { name, ok, detail: ok ? `${want.length ? `fails with ${want.join(', ')}` : 'passes'}${extra ? `; ${extra}` : ''}` : `expected [${want.join(', ')}], got [${got.join(', ')}]: ${lines || 'no problems'}` };
+    return {
+        name,
+        ok,
+        detail: ok
+            ? `${want.length ? `fails with ${want.join(', ')}` : 'passes'}${extra ? `; ${extra}` : ''}`
+            : `expected [${want.join(', ')}], got [${got.join(', ')}]: ${lines || 'no problems'}`,
+    };
 }
 
 export function gateOnRoot(root: string): { problems: Problem[]; summary: GateSummary | null; run: GateRun | null } {
@@ -2414,7 +2927,9 @@ function caseFlag7(): CaseOutcome {
             for (const [n, f] of saved) mod[n] = f;
         }
         const protectedHits = [...new Set(touched.filter((p) => isProtectedPath(dir, p)).map((p) => posix(path.relative(dir, path.resolve(dir, p)))))];
-        const sawSources = ['src/locked.ts', 'scripts/tool.ts', EXCEPTIONS_REL].every((rel) => touched.some((p) => posix(path.resolve(dir, p)).toLowerCase() === posix(path.join(dir, rel)).toLowerCase()));
+        const sawSources = ['src/locked.ts', 'scripts/tool.ts', EXCEPTIONS_REL].every((rel) =>
+            touched.some((p) => posix(path.resolve(dir, p)).toLowerCase() === posix(path.join(dir, rel)).toLowerCase()),
+        );
         const roots = res.run ? res.run.census.rootNames : [];
         const nonTs = roots.filter((f) => !SOURCE_EXT_RE.test(f));
         const base = expectCodes(name, res.problems, [], `${touched.length} reads/listings recorded, none of .env or data/`);
@@ -2466,7 +2981,10 @@ function floorHistory(root: string, env?: NodeJS.ProcessEnv): FloorHistory {
     if (sh.stdout.trim() === 'true') return { shallow: true, commits: 0, trail: [], problems: [] };
     const rl = git(root, ['rev-list', '--full-history', '--reverse', 'HEAD', '--', EXCEPTIONS_REL], env);
     if (rl.status !== 0) throw new UsageError(`git rev-list failed: ${rl.stderr.trim()}`);
-    const shas = rl.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    const shas = rl.stdout
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
     for (const s of shas) if (!SHA_RE.test(s)) throw new UsageError(`git rev-list returned ${JSON.stringify(s)}, not a commit SHA`);
     const problems: Problem[] = [];
     if (!shas.length) problems.push({ code: 'history-empty', message: `no commit touches ${EXCEPTIONS_REL}; the history check checked nothing` });
@@ -2506,7 +3024,11 @@ function floorHistory(root: string, env?: NodeJS.ProcessEnv): FloorHistory {
         trail.push(`${short}:${cur}`);
         const pl = git(root, ['rev-list', '--parents', '-n', '1', sha], env);
         if (pl.status !== 0) throw new UsageError(`git rev-list --parents ${short} failed: ${pl.stderr.trim()}`);
-        const parents = pl.stdout.trim().split(/\s+/).slice(1).filter((p) => SHA_RE.test(p));
+        const parents = pl.stdout
+            .trim()
+            .split(/\s+/)
+            .slice(1)
+            .filter((p) => SHA_RE.test(p));
         const before = parents.map(floorAt).filter((v): v is number => typeof v === 'number');
         if (!before.length) continue; // the file is introduced here
         const prev = Math.min(...before);
@@ -2527,11 +3049,15 @@ function floorHistory(root: string, env?: NodeJS.ProcessEnv): FloorHistory {
 function floorHistoryMain(root: string, env?: NodeJS.ProcessEnv, say: { log: (s: string) => void; error: (s: string) => void } = console): number {
     const h = floorHistory(root, env);
     if (h.shallow) {
-        say.error(`check-signing-census --check-floor-history: ${root} is a shallow clone; the floor history needs the full history (actions/checkout fetch-depth: 0). Refusing to pass.`);
+        say.error(
+            `check-signing-census --check-floor-history: ${root} is a shallow clone; the floor history needs the full history (actions/checkout fetch-depth: 0). Refusing to pass.`,
+        );
         return 2;
     }
     for (const p of h.problems) say.error(`PROBLEM [${p.code}] ${p.message}`);
-    say.log(`check-signing-census --check-floor-history: ${h.commits} commit(s) touch ${EXCEPTIONS_REL}; floor ${h.trail.join(' -> ') || '(none)'}; ${h.problems.length} problem(s)`);
+    say.log(
+        `check-signing-census --check-floor-history: ${h.commits} commit(s) touch ${EXCEPTIONS_REL}; floor ${h.trail.join(' -> ') || '(none)'}; ${h.problems.length} problem(s)`,
+    );
     return h.problems.length ? 1 : 0;
 }
 
@@ -2732,9 +3258,22 @@ function deadFiles(opts: { src?: string | null; recommendation?: string; count?:
     return {
         ...baseGateFiles(20),
         'src/dead.ts': opts.src === undefined ? deadSource() : opts.src,
-        [DEAD_FINDING_REL]: JSON.stringify({ id: 'AUD-FIX-003', recommendation: opts.recommendation ?? 'Delete deadApprove (no caller, so no behaviour change).' }),
+        [DEAD_FINDING_REL]: JSON.stringify({
+            id: 'AUD-FIX-003',
+            recommendation: opts.recommendation ?? 'Delete deadApprove (no caller, so no behaviour change).',
+        }),
         [EXCEPTIONS_REL]: withExceptions((ex) => {
-            if (opts.entry !== false) ex.dead = [{ file: 'src/dead.ts', function: opts.fn ?? 'deadApprove', call: 'signer.sendTransaction', count: opts.count ?? 1, finding_id: 'AUD-FIX-003', reason: 'no caller; deleted by AUD-FIX-003' }];
+            if (opts.entry !== false)
+                ex.dead = [
+                    {
+                        file: 'src/dead.ts',
+                        function: opts.fn ?? 'deadApprove',
+                        call: 'signer.sendTransaction',
+                        count: opts.count ?? 1,
+                        finding_id: 'AUD-FIX-003',
+                        reason: 'no caller; deleted by AUD-FIX-003',
+                    },
+                ];
         }),
     };
 }
@@ -2745,7 +3284,12 @@ function withExceptions(mutate: (ex: Record<string, unknown> & { unlocked: Recor
     return JSON.stringify(ex, null, 2);
 }
 
-function codeCase(name: string, files: Record<string, string | null>, expected: ProblemCode[], also?: (res: ReturnType<typeof gateOnRoot>) => string | null): CaseOutcome {
+function codeCase(
+    name: string,
+    files: Record<string, string | null>,
+    expected: ProblemCode[],
+    also?: (res: ReturnType<typeof gateOnRoot>) => string | null,
+): CaseOutcome {
     const res = fixtureGate(files);
     const out = expectCodes(name, res.problems, expected);
     const extra = out.ok && also ? also(res) : null;
@@ -2759,41 +3303,105 @@ function gateCases(): CaseOutcome[] {
     try {
         const base = gateOnRoot(baseDir);
         out.push(
-            expectCodes('AC-33-exactly-23-sites-passes', base.problems, [], `23 sites (locked ${base.summary?.locked}, unlocked ${base.summary?.unlocked}, excluded ${base.summary?.excluded_by_auditor})`),
+            expectCodes(
+                'AC-33-exactly-23-sites-passes',
+                base.problems,
+                [],
+                `23 sites (locked ${base.summary?.locked}, unlocked ${base.summary?.unlocked}, excluded ${base.summary?.excluded_by_auditor})`,
+            ),
         );
-        if (base.summary?.tx_signing !== 23) out[out.length - 1] = { name: 'AC-33-exactly-23-sites-passes', ok: false, detail: `expected 23 counted sites, got ${base.summary?.tx_signing}` };
+        if (base.summary?.tx_signing !== 23)
+            out[out.length - 1] = { name: 'AC-33-exactly-23-sites-passes', ok: false, detail: `expected 23 counted sites, got ${base.summary?.tx_signing}` };
         const run = base.run;
         const listCase = (name: string, text: string, expected: ProblemCode[]): CaseOutcome => {
             const parsed = parseExceptions(JSON.parse(text), EXCEPTIONS_REL);
             const problems = [...parsed.problems, ...(parsed.ex && run ? evaluateGate(baseDir, run, parsed.ex).problems : [])];
             return expectCodes(name, problems, expected);
         };
-        out.push(listCase('AC-53-missing-decision-ref-fails', withExceptions((ex) => delete ex.unlocked[1].decision_ref), ['missing-decision-ref']));
-        out.push(listCase('AC-53-decision-record-not-covering-finding-fails', withExceptions((ex) => (ex.unlocked[1].decision_ref = ['OD-91'])), ['decision-does-not-cover']));
-        out.push(listCase('AC-53-decision-record-not-found-fails', withExceptions((ex) => (ex.unlocked[1].decision_ref = ['ESC-NOPE-99'])), ['decision-not-found']));
-        out.push(listCase('AC-53-finding-not-registered-fails', withExceptions((ex) => ((ex.unlocked[0].finding_id = 'AUD-FIX-404'), (ex.unlocked[0].decision_ref = ['OD-90']))), ['finding-not-found', 'decision-does-not-cover']));
-        out.push(listCase('F3-stale-exclusion-fails', withExceptions((ex) => (ex.excluded[0].count = 2)), ['stale-excluded']));
+        out.push(
+            listCase(
+                'AC-53-missing-decision-ref-fails',
+                withExceptions((ex) => delete ex.unlocked[1].decision_ref),
+                ['missing-decision-ref'],
+            ),
+        );
+        out.push(
+            listCase(
+                'AC-53-decision-record-not-covering-finding-fails',
+                withExceptions((ex) => (ex.unlocked[1].decision_ref = ['OD-91'])),
+                ['decision-does-not-cover'],
+            ),
+        );
+        out.push(
+            listCase(
+                'AC-53-decision-record-not-found-fails',
+                withExceptions((ex) => (ex.unlocked[1].decision_ref = ['ESC-NOPE-99'])),
+                ['decision-not-found'],
+            ),
+        );
+        out.push(
+            listCase(
+                'AC-53-finding-not-registered-fails',
+                withExceptions((ex) => ((ex.unlocked[0].finding_id = 'AUD-FIX-404'), (ex.unlocked[0].decision_ref = ['OD-90']))),
+                ['finding-not-found', 'decision-does-not-cover'],
+            ),
+        );
+        out.push(
+            listCase(
+                'F3-stale-exclusion-fails',
+                withExceptions((ex) => (ex.excluded[0].count = 2)),
+                ['stale-excluded'],
+            ),
+        );
         out.push(
             listCase(
                 'T-23-22-excluding-a-signing-site-fails',
                 withExceptions((ex) => {
                     const moved = ex.unlocked.splice(1, 1)[0];
-                    ex.excluded.push({ file: moved.file, enclosing: moved.enclosing, call: moved.call, count: 1, reason: 'claimed to be a read', evidence_ref: MANUAL_INVENTORY_REL });
+                    ex.excluded.push({
+                        file: moved.file,
+                        enclosing: moved.enclosing,
+                        call: moved.call,
+                        count: 1,
+                        reason: 'claimed to be a read',
+                        evidence_ref: MANUAL_INVENTORY_REL,
+                    });
                 }),
                 ['excluded-state-changing', 'excluded-evidence', 'surplus-unlocked'],
             ),
         );
-        out.push(listCase('exceptions-file-unsorted-fails', withExceptions((ex) => ex.unlocked.reverse()), ['bad-exceptions-file']));
-        out.push(listCase('AC-35-listed-count-above-the-code-fails', withExceptions((ex) => (ex.unlocked[0].count = 3)), ['stale-unlocked']));
+        out.push(
+            listCase(
+                'exceptions-file-unsorted-fails',
+                withExceptions((ex) => ex.unlocked.reverse()),
+                ['bad-exceptions-file'],
+            ),
+        );
+        out.push(
+            listCase(
+                'AC-35-listed-count-above-the-code-fails',
+                withExceptions((ex) => (ex.unlocked[0].count = 3)),
+                ['stale-unlocked'],
+            ),
+        );
     } finally {
         fs.rmSync(baseDir, { recursive: true, force: true });
     }
     out.push(codeCase('AC-33-22-sites-fails', baseGateFiles(19), ['below-floor']));
     out.push(
-        codeCase('AC-32-new-unlocked-site-in-src-and-scripts-fails', { ...baseGateFiles(20), 'src/newpath.ts': GATE_NEW_UNLOCKED_SRC, 'scripts/newtool.ts': GATE_NEW_UNLOCKED_SCRIPT }, ['surplus-unlocked'], (res) => {
-            const named = ['src/newpath.ts', 'scripts/newtool.ts'].filter((f) => res.problems.some((p) => p.code === 'surplus-unlocked' && p.message.startsWith(`${f}:`)));
-            return named.length === 2 && res.problems.length === 2 ? null : `expected one surplus problem for each of src/newpath.ts and scripts/newtool.ts, got ${res.problems.map((p) => p.message).join(' | ')}`;
-        }),
+        codeCase(
+            'AC-32-new-unlocked-site-in-src-and-scripts-fails',
+            { ...baseGateFiles(20), 'src/newpath.ts': GATE_NEW_UNLOCKED_SRC, 'scripts/newtool.ts': GATE_NEW_UNLOCKED_SCRIPT },
+            ['surplus-unlocked'],
+            (res) => {
+                const named = ['src/newpath.ts', 'scripts/newtool.ts'].filter((f) =>
+                    res.problems.some((p) => p.code === 'surplus-unlocked' && p.message.startsWith(`${f}:`)),
+                );
+                return named.length === 2 && res.problems.length === 2
+                    ? null
+                    : `expected one surplus problem for each of src/newpath.ts and scripts/newtool.ts, got ${res.problems.map((p) => p.message).join(' | ')}`;
+            },
+        ),
     );
     out.push(codeCase('AC-35-listed-exception-removed-fails', { ...baseGateFiles(21), 'src/legacy.ts': null }, ['stale-unlocked']));
     out.push(codeCase('AC-35-listed-exception-fixed-fails', { ...baseGateFiles(20), 'src/legacy.ts': GATE_LEGACY_FIXED }, ['stale-unlocked']));
@@ -2807,51 +3415,113 @@ function gateCases(): CaseOutcome[] {
     out.push(
         codeCase(
             'AC-36-no-sites-fails',
-            { ...baseGateFiles(20), [LOCK_MODULE_REL]: null, 'src/locked.ts': 'export const nothingSigns = 1;\n', 'src/legacy.ts': null, 'scripts/tool.ts': 'export const nothingSignsHere = 2;\n' },
+            {
+                ...baseGateFiles(20),
+                [LOCK_MODULE_REL]: null,
+                'src/locked.ts': 'export const nothingSigns = 1;\n',
+                'src/legacy.ts': null,
+                'scripts/tool.ts': 'export const nothingSignsHere = 2;\n',
+            },
             ['no-sites'],
         ),
     );
     out.push(codeCase('CR-08-delegated-send-outside-lock-fails', { ...baseGateFiles(20), 'scripts/rescue.ts': GATE_DELEGATED_SCRIPT }, ['surplus-unlocked']));
     out.push(codeCase('CR-09-method-value-outside-lock-fails', { ...baseGateFiles(20), 'scripts/approve.ts': GATE_METHOD_VALUE_SCRIPT }, ['surplus-unlocked']));
-    out.push(codeCase('WR-23-unchecked-send-outside-lock-fails', { ...baseGateFiles(20), 'scripts/unchecked.ts': GATE_UNCHECKED_SCRIPT }, ['surplus-unlocked']));
-    out.push(codeCase('WR-24-local-withNonceLock-is-not-the-lock-fails', { ...baseGateFiles(20), 'scripts/fakelock.ts': GATE_FAKE_LOCK_SCRIPT }, ['surplus-unlocked']));
+    out.push(
+        codeCase('WR-23-unchecked-send-outside-lock-fails', { ...baseGateFiles(20), 'scripts/unchecked.ts': GATE_UNCHECKED_SCRIPT }, ['surplus-unlocked']),
+    );
+    out.push(
+        codeCase('WR-24-local-withNonceLock-is-not-the-lock-fails', { ...baseGateFiles(20), 'scripts/fakelock.ts': GATE_FAKE_LOCK_SCRIPT }, [
+            'surplus-unlocked',
+        ]),
+    );
     out.push(codeCase('WR-24-lock-keyed-on-another-wallet-fails', { ...baseGateFiles(20), 'src/wrongkey.ts': GATE_WRONG_KEY_SRC }, ['unknown-lock']));
     out.push(codeCase('F3-unknown-lock-status-fails', { ...baseGateFiles(20), 'src/later.ts': GATE_UNKNOWN_SRC }, ['unknown-lock']));
     out.push(
-        codeCase('WR-25-signing-cjs-and-mts-scripts-fail', { ...baseGateFiles(20), 'scripts/rescue.cjs': GATE_CJS_SCRIPT, 'scripts/rescue2.mts': GATE_MTS_SCRIPT }, ['surplus-unlocked'], (res) => {
-            const named = ['scripts/rescue.cjs', 'scripts/rescue2.mts'].filter((f) => res.problems.some((p) => p.code === 'surplus-unlocked' && p.message.startsWith(`${f}:`)));
-            return named.length === 2 ? null : `expected a surplus problem for each of scripts/rescue.cjs and scripts/rescue2.mts, got ${res.problems.map((p) => p.message).join(' | ')}`;
-        }),
+        codeCase(
+            'WR-25-signing-cjs-and-mts-scripts-fail',
+            { ...baseGateFiles(20), 'scripts/rescue.cjs': GATE_CJS_SCRIPT, 'scripts/rescue2.mts': GATE_MTS_SCRIPT },
+            ['surplus-unlocked'],
+            (res) => {
+                const named = ['scripts/rescue.cjs', 'scripts/rescue2.mts'].filter((f) =>
+                    res.problems.some((p) => p.code === 'surplus-unlocked' && p.message.startsWith(`${f}:`)),
+                );
+                return named.length === 2
+                    ? null
+                    : `expected a surplus problem for each of scripts/rescue.cjs and scripts/rescue2.mts, got ${res.problems.map((p) => p.message).join(' | ')}`;
+            },
+        ),
     );
     const narrowed = JSON.parse(baseGateFiles(20)['tsconfig.json']) as { include: string[] };
     narrowed.include = [LOCK_MODULE_REL, 'src/locked.ts', 'src/legacy.ts'];
-    out.push(codeCase('file-outside-tsconfig-include-fails', { ...baseGateFiles(20), 'tsconfig.json': JSON.stringify(narrowed), 'src/hidden.ts': GATE_NEW_UNLOCKED_SRC }, ['file-not-audited']));
     out.push(
-        codeCase('WR-25-js-file-outside-tsconfig-include-fails', { ...baseGateFiles(20), 'tsconfig.json': JSON.stringify(narrowed), 'src/hidden.mjs': 'export const x = 1;\n' }, ['file-not-audited'], (res) =>
-            res.problems.some((p) => p.code === 'file-not-audited' && p.message.startsWith('src/hidden.mjs ')) ? null : `expected file-not-audited for src/hidden.mjs, got ${res.problems.map((p) => p.message).join(' | ')}`,
+        codeCase(
+            'file-outside-tsconfig-include-fails',
+            { ...baseGateFiles(20), 'tsconfig.json': JSON.stringify(narrowed), 'src/hidden.ts': GATE_NEW_UNLOCKED_SRC },
+            ['file-not-audited'],
+        ),
+    );
+    out.push(
+        codeCase(
+            'WR-25-js-file-outside-tsconfig-include-fails',
+            { ...baseGateFiles(20), 'tsconfig.json': JSON.stringify(narrowed), 'src/hidden.mjs': 'export const x = 1;\n' },
+            ['file-not-audited'],
+            (res) =>
+                res.problems.some((p) => p.code === 'file-not-audited' && p.message.startsWith('src/hidden.mjs '))
+                    ? null
+                    : `expected file-not-audited for src/hidden.mjs, got ${res.problems.map((p) => p.message).join(' | ')}`,
         ),
     );
     // Operator ruling on WR-24: the dead-code class.
     out.push(codeCase('WR-24-dead-site-without-an-entry-fails', deadFiles({ entry: false }), ['unknown-lock']));
     out.push(
         codeCase('WR-24-dead-entry-on-an-unreachable-function-passes', deadFiles(), [], (res) =>
-            res.summary?.dead === 1 && res.summary.tx_signing === 24 && res.summary.unknown === 0 ? null : `expected 24 sites with 1 dead (counted toward the floor) and none unknown, got ${JSON.stringify(res.summary)}`,
+            res.summary?.dead === 1 && res.summary.tx_signing === 24 && res.summary.unknown === 0
+                ? null
+                : `expected 24 sites with 1 dead (counted toward the floor) and none unknown, got ${JSON.stringify(res.summary)}`,
         ),
     );
-    out.push(codeCase('WR-24-dead-entry-on-an-exported-function-fails', deadFiles({ src: deadSource({ exported: true }) }), ['dead-reachable', 'surplus-unlocked']));
-    out.push(codeCase('WR-24-dead-entry-on-a-function-in-an-export-list-fails', deadFiles({ src: deadSource({ exportList: true }) }), ['dead-reachable', 'unknown-lock']));
-    out.push(codeCase('WR-24-dead-entry-on-a-function-with-a-caller-fails', deadFiles({ src: deadSource({ caller: true }) }), ['dead-reachable', 'surplus-unlocked']));
+    out.push(
+        codeCase('WR-24-dead-entry-on-an-exported-function-fails', deadFiles({ src: deadSource({ exported: true }) }), ['dead-reachable', 'surplus-unlocked']),
+    );
+    out.push(
+        codeCase('WR-24-dead-entry-on-a-function-in-an-export-list-fails', deadFiles({ src: deadSource({ exportList: true }) }), [
+            'dead-reachable',
+            'unknown-lock',
+        ]),
+    );
+    out.push(
+        codeCase('WR-24-dead-entry-on-a-function-with-a-caller-fails', deadFiles({ src: deadSource({ caller: true }) }), [
+            'dead-reachable',
+            'surplus-unlocked',
+        ]),
+    );
     out.push(codeCase('WR-24-dead-entry-whose-function-was-removed-fails', deadFiles({ src: null }), ['stale-dead']));
-    out.push(codeCase('WR-24-dead-entry-assigned-to-module-exports-fails', deadFiles({ src: `${deadSource()}
+    out.push(
+        codeCase(
+            'WR-24-dead-entry-assigned-to-module-exports-fails',
+            deadFiles({
+                src: `${deadSource()}
 declare const module: { exports: Record<string, unknown> };
 module.exports.deadApprove = deadApprove;
-` }), ['dead-reachable', 'unknown-lock']));
+`,
+            }),
+            ['dead-reachable', 'unknown-lock'],
+        ),
+    );
     out.push(codeCase('WR-24-dead-entry-whose-count-differs-fails', deadFiles({ count: 2 }), ['dead-count', 'unknown-lock']));
-    out.push(codeCase('WR-24-dead-entry-whose-finding-does-not-name-the-function-fails', deadFiles({ recommendation: 'Delete simulateSell and its import (no caller).' }), ['dead-finding-does-not-name', 'unknown-lock']));
+    out.push(
+        codeCase(
+            'WR-24-dead-entry-whose-finding-does-not-name-the-function-fails',
+            deadFiles({ recommendation: 'Delete simulateSell and its import (no caller).' }),
+            ['dead-finding-does-not-name', 'unknown-lock'],
+        ),
+    );
     out.push(
         codeCase(
             'WR-24-dead-entry-on-a-class-method-is-unprovable-and-fails',
-            deadFiles({ src: `import { Wallet } from 'ethers';
+            deadFiles({
+                src: `import { Wallet } from 'ethers';
 
 declare const wallet: Wallet;
 ${GATE_TX}
@@ -2862,7 +3532,10 @@ class Holder {
     }
 }
 void Holder;
-`, fn: 'Holder.deadApprove', recommendation: 'Delete Holder.deadApprove (no caller).' }),
+`,
+                fn: 'Holder.deadApprove',
+                recommendation: 'Delete Holder.deadApprove (no caller).',
+            }),
             ['dead-unprovable', 'unknown-lock'],
         ),
     );
@@ -2896,12 +3569,28 @@ function historyRepo(steps: { floor: number | null; message: string }[]): { dir:
             fs.writeFileSync(p, JSON.stringify({ floor: s.floor, unlocked: [], excluded: [] }, null, 2));
             must(['add', '--', EXCEPTIONS_REL]);
         }
-        must(['-c', 'user.name=census-selftest', '-c', 'user.email=census-selftest@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', s.message]);
+        must([
+            '-c',
+            'user.name=census-selftest',
+            '-c',
+            'user.email=census-selftest@example.invalid',
+            '-c',
+            'commit.gpgsign=false',
+            'commit',
+            '-q',
+            '-m',
+            s.message,
+        ]);
     }
     return { dir, env, cleanup };
 }
 
-function historyCase(name: string, steps: { floor: number | null; message: string }[], expected: ProblemCode[], check?: (h: FloorHistory) => string | null): CaseOutcome {
+function historyCase(
+    name: string,
+    steps: { floor: number | null; message: string }[],
+    expected: ProblemCode[],
+    check?: (h: FloorHistory) => string | null,
+): CaseOutcome {
     const repo = historyRepo(steps);
     try {
         const h = floorHistory(repo.dir, repo.env);
@@ -2923,24 +3612,52 @@ function historyCases(): CaseOutcome[] {
     ];
     out.push(historyCase('AC-34-floor-drop-naming-its-finding-passes', named, [], (h) => (h.commits === 3 ? null : `expected 3 commits, got ${h.commits}`)));
     out.push(
-        historyCase('AC-34-floor-drop-without-a-finding-fails', [...named, { floor: 22, message: 'chore: tidy the census list' }], ['floor-lowered-unnamed'], (h) =>
-            h.problems.length === 1 && /from 23 to 22/.test(h.problems[0].message) ? null : `expected one problem for the 23 -> 22 commit, got ${h.problems.map((p) => p.message).join(' | ')}`,
+        historyCase(
+            'AC-34-floor-drop-without-a-finding-fails',
+            [...named, { floor: 22, message: 'chore: tidy the census list' }],
+            ['floor-lowered-unnamed'],
+            (h) =>
+                h.problems.length === 1 && /from 23 to 22/.test(h.problems[0].message)
+                    ? null
+                    : `expected one problem for the 23 -> 22 commit, got ${h.problems.map((p) => p.message).join(' | ')}`,
         ),
     );
-    out.push(historyCase('AC-34-floor-drop-naming-an-unregistered-finding-fails', [...named, { floor: 22, message: 'fix: removed per AUD-NOPE-999' }], ['floor-lowered-unnamed']));
-    out.push(historyCase('AC-34-deleting-the-exceptions-file-fails', [...named, { floor: null, message: 'chore: drop the list (AUD-FIX-001)' }], ['history-bad-version']));
+    out.push(
+        historyCase(
+            'AC-34-floor-drop-naming-an-unregistered-finding-fails',
+            [...named, { floor: 22, message: 'fix: removed per AUD-NOPE-999' }],
+            ['floor-lowered-unnamed'],
+        ),
+    );
+    out.push(
+        historyCase(
+            'AC-34-deleting-the-exceptions-file-fails',
+            [...named, { floor: null, message: 'chore: drop the list (AUD-FIX-001)' }],
+            ['history-bad-version'],
+        ),
+    );
     // A shallow clone cannot show the history: the check must refuse, not pass.
     const repo = historyRepo(named);
     const clone = fs.mkdtempSync(path.join(os.tmpdir(), 'signing-census-shallow-'));
     try {
         const url = IS_WIN ? `file:///${posix(repo.dir)}` : `file://${repo.dir}`;
-        const r = cp.spawnSync('git', ['clone', '-q', '--depth', '1', '--', url, path.join(clone, 'c')], { encoding: 'utf8', windowsHide: true, env: repo.env });
+        const r = cp.spawnSync('git', ['clone', '-q', '--depth', '1', '--', url, path.join(clone, 'c')], {
+            encoding: 'utf8',
+            windowsHide: true,
+            env: repo.env,
+        });
         if (r.status !== 0) out.push({ name: 'AC-34-shallow-clone-refused', ok: false, detail: `git clone --depth 1 failed: ${r.stderr.trim()}` });
         else {
             const said: string[] = [];
             const code = floorHistoryMain(path.join(clone, 'c'), repo.env, { log: (s) => said.push(s), error: (s) => said.push(s) });
             const ok = code === 2 && said.some((s) => /is a shallow clone/.test(s));
-            out.push({ name: 'AC-34-shallow-clone-refused', ok, detail: ok ? 'the --check-floor-history mode exits 2 on a --depth 1 clone' : `expected exit 2 with a shallow-clone message, got exit ${code}: ${said.join(' | ')}` });
+            out.push({
+                name: 'AC-34-shallow-clone-refused',
+                ok,
+                detail: ok
+                    ? 'the --check-floor-history mode exits 2 on a --depth 1 clone'
+                    : `expected exit 2 with a shallow-clone message, got exit ${code}: ${said.join(' | ')}`,
+            });
         }
     } finally {
         fs.rmSync(clone, { recursive: true, force: true });
@@ -2960,7 +3677,11 @@ function selfTest(): number {
     const gateFailed = gate.filter((c) => !c.ok).length;
     const total = analysis.total + gate.length;
     const failed = analysis.failed + gateFailed;
-    console.log(failed ? `SELF-TEST FAIL ${failed} of ${total} cases` : `SELF-TEST PASS ${total} of ${total} cases (${analysis.total} census analysis + ${gate.length} gate)`);
+    console.log(
+        failed
+            ? `SELF-TEST FAIL ${failed} of ${total} cases`
+            : `SELF-TEST PASS ${total} of ${total} cases (${analysis.total} census analysis + ${gate.length} gate)`,
+    );
     return failed ? 1 : 0;
 }
 
@@ -3436,7 +4157,12 @@ const EXPECT: Record<string, Expect> = {
     'contract-key-wrong': { found: true, kind: 'tx-signing', lock: 'unknown' },
     // Plan 24-31 (AUD-SCRIPTS-021, CR-28): the chain half of the lock key.
     'wrong-chain-literal': { found: true, kind: 'tx-signing', lock: 'unknown', reasonMatch: /names its chain as the string literal 'eth'/ },
-    'wrong-chain-ctx': { found: true, kind: 'tx-signing', lock: 'unknown', reasonMatch: /the lock's chain otherCtx\.chain\.name is not traceable to the signer's context/ },
+    'wrong-chain-ctx': {
+        found: true,
+        kind: 'tx-signing',
+        lock: 'unknown',
+        reasonMatch: /the lock's chain otherCtx\.chain\.name is not traceable to the signer's context/,
+    },
     'chain-ctx-match': { found: true, kind: 'tx-signing', lock: 'locked', evidence: 'lexical' },
 };
 
@@ -3453,7 +4179,25 @@ function analysisSelfTest(): { failed: number; total: number } {
         fs.mkdirSync(path.join(dir, 'src'));
         fs.mkdirSync(path.join(dir, 'node_modules'));
         fs.symlinkSync(path.join(repoNm, 'ethers'), path.join(dir, 'node_modules', 'ethers'), process.platform === 'win32' ? 'junction' : 'dir');
-        fs.writeFileSync(path.join(dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { target: 'ES2022', module: 'commonjs', moduleResolution: 'node', strict: true, esModuleInterop: true, skipLibCheck: true, types: [] }, include: ['src/**/*'] }, null, 2));
+        fs.writeFileSync(
+            path.join(dir, 'tsconfig.json'),
+            JSON.stringify(
+                {
+                    compilerOptions: {
+                        target: 'ES2022',
+                        module: 'commonjs',
+                        moduleResolution: 'node',
+                        strict: true,
+                        esModuleInterop: true,
+                        skipLibCheck: true,
+                        types: [],
+                    },
+                    include: ['src/**/*'],
+                },
+                null,
+                2,
+            ),
+        );
         fs.mkdirSync(path.join(dir, path.dirname(LOCK_MODULE_REL)), { recursive: true });
         fs.writeFileSync(path.join(dir, LOCK_MODULE_REL), FIXTURE_LOCK);
         fs.writeFileSync(path.join(dir, 'src', 'cases.ts'), FIXTURE_CASES);
@@ -3476,9 +4220,11 @@ function analysisSelfTest(): { failed: number; total: number } {
             else {
                 if (exp.kind && s.kind !== exp.kind) problems.push(`kind ${s.kind} != ${exp.kind}`);
                 if (exp.excluded !== undefined && s.excluded !== exp.excluded) problems.push(`excluded ${s.excluded} != ${exp.excluded}`);
-                if (exp.lock !== undefined && !exp.excluded && s.lock_status !== exp.lock) problems.push(`lock_status ${s.lock_status} != ${exp.lock} (${s.reason ?? ''})`);
+                if (exp.lock !== undefined && !exp.excluded && s.lock_status !== exp.lock)
+                    problems.push(`lock_status ${s.lock_status} != ${exp.lock} (${s.reason ?? ''})`);
                 if (exp.evidence !== undefined && s.lock_evidence !== exp.evidence) problems.push(`lock_evidence ${s.lock_evidence} != ${exp.evidence}`);
-                if (exp.type_unresolved !== undefined && s.type_unresolved !== exp.type_unresolved) problems.push(`type_unresolved ${s.type_unresolved} != ${exp.type_unresolved}`);
+                if (exp.type_unresolved !== undefined && s.type_unresolved !== exp.type_unresolved)
+                    problems.push(`type_unresolved ${s.type_unresolved} != ${exp.type_unresolved}`);
                 if (exp.apiMatch && !exp.apiMatch.test(s.api)) problems.push(`api ${s.api} !~ ${exp.apiMatch}`);
                 if (exp.reasonMatch && !exp.reasonMatch.test(s.reason ?? '')) problems.push(`reason ${JSON.stringify(s.reason)} !~ ${exp.reasonMatch}`);
             }
@@ -3486,7 +4232,10 @@ function analysisSelfTest(): { failed: number; total: number } {
             if (problems.length) {
                 failed++;
                 console.error(`FAIL ${name} (${tag}, line ${ln}): ${problems.join('; ')}`);
-            } else console.log(`ok   ${name} (${tag}): ${s ? `${s.kind} ${s.excluded ? 'excluded' : s.lock_status ?? 'n/a'}${s.lock_evidence ? ' ' + s.lock_evidence : ''} ${s.api}` : 'no site'}`);
+            } else
+                console.log(
+                    `ok   ${name} (${tag}): ${s ? `${s.kind} ${s.excluded ? 'excluded' : (s.lock_status ?? 'n/a')}${s.lock_evidence ? ' ' + s.lock_evidence : ''} ${s.api}` : 'no site'}`,
+                );
         }
         const marked = new Set(Object.keys(EXPECT).map((n) => lines.findIndex((l) => l.includes(`// CASE:${n}`)) + 1));
         const stray = r.sites.filter((s) => !marked.has(s.line));
@@ -3547,8 +4296,7 @@ if (require.main === module) {
     try {
         process.exitCode = main(process.argv.slice(2));
     } catch (e) {
-        console.error(`check-signing-census: ${e instanceof UsageError ? '' : 'crash: '}${e instanceof Error ? e.stack ?? e.message : String(e)}`);
+        console.error(`check-signing-census: ${e instanceof UsageError ? '' : 'crash: '}${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
         process.exitCode = 2;
     }
 }
-

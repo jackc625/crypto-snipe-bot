@@ -52,7 +52,6 @@ vi.mock('../../src/utils/db', () => ({
 vi.mock('../../src/api/ws/broadcaster', () => ({
     broadcast: broadcastSpy,
     addClient: vi.fn(),
-    removeClient: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(0),
 }));
 
@@ -155,25 +154,20 @@ describe('npm run pause / resume CLI HTTP flow (OPS-LIVE-11)', () => {
      * structurally IDENTICAL to scripts/pause.ts / scripts/resume.ts (same
      * axios.post, same Cookie header forwarding, same validateStatus shim).
      */
-    async function loginAndPost(actionPath: '/api/controls/pause' | '/api/controls/resume', body: unknown = {}): Promise<{
+    async function loginAndPost(
+        actionPath: '/api/controls/pause' | '/api/controls/resume',
+        body: unknown = {},
+    ): Promise<{
         loginStatus: number;
         actionStatus: number;
         actionData: any;
         cookie: string;
     }> {
-        const loginRes = await axios.post(
-            `${baseUrl}/api/auth/login`,
-            { apiKey: DASHBOARD_API_KEY },
-            { validateStatus: () => true },
-        );
+        const loginRes = await axios.post(`${baseUrl}/api/auth/login`, { apiKey: DASHBOARD_API_KEY }, { validateStatus: () => true });
         const setCookie = loginRes.headers['set-cookie'];
         const cookie = Array.isArray(setCookie) && setCookie.length > 0 ? setCookie[0] : '';
 
-        const actionRes = await axios.post(
-            `${baseUrl}${actionPath}`,
-            body,
-            { headers: { Cookie: cookie }, validateStatus: () => true },
-        );
+        const actionRes = await axios.post(`${baseUrl}${actionPath}`, body, { headers: { Cookie: cookie }, validateStatus: () => true });
 
         return {
             loginStatus: loginRes.status,
@@ -227,8 +221,8 @@ describe('npm run pause / resume CLI HTTP flow (OPS-LIVE-11)', () => {
     it('Test 3: both flows invoke POST /api/auth/login FIRST → forward Cookie header on action POST', async () => {
         const pauseRes = await loginAndPost('/api/controls/pause', { reason: 'cookie-test', pausedBy: 'cli' });
         expect(pauseRes.loginStatus).toBe(200);
-        expect(pauseRes.cookie).toMatch(/^session=/);  // cookie set by login
-        expect(pauseRes.actionStatus).toBe(200);       // cookie accepted by authMiddleware
+        expect(pauseRes.cookie).toMatch(/^session=/); // cookie set by login
+        expect(pauseRes.actionStatus).toBe(200); // cookie accepted by authMiddleware
         expect(setPauseStateRunSpy).toHaveBeenCalledTimes(1);
 
         setPauseStateRunSpy.mockReset();
@@ -243,17 +237,11 @@ describe('npm run pause / resume CLI HTTP flow (OPS-LIVE-11)', () => {
 
     it('Test 5: broadcast fires pause_state_change on both pause and resume (real-time WS surface)', async () => {
         await loginAndPost('/api/controls/pause', { reason: 'ws-spy', pausedBy: 'cli' });
-        expect(broadcastSpy).toHaveBeenCalledWith(
-            'pause_state_change',
-            expect.objectContaining({ paused: true }),
-        );
+        expect(broadcastSpy).toHaveBeenCalledWith('pause_state_change', expect.objectContaining({ paused: true }));
 
         broadcastSpy.mockReset();
         await loginAndPost('/api/controls/resume', {});
-        expect(broadcastSpy).toHaveBeenCalledWith(
-            'pause_state_change',
-            expect.objectContaining({ paused: false }),
-        );
+        expect(broadcastSpy).toHaveBeenCalledWith('pause_state_change', expect.objectContaining({ paused: false }));
     });
 });
 
@@ -354,11 +342,10 @@ async function expectKeyNeverPrintedOnRefusedLogin(script: CliScript): Promise<v
 /** An empty key refuses before any request; a key on the command line is never a substitute. */
 async function expectEmptyKeyRefusedDespiteArgv(script: CliScript): Promise<void> {
     const port = await closedPort();
-    const r = await runCliScript(
-        script,
-        { DASHBOARD_API_KEY: '', DASHBOARD_URL: `http://127.0.0.1:${port}`, DASHBOARD_PORT: String(port) },
-        ['--api-key', PLANTED_KEY],
-    );
+    const r = await runCliScript(script, { DASHBOARD_API_KEY: '', DASHBOARD_URL: `http://127.0.0.1:${port}`, DASHBOARD_PORT: String(port) }, [
+        '--api-key',
+        PLANTED_KEY,
+    ]);
     expect(r.status, r.output).toBe(1);
     expect(r.output).toMatch(/DASHBOARD_API_KEY not set/);
     expect(r.output).not.toContain('Could not reach the dashboard API');
@@ -436,7 +423,11 @@ describe('20-09: CLI default URL derives from DASHBOARD_HOST/DASHBOARD_PORT', ()
             async () => {
                 const urlPort = await closedPort();
                 const otherPort = await closedPort();
-                const r = await runCliScript(script, { DASHBOARD_URL: `http://127.0.0.1:${urlPort}`, DASHBOARD_HOST: '127.0.0.1', DASHBOARD_PORT: String(otherPort) });
+                const r = await runCliScript(script, {
+                    DASHBOARD_URL: `http://127.0.0.1:${urlPort}`,
+                    DASHBOARD_HOST: '127.0.0.1',
+                    DASHBOARD_PORT: String(otherPort),
+                });
                 expect(r.status, r.output).toBe(2);
                 expect(dialed(r.output), r.output).toBe(`http://127.0.0.1:${urlPort}`);
             },

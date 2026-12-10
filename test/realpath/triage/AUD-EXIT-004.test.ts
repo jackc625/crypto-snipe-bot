@@ -61,7 +61,13 @@ const APPROVE_SELECTOR = ERC20.getFunction('approve')!.selector;
 const RUG = {
     verdict: 'unsafe' as const,
     reason: 'three-signal-trigger' as const,
-    signals: { lpRemovedPct: 80, destination: '0x000000000000000000000000000000000000dead', allowlistHit: 'unsafe' as const, sellSimSlippagePct: 90, v2ReservePctBelow: null },
+    signals: {
+        lpRemovedPct: 80,
+        destination: '0x000000000000000000000000000000000000dead',
+        allowlistHit: 'unsafe' as const,
+        sellSimSlippagePct: 90,
+        v2ReservePctBelow: null,
+    },
 };
 /** PUBLIC_TX_WAIT_MS in test/.env.test. */
 const SETTLE_WAIT_MS = 60_000;
@@ -116,7 +122,10 @@ async function dispatchAntiRug(sc: Scenario, dex: Scenario['dex'], token: string
  * transaction of the wallet except the `held` ones (a held transaction keeps its nonce unconsumed, and
  * its receipt read answers a valid null).
  */
-async function drivePublic(sc: Scenario, opts: { forMs: number; held: Set<string>; seenAt: Map<string, number>; until?: () => boolean; holdIf?: (s: Submitted) => boolean }): Promise<boolean> {
+async function drivePublic(
+    sc: Scenario,
+    opts: { forMs: number; held: Set<string>; seenAt: Map<string, number>; until?: () => boolean; holdIf?: (s: Submitted) => boolean },
+): Promise<boolean> {
     const wallet = sc.wallet.address.toLowerCase();
     const end = Date.now() + opts.forMs;
     while (Date.now() < end) {
@@ -133,10 +142,12 @@ async function drivePublic(sc: Scenario, opts: { forMs: number; held: Set<string
         // As a real node does, never mine past a nonce gap (a transaction whose lower nonces are not all
         // minable now stays pending), so a wrong nonce shows in the case's assertions, not as a refused mine.
         const nonces = new Set(ready.map((s) => s.tx.nonce));
-        const include = ready.filter((s) => {
-            for (let n = used; n < s.tx.nonce; n++) if (!nonces.has(n)) return false;
-            return true;
-        }).map((s) => s.hash);
+        const include = ready
+            .filter((s) => {
+                for (let n = used; n < s.tx.nonce; n++) if (!nonces.has(n)) return false;
+                return true;
+            })
+            .map((s) => s.hash);
         sc.node.mine({ include });
     }
     return opts.until?.() ?? false;
@@ -180,7 +191,9 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the 
         await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });
         const first = await landNextSell(sc, { fromSubmit: from1 });
         // Setup facts, true under the bug and every fix: the private partial sell of a quarter.
-        expect(first.sell).toEqual(expect.objectContaining({ route: 'bundle', call: 'swapExactTokensForETHSupportingFeeOnTransferTokens', amountIn: (bought * 25n) / 100n }));
+        expect(first.sell).toEqual(
+            expect.objectContaining({ route: 'bundle', call: 'swapExactTokensForETHSupportingFeeOnTransferTokens', amountIn: (bought * 25n) / 100n }),
+        );
         const publicBefore1 = first.approvals.filter((a) => a.route === 'public' && index(a.hash) < index(first.sell.hash));
         // Every approve of the token the wallet sent since its buy (approve-at-buy included).
         const approvalsSinceBuy = approvalsSubmitted(sc).filter((a) => index(a.hash) > index(buy.hash));
@@ -189,76 +202,94 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the 
 
     // Own time limit: the flow steps about 3 minutes of fake time in 10 ms steps (landNextSell), the
     // approve-at-buy slot included. Measured on Node 22.16.0: 16.5 s alone (24-16 Task 4).
-    it('approve-sent-public-before-private-sell: an exit sends no public approve before its private sell; the approval was made privately right after the buy', { timeout: 120_000 }, async (ctx) => {
-        const { sc, node, index, bought, fromLog, first, publicBefore1, approvalsSinceBuy } = await firstExit();
+    it(
+        'approve-sent-public-before-private-sell: an exit sends no public approve before its private sell; the approval was made privately right after the buy',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const { sc, node, index, bought, fromLog, first, publicBefore1, approvalsSinceBuy } = await firstExit();
 
-        // closes-finding: AUD-EXIT-004
-        fixedBug(ctx, 'AUD-EXIT-004', {
-            claim: 'approve-sent-public-before-private-sell',
-            correct: { publicApproveBeforePrivateSell: false },
-            actual: { publicApproveBeforePrivateSell: publicBefore1.length > 0 },
-        });
-        // Correct-behavior details (were: one public approve to the router at the provider's default
-        // fees, mined before the private sell): the only approve since the buy is approve-at-buy's,
-        // private (a bundle), to the router, for the whole bought balance, mined before the private sell
-        // was sent; the exit sent no approve of its own.
-        expect(publicBefore1).toEqual([]);
-        expect(approvalsSinceBuy).toEqual([expect.objectContaining({ route: 'bundle', spender: getAddress(sc.dex.routerAddress), amount: bought })]);
-        expect(node.statusOf(approvalsSinceBuy[0].hash)).toBe('mined');
-        expect(index(approvalsSinceBuy[0].hash)).toBeLessThan(index(first.sell.hash));
-        expect(first.approvals.filter((a) => a.route === 'public')).toEqual([]);
-        await stepUntilTrue(() => opLogged('exit.partial.executed', fromLog), { what: 'the partial sell confirming', maxSteps: 20_000 });
-    });
-
-    // Own time limit: the flow steps about 3 minutes of fake time in 10 ms steps (landNextSell), the
-    // approve-at-buy slot included. Measured on Node 22.16.0: 16.5 s alone (24-16 Task 4).
-    it('approve-fees-outside-sell-ceiling: with the node suggesting a 50 gwei priority fee, every approve of the position stays inside the 25 gwei sell ceiling', { timeout: 120_000 }, async (ctx) => {
-        const { sc, node, sellCeiling, fromLog, approvalsSinceBuy } = await firstExit({ feesBeforeApproval: true });
-        const priority = (a: (typeof approvalsSinceBuy)[number]): bigint => a.maxPriorityFeePerGas ?? a.gasPrice ?? 0n;
-
-        // closes-finding: AUD-EXIT-004
-        fixedBug(ctx, 'AUD-EXIT-004', {
-            claim: 'approve-fees-outside-sell-ceiling',
-            correct: { approvePriorityAboveSellCeiling: false },
-            // Stricter than the Phase 23 measure (the exit's public approves only): every approve of the
-            // position since its buy, on any route, approve-at-buy included.
-            actual: { approvePriorityAboveSellCeiling: approvalsSinceBuy.some((a) => priority(a) > sellCeiling) },
-        });
-        // Correct-behavior details (were: the approve paid the node's 50 gwei suggestion with a
-        // 2 x base + 50 gwei maximum): one approve, private, an EIP-1559 transaction whose priority fee
-        // stays within the 25 gwei sell ceiling although the node suggested 50, mined.
-        expect(approvalsSinceBuy).toEqual([expect.objectContaining({ route: 'bundle', spender: getAddress(sc.dex.routerAddress), type: 2 })]);
-        expect(priority(approvalsSinceBuy[0])).toBeLessThanOrEqual(sellCeiling);
-        expect(node.statusOf(approvalsSinceBuy[0].hash)).toBe('mined');
-        await stepUntilTrue(() => opLogged('exit.partial.executed', fromLog), { what: 'the partial sell confirming', maxSteps: 20_000 });
-    });
+            // closes-finding: AUD-EXIT-004
+            fixedBug(ctx, 'AUD-EXIT-004', {
+                claim: 'approve-sent-public-before-private-sell',
+                correct: { publicApproveBeforePrivateSell: false },
+                actual: { publicApproveBeforePrivateSell: publicBefore1.length > 0 },
+            });
+            // Correct-behavior details (were: one public approve to the router at the provider's default
+            // fees, mined before the private sell): the only approve since the buy is approve-at-buy's,
+            // private (a bundle), to the router, for the whole bought balance, mined before the private sell
+            // was sent; the exit sent no approve of its own.
+            expect(publicBefore1).toEqual([]);
+            expect(approvalsSinceBuy).toEqual([expect.objectContaining({ route: 'bundle', spender: getAddress(sc.dex.routerAddress), amount: bought })]);
+            expect(node.statusOf(approvalsSinceBuy[0].hash)).toBe('mined');
+            expect(index(approvalsSinceBuy[0].hash)).toBeLessThan(index(first.sell.hash));
+            expect(first.approvals.filter((a) => a.route === 'public')).toEqual([]);
+            await stepUntilTrue(() => opLogged('exit.partial.executed', fromLog), { what: 'the partial sell confirming', maxSteps: 20_000 });
+        },
+    );
 
     // Own time limit: the flow steps about 3 minutes of fake time in 10 ms steps (landNextSell), the
     // approve-at-buy slot included. Measured on Node 22.16.0: 16.5 s alone (24-16 Task 4).
-    it('second-exit-needs-new-public-approve: after a partial sell, the trailing-stop exit of the rest sends no new approve', { timeout: 120_000 }, async (ctx) => {
-        const { sc, node, bought, fromLog, approvalsSinceBuy } = await firstExit();
-        await stepUntilTrue(() => opLogged('exit.partial.executed', fromLog), { what: 'the partial sell confirming', maxSteps: 20_000 });
+    it(
+        'approve-fees-outside-sell-ceiling: with the node suggesting a 50 gwei priority fee, every approve of the position stays inside the 25 gwei sell ceiling',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const { sc, node, sellCeiling, fromLog, approvalsSinceBuy } = await firstExit({ feesBeforeApproval: true });
+            const priority = (a: (typeof approvalsSinceBuy)[number]): bigint => a.maxPriorityFeePerGas ?? a.gasPrice ?? 0n;
 
-        // Exit 2: the trailing stop after another wallet dumps half the pool's tokens.
-        const from2 = node.submitted.length;
-        await foreignTrade(sc, { sellTokens: sc.reserves.token / 2n });
-        const second = await landNextSell(sc, { fromSubmit: from2 });
-        expect(second.sell).toEqual(expect.objectContaining({ route: 'bundle', call: 'swapExactTokensForETHSupportingFeeOnTransferTokens', amountIn: bought - (bought * 25n) / 100n }));
+            // closes-finding: AUD-EXIT-004
+            fixedBug(ctx, 'AUD-EXIT-004', {
+                claim: 'approve-fees-outside-sell-ceiling',
+                correct: { approvePriorityAboveSellCeiling: false },
+                // Stricter than the Phase 23 measure (the exit's public approves only): every approve of the
+                // position since its buy, on any route, approve-at-buy included.
+                actual: { approvePriorityAboveSellCeiling: approvalsSinceBuy.some((a) => priority(a) > sellCeiling) },
+            });
+            // Correct-behavior details (were: the approve paid the node's 50 gwei suggestion with a
+            // 2 x base + 50 gwei maximum): one approve, private, an EIP-1559 transaction whose priority fee
+            // stays within the 25 gwei sell ceiling although the node suggested 50, mined.
+            expect(approvalsSinceBuy).toEqual([expect.objectContaining({ route: 'bundle', spender: getAddress(sc.dex.routerAddress), type: 2 })]);
+            expect(priority(approvalsSinceBuy[0])).toBeLessThanOrEqual(sellCeiling);
+            expect(node.statusOf(approvalsSinceBuy[0].hash)).toBe('mined');
+            await stepUntilTrue(() => opLogged('exit.partial.executed', fromLog), { what: 'the partial sell confirming', maxSteps: 20_000 });
+        },
+    );
 
-        // closes-finding: AUD-EXIT-004
-        fixedBug(ctx, 'AUD-EXIT-004', {
-            claim: 'second-exit-needs-new-public-approve',
-            correct: { secondExitSentPublicApprove: false },
-            actual: { secondExitSentPublicApprove: second.approvals.some((a) => a.route === 'public') },
-        });
-        // Correct-behavior details (were: each approve was for exactly the amount its exit sold, and the
-        // second exit sent a public approve of the rest at 50 gwei): approve-at-buy covered the whole
-        // bought balance, so the second exit sends no approve at all, on any route.
-        expect(approvalsSinceBuy.map((a) => a.amount)).toEqual([bought]);
-        expect(second.approvals).toEqual([]);
-        expect(opEntries('exit.trigger.trailing-stop', fromLog).length).toBeGreaterThanOrEqual(1);
-        await stepUntilTrue(() => buyRow(sc)!.status === 'sold', { what: 'the position closing', maxSteps: 20_000 });
-    });
+    // Own time limit: the flow steps about 3 minutes of fake time in 10 ms steps (landNextSell), the
+    // approve-at-buy slot included. Measured on Node 22.16.0: 16.5 s alone (24-16 Task 4).
+    it(
+        'second-exit-needs-new-public-approve: after a partial sell, the trailing-stop exit of the rest sends no new approve',
+        { timeout: 120_000 },
+        async (ctx) => {
+            const { sc, node, bought, fromLog, approvalsSinceBuy } = await firstExit();
+            await stepUntilTrue(() => opLogged('exit.partial.executed', fromLog), { what: 'the partial sell confirming', maxSteps: 20_000 });
+
+            // Exit 2: the trailing stop after another wallet dumps half the pool's tokens.
+            const from2 = node.submitted.length;
+            await foreignTrade(sc, { sellTokens: sc.reserves.token / 2n });
+            const second = await landNextSell(sc, { fromSubmit: from2 });
+            expect(second.sell).toEqual(
+                expect.objectContaining({
+                    route: 'bundle',
+                    call: 'swapExactTokensForETHSupportingFeeOnTransferTokens',
+                    amountIn: bought - (bought * 25n) / 100n,
+                }),
+            );
+
+            // closes-finding: AUD-EXIT-004
+            fixedBug(ctx, 'AUD-EXIT-004', {
+                claim: 'second-exit-needs-new-public-approve',
+                correct: { secondExitSentPublicApprove: false },
+                actual: { secondExitSentPublicApprove: second.approvals.some((a) => a.route === 'public') },
+            });
+            // Correct-behavior details (were: each approve was for exactly the amount its exit sold, and the
+            // second exit sent a public approve of the rest at 50 gwei): approve-at-buy covered the whole
+            // bought balance, so the second exit sends no approve at all, on any route.
+            expect(approvalsSinceBuy.map((a) => a.amount)).toEqual([bought]);
+            expect(second.approvals).toEqual([]);
+            expect(opEntries('exit.trigger.trailing-stop', fromLog).length).toBeGreaterThanOrEqual(1);
+            await stepUntilTrue(() => buyRow(sc)!.status === 'sold', { what: 'the position closing', maxSteps: 20_000 });
+        },
+    );
 
     // Plan 24-16 Task 4 (OD-37, D-31, D-17; threat T-24-11612): an anti-rug exit whose allowance to its
     // sell router is short (another holder sent the wallet as many tokens again, so the wallet holds
@@ -269,57 +300,66 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the 
     // would be refused above 100), the sell follows, and no wallet-lock acquire is re-entrant. Before the
     // fix the approval went to the public mempool at ethers' default fees (2 x base + tip), outside any
     // ceiling.
-    it('antirug-exit-approval-public-uncapped: an anti-rug exit with a short allowance at a 200 gwei base fee approves publicly at uncapped default fees', { timeout: 60_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(10) });
-        const { node } = sc;
-        liveGates(sc, 10);
-        expect([process.env.ETH_MAX_GAS_PRICE_GWEI, process.env.ETH_ANTIRUG_MAX_GAS_PRICE_GWEI]).toEqual(['100', '300']);
-        await listen(sc);
-        const { buy } = await buyAndMine(sc);
-        await waitAntiRugArmed(sc, { approveAtBuy: 'leave' });
-        const tradeId = buyRow(sc)!.id;
-        const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
-        // 30 s of chain at the network's pace: any transaction the bot sends after its buy lands.
-        const settleUntil = Date.now() + 30_000;
-        await driveChain(sc, { mode: 'land', until: () => Date.now() >= settleUntil, what: 'the post-buy settle window' });
-        installSellPath(sc, { bought: 2n * bought });
-        node.mine({ baseFeePerGas: 200n * GWEI });
-        const fromSubmit = node.submitted.length;
-        const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
-        let result: boolean | 'threw' | undefined;
-        triggerAntiRugExit(sc.ctx, sc.dex, sc.token, null, { kind: 'trade', tradeId }, RUG).then(
-            (v) => (result = v),
-            () => (result = 'threw'),
-        );
-        const sellsSince = (): number => sellsSubmitted(sc).filter((x) => node.submitted.findIndex((y) => y.hash === x.hash) >= fromSubmit).length;
-        await driveChain(sc, { mode: 'land', until: () => sellsSince() > 0 || result !== undefined, what: 'the anti-rug exit sending its sell', maxVirtualMs: 120_000 });
-        const approval = approvalsSubmitted(sc).find((a) => node.submitted.findIndex((y) => y.hash === a.hash) >= fromSubmit);
-        expect(approval).toBeDefined();
-        expect(approval!.spender).toBe(sellRouterOf(sc));
-        const maxFee = approval!.maxFeePerGas ?? approval!.gasPrice ?? 0n;
-        const legOf = (fee: bigint): string => (fee <= 100n * GWEI ? 'sell' : fee <= 300n * GWEI ? 'antirug-sell' : 'uncapped');
+    it(
+        'antirug-exit-approval-public-uncapped: an anti-rug exit with a short allowance at a 200 gwei base fee approves publicly at uncapped default fees',
+        { timeout: 60_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(10) });
+            const { node } = sc;
+            liveGates(sc, 10);
+            expect([process.env.ETH_MAX_GAS_PRICE_GWEI, process.env.ETH_ANTIRUG_MAX_GAS_PRICE_GWEI]).toEqual(['100', '300']);
+            await listen(sc);
+            const { buy } = await buyAndMine(sc);
+            await waitAntiRugArmed(sc, { approveAtBuy: 'leave' });
+            const tradeId = buyRow(sc)!.id;
+            const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
+            // 30 s of chain at the network's pace: any transaction the bot sends after its buy lands.
+            const settleUntil = Date.now() + 30_000;
+            await driveChain(sc, { mode: 'land', until: () => Date.now() >= settleUntil, what: 'the post-buy settle window' });
+            installSellPath(sc, { bought: 2n * bought });
+            node.mine({ baseFeePerGas: 200n * GWEI });
+            const fromSubmit = node.submitted.length;
+            const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+            let result: boolean | 'threw' | undefined;
+            triggerAntiRugExit(sc.ctx, sc.dex, sc.token, null, { kind: 'trade', tradeId }, RUG).then(
+                (v) => (result = v),
+                () => (result = 'threw'),
+            );
+            const sellsSince = (): number => sellsSubmitted(sc).filter((x) => node.submitted.findIndex((y) => y.hash === x.hash) >= fromSubmit).length;
+            await driveChain(sc, {
+                mode: 'land',
+                until: () => sellsSince() > 0 || result !== undefined,
+                what: 'the anti-rug exit sending its sell',
+                maxVirtualMs: 120_000,
+            });
+            const approval = approvalsSubmitted(sc).find((a) => node.submitted.findIndex((y) => y.hash === a.hash) >= fromSubmit);
+            expect(approval).toBeDefined();
+            expect(approval!.spender).toBe(sellRouterOf(sc));
+            const maxFee = approval!.maxFeePerGas ?? approval!.gasPrice ?? 0n;
+            const legOf = (fee: bigint): string => (fee <= 100n * GWEI ? 'sell' : fee <= 300n * GWEI ? 'antirug-sell' : 'uncapped');
 
-        // closes-finding: AUD-EXIT-004
-        fixedBug(ctx, 'AUD-EXIT-004', {
-            claim: 'antirug-exit-approval-public-uncapped',
-            correct: { approvalRoute: 'private', approvalLeg: 'antirug-sell', approvalWithinAntirugCeiling: true, sellSent: true, reentrantErrors: 0 },
-            actual: {
-                approvalRoute: approval!.route === 'public' ? 'public' : 'private',
-                approvalLeg: legOf(maxFee),
-                approvalWithinAntirugCeiling: maxFee <= 300n * GWEI,
-                sellSent: sellsSince() > 0,
-                reentrantErrors: opEntries('nonce.lock.reentrant').length,
-            },
-        });
-        // Correct-behavior details: the approval is a Flashbots bundle transaction for the held balance,
-        // and the anti-rug sell follows it on the next nonce.
-        expect(approval!.route).toBe('bundle');
-        expect(approval!.amount).toBe(2n * bought);
-        const [sell] = sellsSubmitted(sc).filter((x) => node.submitted.findIndex((y) => y.hash === x.hash) >= fromSubmit);
-        expect(sell.nonce).toBe(approval!.nonce + 1);
-        await driveChain(sc, { mode: 'land', until: () => result !== undefined, what: 'the anti-rug exit ending', maxVirtualMs: 120_000 });
-        expect(result).toBe(true);
-    });
+            // closes-finding: AUD-EXIT-004
+            fixedBug(ctx, 'AUD-EXIT-004', {
+                claim: 'antirug-exit-approval-public-uncapped',
+                correct: { approvalRoute: 'private', approvalLeg: 'antirug-sell', approvalWithinAntirugCeiling: true, sellSent: true, reentrantErrors: 0 },
+                actual: {
+                    approvalRoute: approval!.route === 'public' ? 'public' : 'private',
+                    approvalLeg: legOf(maxFee),
+                    approvalWithinAntirugCeiling: maxFee <= 300n * GWEI,
+                    sellSent: sellsSince() > 0,
+                    reentrantErrors: opEntries('nonce.lock.reentrant').length,
+                },
+            });
+            // Correct-behavior details: the approval is a Flashbots bundle transaction for the held balance,
+            // and the anti-rug sell follows it on the next nonce.
+            expect(approval!.route).toBe('bundle');
+            expect(approval!.amount).toBe(2n * bought);
+            const [sell] = sellsSubmitted(sc).filter((x) => node.submitted.findIndex((y) => y.hash === x.hash) >= fromSubmit);
+            expect(sell.nonce).toBe(approval!.nonce + 1);
+            await driveChain(sc, { mode: 'land', until: () => result !== undefined, what: 'the anti-rug exit ending', maxVirtualMs: 120_000 });
+            expect(result).toBe(true);
+        },
+    );
 
     // Plan 24-16 Task 4 (review L381@0b6e6a0, suggestion L387@0b6e6a0; threat T-24-11610): approve-at-buy.
     // The real V2 buy handler runs (called directly, so the test sees when it returns), its buy bundle
@@ -336,7 +376,13 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the 
         const [token0, token1] = token.toLowerCase() < weth.toLowerCase() ? [token, weth] : [weth, token];
         let returned = false;
         const fromLog = recordedLogs().length;
-        const handler = (sc.graph.bot.handleNewPairForChain as (c: Scenario['ctx'], d: Scenario['dex'], a: string, b: string, p: string) => Promise<void>)(sc.ctx, sc.dex, token0, token1, sc.pair);
+        const handler = (sc.graph.bot.handleNewPairForChain as (c: Scenario['ctx'], d: Scenario['dex'], a: string, b: string, p: string) => Promise<void>)(
+            sc.ctx,
+            sc.dex,
+            token0,
+            token1,
+            sc.pair,
+        );
         void handler.then(() => (returned = true));
         await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting its buy' });
         const buy = node.submitted[0];
@@ -357,6 +403,7 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the 
         // closes-finding: AUD-EXIT-004
         fixedBug(ctx, 'AUD-EXIT-004', {
             claim: 'approve-at-buy-missing-or-before-arming',
+            // prettier-ignore
             correct: { approvalSentAfterBuy: true, monitorArmedBeforeApproval: true, antiRugArmedBeforeApproval: true, buyHandlerReturnedWhileApprovalHeld: true },
             actual: {
                 approvalSentAfterBuy: approvalAt > buyAt,
@@ -382,66 +429,90 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the 
     // dispatch on the fake clock, on the nonce the attempt left unconsumed; the approval then continues on
     // the next nonce and lands. RED under the named mutation "approve-at-buy's settle never steps aside"
     // (approvePrivatelyLocked without sellEscalation): 24-16 SUMMARY.
-    it('antirug-sell-behind-approve-at-buy: an anti-rug sell queued behind approve-at-buy is signed at the approval attempt boundary, before its next attempt', { timeout: 600_000 }, async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(10) })) as Scenario<'v2'>;
-        const { node } = sc;
-        liveGates(sc, 10);
-        const windowMs = 3 * 12_000 + Number(process.env.RPC_TIMEOUT_MS);
-        expect(windowMs).toBe(51_000);
-        const b = secondLaunch(sc);
-        const a = await heldPosition(sc);
-        await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
-        await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the second listener subscribing to PairCreated' });
-        // Past SNIPE_COOLDOWN_MS (30 s in test/.env.test), so B's snipe is not refused by the cooldown.
-        await stepFor(31_000, 100);
-        const fromLog = recordedLogs().length;
-        const bApprovals = (): Submitted[] => node.submitted.filter((s) => isApproveOf(s, b.token));
-        await b.fire();
-        // B's buy lands and is armed; no builder includes B's approval bundles until A's sell is signed.
-        let firstApproval: Submitted | undefined;
-        // A's sells (decoded swaps of token A through its router; A's own buy is not one).
-        const aSells = (): Submitted[] => {
-            const hashes = new Set(sellsSubmitted(sc).map((x) => x.hash));
-            return node.submitted.filter((s) => hashes.has(s.hash));
-        };
-        await driveChain(sc, { mode: 'land', landIf: (s) => !isApproveOf(s, b.token), until: () => bApprovals().length > 0, what: "B's approve-at-buy being sent", maxVirtualMs: 120_000 });
-        firstApproval = bApprovals()[0];
-        expect(opEntries('approval.at-buy.start', fromLog).map((e) => getAddress(String(e.token)))).toEqual([getAddress(b.token)]);
-        // Setup fact: the approval attempt holds the wallet's next nonce.
-        expect(node.minedCount(sc.wallet.address)).toBe(firstApproval.tx.nonce);
-        // Mid-attempt (the plan's wording): two of the approval attempt's three target blocks pass
-        // before the anti-rug dispatch. Dispatched at the attempt's very start, the rest of the window
-        // (about 48 s here) plus the anti-rug sell's own 12 s slot ends just past the exit's 60 s
-        // watchdog, whatever the lock does (AUD-TX-032's test, same timing).
-        await driveChain(sc, { mode: 'land', landIf: (s) => !isApproveOf(s, b.token), until: () => node.head >= firstApproval!.targetBlocks[1], what: "two of the approval attempt's target blocks passing", maxVirtualMs: 60_000 });
-        const d = await dispatchAntiRug(sc, sc.dex, sc.token, null, a.tradeId);
-        // Bounded observation: the drive stops when both are seen or 240 s of fake time after the
-        // dispatch, whichever comes first, and the assertions below say which (never a driver timeout).
-        await driveChain(sc, {
-            mode: 'land',
-            landIf: (s) => !isApproveOf(s, b.token) || aSells().length > 0,
-            until: () => (aSells().length > 0 && bApprovals().some((s) => s.hash !== firstApproval!.hash)) || Date.now() - d.at >= 240_000,
-            what: "A's anti-rug sell and B's next approval attempt",
-            maxVirtualMs: 250_000,
-        });
-        expect(aSells().length, "A's anti-rug sell signed within 240 s of the dispatch").toBeGreaterThan(0);
-        expect(bApprovals().some((s) => s.hash !== firstApproval!.hash), "B's approval continued on a later attempt").toBe(true);
-        const sellAt = node.submitted.findIndex((s) => s.hash === aSells()[0].hash);
-        const nextApproval = bApprovals().find((s) => s.hash !== firstApproval!.hash)!;
-        const nextApprovalAt = node.submitted.findIndex((s) => s.hash === nextApproval.hash);
-        const sellSeen = sc.timeline.entries.find((e) => e.kind === 'submit' && e.hash === aSells()[0].hash)!;
+    it(
+        'antirug-sell-behind-approve-at-buy: an anti-rug sell queued behind approve-at-buy is signed at the approval attempt boundary, before its next attempt',
+        { timeout: 600_000 },
+        async () => {
+            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(10) })) as Scenario<'v2'>;
+            const { node } = sc;
+            liveGates(sc, 10);
+            const windowMs = 3 * 12_000 + Number(process.env.RPC_TIMEOUT_MS);
+            expect(windowMs).toBe(51_000);
+            const b = secondLaunch(sc);
+            const a = await heldPosition(sc);
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the second listener subscribing to PairCreated' });
+            // Past SNIPE_COOLDOWN_MS (30 s in test/.env.test), so B's snipe is not refused by the cooldown.
+            await stepFor(31_000, 100);
+            const fromLog = recordedLogs().length;
+            const bApprovals = (): Submitted[] => node.submitted.filter((s) => isApproveOf(s, b.token));
+            await b.fire();
+            // B's buy lands and is armed; no builder includes B's approval bundles until A's sell is signed.
+            let firstApproval: Submitted | undefined;
+            // A's sells (decoded swaps of token A through its router; A's own buy is not one).
+            const aSells = (): Submitted[] => {
+                const hashes = new Set(sellsSubmitted(sc).map((x) => x.hash));
+                return node.submitted.filter((s) => hashes.has(s.hash));
+            };
+            await driveChain(sc, {
+                mode: 'land',
+                landIf: (s) => !isApproveOf(s, b.token),
+                until: () => bApprovals().length > 0,
+                what: "B's approve-at-buy being sent",
+                maxVirtualMs: 120_000,
+            });
+            firstApproval = bApprovals()[0];
+            expect(opEntries('approval.at-buy.start', fromLog).map((e) => getAddress(String(e.token)))).toEqual([getAddress(b.token)]);
+            // Setup fact: the approval attempt holds the wallet's next nonce.
+            expect(node.minedCount(sc.wallet.address)).toBe(firstApproval.tx.nonce);
+            // Mid-attempt (the plan's wording): two of the approval attempt's three target blocks pass
+            // before the anti-rug dispatch. Dispatched at the attempt's very start, the rest of the window
+            // (about 48 s here) plus the anti-rug sell's own 12 s slot ends just past the exit's 60 s
+            // watchdog, whatever the lock does (AUD-TX-032's test, same timing).
+            await driveChain(sc, {
+                mode: 'land',
+                landIf: (s) => !isApproveOf(s, b.token),
+                until: () => node.head >= firstApproval!.targetBlocks[1],
+                what: "two of the approval attempt's target blocks passing",
+                maxVirtualMs: 60_000,
+            });
+            const d = await dispatchAntiRug(sc, sc.dex, sc.token, null, a.tradeId);
+            // Bounded observation: the drive stops when both are seen or 240 s of fake time after the
+            // dispatch, whichever comes first, and the assertions below say which (never a driver timeout).
+            await driveChain(sc, {
+                mode: 'land',
+                landIf: (s) => !isApproveOf(s, b.token) || aSells().length > 0,
+                until: () => (aSells().length > 0 && bApprovals().some((s) => s.hash !== firstApproval!.hash)) || Date.now() - d.at >= 240_000,
+                what: "A's anti-rug sell and B's next approval attempt",
+                maxVirtualMs: 250_000,
+            });
+            expect(aSells().length, "A's anti-rug sell signed within 240 s of the dispatch").toBeGreaterThan(0);
+            expect(
+                bApprovals().some((s) => s.hash !== firstApproval!.hash),
+                "B's approval continued on a later attempt",
+            ).toBe(true);
+            const sellAt = node.submitted.findIndex((s) => s.hash === aSells()[0].hash);
+            const nextApproval = bApprovals().find((s) => s.hash !== firstApproval!.hash)!;
+            const nextApprovalAt = node.submitted.findIndex((s) => s.hash === nextApproval.hash);
+            const sellSeen = sc.timeline.entries.find((e) => e.kind === 'submit' && e.hash === aSells()[0].hash)!;
 
-        expect(sellAt).toBeLessThan(nextApprovalAt);
-        expect(sellSeen.at - d.at).toBeLessThanOrEqual(windowMs);
-        expect(aSells()[0].tx.nonce).toBe(firstApproval.tx.nonce);
-        expect(nextApproval.tx.nonce).toBe(firstApproval.tx.nonce + 1);
-        expect(opEntries('nonce.lock.reentrant')).toEqual([]);
-        // Both go on to land: A's anti-rug exit ends, and B's approve-at-buy ends settled on its fresh nonce.
-        await driveChain(sc, { mode: 'land', until: () => d.settled() && opEntries('approval.at-buy.settled', fromLog).length === 1, what: "A's exit and B's approval ending", maxVirtualMs: 240_000 });
-        expect(d.result()).toBe(true);
-        expect(node.statusOf(nextApproval.hash)).toBe('mined');
-        expect(opEntries('approval.at-buy.failed', fromLog)).toEqual([]);
-    });
+            expect(sellAt).toBeLessThan(nextApprovalAt);
+            expect(sellSeen.at - d.at).toBeLessThanOrEqual(windowMs);
+            expect(aSells()[0].tx.nonce).toBe(firstApproval.tx.nonce);
+            expect(nextApproval.tx.nonce).toBe(firstApproval.tx.nonce + 1);
+            expect(opEntries('nonce.lock.reentrant')).toEqual([]);
+            // Both go on to land: A's anti-rug exit ends, and B's approve-at-buy ends settled on its fresh nonce.
+            await driveChain(sc, {
+                mode: 'land',
+                until: () => d.settled() && opEntries('approval.at-buy.settled', fromLog).length === 1,
+                what: "A's exit and B's approval ending",
+                maxVirtualMs: 240_000,
+            });
+            expect(d.result()).toBe(true);
+            expect(node.statusOf(nextApproval.hash)).toBe('mined');
+            expect(opEntries('approval.at-buy.failed', fromLog)).toEqual([]);
+        },
+    );
 
     // Plan 24-16 Task 4 (D-57, OD-17, OD-54; threat T-24-11613): on a public-only chain approve-at-buy is a
     // public send settled under the lock. Here its replacement is blocked by the routine ceiling (it bids
@@ -454,54 +525,71 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the 
     // D-423) the re-sent approval is the same transaction (same token, spender and amount), so
     // approve-at-buy reads it as its own approval landed under the taker's hash (approval.at-buy.settled,
     // alerted once as tx.takeover.same-transaction); it was preempted-by-antirug before.
-    it('antirug-takeover-of-stuck-approve-at-buy: an approve-at-buy stuck at the routine ceiling is re-sent on its nonce by the anti-rug exit of the same token, and ends with that re-sent approval landed as its own, with no failure', { timeout: 120_000 }, async () => {
-        const sc = (await createScenario({ chain: 'base', dexType: 'v3', overrides: { BASE_ANTIRUG_LIVE_EXECUTE: 'true', BASE_MAX_GAS_PRICE_GWEI: '0.011' } })) as Scenario<'v3'>;
-        const { node } = sc;
-        expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
-        const antiRugCeiling = gweiWei(process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI!);
-        // T's approve answers true to an eth_call or estimate, as a real ERC-20 does.
-        node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
-        const seenAt = new Map<string, number>();
-        const held = new Set<string>();
-        await listen(sc);
-        const fromLog = recordedLogs().length;
-        const { buy } = await buyAndMine(sc);
-        node.mine({ include: [] });
-        node.mine({ include: [] });
-        await waitAntiRugArmed(sc, { approveAtBuy: 'leave' });
-        const tradeId = buyRow(sc)!.id;
-        installSellPath(sc, { bought: v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
-        const tApprovals = (): Submitted[] => node.submitted.filter((s) => isApproveOf(s, sc.token));
-        await drivePublic(sc, { forMs: 30_000, held, seenAt, until: () => tApprovals().length > 0, holdIf: (s) => isApproveOf(s, sc.token) });
-        const stuck = tApprovals()[0];
-        expect(stuck.route).toBe('public');
-        // Setup facts: no 12.5% replacement fits under the routine ceiling, and the approval's wait bound
-        // elapses with it unmined, holding the wallet's next nonce.
-        expect(stuck.tx.maxFeePerGas! * 9n).toBeGreaterThan(gweiWei('0.011') * 8n);
-        await drivePublic(sc, { forMs: SETTLE_WAIT_MS + 6_000, held, seenAt, holdIf: (s) => isApproveOf(s, sc.token) && s.tx.nonce === stuck.tx.nonce });
-        expect(node.minedCount(sc.wallet.address)).toBe(stuck.tx.nonce);
-        const d = await dispatchAntiRug(sc, sc.dex, sc.token, sc.feeTier, tradeId);
-        await drivePublic(sc, {
-            forMs: 5 * 60_000,
-            held,
-            seenAt,
-            until: () => d.settled() && opEntries('approval.at-buy.settled', fromLog).length + opEntries('approval.preempted-by-antirug', fromLog).length + opEntries('approval.at-buy.failed', fromLog).length > 0,
-        });
-        const resent = tApprovals().find((s) => s.tx.nonce === stuck.tx.nonce && s.hash !== stuck.hash && node.submitted.indexOf(s) >= d.from);
-        const sell = node.submitted.slice(d.from).find((s) => senderOf(s) === sc.wallet.address.toLowerCase() && s.tx.to !== null && getAddress(s.tx.to) === getAddress(sc.dex.swapRouterAddress));
+    it(
+        'antirug-takeover-of-stuck-approve-at-buy: an approve-at-buy stuck at the routine ceiling is re-sent on its nonce by the anti-rug exit of the same token, and ends with that re-sent approval landed as its own, with no failure',
+        { timeout: 120_000 },
+        async () => {
+            const sc = (await createScenario({
+                chain: 'base',
+                dexType: 'v3',
+                overrides: { BASE_ANTIRUG_LIVE_EXECUTE: 'true', BASE_MAX_GAS_PRICE_GWEI: '0.011' },
+            })) as Scenario<'v3'>;
+            const { node } = sc;
+            expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
+            const antiRugCeiling = gweiWei(process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI!);
+            // T's approve answers true to an eth_call or estimate, as a real ERC-20 does.
+            node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
+            const seenAt = new Map<string, number>();
+            const held = new Set<string>();
+            await listen(sc);
+            const fromLog = recordedLogs().length;
+            const { buy } = await buyAndMine(sc);
+            node.mine({ include: [] });
+            node.mine({ include: [] });
+            await waitAntiRugArmed(sc, { approveAtBuy: 'leave' });
+            const tradeId = buyRow(sc)!.id;
+            installSellPath(sc, { bought: v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
+            const tApprovals = (): Submitted[] => node.submitted.filter((s) => isApproveOf(s, sc.token));
+            await drivePublic(sc, { forMs: 30_000, held, seenAt, until: () => tApprovals().length > 0, holdIf: (s) => isApproveOf(s, sc.token) });
+            const stuck = tApprovals()[0];
+            expect(stuck.route).toBe('public');
+            // Setup facts: no 12.5% replacement fits under the routine ceiling, and the approval's wait bound
+            // elapses with it unmined, holding the wallet's next nonce.
+            expect(stuck.tx.maxFeePerGas! * 9n).toBeGreaterThan(gweiWei('0.011') * 8n);
+            await drivePublic(sc, { forMs: SETTLE_WAIT_MS + 6_000, held, seenAt, holdIf: (s) => isApproveOf(s, sc.token) && s.tx.nonce === stuck.tx.nonce });
+            expect(node.minedCount(sc.wallet.address)).toBe(stuck.tx.nonce);
+            const d = await dispatchAntiRug(sc, sc.dex, sc.token, sc.feeTier, tradeId);
+            await drivePublic(sc, {
+                forMs: 5 * 60_000,
+                held,
+                seenAt,
+                until: () =>
+                    d.settled() &&
+                    opEntries('approval.at-buy.settled', fromLog).length +
+                        opEntries('approval.preempted-by-antirug', fromLog).length +
+                        opEntries('approval.at-buy.failed', fromLog).length >
+                        0,
+            });
+            const resent = tApprovals().find((s) => s.tx.nonce === stuck.tx.nonce && s.hash !== stuck.hash && node.submitted.indexOf(s) >= d.from);
+            const sell = node.submitted
+                .slice(d.from)
+                .find(
+                    (s) => senderOf(s) === sc.wallet.address.toLowerCase() && s.tx.to !== null && getAddress(s.tx.to) === getAddress(sc.dex.swapRouterAddress),
+                );
 
-        expect(resent).toBeDefined();
-        expect(bumped(stuck.tx.maxFeePerGas, resent!.tx.maxFeePerGas) && bumped(stuck.tx.maxPriorityFeePerGas, resent!.tx.maxPriorityFeePerGas)).toBe(true);
-        expect(atMost(resent!.tx.maxFeePerGas, antiRugCeiling)).toBe(true);
-        expect(node.statusOf(resent!.hash)).toBe('mined');
-        expect(sell?.tx.nonce).toBe(stuck.tx.nonce + 1);
-        expect(opEntries('approval.at-buy.settled', fromLog)).toEqual([expect.objectContaining({ tradeId, hash: resent!.hash })]);
-        expect(opEntries('tx.takeover.same-transaction', fromLog)).toEqual([expect.objectContaining({ nonce: stuck.tx.nonce, hash: resent!.hash })]);
-        expect(opEntries('approval.preempted-by-antirug', fromLog)).toEqual([]);
-        expect(opEntries('approval.at-buy.failed', fromLog)).toEqual([]);
-        expect(opEntries('nonce.lock.reentrant')).toEqual([]);
-        expect(d.result()).toBe(true);
-    });
+            expect(resent).toBeDefined();
+            expect(bumped(stuck.tx.maxFeePerGas, resent!.tx.maxFeePerGas) && bumped(stuck.tx.maxPriorityFeePerGas, resent!.tx.maxPriorityFeePerGas)).toBe(true);
+            expect(atMost(resent!.tx.maxFeePerGas, antiRugCeiling)).toBe(true);
+            expect(node.statusOf(resent!.hash)).toBe('mined');
+            expect(sell?.tx.nonce).toBe(stuck.tx.nonce + 1);
+            expect(opEntries('approval.at-buy.settled', fromLog)).toEqual([expect.objectContaining({ tradeId, hash: resent!.hash })]);
+            expect(opEntries('tx.takeover.same-transaction', fromLog)).toEqual([expect.objectContaining({ nonce: stuck.tx.nonce, hash: resent!.hash })]);
+            expect(opEntries('approval.preempted-by-antirug', fromLog)).toEqual([]);
+            expect(opEntries('approval.at-buy.failed', fromLog)).toEqual([]);
+            expect(opEntries('nonce.lock.reentrant')).toEqual([]);
+            expect(d.result()).toBe(true);
+        },
+    );
 
     // Plan 24-16 Task 4 (D-58, plan check round 3; threat T-24-11613): a takeover acts on every settle
     // wait, not only once the ceiling blocks a replacement. Position U (the scenario token, base V3) is
@@ -516,69 +604,86 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the 
     // unchanged); T's allowance is still short and left to the exit-time approval (D-31); one alert names
     // both transactions. RED under the named mutation "approve-at-buy treats preempted-by-antirug as a
     // failure and re-sends its approval": 24-16 SUMMARY.
-    it('antirug-takeover-of-settling-approve-at-buy-below-ceiling: a settling approve-at-buy under the routine ceiling is taken over within one wake by another position\'s anti-rug sell, with no failure and no retry', { timeout: 120_000 }, async () => {
-        const sc = (await createScenario({ chain: 'base', dexType: 'v3', overrides: { BASE_ANTIRUG_LIVE_EXECUTE: 'true' } })) as Scenario<'v3'>;
-        const { node } = sc;
-        expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
-        const antiRugCeiling = gweiWei(process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI!);
-        const routineCeiling = gweiWei(process.env.BASE_MAX_GAS_PRICE_GWEI!);
-        const seenAt = new Map<string, number>();
-        const held = new Set<string>();
-        // U: the scenario token, bought, armed and approved (approve-at-buy landed).
-        node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
-        await listen(sc);
-        const { buy: uBuy } = await buyAndMine(sc);
-        node.mine({ include: [] });
-        node.mine({ include: [] });
-        await waitAntiRugArmed(sc);
-        const uTradeId = buyRow(sc)!.id;
-        installSellPath(sc, { bought: v3AmountOut(uBuy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
-        expect(opEntries('approval.at-buy.settled').map((e) => e.tradeId)).toEqual([uTradeId]);
-        // T: a second token on base's V2 DEX, sniped 31 s later (past SNIPE_COOLDOWN_MS).
-        const t = secondV2Launch(sc);
-        node.setRead(t.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
-        await t.listen();
-        await drivePublic(sc, { forMs: 31_000, held, seenAt });
-        const fromLog = recordedLogs().length;
-        await t.fire();
-        const tApprovals = (): Submitted[] => node.submitted.filter((s) => isApproveOf(s, t.token));
-        await drivePublic(sc, { forMs: 60_000, held, seenAt, until: () => tApprovals().length > 0, holdIf: (s) => isApproveOf(s, t.token) });
-        const approval = tApprovals()[0];
-        const tTradeId = (sc.graph.db.prepare("SELECT id FROM trades WHERE token = ? AND action = 'buy'").get(t.token) as { id: number }).id;
-        const failuresBefore = failureCount(sc, tTradeId);
-        // Setup facts: the approval is public, priced far under the routine ceiling, holds the wallet's
-        // next nonce, and its first wait is still running.
-        expect(approval.route).toBe('public');
-        expect(approval.tx.maxFeePerGas! * 4n).toBeLessThan(routineCeiling);
-        expect(node.minedCount(sc.wallet.address)).toBe(approval.tx.nonce);
-        const approvalSentAt = seenAt.get(approval.hash)!;
-        await drivePublic(sc, { forMs: 4_000, held, seenAt });
-        expect(Date.now() - approvalSentAt).toBeLessThan(SETTLE_WAIT_MS);
-        const d = await dispatchAntiRug(sc, sc.dex, sc.token, sc.feeTier, uTradeId);
-        await drivePublic(sc, {
-            forMs: 5 * 60_000,
-            held,
-            seenAt,
-            until: () => d.settled() && opEntries('approval.preempted-by-antirug', fromLog).length + opEntries('approval.at-buy.failed', fromLog).length > 0,
-        });
-        const wallet = sc.wallet.address.toLowerCase();
-        const uSell = node.submitted.slice(d.from).find((s) => senderOf(s) === wallet && s.tx.to !== null && getAddress(s.tx.to) === getAddress(sc.dex.swapRouterAddress));
-        const tApprovalsAfter = tApprovals().filter((s) => node.submitted.indexOf(s) >= d.from);
-        const preempted = opEntries('approval.preempted-by-antirug', fromLog);
+    it(
+        "antirug-takeover-of-settling-approve-at-buy-below-ceiling: a settling approve-at-buy under the routine ceiling is taken over within one wake by another position's anti-rug sell, with no failure and no retry",
+        { timeout: 120_000 },
+        async () => {
+            const sc = (await createScenario({ chain: 'base', dexType: 'v3', overrides: { BASE_ANTIRUG_LIVE_EXECUTE: 'true' } })) as Scenario<'v3'>;
+            const { node } = sc;
+            expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
+            const antiRugCeiling = gweiWei(process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI!);
+            const routineCeiling = gweiWei(process.env.BASE_MAX_GAS_PRICE_GWEI!);
+            const seenAt = new Map<string, number>();
+            const held = new Set<string>();
+            // U: the scenario token, bought, armed and approved (approve-at-buy landed).
+            node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
+            await listen(sc);
+            const { buy: uBuy } = await buyAndMine(sc);
+            node.mine({ include: [] });
+            node.mine({ include: [] });
+            await waitAntiRugArmed(sc);
+            const uTradeId = buyRow(sc)!.id;
+            installSellPath(sc, { bought: v3AmountOut(uBuy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
+            expect(opEntries('approval.at-buy.settled').map((e) => e.tradeId)).toEqual([uTradeId]);
+            // T: a second token on base's V2 DEX, sniped 31 s later (past SNIPE_COOLDOWN_MS).
+            const t = secondV2Launch(sc);
+            node.setRead(t.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
+            await t.listen();
+            await drivePublic(sc, { forMs: 31_000, held, seenAt });
+            const fromLog = recordedLogs().length;
+            await t.fire();
+            const tApprovals = (): Submitted[] => node.submitted.filter((s) => isApproveOf(s, t.token));
+            await drivePublic(sc, { forMs: 60_000, held, seenAt, until: () => tApprovals().length > 0, holdIf: (s) => isApproveOf(s, t.token) });
+            const approval = tApprovals()[0];
+            const tTradeId = (sc.graph.db.prepare("SELECT id FROM trades WHERE token = ? AND action = 'buy'").get(t.token) as { id: number }).id;
+            const failuresBefore = failureCount(sc, tTradeId);
+            // Setup facts: the approval is public, priced far under the routine ceiling, holds the wallet's
+            // next nonce, and its first wait is still running.
+            expect(approval.route).toBe('public');
+            expect(approval.tx.maxFeePerGas! * 4n).toBeLessThan(routineCeiling);
+            expect(node.minedCount(sc.wallet.address)).toBe(approval.tx.nonce);
+            const approvalSentAt = seenAt.get(approval.hash)!;
+            await drivePublic(sc, { forMs: 4_000, held, seenAt });
+            expect(Date.now() - approvalSentAt).toBeLessThan(SETTLE_WAIT_MS);
+            const d = await dispatchAntiRug(sc, sc.dex, sc.token, sc.feeTier, uTradeId);
+            await drivePublic(sc, {
+                forMs: 5 * 60_000,
+                held,
+                seenAt,
+                until: () =>
+                    d.settled() && opEntries('approval.preempted-by-antirug', fromLog).length + opEntries('approval.at-buy.failed', fromLog).length > 0,
+            });
+            const wallet = sc.wallet.address.toLowerCase();
+            const uSell = node.submitted
+                .slice(d.from)
+                .find((s) => senderOf(s) === wallet && s.tx.to !== null && getAddress(s.tx.to) === getAddress(sc.dex.swapRouterAddress));
+            const tApprovalsAfter = tApprovals().filter((s) => node.submitted.indexOf(s) >= d.from);
+            const preempted = opEntries('approval.preempted-by-antirug', fromLog);
 
-        expect(uSell).toBeDefined();
-        expect(uSell!.tx.nonce).toBe(approval.tx.nonce);
-        expect(seenAt.get(uSell!.hash)! - approvalSentAt).toBeLessThan(SETTLE_WAIT_MS);
-        expect(bumped(approval.tx.maxFeePerGas, uSell!.tx.maxFeePerGas) && bumped(approval.tx.maxPriorityFeePerGas, uSell!.tx.maxPriorityFeePerGas)).toBe(true);
-        expect(atMost(uSell!.tx.maxFeePerGas, antiRugCeiling)).toBe(true);
-        expect(tApprovalsAfter).toEqual([]);
-        expect(preempted).toEqual([expect.objectContaining({ tradeId: tTradeId, nonce: approval.tx.nonce, allowance: '0', short: true })]);
-        expect(opEntries('approval.at-buy.failed', fromLog)).toEqual([]);
-        expect(recordedAlerts().slice(d.alertFrom).filter((a) => /APPROVE-AT-BUY FAILED/.test(String(a.message)))).toEqual([]);
-        expect(failureCount(sc, tTradeId)).toBe(failuresBefore);
-        expect(recordedAlerts().slice(d.alertFrom).filter((a) => String(a.message).includes(approval.hash) && String(a.message).includes(uSell!.hash))).toHaveLength(1);
-        expect(d.result()).toBe(true);
-        // T's position stays armed with its allowance short (left to its exit-time approval, D-31).
-        expect(subscribedTo(sc, t.pair)).toBe(true);
-    });
+            expect(uSell).toBeDefined();
+            expect(uSell!.tx.nonce).toBe(approval.tx.nonce);
+            expect(seenAt.get(uSell!.hash)! - approvalSentAt).toBeLessThan(SETTLE_WAIT_MS);
+            expect(bumped(approval.tx.maxFeePerGas, uSell!.tx.maxFeePerGas) && bumped(approval.tx.maxPriorityFeePerGas, uSell!.tx.maxPriorityFeePerGas)).toBe(
+                true,
+            );
+            expect(atMost(uSell!.tx.maxFeePerGas, antiRugCeiling)).toBe(true);
+            expect(tApprovalsAfter).toEqual([]);
+            expect(preempted).toEqual([expect.objectContaining({ tradeId: tTradeId, nonce: approval.tx.nonce, allowance: '0', short: true })]);
+            expect(opEntries('approval.at-buy.failed', fromLog)).toEqual([]);
+            expect(
+                recordedAlerts()
+                    .slice(d.alertFrom)
+                    .filter((a) => /APPROVE-AT-BUY FAILED/.test(String(a.message))),
+            ).toEqual([]);
+            expect(failureCount(sc, tTradeId)).toBe(failuresBefore);
+            expect(
+                recordedAlerts()
+                    .slice(d.alertFrom)
+                    .filter((a) => String(a.message).includes(approval.hash) && String(a.message).includes(uSell!.hash)),
+            ).toHaveLength(1);
+            expect(d.result()).toBe(true);
+            // T's position stays armed with its allowance short (left to its exit-time approval, D-31).
+            expect(subscribedTo(sc, t.pair)).toBe(true);
+        },
+    );
 });

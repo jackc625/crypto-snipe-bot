@@ -95,7 +95,9 @@ describe('isMutableTokenForChain (HONEY-12)', () => {
     });
 
     it('Test 4: getCode throws -> fail-closed: isMutable=true and hits=["scan-failed"]', async () => {
-        const { ctx, warn } = makeCtx(async () => { throw new Error('RPC timeout'); });
+        const { ctx, warn } = makeCtx(async () => {
+            throw new Error('RPC timeout');
+        });
 
         const result = await isMutableTokenForChain(ctx as any, TOKEN);
 
@@ -154,7 +156,10 @@ describe('isMutableTokenForChain (HONEY-12)', () => {
         const proxyCode = '0x363d3d373d3d363d7f' + EIP1967_IMPLEMENTATION_SLOT.slice(2) + '545af43d6000803e6038573d6000fd5b3d6000f3';
         const implCode = '0x6080604052' + '6306fdde0314' + '632e5bb6ff14' + '00';
         // Only the implementation slot is set (no EIP-1967 admin: plan 24-25, AUD-BUY-046, reads it too).
-        const { ctx } = makeCtx(async (addr) => (addr.toLowerCase() === IMPL ? implCode : proxyCode), async (_addr, slot) => (slot === EIP1967_IMPLEMENTATION_SLOT ? '0x' + '0'.repeat(24) + IMPL.slice(2) : ZERO_WORD));
+        const { ctx } = makeCtx(
+            async (addr) => (addr.toLowerCase() === IMPL ? implCode : proxyCode),
+            async (_addr, slot) => (slot === EIP1967_IMPLEMENTATION_SLOT ? '0x' + '0'.repeat(24) + IMPL.slice(2) : ZERO_WORD),
+        );
         const result = await isMutableTokenForChain(ctx as any, TOKEN);
         expect(result).toEqual({ isMutable: true, hits: ['2e5bb6ff'] });
         expect(ctx.httpProvider.getStorage).toHaveBeenCalledWith(TOKEN, EIP1967_IMPLEMENTATION_SLOT);
@@ -162,7 +167,12 @@ describe('isMutableTokenForChain (HONEY-12)', () => {
     });
 
     it('Test 10: the implementation slot read throws -> fail-closed: isMutable=true and hits=["scan-failed"]', async () => {
-        const { ctx, warn } = makeCtx(async () => '0x6080604052' + '6306fdde0314', async () => { throw new Error('RPC timeout'); });
+        const { ctx, warn } = makeCtx(
+            async () => '0x6080604052' + '6306fdde0314',
+            async () => {
+                throw new Error('RPC timeout');
+            },
+        );
         const result = await isMutableTokenForChain(ctx as any, TOKEN);
         expect(result).toEqual({ isMutable: true, hits: ['scan-failed'] });
         expect(warn).toHaveBeenCalled();
@@ -170,7 +180,10 @@ describe('isMutableTokenForChain (HONEY-12)', () => {
 
     it('Test 11: the implementation slot names an address with no code -> fail-closed: hits=["proxy-implementation-empty"]', async () => {
         const IMPL = '0x00000000000000000000000000000000000000bb';
-        const { ctx } = makeCtx(async (addr) => (addr.toLowerCase() === IMPL ? '0x' : '0x6080604052'), async () => '0x' + '0'.repeat(24) + IMPL.slice(2));
+        const { ctx } = makeCtx(
+            async (addr) => (addr.toLowerCase() === IMPL ? '0x' : '0x6080604052'),
+            async () => '0x' + '0'.repeat(24) + IMPL.slice(2),
+        );
         const result = await isMutableTokenForChain(ctx as any, TOKEN);
         expect(result).toEqual({ isMutable: true, hits: ['proxy-implementation-empty'] });
     });
@@ -188,10 +201,25 @@ describe('isMutableTokenForChain (HONEY-12)', () => {
         // deletion of selectors via refactor.
         expect(MUTABLE_SELECTORS).toHaveLength(19);
         const required = [
-            '2e5bb6ff', '667f6526', 'dc1052e2', '8cd09d50', '6081752b',
-            '49abdc14', '0b78f9c0', '5d0044ca', 'ea1644d5', 'ec28438a',
-            '153b0d1e', '4e054a67', 'f9f92be4', 'e57f14e1', 'c0246668',
-            '1031e36e', '365ec5e5', '8f70ccf7', 'c2e5ec04',
+            '2e5bb6ff',
+            '667f6526',
+            'dc1052e2',
+            '8cd09d50',
+            '6081752b',
+            '49abdc14',
+            '0b78f9c0',
+            '5d0044ca',
+            'ea1644d5',
+            'ec28438a',
+            '153b0d1e',
+            '4e054a67',
+            'f9f92be4',
+            'e57f14e1',
+            'c0246668',
+            '1031e36e',
+            '365ec5e5',
+            '8f70ccf7',
+            'c2e5ec04',
         ];
         for (const sel of required) {
             expect(MUTABLE_SELECTORS).toContain(sel);

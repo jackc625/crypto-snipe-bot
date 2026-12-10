@@ -142,7 +142,9 @@ async function firstQuoteFailure(persistent: boolean): Promise<{ protectedOrOper
             }
             // The poll loop runs: at least one exit quote per poll interval.
             expect(exitQuotes(sc).length - quotesBeforeObservation).toBeGreaterThanOrEqual(6);
-            const observedAlerts = recordedAlerts().slice(fromAlert).map((a) => String(a.message));
+            const observedAlerts = recordedAlerts()
+                .slice(fromAlert)
+                .map((a) => String(a.message));
             if (persistent) {
                 // One alert at EXIT_NULL_QUOTE_ALERT_COUNT consecutive null quotes, about this position, never one per poll.
                 expect(observedAlerts).toHaveLength(1);
@@ -154,7 +156,7 @@ async function firstQuoteFailure(persistent: boolean): Promise<{ protectedOrOper
                 expect(opLogged('exit.quote.null-streak')).toBe(false);
             }
             // Anti-rug registered the position as before.
-            expect(sc.graph.detector.getRegisteredPositions('eth').some((p) => p.tradeId === row!.id)).toBe(true);
+            expect(sc.graph.registry.getRegisteredPositions('eth').some((p) => p.tradeId === row!.id)).toBe(true);
             // The error lines are the unbaselined arming and, when the quotes keep failing, the one null-streak
             // line. The false first-start gap of a fresh database (AUD-ANTIRUG-024, registered by plan 23-01) is
             // left out of the comparison: it is another finding's line (review WR-19).

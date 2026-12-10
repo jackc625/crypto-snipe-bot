@@ -69,7 +69,11 @@ describe('AUD-SCRIPTS-025: R9 and the owner claim db:upgrade makes', () => {
         fixedBug(ctx, 'AUD-SCRIPTS-025', {
             claim: 'r9-db-meta-differs-from-db-upgrade',
             correct: { rows: 1, ownerClaimed: true, result: 'pass' },
-            actual: { rows: rows.length, ownerClaimed: rows.length === 1 && typeof rows[0].owner_wallet === 'string' && /^0x[0-9a-f]{40}$/.test(rows[0].owner_wallet), result: report.result },
+            actual: {
+                rows: rows.length,
+                ownerClaimed: rows.length === 1 && typeof rows[0].owner_wallet === 'string' && /^0x[0-9a-f]{40}$/.test(rows[0].owner_wallet),
+                result: report.result,
+            },
         });
         // Correct-behavior detail: the claim is for the R9 fixture wallet, as entry 8 expects.
         expect(rows).toEqual([{ id: 1, owner_wallet: R9_OWNER_WALLET }]);

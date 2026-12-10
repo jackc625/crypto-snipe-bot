@@ -10,11 +10,9 @@ export function StatCard({ label, value }: StatCardProps) {
   else if (value.startsWith('-') && value !== '-.---' && value !== '-.----') valueColor = 'text-loss';
 
   return (
-    <div className="bg-surface-light border border-border rounded-lg p-4 min-w-[200px]">
-      <p className="text-xs text-text-muted leading-[1.4]">{label}</p>
-      <p className={`text-[28px] font-bold leading-[1.1] mt-1 ${valueColor}`}>
-        {value}
-      </p>
+    <div className="min-w-[200px] rounded-lg border border-border bg-surface-light p-4">
+      <p className="text-xs leading-[1.4] text-text-muted">{label}</p>
+      <p className={`mt-1 text-[28px] leading-[1.1] font-bold ${valueColor}`}>{value}</p>
     </div>
   );
 }

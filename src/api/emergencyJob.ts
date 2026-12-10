@@ -37,7 +37,7 @@ import { tradeRef } from '../utils/positionRef';
 
 const log = logger.child({ module: 'api:emergency-job' });
 
-export type JobPositionState = 'queued' | 'waiting-for-wallet' | 'blocked' | 'selling' | 'settling' | 'sold' | 'failed-held' | 'skipped';
+type JobPositionState = 'queued' | 'waiting-for-wallet' | 'blocked' | 'selling' | 'settling' | 'sold' | 'failed-held' | 'skipped';
 const ACTIVE: ReadonlySet<JobPositionState> = new Set(['queued', 'waiting-for-wallet', 'blocked', 'selling', 'settling']);
 
 /** A pending buy row the job sells (the controls route selects them: every pending trade, D-23). */
@@ -50,7 +50,7 @@ export interface JobTradeRow {
     dex_name: string | null;
 }
 
-export interface JobPositionView {
+interface JobPositionView {
     tradeId: number;
     chain: string;
     token: string;
@@ -131,10 +131,19 @@ function viewOf(p: JobPosition): JobPositionView {
             }
         }
     }
-    return { tradeId: p.trade.id, chain: p.trade.chain, token: p.trade.token, state, reason, late: p.late, txHash: p.txHash, budgetStartedAt: p.budget?.startedBy ?? null };
+    return {
+        tradeId: p.trade.id,
+        chain: p.trade.chain,
+        token: p.trade.token,
+        state,
+        reason,
+        late: p.late,
+        txHash: p.txHash,
+        budgetStartedAt: p.budget?.startedBy ?? null,
+    };
 }
 
-export function jobView(job: Job): JobView {
+function jobView(job: Job): JobView {
     return { jobId: job.jobId, startedAt: job.startedAt, status: isRunning(job) ? 'running' : 'finished', positions: job.positions.map(viewOf) };
 }
 
@@ -209,7 +218,10 @@ async function runPosition(contexts: ChainContext[], job: Job, p: JobPosition): 
     Object.assign(p, { state: 'selling', reason: null, budget });
     let settled = false;
     let result = false;
-    const exit = executeFullSell(ctx, dex, t.token, t.fee_tier, 'operator-emergency', tradeRef(t.id), 'Emergency sell-all triggered via dashboard', { report, budget }).then(
+    const exit = executeFullSell(ctx, dex, t.token, t.fee_tier, 'operator-emergency', tradeRef(t.id), 'Emergency sell-all triggered via dashboard', {
+        report,
+        budget,
+    }).then(
         (v) => {
             settled = true;
             result = v;
@@ -234,7 +246,10 @@ async function runPosition(contexts: ChainContext[], job: Job, p: JobPosition): 
         return;
     }
     Object.assign(p, { state: 'failed-held', reason: 'budget-expired' });
-    log.warn({ jobId: job.jobId, tradeId: t.id, op: 'operator.emergency.budget-expired' }, 'Emergency sell budget expired before the sell was signed: the position is given up by this job');
+    log.warn(
+        { jobId: job.jobId, tradeId: t.id, op: 'operator.emergency.budget-expired' },
+        'Emergency sell budget expired before the sell was signed: the position is given up by this job',
+    );
     // Plan 24-28 Task 2 (AUD-API-022, WR-39): the exit's own final outcome is always written in when it ends (late):
     // held with its reason, or sold should a sell still have gone out, so the row never keeps a reason the exit
     // did not end with.
@@ -251,8 +266,12 @@ async function runPositionSafe(contexts: ChainContext[], job: Job, p: JobPositio
     try {
         await runPosition(contexts, job, p);
     } catch (err) {
-        if (ACTIVE.has(p.state) && p.state !== 'settling') Object.assign(p, { state: 'failed-held', reason: `position error: ${err instanceof Error ? err.message : String(err)}` });
-        log.error({ err, jobId: job.jobId, tradeId: p.trade.id, op: 'operator.emergency.position-threw' }, 'Emergency sell of a position threw: it is left held and the job goes on');
+        if (ACTIVE.has(p.state) && p.state !== 'settling')
+            Object.assign(p, { state: 'failed-held', reason: `position error: ${err instanceof Error ? err.message : String(err)}` });
+        log.error(
+            { err, jobId: job.jobId, tradeId: p.trade.id, op: 'operator.emergency.position-threw' },
+            'Emergency sell of a position threw: it is left held and the job goes on',
+        );
     }
 }
 
@@ -274,7 +293,14 @@ async function runJob(contexts: ChainContext[], job: Job): Promise<void> {
             await runPositionSafe(contexts, job, p);
         }
     }
-    log.info({ jobId: job.jobId, positions: jobView(job).positions.map((p) => ({ tradeId: p.tradeId, state: p.state, reason: p.reason, late: p.late })), op: 'operator.emergency.finished' }, 'Emergency Sell All job finished');
+    log.info(
+        {
+            jobId: job.jobId,
+            positions: jobView(job).positions.map((p) => ({ tradeId: p.tradeId, state: p.state, reason: p.reason, late: p.late })),
+            op: 'operator.emergency.finished',
+        },
+        'Emergency Sell All job finished',
+    );
 }
 
 function queuedPosition(trade: JobTradeRow): JobPosition {
@@ -295,7 +321,10 @@ export function startEmergencyJob(contexts: ChainContext[], select: () => JobTra
         const added = select().filter((t) => !known.has(t.id));
         for (const trade of added) job.positions.push(queuedPosition(trade));
         if (added.length > 0)
-            log.warn({ jobId: job.jobId, addedCount: added.length, tradeIds: added.map((t) => t.id), op: 'operator.emergency.job-extended' }, 'Emergency Sell All pressed while its job runs: positions opened since are added to it');
+            log.warn(
+                { jobId: job.jobId, addedCount: added.length, tradeIds: added.map((t) => t.id), op: 'operator.emergency.job-extended' },
+                'Emergency Sell All pressed while its job runs: positions opened since are added to it',
+            );
         return { job: jobView(job), reused: true, addedCount: added.length };
     }
     const trades = select();
@@ -316,7 +345,8 @@ export function startEmergencyJob(contexts: ChainContext[], select: () => JobTra
         // AUD-API-019 (WR-36): every row the dead job would still have run is finalized, so the job reads finished and
         // a later press starts a new one (a selling or settling row's own exit writes its outcome in).
         for (const p of job.positions)
-            if (p.state === 'queued' || p.state === 'blocked' || p.state === 'waiting-for-wallet') Object.assign(p, { state: 'failed-held', reason: `job error: ${err instanceof Error ? err.message : String(err)}` });
+            if (p.state === 'queued' || p.state === 'blocked' || p.state === 'waiting-for-wallet')
+                Object.assign(p, { state: 'failed-held', reason: `job error: ${err instanceof Error ? err.message : String(err)}` });
     });
     return { job: jobView(job), reused: false, addedCount: 0 };
 }

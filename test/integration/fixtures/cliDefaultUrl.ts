@@ -23,7 +23,7 @@ export type CliScript = 'pause.ts' | 'resume.ts';
 
 // Each child is one cold transpile-only ts-node start (0.4 to 1.0 s alone); the limits leave room
 // for the full parallel run.
-export const CLI_CHILD_LIMIT_MS = 110_000;
+const CLI_CHILD_LIMIT_MS = 110_000;
 export const CLI_TEST_TIMEOUT_MS = 120_000;
 
 export interface CliRun {
@@ -63,7 +63,7 @@ export async function closedPort(): Promise<number> {
 }
 
 /** The targets the dial probe recorded, in order (host:port as the script's HTTP agent asked for them). */
-export function probeDials(output: string): string[] {
+function probeDials(output: string): string[] {
     return [...output.matchAll(/^cliDialProbe: dial (\S+)$/gm)].map((m) => m[1]);
 }
 

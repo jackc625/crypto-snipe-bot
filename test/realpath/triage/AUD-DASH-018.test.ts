@@ -41,8 +41,14 @@ function buildEmit(): { buildRunsTsc: boolean; tscEmitsJs: boolean; emitsBesideS
     };
     const parsed = ts.getParsedCommandLineOfConfigFile(path.join(DASHBOARD, 'tsconfig.json'), {}, host);
     expect(parsed, 'the dashboard tsconfig parses').toBeDefined();
-    expect(parsed!.errors.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n')), 'the dashboard tsconfig parse errors').toEqual([]);
-    expect(parsed!.fileNames.some((f) => f.endsWith('/App.tsx')), 'the tsconfig covers dashboard/src/App.tsx').toBe(true);
+    expect(
+        parsed!.errors.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n')),
+        'the dashboard tsconfig parse errors',
+    ).toEqual([]);
+    expect(
+        parsed!.fileNames.some((f) => f.endsWith('/App.tsx')),
+        'the tsconfig covers dashboard/src/App.tsx',
+    ).toBe(true);
     const o = parsed!.options;
     const tscEmitsJs = o.noEmit !== true && o.emitDeclarationOnly !== true;
     return { buildRunsTsc: /\btsc\b/.test(build), tscEmitsJs, emitsBesideSources: tscEmitsJs && o.outDir === undefined };

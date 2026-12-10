@@ -36,7 +36,7 @@
     }
   ],
   "sibling_sites_checked": "Call counts for every imported legacy helper in bot.ts were 0 (grep over the snapshot). simulateSell is RC-16 (AUD-BUY-007), checkHoneypot's key defect is AUD-BUY-012, pairDiscovery is SC-20 (AUD-BUY-024).",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -57,5 +57,11 @@
     "claude (22-17 executor)"
   ],
   "found_date": "2026-11-07",
-  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820"
+  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "25",
+    "note": "CLEAN-02 (plan 25-14): the six legacy single-chain tokenSafety functions, getV3Price and the dead checkHoneypotForChain mock entries deleted; only the per-chain functions remain",
+    "fix_commit": "8647b9651c4c4683fce965ebfef4ec77f2cc373b"
+  }
 }

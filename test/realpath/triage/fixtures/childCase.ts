@@ -15,7 +15,7 @@ import { migrateSchema } from '../../../../src/utils/dbSchema';
 import { harnessState } from '../../harness/chain';
 
 export const TS_NODE_BIN = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
-export const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
+const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 
 /** A fresh folder under the OS temp folder, removed after the test. */
 export function tempFolder(label: string): string {
@@ -51,9 +51,18 @@ export function readCaseLedger(runId: string): LedgerEntry[] {
 /** The child's own rail ledger: the rails started, every connection was loopback, nothing was denied. */
 export function expectRailedLoopbackOnly(runId: string): void {
     const entries = readCaseLedger(runId);
-    expect(entries.some((e) => e.kind === 'worker-start'), 'the child ran with the rails').toBe(true);
-    expect(entries.filter((e) => e.kind === 'net-allow' && e.target?.class !== 'loopback'), 'only loopback connections').toEqual([]);
-    expect(entries.filter((e) => /deny|blocked|tripwire/.test(e.kind)), 'nothing denied').toEqual([]);
+    expect(
+        entries.some((e) => e.kind === 'worker-start'),
+        'the child ran with the rails',
+    ).toBe(true);
+    expect(
+        entries.filter((e) => e.kind === 'net-allow' && e.target?.class !== 'loopback'),
+        'only loopback connections',
+    ).toEqual([]);
+    expect(
+        entries.filter((e) => /deny|blocked|tripwire/.test(e.kind)),
+        'nothing denied',
+    ).toEqual([]);
 }
 
 /** The tail of a child's output, for onTestFailed. */

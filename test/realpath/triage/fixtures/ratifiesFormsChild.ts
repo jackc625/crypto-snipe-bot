@@ -70,7 +70,9 @@ function main(): void {
         forms['behavior-merge'] = fx.git('rev-parse', 'HEAD');
 
         const j = judgeHistory(fx.dir, fx.env);
-        console.log(`FORMS_JUDGED ${JSON.stringify({ r, forms, violations: j.violations.map((v) => ({ sha: v.sha, code: v.code, message: v.message })), ratified: j.ratified })}`);
+        console.log(
+            `FORMS_JUDGED ${JSON.stringify({ r, forms, violations: j.violations.map((v) => ({ sha: v.sha, code: v.code, message: v.message })), ratified: j.ratified })}`,
+        );
     } finally {
         fx.cleanup();
     }

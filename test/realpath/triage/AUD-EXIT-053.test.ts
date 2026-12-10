@@ -53,39 +53,54 @@ function shrinkHolding(sc: Scenario, bought: bigint, heldPct: bigint): void {
 }
 
 describe('AUD-EXIT-053: a landed sale recorded from chain truth skips the close rules', () => {
-    it('recovered-whole-partial-leaves-position-open: a partial that sold the whole remainder, recorded from chain truth after a restart, leaves the position pending and armed', { timeout: 240_000 }, async (ctx) => {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() }, overrides: { PARTIAL_SELL_TARGETS: '2x:50' } });
-        const { node } = sc;
-        const pos = await heldPosition(sc);
-        shrinkHolding(sc, pos.bought, 40n);
-        const fromSubmit = node.submitted.length;
-        const minedSells = () => sellsSince(sc, fromSubmit).filter((s) => node.isMined(s.hash));
-        // The kill point: the first receipt read once the partial sell is in a block.
-        const hold: HoldHandle = node.hold('eth_getTransactionReceipt', { after: () => minedSells().length > 0 });
-        await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });
-        await driveChain(sc, { mode: 'land', until: () => hold.parkedNow > 0, what: 'the partial sell mined and its receipt read' });
-        // Preconditions: one partial sell, clamped to the 40 percent held, mined; nothing recorded yet.
-        const sells = minedSells();
-        expect(sells.map((s) => decodeSellRaw(s.raw, sellRouterOf(sc), sc.token)?.amountIn)).toEqual([(pos.bought * 40n) / 100n]);
-        expect(sc.graph.db.prepare("SELECT action FROM trades WHERE action != 'buy'").all()).toEqual([]);
+    it(
+        'recovered-whole-partial-leaves-position-open: a partial that sold the whole remainder, recorded from chain truth after a restart, leaves the position pending and armed',
+        { timeout: 240_000 },
+        async (ctx) => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() }, overrides: { PARTIAL_SELL_TARGETS: '2x:50' } });
+            const { node } = sc;
+            const pos = await heldPosition(sc);
+            shrinkHolding(sc, pos.bought, 40n);
+            const fromSubmit = node.submitted.length;
+            const minedSells = () => sellsSince(sc, fromSubmit).filter((s) => node.isMined(s.hash));
+            // The kill point: the first receipt read once the partial sell is in a block.
+            const hold: HoldHandle = node.hold('eth_getTransactionReceipt', { after: () => minedSells().length > 0 });
+            await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });
+            await driveChain(sc, { mode: 'land', until: () => hold.parkedNow > 0, what: 'the partial sell mined and its receipt read' });
+            // Preconditions: one partial sell, clamped to the 40 percent held, mined; nothing recorded yet.
+            const sells = minedSells();
+            expect(sells.map((s) => decodeSellRaw(s.raw, sellRouterOf(sc), sc.token)?.amountIn)).toEqual([(pos.bought * 40n) / 100n]);
+            expect(sc.graph.db.prepare("SELECT action FROM trades WHERE action != 'buy'").all()).toEqual([]);
 
-        await restartGraph(sc);
-        const fromLog = recordedLogs().length;
-        await stepUntil(sc.graph.exitEngine.reconcileExitAttempts([sc.ctx]), { maxSteps: 20_000 });
-        // The sale was recorded from chain truth, once.
-        expect(recordedLogs().slice(fromLog).some((l) => l.obj?.op === 'exit.attempt.recovered-partial')).toBe(true);
-        expect(sc.graph.db.prepare("SELECT action, tx_hash FROM trades WHERE action != 'buy'").all()).toEqual([{ action: 'partial_sell', tx_hash: sells[0].hash }]);
-        // The position as the boot pass left it, then the boot's resume and 10 s of polls (two exit polls).
-        const buyStatus = buyRow(sc)?.status ?? null;
-        sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
-        await stepFor(10_000, 100);
-        const saleRows = (sc.graph.db.prepare("SELECT action, tx_hash FROM trades WHERE action != 'buy' ORDER BY id").all() as Array<{ action: string; tx_hash: string | null }>).map((r) => `${r.action}:${r.tx_hash === null ? 'no-hash' : r.tx_hash === sells[0].hash ? 'the-partial' : 'other'}`);
+            await restartGraph(sc);
+            const fromLog = recordedLogs().length;
+            await stepUntil(sc.graph.exitEngine.reconcileExitAttempts([sc.ctx]), { maxSteps: 20_000 });
+            // The sale was recorded from chain truth, once.
+            expect(
+                recordedLogs()
+                    .slice(fromLog)
+                    .some((l) => l.obj?.op === 'exit.attempt.recovered-partial'),
+            ).toBe(true);
+            expect(sc.graph.db.prepare("SELECT action, tx_hash FROM trades WHERE action != 'buy'").all()).toEqual([
+                { action: 'partial_sell', tx_hash: sells[0].hash },
+            ]);
+            // The position as the boot pass left it, then the boot's resume and 10 s of polls (two exit polls).
+            const buyStatus = buyRow(sc)?.status ?? null;
+            sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
+            await stepFor(10_000, 100);
+            const saleRows = (
+                sc.graph.db.prepare("SELECT action, tx_hash FROM trades WHERE action != 'buy' ORDER BY id").all() as Array<{
+                    action: string;
+                    tx_hash: string | null;
+                }>
+            ).map((r) => `${r.action}:${r.tx_hash === null ? 'no-hash' : r.tx_hash === sells[0].hash ? 'the-partial' : 'other'}`);
 
-        // closes-finding: AUD-EXIT-053
-        fixedBug(ctx, 'AUD-EXIT-053', {
-            claim: 'recovered-whole-partial-leaves-position-open',
-            correct: { buyStatus: 'sold', saleRows: ['partial_sell:the-partial'] },
-            actual: { buyStatus, saleRows },
-        });
-    });
+            // closes-finding: AUD-EXIT-053
+            fixedBug(ctx, 'AUD-EXIT-053', {
+                claim: 'recovered-whole-partial-leaves-position-open',
+                correct: { buyStatus: 'sold', saleRows: ['partial_sell:the-partial'] },
+                actual: { buyStatus, saleRows },
+            });
+        },
+    );
 });

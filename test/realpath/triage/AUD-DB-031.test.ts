@@ -32,9 +32,13 @@ describe('AUD-DB-031: a re-run after a failed migration', () => {
         const db = new Database(':memory:');
         try {
             applyV4Schema(db);
-            db.prepare("INSERT INTO trades (id, token, chain, action, amount_in, tx_hash, status, timestamp) VALUES (1, '0xtoken1', 'eth', 'buy', '0.01', '0xa1', 'pending', 1000)").run();
+            db.prepare(
+                "INSERT INTO trades (id, token, chain, action, amount_in, tx_hash, status, timestamp) VALUES (1, '0xtoken1', 'eth', 'buy', '0.01', '0xa1', 'pending', 1000)",
+            ).run();
             db.pragma('foreign_keys = OFF');
-            db.prepare("INSERT INTO exit_state (trade_id, entry_price, high_water_mark, original_token_amount, urgency_start_ts) VALUES (99, 1.0, 1.0, '1000', 1000)").run();
+            db.prepare(
+                "INSERT INTO exit_state (trade_id, entry_price, high_water_mark, original_token_amount, urgency_start_ts) VALUES (99, 1.0, 1.0, '1000', 1000)",
+            ).run();
             db.pragma('foreign_keys = ON');
 
             expect(() => migrateSchema(db)).toThrow();
