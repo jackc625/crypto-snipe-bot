@@ -75,39 +75,13 @@ TELEGRAM_CHAT_ID=<your_chat_id>
 
 ### Inbound listener (alpha drops via MTProto user account)
 1. Register an app at https://my.telegram.org/apps → save API ID and hash
-2. Generate a session string with this one-shot script:
+2. Put `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` in `.env`, then generate a session string with the committed helper, in your own terminal (it is interactive):
 
-```ts
-// gen-session.ts
-import { TelegramClient } from 'telegram';
-import { StringSession } from 'telegram/sessions';
-import readline from 'readline';
-
-const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-const ask = (q: string): Promise<string> => new Promise(r => rl.question(q, r));
-
-(async () => {
-  const client = new TelegramClient(
-    new StringSession(''),
-    Number(process.env.TELEGRAM_API_ID),
-    process.env.TELEGRAM_API_HASH!,
-    { connectionRetries: 5 },
-  );
-  await client.start({
-    phoneNumber: () => ask('phone: '),
-    password:    () => ask('2FA password (empty if none): '),
-    phoneCode:   () => ask('code from Telegram: '),
-    onError:     (e) => console.error(e),
-  });
-  console.log('SESSION:', (client.session as StringSession).save());
-  process.exit(0);
-})();
-```
-
-Run once, copy the printed string, delete the script:
 ```bash
-TELEGRAM_API_ID=<id> TELEGRAM_API_HASH=<hash> npx ts-node gen-session.ts
+npx ts-node scripts/telegram-login.ts
 ```
+
+It asks for the phone number of the Telegram account the bot uses, the login code Telegram sends, and the 2FA password (if set), then prints one `TELEGRAM_SESSION=...` line. Paste that whole line into `.env`. The session string grants full access to the account: never commit or share it. Run the same helper again whenever the session expires (messages to the bot do nothing; a `getMe()` returns 401 `AUTH_KEY_UNREGISTERED`).
 
 ```
 TELEGRAM_API_ID=<id>
