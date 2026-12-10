@@ -177,7 +177,14 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         readDb = new Database(process.env.DB_PATH as string, { readonly: true });
     }, 120000);
 
-    afterAll(() => {
+    afterAll(async () => {
+        // 25-REVIEW IN-70 (as captureRehearsal, plan 25-26): the test body stops interval mining; if an
+        // assertion failed before that, stop it here so it does not run on into the next fork file.
+        try {
+            await provider?.send('evm_setIntervalMining', [0]);
+        } catch {
+            /* best-effort */
+        }
         thirdPartyFence?.remove();
         try {
             readDb?.close();
