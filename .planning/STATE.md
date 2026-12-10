@@ -5,7 +5,7 @@ milestone_name: Full Audit & Modernization
 current_phase: 25
 current_phase_name: Behavior-Neutral Cleanup & Dependencies
 status: verifying
-stopped_at: "Completed 25-26-PLAN.md (plan 26/26; phase-end gates next: post-merge test gate, code review, regression gate, verifier)"
+stopped_at: "Phase 25 phase-end gates done (suite 2689/2689, recordings 158/158, fork run 5 passed, validation/security/UI/code review done, review ledger 0 open); verifier human_needed (25-VERIFICATION.md, 4 items in 25-UAT.md: accept the 7 card-cited behavior commits OD-77/OD-78, Linux CI after push, npm audit/outdated re-run, prohibitions P4/P8/P10/P11). Next: /gsd-verify-work 25"
 last_updated: "2026-12-10T06:16:09.300Z"
 last_activity: 2026-12-08
 last_activity_desc: Phase 25 execution started
@@ -249,7 +249,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 ## Session
 
 **Last session:** 2026-12-10T06:16:08.356Z
-**Stopped at:** Completed 25-26-PLAN.md (plan 26/26; phase-end gates next: post-merge test gate, code review, regression gate, verifier)
+**Stopped at:** Phase 25 phase-end gates done (suite 2689/2689, recordings 158/158, fork run 5 passed, validation/security/UI/code review done, review ledger 0 open); verifier human_needed (25-VERIFICATION.md, 4 items in 25-UAT.md: accept the 7 card-cited behavior commits OD-77/OD-78, Linux CI after push, npm audit/outdated re-run, prohibitions P4/P8/P10/P11). Next: /gsd-verify-work 25
 **Resume file:** None
 
 ## Decisions
