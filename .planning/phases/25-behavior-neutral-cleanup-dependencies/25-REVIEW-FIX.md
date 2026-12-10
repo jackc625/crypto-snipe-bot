@@ -155,22 +155,10 @@ Ruling D-15 (2026-12-10), operator's words: "Keep rulings, close them (Recommend
 
 ### Needs independent assertion-edit review
 
-A fix author may not write `assertion_edits` records (PROTOCOL.md section 7). These need a gate reviewer.
+Done at the phase close (3928946a), by the orchestrator at the operator's request ("please no agent right now. Just do it yourself"), independent of the fix authors:
 
-Iteration 2 edited no `fixedBug`/`knownBug` call, no `correct`/`actual`, and no local or helper that feeds one. Its test edits are in test/unit/env/loadEnv.test.ts, its probe fixture test/unit/env/fixtures/loadEnvProbe.ts, test/realpath/antiRugArmUnbound.test.ts and test/integration/api/auth.test.ts, and none of these holds a `fixedBug` or `knownBug` call. The items below are from iteration 1 and are unchanged.
-
-- **WR-90:** AUD-BUY-032, claim `partial-honeypot-response-read-as-safe`. The `actual.honeypotIsAdapter` measurement changed meaning in 15dfae8a: a behavioral call became a file-presence check. This run then widened the extension list (`52031236`). Both edits are outside the call text, so the proof hash cannot see them.
-- **WR-91:** the locals or helpers that feed fixedBug `actual` and were edited by 081e7eb2 (`graph.detector` to `graph.registry`) or 46011787 (AUD-BUY-028 `otherGatesPassed`). Each needs an `equivalent` judgment like AUD-ANTIRUG-008's (by inspection each is equivalent). Nothing was changed. The (ID, claim) list:
-  - AUD-BUY-020 `link-by-latest-pending-row` (`registered`, :119)
-  - AUD-EXIT-013 `antirug-resume-registers-first-v2-dex` (`registered`, :180)
-  - AUD-BUY-002 `late-landing-after-throw-resolved-failed` (`armed()`, :179, call at :541)
-  - AUD-TX-012 `reorged-sell-position-restored` (`registeredWithAntiRug`, :61)
-  - AUD-EXIT-040 `whole-balance-partial-leaves-position-open` (`registeredWithAntiRug`, :55)
-  - AUD-ANTIRUG-027 `kill-window-position-unregistered` and `restart-no-baseline-skipped-silently` (`registered()`, :41)
-  - AUD-TX-031 `reorged-deliberate-private-buy-ends-failed`, `reorged-deliberate-public-buy-ends-failed` and `reorged-full-sell-row-removed` (`registered`, :72, feeding `observedState` at :310/317, :374/385 and :427)
-  - AUD-BUY-028 `unicrypt-one-percent-lock-passes`, `mudra-one-percent-lock-passes`, `double-reported-lock-counted-twice` and `expired-allocations-counted-as-locked` (`otherGatesPassed`, :222-223)
-  - The scanner change the review also offers (hash the declarations of identifiers that `correct`/`actual` reference) would re-hash every proof, so it was not attempted.
-- **IN-95:** renaming `Graph.registry` to `antiRugRegistry` was not applied. The rename edits the AUD-ANTIRUG-008 fixedBug call text (`actual.resumedPositionRegistered` reads `graph.registry`), which changes its proof hash. `check.ts --stage phase24` would then need an `--assertion-edit` record that only an independent reviewer may write. It also touches every WR-91 helper above. Apply it once a reviewer can record the AUD-ANTIRUG-008 edit as `equivalent`.
+- **WR-90 / WR-91:** 22 set-triage --assertion-edit entries, reviewed_by "wave-W4 gate", proof and HEAD hashes equal (the edits are outside the call text): AUD-BUY-020 (1), AUD-EXIT-013 (1), AUD-BUY-002 (7), AUD-TX-012 (3), AUD-ANTIRUG-027 (2), AUD-TX-031 (3), AUD-BUY-028 (4) equivalent; AUD-BUY-032 (1) stricter. Claims were found with a TypeScript AST pass (every test that reaches the edited line or helper), a superset of the list above. AUD-EXIT-040 has no proof record (D-120 fix_commit record), so it takes no entry; its swap is the same equivalent one.
+- **IN-95:** not applied. The operator deferred it ("Leave it for later"): 49 references in 32 test files, about 28 with Phase 24 proofs. Logged in deferred-items.md.
 
 ### Deferred (cannot be done in this run)
 

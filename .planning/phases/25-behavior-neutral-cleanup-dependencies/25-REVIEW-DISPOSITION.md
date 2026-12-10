@@ -57,7 +57,7 @@ findings:
     title: "The AUD-BUY-032 fixedBug measured value changed meaning (behavioral call to file-existence check), with no assertion_edits record"
   - id: WR-91
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "fixedBug `actual` values are fed by helpers and locals that the phase edited, and the assertion-edit gate cannot see those edits (081e7eb2, 46011787)"
   - id: WR-92
     severity: warning
@@ -193,7 +193,7 @@ findings:
     title: "The env matrix lists loader variables under the config module, and its failure message points to the wrong file"
   - id: IN-95
     severity: info
-    disposition: open
+    disposition: deferred
     title: "`sc.registry` and `sc.graph.registry` are two different registries"
 ---
 
@@ -214,7 +214,7 @@ findings:
 | WR-70 | warning | fixed | 25-REVIEW-FIX.md (aa8b5549) |
 | WR-71 | warning | fixed | 25-REVIEW-FIX.md (63f8a057) |
 | WR-90 | warning | fixed | 25-REVIEW-FIX.md (52031236) |
-| WR-91 | warning | open | 25-REVIEW-FIX.md: needs operator ruling or independent assertion-edit review |
+| WR-91 | warning | fixed | assertion-edit records 3928946a (21 equivalent, 1 stricter; reviewed_by wave-W4 gate) |
 | WR-92 | warning | fixed | 25-REVIEW-FIX.md (14cc38b9) |
 | IN-01 | info | fixed | 25-REVIEW-FIX.md (6c5ef154) |
 | IN-02 | info | fixed | 25-REVIEW-FIX.md iteration 2 (2afdb016 RED, dc14566d; OD-77) |
@@ -248,4 +248,4 @@ findings:
 | IN-92 | info | fixed | 25-REVIEW-FIX.md (d1dadd8b) |
 | IN-93 | info | fixed | 25-REVIEW-FIX.md (42a989d0) |
 | IN-94 | info | fixed | 25-REVIEW-FIX.md (c4bcb7fc) |
-| IN-95 | info | open | 25-REVIEW-FIX.md: needs operator ruling or independent assertion-edit review |
+| IN-95 | info | deferred | deferred-items.md (operator: "Leave it for later") |
