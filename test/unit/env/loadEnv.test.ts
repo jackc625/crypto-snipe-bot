@@ -219,6 +219,34 @@ describe('env loader (CLEAN-04, AC-14, AC-15, D-03)', () => {
         expect(lines[0]).toMatch(ENV_PATH_END(r.dir));
     });
 
+    // 25-REVIEW WR-30 (OD-77, D-13): dotenv 17 printed `injecting env (N) from .env` on every load; the
+    // loader's quiet: true removed it. One stderr line now gives the count of keys .env supplied, with
+    // the keys the shell already set and the keys held back (D-03), once per process and never under
+    // Vitest. stdout is untouched.
+    it('WR-30: a load writes one stderr line with the count of keys .env supplied; under Vitest nothing', { timeout: TEST_TIMEOUT_MS }, () => {
+        const countLine = (r: { stderr: string; dir: string }, text: string): void => {
+            const lines = envLines(r.stderr);
+            expect(lines, `stderr:\n${r.stderr}`).toHaveLength(1);
+            expect(lines[0].startsWith('env: loaded '), lines[0]).toBe(true);
+            expect(lines[0]).toMatch(ENV_PATH_END(r.dir));
+            expect(lines[0].replace(/ from .+ \(/, ' from <path> (')).toBe(text);
+        };
+        countLine(
+            runProbeRaw('plain', 'unset', { dropLogLevel: true }),
+            'env: loaded 2 keys from <path> (2 in the file, 0 already set by the shell, 0 held back)',
+        );
+        countLine(
+            runProbeRaw('legacy', 'unset', { dropLogLevel: true }),
+            'env: loaded 1 key from <path> (2 in the file, 0 already set by the shell, 1 held back)',
+        );
+        countLine(
+            runProbeRaw('plain', 'unset', { shell: { FAKE_ENV_PROBE_KEY: 'from-shell' } }),
+            'env: loaded 0 keys from <path> (2 in the file, 2 already set by the shell, 0 held back)',
+        );
+        const skipped = runProbeRaw('plain', 'true', { dropLogLevel: true });
+        expect(envLines(skipped.stderr), `stderr:\n${skipped.stderr}`).toEqual([]);
+    });
+
     it("AC-15: VITEST '' loads the file; '0', 'abc' and 'true' skip it", { timeout: TEST_TIMEOUT_MS }, () => {
         expect(runProbe('plain', 'empty', { dropLogLevel: true }).firstAdded).toEqual(['FAKE_ENV_PROBE_KEY', 'LOG_LEVEL']);
         for (const c of ['0', 'abc', 'true']) {
