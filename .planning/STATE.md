@@ -6,10 +6,10 @@ current_phase: 26
 current_phase_name: Toolchain & ESM
 status: planning
 stopped_at: Phase 25 complete, ready to plan Phase 26
-last_updated: "2026-12-10T17:08:07.655Z"
+last_updated: "2026-12-10T17:18:55.718Z"
 last_activity: 2026-12-10
-last_activity_desc: Phase 25 complete, transitioned to Phase 26
-state_head: c0b71d1e8de59f40574f7ba4a44835b833a4ce13
+last_activity_desc: Phase 25 shipped as a pull request into main
+state_head: 47740fd9de2e4fd1d6850eca1cf9a89199dc7d0f
 progress:
   total_phases: 11
   completed_phases: 4
@@ -32,7 +32,7 @@ See: .planning/PROJECT.md (updated 2026-12-10 at the Phase 25 transition; Phase 
 Phase: 26 — Toolchain & ESM
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-10 — Phase 25 complete, transitioned to Phase 26
+Last activity: 2026-12-10 -- Phase 25 shipped as a pull request into main
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
 
 ## Milestone Baseline (measured 2026-11-06, cold start after 5 months)
