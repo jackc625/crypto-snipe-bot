@@ -229,8 +229,29 @@ export function scanEnvReads(mods: ScanModule[]): ReadScan {
                 const d = declOf(callee);
                 return d === fn || (d !== undefined && ts.isVariableDeclaration(d) && d.initializer !== undefined && unwrap(d.initializer) === fn);
             }
-            // A method or a property function is called through its object; an exported function may be called through a namespace import.
-            return ts.isMethodDeclaration(fn) || ts.isPropertyAssignment(fn.parent) || ts.isFunctionDeclaration(fn);
+            if (!ts.isPropertyAccessExpression(callee)) return false;
+            // 25-REVIEW IN-55: a call through an object counts only when the object is the helper's
+            // owner. An exported function: the receiver is a namespace import of its declaring module.
+            if (ts.isFunctionDeclaration(fn)) {
+                const recv = unwrap(callee.expression);
+                if (!ts.isIdentifier(recv)) return false;
+                const rd = checker.getSymbolAtLocation(recv)?.declarations?.[0];
+                if (!rd || !ts.isNamespaceImport(rd)) return false;
+                const spec = rd.parent.parent.moduleSpecifier;
+                if (!ts.isStringLiteral(spec)) return false;
+                const fromRel = relOf(rd.getSourceFile());
+                const targetRel = relOf(fn.getSourceFile());
+                if (resolveSpecifier(fromRel, spec.text) === targetRel) return true;
+                // A walked module that is not on disk (a fixture): the relative specifier, lexically.
+                if (!spec.text.startsWith('.')) return false;
+                const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromRel), spec.text));
+                return [base, `${base}.ts`, `${base}/index.ts`].includes(targetRel);
+            }
+            // A method or a property function: the checker resolves the accessed property to this very
+            // declaration (the object literal that owns it), not to a same-named member elsewhere.
+            if (!ts.isMethodDeclaration(fn) && !ts.isPropertyAssignment(fn.parent)) return false;
+            const pd = checker.getSymbolAtLocation(callee.name)?.valueDeclaration;
+            return pd !== undefined && (pd === fn || pd === fn.parent);
         });
 
     const stack = new Set<ts.Node>();
