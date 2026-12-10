@@ -5,7 +5,7 @@ titles: json
 findings:
   - id: WR-01
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "The env loader discards dotenv's read error and silences the only signal a .env failed to load"
   - id: WR-30
     severity: warning
@@ -69,7 +69,7 @@ findings:
     title: "The loader still honors shell DOTENV_ENCODING / DOTENV_FAST / DOTENV_DEBUG (and the DOTENV_CONFIG_* forms)"
   - id: IN-02
     severity: info
-    disposition: open
+    disposition: fixed
     title: "\"Shell wins\" uses `in`, which also matches Object.prototype names; dotenv's populate used an own-property check"
   - id: IN-03
     severity: info
@@ -89,7 +89,7 @@ findings:
     title: "Legacy CONFIG addresses now have no src/scripts reader, and their comment names callers that do not exist"
   - id: IN-07
     severity: info
-    disposition: open
+    disposition: fixed
     title: "A failed re-arm after a reorg restore is alerted as \"no LP baseline\", now including the new ANTIRUG_ARM_UNBOUND path"
   - id: IN-08
     severity: info
@@ -97,7 +97,7 @@ findings:
     title: "Generality without instantiation: the alert's `failed` / `unknown` wording and the verdict-checking guards can never be reached at either call site"
   - id: IN-09
     severity: info
-    disposition: open
+    disposition: skipped
     title: "Phantom requirement: the loader's once-guard covers a double load that no production process performs"
   - id: IN-30
     severity: info
@@ -201,7 +201,7 @@ findings:
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| WR-01 | warning | open | 25-REVIEW-FIX.md: needs operator ruling or independent assertion-edit review |
+| WR-01 | warning | fixed | 25-REVIEW-FIX.md iteration 2 (4033ee5b RED, e0fcecbc; OD-77) |
 | WR-30 | warning | fixed | 25-REVIEW-FIX.md (251d1324) |
 | WR-31 | warning | fixed | 25-REVIEW-FIX.md (2b847be4) |
 | WR-32 | warning | fixed | 25-REVIEW-FIX.md (51dccd96) |
@@ -217,14 +217,14 @@ findings:
 | WR-91 | warning | open | 25-REVIEW-FIX.md: needs operator ruling or independent assertion-edit review |
 | WR-92 | warning | fixed | 25-REVIEW-FIX.md (14cc38b9) |
 | IN-01 | info | fixed | 25-REVIEW-FIX.md (6c5ef154) |
-| IN-02 | info | open | 25-REVIEW-FIX.md: needs operator ruling or independent assertion-edit review |
+| IN-02 | info | fixed | 25-REVIEW-FIX.md iteration 2 (2afdb016 RED, dc14566d; OD-77) |
 | IN-03 | info | fixed | 25-REVIEW-FIX.md (2ad42144) |
 | IN-04 | info | fixed | 25-REVIEW-FIX.md (57c837b6) |
 | IN-05 | info | fixed | 25-REVIEW-FIX.md (dc64e505) |
 | IN-06 | info | fixed | 25-REVIEW-FIX.md (abd375de) |
-| IN-07 | info | open | 25-REVIEW-FIX.md: needs operator ruling or independent assertion-edit review |
+| IN-07 | info | fixed | 25-REVIEW-FIX.md iteration 2 (1da19b4d, 13030b6e RED, c58e696e; OD-78) |
 | IN-08 | info | fixed | 25-REVIEW-FIX.md (ff622a05) |
-| IN-09 | info | open | 25-REVIEW-FIX.md: needs operator ruling or independent assertion-edit review |
+| IN-09 | info | skipped | operator ruling D-15 (keep AC-14) |
 | IN-30 | info | fixed | 25-REVIEW-FIX.md (9105e689 RED, 23a7fd26) |
 | IN-31 | info | fixed | 25-REVIEW-FIX.md (20d35817) |
 | IN-32 | info | fixed | 25-REVIEW-FIX.md (8ede4d33) |
