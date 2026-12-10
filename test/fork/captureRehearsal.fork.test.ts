@@ -151,7 +151,9 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
     let provider: ethers.JsonRpcProvider;
     let wallet: ethers.Wallet;
     let thirdPartyFence: ThirdPartyHttpFence | null = null;
-    let checkerArtifact: { abi: unknown[]; bytecode: string } | null = null;
+    // Assigned in beforeAll, which throws first when the artifact is missing, so no test body runs
+    // without it (25-REVIEW IN-74: no body re-check).
+    let checkerArtifact: { abi: unknown[]; bytecode: string };
 
     // Imported lazily AFTER DB_PATH is set (so they bind to the temp DB).
     /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -375,7 +377,6 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
     // non-null trades.amount_out (via decodeReceipt), end-to-end, on a V2 token.
     // =====================================================================
     it('bot-buys a V2 token, a tight stop fires the engine poll loop sell, and trades.amount_out is non-null', async () => {
-        if (!checkerArtifact) throw new Error(`compiled artifact missing: ${HONEYPOT_CHECKER_ARTIFACT}`);
 
         const fixture: LaunchFixture = JSON.parse(fs.readFileSync(LADYS_FIXTURE, 'utf-8'));
         const forkBlock = fixture.settledForkBlock ?? fixture.forkBlockNumber;

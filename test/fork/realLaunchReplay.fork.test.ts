@@ -147,7 +147,9 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
     let provider: ethers.JsonRpcProvider;
     let wallet: ethers.Wallet;
     let thirdPartyFence: ThirdPartyHttpFence | null = null;
-    let checkerArtifact: { abi: unknown[]; bytecode: string } | null = null;
+    // Assigned in beforeAll, which throws first when the artifact is missing, so no test body runs
+    // without it (25-REVIEW IN-74: no body re-check).
+    let checkerArtifact: { abi: unknown[]; bytecode: string };
     // Imported lazily AFTER DB_PATH is set (so they bind to the temp DB).
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let bot: any;
@@ -287,8 +289,7 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
     }
 
     async function deployChecker(): Promise<string> {
-        if (!checkerArtifact) throw new Error('HoneypotChecker artifact not compiled');
-        const factory = new ethers.ContractFactory(checkerArtifact.abi, checkerArtifact.bytecode, wallet);
+        const factory = new ethers.ContractFactory(checkerArtifact.abi as ethers.InterfaceAbi, checkerArtifact.bytecode, wallet);
         const deployed = await factory.deploy();
         await deployed.waitForDeployment();
         return deployed.getAddress();
