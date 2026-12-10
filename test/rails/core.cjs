@@ -1040,8 +1040,17 @@ function wrapAddon(addon) {
     if (addon.Database !== wrapped) throw new Error('SAFE-02 rails install failed: could not replace addon Database');
 }
 
+// The better-sqlite3 native addon, wherever the package loads it from (lib/binding.js):
+//   - a node-gyp build: <pkg>/build/{Release,Debug}/better_sqlite3.node (any copy, by basename);
+//   - the prebuilt binary shipped inside the package since 13.0.0 (N-API):
+//     <pkg>/prebuilds/<platform>-<arch>.node, e.g. better-sqlite3/prebuilds/win32-x64.node.
+// The prebuild name carries no package name, so it is matched by its two parent folders.
 function isBetterSqliteAddonPath(p) {
-    return typeof p === 'string' && path.basename(p).toLowerCase() === 'better_sqlite3.node';
+    if (typeof p !== 'string') return false;
+    const base = path.basename(p).toLowerCase();
+    if (base === 'better_sqlite3.node') return true;
+    const dir = path.dirname(p);
+    return base.endsWith('.node') && path.basename(dir).toLowerCase() === 'prebuilds' && path.basename(path.dirname(dir)).toLowerCase() === 'better-sqlite3';
 }
 
 function installDbTripwire(st) {
@@ -1051,7 +1060,7 @@ function installDbTripwire(st) {
     const probe = new BetterSqlite(':memory:');
     probe.close();
     const keys = Object.keys(require.cache).filter(isBetterSqliteAddonPath);
-    if (keys.length === 0) throw new Error('SAFE-02 rails install failed: better_sqlite3.node not found in require.cache');
+    if (keys.length === 0) throw new Error('SAFE-02 rails install failed: the better-sqlite3 native addon (.node) not found in require.cache');
     for (const k of keys) wrapAddon(require.cache[k].exports);
     // Any copy of the addon loaded later is wrapped as it loads.
     const origNodeExt = Module._extensions['.node'];
