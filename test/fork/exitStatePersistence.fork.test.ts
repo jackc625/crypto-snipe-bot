@@ -480,7 +480,6 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
     // documents and exercises the genuine poll-loop write path.
     // =====================================================================
     it('reloads identical columns when state was advanced by the REAL exit-monitor poll loop', async () => {
-
         const fixture: LaunchFixture = JSON.parse(fs.readFileSync(BOBO_FIXTURE, 'utf-8'));
         const forkBlock = fixture.settledForkBlock ?? fixture.forkBlockNumber;
         expect(forkBlock, 'BOBO fixture must carry a resolved fork pin').not.toBeNull();

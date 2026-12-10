@@ -279,7 +279,15 @@ describe('scrub coverage (D-02)', () => {
     // match no scrub prefix must still be scrubbed, as must any other secret-shaped name an old
     // shell may export.
     it('keys removed from .env.example and secret-shaped names are scrubbed by installRails (WR-51)', () => {
-        const planted = ['BSCSCAN_API_KEY', 'BASESCAN_API_KEY', 'ARBISCAN_API_KEY', 'CSBPROBE_VENDOR_API_KEY', 'CSBPROBE_PRIVATE_KEY', 'CSBPROBE_SECRET', 'CSBPROBE_BOT_TOKEN'];
+        const planted = [
+            'BSCSCAN_API_KEY',
+            'BASESCAN_API_KEY',
+            'ARBISCAN_API_KEY',
+            'CSBPROBE_VENDOR_API_KEY',
+            'CSBPROBE_PRIVATE_KEY',
+            'CSBPROBE_SECRET',
+            'CSBPROBE_BOT_TOKEN',
+        ];
         const saved = new Map(planted.map((k) => [k, process.env[k]]));
         const survived: string[] = [];
         try {

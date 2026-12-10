@@ -290,10 +290,8 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
                 if (fields.op === 'exit.full.close-pending' && typeof fields.tradeId === 'number') {
                     closePendingSnapshots.set(fields.tradeId, {
                         row: readDb.prepare('SELECT trade_id, exit_status FROM exit_state WHERE trade_id = ?').get(fields.tradeId) as
-                            | { trade_id: number; exit_status: string | null }
-                            | undefined,
-                        buyStatus: (readDb.prepare('SELECT status FROM trades WHERE id = ?').get(fields.tradeId) as { status: string } | undefined)
-                            ?.status,
+                            { trade_id: number; exit_status: string | null } | undefined,
+                        buyStatus: (readDb.prepare('SELECT status FROM trades WHERE id = ?').get(fields.tradeId) as { status: string } | undefined)?.status,
                     });
                 }
             }
@@ -377,7 +375,6 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
     // non-null trades.amount_out (via decodeReceipt), end-to-end, on a V2 token.
     // =====================================================================
     it('bot-buys a V2 token, a tight stop fires the engine poll loop sell, and trades.amount_out is non-null', async () => {
-
         const fixture: LaunchFixture = JSON.parse(fs.readFileSync(LADYS_FIXTURE, 'utf-8'));
         const forkBlock = fixture.settledForkBlock ?? fixture.forkBlockNumber;
         expect(forkBlock, 'LADYS fixture must carry a resolved fork pin').not.toBeNull();

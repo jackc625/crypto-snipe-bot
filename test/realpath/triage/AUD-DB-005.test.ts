@@ -116,7 +116,8 @@ describe('AUD-DB-005: LOG_LEVEL in .env is never applied, because the logger is 
             observed: { loggerLevel: 'info' },
             actual: { loggerLevel: result.loggerLevel },
             expectedPlain: 'Setting LOG_LEVEL=debug in .env makes the bot log at debug level.',
-            actualPlain: 'LOG_LEVEL in .env does nothing: the entry point loads .env but holds LOG_LEVEL back (D-03, src/env/loadLegacyLogOrder.ts), so the bot always logs at info.',
+            actualPlain:
+                'LOG_LEVEL in .env does nothing: the entry point loads .env but holds LOG_LEVEL back (D-03, src/env/loadLegacyLogOrder.ts), so the bot always logs at info.',
         });
     });
 });
