@@ -96,6 +96,47 @@
     "phase": "24",
     "note": "The partial sell and both deliberate-buy legs pass a finality repair to the depth re-check: a reorged-out partial sell, once it can no longer land, has its row removed and its tiers reopened; a reorged-out deliberate buy stays pending while it could land, then ends failed by row id with monitor and anti-rug stopped; a reorged-out sell's own row (full or partial) is removed after a log line with every column and the alert that names it, never kept as failed (REORG-REVIEW-01)",
     "test_id": "AUD-TX-031",
-    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-A/AUD-TX-031.json"
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-A/AUD-TX-031.json",
+    "assertion_edits": [
+      {
+        "claim": "reorged-deliberate-private-buy-ends-failed",
+        "proof_correct_sha256": "ab08a7de3ee7df93f3e4b6599254fd4abba0b82936bf13267ef2d8e89e6e7386",
+        "proof_actual_sha256": "8618d9389b4dc449d173f3426348efc99be81229eda45ca410c1c06039b235a4",
+        "head_correct_sha256": "ab08a7de3ee7df93f3e4b6599254fd4abba0b82936bf13267ef2d8e89e6e7386",
+        "head_actual_sha256": "8618d9389b4dc449d173f3426348efc99be81229eda45ca410c1c06039b235a4",
+        "commits": [
+          "081e7eb2025855ec25ea0b06d91827096cf21869"
+        ],
+        "verdict": "equivalent",
+        "reviewed_by": "wave-W4 gate",
+        "note": "Phase 25 close (25-REVIEW WR-91/WR-90), recorded by the orchestrator at the operator's request (\"please no agent right now. Just do it yourself\"), independent of the fix authors (the 25-17, 25-19 and 25-20 executors and the review fixer). The edit is outside the fixedBug call text, so proof and HEAD hashes are equal: the helper registeredWithAntiRug() changed only from sc.graph.detector.getRegisteredPositions(...) to sc.graph.registry.getRegisteredPositions(...) in 081e7eb2 (25-17, CLEAN-03). getRegisteredPositions moved byte-identical from the detector to src/anti-rug/registry.ts and reads the same positionRegistry the detector writes in registerAntiRugPosition, and the harness graph loads the one registry module the detector imports (registerSingleton('antiRugRegistry') refuses a second instance), so claim reorged-deliberate-private-buy-ends-failed reads the same state through the same function: equivalent, as the W3 gate recorded for AUD-ANTIRUG-008."
+      },
+      {
+        "claim": "reorged-deliberate-public-buy-ends-failed",
+        "proof_correct_sha256": "ab08a7de3ee7df93f3e4b6599254fd4abba0b82936bf13267ef2d8e89e6e7386",
+        "proof_actual_sha256": "8618d9389b4dc449d173f3426348efc99be81229eda45ca410c1c06039b235a4",
+        "head_correct_sha256": "ab08a7de3ee7df93f3e4b6599254fd4abba0b82936bf13267ef2d8e89e6e7386",
+        "head_actual_sha256": "8618d9389b4dc449d173f3426348efc99be81229eda45ca410c1c06039b235a4",
+        "commits": [
+          "081e7eb2025855ec25ea0b06d91827096cf21869"
+        ],
+        "verdict": "equivalent",
+        "reviewed_by": "wave-W4 gate",
+        "note": "Phase 25 close (25-REVIEW WR-91/WR-90), recorded by the orchestrator at the operator's request (\"please no agent right now. Just do it yourself\"), independent of the fix authors (the 25-17, 25-19 and 25-20 executors and the review fixer). The edit is outside the fixedBug call text, so proof and HEAD hashes are equal: the helper registeredWithAntiRug() changed only from sc.graph.detector.getRegisteredPositions(...) to sc.graph.registry.getRegisteredPositions(...) in 081e7eb2 (25-17, CLEAN-03). getRegisteredPositions moved byte-identical from the detector to src/anti-rug/registry.ts and reads the same positionRegistry the detector writes in registerAntiRugPosition, and the harness graph loads the one registry module the detector imports (registerSingleton('antiRugRegistry') refuses a second instance), so claim reorged-deliberate-public-buy-ends-failed reads the same state through the same function: equivalent, as the W3 gate recorded for AUD-ANTIRUG-008."
+      },
+      {
+        "claim": "reorged-full-sell-row-removed",
+        "proof_correct_sha256": "87d1bfb53d47284a32252e17dd81c5a7662b2ab6ed982486bc3ed5188e23bfd5",
+        "proof_actual_sha256": "8618d9389b4dc449d173f3426348efc99be81229eda45ca410c1c06039b235a4",
+        "head_correct_sha256": "87d1bfb53d47284a32252e17dd81c5a7662b2ab6ed982486bc3ed5188e23bfd5",
+        "head_actual_sha256": "8618d9389b4dc449d173f3426348efc99be81229eda45ca410c1c06039b235a4",
+        "commits": [
+          "081e7eb2025855ec25ea0b06d91827096cf21869"
+        ],
+        "verdict": "equivalent",
+        "reviewed_by": "wave-W4 gate",
+        "note": "Phase 25 close (25-REVIEW WR-91/WR-90), recorded by the orchestrator at the operator's request (\"please no agent right now. Just do it yourself\"), independent of the fix authors (the 25-17, 25-19 and 25-20 executors and the review fixer). The edit is outside the fixedBug call text, so proof and HEAD hashes are equal: the helper registeredWithAntiRug() changed only from sc.graph.detector.getRegisteredPositions(...) to sc.graph.registry.getRegisteredPositions(...) in 081e7eb2 (25-17, CLEAN-03). getRegisteredPositions moved byte-identical from the detector to src/anti-rug/registry.ts and reads the same positionRegistry the detector writes in registerAntiRugPosition, and the harness graph loads the one registry module the detector imports (registerSingleton('antiRugRegistry') refuses a second instance), so claim reorged-full-sell-row-removed reads the same state through the same function: equivalent, as the W3 gate recorded for AUD-ANTIRUG-008."
+      }
+    ]
   }
 }

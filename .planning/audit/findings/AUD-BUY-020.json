@@ -68,6 +68,21 @@
     "phase": "24",
     "note": "Fixed in 24-10 Task 5: every buy path links exit_state, anti-rug and the reorg watch by the id its own trades insert returned (getTradeIdForPendingToken is gone from src/bot.ts); the trades row, intent link, buy gas and LP baseline are written in one transaction",
     "test_id": "AUD-BUY-020",
-    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-BUY-020.json"
+    "proof": ".planning/phases/24-capital-safety-fixes/proofs/wave-B/AUD-BUY-020.json",
+    "assertion_edits": [
+      {
+        "claim": "link-by-latest-pending-row",
+        "proof_correct_sha256": "16ec724568d2295f084c9920154bbb5eb716e2b5c6dc03bf80a0c46534c2f5f5",
+        "proof_actual_sha256": "c5f38c7333ab70361d9839671ae4e7cbe55b3f601706077926bf9ee4feec99ab",
+        "head_correct_sha256": "16ec724568d2295f084c9920154bbb5eb716e2b5c6dc03bf80a0c46534c2f5f5",
+        "head_actual_sha256": "c5f38c7333ab70361d9839671ae4e7cbe55b3f601706077926bf9ee4feec99ab",
+        "commits": [
+          "081e7eb2025855ec25ea0b06d91827096cf21869"
+        ],
+        "verdict": "equivalent",
+        "reviewed_by": "wave-W4 gate",
+        "note": "Phase 25 close (25-REVIEW WR-91/WR-90), recorded by the orchestrator at the operator's request (\"please no agent right now. Just do it yourself\"), independent of the fix authors (the 25-17, 25-19 and 25-20 executors and the review fixer). The edit is outside the fixedBug call text, so proof and HEAD hashes are equal: the local registered changed only from sc.graph.detector.getRegisteredPositions(...) to sc.graph.registry.getRegisteredPositions(...) in 081e7eb2 (25-17, CLEAN-03). getRegisteredPositions moved byte-identical from the detector to src/anti-rug/registry.ts and reads the same positionRegistry the detector writes in registerAntiRugPosition, and the harness graph loads the one registry module the detector imports (registerSingleton('antiRugRegistry') refuses a second instance), so claim link-by-latest-pending-row reads the same state through the same function: equivalent, as the W3 gate recorded for AUD-ANTIRUG-008."
+      }
+    ]
   }
 }
