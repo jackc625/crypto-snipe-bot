@@ -203,9 +203,13 @@ vi.mock('../../../src/anti-rug/lpBaseline', () => ({
 vi.mock('../../../src/anti-rug/detector', () => ({
     registerAntiRugPosition: registerAntiRugPositionMock,
     startChainAntiRugListener: vi.fn().mockResolvedValue(undefined),
+    stopAntiRugHttpPollers: vi.fn(),
 }));
 vi.mock('../../../src/anti-rug/registry', () => ({
+    // 25-REVIEW PRE-C1: every name src/bot.ts imports, as an empty registry answers (register is mocked).
     unregisterAntiRugPosition: vi.fn(),
+    getRegisteredPositions: () => [],
+    rebindAntiRugPosition: () => false,
 }));
 
 // The ONE reconcile spy (mirrors noDoubleBuyReconcile.test.ts). Controls the

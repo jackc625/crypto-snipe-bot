@@ -1116,9 +1116,13 @@ function installBotMocks(): void {
     vi.doMock('../../../src/anti-rug/detector', () => ({
         registerAntiRugPosition: resolved,
         startChainAntiRugListener: resolved,
+        stopAntiRugHttpPollers: noop,
     }));
     vi.doMock('../../../src/anti-rug/registry', () => ({
+        // 25-REVIEW PRE-C1: every name src/bot.ts imports, as an empty registry answers (register is mocked).
         unregisterAntiRugPosition: noop,
+        getRegisteredPositions: () => [],
+        rebindAntiRugPosition: () => false,
     }));
     vi.doMock('../../../src/anti-rug/allowlist', () => ({
         verifyAllowlistAtStartup: resolved,
@@ -1260,6 +1264,7 @@ function uninstallBotMocks(): void {
     // ethers goes back to this file's own mock (FetchRequest only), not to the real module.
     vi.doMock('ethers', () => ethersWithMockFetch());
     vi.doUnmock('../../../src/anti-rug/detector');
+    vi.doUnmock('../../../src/anti-rug/registry');
     vi.doUnmock('../../../src/anti-rug/allowlist');
     vi.doUnmock('../../../src/anti-rug/lpBaseline');
     vi.doUnmock('../../../src/utils/db');

@@ -85,9 +85,13 @@ vi.mock('../../../src/exitEngine', () => ({
 vi.mock('../../../src/anti-rug/detector', () => ({
     registerAntiRugPosition: registerAntiRugPositionMock,
     startChainAntiRugListener: startChainAntiRugListenerMock,
+    stopAntiRugHttpPollers: vi.fn(),
 }));
 vi.mock('../../../src/anti-rug/registry', () => ({
+    // 25-REVIEW PRE-C1: every name src/bot.ts imports, as an empty registry answers (register is mocked).
     unregisterAntiRugPosition: vi.fn(),
+    getRegisteredPositions: () => [],
+    rebindAntiRugPosition: () => false,
 }));
 
 vi.mock('../../../src/anti-rug/allowlist', () => ({

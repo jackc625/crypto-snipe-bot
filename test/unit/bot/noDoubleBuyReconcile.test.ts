@@ -150,9 +150,13 @@ vi.mock('../../../src/anti-rug/lpBaseline', () => ({
 vi.mock('../../../src/anti-rug/detector', () => ({
     registerAntiRugPosition: async () => undefined,
     startChainAntiRugListener: async () => undefined,
+    stopAntiRugHttpPollers: () => undefined,
 }));
 vi.mock('../../../src/anti-rug/registry', () => ({
+    // 25-REVIEW PRE-C1: every name src/bot.ts imports, as an empty registry answers (register is mocked).
     unregisterAntiRugPosition: () => undefined,
+    getRegisteredPositions: () => [],
+    rebindAntiRugPosition: () => false,
 }));
 vi.mock('../../../src/riskManager', () => ({
     canSnipe: vi.fn().mockReturnValue({ allowed: true }),
