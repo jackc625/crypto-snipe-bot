@@ -1,0 +1,102 @@
+{
+  "plan": "25-26",
+  "task": 2,
+  "recorded": "2026-12-10",
+  "note": "Operator-run results transcribed from the pasted output and the redacted full log. Counts, pass/fail, verdicts and run IDs only: no RPC URL, no setting value. The fork RPC URL was read with read -rs and never written; the full log holds no URL (checked by pattern, 0 matches).",
+  "node": "v26.15.0",
+  "node_note": "Operator ruling 2026-12-10 (25-24, D-10): Node 26.15.0 security release instead of the planned 26.14.0; run by absolute path (PATH prefix /c/Users/jackc/AppData/Local/nvm/v26.15.0), never nvm use.",
+  "fork": {
+    "passed": true,
+    "executed": 54,
+    "verdict": "untouched",
+    "run_id": "vpu-20261210T054232-1676-9a4b82",
+    "child_exit": 0,
+    "manifest": "not checked",
+    "ledger_required": false,
+    "test_files": { "passed": 19, "failed": 0, "total": 19 },
+    "tests": { "passed": 65, "failed": 0, "skipped": 1, "total": 66 },
+    "duration_s": 903.68,
+    "started_local": "00:42:34",
+    "command_shape": "verify-prod-untouched.ts --redact-fork-url -- npm run test:fork, fork RPC URL read with read -rs (hidden), full redacted output logged to a file in the backups folder instead of piping through tail -n 40, then unset ETH_FORK_RPC_URL",
+    "log": "C:/Users/jackc/crypto-snipe-bot-backups/fork-run-25-26-full-4.log",
+    "rails_counts": {
+      "data-access-blocked": 1,
+      "db-tripwire": 1,
+      "fork-shell-key": 38,
+      "net-allow": 133,
+      "notifier-refused": 23,
+      "worker-start": 19
+    },
+    "rails_notes": {
+      "data-access-blocked_and_db-tripwire": "The rails self-test's deliberate denials: test/fork/rails/forkRails.fork.test.ts:97 opens a temp csb-fork-rails-*/data/bot.db and :103 reads a temp csb-fork-rails-*/data/fixture.txt. The real data/ folder was never touched.",
+      "ledger_summary": { "nonLoopbackAllowed": 0, "telegramAllowed": 0, "unparseableLines": 0 }
+    },
+    "skipped_test": {
+      "file": "test/fork/honeypotChecker.fork.test.ts",
+      "name": "V3 honeypot fixture: forkBlockNumber resolved -> verdict === unsafe; null -> skip",
+      "reason": "eth-v3-honeypot.json is unpinned; labelled ctx.skip naming Phase 28 (AUD-TESTI-021)",
+      "owner": "Phase 28"
+    },
+    "firsts": [
+      "captureRehearsal passed: the D-36 depth-3 final teardown (exit.full.final-teardown) ran on a fork for the first time (AUD-EXIT-020, cf83cbb6 / b2ae8ab2).",
+      "exitStatePersistence passed all 3 tests (Test 1 seeds the stored probe and decimals, AUD-EXIT-015 / a7623c1b)."
+    ],
+    "ac": ["AC-28", "AC-29", "AC-37"]
+  },
+  "fork_history": [
+    {
+      "run": 1,
+      "result": "16 failed",
+      "diagnosis": ".planning/phases/25-behavior-neutral-cleanup-dependencies/25-26-FORK-DIAGNOSIS-1.md",
+      "cause": "Phase 24 drift in fork files (24-12 gas ceilings and tip floor, 24-17 tier-target column, 24-19 breaker db functions) plus order dependence from one shared Hardhat node (fork block, account #0 balance); item E (snipeLifecycle balance) failed only in run 1"
+    },
+    {
+      "run": 2,
+      "result": "15 failed / 50 passed / 1 skipped (66, 19 files)",
+      "diagnosis": ".planning/phases/25-behavior-neutral-cleanup-dependencies/25-26-FORK-DIAGNOSIS-1.md",
+      "fixes": ["ad1cfefe", "384e7944", "b36378f1", "5a825974", "d73ca5c0"]
+    },
+    {
+      "run": 3,
+      "result": "2 failed / 63 passed / 1 skipped",
+      "log": "C:/Users/jackc/crypto-snipe-bot-backups/fork-run-25-26-full-3.log",
+      "diagnosis": ".planning/phases/25-behavior-neutral-cleanup-dependencies/25-26-FORK-DIAGNOSIS.md",
+      "cause": "two stale fork tests behind deliberate Phase 24 behavior: captureRehearsal vs cf83cbb6 / b2ae8ab2 (AUD-EXIT-020, D-36: exit_state kept until the sell is final at depth); exitStatePersistence Test 1 vs a7623c1b (AUD-EXIT-015, D-30: a row without a stored probe is re-baselined on resume)",
+      "fixes": ["3f3391dc", "2c107622"]
+    },
+    {
+      "run": 4,
+      "result": "65 passed / 1 skipped / 0 failed (66, 19 files)",
+      "log": "C:/Users/jackc/crypto-snipe-bot-backups/fork-run-25-26-full-4.log",
+      "run_id": "vpu-20261210T054232-1676-9a4b82"
+    }
+  ],
+  "preflight": {
+    "passed": true,
+    "verdict": "untouched",
+    "run_id": "vpu-20261210T060655-2700-57b1a4",
+    "child_exit": 0,
+    "manifest": "not checked",
+    "ledger_required": false,
+    "mode": "no-trade, real .env read through the tool, bot off, nothing sent",
+    "setting_lines": "omitted from the record on purpose (setting values never go into the record)",
+    "chains": {
+      "GLOBAL": { "passed": 1, "failed": 0, "checks": { "db-schema": "PASS" } },
+      "ETH": {
+        "passed": 6,
+        "failed": 0,
+        "checks": {
+          "rpc-chainid": "PASS",
+          "rpc-block-age": "PASS",
+          "wallet-balance": "PASS",
+          "mev-health": "PASS",
+          "honeypot-checker-code": "PASS",
+          "antirug-live-gate": "PASS"
+        }
+      }
+    },
+    "summary_line": "Preflight passed: 7 checks across 2 chains",
+    "db_schema_note": "Printed as a plain PASS line. scripts/preflight.ts:124-128 prints `NOTE db-schema: ...` instead of PASS when an upgrade is pending (src/preflight.ts:959-971), so this run shows no pending schema upgrade or legacy data; consistent with the live db:upgrade to schema 18 on 2026-12-08 (STATE) and CURRENT_SCHEMA_VERSION 18 (src/utils/dbSchema.ts:14).",
+    "ac": ["AC-40 (local run)"]
+  }
+}
