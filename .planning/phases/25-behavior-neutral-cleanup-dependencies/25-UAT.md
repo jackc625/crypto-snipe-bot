@@ -3,22 +3,22 @@ status: testing
 phase: 25-behavior-neutral-cleanup-dependencies
 source: [25-VERIFICATION.md]
 started: 2026-12-10T16:46:46Z
-updated: 2026-12-10T16:46:46Z
+updated: 2026-12-10T16:53:44Z
 ---
 
 ## Current Test
 
-number: 1
-name: Goal-wording deviation: accept or reject the 7 extra behavior commits (OD-77, OD-78)
+number: 2
+name: Linux CI on Node 26 after the push (AC-40 CI half, AC-47 CI half)
 expected: |
-  The operator states that the phase goal and ROADMAP success criterion 1 ('Every step is provably behavior-neutral except one cited fix') are satisfied with the 7 card-cited behavior(25-review) commits listed under Truth 4, and the ROADMAP and SPEC wording is amended to say so (or an overrides entry is added)
+  All jobs in .github/workflows/test.yml are green: setup-node reads .nvmrc (26.15.0), `npm ci` exits 0 with no legacy-peer flag in root, contracts/ and dashboard/, and the full suite passes
 awaiting: user response
 
 ## Tests
 
 ### 1. Goal-wording deviation: accept or reject the 7 extra behavior commits (OD-77, OD-78)
 expected: The operator states that the phase goal and ROADMAP success criterion 1 ('Every step is provably behavior-neutral except one cited fix') are satisfied with the 7 card-cited behavior(25-review) commits listed under Truth 4, and the ROADMAP and SPEC wording is amended to say so (or an overrides entry is added)
-result: [pending]
+result: pass
 
 ### 2. Linux CI on Node 26 after the push (AC-40 CI half, AC-47 CI half)
 expected: All jobs in .github/workflows/test.yml are green: setup-node reads .nvmrc (26.15.0), `npm ci` exits 0 with no legacy-peer flag in root, contracts/ and dashboard/, and the full suite passes
@@ -35,9 +35,9 @@ result: [pending]
 ## Summary
 
 total: 4
-passed: 0
+passed: 1
 issues: 0
-pending: 4
+pending: 3
 skipped: 0
 blocked: 0
 

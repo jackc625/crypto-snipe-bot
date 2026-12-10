@@ -247,7 +247,7 @@ R5 — env loading
 R6 — honeypot alert (CLEAN-05)
 - [ ] AC-16: `isHoneypot = false` does not appear in `src/`. The V2 and V3 New-Token alert line and the decision-log `isHoneypot` field read the verdict from the honeypot result that gated the buy.
 - [ ] AC-17: A test passes different verdicts to the V2 and V3 alert builders, and the alert text changes with the verdict.
-- [ ] AC-18: The change is the phase's only `behavior:` commit. It cites a decision card ID in `.planning/audit/decisions/` that records this ruling. Its recording diff touches only the alert line and the `isHoneypot` log field.
+- [ ] AC-18: The change is the phase's one planned `behavior:` commit (seven more `behavior(25-review)` commits, approved on cards OD-77 and OD-78, were accepted by the operator in 25-UAT.md test 1 on 2026-12-10). It cites a decision card ID in `.planning/audit/decisions/` that records this ruling. Its recording diff touches only the alert line and the `isHoneypot` log field.
 - [ ] AC-19: AUD-BUY-009 is marked fixed with that commit.
 
 R7 — repo junk
@@ -304,14 +304,14 @@ R16 — better-sqlite3 13
 - [ ] AC-49: The live DB file's sha256 and modified time are unchanged after the check.
 
 R17 — behavior-neutral proof
-- [ ] AC-50: `npm run check:commits` passes over the phase's commit range. No recording file changes in any commit except the single `behavior:` commit, which contains only the CLEAN-05 change.
+- [ ] AC-50: `npm run check:commits` passes over the phase's commit range. No recording file changes in any commit except a `behavior:` commit: the CLEAN-05 one, which contains only the CLEAN-05 change, or one of the seven review fixes approved on cards OD-77 and OD-78 (amended 2026-12-10, 25-UAT.md test 1).
 - [ ] AC-51: Each wave gate's full realpath run passes `npm run check:recordings-compared`.
 - [ ] AC-52: `npm run check:census` passes, and its count differs from the Phase 24 baseline only by deleted dead signing sites, each named in the wave's gate record.
 - [ ] AC-53: Commit order holds: renormalize before `fmt:`, the R10 fixes before the R11 relocation, and better-sqlite3 13 before the Node 26 switch.
 - [ ] AC-54: Every finding closed in the phase is marked fixed with its commit in `.planning/audit/findings/`, and `.planning/audit/tools/check.ts` passes.
 
 Must-NOT (negative criteria; see Prohibitions)
-- [ ] AC-55: No commit except the single `behavior:` commit changes or re-records a golden-master recording (P1).
+- [ ] AC-55: No commit except a `behavior:` commit (the CLEAN-05 one, or one of the seven review fixes approved on cards OD-77 and OD-78) changes or re-records a golden-master recording (P1).
 - [ ] AC-56: The knip config has no ignore entries for `src/` or `scripts/` code; only entry points are declared (P2).
 - [ ] AC-57: Apart from the hash-verified Ignition move, no file under `data/`, `.env*` or the Ignition record is deleted or changed (P3).
 - [ ] AC-58: No transaction is sent, and no Hardhat or Ignition command runs against mainnet, Sepolia or any real network, during the phase (P4).
