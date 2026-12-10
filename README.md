@@ -82,8 +82,8 @@ The old V2 and V3 sell-simulation entry points in `src/utils/tokenSafety.ts` wer
 ### Persistence & Audit Trail
 
 - SQLite via `better-sqlite3` with WAL journal mode, NORMAL synchronous, and a 5s busy timeout. The DB file lives at `./data/bot.db` by default (overridable via `DB_PATH`).
-- Schema migrations run automatically at module load and currently ladder up to version 4 — adding the `exit_state` table, the `pool_type` / `fee_tier` / `dex_name` columns on `trades`, and the legacy `chain='mainnet' → 'eth'` row normalization.
-- One-shot legacy `.bot-state.json → SQLite` migration runs once on first boot and renames the JSON file to `.bak`.
+- The schema is at version 18 (`CURRENT_SCHEMA_VERSION` in `src/utils/dbSchema.ts`). The bot never migrates at start: since Phase 24 it refuses an older schema or legacy data and names `npm run db:upgrade`, which backs the database up first and then runs the migration ladder.
+- The one-shot legacy `.bot-state.json → SQLite` import is part of `npm run db:upgrade`, which renames the JSON file to `.bak`.
 - Full audit trail per trade: `tx_hash`, `block`, `gas_cost`, receipt-decoded `amount_out`, `pool_type`, `fee_tier`, `dex_name`, `chain`.
 - P&L is computed, not stored — a single self-join over the `trades` table aggregates buy cost (plus gas) and pro-rates it across `sell` and `partial_sell` events. The same query powers the trades API and the dashboard P&L chart.
 
@@ -151,7 +151,7 @@ These are the architectural decisions that read well in interviews:
 
 ## Architecture Overview
 
-The runtime is a single Node 26 process (the version in `.nvmrc`) with several internally-isolated subsystems. `src/main.ts` takes the single-instance process lock first, then loads `src/bot.ts` and calls `startMultiChainBot()`. Imports drive the rest of the boot order: `src/main.ts` first loads `.env` through `src/env/loadLegacyLogOrder.ts` (the one loader is `src/env/loadEnv.ts`), `src/config.ts` runs env validation at module load, and `src/utils/db.ts` opens SQLite and runs schema migrations at module load. There is no application framework holding the pieces together — the orchestrator in `bot.ts` wires the chain registry, dex listeners, exit monitors, API server, Telegram listener, and shutdown handler into one process.
+The runtime is a single Node 26 process (the version in `.nvmrc`) with several internally-isolated subsystems. `src/main.ts` takes the single-instance process lock first, then loads `src/bot.ts` and calls `startMultiChainBot()`. Imports drive the rest of the boot order: `src/main.ts` first loads `.env` through `src/env/loadLegacyLogOrder.ts` (the one loader is `src/env/loadEnv.ts`), `src/config.ts` runs env validation at module load, and `src/utils/db.ts` opens SQLite at module load and refuses a missing, uninitialised or older-schema database (since Phase 24 only `npm run db:upgrade` migrates, after a backup). There is no application framework holding the pieces together — the orchestrator in `bot.ts` wires the chain registry, dex listeners, exit monitors, API server, Telegram listener, and shutdown handler into one process.
 
 ### Bot Orchestrator
 
@@ -190,7 +190,7 @@ The runtime is a single Node 26 process (the version in `.nvmrc`) with several i
 
 ### Persistence & Migrations
 
-`src/utils/db.ts` holds the `better-sqlite3` singleton, the 4-version migration ladder, the legacy `.bot-state.json → SQLite` migration, prepared statements (`insertTrade`, `updateTradeStatus`, `isTokenSniped`, `upsertExitState`, `getExitState`, `deleteExitState`, `getOpenPositionCount`, `getTotalExposure`, `getDailyRealizedLoss`, `getTradeIdForPendingToken`), and the `getPnL()` and `getPnLChartData()` query builders.
+`src/utils/db.ts` holds the `better-sqlite3` singleton (the migration ladder and the legacy `.bot-state.json → SQLite` import live in `src/utils/dbSchema.ts` and run only under `npm run db:upgrade`), prepared statements (`insertTrade`, `updateTradeStatus`, `isTokenSniped`, `upsertExitState`, `getExitState`, `deleteExitState`, `getOpenPositionCount`, `getTotalExposure`, `getDailyRealizedLoss`, `getTradeIdForPendingToken`), and the `getPnL()` and `getPnLChartData()` query builders.
 
 ### Dashboard API + WebSocket
 
@@ -409,7 +409,7 @@ The most load-bearing domain types are concentrated in three files. `src/chainRe
 
 ### Auxiliary State
 
-The legacy `.bot-state.json` (single-chain JSON snapshot) is migrated into SQLite once on first boot and renamed to `.bak`. The migration's `.bot-state.json.bak` from 2026-03-22 was moved out of the repo into the operator's backups folder in Phase 25 (HYG-01); `scripts/backup-state.ts` copies a root `.bot-state.json.bak` only when one exists. Session storage is an in-memory `Map<token, {createdAt}>` with 24h TTL and hourly cleanup; sessions intentionally do not survive restart. Snipe-cooldown timestamps are also in-memory and reset on restart by design (RISK-04 D-09).
+The legacy `.bot-state.json` (single-chain JSON snapshot) is imported into SQLite by `npm run db:upgrade` (never at boot) and renamed to `.bak`. The migration's `.bot-state.json.bak` from 2026-03-22 was moved out of the repo into the operator's backups folder in Phase 25 (HYG-01); `scripts/backup-state.ts` copies a root `.bot-state.json.bak` only when one exists. Session storage is an in-memory `Map<token, {createdAt}>` with 24h TTL and hourly cleanup; sessions intentionally do not survive restart. Snipe-cooldown timestamps are also in-memory and reset on restart by design (RISK-04 D-09).
 
 ## Chain & DEX Support
 
