@@ -72,7 +72,9 @@ process.env.DB_PATH = path.join(TMP_DIR, 'replay-test.db');
 // Exit-engine config: a partial tier + tight stop so fixtures can drive
 // different exit branches via price action.
 process.env.PARTIAL_SELL_TARGETS = '2x:50';
-process.env.STOP_LOSS_PERCENT = '30';
+// 25-REVIEW PRE-D1: the setting is STOP_LOSS_PCT (src/config.ts); STOP_LOSS_PERCENT, set here since 21-03,
+// was read by nothing, so the stop sat at the 25% default instead of the 30% the comments below assume.
+process.env.STOP_LOSS_PCT = '30';
 process.env.TRAILING_STOP_PCT = '15';
 // Risk gate (canSnipe runs BEFORE the safety bank). Permissive so the replay
 // reaches the buy path for EACH fixture (test-process env overrides, NOT src/).
@@ -370,7 +372,7 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
     /**
      * Dump the V3 pool >30% via a large WHALE SELL through the V3 SwapRouter,
      * driving the price DOWN to trigger the fixture's expectedExitPath:"stop-loss"
-     * (STOP_LOSS_PERCENT=30 -> fixedStopPrice = entryPrice * 0.70). The V3 analog
+     * (STOP_LOSS_PCT=30 -> fixedStopPrice = entryPrice * 0.70). The V3 analog
      * of pumpV2Pool — same conventions: a fresh random whale funded via
      * hardhat_setBalance, a THIRD-PARTY price-mover that is NOT the bot's buy
      * (preserving Anti-Pattern A: the bot's buy is the only thing driving the
