@@ -1384,6 +1384,13 @@ function nextTick(): Promise<void> {
 }
 
 describe('FakeWebSocket matches ws when the socket is not OPEN (Phase 23 review WR-03)', () => {
+    // 25-REVIEW IN-92: every expectation below is a literal reviewed by hand against ws 8.23.2; nothing
+    // else ties the fake to the installed ws. A ws bump fails here and forces a re-review of the fake
+    // (re-check these paths against the new ws, then update this version).
+    it('the installed ws is the version the fake was last reviewed against (8.23.2)', () => {
+        expect((req('ws/package.json') as { version: string }).version).toBe('8.23.2');
+    });
+
     it('send and ping throw only while CONNECTING; on CLOSED the frame is dropped and a callback gets the error on the next tick; send(data, options, cb) is accepted', async () => {
         const { node } = bareNode();
         // A new socket is CONNECTING until its handshake completes (a microtask here).
