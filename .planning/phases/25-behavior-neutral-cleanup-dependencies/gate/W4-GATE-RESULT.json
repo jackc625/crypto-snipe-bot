@@ -1,0 +1,142 @@
+{
+  "wave": "W4",
+  "head": "36da679911d537e3baad4c13a0f9dcd0f4a03c69",
+  "node": "v26.15.0",
+  "started": "2026-12-10T03:01:55Z",
+  "finished": "2026-12-10T03:24:05Z",
+  "steps": [
+    {
+      "name": "node --version",
+      "command": "node --version",
+      "exit": 0
+    },
+    {
+      "name": "tsc tsconfig.json",
+      "command": "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
+      "exit": 0
+    },
+    {
+      "name": "tsc tsconfig.bot.json",
+      "command": "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.bot.json",
+      "exit": 0
+    },
+    {
+      "name": "tsc dashboard/tsconfig.json",
+      "command": "node node_modules/typescript/bin/tsc --noEmit -p dashboard/tsconfig.json",
+      "exit": 0
+    },
+    {
+      "name": "full railed suite",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --require-ledger --expect-projects unit,integration,realpath --report /tmp/gate-25-W4/vitest.json -- node node_modules/vitest/vitest.mjs run --project unit --project integration --project realpath --reporter=verbose --reporter=json --outputFile.json=/tmp/gate-25-W4/vitest.json",
+      "exit": 0
+    },
+    {
+      "name": "check-recordings-compared --run-log",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/check-recordings-compared.ts --run-log /tmp/gate-25-W4/vitest.log",
+      "exit": 0
+    },
+    {
+      "name": "check-realpath-mocks",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/check-realpath-mocks.ts",
+      "exit": 0
+    },
+    {
+      "name": "check-vi-mock-paths",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/check-vi-mock-paths.ts",
+      "exit": 0
+    },
+    {
+      "name": "check-signing-census",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/check-signing-census.ts",
+      "exit": 0
+    },
+    {
+      "name": "check-signing-census --check-floor-history",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/check-signing-census.ts --check-floor-history",
+      "exit": 0
+    },
+    {
+      "name": "check-commit-taxonomy",
+      "command": "node node_modules/ts-node/dist/bin.js scripts/check-commit-taxonomy.ts",
+      "exit": 0
+    },
+    {
+      "name": "check.ts --stage triage",
+      "command": "node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts --stage triage",
+      "exit": 0
+    },
+    {
+      "name": "check.ts --stage phase24 --through-wave D",
+      "command": "node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts --stage phase24 --through-wave D",
+      "exit": 0
+    },
+    {
+      "name": "npm run format:check",
+      "command": "npm run format:check",
+      "exit": 0
+    },
+    {
+      "name": "npm run knip",
+      "command": "npm run knip",
+      "exit": 0
+    },
+    {
+      "name": "npm run check:cycles",
+      "command": "npm run check:cycles",
+      "exit": 0
+    },
+    {
+      "name": "src scripts test dashboard contracts clean",
+      "command": "git status --porcelain src scripts test dashboard contracts",
+      "exit": 0
+    }
+  ],
+  "suite": {
+    "files": 475,
+    "tests": 2656,
+    "passed": 2656,
+    "failed": 0,
+    "skipped": 0
+  },
+  "census": "check-signing-census: 17 transaction-signing sites (locked 15, unlocked 2, unknown 0, dead 0), floor 17; excluded 0 by auditor and 53 by census; message-signing 1; files src 90, scripts 35; 0 problem(s)",
+  "gate_fail": 0,
+  "order_checks": {
+    "renormalize_before_fmt": true,
+    "r10_fixes_before_r11_relocation": true,
+    "better_sqlite3_13_before_node_26": true
+  },
+  "order_checks_detail": {
+    "renormalize_before_fmt": "git merge-base --is-ancestor 6cb4be82f814ef190cbba4f1ed9af6711377f838 (Fixes: AUD-OD21-001, .gitattributes and renormalize, 25-01) 20a90da8b3a1e384850328b005fe99924a7feb46 (fmt:, 25-12): exit 0",
+    "r10_fixes_before_r11_relocation": "the three R10 Fixes lines are in two commits: 1fb65810fa2cd6137d15c3b24e321edd123d9d55 (Fixes: AUD-TESTI-017, 25-05) and 113160f4959f66336ecfc3cd89cdaf2aeac3c630 (Fixes: AUD-TESTI-021 and AUD-TESTI-024, 25-06); each is an ancestor of 67607944788a2586ab6cb624931850526889dd57 (refactor(25-09) pure rename into contracts/): exit 0 both",
+    "better_sqlite3_13_before_node_26": "git merge-base --is-ancestor 5fd187c8f1c505c2530f1d96dc47ba4a7471f63f (deps(25-22) better-sqlite3 13.2.0) 1bfb61e2ea70eecfc03445e44b885678214b781b (build(25-24) Node 26): exit 0"
+  },
+  "census_note": {
+    "baseline": "27 sites (locked 15, unlocked 12), floor 24, at Phase 25 start",
+    "now": "check-signing-census: 17 transaction-signing sites (locked 15, unlocked 2, unknown 0, dead 0), floor 17; excluded 0 by auditor and 53 by census; message-signing 1; files src 90, scripts 35; 0 problem(s)",
+    "summary": "17 transaction-signing sites (locked 15, unlocked 2, unknown 0, dead 0), floor 17, 0 problems: the baseline less exactly the 10 unlocked D-07 script sites the W1 record names (scripts/addLiquidity.ts SIG-001..005, scripts/deploySepoliaTest.ts SIG-007..011; deleted in 3653e509, floor 24 -> 17 in dea2c108). The W3 record named no removed site (removed_in_w3 []), and no W4 plan changed a site",
+    "removed_w1": [
+      "SIG-001 scripts/addLiquidity.ts:35 token.mint(...) (unlocked)",
+      "SIG-002 scripts/addLiquidity.ts:43 weth.deposit(...) (unlocked)",
+      "SIG-003 scripts/addLiquidity.ts:48 token.approve(...) (unlocked)",
+      "SIG-004 scripts/addLiquidity.ts:53 weth.approve(...) (unlocked)",
+      "SIG-005 scripts/addLiquidity.ts:58 router.addLiquidity(...) (unlocked)",
+      "SIG-007 scripts/deploySepoliaTest.ts:22 WETHFactory.deploy(...) (unlocked)",
+      "SIG-008 scripts/deploySepoliaTest.ts:32 FakeTokenFactory.deploy(...) (unlocked)",
+      "SIG-009 scripts/deploySepoliaTest.ts:42 FactoryFactory.deploy(...) (unlocked)",
+      "SIG-010 scripts/deploySepoliaTest.ts:52 RouterFactory.deploy(...) (unlocked)",
+      "SIG-011 scripts/deploySepoliaTest.ts:61 factoryContract.createPair(...) (unlocked)"
+    ],
+    "removed_w3": [],
+    "removed_w4": [],
+    "file_count_note": "files scripts 35 vs W3 34: 25-24 added scripts/lib/nodeFloor.ts (1bfb61e2, the Node floor helper; no signing site). src 90 unchanged"
+  },
+  "w4_checks": {
+    "node_dir": "/c/Users/jackc/AppData/Local/nvm/v26.15.0 (third argument; operator ruling 2026-12-10: Node 26.15.0, not the planned 26.14.0)",
+    "install_checks_before_gate": "on Node v26.15.0 / npm 11.21.3 at d1cf551d: npm ci --no-audit --no-fund exit 0 (412 packages; the allowScripts not-covered warning for better-sqlite3, bufferutil, es5-ext and utf-8-validate, scripts skipped, as recorded in 25-25); npm audit --omit=dev found 0 vulnerabilities; npm ls ethers one version 6.17.0 = package.json, none invalid; npm outdated --omit=dev empty (AC-43, AC-44, AC-46, AC-47 local)",
+    "recordings_compared": "match 158, written 0, differs 0, absent 0, error 0; tracked recordings matched: 158 of 158 (AC-51)",
+    "commit_taxonomy": "0 violation(s), RESULT PASS (AC-50)",
+    "register": "check.ts --stage triage RESULT PASS fail=0; --stage phase24 --through-wave D RESULT PASS fail=0 (AC-54)",
+    "knip_note": "exit 0; one configuration hint (src/main.ts entry redundant, knip infers it from the start script added in 9f47d5b1, Phase 22), not a finding",
+    "first_run": "run 1 at d1cf551dd6c57fd60be3c7e2f074001d1b12e786 (2026-12-10T02:39Z) GATE_FAIL=1: the suite failed 1 of 2656, test/unit/sourceTextGate.test.ts (AC-37) flagging test/integration/dbUpgradeNodeFloor.test.ts:78 (25-24's AST read of scripts/db-upgrade.ts); every other suite test and the census, recordings (158/158), taxonomy, register, format, cycles steps passed; knip and clean failed only on the uncommitted fix. Fixed in 36da6799 (behavioural refusal case, no allow-list change; not a trace change). This record is the one permitted re-run"
+  }
+}
