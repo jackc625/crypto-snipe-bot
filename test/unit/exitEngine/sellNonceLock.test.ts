@@ -77,8 +77,6 @@ vi.mock('../../../src/utils/logger', () => ({
 vi.mock('../../../src/config', () => ({ CONFIG: { slippagePercent: 5 } }));
 vi.mock('../../../src/utils/notifier', () => ({ sendCtxAlert: vi.fn() }));
 vi.mock('../../../src/utils/receiptDecoder', () => ({ decodeReceipt: vi.fn() }));
-// The real detector stays unloaded; its unregisterAntiRugPosition moved to the registry (plan 25-17).
-vi.mock('../../../src/anti-rug/detector', () => ({}));
 vi.mock('../../../src/anti-rug/registry', () => ({ unregisterAntiRugPosition: vi.fn() }));
 
 // txManager: mock the WRAPPED PAYLOAD (escalatePrivateSell) so its body can be

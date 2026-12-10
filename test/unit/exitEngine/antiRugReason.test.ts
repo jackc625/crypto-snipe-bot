@@ -203,8 +203,6 @@ vi.mock('../../../src/utils/receiptDecoder', () => ({
 // exitEngine via the `unregisterAntiRugPosition as unsubscribeAntiRug`
 // import rename (from src/anti-rug/registry since plan 25-17). We mock the actual export name.
 const unregisterAntiRugPositionMock = vi.fn();
-// The real detector stays unloaded; its unregisterAntiRugPosition moved to the registry (plan 25-17).
-vi.mock('../../../src/anti-rug/detector', () => ({}));
 vi.mock('../../../src/anti-rug/registry', () => ({
     unregisterAntiRugPosition: unregisterAntiRugPositionMock,
 }));
