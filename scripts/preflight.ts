@@ -40,7 +40,8 @@ import '../src/env/load';
 // loader's VITEST gate). It is the plain variant: a LOG_LEVEL set only in .env is honored here, as it
 // was before (no logger loads until stage 2, after .env). One output change: dotenv 17's default
 // "[dotenv@17.2.0] injecting env (N) from .env" stdout line is gone (the loader passes quiet: true),
-// so --json output now starts with JSON.
+// so --json output now starts with JSON. The loader writes its own one line to stderr instead: the
+// count of keys .env supplied, or why .env could not be read (25-REVIEW WR-01/WR-30, OD-77, D-13).
 import { collectEnvProblems, type EnvProblems } from '../src/utils/envNumber';
 
 type PreflightModule = typeof import('../src/preflight');

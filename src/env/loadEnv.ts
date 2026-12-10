@@ -28,6 +28,10 @@
 //   any other error (EBUSY, EACCES, EISDIR, ...) reads `env: .env at <path> could not be read
 //   (<code>); using the shell environment only`. stderr, not the logger: this module runs before
 //   src/utils/logger.ts loads, and stdout stays clean for --json output.
+// - A load that read the file writes one stderr line with the count of keys .env supplied, in place
+//   of the `injecting env (N) from .env` line dotenv 17 printed (25-REVIEW WR-30, OD-77, D-13):
+//   `env: loaded <n> key(s) from <path> (<m> in the file, <k> already set by the shell, <h> held
+//   back)`. Counts only; no key name or value is printed.
 //
 // Once only (AC-14): the first call marks a Symbol.for global, so a second call does nothing, also
 // when one entry point imports another or a second copy of this module is loaded.
@@ -68,10 +72,26 @@ export function loadEnvOnce(opts: { holdBack?: readonly string[] } = {}): void {
         return;
     }
     const holdBack = opts.holdBack ?? [];
-    for (const [key, value] of Object.entries(fromFile)) {
-        if (holdBack.includes(key)) continue;
+    const entries = Object.entries(fromFile);
+    let loaded = 0;
+    let shellSet = 0;
+    let heldBack = 0;
+    for (const [key, value] of entries) {
+        if (holdBack.includes(key)) {
+            heldBack++;
+            continue;
+        }
         // An own-property check, as dotenv's populate makes it: `in` would also match Object.prototype
         // names (constructor, toLocaleString) and skip such a key (25-REVIEW IN-02, OD-77, D-13).
-        if (!Object.prototype.hasOwnProperty.call(process.env, key)) process.env[key] = value;
+        if (Object.prototype.hasOwnProperty.call(process.env, key)) {
+            shellSet++;
+            continue;
+        }
+        process.env[key] = value;
+        loaded++;
     }
+    process.stderr.write(
+        `env: loaded ${loaded} key${loaded === 1 ? '' : 's'} from ${envPath} ` +
+            `(${entries.length} in the file, ${shellSet} already set by the shell, ${heldBack} held back)\n`,
+    );
 }
