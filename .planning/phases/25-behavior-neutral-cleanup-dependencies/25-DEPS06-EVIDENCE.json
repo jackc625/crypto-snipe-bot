@@ -1,0 +1,86 @@
+{
+  "plan": "25-22",
+  "requirement": "DEPS-06",
+  "acceptance": [
+    "AC-48",
+    "AC-49"
+  ],
+  "backup_folder": "C:/Users/jackc/crypto-snipe-bot-backups/2026-12-09",
+  "backup_verify": "VERIFY OK: 17 entries (15 PRESENT, 2 ABSENT: .bot-state.json.bak removed by R7, data/bot.db-wal absent as on the live side); MANIFEST.json sha256 afe8cceb7f14405e06c999acb896c24de6913420d504c59031dc2e80996df537",
+  "copied_files": [
+    "data/bot.db",
+    "data/bot.db-shm"
+  ],
+  "live_before": {
+    "file": "C:/Users/jackc/crypto-snipe-bot-backups/deps06-live-before.txt",
+    "lines": 2,
+    "taken_by": "operator (bot off, no viewer), before the backup"
+  },
+  "node": "v22.16.0",
+  "versions": {
+    "before": "12.8.0",
+    "after": "13.2.0"
+  },
+  "deps_commit": "5fd187c8",
+  "probe_method": "copy bot.db (+ -wal, -shm when present) into a new scratch folder under TEMP, open { readonly: true, fileMustExist: true }, PRAGMA user_version, PRAGMA journal_mode, SELECT * FROM pause_state ORDER BY id, SELECT * FROM chain_stop ORDER BY chain; scratch folder deleted",
+  "probe_12": {
+    "user_version": 18,
+    "journal_mode": "wal",
+    "pause_state": [
+      {
+        "id": 1,
+        "paused": 0,
+        "paused_at": null,
+        "paused_by": null,
+        "reason": null
+      }
+    ],
+    "chain_stop": []
+  },
+  "probe_13": {
+    "user_version": 18,
+    "journal_mode": "wal",
+    "pause_state": [
+      {
+        "id": 1,
+        "paused": 0,
+        "paused_at": null,
+        "paused_by": null,
+        "reason": null
+      }
+    ],
+    "chain_stop": []
+  },
+  "probes_byte_identical": true,
+  "r9_12": {
+    "result": "pass",
+    "pre_user_version": 18,
+    "user_version": 18,
+    "expect_version": 18,
+    "tables": 12,
+    "row_counts_equal": true,
+    "kill_switch_unchanged": true,
+    "second_migration_unchanged": true,
+    "work_folder_removed": true,
+    "older_build_check": "skipped-no-step",
+    "failures": [],
+    "report_sha256": "d5ebc4871af6db4db805a108b68d55715c839c19caafe9101226b44acf983cc6"
+  },
+  "r9_13": {
+    "result": "pass",
+    "pre_user_version": 18,
+    "user_version": 18,
+    "expect_version": 18,
+    "tables": 12,
+    "row_counts_equal": true,
+    "kill_switch_unchanged": true,
+    "second_migration_unchanged": true,
+    "work_folder_removed": true,
+    "older_build_check": "skipped-no-step",
+    "failures": [],
+    "report_sha256": "d5ebc4871af6db4db805a108b68d55715c839c19caafe9101226b44acf983cc6"
+  },
+  "r9_reports_identical": true,
+  "equal": true,
+  "live_check": "pending"
+}
