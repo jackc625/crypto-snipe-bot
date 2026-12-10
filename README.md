@@ -224,7 +224,7 @@ A new V2 candidate flows through the system in a fixed order: `WebSocketProvider
 
 ### Smart Contracts & Hardhat
 
-All of this lives in the standalone `contracts/` npm package (its own `package.json`, lock and `tsconfig.json`, every version pinned exactly; install it with `cd contracts && npm ci`). The root package has no Hardhat dependency.
+All of this lives in the standalone `contracts/` npm package (its own `package.json`, lock and `tsconfig.json`, every version pinned exactly; install it with `cd contracts && npm ci`). The root package has no Hardhat dependency. The package is not fully standalone: the deploy CLI (`contracts/scripts/deploy-honeypot-checker.ts`) imports `src/utils/logger`, whose `pino` comes from the root install, so run the root `npm ci` too before running or type-checking it.
 
 - Hardhat 2.26.0 with `@nomicfoundation/hardhat-toolbox` 6.1.0.
 - `@nomicfoundation/hardhat-ignition` 0.15.16 plus `hardhat-ignition-ethers` for deploys.

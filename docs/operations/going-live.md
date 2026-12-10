@@ -413,6 +413,7 @@ Exit code 0 = all-pass; 1 = at least one FATAL; 2 = uncaught throw.
      ```bash
      cd contracts && npx ts-node scripts/deploy-honeypot-checker.ts <chain>   # chain = eth | bsc | base | arb
      ```
+     Install both packages first (`npm ci` at the repo root and `cd contracts && npm ci`): the deployer imports the root `src/utils/logger`, whose `pino` comes from the root install.
      Then paste the printed address into `<CHAIN>_HONEYPOT_CHECKER_ADDRESS` and restart preflight.
 - **As of 2026-05-24:** ETH ships with `0x8243dBeA5caD296B9e72a6ed557D7E0fEBee13eD` already deployed and committed in `src/chainRegistry.ts`. BSC/Base/Arb deploys are pending Plan 18-08 — preflight on those chains will FATAL until the deploy lands.
 - **Example pino log:**
@@ -612,6 +613,7 @@ The address in `<CHAIN>_HONEYPOT_CHECKER_ADDRESS` has no bytecode on the target 
    ```bash
    cd contracts && npx ts-node scripts/deploy-honeypot-checker.ts <chain>   # eth | bsc | base | arb
    ```
+   Install both packages first (`npm ci` at the repo root and `cd contracts && npm ci`): the deployer imports the root `src/utils/logger`, whose `pino` comes from the root install.
    Then paste the printed address into `<CHAIN>_HONEYPOT_CHECKER_ADDRESS`.
 2. **Wrong network** — the address is deployed on mainnet but your `<CHAIN>_RPC_URL` is testnet (or vice versa). Re-verify §2.
 
