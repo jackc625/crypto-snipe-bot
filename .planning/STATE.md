@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 26
 current_phase_name: Toolchain & ESM
 status: executing
-stopped_at: Completed 26-07-PLAN.md
-last_updated: "2026-12-14T22:51:34.111Z"
+stopped_at: Completed 26-08-PLAN.md
+last_updated: "2026-12-14T23:22:50.009Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 26 execution started
-state_head: 9f4a40de1c57ac302c5bb97d8b558dbbb1138714
+state_head: 365873cb3721283141bfd6f19f3ffcb71793a1cc
 progress:
   total_phases: 11
   completed_phases: 4
   total_plans: 135
-  completed_plans: 126
+  completed_plans: 127
   percent: 36
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-10 at the Phase 25 transition; Phase 
 ## Current Position
 
 Phase: 26 (Toolchain & ESM) — EXECUTING
-Plan: 8 of 16
+Plan: 9 of 16
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 26 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -252,11 +252,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 26 P05 | 8min | 2 tasks | 21 files |
 | Phase 26 P06 | 11min | 2 tasks | 26 files |
 | Phase 26 P07 | 18min | 2 tasks | 690 files |
+| Phase 26 P08 | 27 min | 2 tasks | 4 files |
 
 ## Session
 
-**Last session:** 2026-12-14T22:51:32.779Z
-**Stopped at:** Completed 26-07-PLAN.md
+**Last session:** 2026-12-14T23:22:48.930Z
+**Stopped at:** Completed 26-08-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -415,6 +416,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 26]: 26-07: every relative specifier names its .ts file (a folder import names index.ts) and an all-types import is import type; tsconfig.bot.json and tsconfig.fork24.json are gone and tsconfig.json has noEmit
 - [Phase 26]: 26-07: singleton.test.ts imports its casing aliases as literals cast to string and the spawn-site gate reads a literal through such a cast, so the gate needs no exemption
 - [Phase 26]: 26-07: CI's tsconfig.bot.json type-check step (test.yml lines 110-111) fails until 26-15 removes it; do not push before that
+- [Phase 26]: 26-08: W1 gate GATE_FAIL=0 at 743b8a15 on Node v26.15.0 and Vitest 5.1.2 (2700/2700 in 477 files, recordings 158/158, census 17/floor 17); every count difference from Vitest 4 (2689 in 476 files) traced to a commit; static fork count 66 cases in 19 files
+- [Phase 26]: 26-08: a deleted or renamed file that was added after the audit base loses its audit ledger row in the same commit (moduleScopeDb.cjs now, duplicateLoadProbe.cjs in 26-10)
 
 ### Blockers
 None
