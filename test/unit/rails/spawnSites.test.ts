@@ -74,7 +74,9 @@ interface Offence {
     why: string;
 }
 
+/** The text of a string literal; `'x' as string` is still that literal, because the cast is erased. */
 function literalOf(node: ts.Node | undefined): string | undefined {
+    if (node !== undefined && ts.isAsExpression(node)) return literalOf(node.expression);
     return node !== undefined && ts.isStringLiteralLike(node) ? node.text : undefined;
 }
 
@@ -229,6 +231,8 @@ describe('spawn-site gate (SAFE-02 D-03)', () => {
         expect(flagged("module.require('cross-spawn');\n")).toBe(true);
         expect(flagged("vi.importActual('child_process');\n")).toBe(true);
         expect(flagged('await import(dynamicName);\n')).toBe(true);
+        expect(flagged('await import(dynamicName as string);\n')).toBe(true);
+        expect(flagged("await import('child_process' as string);\n")).toBe(true);
         expect(flagged("proc.fork('x');\n")).toBe(true);
         expect(flagged("unknownThing.exec('ls');\n")).toBe(true);
     });
@@ -249,6 +253,7 @@ describe('spawn-site gate (SAFE-02 D-03)', () => {
         expect(flagged("import * as fs from 'fs';\n")).toBe(false);
         expect(flagged("const x = require('path');\n")).toBe(false);
         expect(flagged("await import('../../src/config');\n")).toBe(false);
+        expect(flagged("await import('../../src/config.ts' as string);\n")).toBe(false);
         expect(flagged("db.exec('CREATE TABLE t (a)');\n")).toBe(false);
         expect(flagged('/a/.exec(input);\n')).toBe(false);
         expect(flagged("const s = \"spawnSync('x'); require('child_process')\";\n")).toBe(false);
