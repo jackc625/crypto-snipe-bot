@@ -666,7 +666,9 @@ const SIGINT_T2 =
 const SIGINT_T4 = 'Two-stage SIGINT — single force-exit path (Test 4)';
 const SIGINT_LISTENERS = `${SIGINT_T4} > startMultiChainBot registers exactly one SIGINT and one SIGTERM listener that run the two stages with SIGINT_GRACE_MS`;
 const SIGINT_BASE = `${SIGINT_T4} > bot.ts no longer contains the old single-stage gracefulShutdown / 5s force-exit timer`;
-const sigintRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile' | 'file' | 'reach'>): MutantRow => ({
+// Plan 26-03 (AC-47): the state machine moved to src/twoStageShutdown.ts, so the rows that mutate it name that file.
+const SIGINT_MACHINE = 'src/twoStageShutdown.ts';
+const sigintRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile' | 'file' | 'reach'> & { file?: string }): MutantRow => ({
     group: 'sigint',
     project: 'unit',
     testFile: SIGINT_TEST,
@@ -677,12 +679,14 @@ const sigintRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile' | 'file
 const SIGINT_MUTANTS: MutantRow[] = [
     sigintRow({
         name: 'sigint-not-registered',
+        file: SIGINT_MACHINE,
         edits: [{ find: "process.on('SIGINT', () => stage('SIGINT'));", replace: '' }],
         expected: [SIGINT_LISTENERS],
         messageIncludes: 'new SIGINT listeners: expected +0 to be 1',
     }),
     sigintRow({
         name: 'sigterm-not-registered',
+        file: SIGINT_MACHINE,
         edits: [{ find: "process.on('SIGTERM', () => stage('SIGTERM'));", replace: '' }],
         expected: [SIGINT_LISTENERS],
         messageIncludes: 'new SIGTERM listeners: expected +0 to be 1',
@@ -697,6 +701,7 @@ const SIGINT_MUTANTS: MutantRow[] = [
     }),
     sigintRow({
         name: 'second-signal-no-force',
+        file: SIGINT_MACHINE,
         edits: [{ find: 'process.exit(130);', replace: 'void 0;' }],
         expected: [SIGINT_T2, SIGINT_LISTENERS],
         messageIncludes: 'to be called 1 times, but got 0 times',
