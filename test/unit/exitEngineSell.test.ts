@@ -242,7 +242,15 @@ describe('executeFullSell — receipt decoding integration', () => {
         // position closed and the success path returns true.
         setBalanceSequence([1000000000000000000n, 0n]);
 
-        const ok = await executeFullSell(mockCtx, mockDex, '0xtokenaddress0000000000000000000000000000', null, 'trailing-stop', 1, 'test reason');
+        const ok = await executeFullSell(
+            mockCtx,
+            mockDex,
+            '0xtokenaddress0000000000000000000000000000',
+            null,
+            'trailing-stop',
+            { kind: 'trade', tradeId: 1 },
+            'test reason',
+        );
 
         expect(ok).toBe(true);
         expect(decodeReceiptMock).toHaveBeenCalledTimes(1);
@@ -283,7 +291,15 @@ describe('executeFullSell — receipt decoding integration', () => {
             blockNumber: 99999,
         });
 
-        const ok = await executeFullSell(mockCtx, mockDex, '0xtokenaddress0000000000000000000000000000', null, 'trailing-stop', 1, 'test reason');
+        const ok = await executeFullSell(
+            mockCtx,
+            mockDex,
+            '0xtokenaddress0000000000000000000000000000',
+            null,
+            'trailing-stop',
+            { kind: 'trade', tradeId: 1 },
+            'test reason',
+        );
 
         expect(ok).toBe(true);
         expect(decodeReceiptMock).not.toHaveBeenCalled();
@@ -384,7 +400,7 @@ describe('Phase 7 EXIT-01: executeFullSell accepts reason="stop-loss" discrimina
             '0xharmprevtoken000000000000000000000000000',
             null, // feeTier
             'stop-loss', // EXIT-01 reason discriminant
-            42, // tradeId
+            { kind: 'trade', tradeId: 42 }, // tradeId
             'Stop-loss harm-prevention test reason',
         );
 

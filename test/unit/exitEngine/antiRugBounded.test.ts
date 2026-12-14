@@ -86,10 +86,11 @@ const V2_DEX = { dexType: 'v2' as const, name: 'uniswap-v2', routerAddress: '0xr
 
 const EVAL = {
     verdict: 'unsafe' as const,
+    reason: 'three-signal-trigger' as const,
     signals: {
         lpRemovedPct: 80,
         destination: '0xdead000000000000000000000000000000000000',
-        allowlistHit: 'miss' as const,
+        allowlistHit: 'unsafe' as const,
         sellSimSlippagePct: 50,
         v2ReservePctBelow: null,
     },
@@ -121,7 +122,14 @@ describe('Phase 21.2 / WR-02 — the anti-rug exit is wall-clock-bounded (REAL b
         );
 
         const ctx = buildCtx() as unknown as Parameters<typeof mod.triggerAntiRugExit>[0];
-        const p = mod.triggerAntiRugExit(ctx, V2_DEX as unknown as Parameters<typeof mod.triggerAntiRugExit>[1], TOKEN, null, 42, EVAL);
+        const p = mod.triggerAntiRugExit(
+            ctx,
+            V2_DEX as unknown as Parameters<typeof mod.triggerAntiRugExit>[1],
+            TOKEN,
+            null,
+            { kind: 'trade', tradeId: 42 },
+            EVAL,
+        );
 
         // Settled flag — observable proof the awaiting path was freed.
         let settled = false;
@@ -156,7 +164,14 @@ describe('Phase 21.2 / WR-02 — the anti-rug exit is wall-clock-bounded (REAL b
         );
 
         const ctx = buildCtx() as unknown as Parameters<typeof mod.triggerAntiRugExit>[0];
-        const p = mod.triggerAntiRugExit(ctx, V2_DEX as unknown as Parameters<typeof mod.triggerAntiRugExit>[1], TOKEN, null, 42, EVAL);
+        const p = mod.triggerAntiRugExit(
+            ctx,
+            V2_DEX as unknown as Parameters<typeof mod.triggerAntiRugExit>[1],
+            TOKEN,
+            null,
+            { kind: 'trade', tradeId: 42 },
+            EVAL,
+        );
         await vi.advanceTimersByTimeAsync(60_200);
         await p;
 
@@ -169,7 +184,14 @@ describe('Phase 21.2 / WR-02 — the anti-rug exit is wall-clock-bounded (REAL b
     it('a FAST anti-rug submit (resolves under budget) passes its value straight through (no false-abort)', async () => {
         executeFullSellMock.mockResolvedValue(true);
         const ctx = buildCtx() as unknown as Parameters<typeof mod.triggerAntiRugExit>[0];
-        const result = await mod.triggerAntiRugExit(ctx, V2_DEX as unknown as Parameters<typeof mod.triggerAntiRugExit>[1], TOKEN, null, 42, EVAL);
+        const result = await mod.triggerAntiRugExit(
+            ctx,
+            V2_DEX as unknown as Parameters<typeof mod.triggerAntiRugExit>[1],
+            TOKEN,
+            null,
+            { kind: 'trade', tradeId: 42 },
+            EVAL,
+        );
         expect(result).toBe(true);
         const evt = incrementCircuitBreakerMock.mock.calls[0][1] as { outcome: string };
         expect(evt.outcome).toBe('exit-fired-success');

@@ -412,7 +412,7 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
             TOKEN,
             null,
             'trailing-stop',
-            100,
+            { kind: 'trade', tradeId: 100 },
             'trailing stop',
         );
 
@@ -441,7 +441,7 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
             TOKEN,
             null,
             'trailing-stop',
-            101,
+            { kind: 'trade', tradeId: 101 },
             'trailing stop',
         );
 
@@ -465,7 +465,7 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
             TOKEN,
             null,
             'trailing-stop',
-            102,
+            { kind: 'trade', tradeId: 102 },
             'trailing stop',
         );
 
@@ -481,7 +481,15 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
 
         // Anti-rug: capture the attempt budget passed to the private escalation
         // (escalatePrivateSell arg slot 3).
-        await executeFullSell(buildCtx(), V2_DEX as unknown as Parameters<typeof executeFullSell>[1], TOKEN, null, 'anti-rug', 103, 'rug');
+        await executeFullSell(
+            buildCtx(),
+            V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
+            TOKEN,
+            null,
+            'anti-rug',
+            { kind: 'trade', tradeId: 103 },
+            'rug',
+        );
         const antiRugAttempts = escalatePrivateSellMock.mock.calls[0][2] as number;
         expect(antiRugAttempts).toBeLessThanOrEqual(1);
 
@@ -495,7 +503,15 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
         balanceCallCount = 0;
 
         // Routine: default MEV_SELL_FALLBACK_ATTEMPTS = 2.
-        await executeFullSell(buildCtx(), V2_DEX as unknown as Parameters<typeof executeFullSell>[1], TOKEN, null, 'trailing-stop', 104, 'trailing stop');
+        await executeFullSell(
+            buildCtx(),
+            V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
+            TOKEN,
+            null,
+            'trailing-stop',
+            { kind: 'trade', tradeId: 104 },
+            'trailing stop',
+        );
         const routineAttempts = escalatePrivateSellMock.mock.calls[0][2] as number;
         expect(routineAttempts).toBe(2);
     });
@@ -507,7 +523,15 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
         getAmountsOutMock.mockResolvedValue([0n, 1_000_000n]);
 
         // Routine fallback: 5% slippage → minOut = 950_000.
-        await executeFullSell(buildCtx(), V2_DEX as unknown as Parameters<typeof executeFullSell>[1], TOKEN, null, 'trailing-stop', 105, 'trailing stop');
+        await executeFullSell(
+            buildCtx(),
+            V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
+            TOKEN,
+            null,
+            'trailing-stop',
+            { kind: 'trade', tradeId: 105 },
+            'trailing stop',
+        );
         const routineMinOut = swapFeeOnTransferMock.mock.calls[0][1] as bigint;
 
         swapFeeOnTransferMock.mockClear();
@@ -517,7 +541,15 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
         balanceCallCount = 0;
 
         // Anti-rug fallback: wider (>=10%) slippage → minOut <= 900_000.
-        await executeFullSell(buildCtx(), V2_DEX as unknown as Parameters<typeof executeFullSell>[1], TOKEN, null, 'anti-rug', 106, 'rug');
+        await executeFullSell(
+            buildCtx(),
+            V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
+            TOKEN,
+            null,
+            'anti-rug',
+            { kind: 'trade', tradeId: 106 },
+            'rug',
+        );
         const antiRugMinOut = swapFeeOnTransferMock.mock.calls[0][1] as bigint;
 
         // Anti-rug widens slippage → a LOWER minOut than routine.
@@ -531,7 +563,15 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
     it('Test 6 (nonce-wrapped): the public fallback swap + approval each run inside withNonceLock(ctx.chain.name, ctx.wallet.address, ...)', async () => {
         const { executeFullSell } = await import('../../../src/exitEngine');
 
-        await executeFullSell(buildCtx(), V2_DEX as unknown as Parameters<typeof executeFullSell>[1], TOKEN, null, 'trailing-stop', 107, 'trailing stop');
+        await executeFullSell(
+            buildCtx(),
+            V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
+            TOKEN,
+            null,
+            'trailing-stop',
+            { kind: 'trade', tradeId: 107 },
+            'trailing stop',
+        );
 
         // The public swap ran exactly once and the public-fallback approval fired.
         // EVERY signing op (private-leg approval + public-fallback approval + public
@@ -572,7 +612,7 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
             TOKEN,
             null,
             'trailing-stop',
-            108,
+            { kind: 'trade', tradeId: 108 },
             'trailing stop',
         );
 
@@ -591,7 +631,15 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
         const { executeFullSell } = await import('../../../src/exitEngine');
         getAmountsOutMock.mockReset().mockResolvedValueOnce([0n, 1_000_000n]).mockResolvedValue([0n, 800_000n]);
         const ctx = buildCtx();
-        await executeFullSell(ctx, V2_DEX as unknown as Parameters<typeof executeFullSell>[1], TOKEN, null, 'stop-loss', 109, 'stop loss');
+        await executeFullSell(
+            ctx,
+            V2_DEX as unknown as Parameters<typeof executeFullSell>[1],
+            TOKEN,
+            null,
+            'stop-loss',
+            { kind: 'trade', tradeId: 109 },
+            'stop loss',
+        );
         const infos = (ctx.log.info as unknown as { mock: { calls: unknown[][] } }).mock.calls.map(
             (c) => c[0] as { op?: string; quote?: string; floor?: string },
         );

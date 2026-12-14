@@ -151,7 +151,7 @@ describe('Phase 19 — triggerAntiRugExit bridge', () => {
             V2_DEX as Parameters<typeof triggerAntiRugExit>[1],
             '0xToken00000000000000000000000000000000T01',
             null,
-            42,
+            { kind: 'trade', tradeId: 42 },
             makeEvaluation(),
         );
 
@@ -180,7 +180,7 @@ describe('Phase 19 — triggerAntiRugExit bridge', () => {
             V2_DEX as Parameters<typeof triggerAntiRugExit>[1],
             '0xToken00000000000000000000000000000000T02',
             null,
-            43,
+            { kind: 'trade', tradeId: 43 },
             makeEvaluation(),
         );
 
@@ -239,7 +239,7 @@ describe('Phase 19 — triggerAntiRugExit bridge', () => {
             V2_DEX as Parameters<typeof triggerAntiRugExit>[1],
             '0xToken00000000000000000000000000000000T04',
             null,
-            45,
+            { kind: 'trade', tradeId: 45 },
             makeEvaluation(),
         );
 
@@ -259,7 +259,7 @@ describe('Phase 19 — triggerAntiRugExit bridge', () => {
             V2_DEX as Parameters<typeof triggerAntiRugExit>[1],
             '0xToken00000000000000000000000000000000T05',
             null,
-            46,
+            { kind: 'trade', tradeId: 46 },
             makeEvaluation(),
         );
 
@@ -277,7 +277,7 @@ describe('Phase 19 — triggerAntiRugExit bridge', () => {
             V2_DEX as Parameters<typeof triggerAntiRugExit>[1],
             '0xTok06',
             null,
-            106,
+            { kind: 'trade', tradeId: 106 },
             makeEvaluation(),
         );
         const dryBroadcast = broadcastMock.mock.calls.find(
@@ -296,7 +296,7 @@ describe('Phase 19 — triggerAntiRugExit bridge', () => {
             V2_DEX as Parameters<typeof triggerAntiRugExit>[1],
             '0xTok07',
             null,
-            107,
+            { kind: 'trade', tradeId: 107 },
             makeEvaluation(),
         );
         const liveBroadcast = broadcastMock.mock.calls.find((c) => c[0] === 'antirug_state_update' && (c[1] as Record<string, unknown>).state === 'exit-fired');
