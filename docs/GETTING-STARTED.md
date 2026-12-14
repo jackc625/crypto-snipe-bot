@@ -11,7 +11,7 @@ You must have the following installed and available before continuing.
 
 | Requirement | Version | Notes |
 |-------------|---------|-------|
-| Node.js | 26.15.0 (`.nvmrc`; `engines.node` is `>=26.15.0`) | CI reads `.nvmrc` through `node-version-file` in `.github/workflows/test.yml`. The database and gate scripts refuse an older major ("refused: requires Node 26 or newer"). The TypeScript build target is `ES2022` (`tsconfig.json`). |
+| Node.js | 26.15.0 (`.nvmrc`; `engines.node` is `>=26.15.0`) | CI reads `.nvmrc` through `node-version-file` in `.github/workflows/test.yml`. The database and gate scripts refuse an older major ("refused: requires Node 26 or newer"). The TypeScript target is `ES2022` (`tsconfig.json`). |
 | npm | 11.21.3 (`packageManager` in `package.json`) | Used for dependency install (`npm ci`); `package-lock.json` is committed. |
 | Git | any recent version | Required to clone the repository. |
 
@@ -56,22 +56,23 @@ exact failure mode when a required variable is missing.
    is supplied), `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_API_ID`,
    `TELEGRAM_API_HASH`, `TELEGRAM_SESSION`, and `DASHBOARD_API_KEY`.
 
-4. (Optional) Build the TypeScript sources to `dist/` if you want compiled output:
+4. (Optional) Check the types. This installs the dashboard's packages first, because the
+   dashboard is checked too:
    ```bash
-   npm run build
+   npm ci --prefix dashboard && npm run typecheck
    ```
-   Runtime execution uses `ts-node` directly and does not require a prior build.
+   The bot has no build step: Node runs the TypeScript files directly.
 
 ## First run
 
-Start the bot from the repository root using `ts-node`:
+Start the bot from the repository root, on the Node version in `.nvmrc`:
 
 ```bash
-npx ts-node src/main.ts
+npm start
 ```
 
-`src/main.ts` is the canonical entry point (starting `src/bot.ts` directly now refuses
-before it loads anything): it takes the single-instance process lock and then starts
+`npm start` runs `node src/main.ts`, the canonical entry point (starting `src/bot.ts`
+directly refuses before it loads anything): it takes the single-instance process lock and then starts
 `src/bot.ts`, which loads `src/config.ts` (which calls
 `validateEnvVars()` and exits the process with a fatal log if any required variable
 is missing), constructs the multi-chain registry from `src/chainRegistry.ts`, starts

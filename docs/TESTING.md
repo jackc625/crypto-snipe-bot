@@ -3,7 +3,7 @@
 
 ## Test Framework and Setup
 
-`crypto-snipe-bot` uses **[Vitest](https://vitest.dev/) `^4.1.1`** as its sole JavaScript/TypeScript test runner, configured with the v8 coverage provider (`@vitest/coverage-v8 ^4.1.2`). Solidity contracts under `contracts/` are tested separately via the Hardhat toolbox (`hardhat ^2.26.0` plus `@nomicfoundation/hardhat-toolbox ^6.1.0`), but the npm test scripts described below cover the TypeScript test suite only.
+`crypto-snipe-bot` uses **[Vitest](https://vitest.dev/) 5.1.2** as its sole JavaScript/TypeScript test runner, configured with the v8 coverage provider (`@vitest/coverage-v8` 5.1.2). Solidity contracts under `contracts/` are tested separately via the Hardhat toolbox (`hardhat ^2.26.0` plus `@nomicfoundation/hardhat-toolbox ^6.1.0`), but the npm test scripts described below cover the TypeScript test suite only.
 
 The Vitest configuration in `vitest.config.ts` declares **four independent test projects**:
 

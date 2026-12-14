@@ -21,16 +21,16 @@ This is a private repository (`"private": true` in `package.json`), so contribut
    cp .env.example .env
    ```
    At minimum `PRIVATE_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, `TELEGRAM_SESSION`, and `DASHBOARD_API_KEY` must be set before the bot will start. See `docs/CONFIGURATION.md` for the full variable reference.
-4. Compile the TypeScript sources once to produce `dist/` and to verify type correctness:
+4. Check the types (the dashboard is checked too, so install its packages first):
    ```bash
-   npm run build
+   npm ci --prefix dashboard && npm run typecheck
    ```
-5. Run the bot entry point directly from TypeScript for development (no compile step required between edits):
+5. Run the bot. Node runs the TypeScript files directly, so there is no compile step:
    ```bash
-   npx ts-node src/main.ts
+   npm start
    ```
 
-Use the Node version in `.nvmrc` (26.15.0; `engines.node` is `>=26.15.0`). CI runs that version: every job in `.github/workflows/test.yml` reads `.nvmrc` through `node-version-file`. The TypeScript target is ES2022 (`tsconfig.json`). The project is CommonJS (`"type": "commonjs"` in `package.json`).
+Use the Node version in `.nvmrc` (26.15.0; `engines.node` is `>=26.15.0`). CI runs that version: every job in `.github/workflows/test.yml` reads `.nvmrc` through `node-version-file`. The TypeScript target is ES2022 (`tsconfig.json`). The project is ES modules (`"type": "module"` in `package.json`): a relative import names its file, `.ts` included, and only syntax Node can strip is allowed (no enums, no parameter properties).
 
 Smart-contract work uses the standalone `contracts/` package: Hardhat 2.26.0 with Solidity `0.8.28` (see `contracts/hardhat.config.ts`), installed with `cd contracts && npm ci`. Fork tests (`npm run test:fork`) start Hardhat from that package and require `ETH_FORK_RPC_URL` in the shell; it is never read from `.env`.
 
@@ -40,7 +40,7 @@ All commands are defined in `package.json` `scripts` and run via `npm run <name>
 
 | Command | Description |
 | --- | --- |
-| `npm run build` | Compiles TypeScript with `tsc` using `tsconfig.json`; emits output to `dist/`. |
+| `npm run typecheck` | Type-checks the root project and the dashboard with TypeScript 7, then the root project with TypeScript 6. Writes no files. |
 | `npm test` | Runs the default Vitest suite (unit + integration + realpath; the fork project is not included) with the verbose reporter. |
 | `npm run test:unit` | Runs only the `unit` Vitest project (`test/unit/**/*.test.ts`, 5s timeout). |
 | `npm run test:integration` | Runs only the `integration` Vitest project (`test/integration/**/*.test.ts`, 15s timeout). |
@@ -49,10 +49,9 @@ All commands are defined in `package.json` `scripts` and run via `npm run <name>
 | `npm run test:all` | Runs every Vitest project, fork included (not the same as `npm test`). |
 | `npm run test:coverage` | Runs the `unit` and `integration` projects with the v8 coverage provider; writes reports to `./coverage`. |
 
-`npm start` runs `ts-node src/main.ts`, the same as `npx ts-node src/main.ts`: it takes the single-instance process lock and then starts the bot (see `README.md`). Starting `src/bot.ts` directly now refuses before it loads anything. There is no dedicated `lint` script — run ESLint directly (see below). Formatting uses Prettier: `npm run format` rewrites, `npm run format:check` checks.
+`npm start` runs `node src/main.ts`: it takes the single-instance process lock and then starts the bot (see `README.md`). Starting `src/bot.ts` directly refuses before it loads anything. A script runs the same way, as `node scripts/<name>.ts`. There is no dedicated `lint` script — run ESLint directly (see below). Formatting uses Prettier: `npm run format` rewrites, `npm run format:check` checks.
 
 Other project directories referenced by build tooling:
-- `dist/` — `tsc` output (git-ignored).
 - `contracts/artifacts/`, `contracts/cache/`, `contracts/typechain-types/` — Hardhat/TypeChain generated output (git-ignored).
 - `coverage/` — Vitest coverage reports (git-ignored).
 
@@ -60,7 +59,7 @@ Other project directories referenced by build tooling:
 
 ESLint (flat config) is the single source of truth for lint rules. Prettier 3 owns formatting: `.prettierrc.json` holds the options and `.prettierignore` the excluded paths; run `npm run format` or `npm run format:check`. No Biome or `.editorconfig` file is configured.
 
-- **Linter**: ESLint 9 with `typescript-eslint`. Config: `eslint.config.mjs`.
+- **Linter**: ESLint 10 with `typescript-eslint`. Config: `eslint.config.mjs`.
 - **Config extends**: `tseslint.configs.recommendedTypeChecked` (type-aware rules; uses `projectService: true`).
 - **Custom rules enforced**:
   - `@typescript-eslint/restrict-plus-operands` (error) with `allowNumberAndString: false` and `skipCompoundAssignments: false` — flags BigInt/Number mixing at lint time (internal rule ID `D-07`).
@@ -73,11 +72,20 @@ Run ESLint manually with:
 npx eslint .
 ```
 
-TypeScript is configured in strict mode (`"strict": true` in both `tsconfig.json` and `tsconfig.bot.json`). Type-check without emitting via:
+TypeScript is configured in strict mode (`"strict": true`) in the one root `tsconfig.json`, which covers `src/`, `test/` and `scripts/`. Type-check with:
 
 ```bash
-npx tsc --noEmit
+npm run typecheck
 ```
+
+### Two TypeScript versions
+
+- `typescript7` is TypeScript 7.0.2, the type-check gate. It is always called by path (`node node_modules/typescript7/bin/tsc`). Never run `npx tsc`: it can start TypeScript 6 instead.
+- `typescript` is an alias for `@typescript/typescript6` 6.0.2. ESLint and the tools that use the compiler API (the signing census and the mock gates, for example) load it, because typescript-eslint does not support TypeScript 7 yet.
+
+Remove the TypeScript 6 alias once typescript-eslint supports TypeScript 7 (TOOL-F1), tracked in [typescript-eslint issue #10940](https://github.com/typescript-eslint/typescript-eslint/issues/10940).
+
+The one `paths` entry in `tsconfig.json` gives both builds of `ethers` the same typings. Node ignores it. It goes away in Phase 29, when the Flashbots library is replaced (DEPS-05).
 
 ## Branch conventions
 
@@ -92,7 +100,7 @@ Because no PR template is committed, the following minimum expectations are deri
 - Open a pull request against `main` or `master` (both trigger CI).
 - CI must pass. The `Tests` workflow runs `npm ci`, then `npm run test:unit`, then `npm run test:integration` on the Node version in `.nvmrc` (Ubuntu).
 - Fork tests (`npm run test:fork`) are **not** part of CI because they require an RPC fork URL; run them locally when changes touch on-chain execution paths (`src/exitEngine.ts`, chain-registry code, or anything that calls a provider).
-- Run `npx eslint .` and `npx tsc --noEmit` locally before opening the PR — these are not enforced in CI but will surface type and BigInt-safety regressions early.
+- Run `npx eslint .` and `npm run typecheck` locally before opening the PR; they surface type and BigInt-safety regressions early.
 - Never commit secrets. `.env`, `.env.*` (except `.env.example`), `cookies.txt`, `*.pem`, `*.key`, `data/`, and `.bot-state.json*` are all listed in `.gitignore`; verify any new credentials path is ignored before pushing.
 - Audit merges carefully when resolving conflicts involving `src/bot.ts`, `src/config.ts`, or the exit engine — these modules carry critical state and have caused regressions during past merge commits.
 

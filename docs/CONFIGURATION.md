@@ -2,8 +2,8 @@
 # Configuration
 
 The crypto-snipe-bot is configured exclusively through environment variables. `.env` is loaded once, by
-`src/env/loadEnv.ts`, which `src/main.ts` and each script import first (through
-`src/env/load.ts` or `src/env/loadLegacyLogOrder.ts`); a value already set in the shell wins. Copy `.env.example` to `.env` and fill in values before
+`src/env/loadEnv.ts` (through `src/env/load.ts` or `src/env/loadLegacyLogOrder.ts`).
+`src/main.ts` imports it right after its Node version check, and each script that reads `.env` imports it first; a value already set in the shell wins. Copy `.env.example` to `.env` and fill in values before
 starting the bot. Startup validation (`validateEnvVars()` in `src/config.ts`) exits the
 process with a fatal log if any required variable is missing.
 
@@ -153,7 +153,7 @@ and edit values.
 Developer tooling uses its own config files that are orthogonal to bot runtime
 configuration:
 
-- `tsconfig.json`, `tsconfig.bot.json` — TypeScript compilation settings.
+- `tsconfig.json` — TypeScript type-check settings for `src/`, `test/` and `scripts/` (nothing is compiled to disk).
 - `vitest.config.ts` — test runner configuration.
 - `eslint.config.mjs` — linting rules.
 - `contracts/hardhat.config.ts` — Hardhat network and compiler settings for the standalone

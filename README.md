@@ -31,7 +31,7 @@ The old V2 and V3 sell-simulation entry points in `src/utils/tokenSafety.ts` wer
 - V3 `waitForLiquidity` subscribes to `Mint` with a 30s deadline and also checks the same block first, because atomic launch scripts often emit `PoolCreated` and `Mint` in a single block.
 - V3 minimum-liquidity check using a `QuoterV2.quoteExactInputSingle` reference quote plus a threshold quote.
 - Per-chain `chainId` validation at startup; chains whose RPC returns a mismatched chainId are skipped, not fatal.
-- Entry point is `npx ts-node src/main.ts` (or `npm start`), which takes the single-instance process lock and then calls `startMultiChainBot()`. Starting `src/bot.ts` directly now refuses before it loads anything.
+- Entry point is `npm start` (`node src/main.ts`), which takes the single-instance process lock and then calls `startMultiChainBot()`. Starting `src/bot.ts` directly now refuses before it loads anything.
 
 ### Pre-Buy Safety Stack
 
@@ -89,7 +89,7 @@ The old V2 and V3 sell-simulation entry points in `src/utils/tokenSafety.ts` wer
 
 ### Operator Dashboard
 
-- React 19 + react-router-dom 7 SPA built by Vite 8 with Tailwind 4, served by Express 5 from `dashboard/dist/` after `npm run build`.
+- React 19 + react-router-dom 7 SPA built by Vite 8 with Tailwind 4, served by Express 5 from `dashboard/dist/` after `npm run build` in `dashboard/`.
 - Login screen using an httpOnly cookie session, 24h TTL, `timingSafeEqual` against `DASHBOARD_API_KEY` to prevent length-extension timing attacks.
 - Overview page: stat cards for total P&L, open positions, exposure, and 24h P&L; a real-time positions table with force-sell buttons; live risk gauges; and an event feed that mirrors Telegram alerts.
 - Trades page: paginated and filterable trade history (chain × date × `profit | loss | all` outcome) with CSV export that escapes the `= + - @ \t \r` prefix-attack vectors so a malicious token name cannot inject a spreadsheet formula.
@@ -116,7 +116,7 @@ The old V2 and V3 sell-simulation entry points in `src/utils/tokenSafety.ts` wer
 
 ### Operational Hardening
 
-- Graceful shutdown on SIGINT and SIGTERM: API close → Telegram disconnect → clear all exit timers → destroy WebSocket providers → close DB → `process.exit(0)`, all wrapped in a 5s force-exit safety net.
+- Graceful shutdown on SIGINT and SIGTERM: API close → Telegram disconnect → clear all exit timers → destroy WebSocket providers → close DB → `process.exit(0)`, inside an 8-second window (`SIGINT_GRACE_MS`). When the window ends, or on a second signal, the process exits at once.
 - Fail-loud env validation at startup — missing required env vars trigger `logger.fatal` plus `process.exit(1)` with a structured log record. The `<PREFIX>_MAX_BUY_TAX_BPS` / `<PREFIX>_MAX_SELL_TAX_BPS` env vars are range-validated `[0, 10000]` with NaN detection.
 - 33 documented env vars in `.env.example`, mirrored in `REQUIRED_ENV_VARS` in `src/config.ts`.
 - Chain-scoped pino child logger threaded through every `ChainContext`, so every log line carries the chain it came from.
@@ -166,7 +166,7 @@ The runtime is a single Node 26 process (the version in `.nvmrc`) with several i
 - The `onRestart(ctx)` closure used by the dashboard's stop/start buttons is constructed and captured.
 - `startApiServer(contexts, onRestart, getTelegramStatus)` launches Express + WebSocket on `DASHBOARD_HOST:DASHBOARD_PORT`.
 - `startTelegramListener(contexts)` connects the MTProto user-account client if all three env vars are present, gracefully returning `{client: null, connected: false}` otherwise.
-- `initMultiChainShutdownHandler` installs the SIGINT/SIGTERM teardown sequence with a 5s force-exit safety net.
+- `initMultiChainShutdownHandler` installs the SIGINT/SIGTERM teardown sequence with its 8-second force-exit window (`SIGINT_GRACE_MS`).
 
 ### Chain Registry & ChainContext
 
@@ -202,7 +202,7 @@ The runtime is a single Node 26 process (the version in `.nvmrc`) with several i
 
 ### Smart-Contract Audit Pipeline
 
-`contracts/contracts/honeypot/HoneypotChecker.sol` (roughly 360 lines) is the audited revert-always pre-buy simulator. `contracts/ignition/modules/HoneypotChecker.ts` is the no-arg Ignition deploy module. `contracts/scripts/deploy-honeypot-checker.ts <chain>` (run as `cd contracts && npx ts-node scripts/deploy-honeypot-checker.ts <chain>`) is a pino-logging Windows-friendly CLI wrapper that maps `eth|bsc|base|arb` to the corresponding hardhat network name and spawns `npx hardhat ignition deploy`. `scripts/check-mythril-report.ts` is the Mythril severity gate consumed by CI.
+`contracts/contracts/honeypot/HoneypotChecker.sol` (roughly 360 lines) is the audited revert-always pre-buy simulator. `contracts/ignition/modules/HoneypotChecker.ts` is the no-arg Ignition deploy module. `contracts/scripts/deploy-honeypot-checker.ts <chain>` (run as `cd contracts && npx ts-node scripts/deploy-honeypot-checker.ts <chain>`; contract deploys wait for Phase 30) is a pino-logging Windows-friendly CLI wrapper that maps `eth|bsc|base|arb` to the corresponding hardhat network name and spawns `npx hardhat ignition deploy`. `scripts/check-mythril-report.ts` is the Mythril severity gate consumed by CI.
 
 ### Inter-Component Data Flow
 
@@ -213,8 +213,9 @@ A new V2 candidate flows through the system in a fixed order: `WebSocketProvider
 ### Runtime
 
 - Node 26.15.0, the version in `.nvmrc` (`engines.node` is `>=26.15.0`; every CI job reads `.nvmrc` through `actions/setup-node@v4` `node-version-file`). The gate and database scripts refuse an older major.
-- TypeScript 5.8.3 with `"type": "commonjs"`.
-- Entry point: `npx ts-node src/main.ts` (or `npm start`).
+- ES modules (`"type": "module"`). Node runs the `.ts` files directly (built-in type stripping); the bot has no build step.
+- TypeScript 7.0.2 (package `typescript7`) is the type-check gate, `npm run typecheck`. The package `typescript` is the TypeScript 6 compiler under an alias, for ESLint and the tools that use the compiler API (`docs/DEVELOPMENT.md`).
+- Entry point: `npm start` (`node src/main.ts`).
 
 ### Blockchain
 
@@ -263,15 +264,15 @@ All of this lives in the standalone `contracts/` npm package (its own `package.j
 
 ### Testing & Lint
 
-- vitest ^4.1.1 with @vitest/coverage-v8 ^4.1.2 — four projects (`unit`, `integration`, `realpath`, `fork`), 70% lines/functions/branches/statements coverage threshold via the v8 provider.
+- vitest 5.1.2 with @vitest/coverage-v8 5.1.2 — four projects (`unit`, `integration`, `realpath`, `fork`), 70% lines/functions/branches/statements coverage threshold via the v8 provider.
 - chai 4.3.10 plus `@nomicfoundation/hardhat-chai-matchers` for Hardhat-side tests (in the `contracts/` package only).
-- eslint ^9.39.4 with `typescript-eslint` ^8.57.1 (flat config in `eslint.config.mjs`).
+- eslint 10.17.0 with `typescript-eslint` 8.76.0 (flat config in `eslint.config.mjs`).
 - prettier 3.10.2 (`.prettierrc.json`, `.prettierignore`; `npm run format` / `npm run format:check`), knip 6.55.0 (`npm run knip`) and dependency-cruiser 18.9.1 (`npm run check:cycles`).
 - slither and mythril installed in CI via `pip` (not npm deps).
 
 ### Other
 
-- dotenv 18.0.10 — `.env` is loaded once by `src/env/loadEnv.ts`, imported first by `src/main.ts` and each script. The `contracts/` package has its own dotenv: `contracts/hardhat.config.ts` and `contracts/scripts/deploy-honeypot-checker.ts` read the root `.env` by explicit path.
+- dotenv 18.0.10 — `.env` is loaded once by `src/env/loadEnv.ts`. `src/main.ts` imports it right after its Node version check, and each script that reads `.env` imports it first. The `contracts/` package has its own dotenv: `contracts/hardhat.config.ts` and `contracts/scripts/deploy-honeypot-checker.ts` read the root `.env` by explicit path.
 
 ## Feature Deep Dive
 
@@ -435,7 +436,7 @@ Adding a new chain is a typed-template addition in `CHAIN_TEMPLATES` plus an env
 - **Capability-split deploy key.** `DEPLOY_PRIVATE_KEY` is a separate wallet, used only by `contracts/scripts/deploy-honeypot-checker.ts`. The bot's `PRIVATE_KEY` has no deploy authority on any production chain. If the bot wallet leaks, the attacker cannot push a malicious checker to the trusted address.
 - **Audit gate as evergreen CI.** `dorny/paths-filter@v3` triggers `hardhat-compile`, `slither`, and `mythril` on every `contracts/**` change. Mythril severity gate `scripts/check-mythril-report.ts` blocks any new Medium or High issue, with zero new npm deps.
 - **Formula-injection-safe CSV export.** `/api/trades/export` escapes `= + - @ \t \r` prefix-attack vectors so a malicious token name cannot run a spreadsheet formula in Excel or Google Sheets.
-- **Graceful shutdown.** SIGINT and SIGTERM handlers walk the shutdown sequence: API close → Telegram disconnect → clear all exit timers → destroy WebSocket providers → close DB → `process.exit(0)`. A 5s force-exit safety net covers the case where a downstream hangs.
+- **Graceful shutdown.** SIGINT and SIGTERM handlers walk the shutdown sequence: API close → Telegram disconnect → clear all exit timers → destroy WebSocket providers → close DB → `process.exit(0)`. An 8-second force-exit window (`SIGINT_GRACE_MS`) covers the case where a downstream hangs; a second signal exits at once.
 - **Chain-scoped logger.** Every `ChainContext` carries a pino child logger with the chain pre-bound, so every log line is unambiguous about which chain it came from.
 - **`HoneypotResult` compile-gate.** The discriminated union refuses to compile an empty-evidence "safe" verdict, baking the v6.16 silent-pass bug fix into the type system.
 
@@ -462,21 +463,22 @@ Failure modes are deliberately loud. A failed safety check on a candidate emits 
 - `scripts/` — operational TypeScript scripts. `check-mythril-report.ts` is the CI severity gate (zero new npm deps). `check-empty-files.sh` is a pre-commit guard added 2026-04-29 after a cleanup sweep.
 - `dashboard/` — React + Vite + Tailwind SPA. Builds to `dashboard/dist/` which Express serves statically.
 - `test/` — Vitest suites under `unit/`, `integration/`, and `fork/`, plus `fixtures/` and `helpers/`. `contracts/test/fixtures/contracts/Honeypot.sol` is the 5-mode contrived honeypot fixture used by fork tests. `test/fork/fixtures/honeypots/` holds three ETH JSON fixtures.
-- `.github/workflows/` — one workflow file (`test.yml`) that runs the unit and integration tests, the `.todo` ban, four `tsc --noEmit` invocations (root, bot, dashboard and the `contracts/` package), and (only on `contracts/**` changes) the hardhat-compile / slither / mythril audit gate.
+- `.github/workflows/` — one workflow file (`test.yml`) that runs the unit and integration tests, the `.todo` ban, the type checks (the root project, the dashboard and the `contracts/` package), and (only on `contracts/**` changes) the hardhat-compile / slither / mythril audit gate.
 - `docs/` — long-form internal docs (`ARCHITECTURE.md`, `CONFIGURATION.md`, `DEVELOPMENT.md`, `GETTING-STARTED.md`, `TESTING.md`).
 - `data/` — runtime artifact directory; SQLite DB lives here (gitignored).
-- `contracts/artifacts/`, `contracts/cache/`, `contracts/typechain-types/`, `coverage/`, `dist/`, `reports/` — build outputs from Hardhat / TypeChain / Vitest / Slither / Mythril (all gitignored).
+- `contracts/artifacts/`, `contracts/cache/`, `contracts/typechain-types/`, `coverage/`, `reports/` — build outputs from Hardhat / TypeChain / Vitest / Slither / Mythril (all gitignored).
 - `docs/operations/` — operator-facing runbooks. Contains `going-live.md` (consolidated first-time live-mainnet setup + Phase 20 preflight failure modes + pause/resume + mid-run undercut + anti-rug live-gate flip + RPC/MEV/checker troubleshooting), `anti-rug-rollout.md` (Phase 19 anti-rug operator handoff), and `anti-rug-tuning.md` (anti-rug threshold-tuning protocol). Root-level operator docs are banned by `.github/workflows/test.yml` "Ban root-level operator-facing docs" CI guard — `GOING-LIVE.md` and `HONEYPOT-SIM-BRIEFING.md` cannot reappear at the repo root.
 
 ## Tests & CI
 
-The test suite uses Vitest 4 with three projects defined in `vitest.config.ts`:
+The test suite uses Vitest 5 with four projects defined in `vitest.config.ts`:
 
-- **unit** — `test/unit/**/*.test.ts`, 5s timeout, `environment: 'node'`, `mockReset: true`. 29 files.
-- **integration** — `test/integration/**/*.test.ts`, 15s timeout. 13 files.
-- **fork** — `test/fork/**/*.test.ts`, 120s timeout, with `globalSetup: ['test/fork/setup.ts']` that boots a local Ethereum mainnet fork via the hardhat node, started from the `contracts/` package. 1 file.
+- **unit** — `test/unit/**/*.test.ts`, 5s timeout, `environment: 'node'`, `mockReset: true`.
+- **integration** — `test/integration/**/*.test.ts`, 15s timeout.
+- **realpath** — `test/realpath/**/*.test.ts`, 15s timeout: the real bot modules on a fake chain.
+- **fork** — `test/fork/**/*.test.ts`, 120s timeout, with `globalSetup: ['test/fork/setup.ts']` that boots a local Ethereum mainnet fork via the hardhat node, started from the `contracts/` package.
 
-Total **43 `*.test.ts` files**. Coverage threshold is **70%** across lines, functions, branches, and statements, enforced by the v8 provider with HTML and JSON-summary reports written to `coverage/`. The dashboard package is excluded from coverage.
+Coverage threshold is **70%** across lines, functions, branches, and statements, enforced by the v8 provider with HTML and JSON-summary reports written to `coverage/`. The dashboard package is excluded from coverage.
 
 Unit suites cover the chain registry overlay plus range validation, all five risk rules, the exit engine (partial tiers, volatility tracker, urgency math, gap-sells, zero-balance edge cases), every safety-bank dispatch function, the `HoneypotResult` discriminated union (compile-time plus runtime asserts), the HONEY-12 bytecode selector scan (asserts `MUTABLE_SELECTORS.length === 19`), the DB schema migration ladder plus the JSON migration, the receipt decoder for both V2 Withdrawal and V3 Transfer paths, the chain stop/start state machine, the Telegram listener whitelist plus dedup plus cooldown, the env validation harm-prevention assertions, and the Phase 17 retroactive harm-prevention assertions on the v5 to v6 ethers migration.
 
@@ -487,7 +489,7 @@ The single fork suite (`snipeLifecycle.test.ts`) exercises a complete pair-detec
 Two **CI invariants** are enforced on every push and pull request to `main` / `master`, in addition to the audit gate:
 
 - The `.todo` test-stub ban — `it.todo()`, `test.todo()`, and `describe.todo()` all fail the build. Phase 17 DEBT baseline confirmed zero matches; the ban locks that result evergreen.
-- Three `tsc --noEmit` invocations against `tsconfig.json`, `tsconfig.bot.json`, and `dashboard/tsconfig.json`. Phase 17 DEBT baseline confirmed all three exit clean; the invariant locks that result evergreen.
+- The type check of `tsconfig.json` (one project over `src/`, `test/` and `scripts/`) and `dashboard/tsconfig.json`. `npm run typecheck` runs the same locally.
 
 The audit gate adds three more jobs that run only when `dorny/paths-filter@v3` detects a `contracts/**` change. Each installs the `contracts/` package with `npm ci` and works inside it: `hardhat-compile` (5-min timeout), `slither` (5-min timeout; runs slither with `--exclude-informational --exclude-low --fail-medium` on `contracts/contracts/honeypot/HoneypotChecker.sol`), and `mythril` (10-min timeout; runs `myth analyze` with `--execution-timeout 300 --max-depth 30`, then pipes the JSON report through `scripts/check-mythril-report.ts` to fail on Medium-plus severity).
 
@@ -501,7 +503,31 @@ Windows-host Mythril setup is non-trivial. `pip install mythril` fails on Python
 
 ## Running the Bot
 
-The entry point is `npx ts-node src/main.ts` (or `npm start`). `src/main.ts` takes the single-instance process lock and then calls `startMultiChainBot()`. Starting `src/bot.ts` directly now refuses before it loads anything.
+Put Node 26.15.0 on the path for this terminal (never `nvm use`, which switches Node for the whole machine). In Git Bash:
+
+```bash
+export PATH="/c/Users/jackc/AppData/Local/nvm/v26.15.0:$PATH"
+```
+
+In PowerShell:
+
+```powershell
+$env:Path = "C:\Users\jackc\AppData\Local\nvm\v26.15.0;$env:Path"
+```
+
+Then start the bot, with the same command in both shells:
+
+```bash
+npm start
+```
+
+A deliberate buy is the same start with a one-shot instruction (read [`docs/operations/going-live.md`](./docs/operations/going-live.md) section 10 first; it broadcasts real transactions):
+
+```bash
+npm start -- --deliberate-buy --chain <chain> --token <0x…> --amount <eth>
+```
+
+`npm start` runs `node src/main.ts`, which takes the single-instance process lock and then calls `startMultiChainBot()`. Starting `src/bot.ts` directly refuses before it loads anything.
 
 Only one bot can run per wallet: a second bot for the same wallet refuses to start, including from another clone of the repo on the same machine. The lock file is `<home>/AppData/Local/crypto-snipe-bot/locks/<address>.lock` on Windows and `<home>/.local/state/crypto-snipe-bot/locks/<address>.lock` elsewhere. The operating system releases the lock when the process dies, so no cleanup is needed after a crash or a force-kill.
 
@@ -509,7 +535,7 @@ Environment configuration lives in `.env` at the repo root. `.env.example` docum
 
 The dashboard requires a build step before first run: `cd dashboard && npm run build` produces the static bundle at `dashboard/dist/`, which Express serves statically from `src/api/server.ts`. The dashboard listens on `DASHBOARD_HOST:DASHBOARD_PORT` (default `127.0.0.1:8080`) and requires `DASHBOARD_API_KEY` for login.
 
-Hardhat tooling (compile, ignition deploy, verify) runs inside the `contracts/` package through `cd contracts && npx hardhat <task>`; the fork tests start it from there themselves. The `cd contracts && npx ts-node scripts/deploy-honeypot-checker.ts <chain>` CLI is the thin wrapper around `npx hardhat ignition deploy` for the four production chains; operators paste the resulting deployed address into `<CHAIN>_HONEYPOT_CHECKER_ADDRESS` in `.env` and run `npx hardhat verify --network <network> <address>` from `contracts/` manually. The script deliberately does **not** auto-update `chainRegistry.ts` — T-18-23 audit-trail mitigation preserves a git-history record of which contract address became canonical at which commit.
+Hardhat tooling (compile, ignition deploy, verify) runs inside the `contracts/` package through `cd contracts && npx hardhat <task>`; the fork tests start it from there themselves. The `cd contracts && npx ts-node scripts/deploy-honeypot-checker.ts <chain>` CLI is the thin wrapper around `npx hardhat ignition deploy` for the four production chains (contract deploys wait for Phase 30); operators paste the resulting deployed address into `<CHAIN>_HONEYPOT_CHECKER_ADDRESS` in `.env` and run `npx hardhat verify --network <network> <address>` from `contracts/` manually. The script deliberately does **not** auto-update `chainRegistry.ts` — T-18-23 audit-trail mitigation preserves a git-history record of which contract address became canonical at which commit.
 
 The [`docs/operations/going-live.md`](./docs/operations/going-live.md) runbook walks through the full first-time setup: funding the bot wallet, funding the deploy wallet, validating env vars, running the audit gate locally, deploying the checker per chain, pasting addresses into env, and starting the bot. The same doc covers the Phase 20 surface: preflight failure modes + remediation, pause/resume CLI usage, mid-run wallet undercut recovery, the anti-rug live-gate flip procedure (with cross-link to `docs/operations/anti-rug-rollout.md`), and RPC/MEV/checker validation troubleshooting.
 
