@@ -46,6 +46,8 @@ const upsertExitStateRun = vi.fn();
 let exitStateRow: {
     trade_id: number;
     entry_price: number;
+    probe_amount_raw?: string | null;
+    token_decimals?: number | null;
     high_water_mark: number;
     trailing_activated: number;
     partial_tiers_completed: string;

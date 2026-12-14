@@ -27,7 +27,7 @@
 // artifact or fixture file also throws (AC-28).
 
 import { describe, it, expect, beforeAll, type TestContext } from 'vitest';
-import { ethers, Interface } from 'ethers';
+import { ethers, Interface, type JsonFragment } from 'ethers';
 import * as fs from 'fs';
 import * as path from 'path';
 import { HONEYPOT_CHECKER_ABI } from '../../src/utils/honeypot/abi';
@@ -58,7 +58,7 @@ const HONEYPOT_ABI_EXTRA = [
 ];
 
 /** A compiled artifact, or a thrown Error naming the missing file (plan 25-06, AC-28). */
-function readArtifact(p: string): { abi: unknown[]; bytecode: string } {
+function readArtifact(p: string): { abi: JsonFragment[]; bytecode: string } {
     if (!fs.existsSync(p)) throw new Error(`compiled artifact missing: ${p} (test/fork/setup.ts compiles before the run)`);
     return JSON.parse(fs.readFileSync(p, 'utf-8'));
 }
@@ -66,8 +66,8 @@ function readArtifact(p: string): { abi: unknown[]; bytecode: string } {
 describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', () => {
     let provider: ethers.JsonRpcProvider;
     let deployer: ethers.Wallet;
-    let checkerArtifact: { abi: unknown[]; bytecode: string };
-    let honeypotArtifact: { abi: unknown[]; bytecode: string };
+    let checkerArtifact: { abi: JsonFragment[]; bytecode: string };
+    let honeypotArtifact: { abi: JsonFragment[]; bytecode: string };
     let checkerAddress: string;
 
     beforeAll(async () => {

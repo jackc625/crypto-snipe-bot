@@ -41,7 +41,7 @@
 // fails. A missing compiled artifact also throws (AC-28).
 
 import { describe, it, expect, beforeAll } from 'vitest';
-import { ethers } from 'ethers';
+import { ethers, type JsonFragment } from 'ethers';
 import * as fs from 'fs';
 import * as path from 'path';
 import { requireRealMainnetGate } from './helpers/realMainnetGate';
@@ -69,8 +69,8 @@ const HONEYPOT_ABI_EXTRA = ['function mint(address to, uint256 amount) external'
 describe('Phase 18 plan 18-09 Task 3 — multi-amount fork tests (mode-4 amountTierThreshold)', () => {
     let provider: ethers.JsonRpcProvider;
     let deployer: ethers.Wallet;
-    let checkerArtifact: { abi: unknown[]; bytecode: string };
-    let honeypotArtifact: { abi: unknown[]; bytecode: string };
+    let checkerArtifact: { abi: JsonFragment[]; bytecode: string };
+    let honeypotArtifact: { abi: JsonFragment[]; bytecode: string };
     let checkerAddress: string;
 
     beforeAll(async () => {

@@ -20,7 +20,6 @@ interface GuardedModule {
     relPath: string;
     aliasBase: string;
     load: () => Promise<unknown>;
-    loadAlias: () => Promise<unknown>;
 }
 
 const GUARDED_MODULES: GuardedModule[] = [
@@ -29,28 +28,24 @@ const GUARDED_MODULES: GuardedModule[] = [
         relPath: 'src/utils/nonceAuthority.ts',
         aliasBase: 'NonceAuthority.ts',
         load: () => import('../../../src/utils/nonceAuthority'),
-        loadAlias: () => import('../../../src/utils/NonceAuthority'),
     },
     {
         name: 'exitManager',
         relPath: 'src/utils/exitManager.ts',
         aliasBase: 'ExitManager.ts',
         load: () => import('../../../src/utils/exitManager'),
-        loadAlias: () => import('../../../src/utils/ExitManager'),
     },
     {
         name: 'exitEngine',
         relPath: 'src/exitEngine.ts',
         aliasBase: 'ExitEngine.ts',
         load: () => import('../../../src/exitEngine'),
-        loadAlias: () => import('../../../src/ExitEngine'),
     },
     {
         name: 'antiRugDetector',
         relPath: 'src/anti-rug/detector.ts',
         aliasBase: 'Detector.ts',
         load: () => import('../../../src/anti-rug/detector'),
-        loadAlias: () => import('../../../src/anti-rug/Detector'),
     },
     // 25-REVIEW IN-52: the position-registry leaf the exit engine and the detector share since 25-17
     // (a duplicate would split position state), and chainStop (guarded since 24-18).
@@ -59,16 +54,23 @@ const GUARDED_MODULES: GuardedModule[] = [
         relPath: 'src/anti-rug/registry.ts',
         aliasBase: 'Registry.ts',
         load: () => import('../../../src/anti-rug/registry'),
-        loadAlias: () => import('../../../src/anti-rug/Registry'),
     },
     {
         name: 'chainStop',
         relPath: 'src/chainStop.ts',
         aliasBase: 'ChainStop.ts',
         load: () => import('../../../src/chainStop'),
-        loadAlias: () => import('../../../src/ChainStop'),
     },
 ];
+
+/**
+ * Imports the module under its casing alias. The specifier is built at run time from the module's
+ * path, because the compiler refuses a program that names one file under two casings (TS1149).
+ */
+function loadAlias(mod: GuardedModule): Promise<unknown> {
+    const specifier = `../../../${path.posix.dirname(mod.relPath)}/${mod.aliasBase}`;
+    return import(/* @vite-ignore */ specifier);
+}
 
 interface DuplicateError {
     code?: string;
@@ -106,7 +108,7 @@ describe.each(GUARDED_MODULES)('duplicate-load guard: $name', (mod) => {
         'a casing alias in the same module graph is refused with the alias named',
         async () => {
             await mod.load();
-            const outcome = await mod.loadAlias().then(
+            const outcome = await loadAlias(mod).then(
                 () => ({ resolved: true, err: undefined }),
                 (err: DuplicateError) => ({ resolved: false, err }),
             );

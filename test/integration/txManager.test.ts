@@ -156,7 +156,7 @@ describe('sendTxWithRetry (multi-chain path)', () => {
         // `undefined` at the strategy (only escalatePrivateSell supplies a handle).
         // Phase 24 plan 24-05 (AUD-TX-012, D-04): sendTxWithRetry now always hands the strategy a
         // handle carrying the chain's inclusion re-check config (<PREFIX>_CONFIRM_DEPTH, the template
-        // block time, the chain alert); this mock chain sets neither, so the defaults 3 and 12000 apply.
+        // block time, the chain alert); this mock chain sets 3 and 12000, the same as the defaults.
         // Plan 24-27 (AUD-EXIT-035): the handle also carries the caller's builder as `rebuild` on every send, so each
         // later attempt signs a fresh build (was: only a buy's).
         expect(mockStrategy.sendTransaction).toHaveBeenCalledWith(expect.any(Object), expect.anything(), expect.anything(), 5, undefined, {

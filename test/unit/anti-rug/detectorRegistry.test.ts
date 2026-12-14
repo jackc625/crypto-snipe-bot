@@ -60,6 +60,7 @@
 // distinction is documented in the SUMMARY.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { RegisteredPosition } from '../../../src/anti-rug/registry';
 
 // ---------------------------------------------------------------------------
 // Mocks: logger, lpBaseline (loadLpBaseline), db (chain_state — unused here)
@@ -535,9 +536,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 blockNumber: 18_000_200,
             });
             expect(evalSpy).toHaveBeenCalledTimes(1);
-            const dispatchedPosition = evalSpy.mock.calls[0][1] as {
-                tradeId: number;
-            };
+            const dispatchedPosition = evalSpy.mock.calls[0][1] as Pick<RegisteredPosition, 'ref'>;
             expect(dispatchedPosition.ref).toEqual({ kind: 'trade', tradeId: 50 });
 
             // 2. Event from otherPair → only the otherPair position dispatched.
@@ -577,7 +576,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 return [{ chunk: chunkIdx++ }];
             });
 
-            const result = await getLogsForBackfill(ctx as unknown as Parameters<typeof getLogsForBackfill>[0], 100, 150, ['0xaaa'], [['0xtopicA']]);
+            const result: unknown[] = await getLogsForBackfill(ctx as unknown as Parameters<typeof getLogsForBackfill>[0], 100, 150, ['0xaaa'], [['0xtopicA']]);
 
             // Six calls per the iteration math (chunkStart += cap, cap=10,
             // from 100 inclusive to 150 inclusive → starts at 100,110,120,130,140,150).

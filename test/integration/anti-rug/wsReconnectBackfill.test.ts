@@ -52,7 +52,7 @@
 // dynamic await import() inside the test body — same module-isolation pattern
 // as Phase 18 / Plan 19-04a/b tests.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 
@@ -68,7 +68,7 @@ let logDebug: ReturnType<typeof vi.fn>;
 
 let sendCtxAlertMock: ReturnType<typeof vi.fn>;
 let broadcastMock: ReturnType<typeof vi.fn>;
-let triggerAntiRugExitMock: ReturnType<typeof vi.fn>;
+let triggerAntiRugExitMock: Mock<(...args: unknown[]) => Promise<boolean>>;
 let loadLpBaselineMock: ReturnType<typeof vi.fn>;
 
 let upsertChainStateRun: ReturnType<typeof vi.fn>;
@@ -185,7 +185,7 @@ beforeEach(() => {
 
     sendCtxAlertMock = vi.fn().mockResolvedValue(undefined);
     broadcastMock = vi.fn();
-    triggerAntiRugExitMock = vi.fn().mockResolvedValue(true);
+    triggerAntiRugExitMock = vi.fn<(...args: unknown[]) => Promise<boolean>>().mockResolvedValue(true);
     loadLpBaselineMock = vi.fn();
 
     upsertChainStateRun = vi.fn();

@@ -8,6 +8,8 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ChainContext } from '../../../src/chainRegistry';
+import { createMockChainConfig } from '../../fixtures/api.fixtures';
+import { STRATEGY_CHAIN } from '../../helpers/strategyChain';
 
 const MOCK_TOKEN = '0x1234567890abcdef1234567890abcdef12345678';
 
@@ -52,25 +54,15 @@ const loggerErrorMock = vi.fn();
 
 function makeMockCtx(): ChainContext {
     return {
-        chain: {
-            chainId: 1,
-            name: 'eth',
-            displayName: '[ETH]',
-            enabled: true,
-            nativeCurrency: 'ETH',
-            wethAddress: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
+        // The shared fixture fills in every ChainConfig field (its ETH defaults); these are this file's own values.
+        chain: createMockChainConfig({
             httpRpcUrl: '',
             wsRpcUrl: null,
             dexes: [],
-            mevStrategy: 'flashbots',
-            mevConfig: {},
-            safetyApis: { honeypot: 'honeypot.is', liquidityLock: 'unicrypt', tokenSecurity: 'goplus' },
-            gas: { type: 'eip1559', multiplier: 1.2, maxGasLimit: 500000n },
-            snipeAmount: '0.01',
+            gas: { ...STRATEGY_CHAIN.eth.gas, multiplier: 1.2, maxGasLimit: 500000n },
             maxCapital: '0.1',
-            explorerUrl: 'https://etherscan.io',
             minLiquidityThreshold: '1',
-        },
+        }),
         httpProvider: {} as unknown as ChainContext['httpProvider'],
         wsProvider: null,
         wallet: { address: '0xMockWallet' } as unknown as ChainContext['wallet'],
@@ -82,7 +74,7 @@ function makeMockCtx(): ChainContext {
             fatal: vi.fn(),
             child: () => ({ info: loggerInfoMock, warn: loggerWarnMock, debug: loggerDebugMock, error: loggerErrorMock }),
         } as unknown as ChainContext['log'],
-    } as ChainContext;
+    };
 }
 
 let tokenSafetyModule: typeof import('../../../src/utils/tokenSafety');

@@ -203,6 +203,8 @@ function affordableFeeInputs() {
         baseFeeWei: parseUnits('20', 'gwei'),
         snipeValueWei: parseEther('0.01'),
         buyGasLimit: 200_000n,
+        // No live market rate: the tip schedule alone sets the desired fee.
+        chainPriorityWei: 0n,
     };
 }
 
@@ -619,6 +621,7 @@ describe('STOP-THE-LINE-02 — fee escalation affordability (stranded-exit harm 
                     baseFeeWei,
                     snipeValueWei,
                     buyGasLimit,
+                    chainPriorityWei: 0n,
                     l1ExitFeeWei: 0n,
                 },
                 { info: logInfo, warn: logWarn, error: logError },
