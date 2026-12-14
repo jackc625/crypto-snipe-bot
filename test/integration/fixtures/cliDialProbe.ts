@@ -6,7 +6,7 @@
 // 127.0.0.1:8080, for one) can answer it.
 //
 // Usage (always through test/rails/spawnRailedChild.ts):
-//   node -r ts-node/register/transpile-only test/integration/fixtures/cliDialProbe.ts <closedPort> <script>
+//   node test/integration/fixtures/cliDialProbe.ts <closedPort> <script>
 //     <closedPort>  a loopback port the test bound, read and closed (nothing listens on it);
 //     <script>      pause.ts or resume.ts (exit 3 otherwise).
 //

@@ -556,7 +556,6 @@ const VARIED: readonly string[] = COMMITTED.filter((k) => k !== 'VITEST');
 // VITEST through railed children
 // ---------------------------------------------------------------------------------------------
 
-const TS_NODE_BIN = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
 const FLAG_CHILD = path.join(REPO_ROOT, 'test', 'realpath', 'env', 'fixtures', 'vitestFlagChild.ts');
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 /** The fake .env line the child's temp cwd holds (fixtures/vitestFlagChild.ts compares the same value). */
@@ -722,7 +721,7 @@ describe('env matrix (CHAR-03: AC-27, AC-28, AC-29, Amendment A-1)', () => {
             const runId = `case-env-vitest-${c.key}-${process.pid}-${Math.random().toString(36).slice(2, 10)}`;
             try {
                 fs.writeFileSync(path.join(tmp, '.env'), FAKE_ENV_LINE);
-                const r = spawnRailedChild(process.execPath, [TS_NODE_BIN, FLAG_CHILD, c.key], {
+                const r = spawnRailedChild(process.execPath, [FLAG_CHILD, c.key], {
                     cwd: tmp,
                     withVitestEnv: false,
                     timeoutMs: CHILD_TIMEOUT_MS,

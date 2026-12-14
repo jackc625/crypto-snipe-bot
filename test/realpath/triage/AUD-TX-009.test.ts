@@ -73,7 +73,7 @@ const SIGNAL = 'Error: Unable to get block: 101';
 
 function runMode(mode: 'fault' | 'healthy' | 'contained'): CliResult {
     const ledgerRunId = newCaseId('tx-009', mode);
-    const r = spawnRailedChild('node', ['-r', 'ts-node/register/transpile-only', FIXTURE, mode], { timeoutMs: CHILD_TIMEOUT_MS, ledgerRunId });
+    const r = spawnRailedChild(process.execPath, [FIXTURE, mode], { timeoutMs: CHILD_TIMEOUT_MS, ledgerRunId });
     onTestFailed(() => {
         console.error(`[AUD-TX-009 ${mode}] ${describeRun(r)}`);
     });

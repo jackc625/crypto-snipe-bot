@@ -216,7 +216,7 @@ describe('AC-02 real-path mock-list gate', () => {
     });
 
     it('--self-test passes every case when run as a program', () => {
-        const result = spawnRailedChild('npx', ['ts-node', 'scripts/check-realpath-mocks.ts', '--self-test'], { timeoutMs: 110_000 });
+        const result = spawnRailedChild(process.execPath, ['scripts/check-realpath-mocks.ts', '--self-test'], { timeoutMs: 110_000 });
         const output = `${result.stdout}\n${result.stderr}`;
         expect(result.status, output).toBe(0);
         const total = selfTestCases().length + 1;

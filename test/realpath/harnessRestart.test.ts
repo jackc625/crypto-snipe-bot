@@ -314,7 +314,6 @@ describe('realpath harness: restart on a temp-file database (plan 23-27 Task 1)'
 
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 120_000;
-const TS_NODE = ['-r', 'ts-node/register/transpile-only'];
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 
 let caseCounter = 0;
@@ -394,7 +393,7 @@ describe('realpath harness: a real child shares the database and the chain (plan
             const lb = await serveLoopback(sc.node);
             expect(sc.graph.db.prepare('SELECT count(*) AS n FROM trades').get()).toEqual({ n: 0 });
             const ledgerRunId = newCaseId('shared-db');
-            const run = await runRailedChildToEnd('node', [...TS_NODE, 'test/realpath/fixtures/sharedDbChild.ts', sc.token], {
+            const run = await runRailedChildToEnd(process.execPath, ['test/realpath/fixtures/sharedDbChild.ts', sc.token], {
                 envOverrides: { DB_PATH: file, ETH_RPC_URL: lb.httpUrl, ETH_WS_URL: lb.wsUrl },
                 timeoutMs: CHILD_TIMEOUT_MS,
                 ledgerRunId,
@@ -424,7 +423,7 @@ describe('realpath harness: a real child shares the database and the chain (plan
             const lb = await serveLoopback(sc.node);
             const other = createTempDbFile();
             const ledgerRunId = newCaseId('other-db');
-            const run = await runRailedChildToEnd('node', [...TS_NODE, 'test/realpath/fixtures/sharedDbChild.ts', sc.token], {
+            const run = await runRailedChildToEnd(process.execPath, ['test/realpath/fixtures/sharedDbChild.ts', sc.token], {
                 envOverrides: { DB_PATH: other, ETH_RPC_URL: lb.httpUrl, ETH_WS_URL: lb.wsUrl },
                 timeoutMs: CHILD_TIMEOUT_MS,
                 ledgerRunId,
@@ -470,7 +469,7 @@ describe('realpath harness: a real child shares the database and the chain (plan
             const syncTopic = V2_PAIR.getEvent('Sync')!.topicHash;
             const transferTopic = V2_PAIR.getEvent('Transfer')!.topicHash;
             const ledgerRunId = newCaseId('ws-subscribe');
-            const running = runRailedChildToEnd('node', [...TS_NODE, 'test/realpath/fixtures/wsSubscribeChild.ts', watched, syncTopic, transferTopic], {
+            const running = runRailedChildToEnd(process.execPath, ['test/realpath/fixtures/wsSubscribeChild.ts', watched, syncTopic, transferTopic], {
                 envOverrides: { ETH_RPC_URL: lb.httpUrl, ETH_WS_URL: lb.wsUrl },
                 timeoutMs: CHILD_TIMEOUT_MS,
                 ledgerRunId,

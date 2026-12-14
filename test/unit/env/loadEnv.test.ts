@@ -25,7 +25,6 @@ import * as ts from 'typescript';
 import { REPO_ROOT, loadRepoModules, moduleExporting, type RepoModule } from '../../helpers/sourceGraph';
 import { spawnRailedChild } from '../../rails/spawnRailedChild';
 
-const TS_NODE_BIN = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
 const PROBE = path.join(REPO_ROOT, 'test', 'unit', 'env', 'fixtures', 'loadEnvProbe.ts');
 const FAKE_ENV_TEXT = 'FAKE_ENV_PROBE_KEY=from-fake-env-file\nLOG_LEVEL=debug\n';
 const CHILD_TIMEOUT_MS = 110_000;
@@ -91,7 +90,7 @@ function runProbeRaw(first: Variant, vitestCase: string, opts: ProbeOpts = {}): 
     try {
         if (opts.envFile === 'directory') fs.mkdirSync(path.join(tmp, '.env'));
         else if (opts.envFile !== 'missing') fs.writeFileSync(path.join(tmp, '.env'), opts.envText ?? FAKE_ENV_TEXT);
-        const args = [TS_NODE_BIN, '--transpile-only', PROBE, abs(loader), abs(byVariant(first)[0]), abs(byVariant(second)[0]), vitestCase];
+        const args = [PROBE, abs(loader), abs(byVariant(first)[0]), abs(byVariant(second)[0]), vitestCase];
         if (opts.dropLogLevel) args.push('--drop-log-level');
         if (opts.dotenvShell) args.push('--dotenv-shell');
         const r = spawnRailedChild(process.execPath, args, {

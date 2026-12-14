@@ -91,8 +91,8 @@ describe('railed child processes (D-03)', () => {
         CHILD_MS,
     );
 
-    it('the preload reaches a ts-node process started through npx --no ts-node (Pattern 4)', () => {
-        const r = spawnRailedChild('npx', ['ts-node', 'test/rails/probes/tsProbe.ts'], { timeoutMs: 90_000 });
+    it('the preload reaches a TypeScript child started as node <file>.ts', () => {
+        const r = spawnRailedChild(process.execPath, ['test/rails/probes/tsProbe.ts'], { timeoutMs: 90_000 });
         const line = r.stdout
             .trim()
             .split(/\r?\n/)
@@ -147,8 +147,19 @@ describe('spawn limits', () => {
         ['data/ path argument', 'path', () => checkSpawnLimits(process.execPath, ['data/bot.db'])],
         ['non-Node command', 'command', () => checkSpawnLimits('cmd.exe', ['/c', 'echo'])],
         ['home outside tmpdir', 'homeOverride', () => checkSpawnLimits(process.execPath, ['-e', '0'], { homeOverride: 'C:/' })],
-        ['-r of a non-ts-node module', 'require', () => checkSpawnLimits(process.execPath, ['-r', './x.cjs', '-e', '0'])],
+        ['npx', 'command', () => checkSpawnLimits('npx', ['ts-node', 'test/rails/probes/tsProbe.ts'])],
+        ['-r of a module', 'require', () => checkSpawnLimits(process.execPath, ['-r', './x.cjs', '-e', '0'])],
+        ['-r ts-node/register', 'require', () => checkSpawnLimits(process.execPath, ['-r', 'ts-node/register', '-e', '0'])],
+        [
+            '--require=ts-node/register/transpile-only',
+            'require',
+            () => checkSpawnLimits(process.execPath, ['--require=ts-node/register/transpile-only', '-e', '0']),
+        ],
         ['--import of a module', 'require', () => checkSpawnLimits(process.execPath, ['--import=./x.mjs', '-e', '0'])],
+        ['--import as two arguments', 'require', () => checkSpawnLimits(process.execPath, ['--import', './x.mjs', '-e', '0'])],
+        ['--loader', 'require', () => checkSpawnLimits(process.execPath, ['--loader', './x.mjs', '-e', '0'])],
+        ['--experimental_loader', 'require', () => checkSpawnLimits(process.execPath, ['--experimental_loader=./x.mjs', '-e', '0'])],
+        ['--experimental-config-file', 'require', () => checkSpawnLimits(process.execPath, ['--experimental-config-file=x.json', '-e', '0'])],
         ['repo .env path argument', 'path', () => checkSpawnLimits(process.execPath, ['./.env'])],
         ['inheritedEnv CSB_RAIL_RUN_ID', 'inheritedEnv', () => checkSpawnLimits(process.execPath, ['-e', '0'], { inheritedEnv: { CSB_RAIL_RUN_ID: 'x' } })],
         ['inheritedEnv PATH', 'inheritedEnv', () => checkSpawnLimits(process.execPath, ['-e', '0'], { inheritedEnv: { PATH: 'x' } })],
@@ -164,13 +175,13 @@ describe('spawn limits', () => {
         });
     }
 
-    it('allows ts-node/register and the enumerated harmless Node flags', () => {
+    it('allows a TypeScript file and the enumerated harmless Node flags', () => {
         expect(() =>
-            checkSpawnLimits(process.execPath, ['-r', 'ts-node/register/transpile-only', '-e', '0'], {
+            checkSpawnLimits(process.execPath, ['-e', '0'], {
                 nodeOptions: ['--expose-gc', '--max-old-space-size=256', '--no-warnings'],
             }),
         ).not.toThrow();
-        expect(() => checkSpawnLimits('npx', ['ts-node', 'test/rails/probes/tsProbe.ts'], { homeOverride: path.join(os.tmpdir(), 'csb-home') })).not.toThrow();
+        expect(() => checkSpawnLimits(process.execPath, ['test/rails/probes/tsProbe.ts'], { homeOverride: path.join(os.tmpdir(), 'csb-home') })).not.toThrow();
     });
 });
 

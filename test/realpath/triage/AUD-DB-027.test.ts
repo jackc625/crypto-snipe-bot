@@ -35,7 +35,6 @@ import { fixedBug } from '../harness/fixedBug';
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 120_000;
 const FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'notifierFailedAlert.ts');
-const TS_NODE_BIN = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 /** A sentinel of the real bot-token shape. */
 const SENTINEL_TOKEN = '7012345678:AAH-SENTINELtoken_0123456789abcdefXYZ';
@@ -88,7 +87,7 @@ describe('AUD-DB-027: a Markdown alert holding a raw error is refused by Telegra
         (ctx) => {
             const cwd = tempFolder('cwd');
             const ledgerRunId = newCaseId('markdown');
-            const run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE, 'markdown-400'], {
+            const run = spawnRailedChild(process.execPath, [FIXTURE, 'markdown-400'], {
                 cwd,
                 withVitestEnv: false,
                 envOverrides: { TELEGRAM_BOT_TOKEN: SENTINEL_TOKEN, TELEGRAM_CHAT_ID: '1' },

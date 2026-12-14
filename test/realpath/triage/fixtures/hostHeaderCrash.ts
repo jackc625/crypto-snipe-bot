@@ -1,7 +1,7 @@
 // test/realpath/triage/fixtures/hostHeaderCrash.ts
 // Phase 23 plan 23-12 Task 3 (AUDIT-02, D-08): AUD-API-008 as a real process death.
 // Started only by test/realpath/triage/AUD-API-008.test.ts through spawnRailedChild:
-//   node -r ts-node/register/transpile-only <this file> <mode>
+//   node <this file> <mode>
 //
 // The finding: the dashboard's WebSocket upgrade handler (src/api/ws/handler.ts) parses the Host
 // header with new URL() before any check and outside any try; src/api/server.ts registers it as

@@ -10,8 +10,8 @@
 //      test/fork/setup.ts (the ledger's project record exists before Hardhat starts);
 //   2. its env labels every fork worker CSB_RAIL_PROJECT=fork (the label workersByProject groups by);
 //   3. ledgerRun.ts's own project-name resolution yields `fork` for that project: its real setup()
-//      and teardown run in a railed child on a case run id of its own (spawnRailedChild ledgerRunId,
-//      so the live run's ledger is never touched), given the project object Vitest passes (name from
+//      and teardown run in a railed child (fixtures/ledgerRunChild.ts) on a case run id of its own
+//      (spawnRailedChild ledgerRunId, so the live run's ledger is never touched), given the project object Vitest passes (name from
 //      the fork project's config), and the run record and summary name the project `fork`.
 
 import { describe, it, expect } from 'vitest';
@@ -29,7 +29,7 @@ interface ProjectTest {
 type Cfg = { test?: { projects?: Array<{ test?: ProjectTest }> } };
 
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
-const TS_NODE = ['-r', 'ts-node/register/transpile-only'];
+const FIXTURE = 'test/unit/rails/fixtures/ledgerRunChild.ts';
 
 function forkProject(): ProjectTest {
     const p = ((mainConfig as Cfg).test?.projects ?? []).find((x) => x.test?.name === 'fork');
@@ -48,20 +48,14 @@ describe('the fork project loads the rail ledger (verify-prod-untouched --requir
         expect(forkProject().env?.CSB_RAIL_PROJECT).toBe('fork');
     });
 
-    // A ts-node child (about 2 s alone); the limit leaves room for a loaded full run.
+    // One TypeScript child (about 2 s alone); the limit leaves room for a loaded full run.
     it("ledgerRun.ts's project-name resolution yields fork for the fork project", { timeout: 60_000 }, () => {
         const name = forkProject().name;
         expect(name).toBe('fork');
         const runId = `case-fork-ledger-project-${process.pid}-${Date.now()}`;
         const runDir = path.join(LEDGER_ROOT, runId);
-        // The project object Vitest passes to a globalSetup carries the project's name; ledgerRun
-        // also accepts it under config.name. Both are given, as Vitest's TestProject has both.
-        const script =
-            `const l = require(${JSON.stringify(path.join(__dirname, '..', '..', 'rails', 'ledgerRun.ts'))});` +
-            `const teardown = l.setup({ name: ${JSON.stringify(name)}, config: { name: ${JSON.stringify(name)} } });` +
-            `teardown();`;
         try {
-            const r = spawnRailedChild(process.execPath, [...TS_NODE, '-e', script], { ledgerRunId: runId, timeoutMs: 50_000 });
+            const r = spawnRailedChild(process.execPath, [FIXTURE, String(name)], { ledgerRunId: runId, timeoutMs: 50_000 });
             expect(r.status, r.stderr).toBe(0);
             const record = JSON.parse(fs.readFileSync(path.join(runDir, 'projects', 'fork.json'), 'utf8')) as { project: string; finishedAt?: string };
             expect(record.project).toBe('fork');

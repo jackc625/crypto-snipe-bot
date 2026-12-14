@@ -27,16 +27,7 @@
 import { describe, expect, it, onTestFailed } from 'vitest';
 import * as path from 'node:path';
 import { REPO_ROOT, spawnRailedChild, type CliResult } from '../rails/spawnRailedChild';
-import {
-    describeRun,
-    expectRailedLoopbackOnly,
-    newCaseId,
-    outputLines,
-    readCaseLedger,
-    seedDatabase,
-    tempFolder,
-    TS_NODE_BIN,
-} from './triage/fixtures/childCase';
+import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, readCaseLedger, seedDatabase, tempFolder } from './triage/fixtures/childCase';
 
 // Two railed children per case (headroom for a loaded machine; measured times in the SUMMARY).
 const CHILD_TIMEOUT_MS = 110_000;
@@ -61,7 +52,7 @@ function runMode(mode: 'cli' | 'boot', template: string, envOverrides: Record<st
     const cwd = tempFolder(`redact-${mode}-cwd`);
     const dbFile = seedDatabase(tempFolder(`redact-${mode}-db`));
     const ledgerRunId = newCaseId(`redact-${mode}`);
-    const run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE, mode, template, '500'], {
+    const run = spawnRailedChild(process.execPath, [FIXTURE, mode, template, '500'], {
         cwd,
         withVitestEnv: false,
         envOverrides: { ENABLED_CHAINS: 'eth', DB_PATH: dbFile, TELEGRAM_BOT_TOKEN: TOKEN, ...envOverrides },

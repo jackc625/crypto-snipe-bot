@@ -1,7 +1,7 @@
 // test/realpath/triage/fixtures/AUD-SCRIPTS-020-boot.ts
 // Phase 24 plan 24-31 Task 2 (AUD-SCRIPTS-020, 24-REVIEW.md CR-27, D-636): the boot entry's real
 // runMain (src/main.ts) in its own process, with a bot start that only prints. Not a test file.
-// Started only through the railed spawner as `node <ts-node bin> --transpile-only <this file> <mode>
+// Started only through the railed spawner as `node <this file> <mode>
 // ...`; it loads no child_process and starts no process (test/unit/rails/spawnSites.test.ts). It never
 // loads src/bot.ts.
 //

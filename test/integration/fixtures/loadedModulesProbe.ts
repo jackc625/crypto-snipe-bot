@@ -6,7 +6,7 @@
 // keeps working when a file moves and fails when the behavior is gone.
 //
 // Usage (always through test/rails/spawnRailedChild.ts):
-//   node -r ts-node/register/transpile-only test/integration/fixtures/loadedModulesProbe.ts <outFile> <module> [--run]
+//   node test/integration/fixtures/loadedModulesProbe.ts <outFile> <module> [--run]
 //     <outFile>  an absolute path under os.tmpdir(); the record is written there as JSON:
 //                { loaded: [{ file, exports }] }, file repo-relative with forward slashes, exports
 //                the module's own export names (Object.keys of module.exports).

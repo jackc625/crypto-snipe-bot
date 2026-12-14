@@ -36,7 +36,7 @@ function lastLine(s: string): string {
 }
 
 function runProbe(target: 'loader' | 'config' | 'notifier', withVitestEnv: boolean): CliResult {
-    return spawnRailedChild('npx', ['ts-node', 'test/rails/probes/dotenvProbe.ts', target], {
+    return spawnRailedChild(process.execPath, ['test/rails/probes/dotenvProbe.ts', target], {
         withVitestEnv,
         timeoutMs: CHILD_TIMEOUT_MS,
     });
@@ -81,8 +81,8 @@ function expectNoOutsideReach(entries: LedgerEntry[]): void {
 
 function runScriptCase(script: 'pause' | 'resume', withVitestEnv: boolean): { result: CliResult; entries: LedgerEntry[] } {
     const ledgerRunId = newCaseId(script);
-    const args = script === 'pause' ? ['ts-node', 'scripts/pause.ts', '--reason', 'probe'] : ['ts-node', 'scripts/resume.ts'];
-    const result = spawnRailedChild('npx', args, {
+    const args = script === 'pause' ? ['scripts/pause.ts', '--reason', 'probe'] : ['scripts/resume.ts'];
+    const result = spawnRailedChild(process.execPath, args, {
         envOverrides: { DASHBOARD_API_KEY: '' },
         withVitestEnv,
         ledgerRunId,
@@ -165,7 +165,7 @@ describe('dotenv gate at the reachable sites (SAFE-02 src layer, D-01)', () => {
         // sentinel because the imported src/config module requires it, and an early exit there
         // would read as a false "0 attempts" for the loader's gate the script passes first (plan 25-16).
         const ledgerRunId = newCaseId('preflight');
-        const result = spawnRailedChild('npx', ['ts-node', 'scripts/preflight.ts'], { ledgerRunId, timeoutMs: CHILD_TIMEOUT_MS });
+        const result = spawnRailedChild(process.execPath, ['scripts/preflight.ts'], { ledgerRunId, timeoutMs: CHILD_TIMEOUT_MS });
         const entries = takeCaseLedger(ledgerRunId);
         // 0 or 1 is a finished preflight report; 2 is an uncaught throw and null a timeout.
         expect([0, 1]).toContain(result.status);
@@ -174,9 +174,8 @@ describe('dotenv gate at the reachable sites (SAFE-02 src layer, D-01)', () => {
         expectNoOutsideReach(entries);
     });
 
-    // Plan 23-19 (CHAR-06): each dotenv site is loaded in a railed child with VITEST set, started with
-    // ts-node's transpile-only register (0.4 to 1 s per child instead of a type-checking npx ts-node
-    // start), and its own case ledger must hold zero env-read-blocked entries after the child really
+    // Plan 23-19 (CHAR-06): each dotenv site is loaded in a railed child with VITEST set
+    // (0.4 to 1 s per child), and its own case ledger must hold zero env-read-blocked entries after the child really
     // reached the site. A call that loads dotenv outside the gate is attempted, refused by the setup
     // layer and recorded, so the real .env is never opened. The other half of the gate (without VITEST
     // the read is attempted) is (b) and (c). Plan 25-15 replaced the config and notifier sites by the
@@ -216,7 +215,7 @@ describe('dotenv gate at the reachable sites (SAFE-02 src layer, D-01)', () => {
                 );
             }
             const ledgerRunId = newCaseId('site');
-            const result = spawnRailedChild(process.execPath, ['-r', 'ts-node/register/transpile-only', 'test/rails/probes/dotenvProbe.ts', 'loader'], {
+            const result = spawnRailedChild(process.execPath, ['test/rails/probes/dotenvProbe.ts', 'loader'], {
                 ledgerRunId,
                 timeoutMs: CHILD_TIMEOUT_MS,
             });
@@ -232,14 +231,11 @@ describe('dotenv gate at the reachable sites (SAFE-02 src layer, D-01)', () => {
         const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-prod-path-'));
         try {
             fs.writeFileSync(path.join(tmp, '.env'), 'FAKE_ENV_PROBE_KEY=from-fake-env-file\n');
-            const r = spawnRailedChild(
-                process.execPath,
-                [
-                    path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js'),
-                    path.join(REPO_ROOT, 'test', 'rails', 'probes', 'notifierProdPathProbe.ts'),
-                ],
-                { cwd: tmp, withVitestEnv: false, timeoutMs: CHILD_TIMEOUT_MS },
-            );
+            const r = spawnRailedChild(process.execPath, [path.join(REPO_ROOT, 'test', 'rails', 'probes', 'notifierProdPathProbe.ts')], {
+                cwd: tmp,
+                withVitestEnv: false,
+                timeoutMs: CHILD_TIMEOUT_MS,
+            });
             expect(r.stderr).not.toContain('notifierProdPathProbe:');
             expect(r.status).toBe(0);
             expect(JSON.parse(lastLine(r.stdout))).toEqual({

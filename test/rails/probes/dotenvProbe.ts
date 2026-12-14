@@ -3,7 +3,7 @@
 // process and prints how many .env read attempts the setup layer recorded. Run ONLY as a
 // railed child through test/rails/spawnRailedChild.ts.
 //
-//   npx ts-node test/rails/probes/dotenvProbe.ts loader|config|notifier
+//   node test/rails/probes/dotenvProbe.ts loader|config|notifier
 //
 // Phase 25 plan 25-15 (CLEAN-04, SPEC R5): the src/ dotenv site is the shared env loader.
 //   loader    the plain env entry module (src/env/load.ts), what an entry point imports first:

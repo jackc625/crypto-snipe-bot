@@ -1,7 +1,7 @@
 // test/realpath/triage/fixtures/wsReconnectRefused.ts
 // Phase 23 plan 23-12 Task 1 (AUDIT-02, D-02, D-08): AUD-ANTIRUG-002 as a real process death.
 // Started only by test/realpath/triage/AUD-ANTIRUG-002.test.ts through spawnRailedChild:
-//   node -r ts-node/register/transpile-only <this file> <site> <mode>
+//   node <this file> <site> <mode>
 //
 // The finding: no WebSocket the bot builds has an 'error' listener, so a connect that is refused
 // makes the ws library emit 'error' with no listener, which Node throws as an uncaught exception,

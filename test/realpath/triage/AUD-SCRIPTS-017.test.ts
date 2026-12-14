@@ -30,7 +30,7 @@ import * as path from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild';
 import { fixedBug } from '../harness/fixedBug';
-import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, tempFolder, TS_NODE_BIN } from './fixtures/childCase';
+import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, tempFolder } from './fixtures/childCase';
 
 // ts-node start-up of the gate and its taxonomy import, plus one git call: a few seconds alone,
 // more under the full parallel run.
@@ -102,15 +102,11 @@ describe('AUD-SCRIPTS-017: the flip gate HEAD-only path and a caller GIT_DIR', (
         const gitDir = throwawayRepo(root);
         const report = flipReport(root);
         const ledgerRunId = newCaseId('scripts017');
-        const run = spawnRailedChild(
-            process.execPath,
-            [TS_NODE_BIN, '--transpile-only', path.join(REPO_ROOT, 'scripts', 'check-knownbug-flips.ts'), '--report', report],
-            {
-                inheritedEnv: { GIT_DIR: gitDir },
-                ledgerRunId,
-                timeoutMs: CHILD_TIMEOUT_MS,
-            },
-        );
+        const run = spawnRailedChild(process.execPath, [path.join(REPO_ROOT, 'scripts', 'check-knownbug-flips.ts'), '--report', report], {
+            inheritedEnv: { GIT_DIR: gitDir },
+            ledgerRunId,
+            timeoutMs: CHILD_TIMEOUT_MS,
+        });
         onTestFailed(() => {
             console.error(`[AUD-SCRIPTS-017] ${describeRun(run)}`);
         });

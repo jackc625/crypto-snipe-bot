@@ -2,7 +2,7 @@
 // Phase 24 plan 24-31 Task 2 (AUD-SCRIPTS-020, 24-REVIEW.md CR-27, D-636): a real process that keeps a
 // database open and idle, as a running bot of any build keeps its long-lived connection. Not a test
 // file. Started only through the railed spawner (test/rails/spawnRailedChild.ts) as
-// `node <ts-node bin> --transpile-only <this file> <dbPath>`; it loads no child_process and starts no
+// `node <this file> <dbPath>`; it loads no child_process and starts no
 // process (test/unit/rails/spawnSites.test.ts). It never loads a repo module.
 //
 // It opens <dbPath> (fileMustExist, busy timeout 0), runs one read, prints `READY <pid>` and stays

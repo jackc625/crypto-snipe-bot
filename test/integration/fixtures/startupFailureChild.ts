@@ -3,7 +3,7 @@
 // Phase 24 plan 24-06 Task 7 (D-01, OD-6; review L152@0b6e6a0): a real process that calls the real
 // runMain (src/main.ts) with a bot start that fails, and installs NO unhandledRejection listener.
 // It never loads src/bot.ts. Started only by test/integration/mainStartup.test.ts through
-// spawnRailedChild with `-r ts-node/register/transpile-only` and withVitestEnv false (runMain
+// spawnRailedChild with withVitestEnv false (runMain
 // refuses a start whose env carries VITEST; the env passed here is its own object anyway).
 //
 // Args: <lockDir> <mode> <legacyLockDir> <dbPath>

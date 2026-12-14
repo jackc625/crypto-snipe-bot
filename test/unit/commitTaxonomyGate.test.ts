@@ -76,7 +76,7 @@ describe('check-commit-taxonomy.ts --self-test (AUDIT-06)', () => {
     it(
         'exits 0 and every rule case passes on throwaway repos',
         () => {
-            const result = spawnRailedChild('npx', ['ts-node', 'scripts/check-commit-taxonomy.ts', '--self-test'], { timeoutMs: CHILD_TIMEOUT_MS });
+            const result = spawnRailedChild(process.execPath, ['scripts/check-commit-taxonomy.ts', '--self-test'], { timeoutMs: CHILD_TIMEOUT_MS });
             const output = `${result.stdout}\n${result.stderr}`;
 
             expect(result.status, output).toBe(0);

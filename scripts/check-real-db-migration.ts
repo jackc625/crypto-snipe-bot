@@ -1589,16 +1589,12 @@ export async function runPreflightRehearsal(
         const hashBefore = mainPlusWal();
 
         const rails = await import('../test/rails/spawnRailedChild');
-        const run = rails.spawnRailedChild(
-            process.execPath,
-            [path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js'), '--transpile-only', path.join(REPO_ROOT, 'scripts', 'preflight.ts')],
-            {
-                cwd: work,
-                withVitestEnv: false,
-                envOverrides: { DB_PATH: copy },
-                timeoutMs: 180_000,
-            },
-        );
+        const run = rails.spawnRailedChild(process.execPath, [path.join(REPO_ROOT, 'scripts', 'preflight.ts')], {
+            cwd: work,
+            withVitestEnv: false,
+            envOverrides: { DB_PATH: copy },
+            timeoutMs: 180_000,
+        });
         report.preflightExit = run.status;
         const out = `${run.stdout}\n${run.stderr}`;
         if (run.status !== 0 && run.status !== 1)

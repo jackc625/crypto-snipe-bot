@@ -30,7 +30,6 @@ import { fixedBug } from '../harness/fixedBug';
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 120_000;
 const FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'notifierFailedAlert.ts');
-const TS_NODE_BIN = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 
 /** A sentinel of the real bot-token shape; the ':' makes its percent-encoded form differ. */
@@ -84,7 +83,7 @@ describe('AUD-DB-009: a failed Telegram alert writes the bot token to the logs',
         (ctx) => {
             const cwd = tempFolder('cwd');
             const ledgerRunId = newCaseId('alert');
-            const run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE], {
+            const run = spawnRailedChild(process.execPath, [FIXTURE], {
                 cwd,
                 withVitestEnv: false,
                 envOverrides: { TELEGRAM_BOT_TOKEN: SENTINEL_TOKEN, TELEGRAM_CHAT_ID: '1' },

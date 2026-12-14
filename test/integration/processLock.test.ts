@@ -40,7 +40,7 @@ class Proc {
     private buffered = '';
 
     constructor(args: string[], opts: SpawnRailedOptions = {}) {
-        const child = spawnRailedChildAsync(process.execPath, ['-r', 'ts-node/register/transpile-only', FIXTURE, ...args], { timeoutMs: 110_000, ...opts });
+        const child = spawnRailedChildAsync(process.execPath, [FIXTURE, ...args], { timeoutMs: 110_000, ...opts });
         this.pid = child.pid as number;
         child.stdout?.on('data', (chunk: Buffer) => {
             this.buffered += chunk.toString('utf8');
@@ -230,7 +230,7 @@ describe('SAFE-04 single-instance process lock (real holder processes)', () => {
 
             const scripts: string[][] = [['scripts/preflight.ts'], ['scripts/pause.ts', '--reason', 'lock-test'], ['scripts/resume.ts']];
             for (const script of scripts) {
-                const r = spawnRailedChild('npx', ['ts-node', ...script], { homeOverride: home, timeoutMs: 110_000 });
+                const r = spawnRailedChild(process.execPath, script, { homeOverride: home, timeoutMs: 110_000 });
                 const output = `${r.stdout}${r.stderr}`;
                 expect(r.status, `${script[0]}: ${output}`).not.toBeNull();
                 if (script[0] === 'scripts/preflight.ts') {

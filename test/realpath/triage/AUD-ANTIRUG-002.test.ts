@@ -98,7 +98,7 @@ const PATH_MARKER: Record<Site, string> = {
 
 function runSite(site: Site, mode: Mode): CliResult {
     const ledgerRunId = newCaseId('antirug-002', `${site}-${mode}`);
-    const r = spawnRailedChild('node', ['-r', 'ts-node/register/transpile-only', FIXTURE, site, mode], { timeoutMs: CHILD_TIMEOUT_MS, ledgerRunId });
+    const r = spawnRailedChild(process.execPath, [FIXTURE, site, mode], { timeoutMs: CHILD_TIMEOUT_MS, ledgerRunId });
     onTestFailed(() => {
         console.error(`[AUD-ANTIRUG-002 ${site} ${mode}] ${describeRun(r)}`);
     });

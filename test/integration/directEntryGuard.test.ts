@@ -22,7 +22,7 @@ function markerPath(): string {
 }
 
 function runFixture(name: string, marker: string): CliResult {
-    return spawnRailedChild('npx', ['ts-node', `test/integration/fixtures/${name}`, marker], { timeoutMs: 110_000 });
+    return spawnRailedChild(process.execPath, [`test/integration/fixtures/${name}`, marker], { timeoutMs: 110_000 });
 }
 
 afterEach(() => {

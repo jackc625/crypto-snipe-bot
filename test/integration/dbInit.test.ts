@@ -22,7 +22,7 @@ function sha(p: string): string {
 }
 
 function runInit(target: string, args: string[] = [], input?: string): { status: number | null; out: string } {
-    const r = spawnRailedChild('npx', ['ts-node', 'scripts/db-init.ts', ...args], {
+    const r = spawnRailedChild(process.execPath, ['scripts/db-init.ts', ...args], {
         envOverrides: { DB_PATH: target },
         input,
         timeoutMs: CHILD_TIMEOUT,

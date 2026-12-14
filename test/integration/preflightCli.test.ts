@@ -41,7 +41,7 @@ interface LoadRecord {
 }
 
 function runPreflight(extraEnv: Record<string, string> = {}): CliResult {
-    return spawnRailedChild('npx', ['ts-node', 'scripts/preflight.ts'], { envOverrides: extraEnv });
+    return spawnRailedChild(process.execPath, ['scripts/preflight.ts'], { envOverrides: extraEnv });
 }
 
 // Each subprocess test starts the real CLI (11-13 s under the full parallel run, 60 s kill limit per
@@ -121,7 +121,7 @@ describe('npm run preflight CLI (OPS-LIVE-10)', { timeout: 150_000 }, () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-preflight-load-'));
         tempDirs.push(dir);
         const out = path.join(dir, 'loaded.json');
-        const r = spawnRailedChild(process.execPath, ['-r', 'ts-node/register/transpile-only', PROBE, out, 'scripts/preflight.ts', '--run'], {
+        const r = spawnRailedChild(process.execPath, [PROBE, out, 'scripts/preflight.ts', '--run'], {
             timeoutMs: 110_000,
         });
         const output = r.stdout + r.stderr;

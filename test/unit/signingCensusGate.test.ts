@@ -65,7 +65,7 @@ describe('check-signing-census.ts --self-test (CHAR-04)', () => {
     it(
         'exits 0, the 31 Phase 22 analysis cases pass and every gate case passes',
         () => {
-            const result = spawnRailedChild('npx', ['ts-node', 'scripts/check-signing-census.ts', '--self-test'], { timeoutMs: CHILD_TIMEOUT_MS });
+            const result = spawnRailedChild(process.execPath, ['scripts/check-signing-census.ts', '--self-test'], { timeoutMs: CHILD_TIMEOUT_MS });
             const output = `${result.stdout}\n${result.stderr}`;
 
             expect(result.status, output).toBe(0);

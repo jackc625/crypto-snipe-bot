@@ -22,7 +22,7 @@ describe('check-empty-files.sh checks the staged blob from the repo root (AC-26)
     it(
         'every self-test case passes on throwaway repos',
         () => {
-            const result = spawnRailedChild('npx', ['ts-node', 'scripts/check-empty-files-selftest.ts'], { timeoutMs: CHILD_TIMEOUT_MS });
+            const result = spawnRailedChild(process.execPath, ['scripts/check-empty-files-selftest.ts'], { timeoutMs: CHILD_TIMEOUT_MS });
             const output = `${result.stdout}\n${result.stderr}`;
 
             expect(result.status, output).toBe(0);

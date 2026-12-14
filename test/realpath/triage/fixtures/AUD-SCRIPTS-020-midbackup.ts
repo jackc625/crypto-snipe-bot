@@ -4,7 +4,7 @@
 // scripts/db-upgrade.ts and its runCli(), which ends the process with the script's own exit code),
 // paused right after its backup so a test can start another process while the upgrade is between the
 // backup and its upgrade transaction. Not a test file. Started only through the railed spawner as
-// `node <ts-node bin> --transpile-only <this file> <pauseFile> <resumeFile> <script arguments...>`; it
+// `node <this file> <pauseFile> <resumeFile> <script arguments...>`; it
 // loads no child_process and starts no process (test/unit/rails/spawnSites.test.ts): the test starts
 // every process.
 //

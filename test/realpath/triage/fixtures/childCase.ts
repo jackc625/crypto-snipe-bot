@@ -10,11 +10,10 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
-import { REPO_ROOT, type CliResult } from '../../../rails/spawnRailedChild';
+import type { CliResult } from '../../../rails/spawnRailedChild';
 import { migrateSchema } from '../../../../src/utils/dbSchema';
 import { harnessState } from '../../harness/chain';
 
-export const TS_NODE_BIN = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 
 /** A fresh folder under the OS temp folder, removed after the test. */

@@ -2,7 +2,7 @@
 // Phase 24 plan 24-03 Task 11 (R3, AC-16): the bot process that runs an exit and is KILLED in the
 // middle of it. Not a test file. Started only by test/realpath/triage/AUD-EXIT-017.test.ts through
 // spawnRailedChildAsync (the rails preload, the inert sentinel env, loopback-only network):
-//   node -r ts-node/register/transpile-only <this file>
+//   node <this file>
 //
 // It is the bot after a restart: it opens the real src/utils/db on DB_PATH (the parent's temp-file
 // database, checked to be inside the OS temp folder), builds the base chain context exactly as boot

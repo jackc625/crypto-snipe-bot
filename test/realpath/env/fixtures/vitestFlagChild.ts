@@ -12,7 +12,7 @@
 // it imports the plain loader module (src/env/load.ts, the same VITEST gate the config module had),
 // then the config module. The recorded {dotenvLoaded} is unchanged.
 //
-// Usage: ts-node vitestFlagChild.ts <unset | empty | 0 | abc | valid>
+// Usage: node vitestFlagChild.ts <unset | empty | 0 | abc | valid>
 // Prints two last lines:
 //   loaded-keys: <the keys the loader import added to process.env, sorted, comma-separated>
 //   {"dotenvLoaded":<boolean>}, whether FAKE_ENV_PROBE_KEY holds the value the fake file sets once

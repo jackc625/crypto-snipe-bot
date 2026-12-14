@@ -27,7 +27,7 @@ function sha(p: string): string {
 }
 
 function runChild(mode: string, dbPath: string): { status: number | null; out: string } {
-    const r = spawnRailedChild('npx', ['ts-node', CHILD, mode, dbPath], { withVitestEnv: false, timeoutMs: CHILD_TIMEOUT });
+    const r = spawnRailedChild(process.execPath, [CHILD, mode, dbPath], { withVitestEnv: false, timeoutMs: CHILD_TIMEOUT });
     return { status: r.status, out: `${r.stdout}\n${r.stderr}` };
 }
 
@@ -333,7 +333,7 @@ describe('healthy WAL-mode database (the production case)', () => {
         const dir = tempDir();
         const p = path.join(dir, 'healthy.db');
         buildHealthyWal(p);
-        const r = spawnRailedChild('npx', ['ts-node', 'scripts/preflight.ts'], {
+        const r = spawnRailedChild(process.execPath, ['scripts/preflight.ts'], {
             withVitestEnv: false,
             envOverrides: { DB_PATH: p },
             timeoutMs: 140_000,
@@ -352,7 +352,6 @@ describe('healthy WAL-mode database (the production case)', () => {
 // WAL write lands, AUD-DB-006.test.ts), and PRAGMA data_version is read on a connection this test
 // holds across the child, so a committed write cannot hide.
 describe('D-54: an existing database is never upgraded or rewritten at import (AUD-DB-006)', () => {
-    const TS_NODE = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
     const CHILD_ABS = path.join(REPO_ROOT, CHILD);
 
     function mainPlusWal(p: string): string {
@@ -364,7 +363,7 @@ describe('D-54: an existing database is never upgraded or rewritten at import (A
 
     /** The boot child from `cwd` (a throwaway folder: the legacy JSON is looked for there). */
     function bootIn(cwd: string, dbPath: string): { status: number | null; out: string } {
-        const r = spawnRailedChild(process.execPath, [TS_NODE, '--transpile-only', CHILD_ABS, 'boot', dbPath], {
+        const r = spawnRailedChild(process.execPath, [CHILD_ABS, 'boot', dbPath], {
             cwd,
             withVitestEnv: false,
             timeoutMs: CHILD_TIMEOUT,
@@ -466,7 +465,7 @@ describe('D-54: an existing database is never upgraded or rewritten at import (A
     it('the Vitest creation path still creates and migrates a fresh test database', { timeout: CHILD_TIMEOUT }, () => {
         const dir = tempDir();
         const p = path.join(dir, 'fresh.db');
-        const r = spawnRailedChild('npx', ['ts-node', CHILD, 'boot', p], { timeoutMs: CHILD_TIMEOUT });
+        const r = spawnRailedChild(process.execPath, [CHILD, 'boot', p], { timeoutMs: CHILD_TIMEOUT });
         const out = `${r.stdout}\n${r.stderr}`;
         expect(r.status, out).toBe(0);
         expect(out).toContain(`OPENED ${p} v${CURRENT_SCHEMA_VERSION}`);

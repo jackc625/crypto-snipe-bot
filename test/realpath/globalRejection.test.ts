@@ -55,7 +55,6 @@ import { createScenario, createTempDbFile, restartGraph, type Scenario } from '.
 import { buyAndMine, listen, waitAntiRugArmed } from './triage/fixtures/AUD-EXIT-002-position';
 
 const FIXTURE = 'test/realpath/fixtures/globalRejectionChild.ts';
-const TS_NODE = ['-r', 'ts-node/register/transpile-only'];
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 150_000;
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
@@ -167,7 +166,7 @@ function deployContracts(sc: Scenario): void {
 }
 
 function startChild(mode: string, url: { httpUrl: string; wsUrl: string }, dbFile: string, token: string | undefined, runId: string): Promise<ChildRun> {
-    return runRailedChildToEnd('node', [...TS_NODE, FIXTURE, mode, ...(token ? [token] : [])], {
+    return runRailedChildToEnd(process.execPath, [FIXTURE, mode, ...(token ? [token] : [])], {
         envOverrides: { DB_PATH: dbFile, ETH_RPC_URL: url.httpUrl, ETH_WS_URL: url.wsUrl, ETH_BLOCK_AGE_TOLERANCE_SEC: '1000000000' },
         timeoutMs: CHILD_TIMEOUT_MS,
         ledgerRunId: runId,

@@ -6,7 +6,7 @@
 // that fake file. The test finds the three modules by what they export and call (test/helpers/
 // sourceGraph.ts) and passes their absolute paths, so this probe names no source file.
 //
-//   ts-node loadEnvProbe.ts <loader> <first entry module> <second entry module> <VITEST case> [--drop-log-level] [--dotenv-shell]
+//   node loadEnvProbe.ts <loader> <first entry module> <second entry module> <VITEST case> [--drop-log-level] [--dotenv-shell]
 //
 // VITEST case: unset | empty | 0 | abc | true, applied first. --drop-log-level deletes LOG_LEVEL (the
 // rails set it from test/.env.test) so that only the fake .env sets it. --dotenv-shell (25-REVIEW

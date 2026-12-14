@@ -3,7 +3,7 @@
 // on the database file the first bot uses. Not a test file. Started only by
 // test/realpath/triage/AUD-DB-015.test.ts through runRailedChildToEnd (spawnRailedChildAsync: the
 // rails preload, the inert sentinel env, loopback-only network):
-//   node -r ts-node/register/transpile-only <this file> <wallet B private key>
+//   node <this file> <wallet B private key>
 //
 // Why a new child (plan check round 1): test/realpath/fixtures/sharedDbChild.ts (23-27) only writes
 // one row; it never runs the resume. This one runs the real boot-time resume,

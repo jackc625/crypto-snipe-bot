@@ -164,7 +164,7 @@ export interface BuyChild {
 
 /** Start the railed buy child; a child still running at teardown is killed there. */
 export function startBuyChild(args: string[], envOverrides: Record<string, string>, ledgerRunId: string, timeoutMs: number): BuyChild {
-    const child = spawnRailedChildAsync('node', ['-r', 'ts-node/register/transpile-only', BUY_CHILD_FIXTURE, ...args], {
+    const child = spawnRailedChildAsync(process.execPath, [BUY_CHILD_FIXTURE, ...args], {
         envOverrides,
         timeoutMs,
         ledgerRunId,

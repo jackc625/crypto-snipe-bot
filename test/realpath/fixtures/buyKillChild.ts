@@ -3,7 +3,7 @@
 // through the bot's OWN buy handler and is KILLED by the parent at a chosen point. Not a test file.
 // Started only by test/realpath/buyIntentKillPoints.test.ts and test/realpath/buyShutdownDrain.test.ts
 // through spawnRailedChildAsync (the rails preload, the inert sentinel env, loopback-only network):
-//   node -r ts-node/register/transpile-only <this file> kind=<v2|v3> mode=<kill|end|drain> key=value...
+//   node <this file> kind=<v2|v3> mode=<kill|end|drain> key=value...
 //
 // It opens the real src/utils/db on DB_PATH (the parent's temp-file database, checked to be inside
 // the OS temp folder) and builds the eth chain context exactly as boot does (the real

@@ -21,8 +21,7 @@ const CASES = [
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// Most of the time is ts-node type-checking the script and the guard module in the child; the
-// cases themselves write a few small temp files. The limits match the other script self-tests.
+// The cases write a few small temp files. The limits match the other script self-tests.
 const CHILD_TIMEOUT_MS = 240_000;
 const TEST_TIMEOUT_MS = 250_000;
 
@@ -30,7 +29,7 @@ describe('update-recordings.ts --self-test (WR-35, WR-36)', () => {
     it(
         'exits 0 and every case passes with a fake Vitest run on temp folders',
         () => {
-            const result = spawnRailedChild('npx', ['ts-node', 'scripts/update-recordings.ts', '--self-test'], { timeoutMs: CHILD_TIMEOUT_MS });
+            const result = spawnRailedChild(process.execPath, ['scripts/update-recordings.ts', '--self-test'], { timeoutMs: CHILD_TIMEOUT_MS });
             const output = `${result.stdout}\n${result.stderr}`;
 
             expect(result.status, output).toBe(0);

@@ -17,7 +17,6 @@ import { spawnRailedChild, REPO_ROOT } from '../../rails/spawnRailedChild';
 import { mainRedacted, type WrapResult } from '../../../scripts/verify-prod-untouched';
 
 const FIXTURE = path.join(REPO_ROOT, 'test', 'unit', 'rails', 'fixtures', 'verifyProdRedactChild.ts');
-const TS_NODE = ['-r', 'ts-node/register/transpile-only'];
 const SENTINEL_URL = 'https://user:SENTINELPASS@rpc.example.test/v2/SENTINELKEY0123456789?apikey=SENTINELQ&x=1';
 
 interface FixtureOut {
@@ -36,7 +35,7 @@ interface FixtureOut {
 }
 
 function runFixture(mode: 'stream' | 'append'): FixtureOut {
-    const r = spawnRailedChild(process.execPath, [...TS_NODE, FIXTURE, mode], { timeoutMs: 110_000 });
+    const r = spawnRailedChild(process.execPath, [FIXTURE, mode], { timeoutMs: 110_000 });
     const last = r.stdout.trim().split('\n').pop() ?? '';
     let parsed: unknown;
     try {
@@ -55,7 +54,7 @@ afterEach(() => {
 
 describe('verify-prod-untouched --redact-fork-url (runWrappedRedacted)', () => {
     // Measured 2026-11-14: this case 1.6 s alone and 7.0 s in the full railed run, the append case 0.7 s
-    // alone and 3.2 s in the full run; each starts a ts-node
+    // alone and 3.2 s in the full run; each starts a
     // child and a grandchild, so the limit leaves room for a loaded full run (unit testTimeout is 5 s).
     it('streams every line of both streams through the redactor, unbuffered, and passes the exit code through', { timeout: 120_000 }, () => {
         const o = runFixture('stream');

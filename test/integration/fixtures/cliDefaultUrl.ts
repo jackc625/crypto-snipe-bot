@@ -33,7 +33,7 @@ export interface CliRun {
 
 /** Run one CLI script as a railed child (ts-node transpile-only), both output streams joined. */
 export function runCliScript(script: CliScript, envOverrides: Record<string, string>, extraArgs: string[] = []): Promise<CliRun> {
-    const child = spawnRailedChildAsync(process.execPath, ['-r', 'ts-node/register/transpile-only', `scripts/${script}`, ...extraArgs], {
+    const child = spawnRailedChildAsync(process.execPath, [`scripts/${script}`, ...extraArgs], {
         envOverrides,
         timeoutMs: CLI_CHILD_LIMIT_MS,
     });
@@ -82,7 +82,7 @@ const DIAL_PROBE = 'test/integration/fixtures/cliDialProbe.ts';
  */
 export async function runDefaultUrlCase(script: CliScript): Promise<DefaultUrlRun> {
     const port = await closedPort();
-    const child = spawnRailedChildAsync(process.execPath, ['-r', 'ts-node/register/transpile-only', DIAL_PROBE, String(port), script], {
+    const child = spawnRailedChildAsync(process.execPath, [DIAL_PROBE, String(port), script], {
         envOverrides: { DASHBOARD_URL: '', DASHBOARD_HOST: '', DASHBOARD_PORT: '' },
         timeoutMs: CLI_CHILD_LIMIT_MS,
     });

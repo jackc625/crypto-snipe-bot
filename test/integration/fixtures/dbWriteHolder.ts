@@ -1,7 +1,7 @@
 // test/integration/fixtures/dbWriteHolder.ts
 // A real process that holds a database's write transaction, as a bot of any build does while it writes.
 // Not a test file. Started only through the railed spawner (test/rails/spawnRailedChild.ts) as
-// `node -r ts-node/register/transpile-only <this file> <dbPath>`; it loads no child_process and starts
+// `node <this file> <dbPath>`; it loads no child_process and starts
 // no process (test/unit/rails/spawnSites.test.ts). It never loads a repo module.
 //
 // Why a separate process (CI run 48129323825, Linux): a test that held the transaction on its own

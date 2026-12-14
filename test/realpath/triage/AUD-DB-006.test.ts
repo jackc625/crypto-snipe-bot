@@ -72,7 +72,6 @@ import { fixedBug } from '../harness/fixedBug';
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 120_000;
 const FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'dbImportWrites.ts');
-const TS_NODE_BIN = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 
 interface WriteSeen {
@@ -170,7 +169,7 @@ function measureChild(mode: 'import' | 'pragmas-only'): { seen: WriteSeen; run: 
         const hashBefore = mainPlusWalHash(file);
 
         const ledgerRunId = newCaseId(mode);
-        const run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE, mode], {
+        const run = spawnRailedChild(process.execPath, [FIXTURE, mode], {
             cwd,
             withVitestEnv: false,
             envOverrides: { DB_PATH: file },

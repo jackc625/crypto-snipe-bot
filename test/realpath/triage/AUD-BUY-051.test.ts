@@ -32,7 +32,6 @@ const TEST_TIMEOUT_MS = 120_000;
 const RPC_TIMEOUT_MS = '1000';
 const MUDRA_FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'mudraHeldAnswer.ts');
 const FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'goplusHeldAnswer.ts');
-const TS_NODE_BIN = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 
 function tempFolder(label: string): string {
@@ -80,7 +79,7 @@ describe('AUD-BUY-051: the GoPlus lock read has no wall-clock bound', () => {
     it('goplus-lock-read-unbounded: a GoPlus answer held open keeps goplusLocks unsettled past 2 x RPC_TIMEOUT_MS', { timeout: TEST_TIMEOUT_MS }, (ctx) => {
         const cwd = tempFolder('cwd');
         const ledgerRunId = newCaseId('held');
-        const run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE], {
+        const run = spawnRailedChild(process.execPath, [FIXTURE], {
             cwd,
             envOverrides: { RPC_TIMEOUT_MS },
             ledgerRunId,
@@ -123,7 +122,7 @@ describe('AUD-BUY-051: the GoPlus lock read has no wall-clock bound', () => {
         () => {
             const cwd = tempFolder('cwd-mudra');
             const ledgerRunId = newCaseId('mudra-held');
-            const run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', MUDRA_FIXTURE], {
+            const run = spawnRailedChild(process.execPath, [MUDRA_FIXTURE], {
                 cwd,
                 envOverrides: { RPC_TIMEOUT_MS },
                 ledgerRunId,

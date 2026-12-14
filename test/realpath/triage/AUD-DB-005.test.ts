@@ -46,7 +46,6 @@ import { knownBug } from '../harness/knownBug';
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 120_000;
 const FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'logLevelOrder.ts');
-const TS_NODE_BIN = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 
 let caseCounter = 0;
@@ -85,7 +84,7 @@ describe('AUD-DB-005: LOG_LEVEL in .env is never applied, because the logger is 
         fs.writeFileSync(path.join(cwd, '.env'), 'LOG_LEVEL=debug\nFAKE_ENV_PROBE_KEY=from-fake-env-file\n');
 
         const ledgerRunId = newCaseId('order');
-        const r = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE], {
+        const r = spawnRailedChild(process.execPath, [FIXTURE], {
             cwd,
             withVitestEnv: false,
             ledgerRunId,

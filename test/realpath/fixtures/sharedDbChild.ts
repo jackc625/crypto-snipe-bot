@@ -1,8 +1,8 @@
 // test/realpath/fixtures/sharedDbChild.ts
 //
 // Phase 23 plan 23-27 (CHAR-01): a real second process on the test's database and chain. Not a
-// test file. Started only through runRailedChildToEnd (test/realpath/harness/loopback.ts) with
-// `-r ts-node/register/transpile-only`, so the rails preload is in place before any import.
+// test file. Started only through runRailedChildToEnd (test/realpath/harness/loopback.ts),
+// so the rails preload is in place before any import.
 //
 // It loads real ethers and the real src/utils/db, asks the provider at ETH_RPC_URL (the
 // harness loopback HTTP port) for the block number, writes one row through the real

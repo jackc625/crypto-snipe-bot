@@ -1,7 +1,7 @@
 // test/realpath/triage/fixtures/unhandledRejectionCrash.ts
 // Phase 23 plan 23-12 Task 2 (AUDIT-02, D-08, AC-48): AUD-BUY-005 as a real process death.
 // Started only by test/realpath/triage/AUD-BUY-005.test.ts through spawnRailedChild:
-//   node -r ts-node/register/transpile-only <this file> <mode> [v3|v2]
+//   node <this file> <mode> [v3|v2]
 // The second argument picks the listener (default v3). v2 (review WR-21) is described at main2.
 //
 // The finding: src has no unhandledRejection handler and calls async handlers without await or

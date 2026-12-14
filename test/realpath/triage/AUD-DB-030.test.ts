@@ -43,7 +43,6 @@ import { newCaseId } from './fixtures/crashRun';
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 120_000;
 const FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'dbImportWrites.ts');
-const TS_NODE_BIN = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 
 function tempFolder(label: string): string {
@@ -108,7 +107,7 @@ describe('AUD-DB-030: the older-schema refusal checkpoints the database it refus
         const hashBefore = mainPlusWalHash(file);
 
         const runId = newCaseId('db-030', 'import');
-        const run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE, 'import'], {
+        const run = spawnRailedChild(process.execPath, [FIXTURE, 'import'], {
             cwd,
             withVitestEnv: false,
             envOverrides: { DB_PATH: file },

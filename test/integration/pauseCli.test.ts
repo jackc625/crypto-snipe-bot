@@ -259,7 +259,7 @@ describe('npm run pause CLI subprocess invariants (OPS-LIVE-11)', () => {
             // rails block any read of the repo .env. The override blanks the key
             // so the script's `if (!apiKey)` check (which catches '' as falsy)
             // exits 1 before any network call.
-            const result = spawnRailedChild('npx', ['ts-node', 'scripts/pause.ts', '--reason', 'should-not-reach'], {
+            const result = spawnRailedChild(process.execPath, ['scripts/pause.ts', '--reason', 'should-not-reach'], {
                 envOverrides: { DASHBOARD_API_KEY: '' },
             });
 
@@ -267,7 +267,7 @@ describe('npm run pause CLI subprocess invariants (OPS-LIVE-11)', () => {
             const combined = result.stdout + result.stderr;
             expect(combined).toMatch(/DASHBOARD_API_KEY not set/i);
         },
-        90_000, // give vitest 90s for this single subprocess test (ts-node cold start on Windows ~3-5s)
+        90_000, // give vitest 90s for this single subprocess test (a cold TypeScript start on Windows takes ~3-5s)
     );
 });
 
@@ -275,9 +275,8 @@ describe('npm run pause CLI subprocess invariants (OPS-LIVE-11)', () => {
 // Plan 23-31 (CHAR-06): the T-20-05 and 20-09 tests below used to read scripts/pause.ts and
 // scripts/resume.ts as text. Each now runs the real script as a railed child (the async spawner,
 // so a loopback server in this process can answer it) and checks what the script does: what it
-// dials, what it prints and how it exits. No source file is read. The children are started with
-// ts-node's transpile-only register, as the lock fixtures are; the default npx ts-node type-check
-// still runs in Test 4 above and in processLock.test.ts (AC-23d).
+// dials, what it prints and how it exits. No source file is read. The children are started as
+// `node <script>.ts`, like every other TypeScript child.
 // ---------------------------------------------------------------------------
 
 // A unique key value: if any part of it reaches either output stream, the test sees it.

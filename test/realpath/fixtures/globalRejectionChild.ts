@@ -3,8 +3,8 @@
 // Phase 24 plan 24-06 Task 6 (D-01, OD-6; AC-19 second half, AC-20): a railed child that boots the
 // REAL startMultiChainBot (src/bot.ts) on a temp-file database and the test's chain served on real
 // loopback ports (serveLoopback), then drives the process-level unhandledRejection backstop. Not a
-// test file. Started only by test/realpath/globalRejection.test.ts through runRailedChildToEnd with
-// `-r ts-node/register/transpile-only`, so the rails preload is in place before any import.
+// test file. Started only by test/realpath/globalRejection.test.ts through runRailedChildToEnd,
+// so the rails preload is in place before any import.
 //
 // Args: <mode>
 //   one                    after the boot: one unhandled rejection.

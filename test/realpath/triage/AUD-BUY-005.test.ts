@@ -92,7 +92,7 @@ const ALREADY_SNIPED = 'Already sniped token, skipping';
 
 function runMode(mode: 'fault' | 'healthy' | 'contained', listener: 'v3' | 'v2' = 'v3'): CliResult {
     const ledgerRunId = newCaseId(`buy-005-${listener}`, mode);
-    const r = spawnRailedChild('node', ['-r', 'ts-node/register/transpile-only', FIXTURE, mode, listener], { timeoutMs: CHILD_TIMEOUT_MS, ledgerRunId });
+    const r = spawnRailedChild(process.execPath, [FIXTURE, mode, listener], { timeoutMs: CHILD_TIMEOUT_MS, ledgerRunId });
     onTestFailed(() => {
         console.error(`[AUD-BUY-005 ${listener} ${mode}] ${describeRun(r)}`);
     });

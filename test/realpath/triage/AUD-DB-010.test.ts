@@ -24,7 +24,7 @@ import { describe, expect, it, onTestFailed } from 'vitest';
 import * as path from 'node:path';
 import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
 import { fixedBug } from '../harness/fixedBug';
-import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, seedDatabase, tempFolder, TS_NODE_BIN } from './fixtures/childCase';
+import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, seedDatabase, tempFolder } from './fixtures/childCase';
 
 // Two railed children that load ts-node and the preflight graph (headroom for a loaded machine;
 // measured times in the SUMMARY).
@@ -42,7 +42,7 @@ function runMode(mode: 'cli' | 'boot'): { run: CliResult; standIns: StandIns } {
     const cwd = tempFolder(`db010-${mode}-cwd`);
     const dbFile = seedDatabase(tempFolder(`db010-${mode}-db`));
     const ledgerRunId = newCaseId(`db010-${mode}`);
-    const run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE, mode, `http://127.0.0.1:{PORT}/v2/${KEY}`, '200'], {
+    const run = spawnRailedChild(process.execPath, [FIXTURE, mode, `http://127.0.0.1:{PORT}/v2/${KEY}`, '200'], {
         cwd,
         withVitestEnv: false,
         envOverrides: { ENABLED_CHAINS: 'eth', DB_PATH: dbFile },

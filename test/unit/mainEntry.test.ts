@@ -19,8 +19,7 @@ import { acquireProcessLock, tryAcquireThenRelease } from '../../src/utils/proce
 
 const CHILD_TEST_TIMEOUT_MS = 120_000;
 const FIXTURE = 'test/integration/fixtures/lockHolder.ts';
-const TS_NODE = ['-r', 'ts-node/register/transpile-only'];
-const CHILD_ARGS = [...TS_NODE, FIXTURE];
+const CHILD_ARGS = [FIXTURE];
 const PIN = Symbol.for('crypto-snipe-bot.processLock');
 
 const KEY = readSentinels().PRIVATE_KEY;
@@ -75,7 +74,7 @@ interface LoadRecord {
 /** The repo modules a railed child loads with `file`, besides the probe and the rails themselves. */
 function loadedWith(file: string): { status: number | null; output: string; loaded: LoadRecord['loaded'] } {
     const out = path.join(tempDir(), 'loaded.json');
-    const r = spawnRailedChild(process.execPath, [...TS_NODE, PROBE, out, file], { timeoutMs: 110_000 });
+    const r = spawnRailedChild(process.execPath, [PROBE, out, file], { timeoutMs: 110_000 });
     const output = r.stdout + r.stderr;
     const loaded = fs.existsSync(out) ? (JSON.parse(fs.readFileSync(out, 'utf8')) as LoadRecord).loaded : [];
     return { status: r.status, output, loaded: loaded.filter((m) => m.file !== PROBE && !m.file.startsWith('test/rails/')) };

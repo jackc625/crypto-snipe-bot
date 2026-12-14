@@ -1,7 +1,7 @@
 // test/realpath/triage/fixtures/bundleWaitCrash.ts
 // Phase 23 plan 23-12 Task 2 (AUDIT-02, D-08, AC-48): AUD-TX-009 as a real process death.
 // Started only by test/realpath/triage/AUD-TX-009.test.ts through spawnRailedChild:
-//   node -r ts-node/register/transpile-only <this file> <mode>
+//   node <this file> <mode>
 //
 // The finding: every ETH private attempt awaits the Flashbots library's bundle.wait(). The library
 // registers an async handler on the provider's "block" event and throws "Unable to get block: <n>"

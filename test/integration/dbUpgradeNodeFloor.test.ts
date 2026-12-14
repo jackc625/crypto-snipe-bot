@@ -27,7 +27,6 @@ import { makeTempRepo } from './fixtures/tempRepo';
 
 const CASE_TIMEOUT_MS = 240_000;
 const CHILD_TIMEOUT_MS = 200_000;
-const TS_NODE = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
 const UPGRADE_CHILD = path.join(REPO_ROOT, 'test', 'integration', 'fixtures', 'dbUpgradeChild.ts');
 const OLD_NODE_CHILD = path.join(REPO_ROOT, 'test', 'integration', 'fixtures', 'dbUpgradeOldNodeChild.ts');
 
@@ -51,7 +50,7 @@ describe('db-upgrade Node floor (AC-41)', () => {
         makeTempRepo(repo);
         const home = tempDir('csb-dbfloor-home-');
 
-        const r = spawnRailedChild(process.execPath, [TS_NODE, '--transpile-only', UPGRADE_CHILD], {
+        const r = spawnRailedChild(process.execPath, [UPGRADE_CHILD], {
             cwd: repo,
             withVitestEnv: false,
             envOverrides: { DB_PATH: path.join(repo, 'data', 'bot.db') },
@@ -78,7 +77,7 @@ describe('db-upgrade Node floor (AC-41)', () => {
         makeTempRepo(repo);
         const home = tempDir('csb-dbfloor-old-home-');
 
-        const r = spawnRailedChild(process.execPath, [TS_NODE, '--transpile-only', OLD_NODE_CHILD, '24.21.0'], {
+        const r = spawnRailedChild(process.execPath, [OLD_NODE_CHILD, '24.21.0'], {
             cwd: repo,
             withVitestEnv: false,
             envOverrides: { DB_PATH: path.join(repo, 'data', 'bot.db') },

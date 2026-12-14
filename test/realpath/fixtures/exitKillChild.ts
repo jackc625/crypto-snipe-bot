@@ -2,7 +2,7 @@
 // Phase 24 plan 24-17 Task 10 (AUD-EXIT-017; OD-42, D-36): the bot process that runs an exit and is KILLED
 // at a chosen point of it. Not a test file. Started only by test/realpath/exitAttemptKillPoints.test.ts
 // through spawnRailedChildAsync (the rails preload, the inert sentinel env, loopback-only network):
-//   node -r ts-node/register/transpile-only <this file>
+//   node <this file>
 //
 // It is the bot after a restart, in the boot's order: it opens the real src/utils/db on DB_PATH (the parent's
 // temp-file database, checked to be inside the OS temp folder), builds the base chain context exactly as boot

@@ -69,7 +69,7 @@ const SIGNAL = 'TypeError: Invalid URL';
 
 function runMode(mode: 'fault' | 'healthy' | 'contained'): CliResult {
     const ledgerRunId = newCaseId('api-008', mode);
-    const r = spawnRailedChild('node', ['-r', 'ts-node/register/transpile-only', FIXTURE, mode], { timeoutMs: CHILD_TIMEOUT_MS, ledgerRunId });
+    const r = spawnRailedChild(process.execPath, [FIXTURE, mode], { timeoutMs: CHILD_TIMEOUT_MS, ledgerRunId });
     onTestFailed(() => {
         console.error(`[AUD-API-008 ${mode}] ${describeRun(r)}`);
     });

@@ -81,7 +81,7 @@ interface AttemptRow {
 
 /** Start the bot as a railed child; a child still running at teardown is killed there. */
 function startExitChild(envOverrides: Record<string, string>, ledgerRunId: string): ExitChild {
-    const child: RailedChild = spawnRailedChildAsync('node', ['-r', 'ts-node/register/transpile-only', CHILD_FIXTURE], {
+    const child: RailedChild = spawnRailedChildAsync(process.execPath, [CHILD_FIXTURE], {
         envOverrides,
         timeoutMs: CHILD_TIMEOUT_MS,
         ledgerRunId,

@@ -37,7 +37,7 @@ import { defaultLockDir } from '../../../src/utils/processLock';
 import { makeTempRepo } from '../../integration/fixtures/tempRepo';
 import { sentinelWalletAddress, withSentinelWalletMutex } from '../harness/sentinelWalletMutex';
 import { fixedBug } from '../harness/fixedBug';
-import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, tempFolder, TS_NODE_BIN } from './fixtures/childCase';
+import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, tempFolder } from './fixtures/childCase';
 
 // The script (one ts-node child) plus backup-state.ts twice (build and verify, each a ts-node child
 // running git and tar): the times dbUpgrade.test.ts measured, with headroom.
@@ -72,7 +72,7 @@ describe('AUD-DB-043: db:upgrade and a database another wallet owns', () => {
         const ledgerRunId = newCaseId('db043');
         await withSentinelWalletMutex(async () => {
             try {
-                run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', UPGRADE_CHILD, '--backup-root', backupRoot], {
+                run = spawnRailedChild(process.execPath, [UPGRADE_CHILD, '--backup-root', backupRoot], {
                     cwd: repo,
                     withVitestEnv: false,
                     envOverrides: { DB_PATH: dbFile },
@@ -151,7 +151,7 @@ async function upgradeSummaryLine(tag: string, initialOwner: string | null): Pro
     const ledgerRunId = newCaseId(tag);
     await withSentinelWalletMutex(async () => {
         try {
-            run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', UPGRADE_CHILD, '--backup-root', backupRoot], {
+            run = spawnRailedChild(process.execPath, [UPGRADE_CHILD, '--backup-root', backupRoot], {
                 cwd: repo,
                 withVitestEnv: false,
                 envOverrides: { DB_PATH: dbFile },

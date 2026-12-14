@@ -2,7 +2,7 @@
 // Phase 24 plan 24-27 (AUD-EXIT-044, D-258): the railed child's entry for the launcher worlds
 // (fixtures/deliberateLauncher.ts). Not a test file. Started only by withLauncher through
 // spawnRailedChildAsync:
-//   node -r ts-node/register/transpile-only <this file> <preload> <chain> <tokenAddress> <amountEth>
+//   node <this file> <preload> <chain> <tokenAddress> <amountEth>
 //
 // It runs the REAL scripts/deliberate-buy.ts launcher in this process (its own module, loaded by its
 // literal path, with process.argv set to exactly what `ts-node scripts/deliberate-buy.ts <chain> <token>

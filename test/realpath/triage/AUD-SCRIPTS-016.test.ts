@@ -44,7 +44,7 @@ import { defaultLockDir } from '../../../src/utils/processLock';
 import { makeTempRepo } from '../../integration/fixtures/tempRepo';
 import { sentinelWalletAddress, withSentinelWalletMutex } from '../harness/sentinelWalletMutex';
 import { fixedBug } from '../harness/fixedBug';
-import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, tempFolder, TS_NODE_BIN } from './fixtures/childCase';
+import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, tempFolder } from './fixtures/childCase';
 
 // The script (one ts-node child) plus backup-state.ts twice (build and verify, each a ts-node child
 // running git and tar): the times dbUpgrade.test.ts measured, with headroom.
@@ -116,7 +116,7 @@ describe('AUD-SCRIPTS-016: db:upgrade and a legacy JSON rename that fails after 
             try {
                 await withSentinelWalletMutex(async () => {
                     try {
-                        run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', UPGRADE_CHILD, '--backup-root', backupRoot], {
+                        run = spawnRailedChild(process.execPath, [UPGRADE_CHILD, '--backup-root', backupRoot], {
                             cwd: repo,
                             withVitestEnv: false,
                             envOverrides: { DB_PATH: dbFile },

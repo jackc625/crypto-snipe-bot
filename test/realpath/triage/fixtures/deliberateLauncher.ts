@@ -63,7 +63,6 @@ import { createScenario, createTempDbFile, restartGraph, type Scenario } from '.
 import { killProcessTree, spawnRailedChildAsync, watchProcessTree, type ProcessTreeExit } from '../../../rails/spawnRailedChild';
 import { openDatabaseExclusively } from '../../../../src/utils/processLock';
 
-const TS_NODE = ['-r', 'ts-node/register/transpile-only'];
 const ENTRY = 'test/realpath/triage/fixtures/deliberateLauncherEntry.ts';
 const FORWARD_SEAM = path.resolve(__dirname, 'launcherForwardSeam.cjs');
 /** The chain every launcher world runs on (AUD-EXIT-044: the boot refuses base and arb). */
@@ -242,7 +241,7 @@ export async function withLauncher(
     // D-636: the boot refuses while this process holds the database open (see the file header).
     sc.graph.dbModule.closeDb();
     await withSentinelWalletMutex(async () => {
-        const child = spawnRailedChildAsync('node', [...TS_NODE, ENTRY, forwardPreload, LAUNCHER_CHAIN, sc.token, opts.amount], {
+        const child = spawnRailedChildAsync(process.execPath, [ENTRY, forwardPreload, LAUNCHER_CHAIN, sc.token, opts.amount], {
             envOverrides: {
                 DB_PATH: file,
                 ENABLED_CHAINS: LAUNCHER_CHAIN,
