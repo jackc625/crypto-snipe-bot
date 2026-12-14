@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 26
 current_phase_name: Toolchain & ESM
 status: executing
-stopped_at: Completed 26-05-PLAN.md
-last_updated: "2026-12-14T22:16:20.766Z"
+stopped_at: Completed 26-06-PLAN.md
+last_updated: "2026-12-14T22:30:28.155Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 26 execution started
-state_head: 9742135bd1da0a6e546329a858c6d64baf722514
+state_head: 71b524f1870f214f41d79fe55a5ed753076412ef
 progress:
   total_phases: 11
   completed_phases: 4
   total_plans: 135
-  completed_plans: 124
+  completed_plans: 125
   percent: 36
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-10 at the Phase 25 transition; Phase 
 ## Current Position
 
 Phase: 26 (Toolchain & ESM) — EXECUTING
-Plan: 6 of 16
+Plan: 7 of 16
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 26 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -250,11 +250,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 26 P03 | 7 min | 3 tasks | 13 files |
 | Phase 26 P04 | 15min | 2 tasks | 102 files |
 | Phase 26 P05 | 8min | 2 tasks | 21 files |
+| Phase 26 P06 | 11min | 2 tasks | 26 files |
 
 ## Session
 
-**Last session:** 2026-12-14T22:16:19.184Z
-**Stopped at:** Completed 26-05-PLAN.md
+**Last session:** 2026-12-14T22:30:26.871Z
+**Stopped at:** Completed 26-06-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -408,6 +409,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 26]: spawnRailedChild refuses npx and every flag that loads code, including the underscore loader spelling and the config-file flags
 - [Phase 26]: 26-05: exitTrigger Test 10 was corrected after the plan (23c32c21, D-12): it asserts the same position object reaches executeFullSell; no type error is left in test/ outside test/realpath
 - [Phase 26]: 26-05: the canSnipe stubs in botWiring, pauseFlow and inclusionReconciliation compare the amount with the cap they are given, and the reservation forwards to them
+- [Phase 26]: v2Dex() in test/realpath/harness narrows a scenario's DEX to V2 and throws on any other type; it imports types only (26-06)
+- [Phase 26]: The capture test keeps its bigint above 2^53: the real upsert gets a wider parameter type, not a smaller value (26-06)
 
 ### Blockers
 None
