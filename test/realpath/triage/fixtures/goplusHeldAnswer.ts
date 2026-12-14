@@ -56,10 +56,8 @@ async function main(): Promise<void> {
     let goplus: typeof import('../../../../src/utils/safetyProviders/goplus');
     let logger: typeof import('../../../../src/utils/logger').logger;
     try {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        goplus = require('../../../../src/utils/safetyProviders/goplus') as typeof import('../../../../src/utils/safetyProviders/goplus');
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        logger = (require('../../../../src/utils/logger') as typeof import('../../../../src/utils/logger')).logger;
+        goplus = await import('../../../../src/utils/safetyProviders/goplus');
+        ({ logger } = await import('../../../../src/utils/logger'));
     } catch (err) {
         setupError(`import failed: ${String((err as Error)?.message ?? err)}`);
     }

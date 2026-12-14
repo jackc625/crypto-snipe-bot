@@ -52,11 +52,11 @@ import { migrateSchema, CURRENT_SCHEMA_VERSION } from '../../../src/utils/dbSche
 import { harnessState } from '../harness/chain';
 import { runRailedChildToEnd, type ChildRun } from '../harness/loopback';
 
-// Each test starts one railed child that registers ts-node. Measured on Node 22: about 0.8 s per
+// Each test starts one railed child (fixtures/dbPathAnchorChild.ts). Measured on Node 22: about 0.8 s per
 // test alone and 1.7 to 2.1 s under the full parallel npm test, below half the 15 s default. The
-// explicit limit is headroom for a child process on a loaded machine (the dbGuards.test.ts
-// children, which start through npx, take 8 to 10 s under the same full run).
+// explicit limit is headroom for a child process on a loaded machine.
 const CHILD_TIMEOUT = 120_000;
+const FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'dbPathAnchorChild.ts');
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 const REAL_ROOT = fs.realpathSync.native(REPO_ROOT);
 
@@ -114,20 +114,6 @@ function seedOperatorDatabase(file: string): void {
         db.close();
     }
 }
-
-/** A node -e child that registers ts-node from the repo and runs `body`; it prints one RESULT line. */
-function childScript(body: string): string {
-    return `const R=${JSON.stringify(REPO_ROOT)};require(R+'/node_modules/ts-node').register({transpileOnly:true,cwd:R});${body}`;
-}
-
-const OPEN_DB =
-    "try{const m=require(R+'/src/utils/db');const v=m.db.pragma('user_version',{simple:true});const p=m.getPauseState.get();const o=m.getOpenPositionCount.get().count;" +
-    "console.log('RESULT '+JSON.stringify({opened:m.getDbFilePath(),version:v,paused:p?p.paused:null,openBuys:o}));m.closeDb();process.exit(0);}" +
-    "catch(e){console.log('RESULT '+JSON.stringify({refused:e&&e.code?e.code:'UNKNOWN',message:String(e&&e.message)}));process.exit(1);}";
-
-const RESOLVE =
-    "const {resolveDbPath}=require(R+'/src/utils/dbPath');const {findRepoRoot}=require(R+'/src/utils/repoRoot');const root=findRepoRoot(R+'/src/utils/db.ts');" +
-    "console.log('RESULT '+JSON.stringify({cwd:process.cwd(),unset:resolveDbPath(undefined,root,{vitest:false}),shipped:resolveDbPath('./data/bot.db',root,{vitest:false})}));";
 
 function resultOf(r: ChildRun): Record<string, unknown> {
     const line = r.stdout.split('\n').find((l) => l.startsWith('RESULT '));
@@ -188,7 +174,7 @@ describe('AUD-DB-007 re-measured: a start from another directory opens the ancho
             expect(tree(base)).toEqual(chain);
 
             const ledgerRunId = newCaseId('open');
-            const run = await runRailedChildToEnd(process.execPath, ['-e', childScript(OPEN_DB)], {
+            const run = await runRailedChildToEnd(process.execPath, [FIXTURE, 'open'], {
                 cwd,
                 withVitestEnv: false,
                 envOverrides: { DB_PATH: rel },
@@ -217,7 +203,7 @@ describe('AUD-DB-007 re-measured: a start from another directory opens the ancho
             expect(tree(base)).toEqual(chain);
 
             const ledgerRunId = newCaseId('missing');
-            const run = await runRailedChildToEnd(process.execPath, ['-e', childScript(OPEN_DB)], {
+            const run = await runRailedChildToEnd(process.execPath, [FIXTURE, 'open'], {
                 cwd,
                 withVitestEnv: false,
                 envOverrides: { DB_PATH: rel },
@@ -243,7 +229,7 @@ describe('AUD-DB-007 re-measured: a start from another directory opens the ancho
         async () => {
             const b = tempFolder('b');
             const ledgerRunId = newCaseId('resolve');
-            const run = await runRailedChildToEnd(process.execPath, ['-e', childScript(RESOLVE)], {
+            const run = await runRailedChildToEnd(process.execPath, [FIXTURE, 'resolve'], {
                 cwd: b,
                 withVitestEnv: false,
                 ledgerRunId,

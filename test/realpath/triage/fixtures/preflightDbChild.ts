@@ -5,7 +5,7 @@
 // database that the parent holds open, and the working directory in a throwaway temp folder (no
 // .env, no .bot-state.json).
 //
-// It loads the preflight module the way scripts/preflight.ts does (require('src/preflight')) and runs
+// It loads the preflight module the way scripts/preflight.ts does (import('src/preflight')) and runs
 // only its database step: preflightDryRun on an empty chain registry (no chain check runs, so no RPC
 // is asked), with the database path the CLI passes ({ dbPath }). It prints every result as
 //   DB_STEP_DONE [{"check":...,"passed":...,"reason":...,"note":...}, ...]
@@ -45,8 +45,7 @@ async function main(): Promise<void> {
     if (process.env.VITEST) setupError('VITEST is set: this child must run the production branches');
     let mod: typeof import('../../../../src/preflight');
     try {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        mod = require('../../../../src/preflight') as typeof import('../../../../src/preflight');
+        mod = await import('../../../../src/preflight');
     } catch (err) {
         setupError(`import of src/preflight failed: ${String((err as Error)?.message ?? err)}`);
     }

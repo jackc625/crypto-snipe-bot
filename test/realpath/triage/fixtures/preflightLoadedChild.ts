@@ -47,6 +47,13 @@ for (const pair of process.argv.slice(2)) {
 }
 // The CLI reads its own flags from process.argv; it gets none here.
 process.argv.splice(2);
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const { runCli } = require('../../../../scripts/preflight') as typeof import('../../../../scripts/preflight');
-runCli();
+
+async function run(): Promise<void> {
+    const { runCli } = await import('../../../../scripts/preflight');
+    runCli();
+}
+
+void run().catch((e) => {
+    console.error(e);
+    process.exit(1);
+});

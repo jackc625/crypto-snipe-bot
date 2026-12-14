@@ -112,8 +112,7 @@ async function main(): Promise<void> {
 
     let notifier: typeof import('../../../../src/utils/notifier');
     try {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        notifier = require('../../../../src/utils/notifier') as typeof import('../../../../src/utils/notifier');
+        notifier = await import('../../../../src/utils/notifier');
     } catch (err) {
         setupError(`import of src/utils/notifier failed: ${String((err as Error)?.message ?? err)}`);
     }

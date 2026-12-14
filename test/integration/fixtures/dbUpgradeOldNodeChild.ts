@@ -22,5 +22,11 @@ Object.defineProperty(process.versions, 'node', { value: version, enumerable: tr
 process.argv.splice(2, 1);
 process.argv[1] = path.resolve(__dirname, '..', '..', '..', 'scripts', 'db-upgrade.ts');
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-require('./dbUpgradeChild');
+async function run(): Promise<void> {
+    await import('./dbUpgradeChild');
+}
+
+void run().catch((e) => {
+    console.error(e);
+    process.exit(1);
+});

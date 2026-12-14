@@ -16,6 +16,7 @@ import { migrateSchema, CURRENT_SCHEMA_VERSION } from '../../src/utils/dbSchema'
 import { probeExistingDb } from '../../src/utils/dbPath';
 
 const CHILD = 'test/integration/fixtures/dbGuardChild.ts';
+const RESOLVE_CHILD = 'test/integration/fixtures/resolveDbPathChild.ts';
 const CHILD_TIMEOUT = 90_000;
 
 function tempDir(): string {
@@ -192,12 +193,11 @@ describe('write boundary races (nothing created or migrated)', () => {
 
 describe('AC-25 repo-root anchoring from another directory', () => {
     it('./data/bot.db resolves under the repo root from os.tmpdir() (string only, nothing opened)', { timeout: CHILD_TIMEOUT }, () => {
-        const R = JSON.stringify(REPO_ROOT);
-        const script =
-            `const R=${R};require(R+'/node_modules/ts-node').register({transpileOnly:true,cwd:R});` +
-            `const {resolveDbPath}=require(R+'/src/utils/dbPath');const {findRepoRoot}=require(R+'/src/utils/repoRoot');` +
-            `console.log(resolveDbPath('./data/bot.db',findRepoRoot(),{vitest:false}));`;
-        const r = spawnRailedChild(process.execPath, ['-e', script], { cwd: os.tmpdir(), withVitestEnv: false, timeoutMs: CHILD_TIMEOUT });
+        const r = spawnRailedChild(process.execPath, [path.join(REPO_ROOT, RESOLVE_CHILD)], {
+            cwd: os.tmpdir(),
+            withVitestEnv: false,
+            timeoutMs: CHILD_TIMEOUT,
+        });
         expect(r.status, r.stderr).toBe(0);
         expect(r.stdout.trim().toLowerCase()).toBe(path.join(realRoot, 'data', 'bot.db').toLowerCase());
     });

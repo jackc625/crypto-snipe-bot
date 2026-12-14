@@ -35,6 +35,13 @@ if (process.env.VITEST) {
     fs.writeSync(1, 'FIXTURE_SETUP_ERROR VITEST is set: this child runs the script as the operator would\n');
     process.exit(3);
 }
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const { runCli } = require('../../../scripts/db-upgrade') as typeof import('../../../scripts/db-upgrade');
-runCli();
+
+async function run(): Promise<void> {
+    const { runCli } = await import('../../../scripts/db-upgrade');
+    runCli();
+}
+
+void run().catch((e) => {
+    console.error(e);
+    process.exit(1);
+});

@@ -26,7 +26,7 @@ function fail(reason: string): never {
     process.exit(2);
 }
 
-function main(): void {
+async function run(): Promise<void> {
     const args = process.argv.slice(2);
     if (args.length !== 4) fail(`expected <preload> <chain> <tokenAddress> <amountEth>, got ${args.length} arguments`);
     const [preload, chain, token, amount] = args;
@@ -48,8 +48,11 @@ function main(): void {
     if (path.resolve(resolved) !== launcher) fail(`scripts/deliberate-buy resolved to ${resolved}, not ${launcher}`);
     process.argv = [process.argv[0], launcher, chain, token, amount];
     // The real launcher, started the way its main guard starts it.
-    const { runCli } = require('../../../../scripts/deliberate-buy') as typeof import('../../../../scripts/deliberate-buy');
+    const { runCli } = await import('../../../../scripts/deliberate-buy');
     runCli();
 }
 
-main();
+void run().catch((e) => {
+    console.error(e);
+    process.exit(1);
+});

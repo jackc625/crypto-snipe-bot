@@ -19,23 +19,21 @@
 //   exit 4  the target module failed to import (including a wrong path)
 //   exit 5  this process's ledger holds no worker-start entry (the count would be meaningless)
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const core = require('../core.cjs') as {
+import { createRequire } from 'node:module';
+
+const core = createRequire(__filename)('../core.cjs') as {
     railsStatus(): { envBlockInstalled: boolean };
     readLedger(): Array<{ kind: string }>;
 };
 
 // test/rails/probes/ is three levels below the repo root.
-const TARGETS: Record<string, () => unknown> = {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    loader: () => require('../../../src/env/load'),
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    config: () => require('../../../src/config'),
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    notifier: () => require('../../../src/utils/notifier'),
+const TARGETS: Record<string, () => Promise<unknown>> = {
+    loader: () => import('../../../src/env/load'),
+    config: () => import('../../../src/config'),
+    notifier: () => import('../../../src/utils/notifier'),
 };
 
-function main(): void {
+async function run(): Promise<void> {
     const target = process.argv[2];
     const load = Object.prototype.hasOwnProperty.call(TARGETS, target) ? TARGETS[target] : undefined;
     if (!load) {
@@ -47,7 +45,7 @@ function main(): void {
         process.exit(3);
     }
     try {
-        load();
+        await load();
     } catch (err) {
         process.stderr.write(`dotenvProbe: import of ${target} failed: ${String((err as Error).message)}\n`);
         process.exit(4);
@@ -60,4 +58,7 @@ function main(): void {
     process.stdout.write(`\n${ledger.filter((e) => e.kind === 'env-read-blocked').length}\n`);
 }
 
-main();
+void run().catch((e) => {
+    console.error(e);
+    process.exit(1);
+});

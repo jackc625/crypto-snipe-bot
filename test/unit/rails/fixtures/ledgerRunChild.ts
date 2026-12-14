@@ -18,3 +18,6 @@ void run().catch((e) => {
     console.error(e);
     process.exit(1);
 });
+
+// Makes this file a module, so its run() is its own.
+export {};
