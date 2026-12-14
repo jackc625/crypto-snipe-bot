@@ -36,7 +36,7 @@ import type { AddressInfo } from 'node:net';
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { createMockChainContext } from '../../fixtures/api.fixtures';
+import { createMockChainContext } from '../../fixtures/api.fixtures.ts';
 
 // -----------------------------------------------------------------------------
 // Mocks
@@ -46,13 +46,13 @@ const resetCircuitBreakerMock = vi.fn();
 const isCircuitBreakerTrippedMock = vi.fn();
 const getRecentTriggersMock = vi.fn();
 
-vi.mock('../../../src/anti-rug/circuitBreaker', () => ({
+vi.mock('../../../src/anti-rug/circuitBreaker.ts', () => ({
     resetCircuitBreaker: (...args: any[]) => resetCircuitBreakerMock(...args),
     isCircuitBreakerTripped: (...args: any[]) => isCircuitBreakerTrippedMock(...args),
     getRecentTriggers: (...args: any[]) => getRecentTriggersMock(...args),
 }));
 
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({
             info: () => {},
@@ -75,18 +75,18 @@ vi.mock('../../../src/utils/logger', () => ({
 // stubbed (the same shapes as test/integration/api/wsPush.test.ts) so the
 // server loads without a database or the exit engine; the anti-rug router,
 // the auth middleware and the server's own mounting stay real.
-vi.mock('../../../src/api/helpers/positions', () => ({
+vi.mock('../../../src/api/helpers/positions.ts', () => ({
     buildPositionsWithLivePrices: () => Promise.resolve([]),
 }));
 
-vi.mock('../../../src/api/routes/controls', () => ({
+vi.mock('../../../src/api/routes/controls.ts', () => ({
     controlRoutes: () => {
         const { Router } = require('express');
         return Router();
     },
 }));
 
-vi.mock('../../../src/utils/db', () => ({
+vi.mock('../../../src/utils/db.ts', () => ({
     // Plan 24-28 Task 4 (AUD-API-028, D-259): the saved chain stops src/chainStop.ts reads (none saved; plain
     // functions, which mockReset leaves alone). Without them every chain reads as stopped (fail closed).
     listChainStops: { all: () => [] },
@@ -97,11 +97,11 @@ vi.mock('../../../src/utils/db', () => ({
     getPnL: () => [],
 }));
 
-vi.mock('../../../src/riskManager', () => ({
+vi.mock('../../../src/riskManager.ts', () => ({
     getPortfolioExposure: () => ({ total: 0, byChain: {} }),
 }));
 
-vi.mock('../../../src/exitEngine', () => ({
+vi.mock('../../../src/exitEngine.ts', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     exitConfig: {
         urgencyWindowMs: 3600000,
@@ -113,7 +113,7 @@ vi.mock('../../../src/exitEngine', () => ({
 }));
 
 // Must import after mocks
-import { antiRugRoutes } from '../../../src/api/routes/antiRug';
+import { antiRugRoutes } from '../../../src/api/routes/antiRug.ts';
 
 // Helper for Test 6: one request to a server already listening on `port`.
 async function requestPort(port: number, method: 'GET' | 'POST', path: string, headers: Record<string, string> = {}): Promise<{ status: number; body: any }> {
@@ -265,8 +265,8 @@ describe('Phase 19 — src/api/server.ts mount', () => {
         // The cold import of the server runs here, against hookTimeout.
         process.env.DASHBOARD_HOST = '127.0.0.1';
         process.env.DASHBOARD_PORT = '0';
-        const { startApiServer } = await import('../../../src/api/server');
-        ({ sessions } = await import('../../../src/api/middleware/auth'));
+        const { startApiServer } = await import('../../../src/api/server.ts');
+        ({ sessions } = await import('../../../src/api/middleware/auth.ts'));
         sessions.set(sessionToken, { createdAt: Date.now() });
         // startApiServer returns only close(); its listening server is read
         // from the one listen() call it makes.

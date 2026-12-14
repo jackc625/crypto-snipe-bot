@@ -27,11 +27,11 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario } from '../harness/world';
-import { driveChain, heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
-import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path';
-import { opLogged } from './fixtures/AUD-EXIT-002-position';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario } from '../harness/world.ts';
+import { driveChain, heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 
 interface AttemptRow {
     id: number;

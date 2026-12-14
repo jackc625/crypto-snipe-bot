@@ -4,7 +4,7 @@
 // with its code.
 
 import { describe, expect, it } from 'vitest';
-import { FloorRefused, floorFromQuote, pctToBps } from '../../src/utils/minOut';
+import { FloorRefused, floorFromQuote, pctToBps } from '../../src/utils/minOut.ts';
 
 function refusal(fn: () => unknown): { name: string; code: string } | null {
     try {

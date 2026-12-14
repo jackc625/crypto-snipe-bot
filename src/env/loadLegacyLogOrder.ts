@@ -7,6 +7,6 @@
 // Phase 29 decides LOG_LEVEL (OD-10) and removes this module. The rules are in loadEnv.ts. This
 // module exports nothing: it exists only for its side effect.
 
-import { loadEnvOnce } from './loadEnv';
+import { loadEnvOnce } from './loadEnv.ts';
 
 loadEnvOnce({ holdBack: ['LOG_LEVEL'] });

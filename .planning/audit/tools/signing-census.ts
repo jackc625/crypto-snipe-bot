@@ -58,7 +58,7 @@
 // Exit codes: 0 pass, 1 check failure (self-test case, reconciliation, missing
 // review note), 2 usage error or crash.
 
-import { parseArgs, writeAtomic, toJson, UsageError } from './lib';
+import { parseArgs, writeAtomic, toJson, UsageError } from './lib.ts';
 import * as ts from 'typescript';
 import * as fs from 'fs';
 import * as path from 'path';

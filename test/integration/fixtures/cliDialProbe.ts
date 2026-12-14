@@ -37,7 +37,7 @@ agentProto.createConnection = function (this: unknown, options: Record<string, u
 // The script reads process.argv only for --reason; the probe's own two arguments carry none. Literal specifiers only
 // (the spawn-site gate, test/unit/rails/spawnSites.test.ts, reads every load under test/).
 async function run(): Promise<void> {
-    const cli = script === 'pause.ts' ? await import('../../../scripts/pause') : await import('../../../scripts/resume');
+    const cli = script === 'pause.ts' ? await import('../../../scripts/pause.ts') : await import('../../../scripts/resume.ts');
     cli.runCli();
 }
 

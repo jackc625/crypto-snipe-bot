@@ -49,14 +49,14 @@
 
 import { describe, expect, it } from 'vitest';
 import { Interface, Transaction, getAddress } from 'ethers';
-import type { Submitted } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepUntilTrue, type Scenario } from '../harness/world';
-import { driveChain, stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell';
-import { listen, subscribedTo } from './fixtures/AUD-EXIT-002-position';
-import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
-import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
+import type { Submitted } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { driveChain, stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { listen, subscribedTo } from './fixtures/AUD-EXIT-002-position.ts';
+import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock.ts';
+import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
 
 const V2_ROUTER = new Interface([
     'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',

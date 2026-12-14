@@ -90,7 +90,7 @@
 // Zero new npm deps — Node built-ins only (fs, path, crypto, os,
 // child_process for `git` and GNU `tar`).
 
-import './lib/requireNodeFloor';
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as crypto from 'crypto';

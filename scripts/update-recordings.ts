@@ -32,13 +32,13 @@
 // committed recording is a behavior change: commit it as a behavior: commit citing a register ID
 // (D-18), which the plan 23-25 commit check enforces.
 
-import './lib/requireNodeFloor';
+import './lib/requireNodeFloor.ts';
 import { spawnSync } from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { scanRepoRecordings } from '../test/realpath/recordingsScan';
+import { scanRepoRecordings } from '../test/realpath/recordingsScan.ts';
 
 const SWITCH = 'VITEST_CSB_UPDATE_RECORDINGS';
 /** Must equal UPDATE_TOKEN_PREFIX in test/realpath/harness/serializer.ts (recordingsGuard.test.ts checks). */

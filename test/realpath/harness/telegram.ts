@@ -19,8 +19,8 @@
 // this fake does not, so delivering would be a message production could never see.
 
 import { createRequire } from 'node:module';
-import type { AlphaDropHandlers } from '../../../src/alphaDrop';
-import { harnessState, type TelegramHandlerEntry } from './chain';
+import type { AlphaDropHandlers } from '../../../src/alphaDrop.ts';
+import { harnessState, type TelegramHandlerEntry } from './chain.ts';
 
 // Every createRequire call uses a literal specifier (test/unit/rails/spawnSites.test.ts).
 const req = createRequire(import.meta.url);

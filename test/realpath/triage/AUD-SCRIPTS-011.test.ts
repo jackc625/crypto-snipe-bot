@@ -22,8 +22,8 @@
 // Nothing here runs git, a test runner or the network.
 
 import { describe, expect, it } from 'vitest';
-import { validateProofRecord, type ProofFacts } from '../../../scripts/revert-proof';
-import { fixedBug } from '../harness/fixedBug';
+import { validateProofRecord, type ProofFacts } from '../../../scripts/revert-proof.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
 
 const FROZEN = 'a'.repeat(40);
 const HEAD = 'b'.repeat(40);

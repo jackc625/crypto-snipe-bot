@@ -24,12 +24,12 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, type Scenario } from '../harness/world';
-import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
-import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
-import { UNKNOWN_PAUSE_HEADING, pauseBannerVariant, pauseStateFromRest } from '../../../dashboard/src/lib/pauseState';
-import { callsOf, dashboardSource, importsOf, variableInit } from './fixtures/AUD-DASH-012-dashboard-source';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, type Scenario } from '../harness/world.ts';
+import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
+import { UNKNOWN_PAUSE_HEADING, pauseBannerVariant, pauseStateFromRest } from '../../../dashboard/src/lib/pauseState.ts';
+import { callsOf, dashboardSource, importsOf, variableInit } from './fixtures/AUD-DASH-012-dashboard-source.ts';
 
 describe("AUD-DASH-014: the dashboard discards GET /pause's fail-closed 503", () => {
     it('pause-503-discarded: a 503 paused true / pausedBy unknown answer is not applied, so no banner shows', { timeout: 120_000 }, async (ctx) => {

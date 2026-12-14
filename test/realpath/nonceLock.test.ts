@@ -45,16 +45,16 @@
 
 import { describe, expect, it } from 'vitest';
 import { MaxUint256, Transaction, Wallet, getAddress } from 'ethers';
-import type { OpEntry, SubmitEntry } from './harness/capture';
-import { recordedAlerts, recordedLogs } from './harness/capture';
-import { encodeResult } from './harness/chain';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from './harness/world';
-import { driveChain, heldPosition, sellsSince } from './triage/fixtures/AUD-API-001-dashboard-sell';
-import { ERC20, buyRow, exitQuotes, opEntries, opLogged, refuseApproveAtBuy, subscribedTo } from './triage/fixtures/AUD-EXIT-002-position';
-import { decodeSellRaw, foreignTrade, sellRouterOf } from './triage/fixtures/AUD-EXIT-001-sell-path';
-import { pullLiquidity } from './triage/fixtures/AUD-EXIT-014-rug';
-import { graphWithNonceLock, missBundlesUntil } from './triage/fixtures/AUD-TX-002-lock';
-import { secondLaunch } from './triage/fixtures/AUD-TX-003-second-launch';
+import type { OpEntry, SubmitEntry } from './harness/capture.ts';
+import { recordedAlerts, recordedLogs } from './harness/capture.ts';
+import { encodeResult } from './harness/chain.ts';
+import { createScenario, stepFor, stepUntilTrue, type Scenario } from './harness/world.ts';
+import { driveChain, heldPosition, sellsSince } from './triage/fixtures/AUD-API-001-dashboard-sell.ts';
+import { ERC20, buyRow, exitQuotes, opEntries, opLogged, refuseApproveAtBuy, subscribedTo } from './triage/fixtures/AUD-EXIT-002-position.ts';
+import { decodeSellRaw, foreignTrade, sellRouterOf } from './triage/fixtures/AUD-EXIT-001-sell-path.ts';
+import { pullLiquidity } from './triage/fixtures/AUD-EXIT-014-rug.ts';
+import { graphWithNonceLock, missBundlesUntil } from './triage/fixtures/AUD-TX-002-lock.ts';
+import { secondLaunch } from './triage/fixtures/AUD-TX-003-second-launch.ts';
 
 const ROUTINE_BOUND_MS = 450_000;
 const PRIORITY_BOUND_MS = 150_000;
@@ -530,7 +530,7 @@ describe('nonce lock: the priority lane (D-02, AC-24)', () => {
 
 describe('nonce lock: a ticket promotion moves a queued routine waiter to the priority lane (AUD-EXIT-014, D-03)', () => {
     async function lockApi() {
-        const m = await import('../../src/utils/nonceAuthority');
+        const m = await import('../../src/utils/nonceAuthority.ts');
         return { withNonceLock: m.withNonceLock, createNonceLockTicket: m.createNonceLockTicket };
     }
 
@@ -834,7 +834,7 @@ describe('nonce lock: a routine private sell steps aside for a priority op betwe
 describe('nonce lock: the takeover lending primitive (D-57, D-58; 24-12 builds the takeover on it)', () => {
     async function api() {
         await createScenario({ chain: 'eth', dexType: 'v2' });
-        return import('../../src/utils/nonceAuthority');
+        return import('../../src/utils/nonceAuthority.ts');
     }
     const isSell = (op: string): boolean => op === 'antirug.sell';
     const settle = async (...ps: Promise<unknown>[]): Promise<void> => {

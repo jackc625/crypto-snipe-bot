@@ -7,9 +7,9 @@
 //
 // The AC-02 list, compared by RESOLVED FILE PATH (so '../../src/utils/logger', an absolute path and
 // an alias that reach the same file are the same module, and a different file is not):
-//   - the logger                src/utils/logger
-//   - the notifier              src/utils/notifier
-//   - the dashboard broadcaster src/api/ws/broadcaster
+//   - the logger                src/utils/logger.ts
+//   - the notifier              src/utils/notifier.ts
+//   - the dashboard broadcaster src/api/ws/broadcaster.ts
 //   - relay HTTP                axios (bloXroute and the safety APIs, routed by URL)
 //   - the Telegram client       telegram, telegram/sessions, telegram/events
 //   - the clock                 vi.useFakeTimers, which needs no module mock
@@ -82,7 +82,7 @@
 // Runs on Node 26 or newer (.nvmrc); the floor is scripts/lib/nodeFloor.ts (plan 25-24).
 // Zero new npm deps: Node built-ins plus the installed typescript package.
 
-import './lib/requireNodeFloor';
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -95,7 +95,7 @@ import {
     resolveSpecifier,
     type ResolverOptions,
     type ViBindings,
-} from './check-vi-mock-paths';
+} from './check-vi-mock-paths.ts';
 
 export type RealpathViolationKind =
     | 'forbidden-mock'
@@ -143,9 +143,9 @@ const VI_EXPORTS = new Set(['vi', 'vitest']);
 
 /** The AC-02 list: label and the specifier that names it from the repo root. */
 const ALLOWED_MODULES: ReadonlyArray<readonly [label: string, specifier: string]> = [
-    ['logger', './src/utils/logger'],
-    ['notifier', './src/utils/notifier'],
-    ['broadcaster', './src/api/ws/broadcaster'],
+    ['logger', './src/utils/logger.ts'],
+    ['notifier', './src/utils/notifier.ts'],
+    ['broadcaster', './src/api/ws/broadcaster.ts'],
     ['relay HTTP (axios)', 'axios'],
     ['Telegram client (telegram)', 'telegram'],
     ['Telegram client (telegram/sessions)', 'telegram/sessions'],

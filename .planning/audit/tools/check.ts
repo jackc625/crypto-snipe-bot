@@ -74,7 +74,7 @@
 // stage and that render.ts is byte-deterministic, prints one line per case,
 // and exits 0 only if every case behaves as expected.
 
-import '../../../scripts/lib/requireNodeFloor';
+import '../../../scripts/lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
@@ -145,14 +145,14 @@ import {
     RegFile,
     Slice,
     Config,
-} from './lib';
-import { run as runSliceFiles } from './slice-files';
-import { run as runRender, mergedSweep } from './render';
-import { run as runSetTriage } from './set-triage';
-import { run as runSetRuling } from './set-ruling';
-import { scanFixedBugSource, sharedClaimTests, FIXED_BUG_DECL_PATH, FixedBugCall } from './fixed-bug-scan';
-import { validateProofRecord, judgeProofRecordFile, ProofFacts } from '../../../scripts/revert-proof';
-import { D120_ANCHOR, D120Switch, D120Facts, d120Switch, d120GitFacts, judgeD120Fix, judgePhase25Fix } from './d120';
+} from './lib.ts';
+import { run as runSliceFiles } from './slice-files.ts';
+import { run as runRender, mergedSweep } from './render.ts';
+import { run as runSetTriage } from './set-triage.ts';
+import { run as runSetRuling } from './set-ruling.ts';
+import { scanFixedBugSource, sharedClaimTests, FIXED_BUG_DECL_PATH, FixedBugCall } from './fixed-bug-scan.ts';
+import { validateProofRecord, judgeProofRecordFile, ProofFacts } from '../../../scripts/revert-proof.ts';
+import { D120_ANCHOR, D120Switch, D120Facts, d120Switch, d120GitFacts, judgeD120Fix, judgePhase25Fix } from './d120.ts';
 
 type Level = 'FAIL' | 'PENDING' | 'WARN';
 type Stage = 'partial' | 'triage' | 'consolidation' | 'final' | 'phase24';

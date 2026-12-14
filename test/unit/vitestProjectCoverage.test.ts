@@ -12,7 +12,7 @@
 import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import config from '../../vitest.config';
+import config from '../../vitest.config.ts';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 /** Vitest's default test-file naming: <name>.test|spec.<ts|js|mts|cts|mjs|cjs>[x]. */

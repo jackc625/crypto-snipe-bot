@@ -16,15 +16,15 @@
 
 import { expect } from 'vitest';
 import { MaxUint256, id, parseEther } from 'ethers';
-import { encodeResult, harnessState, revertReason, type Submitted } from '../../harness/chain';
-import { recordedAlerts, recordedLogs } from '../../harness/capture';
-import { createScenario, stepFor, stepUntilTrue, v3AmountOut, type Scenario } from '../../harness/world';
-import { heldPosition } from './AUD-API-001-dashboard-sell';
-import { buyAndMine, buyRow, listen, opEntries, refuseApproveAtBuy, subscribedTo, waitAntiRugArmed } from './AUD-EXIT-002-position';
-import { installSellPath } from './AUD-EXIT-001-sell-path';
-import { secondV2Launch, type SecondV2Launch } from './AUD-TX-002-two-tokens';
-import { secondLaunch, type SecondLaunch } from './AUD-TX-003-second-launch';
-import { missBundlesUntil } from './AUD-TX-002-lock';
+import { encodeResult, harnessState, revertReason, type Submitted } from '../../harness/chain.ts';
+import { recordedAlerts, recordedLogs } from '../../harness/capture.ts';
+import { createScenario, stepFor, stepUntilTrue, v3AmountOut, type Scenario } from '../../harness/world.ts';
+import { heldPosition } from './AUD-API-001-dashboard-sell.ts';
+import { buyAndMine, buyRow, listen, opEntries, refuseApproveAtBuy, subscribedTo, waitAntiRugArmed } from './AUD-EXIT-002-position.ts';
+import { installSellPath } from './AUD-EXIT-001-sell-path.ts';
+import { secondV2Launch, type SecondV2Launch } from './AUD-TX-002-two-tokens.ts';
+import { secondLaunch, type SecondLaunch } from './AUD-TX-003-second-launch.ts';
+import { missBundlesUntil } from './AUD-TX-002-lock.ts';
 
 function walletPublicSends(sc: Scenario, fromSubmit = 0): Submitted[] {
     const w = sc.wallet.address.toLowerCase();
@@ -193,7 +193,7 @@ export interface Dispatch {
 
 /** T's anti-rug exit through the real src/anti-rug/exitTrigger.ts dispatch. */
 export async function dispatchAntiRug(w: TwoTokenWorld): Promise<Dispatch> {
-    const { triggerAntiRugExit } = await import('../../../../src/anti-rug/exitTrigger');
+    const { triggerAntiRugExit } = await import('../../../../src/anti-rug/exitTrigger.ts');
     const from = w.sc.node.submitted.length;
     const at = Date.now();
     const alertFrom = recordedAlerts().length;
@@ -325,7 +325,7 @@ export async function heldTAndDeliberatePublic(overrides: Record<string, string>
 
 /** T's anti-rug exit through the real src/anti-rug/exitTrigger.ts dispatch. */
 export async function dispatchEthAntiRug(w: DeliberateWorld): Promise<Dispatch> {
-    const { triggerAntiRugExit } = await import('../../../../src/anti-rug/exitTrigger');
+    const { triggerAntiRugExit } = await import('../../../../src/anti-rug/exitTrigger.ts');
     const from = w.sc.node.submitted.length;
     const at = Date.now();
     const alertFrom = recordedAlerts().length;
@@ -479,7 +479,7 @@ export async function dispatchExit(
     feeTier: number | null,
     tradeId: number,
 ): Promise<Dispatch & { fromBroadcast: number }> {
-    const { triggerAntiRugExit } = await import('../../../../src/anti-rug/exitTrigger');
+    const { triggerAntiRugExit } = await import('../../../../src/anti-rug/exitTrigger.ts');
     const from = sc.node.submitted.length;
     const at = Date.now();
     const alertFrom = recordedAlerts().length;

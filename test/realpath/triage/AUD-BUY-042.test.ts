@@ -19,10 +19,10 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntil } from '../harness/world';
-import { BOOT_OVERRIDES, chainRoute, deployBootContracts, withRealBoot } from './fixtures/AUD-API-002-restart';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntil } from '../harness/world.ts';
+import { BOOT_OVERRIDES, chainRoute, deployBootContracts, withRealBoot } from './fixtures/AUD-API-002-restart.ts';
 
 describe('AUD-BUY-042: Start on a WebSocket chain whose owner holds no provider starts HTTP DEX pollers', () => {
     it(

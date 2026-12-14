@@ -9,7 +9,7 @@
 // because git may only be started from scripts/ (test/unit/rails/spawnSites.test.ts).
 
 import { describe, it, expect } from 'vitest';
-import { spawnRailedChild } from '../rails/spawnRailedChild';
+import { spawnRailedChild } from '../rails/spawnRailedChild.ts';
 
 const CASE_LETTERS = ['a', 'b', 'c', 'd', 'e', 'f'];
 

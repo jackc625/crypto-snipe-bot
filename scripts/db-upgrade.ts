@@ -75,22 +75,22 @@
 // Usage (one line, from the repo root, with the bot stopped):
 //   npm run db:upgrade -- --backup-root C:/Users/jackc/crypto-snipe-bot-backups
 
-import '../src/env/loadLegacyLogOrder';
+import '../src/env/loadLegacyLogOrder.ts';
 // Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
 // loader (src/env/loadEnv.ts), before any other module loads. It holds LOG_LEVEL back: before the loader
 // this script's logger read LOG_LEVEL before .env was loaded, so a LOG_LEVEL set only in .env stays ignored
 // (Phase 29, OD-10). Under Vitest the file is skipped (the loader's VITEST gate). .env loads before the
 // Node-floor refusal right below (plan 25-24, scripts/lib/nodeFloor.ts), which reads no env, so nothing it does changes.
-import './lib/requireNodeFloor';
+import './lib/requireNodeFloor.ts';
 import * as cp from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { computeAddress } from 'ethers';
-import { findRepoRoot } from '../src/utils/repoRoot';
-import { assertDbOpenable, canonicalDbPath, probeExistingDb, resolveDbPath } from '../src/utils/dbPath';
-import { CURRENT_SCHEMA_VERSION, finishLegacyJsonRename, pendingLegacyItems, type LegacyUpgradeResult } from '../src/utils/dbSchema';
-import { runUpgradeTransaction, UpgradeBeginError, UpgradeOwnerError } from '../src/utils/dbUpgrade';
+import { findRepoRoot } from '../src/utils/repoRoot.ts';
+import { assertDbOpenable, canonicalDbPath, probeExistingDb, resolveDbPath } from '../src/utils/dbPath.ts';
+import { CURRENT_SCHEMA_VERSION, finishLegacyJsonRename, pendingLegacyItems, type LegacyUpgradeResult } from '../src/utils/dbSchema.ts';
+import { runUpgradeTransaction, UpgradeBeginError, UpgradeOwnerError } from '../src/utils/dbUpgrade.ts';
 import {
     acquireProcessLock,
     defaultLockDir,
@@ -98,7 +98,7 @@ import {
     openDatabaseExclusively,
     ProcessLockError,
     refuseIfLegacyPerUserLockHeld,
-} from '../src/utils/processLock';
+} from '../src/utils/processLock.ts';
 
 /** The database no longer equals the backup just taken (thrown inside the upgrade's hold, so it rolls back). */
 class ChangedSinceBackupError extends Error {

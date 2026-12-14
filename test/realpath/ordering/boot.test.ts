@@ -55,11 +55,11 @@ import * as http from 'node:http';
 import * as net from 'node:net';
 import { describe, expect, it, vi } from 'vitest';
 import { id, parseEther } from 'ethers';
-import { encodeResult, FakeWebSocket } from '../harness/chain';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { createScenario, createTempDbFile, restartGraph, stepUntil, stepUntilTrue, useFixedClock, stepFor, type Scenario } from '../harness/world';
-import { fixedBug } from '../harness/fixedBug';
-import { buyAndMine, listen, subscribedTo, waitAntiRugArmed } from '../triage/fixtures/AUD-EXIT-002-position';
+import { encodeResult, FakeWebSocket } from '../harness/chain.ts';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { createScenario, createTempDbFile, restartGraph, stepUntil, stepUntilTrue, useFixedClock, stepFor, type Scenario } from '../harness/world.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { buyAndMine, listen, subscribedTo, waitAntiRugArmed } from '../triage/fixtures/AUD-EXIT-002-position.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Runtime code for a deployed contract (the checker and the allowlist lockers are contracts). */

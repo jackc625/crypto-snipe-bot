@@ -63,14 +63,14 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
-import { killProcessTree, REPO_ROOT, spawnRailedChild, spawnRailedChildAsync, type CliResult } from '../../rails/spawnRailedChild';
-import { migrateSchema } from '../../../src/utils/dbSchema';
-import { defaultLockDir } from '../../../src/utils/processLock';
-import { makeTempRepo } from '../../integration/fixtures/tempRepo';
-import { harnessState } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { sentinelWalletAddress, withSentinelWalletMutex } from '../harness/sentinelWalletMutex';
-import { describeRun, expectRailedLoopbackOnly, mainPlusWalHash, newCaseId, outputLines } from './fixtures/childCase';
+import { killProcessTree, REPO_ROOT, spawnRailedChild, spawnRailedChildAsync, type CliResult } from '../../rails/spawnRailedChild.ts';
+import { migrateSchema } from '../../../src/utils/dbSchema.ts';
+import { defaultLockDir } from '../../../src/utils/processLock.ts';
+import { makeTempRepo } from '../../integration/fixtures/tempRepo.ts';
+import { harnessState } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { sentinelWalletAddress, withSentinelWalletMutex } from '../harness/sentinelWalletMutex.ts';
+import { describeRun, expectRailedLoopbackOnly, mainPlusWalHash, newCaseId, outputLines } from './fixtures/childCase.ts';
 
 // Real timers, captured when this module loads (no scenario runs here, so they are the real ones).
 const REAL_SET_TIMEOUT: (cb: () => void, ms: number) => unknown = globalThis.setTimeout;

@@ -33,10 +33,10 @@ import { Interface, Wallet, ethers, formatUnits, getAddress, getCreate2Address, 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { REVERT_EMPTY, encodeResult, harnessState, labelAddress, revertReason, revertWith, type FakeLog, type HttpHandler } from '../../harness/chain';
-import { stepUntilTrue, v2AmountOut, type Scenario } from '../../harness/world';
-import { decodeSellRaw } from './AUD-EXIT-001-sell-path';
-import { subscribedTo } from './AUD-EXIT-002-position';
+import { REVERT_EMPTY, encodeResult, harnessState, labelAddress, revertReason, revertWith, type FakeLog, type HttpHandler } from '../../harness/chain.ts';
+import { stepUntilTrue, v2AmountOut, type Scenario } from '../../harness/world.ts';
+import { decodeSellRaw } from './AUD-EXIT-001-sell-path.ts';
+import { subscribedTo } from './AUD-EXIT-002-position.ts';
 
 const V2_ROUTER = new Interface([
     'function addLiquidityETH(address token, uint256 amountTokenDesired, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline) payable returns (uint256 amountToken, uint256 amountETH, uint256 liquidity)',

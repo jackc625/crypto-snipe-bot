@@ -80,7 +80,7 @@
 //
 // Never reads .env, never opens data/ and loads no native module. Node built-ins only.
 
-import '../../../scripts/lib/requireNodeFloor';
+import '../../../scripts/lib/requireNodeFloor.ts';
 import * as cp from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';

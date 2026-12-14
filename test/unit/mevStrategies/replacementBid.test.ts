@@ -5,8 +5,8 @@
 // maxFeePerGas; legacy: the gas price by the total ceiling); a cap that leaves a field under the bump is
 // 'below-bump'. The real-path legacy proof is test/realpath/triage/AUD-TX-018.test.ts.
 import { describe, it, expect } from 'vitest';
-import { replacementBid, attemptBid } from '../../../src/utils/mevStrategies/reconciliation';
-import { ReplacementBelowBumpError } from '../../../src/utils/mevStrategies/types';
+import { replacementBid, attemptBid } from '../../../src/utils/mevStrategies/reconciliation.ts';
+import { ReplacementBelowBumpError } from '../../../src/utils/mevStrategies/types.ts';
 
 const G = 1_000_000_000n;
 const WIDE = { tipWei: 1_000n * G, totalWei: 1_000n * G };

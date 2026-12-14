@@ -18,7 +18,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { spawnRailedChild } from '../../rails/spawnRailedChild';
+import { spawnRailedChild } from '../../rails/spawnRailedChild.ts';
 
 const PROBE = 'test/rails/probes/ledgerPidReuseProbe.cjs';
 const CHILD_MS = 30_000;

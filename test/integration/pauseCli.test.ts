@@ -29,8 +29,8 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vites
 import * as http from 'node:http';
 import * as net from 'node:net';
 import axios from 'axios';
-import { spawnRailedChild } from '../rails/spawnRailedChild';
-import { CLI_TEST_TIMEOUT_MS, closedPort, dialed, runCliScript, runDefaultUrlCase, type CliScript } from './fixtures/cliDefaultUrl';
+import { spawnRailedChild } from '../rails/spawnRailedChild.ts';
+import { CLI_TEST_TIMEOUT_MS, closedPort, dialed, runCliScript, runDefaultUrlCase, type CliScript } from './fixtures/cliDefaultUrl.ts';
 
 // Hoisted module-scope spies. vitest.config.ts has mockReset:true which wipes
 // vi.fn() impls between tests — Plan 20-04 cascade-fix precedent.
@@ -39,7 +39,7 @@ const clearPauseStateRunSpy = vi.fn();
 const getPauseStateGetSpy = vi.fn();
 const broadcastSpy = vi.fn();
 
-vi.mock('../../src/utils/db', () => ({
+vi.mock('../../src/utils/db.ts', () => ({
     db: {
         prepare: vi.fn().mockReturnValue({ get: vi.fn(), all: vi.fn(), run: vi.fn() }),
     },
@@ -49,20 +49,20 @@ vi.mock('../../src/utils/db', () => ({
     forceWalCheckpoint: vi.fn(),
 }));
 
-vi.mock('../../src/api/ws/broadcaster', () => ({
+vi.mock('../../src/api/ws/broadcaster.ts', () => ({
     broadcast: broadcastSpy,
     addClient: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(0),
 }));
 
-vi.mock('../../src/utils/exitManager', () => ({
+vi.mock('../../src/utils/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
     clearAllTimersForToken: vi.fn(),
 }));
 
-vi.mock('../../src/exitEngine', () => ({
+vi.mock('../../src/exitEngine.ts', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     executeFullSell: vi.fn(),
     exitConfig: {
@@ -73,7 +73,7 @@ vi.mock('../../src/exitEngine', () => ({
     },
 }));
 
-vi.mock('../../src/utils/logger', () => ({
+vi.mock('../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -108,9 +108,9 @@ describe('npm run pause / resume CLI HTTP flow (OPS-LIVE-11)', () => {
 
         const express = (await import('express')).default;
         const cookieParser = (await import('cookie-parser')).default;
-        const { authRoutes } = await import('../../src/api/routes/auth');
-        const { controlRoutes } = await import('../../src/api/routes/controls');
-        const { authMiddleware } = await import('../../src/api/middleware/auth');
+        const { authRoutes } = await import('../../src/api/routes/auth.ts');
+        const { controlRoutes } = await import('../../src/api/routes/controls.ts');
+        const { authMiddleware } = await import('../../src/api/middleware/auth.ts');
 
         const app = express();
         app.use(express.json());

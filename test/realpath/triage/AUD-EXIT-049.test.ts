@@ -67,15 +67,15 @@
 
 import { describe, expect, it } from 'vitest';
 import { MaxUint256 } from 'ethers';
-import { recordedLogs } from '../harness/capture';
-import { encodeResult, type HoldHandle, type Submitted } from '../harness/chain';
-import { holdDbWriteLock } from '../harness/dbWriteLock';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, createTempDbFile, stepFor, stepUntilTrue, v3AmountOut, type Scenario } from '../harness/world';
-import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { foreignTrade, installSellPath } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyAndMine, buyRow, listen, opEntries, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { secondV2Launch } from './fixtures/AUD-TX-002-two-tokens';
+import { recordedLogs } from '../harness/capture.ts';
+import { encodeResult, type HoldHandle, type Submitted } from '../harness/chain.ts';
+import { holdDbWriteLock } from '../harness/dbWriteLock.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, createTempDbFile, stepFor, stepUntilTrue, v3AmountOut, type Scenario } from '../harness/world.ts';
+import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { foreignTrade, installSellPath } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { buyAndMine, buyRow, listen, opEntries, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { secondV2Launch } from './fixtures/AUD-TX-002-two-tokens.ts';
 import {
     RUG,
     TAKEOVER_WINDOW_MS,
@@ -88,7 +88,7 @@ import {
     seenAt,
     senderOf,
     uBuySends,
-} from './fixtures/AUD-TX-036-takeover';
+} from './fixtures/AUD-TX-036-takeover.ts';
 
 /** A held, armed V3 position of the scenario token T on BSC, on a temp database file (its router allowance in place). */
 async function heldTOnFile(file: string, overrides: Record<string, string> = {}): Promise<{ sc: Scenario<'v3'>; tradeId: number }> {

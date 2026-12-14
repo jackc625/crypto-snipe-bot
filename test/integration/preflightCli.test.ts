@@ -27,7 +27,7 @@ import { afterEach, describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { spawnRailedChild, type CliResult } from '../rails/spawnRailedChild';
+import { spawnRailedChild, type CliResult } from '../rails/spawnRailedChild.ts';
 
 const PROBE = 'test/integration/fixtures/loadedModulesProbe.ts';
 const tempDirs: string[] = [];

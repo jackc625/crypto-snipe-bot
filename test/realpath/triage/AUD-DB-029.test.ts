@@ -17,8 +17,8 @@
 // (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { collectEnvProblems, readChainEnvNumber } from '../../../src/utils/envNumber';
-import { fixedBug } from '../harness/fixedBug';
+import { collectEnvProblems, readChainEnvNumber } from '../../../src/utils/envNumber.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
 
 describe('AUD-DB-029: ANTIRUG_LP_REMOVAL_PCT=100 is accepted and turns off anti-rug signal 1', () => {
     it('an LP-removal threshold of 100 is refused and reported', (ctx) => {

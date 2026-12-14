@@ -24,11 +24,11 @@
 
 import { describe, expect, it } from 'vitest';
 import { Transaction } from 'ethers';
-import { fixedBug } from '../harness/fixedBug';
-import { stepFor } from '../harness/world';
-import { sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
-import { opEntries } from './fixtures/AUD-EXIT-002-position';
-import { ETH_BLOCK_MS, dispatchEthAntiRug, driveEth, heldTAndDeliberatePublic } from './fixtures/AUD-TX-036-takeover';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { stepFor } from '../harness/world.ts';
+import { sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { ETH_BLOCK_MS, dispatchEthAntiRug, driveEth, heldTAndDeliberatePublic } from './fixtures/AUD-TX-036-takeover.ts';
 
 /** The fixed fake time the case drives after the lender mines. */
 const AFTER_LENDER_MS = 150_000;

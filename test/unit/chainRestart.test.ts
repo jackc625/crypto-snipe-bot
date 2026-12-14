@@ -22,12 +22,12 @@ vi.mock('ethers', async () => {
 });
 
 // Mock txManager.ts
-vi.mock('../../src/utils/txManager', () => ({
+vi.mock('../../src/utils/txManager.ts', () => ({
     createMevStrategy: vi.fn(),
 }));
 
-import { getWsOwner, getWsProvider, type WsSubscriber } from '../../src/utils/provider';
-import { createMevStrategy } from '../../src/utils/txManager';
+import { getWsOwner, getWsProvider, type WsSubscriber } from '../../src/utils/provider.ts';
+import { createMevStrategy } from '../../src/utils/txManager.ts';
 
 /** A DEX subscriber double that counts its attaches and detaches (the onRestart re-registration). */
 function dexSubscriber(name: string, counts: { attach: number; detach: number }): WsSubscriber {

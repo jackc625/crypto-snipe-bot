@@ -28,9 +28,9 @@ const core = createRequire(__filename)('../core.cjs') as {
 
 // test/rails/probes/ is three levels below the repo root.
 const TARGETS: Record<string, () => Promise<unknown>> = {
-    loader: () => import('../../../src/env/load'),
-    config: () => import('../../../src/config'),
-    notifier: () => import('../../../src/utils/notifier'),
+    loader: () => import('../../../src/env/load.ts'),
+    config: () => import('../../../src/config.ts'),
+    notifier: () => import('../../../src/utils/notifier.ts'),
 };
 
 async function run(): Promise<void> {

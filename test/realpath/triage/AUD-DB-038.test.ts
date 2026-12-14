@@ -27,10 +27,10 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
-import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
-import { harnessState } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { newCaseId } from './fixtures/crashRun';
+import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild.ts';
+import { harnessState } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { newCaseId } from './fixtures/crashRun.ts';
 
 const FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'dbProbeChild.ts');
 const CHILD_TIMEOUT_MS = 60_000;

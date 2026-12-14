@@ -51,16 +51,16 @@
 
 import { describe, expect, it } from 'vitest';
 import { getAddress, Interface } from 'ethers';
-import { encodeResult, revertWith, type Submitted } from '../harness/chain';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntil, v2AmountOut, v3AmountOut, type Scenario } from '../harness/world';
-import { floorFromQuote } from '../../../src/utils/minOut';
-import { driveChain, heldPosition, openDashboard, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
-import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
-import { buyAndMine, buyRow, listen, opEntries, refuseApproveAtBuy, subscribedTo, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { decodeSellRaw, installSellPath, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
-import { secondV2Launch } from './fixtures/AUD-TX-002-two-tokens';
+import { encodeResult, revertWith, type Submitted } from '../harness/chain.ts';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntil, v2AmountOut, v3AmountOut, type Scenario } from '../harness/world.ts';
+import { floorFromQuote } from '../../../src/utils/minOut.ts';
+import { driveChain, heldPosition, openDashboard, sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
+import { buyAndMine, buyRow, listen, opEntries, refuseApproveAtBuy, subscribedTo, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { decodeSellRaw, installSellPath, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { secondV2Launch } from './fixtures/AUD-TX-002-two-tokens.ts';
 import {
     emergencyJobDriven,
     GWEI,
@@ -76,7 +76,7 @@ import {
     senderOf,
     settleTestTx,
     startRequest,
-} from './fixtures/AUD-API-004-emergency';
+} from './fixtures/AUD-API-004-emergency.ts';
 
 const CHECKER_V2 = new Interface(['error RoundtripResult(uint256 buyTaxBps, uint256 sellTaxBps, uint8 status)']);
 /** MEV_SELL_ANTIRUG_SLIPPAGE_PCT (15) in basis points. */
@@ -133,7 +133,7 @@ const RUG = {
 
 /** Dispatch the real anti-rug exit of one position through exitTrigger.ts (as AUD-EXIT-004.test.ts does). */
 async function dispatchAntiRug(sc: Scenario, dex: Scenario['dex'], token: string, feeTier: number | null, tradeId: number) {
-    const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+    const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger.ts');
     let result: boolean | 'threw' | undefined;
     triggerAntiRugExit(sc.ctx, dex, token, feeTier, { kind: 'trade', tradeId }, RUG).then(
         (v) => (result = v),
@@ -157,7 +157,7 @@ async function blocksAt(sc: Scenario, pred: () => boolean, windowMs: number, bas
 
 /** The graph's own getStuckWallets (the graph loaded its own module instances). */
 async function stuckWallets(): Promise<() => Array<{ nonce: number; takeoverBlocked: boolean; ownerOp: string }>> {
-    const m = await import('../../../src/utils/nonceAuthority');
+    const m = await import('../../../src/utils/nonceAuthority.ts');
     return () => m.getStuckWallets() as Array<{ nonce: number; takeoverBlocked: boolean; ownerOp: string }>;
 }
 

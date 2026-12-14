@@ -23,8 +23,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as ts from 'typescript';
-import { loadRepoModules, moduleExporting, resolveSpecifier, type RepoModule } from '../../helpers/sourceGraph';
-import { checkSpawnLimits, REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
+import { loadRepoModules, moduleExporting, resolveSpecifier, type RepoModule } from '../../helpers/sourceGraph.ts';
+import { checkSpawnLimits, REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild.ts';
 
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 120_000;

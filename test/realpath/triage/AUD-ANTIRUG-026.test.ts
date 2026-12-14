@@ -33,9 +33,9 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntil, stepUntilTrue } from '../harness/world';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntil, stepUntilTrue } from '../harness/world.ts';
 
 /** Step the fake clock through `ms` in `stepMs` steps; return the first error a timer callback threw. */
 async function stepCatching(ms: number, stepMs: number): Promise<string | null> {

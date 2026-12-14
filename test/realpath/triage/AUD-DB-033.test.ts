@@ -25,11 +25,11 @@
 // (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { collectEnvProblems } from '../../../src/utils/envNumber';
-import { buildReconcileConfig } from '../../../src/utils/mevStrategies/reconciliation';
-import { bundleTargetBlocks } from '../../../src/utils/mevStrategies/flashbots';
-import type { StrategyChainConfig } from '../../../src/utils/mevStrategies/types';
-import { fixedBug } from '../harness/fixedBug';
+import { collectEnvProblems } from '../../../src/utils/envNumber.ts';
+import { buildReconcileConfig } from '../../../src/utils/mevStrategies/reconciliation.ts';
+import { bundleTargetBlocks } from '../../../src/utils/mevStrategies/flashbots.ts';
+import type { StrategyChainConfig } from '../../../src/utils/mevStrategies/types.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
 
 const G = 1_000_000_000n;
 // The ETH chain's shipped tip schedule (src/chainRegistry.ts defaults), as the registry builds it.

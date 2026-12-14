@@ -43,19 +43,19 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { harnessState, encodeResult, type Submitted } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
-import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
+import { harnessState, encodeResult, type Submitted } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path.ts';
 // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): approve-at-buy would take the wallet lock and, once
 // landed, a block at the buy's next nonce (pinning the buy's block against the reorgs made here); these
 // tests are not about it, so refuseApproveAtBuy makes it fail at once (contained and alerted; the alert
 // names no reorg), while the buy is still the wallet's last transaction and nothing else holds the lock.
-import { buyAndMine, buyRow, exitStateRow, listen, opEntries, opLogged, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
-import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
+import { buyAndMine, buyRow, exitStateRow, listen, opEntries, opLogged, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
+import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock.ts';
 
 function registeredWithAntiRug(sc: Scenario, tradeId: number): boolean {
     return sc.graph.registry.getRegisteredPositions(sc.chain).some((p) => p.tradeId === tradeId);

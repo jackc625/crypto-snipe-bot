@@ -6,7 +6,7 @@
 // the script is a separate program with its own process.exit paths.
 
 import { describe, it, expect } from 'vitest';
-import { spawnRailedChild } from '../rails/spawnRailedChild';
+import { spawnRailedChild } from '../rails/spawnRailedChild.ts';
 
 // m, n and o: the optional .bot-state.json.bak cases plan 25-03 added to the self-check
 // (absent, a directory, a link at that path).

@@ -2,10 +2,10 @@
 // Health endpoint tests: 200 ok when connected, 503 degraded when disconnected.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
-import { createMockChainContext, createDisconnectedChainContext } from '../../fixtures/api.fixtures';
+import { createMockChainContext, createDisconnectedChainContext } from '../../fixtures/api.fixtures.ts';
 
 // Mock db module to avoid SQLite initialization in tests
-vi.mock('../../../src/utils/db', () => ({
+vi.mock('../../../src/utils/db.ts', () => ({
     getOpenPositionCount: { get: () => ({ count: 3 }) },
     getTotalExposure: { get: () => ({ total: 0.15 }) },
     getPnL: () => [{ realized_pnl: 0.05 }, { realized_pnl: -0.02 }],
@@ -14,7 +14,7 @@ vi.mock('../../../src/utils/db', () => ({
 // Mock riskManager
 // Plan 24-28 Task 3 (AUD-API-025, AUD-API-027): the 24 h P&L is the sell-side events of the window (pnlEvents),
 // per native currency (nativeCurrencyOf).
-vi.mock('../../../src/riskManager', () => ({
+vi.mock('../../../src/riskManager.ts', () => ({
     getPortfolioExposure: () => ({ total: 0.15, byChain: { eth: 0.15 }, byCurrency: { ETH: 0.15 } }),
     pnlEvents: () => [
         { sellTime: 1, sellId: 1, chain: 'eth', token: '0xa', action: 'sell', pnlWei: 50_000_000_000_000_000n },
@@ -24,8 +24,8 @@ vi.mock('../../../src/riskManager', () => ({
 }));
 
 // Dynamic import after mocks
-const { healthRoutes, healthDetailRoutes } = await import('../../../src/api/routes/health');
-const nonceAuthority = await import('../../../src/utils/nonceAuthority');
+const { healthRoutes, healthDetailRoutes } = await import('../../../src/api/routes/health.ts');
+const nonceAuthority = await import('../../../src/utils/nonceAuthority.ts');
 
 /**
  * Helper: create an Express app with healthRoutes mounted,

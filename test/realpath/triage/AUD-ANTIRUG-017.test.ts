@@ -24,10 +24,10 @@
 // knownBug `correct` byte for byte, and each later pin of the buggy shape has its counterpart.
 
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario } from '../harness/world';
-import { BOOT_OVERRIDES, deployBootContracts } from './fixtures/AUD-API-002-restart';
-import { bootOnce } from './fixtures/AUD-ANTIRUG-017-boot';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario } from '../harness/world.ts';
+import { BOOT_OVERRIDES, deployBootContracts } from './fixtures/AUD-API-002-restart.ts';
+import { bootOnce } from './fixtures/AUD-ANTIRUG-017-boot.ts';
 
 /** The scenario's build: refused (the error message) or built, with the anti-rug value it read. */
 async function buildWith(

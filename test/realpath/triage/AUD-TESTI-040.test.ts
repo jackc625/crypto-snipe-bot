@@ -30,8 +30,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { REALPATH_CONFIG, REALPATH_ROOT, scanRealpathTree } from '../../../scripts/check-realpath-mocks';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { REALPATH_CONFIG, REALPATH_ROOT, scanRealpathTree } from '../../../scripts/check-realpath-mocks.ts';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 const GATE_TEST = path.join(REPO_ROOT, 'test', 'unit', 'realpathMockGate.test.ts');

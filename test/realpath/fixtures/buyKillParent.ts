@@ -20,9 +20,9 @@
 
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { harnessState, isRelayHttpReply, nextSeq } from '../harness/chain';
-import type { Scenario } from '../harness/world';
-import { killProcessTree, spawnRailedChildAsync } from '../../rails/spawnRailedChild';
+import { harnessState, isRelayHttpReply, nextSeq } from '../harness/chain.ts';
+import type { Scenario } from '../harness/world.ts';
+import { killProcessTree, spawnRailedChildAsync } from '../../rails/spawnRailedChild.ts';
 
 // Real timers, captured when this module loads (before any scenario installs the fake clock).
 const REAL_SET_TIMEOUT: (cb: () => void, ms: number) => unknown = globalThis.setTimeout;

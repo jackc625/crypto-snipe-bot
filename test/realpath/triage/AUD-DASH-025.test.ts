@@ -26,11 +26,11 @@
 
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { dashboardSource, nodesUnder, variableInit } from './fixtures/AUD-DASH-012-dashboard-source';
-import { evalNode, jsxText } from './fixtures/AUD-DASH-016-dashboard-eval';
-import { failedHeldBadge, positionRowKey } from '../../../dashboard/src/lib/positionRows';
-import type { LivePosition } from '../../../src/api/helpers/positions';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { dashboardSource, nodesUnder, variableInit } from './fixtures/AUD-DASH-012-dashboard-source.ts';
+import { evalNode, jsxText } from './fixtures/AUD-DASH-016-dashboard-eval.ts';
+import { failedHeldBadge, positionRowKey } from '../../../dashboard/src/lib/positionRows.ts';
+import type { LivePosition } from '../../../src/api/helpers/positions.ts';
 
 const TOKEN = '0x1111111111111111111111111111111111111111';
 

@@ -46,11 +46,11 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Interface, Wallet, ethers, getAddress } from 'ethers';
-import { harnessState } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { runRailedChildToEnd, serveLoopback, type ChildRun } from '../harness/loopback';
-import { createScenario, createTempDbFile } from '../harness/world';
-import { buyAndMine, buyRow, listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { harnessState } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { runRailedChildToEnd, serveLoopback, type ChildRun } from '../harness/loopback.ts';
+import { createScenario, createTempDbFile } from '../harness/world.ts';
+import { buyAndMine, buyRow, listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 120_000;

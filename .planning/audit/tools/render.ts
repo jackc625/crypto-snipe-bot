@@ -15,7 +15,7 @@
 //           22-29 render and commit the canonical files.
 // Exit 0 written, 1 a register file is unreadable (run check.ts), 2 crash/usage.
 
-import '../../../scripts/lib/requireNodeFloor';
+import '../../../scripts/lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
@@ -39,7 +39,7 @@ import {
     LIFECYCLE_TEXT,
     RegFile,
     Slice,
-} from './lib';
+} from './lib.ts';
 
 const SPEC = { root: 'string', repo: 'string', out: 'string', help: 'bool' } as const;
 

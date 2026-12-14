@@ -3,7 +3,7 @@
 // Returns objects with vi.fn() mocks matching ethers v6 provider/contract API.
 
 import { vi } from 'vitest';
-import { withL1FeeOracle } from './strategyChain';
+import { withL1FeeOracle } from './strategyChain.ts';
 
 /**
  * Create a mock ethers v6 JsonRpcProvider with sensible defaults.

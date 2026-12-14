@@ -23,10 +23,10 @@ import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
-import { runR9 } from '../../../scripts/check-real-db-migration';
-import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema';
-import { fixedBug } from '../harness/fixedBug';
-import { tempFolder } from './fixtures/childCase';
+import { runR9 } from '../../../scripts/check-real-db-migration.ts';
+import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { tempFolder } from './fixtures/childCase.ts';
 
 describe('AUD-SCRIPTS-019: the R9 work-folder sweep and a concurrent run', () => {
     it("R9 leaves alone a work folder whose pid is a live process (another run's working copy)", (ctx) => {

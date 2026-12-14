@@ -37,13 +37,13 @@
 // Node built-ins plus the two fork helpers (test/fork/helpers/forkRpcUrl.ts, redactForkUrl.ts, both
 // free of runtime imports); nothing from src/ is imported.
 
-import './lib/requireNodeFloor';
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
-import { hasForkRpcUrl, resolveForkRpcUrl } from '../test/fork/helpers/forkRpcUrl';
-import { containsForkSecret, forkUrlSecrets } from '../test/fork/helpers/redactForkUrl';
+import { hasForkRpcUrl, resolveForkRpcUrl } from '../test/fork/helpers/forkRpcUrl.ts';
+import { containsForkSecret, forkUrlSecrets } from '../test/fork/helpers/redactForkUrl.ts';
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 

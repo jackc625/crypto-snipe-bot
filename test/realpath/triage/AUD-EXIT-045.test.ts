@@ -21,16 +21,16 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, it } from 'vitest';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepUntil, type Scenario } from '../harness/world';
-import { collectEnvProblems, readEnvNumber } from '../../../src/utils/envNumber';
-import { floorFromQuote } from '../../../src/utils/minOut';
-import { driveChain, heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
-import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
-import { opEntries } from './fixtures/AUD-EXIT-002-position';
-import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
-import { openEmergencyDash } from './fixtures/AUD-API-004-emergency';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepUntil, type Scenario } from '../harness/world.ts';
+import { collectEnvProblems, readEnvNumber } from '../../../src/utils/envNumber.ts';
+import { floorFromQuote } from '../../../src/utils/minOut.ts';
+import { driveChain, heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
+import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { openEmergencyDash } from './fixtures/AUD-API-004-emergency.ts';
 
 /** What a read gave: its value, or `refused <key>` when it threw an error carrying a key. */
 function readOrRefusal<T>(read: () => T): T | string {

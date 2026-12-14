@@ -34,7 +34,7 @@
 // os.tmpdir() (the reach markers), removed after each run. Importing this module runs nothing:
 // main() runs only when the file is executed directly (require.main === module).
 
-import './lib/requireNodeFloor';
+import './lib/requireNodeFloor.ts';
 import { spawnSync } from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
@@ -50,7 +50,7 @@ import {
     type MutantEdit,
     type MutantRun,
     type WiringMutantRow,
-} from './red-proof-conversions';
+} from './red-proof-conversions.ts';
 
 export const WIRING_TEST = 'test/integration/anti-rug/botWiring.test.ts';
 const PROJECT = 'integration';

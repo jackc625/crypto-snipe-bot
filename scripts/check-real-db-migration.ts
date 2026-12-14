@@ -71,7 +71,7 @@
 //
 // Exit codes: 0 pass, 1 fail (an assertion, an unverified backup, a missing refusal), 2 usage or wrong Node.
 
-import './lib/requireNodeFloor';
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -79,10 +79,10 @@ import * as cp from 'child_process';
 import { createHash, randomBytes } from 'crypto';
 import Database from 'better-sqlite3';
 import { ethers } from 'ethers';
-import { migrateSchema, CURRENT_SCHEMA_VERSION, normalizeLegacyMainnetRowsOn } from '../src/utils/dbSchema';
-import { runUpgradeTransaction } from '../src/utils/dbUpgrade';
-import { assertDbOpenable, type DbProbe, type OpenableCheckOptions } from '../src/utils/dbPath';
-import { isSecretSettingName } from '../src/utils/envNumber';
+import { migrateSchema, CURRENT_SCHEMA_VERSION, normalizeLegacyMainnetRowsOn } from '../src/utils/dbSchema.ts';
+import { runUpgradeTransaction } from '../src/utils/dbUpgrade.ts';
+import { assertDbOpenable, type DbProbe, type OpenableCheckOptions } from '../src/utils/dbPath.ts';
+import { isSecretSettingName } from '../src/utils/envNumber.ts';
 
 class UsageError extends Error {}
 
@@ -1588,7 +1588,7 @@ export async function runPreflightRehearsal(
         const versionBefore = held.pragma('data_version', { simple: true });
         const hashBefore = mainPlusWal();
 
-        const rails = await import('../test/rails/spawnRailedChild');
+        const rails = await import('../test/rails/spawnRailedChild.ts');
         const run = rails.spawnRailedChild(process.execPath, [path.join(REPO_ROOT, 'scripts', 'preflight.ts')], {
             cwd: work,
             withVitestEnv: false,

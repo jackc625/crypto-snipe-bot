@@ -28,13 +28,13 @@ const getExitStateGet = vi.fn();
 // Plan 24-12 Task 12 (AUD-EXIT-009, OD-54, D-04, D-05): the exit approvals and the public fallback sell settle
 // through the bounded settle helper; this file's stub sends are modelled by their stub wait(), exactly what
 // the old `await tx.wait()` read (test/helpers/exitSettleStub.ts). Every other settle is the real helper.
-vi.mock('../../../src/utils/txSettle', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle')>('../../../src/utils/txSettle');
-    const { exitSettleStub } = await import('../../helpers/exitSettleStub');
+vi.mock('../../../src/utils/txSettle.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle.ts')>('../../../src/utils/txSettle.ts');
+    const { exitSettleStub } = await import('../../helpers/exitSettleStub.ts');
     return { ...actual, settleUnderLock: exitSettleStub(actual.settleUnderLock as unknown as (...a: unknown[]) => Promise<unknown>) };
 });
 
-vi.mock('../../../src/utils/db', () => ({
+vi.mock('../../../src/utils/db.ts', () => ({
     db: {},
     insertTrade: { run: vi.fn() },
     // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -68,12 +68,12 @@ vi.mock('../../../src/utils/db', () => ({
     getTradeIdForPendingToken: { get: vi.fn() },
 }));
 
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: { child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }) },
 }));
 
 // Config WITH a partial tier so the poll tick triggers a partial sell (2x:50%).
-vi.mock('../../../src/config', () => ({
+vi.mock('../../../src/config.ts', () => ({
     CONFIG: {
         trailingStopPct: 15,
         trailingMinPct: 5,
@@ -89,7 +89,7 @@ vi.mock('../../../src/config', () => ({
     },
 }));
 
-vi.mock('../../../src/utils/exitManager', () => ({
+vi.mock('../../../src/utils/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
@@ -102,12 +102,12 @@ vi.mock('../../../src/utils/exitManager', () => ({
 }));
 
 // REAL withNonceLock (the partial submit serializes through it). NOT mocked.
-vi.mock('../../../src/utils/nonceAuthority', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/nonceAuthority')>('../../../src/utils/nonceAuthority');
+vi.mock('../../../src/utils/nonceAuthority.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/utils/nonceAuthority.ts')>('../../../src/utils/nonceAuthority.ts');
     return { ...actual };
 });
 
-vi.mock('../../../src/utils/notifier', () => ({ sendCtxAlert: vi.fn() }));
+vi.mock('../../../src/utils/notifier.ts', () => ({ sendCtxAlert: vi.fn() }));
 
 // sendTxWithRetry: controllable. Default a slow (never-resolving-in-cycle) submit
 // to prove the poll tick does NOT block on it.
@@ -116,12 +116,12 @@ let sendImpl: () => Promise<string> = () =>
         /* never */
     });
 const sendTxWithRetryMock = vi.fn(() => sendImpl());
-vi.mock('../../../src/utils/txManager', () => ({ sendTxWithRetry: sendTxWithRetryMock }));
+vi.mock('../../../src/utils/txManager.ts', () => ({ sendTxWithRetry: sendTxWithRetryMock }));
 
-vi.mock('../../../src/utils/receiptDecoder', () => ({
+vi.mock('../../../src/utils/receiptDecoder.ts', () => ({
     decodeReceipt: vi.fn().mockResolvedValue({ amountOut: '1', gasCost: '1', blockNumber: 1 }),
 }));
-vi.mock('../../../src/anti-rug/registry', () => ({ unregisterAntiRugPosition: vi.fn() }));
+vi.mock('../../../src/anti-rug/registry.ts', () => ({ unregisterAntiRugPosition: vi.fn() }));
 
 const priceState = { amountOut: 1000n };
 vi.mock('ethers', async () => {
@@ -233,7 +233,7 @@ describe('Phase 21.2 / WR-06 — partial sell is decoupled from the poll tick (o
         // never-resolving sendTxWithRetry, the cycle would never even emit its log.
         // Import before installing the spy: Vitest 5 calls performance.now() while importing
         // and would use up the first faked value.
-        const mod = await import('../../../src/exitEngine');
+        const mod = await import('../../../src/exitEngine.ts');
         let i = 0;
         const seq = [0, 20];
         perfSpy = vi.spyOn(performance, 'now').mockImplementation(() => {
@@ -267,7 +267,7 @@ describe('Phase 21.2 / WR-06 — partial sell is decoupled from the poll tick (o
         expect(sendTxWithRetryMock).toHaveBeenCalledTimes(1);
 
         // Clear the registered interval so the fake clock has nothing pending.
-        const exitMgr = await import('../../../src/utils/exitManager');
+        const exitMgr = await import('../../../src/utils/exitManager.ts');
         for (const c of (exitMgr.registerExitMonitor as ReturnType<typeof vi.fn>).mock.calls) {
             clearInterval(c[2] as ReturnType<typeof setInterval>);
         }
@@ -275,7 +275,7 @@ describe('Phase 21.2 / WR-06 — partial sell is decoupled from the poll tick (o
 
     it('the interval stays ARMED after a partial trigger (poll returns continue, not exited)', async () => {
         perfSpy = vi.spyOn(performance, 'now').mockReturnValue(0);
-        const mod = await import('../../../src/exitEngine');
+        const mod = await import('../../../src/exitEngine.ts');
         const { ctx, log } = buildCtx();
         await mod.resumeExitMonitor(
             ctx as Parameters<typeof mod.resumeExitMonitor>[0],
@@ -294,7 +294,7 @@ describe('Phase 21.2 / WR-06 — partial sell is decoupled from the poll tick (o
         expect(first).toBeGreaterThanOrEqual(1);
         expect(second).toBeGreaterThan(first); // timer still armed → another cycle ran
 
-        const exitMgr = await import('../../../src/utils/exitManager');
+        const exitMgr = await import('../../../src/utils/exitManager.ts');
         for (const c of (exitMgr.registerExitMonitor as ReturnType<typeof vi.fn>).mock.calls) {
             clearInterval(c[2] as ReturnType<typeof setInterval>);
         }

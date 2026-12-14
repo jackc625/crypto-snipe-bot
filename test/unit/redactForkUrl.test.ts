@@ -5,7 +5,7 @@
 // that the output holds no "SENTINEL", whatever form the URL or one of its parts takes.
 
 import { describe, it, expect } from 'vitest';
-import { redactForkSecret, redactForkError, createForkRedactor } from '../fork/helpers/redactForkUrl';
+import { redactForkSecret, redactForkError, createForkRedactor } from '../fork/helpers/redactForkUrl.ts';
 
 const URL_ = 'https://user:SENTINELPASS@rpc.example.test/v2/SENTINELKEY0123456789?apikey=SENTINELQ&x=1';
 const KEY = 'SENTINELKEY0123456789';

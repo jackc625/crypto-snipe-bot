@@ -84,8 +84,8 @@ process.env.SNIPE_COOLDOWN_MS = '0';
 process.env.DAILY_LOSS_PCT = '99';
 process.env.MAX_TOTAL_EXPOSURE = '1000';
 
-import { requireRealMainnetGate, FORK_ONLY_TEST_KEY } from './helpers/realMainnetGate';
-import { resolveForkRpcUrl } from './helpers/forkRpcUrl';
+import { requireRealMainnetGate, FORK_ONLY_TEST_KEY } from './helpers/realMainnetGate.ts';
+import { resolveForkRpcUrl } from './helpers/forkRpcUrl.ts';
 
 const PROVIDER_URL = 'http://127.0.0.1:8545';
 const FORK_RPC = resolveForkRpcUrl();
@@ -148,11 +148,11 @@ describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork
         // account #0 key, NEVER the funded prod wallet key.
         wallet = new ethers.Wallet(FORK_ONLY_TEST_KEY, provider);
 
-        bot = await import('../../src/bot');
-        chainRegistry = await import('../../src/chainRegistry');
-        exitManager = await import('../../src/utils/exitManager');
-        detector = await import('../../src/anti-rug/detector');
-        registry = await import('../../src/anti-rug/registry');
+        bot = await import('../../src/bot.ts');
+        chainRegistry = await import('../../src/chainRegistry.ts');
+        exitManager = await import('../../src/utils/exitManager.ts');
+        detector = await import('../../src/anti-rug/detector.ts');
+        registry = await import('../../src/anti-rug/registry.ts');
 
         // Independent read-only handle to assert the DB row (the ground-truth
         // observable). A SEPARATE connection proves the row is durable on disk,

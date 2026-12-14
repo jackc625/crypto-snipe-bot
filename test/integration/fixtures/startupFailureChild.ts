@@ -24,7 +24,7 @@
 
 import * as fs from 'fs';
 import { ethers } from 'ethers';
-import { runMain } from '../../../src/main';
+import { runMain } from '../../../src/main.ts';
 
 const ESCALATION_WINDOW_MS = 3_000;
 /** A fixed test key (never a real wallet). */

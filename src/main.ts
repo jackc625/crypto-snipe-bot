@@ -29,8 +29,8 @@
 
 // Phase 26 plan 26-03 (R13, AC-28): the Node floor runs first, so a Node below 26.15.0 is refused before
 // anything else loads; the env loader runs second.
-import './guards/nodeFloor';
-import './env/loadLegacyLogOrder';
+import './guards/nodeFloor.ts';
+import './env/loadLegacyLogOrder.ts';
 // Phase 25 plan 25-15 (CLEAN-04, SPEC R5; D-03): the import above loads .env into process.env once,
 // through the shared loader (src/env/loadEnv.ts), before anything else here runs; the start decision
 // below reads process.env. It is the variant that holds LOG_LEVEL back: before this loader the bot's
@@ -43,7 +43,13 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { parseArgs } from 'node:util';
 import { computeAddress, getAddress, parseEther } from 'ethers';
-import { acquireProcessLock, defaultLockDir, legacyPerUserLockDirs, refuseIfDatabaseOpenElsewhere, refuseIfLegacyPerUserLockHeld } from './utils/processLock';
+import {
+    acquireProcessLock,
+    defaultLockDir,
+    legacyPerUserLockDirs,
+    refuseIfDatabaseOpenElsewhere,
+    refuseIfLegacyPerUserLockHeld,
+} from './utils/processLock.ts';
 
 /** The deliberate-buy instruction parsed from the command line (the shape src/bot.ts DeliberateBuyInstruction takes). */
 export interface DeliberateBuyArgs {
@@ -309,7 +315,7 @@ if (require.main === module) {
             startBot: () => {
                 // Loaded here, after the lock, so nothing stateful runs before it. Its promise is
                 // returned to runMain, which escalates a failed start (Phase 24 plan 24-06, D-01).
-                const bot = require('./bot') as { startMultiChainBot: (opts?: { deliberateBuy?: DeliberateBuyArgs }) => unknown };
+                const bot = require('./bot.ts') as { startMultiChainBot: (opts?: { deliberateBuy?: DeliberateBuyArgs }) => unknown };
                 return bot.startMultiChainBot(deliberateBuy ? { deliberateBuy } : {});
             },
         });

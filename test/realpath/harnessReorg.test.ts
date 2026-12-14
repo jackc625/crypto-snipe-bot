@@ -21,8 +21,8 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { Interface, Wallet, ethers, parseEther } from 'ethers';
-import { FakeNode, encodeResult, harnessState, labelAddress } from './harness/chain';
-import { useFixedClock } from './harness/world';
+import { FakeNode, encodeResult, harnessState, labelAddress } from './harness/chain.ts';
+import { useFixedClock } from './harness/world.ts';
 
 const CHAIN_ID = 1;
 const ALICE = new Wallet(ethers.id('realpath.harness-reorg.alice'));

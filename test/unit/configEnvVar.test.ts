@@ -3,7 +3,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // NOTE: resolves to the mocked logger object (see vi.mock at lines 8-23 below).
-import { logger } from '../../src/utils/logger';
+import { logger } from '../../src/utils/logger.ts';
 
 // ---- Mock dependencies ----
 
@@ -12,7 +12,7 @@ import { logger } from '../../src/utils/logger';
 // delete or set to empty, and no dotenv mock is needed.
 
 // Mock logger to prevent real logging and capture process.exit calls
-vi.mock('../../src/utils/logger', () => ({
+vi.mock('../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -85,13 +85,13 @@ afterEach(() => {
 describe('STOP_LOSS_PCT env var', () => {
     it('uses STOP_LOSS_PCT value when set', async () => {
         setEnv('STOP_LOSS_PCT', '15');
-        const { CONFIG } = await import('../../src/config');
+        const { CONFIG } = await import('../../src/config.ts');
         expect(CONFIG.stopLossPercent).toBe(15);
     });
 
     it('defaults to 25 when STOP_LOSS_PCT not set', async () => {
         delete process.env.STOP_LOSS_PCT;
-        const { CONFIG } = await import('../../src/config');
+        const { CONFIG } = await import('../../src/config.ts');
         expect(CONFIG.stopLossPercent).toBe(25);
     });
 
@@ -100,21 +100,21 @@ describe('STOP_LOSS_PCT env var', () => {
     // naming the key and its range (and 0, which sells at entry, is refused too).
     it('refuses to load when STOP_LOSS_PCT is non-numeric or 0, naming the key', async () => {
         setEnv('STOP_LOSS_PCT', 'abc');
-        await expect(import('../../src/config')).rejects.toThrow('STOP_LOSS_PCT (set to abc) is not valid: expected number from 0 to 99, not 0 (percent)');
+        await expect(import('../../src/config.ts')).rejects.toThrow('STOP_LOSS_PCT (set to abc) is not valid: expected number from 0 to 99, not 0 (percent)');
         vi.resetModules();
         setEnv('STOP_LOSS_PCT', '0');
-        await expect(import('../../src/config')).rejects.toThrow('STOP_LOSS_PCT (set to 0) is not valid');
+        await expect(import('../../src/config.ts')).rejects.toThrow('STOP_LOSS_PCT (set to 0) is not valid');
     });
 
     it('refuses TRAILING_MIN_PCT above TRAILING_MAX_PCT, naming both keys', async () => {
         setEnv('TRAILING_MIN_PCT', '30');
         setEnv('TRAILING_MAX_PCT', '20');
-        await expect(import('../../src/config')).rejects.toThrow('TRAILING_MIN_PCT (30) must not exceed TRAILING_MAX_PCT (20)');
+        await expect(import('../../src/config.ts')).rejects.toThrow('TRAILING_MIN_PCT (30) must not exceed TRAILING_MAX_PCT (20)');
     });
 
     it('an empty STOP_LOSS_PCT means the default 25 (D-19)', async () => {
         setEnv('STOP_LOSS_PCT', '');
-        const { CONFIG } = await import('../../src/config');
+        const { CONFIG } = await import('../../src/config.ts');
         expect(CONFIG.stopLossPercent).toBe(25);
     });
 });
@@ -124,7 +124,7 @@ describe('FLASHBOTS_AUTH_KEY conditionality', () => {
         // Explicitly remove FLASHBOTS_AUTH_KEY
         delete process.env.FLASHBOTS_AUTH_KEY;
         // validateEnvVars should NOT call process.exit
-        const { CONFIG } = await import('../../src/config');
+        const { CONFIG } = await import('../../src/config.ts');
         expect(CONFIG).toBeDefined();
         expect(mockExit).not.toHaveBeenCalled();
     });
@@ -133,7 +133,7 @@ describe('FLASHBOTS_AUTH_KEY conditionality', () => {
         delete process.env.FLASHBOTS_AUTH_KEY;
         setEnv('ENABLED_CHAINS', 'bsc');
         // validateEnvVars should NOT exit -- chainRegistry handles conditional validation
-        const { CONFIG } = await import('../../src/config');
+        const { CONFIG } = await import('../../src/config.ts');
         expect(CONFIG).toBeDefined();
         expect(mockExit).not.toHaveBeenCalled();
     });
@@ -142,7 +142,7 @@ describe('FLASHBOTS_AUTH_KEY conditionality', () => {
 describe('STOP_LOSS_PCT integration with exitEngine', () => {
     it('buildExitConfig uses CONFIG.stopLossPercent from env', async () => {
         setEnv('STOP_LOSS_PCT', '10');
-        const { CONFIG } = await import('../../src/config');
+        const { CONFIG } = await import('../../src/config.ts');
         // Verify the config value is correctly set from env
         expect(CONFIG.stopLossPercent).toBe(10);
         // Confirm the key link: exitEngine.buildExitConfig reads CONFIG.stopLossPercent
@@ -156,12 +156,12 @@ describe('STOP_LOSS_PCT integration with exitEngine', () => {
     it('custom STOP_LOSS_PCT flows through to exitConfig.stopLossPct', { timeout: 20_000 }, async () => {
         setEnv('STOP_LOSS_PCT', '18');
         // Mock exitManager dependency needed by exitEngine
-        vi.doMock('../../src/utils/exitManager', () => ({
+        vi.doMock('../../src/utils/exitManager.ts', () => ({
             tryAcquireSellLock: vi.fn(),
             releaseSellLock: vi.fn(),
             registerExitMonitor: vi.fn(),
         }));
-        vi.doMock('../../src/utils/db', () => ({
+        vi.doMock('../../src/utils/db.ts', () => ({
             listChainStops: { all: () => [] },
             insertChainStop: { run: () => ({ changes: 1 }) },
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
@@ -169,7 +169,7 @@ describe('STOP_LOSS_PCT integration with exitEngine', () => {
             getExitState: { get: vi.fn() },
             updateExitState: { run: vi.fn() },
         }));
-        const { buildExitConfig } = await import('../../src/exitEngine');
+        const { buildExitConfig } = await import('../../src/exitEngine.ts');
         const exitConfig = buildExitConfig();
         expect(exitConfig.stopLossPct).toBe(18);
     });
@@ -181,7 +181,7 @@ describe('DASHBOARD_API_KEY env var (INT-DASHBOARD-API-KEY, D-07/D-11, Codex MED
         // Explicitly remove it to simulate a deployment where the operator forgot it.
         delete process.env.DASHBOARD_API_KEY;
 
-        await expect(import('../../src/config')).rejects.toThrow('process.exit called');
+        await expect(import('../../src/config.ts')).rejects.toThrow('process.exit called');
         expect(mockExit).toHaveBeenCalledWith(1);
 
         // Codex MEDIUM review assertion: the fatal log must name the missing var,
@@ -199,7 +199,7 @@ describe('DASHBOARD_API_KEY env var (INT-DASHBOARD-API-KEY, D-07/D-11, Codex MED
 
     it('does not exit and does not log fatal when DASHBOARD_API_KEY is set to a non-empty string', async () => {
         setEnv('DASHBOARD_API_KEY', 'any-valid-key-value');
-        const { CONFIG } = await import('../../src/config');
+        const { CONFIG } = await import('../../src/config.ts');
         expect(CONFIG).toBeDefined();
         expect(mockExit).not.toHaveBeenCalled();
         expect(mockFatal).not.toHaveBeenCalled();
@@ -208,7 +208,7 @@ describe('DASHBOARD_API_KEY env var (INT-DASHBOARD-API-KEY, D-07/D-11, Codex MED
     it('calls process.exit AND logs a fatal payload naming DASHBOARD_API_KEY when the var is an empty string', async () => {
         setEnv('DASHBOARD_API_KEY', '');
 
-        await expect(import('../../src/config')).rejects.toThrow('process.exit called');
+        await expect(import('../../src/config.ts')).rejects.toThrow('process.exit called');
         expect(mockExit).toHaveBeenCalledWith(1);
 
         // Same payload-shape assertion as the "unset" case — matches

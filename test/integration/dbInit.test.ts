@@ -8,8 +8,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { createHash } from 'node:crypto';
 import Database from 'better-sqlite3';
-import { spawnRailedChild } from '../rails/spawnRailedChild';
-import { migrateSchema, CURRENT_SCHEMA_VERSION } from '../../src/utils/dbSchema';
+import { spawnRailedChild } from '../rails/spawnRailedChild.ts';
+import { migrateSchema, CURRENT_SCHEMA_VERSION } from '../../src/utils/dbSchema.ts';
 
 const CHILD_TIMEOUT = 90_000;
 
@@ -75,7 +75,7 @@ describe('npm run db:init (D-08)', () => {
         const refDir = tempDir();
         process.env.DB_PATH = path.join(refDir, 'ref.db');
         vi.resetModules();
-        const mod = await import('../../src/utils/db');
+        const mod = await import('../../src/utils/db.ts');
         const refSql = schemaSql(mod.db);
         mod.closeDb();
 

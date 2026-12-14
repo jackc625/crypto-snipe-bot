@@ -48,13 +48,13 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { Interface, Transaction, getAddress } from 'ethers';
-import { encodeResult, revertReason, type Submitted } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, v2AmountOut, type Scenario } from '../harness/world';
-import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { decodeSellRaw, foreignTrade, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position';
+import { encodeResult, revertReason, type Submitted } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, v2AmountOut, type Scenario } from '../harness/world.ts';
+import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { decodeSellRaw, foreignTrade, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 
 const CEILING_REACHED = /ceiling[^.]*reached/i;
 // Plan 24-16 (AUD-EXIT-006, D-34): the private V2 sell is the fee-on-transfer-safe call; both are decoded by name.
@@ -139,7 +139,7 @@ describe('AUD-TX-029: an escalation that ends on its attempt budget is reported 
             const fees = sells.map((s) => Transaction.from(s.raw).maxPriorityFeePerGas!);
             const highestFee = fees.reduce((m, f) => (f > m ? f : m), 0n);
             // The ceiling from the bot's own reconcile config (the graph's module instance).
-            const { buildReconcileConfig } = await import('../../../src/utils/mevStrategies/reconciliation');
+            const { buildReconcileConfig } = await import('../../../src/utils/mevStrategies/reconciliation.ts');
             const ceilingWei = buildReconcileConfig(process.env, sc.ctx.chain.gas.maxGasLimit, 3, 'buy', sc.ctx.chain).maxPriorityFeeCeilingWei;
             const lines = recordedLogs().slice(fromLog);
             const claimsReached = lines.some(

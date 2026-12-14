@@ -5,7 +5,7 @@
 // (2) contracts/hardhat.config.ts imports @nomicfoundation/hardhat-toolbox (v6 toolbox)
 // (3) eslint.config.mjs has the restrict-plus-operands rule
 // (4) No @nomiclabs/* packages remain in package.json
-// (5) tsconfig.bot.json targets ES2022 for full BigInt support
+// (5) tsconfig.json targets ES2022 for full BigInt support
 //
 // Phase 25 plan 25-10 (R11, HH-01): Hardhat and its toolbox live in the contracts/ package, so the
 // toolbox and hardhat-ethers version checks read contracts/package.json and the config checks read
@@ -126,9 +126,9 @@ describe('ETH6-04: Hardhat v6 toolbox configuration is valid', () => {
         });
     });
 
-    describe('tsconfig.bot.json — ES2022 target for BigInt support', () => {
+    describe('tsconfig.json — ES2022 target for BigInt support', () => {
         it('targets ES2022', () => {
-            const tsconfig = readJson('tsconfig.bot.json') as {
+            const tsconfig = readJson('tsconfig.json') as {
                 compilerOptions?: { target?: string };
             };
             expect(tsconfig.compilerOptions?.target).toBe('ES2022');

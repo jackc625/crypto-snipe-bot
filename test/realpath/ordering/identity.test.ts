@@ -32,7 +32,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createScenario, createTempDbFile, restartGraph } from '../harness/world';
+import { createScenario, createTempDbFile, restartGraph } from '../harness/world.ts';
 
 interface GuardedModule {
     name: string;
@@ -47,46 +47,46 @@ const GUARDED: GuardedModule[] = [
     {
         name: 'nonceAuthority',
         fileName: 'nonceAuthority.ts',
-        load: () => import('../../../src/utils/nonceAuthority'),
+        load: () => import('../../../src/utils/nonceAuthority.ts'),
         // @ts-expect-error TS2307: a `?query` module id has no type declaration; it exists only at run time
-        loadSecond: () => import(`../../../src/utils/nonceAuthority?realpath-second-copy`),
+        loadSecond: () => import(`../../../src/utils/nonceAuthority.ts?realpath-second-copy`),
     },
     {
         name: 'exitManager',
         fileName: 'exitManager.ts',
-        load: () => import('../../../src/utils/exitManager'),
+        load: () => import('../../../src/utils/exitManager.ts'),
         // @ts-expect-error TS2307: a `?query` module id has no type declaration; it exists only at run time
-        loadSecond: () => import(`../../../src/utils/exitManager?realpath-second-copy`),
+        loadSecond: () => import(`../../../src/utils/exitManager.ts?realpath-second-copy`),
     },
     {
         name: 'exitEngine',
         fileName: 'exitEngine.ts',
-        load: () => import('../../../src/exitEngine'),
+        load: () => import('../../../src/exitEngine.ts'),
         // @ts-expect-error TS2307: a `?query` module id has no type declaration; it exists only at run time
-        loadSecond: () => import(`../../../src/exitEngine?realpath-second-copy`),
+        loadSecond: () => import(`../../../src/exitEngine.ts?realpath-second-copy`),
     },
     {
         name: 'antiRugDetector',
         fileName: 'detector.ts',
-        load: () => import('../../../src/anti-rug/detector'),
+        load: () => import('../../../src/anti-rug/detector.ts'),
         // @ts-expect-error TS2307: a `?query` module id has no type declaration; it exists only at run time
-        loadSecond: () => import(`../../../src/anti-rug/detector?realpath-second-copy`),
+        loadSecond: () => import(`../../../src/anti-rug/detector.ts?realpath-second-copy`),
     },
     {
         // Plan 25-17 (CLEAN-03, T-25-40): the anti-rug position registry state leaf, split out of the detector.
         name: 'antiRugRegistry',
         fileName: 'registry.ts',
-        load: () => import('../../../src/anti-rug/registry'),
+        load: () => import('../../../src/anti-rug/registry.ts'),
         // @ts-expect-error TS2307: a `?query` module id has no type declaration; it exists only at run time
-        loadSecond: () => import(`../../../src/anti-rug/registry?realpath-second-copy`),
+        loadSecond: () => import(`../../../src/anti-rug/registry.ts?realpath-second-copy`),
     },
     {
         // 25-REVIEW IN-91: guarded since plan 24-18 (loaded by bot.ts in every scenario graph).
         name: 'chainStop',
         fileName: 'chainStop.ts',
-        load: () => import('../../../src/chainStop'),
+        load: () => import('../../../src/chainStop.ts'),
         // @ts-expect-error TS2307: a `?query` module id has no type declaration; it exists only at run time
-        loadSecond: () => import(`../../../src/chainStop?realpath-second-copy`),
+        loadSecond: () => import(`../../../src/chainStop.ts?realpath-second-copy`),
     },
 ];
 
@@ -107,7 +107,7 @@ async function loadSecondCopy(mod: GuardedModule): Promise<DuplicateError | null
 
 /** The graph's epoch object (src/guards/epoch.ts), as the guarded modules of this graph imported it. */
 async function graphEpoch(): Promise<object> {
-    return (await import('../../../src/guards/epoch')).EPOCH;
+    return (await import('../../../src/guards/epoch.ts')).EPOCH;
 }
 
 function expectDuplicate(err: DuplicateError | null, mod: GuardedModule): void {
@@ -159,7 +159,7 @@ describe('duplicate-load guard (the real registerSingleton) in a scenario graph'
                 exitEngine: sc.graph.exitEngine,
                 detector: sc.graph.detector,
                 registry: sc.graph.registry,
-                nonceAuthority: await import('../../../src/utils/nonceAuthority'),
+                nonceAuthority: await import('../../../src/utils/nonceAuthority.ts'),
             };
 
             // The reset loads all six guarded modules again; none is refused.
@@ -170,7 +170,7 @@ describe('duplicate-load guard (the real registerSingleton) in a scenario graph'
                 exitEngine: sc.graph.exitEngine,
                 detector: sc.graph.detector,
                 registry: sc.graph.registry,
-                nonceAuthority: await import('../../../src/utils/nonceAuthority'),
+                nonceAuthority: await import('../../../src/utils/nonceAuthority.ts'),
             };
             expect(after.epoch).not.toBe(before.epoch);
             expect(after.exitManager).not.toBe(before.exitManager);

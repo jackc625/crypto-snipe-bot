@@ -13,8 +13,8 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import * as path from 'path';
-import { spawnRailedChild, REPO_ROOT } from '../../rails/spawnRailedChild';
-import { mainRedacted, type WrapResult } from '../../../scripts/verify-prod-untouched';
+import { spawnRailedChild, REPO_ROOT } from '../../rails/spawnRailedChild.ts';
+import { mainRedacted, type WrapResult } from '../../../scripts/verify-prod-untouched.ts';
 
 const FIXTURE = path.join(REPO_ROOT, 'test', 'unit', 'rails', 'fixtures', 'verifyProdRedactChild.ts');
 const SENTINEL_URL = 'https://user:SENTINELPASS@rpc.example.test/v2/SENTINELKEY0123456789?apikey=SENTINELQ&x=1';

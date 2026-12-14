@@ -48,14 +48,14 @@
 
 import { describe, expect, it } from 'vitest';
 import { MaxUint256 } from 'ethers';
-import { recordedAlerts } from '../harness/capture';
-import { encodeResult, type Submitted } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, createTempDbFile, restartGraph, stepUntil, stepUntilTrue, v3AmountOut, type Scenario } from '../harness/world';
-import { decodeSellRaw, installSellPath, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyAndMine, buyRow, listen, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { secondV2Launch, type SecondV2Launch } from './fixtures/AUD-TX-002-two-tokens';
-import { RUG, dispatchExit, driveWallet, heldT, heldU, seenAt, senderOf, uBuySends } from './fixtures/AUD-TX-036-takeover';
+import { recordedAlerts } from '../harness/capture.ts';
+import { encodeResult, type Submitted } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, createTempDbFile, restartGraph, stepUntil, stepUntilTrue, v3AmountOut, type Scenario } from '../harness/world.ts';
+import { decodeSellRaw, installSellPath, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { buyAndMine, buyRow, listen, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { secondV2Launch, type SecondV2Launch } from './fixtures/AUD-TX-002-two-tokens.ts';
+import { RUG, dispatchExit, driveWallet, heldT, heldU, seenAt, senderOf, uBuySends } from './fixtures/AUD-TX-036-takeover.ts';
 
 interface IntentRow {
     id: number;
@@ -147,7 +147,7 @@ async function dispatchAtLastAttempt(w: World, r: { held: Set<string>; holdIf: (
 }
 
 async function dispatchTAntiRug(w: World): Promise<void> {
-    const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+    const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger.ts');
     void triggerAntiRugExit(w.sc.ctx, w.sc.dex, w.sc.token, w.sc.feeTier, { kind: 'trade', tradeId: w.tradeId }, RUG).catch(() => undefined);
 }
 

@@ -16,10 +16,10 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { opEntries } from './fixtures/AUD-EXIT-002-position';
-import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock';
-import { driveEth, heldTAndDeliberatePublic } from './fixtures/AUD-TX-036-takeover';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock.ts';
+import { driveEth, heldTAndDeliberatePublic } from './fixtures/AUD-TX-036-takeover.ts';
 
 describe("AUD-TX-037: the takeover lends one chain's settling nonce to another chain's anti-rug op", () => {
     it(
@@ -30,8 +30,8 @@ describe("AUD-TX-037: the takeover lends one chain's settling nonce to another c
             const { sc } = w;
             const wallet = sc.wallet.address;
             const withNonceLock = await graphWithNonceLock();
-            const lockMod = await import('../../../src/utils/nonceAuthority');
-            const settleMod = await import('../../../src/utils/txSettle');
+            const lockMod = await import('../../../src/utils/nonceAuthority.ts');
+            const settleMod = await import('../../../src/utils/txSettle.ts');
             const lentFrom = opEntries('nonce.lock.lent').length;
 
             // The BSC chain's anti-rug op of the same wallet: it records what its body was handed and returns.

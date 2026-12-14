@@ -15,8 +15,8 @@
 // path (a local fork has no Flashbots relay). The `MevStrategy.sendTransaction`
 // signature is UNCHANGED.
 import { JsonRpcProvider, Wallet, TransactionRequest, Transaction, keccak256, isError } from 'ethers';
-import type { MevStrategy, BroadcastHandle, StrategyChainConfig, TakeoverInput } from './types';
-import { applyGasMultiplier, TakeoverLostRaceError } from './types';
+import type { MevStrategy, BroadcastHandle, StrategyChainConfig, TakeoverInput } from './types.ts';
+import { applyGasMultiplier, TakeoverLostRaceError } from './types.ts';
 import {
     submitWithReconciliation,
     buildReconcileConfig,
@@ -34,10 +34,10 @@ import {
     type SubmitResult,
     freshNonce,
     strategyHelperAlert,
-} from './reconciliation';
-import { logger } from '../logger';
-import { settleUnderLock, type SentTransaction } from '../txSettle';
-import { NonceLockError } from '../nonceAuthority';
+} from './reconciliation.ts';
+import { logger } from '../logger.ts';
+import { settleUnderLock, type SentTransaction } from '../txSettle.ts';
+import { NonceLockError } from '../nonceAuthority.ts';
 
 const log = logger.child({ module: 'mev-passthrough' });
 

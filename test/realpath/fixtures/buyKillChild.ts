@@ -210,18 +210,18 @@ async function main(): Promise<void> {
     await installThirdPartySeams(thirdParty);
 
     // Imported only after the checks above: db.ts opens the file at import.
-    const db = await import('../../../src/utils/db');
+    const db = await import('../../../src/utils/db.ts');
     if (path.resolve(db.getDbFilePath()) !== path.resolve(dbPath)) fail(3, `src/utils/db opened ${db.getDbFilePath()}, not ${dbPath}`);
-    if (mode === 'drain') await import('../../../src/main');
-    const bot = await import('../../../src/bot');
+    if (mode === 'drain') await import('../../../src/main.ts');
+    const bot = await import('../../../src/bot.ts');
     // The handler is the real src/bot.ts export, never a copy: the module this import resolved is
     // src/bot.ts in this repository, and the function is the one that file defines.
-    const botFile = require.resolve('../../../src/bot');
+    const botFile = require.resolve('../../../src/bot.ts');
     if (path.resolve(botFile) !== path.resolve(__dirname, '../../../src/bot.ts')) fail(3, `src/bot resolved to ${botFile}`);
     const handler = kind === 'v2' ? bot.handleNewPairForChain : bot.handleNewV3PoolForChain;
     if (typeof handler !== 'function' || handler.name !== (kind === 'v2' ? 'handleNewPairForChain' : 'handleNewV3PoolForChain'))
         fail(3, 'the buy handler is not the real src/bot.ts export');
-    const reg = await import('../../../src/chainRegistry');
+    const reg = await import('../../../src/chainRegistry.ts');
 
     let exitState: Record<string, unknown> = {};
     if (mode === 'drain') {

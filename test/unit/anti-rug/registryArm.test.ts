@@ -15,9 +15,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 const ARGS = [{ chain: { name: 'eth' } }, { dexType: 'v2' }, '0xtoken', '0xpair', { kind: 'trade', tradeId: 7 }, null] as const;
 
-async function freshRegistry(): Promise<typeof import('../../../src/anti-rug/registry')> {
+async function freshRegistry(): Promise<typeof import('../../../src/anti-rug/registry.ts')> {
     vi.resetModules();
-    return import('../../../src/anti-rug/registry');
+    return import('../../../src/anti-rug/registry.ts');
 }
 
 describe('anti-rug registry arm (plan 25-17)', () => {

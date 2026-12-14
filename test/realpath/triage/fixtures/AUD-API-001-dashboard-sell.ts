@@ -25,12 +25,12 @@
 import * as http from 'node:http';
 import { vi } from 'vitest';
 import { Interface, Wallet, ethers, getAddress, parseEther } from 'ethers';
-import type { Submitted } from '../../harness/chain';
-import { encodeResult } from '../../harness/chain';
-import { stepFor, v2AmountOut, v3AmountOut, type Scenario } from '../../harness/world';
-import { freeLoopbackPort, startDashboard, type Dashboard } from './AUD-BUY-011-dashboard';
-import { buyAndMine, buyRow, listen, opLogged, waitAntiRugArmed } from './AUD-EXIT-002-position';
-import { decodeSellRaw, installSellPath, sellRouterOf } from './AUD-EXIT-001-sell-path';
+import type { Submitted } from '../../harness/chain.ts';
+import { encodeResult } from '../../harness/chain.ts';
+import { stepFor, v2AmountOut, v3AmountOut, type Scenario } from '../../harness/world.ts';
+import { freeLoopbackPort, startDashboard, type Dashboard } from './AUD-BUY-011-dashboard.ts';
+import { buyAndMine, buyRow, listen, opLogged, waitAntiRugArmed } from './AUD-EXIT-002-position.ts';
+import { decodeSellRaw, installSellPath, sellRouterOf } from './AUD-EXIT-001-sell-path.ts';
 
 const APPROVE_SELECTOR = new Interface(['function approve(address spender, uint256 amount) returns (bool)']).getFunction('approve')!.selector;
 
@@ -46,7 +46,7 @@ export async function dashboardOverrides(): Promise<Record<string, string>> {
 
 /** The real dashboard API for this scenario's graph, logged in through the real login route. */
 export async function openDashboard(sc: Scenario): Promise<{ dash: Dashboard; cookie: string }> {
-    const { startApiServer } = await import('../../../../src/api/server');
+    const { startApiServer } = await import('../../../../src/api/server.ts');
     const dash = await startDashboard(startApiServer as never, [sc.ctx]);
     const cookie = await dash.login();
     return { dash, cookie };

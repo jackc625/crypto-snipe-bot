@@ -50,14 +50,14 @@
 
 import { describe, expect, it } from 'vitest';
 import { formatEther, parseEther } from 'ethers';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepUntilTrue, v2AmountOut } from '../harness/world';
-import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { canSnipeNow, realizedLoss24h, totalExposure, tradeRows } from './fixtures/AUD-DB-002-risk';
-import { buyGasFromChain, dailyLoss24hWei, riskWeiReaders } from './fixtures/AUD-DB-013-shares';
-import { foreignTrade, landNextSell } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepUntilTrue, v2AmountOut } from '../harness/world.ts';
+import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { canSnipeNow, realizedLoss24h, totalExposure, tradeRows } from './fixtures/AUD-DB-002-risk.ts';
+import { buyGasFromChain, dailyLoss24hWei, riskWeiReaders } from './fixtures/AUD-DB-013-shares.ts';
+import { foreignTrade, landNextSell } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 
 describe('AUD-DB-002: the daily-loss breaker and the exposure cap mix decimal ETH with wei', () => {
     it('ordinary-loss-not-counted: after a real buy and a real stop-loss sell at a loss above the daily limit, the loss is not counted and canSnipe still allows the next snipe', async (ctx) => {

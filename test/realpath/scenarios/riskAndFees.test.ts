@@ -58,15 +58,15 @@
 
 import { describe, expect, it } from 'vitest';
 import { Interface, Transaction, Wallet, ethers, getAddress, parseEther } from 'ethers';
-import type { Submitted } from '../harness/chain';
-import { recordedAlerts, recordedLogs, type TimelineEntry } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { serializeTimeline } from '../harness/serializer';
-import type { Scenario } from '../harness/world';
-import { stepFor, stepUntil, stepUntilTrue } from '../harness/world';
-import { V2_ROUTER, buyAndMine, buyRow, listen, opEntries, opLogged, waitAntiRugArmed } from '../triage/fixtures/AUD-EXIT-002-position';
-import { settleAntiRugArming } from '../triage/fixtures/AUD-TX-002-lock';
-import { driveSlots, runScenario } from './driver';
+import type { Submitted } from '../harness/chain.ts';
+import { recordedAlerts, recordedLogs, type TimelineEntry } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { serializeTimeline } from '../harness/serializer.ts';
+import type { Scenario } from '../harness/world.ts';
+import { stepFor, stepUntil, stepUntilTrue } from '../harness/world.ts';
+import { V2_ROUTER, buyAndMine, buyRow, listen, opEntries, opLogged, waitAntiRugArmed } from '../triage/fixtures/AUD-EXIT-002-position.ts';
+import { settleAntiRugArming } from '../triage/fixtures/AUD-TX-002-lock.ts';
+import { driveSlots, runScenario } from './driver.ts';
 
 const APPROVE_SELECTOR = new Interface(['function approve(address spender, uint256 amount) returns (bool)']).getFunction('approve')!.selector;
 
@@ -87,8 +87,8 @@ const MAX_OPEN = 2;
 
 const CHECKER = new Interface(['function checkV2(address router, address token, uint256 amountIn)']);
 
-type Reconciliation = typeof import('../../../src/utils/mevStrategies/reconciliation');
-type Preflight = typeof import('../../../src/preflight');
+type Reconciliation = typeof import('../../../src/utils/mevStrategies/reconciliation.ts');
+type Preflight = typeof import('../../../src/preflight.ts');
 
 function msgEntry(msg: string): Record<string, unknown> | undefined {
     return recordedLogs().find((l) => l.msg === msg)?.obj;
@@ -256,8 +256,8 @@ interface Boundary {
  * above is allowed at fee 0.
  */
 async function affordabilityBoundary(sc: Scenario): Promise<Boundary> {
-    const reconciliation: Reconciliation = await import('../../../src/utils/mevStrategies/reconciliation');
-    const preflight: Preflight = await import('../../../src/preflight');
+    const reconciliation: Reconciliation = await import('../../../src/utils/mevStrategies/reconciliation.ts');
+    const preflight: Preflight = await import('../../../src/preflight.ts');
     const chain = sc.ctx.chain;
     const snipeValue = parseEther(chain.snipeAmount);
     const sellGasLimit = chain.gas.maxGasLimit;
@@ -505,7 +505,7 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
                 held = await buyArmed(sc);
             },
             async assertComplete(sc) {
-                const reconciliation: Reconciliation = await import('../../../src/utils/mevStrategies/reconciliation');
+                const reconciliation: Reconciliation = await import('../../../src/utils/mevStrategies/reconciliation.ts');
                 const landed = await assertBuyLanded(sc, held);
                 const { tx } = held;
                 const estimate = BigInt(
@@ -585,7 +585,7 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
                 held = await buyArmed(sc, fireLegacyPair);
             },
             async assertComplete(sc) {
-                const reconciliation: Reconciliation = await import('../../../src/utils/mevStrategies/reconciliation');
+                const reconciliation: Reconciliation = await import('../../../src/utils/mevStrategies/reconciliation.ts');
                 const landed = await assertBuyLanded(sc, held);
                 const { tx } = held;
                 expect(tx.type).toBe(0);

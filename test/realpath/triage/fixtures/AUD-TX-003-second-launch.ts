@@ -28,8 +28,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Interface, Wallet, ethers, getAddress, getCreate2Address, parseEther, solidityPackedKeccak256 } from 'ethers';
-import { REVERT_EMPTY, encodeResult, harnessState, labelAddress, revertReason, revertWith, type FakeLog, type HttpHandler } from '../../harness/chain';
-import { v2AmountOut, type Scenario } from '../../harness/world';
+import { REVERT_EMPTY, encodeResult, harnessState, labelAddress, revertReason, revertWith, type FakeLog, type HttpHandler } from '../../harness/chain.ts';
+import { v2AmountOut, type Scenario } from '../../harness/world.ts';
 
 const V2_ROUTER = new Interface([
     'function addLiquidityETH(address token, uint256 amountTokenDesired, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline) payable returns (uint256 amountToken, uint256 amountETH, uint256 liquidity)',

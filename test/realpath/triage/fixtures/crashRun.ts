@@ -31,8 +31,8 @@ import { expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import type { CliResult } from '../../../rails/spawnRailedChild';
-import { harnessState } from '../../harness/chain';
+import type { CliResult } from '../../../rails/spawnRailedChild.ts';
+import { harnessState } from '../../harness/chain.ts';
 
 export type CrashOutcome = 'survived' | 'survived-work-pending' | 'process-exited' | 'signal-terminated' | 'timeout' | 'setup-error';
 

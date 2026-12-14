@@ -15,7 +15,7 @@
 // - tradeRows: every trades row, as the real insert sites wrote it.
 
 import { formatEther } from 'ethers';
-import type { Scenario } from '../../harness/world';
+import type { Scenario } from '../../harness/world.ts';
 
 // Phase 24 plan 24-09 Task 8 (AUD-DB-002, OD-58, D-21): src/utils/db.ts reads the stored amounts in
 // wei (dailyRealizedLossWei, totalExposureWei) instead of the SQL statements getDailyRealizedLoss and
@@ -36,12 +36,12 @@ interface WeiRiskReaders {
     getTotalExposure?: { get: () => unknown };
 }
 
-export type RiskModule = typeof import('../../../../src/riskManager');
+export type RiskModule = typeof import('../../../../src/riskManager.ts');
 export type RiskCheckResult = ReturnType<RiskModule['canSnipe']>;
 
 /** The graph's own src/riskManager (see the file header). */
 export async function graphRisk(): Promise<RiskModule> {
-    return import('../../../../src/riskManager');
+    return import('../../../../src/riskManager.ts');
 }
 
 /** The real canSnipe, called exactly as src/bot.ts calls it for the scenario chain. */

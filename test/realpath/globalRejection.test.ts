@@ -48,11 +48,11 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { id } from 'ethers';
-import type { HoldHandle } from './harness/chain';
-import { harnessState } from './harness/chain';
-import { runRailedChildToEnd, serveLoopback, type ChildRun } from './harness/loopback';
-import { createScenario, createTempDbFile, restartGraph, type Scenario } from './harness/world';
-import { buyAndMine, listen, waitAntiRugArmed } from './triage/fixtures/AUD-EXIT-002-position';
+import type { HoldHandle } from './harness/chain.ts';
+import { harnessState } from './harness/chain.ts';
+import { runRailedChildToEnd, serveLoopback, type ChildRun } from './harness/loopback.ts';
+import { createScenario, createTempDbFile, restartGraph, type Scenario } from './harness/world.ts';
+import { buyAndMine, listen, waitAntiRugArmed } from './triage/fixtures/AUD-EXIT-002-position.ts';
 
 const FIXTURE = 'test/realpath/fixtures/globalRejectionChild.ts';
 const CHILD_TIMEOUT_MS = 110_000;

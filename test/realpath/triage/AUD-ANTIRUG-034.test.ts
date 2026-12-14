@@ -27,12 +27,12 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
-import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
-import { buyAndMine, listen, opEntries, subscribedTo, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { driveChain } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { buyAndMine, listen, opEntries, subscribedTo, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
 
 function cursor(sc: Scenario): number | undefined {
     return (sc.graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get(sc.chain) as { b: number } | undefined)?.b;

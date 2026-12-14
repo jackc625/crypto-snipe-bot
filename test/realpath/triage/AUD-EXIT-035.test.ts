@@ -24,13 +24,13 @@
 
 import { describe, expect, it } from 'vitest';
 import { MaxUint256, Transaction } from 'ethers';
-import { encodeResult } from '../harness/chain';
-import type { TimelineEntry } from '../harness/capture';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario } from '../harness/world';
-import { driveChain, heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
-import { opEntries, V2_ROUTER } from './fixtures/AUD-EXIT-002-position';
+import { encodeResult } from '../harness/chain.ts';
+import type { TimelineEntry } from '../harness/capture.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario } from '../harness/world.ts';
+import { driveChain, heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { opEntries, V2_ROUTER } from './fixtures/AUD-EXIT-002-position.ts';
 
 /** The private sell's swap deadline window (src/exitEngine.ts SELL_TX_DEADLINE_SEC). */
 const WINDOW_SEC = 60n;

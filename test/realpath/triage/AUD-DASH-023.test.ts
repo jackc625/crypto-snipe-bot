@@ -21,10 +21,10 @@
 // mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { dashboardSource, functionNamed, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source';
-import { evalNode } from './fixtures/AUD-DASH-016-dashboard-eval';
-import { copyText } from '../../../dashboard/src/lib/copyText';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { dashboardSource, functionNamed, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source.ts';
+import { evalNode } from './fixtures/AUD-DASH-016-dashboard-eval.ts';
+import { copyText } from '../../../dashboard/src/lib/copyText.ts';
 import * as ts from 'typescript';
 
 /** A clipboard whose write is refused, as a browser refuses it. The rejection is handled here so it is never unhandled. */

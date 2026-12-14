@@ -14,7 +14,7 @@
 // would not flush past the barrier spin or process.exit.
 
 import * as fs from 'fs';
-import { acquireProcessLock, defaultLockDir, ProcessLockError } from '../../../src/utils/processLock';
+import { acquireProcessLock, defaultLockDir, ProcessLockError } from '../../../src/utils/processLock.ts';
 
 const BARRIER_DEADLINE_MS = 60_000;
 

@@ -53,13 +53,13 @@ const markExitFailedHeldRun = vi.fn();
 // Plan 24-12 Task 12 (AUD-EXIT-009, OD-54, D-04, D-05): the exit approvals and the public fallback sell settle
 // through the bounded settle helper; this file's stub sends are modelled by their stub wait(), exactly what
 // the old `await tx.wait()` read (test/helpers/exitSettleStub.ts). Every other settle is the real helper.
-vi.mock('../../../src/utils/txSettle', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle')>('../../../src/utils/txSettle');
-    const { exitSettleStub } = await import('../../helpers/exitSettleStub');
+vi.mock('../../../src/utils/txSettle.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle.ts')>('../../../src/utils/txSettle.ts');
+    const { exitSettleStub } = await import('../../helpers/exitSettleStub.ts');
     return { ...actual, settleUnderLock: exitSettleStub(actual.settleUnderLock as unknown as (...a: unknown[]) => Promise<unknown>) };
 });
 
-vi.mock('../../../src/utils/db', () => ({
+vi.mock('../../../src/utils/db.ts', () => ({
     db: {},
     insertTrade: { run: insertTradeRun },
     // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -109,13 +109,13 @@ vi.mock('../../../src/utils/db', () => ({
     getTradeIdForPendingToken: { get: vi.fn() },
 }));
 
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }),
     },
 }));
 
-vi.mock('../../../src/config', () => ({
+vi.mock('../../../src/config.ts', () => ({
     CONFIG: {
         trailingStopPct: 15,
         trailingMinPct: 5,
@@ -131,19 +131,19 @@ vi.mock('../../../src/config', () => ({
     },
 }));
 
-vi.mock('../../../src/utils/notifier', () => ({ sendCtxAlert: vi.fn() }));
+vi.mock('../../../src/utils/notifier.ts', () => ({ sendCtxAlert: vi.fn() }));
 
 const sendTxWithRetryMock = vi.fn();
 const escalatePrivateSellMock = vi.fn();
-vi.mock('../../../src/utils/txManager', () => ({
+vi.mock('../../../src/utils/txManager.ts', () => ({
     sendTxWithRetry: sendTxWithRetryMock,
     escalatePrivateSell: escalatePrivateSellMock,
 }));
 
-vi.mock('../../../src/utils/receiptDecoder', () => ({
+vi.mock('../../../src/utils/receiptDecoder.ts', () => ({
     decodeReceipt: vi.fn().mockResolvedValue({ amountOut: '1', gasCost: '1', blockNumber: 1 }),
 }));
-vi.mock('../../../src/anti-rug/registry', () => ({ unregisterAntiRugPosition: vi.fn() }));
+vi.mock('../../../src/anti-rug/registry.ts', () => ({ unregisterAntiRugPosition: vi.fn() }));
 
 // CRITICAL: nonceAuthority is NOT mocked. The REAL withNonceLock (the
 // non-reentrant promise-chain mutex) is what makes the double-lock deadlock.
@@ -259,7 +259,7 @@ const V2_DEX = {
     routerAddress: '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D',
 };
 
-type EnqueueArg = Parameters<(typeof import('../../../src/exitEngine'))['enqueueExit']>[0];
+type EnqueueArg = Parameters<(typeof import('../../../src/exitEngine.ts'))['enqueueExit']>[0];
 
 function item(overrides: Partial<EnqueueArg> & { tokenAddress: string; reason: EnqueueArg['reason']; tradeId: number }): EnqueueArg {
     // Plan 24-10 Task 4 (AUD-BUY-002): a work item carries its position reference.
@@ -279,7 +279,7 @@ function item(overrides: Partial<EnqueueArg> & { tokenAddress: string; reason: E
  * (the worker's drain finally ran), or reject after `timeoutMs`. A pending
  * (deadlocked) drain never releases the lock, so this rejects → the RED proof.
  */
-function waitForPositionReleased(exitMgr: typeof import('../../../src/utils/exitManager'), chain: string, token: string, timeoutMs: number): Promise<void> {
+function waitForPositionReleased(exitMgr: typeof import('../../../src/utils/exitManager.ts'), chain: string, token: string, timeoutMs: number): Promise<void> {
     return new Promise((resolve, reject) => {
         const deadline = Date.now() + timeoutMs;
         const tick = () => {
@@ -300,15 +300,15 @@ function waitForPositionReleased(exitMgr: typeof import('../../../src/utils/exit
     });
 }
 
-let mod: typeof import('../../../src/exitEngine');
-let nonceMod: typeof import('../../../src/utils/nonceAuthority');
-let exitMgr: typeof import('../../../src/utils/exitManager');
+let mod: typeof import('../../../src/exitEngine.ts');
+let nonceMod: typeof import('../../../src/utils/nonceAuthority.ts');
+let exitMgr: typeof import('../../../src/utils/exitManager.ts');
 
 beforeEach(async () => {
     vi.resetModules();
-    mod = await import('../../../src/exitEngine');
-    nonceMod = await import('../../../src/utils/nonceAuthority');
-    exitMgr = await import('../../../src/utils/exitManager');
+    mod = await import('../../../src/exitEngine.ts');
+    nonceMod = await import('../../../src/utils/nonceAuthority.ts');
+    exitMgr = await import('../../../src/utils/exitManager.ts');
     nonceMod._resetNonceChainsForTesting();
     exitMgr._resetSellLocksForTesting();
 

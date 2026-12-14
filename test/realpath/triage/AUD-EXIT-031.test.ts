@@ -30,14 +30,14 @@
 
 import { describe, expect, it } from 'vitest';
 import { Interface } from 'ethers';
-import { encodeResult, revertReason, revertWith } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { v2Dex } from '../harness/v2Dex';
-import { createScenario, v2AmountOut, type Scenario } from '../harness/world';
-import { driveChain, heldPosition, sellsSince, type HeldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position';
+import { encodeResult, revertReason, revertWith } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { v2Dex } from '../harness/v2Dex.ts';
+import { createScenario, v2AmountOut, type Scenario } from '../harness/world.ts';
+import { driveChain, heldPosition, sellsSince, type HeldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 
 const CHECKER_V2 = new Interface(['error RoundtripResult(uint256 buyTaxBps, uint256 sellTaxBps, uint8 status)']);
 const SELL_TAX_BPS = 700n;

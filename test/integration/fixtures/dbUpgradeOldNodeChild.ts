@@ -23,7 +23,7 @@ process.argv.splice(2, 1);
 process.argv[1] = path.resolve(__dirname, '..', '..', '..', 'scripts', 'db-upgrade.ts');
 
 async function run(): Promise<void> {
-    await import('./dbUpgradeChild');
+    await import('./dbUpgradeChild.ts');
 }
 
 void run().catch((e) => {

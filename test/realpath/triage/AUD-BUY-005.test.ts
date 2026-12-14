@@ -68,8 +68,8 @@
 // RAIL_NOTIFIER_REFUSED, logged "Telegram alert error"), and nothing reaching a process handler.
 
 import { describe, expect, it, onTestFailed } from 'vitest';
-import { spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
-import { fixedBug } from '../harness/fixedBug';
+import { spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
 import {
     CHILD_TIMEOUT_MS,
     CORRECT,
@@ -81,7 +81,7 @@ import {
     hasMarker,
     newCaseId,
     stdoutLines,
-} from './fixtures/crashRun';
+} from './fixtures/crashRun.ts';
 
 const FIXTURE = 'test/realpath/triage/fixtures/unhandledRejectionCrash.ts';
 /** The re-targeted V3 trigger's error (plan 24-06): the same database fault as the V2 claim. */

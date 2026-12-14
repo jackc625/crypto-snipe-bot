@@ -28,12 +28,12 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { labelAddress } from '../harness/chain';
-import { encodeResult } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { botAlphaDropHandlers, deliverTelegramMessage, telegramHandlerCount } from '../harness/telegram';
-import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
+import { labelAddress } from '../harness/chain.ts';
+import { encodeResult } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { botAlphaDropHandlers, deliverTelegramMessage, telegramHandlerCount } from '../harness/telegram.ts';
+import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
 
 /** A sender and a chat that are on no allowlist in any case below. */
 const STRANGER = { senderId: 987654321, chatId: '-1009876543210' };
@@ -270,7 +270,7 @@ describe('AUD-BUY-006: the Telegram allowlist accepts every source unless both l
         try {
             process.env.TELEGRAM_SESSION = '';
             // The boot's own rule check (assertEnvRules, run by startMultiChainBot before preflight) passes.
-            const { assertEnvRules } = await import('../../../src/utils/envNumber');
+            const { assertEnvRules } = await import('../../../src/utils/envNumber.ts');
             expect(() => assertEnvRules(process.env)).not.toThrow();
             const handle = await sc.graph.telegramListener.startTelegramListener([sc.ctx], { alphaDropHandlers: botAlphaDropHandlers(sc.graph) });
             expect(handle).toEqual({ client: null, connected: false });

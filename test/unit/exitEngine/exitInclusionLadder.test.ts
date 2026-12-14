@@ -39,13 +39,13 @@ const markExitFailedHeldRun = vi.fn();
 // Plan 24-12 Task 12 (AUD-EXIT-009, OD-54, D-04, D-05): the exit approvals and the public fallback sell settle
 // through the bounded settle helper; this file's stub sends are modelled by their stub wait(), exactly what
 // the old `await tx.wait()` read (test/helpers/exitSettleStub.ts). Every other settle is the real helper.
-vi.mock('../../../src/utils/txSettle', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle')>('../../../src/utils/txSettle');
-    const { exitSettleStub } = await import('../../helpers/exitSettleStub');
+vi.mock('../../../src/utils/txSettle.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle.ts')>('../../../src/utils/txSettle.ts');
+    const { exitSettleStub } = await import('../../helpers/exitSettleStub.ts');
     return { ...actual, settleUnderLock: exitSettleStub(actual.settleUnderLock as unknown as (...a: unknown[]) => Promise<unknown>) };
 });
 
-vi.mock('../../../src/utils/db', () => ({
+vi.mock('../../../src/utils/db.ts', () => ({
     db: {},
     insertTrade: { run: insertTradeRun },
     // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -97,13 +97,13 @@ vi.mock('../../../src/utils/db', () => ({
     getTradeIdForPendingToken: { get: vi.fn() },
 }));
 
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }),
     },
 }));
 
-vi.mock('../../../src/config', () => ({
+vi.mock('../../../src/config.ts', () => ({
     CONFIG: {
         trailingStopPct: 15,
         trailingMinPct: 5,
@@ -122,7 +122,7 @@ vi.mock('../../../src/config', () => ({
 const clearAllTimersForTokenMock = vi.fn();
 const tryAcquireSellLockMock = vi.fn();
 const releaseSellLockMock = vi.fn();
-vi.mock('../../../src/utils/exitManager', () => ({
+vi.mock('../../../src/utils/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
@@ -138,7 +138,7 @@ vi.mock('../../../src/utils/exitManager', () => ({
 }));
 
 const sendCtxAlertMock = vi.fn();
-vi.mock('../../../src/utils/notifier', () => ({
+vi.mock('../../../src/utils/notifier.ts', () => ({
     sendCtxAlert: sendCtxAlertMock,
 }));
 
@@ -151,26 +151,28 @@ vi.mock('../../../src/utils/notifier', () => ({
 // does NOT use it, but exitEngine imports it).
 const sendTxWithRetryMock = vi.fn();
 const escalatePrivateSellMock = vi.fn();
-vi.mock('../../../src/utils/txManager', () => ({
+vi.mock('../../../src/utils/txManager.ts', () => ({
     sendTxWithRetry: sendTxWithRetryMock,
     escalatePrivateSell: escalatePrivateSellMock,
 }));
 
 const decodeReceiptMock = vi.fn();
-vi.mock('../../../src/utils/receiptDecoder', () => ({
+vi.mock('../../../src/utils/receiptDecoder.ts', () => ({
     decodeReceipt: decodeReceiptMock,
 }));
 
 const unregisterAntiRugPositionMock = vi.fn();
-vi.mock('../../../src/anti-rug/registry', () => ({
+vi.mock('../../../src/anti-rug/registry.ts', () => ({
     unregisterAntiRugPosition: unregisterAntiRugPositionMock,
 }));
 
 // The no-double-sell guard probe. Default 'not-landed' so the ladder proceeds to
 // the public fallback; Test 1 overrides it to 'included' to assert the ABORT.
 const reconcileInclusionMock = vi.fn();
-vi.mock('../../../src/utils/mevStrategies/reconciliation', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/mevStrategies/reconciliation')>('../../../src/utils/mevStrategies/reconciliation');
+vi.mock('../../../src/utils/mevStrategies/reconciliation.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/utils/mevStrategies/reconciliation.ts')>(
+        '../../../src/utils/mevStrategies/reconciliation.ts',
+    );
     return {
         ...actual,
         reconcileInclusion: reconcileInclusionMock,
@@ -182,7 +184,7 @@ vi.mock('../../../src/utils/mevStrategies/reconciliation', async () => {
 // withNonceLock(ctx.wallet.address, ...).
 const withNonceLockCalls: string[] = [];
 let nonceLockDepth = 0;
-vi.mock('../../../src/utils/nonceAuthority', () => ({
+vi.mock('../../../src/utils/nonceAuthority.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): every exit run creates a nonce-lock ticket.
     createNonceLockTicket: () => ({ promoted: false, promote: () => {}, finish: () => {} }),
     // Plan 24-12 Task 10 (D-57): every exit acquisition body reads its takeover grant through the lock
@@ -307,7 +309,7 @@ function buildCtx() {
             getFeeData: vi.fn().mockResolvedValue({ maxPriorityFeePerGas: 1_000_000_000n, maxFeePerGas: 21_000_000_000n, gasPrice: 11_000_000_000n }),
         },
         log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() },
-    } as unknown as Parameters<typeof import('../../../src/exitEngine').executeFullSell>[0];
+    } as unknown as Parameters<typeof import('../../../src/exitEngine.ts').executeFullSell>[0];
 }
 
 const V2_DEX = {
@@ -390,7 +392,7 @@ beforeEach(() => {
 
 describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
     it('Test 1 (LADYS no-double-sell — CANONICAL): private reported not-included but reconcileInclusion finds it INCLUDED → public fallback ABORTED', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine');
+        const { executeFullSell } = await import('../../../src/exitEngine.ts');
 
         // The private leg reports NOT landed (relay lied), but the no-double-sell
         // guard finds the last private attempt actually landed late (the LADYS /
@@ -426,7 +428,7 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
     });
 
     it('Test 2 (sell-only-held): private not-landed + reconcile not-landed → public sell uses the RE-FETCHED reduced balance as amountIn', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine');
+        const { executeFullSell } = await import('../../../src/exitEngine.ts');
 
         // First balanceOf (private leg setup) returns the original; the guard
         // re-fetch returns a REDUCED amount → the public sell must use the reduced
@@ -453,7 +455,7 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
     });
 
     it('Test 3 (abort on zero balance): re-fetched balanceOf returns 0 → public fallback aborts (no swap submitted)', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine');
+        const { executeFullSell } = await import('../../../src/exitEngine.ts');
 
         // Private setup balance non-zero; guard re-fetch returns 0 (already sold).
         balanceSequence = [1_000_000n, 0n];
@@ -477,7 +479,7 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
     });
 
     it('Test 4 (reason-aware attempts): anti-rug uses <=1 private attempt; routine uses MEV_SELL_FALLBACK_ATTEMPTS (2)', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine');
+        const { executeFullSell } = await import('../../../src/exitEngine.ts');
 
         // Anti-rug: capture the attempt budget passed to the private escalation
         // (escalatePrivateSell arg slot 3).
@@ -517,7 +519,7 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
     });
 
     it('Test 5 (reason-aware slippage): anti-rug public fallback uses WIDER slippage (>=10%) than a routine fallback (configured 5%)', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine');
+        const { executeFullSell } = await import('../../../src/exitEngine.ts');
 
         // getAmountsOut → expectedOut = 1_000_000 wei so minOut math is exact.
         getAmountsOutMock.mockResolvedValue([0n, 1_000_000n]);
@@ -561,7 +563,7 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
     });
 
     it('Test 6 (nonce-wrapped): the public fallback swap + approval each run inside withNonceLock(ctx.chain.name, ctx.wallet.address, ...)', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine');
+        const { executeFullSell } = await import('../../../src/exitEngine.ts');
 
         await executeFullSell(
             buildCtx(),
@@ -599,7 +601,7 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
     // fallback's own approval (approve(router, 0), settled, then approve(router, held), both public and
     // capped). RED under the named mutation "the fallback approval never resets": 24-16 SUMMARY.
     it('AUD-EXIT-024: with a reset-required token over a short non-zero allowance, the private-leg and the public-fallback approvals each reset to 0 first', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine');
+        const { executeFullSell } = await import('../../../src/exitEngine.ts');
         allowanceValue = 1_000n;
         const ctx = buildCtx() as unknown as { httpProvider: Record<string, unknown> };
         ctx.httpProvider.estimateGas = vi
@@ -628,7 +630,7 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
     // sell. Here the pool pays 1,000,000 at the first quote and 800,000 after the approval. RED under the
     // named mutation "the private path keeps its pre-approval floor": 24-16 SUMMARY.
     it("AUD-EXIT-011: after the private leg's exit-time approval the routine floor is taken again from a fresh quote, right before the sell (D-32)", async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine');
+        const { executeFullSell } = await import('../../../src/exitEngine.ts');
         getAmountsOutMock.mockReset().mockResolvedValueOnce([0n, 1_000_000n]).mockResolvedValue([0n, 800_000n]);
         const ctx = buildCtx();
         await executeFullSell(

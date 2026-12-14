@@ -23,9 +23,9 @@
 
 import { describe, expect, it } from 'vitest';
 import Database from 'better-sqlite3';
-import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema';
-import { applyV4Schema } from '../migrations/fixtures/v4Schema';
-import { fixedBug } from '../harness/fixedBug';
+import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema.ts';
+import { applyV4Schema } from '../migrations/fixtures/v4Schema.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
 
 describe('AUD-DB-031: a re-run after a failed migration', () => {
     it('converts the buy amounts to wei exactly once', (ctx) => {

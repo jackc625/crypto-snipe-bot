@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { ethers } from 'ethers';
 import * as fs from 'fs';
 import * as path from 'path';
-import { requireRealMainnetGate } from './helpers/realMainnetGate';
+import { requireRealMainnetGate } from './helpers/realMainnetGate.ts';
 
 // Real Uniswap V2 addresses on mainnet (available on fork)
 const UNISWAP_V2_FACTORY = '0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f';

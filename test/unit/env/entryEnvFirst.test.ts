@@ -27,7 +27,7 @@ import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
-import { loadRepoModules, moduleExporting, reachable, REPO_ROOT, resolveSpecifier, type RepoModule } from '../../helpers/sourceGraph';
+import { loadRepoModules, moduleExporting, reachable, REPO_ROOT, resolveSpecifier, type RepoModule } from '../../helpers/sourceGraph.ts';
 
 type Variant = 'plain' | 'legacy-log-order';
 

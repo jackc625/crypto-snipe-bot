@@ -50,7 +50,7 @@ async function run(): Promise<void> {
     if (codeOf(() => fs.readFileSync(path.join(fake, 'data', 'fixture.txt'))) !== 'RAIL_DATA_TRIPWIRE') refuse('data fs block liveness failed on a fake root');
 
     process.env.DB_PATH = './data/bot.db';
-    await import('../../../src/utils/db');
+    await import('../../../src/utils/db.ts');
 
     // Reaching this line means the import did NOT trip: report it loudly.
     process.stderr.write('moduleScopeDb: src/utils/db imported WITHOUT tripping the rails\n');

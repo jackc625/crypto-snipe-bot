@@ -22,10 +22,10 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { stepFor, stepUntilTrue } from '../harness/world';
-import { sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
-import { ETH_BLOCK_MS, TAKEOVER_WINDOW_MS, dispatchEthAntiRug, driveEth, heldTAndDeliberatePublic } from './fixtures/AUD-TX-036-takeover';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { stepFor, stepUntilTrue } from '../harness/world.ts';
+import { sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { ETH_BLOCK_MS, TAKEOVER_WINDOW_MS, dispatchEthAntiRug, driveEth, heldTAndDeliberatePublic } from './fixtures/AUD-TX-036-takeover.ts';
 
 describe('AUD-TX-038: the lost-race re-sign reads the next nonce through the ethers request cache', () => {
     it(

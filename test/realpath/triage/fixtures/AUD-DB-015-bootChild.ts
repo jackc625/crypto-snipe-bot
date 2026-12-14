@@ -47,7 +47,7 @@ async function main(): Promise<void> {
     const bound = setTimeout(() => fail(9, `no boot outcome within ${OUTCOME_BOUND_MS} ms`), OUTCOME_BOUND_MS);
     void bound;
 
-    const dbm = await import('../../../../src/utils/db');
+    const dbm = await import('../../../../src/utils/db.ts');
     if (path.resolve(dbm.getDbFilePath()) !== path.resolve(dbPath)) fail(2, `src/utils/db opened ${dbm.getDbFilePath()}, not ${dbPath}`);
     dbm.insertTrade.run({
         token: '0x00000000000000000000000000000000000d0015',
@@ -69,7 +69,7 @@ async function main(): Promise<void> {
     say(`OWNER_SET ${set.owner} ${String(set.claimed)}`);
     say(`BOOT_WALLET ${computeAddress(process.env.PRIVATE_KEY ?? '').toLowerCase()}`);
 
-    const bot = await import('../../../../src/bot');
+    const bot = await import('../../../../src/bot.ts');
     try {
         await bot.startMultiChainBot();
         say('BOOT_RESOLVED');

@@ -23,12 +23,12 @@
 
 import { describe, expect, it } from 'vitest';
 import { parseEther } from 'ethers';
-import { fixedBug } from '../harness/fixedBug';
-import { encodeResult } from '../harness/chain';
-import { recordedAlerts } from '../harness/capture';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
-import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
-import { opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { encodeResult } from '../harness/chain.ts';
+import { recordedAlerts } from '../harness/capture.ts';
+import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { driveChain } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position.ts';
 
 function pendingBuy(sc: Scenario): { id: number } | undefined {
     return sc.graph.db

@@ -11,9 +11,9 @@ import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { killProcessTree, readSentinels, REPO_ROOT, spawnRailedChild, spawnRailedChildAsync, type SpawnRailedOptions } from '../rails/spawnRailedChild';
-import { defaultLockDir, tryAcquireThenRelease } from '../../src/utils/processLock';
-import { loadRepoModules, modulesExporting, reachable } from '../helpers/sourceGraph';
+import { killProcessTree, readSentinels, REPO_ROOT, spawnRailedChild, spawnRailedChildAsync, type SpawnRailedOptions } from '../rails/spawnRailedChild.ts';
+import { defaultLockDir, tryAcquireThenRelease } from '../../src/utils/processLock.ts';
+import { loadRepoModules, modulesExporting, reachable } from '../helpers/sourceGraph.ts';
 
 const TEST_TIMEOUT_MS = 120_000;
 const LONG_TEST_TIMEOUT_MS = 300_000;

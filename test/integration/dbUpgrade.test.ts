@@ -22,13 +22,13 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
-import { REPO_ROOT, killProcessTree, spawnRailedChild, spawnRailedChildAsync, type CliResult } from '../rails/spawnRailedChild';
-import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../src/utils/dbSchema';
-import { probeExistingDb } from '../../src/utils/dbPath';
-import { defaultLockDir } from '../../src/utils/processLock';
-import { sentinelWalletAddress, withSentinelWalletMutex } from '../realpath/harness/sentinelWalletMutex';
-import { applyV4Schema } from '../realpath/migrations/fixtures/v4Schema';
-import { CHAIN1_JOURNAL_REL, makeTempRepo } from './fixtures/tempRepo';
+import { REPO_ROOT, killProcessTree, spawnRailedChild, spawnRailedChildAsync, type CliResult } from '../rails/spawnRailedChild.ts';
+import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../src/utils/dbSchema.ts';
+import { probeExistingDb } from '../../src/utils/dbPath.ts';
+import { defaultLockDir } from '../../src/utils/processLock.ts';
+import { sentinelWalletAddress, withSentinelWalletMutex } from '../realpath/harness/sentinelWalletMutex.ts';
+import { applyV4Schema } from '../realpath/migrations/fixtures/v4Schema.ts';
+import { CHAIN1_JOURNAL_REL, makeTempRepo } from './fixtures/tempRepo.ts';
 
 // Each case runs the script (one ts-node child) and, when it backs up, backup-state.ts twice more
 // (build and verify, each a ts-node child running git and tar); measured times are in the SUMMARY.

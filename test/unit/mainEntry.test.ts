@@ -12,10 +12,10 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { isBuiltin } from 'node:module';
 import * as ts from 'typescript';
-import { killProcessTree, readSentinels, spawnRailedChild, spawnRailedChildAsync } from '../rails/spawnRailedChild';
-import { consoleCallCount, loadRepoModules, moduleExporting, resolveSpecifier, type RepoModule } from '../helpers/sourceGraph';
-import { runMain } from '../../src/main';
-import { acquireProcessLock, tryAcquireThenRelease } from '../../src/utils/processLock';
+import { killProcessTree, readSentinels, spawnRailedChild, spawnRailedChildAsync } from '../rails/spawnRailedChild.ts';
+import { consoleCallCount, loadRepoModules, moduleExporting, resolveSpecifier, type RepoModule } from '../helpers/sourceGraph.ts';
+import { runMain } from '../../src/main.ts';
+import { acquireProcessLock, tryAcquireThenRelease } from '../../src/utils/processLock.ts';
 
 const CHILD_TEST_TIMEOUT_MS = 120_000;
 const FIXTURE = 'test/integration/fixtures/lockHolder.ts';

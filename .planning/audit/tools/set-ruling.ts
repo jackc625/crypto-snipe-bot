@@ -33,7 +33,7 @@
 // It reads only the register under .planning/audit/ and the --ruling-ref file
 // (never .env or data/).
 
-import '../../../scripts/lib/requireNodeFloor';
+import '../../../scripts/lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
@@ -55,7 +55,7 @@ import {
     repoRelProblem,
     sha256Hex,
     isPhase24Decided,
-} from './lib';
+} from './lib.ts';
 
 const SPEC = {
     card: 'string',

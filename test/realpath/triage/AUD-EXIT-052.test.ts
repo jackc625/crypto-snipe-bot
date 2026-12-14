@@ -32,13 +32,13 @@
 
 import { describe, expect, it } from 'vitest';
 import { MaxUint256, Transaction } from 'ethers';
-import { encodeResult, labelAddress, type Submitted } from '../harness/chain';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, v3AmountOut, type Scenario } from '../harness/world';
-import { decodeSellRaw, installSellPath, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyAndMine, buyRow, listen, opLogged, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { driveWallet, seenAt } from './fixtures/AUD-TX-036-takeover';
+import { encodeResult, labelAddress, type Submitted } from '../harness/chain.ts';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, v3AmountOut, type Scenario } from '../harness/world.ts';
+import { decodeSellRaw, installSellPath, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { buyAndMine, buyRow, listen, opLogged, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { driveWallet, seenAt } from './fixtures/AUD-TX-036-takeover.ts';
 
 /** Where the operator's own transaction sends its 1 wei. */
 const OPERATOR_DEST = labelAddress('aud-exit-052.operator-destination');

@@ -10,7 +10,7 @@
 // refused under its own name with exit code 1.
 
 import * as path from 'path';
-import { assertNodeFloor, type NodeFloorOptions } from './nodeFloor';
+import { assertNodeFloor, type NodeFloorOptions } from './nodeFloor.ts';
 
 interface Tool extends NodeFloorOptions {
     /** The name in the refusal line when it is not the file's base name. */

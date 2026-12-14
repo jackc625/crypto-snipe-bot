@@ -50,7 +50,7 @@ import { createRequire } from 'node:module';
 import { EventEmitter } from 'node:events';
 import { STATUS_CODES } from 'node:http';
 import { ethers, AbiCoder, FetchRequest, FunctionFragment, Transaction, getAddress, keccak256, toQuantity, concat, toUtf8Bytes } from 'ethers';
-import type { Timeline } from './capture';
+import type { Timeline } from './capture.ts';
 
 // ---------------------------------------------------------------------------------------------
 // Shared state

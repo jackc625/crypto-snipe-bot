@@ -17,8 +17,8 @@ import * as path from 'node:path';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import Database from 'better-sqlite3';
-import { spawnRailedChild } from '../../rails/spawnRailedChild';
-import { createTestDb } from '../../helpers/testDb';
+import { spawnRailedChild } from '../../rails/spawnRailedChild.ts';
+import { createTestDb } from '../../helpers/testDb.ts';
 
 const req = createRequire(import.meta.url);
 // eslint-disable-next-line @typescript-eslint/no-require-imports

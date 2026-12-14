@@ -36,7 +36,7 @@
 import path from 'path';
 import { createRequire } from 'module';
 import { defineConfig, mergeConfig, type Plugin } from 'vitest/config';
-import baseConfig from '../vitest.config';
+import baseConfig from '../vitest.config.ts';
 
 const SPEC_ENV = 'CSB_MUTANT_SPEC';
 // A backslash, built at run time so no escaped backslash has to survive in this file.

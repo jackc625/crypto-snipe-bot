@@ -43,12 +43,12 @@
 
 import { describe, expect, it } from 'vitest';
 import { FunctionFragment } from 'ethers';
-import type { HoldHandle } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntil, stepUntilTrue } from '../harness/world';
-import { GET_AMOUNTS_OUT, buyAndMine, buyRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
+import type { HoldHandle } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntil, stepUntilTrue } from '../harness/world.ts';
+import { GET_AMOUNTS_OUT, buyAndMine, buyRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
 
 const GET_RESERVES = FunctionFragment.from('getReserves()').selector;
 const TOTAL_SUPPLY = FunctionFragment.from('totalSupply()').selector;
@@ -121,8 +121,8 @@ describe('AUD-TX-028: one stalled HTTP call stalls every later call of the provi
         // static network, chain 1. This is an operator's ETH RPC URL that points at another chain.
         const sc = await createScenario({ chain: 'bsc', dexType: 'v2' });
         expect(sc.node.chainId).toBe(56);
-        const { buildHttpProvider } = await import('../../../src/utils/provider');
-        const { checkRpcChainId } = await import('../../../src/preflight');
+        const { buildHttpProvider } = await import('../../../src/utils/provider.ts');
+        const { checkRpcChainId } = await import('../../../src/preflight.ts');
         const provider = buildHttpProvider(sc.ctx.chain.httpRpcUrl, 1);
         try {
             // The static network: the provider reports chain 1 without asking the node.

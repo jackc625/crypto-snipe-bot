@@ -23,13 +23,13 @@
 
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { harnessState } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { newHydrationClock, pushReceived, snapshotIsCurrent, snapshotRequested } from '../../../dashboard/src/lib/restHydration';
-import { createScenario, type Scenario } from '../harness/world';
-import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
-import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
-import { ancestorsOf, callsOf, dashboardSource, importsOf, nodesUnder, variableInit } from './fixtures/AUD-DASH-012-dashboard-source';
+import { harnessState } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { newHydrationClock, pushReceived, snapshotIsCurrent, snapshotRequested } from '../../../dashboard/src/lib/restHydration.ts';
+import { createScenario, type Scenario } from '../harness/world.ts';
+import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
+import { ancestorsOf, callsOf, dashboardSource, importsOf, nodesUnder, variableInit } from './fixtures/AUD-DASH-012-dashboard-source.ts';
 
 describe('AUD-DASH-026: the REST hydration at connect can overwrite a newer push', () => {
     it(

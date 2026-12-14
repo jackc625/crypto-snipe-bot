@@ -61,15 +61,15 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { Transaction, id } from 'ethers';
-import { harnessState, type HoldHandle } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { serveLoopback, type RailedChild } from '../harness/loopback';
-import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, v3AmountOut, type Scenario } from '../harness/world';
-import { killProcessTree, spawnRailedChildAsync } from '../../rails/spawnRailedChild';
-import { expectRailedLoopbackOnly, newCaseId } from './fixtures/crashRun';
-import { driveChain, heldPosition, incomingHolder } from './fixtures/AUD-API-001-dashboard-sell';
-import { decodeSellRaw, foreignTrade, installSellPath, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyRow, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { harnessState, type HoldHandle } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { serveLoopback, type RailedChild } from '../harness/loopback.ts';
+import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, v3AmountOut, type Scenario } from '../harness/world.ts';
+import { killProcessTree, spawnRailedChildAsync } from '../../rails/spawnRailedChild.ts';
+import { expectRailedLoopbackOnly, newCaseId } from './fixtures/crashRun.ts';
+import { driveChain, heldPosition, incomingHolder } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { decodeSellRaw, foreignTrade, installSellPath, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { buyRow, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 
 // Real timers, captured when this module loads (before any scenario installs the fake clock): the
 // child runs on real time and the parent waits for it on real time.

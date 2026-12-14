@@ -17,7 +17,7 @@
 // the address the script dialed from the HTTP stack itself, not only from the script's message.
 
 import * as net from 'node:net';
-import { spawnRailedChildAsync } from '../../rails/spawnRailedChild';
+import { spawnRailedChildAsync } from '../../rails/spawnRailedChild.ts';
 
 export type CliScript = 'pause.ts' | 'resume.ts';
 

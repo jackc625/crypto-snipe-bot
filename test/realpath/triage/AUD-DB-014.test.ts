@@ -23,13 +23,13 @@
 
 import { describe, expect, it } from 'vitest';
 import { parseEther } from 'ethers';
-import { labelAddress } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario } from '../harness/world';
-import { openPosition } from './fixtures/AUD-DB-001-limits';
-import { canSnipeNow, tradeRows } from './fixtures/AUD-DB-002-risk';
-import { riskWeiReaders } from './fixtures/AUD-DB-013-shares';
+import { labelAddress } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario } from '../harness/world.ts';
+import { openPosition } from './fixtures/AUD-DB-001-limits.ts';
+import { canSnipeNow, tradeRows } from './fixtures/AUD-DB-002-risk.ts';
+import { riskWeiReaders } from './fixtures/AUD-DB-013-shares.ts';
 
 describe('AUD-DB-014: the per-chain max capital is never enforced as a deployment cap', () => {
     it('max-capital-not-enforced: with 0.02 ETH deployed on eth and ETH_MAX_CAPITAL 0.02, canSnipe allows a third 0.01 ETH buy', async (ctx) => {

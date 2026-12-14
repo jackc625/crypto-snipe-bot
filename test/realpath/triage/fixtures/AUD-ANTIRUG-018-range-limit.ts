@@ -26,7 +26,7 @@
 // query has no range and passes. A smaller request passes to the node's normal eth_getLogs, so a
 // caller that chunks its ranges (the fix) is answered, as a real provider would answer it.
 
-import type { FakeNode, FaultHandle } from '../../harness/chain';
+import type { FakeNode, FaultHandle } from '../../harness/chain.ts';
 
 export const FREE_TIER_LOG_RANGE = 10;
 

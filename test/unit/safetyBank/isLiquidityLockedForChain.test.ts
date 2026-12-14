@@ -15,9 +15,9 @@
 //      counts 0; 80 percent burned passes with no lock.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { ChainContext } from '../../../src/chainRegistry';
-import { createMockChainConfig } from '../../fixtures/api.fixtures';
-import { STRATEGY_CHAIN } from '../../helpers/strategyChain';
+import type { ChainContext } from '../../../src/chainRegistry.ts';
+import { createMockChainConfig } from '../../fixtures/api.fixtures.ts';
+import { STRATEGY_CHAIN } from '../../helpers/strategyChain.ts';
 
 const MOCK_PAIR = '0xabcdef1234567890abcdef1234567890abcdef12';
 // Plan 24-11 (AUD-BUY-016): the dispatch takes the token with the pair (GoPlus answers lock data for a token).
@@ -30,7 +30,7 @@ vi.mock('axios', () => ({
 }));
 
 // ---- Mock the module-level logger used inside safetyProviders/unicrypt.ts ----
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -89,7 +89,7 @@ function makeMockCtx(): ChainContext {
     };
 }
 
-let tokenSafetyModule: typeof import('../../../src/utils/tokenSafety');
+let tokenSafetyModule: typeof import('../../../src/utils/tokenSafety.ts');
 
 // Plan 24-11 Task 10 (AUD-BUY-028, D-15): the gate asks Unicrypt (the chain's lock provider) and
 // GoPlus (its token-security provider), then reads the LP totalSupply and balanceOf on chain.
@@ -126,7 +126,7 @@ beforeEach(async () => {
     (ethersMod.Contract as unknown as ReturnType<typeof vi.fn>).mockImplementation(function () {
         return { balanceOf: balanceOfMock, totalSupply: totalSupplyMock };
     });
-    tokenSafetyModule = await import('../../../src/utils/tokenSafety');
+    tokenSafetyModule = await import('../../../src/utils/tokenSafety.ts');
 });
 
 describe('isLiquidityLockedForChain regression — never returns safe on edge cases', () => {

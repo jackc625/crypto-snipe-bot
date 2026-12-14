@@ -35,17 +35,17 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { harnessState, type Submitted } from '../harness/chain';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepUntilTrue, v3AmountOut, type Scenario } from '../harness/world';
-import { driveBlocks, pullSecondV2 } from './fixtures/AUD-ANTIRUG-004-retry';
-import { installSellPath } from './fixtures/AUD-EXIT-001-sell-path';
-import { secondV2Launch } from './fixtures/AUD-TX-002-two-tokens';
-import { afterExitPoll, breaker, driveFor, exitFiredSince, liveGates, liveOverrides, noExitInFlight } from './fixtures/AUD-ANTIRUG-003-live';
-import { heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
-import { buyAndMine, buyRow, listen, opEntries, opLogged, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
+import { harnessState, type Submitted } from '../harness/chain.ts';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepUntilTrue, v3AmountOut, type Scenario } from '../harness/world.ts';
+import { driveBlocks, pullSecondV2 } from './fixtures/AUD-ANTIRUG-004-retry.ts';
+import { installSellPath } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { secondV2Launch } from './fixtures/AUD-TX-002-two-tokens.ts';
+import { afterExitPoll, breaker, driveFor, exitFiredSince, liveGates, liveOverrides, noExitInFlight } from './fixtures/AUD-ANTIRUG-003-live.ts';
+import { heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { buyAndMine, buyRow, listen, opEntries, opLogged, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
 
 const TRIGGERS = 100;
 const WINDOW_MS = 120_000;
@@ -163,7 +163,7 @@ describe('AUD-ANTIRUG-004: the retry of a failed escape', () => {
         expect(opEntries('antirug.register').some((e) => String(e.pair).toLowerCase() === t.pair.toLowerCase())).toBe(true);
 
         // U's anti-rug sell, sent at the anti-rug ceiling and held unmined past its wait bound.
-        const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+        const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger.ts');
         const held = new Set<string>();
         const fromU = sc.node.submitted.length;
         const uSellOf = (): Submitted | undefined =>

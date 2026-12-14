@@ -35,7 +35,7 @@ const logInfo = vi.fn();
 const logWarn = vi.fn();
 const logError = vi.fn();
 const logFatal = vi.fn();
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({
             info: logInfo,
@@ -59,7 +59,7 @@ const upsertRun = vi.fn();
 const getGet = vi.fn();
 const deleteRun = vi.fn();
 
-vi.mock('../../../src/utils/db', () => ({
+vi.mock('../../../src/utils/db.ts', () => ({
     upsertLpBaseline: { run: upsertRun },
     getLpBaseline: { get: getGet },
     deleteLpBaseline: { run: deleteRun },
@@ -176,7 +176,7 @@ afterEach(() => {
 describe('Phase 19 — lpBaseline module', () => {
     describe('snapshotLpBaseline — V2 path', () => {
         it('Test 1: V2 dex — calls getReserves + totalSupply; row has poolType=v2, V2 fields populated, V3 fields null', async () => {
-            const { snapshotLpBaseline } = await import('../../../src/anti-rug/lpBaseline');
+            const { snapshotLpBaseline } = await import('../../../src/anti-rug/lpBaseline.ts');
 
             // V2 returns: reserves array-like [reserve0, reserve1, blockTimestampLast]
             // (production code reads index 0 and 1; the ethers v6 array-style is
@@ -216,7 +216,7 @@ describe('Phase 19 — lpBaseline module', () => {
 
     describe('snapshotLpBaseline — V3 path', () => {
         it('Test 2: V3 dex — calls liquidity + slot0; row has poolType=v3, V3 fields populated, V2 fields null', async () => {
-            const { snapshotLpBaseline } = await import('../../../src/anti-rug/lpBaseline');
+            const { snapshotLpBaseline } = await import('../../../src/anti-rug/lpBaseline.ts');
 
             poolLiquidityMock.mockResolvedValue(999999999999999999n);
             // slot0 returns the tuple shape declared in V3_POOL_ABI; production
@@ -258,7 +258,7 @@ describe('Phase 19 — lpBaseline module', () => {
 
     describe('snapshotLpBaseline — common fields', () => {
         it('Test 3: snapshot reads block from ctx.httpProvider.getBlockNumber() and writes unix ts', async () => {
-            const { snapshotLpBaseline } = await import('../../../src/anti-rug/lpBaseline');
+            const { snapshotLpBaseline } = await import('../../../src/anti-rug/lpBaseline.ts');
             pairGetReservesMock.mockResolvedValue([1n, 2n, 0]);
             pairTotalSupplyMock.mockResolvedValue(3n);
 
@@ -281,7 +281,7 @@ describe('Phase 19 — lpBaseline module', () => {
         });
 
         it('Test 4: pair_or_pool_address is lowercased before persisting (matches lp_baseline COLLATE NOCASE)', async () => {
-            const { snapshotLpBaseline } = await import('../../../src/anti-rug/lpBaseline');
+            const { snapshotLpBaseline } = await import('../../../src/anti-rug/lpBaseline.ts');
             pairGetReservesMock.mockResolvedValue([1n, 2n, 0]);
             pairTotalSupplyMock.mockResolvedValue(3n);
 
@@ -300,7 +300,7 @@ describe('Phase 19 — lpBaseline module', () => {
         });
 
         it("Test 5: structured pino log emitted with op:'antirug.lp-baseline.snapshot'", async () => {
-            const { snapshotLpBaseline } = await import('../../../src/anti-rug/lpBaseline');
+            const { snapshotLpBaseline } = await import('../../../src/anti-rug/lpBaseline.ts');
             pairGetReservesMock.mockResolvedValue([1n, 2n, 0]);
             pairTotalSupplyMock.mockResolvedValue(3n);
 
@@ -322,7 +322,7 @@ describe('Phase 19 — lpBaseline module', () => {
         });
 
         it('Test 6: RPC error from pair.getReserves() propagates (no silent swallow)', async () => {
-            const { snapshotLpBaseline } = await import('../../../src/anti-rug/lpBaseline');
+            const { snapshotLpBaseline } = await import('../../../src/anti-rug/lpBaseline.ts');
 
             const rpcErr = new Error('RPC: unreachable');
             pairGetReservesMock.mockRejectedValue(rpcErr);
@@ -346,7 +346,7 @@ describe('Phase 19 — lpBaseline module', () => {
 
     describe('loadLpBaseline', () => {
         it('Test 7: returns null when no row exists', async () => {
-            const { loadLpBaseline } = await import('../../../src/anti-rug/lpBaseline');
+            const { loadLpBaseline } = await import('../../../src/anti-rug/lpBaseline.ts');
 
             // better-sqlite3 .get() returns undefined when no row matches.
             getGet.mockReturnValue(undefined);
@@ -357,7 +357,7 @@ describe('Phase 19 — lpBaseline module', () => {
         });
 
         it('Test 8: returns camelCase LpBaselineRow when row exists', async () => {
-            const { loadLpBaseline } = await import('../../../src/anti-rug/lpBaseline');
+            const { loadLpBaseline } = await import('../../../src/anti-rug/lpBaseline.ts');
 
             // DB returns snake_case columns; loadLpBaseline maps to camelCase
             getGet.mockReturnValue({
@@ -392,7 +392,7 @@ describe('Phase 19 — lpBaseline module', () => {
 
     describe('clearLpBaseline', () => {
         it('Test 9: returns the changes count (0 or 1) from deleteLpBaseline.run', async () => {
-            const { clearLpBaseline } = await import('../../../src/anti-rug/lpBaseline');
+            const { clearLpBaseline } = await import('../../../src/anti-rug/lpBaseline.ts');
 
             // First call: row existed, changes=1
             deleteRun.mockReturnValueOnce({ changes: 1 });

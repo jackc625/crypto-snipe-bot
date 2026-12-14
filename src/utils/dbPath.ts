@@ -11,7 +11,7 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import Database from 'better-sqlite3';
-import { pendingLegacyItems } from './dbSchema';
+import { pendingLegacyItems } from './dbSchema.ts';
 
 const IS_WIN = process.platform === 'win32';
 const MEMORY_DB = ':memory:';

@@ -27,12 +27,12 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks a module.
 
 import { describe, expect, it } from 'vitest';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepUntil, stepUntilTrue } from '../harness/world';
-import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { opLogged } from './fixtures/AUD-EXIT-002-position';
-import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepUntil, stepUntilTrue } from '../harness/world.ts';
+import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { opLogged } from './fixtures/AUD-EXIT-002-position.ts';
+import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
 
 const PAIR_BURN_TOPIC = '0xdccd412f0b1252819cb1fd330b93224ca42612892bb3f4f789976e6d81936496';
 

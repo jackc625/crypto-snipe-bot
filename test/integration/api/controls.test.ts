@@ -3,7 +3,7 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import express from 'express';
-import { createMockChainContext, createMockTradeRow } from '../../fixtures/api.fixtures';
+import { createMockChainContext, createMockTradeRow } from '../../fixtures/api.fixtures.ts';
 
 // Track mock calls
 const mockGetPendingTrade = vi.fn();
@@ -13,7 +13,7 @@ const mockExecuteFullSell = vi.fn();
 const mockSetPauseRun = vi.fn();
 
 // Mock db module -- must be before import
-vi.mock('../../../src/utils/db', () => ({
+vi.mock('../../../src/utils/db.ts', () => ({
     db: {
         prepare: (sql: string) => {
             if (sql.includes('WHERE id = ?')) {
@@ -33,7 +33,7 @@ vi.mock('../../../src/utils/db', () => ({
 }));
 
 // Mock exitManager
-vi.mock('../../../src/utils/exitManager', () => ({
+vi.mock('../../../src/utils/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
@@ -41,7 +41,7 @@ vi.mock('../../../src/utils/exitManager', () => ({
 }));
 
 // Mock exitEngine
-vi.mock('../../../src/exitEngine', () => ({
+vi.mock('../../../src/exitEngine.ts', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     executeFullSell: (...args: any[]) => mockExecuteFullSell(...args),
     privateAttemptBudget: () => 2, // plan 24-18 Task 6: force-sell's budget covers its routine attempts
@@ -54,7 +54,7 @@ vi.mock('../../../src/exitEngine', () => ({
 }));
 
 // Mock logger
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({
             info: () => {},
@@ -72,8 +72,8 @@ vi.mock('../../../src/utils/logger', () => ({
 }));
 
 // Must import after mocks
-import { controlRoutes } from '../../../src/api/routes/controls';
-import { _resetEmergencyJobsForTesting } from '../../../src/api/emergencyJob';
+import { controlRoutes } from '../../../src/api/routes/controls.ts';
+import { _resetEmergencyJobsForTesting } from '../../../src/api/emergencyJob.ts';
 
 // Helper: create supertest-like request function using raw http
 async function request(app: express.Express, method: 'GET' | 'POST', path: string) {

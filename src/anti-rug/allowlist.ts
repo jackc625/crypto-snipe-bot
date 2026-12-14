@@ -39,10 +39,10 @@
 //   - .planning/phases/19-anti-rug-runtime-monitoring/19-CONTEXT.md
 //       D-LIST-VERIFY + D-LIST-SOURCE + D-LIST-AUDIT (lines 144-163)
 
-import type { AllowlistEntry } from './types';
-import { DEAD_ADDRESS } from './events';
-import { logger } from '../utils/logger';
-import type { ChainContext } from '../chainRegistry';
+import type { AllowlistEntry } from './types.ts';
+import { DEAD_ADDRESS } from './events.ts';
+import { logger } from '../utils/logger.ts';
+import type { ChainContext } from '../chainRegistry.ts';
 
 const log = logger.child({ module: 'antiRug:allowlist' });
 

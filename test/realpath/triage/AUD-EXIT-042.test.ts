@@ -31,14 +31,14 @@
 
 import { describe, expect, it } from 'vitest';
 import { MaxUint256, getAddress } from 'ethers';
-import { encodeResult } from '../harness/chain';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepUntilTrue } from '../harness/world';
-import { driveChain, exitStatusOf, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
-import { opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position';
-import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
+import { encodeResult } from '../harness/chain.ts';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepUntilTrue } from '../harness/world.ts';
+import { driveChain, exitStatusOf, heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position.ts';
+import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
 
 describe('AUD-EXIT-042: a lock wait that ends after a signature is counted as exit-error', () => {
     it(

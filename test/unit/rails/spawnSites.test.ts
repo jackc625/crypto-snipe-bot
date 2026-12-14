@@ -21,7 +21,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as ts from 'typescript';
-import { REPO_ROOT } from '../../rails/spawnRailedChild';
+import { REPO_ROOT } from '../../rails/spawnRailedChild.ts';
 
 const BANNED_MODULES = new Set([
     'child_process',

@@ -35,12 +35,12 @@
 
 import { describe, expect, it } from 'vitest';
 import { ethers, Interface, Transaction, Wallet, getAddress } from 'ethers';
-import { recordedLogs } from '../harness/capture';
-import { createScenario, stepUntilTrue, type Scenario } from '../harness/world';
-import { driveChain } from '../triage/fixtures/AUD-API-001-dashboard-sell';
-import { listen, subscribedTo } from '../triage/fixtures/AUD-EXIT-002-position';
-import { settleAntiRugArming } from '../triage/fixtures/AUD-TX-002-lock';
-import { secondLaunch, type SecondLaunch } from '../triage/fixtures/AUD-TX-003-second-launch';
+import { recordedLogs } from '../harness/capture.ts';
+import { createScenario, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { driveChain } from '../triage/fixtures/AUD-API-001-dashboard-sell.ts';
+import { listen, subscribedTo } from '../triage/fixtures/AUD-EXIT-002-position.ts';
+import { settleAntiRugArming } from '../triage/fixtures/AUD-TX-002-lock.ts';
+import { secondLaunch, type SecondLaunch } from '../triage/fixtures/AUD-TX-003-second-launch.ts';
 
 const V2_ROUTER = new Interface([
     'function addLiquidityETH(address token, uint256 amountTokenDesired, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline) payable returns (uint256 amountToken, uint256 amountETH, uint256 liquidity)',

@@ -18,8 +18,8 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import mainConfig from '../../../vitest.config';
-import { spawnRailedChild } from '../../rails/spawnRailedChild';
+import mainConfig from '../../../vitest.config.ts';
+import { spawnRailedChild } from '../../rails/spawnRailedChild.ts';
 
 interface ProjectTest {
     name?: string;

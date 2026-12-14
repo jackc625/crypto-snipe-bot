@@ -42,9 +42,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { ethers } from 'ethers';
 import * as ts from 'typescript';
-import { loadRepoModules } from '../../helpers/sourceGraph';
+import { loadRepoModules } from '../../helpers/sourceGraph.ts';
 
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -59,7 +59,7 @@ vi.mock('../../../src/utils/logger', () => ({
     },
 }));
 
-vi.mock('../../../src/utils/provider', () => ({
+vi.mock('../../../src/utils/provider.ts', () => ({
     getProvider: vi.fn(() => ({})),
     getWsProvider: vi.fn(() => null),
 }));
@@ -130,7 +130,7 @@ afterEach(() => {
 
 /** Build registry via a fresh dynamic import (post-env-set, post-vi.resetModules). */
 async function buildRegistry() {
-    const mod = await import('../../../src/chainRegistry');
+    const mod = await import('../../../src/chainRegistry.ts');
     return mod.buildChainRegistry();
 }
 
@@ -143,7 +143,7 @@ async function buildRegistry() {
 async function expectRefused(envKey: string, envVal: string, message: string | RegExp = `${envKey} (set to ${envVal}) is not valid`) {
     process.env[envKey] = envVal;
     vi.resetModules();
-    const mod = await import('../../../src/chainRegistry');
+    const mod = await import('../../../src/chainRegistry.ts');
     const exitSpy = vi.spyOn(process, 'exit').mockImplementation(((_code?: number) => {
         throw new Error('process.exit-called');
     }) as never);
@@ -446,8 +446,8 @@ describe('Phase 19 plan 19-02 Task 2 — config.ts + .env.example', () => {
         vi.resetModules();
         const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
         try {
-            await import('../../../src/config');
-            const { logger } = await import('../../../src/utils/logger');
+            await import('../../../src/config.ts');
+            const { logger } = await import('../../../src/utils/logger.ts');
             const fatal = vi.mocked(logger.fatal);
             const missing = fatal.mock.calls
                 .filter((call) => call[1] === 'Missing required environment variables')

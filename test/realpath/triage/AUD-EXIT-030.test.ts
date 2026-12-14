@@ -31,18 +31,18 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { REVERT_EMPTY, encodeResult, harnessState, revertReason } from '../harness/chain';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { v2Dex } from '../harness/v2Dex';
-import { createScenario, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
-import { afterExitPoll, exitFiredSince, liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live';
-import { driveChain, exitStatusOf, heldPosition, openDashboard, postDriven, sellsSince, type HeldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { emergencyJobDriven } from './fixtures/AUD-API-004-emergency';
-import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
-import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyRow, exitStateRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position';
-import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
+import { REVERT_EMPTY, encodeResult, harnessState, revertReason } from '../harness/chain.ts';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { v2Dex } from '../harness/v2Dex.ts';
+import { createScenario, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world.ts';
+import { afterExitPoll, exitFiredSince, liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live.ts';
+import { driveChain, exitStatusOf, heldPosition, openDashboard, postDriven, sellsSince, type HeldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { emergencyJobDriven } from './fixtures/AUD-API-004-emergency.ts';
+import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
+import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { buyRow, exitStateRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
+import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
 
 type Reason = 'stop-loss' | 'operator-sell' | 'operator-emergency' | 'anti-rug';
 /** The WETH output the fallback's fresh quote answers: 0 (a drained pool) or 1 wei (a floor that rounds to 0). */

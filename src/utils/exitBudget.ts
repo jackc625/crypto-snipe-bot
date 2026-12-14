@@ -10,16 +10,16 @@
 // returns without signing ({@link ExitAbort} 'budget-expired'), so a step not yet broadcast never runs later. A
 // takeover body counts like any other: an expired budget leaves its grant unsettled (24-05 passes the nonce on).
 
-import type { ChainContext } from '../chainRegistry';
-import { readEnvNumber } from './envNumber';
-import { bundleTargetBlocks } from './mevStrategies/flashbots';
-import { buildReconcileConfig, reconcileInclusionBoundMs } from './mevStrategies/reconciliation';
-import type { NonceLockTicket } from './nonceAuthority';
-import { publicTxWaitMs } from './txSettle';
+import type { ChainContext } from '../chainRegistry.ts';
+import { readEnvNumber } from './envNumber.ts';
+import { bundleTargetBlocks } from './mevStrategies/flashbots.ts';
+import { buildReconcileConfig, reconcileInclusionBoundMs } from './mevStrategies/reconciliation.ts';
+import type { NonceLockTicket } from './nonceAuthority.ts';
+import { publicTxWaitMs } from './txSettle.ts';
 
-import { ExitAbort } from './exitAbort';
+import { ExitAbort } from './exitAbort.ts';
 
-export { ExitAbort, isExitAbort, type ExitAbortWhy } from './exitAbort';
+export { ExitAbort, isExitAbort, type ExitAbortWhy } from './exitAbort.ts';
 
 export interface ExitBudget {
     /** The budget's length in ms. */

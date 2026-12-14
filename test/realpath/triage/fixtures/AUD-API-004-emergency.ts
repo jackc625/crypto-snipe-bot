@@ -7,11 +7,11 @@
 
 import * as http from 'node:http';
 import { getAddress, parseEther, type TransactionResponse } from 'ethers';
-import { labelAddress, type Submitted } from '../../harness/chain';
-import { stepFor, type Scenario } from '../../harness/world';
-import { driveChain, openDashboard, type BundleMode } from './AUD-API-001-dashboard-sell';
-import type { Dashboard } from './AUD-BUY-011-dashboard';
-import { graphWithNonceLock } from './AUD-TX-002-lock';
+import { labelAddress, type Submitted } from '../../harness/chain.ts';
+import { stepFor, type Scenario } from '../../harness/world.ts';
+import { driveChain, openDashboard, type BundleMode } from './AUD-API-001-dashboard-sell.ts';
+import type { Dashboard } from './AUD-BUY-011-dashboard.ts';
+import { graphWithNonceLock } from './AUD-TX-002-lock.ts';
 
 export const GWEI = 1_000_000_000n;
 const APPROVE_SELECTOR = '0x095ea7b3';
@@ -213,7 +213,7 @@ export async function settleTestTx(
     },
 ): Promise<TestSettle> {
     const withNonceLock = await graphWithNonceLock();
-    const { settleUnderLock } = await import('../../../../src/utils/txSettle');
+    const { settleUnderLock } = await import('../../../../src/utils/txSettle.ts');
     let granted = false;
     let sent: TransactionResponse | null = null;
     let done = false;

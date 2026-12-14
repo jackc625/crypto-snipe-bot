@@ -20,7 +20,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { ethers } from 'ethers';
 import { FlashbotsBundleProvider } from '@flashbots/ethers-provider-bundle';
-import { ForkCaptureRelay, type CaptureNode } from '../fork/phase24/forkCaptureRelay';
+import { ForkCaptureRelay, type CaptureNode } from '../fork/phase24/forkCaptureRelay.ts';
 
 const CHAIN_ID = 31337n;
 

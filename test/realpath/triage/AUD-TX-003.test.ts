@@ -63,16 +63,16 @@
 
 import { describe, expect, it } from 'vitest';
 import { Transaction, Wallet, getAddress } from 'ethers';
-import type { OpEntry, SubmitEntry } from '../harness/capture';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
-import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { ERC20, buyRow, exitQuotes, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position';
-import { decodeSellRaw, sellRouterOf, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
-import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
-import { graphWithNonceLock, missBundlesUntil } from './fixtures/AUD-TX-002-lock';
-import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
+import type { OpEntry, SubmitEntry } from '../harness/capture.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { ERC20, buyRow, exitQuotes, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position.ts';
+import { decodeSellRaw, sellRouterOf, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
+import { graphWithNonceLock, missBundlesUntil } from './fixtures/AUD-TX-002-lock.ts';
+import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
 
 const BUDGET_MS = 60_000;
 const ROUTINE_WAIT_MS = 450_000;

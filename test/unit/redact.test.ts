@@ -4,7 +4,7 @@
 // .env is read (every env here is a literal object).
 
 import { describe, expect, it } from 'vitest';
-import { isSecretEnvName, knownSecretValues, redactKnownSecrets, redactText, redactUrl } from '../../src/utils/redact';
+import { isSecretEnvName, knownSecretValues, redactKnownSecrets, redactText, redactUrl } from '../../src/utils/redact.ts';
 
 const KEY = 'SENTINELKEY123';
 

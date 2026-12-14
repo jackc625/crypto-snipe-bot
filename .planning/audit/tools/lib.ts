@@ -25,7 +25,7 @@
 // and the JSON register under .planning/audit/. They never read `.env`, never
 // open `data/`, and load no native module.
 
-import '../../../scripts/lib/requireNodeFloor';
+import '../../../scripts/lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';

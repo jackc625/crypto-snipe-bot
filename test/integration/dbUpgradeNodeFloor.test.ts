@@ -21,9 +21,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { REPO_ROOT, spawnRailedChild } from '../rails/spawnRailedChild';
-import { isAtNodeFloor, nodeFloorRefusal } from '../../scripts/lib/nodeFloor';
-import { makeTempRepo } from './fixtures/tempRepo';
+import { REPO_ROOT, spawnRailedChild } from '../rails/spawnRailedChild.ts';
+import { isAtNodeFloor, nodeFloorRefusal } from '../../scripts/lib/nodeFloor.ts';
+import { makeTempRepo } from './fixtures/tempRepo.ts';
 
 const CASE_TIMEOUT_MS = 240_000;
 const CHILD_TIMEOUT_MS = 200_000;

@@ -48,14 +48,14 @@
 
 import { describe, expect, it } from 'vitest';
 import { Interface, Transaction, getAddress, parseEther, type Result } from 'ethers';
-import { encodeResult, harnessState, revertReason, type Submitted } from '../harness/chain';
-import { recordedAlerts, recordedLogs, type TimelineEntry } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import type { Scenario } from '../harness/world';
-import { stepFor, stepUntilTrue, v2AmountOut, v3AmountOut } from '../harness/world';
-import { ERC20, V2_ROUTER, V3_ROUTER, buyRow, exitStateRow, listen, opEntries, opLogged, subscribedTo } from '../triage/fixtures/AUD-EXIT-002-position';
-import { foreignTrade, installSellPath, sellsSubmitted, type DecodedSell } from '../triage/fixtures/AUD-EXIT-001-sell-path';
-import { runScenario } from './driver';
+import { encodeResult, harnessState, revertReason, type Submitted } from '../harness/chain.ts';
+import { recordedAlerts, recordedLogs, type TimelineEntry } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import type { Scenario } from '../harness/world.ts';
+import { stepFor, stepUntilTrue, v2AmountOut, v3AmountOut } from '../harness/world.ts';
+import { ERC20, V2_ROUTER, V3_ROUTER, buyRow, exitStateRow, listen, opEntries, opLogged, subscribedTo } from '../triage/fixtures/AUD-EXIT-002-position.ts';
+import { foreignTrade, installSellPath, sellsSubmitted, type DecodedSell } from '../triage/fixtures/AUD-EXIT-001-sell-path.ts';
+import { runScenario } from './driver.ts';
 
 type RouteChain = 'bsc' | 'base';
 type Route = 'bloxroute' | 'public';

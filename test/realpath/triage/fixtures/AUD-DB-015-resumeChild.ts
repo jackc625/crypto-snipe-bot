@@ -73,10 +73,10 @@ export async function resumeAsWallet(privateKey: string): Promise<void> {
     say(`KEY_WALLET ${new Wallet(privateKey).address}`);
 
     // Imported only after the checks above: db.ts opens the file at import.
-    const db = await import('../../../../src/utils/db');
+    const db = await import('../../../../src/utils/db.ts');
     if (path.resolve(db.getDbFilePath()) !== path.resolve(dbPath)) fail(3, `src/utils/db opened ${db.getDbFilePath()}, not ${dbPath}`);
-    const bot = await import('../../../../src/bot');
-    const reg = await import('../../../../src/chainRegistry');
+    const bot = await import('../../../../src/bot.ts');
+    const reg = await import('../../../../src/chainRegistry.ts');
     const cfg = reg.buildChainRegistry().get('eth');
     if (!cfg || !cfg.enabled) fail(3, 'the real registry has no enabled eth chain');
     const bootCtx = reg.createChainContext(cfg);

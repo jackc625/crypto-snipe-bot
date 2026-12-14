@@ -47,11 +47,11 @@
 // Runs on Node 26 or newer (.nvmrc); the floor is scripts/lib/nodeFloor.ts (plan 25-24).
 // Zero new npm deps. Reads no secret: only the JSON reports, the register and test source files.
 
-import './lib/requireNodeFloor';
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { cmp, CLAIM_RE, ID_RE, listJson, parseArgs, readJson, UsageError, writeAtomic } from '../.planning/audit/tools/lib';
+import { cmp, CLAIM_RE, ID_RE, listJson, parseArgs, readJson, UsageError, writeAtomic } from '../.planning/audit/tools/lib.ts';
 
 // ---------------------------------------------------------------------------
 // Constants

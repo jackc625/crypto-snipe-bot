@@ -25,8 +25,8 @@
 
 import * as fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { baseGateFiles, gateOnRoot, writeFixture } from '../../../scripts/check-signing-census';
-import { fixedBug } from '../harness/fixedBug';
+import { baseGateFiles, gateOnRoot, writeFixture } from '../../../scripts/check-signing-census.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
 
 const WRONG_CHAIN_SRC = `import { Wallet } from 'ethers';
 import { withNonceLock } from './utils/nonceAuthority';

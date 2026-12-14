@@ -5,7 +5,7 @@
 // shape: signals that are not an array show "--", an outcome without a known position shows "outcome unreadable",
 // and nothing here throws. Pure (the formatters module has no imports), so a test drives it without a renderer.
 
-import { formatAddress, formatDuration } from '../utils/formatters';
+import { formatAddress, formatDuration } from '../utils/formatters.ts';
 
 /** One fired signal as the detector recorded it: its name and the value it measured. */
 export interface DryRunSignal {

@@ -11,9 +11,9 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { createHash } from 'node:crypto';
 import Database from 'better-sqlite3';
-import { REPO_ROOT, spawnRailedChild } from '../rails/spawnRailedChild';
-import { migrateSchema, CURRENT_SCHEMA_VERSION } from '../../src/utils/dbSchema';
-import { probeExistingDb } from '../../src/utils/dbPath';
+import { REPO_ROOT, spawnRailedChild } from '../rails/spawnRailedChild.ts';
+import { migrateSchema, CURRENT_SCHEMA_VERSION } from '../../src/utils/dbSchema.ts';
+import { probeExistingDb } from '../../src/utils/dbPath.ts';
 
 const CHILD = 'test/integration/fixtures/dbGuardChild.ts';
 const RESOLVE_CHILD = 'test/integration/fixtures/resolveDbPathChild.ts';
@@ -396,7 +396,7 @@ describe('D-54: an existing database is never upgraded or rewritten at import (A
     }
 
     it('an older schema is refused with DB_REFUSED_OLDER_SCHEMA naming npm run db:upgrade, its bytes unchanged', { timeout: CHILD_TIMEOUT }, async () => {
-        const { applyV4Schema } = await import('../realpath/migrations/fixtures/v4Schema');
+        const { applyV4Schema } = await import('../realpath/migrations/fixtures/v4Schema.ts');
         const dir = tempDir();
         const cwd = tempDir();
         const p = path.join(dir, 'v4.db');

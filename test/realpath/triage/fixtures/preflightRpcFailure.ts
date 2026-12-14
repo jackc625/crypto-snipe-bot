@@ -88,14 +88,14 @@ async function main(): Promise<void> {
 
     if (mode === 'cli') {
         // runCli() ends the process with the CLI's own exit code.
-        const { runCli } = await import('../../../../scripts/preflight');
+        const { runCli } = await import('../../../../scripts/preflight.ts');
         runCli();
         return;
     }
 
-    const { buildChainRegistry } = await import('../../../../src/chainRegistry');
-    const { getProvider, getWallet } = await import('../../../../src/utils/provider');
-    const { preflight } = await import('../../../../src/preflight');
+    const { buildChainRegistry } = await import('../../../../src/chainRegistry.ts');
+    const { getProvider, getWallet } = await import('../../../../src/utils/provider.ts');
+    const { preflight } = await import('../../../../src/preflight.ts');
     const registry = new Map();
     for (const [name, chain] of buildChainRegistry()) {
         if (!chain.enabled) continue;

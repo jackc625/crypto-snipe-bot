@@ -46,14 +46,14 @@
 
 import { describe, expect, it } from 'vitest';
 import { getAddress } from 'ethers';
-import { encodeResult, revertReason } from '../harness/chain';
-import { recordedAlerts } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { v2Dex } from '../harness/v2Dex';
-import { createScenario, createTempDbFile, stepUntilTrue, type Scenario } from '../harness/world';
-import { driveChain, exitStatusOf } from './fixtures/AUD-API-001-dashboard-sell';
-import { decodeSellRaw, foreignTrade, installSellPath, landNextSell, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyAndMine, buyRow, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { encodeResult, revertReason } from '../harness/chain.ts';
+import { recordedAlerts } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { v2Dex } from '../harness/v2Dex.ts';
+import { createScenario, createTempDbFile, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { driveChain, exitStatusOf } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { decodeSellRaw, foreignTrade, installSellPath, landNextSell, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { buyAndMine, buyRow, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 
 /** The public fallback's swap (src/exitEngine.ts executePublicFallbackSell). */
 const PUBLIC_FALLBACK_SWAP = 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)';

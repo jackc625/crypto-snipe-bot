@@ -22,9 +22,9 @@
 
 import { describe, expect, it } from 'vitest';
 import { Contract, ethers } from 'ethers';
-import type { TimelineEntry } from './harness/capture';
-import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from './harness/world';
-import { ROUTER_ABI } from '../../src/utils/abis';
+import type { TimelineEntry } from './harness/capture.ts';
+import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from './harness/world.ts';
+import { ROUTER_ABI } from '../../src/utils/abis.ts';
 
 interface HookCall {
     hash: string;
@@ -55,8 +55,8 @@ function buyBuilder(sc: Scenario<'v2'>): () => Promise<ethers.TransactionRequest
 
 /** The buy leg's strategy dispatch under the graph's own wallet nonce lock, with `handle` (the hook). */
 async function lockedBuySend(sc: Scenario<'v2'>, builder: () => Promise<ethers.TransactionRequest>, handle: { onSigned: HookRecorderFn }): Promise<string> {
-    const { withNonceLock } = await import('../../src/utils/nonceAuthority');
-    const { sendTxWithRetry } = await import('../../src/utils/txManager');
+    const { withNonceLock } = await import('../../src/utils/nonceAuthority.ts');
+    const { sendTxWithRetry } = await import('../../src/utils/txManager.ts');
     return withNonceLock(
         sc.ctx.chain.name,
         sc.wallet.address,

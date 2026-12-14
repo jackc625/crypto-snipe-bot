@@ -20,8 +20,8 @@
 
 import { describe, expect, it } from 'vitest';
 import * as path from 'node:path';
-import { classifyReport, judgeFlips } from '../../../scripts/check-knownbug-flips';
-import { fixedBug } from '../harness/fixedBug';
+import { classifyReport, judgeFlips } from '../../../scripts/check-knownbug-flips.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
 
 /** A repository root the classifier only uses to make report paths relative (never read). */
 const ROOT = path.resolve(path.sep, 'csb-flips-fixture-root');

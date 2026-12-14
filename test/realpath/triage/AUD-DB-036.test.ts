@@ -22,8 +22,8 @@
 // file. Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, it } from 'vitest';
-import { redactText } from '../../../src/utils/redact';
-import { fixedBug } from '../harness/fixedBug';
+import { redactText } from '../../../src/utils/redact.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
 
 const SENTINEL_HEX = 'ab12'.repeat(16); // 64 hex digits
 const SENTINEL_API_KEY = 'SENTINELETHERSCANKEY0123456789ABCD'; // 34 characters

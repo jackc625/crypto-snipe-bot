@@ -44,11 +44,11 @@ async function run(): Promise<void> {
 
     const launcher = path.resolve(__dirname, '../../../../scripts/deliberate-buy.ts');
     if (!fs.existsSync(launcher)) fail(`no launcher at ${launcher}`);
-    const resolved = require.resolve('../../../../scripts/deliberate-buy');
+    const resolved = require.resolve('../../../../scripts/deliberate-buy.ts');
     if (path.resolve(resolved) !== launcher) fail(`scripts/deliberate-buy resolved to ${resolved}, not ${launcher}`);
     process.argv = [process.argv[0], launcher, chain, token, amount];
     // The real launcher, started the way its main guard starts it.
-    const { runCli } = await import('../../../../scripts/deliberate-buy');
+    const { runCli } = await import('../../../../scripts/deliberate-buy.ts');
     runCli();
 }
 

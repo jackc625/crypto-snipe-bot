@@ -13,7 +13,7 @@ import {
     readOptionalEnvNumber,
     type ChainEnvNumberSpec,
     type EnvNumberSpec,
-} from '../../src/utils/envNumber';
+} from '../../src/utils/envNumber.ts';
 
 const SPECS: Record<string, EnvNumberSpec> = {
     INT_KEY: { default: 5, min: 0, max: 100, integer: true, allowZero: true, unit: 'units', description: 'fixture integer key' },
@@ -187,7 +187,7 @@ describe('collectEnvProblems (plan 24-14, AC-61)', () => {
     const BASE: NodeJS.ProcessEnv = { TELEGRAM_API_ID: '1', TELEGRAM_API_HASH: 'h', TELEGRAM_SESSION: 's', TELEGRAM_ALLOW_MODE: 'either' };
 
     it('an all-default env has no error or warning, and every registered key has an effective value', async () => {
-        const { collectEnvProblems, ENV_NUMBER_SPECS, CHAIN_ENV_NUMBER_SPECS, CHAIN_PREFIXES } = await import('../../src/utils/envNumber');
+        const { collectEnvProblems, ENV_NUMBER_SPECS, CHAIN_ENV_NUMBER_SPECS, CHAIN_PREFIXES } = await import('../../src/utils/envNumber.ts');
         const r = collectEnvProblems({ ...BASE });
         expect(r.errors).toEqual([]);
         expect(r.warnings).toEqual([]);
@@ -205,7 +205,7 @@ describe('collectEnvProblems (plan 24-14, AC-61)', () => {
     });
 
     it('collects every problem in one pass and throws nothing', async () => {
-        const { collectEnvProblems } = await import('../../src/utils/envNumber');
+        const { collectEnvProblems } = await import('../../src/utils/envNumber.ts');
         const r = collectEnvProblems({
             ...BASE,
             TELEGRAM_ALLOW_MODE: '',
@@ -231,13 +231,13 @@ describe('collectEnvProblems (plan 24-14, AC-61)', () => {
     });
 
     it('skips a cross-key rule whose prefix already has a per-key error (one bad value is reported once)', async () => {
-        const { collectEnvProblems } = await import('../../src/utils/envNumber');
+        const { collectEnvProblems } = await import('../../src/utils/envNumber.ts');
         const r = collectEnvProblems({ ...BASE, ETH_MAX_GAS_PRICE_GWEI: 'lots', ETH_ANTIRUG_MAX_GAS_PRICE_GWEI: '50' });
         expect(r.errors.map((e) => e.key)).toEqual(['ETH_MAX_GAS_PRICE_GWEI']);
     });
 
     it("names the boot's other cross-key checks with the boot's words", async () => {
-        const { collectEnvProblems } = await import('../../src/utils/envNumber');
+        const { collectEnvProblems } = await import('../../src/utils/envNumber.ts');
         const r = collectEnvProblems({
             ...BASE,
             TRAILING_MIN_PCT: '30',
@@ -251,7 +251,7 @@ describe('collectEnvProblems (plan 24-14, AC-61)', () => {
     });
 
     it('warns (does not fail) for each deleted key still set, naming what replaced it', async () => {
-        const { collectEnvProblems } = await import('../../src/utils/envNumber');
+        const { collectEnvProblems } = await import('../../src/utils/envNumber.ts');
         const r = collectEnvProblems({ ...BASE, MEV_MAX_PRIORITY_FEE_GWEI: '5', MEV_PRIORITY_FEE_STEP_GWEI: '1' });
         expect(r.errors).toEqual([]);
         expect(r.warnings.map((w) => w.key)).toEqual(['MEV_MAX_PRIORITY_FEE_GWEI', 'MEV_PRIORITY_FEE_STEP_GWEI']);
@@ -263,8 +263,8 @@ describe('collectEnvProblems (plan 24-14, AC-61)', () => {
     it('isSecretSettingName agrees with the redaction helper on every key .env.example names', async () => {
         const fs = await import('node:fs');
         const path = await import('node:path');
-        const { isSecretSettingName } = await import('../../src/utils/envNumber');
-        const { isSecretEnvName } = await import('../../src/utils/redact');
+        const { isSecretSettingName } = await import('../../src/utils/envNumber.ts');
+        const { isSecretEnvName } = await import('../../src/utils/redact.ts');
         const text = fs.readFileSync(path.join(__dirname, '..', '..', '.env.example'), 'utf8');
         const keys = [...text.matchAll(/^#?\s*([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1]);
         expect(keys.length).toBeGreaterThan(40);

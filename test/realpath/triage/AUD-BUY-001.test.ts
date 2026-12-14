@@ -49,13 +49,13 @@
 
 import { describe, expect, it } from 'vitest';
 import { Wallet, parseEther } from 'ethers';
-import { REVERT_EMPTY, encodeResult, type FakeNode } from '../harness/chain';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
-import { readSentinels } from '../../rails/spawnRailedChild';
-import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
-import { LANDED_MARKER, buyPhrase, childLines, launcherWorld, withLauncher, type ChildLine, type LedgerEntry } from './fixtures/deliberateLauncher';
+import { REVERT_EMPTY, encodeResult, type FakeNode } from '../harness/chain.ts';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { readSentinels } from '../../rails/spawnRailedChild.ts';
+import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock.ts';
+import { LANDED_MARKER, buyPhrase, childLines, launcherWorld, withLauncher, type ChildLine, type LedgerEntry } from './fixtures/deliberateLauncher.ts';
 
 /** The longest the bot may take to boot and land the buy (real time). */
 const BOOT_AND_BUY_MS = 180_000;

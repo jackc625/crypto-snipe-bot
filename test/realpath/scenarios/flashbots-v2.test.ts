@@ -29,14 +29,14 @@
 
 import { describe, expect, it } from 'vitest';
 import { Interface, getAddress } from 'ethers';
-import type { Scenario } from '../harness/world';
-import { stepUntilTrue, v2AmountOut } from '../harness/world';
-import { buyAndMine, buyRow, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from '../triage/fixtures/AUD-EXIT-002-position';
-import { foreignTrade, installSellPath, sellsSubmitted, type DecodedSell } from '../triage/fixtures/AUD-EXIT-001-sell-path';
-import { settleAntiRugArming } from '../triage/fixtures/AUD-TX-002-lock';
-import { afterExitPoll, liveGates, liveOverrides } from '../triage/fixtures/AUD-ANTIRUG-003-live';
-import { pullLiquidity } from '../triage/fixtures/AUD-EXIT-014-rug';
-import { driveSlots, runScenario } from './driver';
+import type { Scenario } from '../harness/world.ts';
+import { stepUntilTrue, v2AmountOut } from '../harness/world.ts';
+import { buyAndMine, buyRow, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from '../triage/fixtures/AUD-EXIT-002-position.ts';
+import { foreignTrade, installSellPath, sellsSubmitted, type DecodedSell } from '../triage/fixtures/AUD-EXIT-001-sell-path.ts';
+import { settleAntiRugArming } from '../triage/fixtures/AUD-TX-002-lock.ts';
+import { afterExitPoll, liveGates, liveOverrides } from '../triage/fixtures/AUD-ANTIRUG-003-live.ts';
+import { pullLiquidity } from '../triage/fixtures/AUD-EXIT-014-rug.ts';
+import { driveSlots, runScenario } from './driver.ts';
 
 /** A breaker threshold the rug cannot reach (one rug counts once since plan 24-19, AUD-ANTIRUG-003). */
 const ANTIRUG_BREAKER_TRIGGERS = 10;

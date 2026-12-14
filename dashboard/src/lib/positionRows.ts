@@ -8,7 +8,7 @@
 //     token are two rows), and the failed-held badge shows a count only when there is one.
 // The formatters module has no imports, so this stays pure.
 
-import { formatPnL } from '../utils/formatters';
+import { formatPnL } from '../utils/formatters.ts';
 
 /** What the P&L column shows. */
 export function pnlCellText(pos: { unrealizedPnl: number | null }): string {

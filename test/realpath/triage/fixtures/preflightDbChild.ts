@@ -43,9 +43,9 @@ async function main(): Promise<void> {
     const dbPath = process.env.DB_PATH;
     if (!dbPath || !path.isAbsolute(dbPath)) setupError('DB_PATH must be an absolute temp path');
     if (process.env.VITEST) setupError('VITEST is set: this child must run the production branches');
-    let mod: typeof import('../../../../src/preflight');
+    let mod: typeof import('../../../../src/preflight.ts');
     try {
-        mod = await import('../../../../src/preflight');
+        mod = await import('../../../../src/preflight.ts');
     } catch (err) {
         setupError(`import of src/preflight failed: ${String((err as Error)?.message ?? err)}`);
     }

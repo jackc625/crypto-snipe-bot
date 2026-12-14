@@ -7,8 +7,8 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as ts from 'typescript';
-import { resolveForkRpcUrl, hasForkRpcUrl } from '../../fork/helpers/forkRpcUrl';
-import { resolveForkRpcUrl as reExportedResolver } from '../../fork/setup';
+import { resolveForkRpcUrl, hasForkRpcUrl } from '../../fork/helpers/forkRpcUrl.ts';
+import { resolveForkRpcUrl as reExportedResolver } from '../../fork/setup.ts';
 
 const FALLBACK_ONLY = { ALCHEMY_URL: 'http://127.0.0.1:1' };
 const SHELL_SET = { ETH_FORK_RPC_URL: 'http://127.0.0.1:1' };

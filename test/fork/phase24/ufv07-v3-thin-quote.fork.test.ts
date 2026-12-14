@@ -24,7 +24,7 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { ethers } from 'ethers';
-import { pinFork, recordForkResult, validateForkFixture } from './forkResults';
+import { pinFork, recordForkResult, validateForkFixture } from './forkResults.ts';
 import {
     WETH,
     WETH_RW_ABI,
@@ -41,7 +41,7 @@ import {
     createThinV3Pool,
     fixtureFile,
     safeReason,
-} from './forkKit';
+} from './forkKit.ts';
 
 /** The ETH min-liquidity threshold the quote is asked for (chainRegistry eth defaultMinLiquidityThreshold). */
 const AMOUNT_IN = ethers.parseEther('0.5');

@@ -37,7 +37,7 @@
 // itself prove the endpoint is gone). Every run, the dry run included, runs its self-check first
 // and refuses to go on if any case fails.
 
-import '../../../scripts/lib/requireNodeFloor';
+import '../../../scripts/lib/requireNodeFloor.ts';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';

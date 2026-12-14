@@ -25,10 +25,10 @@
 // still stops the chain in this process (its row is written when the database allows, else it says so); a Start whose
 // saved stop cannot be read or deleted is refused (the chain stays stopped, in memory and on disk).
 
-import { EPOCH } from './guards/epoch';
-import { registerSingleton } from './guards/singleton';
-import { deleteChainStop, insertChainStop, listChainStops } from './utils/db';
-import { logger } from './utils/logger';
+import { EPOCH } from './guards/epoch.ts';
+import { registerSingleton } from './guards/singleton.ts';
+import { deleteChainStop, insertChainStop, listChainStops } from './utils/db.ts';
+import { logger } from './utils/logger.ts';
 
 registerSingleton('chainStop', __filename, EPOCH);
 

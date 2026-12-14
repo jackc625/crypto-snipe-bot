@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Mock all server dependencies to isolate the broadcast interval logic
-vi.mock('../../../src/api/helpers/positions', () => ({
+vi.mock('../../../src/api/helpers/positions.ts', () => ({
     buildPositionsWithLivePrices: vi.fn().mockResolvedValue([
         {
             tradeId: 1,
@@ -30,50 +30,50 @@ vi.mock('../../../src/api/helpers/positions', () => ({
     ]),
 }));
 
-vi.mock('../../../src/api/ws/broadcaster', () => ({
+vi.mock('../../../src/api/ws/broadcaster.ts', () => ({
     broadcast: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(1), // Simulate 1 connected client
     addClient: vi.fn(),
 }));
 
-vi.mock('../../../src/api/ws/handler', () => ({
+vi.mock('../../../src/api/ws/handler.ts', () => ({
     handleUpgrade: () => () => {},
 }));
 
-vi.mock('../../../src/api/middleware/auth', () => ({
+vi.mock('../../../src/api/middleware/auth.ts', () => ({
     authMiddleware: (_req: any, _res: any, next: any) => next(),
     sessions: new Map(),
 }));
 
-vi.mock('../../../src/api/routes/auth', () => ({
+vi.mock('../../../src/api/routes/auth.ts', () => ({
     authRoutes: () => {
         const { Router } = require('express');
         return Router();
     },
 }));
 
-vi.mock('../../../src/api/routes/trades', () => ({
+vi.mock('../../../src/api/routes/trades.ts', () => ({
     tradeRoutes: () => {
         const { Router } = require('express');
         return Router();
     },
 }));
 
-vi.mock('../../../src/api/routes/risk', () => ({
+vi.mock('../../../src/api/routes/risk.ts', () => ({
     riskRoutes: () => {
         const { Router } = require('express');
         return Router();
     },
 }));
 
-vi.mock('../../../src/api/routes/controls', () => ({
+vi.mock('../../../src/api/routes/controls.ts', () => ({
     controlRoutes: () => {
         const { Router } = require('express');
         return Router();
     },
 }));
 
-vi.mock('../../../src/utils/db', () => ({
+vi.mock('../../../src/utils/db.ts', () => ({
     // Plan 24-28 Task 4 (AUD-API-028, D-259): the saved chain stops src/chainStop.ts reads (none saved; plain
     // functions, which mockReset leaves alone). Without them every chain reads as stopped (fail closed).
     listChainStops: { all: () => [] },
@@ -84,11 +84,11 @@ vi.mock('../../../src/utils/db', () => ({
     getPnL: () => [],
 }));
 
-vi.mock('../../../src/riskManager', () => ({
+vi.mock('../../../src/riskManager.ts', () => ({
     getPortfolioExposure: () => ({ total: 0, byChain: {} }),
 }));
 
-vi.mock('../../../src/exitEngine', () => ({
+vi.mock('../../../src/exitEngine.ts', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     exitConfig: {
         urgencyWindowMs: 3600000,
@@ -99,7 +99,7 @@ vi.mock('../../../src/exitEngine', () => ({
     },
 }));
 
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -110,8 +110,8 @@ vi.mock('../../../src/utils/logger', () => ({
     },
 }));
 
-import { buildPositionsWithLivePrices } from '../../../src/api/helpers/positions';
-import { broadcast, getClientCount } from '../../../src/api/ws/broadcaster';
+import { buildPositionsWithLivePrices } from '../../../src/api/helpers/positions.ts';
+import { broadcast, getClientCount } from '../../../src/api/ws/broadcaster.ts';
 
 describe('WebSocket position broadcast (DASH-01-e)', () => {
     let serverHandle: { close: () => void } | null = null;
@@ -149,7 +149,7 @@ describe('WebSocket position broadcast (DASH-01-e)', () => {
         process.env.DASHBOARD_PORT = '0';
         process.env.DASHBOARD_HOST = '127.0.0.1';
 
-        const { startApiServer } = await import('../../../src/api/server');
+        const { startApiServer } = await import('../../../src/api/server.ts');
 
         const mockContext = {
             chain: { name: 'eth', displayName: '[ETH]', chainId: 1, enabled: true, dexes: [] },
@@ -178,7 +178,7 @@ describe('WebSocket position broadcast (DASH-01-e)', () => {
         process.env.DASHBOARD_PORT = '0';
         process.env.DASHBOARD_HOST = '127.0.0.1';
 
-        const { startApiServer } = await import('../../../src/api/server');
+        const { startApiServer } = await import('../../../src/api/server.ts');
 
         const mockContext = {
             chain: { name: 'eth', displayName: '[ETH]', chainId: 1, enabled: true, dexes: [] },
@@ -216,7 +216,7 @@ describe('WebSocket position broadcast (DASH-01-e)', () => {
         process.env.DASHBOARD_PORT = '0';
         process.env.DASHBOARD_HOST = '127.0.0.1';
 
-        const { startApiServer } = await import('../../../src/api/server');
+        const { startApiServer } = await import('../../../src/api/server.ts');
 
         const mockContext = {
             chain: { name: 'eth', displayName: '[ETH]', chainId: 1, enabled: true, dexes: [] },

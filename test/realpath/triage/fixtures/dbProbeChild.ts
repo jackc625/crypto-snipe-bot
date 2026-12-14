@@ -38,7 +38,7 @@ import * as fs from 'fs';
 import fsModule from 'fs';
 import * as path from 'path';
 import Database from 'better-sqlite3';
-import { probeExistingDb } from '../../../../src/utils/dbPath';
+import { probeExistingDb } from '../../../../src/utils/dbPath.ts';
 
 function say(line: string): void {
     fs.writeSync(1, `${line}\n`);

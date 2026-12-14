@@ -13,9 +13,9 @@ import {
     WALLET_ADDRESS,
     FAKE_TX_HASH,
     FOREIGN_TOKEN_ADDRESS,
-} from '../fixtures/receipt.fixtures';
+} from '../fixtures/receipt.fixtures.ts';
 
-vi.mock('../../src/utils/logger', () => ({
+vi.mock('../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -27,7 +27,7 @@ vi.mock('../../src/utils/logger', () => ({
 }));
 
 // Import after mocks
-import { decodeReceipt } from '../../src/utils/receiptDecoder';
+import { decodeReceipt } from '../../src/utils/receiptDecoder.ts';
 
 function makeProvider(receipts: Array<any | null>) {
     let call = 0;

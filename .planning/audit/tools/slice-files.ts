@@ -31,7 +31,7 @@
 //   Common: --root <register dir> (default .planning/audit), --repo <git dir>
 //   (default this repository). Exit 0 ok, 1 check failure, 2 crash/usage.
 
-import '../../../scripts/lib/requireNodeFloor';
+import '../../../scripts/lib/requireNodeFloor.ts';
 import * as path from 'path';
 import {
     Io,
@@ -47,7 +47,7 @@ import {
     writeAtomic,
     toJson,
     Slice,
-} from './lib';
+} from './lib.ts';
 
 const SPEC = {
     slice: 'string',

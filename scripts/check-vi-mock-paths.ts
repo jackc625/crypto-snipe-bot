@@ -42,7 +42,7 @@
 // does, and the two cannot drift apart. Importing this module runs no check: main() runs only
 // when the file is executed directly (require.main === module).
 
-import './lib/requireNodeFloor';
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import { createRequire, isBuiltin } from 'module';

@@ -32,10 +32,10 @@
 
 import { describe, expect, it } from 'vitest';
 import { Interface, Transaction, Wallet, ethers, getAddress, getCreate2Address, parseEther, solidityPackedKeccak256 } from 'ethers';
-import { encodeResult, labelAddress } from '../harness/chain';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue } from '../harness/world';
+import { encodeResult, labelAddress } from '../harness/chain.ts';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue } from '../harness/world.ts';
 
 /** The Uniswap V3 pool init code hash on Ethereum, and the position manager the launch goes through. */
 const UNISWAP_V3_POOL_INIT_CODE_HASH = '0xe34f199b19b2b4f47f68442619d555527d244f78a3297ea89325f843f87b8b54';

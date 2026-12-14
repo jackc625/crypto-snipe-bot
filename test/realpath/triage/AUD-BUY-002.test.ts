@@ -69,16 +69,16 @@
 
 import { describe, it, expect } from 'vitest';
 import { Contract, Interface, Transaction, getAddress } from 'ethers';
-import { harnessState, type Submitted } from '../harness/chain';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { v2Dex } from '../harness/v2Dex';
-import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
-import { stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell';
-import { foreignTrade, installSellPath, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
-import { afterExitPoll, liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live';
-import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
-import { driveSlots } from '../scenarios/driver';
+import { harnessState, type Submitted } from '../harness/chain.ts';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { v2Dex } from '../harness/v2Dex.ts';
+import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world.ts';
+import { stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { foreignTrade, installSellPath, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { afterExitPoll, liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live.ts';
+import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
+import { driveSlots } from '../scenarios/driver.ts';
 
 const V2_ROUTER = new Interface([
     'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',

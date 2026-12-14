@@ -3,9 +3,9 @@
 // Uses in-memory SQLite via createTestDb() for isolation -- zero disk I/O.
 
 import { describe, it, expect } from 'vitest';
-import { createTestDb } from '../helpers/testDb';
-import { normalizeLegacyMainnetRows, makeIsTokenSnipedStmt } from '../../src/utils/db';
-import { CURRENT_SCHEMA_VERSION } from '../../src/utils/dbSchema';
+import { createTestDb } from '../helpers/testDb.ts';
+import { normalizeLegacyMainnetRows, makeIsTokenSnipedStmt } from '../../src/utils/db.ts';
+import { CURRENT_SCHEMA_VERSION } from '../../src/utils/dbSchema.ts';
 
 describe('SQLite storage (TEST-02)', () => {
     describe('concurrent writes', () => {

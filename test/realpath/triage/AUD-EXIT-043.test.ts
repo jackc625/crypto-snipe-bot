@@ -27,11 +27,11 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, type Scenario } from '../harness/world';
-import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyRow, exitStateRow } from './fixtures/AUD-EXIT-002-position';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, type Scenario } from '../harness/world.ts';
+import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { buyRow, exitStateRow } from './fixtures/AUD-EXIT-002-position.ts';
 
 /** A held position sold whole by the real stop-loss, its sell landed at the head (depth 1). */
 async function soldAtDepth1(sc: Scenario): Promise<{ tradeId: number }> {

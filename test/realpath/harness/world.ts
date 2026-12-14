@@ -55,8 +55,8 @@ import {
     type HttpRequestInfo,
     type Stray,
     type FakeLog,
-} from './chain';
-import { createTimeline, installDbCapture, type Timeline } from './capture';
+} from './chain.ts';
+import { createTimeline, installDbCapture, type Timeline } from './capture.ts';
 
 // ---------------------------------------------------------------------------------------------
 // Fixed clock (D-05)
@@ -216,14 +216,14 @@ export async function stepFor(virtualMs: number, stepMs = 10): Promise<void> {
 // Whole-graph reset
 // ---------------------------------------------------------------------------------------------
 
-type BotModule = typeof import('../../../src/bot');
-type ChainRegistryModule = typeof import('../../../src/chainRegistry');
-type DbModule = typeof import('../../../src/utils/db');
-type ExitEngineModule = typeof import('../../../src/exitEngine');
-type DetectorModule = typeof import('../../../src/anti-rug/detector');
-type RegistryModule = typeof import('../../../src/anti-rug/registry');
-type ExitManagerModule = typeof import('../../../src/utils/exitManager');
-type TelegramListenerModule = typeof import('../../../src/telegramListener');
+type BotModule = typeof import('../../../src/bot.ts');
+type ChainRegistryModule = typeof import('../../../src/chainRegistry.ts');
+type DbModule = typeof import('../../../src/utils/db.ts');
+type ExitEngineModule = typeof import('../../../src/exitEngine.ts');
+type DetectorModule = typeof import('../../../src/anti-rug/detector.ts');
+type RegistryModule = typeof import('../../../src/anti-rug/registry.ts');
+type ExitManagerModule = typeof import('../../../src/utils/exitManager.ts');
+type TelegramListenerModule = typeof import('../../../src/telegramListener.ts');
 
 export interface Graph {
     bot: BotModule;
@@ -366,20 +366,20 @@ export async function loadGraph(opts: LoadGraphOptions = {}): Promise<Graph> {
     currentGraph = null;
     vi.resetModules();
     process.env.DB_PATH = file ?? ':memory:';
-    const dbModule = await import('../../../src/utils/db');
+    const dbModule = await import('../../../src/utils/db.ts');
     if (file !== null && comparable(realPathOf(dbModule.getDbFilePath())) !== comparable(realPathOf(file))) {
         dbModule.closeDb();
         throw new Error(`loadGraph: the graph opened ${dbModule.getDbFilePath()}, not the requested ${file}`);
     }
-    const chainRegistry = await import('../../../src/chainRegistry');
-    const exitManager = await import('../../../src/utils/exitManager');
-    const exitEngine = await import('../../../src/exitEngine');
-    const detector = await import('../../../src/anti-rug/detector');
+    const chainRegistry = await import('../../../src/chainRegistry.ts');
+    const exitManager = await import('../../../src/utils/exitManager.ts');
+    const exitEngine = await import('../../../src/exitEngine.ts');
+    const detector = await import('../../../src/anti-rug/detector.ts');
     // The exit engine and the detector already evaluated the registry (their import), so this returns the cached module and
     // changes no evaluation order.
-    const registry = await import('../../../src/anti-rug/registry');
-    const bot = await import('../../../src/bot');
-    const telegramListener = await import('../../../src/telegramListener');
+    const registry = await import('../../../src/anti-rug/registry.ts');
+    const bot = await import('../../../src/bot.ts');
+    const telegramListener = await import('../../../src/telegramListener.ts');
     const db = dbModule.db;
     // The capture and the SQL clock, one call, on every new connection (Pitfall 5). unixepoch()
     // with no argument reads the fake clock; an argument is a capture violation (capture.ts).

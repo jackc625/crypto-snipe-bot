@@ -26,12 +26,12 @@
 
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { pauseStateFromRest, resumeAnswered, resumeButton, resumePressed } from '../../../dashboard/src/lib/pauseState';
-import { createScenario, type Scenario } from '../harness/world';
-import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
-import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
-import { callsOf, dashboardSource, importsOf, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { pauseStateFromRest, resumeAnswered, resumeButton, resumePressed } from '../../../dashboard/src/lib/pauseState.ts';
+import { createScenario, type Scenario } from '../harness/world.ts';
+import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
+import { callsOf, dashboardSource, importsOf, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source.ts';
 
 /** The message the database gives for the refused resume write. */
 const RESUME_FAULT = 'test: the resume write is refused';

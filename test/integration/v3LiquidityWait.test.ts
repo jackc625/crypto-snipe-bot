@@ -32,7 +32,7 @@ vi.doMock('ethers', async () => {
     };
 });
 
-vi.doMock('../../src/utils/logger', () => ({
+vi.doMock('../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({
             info: loggerInfoMock,
@@ -55,7 +55,7 @@ vi.doMock('../../src/utils/logger', () => ({
 // no DB interaction is required or desired. Other transitive db importers
 // (exitEngine, riskManager) also pick up this mock because vi.doMock
 // applies module-wide before the dynamic import resolves.
-vi.doMock('../../src/utils/db', () => {
+vi.doMock('../../src/utils/db.ts', () => {
     // db.prepare(...) is invoked at module-load time by transitively imported
     // modules (e.g., src/riskManager.ts:48). Return a Statement-shaped stub.
     const stmt = { run: vi.fn(), get: vi.fn(), all: vi.fn().mockReturnValue([]) };
@@ -128,7 +128,7 @@ describe('Phase 5 harm-prevention: V3-02 liquidity wait drops snipe on Mint time
         { timeout: 45_000 },
         async () => {
             // Re-import bot.ts AFTER mocks are registered (option (a) — waitForLiquidity must be export-marked at src/bot.ts:86).
-            const bot = await import('../../src/bot');
+            const bot = await import('../../src/bot.ts');
 
             // Construct a minimal mock ChainContext for the function under test.
             // The real type from src/types is loose enough at module boundary for an `as any` cast

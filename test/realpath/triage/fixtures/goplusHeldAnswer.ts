@@ -53,11 +53,11 @@ async function main(): Promise<void> {
         return config;
     });
 
-    let goplus: typeof import('../../../../src/utils/safetyProviders/goplus');
-    let logger: typeof import('../../../../src/utils/logger').logger;
+    let goplus: typeof import('../../../../src/utils/safetyProviders/goplus.ts');
+    let logger: typeof import('../../../../src/utils/logger.ts').logger;
     try {
-        goplus = await import('../../../../src/utils/safetyProviders/goplus');
-        ({ logger } = await import('../../../../src/utils/logger'));
+        goplus = await import('../../../../src/utils/safetyProviders/goplus.ts');
+        ({ logger } = await import('../../../../src/utils/logger.ts'));
     } catch (err) {
         setupError(`import failed: ${String((err as Error)?.message ?? err)}`);
     }

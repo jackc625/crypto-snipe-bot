@@ -8,8 +8,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { spawnRailedChild, type CliResult } from '../rails/spawnRailedChild';
-import { isDirectEntry } from '../../src/guards/directEntry';
+import { spawnRailedChild, type CliResult } from '../rails/spawnRailedChild.ts';
+import { isDirectEntry } from '../../src/guards/directEntry.ts';
 
 const TEST_TIMEOUT_MS = 120_000;
 const FIXTURES = path.resolve(__dirname, 'fixtures');

@@ -31,7 +31,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const upsertExitStateRun = vi.fn();
 const getExitStateGet = vi.fn();
 
-vi.mock('../../../src/utils/db', () => ({
+vi.mock('../../../src/utils/db.ts', () => ({
     db: {},
     insertTrade: { run: vi.fn() },
     // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -65,13 +65,13 @@ vi.mock('../../../src/utils/db', () => ({
     getTradeIdForPendingToken: { get: vi.fn() },
 }));
 
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }),
     },
 }));
 
-vi.mock('../../../src/config', () => ({
+vi.mock('../../../src/config.ts', () => ({
     CONFIG: {
         trailingStopPct: 15,
         trailingMinPct: 5,
@@ -91,7 +91,7 @@ const registerExitMonitorMock = vi.fn();
 // enqueue-and-return tests below exercise the worker's lock without a real Map.
 const tryEnqueuePositionMock = vi.fn().mockReturnValue(true);
 const releasePositionQueueMock = vi.fn();
-vi.mock('../../../src/utils/exitManager', () => ({
+vi.mock('../../../src/utils/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
@@ -105,17 +105,17 @@ vi.mock('../../../src/utils/exitManager', () => ({
 
 // withNonceLock: pass-through that still serializes (Finding C worker wraps the
 // submit in it). Kept real so the drain semantics are exercised end-to-end.
-vi.mock('../../../src/utils/nonceAuthority', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/nonceAuthority')>('../../../src/utils/nonceAuthority');
+vi.mock('../../../src/utils/nonceAuthority.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/utils/nonceAuthority.ts')>('../../../src/utils/nonceAuthority.ts');
     return { ...actual };
 });
 
-vi.mock('../../../src/utils/notifier', () => ({ sendCtxAlert: vi.fn() }));
-vi.mock('../../../src/utils/txManager', () => ({ sendTxWithRetry: vi.fn().mockResolvedValue('0xtxhash') }));
-vi.mock('../../../src/utils/receiptDecoder', () => ({
+vi.mock('../../../src/utils/notifier.ts', () => ({ sendCtxAlert: vi.fn() }));
+vi.mock('../../../src/utils/txManager.ts', () => ({ sendTxWithRetry: vi.fn().mockResolvedValue('0xtxhash') }));
+vi.mock('../../../src/utils/receiptDecoder.ts', () => ({
     decodeReceipt: vi.fn().mockResolvedValue({ amountOut: '1', gasCost: '1', blockNumber: 1 }),
 }));
-vi.mock('../../../src/anti-rug/registry', () => ({ unregisterAntiRugPosition: vi.fn() }));
+vi.mock('../../../src/anti-rug/registry.ts', () => ({ unregisterAntiRugPosition: vi.fn() }));
 
 // ethers Contract mock with a controllable price (getAmountsOut) so queryPrice
 // returns a number and the poll cycle runs to the telemetry log. The price is
@@ -228,7 +228,7 @@ afterEach(() => {
 // await, so [t0, t1] yields durationMs = t1 - t0. The engine is imported before the spy
 // is installed: Vitest 5 calls performance.now() while importing and would use up t0.
 async function runOnePollCycle(monitor: 'start' | 'resume', perfSequence: number[]): Promise<{ telemetry: Record<string, unknown> | undefined; log: CtxLog }> {
-    const mod = await import('../../../src/exitEngine');
+    const mod = await import('../../../src/exitEngine.ts');
     let i = 0;
     perfSpy = vi.spyOn(performance, 'now').mockImplementation(() => {
         const v = perfSequence[Math.min(i, perfSequence.length - 1)];
@@ -361,7 +361,7 @@ describe('Finding C — poll trigger enqueues and returns (overruns stays false)
         );
 
         perfSpy = vi.spyOn(performance, 'now').mockReturnValue(0);
-        const mod = await import('../../../src/exitEngine');
+        const mod = await import('../../../src/exitEngine.ts');
         mod._resetExitWorkerForTesting?.();
         mod._setSellExecutorForTesting(sellExecutor);
 
@@ -420,7 +420,7 @@ describe('Finding C — poll trigger enqueues and returns (overruns stays false)
             return v;
         });
 
-        const mod = await import('../../../src/exitEngine');
+        const mod = await import('../../../src/exitEngine.ts');
         mod._resetExitWorkerForTesting?.();
         mod._setSellExecutorForTesting(sellExecutor);
 
@@ -457,7 +457,7 @@ describe('Finding C — poll trigger enqueues and returns (overruns stays false)
         );
 
         perfSpy = vi.spyOn(performance, 'now').mockReturnValue(0);
-        const mod = await import('../../../src/exitEngine');
+        const mod = await import('../../../src/exitEngine.ts');
         mod._resetExitWorkerForTesting?.();
         mod._setSellExecutorForTesting(sellExecutor);
 

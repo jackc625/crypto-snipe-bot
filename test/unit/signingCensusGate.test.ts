@@ -7,7 +7,7 @@
 // because the script is a separate program with its own exit codes.
 
 import { describe, it, expect } from 'vitest';
-import { spawnRailedChild } from '../rails/spawnRailedChild';
+import { spawnRailedChild } from '../rails/spawnRailedChild.ts';
 
 // One deliberate example per failure the census must catch, plus the passing baselines.
 const GATE_CASES = [

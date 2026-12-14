@@ -9,7 +9,7 @@
 
 async function run(): Promise<void> {
     const name = process.argv[2];
-    const { setup } = await import('../../../rails/ledgerRun');
+    const { setup } = await import('../../../rails/ledgerRun.ts');
     const teardown = setup({ name, config: { name } });
     teardown();
 }

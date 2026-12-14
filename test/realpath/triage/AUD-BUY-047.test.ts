@@ -21,10 +21,10 @@
 
 import { describe, expect, it } from 'vitest';
 import { getAddress, parseEther } from 'ethers';
-import { encodeResult } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepUntilTrue, type Scenario } from '../harness/world';
-import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
+import { encodeResult } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { driveChain } from './fixtures/AUD-API-001-dashboard-sell.ts';
 
 function walletBundles(sc: Scenario<'v2'>): number {
     const wallet = sc.wallet.address.toLowerCase();

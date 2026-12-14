@@ -9,10 +9,10 @@
 // D-37 rules when no operator backfill ruling exists (the D-37 data check, r9/dex-name-check.json, found
 // no trades row without dex_name).
 
-import type { ChainContext, DexConfig } from '../chainRegistry';
-import { getExitState, markExitFailedHeld } from './db';
-import { logger } from './logger';
-import { sendCtxAlert } from './notifier';
+import type { ChainContext, DexConfig } from '../chainRegistry.ts';
+import { getExitState, markExitFailedHeld } from './db.ts';
+import { logger } from './logger.ts';
+import { sendCtxAlert } from './notifier.ts';
 
 const log = logger.child({ module: 'positionDex' });
 

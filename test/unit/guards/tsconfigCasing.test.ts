@@ -7,10 +7,10 @@ import { describe, expect, it } from 'vitest';
 import * as path from 'path';
 import ts from 'typescript';
 
-import { REPO_ROOT } from '../../rails/spawnRailedChild';
+import { REPO_ROOT } from '../../rails/spawnRailedChild.ts';
 
 describe('forceConsistentCasingInFileNames', () => {
-    it.each(['tsconfig.json', 'tsconfig.bot.json', 'dashboard/tsconfig.json'])('%s sets it to true', (rel) => {
+    it.each(['tsconfig.json', 'dashboard/tsconfig.json'])('%s sets it to true', (rel) => {
         const parsed = ts.readConfigFile(path.join(REPO_ROOT, rel), (p) => ts.sys.readFile(p));
         expect(parsed.error).toBeUndefined();
         expect(parsed.config.compilerOptions.forceConsistentCasingInFileNames).toBe(true);

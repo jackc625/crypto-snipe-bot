@@ -14,8 +14,8 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { JsonRpcProvider, Network } from 'ethers';
-import { FakeNode, harnessState, installSeams, labelAddress } from './harness/chain';
-import { stepUntil, useFixedClock } from './harness/world';
+import { FakeNode, harnessState, installSeams, labelAddress } from './harness/chain.ts';
+import { stepUntil, useFixedClock } from './harness/world.ts';
 
 const RPC = 'http://127.0.0.1:18545/harness-blocktag';
 const WALLET = labelAddress('harness-blocktag.wallet');

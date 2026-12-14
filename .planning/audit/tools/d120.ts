@@ -24,8 +24,8 @@
 // The self-tests inject the anchor and the facts by function parameter only (check.ts
 // CheckHooks, set-triage.ts SetTriageHooks); no flag, env var or file can reach them.
 
-import { git, isAncestor } from './lib';
-import { fixesOf } from '../../../scripts/revert-proof';
+import { git, isAncestor } from './lib.ts';
+import { fixesOf } from '../../../scripts/revert-proof.ts';
 
 /** The commit that recorded operator ruling D-120 in 24-CONTEXT.md. */
 export const D120_ANCHOR = '685fc90';

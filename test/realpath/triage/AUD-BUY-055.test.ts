@@ -24,10 +24,10 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor } from '../harness/world';
-import { listen } from './fixtures/AUD-EXIT-002-position';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor } from '../harness/world.ts';
+import { listen } from './fixtures/AUD-EXIT-002-position.ts';
 
 const WINDOW_MS = 20_000;
 

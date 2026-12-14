@@ -35,13 +35,13 @@
 // contract.method.staticCall(...), native bigint, and top-level ethers exports.
 import type { JsonRpcProvider, Wallet, TransactionReceipt } from 'ethers';
 import { Interface, Transaction, isError, parseUnits, formatUnits } from 'ethers';
-import { EscalationUpgradedError, ReplacementBelowBumpError, applyGasMultiplier } from './types';
-import type { BroadcastHandle as SharedBroadcastHandle, FinalityConfig, FinalityHandler, InclusionInfo, StrategyChainConfig, FeeLeg } from './types';
-import { logger } from '../logger';
-import { NonceLockError, currentNonceLockScope } from '../nonceAuthority';
-import { rpcTimeoutMs } from '../boundedRequest';
-import { withTimeout } from '../withTimeout';
-import { ENV_NUMBER_SPECS, readEnvNumber } from '../envNumber';
+import { EscalationUpgradedError, ReplacementBelowBumpError, applyGasMultiplier } from './types.ts';
+import type { BroadcastHandle as SharedBroadcastHandle, FinalityConfig, FinalityHandler, InclusionInfo, StrategyChainConfig, FeeLeg } from './types.ts';
+import { logger } from '../logger.ts';
+import { NonceLockError, currentNonceLockScope } from '../nonceAuthority.ts';
+import { rpcTimeoutMs } from '../boundedRequest.ts';
+import { withTimeout } from '../withTimeout.ts';
+import { ENV_NUMBER_SPECS, readEnvNumber } from '../envNumber.ts';
 
 // -----------------------------------------------------------------------------
 // The chain's fee market (Phase 24 plan 24-12, AUD-TX-007, OD-55, D-17; review L288@0b6e6a0).

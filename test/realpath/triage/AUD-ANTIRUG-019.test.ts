@@ -52,11 +52,11 @@
 
 import { describe, expect, it } from 'vitest';
 import { Interface, Wallet, ethers } from 'ethers';
-import { encodeResult, labelAddress } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, type Scenario } from '../harness/world';
-import { buyAndMine, listen, opEntries, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { encodeResult, labelAddress } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, type Scenario } from '../harness/world.ts';
+import { buyAndMine, listen, opEntries, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 
 const V3_POOL = new Interface([
     'event Burn(address indexed owner, int24 indexed tickLower, int24 indexed tickUpper, uint128 amount, uint256 amount0, uint256 amount1)',

@@ -5,7 +5,7 @@
 // basis-point rounding at the 80 percent boundary.
 
 import { describe, expect, it } from 'vitest';
-import { computeLockedShare, LP_BURN_ADDRESSES, type LockRecord } from '../../src/utils/safetyProviders/lockShare';
+import { computeLockedShare, LP_BURN_ADDRESSES, type LockRecord } from '../../src/utils/safetyProviders/lockShare.ts';
 
 const NOW = 1_800_000_000;
 const FUTURE = NOW + 30 * 86_400;

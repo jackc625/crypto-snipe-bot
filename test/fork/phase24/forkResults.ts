@@ -27,8 +27,8 @@
 // this module outside a test run (Task 9).
 
 import * as fs from 'fs';
-import { resolveForkRpcUrl } from '../helpers/forkRpcUrl';
-import { redactForkError } from '../helpers/redactForkUrl';
+import { resolveForkRpcUrl } from '../helpers/forkRpcUrl.ts';
+import { redactForkError } from '../helpers/redactForkUrl.ts';
 // Type-only: lets the TaskMeta augmentation below merge into Vitest's own (erased at runtime).
 import type {} from 'vitest';
 

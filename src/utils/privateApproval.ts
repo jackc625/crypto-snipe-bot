@@ -29,17 +29,17 @@
 // on the next nonce in its own acquisition.
 
 import { Contract, Interface, isError, type TransactionRequest } from 'ethers';
-import type { ChainContext } from '../chainRegistry';
-import { ERC20_ABI } from './abis';
-import { readEnvNumber } from './envNumber';
-import { currentNonceLockScope, withNonceLock } from './nonceAuthority';
-import { sendCtxAlert } from './notifier';
-import { publicFeeOverrides } from './mevStrategies/reconciliation';
-import type { BroadcastHandle, TakeoverInput } from './mevStrategies/types';
-import { currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from './txSettle';
-import type { NonceTakeoverGrant } from './nonceAuthority';
-import { sendTxWithRetry } from './txManager';
-import { withTimeout } from './withTimeout';
+import type { ChainContext } from '../chainRegistry.ts';
+import { ERC20_ABI } from './abis.ts';
+import { readEnvNumber } from './envNumber.ts';
+import { currentNonceLockScope, withNonceLock } from './nonceAuthority.ts';
+import { sendCtxAlert } from './notifier.ts';
+import { publicFeeOverrides } from './mevStrategies/reconciliation.ts';
+import type { BroadcastHandle, TakeoverInput } from './mevStrategies/types.ts';
+import { currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from './txSettle.ts';
+import type { NonceTakeoverGrant } from './nonceAuthority.ts';
+import { sendTxWithRetry } from './txManager.ts';
+import { withTimeout } from './withTimeout.ts';
 
 /** The fee leg an approval is priced on: the leg of the exit it serves ('sell' for approve-at-buy). */
 export type ApprovalLeg = 'sell' | 'antirug-sell';

@@ -66,12 +66,12 @@
 //       §"src/anti-rug/circuitBreaker.ts" (lines 412-465)
 //   - src/utils/exitManager.ts:14-25 — per-chain Map-state analog
 
-import type { ChainContext } from '../chainRegistry';
-import type { TriggerEvent } from './types';
-import { logger } from '../utils/logger';
-import { sendCtxAlert } from '../utils/notifier';
-import { broadcast } from '../api/ws/broadcaster';
-import { recordBreakerReset, recordBreakerTrip, selectTrippedBreakers, updateBreakerTripEvents } from '../utils/db';
+import type { ChainContext } from '../chainRegistry.ts';
+import type { TriggerEvent } from './types.ts';
+import { logger } from '../utils/logger.ts';
+import { sendCtxAlert } from '../utils/notifier.ts';
+import { broadcast } from '../api/ws/broadcaster.ts';
+import { recordBreakerReset, recordBreakerTrip, selectTrippedBreakers, updateBreakerTripEvents } from '../utils/db.ts';
 
 const log = logger.child({ module: 'antiRug:cb' });
 

@@ -29,11 +29,11 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { parseEther } from 'ethers';
-import { encodeResult } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
-import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
-import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
+import { encodeResult } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { driveChain } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock.ts';
 
 function buyRows(sc: Scenario): Array<{ id: number; tx_hash: string; timestamp: number }> {
     return sc.graph.db
@@ -78,7 +78,7 @@ describe('AUD-BUY-020: the buy bookkeeping links by the latest pending row, not 
             // see). It is written as a landed buy is recorded (src/bot.ts writeLandedBuy): the trades row and
             // its LP baseline, read from the live pair, in one transaction. Then the wall clock steps back
             // 60 s (an NTP correction), and the deliberate buy lands in its target block.
-            const { readLpBaseline, persistLpBaseline } = await import('../../../src/anti-rug/lpBaseline');
+            const { readLpBaseline, persistLpBaseline } = await import('../../../src/anti-rug/lpBaseline.ts');
             const baseline = await stepUntil(readLpBaseline(sc.ctx, sc.dex, sc.pair, null));
             sc.graph.dbModule.insertTradeInTransaction(
                 {

@@ -34,11 +34,11 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
-import { REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild';
-import { applyV4Schema } from '../migrations/fixtures/v4Schema';
-import { harnessState } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { newCaseId } from './fixtures/crashRun';
+import { REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild.ts';
+import { applyV4Schema } from '../migrations/fixtures/v4Schema.ts';
+import { harnessState } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { newCaseId } from './fixtures/crashRun.ts';
 
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 120_000;

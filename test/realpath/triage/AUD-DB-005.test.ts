@@ -37,9 +37,9 @@ import { describe, expect, it, onTestFailed } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
-import { harnessState } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild.ts';
+import { harnessState } from '../harness/chain.ts';
+import { knownBug } from '../harness/knownBug.ts';
 
 // One railed child that loads ts-node, the env loader, the logger and src/config. The explicit limit is headroom for a child
 // process on a loaded machine (measured times are in the plan summary).

@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
 import { Transaction, Wallet, ethers } from 'ethers';
-import type { TimelineEntry } from './harness/capture';
+import type { TimelineEntry } from './harness/capture.ts';
 import {
     EMPTY_SUBMITTED_LINE as SCAN_EMPTY_SUBMITTED_LINE,
     PUBLIC_HOSTS,
@@ -32,7 +32,7 @@ import {
     scanRecordingsDir as scanRecordingsDirWith,
     scanRepoRecordings,
     tagIds as scanTagIds,
-} from './recordingsScan';
+} from './recordingsScan.ts';
 import {
     EMPTY_SUBMITTED_LINE,
     RECORDINGS_DIR,
@@ -46,7 +46,7 @@ import {
     serializeTimeline,
     tagIds,
     updateAllowed,
-} from './harness/serializer';
+} from './harness/serializer.ts';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const FINDINGS_DIR = path.join(REPO_ROOT, '.planning', 'audit', 'findings');

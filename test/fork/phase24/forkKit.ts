@@ -12,7 +12,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { ethers } from 'ethers';
-import { FORK_ONLY_TEST_KEY, requireRealMainnetGate } from '../helpers/realMainnetGate';
+import { FORK_ONLY_TEST_KEY, requireRealMainnetGate } from '../helpers/realMainnetGate.ts';
 
 const LOCAL_FORK_URL = 'http://127.0.0.1:8545';
 

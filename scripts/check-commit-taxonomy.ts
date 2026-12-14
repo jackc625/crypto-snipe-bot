@@ -80,7 +80,7 @@
 // Exit codes: 0 pass, 1 a violating commit, 2 usage error, wrong Node, shallow clone, no first
 // recording commit, nothing to judge, or a git failure (a broken scan is never a pass).
 
-import './lib/requireNodeFloor';
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';

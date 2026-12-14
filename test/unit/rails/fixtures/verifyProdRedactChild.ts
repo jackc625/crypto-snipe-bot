@@ -24,7 +24,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { Writable } from 'stream';
-import { runWrappedRedacted, newRunId } from '../../../../scripts/verify-prod-untouched';
+import { runWrappedRedacted, newRunId } from '../../../../scripts/verify-prod-untouched.ts';
 
 const SENTINEL_URL = 'https://user:SENTINELPASS@rpc.example.test/v2/SENTINELKEY0123456789?apikey=SENTINELQ&x=1';
 const FILLER_LINES = 30000;

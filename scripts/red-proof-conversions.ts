@@ -56,7 +56,7 @@
 // Zero new npm deps. Importing this module runs nothing: main() runs only when the file is
 // executed directly (require.main === module).
 
-import './lib/requireNodeFloor';
+import './lib/requireNodeFloor.ts';
 import { spawnSync } from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
@@ -273,8 +273,8 @@ const CLI_PREFLIGHT_MUTANTS: MutantRow[] = [
         // there; the mutation is the same (the CLI's run loads the bot module).
         edits: [
             {
-                find: "const { logger } = await import('../src/utils/logger');",
-                replace: "const { logger } = await import('../src/utils/logger');\n    await import('../src/bot');",
+                find: "const { logger } = await import('../src/utils/logger.ts');",
+                replace: "const { logger } = await import('../src/utils/logger.ts');\n    await import('../src/bot.ts');",
             },
         ],
         reach: 'child',
@@ -395,11 +395,16 @@ function lockImportMutant(name: string, file: string, after: string, line: strin
     };
 }
 const CLI_LOCK_MUTANTS: MutantRow[] = [
-    lockImportMutant('lock-import-pause', 'scripts/pause.ts', "import axios from 'axios';", "import '../src/utils/processLock';"),
-    lockImportMutant('lock-import-resume', 'scripts/resume.ts', "import axios from 'axios';", "import '../src/utils/processLock';"),
-    lockImportMutant('lock-import-preflight-cli', 'scripts/preflight.ts', "import * as dotenv from 'dotenv';", "import '../src/utils/processLock';"),
-    lockImportMutant('lock-import-preflight-src', 'src/preflight.ts', "import { sendTelegramAlert } from './utils/notifier';", "import './utils/processLock';"),
-    lockImportMutant('lock-import-main', 'scripts/pause.ts', "import axios from 'axios';", "import '../src/main';"),
+    lockImportMutant('lock-import-pause', 'scripts/pause.ts', "import axios from 'axios';", "import '../src/utils/processLock.ts';"),
+    lockImportMutant('lock-import-resume', 'scripts/resume.ts', "import axios from 'axios';", "import '../src/utils/processLock.ts';"),
+    lockImportMutant('lock-import-preflight-cli', 'scripts/preflight.ts', "import * as dotenv from 'dotenv';", "import '../src/utils/processLock.ts';"),
+    lockImportMutant(
+        'lock-import-preflight-src',
+        'src/preflight.ts',
+        "import { sendTelegramAlert } from './utils/notifier.ts';",
+        "import './utils/processLock.ts';",
+    ),
+    lockImportMutant('lock-import-main', 'scripts/pause.ts', "import axios from 'axios';", "import '../src/main.ts';"),
 ];
 
 // cli-entry: the boot entry, the bot module's guard placement and the guard itself.
@@ -412,7 +417,7 @@ const ENTRY_TEST_5 = `${MAIN_ENTRY_SUITE} > (5) src/bot.ts: the first statement 
 const ENTRY_TEST_6 = `${MAIN_ENTRY_SUITE} > (6) directEntry.ts imports only fs and path; neither boot file calls console`;
 // Plan 24-31 Task 2 (D-636): the boot entry also imports the older-build lock check and the database probe.
 const MAIN_LOCK_IMPORT =
-    "import { acquireProcessLock, defaultLockDir, legacyPerUserLockDirs, refuseIfDatabaseOpenElsewhere, refuseIfLegacyPerUserLockHeld } from './utils/processLock';";
+    "import {\n    acquireProcessLock,\n    defaultLockDir,\n    legacyPerUserLockDirs,\n    refuseIfDatabaseOpenElsewhere,\n    refuseIfLegacyPerUserLockHeld,\n} from './utils/processLock.ts';";
 const entryRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile'>): MutantRow => ({
     group: 'cli-entry',
     project: 'unit',
@@ -424,7 +429,7 @@ const CLI_ENTRY_MUTANTS: MutantRow[] = [
         entryRow({
             name: `main-imports-${spec.split('/').pop()}`,
             file: 'src/main.ts',
-            edits: [{ find: MAIN_LOCK_IMPORT, replace: `${MAIN_LOCK_IMPORT}\nimport '${spec}';` }],
+            edits: [{ find: MAIN_LOCK_IMPORT, replace: `${MAIN_LOCK_IMPORT}\nimport '${spec}.ts';` }],
             reach: 'child',
             expected: [ENTRY_TEST_4],
             messageIncludes: 'to deeply equal [',
@@ -460,8 +465,8 @@ const CLI_ENTRY_MUTANTS: MutantRow[] = [
         // Plan 24-20: the ethers import no longer names EventLog (a Wave C change); same mutation on the new text.
         edits: [
             {
-                find: 'import \'./guards/directEntry\';\nimport { ethers, Contract, WebSocketProvider } from "ethers";',
-                replace: 'import { ethers, Contract, WebSocketProvider } from "ethers";\nimport \'./guards/directEntry\';',
+                find: 'import \'./guards/directEntry.ts\';\nimport { ethers, Contract, WebSocketProvider } from "ethers";',
+                replace: 'import { ethers, Contract, WebSocketProvider } from "ethers";\nimport \'./guards/directEntry.ts\';',
             },
         ],
         reach: 'worker',
@@ -479,7 +484,7 @@ const CLI_ENTRY_MUTANTS: MutantRow[] = [
     entryRow({
         name: 'guard-imports-config',
         file: 'src/guards/directEntry.ts',
-        edits: [{ find: "import path from 'path';", replace: "import path from 'path';\nimport '../config';" }],
+        edits: [{ find: "import path from 'path';", replace: "import path from 'path';\nimport '../config.ts';" }],
         reach: 'child',
         expected: [ENTRY_TEST_6],
         messageIncludes: 'to deeply equal [',
@@ -728,7 +733,7 @@ const V2_REAL_HASH_COMMENT =
 const V3_REAL_HASH_COMMENT =
     "            // `?? 'mev_bundle'` null-guard is belt-and-suspenders; with the\n            // Promise<string> return from 21.1-05 this is always the real hash.\n";
 const PLACEHOLDER_LINE = "            txHash: 'mev_bundle',";
-const GAS_IMPORT = 'import { getGasOptions } from "./utils/gasManager";';
+const GAS_IMPORT = 'import { getGasOptions } from "./utils/gasManager.ts";';
 const UNICRYPT_LINE = 'const UNICRYPT_API = "https://api.unicrypt.network/api/v2/locker/pair/";';
 const STATIC_SWAP_CALL =
     '        await router.swapExactETHForTokens.staticCall(\n            amountOutMin,\n            path,\n            ctx.wallet.address,';

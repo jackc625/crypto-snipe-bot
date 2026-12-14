@@ -25,8 +25,8 @@ import {
     scanRealpathTree,
     selfTestCases,
     type RealpathViolation,
-} from '../../scripts/check-realpath-mocks';
-import { spawnRailedChild } from '../rails/spawnRailedChild';
+} from '../../scripts/check-realpath-mocks.ts';
+import { spawnRailedChild } from '../rails/spawnRailedChild.ts';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const posix = (p: string): string => p.split(path.sep).join('/');
@@ -80,9 +80,9 @@ describe('AC-02 real-path mock-list gate', () => {
 
     it('the allow list is exactly the AC-02 modules, and each resolves to a real file', () => {
         expect(ALLOWED_MODULES.map(([, s]) => s)).toEqual([
-            './src/utils/logger',
-            './src/utils/notifier',
-            './src/api/ws/broadcaster',
+            './src/utils/logger.ts',
+            './src/utils/notifier.ts',
+            './src/api/ws/broadcaster.ts',
             'axios',
             'telegram',
             'telegram/sessions',

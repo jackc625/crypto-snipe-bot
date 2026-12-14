@@ -41,11 +41,11 @@
 
 import { describe, expect, it } from 'vitest';
 import { toQuantity } from 'ethers';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
-import { stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell';
-import { FREE_TIER_LOG_RANGE, limitLogRange, logQueriesFor } from './fixtures/AUD-ANTIRUG-018-range-limit';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { FREE_TIER_LOG_RANGE, limitLogRange, logQueriesFor } from './fixtures/AUD-ANTIRUG-018-range-limit.ts';
 
 function logged(msg: string, from = 0): Array<Record<string, unknown> | undefined> {
     return recordedLogs()

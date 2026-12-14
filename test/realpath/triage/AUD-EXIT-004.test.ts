@@ -44,16 +44,26 @@
 
 import { describe, expect, it } from 'vitest';
 import { getAddress, parseUnits } from 'ethers';
-import { encodeResult, type Submitted } from '../harness/chain';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue, v2AmountOut, v3AmountOut, type Scenario } from '../harness/world';
-import { ERC20, buyAndMine, buyRow, listen, opEntries, opLogged, settleApproveAtBuy, subscribedTo, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { approvalsSubmitted, foreignTrade, installSellPath, landNextSell, sellRouterOf, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
-import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live';
-import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
-import { secondV2Launch } from './fixtures/AUD-TX-002-two-tokens';
+import { encodeResult, type Submitted } from '../harness/chain.ts';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue, v2AmountOut, v3AmountOut, type Scenario } from '../harness/world.ts';
+import {
+    ERC20,
+    buyAndMine,
+    buyRow,
+    listen,
+    opEntries,
+    opLogged,
+    settleApproveAtBuy,
+    subscribedTo,
+    waitAntiRugArmed,
+} from './fixtures/AUD-EXIT-002-position.ts';
+import { approvalsSubmitted, foreignTrade, installSellPath, landNextSell, sellRouterOf, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live.ts';
+import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
+import { secondV2Launch } from './fixtures/AUD-TX-002-two-tokens.ts';
 
 const GWEI = 1_000_000_000n;
 const APPROVE_SELECTOR = ERC20.getFunction('approve')!.selector;
@@ -105,7 +115,7 @@ function isApproveOf(s: Submitted, token: string): boolean {
 
 /** The anti-rug dispatch of a held position through the real src/anti-rug/exitTrigger.ts. */
 async function dispatchAntiRug(sc: Scenario, dex: Scenario['dex'], token: string, feeTier: number | null, tradeId: number) {
-    const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+    const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger.ts');
     const from = sc.node.submitted.length;
     const at = Date.now();
     const alertFrom = recordedAlerts().length;
@@ -319,7 +329,7 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the 
             installSellPath(sc, { bought: 2n * bought });
             node.mine({ baseFeePerGas: 200n * GWEI });
             const fromSubmit = node.submitted.length;
-            const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+            const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger.ts');
             let result: boolean | 'threw' | undefined;
             triggerAntiRugExit(sc.ctx, sc.dex, sc.token, null, { kind: 'trade', tradeId }, RUG).then(
                 (v) => (result = v),

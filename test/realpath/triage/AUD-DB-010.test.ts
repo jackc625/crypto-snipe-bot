@@ -22,9 +22,9 @@
 
 import { describe, expect, it, onTestFailed } from 'vitest';
 import * as path from 'node:path';
-import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
-import { fixedBug } from '../harness/fixedBug';
-import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, seedDatabase, tempFolder } from './fixtures/childCase';
+import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, seedDatabase, tempFolder } from './fixtures/childCase.ts';
 
 // Two railed children that load ts-node and the preflight graph (headroom for a loaded machine;
 // measured times in the SUMMARY).

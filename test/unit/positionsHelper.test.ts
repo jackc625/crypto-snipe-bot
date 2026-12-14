@@ -1,13 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock db module
-vi.mock('../../src/utils/db', () => ({
+vi.mock('../../src/utils/db.ts', () => ({
     getPnL: vi.fn(),
     getExitState: { get: vi.fn() },
 }));
 
 // Mock exitEngine (queryPrice + exitConfig)
-vi.mock('../../src/exitEngine', () => ({
+vi.mock('../../src/exitEngine.ts', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     queryPrice: vi.fn(),
     exitConfig: {
@@ -19,11 +19,11 @@ vi.mock('../../src/exitEngine', () => ({
     },
 }));
 
-import { buildPositionsWithLivePrices } from '../../src/api/helpers/positions';
-import { getPnL, getExitState } from '../../src/utils/db';
-import { queryPrice } from '../../src/exitEngine';
-import type { ChainContext } from '../../src/chainRegistry';
-import { createMockBscMultiDexContext, createMockChainConfig } from '../fixtures/api.fixtures';
+import { buildPositionsWithLivePrices } from '../../src/api/helpers/positions.ts';
+import { getPnL, getExitState } from '../../src/utils/db.ts';
+import { queryPrice } from '../../src/exitEngine.ts';
+import type { ChainContext } from '../../src/chainRegistry.ts';
+import { createMockBscMultiDexContext, createMockChainConfig } from '../fixtures/api.fixtures.ts';
 
 // Helper to create a mock ChainContext
 function mockCtx(chainName: string): ChainContext {

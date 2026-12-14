@@ -36,8 +36,8 @@ import {
     forkSendFees,
     v2Buy,
     V2_ROUTER,
-} from '../fork/phase24/forkKit';
-import { refusalReason } from '../../scripts/fork-results-extract';
+} from '../fork/phase24/forkKit.ts';
+import { refusalReason } from '../../scripts/fork-results-extract.ts';
 
 const HARDHAT_ACCOUNT_0 = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 const IMPERSONATED = ethers.getAddress('0x00000000000000000000000000000000000b0b08');

@@ -23,13 +23,13 @@
 
 import { describe, expect, it } from 'vitest';
 import { keccak256 } from 'ethers';
-import { labelAddress } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { stepFor, stepUntilTrue } from '../harness/world';
-import { sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
-import { opEntries, opLogged } from './fixtures/AUD-EXIT-002-position';
-import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock';
-import { ETH_BLOCK_MS, TAKEOVER_WINDOW_MS, dispatchEthAntiRug, driveEth, heldTAndDeliberatePublic } from './fixtures/AUD-TX-036-takeover';
+import { labelAddress } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { stepFor, stepUntilTrue } from '../harness/world.ts';
+import { sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { opEntries, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
+import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock.ts';
+import { ETH_BLOCK_MS, TAKEOVER_WINDOW_MS, dispatchEthAntiRug, driveEth, heldTAndDeliberatePublic } from './fixtures/AUD-TX-036-takeover.ts';
 
 const TARGET = labelAddress('aud-tx-048.first-taker');
 
@@ -43,8 +43,8 @@ describe("AUD-TX-048: the next taker of a returned unsettled grant does not see 
             const { node } = sc;
             const wallet = sc.wallet.address;
             const withNonceLock = await graphWithNonceLock();
-            const lockMod = await import('../../../src/utils/nonceAuthority');
-            const settleMod = await import('../../../src/utils/txSettle');
+            const lockMod = await import('../../../src/utils/nonceAuthority.ts');
+            const settleMod = await import('../../../src/utils/txSettle.ts');
 
             // The first taker: lent the nonce, it signs and sends one transaction on it and leaves the grant unsettled.
             let firstHash: string | null = null;

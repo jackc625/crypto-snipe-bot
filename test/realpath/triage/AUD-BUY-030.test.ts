@@ -35,13 +35,13 @@
 
 import { describe, it, expect } from 'vitest';
 import { Interface, MaxUint256, Transaction, getAddress, parseEther } from 'ethers';
-import { encodeResult, revertReason, type Submitted } from '../harness/chain';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
-import { driveChain, heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
-import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
-import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
+import { encodeResult, revertReason, type Submitted } from '../harness/chain.ts';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { driveChain, heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
+import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock.ts';
 
 const V2_ROUTER = new Interface([
     'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
@@ -264,7 +264,7 @@ describe('AUD-BUY-030: the deliberate public buy is pinned to the private attemp
             const publicSend = publicSends()[0];
 
             // T's anti-rug exit through the real dispatch; it is lent the settling nonce (D-58).
-            const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+            const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger.ts');
             const alertFrom = recordedAlerts().length;
             const relayFrom = node.relay.length;
             const dispatchFrom = node.submitted.length;

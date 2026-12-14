@@ -36,15 +36,15 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { id } from 'ethers';
-import { recordedLogs } from './harness/capture';
-import { encodeResult, harnessState, revertReason, type HoldHandle, type Submitted } from './harness/chain';
-import { serveLoopback, type RailedChild } from './harness/loopback';
-import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, v3AmountOut, type Scenario } from './harness/world';
-import { killProcessTree, spawnRailedChildAsync } from '../rails/spawnRailedChild';
-import { expectRailedLoopbackOnly, newCaseId } from './triage/fixtures/crashRun';
-import { decodeSellRaw, foreignTrade, installSellPath, sellRouterOf } from './triage/fixtures/AUD-EXIT-001-sell-path';
-import { buyAndMine, buyRow, exitStateRow, listen, opEntries, opLogged, subscribedTo, waitAntiRugArmed } from './triage/fixtures/AUD-EXIT-002-position';
-import { secondV2Launch, type SecondV2Launch } from './triage/fixtures/AUD-TX-002-two-tokens';
+import { recordedLogs } from './harness/capture.ts';
+import { encodeResult, harnessState, revertReason, type HoldHandle, type Submitted } from './harness/chain.ts';
+import { serveLoopback, type RailedChild } from './harness/loopback.ts';
+import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, v3AmountOut, type Scenario } from './harness/world.ts';
+import { killProcessTree, spawnRailedChildAsync } from '../rails/spawnRailedChild.ts';
+import { expectRailedLoopbackOnly, newCaseId } from './triage/fixtures/crashRun.ts';
+import { decodeSellRaw, foreignTrade, installSellPath, sellRouterOf } from './triage/fixtures/AUD-EXIT-001-sell-path.ts';
+import { buyAndMine, buyRow, exitStateRow, listen, opEntries, opLogged, subscribedTo, waitAntiRugArmed } from './triage/fixtures/AUD-EXIT-002-position.ts';
+import { secondV2Launch, type SecondV2Launch } from './triage/fixtures/AUD-TX-002-two-tokens.ts';
 
 // Real timers, captured when this module loads (before any scenario installs the fake clock).
 const REAL_SET_TIMEOUT: (cb: () => void, ms: number) => unknown = globalThis.setTimeout;
@@ -715,7 +715,7 @@ describe('KP-E-takeover (D-57): a routine exit attempt whose nonce an anti-rug e
                     return t !== undefined && sc.node.isMined(t.hash);
                 },
             });
-            const { triggerAntiRugExit } = await import('../../src/anti-rug/exitTrigger');
+            const { triggerAntiRugExit } = await import('../../src/anti-rug/exitTrigger.ts');
             void triggerAntiRugExit(sc.ctx, sc.dex, sc.token, sc.feeTier, { kind: 'trade', tradeId: tTradeId }, TK_RUG).catch(() => undefined);
             await tkDrive(sc, { forMs: TK_WINDOW_MS, held: r.held, until: () => hold.parkedNow > 0 });
             expect(hold.parkedNow).toBeGreaterThan(0);

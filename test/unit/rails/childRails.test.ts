@@ -11,8 +11,8 @@ import { describe, it, expect } from 'vitest';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { createRequire } from 'node:module';
-import vitestConfig from '../../../vitest.config';
-import { spawnRailedChild, spawnRailedChildAsync, checkSpawnLimits, readSentinels, type SpawnRailedOptions } from '../../rails/spawnRailedChild';
+import vitestConfig from '../../../vitest.config.ts';
+import { spawnRailedChild, spawnRailedChildAsync, checkSpawnLimits, readSentinels, type SpawnRailedOptions } from '../../rails/spawnRailedChild.ts';
 
 const req = createRequire(import.meta.url);
 // eslint-disable-next-line @typescript-eslint/no-require-imports

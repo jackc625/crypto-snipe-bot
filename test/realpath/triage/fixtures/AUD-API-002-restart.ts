@@ -46,10 +46,10 @@ import * as dc from 'node:diagnostics_channel';
 import * as http from 'node:http';
 import * as net from 'node:net';
 import { expect, vi } from 'vitest';
-import { recordedLogs } from '../../harness/capture';
-import { stepUntil, stepUntilTrue, type Scenario } from '../../harness/world';
-import type { Dashboard, DashboardReply } from './AUD-BUY-011-dashboard';
-import { subscribedTo } from './AUD-EXIT-002-position';
+import { recordedLogs } from '../../harness/capture.ts';
+import { stepUntil, stepUntilTrue, type Scenario } from '../../harness/world.ts';
+import type { Dashboard, DashboardReply } from './AUD-BUY-011-dashboard.ts';
+import { subscribedTo } from './AUD-EXIT-002-position.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Runtime code for a deployed contract (the checker and the allowlist lockers are contracts). */

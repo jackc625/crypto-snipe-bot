@@ -33,16 +33,16 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import type { Submitted } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, type Scenario } from '../harness/world';
-import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { holdWalletLock, openEmergencyDash, positionOf, senderOf } from './fixtures/AUD-API-004-emergency';
-import { jobOf } from './fixtures/AUD-API-019-job';
-import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
-import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyRow, opEntries } from './fixtures/AUD-EXIT-002-position';
+import type { Submitted } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, type Scenario } from '../harness/world.ts';
+import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { holdWalletLock, openEmergencyDash, positionOf, senderOf } from './fixtures/AUD-API-004-emergency.ts';
+import { jobOf } from './fixtures/AUD-API-019-job.ts';
+import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
+import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { buyRow, opEntries } from './fixtures/AUD-EXIT-002-position.ts';
 
 /** A reconcile's longest run (reconcileInclusionBoundMs): MEV_CONFIRM_WINDOW_MS 45 s + 4 x RPC_TIMEOUT_MS 15 s. */
 const CONFIRM_BOUND_MS = 45_000 + 4 * 15_000;

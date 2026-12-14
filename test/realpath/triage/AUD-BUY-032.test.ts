@@ -29,9 +29,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { harnessState, type HttpReply, type HttpRequestInfo } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, routeHttp, stepUntil, type Scenario } from '../harness/world';
+import { harnessState, type HttpReply, type HttpRequestInfo } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, routeHttp, stepUntil, type Scenario } from '../harness/world.ts';
 
 type Adapter = (...args: unknown[]) => Promise<unknown>;
 
@@ -48,8 +48,8 @@ describe('AUD-BUY-032: the unused honeypot adapters read a partial API response 
         routeHttp('https://api.honeypot.is/v2/IsHoneypot', () => ({ data: { simulationSuccess: true, token: { address: sc.token } } }));
         routeHttp('https://api.honeypot.is/v1/TokenInfo/', () => ({ data: { token: { address: sc.token } } }));
 
-        const goplus = (await import('../../../src/utils/safetyProviders/goplus')) as unknown as Record<string, unknown>;
-        const tokenSafety = (await import('../../../src/utils/tokenSafety')) as unknown as Record<string, unknown>;
+        const goplus = (await import('../../../src/utils/safetyProviders/goplus.ts')) as unknown as Record<string, unknown>;
+        const tokenSafety = (await import('../../../src/utils/tokenSafety.ts')) as unknown as Record<string, unknown>;
         // honeypot.is: D-14 deleted the whole module, so its adapter is measured as the module's absence
         // on disk (every file the TypeScript/Node resolution of the old import would have loaded). A
         // file there again is measured 'module-present', which fails the claim like 'safe-on-partial'

@@ -3,11 +3,11 @@
 // All .todo stubs from Phase 7 replaced with real test implementations.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createMockExitState, createMockTiers, priceSequences, createMockExitStateRow } from '../fixtures/exitEngine.fixtures';
+import { createMockExitState, createMockTiers, priceSequences, createMockExitStateRow } from '../fixtures/exitEngine.fixtures.ts';
 
 // ---- Mock dependencies that exitEngine.ts imports at top level ----
 
-vi.mock('../../src/utils/db', () => ({
+vi.mock('../../src/utils/db.ts', () => ({
     db: {},
     insertTrade: { run: vi.fn() },
     // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -40,7 +40,7 @@ vi.mock('../../src/utils/db', () => ({
     getTradeIdForPendingToken: { get: vi.fn() },
 }));
 
-vi.mock('../../src/utils/logger', () => ({
+vi.mock('../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -51,7 +51,7 @@ vi.mock('../../src/utils/logger', () => ({
     },
 }));
 
-vi.mock('../../src/config', () => ({
+vi.mock('../../src/config.ts', () => ({
     CONFIG: {
         trailingStopPct: 15,
         trailingMinPct: 5,
@@ -66,7 +66,7 @@ vi.mock('../../src/config', () => ({
     },
 }));
 
-vi.mock('../../src/utils/exitManager', () => ({
+vi.mock('../../src/utils/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
@@ -76,27 +76,27 @@ vi.mock('../../src/utils/exitManager', () => ({
     clearAllTimersForToken: vi.fn(),
 }));
 
-vi.mock('../../src/utils/notifier', () => ({
+vi.mock('../../src/utils/notifier.ts', () => ({
     sendCtxAlert: vi.fn(),
 }));
 
-vi.mock('../../src/utils/txManager', () => ({
+vi.mock('../../src/utils/txManager.ts', () => ({
     sendTxWithRetry: vi.fn(),
 }));
 
 // Import after mocks
-let parsePartialSellTargets: (typeof import('../../src/exitEngine'))['parsePartialSellTargets'];
-let computeUrgencyMultiplier: (typeof import('../../src/exitEngine'))['computeUrgencyMultiplier'];
-let computeEffectiveTrailingPct: (typeof import('../../src/exitEngine'))['computeEffectiveTrailingPct'];
-let getUnfilledTiers: (typeof import('../../src/exitEngine'))['getUnfilledTiers'];
-let calculatePartialSellAmount: (typeof import('../../src/exitEngine'))['calculatePartialSellAmount'];
-let VolatilityTracker: (typeof import('../../src/exitEngine'))['VolatilityTracker'];
-let serializeExitState: (typeof import('../../src/exitEngine'))['serializeExitState'];
-let deserializeExitState: (typeof import('../../src/exitEngine'))['deserializeExitState'];
-let exitConfig: (typeof import('../../src/exitEngine'))['exitConfig'];
+let parsePartialSellTargets: (typeof import('../../src/exitEngine.ts'))['parsePartialSellTargets'];
+let computeUrgencyMultiplier: (typeof import('../../src/exitEngine.ts'))['computeUrgencyMultiplier'];
+let computeEffectiveTrailingPct: (typeof import('../../src/exitEngine.ts'))['computeEffectiveTrailingPct'];
+let getUnfilledTiers: (typeof import('../../src/exitEngine.ts'))['getUnfilledTiers'];
+let calculatePartialSellAmount: (typeof import('../../src/exitEngine.ts'))['calculatePartialSellAmount'];
+let VolatilityTracker: (typeof import('../../src/exitEngine.ts'))['VolatilityTracker'];
+let serializeExitState: (typeof import('../../src/exitEngine.ts'))['serializeExitState'];
+let deserializeExitState: (typeof import('../../src/exitEngine.ts'))['deserializeExitState'];
+let exitConfig: (typeof import('../../src/exitEngine.ts'))['exitConfig'];
 
 beforeEach(async () => {
-    const mod = await import('../../src/exitEngine');
+    const mod = await import('../../src/exitEngine.ts');
     parsePartialSellTargets = mod.parsePartialSellTargets;
     computeUrgencyMultiplier = mod.computeUrgencyMultiplier;
     computeEffectiveTrailingPct = mod.computeEffectiveTrailingPct;

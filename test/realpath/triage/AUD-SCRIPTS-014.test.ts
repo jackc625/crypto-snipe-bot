@@ -28,10 +28,10 @@ import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
-import { runR9 } from '../../../scripts/check-real-db-migration';
-import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema';
-import { fixedBug } from '../harness/fixedBug';
-import { tempFolder } from './fixtures/childCase';
+import { runR9 } from '../../../scripts/check-real-db-migration.ts';
+import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { tempFolder } from './fixtures/childCase.ts';
 
 /** A fake backup folder whose data/bot.db is at user_version 7 with two 'mainnet' trades rows (R9 self-test shape). */
 function schema7BackupWithMainnetRows(): string {

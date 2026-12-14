@@ -64,7 +64,7 @@ function pauseUntilResumed(): void {
 };
 
 async function run(): Promise<void> {
-    const { runCli } = await import('../../../../scripts/db-upgrade');
+    const { runCli } = await import('../../../../scripts/db-upgrade.ts');
     runCli();
 }
 

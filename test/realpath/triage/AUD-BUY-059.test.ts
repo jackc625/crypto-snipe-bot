@@ -27,11 +27,11 @@
 
 import { describe, expect, it } from 'vitest';
 import { ethers } from 'ethers';
-import { labelAddress } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, type Scenario } from '../harness/world';
-import { listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { labelAddress } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, type Scenario } from '../harness/world.ts';
+import { listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 
 /** EIP-1967: bytes32(uint256(keccak256('eip1967.proxy.implementation')) - 1). */
 const IMPLEMENTATION_SLOT = '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc';
@@ -82,7 +82,7 @@ describe('AUD-BUY-059: the bytecode gate trusts a decoy EIP-1967 implementation 
         // The setup's facts, under the scan's own table and walker: no listed setter in the token or the
         // decoy, the token's own code has a reachable DELEGATECALL, the decoy's has none, and the token's
         // code never names the EIP-1967 slot.
-        const { MUTABLE_SELECTORS, UUPS_UPGRADE_SELECTORS, hasDelegatecall, push4Operands } = await import('../../../src/utils/honeypot/bytecodeScan');
+        const { MUTABLE_SELECTORS, UUPS_UPGRADE_SELECTORS, hasDelegatecall, push4Operands } = await import('../../../src/utils/honeypot/bytecodeScan.ts');
         const listed = [...MUTABLE_SELECTORS, ...UUPS_UPGRADE_SELECTORS];
         expect(listed.filter((s) => push4Operands(tokenCode).has(s) || push4Operands(decoyCode).has(s))).toEqual([]);
         expect(hasDelegatecall(tokenCode)).toBe(true);

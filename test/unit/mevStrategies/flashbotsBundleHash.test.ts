@@ -15,7 +15,7 @@
 // raw tx or the auth key. This test also asserts no signedTransaction leaks.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { STRATEGY_CHAIN } from '../../helpers/strategyChain';
+import { STRATEGY_CHAIN } from '../../helpers/strategyChain.ts';
 import type { JsonRpcProvider, Wallet, TransactionRequest } from 'ethers';
 
 // Phase 21.3-01: the strategy's submit closure now also performs a RAW
@@ -52,7 +52,7 @@ vi.mock('ethers', async () => {
 const logInfo = vi.fn();
 const logWarn = vi.fn();
 const logError = vi.fn();
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({ info: logInfo, warn: logWarn, error: logError, debug: vi.fn() }),
     },
@@ -157,7 +157,7 @@ function bundleIncludedLog(): Record<string, unknown> | undefined {
 
 describe('EXIT-LIVE-04 — Flashbots bundleHash → minedTxHash mapping log', () => {
     it('logs op:flashbots.bundle.included with both bundleHash and minedTxHash (distinct)', async () => {
-        const { FlashbotsMevStrategy } = await import('../../../src/utils/mevStrategies/flashbots');
+        const { FlashbotsMevStrategy } = await import('../../../src/utils/mevStrategies/flashbots.ts');
         const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
 
         const txReq: TransactionRequest = { to: '0xRouter', data: '0x', gasLimit: 200_000n };
@@ -175,7 +175,7 @@ describe('EXIT-LIVE-04 — Flashbots bundleHash → minedTxHash mapping log', ()
     });
 
     it('T-21-01-03: the bundle-mapping log does NOT leak the signed raw transaction', async () => {
-        const { FlashbotsMevStrategy } = await import('../../../src/utils/mevStrategies/flashbots');
+        const { FlashbotsMevStrategy } = await import('../../../src/utils/mevStrategies/flashbots.ts');
         const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
 
         await strategy.sendTransaction({ to: '0xRouter', data: '0x', gasLimit: 200_000n }, makeWallet(), makeProvider(), 0);
@@ -191,7 +191,7 @@ describe('EXIT-LIVE-04 — Flashbots bundleHash → minedTxHash mapping log', ()
     });
 
     it('the included-bundle log includes the target block (on-chain-resolvable)', async () => {
-        const { FlashbotsMevStrategy } = await import('../../../src/utils/mevStrategies/flashbots');
+        const { FlashbotsMevStrategy } = await import('../../../src/utils/mevStrategies/flashbots.ts');
         const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
 
         await strategy.sendTransaction({ to: '0xRouter', data: '0x', gasLimit: 200_000n }, makeWallet(), makeProvider(), 0);

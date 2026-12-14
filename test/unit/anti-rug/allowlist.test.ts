@@ -19,8 +19,8 @@
 // containing a vi.fn() getCode implementation per test.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { AllowlistEntry } from '../../../src/anti-rug/types';
-import { DEAD_ADDRESS } from '../../../src/anti-rug/events';
+import type { AllowlistEntry } from '../../../src/anti-rug/types.ts';
+import { DEAD_ADDRESS } from '../../../src/anti-rug/events.ts';
 
 // ---------------------------------------------------------------------------
 // Logger mock — captures .fatal / .info calls; module-level child loggers in
@@ -35,7 +35,7 @@ const logWarn = vi.fn();
 const logDebug = vi.fn();
 const logError = vi.fn();
 
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({
             fatal: logFatal,
@@ -121,7 +121,7 @@ describe('Phase 19 — Allowlist module', () => {
 
     describe('verifyAllowlistAtStartup (D-LIST-VERIFY)', () => {
         it('Test 1: getCode called on every non-DEAD entry across V2 + V3 lists', async () => {
-            const { verifyAllowlistAtStartup } = await import('../../../src/anti-rug/allowlist');
+            const { verifyAllowlistAtStartup } = await import('../../../src/anti-rug/allowlist.ts');
             const ctx = buildCtx(async () => '0x1234'); // contract code (non-empty)
 
             await verifyAllowlistAtStartup(
@@ -143,7 +143,7 @@ describe('Phase 19 — Allowlist module', () => {
         });
 
         it('Test 2: EOA entry (getCode returns 0x) triggers log.fatal + process.exit(1)', async () => {
-            const { verifyAllowlistAtStartup } = await import('../../../src/anti-rug/allowlist');
+            const { verifyAllowlistAtStartup } = await import('../../../src/anti-rug/allowlist.ts');
             // First entry returns '0x' (EOA) — must FATAL exit.
             const ctx = buildCtx(async (_addr: string) => '0x');
 
@@ -171,7 +171,7 @@ describe('Phase 19 — Allowlist module', () => {
         });
 
         it('Test 3: DEAD_ADDRESS in V2 list is skipped (getCode NOT called for that entry)', async () => {
-            const { verifyAllowlistAtStartup } = await import('../../../src/anti-rug/allowlist');
+            const { verifyAllowlistAtStartup } = await import('../../../src/anti-rug/allowlist.ts');
             // Only DEAD is in the V2 list; V3 empty. No non-DEAD entries → 0 getCode calls.
             const ctx = buildCtx(async () => '0x1234');
 
@@ -183,7 +183,7 @@ describe('Phase 19 — Allowlist module', () => {
         });
 
         it('Test 4: All clean — exactly one log.info dump summarizing merged V2 + V3 with provenance', async () => {
-            const { verifyAllowlistAtStartup } = await import('../../../src/anti-rug/allowlist');
+            const { verifyAllowlistAtStartup } = await import('../../../src/anti-rug/allowlist.ts');
             const ctx = buildCtx(async () => '0xabcd'); // all good
 
             await verifyAllowlistAtStartup(ctx as unknown as Parameters<typeof verifyAllowlistAtStartup>[0], [ENTRY_A, ENTRY_DEAD], [ENTRY_B]);
@@ -219,7 +219,7 @@ describe('Phase 19 — Allowlist module', () => {
 
     describe('isAddressAllowlisted (signal-2 lookup)', () => {
         it('Test 5: hit — returns { hit: true, lockerName } case-insensitively', async () => {
-            const { isAddressAllowlisted } = await import('../../../src/anti-rug/allowlist');
+            const { isAddressAllowlisted } = await import('../../../src/anti-rug/allowlist.ts');
 
             // Allowlist has lowercased address; query with uppercased one.
             const allowlist: AllowlistEntry[] = [ENTRY_A];
@@ -231,7 +231,7 @@ describe('Phase 19 — Allowlist module', () => {
         });
 
         it('Test 6: miss — returns { hit: false }', async () => {
-            const { isAddressAllowlisted } = await import('../../../src/anti-rug/allowlist');
+            const { isAddressAllowlisted } = await import('../../../src/anti-rug/allowlist.ts');
 
             const allowlist: AllowlistEntry[] = [ENTRY_A, ENTRY_B];
             const unknownAddr = '0x9999999999999999999999999999999999999999';
@@ -254,7 +254,7 @@ describe('Phase 19 — Allowlist module', () => {
         // now structured-logs override events for the audit trail.
 
         it('Test 9: env-overlay DEAD_ADDRESS — verifyAllowlistAtStartup skips getCode on it too', async () => {
-            const { verifyAllowlistAtStartup } = await import('../../../src/anti-rug/allowlist');
+            const { verifyAllowlistAtStartup } = await import('../../../src/anti-rug/allowlist.ts');
 
             // Operator manually added 0xdEaD via env overlay (degenerate but
             // syntactically valid).

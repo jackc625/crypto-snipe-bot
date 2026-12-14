@@ -23,9 +23,9 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, it } from 'vitest';
-import type { ChainContext } from '../../../src/chainRegistry';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntil, stepUntilTrue } from '../harness/world';
+import type { ChainContext } from '../../../src/chainRegistry.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntil, stepUntilTrue } from '../harness/world.ts';
 
 describe('AUD-BUY-054: the V3 Mint watch is an un-awaited promise outside contain', () => {
     it(

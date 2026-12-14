@@ -1,7 +1,7 @@
 // SAFE-04 / D-07: must stay the FIRST statement; a direct start refuses here, before any stateful import runs (start via src/main.ts).
-import './guards/directEntry';
+import './guards/directEntry.ts';
 import { ethers, Contract, WebSocketProvider } from 'ethers';
-import { CONFIG } from './config';
+import { CONFIG } from './config.ts';
 import {
     // Plan 18-CR-01b fix-along: `checkHoneypotForChain` was dropped from the
     // V2 + V3 parallel banks because the on-chain `simulateHoneypotRoundtrip`
@@ -19,27 +19,27 @@ import {
     hasMaxWalletOrTxLimitsForChain,
     // isBlacklistedTokenForChain REMOVED (Phase 24 plan 24-11, AUD-BUY-013, OD-30, D-14): the anti-bot
     // selector scan could never match; the alerts and logs say "Antibot: not checked".
-} from './utils/tokenSafety';
+} from './utils/tokenSafety.ts';
 // HONEY-07 / HONEY-08 (plan 18-10): the in-place V2 + V3 gate replacements
 // dispatch through simulateHoneypotRoundtrip in src/utils/honeypot/index.ts.
 // V2 path: 3-arg call (ctx, dex, token); V3 path: 4-arg call passing the
 // runtime feeTier through to simulateViaContractV3 (iter-2 Blocker #1).
-import { simulateHoneypotRoundtrip } from './utils/honeypot';
+import { simulateHoneypotRoundtrip } from './utils/honeypot/index.ts';
 // HONEY-12 (plan 18-10): 9th gate on V2 parallel bank (6th on V3 parallel bank).
 // Detects mutable-tax / blacklist / pause / max-wallet setter selectors in the
 // token bytecode — closes the owner-flips-tax-mid-position attack vector that
 // the buy->sell roundtrip cannot catch.
-import { isMutableTokenForChain } from './utils/honeypot/bytecodeScan';
+import { isMutableTokenForChain } from './utils/honeypot/bytecodeScan.ts';
 // Plan 18-CR-03 fix-along: defense-in-depth sanitizer applied at alert sites
 // for any reason/revert string that flows into Telegram markdown + dashboard WS.
-import { sanitizeReason } from './utils/honeypot/sanitize';
-import { buildV2NewTokenAlert, buildV3NewTokenAlert } from './newTokenAlert';
-import { escapeTelegramMarkdown } from './utils/telegramMarkdown';
-import { redactText } from './utils/redact';
+import { sanitizeReason } from './utils/honeypot/sanitize.ts';
+import { buildV2NewTokenAlert, buildV3NewTokenAlert } from './newTokenAlert.ts';
+import { escapeTelegramMarkdown } from './utils/telegramMarkdown.ts';
+import { redactText } from './utils/redact.ts';
 // BLOCKLIST REMOVED (Phase 24 plan 24-11, AUD-BUY-013, OD-30, D-14): two empty sets nothing filled;
 // src/utils/blocklist.ts is deleted and the alerts and logs say "Blocklist: not checked".
-import { sendTelegramAlert } from './utils/notifier';
-import { sendCtxAlert } from './utils/notifier';
+import { sendTelegramAlert } from './utils/notifier.ts';
+import { sendCtxAlert } from './utils/notifier.ts';
 import {
     db,
     insertTradeInTransaction,
@@ -73,41 +73,41 @@ import {
     getIntentPoolForTrade,
     UNRESOLVED_INTENT_STATES,
     closeDb,
-} from './utils/db';
-import type { BuyIntentRow, ClosedSellRecord, InsertTradeParams, IntentSignedHash } from './utils/db';
-import type { BroadcastHandle, FinalityHandler, SignedAttempt } from './utils/mevStrategies/types';
-import { BuyGasAboveMaxError } from './utils/mevStrategies/types';
+} from './utils/db.ts';
+import type { BuyIntentRow, ClosedSellRecord, InsertTradeParams, IntentSignedHash } from './utils/db.ts';
+import type { BroadcastHandle, FinalityHandler, SignedAttempt } from './utils/mevStrategies/types.ts';
+import { BuyGasAboveMaxError } from './utils/mevStrategies/types.ts';
 // Phase 20 / OPS-LIVE-01 + OPS-LIVE-02 — preflight is called before chain-context
 // creation; checkWalletBalance is reused inside the mid-run setInterval so the
 // floor formula lives in one place (D-BALANCE-FLOOR / W4 fix per Plan 20-02).
-import { preflight, checkWalletBalance, checkEntryExitAffordability } from './preflight';
+import { preflight, checkWalletBalance, checkEntryExitAffordability } from './preflight.ts';
 // Phase 20 / OPS-LIVE-02 — mid-run undercut broadcasts pause_state_change so the
 // dashboard banner (Plan 20-05/06) reacts within one WS round-trip.
-import { broadcast } from './api/ws/broadcaster';
-import { logger } from './utils/logger';
-import { getProvider, getWallet, type WsSubscriber } from './utils/provider';
-import { chunkRanges, getLogsChunked } from './utils/logRange';
-import { withinRpcTimeout } from './utils/boundedRequest';
-import { scanForWalletNonce } from './utils/walletNonceScan';
-import { FACTORY_ABI, ROUTER_ABI, ERC20_ABI, PAIR_ABI, V3_FACTORY_ABI, V3_POOL_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './utils/abis';
-import { sendTxWithRetry, createMevStrategy, escalatePrivateBuy } from './utils/txManager';
+import { broadcast } from './api/ws/broadcaster.ts';
+import { logger } from './utils/logger.ts';
+import { getProvider, getWallet, type WsSubscriber } from './utils/provider.ts';
+import { chunkRanges, getLogsChunked } from './utils/logRange.ts';
+import { withinRpcTimeout } from './utils/boundedRequest.ts';
+import { scanForWalletNonce } from './utils/walletNonceScan.ts';
+import { FACTORY_ABI, ROUTER_ABI, ERC20_ABI, PAIR_ABI, V3_FACTORY_ABI, V3_POOL_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './utils/abis.ts';
+import { sendTxWithRetry, createMevStrategy, escalatePrivateBuy } from './utils/txManager.ts';
 import type { TransactionReceipt, TransactionRequest } from 'ethers';
 // Phase 21.3 / Plan 21.3-03 (STOP-THE-LINE-05-B/C): the deliberate buy's
 // no-double-buy guard reconciles the REAL broadcast hash via reconcileInclusion +
 // buildReconcileConfig('buy') (the independent higher buy ceiling + confirm window
 // from plan 01). Plan 24-11 Task 4 (AUD-BUY-003, D-09): both deliberate legs take their floor from
 // the one helper floorFromQuote (src/utils/minOut.ts), not from the exit ladder's computePublicMinOut.
-import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, publicFeeOverrides } from './utils/mevStrategies/reconciliation';
+import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, publicFeeOverrides } from './utils/mevStrategies/reconciliation.ts';
 // Phase 21.2 Plan 21.2-13 / WR-01 (D-NONCE-AUTHORITY-ALL): the buy entry path
 // joins the bot-wide per-wallet nonce authority. Every signing submit — buys,
 // sells, anti-rug, public fallback, approvals, partial sells — routes through
 // withNonceLock so a buy and a concurrent same-wallet sell/anti-rug can never
 // fetch getTransactionCount('latest') and sign against the SAME nonce.
-import { NonceLockError, assertNonceLockBounds, withNonceLock } from './utils/nonceAuthority';
+import { NonceLockError, assertNonceLockBounds, withNonceLock } from './utils/nonceAuthority.ts';
 // Phase 24 plan 24-18 Task 2 (AUD-BUY-011, OD-29, D-46): the dashboard per-chain Stop, read by every buy entry point.
-import { chainPoller, isChainStopped, registerChainPoller, stopAllChainPollers, type ChainPollerHandle } from './chainStop';
-import { settleUnderLock } from './utils/txSettle';
-import { clearAllTimers, hasExitMonitorTimer } from './utils/exitManager';
+import { chainPoller, isChainStopped, registerChainPoller, stopAllChainPollers, type ChainPollerHandle } from './chainStop.ts';
+import { settleUnderLock } from './utils/txSettle.ts';
+import { clearAllTimers, hasExitMonitorTimer } from './utils/exitManager.ts';
 import {
     startExitMonitor,
     resumeExitMonitor,
@@ -120,23 +120,23 @@ import {
     serializeExitState,
     reconcileExitAttempts,
     type IntentSellRecord,
-} from './exitEngine';
-import { positionDexUnresolved, storedPositionDex } from './utils/positionDex';
-import { approvePrivately } from './utils/privateApproval';
-import { intentRef, positionKey, tradeRef } from './utils/positionRef';
-import { decodeReceipt } from './utils/receiptDecoder';
+} from './exitEngine.ts';
+import { positionDexUnresolved, storedPositionDex } from './utils/positionDex.ts';
+import { approvePrivately } from './utils/privateApproval.ts';
+import { intentRef, positionKey, tradeRef } from './utils/positionRef.ts';
+import { decodeReceipt } from './utils/receiptDecoder.ts';
 // Finding B layer 1 (D-WATCHDOG-ABORT): the watchdog is a self-contained liveness
 // primitive in its own helper module (kept out of the heavy bot.ts import graph so
 // it is independently unit-testable). bot.ts owns the budget knob + install call
 // and re-exports the factory for callers/tests.
-import { makeExitWatchdog } from './utils/exitWatchdog';
-export { makeExitWatchdog } from './utils/exitWatchdog';
-export type { ExitWatchdogOptions } from './utils/exitWatchdog';
+import { makeExitWatchdog } from './utils/exitWatchdog.ts';
+export { makeExitWatchdog } from './utils/exitWatchdog.ts';
+export type { ExitWatchdogOptions } from './utils/exitWatchdog.ts';
 // Phase 26 plan 26-03 (AC-47): the two-stage SIGINT/SIGTERM state machine is its own module, so the Ctrl+C
 // proof can load the handler without the bot; re-exported for callers/tests.
-import { createTwoStageShutdown, type ShutdownBegin, type TwoStageShutdown } from './twoStageShutdown';
-export { createTwoStageShutdown } from './twoStageShutdown';
-export type { ShutdownBegin, TwoStageShutdown, TwoStageShutdownOptions } from './twoStageShutdown';
+import { createTwoStageShutdown, type ShutdownBegin, type TwoStageShutdown } from './twoStageShutdown.ts';
+export { createTwoStageShutdown } from './twoStageShutdown.ts';
+export type { ShutdownBegin, TwoStageShutdown, TwoStageShutdownOptions } from './twoStageShutdown.ts';
 import {
     ChainConfig,
     DexConfig,
@@ -148,17 +148,17 @@ import {
     getEnabledChains,
     isDexV2,
     isDexV3,
-} from './chainRegistry';
+} from './chainRegistry.ts';
 // Phase 19 / Plan 19-05 — anti-rug wiring imports. snapshotLpBaseline writes
 // the V2/V3 LP baseline at buy success; registerAntiRugPosition hooks the
 // position into the per-chain WS dispatch; verifyAllowlistAtStartup is the
 // D-LIST-VERIFY startup-time getCode() audit per chain;
 // startChainAntiRugListener arms the WS lifecycle.
-import { snapshotLpBaseline, readLpBaseline, persistLpBaseline, type LpBaselineReading } from './anti-rug/lpBaseline';
-import { registerAntiRugPosition, startChainAntiRugListener, stopAntiRugHttpPollers } from './anti-rug/detector';
+import { snapshotLpBaseline, readLpBaseline, persistLpBaseline, type LpBaselineReading } from './anti-rug/lpBaseline.ts';
+import { registerAntiRugPosition, startChainAntiRugListener, stopAntiRugHttpPollers } from './anti-rug/detector.ts';
 // Plan 25-17 (CLEAN-03): the registry reads and the rebind live in the anti-rug registry state leaf.
-import { rebindAntiRugPosition, getRegisteredPositions } from './anti-rug/registry';
-import { findAllowlistEntriesWithoutCode, verifyAllowlistAtStartup } from './anti-rug/allowlist';
+import { rebindAntiRugPosition, getRegisteredPositions } from './anti-rug/registry.ts';
+import { findAllowlistEntriesWithoutCode, verifyAllowlistAtStartup } from './anti-rug/allowlist.ts';
 import {
     canSnipe,
     recordSnipe,
@@ -167,14 +167,14 @@ import {
     evaluateDeliberateBuyGuards,
     DELIBERATE_BUY_GUARDS,
     type RiskReservation,
-} from './riskManager';
-import { isCircuitBreakerTripped, restoreCircuitBreakers } from './anti-rug/circuitBreaker';
-import { recordDryRunOutcomes, DRY_RUN_OUTCOME_INTERVAL_MS } from './anti-rug/dryRunOutcomes';
+} from './riskManager.ts';
+import { isCircuitBreakerTripped, restoreCircuitBreakers } from './anti-rug/circuitBreaker.ts';
+import { recordDryRunOutcomes, DRY_RUN_OUTCOME_INTERVAL_MS } from './anti-rug/dryRunOutcomes.ts';
 import * as readline from 'readline';
-import { assertEnvNumbers, assertEnvRules, EnvRuleError, readEnvNumber } from './utils/envNumber';
-import { FloorRefused, floorFromQuote, pctToBps } from './utils/minOut';
-import { startApiServer } from './api/server';
-import { startTelegramListener, TelegramListenerHandle } from './telegramListener';
+import { assertEnvNumbers, assertEnvRules, EnvRuleError, readEnvNumber } from './utils/envNumber.ts';
+import { FloorRefused, floorFromQuote, pctToBps } from './utils/minOut.ts';
+import { startApiServer } from './api/server.ts';
+import { startTelegramListener, TelegramListenerHandle } from './telegramListener.ts';
 
 const log = logger.child({ module: 'bot' });
 

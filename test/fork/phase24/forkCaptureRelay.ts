@@ -36,7 +36,7 @@
 
 import * as http from 'http';
 import { ethers } from 'ethers';
-import { safeReason } from './forkKit';
+import { safeReason } from './forkKit.ts';
 
 /** The node calls the relay makes (the local Hardhat node's JsonRpcProvider satisfies it). */
 export interface CaptureNode {

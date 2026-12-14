@@ -17,10 +17,10 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as fs from 'fs';
 import { ethers } from 'ethers';
-import { HARDCODED_V3_ALLOWLIST } from '../../../src/chainRegistry';
-import { pinFork, recordForkResult, validateForkFixture } from './forkResults';
-import { V3_NPM, V3_NPM_ABI, localForkProvider, fixtureFile, getLogsChunked, FIXTURES } from './forkKit';
-import { requireRealMainnetGate } from '../helpers/realMainnetGate';
+import { HARDCODED_V3_ALLOWLIST } from '../../../src/chainRegistry.ts';
+import { pinFork, recordForkResult, validateForkFixture } from './forkResults.ts';
+import { V3_NPM, V3_NPM_ABI, localForkProvider, fixtureFile, getLogsChunked, FIXTURES } from './forkKit.ts';
+import { requireRealMainnetGate } from '../helpers/realMainnetGate.ts';
 
 const POOL_EVENTS = new ethers.Interface([
     'event Mint(address sender, address indexed owner, int24 indexed tickLower, int24 indexed tickUpper, uint128 amount, uint256 amount0, uint256 amount1)',

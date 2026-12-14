@@ -23,11 +23,11 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { encodeResult, labelAddress, REVERT_EMPTY } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { botAlphaDropHandlers, deliverTelegramMessage } from '../harness/telegram';
-import { createScenario, stepFor, stepUntil, type Scenario } from '../harness/world';
+import { encodeResult, labelAddress, REVERT_EMPTY } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { botAlphaDropHandlers, deliverTelegramMessage } from '../harness/telegram.ts';
+import { createScenario, stepFor, stepUntil, type Scenario } from '../harness/world.ts';
 
 const SENDER = '111222333';
 const ZERO = '0x0000000000000000000000000000000000000000';

@@ -27,9 +27,9 @@
 
 import { describe, expect, it, onTestFailed } from 'vitest';
 import * as path from 'node:path';
-import { REPO_ROOT, spawnRailedChild, type CliResult } from '../rails/spawnRailedChild';
-import { CHAIN_ENV_NUMBER_SPECS, CHAIN_PREFIXES, ENV_NUMBER_SPECS, ENV_RULE_KEYS } from '../../src/utils/envNumber';
-import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, seedDatabase, tempFolder } from './triage/fixtures/childCase';
+import { REPO_ROOT, spawnRailedChild, type CliResult } from '../rails/spawnRailedChild.ts';
+import { CHAIN_ENV_NUMBER_SPECS, CHAIN_PREFIXES, ENV_NUMBER_SPECS, ENV_RULE_KEYS } from '../../src/utils/envNumber.ts';
+import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, seedDatabase, tempFolder } from './triage/fixtures/childCase.ts';
 
 // One railed child per case (headroom for a loaded machine; measured times in the SUMMARY).
 const CHILD_TIMEOUT_MS = 110_000;

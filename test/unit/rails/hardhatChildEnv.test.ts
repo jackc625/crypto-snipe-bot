@@ -12,8 +12,8 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as ts from 'typescript';
-import { buildHardhatChildEnv } from '../../fork/helpers/hardhatChildEnv';
-import { readSentinels, REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild';
+import { buildHardhatChildEnv } from '../../fork/helpers/hardhatChildEnv.ts';
+import { readSentinels, REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild.ts';
 
 const SETUP_FORK = path.join(REPO_ROOT, 'test', 'rails', 'setup-fork.cjs');
 // AC-27: the three secret-shaped keys no Hardhat child env may hold, sentinel or not.

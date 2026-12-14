@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // Imports
 // ---------------------------------------------------------------------------
 
-import { createMockProvider } from '../helpers/mockProvider';
+import { createMockProvider } from '../helpers/mockProvider.ts';
 
 // ---------------------------------------------------------------------------
 // Provider cache lifecycle (getWsProvider; removeWsProvider, which no bot path called since plan
@@ -24,7 +24,7 @@ describe('WebSocket provider cache lifecycle', () => {
         // Mock ethers to track WebSocketProvider construction
         const mockWsInstances: any[] = [];
 
-        vi.doMock('../../src/utils/logger', () => ({
+        vi.doMock('../../src/utils/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),
@@ -35,7 +35,7 @@ describe('WebSocket provider cache lifecycle', () => {
                 }),
             },
         }));
-        vi.doMock('../../src/config', () => ({
+        vi.doMock('../../src/config.ts', () => ({
             CONFIG: {
                 network: 'mainnet',
                 rpc: { mainnet: 'https://eth-rpc.example.com' },
@@ -74,7 +74,7 @@ describe('WebSocket provider cache lifecycle', () => {
             };
         });
 
-        const mod = await import('../../src/utils/provider');
+        const mod = await import('../../src/utils/provider.ts');
         return { mod, mockWsInstances };
     }
 
@@ -110,7 +110,7 @@ describe('WebSocket reconnect exponential backoff (the real src/utils/provider.t
     // 25-REVIEW PRE-D4: these cases used to re-implement the backoff and assert on their own copy, so
     // no src change could fail them. They now call the reconnect loop's own delay function.
     async function delayFn(): Promise<(attempt: number, random?: () => number) => number> {
-        return (await import('../../src/utils/provider')).wsReconnectDelayMs;
+        return (await import('../../src/utils/provider.ts')).wsReconnectDelayMs;
     }
 
     it('delay doubles per attempt: 1s -> 2s -> 4s -> ... up to the 60s cap (no jitter)', async () => {

@@ -21,7 +21,7 @@
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { Interface, Transaction, getAddress } from 'ethers';
-import { harnessState } from './harness/chain';
+import { harnessState } from './harness/chain.ts';
 import {
     assertNoViolations,
     createTimeline,
@@ -31,14 +31,14 @@ import {
     takeViolations,
     type DbEntry,
     type TimelineEntry,
-} from './harness/capture';
-import { knownBug } from './harness/knownBug';
-import { fixedBug } from './harness/fixedBug';
-import { FIXED_EPOCH_MS, createScenario, loadGraph, stepFor, stepUntilTrue, type Scenario } from './harness/world';
-import { settleApproveAtBuy } from './triage/fixtures/AUD-EXIT-002-position';
-import type { ExitStateParams } from '../../src/utils/db';
-import { logger } from '../../src/utils/logger';
-import { sendTelegramAlert } from '../../src/utils/notifier';
+} from './harness/capture.ts';
+import { knownBug } from './harness/knownBug.ts';
+import { fixedBug } from './harness/fixedBug.ts';
+import { FIXED_EPOCH_MS, createScenario, loadGraph, stepFor, stepUntilTrue, type Scenario } from './harness/world.ts';
+import { settleApproveAtBuy } from './triage/fixtures/AUD-EXIT-002-position.ts';
+import type { ExitStateParams } from '../../src/utils/db.ts';
+import { logger } from '../../src/utils/logger.ts';
+import { sendTelegramAlert } from '../../src/utils/notifier.ts';
 
 const ROUTER = new Interface([
     'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',

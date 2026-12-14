@@ -46,13 +46,13 @@ const resumeAntiRugAllMock = vi.fn();
 
 // ---- Mocks (must be registered BEFORE the dynamic import) ----
 
-vi.doMock('../../src/preflight', () => ({
+vi.doMock('../../src/preflight.ts', () => ({
     preflight: preflightMock,
     checkWalletBalance: checkWalletBalanceMock,
 }));
 
-vi.doMock('../../src/chainRegistry', async () => {
-    const actual = await vi.importActual<typeof import('../../src/chainRegistry')>('../../src/chainRegistry');
+vi.doMock('../../src/chainRegistry.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../src/chainRegistry.ts')>('../../src/chainRegistry.ts');
     return {
         ...actual,
         buildChainRegistry: buildChainRegistryMock,
@@ -61,7 +61,7 @@ vi.doMock('../../src/chainRegistry', async () => {
     };
 });
 
-vi.doMock('../../src/utils/db', () => {
+vi.doMock('../../src/utils/db.ts', () => {
     const stmt = { run: dbStmtRunMock, get: dbStmtGetMock, all: dbStmtAllMock };
     dbPrepareMock.mockReturnValue(stmt);
     return {
@@ -129,35 +129,35 @@ vi.doMock('../../src/utils/db', () => {
     };
 });
 
-vi.doMock('../../src/anti-rug/detector', () => ({
+vi.doMock('../../src/anti-rug/detector.ts', () => ({
     registerAntiRugPosition: registerAntiRugPositionMock,
     startChainAntiRugListener: startChainAntiRugListenerMock,
 }));
 
-vi.doMock('../../src/anti-rug/allowlist', () => ({
+vi.doMock('../../src/anti-rug/allowlist.ts', () => ({
     verifyAllowlistAtStartup: verifyAllowlistMock,
 }));
 
-vi.doMock('../../src/api/server', () => ({
+vi.doMock('../../src/api/server.ts', () => ({
     startApiServer: startApiServerMock,
 }));
 
-vi.doMock('../../src/utils/notifier', () => ({
+vi.doMock('../../src/utils/notifier.ts', () => ({
     sendTelegramAlert: sendTelegramAlertMock,
     sendCtxAlert: sendCtxAlertMock,
 }));
 
-vi.doMock('../../src/telegramListener', () => ({
+vi.doMock('../../src/telegramListener.ts', () => ({
     startTelegramListener: startTelegramListenerMock,
 }));
 
-vi.doMock('../../src/api/ws/broadcaster', () => ({
+vi.doMock('../../src/api/ws/broadcaster.ts', () => ({
     broadcast: broadcastMock,
     addClient: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(0),
 }));
 
-vi.doMock('../../src/utils/provider', () => ({
+vi.doMock('../../src/utils/provider.ts', () => ({
     getProvider: vi.fn().mockReturnValue({
         getNetwork: vi.fn().mockResolvedValue({ chainId: 1n }),
         getBalance: vi.fn().mockResolvedValue(BigInt('1000000000000000000')),
@@ -168,7 +168,7 @@ vi.doMock('../../src/utils/provider', () => ({
     getWsProvider: vi.fn().mockReturnValue(null),
 }));
 
-vi.doMock('../../src/utils/txManager', () => ({
+vi.doMock('../../src/utils/txManager.ts', () => ({
     sendTxWithRetry: vi.fn().mockResolvedValue('0xtxhash'),
     createMevStrategy: createMevStrategyMock,
 }));
@@ -290,7 +290,7 @@ describe('mid-run wallet undercut', () => {
             check: 'wallet-balance',
             passed: true,
         });
-        const bot = await import('../../src/bot');
+        const bot = await import('../../src/bot.ts');
         await bot.startMultiChainBot();
 
         const callsBefore = checkWalletBalanceMock.mock.calls.length;
@@ -307,7 +307,7 @@ describe('mid-run wallet undercut', () => {
             details: { balance: '0.001', floor: '0.105' },
         });
         // getPauseState defaults to { paused: 0 } from rearmAllMocks
-        const bot = await import('../../src/bot');
+        const bot = await import('../../src/bot.ts');
         await bot.startMultiChainBot();
 
         await vi.advanceTimersByTimeAsync(300_000);
@@ -340,7 +340,7 @@ describe('mid-run wallet undercut', () => {
         // Simulate already-paused state from before startup.
         getPauseStateGetMock.mockReturnValue({ paused: 1, paused_at: 123, paused_by: 'preflight', reason: 'prior' });
 
-        const bot = await import('../../src/bot');
+        const bot = await import('../../src/bot.ts');
         await bot.startMultiChainBot();
 
         await vi.advanceTimersByTimeAsync(300_000);
@@ -359,7 +359,7 @@ describe('mid-run wallet undercut', () => {
             check: 'wallet-balance',
             passed: true,
         });
-        const bot = await import('../../src/bot');
+        const bot = await import('../../src/bot.ts');
         await bot.startMultiChainBot();
 
         // Before 60_000ms: no mid-run call (allow short ticks for the initial

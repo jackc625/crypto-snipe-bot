@@ -21,7 +21,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { spawnRailedChild, type CliResult } from '../rails/spawnRailedChild';
+import { spawnRailedChild, type CliResult } from '../rails/spawnRailedChild.ts';
 
 const FIXTURE = 'test/integration/fixtures/startupFailureChild.ts';
 const CHILD_TIMEOUT_MS = 110_000;

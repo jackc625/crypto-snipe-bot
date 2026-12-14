@@ -25,7 +25,7 @@
 // pre-signed throwaway tx (NOT H) → the equality assertion FAILS (the RED proof).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { withL1FeeOracle, NON_BINDING_GAS_CEILINGS, ETH_TIP_SCHEDULE } from '../../helpers/strategyChain';
+import { withL1FeeOracle, NON_BINDING_GAS_CEILINGS, ETH_TIP_SCHEDULE } from '../../helpers/strategyChain.ts';
 
 // Plan 24-12 (AUD-TX-002, OD-54, D-04, D-05): the passthrough strategy no longer reads tx.wait(3); it settles
 // the send through the bounded settle helper (src/utils/txSettle.ts), which returns only once the nonce is
@@ -37,9 +37,9 @@ import { withL1FeeOracle, NON_BINDING_GAS_CEILINGS, ETH_TIP_SCHEDULE } from '../
 // nativeConfirmed false, exactly what the rejected wait() reported before. What this file tests (the decision
 // after the reconcile, and the hash and nonce it reconciles) is unchanged; the helper itself is proven on the
 // real path in test/realpath/txSettle.test.ts and test/realpath/triage/AUD-TX-002.test.ts.
-vi.mock('../../../src/utils/txSettle', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle')>('../../../src/utils/txSettle');
-    const { exitSettleStub } = await import('../../helpers/exitSettleStub');
+vi.mock('../../../src/utils/txSettle.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle.ts')>('../../../src/utils/txSettle.ts');
+    const { exitSettleStub } = await import('../../helpers/exitSettleStub.ts');
     return {
         ...actual,
         // Plan 24-12 Task 12 (AUD-EXIT-009): the exit approvals and the public fallback sell settle through the
@@ -66,7 +66,7 @@ const updateTradeStatusRun = vi.fn();
 const deleteExitStateRun = vi.fn();
 const markExitFailedHeldRun = vi.fn();
 
-vi.mock('../../../src/utils/db', () => ({
+vi.mock('../../../src/utils/db.ts', () => ({
     db: {},
     insertTrade: { run: insertTradeRun },
     // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -117,13 +117,13 @@ vi.mock('../../../src/utils/db', () => ({
     getTradeIdForPendingToken: { get: vi.fn() },
 }));
 
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }),
     },
 }));
 
-vi.mock('../../../src/config', () => ({
+vi.mock('../../../src/config.ts', () => ({
     CONFIG: {
         trailingStopPct: 15,
         trailingMinPct: 5,
@@ -142,7 +142,7 @@ vi.mock('../../../src/config', () => ({
 const clearAllTimersForTokenMock = vi.fn();
 const tryAcquireSellLockMock = vi.fn();
 const releaseSellLockMock = vi.fn();
-vi.mock('../../../src/utils/exitManager', () => ({
+vi.mock('../../../src/utils/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
@@ -156,13 +156,13 @@ vi.mock('../../../src/utils/exitManager', () => ({
 }));
 
 const sendCtxAlertMock = vi.fn();
-vi.mock('../../../src/utils/notifier', () => ({ sendCtxAlert: sendCtxAlertMock }));
+vi.mock('../../../src/utils/notifier.ts', () => ({ sendCtxAlert: sendCtxAlertMock }));
 
 const decodeReceiptMock = vi.fn();
-vi.mock('../../../src/utils/receiptDecoder', () => ({ decodeReceipt: decodeReceiptMock }));
+vi.mock('../../../src/utils/receiptDecoder.ts', () => ({ decodeReceipt: decodeReceiptMock }));
 
 const unregisterAntiRugPositionMock = vi.fn();
-vi.mock('../../../src/anti-rug/registry', () => ({ unregisterAntiRugPosition: unregisterAntiRugPositionMock }));
+vi.mock('../../../src/anti-rug/registry.ts', () => ({ unregisterAntiRugPosition: unregisterAntiRugPositionMock }));
 
 // The ONE spy: reconcileInclusion. Records the (signedTxHash, submittedNonce)
 // of EVERY call and returns a controllable outcome. The strategy's internal
@@ -174,15 +174,17 @@ const reconcileInclusionMock = vi.fn(async (hash: string, nonce: number) => {
     reconcileCalls.push({ hash, nonce });
     return reconcileOutcome;
 });
-vi.mock('../../../src/utils/mevStrategies/reconciliation', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/mevStrategies/reconciliation')>('../../../src/utils/mevStrategies/reconciliation');
+vi.mock('../../../src/utils/mevStrategies/reconciliation.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/utils/mevStrategies/reconciliation.ts')>(
+        '../../../src/utils/mevStrategies/reconciliation.ts',
+    );
     return { ...actual, reconcileInclusion: reconcileInclusionMock };
 });
 
 // withNonceLock: real serialization is irrelevant to CR-02 (Task 1 covers the
 // deadlock). A recording passthrough keeps the ladder's signing sites running.
-vi.mock('../../../src/utils/nonceAuthority', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/nonceAuthority')>('../../../src/utils/nonceAuthority');
+vi.mock('../../../src/utils/nonceAuthority.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/utils/nonceAuthority.ts')>('../../../src/utils/nonceAuthority.ts');
     return { ...actual };
 });
 
@@ -306,7 +308,7 @@ function buildCtx() {
             getBlockNumber: vi.fn().mockResolvedValue(18_000_000),
         },
         log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() },
-    } as unknown as Parameters<typeof import('../../../src/exitEngine').executeFullSell>[0];
+    } as unknown as Parameters<typeof import('../../../src/exitEngine.ts').executeFullSell>[0];
 }
 
 const V2_DEX = {
@@ -377,7 +379,7 @@ describe('Phase 21.2 / CR-02 — the no-double-sell guard reconciles the BROADCA
     // import of src/exitEngine in its body. Measured 3.1 s in the full parallel run (62% of the
     // 5 s unit testTimeout) and 0.6 s alone. Root fix is Phase 28 (deferred-items.md, cold-import class).
     it('the hash passed to reconcileInclusion EQUALS the strategy-broadcast hash H (not a throwaway pre-sign)', { timeout: 20_000 }, async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine');
+        const { executeFullSell } = await import('../../../src/exitEngine.ts');
 
         await executeFullSell(
             buildCtx(),
@@ -404,7 +406,7 @@ describe('Phase 21.2 / CR-02 — the no-double-sell guard reconciles the BROADCA
     });
 
     it('a private bundle that lands LATE (reconcile → included for H) ABORTS the public fallback (no double-sell)', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine');
+        const { executeFullSell } = await import('../../../src/exitEngine.ts');
 
         // The private leg "did not land" within the window, but the guard's
         // reconcile of the BROADCAST hash H finds it landed late → ABORT the public
@@ -450,7 +452,7 @@ describe('Phase 21.2 / CR-02 — the no-double-sell guard reconciles the BROADCA
     });
 
     it('an INCONCLUSIVE / landed-not-ours reconcile FAILS SAFE — does NOT blindly run the public fallback', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine');
+        const { executeFullSell } = await import('../../../src/exitEngine.ts');
 
         // The private leg did not land; the guard reconcile of H returns
         // 'landed-not-ours' (the nonce was consumed but our hash has no receipt —
@@ -493,7 +495,7 @@ describe('Phase 21.2 / CR-02 — the no-double-sell guard reconciles the BROADCA
     });
 
     it('NF-01: an ANTI-RUG inconclusive exit KEEPS monitoring (persists exit_failed_held), never strands the position', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine');
+        const { executeFullSell } = await import('../../../src/exitEngine.ts');
 
         reconcileInclusionMock.mockImplementation(async (hash: string, nonce: number) => {
             reconcileCalls.push({ hash, nonce });

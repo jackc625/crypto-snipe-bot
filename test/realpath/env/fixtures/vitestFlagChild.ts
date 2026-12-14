@@ -48,11 +48,11 @@ if (process.env[FAKE_ENV_KEY] !== undefined) {
 }
 void (async (): Promise<void> => {
     const before = new Set(Object.keys(process.env));
-    await import('../../../../src/env/load');
+    await import('../../../../src/env/load.ts');
     const added = Object.keys(process.env)
         .filter((k) => !before.has(k))
         .sort();
-    await import('../../../../src/config');
+    await import('../../../../src/config.ts');
     process.stdout.write(`loaded-keys: ${added.join(',')}\n`);
     process.stdout.write(`${JSON.stringify({ dotenvLoaded: process.env[FAKE_ENV_KEY] === FAKE_ENV_VALUE })}\n`);
 })().catch((e: unknown) => {

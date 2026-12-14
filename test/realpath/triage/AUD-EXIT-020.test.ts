@@ -37,12 +37,12 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, type Scenario } from '../harness/world';
-import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyRow, exitStateRow, opLogged } from './fixtures/AUD-EXIT-002-position';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, type Scenario } from '../harness/world.ts';
+import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { buyRow, exitStateRow, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 
 function registeredWithAntiRug(sc: Scenario, tradeId: number): boolean {
     return sc.graph.registry.getRegisteredPositions(sc.chain).some((p) => p.tradeId === tradeId);

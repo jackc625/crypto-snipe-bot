@@ -17,12 +17,12 @@
 
 import { describe, expect, it } from 'vitest';
 import { getAddress, parseEther } from 'ethers';
-import { encodeResult } from './harness/chain';
-import { recordedAlerts, recordedLogs } from './harness/capture';
-import { createScenario, stepFor, type Scenario } from './harness/world';
-import { driveChain, heldPosition } from './triage/fixtures/AUD-API-001-dashboard-sell';
-import { opEntries } from './triage/fixtures/AUD-EXIT-002-position';
-import { settleAntiRugArming } from './triage/fixtures/AUD-TX-002-lock';
+import { encodeResult } from './harness/chain.ts';
+import { recordedAlerts, recordedLogs } from './harness/capture.ts';
+import { createScenario, stepFor, type Scenario } from './harness/world.ts';
+import { driveChain, heldPosition } from './triage/fixtures/AUD-API-001-dashboard-sell.ts';
+import { opEntries } from './triage/fixtures/AUD-EXIT-002-position.ts';
+import { settleAntiRugArming } from './triage/fixtures/AUD-TX-002-lock.ts';
 
 /** Operator input for the startup step: lines given up front or fed later; counts every read. */
 function scriptedIo(initial: string[] = []): { io: { write(t: string): void; readLine(): Promise<string | null> }; feed(line: string): void; reads(): number } {
@@ -120,7 +120,7 @@ describe('D-70: a deliberate buy is refused while the chain still holds the toke
             expect(deliberateIntents(sc)).toBe(0);
             expect(opEntries('deliberate-buy.banner', fromLog)).toEqual([]);
             // The claim and the forced reservation are released: the risk gate counts the one open position.
-            const { riskCountedInputs } = await import('../../src/riskManager');
+            const { riskCountedInputs } = await import('../../src/riskManager.ts');
             expect(riskCountedInputs('eth').openPositions).toBe(1);
             // The bot keeps running and monitoring: the position is open, registered with anti-rug, and polled.
             expect(openBuyRows(sc)).toBe(1);

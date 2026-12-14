@@ -9,7 +9,7 @@
 // (test/unit/rails/spawnSites.test.ts). git is found on the PATH the railed child inherits.
 
 import { describe, it, expect } from 'vitest';
-import { spawnRailedChild } from '../rails/spawnRailedChild';
+import { spawnRailedChild } from '../rails/spawnRailedChild.ts';
 
 // One case per rule, each with its passing or failing counterpart.
 const CASES = [

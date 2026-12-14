@@ -66,7 +66,7 @@
 //
 // Zero new npm deps — Node built-ins only.
 
-import './lib/requireNodeFloor';
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -74,8 +74,8 @@ import { createHash, randomBytes } from 'crypto';
 import { spawn, spawnSync, type ChildProcess } from 'child_process';
 // Plan 24-04 (--redact-fork-url): the one fork-URL reader and the one fork redactor. Both have no
 // runtime imports of their own, so the wrapper still loads nothing from src/.
-import { resolveForkRpcUrl } from '../test/fork/helpers/forkRpcUrl';
-import { createForkRedactor, redactForkSecret } from '../test/fork/helpers/redactForkUrl';
+import { resolveForkRpcUrl } from '../test/fork/helpers/forkRpcUrl.ts';
+import { createForkRedactor, redactForkSecret } from '../test/fork/helpers/redactForkUrl.ts';
 
 // ---------------------------------------------------------------------------
 // Types

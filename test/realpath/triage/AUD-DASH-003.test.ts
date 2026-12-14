@@ -44,14 +44,14 @@ import * as dc from 'node:diagnostics_channel';
 import type * as net from 'node:net';
 import { describe, expect, it, vi } from 'vitest';
 import { MaxUint256 } from 'ethers';
-import { recordedLogs } from '../harness/capture';
-import { REVERT_EMPTY, encodeResult, harnessState } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
-import { connectDashboard } from './fixtures/AUD-BUY-011-dashboard';
-import { driveFor } from './fixtures/AUD-ANTIRUG-003-live';
-import { buyAndMine, buyRow, listen, opEntries, subscribedTo, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
+import { recordedLogs } from '../harness/capture.ts';
+import { REVERT_EMPTY, encodeResult, harnessState } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { connectDashboard } from './fixtures/AUD-BUY-011-dashboard.ts';
+import { driveFor } from './fixtures/AUD-ANTIRUG-003-live.ts';
+import { buyAndMine, buyRow, listen, opEntries, subscribedTo, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Runtime code for a deployed contract (the checker and the allowlist lockers are contracts). */
@@ -90,7 +90,7 @@ interface DryRunEventView {
     } | null;
 }
 
-type DryRunModule = typeof import('../../../src/anti-rug/dryRunOutcomes');
+type DryRunModule = typeof import('../../../src/anti-rug/dryRunOutcomes.ts');
 
 /** Give the checker and every anti-rug allowlist address contract code, as on mainnet. */
 function deployContracts(sc: Scenario): void {
@@ -181,7 +181,7 @@ async function restartAndBoot(
 
 /** The graph's own dry-run module (loadGraph reset the module registry, so this is the instance the graph uses). */
 async function dryRunModule(): Promise<DryRunModule> {
-    return import('../../../src/anti-rug/dryRunOutcomes');
+    return import('../../../src/anti-rug/dryRunOutcomes.ts');
 }
 
 /** The dry-run detections the route returns for eth (none when the route does not exist). */

@@ -12,8 +12,8 @@
 
 import { createHash } from 'crypto';
 import * as fs from 'fs';
-import { openGuardedDb } from '../../../src/utils/dbPath';
-import { CURRENT_SCHEMA_VERSION } from '../../../src/utils/dbSchema';
+import { openGuardedDb } from '../../../src/utils/dbPath.ts';
+import { CURRENT_SCHEMA_VERSION } from '../../../src/utils/dbSchema.ts';
 
 const [, , mode, dbPath] = process.argv;
 
@@ -43,7 +43,7 @@ async function run(): Promise<void> {
     if (mode === 'boot') {
         process.env.DB_PATH = dbPath;
         try {
-            const m = await import('../../../src/utils/db');
+            const m = await import('../../../src/utils/db.ts');
             const version = m.db.pragma('user_version', { simple: true });
             process.stdout.write(`OPENED ${m.getDbFilePath()} v${version}\n`);
             m.closeDb();

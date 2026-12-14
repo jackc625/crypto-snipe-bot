@@ -28,10 +28,10 @@
 
 import { describe, it } from 'vitest';
 import { Contract, ethers } from 'ethers';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
-import { probeWalletLock } from './fixtures/AUD-TX-002-lock';
-import { ROUTER_ABI } from '../../../src/utils/abis';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { probeWalletLock } from './fixtures/AUD-TX-002-lock.ts';
+import { ROUTER_ABI } from '../../../src/utils/abis.ts';
 
 /** The snipe's V2 buy transaction builder for this scenario (60 s deadline). */
 function buyBuilder(sc: Scenario<'v2'>): () => Promise<ethers.TransactionRequest> {
@@ -48,8 +48,8 @@ function buyBuilder(sc: Scenario<'v2'>): () => Promise<ethers.TransactionRequest
 
 /** The buy leg's strategy dispatch under the graph's own wallet nonce lock, with a write-ahead hook. */
 async function lockedBuySend(sc: Scenario<'v2'>): Promise<{ done(): boolean; value(): unknown; signed: string[] }> {
-    const { withNonceLock } = await import('../../../src/utils/nonceAuthority');
-    const { sendTxWithRetry } = await import('../../../src/utils/txManager');
+    const { withNonceLock } = await import('../../../src/utils/nonceAuthority.ts');
+    const { sendTxWithRetry } = await import('../../../src/utils/txManager.ts');
     const signed: string[] = [];
     let done = false;
     let value: unknown;

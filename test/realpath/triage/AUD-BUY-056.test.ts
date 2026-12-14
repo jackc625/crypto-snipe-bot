@@ -25,11 +25,11 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { encodeResult, REVERT_EMPTY } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { botAlphaDropHandlers, deliverTelegramMessage } from '../harness/telegram';
-import { createScenario, stepFor, stepUntil, type Scenario } from '../harness/world';
+import { encodeResult, REVERT_EMPTY } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { botAlphaDropHandlers, deliverTelegramMessage } from '../harness/telegram.ts';
+import { createScenario, stepFor, stepUntil, type Scenario } from '../harness/world.ts';
 
 const SENDER = '111222333';
 const CHAT = '-1009876543210';
@@ -48,7 +48,7 @@ describe('AUD-BUY-056: an alpha address refused for a transient reason is marked
         await sc.fireNewPair();
         sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
         sc.node.setRead(sc.checker, 'checkV2(address,address,uint256)', REVERT_EMPTY);
-        const risk = await import('../../../src/riskManager');
+        const risk = await import('../../../src/riskManager.ts');
         await sc.graph.telegramListener.startTelegramListener([sc.ctx], { alphaDropHandlers: botAlphaDropHandlers(sc.graph) });
 
         // A buy was just submitted on this chain: the risk cooldown runs for 30 s.

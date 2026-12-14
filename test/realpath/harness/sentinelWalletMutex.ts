@@ -25,7 +25,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
 import { Wallet } from 'ethers';
-import { readSentinels } from '../../rails/spawnRailedChild';
+import { readSentinels } from '../../rails/spawnRailedChild.ts';
 
 const REAL_SET_TIMEOUT: (cb: () => void, ms: number) => unknown = globalThis.setTimeout;
 const REAL_DATE_NOW: () => number = Date.now;

@@ -17,7 +17,7 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { refusalReason, scanForSecrets, checkFilesForForkSecret, parseArgs } from '../../scripts/fork-results-extract';
+import { refusalReason, scanForSecrets, checkFilesForForkSecret, parseArgs } from '../../scripts/fork-results-extract.ts';
 
 const VOCAB = 'v3-decrease-liquidity-then-collect';
 // A 21-character key part, like the operator's real one (below the 32+ backstop).

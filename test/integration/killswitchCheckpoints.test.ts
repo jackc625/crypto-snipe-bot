@@ -70,7 +70,7 @@ const pairToken0Mock = vi.fn();
 const pairGetReservesMock = vi.fn();
 const v3QuoterStaticCallMock = vi.fn();
 
-vi.doMock('../../src/utils/tokenSafety', () => ({
+vi.doMock('../../src/utils/tokenSafety.ts', () => ({
     isLiquidityLockedForChain: isLiquidityLockedForChainMock,
     simulateSwapForChain: simulateSwapForChainMock,
     isLiquiditySufficientForChain: isLiquiditySufficientForChainMock,
@@ -79,24 +79,24 @@ vi.doMock('../../src/utils/tokenSafety', () => ({
     hasMaxWalletOrTxLimitsForChain: hasMaxWalletOrTxLimitsForChainMock,
 }));
 
-vi.doMock('../../src/utils/honeypot', () => ({
+vi.doMock('../../src/utils/honeypot/index.ts', () => ({
     simulateHoneypotRoundtrip: simulateHoneypotRoundtripMock,
 }));
 
-vi.doMock('../../src/utils/honeypot/bytecodeScan', () => ({
+vi.doMock('../../src/utils/honeypot/bytecodeScan.ts', () => ({
     isMutableTokenForChain: isMutableTokenForChainMock,
 }));
 
-vi.doMock('../../src/utils/honeypot/sanitize', () => ({
+vi.doMock('../../src/utils/honeypot/sanitize.ts', () => ({
     sanitizeReason: (r: string) => r,
 }));
 
-vi.doMock('../../src/utils/notifier', () => ({
+vi.doMock('../../src/utils/notifier.ts', () => ({
     sendTelegramAlert: vi.fn().mockResolvedValue(undefined),
     sendCtxAlert: sendCtxAlertMock,
 }));
 
-vi.doMock('../../src/utils/db', () => {
+vi.doMock('../../src/utils/db.ts', () => {
     const stmt = { run: vi.fn(), get: vi.fn(), all: vi.fn().mockReturnValue([]) };
     return {
         listChainStops: { all: () => [] },
@@ -166,7 +166,7 @@ vi.doMock('../../src/utils/db', () => {
     };
 });
 
-vi.doMock('../../src/utils/provider', () => ({
+vi.doMock('../../src/utils/provider.ts', () => ({
     getProvider: vi.fn().mockReturnValue({
         getNetwork: vi.fn().mockResolvedValue({ chainId: 1n }),
         getBalance: vi.fn().mockResolvedValue(BigInt('1000000000000000000')),
@@ -175,43 +175,43 @@ vi.doMock('../../src/utils/provider', () => ({
     getWsProvider: vi.fn().mockReturnValue(null),
 }));
 
-vi.doMock('../../src/utils/txManager', () => ({
+vi.doMock('../../src/utils/txManager.ts', () => ({
     sendTxWithRetry: sendTxWithRetryMock,
     createMevStrategy: vi.fn().mockReturnValue({ healthCheck: vi.fn().mockResolvedValue(true) }),
 }));
 
-vi.doMock('../../src/utils/exitManager', () => ({
+vi.doMock('../../src/utils/exitManager.ts', () => ({
     clearAllTimers: vi.fn(),
 }));
 
-vi.doMock('../../src/exitEngine', () => ({
+vi.doMock('../../src/exitEngine.ts', () => ({
     startExitMonitor: startExitMonitorMock,
     resumeExitMonitor: resumeExitMonitorMock,
 }));
 
-vi.doMock('../../src/anti-rug/lpBaseline', () => ({
+vi.doMock('../../src/anti-rug/lpBaseline.ts', () => ({
     snapshotLpBaseline: snapshotLpBaselineMock,
     // Plan 24-10 Task 5 (AUD-BUY-020, D-12, D-66): the snipe reads the LP baseline before its trades row and stores it in the row's transaction.
     readLpBaseline: async () => ({ poolType: 'v2', pairOrPoolAddress: 'pair', snapshotBlock: 1 }),
     persistLpBaseline: () => undefined,
 }));
 
-vi.doMock('../../src/anti-rug/detector', () => ({
+vi.doMock('../../src/anti-rug/detector.ts', () => ({
     registerAntiRugPosition: registerAntiRugPositionMock,
     startChainAntiRugListener: startChainAntiRugListenerMock,
 }));
 
-vi.doMock('../../src/anti-rug/allowlist', () => ({
+vi.doMock('../../src/anti-rug/allowlist.ts', () => ({
     verifyAllowlistAtStartup: verifyAllowlistMock,
 }));
 
-vi.doMock('../../src/api/ws/broadcaster', () => ({
+vi.doMock('../../src/api/ws/broadcaster.ts', () => ({
     broadcast: broadcastMock,
     addClient: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(0),
 }));
 
-vi.doMock('../../src/riskManager', () => ({
+vi.doMock('../../src/riskManager.ts', () => ({
     canSnipe: canSnipeMock,
     recordSnipe: recordSnipeMock,
     // Plan 24-10 Task 7 (AUD-BUY-010, D-13): the handlers reserve the risk budget before their first await;
@@ -424,7 +424,7 @@ describe('killswitch CP1 (V2 path)', () => {
 
     it('paused=1 → pino info { op: killswitch.cp1 } + sendTxWithRetry NEVER called + insertTrade NEVER called', async () => {
         getPauseStateGetMock.mockReturnValue({ paused: 1, paused_at: 123, paused_by: 'manual', reason: 'test' });
-        const bot = await import('../../src/bot');
+        const bot = await import('../../src/bot.ts');
         const ctx = makeCtx();
         const dex = makeV2Dex();
         const targetToken = '0xToken0000000000000000000000000000000000001';
@@ -457,7 +457,7 @@ describe('killswitch CP2 (V2 path)', () => {
             return { paused: 1, paused_at: 123, paused_by: 'manual', reason: 'test' };
         });
 
-        const bot = await import('../../src/bot');
+        const bot = await import('../../src/bot.ts');
         const ctx = makeCtx();
         const dex = makeV2Dex();
         const targetToken = '0xToken0000000000000000000000000000000000001';
@@ -487,7 +487,7 @@ describe('killswitch CP3 (V2 path)', () => {
             return { paused: 1, paused_at: 123, paused_by: 'manual', reason: 'post-submit' };
         });
 
-        const bot = await import('../../src/bot');
+        const bot = await import('../../src/bot.ts');
         const ctx = makeCtx();
         const dex = makeV2Dex();
         const targetToken = '0xToken0000000000000000000000000000000000001';
@@ -508,7 +508,7 @@ describe('killswitch V2 happy path (no pause)', () => {
     });
 
     it('paused=0 throughout → no killswitch.* log fires; normal buy flow executes', async () => {
-        const bot = await import('../../src/bot');
+        const bot = await import('../../src/bot.ts');
         const ctx = makeCtx();
         const dex = makeV2Dex();
         const targetToken = '0xToken0000000000000000000000000000000000001';
@@ -538,7 +538,7 @@ describe('killswitch CP1 (V3 path)', () => {
 
     it('paused=1 → pino info { op: killswitch.cp1, feeTier } + sendTxWithRetry NEVER called', async () => {
         getPauseStateGetMock.mockReturnValue({ paused: 1, paused_at: 123, paused_by: 'manual', reason: 'test' });
-        const bot = await import('../../src/bot');
+        const bot = await import('../../src/bot.ts');
         const ctx = makeCtx();
         const dex = makeV3Dex();
         const targetToken = '0xTokenV3000000000000000000000000000000001';
@@ -581,7 +581,7 @@ describe('killswitch CP2 (V3 path)', () => {
             return { paused: 1, paused_at: 123, paused_by: 'manual', reason: 'test' };
         });
 
-        const bot = await import('../../src/bot');
+        const bot = await import('../../src/bot.ts');
         const ctx = makeCtx();
         const dex = makeV3Dex();
         const feeTier = 3000;
@@ -626,7 +626,7 @@ describe('killswitch CP3 (V3 path)', () => {
             return { paused: 1, paused_at: 123, paused_by: 'manual', reason: 'post-submit' };
         });
 
-        const bot = await import('../../src/bot');
+        const bot = await import('../../src/bot.ts');
         const ctx = makeCtx();
         const dex = makeV3Dex();
         const feeTier = 3000;
@@ -661,7 +661,7 @@ describe('killswitch V3 happy path (no pause)', () => {
     });
 
     it('paused=0 throughout → no killswitch.* log fires on V3 path', async () => {
-        const bot = await import('../../src/bot');
+        const bot = await import('../../src/bot.ts');
         const ctx = makeCtx();
         const dex = makeV3Dex();
         const feeTier = 3000;

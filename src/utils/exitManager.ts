@@ -1,7 +1,7 @@
-import { logger } from './logger';
-import { EPOCH } from '../guards/epoch';
-import { registerSingleton } from '../guards/singleton';
-import type { NonceLockTicket } from './nonceAuthority';
+import { logger } from './logger.ts';
+import { EPOCH } from '../guards/epoch.ts';
+import { registerSingleton } from '../guards/singleton.ts';
+import type { NonceLockTicket } from './nonceAuthority.ts';
 
 const log = logger.child({ module: 'exitManager' });
 

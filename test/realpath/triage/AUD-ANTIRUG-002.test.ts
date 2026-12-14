@@ -67,8 +67,8 @@
 // anti-rug socket comes back.
 
 import { describe, expect, it, onTestFailed } from 'vitest';
-import { spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
-import { fixedBug } from '../harness/fixedBug';
+import { spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
 import {
     CHILD_TIMEOUT_MS,
     CORRECT,
@@ -80,7 +80,7 @@ import {
     hasMarker,
     markerLine,
     newCaseId,
-} from './fixtures/crashRun';
+} from './fixtures/crashRun.ts';
 
 const FIXTURE = 'test/realpath/triage/fixtures/wsReconnectRefused.ts';
 const SIGNAL = 'Error: connect ECONNREFUSED';

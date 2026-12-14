@@ -24,13 +24,13 @@
 
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepUntil, type Scenario } from '../harness/world';
-import { formatPnL } from '../../../dashboard/src/utils/formatters';
-import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
-import { dashboardSource, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source';
-import { evalNode, jsxText } from './fixtures/AUD-DASH-016-dashboard-eval';
-import { comparePositionsByPnl, pnlCellText } from '../../../dashboard/src/lib/positionRows';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepUntil, type Scenario } from '../harness/world.ts';
+import { formatPnL } from '../../../dashboard/src/utils/formatters.ts';
+import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { dashboardSource, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source.ts';
+import { evalNode, jsxText } from './fixtures/AUD-DASH-016-dashboard-eval.ts';
+import { comparePositionsByPnl, pnlCellText } from '../../../dashboard/src/lib/positionRows.ts';
 
 const GET_AMOUNTS_OUT = 'getAmountsOut(uint256,address[])';
 

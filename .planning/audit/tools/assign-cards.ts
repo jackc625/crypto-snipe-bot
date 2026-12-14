@@ -23,11 +23,11 @@
 // Reads and writes only JSON under the register root. It never reads .env, never
 // opens data/ and loads no native module.
 
-import '../../../scripts/lib/requireNodeFloor';
+import '../../../scripts/lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { cmp, consoleIo, ID_RE, Io, listJson, parseArgs, readJson, RegFile, toJson, UsageError, writeAtomic } from './lib';
+import { cmp, consoleIo, ID_RE, Io, listJson, parseArgs, readJson, RegFile, toJson, UsageError, writeAtomic } from './lib.ts';
 
 const SPEC = { root: 'string', 'self-test': 'bool', help: 'bool' } as const;
 

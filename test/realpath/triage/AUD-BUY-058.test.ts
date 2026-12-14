@@ -35,10 +35,10 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
-import { opEntries } from './fixtures/AUD-EXIT-002-position';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
 
 /** The last call the node received is an eth_subscribe for the scenario DEX's factory logs. */
 function factorySubscribeArriving(sc: Scenario): boolean {

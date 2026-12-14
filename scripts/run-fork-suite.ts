@@ -25,7 +25,7 @@
 // Exit codes: Vitest's own non-zero status, else 1 for zero executed node-talking tests or an
 // unreadable report, else 0.
 
-import './lib/requireNodeFloor';
+import './lib/requireNodeFloor.ts';
 import * as cp from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';

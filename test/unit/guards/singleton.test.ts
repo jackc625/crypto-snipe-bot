@@ -7,7 +7,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
 
-import { REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild';
+import { REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild.ts';
 
 const PROBE = 'test/rails/probes/duplicateLoadProbe.cjs';
 const IS_WIN = process.platform === 'win32';
@@ -27,25 +27,25 @@ const GUARDED_MODULES: GuardedModule[] = [
         name: 'nonceAuthority',
         relPath: 'src/utils/nonceAuthority.ts',
         aliasBase: 'NonceAuthority.ts',
-        load: () => import('../../../src/utils/nonceAuthority'),
+        load: () => import('../../../src/utils/nonceAuthority.ts'),
     },
     {
         name: 'exitManager',
         relPath: 'src/utils/exitManager.ts',
         aliasBase: 'ExitManager.ts',
-        load: () => import('../../../src/utils/exitManager'),
+        load: () => import('../../../src/utils/exitManager.ts'),
     },
     {
         name: 'exitEngine',
         relPath: 'src/exitEngine.ts',
         aliasBase: 'ExitEngine.ts',
-        load: () => import('../../../src/exitEngine'),
+        load: () => import('../../../src/exitEngine.ts'),
     },
     {
         name: 'antiRugDetector',
         relPath: 'src/anti-rug/detector.ts',
         aliasBase: 'Detector.ts',
-        load: () => import('../../../src/anti-rug/detector'),
+        load: () => import('../../../src/anti-rug/detector.ts'),
     },
     // 25-REVIEW IN-52: the position-registry leaf the exit engine and the detector share since 25-17
     // (a duplicate would split position state), and chainStop (guarded since 24-18).
@@ -53,13 +53,13 @@ const GUARDED_MODULES: GuardedModule[] = [
         name: 'antiRugRegistry',
         relPath: 'src/anti-rug/registry.ts',
         aliasBase: 'Registry.ts',
-        load: () => import('../../../src/anti-rug/registry'),
+        load: () => import('../../../src/anti-rug/registry.ts'),
     },
     {
         name: 'chainStop',
         relPath: 'src/chainStop.ts',
         aliasBase: 'ChainStop.ts',
-        load: () => import('../../../src/chainStop'),
+        load: () => import('../../../src/chainStop.ts'),
     },
 ];
 
@@ -128,10 +128,10 @@ describe.each(GUARDED_MODULES)('duplicate-load guard: $name', (mod) => {
     it(
         'a vi.resetModules re-import is allowed, and really evaluates the module again in a new epoch',
         async () => {
-            const firstEpoch = (await import('../../../src/guards/epoch')).EPOCH;
+            const firstEpoch = (await import('../../../src/guards/epoch.ts')).EPOCH;
             const first = await mod.load();
             vi.resetModules();
-            const secondEpoch = (await import('../../../src/guards/epoch')).EPOCH;
+            const secondEpoch = (await import('../../../src/guards/epoch.ts')).EPOCH;
             const second = await mod.load();
             expect(second).not.toBe(first);
             expect(secondEpoch).not.toBe(firstEpoch);
@@ -145,11 +145,11 @@ describe.each(GUARDED_MODULES)('duplicate-load guard: $name', (mod) => {
             await mod.load();
             vi.resetModules();
             // src/utils/logger: a module every guarded module imports (src/utils/retry until plan 25-20 deleted it).
-            vi.doMock('../../../src/utils/logger', async (importOriginal) => await importOriginal());
+            vi.doMock('../../../src/utils/logger.ts', async (importOriginal) => await importOriginal());
             try {
                 await expect(mod.load()).resolves.toBeDefined();
             } finally {
-                vi.doUnmock('../../../src/utils/logger');
+                vi.doUnmock('../../../src/utils/logger.ts');
             }
         },
         TEST_TIMEOUT_MS,

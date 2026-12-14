@@ -8,7 +8,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import * as path from 'node:path';
-import { BOT_NODE_FLOOR, isAtBotNodeFloor } from '../../src/guards/nodeFloor';
+import { BOT_NODE_FLOOR, isAtBotNodeFloor } from '../../src/guards/nodeFloor.ts';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const REAL_VERSION = Object.getOwnPropertyDescriptor(process.versions, 'node')!;
@@ -22,7 +22,7 @@ async function loadOn(version: string): Promise<{ exits: unknown[]; written: unk
     Object.defineProperty(process.versions, 'node', { ...REAL_VERSION, value: version });
     try {
         vi.resetModules();
-        await import('../../src/guards/nodeFloor');
+        await import('../../src/guards/nodeFloor.ts');
     } finally {
         Object.defineProperty(process.versions, 'node', REAL_VERSION);
         vi.restoreAllMocks();

@@ -13,7 +13,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Interface } from 'ethers';
-import { HONEYPOT_CHECKER_ABI } from '../../src/utils/honeypot/abi';
+import { HONEYPOT_CHECKER_ABI } from '../../src/utils/honeypot/abi.ts';
 
 const iface = new Interface(HONEYPOT_CHECKER_ABI);
 
@@ -72,7 +72,7 @@ describe('Phase 18 plan 18-09 Task 1 — tax-threshold enforcement (V2 + V3)', (
     });
 
     it('Test 8 (V2): buyTaxBps=999 + maxBuyTaxBps=1000 → safe', async () => {
-        const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract');
+        const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract.ts');
         const provider = makeMockProvider(makeRoundtripRevert('RoundtripResult', 999, 100));
         const ctx = { ...baseCtx(), httpProvider: provider } as unknown;
 
@@ -87,7 +87,7 @@ describe('Phase 18 plan 18-09 Task 1 — tax-threshold enforcement (V2 + V3)', (
     });
 
     it('Test 8b (V2): buyTaxBps=1001 + maxBuyTaxBps=1000 → unsafe with reason buy-tax-exceeded', async () => {
-        const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract');
+        const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract.ts');
         const provider = makeMockProvider(makeRoundtripRevert('RoundtripResult', 1001, 100));
         const ctx = { ...baseCtx(), httpProvider: provider } as unknown;
 
@@ -101,7 +101,7 @@ describe('Phase 18 plan 18-09 Task 1 — tax-threshold enforcement (V2 + V3)', (
     });
 
     it('Test 9 (V2): sellTaxBps=1001 + maxSellTaxBps=1000 → unsafe with reason sell-tax-exceeded', async () => {
-        const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract');
+        const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract.ts');
         const provider = makeMockProvider(makeRoundtripRevert('RoundtripResult', 50, 1001));
         const ctx = { ...baseCtx(), httpProvider: provider } as unknown;
 
@@ -115,7 +115,7 @@ describe('Phase 18 plan 18-09 Task 1 — tax-threshold enforcement (V2 + V3)', (
     });
 
     it('Test 10 (V3): sellTaxBps=1500 with maxSellTaxBps=1000 → unsafe (V3 enforces same thresholds)', async () => {
-        const { simulateViaContractV3 } = await import('../../src/utils/honeypot/checkerContract');
+        const { simulateViaContractV3 } = await import('../../src/utils/honeypot/checkerContract.ts');
         const provider = makeMockProvider(makeRoundtripRevert('RoundtripResultV3', 100, 1500));
         const ctx = { ...baseCtx(), httpProvider: provider } as unknown;
 

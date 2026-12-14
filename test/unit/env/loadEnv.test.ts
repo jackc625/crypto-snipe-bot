@@ -22,8 +22,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as ts from 'typescript';
-import { REPO_ROOT, loadRepoModules, moduleExporting, type RepoModule } from '../../helpers/sourceGraph';
-import { spawnRailedChild } from '../../rails/spawnRailedChild';
+import { REPO_ROOT, loadRepoModules, moduleExporting, type RepoModule } from '../../helpers/sourceGraph.ts';
+import { spawnRailedChild } from '../../rails/spawnRailedChild.ts';
 
 const PROBE = path.join(REPO_ROOT, 'test', 'unit', 'env', 'fixtures', 'loadEnvProbe.ts');
 const FAKE_ENV_TEXT = 'FAKE_ENV_PROBE_KEY=from-fake-env-file\nLOG_LEVEL=debug\n';

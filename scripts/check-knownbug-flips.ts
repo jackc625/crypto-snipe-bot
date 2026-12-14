@@ -66,13 +66,13 @@
 //
 // It never reads .env and never opens data/ (the wrapper only hashes it as raw bytes).
 
-import './lib/requireNodeFloor';
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as cp from 'child_process';
 import { randomBytes } from 'crypto';
-import { CITED_ID_RE } from './check-commit-taxonomy';
+import { CITED_ID_RE } from './check-commit-taxonomy.ts';
 
 class UsageError extends Error {}
 

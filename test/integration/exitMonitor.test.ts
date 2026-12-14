@@ -14,7 +14,7 @@ describe('Sell lock mutex (exitManager)', () => {
     });
 
     async function importExitManager() {
-        vi.doMock('../../src/utils/logger', () => ({
+        vi.doMock('../../src/utils/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),
@@ -25,13 +25,13 @@ describe('Sell lock mutex (exitManager)', () => {
                 }),
             },
         }));
-        vi.doMock('../../src/utils/db', () => ({
+        vi.doMock('../../src/utils/db.ts', () => ({
             listChainStops: { all: () => [] },
             insertChainStop: { run: () => ({ changes: 1 }) },
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
             closeDb: vi.fn(),
         }));
-        return await import('../../src/utils/exitManager');
+        return await import('../../src/utils/exitManager.ts');
     }
 
     it('tryAcquireSellLock returns true on first call', async () => {
@@ -156,7 +156,7 @@ describe('Exit trigger correctness', () => {
     });
 
     async function importExitEngine() {
-        vi.doMock('../../src/utils/db', () => ({
+        vi.doMock('../../src/utils/db.ts', () => ({
             listChainStops: { all: () => [] },
             insertChainStop: { run: () => ({ changes: 1 }) },
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
@@ -190,7 +190,7 @@ describe('Exit trigger correctness', () => {
             getExitState: vi.fn().mockReturnValue(null),
             deleteExitState: { run: vi.fn() },
         }));
-        vi.doMock('../../src/utils/logger', () => ({
+        vi.doMock('../../src/utils/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),
@@ -201,7 +201,7 @@ describe('Exit trigger correctness', () => {
                 }),
             },
         }));
-        vi.doMock('../../src/config', () => ({
+        vi.doMock('../../src/config.ts', () => ({
             CONFIG: {
                 trailingStopPct: 10,
                 trailingMinPct: 3,
@@ -215,13 +215,13 @@ describe('Exit trigger correctness', () => {
                 volatilityMinSamples: 5,
             },
         }));
-        vi.doMock('../../src/utils/notifier', () => ({
+        vi.doMock('../../src/utils/notifier.ts', () => ({
             sendCtxAlert: vi.fn(),
         }));
-        vi.doMock('../../src/utils/txManager', () => ({
+        vi.doMock('../../src/utils/txManager.ts', () => ({
             sendTxWithRetry: vi.fn().mockResolvedValue('0xmockhash'),
         }));
-        vi.doMock('../../src/utils/exitManager', () => ({
+        vi.doMock('../../src/utils/exitManager.ts', () => ({
             tryAcquireSellLock: vi.fn().mockReturnValue(true),
             releaseSellLock: vi.fn(),
             registerExitMonitor: vi.fn(),
@@ -229,7 +229,7 @@ describe('Exit trigger correctness', () => {
             clearAllTimers: vi.fn(),
         }));
 
-        return await import('../../src/exitEngine');
+        return await import('../../src/exitEngine.ts');
     }
 
     it('trailing stop fires at correct threshold: HWM=300, trigger=270, price=265', async () => {
@@ -410,7 +410,7 @@ describe('Connection failure in exit monitor', () => {
     });
 
     it('queryPrice returns null on ECONNRESET error (does not crash)', async () => {
-        vi.doMock('../../src/utils/db', () => ({
+        vi.doMock('../../src/utils/db.ts', () => ({
             listChainStops: { all: () => [] },
             insertChainStop: { run: () => ({ changes: 1 }) },
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
@@ -444,7 +444,7 @@ describe('Connection failure in exit monitor', () => {
             getExitState: vi.fn().mockReturnValue(null),
             deleteExitState: { run: vi.fn() },
         }));
-        vi.doMock('../../src/utils/logger', () => ({
+        vi.doMock('../../src/utils/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),
@@ -455,7 +455,7 @@ describe('Connection failure in exit monitor', () => {
                 }),
             },
         }));
-        vi.doMock('../../src/config', () => ({
+        vi.doMock('../../src/config.ts', () => ({
             CONFIG: {
                 trailingStopPct: 10,
                 trailingMinPct: 3,
@@ -469,13 +469,13 @@ describe('Connection failure in exit monitor', () => {
                 volatilityMinSamples: 5,
             },
         }));
-        vi.doMock('../../src/utils/notifier', () => ({
+        vi.doMock('../../src/utils/notifier.ts', () => ({
             sendCtxAlert: vi.fn(),
         }));
-        vi.doMock('../../src/utils/txManager', () => ({
+        vi.doMock('../../src/utils/txManager.ts', () => ({
             sendTxWithRetry: vi.fn(),
         }));
-        vi.doMock('../../src/utils/exitManager', () => ({
+        vi.doMock('../../src/utils/exitManager.ts', () => ({
             tryAcquireSellLock: vi.fn(),
             releaseSellLock: vi.fn(),
             registerExitMonitor: vi.fn(),
@@ -483,7 +483,7 @@ describe('Connection failure in exit monitor', () => {
             clearAllTimers: vi.fn(),
         }));
 
-        const engine = await import('../../src/exitEngine');
+        const engine = await import('../../src/exitEngine.ts');
 
         // Create a mock context with a provider that throws ECONNRESET
         const mockCtx = {
@@ -518,7 +518,7 @@ describe('Connection failure in exit monitor', () => {
     });
 
     it('stale price data recovery: null cycles followed by valid price', async () => {
-        vi.doMock('../../src/utils/db', () => ({
+        vi.doMock('../../src/utils/db.ts', () => ({
             listChainStops: { all: () => [] },
             insertChainStop: { run: () => ({ changes: 1 }) },
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
@@ -552,7 +552,7 @@ describe('Connection failure in exit monitor', () => {
             getExitState: vi.fn().mockReturnValue(null),
             deleteExitState: { run: vi.fn() },
         }));
-        vi.doMock('../../src/utils/logger', () => ({
+        vi.doMock('../../src/utils/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),
@@ -563,7 +563,7 @@ describe('Connection failure in exit monitor', () => {
                 }),
             },
         }));
-        vi.doMock('../../src/config', () => ({
+        vi.doMock('../../src/config.ts', () => ({
             CONFIG: {
                 trailingStopPct: 10,
                 trailingMinPct: 3,
@@ -577,13 +577,13 @@ describe('Connection failure in exit monitor', () => {
                 volatilityMinSamples: 5,
             },
         }));
-        vi.doMock('../../src/utils/notifier', () => ({
+        vi.doMock('../../src/utils/notifier.ts', () => ({
             sendCtxAlert: vi.fn(),
         }));
-        vi.doMock('../../src/utils/txManager', () => ({
+        vi.doMock('../../src/utils/txManager.ts', () => ({
             sendTxWithRetry: vi.fn(),
         }));
-        vi.doMock('../../src/utils/exitManager', () => ({
+        vi.doMock('../../src/utils/exitManager.ts', () => ({
             tryAcquireSellLock: vi.fn(),
             releaseSellLock: vi.fn(),
             registerExitMonitor: vi.fn(),
@@ -591,7 +591,7 @@ describe('Connection failure in exit monitor', () => {
             clearAllTimers: vi.fn(),
         }));
 
-        const engine = await import('../../src/exitEngine');
+        const engine = await import('../../src/exitEngine.ts');
 
         // Simulate the poll loop logic that pollExitStrategy uses:
         // 1. queryPrice returns null for 5 cycles (provider disconnected)
@@ -630,7 +630,7 @@ describe('Connection failure in exit monitor', () => {
     });
 
     it('multiple consecutive connection failures do not corrupt exit state', async () => {
-        vi.doMock('../../src/utils/db', () => ({
+        vi.doMock('../../src/utils/db.ts', () => ({
             listChainStops: { all: () => [] },
             insertChainStop: { run: () => ({ changes: 1 }) },
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
@@ -664,7 +664,7 @@ describe('Connection failure in exit monitor', () => {
             getExitState: vi.fn().mockReturnValue(null),
             deleteExitState: { run: vi.fn() },
         }));
-        vi.doMock('../../src/utils/logger', () => ({
+        vi.doMock('../../src/utils/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),
@@ -675,7 +675,7 @@ describe('Connection failure in exit monitor', () => {
                 }),
             },
         }));
-        vi.doMock('../../src/config', () => ({
+        vi.doMock('../../src/config.ts', () => ({
             CONFIG: {
                 trailingStopPct: 10,
                 trailingMinPct: 3,
@@ -689,13 +689,13 @@ describe('Connection failure in exit monitor', () => {
                 volatilityMinSamples: 5,
             },
         }));
-        vi.doMock('../../src/utils/notifier', () => ({
+        vi.doMock('../../src/utils/notifier.ts', () => ({
             sendCtxAlert: vi.fn(),
         }));
-        vi.doMock('../../src/utils/txManager', () => ({
+        vi.doMock('../../src/utils/txManager.ts', () => ({
             sendTxWithRetry: vi.fn(),
         }));
-        vi.doMock('../../src/utils/exitManager', () => ({
+        vi.doMock('../../src/utils/exitManager.ts', () => ({
             tryAcquireSellLock: vi.fn(),
             releaseSellLock: vi.fn(),
             registerExitMonitor: vi.fn(),
@@ -703,7 +703,7 @@ describe('Connection failure in exit monitor', () => {
             clearAllTimers: vi.fn(),
         }));
 
-        const engine = await import('../../src/exitEngine');
+        const engine = await import('../../src/exitEngine.ts');
 
         // Simulate exit state tracking through connection failures:
         // The VolatilityTracker and ExitStateData should remain intact
@@ -749,11 +749,11 @@ describe('Phase 1 harm-prevention: FIX-01 exit-monitor sell-lock prevents double
         // persist across describes — vi.resetModules() clears the module cache but NOT the
         // doMock registry. Without doUnmock, importing exitManager here yields the prior
         // describe's stub, not the real production module — causing undefined returns.
-        vi.doUnmock('../../src/utils/exitManager');
+        vi.doUnmock('../../src/utils/exitManager.ts');
     });
 
     async function importExitManager() {
-        vi.doMock('../../src/utils/logger', () => ({
+        vi.doMock('../../src/utils/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),
@@ -764,13 +764,13 @@ describe('Phase 1 harm-prevention: FIX-01 exit-monitor sell-lock prevents double
                 }),
             },
         }));
-        vi.doMock('../../src/utils/db', () => ({
+        vi.doMock('../../src/utils/db.ts', () => ({
             listChainStops: { all: () => [] },
             insertChainStop: { run: () => ({ changes: 1 }) },
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
             closeDb: vi.fn(),
         }));
-        return await import('../../src/utils/exitManager');
+        return await import('../../src/utils/exitManager.ts');
     }
 
     it('lock acquired by thread A blocks thread B from acquiring (no second sell-tx submitted)', async () => {

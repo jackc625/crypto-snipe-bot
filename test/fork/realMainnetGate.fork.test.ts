@@ -17,7 +17,7 @@
 
 import { describe, it, expect, afterEach } from 'vitest';
 import type { ethers } from 'ethers';
-import { requireRealMainnetGate, FORK_ONLY_TEST_KEY } from './helpers/realMainnetGate';
+import { requireRealMainnetGate, FORK_ONLY_TEST_KEY } from './helpers/realMainnetGate.ts';
 
 // Minimal provider stub: only getNetwork() is exercised by the gate logic.
 // Cast through unknown to the JsonRpcProvider shape the helpers accept.

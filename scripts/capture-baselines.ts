@@ -36,14 +36,14 @@
 //
 // The Node floor is scripts/lib/nodeFloor.ts (Node 26, .nvmrc; plan 25-24).
 
-import './lib/requireNodeFloor';
+import './lib/requireNodeFloor.ts';
 import { spawnSync } from 'child_process';
 import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as ts from 'typescript';
-import { REPO_ROOT, spawnRailedChild } from '../test/rails/spawnRailedChild';
+import { REPO_ROOT, spawnRailedChild } from '../test/rails/spawnRailedChild.ts';
 
 // ---------------------------------------------------------------------------
 // Fixed facts

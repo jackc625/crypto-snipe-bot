@@ -20,12 +20,12 @@
 
 import { describe, expect, it } from 'vitest';
 import { getAddress } from 'ethers';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario } from '../harness/world';
-import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { opLogged } from './fixtures/AUD-EXIT-002-position';
-import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario } from '../harness/world.ts';
+import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { opLogged } from './fixtures/AUD-EXIT-002-position.ts';
+import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
 
 describe("AUD-ANTIRUG-036: a circuit-breaker trigger event's pair is the removal's destination", () => {
     it(
@@ -39,7 +39,7 @@ describe("AUD-ANTIRUG-036: a circuit-breaker trigger event's pair is the removal
             });
             expect(sc.ctx.chain.antiRug.liveExecute).toBe(true);
             expect(sc.ctx.chain.antiRug.circuitBreakerTriggers).toBe(1);
-            const cb = await import('../../../src/anti-rug/circuitBreaker');
+            const cb = await import('../../../src/anti-rug/circuitBreaker.ts');
             await heldPosition(sc);
 
             const fromLog = recordedLogs().length;

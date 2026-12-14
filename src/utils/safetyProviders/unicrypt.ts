@@ -14,10 +14,10 @@
 // reads the burn addresses' LP balances on every check, provider answer or not.
 
 import axios from 'axios';
-import { rpcTimeoutMs } from '../boundedRequest';
-import { withTimeout } from '../withTimeout';
-import type { ChainContext } from '../../chainRegistry';
-import type { LockRecord } from './lockShare';
+import { rpcTimeoutMs } from '../boundedRequest.ts';
+import { withTimeout } from '../withTimeout.ts';
+import type { ChainContext } from '../../chainRegistry.ts';
+import type { LockRecord } from './lockShare.ts';
 
 const UNICRYPT_API = 'https://api.unicrypt.network/api/v2/locker/pair/';
 

@@ -38,7 +38,7 @@ const logWarn = vi.fn();
 const logError = vi.fn();
 const logFatal = vi.fn();
 const logDebug = vi.fn();
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({
             info: logInfo,
@@ -56,17 +56,17 @@ vi.mock('../../../src/utils/logger', () => ({
 }));
 
 const sendCtxAlertMock = vi.fn().mockResolvedValue(undefined);
-vi.mock('../../../src/utils/notifier', () => ({
+vi.mock('../../../src/utils/notifier.ts', () => ({
     sendCtxAlert: sendCtxAlertMock,
 }));
 
 const broadcastMock = vi.fn();
-vi.mock('../../../src/api/ws/broadcaster', () => ({
+vi.mock('../../../src/api/ws/broadcaster.ts', () => ({
     broadcast: broadcastMock,
 }));
 
 const clearAllTimersForTokenMock = vi.fn();
-vi.mock('../../../src/utils/exitManager', () => ({
+vi.mock('../../../src/utils/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
@@ -74,7 +74,7 @@ vi.mock('../../../src/utils/exitManager', () => ({
 }));
 
 const executeFullSellMock = vi.fn();
-vi.mock('../../../src/exitEngine', () => ({
+vi.mock('../../../src/exitEngine.ts', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     executeFullSell: executeFullSellMock,
     // Plan 24-27 Task 1 (AUD-EXIT-032): the dispatch's give-up bound; here the WATCHDOG_BUDGET_MS floor.
@@ -83,7 +83,7 @@ vi.mock('../../../src/exitEngine', () => ({
 
 const isCircuitBreakerTrippedMock = vi.fn();
 const incrementCircuitBreakerMock = vi.fn();
-vi.mock('../../../src/anti-rug/circuitBreaker', () => ({
+vi.mock('../../../src/anti-rug/circuitBreaker.ts', () => ({
     isCircuitBreakerTripped: isCircuitBreakerTrippedMock,
     incrementCircuitBreaker: incrementCircuitBreakerMock,
 }));
@@ -143,7 +143,7 @@ beforeEach(() => {
 
 describe('Phase 19 — triggerAntiRugExit bridge', () => {
     it('Test 8: liveExecute=false logs would-have-sold + sends [DRY-RUN] alert + returns false WITHOUT executeFullSell', async () => {
-        const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+        const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger.ts');
 
         const ctx = buildCtx({ liveExecute: false });
         const result = await triggerAntiRugExit(
@@ -171,7 +171,7 @@ describe('Phase 19 — triggerAntiRugExit bridge', () => {
     });
 
     it('Test 9: liveExecute=true + CB tripped logs suppression + returns false WITHOUT executeFullSell', async () => {
-        const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+        const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger.ts');
 
         isCircuitBreakerTrippedMock.mockReturnValue(true);
         const ctx = buildCtx({ liveExecute: true });
@@ -193,7 +193,7 @@ describe('Phase 19 — triggerAntiRugExit bridge', () => {
     });
 
     it('Test 10: liveExecute=true + CB not tripped calls clearAllTimersForToken FIRST then executeFullSell with reasonDetail', async () => {
-        const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+        const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger.ts');
 
         isCircuitBreakerTrippedMock.mockReturnValue(false);
         executeFullSellMock.mockResolvedValue(true);
@@ -229,7 +229,7 @@ describe('Phase 19 — triggerAntiRugExit bridge', () => {
     });
 
     it('Test 11: executeFullSell success → incrementCircuitBreaker called', async () => {
-        const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+        const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger.ts');
 
         isCircuitBreakerTrippedMock.mockReturnValue(false);
         executeFullSellMock.mockResolvedValue(true);
@@ -249,7 +249,7 @@ describe('Phase 19 — triggerAntiRugExit bridge', () => {
     });
 
     it('Test 12: executeFullSell failure → incrementCircuitBreaker STILL called', async () => {
-        const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+        const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger.ts');
 
         isCircuitBreakerTrippedMock.mockReturnValue(false);
         executeFullSellMock.mockResolvedValue(false); // failure
@@ -269,7 +269,7 @@ describe('Phase 19 — triggerAntiRugExit bridge', () => {
     });
 
     it("Test 13: emits broadcast('antirug_state_update', ...) with state='exit-fired' live / 'would-have-sold' dry-run", async () => {
-        const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+        const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger.ts');
 
         // Dry-run path
         const ctxDry = buildCtx({ liveExecute: false });

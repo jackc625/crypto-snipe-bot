@@ -49,7 +49,7 @@ for (const pair of process.argv.slice(2)) {
 process.argv.splice(2);
 
 async function run(): Promise<void> {
-    const { runCli } = await import('../../../../scripts/preflight');
+    const { runCli } = await import('../../../../scripts/preflight.ts');
     runCli();
 }
 

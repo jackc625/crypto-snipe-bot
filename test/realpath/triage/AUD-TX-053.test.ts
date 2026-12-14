@@ -26,11 +26,11 @@
 
 import { describe, expect, it } from 'vitest';
 import { MaxUint256 } from 'ethers';
-import { recordedAlerts } from '../harness/capture';
-import { encodeResult, revertReason } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { opEntries } from './fixtures/AUD-EXIT-002-position';
-import { TAKEOVER_WINDOW_MS, dispatchExit, driveWallet, heldT, heldU, routineFallbackOfU, senderOf } from './fixtures/AUD-TX-036-takeover';
+import { recordedAlerts } from '../harness/capture.ts';
+import { encodeResult, revertReason } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { TAKEOVER_WINDOW_MS, dispatchExit, driveWallet, heldT, heldU, routineFallbackOfU, senderOf } from './fixtures/AUD-TX-036-takeover.ts';
 
 /** PUBLIC_TX_WAIT_MS in test/.env.test: the settle's bound per send. */
 const SETTLE_WAIT_MS = 60_000;

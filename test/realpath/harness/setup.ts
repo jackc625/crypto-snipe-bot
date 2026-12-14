@@ -20,13 +20,13 @@
 // only the old graph runs then, and a killed process logs, alerts and broadcasts nothing.
 
 import { afterEach, beforeEach, vi } from 'vitest';
-import { harnessState } from './chain';
-import { assertNoViolations } from './capture';
-import { assertAllFaultsFired, assertNoStrays, disposeScenarios, resetTestState } from './world';
+import { harnessState } from './chain.ts';
+import { assertNoViolations } from './capture.ts';
+import { assertAllFaultsFired, assertNoStrays, disposeScenarios, resetTestState } from './world.ts';
 
 harnessState();
 
-vi.mock('../../../src/utils/logger', () => {
+vi.mock('../../../src/utils/logger.ts', () => {
     const KEY = Symbol.for('csb.realpath.harness');
     type Sink = {
         seq: number;
@@ -85,7 +85,7 @@ vi.mock('../../../src/utils/logger', () => {
 
 // The real module's three functions, as plain functions with the real signatures
 // (src/utils/notifier.ts:59, :89, :98). Each records one { via, chain, message } in call order.
-vi.mock('../../../src/utils/notifier', () => {
+vi.mock('../../../src/utils/notifier.ts', () => {
     const KEY = Symbol.for('csb.realpath.harness');
     type Alert = { via: 'telegram' | 'chain' | 'ctx'; chain: string | null; message: string };
     type Hold = { parked: Array<() => void>; released: boolean } | null;
@@ -138,7 +138,7 @@ vi.mock('../../../src/utils/notifier', () => {
     };
 });
 
-vi.mock('../../../src/api/ws/broadcaster', () => {
+vi.mock('../../../src/api/ws/broadcaster.ts', () => {
     const KEY = Symbol.for('csb.realpath.harness');
     type BroadcastState = { seq: number; broadcasts: Array<{ seq: number; type: string; data: unknown }>; stoppingGraph: boolean };
     const state = (): BroadcastState => {

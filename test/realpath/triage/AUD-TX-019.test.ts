@@ -26,10 +26,10 @@
 
 import { describe, it, expect } from 'vitest';
 import { Transaction, parseEther } from 'ethers';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
-import { seamBuyIntent } from './fixtures/AUD-BUY-053-intent';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { seamBuyIntent } from './fixtures/AUD-BUY-053-intent.ts';
 
 const GWEI = 1_000_000_000n;
 const DEAD = '0x000000000000000000000000000000000000dEaD';
@@ -64,8 +64,8 @@ function alertsNaming(knob: string): number {
 
 /** A private sell through the real escalatePrivateSell (one attempt), inside the wallet lock, run until it settles. */
 async function privateSell(sc: Scenario, leg: 'sell' | 'antirug-sell', gasMultiplier?: number): Promise<void> {
-    const txManager = await import('../../../src/utils/txManager');
-    const nonceAuthority = await import('../../../src/utils/nonceAuthority');
+    const txManager = await import('../../../src/utils/txManager.ts');
+    const nonceAuthority = await import('../../../src/utils/nonceAuthority.ts');
     const before = simulatedTxs(sc).length;
     let settled = false;
     void nonceAuthority

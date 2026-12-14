@@ -33,11 +33,11 @@
 
 import { describe, it, expect } from 'vitest';
 import { Interface, getAddress, parseEther } from 'ethers';
-import { encodeResult } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { botAlphaDropHandlers, deliverTelegramMessage } from '../harness/telegram';
-import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
+import { encodeResult } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { botAlphaDropHandlers, deliverTelegramMessage } from '../harness/telegram.ts';
+import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
 
 const V3_QUOTER = new Interface([
     'function quoteExactInputSingle(tuple(address tokenIn, address tokenOut, uint256 amountIn, uint24 fee, uint160 sqrtPriceLimitX96) params) returns (uint256 amountOut, uint160 sqrtPriceX96After, uint32 initializedTicksCrossed, uint256 gasEstimate)',

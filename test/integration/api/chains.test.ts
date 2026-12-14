@@ -3,13 +3,13 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import express from 'express';
-import { chainRoutes, maskUrl } from '../../../src/api/routes/chains';
-import { createMockChainContext, createDisconnectedChainContext } from '../../fixtures/api.fixtures';
-import { broadcast } from '../../../src/api/ws/broadcaster';
-import { _resetChainStopForTesting, isChainStopped, markChainStopped } from '../../../src/chainStop';
+import { chainRoutes, maskUrl } from '../../../src/api/routes/chains.ts';
+import { createMockChainContext, createDisconnectedChainContext } from '../../fixtures/api.fixtures.ts';
+import { broadcast } from '../../../src/api/ws/broadcaster.ts';
+import { _resetChainStopForTesting, isChainStopped, markChainStopped } from '../../../src/chainStop.ts';
 
 // Mock exitEngine to avoid importing config/db dependencies
-vi.mock('../../../src/exitEngine', () => ({
+vi.mock('../../../src/exitEngine.ts', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     exitConfig: {
         trailingStopPct: 15,
@@ -22,12 +22,12 @@ vi.mock('../../../src/exitEngine', () => ({
 // Phase 24 plan 24-09 (AUD-API-003, OD-25, D-20): the chains route now asks the risk manager for the
 // limits canSnipe enforces (getRiskLimits); mocked like exitEngine above, to avoid importing the
 // database at load (the risk manager prepares its statements at import).
-vi.mock('../../../src/riskManager', () => ({
+vi.mock('../../../src/riskManager.ts', () => ({
     getRiskLimits: () => ({ maxOpenPositions: 10, maxTotalExposure: 10, dailyLossPct: 10, snipeCooldownMs: 30000, maxPositionSize: null }),
 }));
 
 // Mock logger to avoid pino side effects
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     // Plan 24-28 Task 4 (AUD-API-028, D-259): src/chainStop.ts reads the saved stops from the real test database, whose
     // migration logs through logger itself (info), so the mock carries the level methods too.
     logger: {
@@ -45,7 +45,7 @@ vi.mock('../../../src/utils/logger', () => ({
 }));
 
 // Mock broadcaster for chain status broadcast tests (D-06)
-vi.mock('../../../src/api/ws/broadcaster', () => ({
+vi.mock('../../../src/api/ws/broadcaster.ts', () => ({
     broadcast: vi.fn(),
     addClient: vi.fn(),
     getClientCount: vi.fn(() => 1),

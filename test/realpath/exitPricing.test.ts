@@ -26,13 +26,13 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedAlerts, recordedLogs } from './harness/capture';
-import { REVERT_EMPTY, encodeResult } from './harness/chain';
-import { v2Dex } from './harness/v2Dex';
-import { createScenario, stepFor, stepUntil, v2AmountOut, type Scenario } from './harness/world';
-import { buyAndMine, buyRow, exitStateRow, listen, opEntries, waitAntiRugArmed } from './triage/fixtures/AUD-EXIT-002-position';
-import { foreignTrade, installSellPath, sellsSubmitted } from './triage/fixtures/AUD-EXIT-001-sell-path';
-import { dashboardOverrides, openDashboard } from './triage/fixtures/AUD-API-001-dashboard-sell';
+import { recordedAlerts, recordedLogs } from './harness/capture.ts';
+import { REVERT_EMPTY, encodeResult } from './harness/chain.ts';
+import { v2Dex } from './harness/v2Dex.ts';
+import { createScenario, stepFor, stepUntil, v2AmountOut, type Scenario } from './harness/world.ts';
+import { buyAndMine, buyRow, exitStateRow, listen, opEntries, waitAntiRugArmed } from './triage/fixtures/AUD-EXIT-002-position.ts';
+import { foreignTrade, installSellPath, sellsSubmitted } from './triage/fixtures/AUD-EXIT-001-sell-path.ts';
+import { dashboardOverrides, openDashboard } from './triage/fixtures/AUD-API-001-dashboard-sell.ts';
 
 const GET_AMOUNTS_OUT = 'getAmountsOut(uint256,address[])';
 

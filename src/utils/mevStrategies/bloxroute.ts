@@ -15,8 +15,8 @@
 // `MevStrategy.sendTransaction` signature is UNCHANGED.
 import { JsonRpcProvider, Wallet, TransactionRequest, keccak256, type TransactionReceipt } from 'ethers';
 import axios from 'axios';
-import type { MevStrategy, BroadcastHandle, StrategyChainConfig, TakeoverInput } from './types';
-import { applyGasMultiplier } from './types';
+import type { MevStrategy, BroadcastHandle, StrategyChainConfig, TakeoverInput } from './types.ts';
+import { applyGasMultiplier } from './types.ts';
 import {
     submitWithReconciliation,
     buildReconcileConfig,
@@ -34,12 +34,12 @@ import {
     freshNonce,
     startInclusionRecheck,
     strategyHelperAlert,
-} from './reconciliation';
-import { settleUnderLock, type SentTransaction } from '../txSettle';
-import { NonceLockError, currentNonceLockScope } from '../nonceAuthority';
-import { logger } from '../logger';
-import { rpcTimeoutMs } from '../boundedRequest';
-import { withTimeout } from '../withTimeout';
+} from './reconciliation.ts';
+import { settleUnderLock, type SentTransaction } from '../txSettle.ts';
+import { NonceLockError, currentNonceLockScope } from '../nonceAuthority.ts';
+import { logger } from '../logger.ts';
+import { rpcTimeoutMs } from '../boundedRequest.ts';
+import { withTimeout } from '../withTimeout.ts';
 
 const log = logger.child({ module: 'mev-bloxroute' });
 

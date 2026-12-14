@@ -15,12 +15,12 @@ const v2Spy = vi.fn();
 const v3Spy = vi.fn();
 const simulatorSpy = vi.fn();
 
-vi.doMock('../../src/utils/honeypot/checkerContract', () => ({
+vi.doMock('../../src/utils/honeypot/checkerContract.ts', () => ({
     simulateViaContractV2: v2Spy,
     simulateViaContractV3: v3Spy,
 }));
 
-vi.doMock('../../src/utils/honeypot/simulator', () => ({
+vi.doMock('../../src/utils/honeypot/simulator.ts', () => ({
     simulateViaSimulator: simulatorSpy,
 }));
 
@@ -32,7 +32,7 @@ describe('Phase 18 plan 18-09 Task 1 — honeypot dispatch routing', () => {
     });
 
     it('Test 1: V2 dex routes to simulateViaContractV2 when method=on-chain-contract and deployedAddress set', async () => {
-        const mod = await import('../../src/utils/honeypot/index');
+        const mod = await import('../../src/utils/honeypot/index.ts');
 
         const expectedResult = {
             verdict: 'safe' as const,
@@ -63,7 +63,7 @@ describe('Phase 18 plan 18-09 Task 1 — honeypot dispatch routing', () => {
     });
 
     it('Test 2: V3 dex routes to simulateViaContractV3 when method=on-chain-contract (iter-2 Blocker #1)', async () => {
-        const mod = await import('../../src/utils/honeypot/index');
+        const mod = await import('../../src/utils/honeypot/index.ts');
 
         const expectedResult = {
             verdict: 'safe' as const,
@@ -102,7 +102,7 @@ describe('Phase 18 plan 18-09 Task 1 — honeypot dispatch routing', () => {
     });
 
     it('Test 3: on-chain-contract method with deployedAddress=null returns no-deployed-address WITHOUT calling underlying', async () => {
-        const mod = await import('../../src/utils/honeypot/index');
+        const mod = await import('../../src/utils/honeypot/index.ts');
 
         const ctx = {
             chain: {

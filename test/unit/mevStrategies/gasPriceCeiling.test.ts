@@ -7,8 +7,8 @@
 // fee alone is above it. The strategies' sends are covered through the real relay in
 // test/realpath/triage/AUD-TX-019.test.ts.
 import { describe, expect, it, vi } from 'vitest';
-import { STRATEGY_CHAIN } from '../../helpers/strategyChain';
-import { GasPriceCeilingError, publicFeeOverrides } from '../../../src/utils/mevStrategies/reconciliation';
+import { STRATEGY_CHAIN } from '../../helpers/strategyChain.ts';
+import { GasPriceCeilingError, publicFeeOverrides } from '../../../src/utils/mevStrategies/reconciliation.ts';
 
 const G = 1_000_000_000n;
 

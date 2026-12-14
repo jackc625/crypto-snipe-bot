@@ -55,7 +55,7 @@ import {
     type LogJson,
     type Mode,
     START_HEAD,
-} from './loopbackChain';
+} from './loopbackChain.ts';
 
 const WINDOW_MS = 8_000;
 const SECOND_PUSH_AFTER_MS = 3_000;
@@ -119,10 +119,10 @@ async function main(): Promise<void> {
     process.env.DB_PATH = ':memory:';
     process.env.ETH_MIN_LIQUIDITY = '0.5';
 
-    await import('../../../../src/main');
-    const bot = await import('../../../../src/bot');
-    const reg = await import('../../../../src/chainRegistry');
-    const dbm = await import('../../../../src/utils/db');
+    await import('../../../../src/main.ts');
+    const bot = await import('../../../../src/bot.ts');
+    const reg = await import('../../../../src/chainRegistry.ts');
+    const dbm = await import('../../../../src/utils/db.ts');
     const registry = reg.buildChainRegistry();
     const cfg = registry.get('eth');
     if (!cfg) return setupError('the real registry has no eth chain');
@@ -210,10 +210,10 @@ async function mainV2(mode: Mode): Promise<void> {
     process.env.ETH_WS_URL = chain.wsUrl;
     process.env.DB_PATH = ':memory:';
 
-    await import('../../../../src/main');
-    const bot = await import('../../../../src/bot');
-    const reg = await import('../../../../src/chainRegistry');
-    const dbm = await import('../../../../src/utils/db');
+    await import('../../../../src/main.ts');
+    const bot = await import('../../../../src/bot.ts');
+    const reg = await import('../../../../src/chainRegistry.ts');
+    const dbm = await import('../../../../src/utils/db.ts');
     const registry = reg.buildChainRegistry();
     const cfg = registry.get('eth');
     if (!cfg) return setupError('the real registry has no eth chain');

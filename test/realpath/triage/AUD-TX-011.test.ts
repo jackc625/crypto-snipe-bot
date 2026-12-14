@@ -31,9 +31,9 @@
 
 import { describe, expect, it } from 'vitest';
 import { Transaction } from 'ethers';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
-import { listen, opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { listen, opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position.ts';
 
 /** The buy row of the scenario token, with the hash it was stored under. */
 function buyRowWithHash(sc: Scenario): { id: number; status: string; tx_hash: string | null } | undefined {

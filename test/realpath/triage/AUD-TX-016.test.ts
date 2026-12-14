@@ -24,10 +24,10 @@
 
 import { describe, it, expect } from 'vitest';
 import { Interface, parseEther, Transaction } from 'ethers';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { v2Dex } from '../harness/v2Dex';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { v2Dex } from '../harness/v2Dex.ts';
+import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
 
 const GWEI = 1_000_000_000n;
 const ESTIMATE = 200_000n;
@@ -47,8 +47,8 @@ function opEntry(op: string): Record<string, unknown> | undefined {
 
 /** Send a snipe-shaped buy through the real strategy, inside the wallet lock, and wait for its first submission. */
 async function sendBuy(sc: Scenario, value: bigint): Promise<void> {
-    const txManager = await import('../../../src/utils/txManager');
-    const nonceAuthority = await import('../../../src/utils/nonceAuthority');
+    const txManager = await import('../../../src/utils/txManager.ts');
+    const nonceAuthority = await import('../../../src/utils/nonceAuthority.ts');
     const deadline = BigInt(Math.floor(Date.now() / 1000) + 60);
     const data = V2_ROUTER.encodeFunctionData('swapExactETHForTokens', [1n, [sc.weth, sc.token], sc.wallet.address, deadline]);
     let settled = false;

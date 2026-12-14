@@ -6,6 +6,6 @@
 // this loader import loadLegacyLogOrder.ts instead (D-03). The rules are in loadEnv.ts. This module
 // exports nothing: it exists only for its side effect.
 
-import { loadEnvOnce } from './loadEnv';
+import { loadEnvOnce } from './loadEnv.ts';
 
 loadEnvOnce();

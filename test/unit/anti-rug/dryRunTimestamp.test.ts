@@ -88,7 +88,7 @@ const mockUpsertChainState = mockDb.prepare(
 );
 const mockGetChainState = mockDb.prepare(`SELECT chain, last_seen_block, last_updated_ts, antirug_dry_run_started FROM chain_state WHERE chain = ?`);
 
-vi.mock('../../../src/utils/db', () => ({
+vi.mock('../../../src/utils/db.ts', () => ({
     db: mockDb,
     setAntirugDryRunStarted: mockSetAntirugDryRunStarted,
     getAntirugDryRunStarted: mockGetAntirugDryRunStarted,
@@ -110,7 +110,7 @@ const logWarn = vi.fn();
 const logError = vi.fn();
 const logFatal = vi.fn();
 const logDebug = vi.fn();
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({
             info: logInfo,
@@ -130,21 +130,21 @@ vi.mock('../../../src/utils/logger', () => ({
 // loadLpBaseline mock — detector reads this in registerAntiRugPosition only.
 // startChainAntiRugListener does NOT call loadLpBaseline directly; included
 // for completeness so any indirect call returns null and is a no-op.
-vi.mock('../../../src/anti-rug/lpBaseline', () => ({
+vi.mock('../../../src/anti-rug/lpBaseline.ts', () => ({
     loadLpBaseline: vi.fn().mockReturnValue(null),
     snapshotLpBaseline: vi.fn().mockResolvedValue(undefined),
 }));
 
 // Notifier + broadcaster + provider: WS-lifecycle dependencies (Plan 19-04c)
 // that may fire from startChainAntiRugListener. Stub to no-ops.
-vi.mock('../../../src/utils/notifier', () => ({
+vi.mock('../../../src/utils/notifier.ts', () => ({
     sendCtxAlert: vi.fn().mockResolvedValue(undefined),
     sendTelegramAlert: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock('../../../src/api/ws/broadcaster', () => ({
+vi.mock('../../../src/api/ws/broadcaster.ts', () => ({
     broadcast: vi.fn(),
 }));
-vi.mock('../../../src/utils/provider', () => ({
+vi.mock('../../../src/utils/provider.ts', () => ({
     getProvider: vi.fn(),
 }));
 
@@ -163,7 +163,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-    const mod = await import('../../../src/anti-rug/detector');
+    const mod = await import('../../../src/anti-rug/detector.ts');
     if (typeof mod._resetRegistryForTesting === 'function') {
         mod._resetRegistryForTesting();
     }
@@ -238,7 +238,7 @@ describe('dry-run timestamp record — Phase 20 / Plan 20-03 / D-ANTIRUG-LIVE-GA
     // which runs against testTimeout, not hookTimeout. Measured on Node 22: 0.9 s alone, 3.4 s under the full parallel npm test (wave 6 gate),
     // when several workers compile the same module graph at once. The explicit limit is headroom.
     it('Test 1: first call to startChainAntiRugListener records antirug_dry_run_started near current unix ts', { timeout: 20_000 }, async () => {
-        const { startChainAntiRugListener } = await import('../../../src/anti-rug/detector');
+        const { startChainAntiRugListener } = await import('../../../src/anti-rug/detector.ts');
 
         const ctx = buildCtx('eth');
         const beforeCallSec = Math.floor(Date.now() / 1000);
@@ -254,7 +254,7 @@ describe('dry-run timestamp record — Phase 20 / Plan 20-03 / D-ANTIRUG-LIVE-GA
     });
 
     it('Test 2: re-calling startChainAntiRugListener for the same chain does NOT overwrite the original ts (COALESCE-idempotent)', async () => {
-        const { startChainAntiRugListener } = await import('../../../src/anti-rug/detector');
+        const { startChainAntiRugListener } = await import('../../../src/anti-rug/detector.ts');
 
         const ctx = buildCtx('eth');
 
@@ -276,7 +276,7 @@ describe('dry-run timestamp record — Phase 20 / Plan 20-03 / D-ANTIRUG-LIVE-GA
     });
 
     it('Test 3: cross-chain isolation — bsc registration records its own ts; eth ts is unaffected', async () => {
-        const { startChainAntiRugListener } = await import('../../../src/anti-rug/detector');
+        const { startChainAntiRugListener } = await import('../../../src/anti-rug/detector.ts');
 
         // Register eth first.
         const ethCtx = buildCtx('eth');
@@ -304,7 +304,7 @@ describe('dry-run timestamp record — Phase 20 / Plan 20-03 / D-ANTIRUG-LIVE-GA
     });
 
     it('Test 4: with fake timers — first call records T0; after advancing 1 day, re-call leaves stored ts at T0', async () => {
-        const { startChainAntiRugListener } = await import('../../../src/anti-rug/detector');
+        const { startChainAntiRugListener } = await import('../../../src/anti-rug/detector.ts');
 
         const T0_MS = 1_700_000_000_000; // fixed wall-clock millisecond instant
         const T0_SEC = Math.floor(T0_MS / 1000);

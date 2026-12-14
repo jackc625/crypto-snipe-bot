@@ -23,12 +23,12 @@
 
 import { describe, expect, it } from 'vitest';
 import { formatEther } from 'ethers';
-import { encodeResult } from './harness/chain';
-import { createScenario, stepUntil, stepUntilTrue, type Scenario } from './harness/world';
-import { dashboardOverrides, heldPosition, openDashboard } from './triage/fixtures/AUD-API-001-dashboard-sell';
-import { foreignTrade, landNextSell } from './triage/fixtures/AUD-EXIT-001-sell-path';
-import { exitStateRow, opLogged } from './triage/fixtures/AUD-EXIT-002-position';
-import { buyGasFromChain } from './triage/fixtures/AUD-DB-013-shares';
+import { encodeResult } from './harness/chain.ts';
+import { createScenario, stepUntil, stepUntilTrue, type Scenario } from './harness/world.ts';
+import { dashboardOverrides, heldPosition, openDashboard } from './triage/fixtures/AUD-API-001-dashboard-sell.ts';
+import { foreignTrade, landNextSell } from './triage/fixtures/AUD-EXIT-001-sell-path.ts';
+import { exitStateRow, opLogged } from './triage/fixtures/AUD-EXIT-002-position.ts';
+import { buyGasFromChain } from './triage/fixtures/AUD-DB-013-shares.ts';
 
 /** ETH as the API reports it: the stored wei through formatEther, as a number. */
 const eth = (wei: bigint): number => Number(formatEther(wei));
@@ -165,7 +165,7 @@ describe('amount readers: every stored amount is read in its unit and reported i
         { timeout: 120_000 },
         async (decimals) => {
             const { partial, original } = await partiallySold(decimals);
-            const amounts = await import('../../src/utils/amounts');
+            const amounts = await import('../../src/utils/amounts.ts');
             const sold = amounts.soldTokenUnits({ ...partial })!;
             expect(sold).toBe(BigInt(partial.amount_in!));
             // The tier sold a quarter of the position, in token base units of the same position: exactly the
@@ -176,7 +176,7 @@ describe('amount readers: every stored amount is read in its unit and reported i
     );
 
     it('the readers are action-specific: the sell readers read every sell-side kind and refuse a buy row; buyCostWei refuses a sell-side row', async () => {
-        const a = await import('../../src/utils/amounts');
+        const a = await import('../../src/utils/amounts.ts');
         expect([...a.SELL_SIDE_ACTIONS]).toEqual(['sell', 'partial_sell']);
         const sell = { id: 1, action: 'sell', amount_in: '5000000', amount_out: '4000000000000000', gas_cost: '2000000000000000', close_kind: null };
         const partialSell = {

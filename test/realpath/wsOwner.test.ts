@@ -61,21 +61,21 @@
 // (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import type { DexConfig } from '../../src/chainRegistry';
-import type { ChainWsOwner } from '../../src/utils/provider';
-import { FakeWebSocket } from './harness/chain';
-import { recordedAlerts, recordedLogs } from './harness/capture';
-import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from './harness/world';
-import { buyAndMine, listen, opEntries, opLogged, waitAntiRugArmed } from './triage/fixtures/AUD-EXIT-002-position';
-import { driveChain } from './triage/fixtures/AUD-API-001-dashboard-sell';
-import { BOOT_OVERRIDES, bootListeners, chainRoute, deployBootContracts, withRealBoot } from './triage/fixtures/AUD-API-002-restart';
-import type { Dashboard } from './triage/fixtures/AUD-BUY-011-dashboard';
-import { settleAntiRugArming } from './triage/fixtures/AUD-TX-002-lock';
-import { afterExitPoll, driveFor, liveGates, liveOverrides } from './triage/fixtures/AUD-ANTIRUG-003-live';
-import { heldPosition, sellsSince } from './triage/fixtures/AUD-API-001-dashboard-sell';
-import { buyRow } from './triage/fixtures/AUD-EXIT-002-position';
-import { pullLiquidity } from './triage/fixtures/AUD-EXIT-014-rug';
-import { secondLaunch } from './triage/fixtures/AUD-TX-003-second-launch';
+import type { DexConfig } from '../../src/chainRegistry.ts';
+import type { ChainWsOwner } from '../../src/utils/provider.ts';
+import { FakeWebSocket } from './harness/chain.ts';
+import { recordedAlerts, recordedLogs } from './harness/capture.ts';
+import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from './harness/world.ts';
+import { buyAndMine, listen, opEntries, opLogged, waitAntiRugArmed } from './triage/fixtures/AUD-EXIT-002-position.ts';
+import { driveChain } from './triage/fixtures/AUD-API-001-dashboard-sell.ts';
+import { BOOT_OVERRIDES, bootListeners, chainRoute, deployBootContracts, withRealBoot } from './triage/fixtures/AUD-API-002-restart.ts';
+import type { Dashboard } from './triage/fixtures/AUD-BUY-011-dashboard.ts';
+import { settleAntiRugArming } from './triage/fixtures/AUD-TX-002-lock.ts';
+import { afterExitPoll, driveFor, liveGates, liveOverrides } from './triage/fixtures/AUD-ANTIRUG-003-live.ts';
+import { heldPosition, sellsSince } from './triage/fixtures/AUD-API-001-dashboard-sell.ts';
+import { buyRow } from './triage/fixtures/AUD-EXIT-002-position.ts';
+import { pullLiquidity } from './triage/fixtures/AUD-EXIT-014-rug.ts';
+import { secondLaunch } from './triage/fixtures/AUD-TX-003-second-launch.ts';
 
 function ownerOf(sc: Scenario): ChainWsOwner {
     const owner = sc.ctx.wsOwner;

@@ -16,7 +16,7 @@ import * as http from 'http';
 import { AddressInfo } from 'net';
 import axios from 'axios';
 import { ethers } from 'ethers';
-import { fenceThirdPartyHttp, isLoopbackHost, THIRD_PARTY_HTTP_REFUSED } from '../fork/helpers/thirdPartyHttpFence';
+import { fenceThirdPartyHttp, isLoopbackHost, THIRD_PARTY_HTTP_REFUSED } from '../fork/helpers/thirdPartyHttpFence.ts';
 
 let server: http.Server;
 let base: string;
@@ -68,7 +68,7 @@ describe('thirdPartyHttpFence (24-04 repair: fork tests make no live third-party
     // burn addresses' LP balances itself, so the fork run's path is now: both providers refused on their
     // one attempt (plan 24-25, AUD-BUY-051), and the gate decides from the burned share.
     it("fences the bot's own axios: the real V2 lock gate's Unicrypt and GoPlus requests are refused on their one attempt each, and it decides from the LP burned on chain", async () => {
-        const { isLiquidityLockedForChain } = await import('../../src/utils/tokenSafety');
+        const { isLiquidityLockedForChain } = await import('../../src/utils/tokenSafety.ts');
         const pairIface = new ethers.Interface(['function balanceOf(address) view returns (uint256)', 'function totalSupply() view returns (uint256)']);
         const coder = ethers.AbiCoder.defaultAbiCoder();
         const DEAD = '0x000000000000000000000000000000000000dead';

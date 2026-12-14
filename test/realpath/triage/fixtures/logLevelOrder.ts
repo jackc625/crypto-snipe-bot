@@ -35,19 +35,19 @@ function setupError(why: string): never {
 async function main(): Promise<void> {
     const vitestSet = !!process.env.VITEST;
     try {
-        await import('../../../../src/env/loadLegacyLogOrder');
+        await import('../../../../src/env/loadLegacyLogOrder.ts');
     } catch (err) {
         setupError(`import of the env loader failed: ${String((err as Error)?.message ?? err)}`);
     }
     let loggerLevel: string;
     try {
-        const { logger } = await import('../../../../src/utils/logger');
+        const { logger } = await import('../../../../src/utils/logger.ts');
         loggerLevel = logger.level;
     } catch (err) {
         setupError(`import of src/utils/logger failed: ${String((err as Error)?.message ?? err)}`);
     }
     try {
-        await import('../../../../src/config');
+        await import('../../../../src/config.ts');
     } catch (err) {
         setupError(`import of src/config failed: ${String((err as Error)?.message ?? err)}`);
     }

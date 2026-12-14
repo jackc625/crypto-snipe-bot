@@ -43,14 +43,14 @@
 
 import { describe, expect, it } from 'vitest';
 import { Interface, Transaction, getAddress } from 'ethers';
-import { revertWith } from '../harness/chain';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { v2Dex } from '../harness/v2Dex';
-import { createScenario, stepFor, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
-import { driveSlots } from '../scenarios/driver';
-import { foreignTrade, installSellPath, landNextSell } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyAndMine, buyRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { revertWith } from '../harness/chain.ts';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { v2Dex } from '../harness/v2Dex.ts';
+import { createScenario, stepFor, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world.ts';
+import { driveSlots } from '../scenarios/driver.ts';
+import { foreignTrade, installSellPath, landNextSell } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { buyAndMine, buyRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 
 const FOT_SAFE = 'swapExactTokensForETHSupportingFeeOnTransferTokens';
 const CHECKER_V3 = new Interface(['error RoundtripResultV3(uint256 buyTaxBps, uint256 sellTaxBps, uint8 status)']);

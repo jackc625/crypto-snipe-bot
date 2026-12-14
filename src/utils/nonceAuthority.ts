@@ -59,11 +59,11 @@
 // index 2: the signing census (scripts/check-signing-census.ts) only recognizes a
 // lock call whose callee is that declaration (Pitfall 4), and reads those positions.
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { EPOCH } from '../guards/epoch';
-import { registerSingleton } from '../guards/singleton';
-import { readEnvNumber } from './envNumber';
-import { logger } from './logger';
-import { sendTelegramAlert } from './notifier';
+import { EPOCH } from '../guards/epoch.ts';
+import { registerSingleton } from '../guards/singleton.ts';
+import { readEnvNumber } from './envNumber.ts';
+import { logger } from './logger.ts';
+import { sendTelegramAlert } from './notifier.ts';
 
 registerSingleton('nonceAuthority', __filename, EPOCH);
 

@@ -21,10 +21,10 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue } from '../harness/world';
-import { listen, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue } from '../harness/world.ts';
+import { listen, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 
 describe('AUD-TX-035: a failed DEX backfill window after a reconnect is never read again', () => {
     it(

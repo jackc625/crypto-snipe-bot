@@ -9,14 +9,14 @@
 // (a vacuous-pass class bug) fails CI.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { ChainContext } from '../../../src/chainRegistry';
-import { createMockChainConfig } from '../../fixtures/api.fixtures';
-import { STRATEGY_CHAIN } from '../../helpers/strategyChain';
+import type { ChainContext } from '../../../src/chainRegistry.ts';
+import { createMockChainConfig } from '../../fixtures/api.fixtures.ts';
+import { STRATEGY_CHAIN } from '../../helpers/strategyChain.ts';
 
 const MOCK_PAIR = '0xabcdef1234567890abcdef1234567890abcdef12';
 
 // ---- Module-level logger mock ----
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -78,7 +78,7 @@ function makeMockCtx(): ChainContext {
     };
 }
 
-let tokenSafetyModule: typeof import('../../../src/utils/tokenSafety');
+let tokenSafetyModule: typeof import('../../../src/utils/tokenSafety.ts');
 
 beforeEach(async () => {
     token0Mock.mockReset();
@@ -88,7 +88,7 @@ beforeEach(async () => {
     loggerInfoMock.mockReset();
     loggerDebugMock.mockReset();
     loggerErrorMock.mockReset();
-    tokenSafetyModule = await import('../../../src/utils/tokenSafety');
+    tokenSafetyModule = await import('../../../src/utils/tokenSafety.ts');
 });
 
 describe('isLiquiditySufficientForChain regression — never returns safe on edge cases', () => {

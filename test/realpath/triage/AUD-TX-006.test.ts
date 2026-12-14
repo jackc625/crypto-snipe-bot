@@ -37,11 +37,11 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
-import { harnessState, type FakeNode } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
-import { createScenario, expectStillPending, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
+import { harnessState, type FakeNode } from '../harness/chain.ts';
+import { knownBug } from '../harness/knownBug.ts';
+import { createScenario, expectStillPending, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
 
-type NonceAuthorityModule = typeof import('../../../src/utils/nonceAuthority');
+type NonceAuthorityModule = typeof import('../../../src/utils/nonceAuthority.ts');
 
 interface RecordedRelayResponse {
     state: string;
@@ -76,7 +76,7 @@ function replayRecordedStatsAnswer(node: FakeNode, rec: RecordedRelayResponse): 
  * 22 duplicate-load guard, and the control test proves the instance is shared).
  */
 async function graphWithNonceLock(): Promise<NonceAuthorityModule['withNonceLock']> {
-    const m = await import('../../../src/utils/nonceAuthority');
+    const m = await import('../../../src/utils/nonceAuthority.ts');
     return m.withNonceLock;
 }
 

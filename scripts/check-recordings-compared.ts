@@ -67,7 +67,7 @@
 // wrong Node, no record for the judged run, an empty or broken record, no tracked recording, or a
 // git failure (a broken scan is never a pass).
 
-import './lib/requireNodeFloor';
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
@@ -1006,7 +1006,7 @@ async function selfTestCases(): Promise<CaseOutcome[]> {
             fx.put('test/realpath/scenarios/flashbots-v2.test.ts', "runScenario({ name: 'flashbots-v2-trailing-b', tag: 'KEEP' });\n");
             fx.put(`${REC}flashbots-v2-trailing-b.jsonl`, '{"scenario":"flashbots-v2-trailing-b","tag":"KEEP"}\n{"buy":"changed"}\n');
             const swap = fx.commit('test: compare the trailing scenario against its new recording');
-            const taxonomy = await import('./check-commit-taxonomy');
+            const taxonomy = await import('./check-commit-taxonomy.ts');
             const history = taxonomy.judgeHistory(fx.dir, fx.env);
             if (history.violations.length !== 0 || history.judged.length !== 1 || history.judged[0] !== swap) {
                 return {

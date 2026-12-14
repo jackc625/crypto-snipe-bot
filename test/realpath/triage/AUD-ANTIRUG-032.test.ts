@@ -22,10 +22,10 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue } from '../harness/world';
-import { listen, opLogged } from './fixtures/AUD-EXIT-002-position';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue } from '../harness/world.ts';
+import { listen, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 
 describe('AUD-ANTIRUG-032: the WebSocket owner writes HTTP heads into lastLiveBlock', () => {
     it('reconnect-backfill-head-counted-live: after a drop and reconnect, before any block on the new socket, lastLiveBlock is the HTTP head of the reconnect backfill', async (ctx) => {

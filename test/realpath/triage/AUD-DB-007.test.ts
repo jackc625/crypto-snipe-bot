@@ -47,10 +47,10 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
-import { REPO_ROOT } from '../../rails/spawnRailedChild';
-import { migrateSchema, CURRENT_SCHEMA_VERSION } from '../../../src/utils/dbSchema';
-import { harnessState } from '../harness/chain';
-import { runRailedChildToEnd, type ChildRun } from '../harness/loopback';
+import { REPO_ROOT } from '../../rails/spawnRailedChild.ts';
+import { migrateSchema, CURRENT_SCHEMA_VERSION } from '../../../src/utils/dbSchema.ts';
+import { harnessState } from '../harness/chain.ts';
+import { runRailedChildToEnd, type ChildRun } from '../harness/loopback.ts';
 
 // Each test starts one railed child (fixtures/dbPathAnchorChild.ts). Measured on Node 22: about 0.8 s per
 // test alone and 1.7 to 2.1 s under the full parallel npm test, below half the 15 s default. The

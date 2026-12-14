@@ -55,14 +55,14 @@
 
 import { describe, expect, it } from 'vitest';
 import { parseEther } from 'ethers';
-import { harnessState, encodeResult, type Submitted } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
-import { driveChain, heldPosition, stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell';
-import { approvalsSubmitted, foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyRow, exitStateRow, listen, opEntries, opLogged, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
+import { harnessState, encodeResult, type Submitted } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { driveChain, heldPosition, stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { approvalsSubmitted, foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { buyRow, exitStateRow, listen, opEntries, opLogged, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock.ts';
 
 // ---------------------------------------------------------------------------------------------
 // Observations
@@ -131,7 +131,7 @@ function removedRowLogged(sc: Scenario, rowId: number, from: number): boolean {
 /** Every money reader the risk checks and the dashboard use, read now. */
 async function moneyReaders(sc: Scenario): Promise<Record<string, unknown>> {
     const db = sc.graph.dbModule;
-    const risk = await import('../../../src/riskManager');
+    const risk = await import('../../../src/riskManager.ts');
     const exposure = risk.getPortfolioExposure();
     return {
         // Plan 24-09 Task 8 (AUD-DB-002, D-21): the risk readers read the stored wei (BigInt, as text here).

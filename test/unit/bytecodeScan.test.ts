@@ -28,7 +28,7 @@
 //  12. Zero implementation slot: no implementation read
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { isMutableTokenForChain, MUTABLE_SELECTORS, EIP1967_IMPLEMENTATION_SLOT, push4Operands } from '../../src/utils/honeypot/bytecodeScan';
+import { isMutableTokenForChain, MUTABLE_SELECTORS, EIP1967_IMPLEMENTATION_SLOT, push4Operands } from '../../src/utils/honeypot/bytecodeScan.ts';
 
 // Minimal `ChainContext`-shaped stub. We only exercise `httpProvider.getCode`
 // and `log.warn`; the rest of the surface is irrelevant to HONEY-12.

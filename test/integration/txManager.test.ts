@@ -2,15 +2,15 @@
 // Integration tests for txManager: sendTxWithRetry retry behavior, nonce increments,
 // MEV strategy dispatch. (TEST-03)
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { STRATEGY_CHAIN } from '../helpers/strategyChain';
+import { STRATEGY_CHAIN } from '../helpers/strategyChain.ts';
 
 // ---------------------------------------------------------------------------
 // Imports (fixture helpers only — no production module side effects)
 // ---------------------------------------------------------------------------
 
-import { createMockTxRequest } from '../fixtures/txManager.fixtures';
-import { createMockChainConfig, createMockChainContext } from '../fixtures/api.fixtures';
-import { createMockProvider } from '../helpers/mockProvider';
+import { createMockTxRequest } from '../fixtures/txManager.fixtures.ts';
+import { createMockChainConfig, createMockChainContext } from '../fixtures/api.fixtures.ts';
+import { createMockProvider } from '../helpers/mockProvider.ts';
 
 // Phase 21.3-01: the Flashbots submit closure now also performs a RAW eth_sendBundle
 // multi-builder fanout via ethers v6 FetchRequest (the library silently drops the
@@ -51,8 +51,8 @@ vi.mock('ethers', async () => {
 // ---------------------------------------------------------------------------
 
 function setupBaseMocks() {
-    vi.doMock('../../src/utils/db', () => ({ db: {} }));
-    vi.doMock('../../src/utils/logger', () => ({
+    vi.doMock('../../src/utils/db.ts', () => ({ db: {} }));
+    vi.doMock('../../src/utils/logger.ts', () => ({
         listChainStops: { all: () => [] },
         insertChainStop: { run: () => ({ changes: 1 }) },
         deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
@@ -66,7 +66,7 @@ function setupBaseMocks() {
             }),
         },
     }));
-    vi.doMock('../../src/config', () => ({
+    vi.doMock('../../src/config.ts', () => ({
         CONFIG: { network: 'mainnet' },
     }));
     // Phase 21.1 (D-DELETE-LEGACY): the legacy sendTxWithRetry Flashbots branch
@@ -106,28 +106,28 @@ describe('sendTxWithRetry (multi-chain path)', () => {
 
     async function importWithMockedStrategies() {
         setupBaseMocks();
-        vi.doMock('../../src/utils/mevStrategies/flashbots', () => ({
+        vi.doMock('../../src/utils/mevStrategies/flashbots.ts', () => ({
             FlashbotsMevStrategy: class {
                 name = mockStrategy.name;
                 healthCheck = mockStrategy.healthCheck;
                 sendTransaction = mockStrategy.sendTransaction;
             },
         }));
-        vi.doMock('../../src/utils/mevStrategies/bloxroute', () => ({
+        vi.doMock('../../src/utils/mevStrategies/bloxroute.ts', () => ({
             BloxrouteMevStrategy: class {
                 name = mockStrategy.name;
                 healthCheck = mockStrategy.healthCheck;
                 sendTransaction = mockStrategy.sendTransaction;
             },
         }));
-        vi.doMock('../../src/utils/mevStrategies/passthrough', () => ({
+        vi.doMock('../../src/utils/mevStrategies/passthrough.ts', () => ({
             PassthroughMevStrategy: class {
                 name = mockStrategy.name;
                 healthCheck = mockStrategy.healthCheck;
                 sendTransaction = mockStrategy.sendTransaction;
             },
         }));
-        return await import('../../src/utils/txManager');
+        return await import('../../src/utils/txManager.ts');
     }
 
     it('calls strategy.sendTransaction and returns tx hash', async () => {
@@ -216,10 +216,10 @@ describe('createMevStrategy', () => {
     async function importTxManagerReal() {
         setupBaseMocks();
         // Explicitly unmock strategy modules to use real classes
-        vi.doUnmock('../../src/utils/mevStrategies/flashbots');
-        vi.doUnmock('../../src/utils/mevStrategies/bloxroute');
-        vi.doUnmock('../../src/utils/mevStrategies/passthrough');
-        return await import('../../src/utils/txManager');
+        vi.doUnmock('../../src/utils/mevStrategies/flashbots.ts');
+        vi.doUnmock('../../src/utils/mevStrategies/bloxroute.ts');
+        vi.doUnmock('../../src/utils/mevStrategies/passthrough.ts');
+        return await import('../../src/utils/txManager.ts');
     }
 
     it('returns FlashbotsMevStrategy for flashbots chain config', async () => {
@@ -267,7 +267,7 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
     });
 
     async function importFlashbotsStrategy(mockFbProvider: Record<string, unknown>) {
-        vi.doMock('../../src/utils/logger', () => ({
+        vi.doMock('../../src/utils/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),
@@ -284,10 +284,10 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
             },
         }));
         // Explicitly unmock to get real implementation
-        vi.doUnmock('../../src/utils/mevStrategies/flashbots');
-        vi.doUnmock('../../src/utils/mevStrategies/bloxroute');
-        vi.doUnmock('../../src/utils/mevStrategies/passthrough');
-        const mod = await import('../../src/utils/mevStrategies/flashbots');
+        vi.doUnmock('../../src/utils/mevStrategies/flashbots.ts');
+        vi.doUnmock('../../src/utils/mevStrategies/bloxroute.ts');
+        vi.doUnmock('../../src/utils/mevStrategies/passthrough.ts');
+        const mod = await import('../../src/utils/mevStrategies/flashbots.ts');
         return mod.FlashbotsMevStrategy;
     }
 

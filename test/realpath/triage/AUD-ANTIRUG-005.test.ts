@@ -51,13 +51,13 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepUntilTrue, type Scenario } from '../harness/world';
-import { afterExitPoll, breaker, driveFor, liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live';
-import { heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
-import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position';
-import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { afterExitPoll, breaker, driveFor, liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live.ts';
+import { heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
+import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
 
 const TRIGGERS = 100;
 

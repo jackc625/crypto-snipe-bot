@@ -65,7 +65,7 @@
 // Node built-ins plus dotenv's `parse`; better-sqlite3 is loaded only by the
 // self-test, to build its binary-SQLite fixture.
 
-import './lib/requireNodeFloor';
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';

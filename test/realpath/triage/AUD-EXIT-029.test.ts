@@ -21,9 +21,9 @@
 
 import { describe, it } from 'vitest';
 import { parseEther, type TransactionResponse } from 'ethers';
-import { labelAddress } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
+import { labelAddress } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
 
 const GWEI = 1_000_000_000n;
 const TARGET = labelAddress('aud-exit-029.target');
@@ -35,9 +35,9 @@ describe('AUD-EXIT-029: whenAntiRugUpgradeRequested waiters are never removed', 
         { timeout: 120_000 },
         async (ctx) => {
             const sc: Scenario = await createScenario({ chain: 'eth', dexType: 'v2' });
-            const settle = await import('../../../src/utils/txSettle');
-            const lock = await import('../../../src/utils/nonceAuthority');
-            const exits = await import('../../../src/utils/exitManager');
+            const settle = await import('../../../src/utils/txSettle.ts');
+            const lock = await import('../../../src/utils/nonceAuthority.ts');
+            const exits = await import('../../../src/utils/exitManager.ts');
             const chain = sc.ctx.chain.name;
             let done = false;
             let value: unknown;

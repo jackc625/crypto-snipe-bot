@@ -34,7 +34,7 @@
 //   npm run preflight              # human-readable per-chain summary
 //   npm run preflight -- --json    # machine-readable JSON output
 
-import '../src/env/load';
+import '../src/env/load.ts';
 // Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
 // loader (src/env/loadEnv.ts), before any other module loads; under Vitest the file is skipped (the
 // loader's VITEST gate). It is the plain variant: a LOG_LEVEL set only in .env is honored here, as it
@@ -42,11 +42,11 @@ import '../src/env/load';
 // "[dotenv@17.2.0] injecting env (N) from .env" stdout line is gone (the loader passes quiet: true),
 // so --json output now starts with JSON. The loader writes its own one line to stderr instead: the
 // count of keys .env supplied, or why .env could not be read (25-REVIEW WR-01/WR-30, OD-77, D-13).
-import { collectEnvProblems, type EnvProblems } from '../src/utils/envNumber';
+import { collectEnvProblems, type EnvProblems } from '../src/utils/envNumber.ts';
 
-type PreflightResult = import('../src/preflight').PreflightResult;
-type PreflightRegistry = import('../src/preflight').PreflightRegistry;
-type CliLogger = ReturnType<typeof import('../src/utils/logger').logger.child>;
+type PreflightResult = import('../src/preflight.ts').PreflightResult;
+type PreflightRegistry = import('../src/preflight.ts').PreflightRegistry;
+type CliLogger = ReturnType<typeof import('../src/utils/logger.ts').logger.child>;
 
 /** Set once stage 2 has loaded the logger; the crash handler falls back to stderr before that. */
 let log: CliLogger | null = null;
@@ -70,8 +70,8 @@ function writeSettingsStage(settings: EnvProblems): void {
  * own future calls).
  */
 async function buildPreflightRegistry(): Promise<PreflightRegistry> {
-    const { buildChainRegistry } = await import('../src/chainRegistry');
-    const { getProvider, getWallet } = await import('../src/utils/provider');
+    const { buildChainRegistry } = await import('../src/chainRegistry.ts');
+    const { getProvider, getWallet } = await import('../src/utils/provider.ts');
     const registry = buildChainRegistry();
     const preflightRegistry: PreflightRegistry = new Map();
     for (const [name, chain] of registry) {
@@ -86,8 +86,8 @@ async function buildPreflightRegistry(): Promise<PreflightRegistry> {
 
 /** The database path the bot would open (src/utils/db.ts's rule), refused under Vitest inside data/. */
 async function preflightDbPath(): Promise<string> {
-    const { assertNotProdDbUnderVitest, resolveDbPath } = await import('../src/utils/dbPath');
-    const { findRepoRoot } = await import('../src/utils/repoRoot');
+    const { assertNotProdDbUnderVitest, resolveDbPath } = await import('../src/utils/dbPath.ts');
+    const { findRepoRoot } = await import('../src/utils/repoRoot.ts');
     const repoRoot = findRepoRoot(__filename);
     const underTestRunner = !!process.env.VITEST;
     const dbPath = resolveDbPath(process.env.DB_PATH, repoRoot, { vitest: underTestRunner });
@@ -154,9 +154,9 @@ async function main(): Promise<void> {
     }
 
     // ---- Stage 2: checks ----
-    const { logger } = await import('../src/utils/logger');
+    const { logger } = await import('../src/utils/logger.ts');
     log = logger.child({ module: 'preflight-cli' });
-    const { preflightDryRun } = await import('../src/preflight');
+    const { preflightDryRun } = await import('../src/preflight.ts');
 
     const preflightRegistry = await buildPreflightRegistry();
     // Plan 24-14 Task 4 (AUD-DB-026, OD-74, D-54, D-51): the database is read only through a probe
@@ -188,7 +188,7 @@ async function main(): Promise<void> {
 export function runCli(): void {
     main().catch(async (err) => {
         // AUD-DB-010 (D-50): a crash message can quote an RPC URL with its key.
-        const { redactText } = await import('../src/utils/redact');
+        const { redactText } = await import('../src/utils/redact.ts');
         const text = redactText(err instanceof Error ? err.message : String(err));
         if (log) {
             log.fatal({ err: text }, 'Preflight CLI crashed');

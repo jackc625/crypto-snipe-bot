@@ -130,12 +130,12 @@ async function main(): Promise<void> {
     say(`UNHANDLED_LISTENERS_BEFORE ${process.listenerCount('unhandledRejection')}`);
     say(`UNCAUGHT_LISTENERS_BEFORE ${process.listenerCount('uncaughtException')}`);
     // The two modules the production entry loads (literal specifiers; spawnSites refuses a computed one).
-    await import('../../../src/main');
-    const bot = await import('../../../src/bot');
-    const broadcaster = await import('../../../src/api/ws/broadcaster');
-    const exitManager = await import('../../../src/utils/exitManager');
-    const dbm = await import('../../../src/utils/db');
-    const providers = await import('../../../src/utils/provider');
+    await import('../../../src/main.ts');
+    const bot = await import('../../../src/bot.ts');
+    const broadcaster = await import('../../../src/api/ws/broadcaster.ts');
+    const exitManager = await import('../../../src/utils/exitManager.ts');
+    const dbm = await import('../../../src/utils/db.ts');
+    const providers = await import('../../../src/utils/provider.ts');
     // src/config.ts validated the Telegram client keys at import (the test env's sentinels); the
     // listener reads them when the boot starts it, so blanking them now takes its not-configured
     // branch and no connection is attempted.

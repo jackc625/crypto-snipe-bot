@@ -60,12 +60,12 @@
 
 import { describe, expect, it } from 'vitest';
 import { parseEther } from 'ethers';
-import { encodeResult, labelAddress } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
-import { heldPosition, type HeldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { canSnipeNow, graphRisk, tradeRows } from './fixtures/AUD-DB-002-risk';
+import { encodeResult, labelAddress } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { heldPosition, type HeldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { canSnipeNow, graphRisk, tradeRows } from './fixtures/AUD-DB-002-risk.ts';
 import {
     amountsOf,
     buyGasFromChain,
@@ -74,10 +74,10 @@ import {
     riskWeiReaders,
     seedOldBuildPosition,
     sellSideRows,
-} from './fixtures/AUD-DB-013-shares';
-import { foreignTrade, landNextSell } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyRow, exitStateRow, opLogged } from './fixtures/AUD-EXIT-002-position';
-import { runDeliberateUpgrade } from './fixtures/deliberateUpgrade';
+} from './fixtures/AUD-DB-013-shares.ts';
+import { foreignTrade, landNextSell } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { buyRow, exitStateRow, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
+import { runDeliberateUpgrade } from './fixtures/deliberateUpgrade.ts';
 
 /**
  * Each claim drives a real buy and up to two real sells or a restart; measured alone 0.2 to 2.1 s of

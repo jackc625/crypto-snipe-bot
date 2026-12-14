@@ -110,9 +110,9 @@ async function main(): Promise<void> {
         return config;
     });
 
-    let notifier: typeof import('../../../../src/utils/notifier');
+    let notifier: typeof import('../../../../src/utils/notifier.ts');
     try {
-        notifier = await import('../../../../src/utils/notifier');
+        notifier = await import('../../../../src/utils/notifier.ts');
     } catch (err) {
         setupError(`import of src/utils/notifier failed: ${String((err as Error)?.message ?? err)}`);
     }

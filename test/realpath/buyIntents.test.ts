@@ -20,7 +20,7 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { createScenario, createTempDbFile, type Scenario } from './harness/world';
+import { createScenario, createTempDbFile, type Scenario } from './harness/world.ts';
 
 const H = (n: number): string => `0x${n.toString(16).padStart(64, '0')}`;
 

@@ -9,15 +9,15 @@
 // zero live callers, so per D-ROLLBACK (no legacy fallback paths) it was a
 // re-introduction hazard and removed entirely.
 import type { TransactionRequest, JsonRpcProvider, Wallet } from 'ethers';
-import type { MevStrategy, BroadcastHandle, FinalityHandler, TakeoverInput } from './mevStrategies/types';
-import { BuyGasAboveMaxError, EscalationUpgradedError } from './mevStrategies/types';
-import { sendCtxAlert } from './notifier';
-import { NonceLockError } from './nonceAuthority';
-import { isExitAbort } from './exitAbort';
-import { FlashbotsMevStrategy } from './mevStrategies/flashbots';
-import { BloxrouteMevStrategy } from './mevStrategies/bloxroute';
-import { PassthroughMevStrategy } from './mevStrategies/passthrough';
-import type { ChainConfig, ChainContext } from '../chainRegistry';
+import type { MevStrategy, BroadcastHandle, FinalityHandler, TakeoverInput } from './mevStrategies/types.ts';
+import { BuyGasAboveMaxError, EscalationUpgradedError } from './mevStrategies/types.ts';
+import { sendCtxAlert } from './notifier.ts';
+import { NonceLockError } from './nonceAuthority.ts';
+import { isExitAbort } from './exitAbort.ts';
+import { FlashbotsMevStrategy } from './mevStrategies/flashbots.ts';
+import { BloxrouteMevStrategy } from './mevStrategies/bloxroute.ts';
+import { PassthroughMevStrategy } from './mevStrategies/passthrough.ts';
+import type { ChainConfig, ChainContext } from '../chainRegistry.ts';
 
 // ---------------------------------------------------------------------------
 // MEV strategy factory

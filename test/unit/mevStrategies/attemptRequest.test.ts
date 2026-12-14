@@ -5,7 +5,7 @@
 // first build's other fields; a rebuild that changes the target or the value is refused (fail closed).
 // The real-path proof is test/realpath/triage/AUD-BUY-018.test.ts.
 import { describe, it, expect } from 'vitest';
-import { attemptRequest } from '../../../src/utils/mevStrategies/reconciliation';
+import { attemptRequest } from '../../../src/utils/mevStrategies/reconciliation.ts';
 
 const ROUTER = '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D';
 const first = { to: ROUTER, value: 5n, data: '0xaa', gasLimit: 200_000n };

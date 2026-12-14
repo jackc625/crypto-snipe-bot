@@ -27,16 +27,16 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
-import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
-import { installSellPath } from './fixtures/AUD-EXIT-001-sell-path';
-import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
-import { pullSecondV2 } from './fixtures/AUD-ANTIRUG-004-retry';
-import { buyAndMine, buyRow, listen, opEntries, opLogged, subscribedTo, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import type { SecondV2Launch } from './fixtures/AUD-TX-002-two-tokens';
-import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world.ts';
+import { driveChain } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { installSellPath } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
+import { pullSecondV2 } from './fixtures/AUD-ANTIRUG-004-retry.ts';
+import { buyAndMine, buyRow, listen, opEntries, opLogged, subscribedTo, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import type { SecondV2Launch } from './fixtures/AUD-TX-002-two-tokens.ts';
+import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Contract code for the anti-rug allowlist entries, so the resume's allowlist check passes as on mainnet. */

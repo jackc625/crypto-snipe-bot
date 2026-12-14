@@ -29,10 +29,10 @@ import {
     toQuantity,
 } from 'ethers';
 import { FlashbotsBundleProvider } from '@flashbots/ethers-provider-bundle';
-import { FakeNode, FakeWebSocket, encodeResult, harnessState, installSeams, labelAddress } from './harness/chain';
-import { decodeReceipt } from '../../src/utils/receiptDecoder';
-import { recordedAlerts } from './harness/capture';
-import { fixedBug } from './harness/fixedBug';
+import { FakeNode, FakeWebSocket, encodeResult, harnessState, installSeams, labelAddress } from './harness/chain.ts';
+import { decodeReceipt } from '../../src/utils/receiptDecoder.ts';
+import { recordedAlerts } from './harness/capture.ts';
+import { fixedBug } from './harness/fixedBug.ts';
 import {
     BASE_L1_FEE_ORACLE,
     BASE_SCENARIO_L1_FEE,
@@ -46,7 +46,7 @@ import {
     stepUntilTrue,
     useFixedClock,
     type Scenario,
-} from './harness/world';
+} from './harness/world.ts';
 
 const req = createRequire(import.meta.url);
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -1203,7 +1203,7 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
             // The same GoPlus fake reports the token's lock for this pair, held by the scenario's lock
             // custodian, and nothing for the pair asked about as a token: the lock data comes from the
             // token query (plan 24-11 Task 10: goplusLocks returns the per-lock records the gate sums).
-            const goplus = await import('../../src/utils/safetyProviders/goplus');
+            const goplus = await import('../../src/utils/safetyProviders/goplus.ts');
             expect((await stepUntil(goplus.goplusLocks(chainCtx, token, pair))).map((r) => r.locker)).toEqual([sc.lpLockCustodian.toLowerCase()]);
             expect(await stepUntil(goplus.goplusLocks(chainCtx, pair, pair))).toEqual([]);
         });

@@ -26,9 +26,9 @@
 
 import { describe, expect, it, onTestFailed } from 'vitest';
 import * as path from 'node:path';
-import { REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild';
-import { fixedBug } from '../harness/fixedBug';
-import { describeRun, expectRailedLoopbackOnly, newCaseId } from './fixtures/childCase';
+import { REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { describeRun, expectRailedLoopbackOnly, newCaseId } from './fixtures/childCase.ts';
 
 const FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'ratifiesFormsChild.ts');
 // About 40 git calls plus ts-node start-up: a few seconds alone, more under the full parallel run.

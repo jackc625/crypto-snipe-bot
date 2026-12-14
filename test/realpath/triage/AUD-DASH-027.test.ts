@@ -25,10 +25,10 @@
 
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { dashboardSource, nodesUnder, variableInit } from './fixtures/AUD-DASH-012-dashboard-source';
-import { evalNode } from './fixtures/AUD-DASH-016-dashboard-eval';
-import { FORCE_SELL_IDLE, forceSellAnswered, forceSellFailureText, forceSellPressed } from '../../../dashboard/src/lib/forceSellDialog';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { dashboardSource, nodesUnder, variableInit } from './fixtures/AUD-DASH-012-dashboard-source.ts';
+import { evalNode } from './fixtures/AUD-DASH-016-dashboard-eval.ts';
+import { FORCE_SELL_IDLE, forceSellAnswered, forceSellFailureText, forceSellPressed } from '../../../dashboard/src/lib/forceSellDialog.ts';
 
 /** A fetch whose answers wait until released; it counts the requests. */
 function heldFetch(): { fetch: (url: string, init?: unknown) => Promise<unknown>; urls: string[]; release: () => void } {

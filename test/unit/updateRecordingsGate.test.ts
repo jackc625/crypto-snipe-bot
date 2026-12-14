@@ -7,7 +7,7 @@
 // codes (test/unit/rails/spawnSites.test.ts: a test starts a process only through spawnRailedChild).
 
 import { describe, it, expect } from 'vitest';
-import { spawnRailedChild } from '../rails/spawnRailedChild';
+import { spawnRailedChild } from '../rails/spawnRailedChild.ts';
 
 const CASES = [
     'WR-35-a-re-record-holding-a-planted-key-fails-before-commit-naming-the-file',

@@ -23,9 +23,9 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepUntil, v2AmountOut, type Scenario } from '../harness/world';
-import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepUntil, v2AmountOut, type Scenario } from '../harness/world.ts';
+import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
 
 type Row = { tradeId: number | null; valueWei: string | null; valueReason: string | null; currentPrice: number | null; dexName: string | null };
 
@@ -43,7 +43,7 @@ describe('AUD-API-029: the live-value helper guesses the DEX of a legacy row and
         const pos = await heldPosition(sc);
         sc.graph.db.prepare('UPDATE trades SET dex_name = NULL WHERE id = ?').run(pos.tradeId);
         // Setup facts: the row is a legacy row now, and the sell path's own resolver finds no DEX for it.
-        const { storedPositionDex } = await import('../../../src/utils/positionDex');
+        const { storedPositionDex } = await import('../../../src/utils/positionDex.ts');
         const row = sc.graph.db.prepare('SELECT dex_name, pool_type FROM trades WHERE id = ?').get(pos.tradeId) as {
             dex_name: string | null;
             pool_type: string;

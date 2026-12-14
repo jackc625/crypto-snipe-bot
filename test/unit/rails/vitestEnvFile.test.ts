@@ -14,9 +14,9 @@ import { afterAll, describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import mainConfig from '../../../vitest.config';
-import rehearsalConfig from '../../rails/vitest.fork-rehearsal.config';
-import { REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild';
+import mainConfig from '../../../vitest.config.ts';
+import rehearsalConfig from '../../rails/vitest.fork-rehearsal.config.ts';
+import { REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild.ts';
 
 interface ProjectLike {
     extends?: unknown;

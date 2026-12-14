@@ -67,10 +67,10 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import * as ts from 'typescript';
 import { getAddress, parseEther } from 'ethers';
 import { parse as parseDotenv } from 'dotenv';
-import { recordedLogs } from '../harness/capture';
-import { RECORDINGS_DIR, compareRecording, normalizeForRecording } from '../harness/serializer';
-import { REPO_ROOT, loadRepoModules, moduleExporting } from '../../helpers/sourceGraph';
-import { spawnRailedChild } from '../../rails/spawnRailedChild';
+import { recordedLogs } from '../harness/capture.ts';
+import { RECORDINGS_DIR, compareRecording, normalizeForRecording } from '../harness/serializer.ts';
+import { REPO_ROOT, loadRepoModules, moduleExporting } from '../../helpers/sourceGraph.ts';
+import { spawnRailedChild } from '../../rails/spawnRailedChild.ts';
 
 const ENV_TEST_FILE = path.join(REPO_ROOT, 'test', '.env.test');
 const BASELINE_REL = 'env/_baseline.json';
@@ -341,8 +341,8 @@ async function evaluateModule<T>(
     }
 }
 
-type RiskModule = typeof import('../../../src/riskManager');
-type DbModule = typeof import('../../../src/utils/db');
+type RiskModule = typeof import('../../../src/riskManager.ts');
+type DbModule = typeof import('../../../src/utils/db.ts');
 
 interface Probe {
     allowed: boolean;
@@ -453,19 +453,19 @@ async function evaluateCase(list: readonly string[], change: EnvCase, found: Dis
         recorder = installRecorder(found.byPath, found.parserPath);
         const raised = new Map<unknown, ModuleLabel>();
         const config = await evaluateModule('config', raised, async () => {
-            const m = await import('../../../src/config');
+            const m = await import('../../../src/config.ts');
             return { CONFIG: m.CONFIG };
         });
         const registry = await evaluateModule('registry', raised, async () => {
-            const m = await import('../../../src/chainRegistry');
+            const m = await import('../../../src/chainRegistry.ts');
             return Object.fromEntries(m.buildChainRegistry());
         });
         const risk = await evaluateModule(
             'risk',
             raised,
             async () => {
-                const m = await import('../../../src/riskManager');
-                const d = await import('../../../src/utils/db');
+                const m = await import('../../../src/riskManager.ts');
+                const d = await import('../../../src/utils/db.ts');
                 dbm = d;
                 return { m, d };
             },

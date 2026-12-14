@@ -35,10 +35,10 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { harnessState, type HttpReply, type HttpRequestInfo } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
+import { harnessState, type HttpReply, type HttpRequestInfo } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
 
 const UNICRYPT = 'https://api.unicrypt.network/api/v2/locker/pair/';
 const MUDRA = 'https://api.mudra.website/api/v1/locker/pair/';

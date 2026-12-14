@@ -56,17 +56,17 @@
 //     fix reversed: both stay 'failed', no sell row is written and the open count is 0.
 
 import { describe, expect, it } from 'vitest';
-import { encodeResult, labelAddress, revertReason } from '../harness/chain';
-import { recordedAlerts } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, createTempDbFile, restartGraph, stepUntil, type Scenario } from '../harness/world';
-import { driveChain, exitStatusOf, heldPosition, sellsSince, type HeldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { reloadAndCheck } from './fixtures/AUD-DB-001-limits';
-import { openPositionCount, totalExposure } from './fixtures/AUD-DB-002-risk';
-import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path';
-import { ERC20, buyRow, opEntries } from './fixtures/AUD-EXIT-002-position';
-import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
-import { runDeliberateUpgrade } from './fixtures/deliberateUpgrade';
+import { encodeResult, labelAddress, revertReason } from '../harness/chain.ts';
+import { recordedAlerts } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, createTempDbFile, restartGraph, stepUntil, type Scenario } from '../harness/world.ts';
+import { driveChain, exitStatusOf, heldPosition, sellsSince, type HeldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { reloadAndCheck } from './fixtures/AUD-DB-001-limits.ts';
+import { openPositionCount, totalExposure } from './fixtures/AUD-DB-002-risk.ts';
+import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { ERC20, buyRow, opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock.ts';
+import { runDeliberateUpgrade } from './fixtures/deliberateUpgrade.ts';
 
 /** The public fallback's swap (src/exitEngine.ts executePublicFallbackSell). */
 const PUBLIC_FALLBACK_SWAP = 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)';

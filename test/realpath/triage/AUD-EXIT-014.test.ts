@@ -48,17 +48,25 @@
 
 import { describe, expect, it } from 'vitest';
 import { MaxUint256, Transaction, getAddress } from 'ethers';
-import { REVERT_EMPTY, encodeResult, harnessState, revertReason, type HoldHandle, type Submitted } from '../harness/chain';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { v2Dex } from '../harness/v2Dex';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
-import { driveChain, exitStatusOf, heldPosition, sellsSince, stepUntilOrFor, type BundleMode, type HeldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { ERC20, buyRow, opEntries, opLogged, refuseApproveAtBuy, subscribedTo } from './fixtures/AUD-EXIT-002-position';
-import { decodeSellRaw, foreignTrade, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
-import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
-import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock';
-import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
+import { REVERT_EMPTY, encodeResult, harnessState, revertReason, type HoldHandle, type Submitted } from '../harness/chain.ts';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { v2Dex } from '../harness/v2Dex.ts';
+import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import {
+    driveChain,
+    exitStatusOf,
+    heldPosition,
+    sellsSince,
+    stepUntilOrFor,
+    type BundleMode,
+    type HeldPosition,
+} from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { ERC20, buyRow, opEntries, opLogged, refuseApproveAtBuy, subscribedTo } from './fixtures/AUD-EXIT-002-position.ts';
+import { decodeSellRaw, foreignTrade, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
+import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock.ts';
+import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
 
 const APPROVE_SELECTOR = ERC20.getFunction('approve')!.selector;
 /** The V2 public fallback's sell call (src/exitEngine.ts publicFallbackV2). */
@@ -80,7 +88,7 @@ function exitFiredSince(from: number, tradeId: number): ExitFired[] {
 
 /** The failed-dispatch slots the circuit breaker recorded for the chain (the graph's own instance). */
 async function breakerFailureSlots(chain: string): Promise<number> {
-    const cb = await import('../../../src/anti-rug/circuitBreaker');
+    const cb = await import('../../../src/anti-rug/circuitBreaker.ts');
     return cb.getRecentTriggers(chain).filter((e) => e.outcome === 'exit-fired-failure').length;
 }
 
@@ -718,7 +726,7 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
             await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
             await drive(() => opEntries('exit.full.submitted', fromLog).some((o) => o.reason === 'stop-loss'), 60_000, 'the routine stop-loss exit starting');
             // The anti-rug exit through the real dispatch: it requests the upgrade of the routine exit and waits.
-            const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+            const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger.ts');
             let dispatched: boolean | 'threw' | undefined;
             triggerAntiRugExit(
                 sc.ctx,

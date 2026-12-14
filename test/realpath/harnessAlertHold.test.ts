@@ -5,9 +5,9 @@
 // promise stays pending; release() answers every held call; the teardown releases a hold left behind.
 
 import { describe, expect, it } from 'vitest';
-import { holdAlerts, recordedAlerts } from './harness/capture';
-import { harnessState } from './harness/chain';
-import { sendChainAlert, sendCtxAlert, sendTelegramAlert } from '../../src/utils/notifier';
+import { holdAlerts, recordedAlerts } from './harness/capture.ts';
+import { harnessState } from './harness/chain.ts';
+import { sendChainAlert, sendCtxAlert, sendTelegramAlert } from '../../src/utils/notifier.ts';
 
 const ctx = { chain: { name: 'eth', displayName: '[ETH]' } } as never;
 

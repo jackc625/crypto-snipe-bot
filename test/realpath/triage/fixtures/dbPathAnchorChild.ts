@@ -20,7 +20,7 @@ function result(value: Record<string, unknown>): void {
 
 async function open(): Promise<void> {
     try {
-        const m = await import('../../../../src/utils/db');
+        const m = await import('../../../../src/utils/db.ts');
         const version = m.db.pragma('user_version', { simple: true });
         const pause = m.getPauseState.get() as { paused: number } | undefined;
         const buys = m.getOpenPositionCount.get() as { count: number };
@@ -35,8 +35,8 @@ async function open(): Promise<void> {
 }
 
 async function resolve(): Promise<void> {
-    const { resolveDbPath } = await import('../../../../src/utils/dbPath');
-    const { findRepoRoot } = await import('../../../../src/utils/repoRoot');
+    const { resolveDbPath } = await import('../../../../src/utils/dbPath.ts');
+    const { findRepoRoot } = await import('../../../../src/utils/repoRoot.ts');
     const root = findRepoRoot(DB_MODULE);
     result({
         cwd: process.cwd(),

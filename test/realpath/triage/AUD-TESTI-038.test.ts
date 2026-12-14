@@ -28,8 +28,8 @@
 
 import { afterEach, beforeEach, describe, it } from 'vitest';
 import { ethers } from 'ethers';
-import { ForkCaptureRelay, type CaptureNode } from '../../fork/phase24/forkCaptureRelay';
-import { fixedBug } from '../harness/fixedBug';
+import { ForkCaptureRelay, type CaptureNode } from '../../fork/phase24/forkCaptureRelay.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
 
 const CHAIN_ID = 31337n;
 

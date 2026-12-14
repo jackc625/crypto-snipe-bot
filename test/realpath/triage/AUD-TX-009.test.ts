@@ -53,8 +53,8 @@
 // contained control now shows the same with process handlers installed: nothing reaches them.
 
 import { describe, expect, it, onTestFailed } from 'vitest';
-import { spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
-import { fixedBug } from '../harness/fixedBug';
+import { spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
 import {
     CHILD_TIMEOUT_MS,
     CORRECT,
@@ -66,7 +66,7 @@ import {
     hasMarker,
     markerLine,
     newCaseId,
-} from './fixtures/crashRun';
+} from './fixtures/crashRun.ts';
 
 const FIXTURE = 'test/realpath/triage/fixtures/bundleWaitCrash.ts';
 const SIGNAL = 'Error: Unable to get block: 101';

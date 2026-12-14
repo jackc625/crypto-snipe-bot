@@ -35,15 +35,15 @@
 
 import { describe, expect, it } from 'vitest';
 import { MaxUint256, getAddress } from 'ethers';
-import { encodeResult, type Submitted } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
-import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { decodeSellRaw, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
-import { opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position';
-import { liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live';
-import { secondLaunch, type SecondLaunch } from './fixtures/AUD-TX-003-second-launch';
+import { encodeResult, type Submitted } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { decodeSellRaw, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position.ts';
+import { liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live.ts';
+import { secondLaunch, type SecondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
 
 /** An unsafe three-signal anti-rug evaluation (the shape src/anti-rug/detector.ts hands triggerAntiRugExit). */
 const RUG = {
@@ -115,7 +115,7 @@ describe('AUD-EXIT-050: a missed private sell holds the wallet lock for a second
         async (ctx) => {
             const w = await heldAAndB();
             const { sc, a } = w;
-            const { bundleTargetBlocks } = await import('../../../src/utils/mevStrategies/flashbots');
+            const { bundleTargetBlocks } = await import('../../../src/utils/mevStrategies/flashbots.ts');
             const attemptWindowMs = bundleTargetBlocks() * sc.ctx.chain.blockTimeMs;
             const fromLog = recordedLogs().length;
             const fromTimeline = sc.timeline.entries.length;
@@ -139,7 +139,7 @@ describe('AUD-EXIT-050: a missed private sell holds the wallet lock for a second
             const decidedAt = firstAt(sc, (e) => e.kind === 'op' && e.op === 'exit.private.not-landed' && sc.timeline.entries.indexOf(e) >= fromTimeline)!;
 
             // B's anti-rug exit, queued for the wallet while A's guard runs.
-            const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+            const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger.ts');
             let bResult: boolean | 'threw' | undefined;
             triggerAntiRugExit(sc.ctx, sc.dex, sc.token, null, { kind: 'trade', tradeId: w.bTradeId }, RUG).then(
                 (v) => (bResult = v),
@@ -188,9 +188,9 @@ describe('AUD-EXIT-050: a missed private sell holds the wallet lock for a second
             const w = await heldAAndB({ MEV_CONFIRM_WINDOW_MS: '12000' });
             const { sc, a } = w;
             const { node } = sc;
-            const { bundleTargetBlocks } = await import('../../../src/utils/mevStrategies/flashbots');
-            const { reconcileInclusionBoundMs } = await import('../../../src/utils/mevStrategies/reconciliation');
-            const { readEnvNumber } = await import('../../../src/utils/envNumber');
+            const { bundleTargetBlocks } = await import('../../../src/utils/mevStrategies/flashbots.ts');
+            const { reconcileInclusionBoundMs } = await import('../../../src/utils/mevStrategies/reconciliation.ts');
+            const { readEnvNumber } = await import('../../../src/utils/envNumber.ts');
             const fromLog = recordedLogs().length;
             const isAPrivate = (s: Submitted): boolean => s.route === 'bundle' && w.aSells().includes(s);
             let aResult: boolean | 'threw' | undefined;
@@ -211,7 +211,7 @@ describe('AUD-EXIT-050: a missed private sell holds the wallet lock for a second
             const aLast = aBundles()[1];
             const lastSentAt = sc.timeline.entries.find((e) => e.kind === 'submit' && e.hash === aLast.hash)!.at;
             // B's anti-rug exit, queued for the wallet before A's guard wait starts.
-            const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+            const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger.ts');
             let bResult: boolean | 'threw' | undefined;
             triggerAntiRugExit(sc.ctx, sc.dex, sc.token, null, { kind: 'trade', tradeId: w.bTradeId }, RUG).then(
                 (v) => (bResult = v),

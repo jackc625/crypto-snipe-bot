@@ -17,8 +17,8 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { JsonRpcProvider, Network, ethers } from 'ethers';
-import { FakeNode, harnessState, installSeams, labelAddress } from './harness/chain';
-import { stepUntil, useFixedClock } from './harness/world';
+import { FakeNode, harnessState, installSeams, labelAddress } from './harness/chain.ts';
+import { stepUntil, useFixedClock } from './harness/world.ts';
 
 const RPC = 'http://127.0.0.1:18545/harness-storage';
 /** EIP-1967: bytes32(uint256(keccak256('eip1967.proxy.implementation')) - 1). */

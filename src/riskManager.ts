@@ -2,14 +2,14 @@
 // Standalone risk gate module. All six risk controls checked in canSnipe() (the sixth, the per-chain capital cap, plan 24-09 Task 10).
 // DB-backed state for positions/exposure/loss; in-memory Map for cooldowns (ephemeral per D-09).
 
-import { getOpenPositionCount, positionsForRisk, selectUnresolvedIntents, type RiskBuyRow, type RiskSellRow } from './utils/db';
+import { getOpenPositionCount, positionsForRisk, selectUnresolvedIntents, type RiskBuyRow, type RiskSellRow } from './utils/db.ts';
 import { ethers } from 'ethers';
-import { buyCostWei, buyGasWei, ethNumberToWei, gasWei, positionTokenUnits, sellProceedsWei, soldTokenUnits, weiToEth } from './utils/amounts';
-import { knownCurrencyOf, nativeCurrencyOf } from './utils/nativeCurrency';
+import { buyCostWei, buyGasWei, ethNumberToWei, gasWei, positionTokenUnits, sellProceedsWei, soldTokenUnits, weiToEth } from './utils/amounts.ts';
+import { knownCurrencyOf, nativeCurrencyOf } from './utils/nativeCurrency.ts';
 
 export { nativeCurrencyOf };
-import { logger } from './utils/logger';
-import { readEnvNumber, readOptionalEnvNumber } from './utils/envNumber';
+import { logger } from './utils/logger.ts';
+import { readEnvNumber, readOptionalEnvNumber } from './utils/envNumber.ts';
 
 // --- Types (Research Pattern 1: result object, not boolean) ---
 

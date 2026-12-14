@@ -2,12 +2,12 @@ import { spawn, execSync, ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { ethers } from 'ethers';
-import { requireRealMainnetGate } from './helpers/realMainnetGate';
-import { resolveForkRpcUrl } from './helpers/forkRpcUrl';
-import { buildHardhatChildEnv } from './helpers/hardhatChildEnv';
-import { redactForkError, redactForkSecret } from './helpers/redactForkUrl';
+import { requireRealMainnetGate } from './helpers/realMainnetGate.ts';
+import { resolveForkRpcUrl } from './helpers/forkRpcUrl.ts';
+import { buildHardhatChildEnv } from './helpers/hardhatChildEnv.ts';
+import { redactForkError, redactForkSecret } from './helpers/redactForkUrl.ts';
 
-export { resolveForkRpcUrl } from './helpers/forkRpcUrl';
+export { resolveForkRpcUrl } from './helpers/forkRpcUrl.ts';
 
 let hardhatProcess: ChildProcess;
 

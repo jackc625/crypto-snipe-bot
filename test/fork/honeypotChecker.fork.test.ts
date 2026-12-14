@@ -30,9 +30,9 @@ import { describe, it, expect, beforeAll, type TestContext } from 'vitest';
 import { ethers, Interface, type JsonFragment } from 'ethers';
 import * as fs from 'fs';
 import * as path from 'path';
-import { HONEYPOT_CHECKER_ABI } from '../../src/utils/honeypot/abi';
-import { resolveForkRpcUrl } from './helpers/forkRpcUrl';
-import { requireRealMainnetGate } from './helpers/realMainnetGate';
+import { HONEYPOT_CHECKER_ABI } from '../../src/utils/honeypot/abi.ts';
+import { resolveForkRpcUrl } from './helpers/forkRpcUrl.ts';
+import { requireRealMainnetGate } from './helpers/realMainnetGate.ts';
 
 // Real Uniswap V2 + V3 mainnet addresses (available on the fork)
 const UNISWAP_V2_FACTORY = '0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f';
@@ -161,7 +161,7 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
             // Now invoke the wrapper. Build a ctx shape that satisfies what
             // simulateViaContractV2 reads (httpProvider, wallet, chain.snipeAmount,
             // chain.honeypotChecker.{maxBuyTaxBps,maxSellTaxBps}, log).
-            const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract');
+            const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract.ts');
 
             const ctx = {
                 chain: {
@@ -238,7 +238,7 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
             await checkerDeployed.waitForDeployment();
             const pinnedCheckerAddr = await checkerDeployed.getAddress();
 
-            const { simulateViaContractV3 } = await import('../../src/utils/honeypot/checkerContract');
+            const { simulateViaContractV3 } = await import('../../src/utils/honeypot/checkerContract.ts');
 
             const ctx = {
                 chain: {
@@ -291,7 +291,7 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
             // revert with a quoter-side failure. The wrapper's V3 decode path turns
             // that into a 'quote-failed' reason — proving the V3 dispatch path was
             // exercised (vs the V2 path). verdict !== 'safe' is the fail-closed semantic.
-            const { simulateViaContractV3 } = await import('../../src/utils/honeypot/checkerContract');
+            const { simulateViaContractV3 } = await import('../../src/utils/honeypot/checkerContract.ts');
 
             const ctx = {
                 chain: {

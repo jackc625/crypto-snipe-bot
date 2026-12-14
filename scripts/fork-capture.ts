@@ -50,12 +50,12 @@
 // values, userinfo, their percent-encoded forms), at any length.
 // Exit codes: 0 done, 1 any failure (the redacted error is the only error text printed).
 
-import './lib/requireNodeFloor';
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import { ethers } from 'ethers';
-import { resolveForkRpcUrl } from '../test/fork/helpers/forkRpcUrl';
-import { redactForkError } from '../test/fork/helpers/redactForkUrl';
-import { scanForSecrets } from './fork-results-extract';
+import { resolveForkRpcUrl } from '../test/fork/helpers/forkRpcUrl.ts';
+import { redactForkError } from '../test/fork/helpers/redactForkUrl.ts';
+import { scanForSecrets } from './fork-results-extract.ts';
 
 // ---------------------------------------------------------------------------
 // Constants (public Ethereum mainnet contract addresses)

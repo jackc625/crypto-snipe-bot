@@ -81,9 +81,9 @@ process.env.SNIPE_COOLDOWN_MS = '0';
 process.env.DAILY_LOSS_PCT = '99';
 process.env.MAX_TOTAL_EXPOSURE = '1000';
 
-import { requireRealMainnetGate, FORK_ONLY_TEST_KEY } from './helpers/realMainnetGate';
-import { fenceThirdPartyHttp, type ThirdPartyHttpFence } from './helpers/thirdPartyHttpFence';
-import { resolveForkRpcUrl } from './helpers/forkRpcUrl';
+import { requireRealMainnetGate, FORK_ONLY_TEST_KEY } from './helpers/realMainnetGate.ts';
+import { fenceThirdPartyHttp, type ThirdPartyHttpFence } from './helpers/thirdPartyHttpFence.ts';
+import { resolveForkRpcUrl } from './helpers/forkRpcUrl.ts';
 
 const PROVIDER_URL = 'http://127.0.0.1:8545';
 const FORK_RPC = resolveForkRpcUrl();
@@ -164,13 +164,13 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         // every non-loopback axios request before any connection; the bot reads the refusal as the API
         // failing, as every live attempt did in that run, and takes its on-chain burn-check fallback.
         thirdPartyFence = fenceThirdPartyHttp((await import('axios')).default);
-        exitEngine = await import('../../src/exitEngine');
-        dbMod = await import('../../src/utils/db');
-        exitManager = await import('../../src/utils/exitManager');
-        chainRegistry = await import('../../src/chainRegistry');
-        bot = await import('../../src/bot');
-        detector = await import('../../src/anti-rug/detector');
-        registry = await import('../../src/anti-rug/registry');
+        exitEngine = await import('../../src/exitEngine.ts');
+        dbMod = await import('../../src/utils/db.ts');
+        exitManager = await import('../../src/utils/exitManager.ts');
+        chainRegistry = await import('../../src/chainRegistry.ts');
+        bot = await import('../../src/bot.ts');
+        detector = await import('../../src/anti-rug/detector.ts');
+        registry = await import('../../src/anti-rug/registry.ts');
 
         // Independent read-only handle to assert the DB row (the ground-truth
         // observable). Using a SEPARATE connection from the engine's singleton

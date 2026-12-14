@@ -28,9 +28,9 @@ import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { deflateSync } from 'node:zlib';
-import { REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild';
-import { fixedBug } from '../harness/fixedBug';
-import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, tempFolder } from './fixtures/childCase';
+import { REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, tempFolder } from './fixtures/childCase.ts';
 
 // ts-node start-up of the gate and its taxonomy import, plus one git call: a few seconds alone,
 // more under the full parallel run.

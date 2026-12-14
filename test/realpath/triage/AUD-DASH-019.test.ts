@@ -32,14 +32,14 @@
 
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, createTempDbFile, restartGraph, type Scenario } from '../harness/world';
-import { currentJobView, initialJobView, nextPoll } from '../../../dashboard/src/lib/emergencyJob';
-import { heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
-import { openEmergencyDash } from './fixtures/AUD-API-004-emergency';
-import { markBlocked, pressed } from './fixtures/AUD-API-019-job';
-import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
-import { callsOf, dashboardSource, nodesUnder, stringTextsUnder } from './fixtures/AUD-DASH-012-dashboard-source';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, createTempDbFile, restartGraph, type Scenario } from '../harness/world.ts';
+import { currentJobView, initialJobView, nextPoll } from '../../../dashboard/src/lib/emergencyJob.ts';
+import { heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { openEmergencyDash } from './fixtures/AUD-API-004-emergency.ts';
+import { markBlocked, pressed } from './fixtures/AUD-API-019-job.ts';
+import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
+import { callsOf, dashboardSource, nodesUnder, stringTextsUnder } from './fixtures/AUD-DASH-012-dashboard-source.ts';
 
 const GONE_MESSAGE = 'The job is no longer known to the bot (restarted?). Check positions.';
 
