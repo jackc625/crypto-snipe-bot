@@ -506,7 +506,50 @@ Plans:
 **Conventions**: D-NONCE-AUTHORITY-ALL (a dual-loaded `withNonceLock` would split the nonce authority, so the SAFE-03 guards must hold under ESM); D-STOP-THE-LINE (a money-path test that drops or changes outcome under Vitest 5 is investigated, never deleted to get green); D-FORK-REHEARSAL; D-EVIDENCE-BAR (the ESM runtime on the submission path is live-proven only at Phase 32); D-ROLLBACK (ts-node removed outright; no dual start command).
 **Operator decisions**: OD-4, OD-5, and OD-23 (strictness target) before Wave 2. OD-7 was decided at scoping (fallback if blocked: stay CommonJS with contracts still isolated). OD-13 is ruled in Phase 25 (D-10, card OD-13): Node 26 only (26.15.0 in `.nvmrc`); CI tests that one version, with no Node 24 leg.
 **Research flag**: Yes (ESM boot spike: dual ethers with the Flashbots bundle, gramjs subpaths, `import.meta.main`, `package.json#imports` with Vitest/knip/dependency-cruiser, Vitest 5 mocking under type stripping).
-**Plans**: TBD
+**Plans**: 16 plans
+
+Plans:
+**Wave 1**
+- [ ] 26-01-PLAN.md — Vitest 4 counts, Vitest 5
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 26-02-PLAN.md — Scripts inert on import (`recover-sell-ladys.ts` first); script Node floor as a first import
+- [ ] 26-03-PLAN.md — Two-stage shutdown in its own module, bot Node floor, contracts logger (D-14)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 26-04-PLAN.md — Test children start as `node <file>.ts`; ts-node added in one place
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 26-05-PLAN.md — Type fixes outside `test/realpath` (D-12 corrections apart)
+- [ ] 26-06-PLAN.md — Type fixes in `test/realpath`, no proof text touched
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 26-07-PLAN.md — `.ts` specifiers, type-only imports, strippable syntax, gramjs subpaths
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 26-08-PLAN.md — W1 gate (first full Vitest 5 run) and the committed count diff
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 26-09-PLAN.md — The switch: ES modules on plain node, TS 6 alias and TS 7, ts-node out, start-command docs
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 26-10-PLAN.md — Harness under ESM: rails, singleton proofs, two ethers copies
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 26-11-PLAN.md — Type check at zero, remaining tests, real-Node import smoke
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 26-12-PLAN.md — W2 gate with the Phase 24 register check; one-time SPEC checks
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 26-13-PLAN.md — Ctrl+C proof in both shells (operator); stop and start notes final
+- [ ] 26-14-PLAN.md — Rulings in the Decision Index; SPEC and tracking notes
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [ ] 26-15-PLAN.md — SHA-pinned read-only CI with the new steps; ESLint 10 with its baseline
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [ ] 26-16-PLAN.md — End-of-phase checks, operator fork run, findings batch (D-11)
 
 ### Phase 27: Domain Restructure & Runtime Seams
 **Goal**: `src/` is organized by domain and `src/utils/` is gone. The oversized files are split, with `bot.ts` dissolved last and no file over 400 lines, and dependency-cruiser enforces the architecture and the money-path rules. Imports are side-effect-free behind explicit `init()`, one config module is the only reader of `process.env`, poll loops cannot overlap, and a registry owns every timer. Oversized functions are decomposed; money-path ones only under OD-12.
