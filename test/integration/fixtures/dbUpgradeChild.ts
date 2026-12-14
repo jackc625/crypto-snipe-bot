@@ -8,27 +8,21 @@
 // exactly as `npm run db:upgrade -- <args>` does (it loads the script and calls its runCli(), which ends
 // the process with its own exit code) and, from the 'exit' event, prints the repo modules the run loaded:
 //   LOADED ["scripts/db-upgrade.ts", "src/utils/dbSchema.ts", ...]
-// (require.cache, repo-relative, node_modules left out), so the test can show it never loads
-// src/utils/db.ts.
+//   EVALUATED ["src/env/loadEnv.ts", ...]
+// LOADED is every repo module Node loaded (node_modules left out), so the test can show it never
+// loads src/utils/db.ts. Node loads the script's whole import graph before it runs any of it, so
+// EVALUATED lists the ones that had started to run by the exit: what a refusal let run. Both come from
+// test/helpers/recordLoads.ts.
 
 import * as fs from 'node:fs';
-import * as path from 'node:path';
+import { recordEvaluations, recordLoads, repoLoads } from '../../helpers/recordLoads.ts';
 
-const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
-const preloaded = new Set(Object.keys(require.cache));
+const loads = recordLoads();
+const evaluated = recordEvaluations(loads);
 
 process.on('exit', () => {
-    const loaded: string[] = [];
-    for (const file of Object.keys(require.cache)) {
-        if (preloaded.has(file)) continue;
-        const rel = path.relative(REPO_ROOT, file);
-        if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) continue;
-        const parts = rel.split(path.sep);
-        if (parts.includes('node_modules')) continue;
-        loaded.push(parts.join('/'));
-    }
-    loaded.sort();
-    fs.writeSync(1, `\nLOADED ${JSON.stringify(loaded)}\n`);
+    fs.writeSync(1, `\nLOADED ${JSON.stringify(repoLoads(loads).sort())}\n`);
+    fs.writeSync(1, `EVALUATED ${JSON.stringify(evaluated().sort())}\n`);
 });
 
 if (process.env.VITEST) {

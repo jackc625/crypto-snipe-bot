@@ -62,11 +62,17 @@ function walk(dir: string, out: string[]): void {
     }
 }
 
+/** One source text parsed on its own, for exportedNames. */
+export function parseSource(file: string, source: string): ts.SourceFile {
+    return ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+}
+
 function hasExportModifier(node: ts.Node): boolean {
     return ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
 }
 
-function exportedNames(sf: ts.SourceFile): Set<string> {
+/** The names a parsed module exports from its own declarations and export lists. */
+export function exportedNames(sf: ts.SourceFile): Set<string> {
     const names = new Set<string>();
     for (const s of sf.statements) {
         if (ts.isExportDeclaration(s) && s.exportClause && ts.isNamedExports(s.exportClause)) {

@@ -413,7 +413,7 @@ const MAIN_ENTRY_SUITE = 'SAFE-04 boot entry';
 const ENTRY_TEST_1 = `${MAIN_ENTRY_SUITE} > (1) starts the bot exactly once, only after the lock is held`;
 const ENTRY_TEST_4 = `${MAIN_ENTRY_SUITE} > (4) the boot entry imports nothing stateful and loads the bot only inside startBot`;
 const ENTRY_TEST_4_BASE = `${MAIN_ENTRY_SUITE} > (4) src/main.ts imports nothing stateful and loads the bot only inside startBot, after the lock`;
-const ENTRY_TEST_5 = `${MAIN_ENTRY_SUITE} > (5) src/bot.ts: the first statement is the direct-entry guard and require.main refuses`;
+const ENTRY_TEST_5 = `${MAIN_ENTRY_SUITE} > (5) src/bot.ts: the first statement is the direct-entry guard and import.meta.main refuses`;
 const ENTRY_TEST_6 = `${MAIN_ENTRY_SUITE} > (6) directEntry.ts imports only fs and path; neither boot file calls console`;
 // Plan 24-31 Task 2 (D-636): the boot entry also imports the older-build lock check and the database probe.
 const MAIN_LOCK_IMPORT =

@@ -6,7 +6,7 @@
 // scripts/preflight.ts and calls its runCli(), which ends the process with its own exit code) and, from
 // the 'exit' event, prints the modules the run loaded:
 //   LOADED ["src/utils/envNumber.ts", "node_modules/dotenv/lib/main.js", ...]
-// every require.cache entry added after this fixture started, repo-relative with forward slashes,
+// every file Node loaded after this fixture started (test/helpers/recordLoads.ts), repo-relative,
 // node_modules entries included (unlike test/integration/fixtures/loadedModulesProbe.ts), so a test
 // can assert that a settings failure stops before the Telegram client, the logger or the chain
 // registry is loaded.
@@ -16,21 +16,12 @@
 // in this process's own env before the CLI loads, the way an operator's stale .env line would.
 
 import * as fs from 'node:fs';
-import * as path from 'node:path';
+import { recordLoads, repoLoads } from '../../../helpers/recordLoads.ts';
 
-const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..', '..');
-const preloaded = new Set(Object.keys(require.cache));
+const loads = recordLoads();
 
 process.on('exit', () => {
-    const loaded: string[] = [];
-    for (const file of Object.keys(require.cache)) {
-        if (preloaded.has(file)) continue;
-        const rel = path.relative(REPO_ROOT, file);
-        if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) continue;
-        loaded.push(rel.split(path.sep).join('/'));
-    }
-    loaded.sort();
-    fs.writeSync(1, `\nLOADED ${JSON.stringify(loaded)}\n`);
+    fs.writeSync(1, `\nLOADED ${JSON.stringify(repoLoads(loads, { nodeModules: true }).sort())}\n`);
 });
 
 if (process.env.VITEST) {

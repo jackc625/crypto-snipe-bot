@@ -12,9 +12,10 @@
 //     DB_UPGRADE_NO_BACKUP_ROOT, never DB_UPGRADE_BAD_RUNTIME, and it loaded the floor helper.
 //   refuses: the same run, with the child reporting Node 24.21.0 through process.versions.node (the
 //     value the floor helper reads; fixtures/dbUpgradeOldNodeChild.ts), prints db-upgrade's refusal
-//     line with DB_UPGRADE_BAD_RUNTIME and exits 1, and by then it has loaded only the script, the env
-//     loader and the two floor modules: the floor call is the first work after the env loader, before any
-//     other import loads. (Plan 25-26: this replaced a read of the script's syntax tree, which the
+//     line with DB_UPGRADE_BAD_RUNTIME and exits 1, and by then only the env loader and the two floor
+//     modules have run: the floor call is the first work after the env loader, before any other import
+//     runs. (Plan 26-10: the script is an ES module, so Node reads its whole import graph first; the
+//     child's EVALUATED line says what ran.) (Plan 25-26: this replaced a read of the script's syntax tree, which the
 //     AC-37 source-text gate, test/unit/sourceTextGate.test.ts, refuses.)
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -95,9 +96,14 @@ describe('db-upgrade Node floor (AC-41)', () => {
         expect(loaded).toContain('scripts/db-upgrade.ts');
         expect(loaded).toContain('scripts/lib/nodeFloor.ts');
         expect(loaded).toContain('src/env/loadLegacyLogOrder.ts');
-        // Nothing but the script, its env loader (src/env/) and the two floor modules loaded before the refusal.
-        const allowed = ['scripts/db-upgrade.ts', 'scripts/lib/nodeFloor.ts', 'scripts/lib/requireNodeFloor.ts'];
-        const others = loaded.filter((m) => !allowed.includes(m) && !m.startsWith('src/env/'));
-        expect(others, `modules loaded before the refusal:\n${out}`).toEqual([]);
+        // Nothing but its env loader (src/env/) and the two floor modules ran before the refusal, not even
+        // the script's own body.
+        const evaluatedLine = r.stdout.split(/\r?\n/).find((l) => l.startsWith('EVALUATED '));
+        expect(evaluatedLine, `the child printed the modules that ran:\n${out}`).toBeDefined();
+        const evaluated = JSON.parse(evaluatedLine!.slice('EVALUATED '.length)) as string[];
+        const floor = ['scripts/lib/nodeFloor.ts', 'scripts/lib/requireNodeFloor.ts'];
+        expect(evaluated).toEqual(expect.arrayContaining([...floor, 'src/env/loadLegacyLogOrder.ts']));
+        const others = evaluated.filter((m) => !floor.includes(m) && !m.startsWith('src/env/'));
+        expect(others, `modules that ran before the refusal:\n${out}`).toEqual([]);
     });
 });

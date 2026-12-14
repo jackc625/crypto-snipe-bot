@@ -41,8 +41,8 @@
 //                         so one case's ledger can be read in isolation, its own child processes
 //                         included. It only chooses a ledger folder and decides no enforcement.
 //
-// A TypeScript child is started as `node <file>.ts ...` (plan 26-04): when the first argument ends in
-// .ts, TS_RUNNER is put in front of it. No caller names the runner; plan 26-10 deletes it.
+// A TypeScript child is started as `node <file>.ts ...` (plans 26-04 and 26-10): Node strips the types
+// itself, so the arguments go to Node exactly as the caller gave them.
 //
 // Child env, in order: every key of test/.env.test; then inheritedEnv; then only these OS
 // essentials copied from process.env: SystemRoot, ComSpec, PATHEXT, APPDATA, LOCALAPPDATA,
@@ -119,9 +119,6 @@ const RAILS_ENTRIES = Object.freeze({
     'setup-fork': path.join(RAILS_DIR, 'setup-fork.cjs'),
 });
 const CORE_PATH = path.join(RAILS_DIR, 'core.cjs');
-// The one place that knows what runs a .ts file. The ts-node bin finds the tsconfig from the script's
-// own folder, so a child may start in any cwd.
-const TS_RUNNER = Object.freeze([path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js'), '--transpile-only']);
 
 /** The committed inert sentinels (test/.env.test), parsed exactly as core.cjs parses them. */
 export function readSentinels(): Record<string, string> {
@@ -365,10 +362,9 @@ function buildPlan(cmd: string, args: string[], opts: SpawnRailedOptions): Plan 
     // Applied last: nothing above can remove or reorder the rails preload.
     env.NODE_OPTIONS = parts.join(' ');
 
-    const finalArgs = args[0]?.endsWith('.ts') ? [...TS_RUNNER, ...args] : args.slice();
     const timeoutMs = o.timeoutMs === undefined ? 60_000 : o.timeoutMs;
     if (!Number.isInteger(timeoutMs) || timeoutMs <= 0) refuse('timeoutMs', 'timeoutMs must be a positive integer');
-    return { file: process.execPath, args: finalArgs, cwd, env, timeoutMs, overridesDir };
+    return { file: process.execPath, args: args.slice(), cwd, env, timeoutMs, overridesDir };
 }
 
 function cleanup(dir: string | null): void {

@@ -2352,19 +2352,6 @@
     ]
   },
   {
-    "path": "test/rails/probes/duplicateLoadProbe.cjs",
-    "audited_sha": "ac4cd888c2b2f587e98226925fb2275c858c45d7",
-    "findings": "none",
-    "re_audit": [
-      {
-        "from_sha": "23a64617dca167976adc4645fed0e2c69e384820",
-        "to_sha": "ac4cd888c2b2f587e98226925fb2275c858c45d7",
-        "findings": "none",
-        "note": "Reviewed. Computes an alias path and requires it to prove the singleton guard; runs only as a railed child, and its one allowance in spawnSites is limited to a plain require."
-      }
-    ]
-  },
-  {
     "path": "test/rails/probes/notifierProdPathProbe.ts",
     "audited_sha": "069a30cfd29df9beedf5c2be86891c227cc6054b",
     "findings": "none",

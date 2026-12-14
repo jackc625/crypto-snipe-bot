@@ -255,20 +255,23 @@ describe('SAFE-04 boot entry', () => {
 
             // A real load of the boot entry brings in exactly the Node floor, the lock and the env loader
             // (its entry module and the loader itself): no config, database, notifier or logger, and not
-            // the bot.
+            // the bot. The record is in load order: the floor first, then the env loader, then the lock.
             const run = loadedWith(entry.file);
             expect(run.status, run.output).toBe(0);
-            expect(run.loaded.map((m) => m.file).sort()).toEqual([entry.file, nodeFloor.file, lock.file, envEntry.file, envLoader.file].sort());
+            expect(run.loaded.map((m) => m.file)).toEqual([entry.file, nodeFloor.file, envEntry.file, envLoader.file, lock.file]);
 
             // Only a start of the program reaches startBot, so where the bot is loaded is checked
-            // on the parsed entry: its one require() is inside the function given as startBot, and
-            // it names the module that exports startMultiChainBot.
-            const requires: ts.CallExpression[] = [];
+            // on the parsed entry: its one import() is inside the function given as startBot, and
+            // it names the module that exports startMultiChainBot. It has no require() to load with.
+            const dynamicImports: ts.CallExpression[] = [];
+            const requires: string[] = [];
             walk(entry.sf, (n) => {
-                if (isIdentifierCall(n, 'require')) requires.push(n);
+                if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword) dynamicImports.push(n);
+                if (ts.isIdentifier(n) && (n.text === 'require' || n.text === 'createRequire')) requires.push(n.getText(entry.sf));
             });
-            expect(requires.map((c) => resolveSpecifier(entry.file, (c.arguments[0] as ts.StringLiteral).text))).toEqual([bot.file]);
-            let scope: ts.Node = requires[0];
+            expect(requires).toEqual([]);
+            expect(dynamicImports.map((c) => resolveSpecifier(entry.file, (c.arguments[0] as ts.StringLiteral).text))).toEqual([bot.file]);
+            let scope: ts.Node = dynamicImports[0];
             while (!ts.isArrowFunction(scope) && !ts.isFunctionExpression(scope)) scope = scope.parent;
             const property = scope.parent;
             expect(ts.isPropertyAssignment(property) && property.name.getText(entry.sf)).toBe('startBot');
@@ -279,7 +282,7 @@ describe('SAFE-04 boot entry', () => {
     // A direct start is the one thing this cannot run (it would start the program), so the bot
     // module, found by the symbol it exports, is checked as parsed.
     it(
-        '(5) src/bot.ts: the first statement is the direct-entry guard and require.main refuses',
+        '(5) src/bot.ts: the first statement is the direct-entry guard and import.meta.main refuses',
         () => {
             const mods = src();
             const bot = moduleExporting(mods, 'startMultiChainBot');
@@ -294,9 +297,9 @@ describe('SAFE-04 boot entry', () => {
             expect(decl.importClause, first.getText(sf)).toBeUndefined();
             expect(resolveSpecifier(bot.file, (decl.moduleSpecifier as ts.StringLiteral).text), first.getText(sf)).toBe(guard.file);
 
-            // One require.main block: it ends the process with 1, names the boot entry to use, and
+            // One import.meta.main block: it ends the process with 1, names the boot entry to use, and
             // never starts the bot.
-            const blocks = sf.statements.filter((s): s is ts.IfStatement => ts.isIfStatement(s) && s.expression.getText(sf) === 'require.main === module');
+            const blocks = sf.statements.filter((s): s is ts.IfStatement => ts.isIfStatement(s) && s.expression.getText(sf) === 'import.meta.main');
             expect(blocks).toHaveLength(1);
             const calls: string[] = [];
             const strings: string[] = [];

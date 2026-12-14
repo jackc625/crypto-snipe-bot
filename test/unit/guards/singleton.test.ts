@@ -9,7 +9,7 @@ import * as path from 'path';
 
 import { REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild.ts';
 
-const PROBE = 'test/rails/probes/duplicateLoadProbe.cjs';
+const PROBE = 'test/rails/probes/duplicateLoadProbe.ts';
 const IS_WIN = process.platform === 'win32';
 const RESULT_LINE = /^(THREW|OTHER_ERROR|LOADED_TWICE|LOADED_ONCE|NOALIAS)\b.*$/m;
 const TEST_TIMEOUT_MS = 180_000;
@@ -78,19 +78,25 @@ interface DuplicateError {
     secondIdentity?: string;
 }
 
-function runProbe(mode: string, relPaths: string[], nodeOptions: string[] = []): { line: string; detail: string } {
+/** The probe's result line and, from mode single, the names the loaded modules registered (null when not printed). */
+function runProbe(mode: string, relPaths: string[], nodeOptions: string[] = []): { line: string; registered: string[] | null; detail: string } {
     const result = spawnRailedChild(process.execPath, [PROBE, mode, ...relPaths], { nodeOptions, timeoutMs: CHILD_TIMEOUT_MS });
     const line = result.stdout.match(RESULT_LINE)?.[0]?.trim() ?? '';
-    return { line, detail: `probe line: ${JSON.stringify(line)}; exit ${result.status}; stderr: ${result.stderr.slice(0, 2000)}` };
+    const names = result.stdout.match(/^REGISTERED (.*)$/m)?.[1];
+    const registered = names === undefined ? null : (JSON.parse(names) as string[]);
+    return { line, registered, detail: `probe line: ${JSON.stringify(line)}; exit ${result.status}; stderr: ${result.stderr.slice(0, 2000)}` };
 }
 
 describe('duplicate-load guard: normal boot shape', () => {
     it(
-        'plain Node: all four guarded modules load once each in one process, dependents first',
+        'plain Node: src/main.ts, then src/bot.ts, registers each of the six guarded modules exactly once',
         () => {
-            const paths = ['src/exitEngine.ts', 'src/anti-rug/detector.ts', 'src/utils/exitManager.ts', 'src/utils/nonceAuthority.ts'];
-            const { line, detail } = runProbe('single', paths);
+            // The boot order. The six modules follow by name, so a load of each after its dependents is
+            // shown to give back the copy the bot already has.
+            const paths = ['src/main.ts', 'src/bot.ts', ...GUARDED_MODULES.map((m) => m.relPath)];
+            const { line, registered, detail } = runProbe('single', paths);
             expect(line, detail).toBe('LOADED_ONCE');
+            expect(registered, detail).toEqual(['antiRugDetector', 'antiRugRegistry', 'chainStop', 'exitEngine', 'exitManager', 'nonceAuthority']);
         },
         TEST_TIMEOUT_MS,
     );
@@ -157,8 +163,12 @@ describe.each(GUARDED_MODULES)('duplicate-load guard: $name', (mod) => {
     it(
         'plain Node: one normal load is not refused',
         () => {
-            const { line, detail } = runProbe('single', [mod.relPath]);
+            const { line, registered, detail } = runProbe('single', [mod.relPath]);
             expect(line, detail).toBe('LOADED_ONCE');
+            expect(
+                registered?.filter((name) => name === mod.name),
+                detail,
+            ).toEqual([mod.name]);
         },
         TEST_TIMEOUT_MS,
     );
@@ -190,9 +200,9 @@ describe.each(GUARDED_MODULES)('duplicate-load guard: $name', (mod) => {
 
     // closes-finding: AUD-TX-004 (rail test, RED proof row 22 of red-proofs/INDEX.md; re-run by 23-14 as 23-14-1-singleton-guard.txt)
     it(
-        'plain Node: delete require.cache and reload is refused',
+        'plain Node: a ?query re-import of the same file is refused',
         () => {
-            const { line, detail } = runProbe('cache', [mod.relPath]);
+            const { line, detail } = runProbe('query', [mod.relPath]);
             expect(line, detail).toBe(`THREW SINGLETON_DUPLICATE ${realAbs}`);
         },
         TEST_TIMEOUT_MS,

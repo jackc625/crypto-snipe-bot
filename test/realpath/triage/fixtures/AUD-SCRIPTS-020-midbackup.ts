@@ -17,12 +17,11 @@
 // argument, output or result of the script (its backup, its locks and the database are real), so it
 // mocks nothing; it only chooses when the script continues.
 
-import * as fsNs from 'node:fs';
+// The default import is the fs module object itself. The script's own `import * as fs` sees the wrapper
+// set on it only after syncBuiltinESMExports().
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 
-// The fs module object itself (not a compiled namespace copy), so the script's own `import * as fs`
-// sees the wrapper.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const fs = require('fs') as typeof fsNs;
 const realWriteSync = fs.writeSync;
 const PAUSE_LIMIT_MS = 120_000;
 
@@ -62,6 +61,7 @@ function pauseUntilResumed(): void {
     }
     return written;
 };
+syncBuiltinESMExports();
 
 async function run(): Promise<void> {
     const { runCli } = await import('../../../../scripts/db-upgrade.ts');
