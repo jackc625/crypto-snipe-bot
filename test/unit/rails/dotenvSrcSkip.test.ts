@@ -169,6 +169,8 @@ describe('dotenv gate at the reachable sites (SAFE-02 src layer, D-01)', () => {
         const entries = takeCaseLedger(ledgerRunId);
         // 0 or 1 is a finished preflight report; 2 is an uncaught throw and null a timeout.
         expect([0, 1]).toContain(result.status);
+        // The report was printed: exit 0 or 1 alone would also fit a child that ran nothing (plan 26-04).
+        expect(result.stdout + result.stderr).toMatch(/\b(PASS|FAIL)\s+\w/);
         expect(count(entries, 'worker-start')).toBeGreaterThanOrEqual(1);
         expect(count(entries, 'env-read-blocked')).toBe(0);
         expectNoOutsideReach(entries);

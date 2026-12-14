@@ -235,6 +235,8 @@ describe('SAFE-04 single-instance process lock (real holder processes)', () => {
                 expect(r.status, `${script[0]}: ${output}`).not.toBeNull();
                 if (script[0] === 'scripts/preflight.ts') {
                     expect(r.status, script[0]).toBeLessThan(2);
+                    // It reached its report: the exit code alone would also fit a child that ran nothing.
+                    expect(output).toMatch(/\b(PASS|FAIL)\s+\w/);
                 } else {
                     // The holder runs no dashboard, so pause and resume take their defined
                     // "could not reach the dashboard" path (exit 2).

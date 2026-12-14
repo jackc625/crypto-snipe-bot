@@ -44,6 +44,9 @@ function runPreflight(extraEnv: Record<string, string> = {}): CliResult {
     return spawnRailedChild(process.execPath, ['scripts/preflight.ts'], { envOverrides: extraEnv });
 }
 
+// A printed check result. Exit 0 or 1 alone would also fit a child that ran nothing (plan 26-04).
+const REPORT_LINE = /\b(PASS|FAIL)\s+\w/;
+
 // Each subprocess test starts the real CLI (11-13 s under the full parallel run, 60 s kill limit per
 // child); Test 4 starts two, so this file cannot live on the project's 15 s default test timeout.
 describe('npm run preflight CLI (OPS-LIVE-10)', { timeout: 150_000 }, () => {
@@ -58,6 +61,7 @@ describe('npm run preflight CLI (OPS-LIVE-10)', { timeout: 150_000 }, () => {
         expect(result.status).not.toBeNull();
         expect(result.status).toBeGreaterThanOrEqual(0);
         expect(result.status).toBeLessThan(2);
+        expect(result.stdout + result.stderr).toMatch(REPORT_LINE);
     });
 
     it('Test 2: subprocess emits structured FAIL log lines when ENABLED_CHAINS includes a chain with an unreachable RPC', () => {
@@ -108,7 +112,9 @@ describe('npm run preflight CLI (OPS-LIVE-10)', { timeout: 150_000 }, () => {
         const passCombined = passResult.stdout + passResult.stderr;
         const failCombined = failResult.stdout + failResult.stderr;
 
-        // Neither run produced the bot-startup observable lines.
+        // Both runs reached their report, and neither produced the bot-startup observable lines.
+        expect(passCombined).toMatch(REPORT_LINE);
+        expect(failCombined).toMatch(REPORT_LINE);
         expect(passCombined).not.toMatch(/Starting multi-chain bot|Multi-chain bot fully started/);
         expect(failCombined).not.toMatch(/Starting multi-chain bot|Multi-chain bot fully started/);
     });
