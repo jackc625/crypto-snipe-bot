@@ -199,12 +199,13 @@ describe('Phase 19 — triggerAntiRugExit bridge', () => {
         executeFullSellMock.mockResolvedValue(true);
 
         const ctx = buildCtx({ liveExecute: true });
+        const position = { kind: 'trade' as const, tradeId: 44 };
         await triggerAntiRugExit(
             ctx as Parameters<typeof triggerAntiRugExit>[0],
             V2_DEX as Parameters<typeof triggerAntiRugExit>[1],
             '0xToken00000000000000000000000000000000T03',
             null,
-            44,
+            position,
             makeEvaluation({ lpPct: 75, dest: '0xbad', sellSimPct: null, v2Pct: 88 }),
         );
 
@@ -220,7 +221,7 @@ describe('Phase 19 — triggerAntiRugExit bridge', () => {
         expect(args[2]).toBe('0xToken00000000000000000000000000000000T03'); // tokenAddress
         expect(args[3]).toBe(null); // feeTier
         expect(args[4]).toBe('anti-rug'); // reason
-        expect(args[5]).toBe(44); // tradeId
+        expect(args[5]).toBe(position); // the position, passed on unchanged
         const reasonDetail = args[6] as string;
         expect(reasonDetail).toContain('LP removed 75% by 0xbad');
         // Falls back to v2ReservePctBelow when sellSim is null
