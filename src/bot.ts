@@ -72,6 +72,7 @@ import {
     resolveHeldIntentLanded,
     getIntentPoolForTrade,
     UNRESOLVED_INTENT_STATES,
+    closeDb,
 } from './utils/db';
 import type { BuyIntentRow, ClosedSellRecord, InsertTradeParams, IntentSignedHash } from './utils/db';
 import type { BroadcastHandle, FinalityHandler, SignedAttempt } from './utils/mevStrategies/types';
@@ -6832,7 +6833,6 @@ function runShutdownCleanup(resources: ShutdownResources, graceMs: number, b: Sh
 
     const closeAndExit = (): void => {
         // Close database
-        const { closeDb } = require('./utils/db');
         log.info({ op: 'shutdown.db' }, 'Closing database');
         closeDb();
 
