@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 26
 current_phase_name: Toolchain & ESM
 status: executing
-stopped_at: Completed 26-06-PLAN.md
-last_updated: "2026-12-14T22:30:28.155Z"
+stopped_at: Completed 26-07-PLAN.md
+last_updated: "2026-12-14T22:51:34.111Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 26 execution started
-state_head: 71b524f1870f214f41d79fe55a5ed753076412ef
+state_head: 9f4a40de1c57ac302c5bb97d8b558dbbb1138714
 progress:
   total_phases: 11
   completed_phases: 4
   total_plans: 135
-  completed_plans: 125
+  completed_plans: 126
   percent: 36
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-10 at the Phase 25 transition; Phase 
 ## Current Position
 
 Phase: 26 (Toolchain & ESM) — EXECUTING
-Plan: 7 of 16
+Plan: 8 of 16
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 26 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -251,11 +251,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 26 P04 | 15min | 2 tasks | 102 files |
 | Phase 26 P05 | 8min | 2 tasks | 21 files |
 | Phase 26 P06 | 11min | 2 tasks | 26 files |
+| Phase 26 P07 | 18min | 2 tasks | 690 files |
 
 ## Session
 
-**Last session:** 2026-12-14T22:30:26.871Z
-**Stopped at:** Completed 26-06-PLAN.md
+**Last session:** 2026-12-14T22:51:32.779Z
+**Stopped at:** Completed 26-07-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -411,6 +412,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 26]: 26-05: the canSnipe stubs in botWiring, pauseFlow and inclusionReconciliation compare the amount with the cap they are given, and the reservation forwards to them
 - [Phase 26]: v2Dex() in test/realpath/harness narrows a scenario's DEX to V2 and throws on any other type; it imports types only (26-06)
 - [Phase 26]: The capture test keeps its bigint above 2^53: the real upsert gets a wider parameter type, not a smaller value (26-06)
+- [Phase 26]: 26-07: every relative specifier names its .ts file (a folder import names index.ts) and an all-types import is import type; tsconfig.bot.json and tsconfig.fork24.json are gone and tsconfig.json has noEmit
+- [Phase 26]: 26-07: singleton.test.ts imports its casing aliases as literals cast to string and the spawn-site gate reads a literal through such a cast, so the gate needs no exemption
+- [Phase 26]: 26-07: CI's tsconfig.bot.json type-check step (test.yml lines 110-111) fails until 26-15 removes it; do not push before that
 
 ### Blockers
 None
