@@ -120,6 +120,23 @@ Downstream agents MUST read `26-SPEC.md` before planning or implementing. Requir
 ### UI safety gate (operator, 2026-12-14, at `/gsd-plan-phase 26`)
 - **D-13 [informational]:** The gate blocked planning because the phase goal contains the word "dashboard" (the line that the dashboard must pass the TypeScript 7 type check). Operator's answer: "Plan without UI-SPEC (Recommended)". No dashboard screen is designed or changed in this phase. Same ruling as D-253 and D-632 in Phase 24.
 
+### Rulings from research (operator, 2026-12-14, at `/gsd-plan-phase 26`; evidence in 26-RESEARCH.md "Conflicts with settled items")
+- **D-14 (contracts deploy command; amends AC-30 and the contracts/ out-of-scope line):** `contracts/scripts/deploy-honeypot-checker.ts` stops importing `../../src/utils/logger` and creates its own pino logger with the same settings (level from `LOG_LEVEL` or `info`, ISO time, no base fields, the same `module` child field). Operator's answer: "Fix that one file (Recommended)".
+  - Why: with `"type": "module"` at the root, the command `cd contracts && npx ts-node scripts/deploy-honeypot-checker.ts <chain>` fails with `ERR_REQUIRE_ESM`, and no CI step would catch it.
+  - Nothing else under `contracts/` changes except CI pins in the workflow. `pino` is not a dependency of `contracts/`; it resolves from the root `node_modules` today and still does. The deploy logic is untouched.
+  - The command keeps its `npx ts-node` form, so the places that name it go on AC-49's allow-list with this reason.
+- **D-15 (TOOL-F1 re-check):** Keep both compilers: TypeScript 7 for the type-check gate, the TypeScript 6 alias for lint and the compiler-API consumers. Operator's answer: "Keep both (Recommended)".
+  - Basis: typescript-eslint 8.76.0 still declares `typescript >=4.8.4 <6.1.0`. Its TypeScript 7 support is an opt-in experimental mode that needs the unreleased 7.1.
+  - AC-23's removal note names issue #10940 (open). #12518 is closed and points there.
+- **D-16 (ethers types; reading of NAC-06):** One `paths` entry in the root tsconfig points the type checker at one set of `ethers` typings for both builds. Operator's answer: "One tsconfig line (Recommended)".
+  - It is not a cast or a suppression, and Node ignores it at run time. It carries a comment with the reason and the removal point: Phase 29 (DEPS-05), when the Flashbots library is replaced. No other `paths` entry is covered by this ruling.
+- **D-17 (SPEC readings):** Operator's answer: "Record all four (Recommended)".
+  1. AC-61: Node older than 22.18 can't open a `.ts` file, so it refuses to start with Node's own error and a non-zero exit, without naming 26.15.0. From 22.18 up to the floor, the bot's own message names 26.15.0.
+  2. AC-47: "unedited" means no change to assertions, titles or setup in the two-stage shutdown tests. Their import paths and the two type errors at lines 169-170 may change.
+  3. AC-27: test children that load no bot code stay as they are, including `childProbe.cjs` and `ledgerPidReuseProbe.cjs`, which test the CommonJS rail itself. Children that load `src/` or register ts-node become `.ts` files. Every `-r`, `--import` and `--loader` is still refused.
+  4. AC-28: the Node version check runs first, then the env loader. No stateful module loads before the lock.
+- **Correction to D-05 (fact, measured 2026-12-14):** today's D-07 `restrict-plus-operands` entry does not match `strictTypeChecked`. ESLint replaces a preset's options instead of merging them, so the entry turns four of the preset's checks off. The entry must write out all of the preset's options to meet NAC-05.
+
 ### Claude's Discretion
 - Where the two-stage SIGINT/SIGTERM state machine moves so the Ctrl+C entry can load it without `src/bot.ts`. It sits around lines 6674–6830 of the 7,147-line file today. AC-47 bounds the move: verbatim, identical function body, existing handler tests unedited. This moves a function, not a file, so the SPEC's "Phase 26 moves no file" edge dismissal holds. Confirm census site locations are unaffected.
 - How `src/main.ts` loads the bot after the lock under ESM, either dynamic `import()` or `require(esm)` through `createRequire`. Lock-before-bot-evaluation (AC-28) and the `observeStart` failure escalation must hold.
@@ -137,6 +154,8 @@ Downstream agents MUST read `26-SPEC.md` before planning or implementing. Requir
   - R9, R10, AC-45, AC-48, AC-51: D-07's conditional fallback, plus D-06's pass rule under AC-46.
   - R12 and AC-56: D-11.
   - NAC-05: the allowed differences are OD-4 (with D-09's reason rule), OD-5 and D-10.
+  - AC-30 and the contracts/ out-of-scope line: D-14. R4 and AC-23: D-15 (issue #10940). NAC-06: D-16. AC-61, AC-47, AC-27 and AC-28: D-17.
+- REQUIREMENTS TOOL-F1: D-15.
 - ROADMAP Operator Decision Index and `.planning/audit/decisions/` cards:
   - OD-23 target ruled per D-03.
   - OD-4 ruled per the SPEC plus D-09.
