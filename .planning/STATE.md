@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 26
 current_phase_name: Toolchain & ESM
 status: executing
-stopped_at: Completed 26-03-PLAN.md
-last_updated: "2026-12-14T21:48:48.650Z"
+stopped_at: Completed 26-04-PLAN.md
+last_updated: "2026-12-14T22:05:31.106Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 26 execution started
-state_head: 265208cb9b18c1e96bac6e3058cff8ea4e1eb129
+state_head: 88b873b62b3fe2b0bc4f88171b83ed19000e8e7b
 progress:
   total_phases: 11
   completed_phases: 4
   total_plans: 135
-  completed_plans: 122
+  completed_plans: 123
   percent: 36
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-10 at the Phase 25 transition; Phase 
 ## Current Position
 
 Phase: 26 (Toolchain & ESM) — EXECUTING
-Plan: 4 of 16
+Plan: 5 of 16
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 26 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -248,11 +248,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 26 P01 | 14 min | 2 tasks | 7 files |
 | Phase 26 P02 | 12 min | 3 tasks | 54 files |
 | Phase 26 P03 | 7 min | 3 tasks | 13 files |
+| Phase 26 P04 | 15min | 2 tasks | 102 files |
 
 ## Session
 
-**Last session:** 2026-12-14T21:48:47.385Z
-**Stopped at:** Completed 26-03-PLAN.md
+**Last session:** 2026-12-14T22:05:29.408Z
+**Stopped at:** Completed 26-04-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -402,6 +403,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 26]: 26-02: the script Node floor is the side-effect import scripts/lib/requireNodeFloor.ts, which names the tool from process.argv[1]; a new script that needs the floor imports it first (second after the env loader) and adds a table row
 - [Phase 26]: 26-03: src/main.ts imports the bot's Node floor first (src/guards/nodeFloor.ts, 26.15.0 by major, minor and patch; pre-release and unreadable versions refused) and the env loader second
 - [Phase 26]: 26-03: the two-stage shutdown is src/twoStageShutdown.ts, moved verbatim; bot.ts re-exports it and closes the database through its static import, so in-process boot tests assert shutdown.complete and exit 0
+- [Phase 26]: Test children start as node <file>.ts; TS_RUNNER in test/rails/spawnRailedChild.ts is the one line that adds ts-node, and 26-10 deletes it
+- [Phase 26]: spawnRailedChild refuses npx and every flag that loads code, including the underscore loader spelling and the config-file flags
 
 ### Blockers
 None

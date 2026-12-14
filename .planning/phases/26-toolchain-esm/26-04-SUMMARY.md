@@ -106,7 +106,7 @@ status: complete
 - `TS_RUNNER` in `test/rails/spawnRailedChild.ts` holds the ts-node bin and `--transpile-only`. It is put in front of a first argument that ends in `.ts`. 26-10 deletes it.
 - The spawner is stricter. It refuses `-r`, `--require`, `--import`, `--loader`, `--experimental-loader`, the config-file flags and `npx`. Every other limit is unchanged, and NODE_OPTIONS is still applied last.
 - The `node -e` children that registered ts-node are three small fixture files, and `moduleScopeDb.cjs` is `moduleScopeDb.ts`.
-- 18 child fixtures and probes were converted: they load `src/`, `scripts/` or `core.cjs` with `import()` or `createRequire`.
+- 17 existing child fixtures and probes were converted: they load `src/`, `scripts/` or `core.cjs` with `import()` or `createRequire`.
 
 Test results, all on Node 26.15.0:
 
@@ -145,8 +145,8 @@ Four cases would have: `preflightCli.test.ts` Tests 1 and 4, `dotenvSrcSkip.test
 - `test/rails/probes/moduleScopeDb.ts` - replaces the .cjs probe
 - `test/unit/rails/fixtures/ledgerRunChild.ts`, `test/integration/fixtures/resolveDbPathChild.ts`, `test/realpath/triage/fixtures/dbPathAnchorChild.ts` - replace the `node -e` scripts
 - `scripts/check-real-db-migration.ts` - its preflight child
-- About 60 test files - the call form
-- 18 fixtures and probes - `import()` and `createRequire`
+- 53 test files - the call form
+- 17 existing fixtures and probes - `import()` and `createRequire`
 
 ## Decisions Made
 
