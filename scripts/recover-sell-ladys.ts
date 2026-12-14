@@ -90,7 +90,12 @@ async function main(): Promise<void> {
     console.log('Etherscan: https://etherscan.io/tx/' + stx.hash);
 }
 
-main().catch((err) => {
-    console.error('SELL FAILED:', err && (err as Error).message ? (err as Error).message : err);
-    process.exit(1);
-});
+/** Runs the sell as a command. Importing this file runs nothing: it signs a real mainnet sell. */
+export function runCli(): void {
+    main().catch((err) => {
+        console.error('SELL FAILED:', err && (err as Error).message ? (err as Error).message : err);
+        process.exit(1);
+    });
+}
+
+if (require.main === module) runCli();
