@@ -64,7 +64,7 @@ let wsModuleCache: WsModule | null = null;
  */
 function wsModule(): WsModule {
     if (wsModuleCache === null) {
-        const fromHere = createRequire(__filename);
+        const fromHere = createRequire(import.meta.filename);
         wsModuleCache = createRequire(fromHere.resolve('ethers'))('ws') as WsModule;
     }
     return wsModuleCache;

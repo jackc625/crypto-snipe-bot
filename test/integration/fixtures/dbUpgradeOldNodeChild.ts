@@ -20,7 +20,7 @@ if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) {
 }
 Object.defineProperty(process.versions, 'node', { value: version, enumerable: true, configurable: true });
 process.argv.splice(2, 1);
-process.argv[1] = path.resolve(__dirname, '..', '..', '..', 'scripts', 'db-upgrade.ts');
+process.argv[1] = path.resolve(import.meta.dirname, '..', '..', '..', 'scripts', 'db-upgrade.ts');
 
 async function run(): Promise<void> {
     await import('./dbUpgradeChild.ts');

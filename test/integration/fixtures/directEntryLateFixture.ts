@@ -2,4 +2,4 @@
 import './importMarker.ts';
 import { refuseIfDirectEntry } from '../../../src/guards/directEntry.ts';
 
-refuseIfDirectEntry(__filename);
+refuseIfDirectEntry(import.meta.filename);

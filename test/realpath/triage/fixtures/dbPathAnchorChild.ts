@@ -12,7 +12,7 @@
 
 import * as path from 'node:path';
 
-const DB_MODULE = path.resolve(__dirname, '..', '..', '..', '..', 'src', 'utils', 'db.ts');
+const DB_MODULE = path.resolve(import.meta.dirname, '..', '..', '..', '..', 'src', 'utils', 'db.ts');
 
 function result(value: Record<string, unknown>): void {
     console.log(`RESULT ${JSON.stringify(value)}`);

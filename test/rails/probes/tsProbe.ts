@@ -4,7 +4,7 @@
 
 import { createRequire } from 'node:module';
 
-const core = createRequire(__filename)('../core.cjs') as { railsStatus(): { installed: boolean; mode: string | null } };
+const core = createRequire(import.meta.filename)('../core.cjs') as { railsStatus(): { installed: boolean; mode: string | null } };
 
 const st = core.railsStatus();
 process.stdout.write(JSON.stringify({ tsProbe: true, installed: st.installed, mode: st.mode }) + '\n');

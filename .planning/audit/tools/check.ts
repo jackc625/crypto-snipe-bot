@@ -4954,6 +4954,6 @@ function selfTest(io: Io): number {
     return ok ? 0 : 1;
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     process.exitCode = run(process.argv.slice(2));
 }

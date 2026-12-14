@@ -18,7 +18,7 @@ import { createRequire } from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-const core = createRequire(__filename)('../core.cjs') as {
+const core = createRequire(import.meta.filename)('../core.cjs') as {
     railsStatus(): { dbWrapperInstalled: boolean };
     addProtectedRoot(dir: string): void;
 };

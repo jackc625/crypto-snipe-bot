@@ -947,7 +947,7 @@ function buildBackup(opts: BuildOptions): BuildResult {
                 head_at_backup: head,
                 node: process.version,
                 node_abi: process.versions.modules,
-                script_sha256: hashFile(__filename),
+                script_sha256: hashFile(import.meta.filename),
                 inventory_check: inv.check,
                 torn_check: { files_compared: presentPaths.length, equal: true },
             },
@@ -1121,7 +1121,7 @@ function expectBuildFailure(opts: BuildOptions, want: (r: string) => boolean, wa
 
 function selfCheck(): number {
     const selfRoot = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'backup-state-selfcheck-')));
-    const repoOfScript = path.resolve(__dirname, '..');
+    const repoOfScript = path.resolve(import.meta.dirname, '..');
     if (isInside(selfRoot, repoOfScript) || oneDriveRoots().some((od) => isInside(selfRoot, od))) {
         console.error(`self-check temp root ${selfRoot} is inside the repo or OneDrive; refusing`);
         removeOwnTree(selfRoot);
@@ -1478,4 +1478,4 @@ export function runCli(): void {
     }
 }
 
-if (require.main === module) runCli();
+if (import.meta.main) runCli();

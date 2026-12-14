@@ -323,7 +323,7 @@ function main(): void {
     }
     if (!base || !reportPath || !outPath) usage('--base, --report and --out are required');
 
-    const repo = findRepoRoot(__dirname);
+    const repo = findRepoRoot(import.meta.dirname);
     const report = JSON.parse(fs.readFileSync(reportPath, 'utf8')) as { testResults?: ReportFile[] };
     const byFile = new Map<string, ReportFile>();
     for (const t of report.testResults || []) {

@@ -4164,7 +4164,7 @@ const EXPECT: Record<string, Expect> = {
 };
 
 /** The repo's node_modules (scripts/ is one level below the repo root; trap 2). */
-const REPO_NODE_MODULES = path.resolve(__dirname, '..', 'node_modules');
+const REPO_NODE_MODULES = path.resolve(import.meta.dirname, '..', 'node_modules');
 
 /** The Phase 22 analysis fixtures (31 cases), unchanged apart from the node_modules depth. */
 function analysisSelfTest(): { failed: number; total: number } {
@@ -4253,7 +4253,7 @@ function analysisSelfTest(): { failed: number; total: number } {
 // ---------------------------------------------------------------------------
 
 /** The repo root: scripts/ is one level below it. */
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 
 function gateMain(root: string): number {
     const res = gateOnRoot(root);
@@ -4289,7 +4289,7 @@ function main(argv: string[]): number {
     return gateMain(REPO_ROOT);
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     try {
         process.exitCode = main(process.argv.slice(2));
     } catch (e) {

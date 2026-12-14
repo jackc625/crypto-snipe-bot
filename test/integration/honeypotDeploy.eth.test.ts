@@ -30,7 +30,7 @@ describe('HONEY-03: HoneypotChecker deployed on ETH', () => {
         resolvedAddress = CHAIN_TEMPLATES.eth.defaultHoneypotCheckerAddress;
     });
 
-    const ignitionPath = path.resolve(__dirname, '../../contracts/ignition/deployments/chain-1/deployed_addresses.json');
+    const ignitionPath = path.resolve(import.meta.dirname, '../../contracts/ignition/deployments/chain-1/deployed_addresses.json');
     // 25-REVIEW IN-73: the committed record is required (fail closed, as 25-06 made the fork files);
     // a moved or missing record fails here instead of turning the drift check into a quiet skip.
     it('the committed Ignition deployment record exists', () => {

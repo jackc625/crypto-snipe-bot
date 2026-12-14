@@ -21,7 +21,7 @@
 
 import { createRequire } from 'node:module';
 
-const core = createRequire(__filename)('../core.cjs') as {
+const core = createRequire(import.meta.filename)('../core.cjs') as {
     railsStatus(): { envBlockInstalled: boolean };
     readLedger(): Array<{ kind: string }>;
 };

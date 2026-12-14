@@ -1358,7 +1358,7 @@ const EXPECT: Record<string, Expect> = {
 };
 
 function selfTest(): number {
-    const repoNm = path.resolve(__dirname, '..', '..', '..', 'node_modules');
+    const repoNm = path.resolve(import.meta.dirname, '..', '..', '..', 'node_modules');
     if (!fs.existsSync(path.join(repoNm, 'ethers', 'package.json'))) {
         console.error(`self-test: ethers types not found under ${repoNm}`);
         return 2;
@@ -1440,7 +1440,7 @@ function main(argv: string[]): number {
     return problems.length ? 1 : 0;
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     try {
         process.exitCode = main(process.argv.slice(2));
     } catch (e) {

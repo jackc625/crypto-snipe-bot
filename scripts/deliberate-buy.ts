@@ -39,7 +39,7 @@ function main(): void {
     const args = process.argv.slice(2);
     if (args.length !== 3) usage(`expected exactly 3 arguments <chain> <tokenAddress> <amountEth>, got ${args.length}`);
     const [chain, token, amount] = args;
-    const root = path.resolve(__dirname, '..');
+    const root = path.resolve(import.meta.dirname, '..');
     const tsNodeBin = path.join(root, 'node_modules', 'ts-node', 'dist', 'bin.js');
     const mainEntry = path.join(root, 'src', 'main.ts');
     const child = spawn(process.execPath, [tsNodeBin, mainEntry, '--deliberate-buy', '--chain', chain, '--token', token, '--amount', amount], {
@@ -63,4 +63,4 @@ export function runCli(): void {
     main();
 }
 
-if (require.main === module) runCli();
+if (import.meta.main) runCli();

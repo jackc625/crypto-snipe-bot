@@ -973,7 +973,7 @@ function main(): void {
     console.log(`capture-baselines: wrote nine files to ${outDir}`);
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     try {
         main();
     } catch (e) {

@@ -241,7 +241,7 @@ function html(text: string): string {
 
 it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database until Ctrl+C (operator-only)', { timeout: 24 * 60 * 60 * 1000 }, async () => {
     for (const dir of removeStaleFolders()) say(`removed a temp database folder an earlier run left behind: ${dir}`);
-    const distIndex = path.resolve(__dirname, '../../../dashboard/dist/index.html');
+    const distIndex = path.resolve(import.meta.dirname, '../../../dashboard/dist/index.html');
     if (!fs.existsSync(distIndex)) throw new Error(`seeded dashboard: ${distIndex} is missing: build the dashboard first (npm --prefix dashboard run build)`);
     const bundle = /assets\/(index-[A-Za-z0-9_-]+\.js)/.exec(fs.readFileSync(distIndex, 'utf8'))?.[1] ?? '(no bundle named in index.html)';
 

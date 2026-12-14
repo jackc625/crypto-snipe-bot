@@ -110,7 +110,7 @@ const WETH = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
 // settled block) the REAL buy path can land against. Hand-picked safe +
 // tradeable + V2 (the deliberate path is V2-only — executeDeliberateBuy takes a
 // DexConfigV2).
-const LADYS_FIXTURE = path.resolve(__dirname, 'fixtures/realLaunches/eth-v2-tp.json');
+const LADYS_FIXTURE = path.resolve(import.meta.dirname, 'fixtures/realLaunches/eth-v2-tp.json');
 
 interface LaunchFixture {
     slug: string;

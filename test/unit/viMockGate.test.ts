@@ -12,7 +12,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { checkViMockPaths, collectSourceFiles, type Violation } from '../../scripts/check-vi-mock-paths.ts';
 
-const REPO_ROOT = path.resolve(__dirname, '..', '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
 const FIXTURE_DIR = path.join(REPO_ROOT, 'test', 'fixtures', 'viMockGate');
 const FIXTURE_FILES = [
     'broken-relative.fixture.ts',

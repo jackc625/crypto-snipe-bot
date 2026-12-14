@@ -86,7 +86,7 @@ import { isSecretSettingName } from '../src/utils/envNumber.ts';
 
 class UsageError extends Error {}
 
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const BASELINE_REL = '.planning/phases/24-capital-safety-fixes/24-BASELINE.json';
 const WORK_PREFIX = 'r9-work-';
 /**
@@ -2303,7 +2303,7 @@ async function selfTest(): Promise<number> {
     return pass ? 0 : 1;
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     cli(process.argv.slice(2)).then(
         (code) => {
             process.exitCode = code;

@@ -64,7 +64,7 @@ import { killProcessTree, spawnRailedChildAsync, watchProcessTree, type ProcessT
 import { openDatabaseExclusively } from '../../../../src/utils/processLock.ts';
 
 const ENTRY = 'test/realpath/triage/fixtures/deliberateLauncherEntry.ts';
-const FORWARD_SEAM = path.resolve(__dirname, 'launcherForwardSeam.cjs');
+const FORWARD_SEAM = path.resolve(import.meta.dirname, 'launcherForwardSeam.cjs');
 /** The chain every launcher world runs on (AUD-EXIT-044: the boot refuses base and arb). */
 const LAUNCHER_CHAIN = 'eth';
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');

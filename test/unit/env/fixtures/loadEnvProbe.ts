@@ -35,7 +35,7 @@ import * as path from 'path';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const core = require('../../../rails/core.cjs') as { railsStatus(): { envBlockInstalled: boolean } };
 
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..', '..');
 
 const VITEST_CASES: Readonly<Record<string, string | undefined>> = { unset: undefined, empty: '', '0': '0', abc: 'abc', true: 'true' };
 const WATCHED = ['FAKE_ENV_PROBE_KEY', 'LOG_LEVEL'] as const;

@@ -12,7 +12,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
 
-const DASHBOARD_SRC = path.resolve(__dirname, '..', '..', '..', '..', 'dashboard', 'src');
+const DASHBOARD_SRC = path.resolve(import.meta.dirname, '..', '..', '..', '..', 'dashboard', 'src');
 
 /** One dashboard source file, parsed (path relative to dashboard/src, e.g. 'pages/ChainControls.tsx'). */
 export interface DashboardSource {

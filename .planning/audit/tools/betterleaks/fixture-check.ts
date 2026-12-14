@@ -111,7 +111,7 @@ import * as cp from 'child_process';
 // Constants and paths
 // ---------------------------------------------------------------------------
 
-const HERE = __dirname;
+const HERE = import.meta.dirname;
 const EXTENDED_TOML = path.join(HERE, 'extended.toml');
 const KNOWN_PUBLIC_TOML = path.join(HERE, 'known-public.toml');
 const PUBLIC_ADDRESS_TOML = path.join(HERE, 'public-address.toml');

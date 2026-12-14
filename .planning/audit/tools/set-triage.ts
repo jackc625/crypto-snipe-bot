@@ -208,7 +208,7 @@ export function run(argv: string[], io: Io = consoleIo, hooks: SetTriageHooks = 
         for (const k of ['duplicate-of', 'assertion-edit'])
             if (flags[k] !== undefined && phase !== '24') throw new UsageError(`--${k} is valid only with --phase 24`);
 
-        const root = path.resolve(typeof flags.root === 'string' ? flags.root : path.join(__dirname, '..'));
+        const root = path.resolve(typeof flags.root === 'string' ? flags.root : path.join(import.meta.dirname, '..'));
         const rel = `findings/${id}.json`;
         const abs = path.join(root, 'findings', `${id}.json`);
         if (!fs.existsSync(abs)) throw new UsageError(`unknown finding ${id}: ${rel} does not exist under ${root}`);
@@ -394,6 +394,6 @@ export function run(argv: string[], io: Io = consoleIo, hooks: SetTriageHooks = 
     }
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     process.exitCode = run(process.argv.slice(2));
 }

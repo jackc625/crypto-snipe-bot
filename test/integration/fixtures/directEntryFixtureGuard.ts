@@ -2,4 +2,4 @@
 import * as path from 'path';
 import { refuseIfDirectEntry } from '../../../src/guards/directEntry.ts';
 
-refuseIfDirectEntry(path.join(__dirname, 'directEntryFixture.ts'));
+refuseIfDirectEntry(path.join(import.meta.dirname, 'directEntryFixture.ts'));

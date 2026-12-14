@@ -54,7 +54,7 @@ describe('test/fork/setup.ts wiring (AC-17, setup() is never called)', () => {
     });
 
     it('calls resolveForkRpcUrl as the first statement of setup, before any execSync', () => {
-        const file = path.resolve(__dirname, '..', '..', 'fork', 'setup.ts');
+        const file = path.resolve(import.meta.dirname, '..', '..', 'fork', 'setup.ts');
         const sf = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
         const setup = sf.statements.find((s): s is ts.FunctionDeclaration => ts.isFunctionDeclaration(s) && s.name?.text === 'setup');
         expect(setup?.body).toBeDefined();

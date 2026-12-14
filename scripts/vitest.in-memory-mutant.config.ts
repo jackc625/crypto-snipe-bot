@@ -42,7 +42,7 @@ const SPEC_ENV = 'CSB_MUTANT_SPEC';
 // A backslash, built at run time so no escaped backslash has to survive in this file.
 const BACKSLASH = String.fromCharCode(92);
 const IS_WIN = process.platform === 'win32';
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const SPAWNER = path.join(REPO_ROOT, 'test', 'rails', 'spawnRailedChild.ts');
 const SPAWNER_ANCHOR = 'parts.push(...nodeOptions);';
 
@@ -65,7 +65,7 @@ interface Overlay {
     ack(spec: MutantSpec, reach: 'vite' | 'worker' | 'child'): boolean;
 }
 
-const overlay = createRequire(path.join(__dirname, 'vitest.in-memory-mutant.config.ts'))('./in-memory-mutant-overlay.cjs') as Overlay;
+const overlay = createRequire(path.join(import.meta.dirname, 'vitest.in-memory-mutant.config.ts'))('./in-memory-mutant-overlay.cjs') as Overlay;
 
 function fail(msg: string): never {
     throw new Error(`[in-memory mutant] ${msg}`);

@@ -120,13 +120,13 @@ async function pinForkBaseFee(p: ethers.JsonRpcProvider): Promise<void> {
 const WETH = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
 const UNISWAP_V2_ROUTER = '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D';
 
-const HONEYPOT_CHECKER_ARTIFACT = path.resolve(__dirname, '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json');
+const HONEYPOT_CHECKER_ARTIFACT = path.resolve(import.meta.dirname, '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json');
 
 // Reuse the proven LADYS V2 fixture from Plan 21-03's realLaunches replay: an
 // established, liquid ETH V2 token (~18 ETH liquidity, LP 100% burned at the
 // settled block) that the REAL handler can buy. Hand-picked safe + tradeable +
 // V2 (D-CAPTURE-METHOD / not blocked by the 21.1 V3-buy bug).
-const LADYS_FIXTURE = path.resolve(__dirname, 'fixtures/realLaunches/eth-v2-tp.json');
+const LADYS_FIXTURE = path.resolve(import.meta.dirname, 'fixtures/realLaunches/eth-v2-tp.json');
 
 interface LaunchFixture {
     slug: string;

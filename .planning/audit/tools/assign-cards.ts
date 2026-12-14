@@ -356,7 +356,7 @@ export function run(argv: string[], io: Io = consoleIo): number {
         }
         if (positional.length) throw new UsageError(`unexpected argument '${positional[0]}'`);
         if (flags['self-test']) return selfTest(io);
-        const root = path.resolve(typeof flags.root === 'string' ? flags.root : path.join(__dirname, '..'));
+        const root = path.resolve(typeof flags.root === 'string' ? flags.root : path.join(import.meta.dirname, '..'));
         const r = assign(root);
         for (const p of r.problems) io.err(`assign-cards: ${p}`);
         if (r.problems.length) return 1;
@@ -373,6 +373,6 @@ export function run(argv: string[], io: Io = consoleIo): number {
     }
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     process.exitCode = run(process.argv.slice(2));
 }

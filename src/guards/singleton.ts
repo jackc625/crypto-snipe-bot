@@ -4,7 +4,7 @@
 //
 // Modules such as src/utils/nonceAuthority.ts hold per-wallet state in plain module variables.
 // If the same file is loaded twice in one process (a Windows path-casing alias, a junction or
-// symlink alias, a `?query` re-import, `delete require.cache`), the process silently gets two
+// symlink alias, a `?query` re-import), the process silently gets two
 // independent copies of that state: two nonce authorities for one wallet.
 //
 // Each guarded module calls registerSingleton once at load. The registry lives on `globalThis`
@@ -60,7 +60,7 @@ function duplicateError(name: string, canonicalPath: string, firstIdentity: stri
  * a second copy. Call it once, at module scope, beside the state it protects.
  *
  * @param name         short module name, used in the error message
- * @param rawIdentity  the module's own un-normalized `__filename`
+ * @param rawIdentity  the module's own un-normalized `import.meta.filename`
  * @param epoch        the `EPOCH` object from src/guards/epoch.ts, as this module imported it
  */
 export function registerSingleton(name: string, rawIdentity: string, epoch: object): void {

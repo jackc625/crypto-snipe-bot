@@ -11,7 +11,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { assertNodeFloor, isAtNodeFloor, NODE_FLOOR_MAJOR, nodeFloorRefusal, nodeMajor } from '../../scripts/lib/nodeFloor.ts';
 
-const REPO_ROOT = path.resolve(__dirname, '..', '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
 
 afterEach(() => {
     vi.restoreAllMocks();

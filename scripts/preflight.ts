@@ -88,7 +88,7 @@ async function buildPreflightRegistry(): Promise<PreflightRegistry> {
 async function preflightDbPath(): Promise<string> {
     const { assertNotProdDbUnderVitest, resolveDbPath } = await import('../src/utils/dbPath.ts');
     const { findRepoRoot } = await import('../src/utils/repoRoot.ts');
-    const repoRoot = findRepoRoot(__filename);
+    const repoRoot = findRepoRoot(import.meta.filename);
     const underTestRunner = !!process.env.VITEST;
     const dbPath = resolveDbPath(process.env.DB_PATH, repoRoot, { vitest: underTestRunner });
     if (underTestRunner) assertNotProdDbUnderVitest(dbPath, repoRoot);
@@ -199,4 +199,4 @@ export function runCli(): void {
     });
 }
 
-if (require.main === module) runCli();
+if (import.meta.main) runCli();

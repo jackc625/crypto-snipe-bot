@@ -89,7 +89,7 @@ import * as cp from 'child_process';
 /** A bad argument, or a history the check cannot judge. Exit 2. */
 class UsageError extends Error {}
 
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 /** The protected folder, repo-relative with a trailing slash (lower case is the identity key). */
 export const PROTECTED_DIR = 'test/realpath/recordings/';
 const PROTECTED_SPEC = `:(icase)${PROTECTED_DIR}`;
@@ -1621,7 +1621,7 @@ function main(argv: string[]): number {
     throw new UsageError(`${usage} (got ${JSON.stringify(argv)})`);
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     try {
         process.exitCode = main(process.argv.slice(2));
     } catch (e) {

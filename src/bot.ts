@@ -7005,9 +7005,7 @@ function initMultiChainShutdownHandler(shutdown: BootShutdown, apiServer?: { clo
 // Entry point -- use multi-chain bot
 // ---------------------------------------------------------------------------
 
-if (require.main === module) {
-    process.stderr.write(
-        'Refusing to start: start the bot via src/main.ts (npx ts-node src/main.ts or npm start), which takes the single-instance process lock first (SAFE-04).\n',
-    );
+if (import.meta.main) {
+    process.stderr.write('Refusing to start: start the bot via src/main.ts (npm start), which takes the single-instance process lock first (SAFE-04).\n');
     process.exit(1);
 }

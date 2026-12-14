@@ -45,7 +45,7 @@ import * as crypto from 'crypto';
 import { hasForkRpcUrl, resolveForkRpcUrl } from '../test/fork/helpers/forkRpcUrl.ts';
 import { containsForkSecret, forkUrlSecrets } from '../test/fork/helpers/redactForkUrl.ts';
 
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 
 class UsageError extends Error {}
 
@@ -370,7 +370,7 @@ function main(): number {
     return runExtract(args.reports, args.out as string, console.log, console.error, hasForkRpcUrl() ? resolveForkRpcUrl() : undefined);
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     try {
         process.exit(main());
     } catch (e) {

@@ -91,7 +91,7 @@ import * as path from 'path';
 // Constants
 // ---------------------------------------------------------------------------
 
-const HERE = __dirname;
+const HERE = import.meta.dirname;
 const BL = path.join(HERE, 'betterleaks');
 const EXTENDED_TOML = path.join(BL, 'extended.toml');
 const KNOWN_PUBLIC_TOML = path.join(BL, 'known-public.toml');

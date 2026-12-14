@@ -27,7 +27,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
 const [outFile, target, ...flags] = process.argv.slice(2);
 
 if (outFile === undefined || target === undefined || flags.some((f) => f !== '--run')) {

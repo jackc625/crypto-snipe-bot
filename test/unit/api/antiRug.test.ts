@@ -315,7 +315,7 @@ describe('Phase 19 — src/api/server.ts mount', () => {
 describe('Phase 19 — dashboard/src/types/api.ts extensions', () => {
     let typesSrc: string;
     beforeEach(() => {
-        typesSrc = readFileSync(resolve(__dirname, '../../../dashboard/src/types/api.ts'), 'utf-8').replace(/\r\n/g, '\n');
+        typesSrc = readFileSync(resolve(import.meta.dirname, '../../../dashboard/src/types/api.ts'), 'utf-8').replace(/\r\n/g, '\n');
     });
 
     it('Test 7: Position interface includes antiRugState?: AntiRugMonitorState', () => {
@@ -345,7 +345,7 @@ describe('Phase 19 — dashboard/src/types/api.ts extensions', () => {
 describe('Phase 19 — dashboard/src/hooks/useWebSocket.ts switch dispatch', () => {
     let hookSrc: string;
     beforeEach(() => {
-        hookSrc = readFileSync(resolve(__dirname, '../../../dashboard/src/hooks/useWebSocket.ts'), 'utf-8').replace(/\r\n/g, '\n');
+        hookSrc = readFileSync(resolve(import.meta.dirname, '../../../dashboard/src/hooks/useWebSocket.ts'), 'utf-8').replace(/\r\n/g, '\n');
     });
 
     it('Test 9: handles antirug_state_update case', () => {

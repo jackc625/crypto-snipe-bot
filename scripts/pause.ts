@@ -156,4 +156,4 @@ export function runCli(): void {
     });
 }
 
-if (require.main === module) runCli();
+if (import.meta.main) runCli();

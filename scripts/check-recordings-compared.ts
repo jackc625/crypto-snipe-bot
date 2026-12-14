@@ -77,7 +77,7 @@ import * as crypto from 'crypto';
 /** A bad argument, or a run or repository the check cannot judge. Exit 2. */
 class UsageError extends Error {}
 
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 /** The recordings folder, repo-relative with a trailing slash. */
 export const RECORDINGS_PREFIX = 'test/realpath/recordings/';
 /** Must equal COMPARED_RECORD_DIRNAME in test/realpath/harness/serializer.ts (the self-test drives the real serializer and requires its record file under this name). */
@@ -1370,7 +1370,7 @@ async function main(argv: string[]): Promise<number> {
     return gateCode(argv, realIo());
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     main(process.argv.slice(2)).then(
         (code) => {
             process.exitCode = code;

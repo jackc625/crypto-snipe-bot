@@ -22,7 +22,7 @@ import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { fixedBug } from '../harness/fixedBug.ts';
 
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
 const SUBJECT = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'AUD-ANTIRUG-005.test.ts');
 const CASE_TITLE = 'failed-backfill-gap-skipped:';
 /** The case's recorded time in the whole realpath run that timed out (24-28 slice 2, the second run). */

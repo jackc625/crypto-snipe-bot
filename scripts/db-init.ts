@@ -122,7 +122,7 @@ function buildAtomically(target: string, confirmed: DbProbe): number {
 
 async function main(): Promise<void> {
     const replaceEmpty = process.argv.includes('--replace-empty');
-    const target = resolveDbPath(process.env.DB_PATH, findRepoRoot(__filename), { vitest: !!process.env.VITEST });
+    const target = resolveDbPath(process.env.DB_PATH, findRepoRoot(import.meta.filename), { vitest: !!process.env.VITEST });
     process.stdout.write(`Target database: ${target}\n`);
     if (target === ':memory:') fail('DB_PATH is the in-memory database, which cannot be initialised');
 
@@ -162,4 +162,4 @@ export function runCli(): void {
     });
 }
 
-if (require.main === module) runCli();
+if (import.meta.main) runCli();

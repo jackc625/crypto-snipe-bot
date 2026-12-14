@@ -46,7 +46,7 @@ export default defineConfig({
                 // test/realpath/harness/chain.ts installSeams() proves the seams attached.
                 extends: true,
                 resolve: {
-                    alias: [{ find: /^ethers$/, replacement: path.resolve(__dirname, 'node_modules/ethers/lib.commonjs/index.js') }],
+                    alias: [{ find: /^ethers$/, replacement: path.resolve(import.meta.dirname, 'node_modules/ethers/lib.commonjs/index.js') }],
                 },
                 test: {
                     name: 'realpath',

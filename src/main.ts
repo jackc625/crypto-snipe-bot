@@ -6,7 +6,7 @@
 // (no config, DB, notifier, logger or bot); a source test enforces that. Early refusals write
 // to stderr directly because the logger must not load before the lock.
 //
-// Run with `npx ts-node src/main.ts` or `npm start`. preflight, pause and resume do not take the
+// Run with `npm start` (`node src/main.ts`). preflight, pause and resume do not take the
 // lock and work while it is held.
 //
 // Phase 24 plan 24-13 (AUD-BUY-001, OD-26, D-24): a deliberate buy is a one-shot instruction on the
@@ -129,7 +129,7 @@ function parseDeliberateFlags(argv: readonly string[]) {
 
 /** The repository root as src/utils/repoRoot.ts findRepoRoot finds it: the nearest package.json named crypto-snipe-bot above this file, real path. */
 function bootRepoRoot(): string {
-    let dir = path.dirname(path.resolve(__filename));
+    let dir = path.dirname(path.resolve(import.meta.filename));
     for (;;) {
         const pkg = path.join(dir, 'package.json');
         if (fs.existsSync(pkg)) {
@@ -142,7 +142,7 @@ function bootRepoRoot(): string {
             if (name === 'crypto-snipe-bot') return fs.realpathSync.native(dir);
         }
         const parent = path.dirname(dir);
-        if (parent === dir) throw new Error(`no package.json named crypto-snipe-bot above ${__filename}`);
+        if (parent === dir) throw new Error(`no package.json named crypto-snipe-bot above ${import.meta.filename}`);
         dir = parent;
     }
 }
@@ -300,7 +300,7 @@ function refusalText(err: unknown): string {
     return `The bot could not start: ${detail}\n`;
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     try {
         // The .env values are already in process.env (the env loader import), under whatever the shell set.
         const env = process.env;
@@ -312,10 +312,10 @@ if (require.main === module) {
             lockDir: defaultLockDir(),
             legacyLockDirs: legacyPerUserLockDirs(),
             dbPath: bootDbPath(env),
-            startBot: () => {
+            startBot: async () => {
                 // Loaded here, after the lock, so nothing stateful runs before it. Its promise is
-                // returned to runMain, which escalates a failed start (Phase 24 plan 24-06, D-01).
-                const bot = require('./bot.ts') as { startMultiChainBot: (opts?: { deliberateBuy?: DeliberateBuyArgs }) => unknown };
+                // returned to runMain, which escalates a failed load or start (Phase 24 plan 24-06, D-01).
+                const bot = await import('./bot.ts');
                 return bot.startMultiChainBot(deliberateBuy ? { deliberateBuy } : {});
             },
         });

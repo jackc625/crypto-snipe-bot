@@ -13,7 +13,7 @@
 import path from 'path';
 import { defineConfig } from 'vitest/config';
 
-const root = path.resolve(__dirname, '../../..');
+const root = path.resolve(import.meta.dirname, '../../..');
 
 export default defineConfig({
     root,

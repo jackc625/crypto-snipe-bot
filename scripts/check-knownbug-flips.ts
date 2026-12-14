@@ -76,7 +76,7 @@ import { CITED_ID_RE } from './check-commit-taxonomy.ts';
 
 class UsageError extends Error {}
 
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 /** `Fixes: <ID>` trailer lines, exactly (24-FIX-PROTOCOL.md section 2). */
 const FIXES_LINE_RE = /^Fixes: (\S+)\s*$/;
 /** A non-global copy of the shared strict ID regex (the shared one carries the g flag; its lastIndex is stateful). */
@@ -611,7 +611,7 @@ function selfTest(): number {
     return pass ? 0 : 1;
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     try {
         process.exitCode = gate(process.argv.slice(2));
     } catch (e) {

@@ -407,7 +407,7 @@ beforeAll(async () => {
     }
 
     // A missing compiled artifact fails the run (AC-28).
-    const rugArtifactPath = path.resolve(__dirname, '../../contracts/artifacts/test/fixtures/contracts/RugPull.sol/RugPull.json');
+    const rugArtifactPath = path.resolve(import.meta.dirname, '../../contracts/artifacts/test/fixtures/contracts/RugPull.sol/RugPull.json');
     if (!fs.existsSync(rugArtifactPath)) {
         throw new Error(`compiled artifact missing: ${rugArtifactPath} (test/fork/setup.ts compiles before the run)`);
     }
@@ -648,7 +648,7 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
     // ---------------------------------------------------------------------
 
     describe('eth-v2-horse mainnet fork replay', () => {
-        const fixturePath = path.resolve(__dirname, 'fixtures/rugs/eth-v2-horse.json');
+        const fixturePath = path.resolve(import.meta.dirname, 'fixtures/rugs/eth-v2-horse.json');
 
         it('HORSE V2 rug fixture: forkBlockNumber resolved → multi-signal unsafe; missing addresses → skipped per Wave-1 follow-up', async () => {
             // Phase 24 plan 24-04 (AC-52): every condition that used to skip this replay and report

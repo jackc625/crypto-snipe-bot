@@ -5533,7 +5533,7 @@ class ExitWorker {
     }
 }
 
-registerSingleton('exitEngine', __filename, EPOCH);
+registerSingleton('exitEngine', import.meta.filename, EPOCH);
 const exitWorker = new ExitWorker();
 
 /**

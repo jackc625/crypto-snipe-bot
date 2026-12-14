@@ -395,7 +395,7 @@ async function main(): Promise<void> {
             `Read-only archive capture; no transaction was sent.`,
     };
 
-    const outDir = path.resolve(__dirname, '../test/fork/fixtures/realLaunches');
+    const outDir = path.resolve(import.meta.dirname, '../test/fork/fixtures/realLaunches');
     fs.mkdirSync(outDir, { recursive: true });
     const outPath = path.join(outDir, `${slug}.json`);
     fs.writeFileSync(outPath, JSON.stringify(fixture, null, 2) + '\n', 'utf-8');
@@ -427,4 +427,4 @@ export function runCli(): void {
     });
 }
 
-if (require.main === module) runCli();
+if (import.meta.main) runCli();

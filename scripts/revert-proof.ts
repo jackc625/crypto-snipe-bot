@@ -109,7 +109,7 @@ import { createHash, randomBytes } from 'crypto';
 import { CITED_ID_RE } from './check-commit-taxonomy.ts';
 import { scanFixedBugSource, type FixedBugCall } from '../.planning/audit/tools/fixed-bug-scan.ts';
 
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 export const POPULATION_REL = '.planning/audit/inputs/phase24-population.json';
 /** The main checkout file whose bytes prove its node_modules survived a proof worktree's removal. */
 export const SENTINEL_REL = 'node_modules/vitest/package.json';
@@ -2363,7 +2363,7 @@ function selfTest(): number {
     return pass ? 0 : 1;
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     try {
         process.exitCode = cli(process.argv.slice(2));
     } catch (e) {

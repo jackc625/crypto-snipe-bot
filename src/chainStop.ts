@@ -30,7 +30,7 @@ import { registerSingleton } from './guards/singleton.ts';
 import { deleteChainStop, insertChainStop, listChainStops } from './utils/db.ts';
 import { logger } from './utils/logger.ts';
 
-registerSingleton('chainStop', __filename, EPOCH);
+registerSingleton('chainStop', import.meta.filename, EPOCH);
 
 const log = logger.child({ module: 'chainStop' });
 

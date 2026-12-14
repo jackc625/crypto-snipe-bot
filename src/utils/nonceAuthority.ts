@@ -65,7 +65,7 @@ import { readEnvNumber } from './envNumber.ts';
 import { logger } from './logger.ts';
 import { sendTelegramAlert } from './notifier.ts';
 
-registerSingleton('nonceAuthority', __filename, EPOCH);
+registerSingleton('nonceAuthority', import.meta.filename, EPOCH);
 
 const log = logger.child({ module: 'nonce-authority' });
 

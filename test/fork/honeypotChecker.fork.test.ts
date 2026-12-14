@@ -80,8 +80,8 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
         await requireRealMainnetGate(provider);
 
         // Load compiled artifacts.
-        const checkerArtifactPath = path.resolve(__dirname, '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json');
-        const honeypotArtifactPath = path.resolve(__dirname, '../../contracts/artifacts/test/fixtures/contracts/Honeypot.sol/Honeypot.json');
+        const checkerArtifactPath = path.resolve(import.meta.dirname, '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json');
+        const honeypotArtifactPath = path.resolve(import.meta.dirname, '../../contracts/artifacts/test/fixtures/contracts/Honeypot.sol/Honeypot.json');
         checkerArtifact = readArtifact(checkerArtifactPath);
         honeypotArtifact = readArtifact(honeypotArtifactPath);
 
@@ -206,7 +206,7 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
     // V3 real-mainnet fixture (iter-2 Blocker #1)
     // -----------------------------------------------------------------
     describe('V3 real-mainnet fixture (iter-2 Blocker #1)', () => {
-        const fixtureDir = path.resolve(__dirname, 'fixtures/honeypots');
+        const fixtureDir = path.resolve(import.meta.dirname, 'fixtures/honeypots');
         const fixtureFile = 'eth-v3-honeypot.json';
         const fixturePath = path.join(fixtureDir, fixtureFile);
 

@@ -31,7 +31,7 @@ import { createScenario, stepUntil, type Scenario } from '../harness/world.ts';
 import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { secondPendingRow } from './fixtures/AUD-API-019-job.ts';
 
-const OVERVIEW = path.resolve(__dirname, '..', '..', '..', 'dashboard', 'src', 'pages', 'Overview.tsx');
+const OVERVIEW = path.resolve(import.meta.dirname, '..', '..', '..', 'dashboard', 'src', 'pages', 'Overview.tsx');
 
 /** A scenario with deployed capital in ETH (the real snipe) and in BNB (an open bsc row), and the logged-in dashboard. */
 async function twoCurrencies(): Promise<{ sc: Scenario<'v2'>; get: (p: string) => Promise<Record<string, unknown>>; byCurrency: Record<string, number> }> {

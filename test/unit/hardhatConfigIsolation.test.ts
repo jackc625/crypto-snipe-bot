@@ -11,7 +11,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as ts from 'typescript';
 
-const REPO_ROOT = path.resolve(__dirname, '..', '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
 // Plan 25-10 (R11, HH-01): the config moved into the contracts/ package with Hardhat.
 const CONFIG_FILE = path.join(REPO_ROOT, 'contracts', 'hardhat.config.ts');
 const RAILS_SYMBOL = 'crypto-snipe-bot.rails';

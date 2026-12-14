@@ -18,7 +18,7 @@ import * as http from 'http';
 import { createRequire } from 'module';
 import type { AddressInfo } from 'net';
 
-const core = createRequire(__filename)('../core.cjs') as {
+const core = createRequire(import.meta.filename)('../core.cjs') as {
     railsStatus(): { envBlockInstalled: boolean; netDenyInstalled: boolean };
     readLedger(): Array<{ kind: string }>;
 };

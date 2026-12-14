@@ -100,7 +100,7 @@ export async function resumeAsWallet(privateKey: string): Promise<void> {
     process.exit(0);
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     resumeAsWallet(process.argv[2] ?? '').catch((e: unknown) => {
         // A refusal at import or context build is still a refusal of the other wallet's database.
         say(`RESUME_REFUSED ${firstLine(e)}`);

@@ -82,14 +82,14 @@ import * as cp from 'child_process';
 import { createRequire } from 'module';
 
 // Loaded only after the Node floor above, through createRequire, which works in a CommonJS file and in an ES module.
-const Database = createRequire(__filename)('better-sqlite3') as typeof import('better-sqlite3');
+const Database = createRequire(import.meta.filename)('better-sqlite3') as typeof import('better-sqlite3');
 type DB = import('better-sqlite3').Database;
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const DB_FILES = ['data/bot.db', 'data/bot.db-shm', 'data/bot.db-wal'] as const;
 /** Sorted. Primary keys re-confirmed from the image schema (PRAGMA table_info). */
 const TABLES = ['chain_state', 'exit_state', 'lp_baseline', 'pause_state', 'trades'] as const;
@@ -1159,10 +1159,12 @@ function gitLiteralInput(sha: string): LiteralInput {
 // ---------------------------------------------------------------------------
 
 function scriptIdentity(): { sha: string; blob: string | null } {
-    const self = fs.readFileSync(__filename);
+    const self = fs.readFileSync(import.meta.filename);
     let blob: string | null = null;
     try {
-        blob = git(['hash-object', '--', __filename]).toString('utf8').trim();
+        blob = git(['hash-object', '--', import.meta.filename])
+            .toString('utf8')
+            .trim();
     } catch {
         blob = null;
     }
@@ -1735,4 +1737,4 @@ export function runCli(): void {
     );
 }
 
-if (require.main === module) runCli();
+if (import.meta.main) runCli();

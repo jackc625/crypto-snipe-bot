@@ -43,7 +43,7 @@ import { scanRepoRecordings } from '../test/realpath/recordingsScan.ts';
 const SWITCH = 'VITEST_CSB_UPDATE_RECORDINGS';
 /** Must equal UPDATE_TOKEN_PREFIX in test/realpath/harness/serializer.ts (recordingsGuard.test.ts checks). */
 const UPDATE_TOKEN_PREFIX = 'csb-recordings-update-';
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const VITEST_BIN = path.join(REPO_ROOT, 'node_modules', 'vitest', 'vitest.mjs');
 
 export interface VitestRun {
@@ -432,4 +432,4 @@ function main(argv: string[]): number {
     return runUpdate(argv, realDeps());
 }
 
-if (require.main === module) process.exit(main(process.argv.slice(2)));
+if (import.meta.main) process.exit(main(process.argv.slice(2)));

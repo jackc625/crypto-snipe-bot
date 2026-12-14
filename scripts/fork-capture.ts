@@ -778,6 +778,6 @@ export async function captureMain(
     }
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     void captureMain(process.argv.slice(2)).then((code) => process.exit(code));
 }

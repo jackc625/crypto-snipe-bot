@@ -32,7 +32,7 @@ import * as ts from 'typescript';
 import { ethers } from 'ethers';
 import { requireRealMainnetGate } from '../fork/helpers/realMainnetGate.ts';
 
-const REPO = path.resolve(__dirname, '..', '..');
+const REPO = path.resolve(import.meta.dirname, '..', '..');
 const FORK_DIR = path.join(REPO, 'test', 'fork');
 const GATE_HELPER = 'test/fork/helpers/realMainnetGate.ts';
 const FORK_KIT = 'test/fork/phase24/forkKit.ts';

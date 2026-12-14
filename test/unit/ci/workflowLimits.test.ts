@@ -14,7 +14,7 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-const WORKFLOW = path.resolve(__dirname, '..', '..', '..', '.github', 'workflows', 'test.yml');
+const WORKFLOW = path.resolve(import.meta.dirname, '..', '..', '..', '.github', 'workflows', 'test.yml');
 
 interface Job {
     name: string;

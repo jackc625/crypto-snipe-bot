@@ -228,7 +228,7 @@ function main(): void {
     if (!fs.existsSync(backupRoot) || !fs.statSync(backupRoot).isDirectory())
         refuse('DB_UPGRADE_NO_BACKUP_ROOT', `the backup root ${backupRoot} does not exist; create it first`);
 
-    const repoRoot = findRepoRoot(__filename);
+    const repoRoot = findRepoRoot(import.meta.filename);
     const dbPath = resolveDbPath(process.env.DB_PATH, repoRoot, { vitest: false });
     say(`Database: ${dbPath}`);
     if (dbPath === ':memory:') refuse('DB_UPGRADE_BAD_SOURCE', 'DB_PATH is the in-memory database, which cannot be upgraded');
@@ -406,4 +406,4 @@ export function runCli(): void {
     }
 }
 
-if (require.main === module) runCli();
+if (import.meta.main) runCli();

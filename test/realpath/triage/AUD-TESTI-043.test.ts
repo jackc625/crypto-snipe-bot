@@ -26,7 +26,7 @@ import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { fixedBug } from '../harness/fixedBug.ts';
 
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
 const SUBJECT = path.join(REPO_ROOT, 'test', 'realpath', 'exitAttemptKillPoints.test.ts');
 const DECODED = "'exit.receipt.decoded'";
 

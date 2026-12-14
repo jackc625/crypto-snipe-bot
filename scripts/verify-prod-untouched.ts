@@ -1409,7 +1409,7 @@ function main(): void | Promise<number> {
     if (requireLedger && expectProjects.length === 0) usage('--require-ledger requires --expect-projects');
     if (evidenceOut && (!reportPath || !manifest || !requireLedger || !netWatch))
         usage('--evidence-out requires --report, --manifest, --require-ledger and --net-watch');
-    const repoRoot = findRepoRoot(__dirname);
+    const repoRoot = findRepoRoot(import.meta.dirname);
     if (redactForkUrl) {
         // The flag can never run unredacted: no URL in the shell is a usage error, not a plain run.
         let redactUrl: string;
@@ -1446,7 +1446,7 @@ function main(): void | Promise<number> {
 }
 
 // Plan 24-04: guarded so the module can be imported (tests, the redaction fixture) without running.
-if (require.main === module) {
+if (import.meta.main) {
     try {
         const pending = main();
         if (pending) {

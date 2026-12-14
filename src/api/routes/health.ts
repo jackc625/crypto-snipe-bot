@@ -20,7 +20,7 @@ import { asyncHandler } from '../middleware/errorHandler.ts';
 import { getStuckWallets } from '../../utils/nonceAuthority.ts';
 
 const startTime = Date.now();
-const pkg = JSON.parse(readFileSync(join(__dirname, '../../../package.json'), 'utf-8'));
+const pkg = JSON.parse(readFileSync(join(import.meta.dirname, '../../../package.json'), 'utf-8'));
 
 /**
  * Create health route handler bound to the given chain contexts.

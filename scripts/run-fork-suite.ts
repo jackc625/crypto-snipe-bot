@@ -32,7 +32,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 
 /** Fork test files that talk to no fork node (repo-relative POSIX paths), each with its reason. */
 export const NODE_FREE_FORK_FILES: Readonly<Record<string, string>> = Object.freeze({
@@ -119,6 +119,6 @@ function main(): number {
     }
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     process.exit(main());
 }

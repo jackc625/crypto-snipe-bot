@@ -230,6 +230,6 @@ export function run(argv: string[], io: Io = consoleIo): number {
     }
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     process.exitCode = run(process.argv.slice(2));
 }

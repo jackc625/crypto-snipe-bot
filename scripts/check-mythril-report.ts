@@ -91,4 +91,4 @@ export function runCli(): void {
     main();
 }
 
-if (require.main === module) runCli();
+if (import.meta.main) runCli();

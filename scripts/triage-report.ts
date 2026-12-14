@@ -59,7 +59,7 @@ import { cmp, CLAIM_RE, ID_RE, listJson, parseArgs, readJson, UsageError, writeA
 
 /** The evidence zone (same rule as check.ts inZone): test/realpath/triage/**\/<finding ID>.test.ts. */
 export const TRIAGE_DIR = 'test/realpath/triage/';
-const REPO = path.resolve(__dirname, '..');
+const REPO = path.resolve(import.meta.dirname, '..');
 const AUDIT_ROOT = path.join(REPO, '.planning', 'audit');
 /** First day of Phase 23 execution (the Phase 22 UAT closed on 2026-11-09): a finding found on or after it was registered in Phase 23. */
 const PHASE23_FIRST_DAY = '2026-11-10';
@@ -1037,7 +1037,7 @@ export function main(argv: string[]): number {
     return 0;
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     let code: number;
     try {
         code = main(process.argv.slice(2));

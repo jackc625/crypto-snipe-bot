@@ -112,7 +112,7 @@ function findRepoRoot(start: string): string {
     }
 }
 
-export const REPO_ROOT = findRepoRoot(__dirname);
+export const REPO_ROOT = findRepoRoot(import.meta.dirname);
 const RAILS_DIR = path.join(REPO_ROOT, 'test', 'rails');
 const RAILS_ENTRIES = Object.freeze({
     preload: path.join(RAILS_DIR, 'preload.cjs'),

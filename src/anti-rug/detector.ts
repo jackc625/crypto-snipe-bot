@@ -225,7 +225,7 @@ interface ChainAntiRugState {
 // Module-level state
 // ---------------------------------------------------------------------------
 
-registerSingleton('antiRugDetector', __filename, EPOCH);
+registerSingleton('antiRugDetector', import.meta.filename, EPOCH);
 const chainState = new Map<string, ChainAntiRugState>();
 
 // ---------------------------------------------------------------------------

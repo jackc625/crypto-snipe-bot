@@ -313,7 +313,7 @@ export async function main(argv: string[], out: (line: string) => void = (l) => 
         err('relay-probe-tx006: --block and --out are required; nothing was sent');
         return 2;
     }
-    const repoRoot = path.resolve(__dirname, '..', '..', '..');
+    const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..');
     let outAbs: string;
     try {
         outAbs = checkOutPath(args.out, repoRoot);
@@ -339,7 +339,7 @@ export async function main(argv: string[], out: (line: string) => void = (l) => 
         err(`relay-probe-tx006: ${args.out} already exists; a request was already made or attempted for it, and this tool never sends a second one. Nothing was sent.`);
         return 2;
     }
-    const probeFile = path.resolve(__filename);
+    const probeFile = path.resolve(import.meta.filename);
     const r = await buildRequest(args.block);
     const base = {
         finding: 'AUD-TX-006',
@@ -427,7 +427,7 @@ export async function main(argv: string[], out: (line: string) => void = (l) => 
     return exitCode;
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     main(process.argv.slice(2)).then(
         (code) => process.exit(code),
         (e: unknown) => {

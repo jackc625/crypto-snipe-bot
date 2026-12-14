@@ -150,7 +150,7 @@ export interface PendingEscape {
 // Module-level state
 // ---------------------------------------------------------------------------
 
-registerSingleton('antiRugRegistry', __filename, EPOCH);
+registerSingleton('antiRugRegistry', import.meta.filename, EPOCH);
 
 /**
  * positionRegistry shape: Map<chain, Map<addr, RegisteredPosition[]>>

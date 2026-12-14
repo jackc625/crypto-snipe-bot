@@ -61,7 +61,7 @@
 // because a resolve.alias entry swaps a bot module with no vi call at all:
 //   - config-alias      the realpath project's resolve.alias must be exactly the one entry that
 //                       selects ethers' CommonJS build ({ find: /^ethers$/, replacement:
-//                       path.resolve(__dirname, 'node_modules/ethers/lib.commonjs/index.js') });
+//                       path.resolve(import.meta.dirname, 'node_modules/ethers/lib.commonjs/index.js') });
 //                       any other entry, any other resolve key, a test.alias, or a resolve.alias /
 //                       test.alias at the root (inherited through extends: true) is a violation;
 //   - config-plugin     a plugins key at the root or on the realpath project (a plugin's resolveId
@@ -131,12 +131,12 @@ export interface RealpathScan {
     files: number;
 }
 
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const DEFAULT_ROOT = path.join(REPO_ROOT, 'test', 'realpath');
 const DEFAULT_CONFIG = path.join(REPO_ROOT, 'vitest.config.ts');
 /** The one alias the realpath project may carry (it selects which build of the real ethers loads). */
 const ETHERS_ALIAS_FIND = '/^ethers$/';
-const ETHERS_ALIAS_REPLACEMENT = "path.resolve(__dirname,'node_modules/ethers/lib.commonjs/index.js')";
+const ETHERS_ALIAS_REPLACEMENT = "path.resolve(import.meta.dirname,'node_modules/ethers/lib.commonjs/index.js')";
 const SOURCE_EXTENSIONS = new Set(['.ts', '.mts', '.cts', '.tsx', '.js', '.mjs', '.cjs']);
 const FREE_VI_NAMES = ['vi', 'vitest'];
 const VI_EXPORTS = new Set(['vi', 'vitest']);
@@ -931,7 +931,7 @@ export function run(argv: string[], io: Io = defaultIo): number {
     }
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     process.exitCode = run(process.argv.slice(2));
 }
 

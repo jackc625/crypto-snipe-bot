@@ -63,7 +63,7 @@ interface ScanResult {
     callsChecked: number;
 }
 
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const FIXTURE_DIR = path.join(REPO_ROOT, 'test', 'fixtures', 'viMockGate');
 const SOURCE_EXTENSIONS = new Set(['.ts', '.mts', '.cts']);
 const MOCK_METHODS = new Set(['mock', 'doMock', 'unmock', 'doUnmock']);
@@ -293,4 +293,4 @@ function main(): void {
     }
 }
 
-if (require.main === module) main();
+if (import.meta.main) main();

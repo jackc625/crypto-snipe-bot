@@ -12,7 +12,7 @@ import { buyCostWei, buyGasWei, gasWei, positionTokenUnits, sellProceedsWei, sol
 
 // Anchored to the repository root, never the directory the process started in (SAFE-05).
 const vitest = !!process.env.VITEST;
-const repoRoot = findRepoRoot(__filename);
+const repoRoot = findRepoRoot(import.meta.filename);
 const DB_PATH = resolveDbPath(process.env.DB_PATH, repoRoot, { vitest });
 
 if (vitest) {

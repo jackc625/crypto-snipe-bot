@@ -65,7 +65,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as ts from 'typescript';
 
-export const REPO_ROOT = path.resolve(__dirname, '..');
+export const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const VITEST_BIN = path.join(REPO_ROOT, 'node_modules', 'vitest', 'vitest.mjs');
 const MUTANT_CONFIG = 'scripts/vitest.in-memory-mutant.config.ts';
 const OVERLAY_PATH = path.join(REPO_ROOT, 'scripts', 'in-memory-mutant-overlay.cjs');
@@ -76,7 +76,7 @@ const RUN_TIMEOUT_MS = 30 * 60_000;
 // scripts/red-proof-bot-wiring.ts (plan 23-18), which applies the same rule to its wiring rows.
 export const FORBIDDEN_IN_MESSAGE: readonly string[] = ['Test timed out', 'SyntaxError', 'TSError', 'Unable to compile'];
 
-const overlay = createRequire(__filename)(OVERLAY_PATH) as { applyEdits(text: string, edits: MutantEdit[]): string };
+const overlay = createRequire(import.meta.filename)(OVERLAY_PATH) as { applyEdits(text: string, edits: MutantEdit[]): string };
 
 // ---------------------------------------------------------------------------
 // Contracts
@@ -1959,4 +1959,4 @@ function main(): void {
     }
 }
 
-if (require.main === module) main();
+if (import.meta.main) main();

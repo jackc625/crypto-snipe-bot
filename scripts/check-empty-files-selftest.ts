@@ -23,7 +23,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const posix = (p: string) => p.split(path.sep).join('/');
 const SCRIPT = posix(path.join(REPO_ROOT, 'scripts', 'check-empty-files.sh'));
 const RUN_TIMEOUT_MS = 60_000;
@@ -261,4 +261,4 @@ export function runCli(): void {
     }
 }
 
-if (require.main === module) runCli();
+if (import.meta.main) runCli();

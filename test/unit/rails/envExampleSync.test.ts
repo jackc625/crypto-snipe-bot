@@ -19,7 +19,7 @@ import * as dotenv from 'dotenv';
 import { TEST_ONLY_KEYS } from '../../helpers/testOnlyEnvKeys.ts';
 import { lockStepProblems } from '../../helpers/envLockStep.ts';
 
-const REPO = path.resolve(__dirname, '..', '..', '..');
+const REPO = path.resolve(import.meta.dirname, '..', '..', '..');
 const exampleText = fs.readFileSync(path.join(REPO, '.env.example'), 'utf8');
 const sentinelText = fs.readFileSync(path.join(REPO, 'test', '.env.test'), 'utf8');
 const example = dotenv.parse(exampleText);

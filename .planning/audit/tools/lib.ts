@@ -807,8 +807,8 @@ export interface Locations {
 }
 
 export function locations(flags: Record<string, unknown>): Locations {
-    const root = path.resolve(typeof flags.root === 'string' ? flags.root : path.join(__dirname, '..'));
-    const repo = typeof flags.repo === 'string' ? path.resolve(flags.repo) : repoToplevel(__dirname);
+    const root = path.resolve(typeof flags.root === 'string' ? flags.root : path.join(import.meta.dirname, '..'));
+    const repo = typeof flags.repo === 'string' ? path.resolve(flags.repo) : repoToplevel(import.meta.dirname);
     return { root, repo };
 }
 

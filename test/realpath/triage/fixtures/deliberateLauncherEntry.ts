@@ -37,12 +37,12 @@ async function run(): Promise<void> {
     if (!fs.existsSync(preload)) fail(`the preload does not exist: ${JSON.stringify(preload)}`);
     // The rails entry must already be first on NODE_OPTIONS (spawnRailedChild puts it there): the seam is
     // only ever added after it.
-    const railsEntry = path.resolve(__dirname, '../../../rails/preload.cjs');
+    const railsEntry = path.resolve(import.meta.dirname, '../../../rails/preload.cjs');
     const current = process.env.NODE_OPTIONS ?? '';
     if (!current.startsWith(`--require ${JSON.stringify(railsEntry)}`)) fail(`NODE_OPTIONS does not start with the rails entry: ${JSON.stringify(current)}`);
     process.env.NODE_OPTIONS = `${current} --require ${JSON.stringify(preload)}`;
 
-    const launcher = path.resolve(__dirname, '../../../../scripts/deliberate-buy.ts');
+    const launcher = path.resolve(import.meta.dirname, '../../../../scripts/deliberate-buy.ts');
     if (!fs.existsSync(launcher)) fail(`no launcher at ${launcher}`);
     const resolved = require.resolve('../../../../scripts/deliberate-buy.ts');
     if (path.resolve(resolved) !== launcher) fail(`scripts/deliberate-buy resolved to ${resolved}, not ${launcher}`);

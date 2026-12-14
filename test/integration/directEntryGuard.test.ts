@@ -12,7 +12,7 @@ import { spawnRailedChild, type CliResult } from '../rails/spawnRailedChild.ts';
 import { isDirectEntry } from '../../src/guards/directEntry.ts';
 
 const TEST_TIMEOUT_MS = 120_000;
-const FIXTURES = path.resolve(__dirname, 'fixtures');
+const FIXTURES = path.resolve(import.meta.dirname, 'fixtures');
 const tempDirs: string[] = [];
 
 function markerPath(): string {

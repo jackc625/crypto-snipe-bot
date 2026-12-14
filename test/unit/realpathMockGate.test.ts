@@ -28,7 +28,7 @@ import {
 } from '../../scripts/check-realpath-mocks.ts';
 import { spawnRailedChild } from '../rails/spawnRailedChild.ts';
 
-const REPO_ROOT = path.resolve(__dirname, '..', '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
 const posix = (p: string): string => p.split(path.sep).join('/');
 
 /** Write `source` to a fresh temp folder outside the repo and check it. */

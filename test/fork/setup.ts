@@ -25,7 +25,7 @@ export async function setup() {
     try {
         execSync('npx hardhat compile --quiet', {
             stdio: 'pipe',
-            cwd: path.resolve(__dirname, '..', '..', 'contracts'),
+            cwd: path.resolve(import.meta.dirname, '..', '..', 'contracts'),
             env: buildHardhatChildEnv(process.env),
         });
     } catch (err) {
@@ -38,13 +38,13 @@ export async function setup() {
     // node forks from ETH_FORK_RPC_URL, which buildHardhatChildEnv carries from the shell and
     // contracts/hardhat.config.ts reads (networks.hardhat.forking), the same URL resolveForkRpcUrl
     // returned above.
-    const hardhatPkgDir = path.resolve(__dirname, '..', '..', 'contracts', 'node_modules', 'hardhat');
+    const hardhatPkgDir = path.resolve(import.meta.dirname, '..', '..', 'contracts', 'node_modules', 'hardhat');
     const hardhatBin = (JSON.parse(fs.readFileSync(path.join(hardhatPkgDir, 'package.json'), 'utf8')) as { bin: { hardhat: string } }).bin.hardhat;
     hardhatProcess = spawn(process.execPath, [path.join(hardhatPkgDir, hardhatBin), 'node', '--port', '8545'], {
         stdio: 'pipe',
         shell: false,
         windowsHide: true,
-        cwd: path.resolve(__dirname, '..', '..', 'contracts'),
+        cwd: path.resolve(import.meta.dirname, '..', '..', 'contracts'),
         env: buildHardhatChildEnv(process.env),
     });
 

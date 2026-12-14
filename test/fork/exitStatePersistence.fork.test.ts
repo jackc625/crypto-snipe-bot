@@ -104,13 +104,13 @@ async function pinForkBaseFee(p: ethers.JsonRpcProvider): Promise<void> {
 const WETH = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
 const UNISWAP_V2_ROUTER = '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D';
 
-const HONEYPOT_CHECKER_ARTIFACT = path.resolve(__dirname, '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json');
+const HONEYPOT_CHECKER_ARTIFACT = path.resolve(import.meta.dirname, '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json');
 
 // Reuse the proven BOBO fixture from Plan 21-03's realLaunches replay: an
 // established, liquid ETH V2 token (LP 100% burned at settledForkBlock) that the
 // REAL handler can buy. We drive its price >=2x to advance the engine's
 // high_water_mark + activate the trailing stop through the REAL poll loop.
-const BOBO_FIXTURE = path.resolve(__dirname, 'fixtures/realLaunches/eth-v2-partial.json');
+const BOBO_FIXTURE = path.resolve(import.meta.dirname, 'fixtures/realLaunches/eth-v2-partial.json');
 
 interface LaunchFixture {
     slug: string;
