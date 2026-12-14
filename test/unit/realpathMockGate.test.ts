@@ -18,7 +18,10 @@ import {
     REALPATH_CONFIG,
     REALPATH_ROOT,
     checkRealpathMocks,
+    checkVitestConfig,
     collectRealpathFiles,
+    configSelfTestCases,
+    configSelfTestSource,
     loadAllowList,
     reportTreeScan,
     run,
@@ -55,6 +58,24 @@ describe('AC-02 real-path mock-list gate', () => {
                 checkSource(c.source).map((v) => v.kind),
                 c.id,
             ).toEqual(c.expect);
+        }
+    });
+
+    it('every config self-test case gives exactly its expected problems: the ethers alias is refused (AC-40)', () => {
+        const cases = configSelfTestCases();
+        expect(cases.map((c) => c.id)).toContain('config-ethers-alias-refused');
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'realpath-mock-gate-config-'));
+        try {
+            for (const c of cases) {
+                const file = path.join(dir, `${c.id}.config.ts`);
+                fs.writeFileSync(file, configSelfTestSource(c));
+                expect(
+                    checkVitestConfig(file).problems.map((p) => p.kind),
+                    c.id,
+                ).toEqual(c.expect);
+            }
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
         }
     });
 
@@ -147,8 +168,8 @@ describe('AC-02 real-path mock-list gate', () => {
             }
         });
 
-        it('a mock in a realpath setup file outside the folder, and a second resolve.alias entry, are refused', { timeout: 20_000 }, () => {
-            const config = `import path from 'path';\nimport { defineConfig } from 'vitest/config';\nexport default defineConfig({\n    test: {\n        projects: [\n            {\n                extends: true,\n                resolve: {\n                    alias: [\n                        { find: /^ethers$/, replacement: path.resolve(__dirname, 'node_modules/ethers/lib.commonjs/index.js') },\n                        { find: /utils\\/db$/, replacement: path.resolve(__dirname, 'test/fakeDb.ts') },\n                    ],\n                },\n                test: { name: 'realpath', include: ['test/realpath/**/*.test.ts'], setupFiles: ['test/rails2/setup.ts'] },\n            },\n        ],\n    },\n});\n`;
+        it('a mock in a realpath setup file outside the folder, and any resolve.alias entry, are refused', { timeout: 20_000 }, () => {
+            const config = `import path from 'path';\nimport { defineConfig } from 'vitest/config';\nexport default defineConfig({\n    test: {\n        projects: [\n            {\n                extends: true,\n                resolve: {\n                    alias: [\n                        { find: /^ethers$/, replacement: path.resolve(import.meta.dirname, 'node_modules/ethers/lib.commonjs/index.js') },\n                        { find: /utils\\/db$/, replacement: path.resolve(import.meta.dirname, 'test/fakeDb.ts') },\n                    ],\n                },\n                test: { name: 'realpath', include: ['test/realpath/**/*.test.ts'], setupFiles: ['test/rails2/setup.ts'] },\n            },\n        ],\n    },\n});\n`;
             const dir = tree({
                 'vitest.config.ts': config,
                 'test/realpath/x.test.ts': "import { vi } from 'vitest';\nvi.useFakeTimers();\n",
@@ -178,30 +199,26 @@ describe('AC-02 real-path mock-list gate', () => {
         // specifiers resolved once (the same 338 files reached): measured on Node 22 (2026-11-23, 338 files) 6.0 to
         // 6.4 s alone. 180 s keeps the recorded full-run time of one scan of the old case (32.1 s) under a fifth of
         // the limit while Phase 24 adds real-path tests.
-        it(
-            'the real config passes with exactly the ethers alias, and the scan reaches the rails, the setup files and the shared helpers',
-            { timeout: 180_000 },
-            () => {
-                // The CLI's defaults are this repository's test/realpath and vitest.config.ts.
-                expect([posix(path.relative(REPO_ROOT, REALPATH_ROOT)), posix(path.relative(REPO_ROOT, REALPATH_CONFIG))]).toEqual([
-                    'test/realpath',
-                    'vitest.config.ts',
-                ]);
-                const scan = scanRealpathTree(REALPATH_ROOT, REALPATH_CONFIG);
-                expect(scan.cfg.problems).toEqual([]);
-                expect(scan.cfg.setupFiles.map((f) => posix(path.relative(REPO_ROOT, f)))).toEqual(['test/rails/setup.cjs', 'test/realpath/harness/setup.ts']);
-                const reached = scan.files.map((f) => posix(path.relative(REPO_ROOT, f)));
-                for (const f of ['test/rails/setup.cjs', 'test/rails/spawnRailedChild.ts', 'test/helpers/sourceGraph.ts']) expect(reached, f).toContain(f);
-                expect(
-                    reached.some((f) => f.startsWith('src/') || f.includes('node_modules/')),
-                    'src/ and packages are not scanned',
-                ).toBe(false);
-                const lines: string[] = [];
-                const code = reportTreeScan(scan, { out: (l) => lines.push(l), err: (l) => lines.push(l) });
-                expect(code, lines.join('\n')).toBe(0);
-                expect(lines.at(-1)).toMatch(/ checked in \d+ files .*realpath config vitest\.config\.ts checked \(2 setup files\), 0 violations$/);
-            },
-        );
+        it('the real config passes with no alias, and the scan reaches the rails, the setup files and the shared helpers', { timeout: 180_000 }, () => {
+            // The CLI's defaults are this repository's test/realpath and vitest.config.ts.
+            expect([posix(path.relative(REPO_ROOT, REALPATH_ROOT)), posix(path.relative(REPO_ROOT, REALPATH_CONFIG))]).toEqual([
+                'test/realpath',
+                'vitest.config.ts',
+            ]);
+            const scan = scanRealpathTree(REALPATH_ROOT, REALPATH_CONFIG);
+            expect(scan.cfg.problems).toEqual([]);
+            expect(scan.cfg.setupFiles.map((f) => posix(path.relative(REPO_ROOT, f)))).toEqual(['test/rails/setup.cjs', 'test/realpath/harness/setup.ts']);
+            const reached = scan.files.map((f) => posix(path.relative(REPO_ROOT, f)));
+            for (const f of ['test/rails/setup.cjs', 'test/rails/spawnRailedChild.ts', 'test/helpers/sourceGraph.ts']) expect(reached, f).toContain(f);
+            expect(
+                reached.some((f) => f.startsWith('src/') || f.includes('node_modules/')),
+                'src/ and packages are not scanned',
+            ).toBe(false);
+            const lines: string[] = [];
+            const code = reportTreeScan(scan, { out: (l) => lines.push(l), err: (l) => lines.push(l) });
+            expect(code, lines.join('\n')).toBe(0);
+            expect(lines.at(-1)).toMatch(/ checked in \d+ files .*realpath config vitest\.config\.ts checked \(2 setup files\), 0 violations$/);
+        });
     });
 
     it('exits 2 on bad arguments and on an empty folder, never 0', () => {
@@ -219,8 +236,9 @@ describe('AC-02 real-path mock-list gate', () => {
         const result = spawnRailedChild(process.execPath, ['scripts/check-realpath-mocks.ts', '--self-test'], { timeoutMs: 110_000 });
         const output = `${result.stdout}\n${result.stderr}`;
         expect(result.status, output).toBe(0);
-        const total = selfTestCases().length + 1;
+        const total = selfTestCases().length + configSelfTestCases().length + 1;
         expect(result.stdout).toMatch(/^PASS \(mock-src-db-refused\) /m);
+        expect(result.stdout).toMatch(/^PASS \(config-ethers-alias-refused\) /m);
         expect(result.stdout).toMatch(/^PASS \(empty-folder-exits-2\) /m);
         expect(result.stdout).not.toMatch(/^FAIL \(/m);
         expect(result.stdout).toMatch(new RegExp(`^SELF-TEST PASSED: ${total}/${total} cases`, 'm'));

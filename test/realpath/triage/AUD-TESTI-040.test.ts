@@ -35,7 +35,8 @@ import { REALPATH_CONFIG, REALPATH_ROOT, scanRealpathTree } from '../../../scrip
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
 const GATE_TEST = path.join(REPO_ROOT, 'test', 'unit', 'realpathMockGate.test.ts');
-const CASE_TITLE = 'the real config passes with exactly the ethers alias';
+// The case's title since plan 26-10; it read "... with exactly the ethers alias" before.
+const CASE_TITLE = 'the real config passes with no alias';
 /** The recorded full unit+integration run (24-28 slice 1): 64.2 s for the case's two scans. */
 const RECORDED_FULL_RUN_PER_SCAN_MS = 64_213 / 2;
 

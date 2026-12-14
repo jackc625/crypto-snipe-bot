@@ -18,9 +18,10 @@
 //
 // Third-party HTTP. The eth chain's Flashbots relay URL is hardcoded in the chain template
 // (src/chainRegistry.ts, https://relay.flashbots.net) and its V2 lock check calls Unicrypt over
-// axios. In process the harness serves both (harness/chain.ts installs one ethers FetchRequest getUrl
-// hook; harness/setup.ts mocks axios onto the scenario's routes). This child installs the same two
-// TEST seams, on the libraries, never in src/: one ethers FetchRequest getUrl function and one axios
+// axios. In process the harness serves both (harness/chain.ts installs one getUrl hook on the
+// FetchRequest of both ethers copies; harness/setup.ts mocks axios onto the scenario's routes). This
+// child installs the same two TEST seams, on the libraries, never in src/: one getUrl function on both
+// ethers copies (the ESM one src/ imports, the CommonJS one the Flashbots library requires) and one axios
 // adapter, both of which hand every non-loopback request to the parent's forwarding server
 // (its `third` argument, a loopback URL) and nothing else; the parent answers it with the same FakeNode
 // relay endpoint and the same scenario routes the in-process harness uses
@@ -49,8 +50,11 @@
 
 import * as fs from 'fs';
 import * as http from 'http';
+import { createRequire } from 'module';
 import * as os from 'os';
 import * as path from 'path';
+import { fileURLToPath } from 'url';
+import type { FetchGetUrlFunc } from 'ethers';
 
 const LIFETIME_MS = 150_000;
 const MODES = ['kill', 'end', 'drain'] as const;
@@ -106,12 +110,13 @@ function forward(base: string, route: '/fetch' | '/axios', payload: unknown): Pr
     });
 }
 
-/** The two library seams: ethers' FetchRequest getUrl and axios' adapter (see the header). */
+/** The two library seams: the getUrl of both ethers copies and axios' adapter (see the header). */
 async function installThirdPartySeams(base: string): Promise<void> {
     const ethers = await import('ethers');
-    const { FetchRequest } = ethers;
-    const own = FetchRequest.createGetUrlFunc();
-    FetchRequest.registerGetUrl(async (req, signal) => {
+    const ethersCjs = createRequire(import.meta.filename)('ethers') as typeof ethers;
+    if (ethersCjs.FetchRequest === ethers.FetchRequest) fail(3, 'one ethers copy is loaded, not the two the bot runs with');
+    const own = ethers.FetchRequest.createGetUrlFunc();
+    const getUrl: FetchGetUrlFunc = async (req, signal) => {
         if (isLoopbackUrl(req.url)) return own(req, signal);
         const answer = await forward(base, '/fetch', {
             url: req.url,
@@ -124,7 +129,8 @@ async function installThirdPartySeams(base: string): Promise<void> {
             headers: (answer.headers ?? {}) as Record<string, string>,
             body: new Uint8Array(Buffer.from(String(answer.body ?? ''), 'base64')),
         };
-    });
+    };
+    for (const { FetchRequest } of [ethers, ethersCjs]) FetchRequest.registerGetUrl(getUrl);
     const axiosModule = await import('axios');
     const axios = (axiosModule as unknown as { default?: typeof axiosModule.default }).default ?? (axiosModule as unknown as typeof axiosModule.default);
     const ownAdapter = axios.defaults.adapter;
@@ -216,7 +222,7 @@ async function main(): Promise<void> {
     const bot = await import('../../../src/bot.ts');
     // The handler is the real src/bot.ts export, never a copy: the module this import resolved is
     // src/bot.ts in this repository, and the function is the one that file defines.
-    const botFile = require.resolve('../../../src/bot.ts');
+    const botFile = fileURLToPath(import.meta.resolve('../../../src/bot.ts'));
     if (path.resolve(botFile) !== path.resolve(import.meta.dirname, '../../../src/bot.ts')) fail(3, `src/bot resolved to ${botFile}`);
     const handler = kind === 'v2' ? bot.handleNewPairForChain : bot.handleNewV3PoolForChain;
     if (typeof handler !== 'function' || handler.name !== (kind === 'v2' ? 'handleNewPairForChain' : 'handleNewV3PoolForChain'))

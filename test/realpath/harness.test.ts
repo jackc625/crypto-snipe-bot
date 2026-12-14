@@ -27,6 +27,7 @@ import {
     parseUnits,
     getAddress,
     toQuantity,
+    type WebSocketLike,
 } from 'ethers';
 import { FlashbotsBundleProvider } from '@flashbots/ethers-provider-bundle';
 import { FakeNode, FakeWebSocket, encodeResult, harnessState, installSeams, labelAddress } from './harness/chain.ts';
@@ -66,6 +67,12 @@ function opLogged(op: string): boolean {
 const ERC20 = new Interface(['function balanceOf(address) view returns (uint256)', 'function totalSupply() view returns (uint256)']);
 const BARE_RPC = 'http://realpath-bare.invalid/rpc';
 const BARE_WS = 'ws://realpath-bare.invalid/ws';
+
+/** A socket on BARE_WS from ethers' own ws module, as src/utils/provider.ts builds one for its providers. */
+function bareSocket(): WebSocketLike {
+    const ws = createRequire(req.resolve('ethers'))('ws') as { WebSocket: new (url: string) => WebSocketLike };
+    return new ws.WebSocket(BARE_WS);
+}
 
 /**
  * A node with no bot graph, reached through a real ethers JsonRpcProvider on the fixed clock
@@ -459,18 +466,41 @@ describe('realpath harness', () => {
         // The wrong target is left as it was, and the real swap is untouched.
         expect(wrong.WebSocket).toBe(NotTheEthersWs);
         expect((createRequire(req.resolve('ethers'))('ws') as { WebSocket: unknown }).WebSocket).toBe(FakeWebSocket);
-        // And ethers still constructs the fake.
+        // And a provider built as production builds it still gets the fake.
         const st = harnessState();
         const node = new FakeNode({ chainId: 1 });
         node.serve({ ws: [BARE_WS] });
         st.node = node;
         st.nodes.push(node);
-        const p = new WebSocketProvider(BARE_WS, 1);
+        const p = new WebSocketProvider(bareSocket, 1);
         expect(p.websocket).toBeInstanceOf(FakeWebSocket);
         // Destroyed while CONNECTING: ws emits 'error' then (WR-03), so this probe listens for it.
         (p.websocket as unknown as FakeWebSocket).on('error', () => undefined);
         void p.destroy();
         FakeWebSocket.instances.length = 0;
+    });
+
+    // AC-41 (plan 26-10): two ethers copies are loaded, and a request from either one without the fake
+    // transport would leave the harness. installSeams re-checks both whenever it is given a ws module.
+    it('seam self-check: installSeams throws when either ethers copy lacks the fake transport', () => {
+        installSeams();
+        const ws = createRequire(req.resolve('ethers'))('ws') as { WebSocket: unknown };
+        const flashbotsEthers = createRequire(req.resolve('@flashbots/ethers-provider-bundle'))('ethers') as { FetchRequest: typeof FetchRequest };
+        expect(flashbotsEthers.FetchRequest).not.toBe(FetchRequest);
+        for (const [build, Copy] of [
+            ['ESM', FetchRequest],
+            ['CommonJS', flashbotsEthers.FetchRequest],
+        ] as const) {
+            const hook = new Copy('http://127.0.0.1:1/').getUrlFunc;
+            Copy.registerGetUrl(() => Promise.reject(new Error('not the fake transport')));
+            try {
+                expect(() => installSeams({ wsExports: ws }), build).toThrow(new RegExp(`did not reach the ${build} ethers FetchRequest`));
+            } finally {
+                Copy.registerGetUrl(hook);
+            }
+            expect(() => installSeams({ wsExports: ws }), build).not.toThrow();
+        }
+        expect(ws.WebSocket).toBe(FakeWebSocket);
     });
 
     it('expectStillPending passes on a promise that never settles and fails on one that settles in the window', async () => {
@@ -760,7 +790,7 @@ function eventLog(address: string, name: 'Ping' | 'Pong' | 'Other', n: bigint): 
 
 /** A real WebSocketProvider on the bare node, destroyed by the afterEach disposers. */
 function bareWs(): WebSocketProvider {
-    const ws = new WebSocketProvider(BARE_WS, 1);
+    const ws = new WebSocketProvider(bareSocket, 1);
     harnessState().disposers.push(async () => {
         await ws.destroy();
         FakeWebSocket.instances.length = 0;

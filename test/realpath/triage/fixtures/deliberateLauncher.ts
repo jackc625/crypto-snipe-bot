@@ -241,6 +241,11 @@ export async function withLauncher(
     // D-636: the boot refuses while this process holds the database open (see the file header).
     sc.graph.dbModule.closeDb();
     await withSentinelWalletMutex(async () => {
+        // The bot's preflight refuses a chain whose tip is over 300 s old, and the scenario's own blocks carry
+        // its fixed clock. One block at the real time is there before the bot can ask: since plan 26-10 the
+        // bot boots in under the 2 s after which the session mines its first block.
+        vi.setSystemTime(REAL_DATE_NOW());
+        node.mine({ include: [] });
         const child = spawnRailedChildAsync(process.execPath, [ENTRY, forwardPreload, LAUNCHER_CHAIN, sc.token, opts.amount], {
             envOverrides: {
                 DB_PATH: file,

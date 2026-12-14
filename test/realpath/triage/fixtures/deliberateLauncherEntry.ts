@@ -5,7 +5,7 @@
 //   node <this file> <preload> <chain> <tokenAddress> <amountEth>
 //
 // It runs the REAL scripts/deliberate-buy.ts launcher in this process (its own module, loaded by its
-// literal path, with process.argv set to exactly what `ts-node scripts/deliberate-buy.ts <chain> <token>
+// literal path, with process.argv set to exactly what `node scripts/deliberate-buy.ts <chain> <token>
 // <amount>` gives it), after one change to this process's environment: `--require <preload>` is appended
 // to NODE_OPTIONS, which the launcher's bot process (src/main.ts, started with the inherited environment)
 // reads. <preload> is the temp module the parent wrote (`require(launcherForwardSeam.cjs).install(<url>)`,
@@ -20,6 +20,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { fileURLToPath } from 'url';
 
 function fail(reason: string): never {
     fs.writeSync(1, `LAUNCHER_ENTRY_ERROR ${reason}\n`);
@@ -44,7 +45,7 @@ async function run(): Promise<void> {
 
     const launcher = path.resolve(import.meta.dirname, '../../../../scripts/deliberate-buy.ts');
     if (!fs.existsSync(launcher)) fail(`no launcher at ${launcher}`);
-    const resolved = require.resolve('../../../../scripts/deliberate-buy.ts');
+    const resolved = fileURLToPath(import.meta.resolve('../../../../scripts/deliberate-buy.ts'));
     if (path.resolve(resolved) !== launcher) fail(`scripts/deliberate-buy resolved to ${resolved}, not ${launcher}`);
     process.argv = [process.argv[0], launcher, chain, token, amount];
     // The real launcher, started the way its main guard starts it.
