@@ -37,8 +37,9 @@ describe("AUD-TX-037: the takeover lends one chain's settling nonce to another c
             // The BSC chain's anti-rug op of the same wallet: it records what its body was handed and returns.
             let ran = false;
             let grantSeen = false;
-            let grantChain: string | null = null;
-            let ethBuyStillSettling: boolean | null = null;
+            let grantChain = null as string | null;
+            // Declared by value type: the compiler does not follow the assignment in the callback below.
+            let ethBuyStillSettling = null as boolean | null;
             const bscOp = withNonceLock(
                 'bsc',
                 wallet,

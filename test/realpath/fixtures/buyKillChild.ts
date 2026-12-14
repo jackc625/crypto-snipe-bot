@@ -246,7 +246,7 @@ async function main(): Promise<void> {
     const pair = arg.pair ?? '';
     for (const [k, v] of Object.entries({ token0, token1, pair })) if (!/^0x[0-9a-fA-F]{40}$/.test(v)) fail(2, `${k} is not an address: ${JSON.stringify(v)}`);
 
-    const run = (): Promise<void> =>
+    const run = (): ReturnType<typeof bot.handleNewPairForChain> =>
         kind === 'v2'
             ? bot.handleNewPairForChain(ctx, dex as Parameters<typeof bot.handleNewPairForChain>[1], token0, token1, pair)
             : bot.handleNewV3PoolForChain(

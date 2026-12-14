@@ -36,6 +36,7 @@ import { encodeResult } from '../harness/chain';
 import { fixedBug } from '../harness/fixedBug';
 import { botAlphaDropHandlers, deliverTelegramMessage } from '../harness/telegram';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
+import type { BuyHandlerOutcome } from '../../../src/bot';
 import { LOOPBACK_DASHBOARD_ENV, startDashboard, type Dashboard } from './fixtures/AUD-BUY-011-dashboard';
 import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock';
 
@@ -92,9 +93,14 @@ function factoryQueries(sc: Scenario<'v2'>, from: number): Array<{ fromBlock: nu
 }
 
 /** A buy for eth past every gate, waiting behind a test op holding the graph's own nonce lock. */
-async function queuedBuy(
-    sc: Scenario<'v2'>,
-): Promise<{ release: () => void; lockHeld: Promise<void>; handlerSettled: () => boolean; handler: Promise<void>; token0: string; token1: string }> {
+async function queuedBuy(sc: Scenario<'v2'>): Promise<{
+    release: () => void;
+    lockHeld: Promise<void>;
+    handlerSettled: () => boolean;
+    handler: Promise<BuyHandlerOutcome>;
+    token0: string;
+    token1: string;
+}> {
     const withNonceLock = await graphWithNonceLock();
     let entered = false;
     let release!: () => void;

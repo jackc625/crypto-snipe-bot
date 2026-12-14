@@ -58,3 +58,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((err: unknown) => setupError(String((err as Error)?.message ?? err)));
+
+// Makes this file a module, so its names stay out of the global scope (it has no static import).
+export {};

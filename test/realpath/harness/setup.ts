@@ -266,9 +266,11 @@ vi.mock('telegram/events', () => {
 // uncaughtException handler with it, so the same snapshot, removal and check cover that list too (a
 // handler left behind would turn a later test's stray throw into a bot shutdown inside the worker).
 const PROCESS_BACKSTOP_EVENTS = ['unhandledRejection', 'uncaughtException'] as const;
+// The same process object, read as a plain emitter: its own listener types take one event name at a time.
+const processEvents: NodeJS.EventEmitter = process;
 const backstopListenersBefore = new Map<string, Array<(...args: unknown[]) => void>>();
 beforeEach(() => {
-    for (const ev of PROCESS_BACKSTOP_EVENTS) backstopListenersBefore.set(ev, process.listeners(ev) as Array<(...args: unknown[]) => void>);
+    for (const ev of PROCESS_BACKSTOP_EVENTS) backstopListenersBefore.set(ev, processEvents.listeners(ev) as Array<(...args: unknown[]) => void>);
 });
 
 // One awaited hook, in this order: remove the unhandledRejection and uncaughtException listeners the test added, tear
@@ -288,10 +290,10 @@ afterEach(async () => {
     }
     for (const ev of PROCESS_BACKSTOP_EVENTS) {
         const before = backstopListenersBefore.get(ev) ?? [];
-        for (const l of process.listeners(ev)) {
-            if (!before.includes(l as (...args: unknown[]) => void)) process.removeListener(ev, l as (...args: unknown[]) => void);
+        for (const l of processEvents.listeners(ev)) {
+            if (!before.includes(l as (...args: unknown[]) => void)) processEvents.removeListener(ev, l as (...args: unknown[]) => void);
         }
-        const left = process.listeners(ev);
+        const left = processEvents.listeners(ev);
         if (left.length !== before.length || left.some((l, i) => l !== before[i])) {
             errors.push(
                 new Error(

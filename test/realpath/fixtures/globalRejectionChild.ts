@@ -146,6 +146,7 @@ async function main(): Promise<void> {
     // The chain's WebSocket provider, built here first; the boot's createChainContext gets this same
     // cached object, so its state can be read at exit.
     const ws = providers.getWsProvider('eth', wsUrl, 1);
+    if (!ws) fail(2, 'getWsProvider returned no provider for the loopback ETH_WS_URL');
     broadcaster.addClient({ readyState: 1, send: (m: string) => say(`BROADCAST ${m}`), on: () => undefined } as never);
     process.on('exit', (code) => {
         say(

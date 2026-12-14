@@ -376,13 +376,7 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the 
         const [token0, token1] = token.toLowerCase() < weth.toLowerCase() ? [token, weth] : [weth, token];
         let returned = false;
         const fromLog = recordedLogs().length;
-        const handler = (sc.graph.bot.handleNewPairForChain as (c: Scenario['ctx'], d: Scenario['dex'], a: string, b: string, p: string) => Promise<void>)(
-            sc.ctx,
-            sc.dex,
-            token0,
-            token1,
-            sc.pair,
-        );
+        const handler = sc.graph.bot.handleNewPairForChain(sc.ctx, sc.dex, token0, token1, sc.pair);
         void handler.then(() => (returned = true));
         await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting its buy' });
         const buy = node.submitted[0];
