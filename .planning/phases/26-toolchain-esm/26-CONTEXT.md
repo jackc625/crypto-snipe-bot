@@ -117,6 +117,9 @@ Downstream agents MUST read `26-SPEC.md` before planning or implementing. Requir
   - When the intent is unclear, the fix keeps today's runtime behavior exactly and the test is recorded for Phase 28.
   - NAC-02 (no weakened assertion), NAC-06 (no added suppressions or casts) and the Phase 24 assertion-edit-record rule still apply.
 
+### UI safety gate (operator, 2026-12-14, at `/gsd-plan-phase 26`)
+- **D-13 [informational]:** The gate blocked planning because the phase goal contains the word "dashboard" (the line that the dashboard must pass the TypeScript 7 type check). Operator's answer: "Plan without UI-SPEC (Recommended)". No dashboard screen is designed or changed in this phase. Same ruling as D-253 and D-632 in Phase 24.
+
 ### Claude's Discretion
 - Where the two-stage SIGINT/SIGTERM state machine moves so the Ctrl+C entry can load it without `src/bot.ts`. It sits around lines 6674–6830 of the 7,147-line file today. AC-47 bounds the move: verbatim, identical function body, existing handler tests unedited. This moves a function, not a file, so the SPEC's "Phase 26 moves no file" edge dismissal holds. Confirm census site locations are unaffected.
 - How `src/main.ts` loads the bot after the lock under ESM, either dynamic `import()` or `require(esm)` through `createRequire`. Lock-before-bot-evaluation (AC-28) and the `observeStart` failure escalation must hold.
