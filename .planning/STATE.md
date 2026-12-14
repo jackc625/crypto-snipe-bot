@@ -406,7 +406,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 26]: 26-03: the two-stage shutdown is src/twoStageShutdown.ts, moved verbatim; bot.ts re-exports it and closes the database through its static import, so in-process boot tests assert shutdown.complete and exit 0
 - [Phase 26]: Test children start as node <file>.ts; TS_RUNNER in test/rails/spawnRailedChild.ts is the one line that adds ts-node, and 26-10 deletes it
 - [Phase 26]: spawnRailedChild refuses npx and every flag that loads code, including the underscore loader spelling and the config-file flags
-- [Phase 26]: 26-05: exitTrigger Test 10 keeps its bare number until the operator rules on editing its assertion; one type error remains outside test/realpath
+- [Phase 26]: 26-05: exitTrigger Test 10 was corrected after the plan (23c32c21, D-12): it asserts the same position object reaches executeFullSell; no type error is left in test/ outside test/realpath
 - [Phase 26]: 26-05: the canSnipe stubs in botWiring, pauseFlow and inclusionReconciliation compare the amount with the cap they are given, and the reservation forwards to them
 
 ### Blockers

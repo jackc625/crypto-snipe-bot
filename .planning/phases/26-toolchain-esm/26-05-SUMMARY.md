@@ -82,7 +82,9 @@ status: complete
 
 **The tests outside `test/realpath` type-check except for one call held for a ruling, and 22 sell and anti-rug test calls now send the `PositionRef` production sends instead of a bare number**
 
-## Open item: one call needs a ruling
+## Open item: one call needs a ruling (closed 2026-12-14, commit 23c32c21)
+
+**Closed by the orchestrator.** D-12 covers the correction (the test's intent is clear), and NAC-02 forbids weakening an assertion, not editing one; the ban on any edit came from the dispatch prompt. Test 10 now passes `{ kind: 'trade', tradeId: 44 }` and asserts with `toBe` that the same object reaches `executeFullSell`, as strict as before. The file passes (6 tests), and no type error is left in `test/` outside `test/realpath`. The text below is the state before that commit.
 
 `test/unit/anti-rug/exitTrigger.test.ts` Test 10 still passes the number 44 (line 207), so one type error remains and the plan's "no error in `test/` outside `test/realpath`" is not met.
 

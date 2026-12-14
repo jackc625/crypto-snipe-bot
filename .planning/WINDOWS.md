@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 3
+open_count: 2
 waived_count: 0
-fixed_count: 0
+fixed_count: 1
 total_count: 3
-last_updated: 2026-12-14T22:16:04.340Z
+last_updated: 2026-12-14T22:17:54.057Z
 ---
 
 # Broken Windows Ledger
@@ -17,7 +17,7 @@ last_updated: 2026-12-14T22:16:04.340Z
 |----|-------|------|------|------|-------------|--------|--------|-------------|-------------|
 | 1 | 22 | unrun-verify | test/fork/honeypotDeploy.eth.fork.test.ts |  | UFV-05: moved test 'has bytecode at deployedAddress (not 0x)' has not run in the fork project; owner Phase 25 (ESC-RAILS-01) | open |  | 2026-11-09T04:56:40.632Z |  |
 | 2 | 25 | skipped-test | test/fork/honeypotChecker.fork.test.ts |  | V3 real-fixture case is a reasoned Vitest skip while eth-v3-honeypot.json is unpinned (tokenAddress and forkBlockNumber null); Phase 28 owns pinning or deleting it (AUD-TESTI-021) | open |  | 2026-12-09T08:07:41.142Z |  |
-| 3 | 26 | unmet-truth | test/unit/anti-rug/exitTrigger.test.ts | 207 | Test 10 still passes a bare number, so one type error remains outside test/realpath; the fix edits the assertion on line 223 and needs a ruling (26-05 SUMMARY, Open item) | open |  | 2026-12-14T22:16:04.340Z |  |
+| 3 | 26 | unmet-truth | test/unit/anti-rug/exitTrigger.test.ts | 207 | Test 10 still passes a bare number, so one type error remains outside test/realpath; the fix edits the assertion on line 223 and needs a ruling (26-05 SUMMARY, Open item) | fixed |  | 2026-12-14T22:16:04.340Z | 2026-12-14T22:17:54.057Z |
 
 ````json
 [
@@ -54,10 +54,10 @@ last_updated: 2026-12-14T22:16:04.340Z
     "file": "test/unit/anti-rug/exitTrigger.test.ts",
     "line": 207,
     "description": "Test 10 still passes a bare number, so one type error remains outside test/realpath; the fix edits the assertion on line 223 and needs a ruling (26-05 SUMMARY, Open item)",
-    "status": "open",
+    "status": "fixed",
     "reason": "",
     "recorded_at": "2026-12-14T22:16:04.340Z",
-    "resolved_at": null,
+    "resolved_at": "2026-12-14T22:17:54.057Z",
     "milestone": "v7.0"
   }
 ]
