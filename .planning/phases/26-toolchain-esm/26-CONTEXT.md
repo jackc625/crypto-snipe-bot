@@ -136,6 +136,8 @@ Downstream agents MUST read `26-SPEC.md` before planning or implementing. Requir
   2. AC-47: "unedited" means no change to assertions, titles or setup in the two-stage shutdown tests. Their import paths and the two type errors at lines 169-170 may change.
   3. AC-27: test children that load no bot code stay as they are, including `childProbe.cjs` and `ledgerPidReuseProbe.cjs`, which test the CommonJS rail itself. Children that load `src/` or register ts-node become `.ts` files. Every `-r`, `--import` and `--loader` is still refused.
   4. AC-28: the Node version check runs first, then the env loader. No stateful module loads before the lock.
+- **D-18 (package versions):** The operator approved these development tool versions on 2026-12-14: "Approve now (Recommended)". vitest and @vitest/coverage-v8 5.1.2, eslint 10.17.0, typescript-eslint 8.76.0, @types/node 26.6.12, @eslint-community/eslint-plugin-eslint-comments 4.8.1, @typescript/typescript6 6.0.2, typescript 7.0.2. Exactly these are installed, with no stop. A different version needs a new approval.
+- **D-19 (decision cards; amends AC-14 and the card lines in D-03, D-09 and D-10):** No decision card files for OD-4, OD-5, OD-23 or the D-10 exception. Operator's answer: "Cut the cards (Recommended)". The rulings are recorded as rows in the ROADMAP Operator Decision Index, and as short notes in the SPEC where a ruling changed it. Finding IDs under D-11 are unaffected.
 - **Correction to D-05 (fact, measured 2026-12-14):** today's D-07 `restrict-plus-operands` entry does not match `strictTypeChecked`. ESLint replaces a preset's options instead of merging them, so the entry turns four of the preset's checks off. The entry must write out all of the preset's options to meet NAC-05.
 
 ### Claude's Discretion
@@ -157,11 +159,11 @@ Downstream agents MUST read `26-SPEC.md` before planning or implementing. Requir
   - NAC-05: the allowed differences are OD-4 (with D-09's reason rule), OD-5 and D-10.
   - AC-30 and the contracts/ out-of-scope line: D-14. R4 and AC-23: D-15 (issue #10940). NAC-06: D-16. AC-61, AC-47, AC-27 and AC-28: D-17.
 - REQUIREMENTS TOOL-F1: D-15.
-- ROADMAP Operator Decision Index and `.planning/audit/decisions/` cards:
+- ROADMAP Operator Decision Index rows (no card files, D-19):
   - OD-23 target ruled per D-03.
   - OD-4 ruled per the SPEC plus D-09.
   - OD-5 ruled per the SPEC.
-  - A card for D-10's exception.
+  - D-10's exception, named in the OD-4 row.
 - STATE.md operating notes and the docs AC-48 lists: the command that results from the Ctrl+C proof, `npm start` or D-07's direct node.
 
 </decisions>
@@ -179,7 +181,7 @@ Downstream agents MUST read `26-SPEC.md` before planning or implementing. Requir
 
 ### Prior decisions and precedent
 - `.planning/phases/25-behavior-neutral-cleanup-dependencies/25-CONTEXT.md`: D-01/D-02 process; D-09 dependency-cruiser config behind `check:cycles`; D-10 Node 26 install rule (never `nvm use`); D-13/D-14 precedent for behavior fixes on operator-ruled cards.
-- `.planning/audit/decisions/`: where the OD-4, OD-5, OD-23 and D-10 exception cards and D-11 finding cards go.
+- `.planning/audit/decisions/`: where D-11 finding cards go (D-19: no cards for OD-4, OD-5, OD-23 or D-10).
 - `.planning/STATE.md` §Operating Notes: start, stop, deliberate-buy and Node 26 path notes that TOOL-07 rewrites.
 
 ### Research (milestone)
