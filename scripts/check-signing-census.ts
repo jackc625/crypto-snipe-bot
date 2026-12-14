@@ -55,7 +55,7 @@
 //
 // Usage (Node 26 or newer, .nvmrc):
 //   npm run check:census                                              gate on the working tree
-//   node node_modules/ts-node/dist/bin.js scripts/check-signing-census.ts [--self-test | --print | --check-floor-history]
+//   node scripts/check-signing-census.ts [--self-test | --print | --check-floor-history]
 //   --self-test             the Phase 22 analysis fixtures plus the gate's own cases
 //   --print                 the census JSON on stdout, for review (exit 0 unless it crashes)
 //   --check-floor-history   walks every commit touching the exceptions file (needs full git
@@ -321,7 +321,7 @@ function posix(p: string): string {
 }
 
 /**
- * Every JavaScript or TypeScript source extension Node or ts-node can run (Phase 23 review WR-25):
+ * Every JavaScript or TypeScript source extension Node can run (Phase 23 review WR-25):
  * a signing script written as .cjs, .mjs, .js, .mts or .cts must be audited like a .ts one.
  */
 const SOURCE_EXT_RE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
@@ -361,7 +361,8 @@ class Census {
         const parsed = ts.parseJsonConfigFileContent(raw.config, ts.sys, this.root, { allowJs: true });
         const scripts: string[] = [];
         walkSources(path.join(this.root, 'scripts'), scripts);
-        const names = new Set<string>(parsed.fileNames.map(posix));
+        // The tsconfig also lists test/ and vitest.config.ts (Phase 26); the census reads src/ and scripts/ only.
+        const names = new Set<string>(parsed.fileNames.map(posix).filter((f) => f.startsWith(`${this.root}/src/`) || f.startsWith(`${this.root}/scripts/`)));
         for (const s of scripts) names.add(s);
         this.rootNames = [...names].sort();
         const options: ts.CompilerOptions = { ...parsed.options, allowJs: true, checkJs: false, noEmit: true };
@@ -2166,7 +2167,8 @@ function assemble(c: Census, r: CensusResult, manual: any | null, manualPath: st
         audited_sha: c.sha,
         method: {
             summary:
-                'TypeScript 5.8.3 type-checker census over a git archive snapshot of src/ and scripts/ at audited_sha (tsconfig.json root files plus scripts/**/*.ts; node_modules = per-entry junctions, type information only, nothing executed). Every CallExpression is classified by the TYPE of its receiver; contract runners and ABIs are traced to their constructions; lock status follows reference chains through the TypeScript language service (findReferences), cycle-safe, and requires every hop to be awaited or returned.',
+                `TypeScript ${ts.version} ` +
+                'type-checker census over a git archive snapshot of src/ and scripts/ at audited_sha (tsconfig.json root files plus scripts/**/*.ts; node_modules = per-entry junctions, type information only, nothing executed). Every CallExpression is classified by the TYPE of its receiver; contract runners and ABIs are traced to their constructions; lock status follows reference chains through the TypeScript language service (findReferences), cycle-safe, and requires every hop to be awaited or returned.',
             tx_signing:
                 'sendTransaction/signTransaction on a Signer type, and on any other receiver type (delegated.*, CR-08); ContractFactory.deploy; state-changing contract method calls and .send on a Signer-runner Contract; Flashbots signBundle/sendBundle/sendRawBundle/sendPrivateTransaction; in-program rawSendBundle/sendRawBundle; unresolved receivers (type_unresolved, lock unknown)',
             message_signing: 'signMessage/signTypedData on a Signer (no nonce; never a D-NONCE-AUTHORITY-ALL violation)',

@@ -16,7 +16,7 @@
 // production file modified. The only files written are the runner's own temp folders under
 // os.tmpdir() (the hooks and the reach markers), removed after each run.
 //
-// Usage (node node_modules/ts-node/dist/bin.js scripts/red-proof-conversions.ts <mode>):
+// Usage (node scripts/red-proof-conversions.ts <mode>):
 //   --group <name>              runGroup over the MUTANTS rows of that group. A group whose tests
 //                               start real children takes minutes: start it as a background command.
 //   --check-manifest            runs nothing; checks the tables against each other, the test files
@@ -54,7 +54,7 @@
 //
 // Runs on Node 26 or newer (.nvmrc); the floor is scripts/lib/nodeFloor.ts (plan 25-24).
 // Zero new npm deps. Importing this module runs nothing: main() runs only when the file is
-// executed directly (require.main === module).
+// executed directly (import.meta.main).
 
 import './lib/requireNodeFloor.ts';
 import { spawnSync } from 'child_process';
@@ -476,7 +476,7 @@ const CLI_ENTRY_MUTANTS: MutantRow[] = [
     entryRow({
         name: 'bot-direct-start-does-not-refuse',
         file: 'src/bot.ts',
-        edits: [{ find: 'if (require.main === module) {', replace: 'if (false as boolean) {' }],
+        edits: [{ find: 'if (import.meta.main) {', replace: 'if (false as boolean) {' }],
         reach: 'worker',
         expected: [ENTRY_TEST_5],
         messageIncludes: 'to have a length of 1 but got +0',
@@ -1245,8 +1245,9 @@ const MECHANISM_MUTANTS: MutantRow[] = [
         only: 'isDirectEntry compares canonical files',
         file: GUARD_FILE,
         // The plan named `if (mainFile === undefined) return false;` -> `return true;`. Measured:
-        // in a Vitest worker require.main is undefined, so the guard's own import-time call refuses
-        // and the whole file dies (process.exit) instead of failing this test on an assertion.
+        // in a Vitest worker the entry file was undefined (require.main, before Phase 26), so the guard's
+        // own import-time call refused and the whole file died (process.exit) instead of failing this test
+        // on an assertion.
         edits: [{ find: 'return canonical(entryFile) === canonical(mainFile);', replace: 'return canonical(entryFile) !== canonical(mainFile);' }],
         reach: 'vite',
         expected: ['direct-entry guard > isDirectEntry compares canonical files'],
@@ -1274,8 +1275,8 @@ const MECHANISM_MUTANTS: MutantRow[] = [
         edits: [{ find: 'process.stderr.write(REFUSAL);', replace: 'void 0;' }],
         reach: 'child',
         expected: ['direct-entry guard > a direct start refuses before any later import runs'],
-        // From the first failing run: the child exits 1 with nothing on stderr. A child that failed
-        // to compile writes its TSError there, so it can never produce an empty stderr.
+        // From the first failing run: the child exits 1 with nothing on stderr. A child that Node could
+        // not load writes its SyntaxError there, so it can never produce an empty stderr.
         messageIncludes: "expected '' to contain 'Refusing to start'",
     },
 ];
@@ -1312,19 +1313,18 @@ const NEGATIVE_MECHANISM_MUTANTS: { row: MutantRow; refusal: Refusal; detailMatc
         detailMatches: /^failed \["direct-entry guard > isDirectEntry compares canonical files"\]/,
     },
     {
-        // mech-child's run and messageIncludes, with a statement the type-checking ts-node child
-        // cannot compile (TS2352). The plan said "broken syntax"; a syntax error would also break
-        // Vite's load of the same module in the worker, so the test file would fail to load and
-        // the child would never run. A type error is stripped by Vite and rejected only by the
-        // child, which is exactly the case to refuse: the child failed to compile while the same
-        // test still failed.
+        // mech-child's run and messageIncludes, with a statement Node's type stripping cannot load (an
+        // enum: ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX). The plan said "broken syntax"; a syntax error would
+        // also break Vite's load of the same module in the worker, so the test file would fail to load
+        // and the child would never run. Vite compiles an enum and only the child rejects it, which is
+        // exactly the case to refuse: the child failed to load while the same test still failed.
         row: {
             ...MECH_CHILD,
             name: 'mech-compile-error',
-            edits: [{ find: 'process.stderr.write(REFUSAL);', replace: 'process.stderr.write(REFUSAL as number);' }],
+            edits: [{ find: 'process.stderr.write(REFUSAL);', replace: 'enum Unstrippable { A }\n        process.stderr.write(REFUSAL);' }],
         },
         refusal: 'BAD-FAILURE',
-        detailMatches: /TSError|Unable to compile|message lacks/,
+        detailMatches: /SyntaxError|ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX|message lacks/,
     },
 ];
 

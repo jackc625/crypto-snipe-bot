@@ -19,7 +19,7 @@
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
 //   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/nac01-exact-value-check.ts \
+//   PATH="$N26:$PATH" node scripts/nac01-exact-value-check.ts \
 //       --target C:/Users/jackc/crypto-snipe-bot-backups/2026-11-06 \
 //       --target C:/Users/jackc/crypto-snipe-bot-backups/crypto-snipe-bot-state-2026-11-06.tar.gz
 //   ... --env-file <path>   (default: <repo>/.env)

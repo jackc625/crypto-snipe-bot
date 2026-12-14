@@ -7,7 +7,7 @@
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
 //   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/slice-files.ts <mode>
+//   PATH="$N26:$PATH" node .planning/audit/tools/slice-files.ts <mode>
 //
 // Modes:
 //   --slice <SLICE> [--sha <rev>]

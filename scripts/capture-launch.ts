@@ -12,7 +12,7 @@
 // key (T-21-03-01 / T-21-03-02). The bot wallet's `PRIVATE_KEY` is never read.
 //
 // Usage:
-//   npx ts-node scripts/capture-launch.ts <tokenAddress> [--dex v2|v3] \
+//   node scripts/capture-launch.ts <tokenAddress> [--dex v2|v3] \
 //       [--block <launchBlock>] [--fee 500|3000|10000] [--slug <name>] \
 //       [--window <blocks>] [--symbol <SYM>] [--exit-path <path>]
 //
@@ -105,7 +105,7 @@ function parseArgs(argv: string[]): CliArgs {
     if (!rawToken || rawToken.startsWith('--')) {
         log.fatal(
             { argv: argv.slice(2) },
-            'Usage: ts-node scripts/capture-launch.ts <tokenAddress> [--dex v2|v3] [--block <n>] [--fee 500|3000|10000] [--slug <name>] [--window <n>] [--symbol <SYM>] [--exit-path <p>]',
+            'Usage: node scripts/capture-launch.ts <tokenAddress> [--dex v2|v3] [--block <n>] [--fee 500|3000|10000] [--slug <name>] [--window <n>] [--symbol <SYM>] [--exit-path <p>]',
         );
         process.exit(1);
     }

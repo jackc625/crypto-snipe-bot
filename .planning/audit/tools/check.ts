@@ -6,9 +6,9 @@
 // PROTOCOL.md.
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts \
+//   PATH="$N26:$PATH" node .planning/audit/tools/check.ts \
 //       --stage partial|triage|consolidation|final|phase24 [--through-wave 0|A|B|C|D] [--slice <SLICE>]... [--root <dir>] [--repo <dir>]
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts --self-test
+//   PATH="$N26:$PATH" node .planning/audit/tools/check.ts --self-test
 //
 // Stages:
 //   partial        schema and fields of every file in scope, ID format and

@@ -1,5 +1,5 @@
 // Orchestrator helper (phase 23 execute-phase, sequential executors). Not part of the bot.
-// Usage: node build-prompt.js <plan-id e.g. 23-19> > prompt.md
+// Usage: node build-prompt.cjs <plan-id e.g. 23-19> > prompt.md
 // Builds the gsd-executor dispatch prompt from executor-prompt-template.md in this folder,
 // binding the supplied-root pin and the prior-SUMMARY list. Add plan-specific notes by hand
 // (see the <plan_23_NN_notes> blocks described in ../.continue-here.md) before dispatching.
@@ -8,7 +8,7 @@ const path = require('path');
 const HERE = __dirname;
 const ROOT = 'C:/Users/jackc/WebstormProjects/crypto-snipe-bot';
 const plan = process.argv[2];
-if (!/^23-\d{2}$/.test(plan || '')) { console.error('usage: node build-prompt.js 23-NN'); process.exit(2); }
+if (!/^23-\d{2}$/.test(plan || '')) { console.error('usage: node build-prompt.cjs 23-NN'); process.exit(2); }
 const phaseDir = '.planning/phases/23-test-safety-net-harness-triage-characterization';
 const prior = fs.readdirSync(path.join(ROOT, phaseDir)).filter((f) => /^23-\d{2}-SUMMARY\.md$/.test(f)).sort()
   .map((f) => '${PROJECT_ROOT}/' + phaseDir + '/' + f).join(' ');

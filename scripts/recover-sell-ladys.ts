@@ -7,7 +7,7 @@
 // (NOT Flashbots), so it sidesteps the buggy path entirely and just mines normally.
 //
 // Run in YOUR terminal (it signs with the prod wallet key from .env and broadcasts):
-//   npx ts-node scripts/recover-sell-ladys.ts
+//   node scripts/recover-sell-ladys.ts
 //
 // It quotes first, prints the expected ETH, approves the router if needed, then
 // swaps the FULL LADYS balance with a 10% slippage floor. It never prints any key.

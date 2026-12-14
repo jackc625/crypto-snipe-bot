@@ -7,7 +7,7 @@
 // same JSON are byte-identical (check with cmp).
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/render.ts \
+//   PATH="$N26:$PATH" node .planning/audit/tools/render.ts \
 //       [--root <register dir>] [--repo <git dir>] [--out <dir>]
 //   --root  register root (default .planning/audit)
 //   --out   output folder (default: the register root). Parallel audit plans

@@ -31,6 +31,7 @@
 import '../../../scripts/lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
+import { createHash } from 'crypto';
 import { execFileSync } from 'child_process';
 import * as ts from 'typescript';
 
@@ -413,7 +414,7 @@ function main(): void {
         base_sha: base,
         head_sha: git(repo, ['rev-parse', 'HEAD']).trim(),
         head_source: 'working tree',
-        report_sha256: require('crypto').createHash('sha256').update(fs.readFileSync(reportPath)).digest('hex') as string,
+        report_sha256: createHash('sha256').update(fs.readFileSync(reportPath)).digest('hex'),
         totals,
         frozen_reset_not_passed: frozenNotPassed,
         added_in_phase_22_status: frozen.added_in_phase_22.map((p) => ({ path: p, status: statusOf(p) })),

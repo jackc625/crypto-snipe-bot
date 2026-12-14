@@ -7,10 +7,10 @@
 // is judged on belongs to THIS invocation (review concern L195@e2e59f6).
 //
 // Usage:
-//   node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts \
+//   node scripts/verify-prod-untouched.ts \
 //       [--manifest <MANIFEST.json>] [--require-ledger --expect-projects <p1,p2>] [--net-watch] \
 //       [--report <vitest json>] [--evidence-out <file>] [--redact-fork-url] -- <command> [args...]
-//   node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --self-test
+//   node scripts/verify-prod-untouched.ts --self-test
 //
 // What it does:
 //   1. Generates a run id  vpu-<YYYYMMDDTHHMMSS>-<pid>-<6 hex>  (UTC).

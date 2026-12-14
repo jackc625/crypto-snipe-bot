@@ -13,7 +13,7 @@
 // (test/unit/rails/spawnSites.test.ts); test/unit/checkEmptyFiles.test.ts runs it as a railed
 // child. Node built-ins only: no dotenv, no src/ import.
 //
-// Usage: node node_modules/ts-node/dist/bin.js scripts/check-empty-files-selftest.ts
+// Usage: node scripts/check-empty-files-selftest.ts
 // Prints one `PASS (<letter>) ...` or `FAIL (<letter>) ...` line per case, then `SELFTEST PASS`
 // (exit 0) when every case behaves, else `SELFTEST FAIL <n> of <m> cases` (exit 1). A failure
 // outside the cases (no git, no bash) exits 2.

@@ -4,7 +4,7 @@
 // Reports bytecode presence + hash, contract-creator address (via Etherscan
 // API), nonce/balance for the deploy wallet, and chainRegistry literal match.
 //
-// Usage: npx ts-node scripts/audit-honeypot-checker.ts
+// Usage: node scripts/audit-honeypot-checker.ts
 //
 // No private key needed — read-only.
 

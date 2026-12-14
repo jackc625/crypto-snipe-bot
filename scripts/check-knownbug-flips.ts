@@ -47,10 +47,10 @@
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
 //   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --head
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --head --since <task base sha>
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --report <file> [--since <sha>]
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --self-test
+//   PATH="$N26:$PATH" node scripts/check-knownbug-flips.ts --head
+//   PATH="$N26:$PATH" node scripts/check-knownbug-flips.ts --head --since <task base sha>
+//   PATH="$N26:$PATH" node scripts/check-knownbug-flips.ts --report <file> [--since <sha>]
+//   PATH="$N26:$PATH" node scripts/check-knownbug-flips.ts --self-test
 //
 // Output: one line per unnamed flip ("UNNAMED FLIP <ID> in <file> > <test>") and per plain failure
 // ("FAILED <file> > <test>: <first message line>"), then "FLIPS OK named=<ids> flipped=<ids>" or
@@ -262,7 +262,6 @@ export function runExitFailure(status: number | null, output: string, c: Classif
 function runRealpath(repoRoot: string): { report: string; status: number | null; output: string; wrapperOk: boolean; wrapperLines: string[] } {
     const report = path.join(os.tmpdir(), `csb-flips-${process.pid}-${randomBytes(6).toString('hex')}.json`);
     const args = [
-        path.join(repoRoot, 'node_modules', 'ts-node', 'dist', 'bin.js'),
         path.join(repoRoot, 'scripts', 'verify-prod-untouched.ts'),
         '--require-ledger',
         '--expect-projects',

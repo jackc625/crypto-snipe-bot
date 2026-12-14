@@ -58,7 +58,7 @@
 //
 // Usage (Node 26 or newer, .nvmrc):
 //   npm run check:recordings-compared -- --run-id <id> | --run-log <file> | --sole-run
-//   node node_modules/ts-node/dist/bin.js scripts/check-recordings-compared.ts --self-test
+//   node scripts/check-recordings-compared.ts --self-test
 //   --self-test   every rule on throwaway repos and record folders under the OS temp folder, and the
 //                 real serializer source loaded under a temp mirror of the repo layout; the real
 //                 repository, its recordings and the real record folder are never written
@@ -73,6 +73,8 @@ import * as path from 'path';
 import * as os from 'os';
 import * as cp from 'child_process';
 import * as crypto from 'crypto';
+import { registerHooks } from 'module';
+import { pathToFileURL } from 'url';
 
 /** A bad argument, or a run or repository the check cannot judge. Exit 2. */
 class UsageError extends Error {}
@@ -600,48 +602,38 @@ interface SerializerModule {
     compareRecording(relPath: string, text: string, opts?: { dir?: string }): 'match' | 'written';
 }
 
-interface NodeModuleCtor {
-    new (id: string, parent?: unknown): { filename: string; paths: string[]; exports: unknown; _compile(code: string, filename: string): void };
-    _nodeModulePaths(dir: string): string[];
-}
-
 const SERIALIZER_REL = path.join('test', 'realpath', 'harness', 'serializer.ts');
 
+let serializerLoads = 0;
+
 /**
- * Compile the real serializer source (read from this repo) as a fresh CommonJS module whose own
- * file name sits in `mirrorRoot`, so its RECORDINGS_DIR is <mirrorRoot>/test/realpath/recordings
- * and no call can reach the real recordings. Bare imports (ethers) resolve from this repo's
- * node_modules. `import.meta.url` (the only ESM-only construct; Vitest runs the file as ESM) is
- * replaced by the module's file URL, and the self-test fails if the source no longer has that shape.
+ * Load the real serializer source (read from this repo) as a fresh ES module whose own file sits in
+ * `mirrorRoot`, so import.meta.url puts its RECORDINGS_DIR at <mirrorRoot>/test/realpath/recordings
+ * and no call can reach the real recordings (checked after the load). Its bare imports (ethers)
+ * resolve from this repo's node_modules, through a resolve hook for this one file. The copy is
+ * named .mts so Node reads it as an ES module whatever package.json lies above the temp folder, and
+ * each load has its own query string because Node never evaluates one module URL twice.
  */
-function loadSerializer(mirrorRoot: string): SerializerModule {
+async function loadSerializer(mirrorRoot: string): Promise<SerializerModule> {
     const realFile = path.join(REPO_ROOT, SERIALIZER_REL);
-    const file = path.join(mirrorRoot, SERIALIZER_REL);
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const ts = require('typescript') as typeof import('typescript');
-    const src = fs.readFileSync(realFile, 'utf8');
-    const parts = src.split('import.meta.url');
-    if (parts.length < 2) throw new Error('self-test: serializer.ts no longer uses import.meta.url; update loadSerializer');
-    const shimmed = parts.join('__csbSelfTestModuleUrl');
-    if (shimmed.includes('import.meta')) throw new Error('self-test: serializer.ts uses import.meta beyond import.meta.url; update loadSerializer');
-    const out = ts.transpileModule(shimmed, {
-        fileName: file,
-        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
-        reportDiagnostics: true,
-    });
-    if (out.diagnostics && out.diagnostics.length)
-        throw new Error(
-            `self-test: serializer.ts does not transpile: ${out.diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, ' ')).join('; ')}`,
-        );
-    const code = `"use strict";\nconst __csbSelfTestModuleUrl = require('url').pathToFileURL(__filename).href;\n${out.outputText}`;
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const NodeModule = require('module') as NodeModuleCtor;
+    const file = path.join(mirrorRoot, SERIALIZER_REL.replace(/\.ts$/, '.mts'));
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    const m = new NodeModule(file, module);
-    m.filename = file;
-    m.paths = NodeModule._nodeModulePaths(path.dirname(realFile));
-    m._compile(code, file);
-    return m.exports as SerializerModule;
+    fs.copyFileSync(realFile, file);
+    const url = `${pathToFileURL(file).href}?selftest=${++serializerLoads}`;
+    const realUrl = pathToFileURL(realFile).href;
+    const hook = registerHooks({
+        resolve: (specifier, context, nextResolve) =>
+            nextResolve(specifier, context.parentURL === url && !specifier.startsWith('.') ? { ...context, parentURL: realUrl } : context),
+    });
+    try {
+        const ser = (await import(url)) as SerializerModule;
+        const want = path.join(mirrorRoot, 'test', 'realpath', 'recordings');
+        if (path.resolve(ser.RECORDINGS_DIR) !== path.resolve(want))
+            throw new Error(`self-test: the serializer's recordings folder is ${ser.RECORDINGS_DIR}, expected ${want}; update loadSerializer`);
+        return ser;
+    } finally {
+        hook.deregister();
+    }
 }
 
 /**
@@ -720,11 +712,11 @@ async function selfTestCases(): Promise<CaseOutcome[]> {
 
     // ---- the serializer half (the real source) ----
 
-    await caseRun('serializer-records-each-real-folder-call-for-the-run-in-compare-and-update-runs', () => {
+    await caseRun('serializer-records-each-real-folder-call-for-the-run-in-compare-and-update-runs', async () => {
         const name = 'serializer-records-each-real-folder-call-for-the-run-in-compare-and-update-runs';
         const m = mirror('ser-record');
         try {
-            const ser = loadSerializer(m.repo);
+            const ser = await loadSerializer(m.repo);
             const runId = 'selftest-serializer-record';
             const a = fs.readFileSync(path.join(m.rec, 'a.jsonl'), 'utf8');
             const base = fs.readFileSync(path.join(m.rec, 'env', '_baseline.json'), 'utf8');
@@ -811,12 +803,12 @@ async function selfTestCases(): Promise<CaseOutcome[]> {
         }
     });
 
-    await caseRun('serializer-does-not-record-a-dir-override-call-against-another-folder', () => {
+    await caseRun('serializer-does-not-record-a-dir-override-call-against-another-folder', async () => {
         const name = 'serializer-does-not-record-a-dir-override-call-against-another-folder';
         const m = mirror('ser-dir');
         const other = tempRoot('ser-other');
         try {
-            const ser = loadSerializer(m.repo);
+            const ser = await loadSerializer(m.repo);
             const runId = 'selftest-serializer-dir';
             const text = '{"scenario":"x","tag":"KEEP"}\n{"submitted":[]}\n';
             fs.writeFileSync(path.join(other, 'x.jsonl'), text);
@@ -848,7 +840,7 @@ async function selfTestCases(): Promise<CaseOutcome[]> {
         }
     });
 
-    await caseRun('serializer-without-a-valid-run-id-records-nothing-and-says-so-once', () => {
+    await caseRun('serializer-without-a-valid-run-id-records-nothing-and-says-so-once', async () => {
         const name = 'serializer-without-a-valid-run-id-records-nothing-and-says-so-once';
         const m = mirror('ser-norun');
         try {
@@ -860,7 +852,7 @@ async function selfTestCases(): Promise<CaseOutcome[]> {
                 ['empty', '', /CSB_RAIL_RUN_ID is unset in process \d+/],
                 ['invalid', '../escape', /CSB_RAIL_RUN_ID is not a valid run id in process \d+/],
             ] as const) {
-                const ser = loadSerializer(m.repo);
+                const ser = await loadSerializer(m.repo);
                 const res = withProcess(m.tmp, { CSB_RAIL_RUN_ID: id, CI: undefined, [ser.UPDATE_SWITCH]: undefined }, (stderr) => {
                     const r = [ser.compareRecording('a.jsonl', a), ser.compareRecording('env/../a.jsonl', a)];
                     return { r, stderr: [...stderr] };
@@ -883,7 +875,7 @@ async function selfTestCases(): Promise<CaseOutcome[]> {
         }
     });
 
-    await caseRun('WR-28-a-mismatch-the-caller-catches-is-recorded-and-fails-here-naming-it', () => {
+    await caseRun('WR-28-a-mismatch-the-caller-catches-is-recorded-and-fails-here-naming-it', async () => {
         const name = 'WR-28-a-mismatch-the-caller-catches-is-recorded-and-fails-here-naming-it';
         const fx = new Fixture('caught');
         const tmp = tempRoot('caught-tmp');
@@ -894,7 +886,7 @@ async function selfTestCases(): Promise<CaseOutcome[]> {
             fx.put(`${REC}b.jsonl`, b);
             fx.commit('test: two recordings');
             // The real serializer, its recordings folder inside this git fixture.
-            const ser = loadSerializer(fx.dir);
+            const ser = await loadSerializer(fx.dir);
             const runId = 'selftest-caught-mismatch';
             withProcess(tmp, { CSB_RAIL_RUN_ID: runId, CI: undefined, [ser.UPDATE_SWITCH]: undefined }, () => {
                 ser.compareRecording('a.jsonl', a);

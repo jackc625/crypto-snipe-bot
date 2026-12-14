@@ -145,11 +145,10 @@ function isBusy(err: unknown): boolean {
     return code === 'SQLITE_BUSY' || code === 'SQLITE_LOCKED' || /database is locked|SQLITE_BUSY/i.test(err instanceof Error ? err.message : String(err));
 }
 
-/** Run backup-state.ts with the same Node and ts-node; returns its stdout (throws on a non-zero exit). */
+/** Run backup-state.ts with the same Node; returns its stdout (throws on a non-zero exit). */
 function runBackupState(repoRoot: string, args: string[]): string {
-    const tsNodeBin = require.resolve('ts-node/dist/bin.js', { paths: [repoRoot] });
     const script = path.join(repoRoot, 'scripts', 'backup-state.ts');
-    const r = cp.spawnSync(process.execPath, [tsNodeBin, '--transpile-only', script, ...args], {
+    const r = cp.spawnSync(process.execPath, [script, ...args], {
         cwd: repoRoot,
         encoding: 'utf8',
         env: process.env,

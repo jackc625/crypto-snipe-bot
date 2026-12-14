@@ -30,9 +30,9 @@
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
 //   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --report <vitest json> [--report <json> ...] --out <file>
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --check-secrets <file> [<file> ...]
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --self-test
+//   PATH="$N26:$PATH" node scripts/fork-results-extract.ts --report <vitest json> [--report <json> ...] --out <file>
+//   PATH="$N26:$PATH" node scripts/fork-results-extract.ts --check-secrets <file> [<file> ...]
+//   PATH="$N26:$PATH" node scripts/fork-results-extract.ts --self-test
 //
 // Node built-ins plus the two fork helpers (test/fork/helpers/forkRpcUrl.ts, redactForkUrl.ts, both
 // free of runtime imports); nothing from src/ is imported.

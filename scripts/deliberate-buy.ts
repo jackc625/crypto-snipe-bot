@@ -1,7 +1,7 @@
 // scripts/deliberate-buy.ts
 //
 // Phase 24 plan 24-13 (AUD-BUY-001, OD-26, D-24, D-ROLLBACK): a THIN LAUNCHER of the main bot. It signs
-// nothing and builds no provider or wallet: it starts the main bot (src/main.ts, through ts-node, as
+// nothing and builds no provider or wallet: it starts the main bot (src/main.ts, with the same Node, as
 // `npm start` does) with the one-shot instruction
 //   --deliberate-buy --chain <chain> --token <tokenAddress> --amount <amountEth>
 // and passes the terminal through (stdio inherited), so the banner, the confirmation and the result are
@@ -17,7 +17,7 @@
 // valid address, the amount a positive decimal) and refuses anything else.
 //
 // Usage (run in YOUR terminal, with the bot stopped; it broadcasts real transactions):
-//   npx ts-node scripts/deliberate-buy.ts <chain> <tokenAddress> <amountEth>
+//   node scripts/deliberate-buy.ts <chain> <tokenAddress> <amountEth>
 // which is the same as
 //   npm start -- --deliberate-buy --chain <chain> --token <tokenAddress> --amount <amountEth>
 //
@@ -29,8 +29,8 @@ import * as path from 'path';
 
 function usage(msg: string): never {
     process.stderr.write(`\nERROR: ${msg}\n`);
-    process.stderr.write('Usage: npx ts-node scripts/deliberate-buy.ts <chain> <tokenAddress> <amountEth>\n');
-    process.stderr.write('  e.g. npx ts-node scripts/deliberate-buy.ts eth 0x12970E6868f88f6557B76120662c1B3E50A646bf 0.01\n');
+    process.stderr.write('Usage: node scripts/deliberate-buy.ts <chain> <tokenAddress> <amountEth>\n');
+    process.stderr.write('  e.g. node scripts/deliberate-buy.ts eth 0x12970E6868f88f6557B76120662c1B3E50A646bf 0.01\n');
     process.stderr.write('  (the same as: npm start -- --deliberate-buy --chain eth --token 0x12970E6868f88f6557B76120662c1B3E50A646bf --amount 0.01)\n');
     process.exit(1);
 }
@@ -40,9 +40,8 @@ function main(): void {
     if (args.length !== 3) usage(`expected exactly 3 arguments <chain> <tokenAddress> <amountEth>, got ${args.length}`);
     const [chain, token, amount] = args;
     const root = path.resolve(import.meta.dirname, '..');
-    const tsNodeBin = path.join(root, 'node_modules', 'ts-node', 'dist', 'bin.js');
     const mainEntry = path.join(root, 'src', 'main.ts');
-    const child = spawn(process.execPath, [tsNodeBin, mainEntry, '--deliberate-buy', '--chain', chain, '--token', token, '--amount', amount], {
+    const child = spawn(process.execPath, [mainEntry, '--deliberate-buy', '--chain', chain, '--token', token, '--amount', amount], {
         cwd: root,
         stdio: 'inherit',
         windowsHide: true,

@@ -4,9 +4,9 @@
 // phase: ask the public Flashbots relay whether it still answers flashbots_getBundleStatsV2.
 //
 // Usage (Node 26 or newer, .nvmrc), run by the executor, never by a test:
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/relay-probe-tx006.ts --dry-run --block 1 --out <file>
+//   PATH="$N26:$PATH" node .planning/audit/tools/relay-probe-tx006.ts --dry-run --block 1 --out <file>
 //       prints the exact request and sends nothing; writes no file.
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/relay-probe-tx006.ts --confirm-approved --block <n> --out .planning/audit/inputs/aud-tx-006-relay-response.json
+//   PATH="$N26:$PATH" node .planning/audit/tools/relay-probe-tx006.ts --confirm-approved --block <n> --out .planning/audit/inputs/aud-tx-006-relay-response.json
 //       ONLY after the operator approved it at the plan 23-15 Task 2 checkpoint: sends ONE POST to
 //       https://relay.flashbots.net and records the raw answer.
 //   ... relay-probe-tx006.ts --self-test   prints the classifier self-check and exits.

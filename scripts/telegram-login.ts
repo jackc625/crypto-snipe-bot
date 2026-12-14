@@ -5,7 +5,7 @@
 // session returns 401 AUTH_KEY_UNREGISTERED.
 //
 // Usage (run in YOUR terminal — it is interactive):
-//   npx ts-node scripts/telegram-login.ts
+//   node scripts/telegram-login.ts
 //
 // It uses TELEGRAM_API_ID / TELEGRAM_API_HASH from .env, asks for your phone
 // number, the login code Telegram sends you, and your 2FA password (if set),

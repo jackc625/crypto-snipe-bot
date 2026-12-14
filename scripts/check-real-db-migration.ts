@@ -56,9 +56,9 @@
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
 //   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --manifest <baseline manifest> -- \
-//       node node_modules/ts-node/dist/bin.js scripts/check-real-db-migration.ts --expect-version 7 --out <file>
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-real-db-migration.ts --self-test
+//   PATH="$N26:$PATH" node scripts/verify-prod-untouched.ts --manifest <baseline manifest> -- \
+//       node scripts/check-real-db-migration.ts --expect-version 7 --out <file>
+//   PATH="$N26:$PATH" node scripts/check-real-db-migration.ts --self-test
 // Flags: --backup <folder> (default: the folder of .planning/phases/24-capital-safety-fixes/24-BASELINE.json's
 // manifest), --expect-version <N> (must equal CURRENT_SCHEMA_VERSION), --out <file>, --self-test.
 //
@@ -1232,11 +1232,12 @@ export interface R9Report {
 }
 
 function realVerify(folder: string): { ok: boolean; detail: string } {
-    const r = cp.spawnSync(
-        process.execPath,
-        [path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js'), path.join(REPO_ROOT, 'scripts', 'backup-state.ts'), '--verify', folder],
-        { cwd: REPO_ROOT, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 },
-    );
+    const r = cp.spawnSync(process.execPath, [path.join(REPO_ROOT, 'scripts', 'backup-state.ts'), '--verify', folder], {
+        cwd: REPO_ROOT,
+        encoding: 'utf8',
+        windowsHide: true,
+        maxBuffer: 64 * 1024 * 1024,
+    });
     const last = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().split(/\r?\n/).pop() ?? '';
     return { ok: r.status === 0, detail: `backup-state.ts --verify exit ${r.status}: ${last}` };
 }

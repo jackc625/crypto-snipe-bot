@@ -6,8 +6,8 @@
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
 //   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/forensic-db.ts --self-test
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/forensic-db.ts \
+//   PATH="$N26:$PATH" node scripts/forensic-db.ts --self-test
+//   PATH="$N26:$PATH" node scripts/forensic-db.ts \
 //       --source <backup dated folder> --out <report folder outside the repo> \
 //       --test-literals-sha <40-hex commit>
 //
@@ -81,7 +81,7 @@ import * as crypto from 'crypto';
 import * as cp from 'child_process';
 import { createRequire } from 'module';
 
-// Loaded only after the Node floor above, through createRequire, which works in a CommonJS file and in an ES module.
+// Loaded only after the Node floor above, through createRequire (the package is CommonJS).
 const Database = createRequire(import.meta.filename)('better-sqlite3') as typeof import('better-sqlite3');
 type DB = import('better-sqlite3').Database;
 
@@ -1438,7 +1438,7 @@ async function selfTest(): Promise<number> {
             `INSERT INTO trades (id, token, chain, action, tx_hash, amount_in, status) VALUES (9, '${L.T}', 'eth', 'buy', NULL, '9090', 'pending');`,
             `DELETE FROM trades WHERE id = 9;`,
         ].join('\n');
-        const payload = JSON.stringify({ mod: require.resolve('better-sqlite3'), db: dbPath, sql: walSql });
+        const payload = JSON.stringify({ mod: createRequire(import.meta.filename).resolve('better-sqlite3'), db: dbPath, sql: walSql });
         const env: NodeJS.ProcessEnv = {};
         for (const k of ['SystemRoot', 'TEMP', 'TMP']) if (process.env[k]) env[k] = process.env[k];
         const child = cp.spawn(process.execPath, ['-e', childCode, payload], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env });

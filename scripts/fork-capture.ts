@@ -16,7 +16,7 @@
 // refusing endpoint fails in seconds instead of ethers' endless network-detection retry.
 //
 // Usage (Node 26 or newer, .nvmrc; ETH_FORK_RPC_URL set in the shell, e.g. with read -rs):
-//   node node_modules/ts-node/dist/bin.js scripts/fork-capture.ts --help
+//   node scripts/fork-capture.ts --help
 //   ... scripts/fork-capture.ts v3-rug --tx <removal tx hash>
 //         verify one candidate removal: decode the V3 DecreaseLiquidity / Burn / Collect logs, the
 //         share of the pool's in-range liquidity removed, the collect destination, whether the

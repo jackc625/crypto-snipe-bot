@@ -9,7 +9,7 @@
 // re-checks the register facts it states before it is printed (a stale question fails the run).
 //
 // Usage (Node 26 or newer, .nvmrc):
-//   node node_modules/ts-node/dist/bin.js scripts/triage-report.ts \
+//   node scripts/triage-report.ts \
 //     --results r1.json --results r2.json --results r3.json \
 //     --rail-results rail.json --evidence .planning/audit/inputs/triage-evidence.json \
 //     --out .planning/phases/23-test-safety-net-harness-triage-characterization/23-TRIAGE-REPORT.md

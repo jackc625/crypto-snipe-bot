@@ -6,7 +6,7 @@
 // every run. The contract is PROTOCOL.md section 8 "Phase 24 ruling record".
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/set-ruling.ts \
+//   PATH="$N26:$PATH" node .planning/audit/tools/set-ruling.ts \
 //       --card OD-17 --options priority-lane-and-throw,abortable-escalation \
 //       --ruling-ids D-02,D-57,D-58 \
 //       --ruling-ref .planning/phases/24-capital-safety-fixes/24-CONTEXT.md --date 2026-11-13

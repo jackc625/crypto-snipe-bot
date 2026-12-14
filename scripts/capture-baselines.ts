@@ -8,7 +8,7 @@
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc; wrap every run in scripts/verify-prod-untouched.ts,
 // because `vitest list` runs setupFiles and imports every test file):
-//   node node_modules/ts-node/dist/bin.js scripts/capture-baselines.ts --phase before|after [--out <dir>]
+//   node scripts/capture-baselines.ts --phase before|after [--out <dir>]
 //
 // Every measurement is labelled with the tree it measured:
 //   phase_start       the isolated export of phase_start_sha (backup-record.json)

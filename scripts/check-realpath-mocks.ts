@@ -16,8 +16,8 @@
 // The fake chain is a transport seam (test/realpath/harness/chain.ts installSeams), not a mock.
 //
 // Usage:
-//   node node_modules/ts-node/dist/bin.js scripts/check-realpath-mocks.ts [--root <dir>] [--config <vitest config>]
-//   node node_modules/ts-node/dist/bin.js scripts/check-realpath-mocks.ts --self-test
+//   node scripts/check-realpath-mocks.ts [--root <dir>] [--config <vitest config>]
+//   node scripts/check-realpath-mocks.ts --self-test
 //   npm run check:realpath-mocks
 //
 // How it decides (TypeScript AST, never a regex; text in strings and comments is ignored):

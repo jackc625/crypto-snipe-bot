@@ -1,5 +1,5 @@
 // Orchestrator helper (phase 24 execute-phase, sequential executors). Not part of the bot.
-// Usage: node build-prompt.js <plan-id e.g. 24-05> <tdd-applicable true|false> > prompt.md
+// Usage: node build-prompt.cjs <plan-id e.g. 24-05> <tdd-applicable true|false> > prompt.md
 // Builds the gsd-executor dispatch prompt from executor-prompt-template.md in this folder,
 // binding the supplied-root pin (#4254), the TDD line and the prior-SUMMARY list. Plan-specific
 // notes are read from notes/<plan-id>.md in this folder when that file exists.
@@ -10,7 +10,7 @@ const ROOT = 'C:/Users/jackc/WebstormProjects/crypto-snipe-bot';
 const plan = process.argv[2];
 const tdd = process.argv[3];
 if (!/^24-\d{2}$/.test(plan || '') || !/^(true|false)$/.test(tdd || '')) {
-  console.error('usage: node build-prompt.js 24-NN <true|false>');
+  console.error('usage: node build-prompt.cjs 24-NN <true|false>');
   process.exit(2);
 }
 const phaseDir = '.planning/phases/24-capital-safety-fixes';

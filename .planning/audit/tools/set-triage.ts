@@ -8,7 +8,7 @@
 // "Phase 23 triage record".
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/set-triage.ts \
+//   PATH="$N26:$PATH" node .planning/audit/tools/set-triage.ts \
 //       --id AUD-BUY-002 --outcome confirmed --test-id AUD-BUY-002 --note "<one line>"
 //
 // What it does:

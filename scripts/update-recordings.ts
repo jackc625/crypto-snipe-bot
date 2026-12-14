@@ -18,7 +18,7 @@
 // Usage (Node 26 or newer, .nvmrc):
 //   npm run recordings:update -- <vitest filters...>     e.g. test/realpath/scenarios/flashbots-v2.test.ts -t flashbots-v2-partial
 //   npm run recordings:update -- --all                   every realpath recording
-//   node node_modules/ts-node/dist/bin.js scripts/update-recordings.ts --self-test
+//   node scripts/update-recordings.ts --self-test
 //       every rule below with a fake Vitest run on temp folders; never starts Vitest, never touches
 //       test/realpath/recordings/
 // It refuses when CI is set (compareRecording also refuses to write under CI), and refuses an empty

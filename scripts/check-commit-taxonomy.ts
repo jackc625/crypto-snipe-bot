@@ -74,7 +74,7 @@
 //
 // Usage (Node 26 or newer, .nvmrc):
 //   npm run check:commits                                       judge the real history at HEAD
-//   node node_modules/ts-node/dist/bin.js scripts/check-commit-taxonomy.ts [--self-test]
+//   node scripts/check-commit-taxonomy.ts [--self-test]
 //   --self-test   every rule on throwaway repos under the OS temp folder (AC-43); the real
 //                 repository is never touched
 // Exit codes: 0 pass, 1 a violating commit, 2 usage error, wrong Node, shallow clone, no first

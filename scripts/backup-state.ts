@@ -37,10 +37,10 @@
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
 //   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/backup-state.ts --self-check
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/backup-state.ts \
+//   PATH="$N26:$PATH" node scripts/backup-state.ts --self-check
+//   PATH="$N26:$PATH" node scripts/backup-state.ts \
 //       --source . --dest /c/Users/jackc/crypto-snipe-bot-backups
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/backup-state.ts --verify <folder|archive>
+//   PATH="$N26:$PATH" node scripts/backup-state.ts --verify <folder|archive>
 //   (npm script: `npm run backup:state -- <args>`, which must also run on Node 26)
 //
 // Exit codes:
