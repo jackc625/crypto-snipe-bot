@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 26
 current_phase_name: Toolchain & ESM
 status: executing
-stopped_at: Completed 26-01-PLAN.md
-last_updated: "2026-12-14T21:29:24.231Z"
+stopped_at: Completed 26-02-PLAN.md
+last_updated: "2026-12-14T21:40:32.573Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 26 execution started
-state_head: 7bced70b0fd996c804d658543c636bd213a5eed2
+state_head: 0127bd6d362112b0e102083d3b6c2a9d32f32897
 progress:
   total_phases: 11
   completed_phases: 4
   total_plans: 135
-  completed_plans: 120
+  completed_plans: 121
   percent: 36
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-10 at the Phase 25 transition; Phase 
 ## Current Position
 
 Phase: 26 (Toolchain & ESM) — EXECUTING
-Plan: 2 of 16
+Plan: 3 of 16
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 26 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -246,11 +246,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 25 P25 | 24min | 2 tasks | 13 files |
 | Phase 25 P26 | 3h 50m | 3 tasks | 24 files |
 | Phase 26 P01 | 14 min | 2 tasks | 7 files |
+| Phase 26 P02 | 12 min | 3 tasks | 54 files |
 
 ## Session
 
-**Last session:** 2026-12-14T21:29:22.798Z
-**Stopped at:** Completed 26-01-PLAN.md
+**Last session:** 2026-12-14T21:40:31.342Z
+**Stopped at:** Completed 26-02-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -396,6 +397,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 25]: phase close: audit-open refused to run on two archived v6.17 reports with pre-closed-set statuses (19 gaps_closed, verdict PASS; 20 verified, 17/17); both mapped to passed with a comment keeping the old value (c0b71d1e)
 - [Phase 25]: ship (PR #5): the slither CI job could never pass. `--fail-medium` fails on the 11 medium+ findings that the Phase 18 audit dispositioned as false positives (v6.17-honeypot-checker-audit.md rows 1-8, 10, 11, 13; rows 9 and 12 went away with forceApprove), and the job runs only when contracts/** changes: once in May 2026 (failed) and next on the 25-09 move. HoneypotChecker.sol is byte-identical to main and the tool pin is unchanged, so these findings are old, not a Phase 25 regression. Operator chose "Triage file": contracts/slither.db.json holds exactly those 11 ids (made on Linux with slither-analyzer 0.11.6, the CI setup; each entry cites its audit row; Slither reads only the id) and the CI step passes --triage-database. Any new finding still fails. After any edit to the contract (Phase 30's OpenZeppelin bump and 18-REVIEW-FIX), re-disposition the findings and regenerate the file.
 - [Phase 26]: 26-01: 26-VITEST-COUNT-DIFF.json holds the Vitest 4.1.2 baseline at 9bc382f3 (476 files, 2,689 tests, all passed) under the top-level key vitest4 {version, commit, totals, projects.<project>.<file>}; 26-08 adds its Vitest 5 counts beside it
+- [Phase 26]: 26-02: every command script is inert on import (exported runCli() under a main guard); a fixture that loads a CLI must call runCli()
+- [Phase 26]: 26-02: the script Node floor is the side-effect import scripts/lib/requireNodeFloor.ts, which names the tool from process.argv[1]; a new script that needs the floor imports it first (second after the env loader) and adds a table row
 
 ### Blockers
 None
