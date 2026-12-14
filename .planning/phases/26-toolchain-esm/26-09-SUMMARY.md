@@ -269,7 +269,7 @@ None - no external service configuration required.
 - These scripts changed how they start a child and were not run for real: `db-upgrade`, `check-knownbug-flips`, `revert-proof`, `deliberate-buy` (its usage text was).
 
 **For 26-13**
-- The documents still tell the operator to stop the bot with Ctrl+C in four places (`going-live.md` twice, `anti-rug-rollout.md` twice). STATE says force-kill until the proof passes.
+- The documents still tell the operator to stop the bot with Ctrl+C in five places (`going-live.md` twice, `anti-rug-rollout.md` three times). STATE says force-kill until the proof passes.
 
 No finding ID was raised.
 

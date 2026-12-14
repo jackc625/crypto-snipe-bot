@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 26
 current_phase_name: Toolchain & ESM
 status: executing
-stopped_at: Completed 26-08-PLAN.md
-last_updated: "2026-12-14T23:22:50.009Z"
+stopped_at: Completed 26-09-PLAN.md
+last_updated: "2026-12-14T23:39:53.124Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 26 execution started
-state_head: 365873cb3721283141bfd6f19f3ffcb71793a1cc
+state_head: f0078f5b01ffe5b4dea01567c2fabbd189f51361
 progress:
   total_phases: 11
   completed_phases: 4
   total_plans: 135
-  completed_plans: 127
+  completed_plans: 128
   percent: 36
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-10 at the Phase 25 transition; Phase 
 ## Current Position
 
 Phase: 26 (Toolchain & ESM) — EXECUTING
-Plan: 9 of 16
+Plan: 10 of 16
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 26 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -253,11 +253,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 26 P06 | 11min | 2 tasks | 26 files |
 | Phase 26 P07 | 18min | 2 tasks | 690 files |
 | Phase 26 P08 | 27 min | 2 tasks | 4 files |
+| Phase 26 P09 | 14min | 3 tasks | 144 files |
 
 ## Session
 
-**Last session:** 2026-12-14T23:22:48.930Z
-**Stopped at:** Completed 26-08-PLAN.md
+**Last session:** 2026-12-14T23:39:52.028Z
+**Stopped at:** Completed 26-09-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -418,6 +419,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 26]: 26-07: CI's tsconfig.bot.json type-check step (test.yml lines 110-111) fails until 26-15 removes it; do not push before that
 - [Phase 26]: 26-08: W1 gate GATE_FAIL=0 at 743b8a15 on Node v26.15.0 and Vitest 5.1.2 (2700/2700 in 477 files, recordings 158/158, census 17/floor 17); every count difference from Vitest 4 (2689 in 476 files) traced to a commit; static fork count 66 cases in 19 files
 - [Phase 26]: 26-08: a deleted or renamed file that was added after the audit base loses its audit ledger row in the same commit (moduleScopeDb.cjs now, duplicateLoadProbe.cjs in 26-10)
+- [Phase 26]: 26-09: the root package is ES modules on plain Node; ts-node is removed with no fallback, npm start is node src/main.ts, and the bot loads by import() after the lock
+- [Phase 26]: 26-09: the signing census filters its root names to src/ and scripts/ in code, because tsconfig.json now also lists test/
 
 ### Blockers
 None
