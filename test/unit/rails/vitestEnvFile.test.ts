@@ -1,12 +1,14 @@
 // test/unit/rails/vitestEnvFile.test.ts
 // Phase 22 re-audit finding AUD-REAUDIT-001: a root-level `envDir: false` reaches an inline
-// Vitest project only through `extends: true`. Without it, Vite reads the .env files of the
-// project root in the Vitest main process, which has no rails.
+// Vitest project only when that project extends the root config. Vitest 5 extends it by default;
+// Vitest 4 did so only with `extends: true`. Without it, Vite reads the .env files of the project
+// root in the Vitest main process, which has no rails.
 //
 // Behaviour, not a pinned setting: real Vitest runs in a throwaway root that holds a FAKE .env.
 // Each decoy project copies the `extends` and `envDir` values of one project of the real config,
-// so removing them from a real config fails here. A control project with neither proves the
-// fake .env is readable, so a pass cannot be vacuous. The real .env is never named or opened.
+// so a real project that stops inheriting `envDir: false` fails here. A control project with
+// `extends: false` and no `envDir` proves the fake .env is readable, so a pass cannot be vacuous.
+// The real .env is never named or opened.
 
 import { afterAll, describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
@@ -64,7 +66,7 @@ function exposedByProject(config: ConfigLike): Record<string, string> {
         if (typeof p.test?.name !== 'string') throw new Error('every real project must be named');
         return p.test.name;
     });
-    const projects = [...realProjects.map((p, i) => decoyProject(names[i], p)), decoyProject(CONTROL, {})];
+    const projects = [...realProjects.map((p, i) => decoyProject(names[i], p)), decoyProject(CONTROL, { extends: false })];
     const configPath = path.join(dir, 'vitest.config.mjs');
     fs.writeFileSync(configPath, `export default ${JSON.stringify({ envDir: config.envDir, test: { globals: true, projects } })};\n`, 'utf8');
 

@@ -231,6 +231,9 @@ describe('Phase 21.2 / WR-06 — partial sell is decoupled from the poll tick (o
         // performance.now() before/after pollExitStrategy. Decoupled, the delta is
         // tiny → force [t0=0, t1=20]. If the partial were awaited inline against the
         // never-resolving sendTxWithRetry, the cycle would never even emit its log.
+        // Import before installing the spy: Vitest 5 calls performance.now() while importing
+        // and would use up the first faked value.
+        const mod = await import('../../../src/exitEngine');
         let i = 0;
         const seq = [0, 20];
         perfSpy = vi.spyOn(performance, 'now').mockImplementation(() => {
@@ -239,7 +242,6 @@ describe('Phase 21.2 / WR-06 — partial sell is decoupled from the poll tick (o
             return v;
         });
 
-        const mod = await import('../../../src/exitEngine');
         const { ctx, log } = buildCtx();
         await mod.resumeExitMonitor(
             ctx as Parameters<typeof mod.resumeExitMonitor>[0],

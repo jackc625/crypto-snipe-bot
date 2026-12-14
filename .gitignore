@@ -49,6 +49,8 @@ build/
 # Test coverage
 coverage/
 .nyc_output/
+# Vitest 5 default report folder
+.vitest/
 
 # Audit tool outputs (Slither / Mythril JSON + raw text)
 # Plan 18-05 (HONEY-02): reports/ holds dynamic Slither + Mythril JSON
