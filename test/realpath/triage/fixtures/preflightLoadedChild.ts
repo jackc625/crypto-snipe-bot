@@ -2,8 +2,8 @@
 // Phase 24 plan 24-14 Task 3 (AC-61; review L335@0b6e6a0): the child process for
 // test/realpath/preflightKeys.test.ts. Started only through spawnRailedChild (VITEST unset, a
 // throwaway working folder so no .env is found, DB_PATH a temp database, sentinel env plus
-// envOverrides). It runs the operator CLI exactly as `npm run preflight` does (requiring
-// scripts/preflight.ts runs its main(), which ends the process with its own exit code) and, from
+// envOverrides). It runs the operator CLI exactly as `npm run preflight` does (it loads
+// scripts/preflight.ts and calls its runCli(), which ends the process with its own exit code) and, from
 // the 'exit' event, prints the modules the run loaded:
 //   LOADED ["src/utils/envNumber.ts", "node_modules/dotenv/lib/main.js", ...]
 // every require.cache entry added after this fixture started, repo-relative with forward slashes,
@@ -48,4 +48,5 @@ for (const pair of process.argv.slice(2)) {
 // The CLI reads its own flags from process.argv; it gets none here.
 process.argv.splice(2);
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-require('../../../../scripts/preflight');
+const { runCli } = require('../../../../scripts/preflight') as typeof import('../../../../scripts/preflight');
+runCli();

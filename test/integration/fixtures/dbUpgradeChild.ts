@@ -5,8 +5,8 @@
 // folder (fixtures/tempRepo.ts) and DB_PATH its data/bot.db.
 //
 // argv: the script's own arguments (for example --backup-root <folder>). It runs scripts/db-upgrade.ts
-// exactly as `npm run db:upgrade -- <args>` does (requiring it runs main(), which ends the process
-// with its own exit code) and, from the 'exit' event, prints the repo modules the run loaded:
+// exactly as `npm run db:upgrade -- <args>` does (it loads the script and calls its runCli(), which ends
+// the process with its own exit code) and, from the 'exit' event, prints the repo modules the run loaded:
 //   LOADED ["scripts/db-upgrade.ts", "src/utils/dbSchema.ts", ...]
 // (require.cache, repo-relative, node_modules left out), so the test can show it never loads
 // src/utils/db.ts.
@@ -36,4 +36,5 @@ if (process.env.VITEST) {
     process.exit(3);
 }
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-require('../../../scripts/db-upgrade');
+const { runCli } = require('../../../scripts/db-upgrade') as typeof import('../../../scripts/db-upgrade');
+runCli();

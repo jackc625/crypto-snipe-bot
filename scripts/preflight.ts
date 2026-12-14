@@ -191,15 +191,20 @@ async function main(): Promise<void> {
     process.exit(failed.length > 0 ? 1 : 0);
 }
 
-main().catch((err) => {
-    // AUD-DB-010 (D-50): a crash message can quote an RPC URL with its key.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { redactText } = require('../src/utils/redact') as typeof import('../src/utils/redact');
-    const text = redactText(err instanceof Error ? err.message : String(err));
-    if (log) {
-        log.fatal({ err: text }, 'Preflight CLI crashed');
-    } else {
-        process.stderr.write(`Preflight CLI crashed: ${text}\n`);
-    }
-    process.exit(2);
-});
+/** Runs this command. Importing the file runs nothing. */
+export function runCli(): void {
+    main().catch((err) => {
+        // AUD-DB-010 (D-50): a crash message can quote an RPC URL with its key.
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { redactText } = require('../src/utils/redact') as typeof import('../src/utils/redact');
+        const text = redactText(err instanceof Error ? err.message : String(err));
+        if (log) {
+            log.fatal({ err: text }, 'Preflight CLI crashed');
+        } else {
+            process.stderr.write(`Preflight CLI crashed: ${text}\n`);
+        }
+        process.exit(2);
+    });
+}
+
+if (require.main === module) runCli();

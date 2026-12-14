@@ -1,7 +1,7 @@
 // test/realpath/triage/fixtures/AUD-SCRIPTS-020-midbackup.ts
 // Phase 24 plan 24-31 Task 2 (AUD-SCRIPTS-020, 24-REVIEW.md CR-27, D-636, claim (d)): db:upgrade run
 // as test/integration/fixtures/dbUpgradeChild.ts runs it (the VITEST refusal, then a require of
-// scripts/db-upgrade.ts, which runs main() and ends the process with the script's own exit code),
+// scripts/db-upgrade.ts and its runCli(), which ends the process with the script's own exit code),
 // paused right after its backup so a test can start another process while the upgrade is between the
 // backup and its upgrade transaction. Not a test file. Started only through the railed spawner as
 // `node <ts-node bin> --transpile-only <this file> <pauseFile> <resumeFile> <script arguments...>`; it
@@ -64,4 +64,5 @@ function pauseUntilResumed(): void {
 };
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-require('../../../../scripts/db-upgrade');
+const { runCli } = require('../../../../scripts/db-upgrade') as typeof import('../../../../scripts/db-upgrade');
+runCli();

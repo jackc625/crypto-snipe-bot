@@ -1466,14 +1466,19 @@ function main(): number {
     return 0;
 }
 
-try {
-    process.exitCode = main();
-} catch (e) {
-    if (e instanceof BackupFailure) {
-        for (const r of e.reasons) console.error(`backup-state: FAIL: ${r}`);
-        process.exitCode = 1;
-    } else {
-        console.error(`backup-state: CRASH: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
-        process.exitCode = 2;
+/** Runs this command. Importing the file runs nothing. */
+export function runCli(): void {
+    try {
+        process.exitCode = main();
+    } catch (e) {
+        if (e instanceof BackupFailure) {
+            for (const r of e.reasons) console.error(`backup-state: FAIL: ${r}`);
+            process.exitCode = 1;
+        } else {
+            console.error(`backup-state: CRASH: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
+            process.exitCode = 2;
+        }
     }
 }
+
+if (require.main === module) runCli();

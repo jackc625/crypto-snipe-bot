@@ -62,7 +62,12 @@ async function main(): Promise<void> {
     process.exit(0);
 }
 
-main().catch((err) => {
-    console.error('Fatal:', err && (err as Error).message ? (err as Error).message : err);
-    process.exit(1);
-});
+/** Runs this command. Importing the file runs nothing. */
+export function runCli(): void {
+    main().catch((err) => {
+        console.error('Fatal:', err && (err as Error).message ? (err as Error).message : err);
+        process.exit(1);
+    });
+}
+
+if (require.main === module) runCli();

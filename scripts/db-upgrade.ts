@@ -396,10 +396,15 @@ function main(): void {
     if (renameFailure !== null) say(`WARNING: .bot-state.json was imported but could not be renamed (${renameFailure}); rename it by hand`);
 }
 
-try {
-    main();
-    process.exit(0);
-} catch (err) {
-    fs.writeSync(2, `db-upgrade: uncaught error: ${(err as Error)?.message ?? String(err)}\n`);
-    process.exit(2);
+/** Runs this command. Importing the file runs nothing. */
+export function runCli(): void {
+    try {
+        main();
+        process.exit(0);
+    } catch (err) {
+        fs.writeSync(2, `db-upgrade: uncaught error: ${(err as Error)?.message ?? String(err)}\n`);
+        process.exit(2);
+    }
 }
+
+if (require.main === module) runCli();

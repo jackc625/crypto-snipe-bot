@@ -96,16 +96,21 @@ function unwrapConnectionCause(err: unknown): { code: string; detail: string } |
     return { code, detail };
 }
 
-main().catch((err) => {
-    const conn = unwrapConnectionCause(err);
-    if (conn) {
-        const url = resolveDashboardUrl();
-        log.fatal(
-            { url, code: conn.code, cause: conn.detail },
-            `Could not reach the dashboard API at ${url} (${conn.code}). Is the bot running? Check DASHBOARD_URL / DASHBOARD_HOST / DASHBOARD_PORT.`,
-        );
+/** Runs this command. Importing the file runs nothing. */
+export function runCli(): void {
+    main().catch((err) => {
+        const conn = unwrapConnectionCause(err);
+        if (conn) {
+            const url = resolveDashboardUrl();
+            log.fatal(
+                { url, code: conn.code, cause: conn.detail },
+                `Could not reach the dashboard API at ${url} (${conn.code}). Is the bot running? Check DASHBOARD_URL / DASHBOARD_HOST / DASHBOARD_PORT.`,
+            );
+            process.exit(2);
+        }
+        log.fatal({ err: err instanceof Error ? err.message : String(err) }, 'Resume CLI crashed');
         process.exit(2);
-    }
-    log.fatal({ err: err instanceof Error ? err.message : String(err) }, 'Resume CLI crashed');
-    process.exit(2);
-});
+    });
+}
+
+if (require.main === module) runCli();

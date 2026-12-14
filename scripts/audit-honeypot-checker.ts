@@ -128,7 +128,12 @@ async function main() {
     console.log('=== Audit complete ===');
 }
 
-main().catch((e) => {
-    console.error('Audit failed:', e);
-    process.exit(1);
-});
+/** Runs this command. Importing the file runs nothing. */
+export function runCli(): void {
+    main().catch((e) => {
+        console.error('Audit failed:', e);
+        process.exit(1);
+    });
+}
+
+if (require.main === module) runCli();

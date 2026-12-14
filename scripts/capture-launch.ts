@@ -419,7 +419,12 @@ async function main(): Promise<void> {
     process.exit(0);
 }
 
-main().catch((err) => {
-    log.fatal({ err: err instanceof Error ? err.message : String(err) }, 'capture-launch crashed');
-    process.exit(2);
-});
+/** Runs this command. Importing the file runs nothing. */
+export function runCli(): void {
+    main().catch((err) => {
+        log.fatal({ err: err instanceof Error ? err.message : String(err) }, 'capture-launch crashed');
+        process.exit(2);
+    });
+}
+
+if (require.main === module) runCli();

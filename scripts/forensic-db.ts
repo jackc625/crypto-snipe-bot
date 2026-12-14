@@ -1718,17 +1718,22 @@ async function main(): Promise<number> {
     return r.exitCode;
 }
 
-main().then(
-    (code) => {
-        process.exitCode = code;
-    },
-    (e: unknown) => {
-        if (e instanceof ForensicFailure) {
-            for (const r of e.reasons) console.error(`forensic-db: FAIL: ${r}`);
-            process.exitCode = 1;
-        } else {
-            console.error(`forensic-db: CRASH: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
-            process.exitCode = 2;
-        }
-    },
-);
+/** Runs this command. Importing the file runs nothing. */
+export function runCli(): void {
+    main().then(
+        (code) => {
+            process.exitCode = code;
+        },
+        (e: unknown) => {
+            if (e instanceof ForensicFailure) {
+                for (const r of e.reasons) console.error(`forensic-db: FAIL: ${r}`);
+                process.exitCode = 1;
+            } else {
+                console.error(`forensic-db: CRASH: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
+                process.exitCode = 2;
+            }
+        },
+    );
+}
+
+if (require.main === module) runCli();

@@ -47,8 +47,9 @@ function main(): void {
     const resolved = require.resolve('../../../../scripts/deliberate-buy');
     if (path.resolve(resolved) !== launcher) fail(`scripts/deliberate-buy resolved to ${resolved}, not ${launcher}`);
     process.argv = [process.argv[0], launcher, chain, token, amount];
-    // The real launcher: its module runs its own main() on load.
-    require('../../../../scripts/deliberate-buy');
+    // The real launcher, started the way its main guard starts it.
+    const { runCli } = require('../../../../scripts/deliberate-buy') as typeof import('../../../../scripts/deliberate-buy');
+    runCli();
 }
 
 main();

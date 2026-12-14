@@ -157,7 +157,12 @@ async function main(): Promise<void> {
     process.stdout.write(`CREATED ${target} v${version}\n`);
 }
 
-main().catch((err) => {
-    process.stderr.write(`db-init: uncaught error: ${(err as Error).message}\n`);
-    process.exit(2);
-});
+/** Runs this command. Importing the file runs nothing. */
+export function runCli(): void {
+    main().catch((err) => {
+        process.stderr.write(`db-init: uncaught error: ${(err as Error).message}\n`);
+        process.exit(2);
+    });
+}
+
+if (require.main === module) runCli();

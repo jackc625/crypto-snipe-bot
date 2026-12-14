@@ -564,9 +564,14 @@ function main(): number {
     return r.code;
 }
 
-try {
-    process.exitCode = main();
-} catch (e) {
-    console.error(`nac01-exact-value-check: CRASH: ${e instanceof Error ? e.name : 'error'}`);
-    process.exitCode = 2;
+/** Runs this command. Importing the file runs nothing. */
+export function runCli(): void {
+    try {
+        process.exitCode = main();
+    } catch (e) {
+        console.error(`nac01-exact-value-check: CRASH: ${e instanceof Error ? e.name : 'error'}`);
+        process.exitCode = 2;
+    }
 }
+
+if (require.main === module) runCli();

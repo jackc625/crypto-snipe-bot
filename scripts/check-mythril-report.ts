@@ -86,4 +86,9 @@ function main(): void {
     process.exit(0);
 }
 
-main();
+/** Runs this command. Importing the file runs nothing. */
+export function runCli(): void {
+    main();
+}
+
+if (require.main === module) runCli();

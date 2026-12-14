@@ -58,4 +58,9 @@ function main(): void {
     });
 }
 
-main();
+/** Runs this command. Importing the file runs nothing. */
+export function runCli(): void {
+    main();
+}
+
+if (require.main === module) runCli();

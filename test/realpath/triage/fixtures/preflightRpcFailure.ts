@@ -16,8 +16,8 @@
 // any bot module loads (so the secret registry and the chain registry both see the real value).
 //
 // argv: <mode> <rpcUrlTemplate> <telegramStatus>
-//   cli   require scripts/preflight.ts (the operator CLI, `npm run preflight`), which runs main()
-//         and exits 0, 1 or 2 itself;
+//   cli   require scripts/preflight.ts (the operator CLI, `npm run preflight`), and call its
+//         runCli(), which exits 0, 1 or 2 itself;
 //   boot  build the registry the way the CLI does and run src/preflight.ts preflight(), the path the
 //         bot's boot runs: it logs each failure, sends one Telegram alert per failure, then exits 1.
 // On exit it prints STANDINS {"rpcRequests":n,"telegramBodies":[...]} (bodies as received). Any
@@ -87,9 +87,10 @@ async function main(): Promise<void> {
     });
 
     if (mode === 'cli') {
-        // The CLI runs its own main() at load and ends the process with its own exit code.
+        // runCli() ends the process with the CLI's own exit code.
         // eslint-disable-next-line @typescript-eslint/no-require-imports
-        require('../../../../scripts/preflight');
+        const { runCli } = require('../../../../scripts/preflight') as typeof import('../../../../scripts/preflight');
+        runCli();
         return;
     }
 

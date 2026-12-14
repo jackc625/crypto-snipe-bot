@@ -250,9 +250,14 @@ function main(): number {
     }
 }
 
-try {
-    process.exitCode = main();
-} catch (err) {
-    console.error(`check-empty-files self-test: ${(err as Error).message}`);
-    process.exitCode = 2;
+/** Runs this command. Importing the file runs nothing. */
+export function runCli(): void {
+    try {
+        process.exitCode = main();
+    } catch (err) {
+        console.error(`check-empty-files self-test: ${(err as Error).message}`);
+        process.exitCode = 2;
+    }
 }
+
+if (require.main === module) runCli();

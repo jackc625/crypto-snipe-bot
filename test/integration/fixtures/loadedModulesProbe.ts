@@ -12,7 +12,8 @@
 //                the module's own export names (Object.keys of module.exports).
 //     <module>   the module to load, repo-relative or absolute; only a .ts file under src/ or
 //                scripts/ is accepted (exit 3 otherwise).
-//     --run      let the loaded module run to its own end (a CLI that calls process.exit itself).
+//     --run      call the loaded module's exported runCli() and let it run to its own end (a CLI that
+//                calls process.exit itself); exit 3 when the module exports no runCli.
 //                Without it the probe exits 0 as soon as the load returns, so a module that leaves
 //                a handle open cannot keep the child alive.
 //
@@ -72,5 +73,10 @@ if (targetRel === null || !/^(src|scripts)\/.+\.ts$/.test(targetRel)) {
     process.stderr.write(`loadedModulesProbe: refusing ${JSON.stringify(target)}: only a .ts module under src/ or scripts/ may be loaded\n`);
     process.exit(3);
 }
-require(targetFile);
+const loadedModule = require(targetFile) as { runCli?: unknown };
 if (!flags.includes('--run')) process.exit(0);
+if (typeof loadedModule.runCli !== 'function') {
+    process.stderr.write(`loadedModulesProbe: ${targetRel} exports no runCli(), so --run has nothing to run\n`);
+    process.exit(3);
+}
+loadedModule.runCli();
