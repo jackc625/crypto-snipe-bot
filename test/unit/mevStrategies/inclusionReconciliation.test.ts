@@ -1246,13 +1246,16 @@ function installBotMocks(): void {
         executeFullSell: noop,
         setExitWorkerWatchdog: noop,
     }));
+    // canSnipe's stub answers from its arguments: a buy passes when its amount fits under the chain's cap, so
+    // a caller that sends no amount or no cap is refused.
+    const canSnipeStub = (_chain: string, amount: string, cap: string) => ({ allowed: Number(amount) <= Number(cap) });
     vi.doMock('../../../src/riskManager', () => ({
-        canSnipe: () => ({ allowed: true }),
+        canSnipe: canSnipeStub,
         recordSnipe: noop,
         // Plan 24-10 Task 7 (AUD-BUY-010, D-13): the handlers reserve the risk budget before their first await;
         // the reservation forwards to this file's canSnipe stub, so its answers decide the gate as before.
         reserveRiskBudget: (chain: string, amount: string, cap: string) => {
-            const result = (() => ({ allowed: true }))(chain, amount, cap);
+            const result = canSnipeStub(chain, amount, cap);
             return { result, reservation: result.allowed ? { id: 1, chain, wei: 0n, released: false } : null };
         },
         releaseRiskBudget: () => undefined,
