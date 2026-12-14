@@ -12,7 +12,8 @@
 // named by path on purpose: they are the operator's commands, and the lists below are the D-11 record.
 //
 //   (a) ENV_ENTRIES (D-03 table): each entry's first statement is a side-effect import of its variant,
-//       and no other module in src/ or scripts/ imports either variant;
+//       and no other module in src/ or scripts/ imports either variant. One exception (Phase 26 plan
+//       26-03, AC-28 with D-17 item 4): src/main.ts imports the bot's Node floor first, its variant second;
 //   (b) ENV_FREE_SCRIPTS (D-11): each names its reason, and none reaches a loader module through its
 //       imports or imports dotenv's config entry;
 //   (c) every top-level scripts/*.ts is in exactly one of the two lists, so a new script fails here
@@ -270,12 +271,15 @@ describe('every env-loading entry imports the shared loader first; env-free scri
         for (const [file, variant] of Object.entries(ENV_ENTRIES)) {
             const m = mods.get(file);
             expect(m, `${file} exists`).toBeDefined();
-            const first = m!.sf.statements[0];
-            expect(first && ts.isImportDeclaration(first), `${file}: the first statement is an import`).toBe(true);
-            const decl = first as ts.ImportDeclaration;
-            expect(decl.importClause, `${file}: the first import is side-effect only (binds nothing)`).toBeUndefined();
-            const spec = (decl.moduleSpecifier as ts.StringLiteral).text;
-            expect(resolveSpecifier(file, spec), `${file}: the first import is the ${variant} env entry module`).toBe(entry[variant].file);
+            // src/main.ts only: the bot's Node floor comes before the env entry module.
+            const expected = file === 'src/main.ts' ? [moduleExporting(mods, 'BOT_NODE_FLOOR').file, entry[variant].file] : [entry[variant].file];
+            const leading = m!.sf.statements.slice(0, expected.length).map((first) => {
+                expect(ts.isImportDeclaration(first), `${file}: the first statement is an import`).toBe(true);
+                const decl = first as ts.ImportDeclaration;
+                expect(decl.importClause, `${file}: the first import is side-effect only (binds nothing)`).toBeUndefined();
+                return resolveSpecifier(file, (decl.moduleSpecifier as ts.StringLiteral).text);
+            });
+            expect(leading, `${file}: the first import is the ${variant} env entry module`).toEqual(expected);
         }
         const variantFiles = new Set([entry.plain.file, entry['legacy-log-order'].file]);
         const importers = [...mods.values()].filter((m) => m.imports.some((i) => variantFiles.has(i))).map((m) => m.file);

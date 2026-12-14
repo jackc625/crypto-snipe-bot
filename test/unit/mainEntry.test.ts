@@ -241,19 +241,25 @@ describe('SAFE-04 boot entry', () => {
             // loader it calls (the module exporting loadEnvOnce).
             const envEntry = legacyLogOrderLoader(mods);
             const envLoader = moduleExporting(mods, 'loadEnvOnce');
+            // Plan 26-03 (R13, AC-28 with D-17 item 4): the bot's Node floor, checked when it loads.
+            const nodeFloor = moduleExporting(mods, 'BOT_NODE_FLOOR');
 
-            // The first statement is a side-effect-only import of the legacy-log-order env entry module.
-            const first = entry.sf.statements[0];
-            expect(ts.isImportDeclaration(first), first.getText(entry.sf)).toBe(true);
-            const decl = first as ts.ImportDeclaration;
-            expect(decl.importClause, first.getText(entry.sf)).toBeUndefined();
-            expect(resolveSpecifier(entry.file, (decl.moduleSpecifier as ts.StringLiteral).text), first.getText(entry.sf)).toBe(envEntry.file);
+            // The first two statements are side-effect-only imports: the Node floor, then the
+            // legacy-log-order env entry module.
+            const firstTwo = entry.sf.statements.slice(0, 2).map((s) => {
+                expect(ts.isImportDeclaration(s), s.getText(entry.sf)).toBe(true);
+                const decl = s as ts.ImportDeclaration;
+                expect(decl.importClause, s.getText(entry.sf)).toBeUndefined();
+                return resolveSpecifier(entry.file, (decl.moduleSpecifier as ts.StringLiteral).text);
+            });
+            expect(firstTwo).toEqual([nodeFloor.file, envEntry.file]);
 
-            // A real load of the boot entry brings in exactly the lock and the env loader (its entry
-            // module and the loader itself): no config, database, notifier or logger, and not the bot.
+            // A real load of the boot entry brings in exactly the Node floor, the lock and the env loader
+            // (its entry module and the loader itself): no config, database, notifier or logger, and not
+            // the bot.
             const run = loadedWith(entry.file);
             expect(run.status, run.output).toBe(0);
-            expect(run.loaded.map((m) => m.file).sort()).toEqual([entry.file, lock.file, envEntry.file, envLoader.file].sort());
+            expect(run.loaded.map((m) => m.file).sort()).toEqual([entry.file, nodeFloor.file, lock.file, envEntry.file, envLoader.file].sort());
 
             // Only a start of the program reaches startBot, so where the bot is loaded is checked
             // on the parsed entry: its one require() is inside the function given as startBot, and
