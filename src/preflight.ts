@@ -592,7 +592,7 @@ export async function checkHoneypotCheckerCode(chain: PreflightChain): Promise<P
             chain: chain.name,
             check: 'honeypot-checker-code',
             passed: false,
-            reason: `HoneypotChecker not deployed for ${chain.name} — see ${REMEDIATION_DOC} — run cd contracts && npx ts-node scripts/deploy-honeypot-checker.ts ${chain.name}`,
+            reason: `HoneypotChecker not deployed for ${chain.name} — see ${REMEDIATION_DOC} — run cd contracts && npx ts-node scripts/deploy-honeypot-checker.ts ${chain.name} (contract deploys wait for Phase 30: do not run it before then)`,
             details: { address: null },
         };
     }
@@ -605,7 +605,7 @@ export async function checkHoneypotCheckerCode(chain: PreflightChain): Promise<P
             passed,
             reason: passed
                 ? undefined
-                : `HoneypotChecker has no code at ${address} (EOA / undeployed) — see ${REMEDIATION_DOC} — run cd contracts && npx ts-node scripts/deploy-honeypot-checker.ts ${chain.name}`,
+                : `HoneypotChecker has no code at ${address} (EOA / undeployed) — see ${REMEDIATION_DOC} — run cd contracts && npx ts-node scripts/deploy-honeypot-checker.ts ${chain.name} (contract deploys wait for Phase 30: do not run it before then)`,
             details: { address, code },
         };
     } catch (err) {

@@ -33,8 +33,16 @@
 import { spawnSync } from 'child_process';
 import * as path from 'path';
 import * as dotenv from 'dotenv';
+import pino from 'pino';
 
-import { logger } from '../../src/utils/logger';
+// Phase 26 plan 26-03 (D-14): this script's own logger, with the settings of the bot's src/utils/logger.ts,
+// so it loads nothing from the root package's src/ (an ES module there). It is created before
+// dotenv.config(), so a LOG_LEVEL set only in .env stays ignored. pino comes from the root install.
+const logger = pino({
+    level: process.env.LOG_LEVEL || 'info',
+    timestamp: pino.stdTimeFunctions.isoTime,
+    base: undefined,
+});
 
 dotenv.config({ path: path.resolve(__dirname, '..', '..', '.env') });
 
