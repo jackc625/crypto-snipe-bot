@@ -19,7 +19,7 @@ import '../src/env/load.ts';
 // Under Vitest the file is now skipped (the loader's VITEST gate; the old call here was unguarded,
 // and only test processes see the difference).
 import { TelegramClient } from 'telegram';
-import { StringSession } from 'telegram/sessions';
+import { StringSession } from 'telegram/sessions/index.js';
 import * as readline from 'readline';
 
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });

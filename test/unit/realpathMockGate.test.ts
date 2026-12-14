@@ -85,8 +85,8 @@ describe('AC-02 real-path mock-list gate', () => {
             './src/api/ws/broadcaster.ts',
             'axios',
             'telegram',
-            'telegram/sessions',
-            'telegram/events',
+            'telegram/sessions/index.js',
+            'telegram/events/index.js',
         ]);
         const allow = loadAllowList();
         expect(allow.byPath.size).toBe(ALLOWED_MODULES.length);
@@ -105,7 +105,7 @@ describe('AC-02 real-path mock-list gate', () => {
         expect(files.map((f) => posix(path.relative(REPO_ROOT, f)))).toContain('test/realpath/harness/setup.ts');
         const result = checkRealpathMocks(files);
         expect(result.violations).toEqual([]);
-        // logger, notifier, broadcaster, axios, telegram, telegram/sessions, telegram/events.
+        // logger, notifier, broadcaster, axios, telegram, telegram/sessions/index.js, telegram/events/index.js.
         expect(result.mockCalls).toBeGreaterThanOrEqual(7);
         expect(result.viUses).toBeGreaterThan(result.mockCalls);
     }, 60_000);

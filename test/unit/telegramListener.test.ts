@@ -21,11 +21,11 @@ vi.mock('telegram', () => {
     return { TelegramClient: MockTelegramClient };
 });
 
-vi.mock('telegram/sessions', () => ({
+vi.mock('telegram/sessions/index.js', () => ({
     StringSession: vi.fn().mockImplementation((s: string) => s),
 }));
 
-vi.mock('telegram/events', () => ({
+vi.mock('telegram/events/index.js', () => ({
     NewMessage: vi.fn().mockImplementation(() => ({})),
 }));
 

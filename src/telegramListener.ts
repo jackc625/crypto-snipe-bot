@@ -3,8 +3,8 @@
 // Exports startTelegramListener for bot.ts orchestration instead of standalone main().
 
 import { TelegramClient } from 'telegram';
-import { StringSession } from 'telegram/sessions';
-import { NewMessage, NewMessageEvent } from 'telegram/events';
+import { StringSession } from 'telegram/sessions/index.js';
+import { NewMessage, NewMessageEvent } from 'telegram/events/index.js';
 import type { ChainContext } from './chainRegistry.ts';
 import { handleAlphaDropForChain, type AlphaDropHandlers, type AlphaRoutingOutcome } from './alphaDrop.ts';
 import { isChainStopped } from './chainStop.ts';

@@ -234,7 +234,7 @@ vi.mock('telegram', () => {
     return { TelegramClient };
 });
 
-vi.mock('telegram/sessions', () => {
+vi.mock('telegram/sessions/index.js', () => {
     class StringSession {
         readonly value: unknown;
         constructor(value: unknown) {
@@ -247,7 +247,7 @@ vi.mock('telegram/sessions', () => {
     return { StringSession };
 });
 
-vi.mock('telegram/events', () => {
+vi.mock('telegram/events/index.js', () => {
     class NewMessage {
         readonly params: unknown;
         constructor(params: unknown) {

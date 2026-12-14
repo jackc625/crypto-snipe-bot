@@ -11,7 +11,7 @@
 //   - the notifier              src/utils/notifier.ts
 //   - the dashboard broadcaster src/api/ws/broadcaster.ts
 //   - relay HTTP                axios (bloXroute and the safety APIs, routed by URL)
-//   - the Telegram client       telegram, telegram/sessions, telegram/events
+//   - the Telegram client       telegram, telegram/sessions/index.js, telegram/events/index.js
 //   - the clock                 vi.useFakeTimers, which needs no module mock
 // The fake chain is a transport seam (test/realpath/harness/chain.ts installSeams), not a mock.
 //
@@ -148,8 +148,8 @@ const ALLOWED_MODULES: ReadonlyArray<readonly [label: string, specifier: string]
     ['broadcaster', './src/api/ws/broadcaster.ts'],
     ['relay HTTP (axios)', 'axios'],
     ['Telegram client (telegram)', 'telegram'],
-    ['Telegram client (telegram/sessions)', 'telegram/sessions'],
-    ['Telegram client (telegram/events)', 'telegram/events'],
+    ['Telegram client (telegram/sessions/index.js)', 'telegram/sessions/index.js'],
+    ['Telegram client (telegram/events/index.js)', 'telegram/events/index.js'],
 ];
 
 /**
@@ -377,7 +377,7 @@ export function checkRealpathMocks(files: string[], allow: AllowList = loadAllow
                     add(
                         call,
                         'forbidden-mock',
-                        `vi.${member}('${specifier}') resolves to ${path.relative(REPO_ROOT, target).split(path.sep).join('/')}, which is not on the AC-02 list (logger, notifier, broadcaster, axios, telegram, telegram/sessions, telegram/events)`,
+                        `vi.${member}('${specifier}') resolves to ${path.relative(REPO_ROOT, target).split(path.sep).join('/')}, which is not on the AC-02 list (logger, notifier, broadcaster, axios, telegram, telegram/sessions/index.js, telegram/events/index.js)`,
                     );
                 }
                 return;
