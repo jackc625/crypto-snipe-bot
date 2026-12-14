@@ -131,7 +131,7 @@ The ESM conversion works. In a throwaway clone I converted `src/`, `test/`, `scr
 
 The ROADMAP's wave order does not work as written. The final tsconfig (`nodenext` + `verbatimModuleSyntax`) reports 8,218 TS1295 errors while the package is still CommonJS, and ts-node cannot run under the TS 6 alias. The TS 6 alias, the final tsconfig, `"type": "module"` and the ts-node removal therefore have to land together. A good deal can land before that on a green tree: Vitest 5, the `.ts`-specifier codemod, the parameter-property rewrite and the type-only imports.
 
-Four settled items need attention before planning, with evidence in "Conflicts with settled items". The most important is that `"type": "module"` breaks the contracts deploy command (`cd contracts && npx ts-node scripts/deploy-honeypot-checker.ts`), because that script loads the root `src/utils/logger.ts`. AC-30 says no file in `contracts/` changes, and CI would not catch the break.
+Seven points conflict with settled items or need a reading fixed before planning, with evidence in "Conflicts with settled items". The most important is that `"type": "module"` breaks the contracts deploy command (`cd contracts && npx ts-node scripts/deploy-honeypot-checker.ts`), because that script loads the root `src/utils/logger.ts`. AC-30 says no file in `contracts/` changes, and CI would not catch the break.
 
 **Primary recommendation:** Land Vitest 5 and its count diff first. Then do the CommonJS-safe preparation commits, then one "flip" plan (TS 6 alias, tsconfig, `type: module`, ts-node out, harness, ethers split). Type fixes to zero, lint, the TS 7 gate and CI follow.
 
