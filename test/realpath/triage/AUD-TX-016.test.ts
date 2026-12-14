@@ -26,6 +26,7 @@ import { describe, it, expect } from 'vitest';
 import { Interface, parseEther, Transaction } from 'ethers';
 import { recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
+import { v2Dex } from '../harness/v2Dex';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 
 const GWEI = 1_000_000_000n;
@@ -55,7 +56,7 @@ async function sendBuy(sc: Scenario, value: bigint): Promise<void> {
         .withNonceLock(
             sc.ctx.chain.name,
             sc.wallet.address,
-            () => txManager.sendTxWithRetry(async () => ({ to: sc.dex.routerAddress, data, value, gasLimit: ESTIMATE }), sc.ctx),
+            () => txManager.sendTxWithRetry(async () => ({ to: v2Dex(sc.dex).routerAddress, data, value, gasLimit: ESTIMATE }), sc.ctx),
             { op: 'buy.snipe' },
         )
         .then(

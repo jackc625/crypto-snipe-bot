@@ -72,6 +72,7 @@ import { Contract, Interface, Transaction, getAddress } from 'ethers';
 import { harnessState, type Submitted } from '../harness/chain';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
+import { v2Dex } from '../harness/v2Dex';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
 import { stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell';
 import { foreignTrade, installSellPath, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
@@ -254,7 +255,7 @@ async function balanceFaultBuy(dexType: 'v2' | 'v3'): Promise<BalanceFaultBuy> {
     await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting its buy bundle' });
     const buy = node.submitted[0];
     expect(buy.route).toBe('bundle');
-    if (dexType === 'v2') expect(decodeBuy(buy).to).toBe(getAddress(sc.dex.routerAddress));
+    if (dexType === 'v2') expect(decodeBuy(buy).to).toBe(getAddress(v2Dex(sc.dex).routerAddress));
 
     let decisionWindow = true;
     const balanceRead = node.failNext('eth_call', {

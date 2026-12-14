@@ -28,6 +28,7 @@
 import { describe, expect, it } from 'vitest';
 import { recordedAlerts, recordedLogs } from './harness/capture';
 import { REVERT_EMPTY, encodeResult } from './harness/chain';
+import { v2Dex } from './harness/v2Dex';
 import { createScenario, stepFor, stepUntil, v2AmountOut, type Scenario } from './harness/world';
 import { buyAndMine, buyRow, exitStateRow, listen, opEntries, waitAntiRugArmed } from './triage/fixtures/AUD-EXIT-002-position';
 import { foreignTrade, installSellPath, sellsSubmitted } from './triage/fixtures/AUD-EXIT-001-sell-path';
@@ -54,7 +55,7 @@ function exitTriggers(fromLog: number): string[] {
 function setTokenQuotes(sc: Scenario, answer: (amountIn: bigint) => bigint | 'fail'): void {
     const token = sc.token.toLowerCase();
     const weth = sc.weth.toLowerCase();
-    sc.node.setRead(sc.dex.routerAddress, GET_AMOUNTS_OUT, ({ args }) => {
+    sc.node.setRead(v2Dex(sc.dex).routerAddress, GET_AMOUNTS_OUT, ({ args }) => {
         const amountIn = args[0] as bigint;
         const p = (args[1] as string[]).map((a) => String(a).toLowerCase());
         if (p.length === 2 && p[0] === token && p[1] === weth) {

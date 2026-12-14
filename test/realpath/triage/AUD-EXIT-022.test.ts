@@ -49,6 +49,7 @@ import { getAddress } from 'ethers';
 import { encodeResult, revertReason } from '../harness/chain';
 import { recordedAlerts } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
+import { v2Dex } from '../harness/v2Dex';
 import { createScenario, createTempDbFile, stepUntilTrue, type Scenario } from '../harness/world';
 import { driveChain, exitStatusOf } from './fixtures/AUD-API-001-dashboard-sell';
 import { decodeSellRaw, foreignTrade, installSellPath, landNextSell, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
@@ -73,7 +74,9 @@ function serveBalance(sc: Scenario, position: bigint): void {
         const who = String(args[0]).toLowerCase();
         if (who === sc.pair.toLowerCase()) return encodeResult(['uint256'], [sc.reserves.token]);
         if (who !== wallet) return encodeResult(['uint256'], [0n]);
-        const bought = mined().some((s) => s.tx.value > 0n && s.tx.to !== null && getAddress(s.tx.to) === getAddress(sc.dex.routerAddress)) ? position : 0n;
+        const bought = mined().some((s) => s.tx.value > 0n && s.tx.to !== null && getAddress(s.tx.to) === getAddress(v2Dex(sc.dex).routerAddress))
+            ? position
+            : 0n;
         const sold = mined()
             .map((s) => decodeSellRaw(s.raw, router, sc.token))
             .reduce((a, d) => a + (d?.amountIn ?? 0n), 0n);

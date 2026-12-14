@@ -72,7 +72,7 @@ export interface AlertEntry {
     via: 'telegram' | 'chain' | 'ctx';
     /** The chain display name (sendChainAlert), ctx.chain.name (sendCtxAlert), or null. */
     chain: string | null;
-    message: unknown;
+    message: string;
 }
 
 /** A capture problem, kept out of band so production catches cannot hide it (capture.ts). */

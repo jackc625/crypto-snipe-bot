@@ -33,6 +33,7 @@ import { Interface } from 'ethers';
 import { encodeResult, revertReason, revertWith } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
+import { v2Dex } from '../harness/v2Dex';
 import { createScenario, v2AmountOut, type Scenario } from '../harness/world';
 import { driveChain, heldPosition, sellsSince, type HeldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
@@ -58,7 +59,7 @@ function measureSellTax(sc: Scenario): void {
 function taxedSellPath(sc: Scenario, pos: HeldPosition): void {
     const router = sellRouterOf(sc);
     const wallet = sc.wallet.address.toLowerCase();
-    sc.node.setRead(sc.dex.routerAddress, FOT_SELL_SIG, ({ args }) => {
+    sc.node.setRead(v2Dex(sc.dex).routerAddress, FOT_SELL_SIG, ({ args }) => {
         const amountIn = args[0] as bigint;
         const amountOutMin = args[1] as bigint;
         const out = v2AmountOut((amountIn * (10_000n - SELL_TAX_BPS)) / 10_000n, sc.reserves.token, sc.reserves.weth);

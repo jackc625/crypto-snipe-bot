@@ -34,6 +34,7 @@ import { describe, expect, it } from 'vitest';
 import { REVERT_EMPTY, encodeResult, harnessState, revertReason } from '../harness/chain';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
+import { v2Dex } from '../harness/v2Dex';
 import { createScenario, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
 import { afterExitPoll, exitFiredSince, liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live';
 import { driveChain, exitStatusOf, heldPosition, openDashboard, postDriven, sellsSince, type HeldPosition } from './fixtures/AUD-API-001-dashboard-sell';
@@ -66,7 +67,7 @@ function fallbackQuoteAfterPrivate(sc: Scenario, tradeId: number, out: bigint, f
     const token = sc.token.toLowerCase();
     const weth = sc.weth.toLowerCase();
     const probe = storedProbe(sc, tradeId);
-    sc.node.setRead(sc.dex.routerAddress, 'getAmountsOut(uint256,address[])', ({ args }) => {
+    sc.node.setRead(v2Dex(sc.dex).routerAddress, 'getAmountsOut(uint256,address[])', ({ args }) => {
         const amountIn = args[0] as bigint;
         const p = (args[1] as string[]).map((a) => String(a).toLowerCase());
         if (p.length !== 2) return revertReason('UniswapV2Library: INVALID_PATH');

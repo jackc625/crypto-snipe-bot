@@ -33,6 +33,7 @@ import { Interface, Transaction, Wallet, getAddress, id, parseEther } from 'ethe
 import type { HoldHandle, Submitted } from './harness/chain';
 import { encodeResult } from './harness/chain';
 import { recordedLogs } from './harness/capture';
+import { v2Dex } from './harness/v2Dex';
 import {
     BASE_L1_FEE_ORACLE,
     BASE_SCENARIO_L1_FEE,
@@ -73,7 +74,7 @@ function landedBuys(sc: Scenario, wallets: string[] = [sc.wallet.address]): Subm
     const senders = new Set(wallets.map((w) => w.toLowerCase()));
     for (const s of sc.node.submitted) {
         const tx = Transaction.from(s.raw);
-        if (!senders.has((tx.from ?? '').toLowerCase()) || !tx.to || getAddress(tx.to) !== getAddress(sc.dex.routerAddress)) continue;
+        if (!senders.has((tx.from ?? '').toLowerCase()) || !tx.to || getAddress(tx.to) !== getAddress(v2Dex(sc.dex).routerAddress)) continue;
         const call = V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value });
         if (!call || call.name !== 'swapExactETHForTokens') continue;
         const path = (call.args[1] as string[]).map((a) => getAddress(a));

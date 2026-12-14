@@ -28,6 +28,7 @@ import { MaxUint256, getAddress } from 'ethers';
 import { encodeResult, type Submitted } from '../harness/chain';
 import { recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
+import { v2Dex } from '../harness/v2Dex';
 import { createScenario, type Scenario } from '../harness/world';
 import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
@@ -40,7 +41,7 @@ function isFallbackSell(sc: Scenario, s: Submitted): boolean {
     return (
         s.route === 'public' &&
         s.tx.to !== null &&
-        getAddress(s.tx.to) === getAddress(sc.dex.routerAddress) &&
+        getAddress(s.tx.to) === getAddress(v2Dex(sc.dex).routerAddress) &&
         decodeSellRaw(s.raw, sellRouterOf(sc), sc.token) !== null
     );
 }

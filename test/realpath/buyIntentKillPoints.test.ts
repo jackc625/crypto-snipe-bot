@@ -49,6 +49,7 @@ import { recordedAlerts, recordedLogs } from './harness/capture';
 import { encodeResult, harnessState } from './harness/chain';
 import { fixedBug } from './harness/fixedBug';
 import { serveLoopback } from './harness/loopback';
+import { v2Dex } from './harness/v2Dex';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from './harness/world';
 import { expectRailedLoopbackOnly, newCaseId } from './triage/fixtures/crashRun';
 import { childMarker, childOp, realNowMs, realSleep, serveThirdParty, startBuyChild, untilReal, type BuyChild } from './fixtures/buyKillParent';
@@ -310,7 +311,7 @@ describe('AC-33: a buy killed at each point restarts with exactly one tracked po
         'KP1 (before the intent row): killed at the first quote read, the restart holds no position and no intent',
         async () => {
             const l = await launched('v2');
-            const hold = l.sc.node.hold('eth_call', { to: l.sc.dex.routerAddress, selector: 'getAmountsOut(uint256,address[])' });
+            const hold = l.sc.node.hold('eth_call', { to: v2Dex(l.sc.dex).routerAddress, selector: 'getAmountsOut(uint256,address[])' });
             const { child, runId } = await startChild(l, 'kp1');
             await untilReal(() => hold.parkedNow === 1, 90_000, 'the handler reading its first quote', child);
             await killAt(l, child, runId);

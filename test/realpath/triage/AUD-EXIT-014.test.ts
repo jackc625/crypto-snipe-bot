@@ -51,6 +51,7 @@ import { MaxUint256, Transaction, getAddress } from 'ethers';
 import { REVERT_EMPTY, encodeResult, harnessState, revertReason, type HoldHandle, type Submitted } from '../harness/chain';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
+import { v2Dex } from '../harness/v2Dex';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 import { driveChain, exitStatusOf, heldPosition, sellsSince, stepUntilOrFor, type BundleMode, type HeldPosition } from './fixtures/AUD-API-001-dashboard-sell';
 import { ERC20, buyRow, opEntries, opLogged, refuseApproveAtBuy, subscribedTo } from './fixtures/AUD-EXIT-002-position';
@@ -317,7 +318,7 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
             // dispatch's 60 s watchdog gave the exit up during its private attempt and the fallback, mined,
             // sold the position after the dispatch had reported failure; the dispatch now waits for the
             // position's real result, so the failure has to be a real one.
-            const router = sc.dex.routerAddress;
+            const router = v2Dex(sc.dex).routerAddress;
             const fallbackSent = (): boolean => sellsSince(sc, p.fromSubmit).some((s) => s.route === 'public');
             sc.node.setRead(router, FOT_SELL_SIG, () => (fallbackSent() ? revertReason('UniswapV2: K') : '0x'));
             // The wallet's balance counts only sells that executed (status 1), so the reverted sell leaves the

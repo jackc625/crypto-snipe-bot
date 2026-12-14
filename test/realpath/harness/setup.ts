@@ -87,7 +87,7 @@ vi.mock('../../../src/utils/logger', () => {
 // (src/utils/notifier.ts:59, :89, :98). Each records one { via, chain, message } in call order.
 vi.mock('../../../src/utils/notifier', () => {
     const KEY = Symbol.for('csb.realpath.harness');
-    type Alert = { via: 'telegram' | 'chain' | 'ctx'; chain: string | null; message: unknown };
+    type Alert = { via: 'telegram' | 'chain' | 'ctx'; chain: string | null; message: string };
     type Hold = { parked: Array<() => void>; released: boolean } | null;
     type Fail = { error: Error; calls: number; observed: number } | null;
     // Plan 24-27 slice 6 (AUD-EXIT-046): a promise that rejects with `error` when a caller first attaches a
@@ -111,7 +111,7 @@ vi.mock('../../../src/utils/notifier', () => {
             return super.then(onFulfilled, onRejected);
         }
     }
-    const record = (via: Alert['via'], chain: string | null, message: unknown): Promise<void> => {
+    const record = (via: Alert['via'], chain: string | null, message: string): Promise<void> => {
         const s = (globalThis as unknown as Record<symbol, { alerts: Alert[]; stoppingGraph: boolean; alertHold: Hold; alertFail: Fail } | undefined>)[KEY];
         if (!s) throw new Error('realpath harness: state missing when the notifier was called');
         if (s.stoppingGraph) return Promise.resolve();

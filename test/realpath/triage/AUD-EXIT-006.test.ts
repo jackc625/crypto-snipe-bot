@@ -46,6 +46,7 @@ import { Interface, Transaction, getAddress } from 'ethers';
 import { revertWith } from '../harness/chain';
 import { recordedAlerts, recordedLogs } from '../harness/capture';
 import { fixedBug } from '../harness/fixedBug';
+import { v2Dex } from '../harness/v2Dex';
 import { createScenario, stepFor, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
 import { driveSlots } from '../scenarios/driver';
 import { foreignTrade, installSellPath, landNextSell } from './fixtures/AUD-EXIT-001-sell-path';
@@ -95,13 +96,13 @@ async function privateV2Sell(sc: Scenario, move: 'dump' | 'pump'): Promise<{ sub
         .flatMap((r) => (r.params as Array<{ txs?: string[] }>)[0]?.txs ?? [])
         .filter((raw) => Transaction.from(raw).hash === sell.hash);
     expect(bodies.length).toBeGreaterThanOrEqual(1);
-    const router = getAddress(sc.dex.routerAddress);
+    const router = getAddress(v2Dex(sc.dex).routerAddress);
     const submitted = node.submitted.find((x) => x.hash === sell.hash)!;
     const triggers = recordedLogs()
         .slice(fromLog)
         .map((l) => String(l.obj?.op ?? ''))
         .filter((op) => op === 'exit.full.submitted' || op === 'exit.partial.submitted');
-    expect(sell.to).toBe(getAddress(sc.dex.routerAddress));
+    expect(sell.to).toBe(getAddress(v2Dex(sc.dex).routerAddress));
     return {
         submittedCall: v2SellFunction(submitted.raw, router, sc.token)!,
         relayBodyCall: v2SellFunction(bodies[0], router, sc.token)!,

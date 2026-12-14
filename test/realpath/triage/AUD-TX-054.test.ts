@@ -31,6 +31,7 @@ import { describe, expect, it } from 'vitest';
 import { Interface, MaxUint256, toQuantity, type TransactionResponse } from 'ethers';
 import { labelAddress } from '../harness/chain';
 import { fixedBug } from '../harness/fixedBug';
+import { v2Dex } from '../harness/v2Dex';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
 import { opEntries } from './fixtures/AUD-EXIT-002-position';
 
@@ -65,7 +66,7 @@ async function sendApproval(sc: Scenario): Promise<Run> {
         async () => {
             const tx = await sc.ctx.wallet.sendTransaction({
                 to: sc.token,
-                data: ERC20.encodeFunctionData('approve', [sc.dex.routerAddress, MaxUint256]),
+                data: ERC20.encodeFunctionData('approve', [v2Dex(sc.dex).routerAddress, MaxUint256]),
                 value: 0n,
                 gasLimit: 60_000n,
                 type: 0,
