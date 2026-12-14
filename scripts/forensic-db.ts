@@ -73,10 +73,7 @@
 // side effects there open the live DB). The self-test runs only on temp
 // fixtures under os.tmpdir().
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('forensic-db');
-
+import './lib/requireNodeFloor';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';

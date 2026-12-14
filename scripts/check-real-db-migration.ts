@@ -71,10 +71,7 @@
 //
 // Exit codes: 0 pass, 1 fail (an assertion, an unverified backup, a missing refusal), 2 usage or wrong Node.
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('check-real-db-migration', { exitCode: 2 });
-
+import './lib/requireNodeFloor';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';

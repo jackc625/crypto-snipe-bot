@@ -80,10 +80,7 @@
 //
 // Never reads .env, never opens data/ and loads no native module. Node built-ins only.
 
-import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
-
-assertNodeFloor('seal-verify', { exitCode: 2 });
-
+import '../../../scripts/lib/requireNodeFloor';
 import * as cp from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';

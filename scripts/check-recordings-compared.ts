@@ -67,10 +67,7 @@
 // wrong Node, no record for the judged run, an empty or broken record, no tracked recording, or a
 // git failure (a broken scan is never a pass).
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('check-recordings-compared', { exitCode: 2 });
-
+import './lib/requireNodeFloor';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';

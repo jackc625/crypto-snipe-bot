@@ -33,10 +33,7 @@
 // It reads only the register under .planning/audit/ and the --ruling-ref file
 // (never .env or data/).
 
-import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
-
-assertNodeFloor('set-ruling', { exitCode: 2 });
-
+import '../../../scripts/lib/requireNodeFloor';
 import * as fs from 'fs';
 import * as path from 'path';
 import {

@@ -81,10 +81,7 @@ import '../src/env/loadLegacyLogOrder';
 // this script's logger read LOG_LEVEL before .env was loaded, so a LOG_LEVEL set only in .env stays ignored
 // (Phase 29, OD-10). Under Vitest the file is skipped (the loader's VITEST gate). .env loads before the
 // Node-floor refusal right below (plan 25-24, scripts/lib/nodeFloor.ts), which reads no env, so nothing it does changes.
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('db-upgrade', { code: 'DB_UPGRADE_BAD_RUNTIME' });
-
+import './lib/requireNodeFloor';
 import * as cp from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';

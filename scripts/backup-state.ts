@@ -90,10 +90,7 @@
 // Zero new npm deps — Node built-ins only (fs, path, crypto, os,
 // child_process for `git` and GNU `tar`).
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('backup-state');
-
+import './lib/requireNodeFloor';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as crypto from 'crypto';

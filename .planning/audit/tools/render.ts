@@ -15,10 +15,7 @@
 //           22-29 render and commit the canonical files.
 // Exit 0 written, 1 a register file is unreadable (run check.ts), 2 crash/usage.
 
-import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
-
-assertNodeFloor('render', { exitCode: 2 });
-
+import '../../../scripts/lib/requireNodeFloor';
 import * as fs from 'fs';
 import * as path from 'path';
 import {

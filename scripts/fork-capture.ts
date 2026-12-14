@@ -50,10 +50,7 @@
 // values, userinfo, their percent-encoded forms), at any length.
 // Exit codes: 0 done, 1 any failure (the redacted error is the only error text printed).
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('fork-capture');
-
+import './lib/requireNodeFloor';
 import * as fs from 'fs';
 import { ethers } from 'ethers';
 import { resolveForkRpcUrl } from '../test/fork/helpers/forkRpcUrl';

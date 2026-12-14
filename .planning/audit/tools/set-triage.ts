@@ -54,10 +54,7 @@
 // [, test_id]} only when d120.ts judgePhase25Fix accepts the commit: a non-merge commit in
 // HEAD's history after the Phase 24 freeze whose message has the line "Fixes: <ID>".
 
-import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
-
-assertNodeFloor('set-triage', { exitCode: 2 });
-
+import '../../../scripts/lib/requireNodeFloor';
 import * as fs from 'fs';
 import * as path from 'path';
 import {

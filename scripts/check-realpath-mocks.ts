@@ -82,10 +82,7 @@
 // Runs on Node 26 or newer (.nvmrc); the floor is scripts/lib/nodeFloor.ts (plan 25-24).
 // Zero new npm deps: Node built-ins plus the installed typescript package.
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('check-realpath-mocks', { exitCode: 2 });
-
+import './lib/requireNodeFloor';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';

@@ -36,10 +36,7 @@
 //
 // The Node floor is scripts/lib/nodeFloor.ts (Node 26, .nvmrc; plan 25-24).
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('capture-baselines');
-
+import './lib/requireNodeFloor';
 import { spawnSync } from 'child_process';
 import { createHash } from 'crypto';
 import * as fs from 'fs';

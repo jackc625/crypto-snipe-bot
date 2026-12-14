@@ -74,10 +74,7 @@
 // stage and that render.ts is byte-deterministic, prints one line per case,
 // and exits 0 only if every case behaves as expected.
 
-import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
-
-assertNodeFloor('check', { exitCode: 2 });
-
+import '../../../scripts/lib/requireNodeFloor';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';

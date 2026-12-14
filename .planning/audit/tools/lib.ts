@@ -25,10 +25,7 @@
 // and the JSON register under .planning/audit/. They never read `.env`, never
 // open `data/`, and load no native module.
 
-import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
-
-assertNodeFloor('audit lib', { exitCode: 2 });
-
+import '../../../scripts/lib/requireNodeFloor';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';

@@ -31,10 +31,7 @@
 //   Common: --root <register dir> (default .planning/audit), --repo <git dir>
 //   (default this repository). Exit 0 ok, 1 check failure, 2 crash/usage.
 
-import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
-
-assertNodeFloor('slice-files', { exitCode: 2 });
-
+import '../../../scripts/lib/requireNodeFloor';
 import * as path from 'path';
 import {
     Io,

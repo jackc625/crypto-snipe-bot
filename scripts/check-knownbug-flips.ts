@@ -66,10 +66,7 @@
 //
 // It never reads .env and never opens data/ (the wrapper only hashes it as raw bytes).
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('check-knownbug-flips', { exitCode: 2 });
-
+import './lib/requireNodeFloor';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';

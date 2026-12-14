@@ -99,10 +99,7 @@
 // Node built-ins only, plus better-sqlite3 (loaded lazily, only to build the
 // case (g) fixture file).
 
-import { assertNodeFloor } from '../../../../scripts/lib/nodeFloor';
-
-assertNodeFloor('fixture-check');
-
+import '../../../../scripts/lib/requireNodeFloor';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';

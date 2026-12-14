@@ -32,10 +32,7 @@
 // committed recording is a behavior change: commit it as a behavior: commit citing a register ID
 // (D-18), which the plan 23-25 commit check enforces.
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('update-recordings', { exitCode: 2 });
-
+import './lib/requireNodeFloor';
 import { spawnSync } from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';

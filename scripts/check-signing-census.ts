@@ -155,10 +155,7 @@
 //
 // (The Phase 22 usage lines for --root / --sha / --out are replaced by the gate usage above.)
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('check-signing-census', { exitCode: 2 });
-
+import './lib/requireNodeFloor';
 import * as ts from 'typescript';
 import * as fs from 'fs';
 import * as path from 'path';

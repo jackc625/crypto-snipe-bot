@@ -34,10 +34,7 @@
 // os.tmpdir() (the reach markers), removed after each run. Importing this module runs nothing:
 // main() runs only when the file is executed directly (require.main === module).
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('red-proof-bot-wiring', { exitCode: 2 });
-
+import './lib/requireNodeFloor';
 import { spawnSync } from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';

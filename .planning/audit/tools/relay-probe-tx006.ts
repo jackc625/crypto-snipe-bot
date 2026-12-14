@@ -37,10 +37,7 @@
 // itself prove the endpoint is gone). Every run, the dry run included, runs its self-check first
 // and refuses to go on if any case fails.
 
-import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
-
-assertNodeFloor('relay-probe-tx006', { exitCode: 2 });
-
+import '../../../scripts/lib/requireNodeFloor';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';

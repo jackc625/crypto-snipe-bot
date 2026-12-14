@@ -66,10 +66,7 @@
 //
 // Zero new npm deps — Node built-ins only.
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('verify-prod-untouched');
-
+import './lib/requireNodeFloor';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';

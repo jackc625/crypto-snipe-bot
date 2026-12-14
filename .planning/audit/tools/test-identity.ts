@@ -28,10 +28,7 @@
 // It reads tracked test files and JSON under .planning/ only. It never reads .env, never opens
 // data/, and loads no native module.
 
-import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
-
-assertNodeFloor('test-identity', { exitCode: 2 });
-
+import '../../../scripts/lib/requireNodeFloor';
 import * as fs from 'fs';
 import * as path from 'path';
 import { execFileSync } from 'child_process';

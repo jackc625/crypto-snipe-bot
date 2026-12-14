@@ -23,10 +23,7 @@
 // Reads and writes only JSON under the register root. It never reads .env, never
 // opens data/ and loads no native module.
 
-import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
-
-assertNodeFloor('assign-cards', { exitCode: 2 });
-
+import '../../../scripts/lib/requireNodeFloor';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';

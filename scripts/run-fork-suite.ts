@@ -25,9 +25,7 @@
 // Exit codes: Vitest's own non-zero status, else 1 for zero executed node-talking tests or an
 // unreadable report, else 0.
 
-import { assertNodeFloor } from './lib/nodeFloor';
-// 25-REVIEW IN-31: the same floor every other gate script checks first.
-assertNodeFloor('run-fork-suite');
+import './lib/requireNodeFloor';
 import * as cp from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';

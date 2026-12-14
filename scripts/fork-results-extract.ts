@@ -37,10 +37,7 @@
 // Node built-ins plus the two fork helpers (test/fork/helpers/forkRpcUrl.ts, redactForkUrl.ts, both
 // free of runtime imports); nothing from src/ is imported.
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('fork-results-extract');
-
+import './lib/requireNodeFloor';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';

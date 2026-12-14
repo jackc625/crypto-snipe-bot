@@ -2,7 +2,8 @@
 //
 // Phase 25 plan 25-24 (R13, AC-41, T-25-57): `npm run db:upgrade` accepts Node 26 and refuses older
 // versions. Until 25-24 the script refused every Node whose native-module ABI was not 127; it now
-// calls the shared floor (scripts/lib/nodeFloor.ts) with its own refusal code DB_UPGRADE_BAD_RUNTIME.
+// gets the shared floor (scripts/lib/nodeFloor.ts, through its import of scripts/lib/requireNodeFloor.ts)
+// with its own refusal code DB_UPGRADE_BAD_RUNTIME.
 //
 //   accepts: the script runs as the operator would run it (fixtures/dbUpgradeChild.ts through
 //     spawnRailedChild, VITEST unset, a throwaway repo-like folder under the OS temp folder as its
@@ -12,7 +13,7 @@
 //   refuses: the same run, with the child reporting Node 24.21.0 through process.versions.node (the
 //     value the floor helper reads; fixtures/dbUpgradeOldNodeChild.ts), prints db-upgrade's refusal
 //     line with DB_UPGRADE_BAD_RUNTIME and exits 1, and by then it has loaded only the script, the env
-//     loader and the floor helper: the floor call is the first work after the env loader, before any
+//     loader and the two floor modules: the floor call is the first work after the env loader, before any
 //     other import loads. (Plan 25-26: this replaced a read of the script's syntax tree, which the
 //     AC-37 source-text gate, test/unit/sourceTextGate.test.ts, refuses.)
 
@@ -95,8 +96,9 @@ describe('db-upgrade Node floor (AC-41)', () => {
         expect(loaded).toContain('scripts/db-upgrade.ts');
         expect(loaded).toContain('scripts/lib/nodeFloor.ts');
         expect(loaded).toContain('src/env/loadLegacyLogOrder.ts');
-        // Nothing but the script, its env loader (src/env/) and the floor helper loaded before the refusal.
-        const others = loaded.filter((m) => m !== 'scripts/db-upgrade.ts' && m !== 'scripts/lib/nodeFloor.ts' && !m.startsWith('src/env/'));
+        // Nothing but the script, its env loader (src/env/) and the two floor modules loaded before the refusal.
+        const allowed = ['scripts/db-upgrade.ts', 'scripts/lib/nodeFloor.ts', 'scripts/lib/requireNodeFloor.ts'];
+        const others = loaded.filter((m) => !allowed.includes(m) && !m.startsWith('src/env/'));
         expect(others, `modules loaded before the refusal:\n${out}`).toEqual([]);
     });
 });
