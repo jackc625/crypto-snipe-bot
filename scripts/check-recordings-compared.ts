@@ -709,11 +709,11 @@ function throwsWith(fn: () => unknown, re: RegExp): boolean {
     }
 }
 
-function selfTestCases(): CaseOutcome[] {
+async function selfTestCases(): Promise<CaseOutcome[]> {
     const out: CaseOutcome[] = [];
-    const caseRun = (name: string, fn: () => CaseOutcome) => {
+    const caseRun = async (name: string, fn: () => CaseOutcome | Promise<CaseOutcome>): Promise<void> => {
         try {
-            out.push(fn());
+            out.push(await fn());
         } catch (e) {
             out.push({ name, ok: false, detail: `crashed: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}` });
         }
@@ -723,7 +723,7 @@ function selfTestCases(): CaseOutcome[] {
 
     // ---- the serializer half (the real source) ----
 
-    caseRun('serializer-records-each-real-folder-call-for-the-run-in-compare-and-update-runs', () => {
+    await caseRun('serializer-records-each-real-folder-call-for-the-run-in-compare-and-update-runs', () => {
         const name = 'serializer-records-each-real-folder-call-for-the-run-in-compare-and-update-runs';
         const m = mirror('ser-record');
         try {
@@ -814,7 +814,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('serializer-does-not-record-a-dir-override-call-against-another-folder', () => {
+    await caseRun('serializer-does-not-record-a-dir-override-call-against-another-folder', () => {
         const name = 'serializer-does-not-record-a-dir-override-call-against-another-folder';
         const m = mirror('ser-dir');
         const other = tempRoot('ser-other');
@@ -851,7 +851,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('serializer-without-a-valid-run-id-records-nothing-and-says-so-once', () => {
+    await caseRun('serializer-without-a-valid-run-id-records-nothing-and-says-so-once', () => {
         const name = 'serializer-without-a-valid-run-id-records-nothing-and-says-so-once';
         const m = mirror('ser-norun');
         try {
@@ -886,7 +886,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('WR-28-a-mismatch-the-caller-catches-is-recorded-and-fails-here-naming-it', () => {
+    await caseRun('WR-28-a-mismatch-the-caller-catches-is-recorded-and-fails-here-naming-it', () => {
         const name = 'WR-28-a-mismatch-the-caller-catches-is-recorded-and-fails-here-naming-it';
         const fx = new Fixture('caught');
         const tmp = tempRoot('caught-tmp');
@@ -924,7 +924,7 @@ function selfTestCases(): CaseOutcome[] {
 
     // ---- the check half (throwaway repos and record folders) ----
 
-    caseRun('all-tracked-recordings-compared-passes-and-prints-equal-counts', () => {
+    await caseRun('all-tracked-recordings-compared-passes-and-prints-equal-counts', () => {
         const fx = standardRepo('pass');
         const root = tempRoot('pass-root');
         try {
@@ -945,7 +945,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('a-tracked-scenario-never-compared-fails-naming-it', () => {
+    await caseRun('a-tracked-scenario-never-compared-fails-naming-it', () => {
         const fx = standardRepo('scen');
         const root = tempRoot('scen-root');
         try {
@@ -963,7 +963,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('an-env-snapshot-file-never-compared-fails-naming-it', () => {
+    await caseRun('an-env-snapshot-file-never-compared-fails-naming-it', () => {
         const fx = standardRepo('env');
         const root = tempRoot('env-root');
         try {
@@ -978,7 +978,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('a-compared-path-that-git-does-not-track-fails-naming-it', () => {
+    await caseRun('a-compared-path-that-git-does-not-track-fails-naming-it', () => {
         const fx = standardRepo('untracked');
         const root = tempRoot('untracked-root');
         try {
@@ -996,7 +996,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('23-25-gap-a-test-pointed-at-a-new-recording-name-passes-the-commit-check-and-fails-here-naming-the-old-file', () => {
+    await caseRun('23-25-gap-a-test-pointed-at-a-new-recording-name-passes-the-commit-check-and-fails-here-naming-the-old-file', async () => {
         const name = '23-25-gap-a-test-pointed-at-a-new-recording-name-passes-the-commit-check-and-fails-here-naming-the-old-file';
         const fx = new Fixture('gap');
         const root = tempRoot('gap-root');
@@ -1009,8 +1009,7 @@ function selfTestCases(): CaseOutcome[] {
             fx.put('test/realpath/scenarios/flashbots-v2.test.ts', "runScenario({ name: 'flashbots-v2-trailing-b', tag: 'KEEP' });\n");
             fx.put(`${REC}flashbots-v2-trailing-b.jsonl`, '{"scenario":"flashbots-v2-trailing-b","tag":"KEEP"}\n{"buy":"changed"}\n');
             const swap = fx.commit('test: compare the trailing scenario against its new recording');
-            // eslint-disable-next-line @typescript-eslint/no-require-imports
-            const taxonomy = require('./check-commit-taxonomy') as typeof import('./check-commit-taxonomy');
+            const taxonomy = await import('./check-commit-taxonomy');
             const history = taxonomy.judgeHistory(fx.dir, fx.env);
             if (history.violations.length !== 0 || history.judged.length !== 1 || history.judged[0] !== swap) {
                 return {
@@ -1032,7 +1031,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('WR-28-a-differs-or-absent-outcome-fails-even-beside-a-match', () => {
+    await caseRun('WR-28-a-differs-or-absent-outcome-fails-even-beside-a-match', () => {
         const name = 'WR-28-a-differs-or-absent-outcome-fails-even-beside-a-match';
         const fx = standardRepo('differs');
         const root = tempRoot('differs-root');
@@ -1058,7 +1057,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('WR-28-a-recording-only-written-or-errored-in-the-run-was-not-compared', () => {
+    await caseRun('WR-28-a-recording-only-written-or-errored-in-the-run-was-not-compared', () => {
         const name = 'WR-28-a-recording-only-written-or-errored-in-the-run-was-not-compared';
         const fx = standardRepo('written');
         const root = tempRoot('written-root');
@@ -1084,7 +1083,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('records-only-from-an-older-run-never-count', () => {
+    await caseRun('records-only-from-an-older-run-never-count', () => {
         const name = 'records-only-from-an-older-run-never-count';
         const fx = standardRepo('stale');
         const root = tempRoot('stale-root');
@@ -1120,7 +1119,7 @@ function selfTestCases(): CaseOutcome[] {
             '',
         ].join('\n');
 
-    caseRun('run-log-judges-the-run-its-log-names-and-nothing-else', () => {
+    await caseRun('run-log-judges-the-run-its-log-names-and-nothing-else', () => {
         const name = 'run-log-judges-the-run-its-log-names-and-nothing-else';
         const fx = standardRepo('log');
         const root = tempRoot('log-root');
@@ -1152,7 +1151,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('run-log-refuses-a-log-that-is-not-one-finished-realpath-run', () => {
+    await caseRun('run-log-refuses-a-log-that-is-not-one-finished-realpath-run', () => {
         const name = 'run-log-refuses-a-log-that-is-not-one-finished-realpath-run';
         const fx = standardRepo('badlog');
         const root = tempRoot('badlog-root');
@@ -1195,7 +1194,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('sole-run-only-in-CI-and-only-with-exactly-one-run', () => {
+    await caseRun('sole-run-only-in-CI-and-only-with-exactly-one-run', () => {
         const name = 'sole-run-only-in-CI-and-only-with-exactly-one-run';
         const fx = standardRepo('sole');
         const root = tempRoot('sole-root');
@@ -1226,7 +1225,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('an-empty-or-broken-record-exits-2', () => {
+    await caseRun('an-empty-or-broken-record-exits-2', () => {
         const name = 'an-empty-or-broken-record-exits-2';
         const fx = standardRepo('broken');
         const root = tempRoot('broken-root');
@@ -1293,7 +1292,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('no-tracked-recording-exits-2', () => {
+    await caseRun('no-tracked-recording-exits-2', () => {
         const fx = new Fixture('norec');
         const root = tempRoot('norec-root');
         try {
@@ -1313,7 +1312,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('no-run-selection-or-a-bad-run-id-exits-2', () => {
+    await caseRun('no-run-selection-or-a-bad-run-id-exits-2', () => {
         const name = 'no-run-selection-or-a-bad-run-id-exits-2';
         const fx = standardRepo('noselect');
         const root = tempRoot('noselect-root');
@@ -1334,7 +1333,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('a-tracked-path-under-a-letter-case-variant-of-the-folder-fails', () => {
+    await caseRun('a-tracked-path-under-a-letter-case-variant-of-the-folder-fails', () => {
         const fx = standardRepo('case');
         const root = tempRoot('case-root');
         try {
@@ -1357,15 +1356,15 @@ function selfTestCases(): CaseOutcome[] {
     return out;
 }
 
-function selfTest(): number {
-    const cases = selfTestCases();
+async function selfTest(): Promise<number> {
+    const cases = await selfTestCases();
     for (const c of cases) (c.ok ? console.log : console.error)(`${c.ok ? 'ok  ' : 'FAIL'} case:${c.name}: ${c.detail}`);
     const failed = cases.filter((c) => !c.ok).length;
     console.log(failed ? `SELF-TEST FAIL ${failed} of ${cases.length} cases` : `SELF-TEST PASS ${cases.length} of ${cases.length} cases`);
     return failed ? 1 : 0;
 }
 
-function main(argv: string[]): number {
+async function main(argv: string[]): Promise<number> {
     if (argv.length === 1 && argv[0] === '--self-test') return selfTest();
     if (argv.length === 1 && (argv[0] === '--help' || argv[0] === '-h')) {
         console.log(HELP);
@@ -1375,10 +1374,13 @@ function main(argv: string[]): number {
 }
 
 if (require.main === module) {
-    try {
-        process.exitCode = main(process.argv.slice(2));
-    } catch (e) {
-        console.error(`check-recordings-compared: crash: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
-        process.exitCode = 2;
-    }
+    main(process.argv.slice(2)).then(
+        (code) => {
+            process.exitCode = code;
+        },
+        (e: unknown) => {
+            console.error(`check-recordings-compared: crash: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
+            process.exitCode = 2;
+        },
+    );
 }

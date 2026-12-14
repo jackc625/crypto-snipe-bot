@@ -41,6 +41,7 @@ assertNodeFloor('red-proof-bot-wiring', { exitCode: 2 });
 import { spawnSync } from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
+import { createRequire } from 'module';
 import * as os from 'os';
 import * as path from 'path';
 import {
@@ -58,7 +59,7 @@ export const WIRING_TEST = 'test/integration/anti-rug/botWiring.test.ts';
 const PROJECT = 'integration';
 const ALWAYS_HASHED = ['src/bot.ts', 'src/utils/db.ts'];
 
-const overlay = require(path.join(REPO_ROOT, 'scripts', 'in-memory-mutant-overlay.cjs')) as {
+const overlay = createRequire(__filename)(path.join(REPO_ROOT, 'scripts', 'in-memory-mutant-overlay.cjs')) as {
     applyEdits(text: string, edits: MutantEdit[]): string;
 };
 

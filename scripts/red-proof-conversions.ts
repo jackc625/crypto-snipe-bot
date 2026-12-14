@@ -63,6 +63,7 @@ assertNodeFloor('red-proof-conversions', { exitCode: 2 });
 import { spawnSync } from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
+import { createRequire } from 'module';
 import * as os from 'os';
 import * as path from 'path';
 import * as ts from 'typescript';
@@ -78,7 +79,7 @@ const RUN_TIMEOUT_MS = 30 * 60_000;
 // scripts/red-proof-bot-wiring.ts (plan 23-18), which applies the same rule to its wiring rows.
 export const FORBIDDEN_IN_MESSAGE: readonly string[] = ['Test timed out', 'SyntaxError', 'TSError', 'Unable to compile'];
 
-const overlay = require(OVERLAY_PATH) as { applyEdits(text: string, edits: MutantEdit[]): string };
+const overlay = createRequire(__filename)(OVERLAY_PATH) as { applyEdits(text: string, edits: MutantEdit[]): string };
 
 // ---------------------------------------------------------------------------
 // Contracts
@@ -271,12 +272,12 @@ const CLI_PREFLIGHT_MUTANTS: MutantRow[] = [
         project: 'integration',
         testFile: PREFLIGHT_CLI_TEST,
         file: 'scripts/preflight.ts',
-        // Plan 24-14 Task 3: the logger is required inside main() (stage 2), so the row's find text moved
+        // Plan 24-14 Task 3: the logger is loaded inside main() (stage 2), so the row's find text moved
         // there; the mutation is the same (the CLI's run loads the bot module).
         edits: [
             {
-                find: "const { logger } = require('../src/utils/logger') as typeof import('../src/utils/logger');",
-                replace: "const { logger } = require('../src/utils/logger') as typeof import('../src/utils/logger');\n    require('../src/bot');",
+                find: "const { logger } = await import('../src/utils/logger');",
+                replace: "const { logger } = await import('../src/utils/logger');\n    await import('../src/bot');",
             },
         ],
         reach: 'child',

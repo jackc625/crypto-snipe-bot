@@ -73,6 +73,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
+import { createRequire } from 'module';
 import * as zlib from 'zlib';
 import { parse as parseEnvFile } from 'dotenv';
 
@@ -421,8 +422,7 @@ function selfTest(): number {
         //    the private key stored as a 32-byte BLOB is found through its raw-bytes form
         {
             const f = mkFolder('sqlite-folder', cleanFiles);
-            // eslint-disable-next-line @typescript-eslint/no-require-imports
-            const Database = require('better-sqlite3') as typeof import('better-sqlite3');
+            const Database = createRequire(__filename)('better-sqlite3') as typeof import('better-sqlite3');
             const dbFile = path.join(f, 'data', 'fixture.db');
             const db = new Database(dbFile);
             try {

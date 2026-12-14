@@ -82,10 +82,10 @@ import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
 import * as cp from 'child_process';
+import { createRequire } from 'module';
 
-// Loaded only after the ABI assert above (a wrong ABI would crash at load).
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const Database = require('better-sqlite3') as typeof import('better-sqlite3');
+// Loaded only after the Node floor above, through createRequire, which works in a CommonJS file and in an ES module.
+const Database = createRequire(__filename)('better-sqlite3') as typeof import('better-sqlite3');
 type DB = import('better-sqlite3').Database;
 
 // ---------------------------------------------------------------------------
