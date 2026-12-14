@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 26
 current_phase_name: Toolchain & ESM
 status: executing
-stopped_at: Completed 26-02-PLAN.md
-last_updated: "2026-12-14T21:40:32.573Z"
+stopped_at: Completed 26-03-PLAN.md
+last_updated: "2026-12-14T21:48:48.650Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 26 execution started
-state_head: 0127bd6d362112b0e102083d3b6c2a9d32f32897
+state_head: 265208cb9b18c1e96bac6e3058cff8ea4e1eb129
 progress:
   total_phases: 11
   completed_phases: 4
   total_plans: 135
-  completed_plans: 121
+  completed_plans: 122
   percent: 36
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-10 at the Phase 25 transition; Phase 
 ## Current Position
 
 Phase: 26 (Toolchain & ESM) — EXECUTING
-Plan: 3 of 16
+Plan: 4 of 16
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 26 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -247,11 +247,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 25 P26 | 3h 50m | 3 tasks | 24 files |
 | Phase 26 P01 | 14 min | 2 tasks | 7 files |
 | Phase 26 P02 | 12 min | 3 tasks | 54 files |
+| Phase 26 P03 | 7 min | 3 tasks | 13 files |
 
 ## Session
 
-**Last session:** 2026-12-14T21:40:31.342Z
-**Stopped at:** Completed 26-02-PLAN.md
+**Last session:** 2026-12-14T21:48:47.385Z
+**Stopped at:** Completed 26-03-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -399,6 +400,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 26]: 26-01: 26-VITEST-COUNT-DIFF.json holds the Vitest 4.1.2 baseline at 9bc382f3 (476 files, 2,689 tests, all passed) under the top-level key vitest4 {version, commit, totals, projects.<project>.<file>}; 26-08 adds its Vitest 5 counts beside it
 - [Phase 26]: 26-02: every command script is inert on import (exported runCli() under a main guard); a fixture that loads a CLI must call runCli()
 - [Phase 26]: 26-02: the script Node floor is the side-effect import scripts/lib/requireNodeFloor.ts, which names the tool from process.argv[1]; a new script that needs the floor imports it first (second after the env loader) and adds a table row
+- [Phase 26]: 26-03: src/main.ts imports the bot's Node floor first (src/guards/nodeFloor.ts, 26.15.0 by major, minor and patch; pre-release and unreadable versions refused) and the env loader second
+- [Phase 26]: 26-03: the two-stage shutdown is src/twoStageShutdown.ts, moved verbatim; bot.ts re-exports it and closes the database through its static import, so in-process boot tests assert shutdown.complete and exit 0
 
 ### Blockers
 None
