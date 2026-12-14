@@ -27,7 +27,7 @@ import '../../../scripts/lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { cmp, consoleIo, ID_RE, Io, listJson, parseArgs, readJson, RegFile, toJson, UsageError, writeAtomic } from './lib.ts';
+import { cmp, consoleIo, ID_RE, type Io, listJson, parseArgs, readJson, type RegFile, toJson, UsageError, writeAtomic } from './lib.ts';
 
 const SPEC = { root: 'string', 'self-test': 'bool', help: 'bool' } as const;
 

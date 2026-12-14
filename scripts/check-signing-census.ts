@@ -161,10 +161,10 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as cp from 'child_process';
-// The real fs module object (the namespace import above is an esModuleInterop copy with
+// The default import is the real fs module object (the namespace import above is an esModuleInterop copy with
 // getter-only bindings). The flag-7 self-test wraps its read functions to record every path
 // the census opens; TypeScript's ts.sys reads through this same object.
-import fsModule = require('fs');
+import fsModule from 'fs';
 
 /** A bad argument or an environment the gate cannot run in. Exit 2. */
 class UsageError extends Error {}

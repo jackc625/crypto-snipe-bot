@@ -57,12 +57,11 @@ export type FeeMarket = { kind: 'eip1559'; baseFeeWei: bigint } | { kind: 'legac
 
 /** The fee read failed, so nothing may be priced or sent this attempt (fail closed, the D-09 rule). */
 export class FeeMarketUnavailableError extends Error {
+    readonly op: 'mev.fee.basefee-unavailable' | 'mev.fee.gasprice-unavailable' | 'mev.fee.l1fee-unavailable';
     readonly code = 'FEE_MARKET_UNAVAILABLE';
-    constructor(
-        readonly op: 'mev.fee.basefee-unavailable' | 'mev.fee.gasprice-unavailable' | 'mev.fee.l1fee-unavailable',
-        message: string,
-    ) {
+    constructor(op: 'mev.fee.basefee-unavailable' | 'mev.fee.gasprice-unavailable' | 'mev.fee.l1fee-unavailable', message: string) {
         super(message);
+        this.op = op;
         this.name = 'FeeMarketUnavailableError';
     }
 }
@@ -72,15 +71,17 @@ export class FeeMarketUnavailableError extends Error {
  * is above its leg's total gas-price ceiling. Nothing was priced, signed or sent.
  */
 export class GasPriceCeilingError extends Error {
+    readonly leg: FeeLeg;
+    readonly knob: string;
+    readonly ceilingWei: bigint;
+    readonly priceWei: bigint;
     readonly code = 'GAS_PRICE_ABOVE_CEILING';
-    constructor(
-        readonly leg: FeeLeg,
-        readonly knob: string,
-        readonly ceilingWei: bigint,
-        readonly priceWei: bigint,
-        message: string,
-    ) {
+    constructor(leg: FeeLeg, knob: string, ceilingWei: bigint, priceWei: bigint, message: string) {
         super(message);
+        this.leg = leg;
+        this.knob = knob;
+        this.ceilingWei = ceilingWei;
+        this.priceWei = priceWei;
         this.name = 'GasPriceCeilingError';
     }
 }

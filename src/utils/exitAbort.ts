@@ -12,12 +12,11 @@ export type ExitAbortWhy = 'budget-expired' | 'no-sell-quote';
  * sees it and records the outcome by name.
  */
 export class ExitAbort extends Error {
+    readonly why: ExitAbortWhy;
     readonly exitAbort = true;
-    constructor(
-        readonly why: ExitAbortWhy,
-        message: string,
-    ) {
+    constructor(why: ExitAbortWhy, message: string) {
         super(message);
+        this.why = why;
         this.name = 'ExitAbort';
     }
 }

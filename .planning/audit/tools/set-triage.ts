@@ -58,7 +58,7 @@ import '../../../scripts/lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
-    Io,
+    type Io,
     consoleIo,
     UsageError,
     parseArgs,
@@ -81,8 +81,8 @@ import {
     ASSERTION_EDIT_REVIEWER_RE,
     repoToplevel,
 } from './lib.ts';
-import { validateProofRecord, judgeProofRecordFile, ProofFacts } from '../../../scripts/revert-proof.ts';
-import { D120_ANCHOR, D120Facts, d120Switch, d120GitFacts, judgeD120Fix, judgePhase25Fix } from './d120.ts';
+import { validateProofRecord, judgeProofRecordFile, type ProofFacts } from '../../../scripts/revert-proof.ts';
+import { D120_ANCHOR, type D120Facts, d120Switch, d120GitFacts, judgeD120Fix, judgePhase25Fix } from './d120.ts';
 
 /** Plan 25-01: the record flags a Phase 25 closure record does not carry (it is {outcome fixed, phase "25", note, fix_commit[, test_id]}). */
 const PHASE25_REFUSED_FLAGS = ['proof', 'rail-test', 'ruling', 'needs-fork', 'fork-question', 'fork-ref', 'manual-evidence', 'proven-claim', 'open-claim', 'evidence', 'duplicate-of', 'assertion-edit'];

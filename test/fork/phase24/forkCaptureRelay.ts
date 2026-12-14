@@ -64,6 +64,7 @@ export interface RelayTx {
 }
 
 export class ForkCaptureRelay {
+    private readonly node: CaptureNode;
     readonly events: RelayEvent[] = [];
     readonly txs = new Map<string, RelayTx>();
     url = '';
@@ -71,7 +72,9 @@ export class ForkCaptureRelay {
     private withholdLeft = 0;
     private server: http.Server | null = null;
 
-    constructor(private readonly node: CaptureNode) {}
+    constructor(node: CaptureNode) {
+        this.node = node;
+    }
 
     async start(): Promise<void> {
         const server = http.createServer((req, res) => {

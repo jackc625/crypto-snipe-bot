@@ -156,14 +156,13 @@ function inMemoryMutant(spec: MutantSpec | null): Plugin {
 
 const spec = parseSpec(process.env[SPEC_ENV]);
 
-export default mergeConfig(
-    baseConfig,
-    defineConfig({
-        plugins: [inMemoryMutant(spec)],
-        test: {
-            // No module cache on disk: a mutated transform must never outlive its run.
-            experimental: { fsModuleCache: false },
-            ...(spec?.workerHook !== undefined ? { setupFiles: [spec.workerHook] } : {}),
-        },
-    }),
-);
+const mutantConfig = defineConfig({
+    plugins: [inMemoryMutant(spec)],
+    test: {
+        // No module cache on disk: a mutated transform must never outlive its run.
+        fsModuleCache: false,
+        ...(spec?.workerHook !== undefined ? { setupFiles: [spec.workerHook] } : {}),
+    },
+});
+
+export default mergeConfig(baseConfig, mutantConfig);

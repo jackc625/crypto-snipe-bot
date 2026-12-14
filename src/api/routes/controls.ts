@@ -3,7 +3,7 @@
 // Force sell triggers market sell for a specific position.
 // Emergency sell triggers market sell for ALL open positions.
 
-import { Router, Request, Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import type { ChainContext, DexConfig } from '../../chainRegistry.ts';
 import { db, getPauseState, setPauseState, clearPauseState, forceWalCheckpoint } from '../../utils/db.ts';
 import { clearAllTimersForToken } from '../../utils/exitManager.ts';

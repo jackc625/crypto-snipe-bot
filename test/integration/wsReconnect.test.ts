@@ -49,7 +49,10 @@ describe('WebSocket provider cache lifecycle', () => {
                 ethers: {
                     ...actual.ethers,
                     JsonRpcProvider: class MockJsonRpcProvider {
-                        constructor(public url: string) {}
+                        public url: string;
+                        constructor(url: string) {
+                            this.url = url;
+                        }
                     },
                     WebSocketProvider: class MockWebSocketProvider {
                         url: string;
@@ -65,10 +68,12 @@ describe('WebSocket provider cache lifecycle', () => {
                         }
                     },
                     Wallet: class MockWallet {
-                        constructor(
-                            public key: string,
-                            public provider?: any,
-                        ) {}
+                        public key: string;
+                        public provider?: any;
+                        constructor(key: string, provider?: any) {
+                            this.key = key;
+                            this.provider = provider;
+                        }
                     },
                 },
             };

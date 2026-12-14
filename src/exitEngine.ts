@@ -718,12 +718,13 @@ async function sendAsTakeover(
  * the one alert naming both transactions (tx.preempted.antirug).
  */
 export class ExitPreemptedByAntiRug extends Error {
+    readonly what: 'approval' | 'sell';
+    readonly outcome: { nonce: number; cancelledHashes: string[]; takeoverHash: string; takenBy: string };
     readonly code = 'EXIT_PREEMPTED_BY_ANTIRUG';
-    constructor(
-        readonly what: 'approval' | 'sell',
-        readonly outcome: { nonce: number; cancelledHashes: string[]; takeoverHash: string; takenBy: string },
-    ) {
+    constructor(what: 'approval' | 'sell', outcome: { nonce: number; cancelledHashes: string[]; takeoverHash: string; takenBy: string }) {
         super(`the exit ${what} at nonce ${outcome.nonce} was taken over by ${outcome.takenBy} (${outcome.takeoverHash}); nothing of it executed`);
+        this.what = what;
+        this.outcome = outcome;
         this.name = 'ExitPreemptedByAntiRug';
     }
 }
@@ -4550,6 +4551,14 @@ async function attemptCreatedBlock(ctx: ChainContext): Promise<number> {
 }
 
 export class ExitAttemptRecorder {
+    private readonly ctx: ChainContext;
+    private readonly tokenAddress: string;
+    private readonly ref: PositionRef;
+    readonly kind: ExitAttemptKind;
+    private readonly amountRaw: bigint;
+    private readonly createdBlock: number;
+    private readonly deadlineSec: number;
+    private readonly opts: { tierTarget?: string | null; failClosed?: boolean };
     id: number | null = null;
     private rowNonce: number | null = null;
     private rowContested = false;
@@ -4558,15 +4567,24 @@ export class ExitAttemptRecorder {
     private alerted = false;
 
     constructor(
-        private readonly ctx: ChainContext,
-        private readonly tokenAddress: string,
-        private readonly ref: PositionRef,
-        readonly kind: ExitAttemptKind,
-        private readonly amountRaw: bigint,
-        private readonly createdBlock: number,
-        private readonly deadlineSec: number,
-        private readonly opts: { tierTarget?: string | null; failClosed?: boolean } = {},
-    ) {}
+        ctx: ChainContext,
+        tokenAddress: string,
+        ref: PositionRef,
+        kind: ExitAttemptKind,
+        amountRaw: bigint,
+        createdBlock: number,
+        deadlineSec: number,
+        opts: { tierTarget?: string | null; failClosed?: boolean } = {},
+    ) {
+        this.ctx = ctx;
+        this.tokenAddress = tokenAddress;
+        this.ref = ref;
+        this.kind = kind;
+        this.amountRaw = amountRaw;
+        this.createdBlock = createdBlock;
+        this.deadlineSec = deadlineSec;
+        this.opts = opts;
+    }
 
     /** D-57: the stuck hashes this taker attempt races at the lent nonce (recorded with its first hash, tagged contested). */
     contest(hashes: readonly string[]): void {

@@ -138,11 +138,11 @@ import { createTwoStageShutdown, type ShutdownBegin, type TwoStageShutdown } fro
 export { createTwoStageShutdown } from './twoStageShutdown.ts';
 export type { ShutdownBegin, TwoStageShutdown, TwoStageShutdownOptions } from './twoStageShutdown.ts';
 import {
-    ChainConfig,
-    DexConfig,
-    DexConfigV2,
-    DexConfigV3,
-    ChainContext,
+    type ChainConfig,
+    type DexConfig,
+    type DexConfigV2,
+    type DexConfigV3,
+    type ChainContext,
     buildChainRegistry,
     createChainContext,
     getEnabledChains,
@@ -174,7 +174,7 @@ import * as readline from 'readline';
 import { assertEnvNumbers, assertEnvRules, EnvRuleError, readEnvNumber } from './utils/envNumber.ts';
 import { FloorRefused, floorFromQuote, pctToBps } from './utils/minOut.ts';
 import { startApiServer } from './api/server.ts';
-import { startTelegramListener, TelegramListenerHandle } from './telegramListener.ts';
+import { startTelegramListener, type TelegramListenerHandle } from './telegramListener.ts';
 
 const log = logger.child({ module: 'bot' });
 
@@ -946,8 +946,16 @@ function refuseDeliberateIfHeld(ctx: ChainContext, token: string): void {
 }
 
 class BuySkipError extends Error {
+    readonly op:
+        | 'buy.skip.sniped'
+        | 'buy.skip.intent-unresolved'
+        | 'buy.skip.risk'
+        | 'buy.skip.chain-stopped-at-sign'
+        | 'buy.skip.paused-at-sign'
+        | 'buy.skip.shutting-down';
+    readonly intentId: number | null;
     constructor(
-        readonly op:
+        op:
             | 'buy.skip.sniped'
             | 'buy.skip.intent-unresolved'
             | 'buy.skip.risk'
@@ -955,9 +963,11 @@ class BuySkipError extends Error {
             | 'buy.skip.paused-at-sign'
             | 'buy.skip.shutting-down',
         message: string,
-        readonly intentId: number | null = null,
+        intentId: number | null = null,
     ) {
         super(message);
+        this.op = op;
+        this.intentId = intentId;
         this.name = 'BuySkipError';
     }
 }

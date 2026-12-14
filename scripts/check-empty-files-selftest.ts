@@ -73,10 +73,11 @@ function findBash(env: NodeJS.ProcessEnv): string {
 }
 
 class Repo {
-    constructor(
-        readonly dir: string,
-        private readonly env: NodeJS.ProcessEnv,
-    ) {
+    readonly dir: string;
+    private readonly env: NodeJS.ProcessEnv;
+    constructor(dir: string, env: NodeJS.ProcessEnv) {
+        this.dir = dir;
+        this.env = env;
         fs.mkdirSync(dir, { recursive: true });
         this.git('-c', 'init.defaultBranch=main', 'init', '-q');
         this.git('config', '--local', 'user.name', 'check-empty-files-selftest');

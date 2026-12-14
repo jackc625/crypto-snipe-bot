@@ -16,7 +16,7 @@ import { authRoutes } from './routes/auth.ts';
 import { positionRoutes } from './routes/positions.ts';
 import { tradeRoutes } from './routes/trades.ts';
 import { riskRoutes } from './routes/risk.ts';
-import { chainRoutes, RestartChainListenersCallback } from './routes/chains.ts';
+import { chainRoutes, type RestartChainListenersCallback } from './routes/chains.ts';
 import { controlRoutes } from './routes/controls.ts';
 import { antiRugRoutes } from './routes/antiRug.ts';
 import { authMiddleware, sessions } from './middleware/auth.ts';

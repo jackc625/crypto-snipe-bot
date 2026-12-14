@@ -13,7 +13,7 @@
 
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import * as http from 'http';
-import { AddressInfo } from 'net';
+import type { AddressInfo } from 'net';
 import axios from 'axios';
 import { ethers } from 'ethers';
 import { fenceThirdPartyHttp, isLoopbackHost, THIRD_PARTY_HTTP_REFUSED } from '../fork/helpers/thirdPartyHttpFence.ts';

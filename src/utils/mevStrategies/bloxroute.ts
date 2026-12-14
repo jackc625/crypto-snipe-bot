@@ -13,7 +13,7 @@
 // (receipt + on-chain nonce), closing the relay-accept-then-timeout double-spend
 // gap. The reconciler probes the DETERMINISTIC locally-signed tx hash. The
 // `MevStrategy.sendTransaction` signature is UNCHANGED.
-import { JsonRpcProvider, Wallet, TransactionRequest, keccak256, type TransactionReceipt } from 'ethers';
+import { JsonRpcProvider, Wallet, type TransactionRequest, keccak256, type TransactionReceipt } from 'ethers';
 import axios from 'axios';
 import type { MevStrategy, BroadcastHandle, StrategyChainConfig, TakeoverInput } from './types.ts';
 import { applyGasMultiplier } from './types.ts';

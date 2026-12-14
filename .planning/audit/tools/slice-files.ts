@@ -34,7 +34,7 @@
 import '../../../scripts/lib/requireNodeFloor.ts';
 import * as path from 'path';
 import {
-    Io,
+    type Io,
     consoleIo,
     UsageError,
     parseArgs,
@@ -46,7 +46,7 @@ import {
     snapshot,
     writeAtomic,
     toJson,
-    Slice,
+    type Slice,
 } from './lib.ts';
 
 const SPEC = {

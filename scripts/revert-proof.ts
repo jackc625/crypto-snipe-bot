@@ -107,7 +107,7 @@ import * as path from 'path';
 import * as cp from 'child_process';
 import { createHash, randomBytes } from 'crypto';
 import { CITED_ID_RE } from './check-commit-taxonomy.ts';
-import { scanFixedBugSource, FixedBugCall } from '../.planning/audit/tools/fixed-bug-scan.ts';
+import { scanFixedBugSource, type FixedBugCall } from '../.planning/audit/tools/fixed-bug-scan.ts';
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 export const POPULATION_REL = '.planning/audit/inputs/phase24-population.json';

@@ -81,7 +81,7 @@ import * as os from 'os';
 import * as cp from 'child_process';
 import * as ts from 'typescript';
 import {
-    Io,
+    type Io,
     consoleIo,
     captureIo,
     UsageError,
@@ -142,17 +142,17 @@ import {
     AC37_FIELDS,
     NAC09_PATTERN,
     ID_RE,
-    RegFile,
-    Slice,
-    Config,
+    type RegFile,
+    type Slice,
+    type Config,
 } from './lib.ts';
 import { run as runSliceFiles } from './slice-files.ts';
 import { run as runRender, mergedSweep } from './render.ts';
 import { run as runSetTriage } from './set-triage.ts';
 import { run as runSetRuling } from './set-ruling.ts';
-import { scanFixedBugSource, sharedClaimTests, FIXED_BUG_DECL_PATH, FixedBugCall } from './fixed-bug-scan.ts';
-import { validateProofRecord, judgeProofRecordFile, ProofFacts } from '../../../scripts/revert-proof.ts';
-import { D120_ANCHOR, D120Switch, D120Facts, d120Switch, d120GitFacts, judgeD120Fix, judgePhase25Fix } from './d120.ts';
+import { scanFixedBugSource, sharedClaimTests, FIXED_BUG_DECL_PATH, type FixedBugCall } from './fixed-bug-scan.ts';
+import { validateProofRecord, judgeProofRecordFile, type ProofFacts } from '../../../scripts/revert-proof.ts';
+import { D120_ANCHOR, type D120Switch, type D120Facts, d120Switch, d120GitFacts, judgeD120Fix, judgePhase25Fix } from './d120.ts';
 
 type Level = 'FAIL' | 'PENDING' | 'WARN';
 type Stage = 'partial' | 'triage' | 'consolidation' | 'final' | 'phase24';

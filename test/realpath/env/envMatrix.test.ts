@@ -285,8 +285,10 @@ function installRecorder(byPath: Map<string, ModuleLabel>, parserPath: string): 
 // ---------------------------------------------------------------------------------------------
 
 class ExitCalled extends Error {
-    constructor(readonly code: unknown) {
+    readonly code: unknown;
+    constructor(code: unknown) {
         super(`process.exit(${String(code)})`);
+        this.code = code;
     }
 }
 

@@ -19,7 +19,7 @@ import '../../../scripts/lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
-    Io,
+    type Io,
     consoleIo,
     UsageError,
     parseArgs,
@@ -37,8 +37,8 @@ import {
     RUBRIC,
     CAPITAL_TEXT,
     LIFECYCLE_TEXT,
-    RegFile,
-    Slice,
+    type RegFile,
+    type Slice,
 } from './lib.ts';
 
 const SPEC = { root: 'string', repo: 'string', out: 'string', help: 'bool' } as const;

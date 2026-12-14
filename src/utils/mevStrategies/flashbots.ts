@@ -14,7 +14,7 @@
 // (simulate-before-submit + sendBundle) and supplies it. The
 // `MevStrategy.sendTransaction` signature is UNCHANGED — the helper is an
 // implementation detail behind it.
-import { JsonRpcProvider, Wallet, TransactionRequest, id, isError, keccak256 } from 'ethers';
+import { JsonRpcProvider, Wallet, type TransactionRequest, id, isError, keccak256 } from 'ethers';
 import { FlashbotsBundleProvider } from '@flashbots/ethers-provider-bundle';
 import type { MevStrategy, BroadcastHandle, StrategyChainConfig, TakeoverInput } from './types.ts';
 import { applyGasMultiplier } from './types.ts';

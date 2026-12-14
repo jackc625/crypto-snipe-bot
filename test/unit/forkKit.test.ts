@@ -19,7 +19,7 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as http from 'http';
-import { AddressInfo } from 'net';
+import type { AddressInfo } from 'net';
 import { ethers } from 'ethers';
 import {
     impersonate,
@@ -62,7 +62,10 @@ const BALANCE_SLOT = 3;
 const ZERO_WORD = '0x' + '0'.repeat(64);
 
 class RpcErrorAnswer {
-    constructor(readonly error: { code: number; message: string; data?: unknown }) {}
+    readonly error: { code: number; message: string; data?: unknown };
+    constructor(error: { code: number; message: string; data?: unknown }) {
+        this.error = error;
+    }
 }
 
 function answer(c: RpcCall): unknown {

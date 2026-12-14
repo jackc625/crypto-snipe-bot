@@ -14,7 +14,7 @@
 // (21.1-03) and fork rehearsal (21.1-06) exercise THIS strategy's reconciliation
 // path (a local fork has no Flashbots relay). The `MevStrategy.sendTransaction`
 // signature is UNCHANGED.
-import { JsonRpcProvider, Wallet, TransactionRequest, Transaction, keccak256, isError } from 'ethers';
+import { JsonRpcProvider, Wallet, type TransactionRequest, Transaction, keccak256, isError } from 'ethers';
 import type { MevStrategy, BroadcastHandle, StrategyChainConfig, TakeoverInput } from './types.ts';
 import { applyGasMultiplier, TakeoverLostRaceError } from './types.ts';
 import {

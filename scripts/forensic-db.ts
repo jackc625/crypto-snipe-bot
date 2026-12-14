@@ -320,8 +320,10 @@ interface RunResult {
 }
 
 class ForensicFailure extends Error {
-    constructor(readonly reasons: string[]) {
+    readonly reasons: string[];
+    constructor(reasons: string[]) {
         super(reasons.join('; '));
+        this.reasons = reasons;
     }
 }
 

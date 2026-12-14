@@ -102,8 +102,10 @@ import {
 
 /** The database no longer equals the backup just taken (thrown inside the upgrade's hold, so it rolls back). */
 class ChangedSinceBackupError extends Error {
-    constructor(readonly changed: string[]) {
+    readonly changed: string[];
+    constructor(changed: string[]) {
         super(changed.join('; '));
+        this.changed = changed;
         this.name = 'ChangedSinceBackupError';
     }
 }
