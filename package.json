@@ -29,6 +29,7 @@
     "check:census": "node scripts/check-signing-census.ts",
     "check:commits": "node scripts/check-commit-taxonomy.ts",
     "check:recordings-compared": "node scripts/check-recordings-compared.ts",
+    "check:smoke": "node scripts/import-smoke.ts",
     "check:cycles": "depcruise --config .dependency-cruiser.cjs src scripts",
     "knip": "knip",
     "recordings:update": "node scripts/update-recordings.ts",

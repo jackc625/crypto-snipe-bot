@@ -56,6 +56,10 @@ const ALLOWED_FILES = new Map<string, string>([
 // every spawn call in these files are still flagged.
 const COMPUTED_IMPORT_FILES = new Map<string, string>([
     [
+        'test/rails/probes/importProbe.ts',
+        'plan 26-11 (R6, AC-31): the import smoke probe has to import the one entry point its parent names, a path computed at run time; it refuses any path not on the computed smoke list and runs only as a railed child',
+    ],
+    [
         'test/rails/probes/duplicateLoadProbe.ts',
         'the SAFE-03 probe has to load a guarded module through a casing or junction alias path computed at run time; it runs only as a railed child',
     ],

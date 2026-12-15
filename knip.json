@@ -1,7 +1,6 @@
 {
     "$schema": "https://unpkg.com/knip@6/schema.json",
     "entry": [
-        "src/main.ts",
         "scripts/*.ts",
         "scripts/*.cjs",
         "test/rails/*.cjs",
