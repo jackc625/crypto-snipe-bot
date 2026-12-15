@@ -64,7 +64,7 @@ describe('src/main.ts parseMainArgs (D-24 deliberate-buy instruction)', () => {
         const r = refusal(argv as string[]);
         expect(r.code).toBe('MAIN_BAD_ARGS');
         expect(r.message).toMatch(re as RegExp);
-        expect(r.message).toMatch(/Usage: npm start -- --deliberate-buy/);
+        expect(r.message).toMatch(/Usage: node\.exe src\/main\.ts --deliberate-buy/);
     });
 });
 

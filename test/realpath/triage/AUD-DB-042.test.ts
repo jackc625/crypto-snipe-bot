@@ -156,7 +156,7 @@ describe('AUD-DB-042: escalation and BOT STOPPED alerts carry the raw ethers mes
                 });
                 // The alert still names the stop, the unmonitored chain and the restart command.
                 expect(sent).toContain('Positions on eth are now UNMONITORED');
-                expect(sent).toContain('npm start');
+                expect(sent).toContain("until you restart the bot with Node 26's node.exe on src/main.ts");
             } finally {
                 for (const l of process.listeners('SIGINT').filter((x) => !sigintBefore.includes(x))) process.removeListener('SIGINT', l);
                 for (const l of process.listeners('SIGTERM').filter((x) => !sigtermBefore.includes(x))) process.removeListener('SIGTERM', l);

@@ -38,6 +38,7 @@ describe('direct-entry guard', () => {
             expect(r.status).toBe(1);
             expect(r.stderr).toContain('Refusing to start');
             expect(r.stderr).toContain('src/main.ts');
+            expect(r.stderr).toContain("Node 26's node.exe on src/main.ts");
             expect(fs.existsSync(marker)).toBe(false);
         },
         TEST_TIMEOUT_MS,
