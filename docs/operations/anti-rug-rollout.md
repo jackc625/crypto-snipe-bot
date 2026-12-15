@@ -94,15 +94,21 @@ After any `.env` change to anti-rug variables (or any other env var):
 
 ```bash
 # 1. Stop the bot cleanly
-#    Ctrl+C in the bot terminal. The bot's SIGINT handler clears all exit
+#    Press Ctrl+C once in the bot terminal and wait for the prompt; a returned
+#    prompt means the bot has exited. The bot's SIGINT handler clears all exit
 #    timers, destroys WS providers, closes the DB, and exits cleanly. If it
 #    doesn't exit within 8 seconds (SIGINT_GRACE_MS), it is force-exited.
+#    Do not press Ctrl+C again: a second one force-exits at once.
 
 # 2. Verify the .env change took effect
 grep ANTIRUG .env
 
-# 3. Start the bot
-npm start
+# 3. Start the bot with Node 26's node.exe by full path. Git Bash:
+cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/main.ts
+#    PowerShell:
+#    cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/main.ts
+#    Not npm start: under npm the prompt returns while the bot is still
+#    stopping, so closing the window then can end it mid-shutdown.
 
 # 4. Watch the startup logs for the per-chain allowlist verification block
 #    Look for log lines with op='antirug.allowlist-verified' for each enabled
@@ -135,7 +141,7 @@ allowlist block on each bot start before pressing enter on subsequent operations
 
 ## 3. Per-chain verification protocol — dry-run mode
 
-After `npm start` finishes startup with
+After the bot (started as in §2) finishes startup with
 `<CHAIN>_ANTIRUG_LIVE_EXECUTE=false` (the default), confirm dry-run is active
 before assuming the bot is operating safely.
 
@@ -209,7 +215,7 @@ can still flip after the 7-day baseline — there were no FPs to review.
 
 ```bash
 # 1. Stop the bot cleanly
-#    Ctrl+C — same as §2.
+#    Ctrl+C once, then wait for the prompt — same as §2.
 
 # 2. Edit .env — flip ONE chain at a time
 #    Open .env in your editor and change:
@@ -222,8 +228,10 @@ can still flip after the 7-day baseline — there were no FPs to review.
 grep ETH_ANTIRUG_LIVE_EXECUTE .env
 # Expected output: ETH_ANTIRUG_LIVE_EXECUTE=true
 
-# 4. Restart the bot
-npm start
+# 4. Restart the bot (the §2 start line for your shell). Git Bash:
+cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/main.ts
+#    PowerShell:
+#    cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/main.ts
 
 # 5. Verify live mode is active
 #    Dashboard: the "Anti-Rug" column on each ETH position now shows the
@@ -340,11 +348,11 @@ If the chain must be removed from operation pending investigation (e.g., you
 identified a serious bug and want to take the chain offline while you fix it):
 
 ```bash
-# 1. Stop the bot (Ctrl+C)
+# 1. Stop the bot (Ctrl+C once, then wait for the prompt)
 # 2. Edit .env — remove the chain from ENABLED_CHAINS
 #    Before: ENABLED_CHAINS=eth,bsc,base,arb
 #    After:  ENABLED_CHAINS=bsc,base,arb
-# 3. Restart: npm start
+# 3. Restart with the §2 start line for your shell (not npm start)
 #    The removed chain is not initialized at all. Anti-rug + factory listeners
 #    + exit monitors all skip this chain. Open positions on the chain are NOT
 #    sold automatically — you must close them manually via the dashboard
@@ -486,7 +494,7 @@ disposition at Phase 19 ship time.
 | Locker | Chain | Status at Phase 19 ship | Verification Steps |
 |--------|-------|-------------------------|--------------------|
 | TeamFinance V3 NFT vault | ETH | **Resolved** — same proxy as V2 (`0xe2fe530c047f2d85298b07d9333c05737f1435fb`) per TrustSwap blog "Uniswap V3 is now supported by Team Finance"; the Gnosis-admined proxy was upgraded to handle V3 NFTs without changing the user-facing address. | Re-verify: open https://app.team.finance/ → locate a locked V3 position on ETH → record the locker contract → cross-verify on Etherscan token-tag. |
-| TeamFinance V3 NFT vault | BSC | **Operator-accepted-gap** (not in `ENABLED_CHAINS` at ship) | Pre-enable: repeat the procedure above on the BSC TeamFinance app surface + BscScan. Re-run `npm start` and confirm the merged BSC V3 allowlist contains a TeamFinance V3 entry. |
+| TeamFinance V3 NFT vault | BSC | **Operator-accepted-gap** (not in `ENABLED_CHAINS` at ship) | Pre-enable: repeat the procedure above on the BSC TeamFinance app surface + BscScan. Restart the bot with the §2 start line and confirm the merged BSC V3 allowlist contains a TeamFinance V3 entry. |
 | TeamFinance V3 NFT vault | Base | **Operator-accepted-gap** (not in `ENABLED_CHAINS` at ship) | Pre-enable: repeat the procedure above on the Base TeamFinance app surface + BaseScan. |
 | TeamFinance V3 NFT vault | Arbitrum | **Operator-accepted-gap** (not in `ENABLED_CHAINS` at ship) | Pre-enable: repeat the procedure above on the Arbitrum TeamFinance app surface + ArbiScan. |
 | PinkLock V3 | ETH | **Resolved** — verified non-existent. Etherscan ABI inspection (2026-05-23) of `0x71b5759d73262fbb223956913ecf4ecc51057641` (PinkLock02) shows pure ERC20 LP-token locker semantics; zero V3/NFT signatures. PinkSale docs (`https://docs.pinksale.finance/pinklock`) only reference V3 on BSC. No allowlist entry required. | Re-verify only if PinkSale publishes ETH V3 support. |

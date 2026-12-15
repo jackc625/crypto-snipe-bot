@@ -204,11 +204,19 @@ What it does, in order: refuses unless no bot is using the database (it takes th
 
 ## 8. Go live
 
-In a terminal where Node 26.15.0 is on the path (§7):
+Start the bot with Node 26.15.0's `node.exe` by its full path. In Git Bash:
 
 ```bash
-npm start
+cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/main.ts
 ```
+
+In PowerShell:
+
+```powershell
+cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/main.ts
+```
+
+Do not use `npm start` for real runs: under npm the prompt returns while the bot is still stopping, so closing the window then can end the bot in the middle of its shutdown (Phase 26 plan 26-13). `package.json` keeps `start`.
 
 Confirm in the first 60 seconds of logs:
 - `Chain registry built` with `enabledChains: ["eth"]`
@@ -238,7 +246,7 @@ curl -c cookies.txt -X POST http://127.0.0.1:8080/api/auth/login -H "Content-Typ
 curl -b cookies.txt -X POST http://127.0.0.1:8080/api/controls/pause-snipes
 ```
 
-Or `Ctrl+C` the process — the first one starts a graceful shutdown, which persists exit state and has 8 seconds to finish (`SIGINT_GRACE_MS`). When they run out, or on a second `Ctrl+C`, the process exits at once.
+Or stop the bot: press `Ctrl+C` once in its terminal and wait for the prompt; a returned prompt means the bot has exited. The first `Ctrl+C` starts a graceful shutdown, which persists exit state and has 8 seconds to finish (`SIGINT_GRACE_MS`). When they run out, or on a second `Ctrl+C`, the process exits at once, so do not press it again.
 
 ---
 
@@ -276,14 +284,18 @@ Once all pre-requisites are met:
 A deliberate buy runs **inside the main bot** (Phase 24 plan 24-13, AUD-BUY-001, ruling D-24). It is never a separate signing script: the bot that buys keeps running and monitors the new position (exit monitor and anti-rug) with every other open position.
 
 1. **Stop the bot first.** The machine-wide process lock refuses a second bot for the same wallet, so the deliberate-buy start is refused while the bot runs.
-2. **Start the bot with the one-shot instruction** (one line, in your own terminal; it broadcasts real transactions, there is no dry-run):
+2. **Start the bot with the one-shot instruction** (one line, in your own terminal; it broadcasts real transactions, there is no dry-run). In Git Bash:
    ```bash
-   npm start -- --deliberate-buy --chain <chain> --token <0x…> --amount <eth>
+   cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/main.ts --deliberate-buy --chain <chain> --token <0x…> --amount <eth>
    ```
-   `node scripts/deliberate-buy.ts <chain> <0x…> <eth>` is the same command (a thin launcher that starts the bot with those flags and signs nothing itself).
+   In PowerShell:
+   ```powershell
+   cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/main.ts --deliberate-buy --chain <chain> --token <0x…> --amount <eth>
+   ```
+   Do not use `npm start` for it (§8). `scripts/deliberate-buy.ts` is a thin launcher of the same start that signs nothing itself; its single-Ctrl+C stop was not part of the Phase 26 proof, so use the line above.
 3. The bot takes its lock, boots, resumes and arms every open position, then runs the bot's own buy guards. A guard that refuses is named; the ones that may be overridden ask you to type `OVERRIDE <guard>` for this one buy (anything else refuses), the others refuse outright. It then prints the address/value banner (chain, wallet, token, DEX, spend) before anything is signed and asks you to type exactly `BUY <amount> <chain> <token>`; any other line, or end of input, refuses and nothing is sent. Only then does it buy (hardened private first, then the no-double-buy-guarded public fallback) and print `--- RESULT: BUY LANDED ---` (or why nothing was broadcast). It then **keeps running as the normal bot**; stop it as usual when you are done.
 
-The instruction is command-line only: it is never written to `.env`, config or the database, so a later plain `npm start` can never buy again. An unknown flag, a chain that is not enabled, an invalid token address or an amount that is not a positive decimal refuses the start. A refused, failed or cancelled deliberate buy is logged and alerted and never retried; the bot keeps running. The bot refuses a deliberate buy of a token this chain still holds (ruling D-70): an open position in it (a buy row still `pending`, a position held after a failed exit included) or a buy of it still in flight (an unresolved buy intent). It is checked before the confirmation prompt and again just before sending, is logged `deliberate.skip.held` and alerted, and cannot be overridden: close that position first. A token whose earlier buys are all closed (sold) or never landed can be bought again.
+The instruction is command-line only: it is never written to `.env`, config or the database, so a later plain start can never buy again. An unknown flag, a chain that is not enabled, an invalid token address or an amount that is not a positive decimal refuses the start. A refused, failed or cancelled deliberate buy is logged and alerted and never retried; the bot keeps running. The bot refuses a deliberate buy of a token this chain still holds (ruling D-70): an open position in it (a buy row still `pending`, a position held after a failed exit included) or a buy of it still in flight (an unresolved buy intent). It is checked before the confirmation prompt and again just before sending, is logged `deliberate.skip.held` and alerted, and cannot be overridden: close that position first. A token whose earlier buys are all closed (sold) or never landed can be bought again.
 
 ### Related docs
 
@@ -541,7 +553,7 @@ Phase 19 anti-rug runtime monitoring ships with a **7-day dry-run floor** before
 ### Action
 Once both pre-requisites are met:
 1. Edit `.env`: set `<CHAIN>_ANTIRUG_LIVE_EXECUTE=true` (exact lowercase per `D-LIVE-PER-CHAIN`; `TRUE`, `1`, `yes` all stay dry-run).
-2. Restart the bot: `Ctrl+C`, then `npm start`.
+2. Restart the bot: press `Ctrl+C` once and wait for the prompt (the bot has then exited), then start it with the §8 command for your shell.
 3. `checkAntiRugLiveGate` runs as part of `preflight()` at boot. If the 7-day floor is not met or the timestamp is missing, **the bot FATALs and refuses to start** — no silent partial live-mode possible.
 4. Once started, the dashboard's Anti-Rug Monitor tile shows the chain status as **LIVE** (no longer DRY-RUN).
 

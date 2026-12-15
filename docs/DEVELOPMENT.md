@@ -25,10 +25,15 @@ This is a private repository (`"private": true` in `package.json`), so contribut
    ```bash
    npm ci --prefix dashboard && npm run typecheck
    ```
-5. Run the bot. Node runs the TypeScript files directly, so there is no compile step:
+5. Run the bot with Node 26's `node.exe` by full path. Node runs the TypeScript files directly, so there is no compile step. In Git Bash:
    ```bash
-   npm start
+   cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/main.ts
    ```
+   In PowerShell:
+   ```powershell
+   cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/main.ts
+   ```
+   To stop it, press `Ctrl+C` once and wait for the prompt; a returned prompt means the bot has exited.
 
 Use the Node version in `.nvmrc` (26.15.0; `engines.node` is `>=26.15.0`). CI runs that version: every job in `.github/workflows/test.yml` reads `.nvmrc` through `node-version-file`. The TypeScript target is ES2022 (`tsconfig.json`). The project is ES modules (`"type": "module"` in `package.json`): a relative import names its file, `.ts` included, and only syntax Node can strip is allowed (no enums, no parameter properties).
 
@@ -49,7 +54,7 @@ All commands are defined in `package.json` `scripts` and run via `npm run <name>
 | `npm run test:all` | Runs every Vitest project, fork included (not the same as `npm test`). |
 | `npm run test:coverage` | Runs the `unit` and `integration` projects with the v8 coverage provider; writes reports to `./coverage`. |
 
-`npm start` runs `node src/main.ts`: it takes the single-instance process lock and then starts the bot (see `README.md`). Starting `src/bot.ts` directly refuses before it loads anything. A script runs the same way, as `node scripts/<name>.ts`. There is no dedicated `lint` script — run ESLint directly (see below). Formatting uses Prettier: `npm run format` rewrites, `npm run format:check` checks.
+`src/main.ts` takes the single-instance process lock and then starts the bot (see `README.md`). Starting `src/bot.ts` directly refuses before it loads anything. `npm start` runs the same `node src/main.ts`, but do not use it for real runs: under npm the prompt returns while the bot is still stopping, so closing the window then can end the bot in the middle of its shutdown. A script runs the same way, as `node scripts/<name>.ts`. There is no dedicated `lint` script — run ESLint directly (see below). Formatting uses Prettier: `npm run format` rewrites, `npm run format:check` checks.
 
 Other project directories referenced by build tooling:
 - `contracts/artifacts/`, `contracts/cache/`, `contracts/typechain-types/` — Hardhat/TypeChain generated output (git-ignored).

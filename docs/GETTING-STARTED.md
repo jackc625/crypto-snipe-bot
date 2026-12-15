@@ -65,13 +65,25 @@ exact failure mode when a required variable is missing.
 
 ## First run
 
-Start the bot from the repository root, on the Node version in `.nvmrc`:
+Start the bot from the repository root with the `node.exe` of the Node version in `.nvmrc`
+(26.15.0), by its full path. In Git Bash:
 
 ```bash
-npm start
+cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/main.ts
 ```
 
-`npm start` runs `node src/main.ts`, the canonical entry point (starting `src/bot.ts`
+In PowerShell:
+
+```powershell
+cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/main.ts
+```
+
+To stop it, press `Ctrl+C` once and wait for the prompt; a returned prompt means the bot
+has exited. Do not use `npm start` for real runs: under npm the prompt returns while the
+bot is still stopping, so closing the window then can end the bot in the middle of its
+shutdown.
+
+`src/main.ts` is the canonical entry point (starting `src/bot.ts`
 directly refuses before it loads anything): it takes the single-instance process lock and then starts
 `src/bot.ts`, which loads `src/config.ts` (which calls
 `validateEnvVars()` and exits the process with a fatal log if any required variable
