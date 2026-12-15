@@ -15,7 +15,7 @@ Every `src/` file moves into the 13 domains (`infra`, `config`, `chain`, `safety
 
 **14 requirements are locked.** See `27-SPEC.md` for full requirements, boundaries, and acceptance criteria.
 
-Downstream agents MUST read `27-SPEC.md` before planning or implementing. Requirements are not duplicated here. This discussion amends the SPEC in two places (D-10, D-13); see "Traceability edits this phase makes" below.
+Downstream agents MUST read `27-SPEC.md` before planning or implementing. Requirements are not duplicated here. This discussion amends the SPEC in two places (D-10, D-13), and the post-research rulings amend it in four more (D-15/D-21, D-17, D-18, D-19/D-23) and amend D-08/D-09 (D-14, D-16, D-21); see "Traceability edits this phase makes" below.
 
 **In scope (from SPEC.md):**
 - Moving and splitting every `src/` file into the 13 domains. That includes `src/env/` (into `config/`), `src/guards/` and the top-level files, and updating every importer, `vi.mock` specifier and child-process path in `test/` and `scripts/`.
@@ -132,6 +132,45 @@ Downstream agents MUST read `27-SPEC.md` before planning or implementing. Requir
   - This amends AC-10 and the SPEC Constraints "Behavior" line. Allowed `behavior:` commits are those citing OD-63, the poll-overlap ruling or AUD-API-012, plus operator-ruled `behavior(27-findings)` commits each citing its card. None is ever inside a move, split or break-up commit.
   - **Reversibility:** reversible.
 
+### Post-research rulings (operator, 2026-12-15, during /gsd-plan-phase 27)
+Research (`27-RESEARCH.md`, Open Questions 1–10) found facts that conflict with D-08, D-09 and the SPEC's wording. Each was put to the operator before planning. Every answer was the recommended option.
+- **D-14 (amends D-09, "no test file is edited"):** The 37 test and helper files that call `vi.resetModules()` and re-import (RESEARCH Pitfall 2) each get one `await initForTest()` line after each re-import. Operator's answer: "One init line (Recommended)".
+  - The line goes in its own test-harness commit, never a move, split or break-up commit, with no assertion or expected-value change.
+  - The real-path harness (`test/realpath/harness/world.ts` `loadGraph`) calls the init sequence itself after its dynamic imports, and the real-path project leaves init to the harness. So the AC-47 invariant tests (`identity.test.ts`, `boot.test.ts`, …) still change only in specifiers, and only in move commits.
+  - A lazy auto-init stays rejected (D-ROLLBACK).
+- **D-15 (logger init; amends AC-21/AC-22):** The logger joins the init set as `initLogger()`, using the deferred-root design (RESEARCH Pattern 5c). Operator's answer: "Add initLogger (Recommended)".
+  - At import, the root logger is created with an output that is not connected yet, and the ~30 `logger.child()` calls at module load stay as they are. That registers no exit listener and writes no log line, so AC-21's observable list stays clean. The inert root and the child calls are recorded as a named exception to "registerSingleton is the only import-time action".
+  - `initLogger({ level })` sets the level and connects `pino.destination(1)`, which brings back today's exit flush. It keeps today's per-entry `LOG_LEVEL` hold-back (OD-10 stays Phase 29).
+  - A log write before `initLogger` throws the named not-initialized error (AC-23).
+  - The plan re-checks that log lines stay identical (level, fields, flush on exit) before committing to the design.
+- **D-16 (amends D-08, "call sites unchanged", for two exports only):** Operator's answer: "requireDb + stand-in (Recommended)".
+  - The raw `db` export becomes `requireDb()`. The call sites that change are `src/api/routes/controls.ts`, `test/realpath/harness/world.ts` and the three migration tests that read `dbModule.db` (`exitFailedHeldMigration`, `lpBaselineMigration`, `pauseStateMigration`). Nothing on the money path changes.
+  - `exitConfig` becomes a read-only stand-in object with the same fields, checked against init, so its readers (`api/helpers/positions.ts`, `api/routes/chains.ts`) don't change.
+  - The 74 prepared statements and transactions become stand-ins with the same method surface, so their call sites don't change.
+- **D-17 (amends AC-42, one exception):** The shutdown force-exit timer (`twoStageShutdown.ts`, armed before cleanup so a hung cleanup still exits) is a named "shutdown backstop" in the disposables registry. Operator's answer: "Exempt the backstop (Recommended)".
+  - It is not disposed before `closeDb`. It stays unref'd and ends with the process.
+  - The zero-live-timers check (AC-41, plus the registry's own live count, since `getActiveResourcesInfo()` cannot see unref'd timers) excludes it by name. Every other timer is still disposed before the database closes.
+- **D-18 (amends the SPEC's loop list, R9 / AC-33):** The fourth unguarded loop, the WebSocket health check (`provider.ts:866`, `() => void this.#checkStale(...)`), gets the same in-flight guard in a `behavior:` commit citing the poll-overlap card. Operator's answer: "Guard it (Recommended)".
+  - AC-34 and AC-35 apply to it.
+  - The AC-36 ban catches `() => void asyncFn()` callbacks and named function references, not only `async` arrows (RESEARCH Pitfall 16).
+- **D-19 (amends AC-44, the snipe rule):** "Public-mempool submission" means the public **buy** leg. Operator's answer: "Public buy leg only (Recommended)".
+  - The deliberate buy's public leg moves into its own module, and a `reachable` rule blocks any path from the snipe handlers to it. A direct-import ban stops snipe code importing `submission/mev/passthrough` (ARCHITECTURE.md §4.1 R-PRIVATE-SNIPE).
+  - The exit engine's public-fallback sell, reached through monitor arming, stays allowed.
+  - No path exception is added (NAC-4 holds). The rule is shown failing on a fixture (AC-45).
+- **D-20 (directEntry):** `src/guards/directEntry.ts` is deleted, since `bot.ts` no longer exists and `app/main.ts` is the only entry point. Operator's answer: "Delete it (Recommended)".
+  - `test/unit/mainEntry.test.ts` tests (4) to (6) are rewritten for `app/main.ts` as a planned test change, outside move commits (RESEARCH Pitfall 15).
+  - NAC-6 (single-instance lock before anything stateful) stays tested.
+- **D-21 (amends D-08, "registerSingleton is the only import-time action"):** `bindAntiRugArm` stays a load-time binding (no I/O). Operator's answer: "Named exception (Recommended)".
+  - It is recorded at the D-10 checkpoint as a named exception next to `registerSingleton`, because partial setups such as `scripts/deliberate-buy.ts` depend on it being bound without an init.
+  - AC-21's import-side-effect test still passes.
+- **D-22 (AUD-API-012 valuation):** The dashboard broadcast values a position as the exit poll's last per-token probe price times the held amount. Operator's answer: "Accept probe value (Recommended)".
+  - The exit poll writes an in-memory `lastQuote { pricePerToken, at }` in the AUD-API-012 `behavior:` commit. No new RPC is made, so recordings keep their RPC order.
+  - Any other broadcast quote is bounded by a timeout.
+  - The operator accepts that the displayed value ignores price impact, so it can read higher than a full sell for thin-liquidity tokens. This is display only; trading doesn't change, and the `dashboard/` message contract stays frozen.
+- **D-23 (R-SIGN signer set, AC-44):** The approved signer set is the post-move homes of today's 15 lock-protected signing sites. Operator's answer: "Today's 15 sites (Recommended)".
+  - The signing census gains a check that no signing call sits in a file outside that set.
+  - The set is shown in the D-10 matrix review.
+
 ### Claude's Discretion
 - The config accessor style (for example one typed `get('KEY')` that reads and parses `process.env` on every call) and the shape for chain-prefixed keys. Bound: AC-30 (a per-call key stays per-call; boot-time reads move into `init()`; precedence shell → `.env` → default; `.env` loads once).
 - The init order, and whether the bot and the scripts share one init sequence. Bound: NAC-6 (single-instance lock before anything stateful, carried from `test/unit/mainEntry.test.ts`), AC-25 (preflight reads a probe copy and never migrates) and today's boot order (AUD-BUY-038 pins).
@@ -146,6 +185,10 @@ Downstream agents MUST read `27-SPEC.md` before planning or implementing. Requir
 - `27-SPEC.md`:
   - AC-10 and the Constraints "Behavior" line: D-13 adds operator-ruled `behavior(27-findings)` commits, each citing its card.
   - AC-43: D-10 places the single matrix checkpoint before the first move, with an operator stop for an unforeseen forbidden edge.
+  - AC-21 / AC-22: D-15 adds the logger to the init set and names the inert logger root and its `child()` calls as an import-time exception. D-21 names `bindAntiRugArm` as one too.
+  - R9 / AC-33: D-18 adds the WebSocket health check as a fourth guarded loop.
+  - AC-42: D-17 exempts the named shutdown backstop timer from "disposed before the database closes".
+  - AC-44: D-19 defines the snipe rule against the public buy leg. D-23 defines the signer set.
 - ROADMAP Operator Decision Index: the OD-12 row is ruled "decompose" (SPEC). The OD-63 card is recorded decided (option `typed-schema`; implementation per D-05 to D-07).
 - `package.json`: `zod` 4.6.7, exact, in `dependencies` (D-07).
 
