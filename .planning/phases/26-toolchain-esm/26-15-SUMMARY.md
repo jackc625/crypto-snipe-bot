@@ -315,8 +315,8 @@ Method: a preset-only config with the same `files`, `ignores` and parser options
 | | `restrict-plus-operands` + `skipCompoundAssignments: false` | D-07, no effect |
 | | `reportUnusedDisableDirectives` 1 → 2 | OD-4 with D-09 (reported there as in src/) |
 | | rule `@eslint-community/eslint-comments/require-description` 2 added, with its plugin | D-09 |
-| `test/rails/core.cjs` | 41 typed rules 2 → 0 (await-thenable … use-unknown-in-catch-callback-variable, including restrict-plus-operands, restrict-template-expressions, return-await and require-await) | D-10 |
-| | 22 typed rules absent → 0 (rules the preset never enables, so no effect) | D-10 (`disableTypeChecked` lists them) |
+| `test/rails/core.cjs` | 43 typed rules 2 → 0 (await-thenable … use-unknown-in-catch-callback-variable, including restrict-plus-operands, restrict-template-expressions, return-await and require-await) | D-10 (require-await is OD-5 as well) |
+| | 21 typed rules absent → 0 (rules the preset never enables, so no effect) | D-10 (`disableTypeChecked` lists them) |
 | | parserOptions `projectService: false, project: false, program: null` | D-10 |
 | | `require-description` added, `reportUnusedDisableDirectives` 1 → 2 | D-09, OD-4 |
 
@@ -418,3 +418,9 @@ For 26-16:
 ---
 *Phase: 26-toolchain-esm*
 *Completed: 2026-12-15*
+
+## Self-Check: PASSED
+
+- Files found: `scripts/check-action-pins.ts`, `scripts/lint-report.ts`, `test/unit/ci/actionPins.test.ts`, `26-LINT-BASELINE.json`, this SUMMARY.
+- Commits on this branch: `9628541e`, `6fa5db5f`, `435e5da6`.
+- The `.cjs` rule-difference counts were re-counted from the saved `--print-config` output (43 rules from 2 to 0, 21 from absent to 0, and `require-description` added) and corrected here before this check was recorded.
