@@ -32,7 +32,7 @@ function loaded(): boolean {
     return hit;
 }
 
-async function load<T>(id: string, importer: () => Promise<T>): Promise<T> {
+async function load(id: string, importer: () => Promise<unknown>): Promise<unknown> {
     try {
         return await importer();
     } catch (err) {
@@ -53,7 +53,7 @@ async function run(): Promise<void> {
     const loaderLoadedEnv = loaded();
     await load('../../../src/config.ts', () => import('../../../src/config.ts'));
     const configLoadedEnv = loaded();
-    const notifier = (await load('../../../src/utils/notifier.ts', () => import('../../../src/utils/notifier.ts'))) as unknown as {
+    const notifier = (await load('../../../src/utils/notifier.ts', () => import('../../../src/utils/notifier.ts'))) as {
         sendTelegramAlert(m: string): Promise<void>;
         sendCtxAlert(c: unknown, m: string): Promise<void>;
     };
