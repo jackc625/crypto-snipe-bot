@@ -10,8 +10,11 @@
 // then the notifier. The fake .env loads with the first; the config module and the notifier load it
 // no more (configLoadedEnv and notifierLoadedEnv are false), and the notifier posts as before.
 //
-// Prints one JSON line last. Exit 3 if VITEST is set or the rails are missing; exit 4 if a
-// target module fails to import.
+// Prints one result line: RESULT_MARKER followed by JSON. The test finds it by the marker, not by
+// position: the notifier's pino logger writes to stdout asynchronously (SonicBoom, sync: false), so
+// its "Telegram alert error" line from the failing send can land after the result (seen on the Linux
+// CI runner, PR #6). Exit 3 if VITEST is set or the rails are missing; exit 4 if a target module
+// fails to import.
 
 import axios from 'axios';
 import * as http from 'http';
@@ -22,6 +25,9 @@ const core = createRequire(import.meta.filename)('../core.cjs') as {
     railsStatus(): { envBlockInstalled: boolean; netDenyInstalled: boolean };
     readLedger(): Array<{ kind: string }>;
 };
+
+// The same text is PROD_PATH_RESULT_MARKER in test/unit/rails/dotenvSrcSkip.test.ts.
+const RESULT_MARKER = 'NOTIFIER_PROD_PATH_RESULT ';
 
 const FAKE_KEY = 'FAKE_ENV_PROBE_KEY';
 const FAKE_VALUE = 'from-fake-env-file';
@@ -96,7 +102,7 @@ async function run(): Promise<void> {
 
     const ledger = core.readLedger();
     process.stdout.write(
-        `\n${JSON.stringify({
+        `\n${RESULT_MARKER}${JSON.stringify({
             vitest: Boolean(process.env.VITEST),
             loaderLoadedEnv,
             configLoadedEnv,

@@ -35,6 +35,17 @@ function lastLine(s: string): string {
     return lines.length === 0 ? '' : lines[lines.length - 1].trim();
 }
 
+// The same text is RESULT_MARKER in test/rails/probes/notifierProdPathProbe.ts. Case (f) finds the
+// probe's result by this marker, not as the last line: the notifier's pino logger writes to stdout
+// asynchronously, so its log line from the failing send can arrive after the result (Linux CI, PR #6).
+const PROD_PATH_RESULT_MARKER = 'NOTIFIER_PROD_PATH_RESULT ';
+
+function prodPathResult(stdout: string): unknown {
+    const lines = stdout.split(/\r?\n/).filter((l) => l.startsWith(PROD_PATH_RESULT_MARKER));
+    expect(lines, 'the probe printed exactly one result line').toHaveLength(1);
+    return JSON.parse(lines[0].slice(PROD_PATH_RESULT_MARKER.length));
+}
+
 function runProbe(target: 'loader' | 'config' | 'notifier', withVitestEnv: boolean): CliResult {
     return spawnRailedChild(process.execPath, ['test/rails/probes/dotenvProbe.ts', target], {
         withVitestEnv,
@@ -240,7 +251,7 @@ describe('dotenv gate at the reachable sites (SAFE-02 src layer, D-01)', () => {
             });
             expect(r.stderr).not.toContain('notifierProdPathProbe:');
             expect(r.status).toBe(0);
-            expect(JSON.parse(lastLine(r.stdout))).toEqual({
+            expect(prodPathResult(r.stdout)).toEqual({
                 vitest: false,
                 loaderLoadedEnv: true,
                 configLoadedEnv: false,
