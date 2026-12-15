@@ -5,38 +5,38 @@ titles: json
 findings:
   - id: WR-01
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "The action-pin gate passes unpinned actions written in YAML flow-mapping or quoted-key form"
   - id: WR-02
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "The realpath config gate refuses any `resolve` key on the project, but only `alias` at the root"
   - id: WR-03
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "Refusal messages, usage text and the \"UNMONITORED\" alerts still tell the operator to start with `npm start`, which the 26-13 proof ruled out"
   - id: IN-01
     severity: info
-    disposition: open
+    disposition: fixed
     title: "The D-12 type corrections add casts and cast-equivalents in tests (NAC-06)"
   - id: IN-02
     severity: info
-    disposition: open
+    disposition: fixed
     title: "harnessCapture changes a test input value, not just its type"
-open: 5
+open: 0
 total: 5
-recorded: 2026-12-15T03:39:02.361Z
+recorded: 2026-12-15T03:59:33.056Z
 ---
 
 # Phase 26: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| WR-01 | warning | open | - |
-| WR-02 | warning | open | - |
-| WR-03 | warning | open | - |
-| IN-01 | info | open | - |
-| IN-02 | info | open | - |
+| WR-01 | warning | fixed | 26-REVIEW-FIX.md |
+| WR-02 | warning | fixed | 26-REVIEW-FIX.md |
+| WR-03 | warning | fixed | 26-REVIEW-FIX.md |
+| IN-01 | info | fixed | 26-REVIEW-FIX.md |
+| IN-02 | info | fixed | 26-REVIEW-FIX.md |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
