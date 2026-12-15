@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 26
 current_phase_name: Toolchain & ESM
 status: executing
-stopped_at: Completed 26-14-PLAN.md
-last_updated: "2026-12-15T01:09:51.649Z"
+stopped_at: Completed 26-13-PLAN.md
+last_updated: "2026-12-15T01:25:09.319Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 26 execution started
-state_head: c8e35b778fe3462065118dc19a468c1e807d140d
+state_head: ca34b31c610fb4ce585ee98c0760aaa5e2d63bca
 progress:
   total_phases: 11
   completed_phases: 4
   total_plans: 135
-  completed_plans: 132
+  completed_plans: 133
   percent: 36
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-10 at the Phase 25 transition; Phase 
 ## Current Position
 
 Phase: 26 (Toolchain & ESM) — EXECUTING
-Plan: 13 of 16
+Plan: 15 of 16
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 26 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -258,11 +258,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 26 P11 | 26min | 3 tasks | 37 files |
 | Phase 26 P12 | 22min | 2 tasks | 1 files |
 | Phase 26 P14 | 4min | 1 tasks | 4 files |
+| Phase 26 P13 | 22min | 3 tasks | 9 files |
 
 ## Session
 
-**Last session:** 2026-12-15T01:09:50.594Z
-**Stopped at:** Completed 26-14-PLAN.md
+**Last session:** 2026-12-15T01:25:08.262Z
+**Stopped at:** Completed 26-13-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -433,6 +434,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 26]: 26-12: hardhat compile was also run with --force through the rails because the plain run said Nothing to compile; the rebuilt artifacts and typings were byte-identical
 - [Phase 26]: 26-14: OD-4, OD-5 and the OD-23 target are recorded as ruled in the ROADMAP Operator Decision Index, each naming its decision, with no card files (D-19); 26-SPEC carries a note beside each text D-03..D-19 amend, the D-06/D-07 notes conditional on the Ctrl+C proof
 - [Phase 26]: 26-14: REQUIREMENTS TOOL-03 and TOOL-F1 name typescript-eslint issue #10940 (D-15); 25-REVIEW IN-33 is fixed for the root by 26-09 (9137b77c) and re-owned to Phase 30 for contracts/
+- [Phase 26]: 26-13: Ctrl+C proof 2026-12-15: npm fails D-06 in Git Bash (prompt before EXITING); direct node passes in Git Bash and PowerShell; D-07 applies, D-08 not needed. Start and deliberate buy are Node 26 node.exe by full path on src/main.ts, one line per shell; stop is one Ctrl+C then wait for the prompt; npm start kept in package.json but not for real runs
+- [Phase 26]: 26-13: scripts/deliberate-buy.ts is no longer documented as an equivalent command; its own single-Ctrl+C stop was not part of the proof, so the docs name the direct-node line
 
 ### Blockers
 None

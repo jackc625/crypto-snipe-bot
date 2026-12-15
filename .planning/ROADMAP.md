@@ -506,7 +506,7 @@ Plans:
 **Conventions**: D-NONCE-AUTHORITY-ALL (a dual-loaded `withNonceLock` would split the nonce authority, so the SAFE-03 guards must hold under ESM); D-STOP-THE-LINE (a money-path test that drops or changes outcome under Vitest 5 is investigated, never deleted to get green); D-FORK-REHEARSAL; D-EVIDENCE-BAR (the ESM runtime on the submission path is live-proven only at Phase 32); D-ROLLBACK (ts-node removed outright; no dual start command).
 **Operator decisions**: OD-4, OD-5 and the OD-23 strictness target are ruled (D-03, D-09, D-10; Decision Index rows, plan 26-14). OD-7 was decided at scoping (fallback if blocked: stay CommonJS with contracts still isolated). OD-13 is ruled in Phase 25 (D-10, card OD-13): Node 26 only (26.15.0 in `.nvmrc`); CI tests that one version, with no Node 24 leg.
 **Research flag**: Yes (ESM boot spike: dual ethers with the Flashbots bundle, gramjs subpaths, `import.meta.main`, `package.json#imports` with Vitest/knip/dependency-cruiser, Vitest 5 mocking under type stripping).
-**Plans**: 13/16 plans executed
+**Plans**: 14/16 plans executed
 
 Plans:
 **Wave 1**
@@ -542,7 +542,7 @@ Plans:
 - [x] 26-12-PLAN.md — W2 gate with the Phase 24 register check; one-time SPEC checks
 
 **Wave 11** *(blocked on Wave 10 completion)*
-- [ ] 26-13-PLAN.md — Ctrl+C proof in both shells (operator); stop and start notes final
+- [x] 26-13-PLAN.md — Ctrl+C proof in both shells (operator); stop and start notes final
 - [x] 26-14-PLAN.md — Rulings in the Decision Index; SPEC and tracking notes
 
 **Wave 12** *(blocked on Wave 11 completion)*
@@ -761,7 +761,7 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 | 23. Test Safety Net (Harness, Triage, Characterization) | 33/33 | Complete    | 2026-11-12 |
 | 24. Capital-Safety Fixes | 31/31 | Complete    | 2026-12-08 |
 | 25. Behavior-Neutral Cleanup & Dependencies | 26/26 | Complete    | 2026-12-10 |
-| 26. Toolchain & ESM | 13/16 | In Progress | - |
+| 26. Toolchain & ESM | 14/16 | In Progress | - |
 | 27. Domain Restructure & Runtime Seams | 0/TBD | Not started | - |
 | 28. Lint-Zero & Real-Path Test Quality | 0/TBD | Not started | - |
 | 29. Remaining Findings, Relay Client & Dashboard | 0/TBD | Not started | - |
