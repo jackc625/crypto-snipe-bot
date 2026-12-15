@@ -19,7 +19,7 @@ provides:
 affects: [26-ship, 28, 29, 32]
 
 actuals:
-  tokens: 4100
+  tokens: 4874
   tasks: 3
   commits: 3
 plan_head_before: 881da5d6888b33b7262556204673b56fd0485ecb
@@ -248,6 +248,13 @@ None. No external service configuration is required.
 - Phase 28 owns AUD-TESTI-021, the unpinned `eth-v3-honeypot.json` behind the one fork skip.
 - Phase 29 HYG-03 owns the 20 of 67 stale edits in `scripts/red-proof-conversions.ts`.
 - Phase 32 owns the live Flashbots proof (D-EVIDENCE-BAR).
+
+## Self-Check: PASSED
+
+- Files: `26-16-SUMMARY.md`, `test/rails/probes/notifierProdPathProbe.ts` and `deferred-items.md` exist.
+- Commits on this branch: cfbf73a2, 0a014907, 60da1dae and a8eb455b.
+- STATE's "Phase 26 ship gate" has 5 "Deferred follow-up" lines.
+- `actuals.tokens` is (1689 diff chars + 17806 SUMMARY chars) / 4. `commits: 3` was measured from the ledger before the SUMMARY commit.
 
 ---
 *Phase: 26-toolchain-esm*

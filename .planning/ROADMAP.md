@@ -506,7 +506,7 @@ Plans:
 **Conventions**: D-NONCE-AUTHORITY-ALL (a dual-loaded `withNonceLock` would split the nonce authority, so the SAFE-03 guards must hold under ESM); D-STOP-THE-LINE (a money-path test that drops or changes outcome under Vitest 5 is investigated, never deleted to get green); D-FORK-REHEARSAL; D-EVIDENCE-BAR (the ESM runtime on the submission path is live-proven only at Phase 32); D-ROLLBACK (ts-node removed outright; no dual start command).
 **Operator decisions**: OD-4, OD-5 and the OD-23 strictness target are ruled (D-03, D-09, D-10; Decision Index rows, plan 26-14). OD-7 was decided at scoping (fallback if blocked: stay CommonJS with contracts still isolated). OD-13 is ruled in Phase 25 (D-10, card OD-13): Node 26 only (26.15.0 in `.nvmrc`); CI tests that one version, with no Node 24 leg.
 **Research flag**: Yes (ESM boot spike: dual ethers with the Flashbots bundle, gramjs subpaths, `import.meta.main`, `package.json#imports` with Vitest/knip/dependency-cruiser, Vitest 5 mocking under type stripping).
-**Plans**: 15/16 plans executed
+**Plans**: 16/16 plans executed
 
 Plans:
 **Wave 1**
@@ -549,7 +549,7 @@ Plans:
 - [x] 26-15-PLAN.md — SHA-pinned read-only CI with the new steps; ESLint 10 with its baseline
 
 **Wave 13** *(blocked on Wave 12 completion)*
-- [ ] 26-16-PLAN.md — End-of-phase checks, operator fork run, findings batch (D-11)
+- [x] 26-16-PLAN.md — End-of-phase checks, operator fork run, findings batch (D-11)
 
 ### Phase 27: Domain Restructure & Runtime Seams
 **Goal**: `src/` is organized by domain and `src/utils/` is gone. The oversized files are split, with `bot.ts` dissolved last and no file over 400 lines, and dependency-cruiser enforces the architecture and the money-path rules. Imports are side-effect-free behind explicit `init()`, one config module is the only reader of `process.env`, poll loops cannot overlap, and a registry owns every timer. Oversized functions are decomposed; money-path ones only under OD-12.
@@ -761,7 +761,7 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 | 23. Test Safety Net (Harness, Triage, Characterization) | 33/33 | Complete    | 2026-11-12 |
 | 24. Capital-Safety Fixes | 31/31 | Complete    | 2026-12-08 |
 | 25. Behavior-Neutral Cleanup & Dependencies | 26/26 | Complete    | 2026-12-10 |
-| 26. Toolchain & ESM | 15/16 | In Progress | - |
+| 26. Toolchain & ESM | 16/16 | In Progress | - |
 | 27. Domain Restructure & Runtime Seams | 0/TBD | Not started | - |
 | 28. Lint-Zero & Real-Path Test Quality | 0/TBD | Not started | - |
 | 29. Remaining Findings, Relay Client & Dashboard | 0/TBD | Not started | - |

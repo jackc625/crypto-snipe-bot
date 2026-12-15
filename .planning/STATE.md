@@ -4,17 +4,17 @@ milestone: v7.0
 milestone_name: Full Audit & Modernization
 current_phase: 26
 current_phase_name: Toolchain & ESM
-status: executing
-stopped_at: Completed 26-15-PLAN.md
-last_updated: "2026-12-15T01:40:45.678Z"
+status: verifying
+stopped_at: Completed 26-16-PLAN.md
+last_updated: "2026-12-15T03:00:16.799Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 26 execution started
-state_head: 757ba796459de5dbb809488dd6d67f323440721f
+state_head: a8eb455b8ac1e3f3e01a6b29aced1b54dcfa1275
 progress:
   total_phases: 11
   completed_phases: 4
   total_plans: 135
-  completed_plans: 134
+  completed_plans: 135
   percent: 36
 ---
 
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-10 at the Phase 25 transition; Phase 
 
 Phase: 26 (Toolchain & ESM) — EXECUTING
 Plan: 16 of 16
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-14 — Phase 26 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
 
@@ -266,11 +266,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 26 P14 | 4min | 1 tasks | 4 files |
 | Phase 26 P13 | 22min | 3 tasks | 9 files |
 | Phase 26 P15 | 12 min | 2 tasks | 12 files |
+| Phase 26 P16 | 74min | 3 tasks | 3 files |
 
 ## Session
 
-**Last session:** 2026-12-15T01:40:44.616Z
-**Stopped at:** Completed 26-15-PLAN.md
+**Last session:** 2026-12-15T03:00:15.634Z
+**Stopped at:** Completed 26-16-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -445,6 +446,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 26]: 26-13: scripts/deliberate-buy.ts is no longer documented as an equivalent command; its own single-Ctrl+C stop was not part of the proof, so the docs name the direct-node line
 - [Phase 26]: 26-15: CI pins every action to a 40-hex commit SHA with its tag comment (checkout v7.0.1, setup-node v7.2.0, setup-python v7.1.0, paths-filter v4.0.3, all as the plan listed), npm run check:pins blocks any other form; the token is contents: read, with pull-requests: read only on detect-contract-changes
 - [Phase 26]: 26-15: ESLint 10 strictTypeChecked over src/, test/, scripts/ and dashboard/src with the OD-4 (D-09, unused directives reported as errors), OD-5 and D-10 exceptions only; npm run lint fails only on an unsound run; Phase 26 baseline 826 files, 8196 errors, 4 warnings, 0 fatal (26-LINT-BASELINE.json)
+- [Phase 26]: 26-16: AC-04/AC-44 pass on the ESM bot: operator fork run 2026-12-15 had 65 passed + 1 labelled skip = 66, the static count, verdict untouched; the skip is honeypotChecker's unpinned V3 fixture (AUD-TESTI-021, Phase 28); the 7 production-sell-replay cases drive the real Flashbots strategy against the capture relay
+- [Phase 26]: 26-16: D-11 closed with no findings (no finding ID, no knownBug( added, 0 behavior: commits in Phase 26), so no operator batch and no W3 gate; AC-49 keeps test/unit/ci/actionPins.test.ts:104 (asserts CI has no ts-node, NAC-02)
 
 ### Blockers
 None
