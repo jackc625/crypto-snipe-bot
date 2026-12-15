@@ -1,29 +1,82 @@
-import tseslint from 'typescript-eslint';
+// eslint.config.mjs
+//
+// Phase 26 plan 26-15 (TOOL-02, SPEC R2; D-03, D-05 and its correction, D-09, D-10). ESLint 10 with
+// typescript-eslint's strictTypeChecked preset over src/, test/, scripts/ and dashboard/src, on the
+// TypeScript 6 alias (the `typescript` package; typescript-eslint does not support TypeScript 7 yet,
+// TOOL-F1). `npm run lint` (scripts/lint-report.ts) reports the counts; lint does not block the build
+// on violations until Phase 31, and Phase 28 burns the count down to zero.
+//
+// typescript-eslint is pinned to an exact version: its strict presets may change their rules outside
+// a major version (D-03), and the Phase 26 baseline is measured against this one.
+//
+// NAC-05: the only differences from the preset are the written exceptions below, each with its reason:
+//   - OD-4: inline config is off in src/; elsewhere an inline disable needs a written reason (D-09);
+//   - OD-5: @typescript-eslint/require-await is off;
+//   - D-10: the plain-JS files get only the untyped rules.
+// The D-07 restrict-plus-operands entry is not an exception: it writes out the preset's own options.
 
-export default tseslint.config(
-    ...tseslint.configs.recommendedTypeChecked,
+import { defineConfig } from 'eslint/config';
+import tseslint from 'typescript-eslint';
+import comments from '@eslint-community/eslint-plugin-eslint-comments';
+
+export default defineConfig(
     {
+        // contracts/ is its own Hardhat package (plan 25-10, R11) with its own tsconfig; .planning/ holds
+        // the orchestrator tools, not bot code. The rest is generated output or data.
+        ignores: ['**/node_modules/', 'dist/', 'artifacts/', 'cache/', 'typechain-types/', 'contracts/', 'coverage/', 'data/', 'dashboard/dist/', '.planning/'],
+    },
+    {
+        files: ['src/**/*.ts', 'test/**/*.{ts,cjs,mjs,js}', 'scripts/**/*.{ts,cjs,mjs,js}', 'dashboard/src/**/*.{ts,tsx}'],
+        extends: [tseslint.configs.strictTypeChecked],
         languageOptions: {
             parserOptions: {
                 projectService: true,
                 tsconfigRootDir: import.meta.dirname,
             },
         },
+        // AC-10: a disable comment that silences nothing is reported, so a stale one cannot hide.
+        linterOptions: { reportUnusedDisableDirectives: 'error' },
         rules: {
-            // D-07: Flag BigInt/Number mixing at lint time
+            // D-07: flag BigInt/Number and string/number mixing at lint time. All the preset's options are
+            // written out, because a rule entry here replaces the preset's options instead of merging with
+            // them: an entry naming only some of them would turn the others back to the rule's defaults,
+            // which allow any, boolean, nullish and RegExp operands (the correction to D-05).
+            // skipCompoundAssignments: false is the rule's default; it is written for the same reason.
             '@typescript-eslint/restrict-plus-operands': [
                 'error',
                 {
+                    allowAny: false,
+                    allowBoolean: false,
+                    allowNullish: false,
                     allowNumberAndString: false,
+                    allowRegExp: false,
                     skipCompoundAssignments: false,
                 },
             ],
-            // Additional safety: warn on unsafe argument passing
-            '@typescript-eslint/no-unsafe-argument': 'warn',
+            // OD-5: off. An async function with no await is how this code marks a rejection channel: a
+            // throw inside it becomes a rejected promise the caller handles, never a synchronous throw.
+            '@typescript-eslint/require-await': 'off',
         },
     },
     {
-        // contracts/ is its own Hardhat package (plan 25-10, R11) with its own tsconfig.
-        ignores: ['dist/', 'artifacts/', 'cache/', 'typechain-types/', 'node_modules/', 'contracts/'],
+        // OD-4: no inline config in src/. A disable comment there has no effect and is reported, so a
+        // rule can only be turned off here, in the config, with a written reason.
+        files: ['src/**/*.ts'],
+        linterOptions: { noInlineConfig: true },
+    },
+    {
+        // OD-4 with D-09: in test/, scripts/ and dashboard/src an inline disable is allowed only with a
+        // written reason: `// eslint-disable-next-line <rule> -- <reason>`.
+        files: ['test/**/*.{ts,cjs,mjs,js}', 'scripts/**/*.{ts,cjs,mjs,js}', 'dashboard/src/**/*.{ts,tsx}'],
+        plugins: { '@eslint-community/eslint-comments': comments },
+        rules: { '@eslint-community/eslint-comments/require-description': 'error' },
+    },
+    {
+        // D-10: the plain-JS files get only the untyped rules. On 2026-12-15 they are nine: seven SAFE-02
+        // rail files under test/rails/, test/realpath/triage/fixtures/launcherForwardSeam.cjs and
+        // scripts/in-memory-mutant-overlay.cjs. The typed rules need type information for JavaScript
+        // (allowJs), which the SPEC leaves to Phase 28.
+        files: ['**/*.{cjs,mjs,js}'],
+        extends: [tseslint.configs.disableTypeChecked],
     },
 );

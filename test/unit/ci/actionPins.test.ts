@@ -119,6 +119,7 @@ describe('AC-53, AC-54, NAC-14: test.yml permissions and blocking steps', () => 
             'npm run check:commits',
             'npm run typecheck',
             'npm run check:smoke',
+            'npm run lint',
             'npm ci --prefix dashboard',
             'npx tsc --noEmit',
             'npx hardhat compile',

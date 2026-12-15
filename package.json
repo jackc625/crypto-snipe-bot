@@ -34,6 +34,7 @@
     "check:pins": "node scripts/check-action-pins.ts",
     "check:cycles": "depcruise --config .dependency-cruiser.cjs src scripts",
     "knip": "knip",
+    "lint": "node scripts/lint-report.ts",
     "recordings:update": "node scripts/update-recordings.ts",
     "format": "prettier --write \"src/**/*.ts\" \"scripts/**/*.{ts,cjs}\" \"test/**/*.{ts,cjs}\" \"*.{ts,mjs,cjs}\" \"dashboard/src/**/*.{ts,tsx,css}\"",
     "format:check": "prettier --check \"src/**/*.ts\" \"scripts/**/*.{ts,cjs}\" \"test/**/*.{ts,cjs}\" \"*.{ts,mjs,cjs}\" \"dashboard/src/**/*.{ts,tsx,css}\""
@@ -59,6 +60,7 @@
     "ws": "$ws"
   },
   "devDependencies": {
+    "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
     "@types/better-sqlite3": "^7.6.13",
     "@types/cookie-parser": "^1.4.10",
     "@types/cors": "^2.8.19",

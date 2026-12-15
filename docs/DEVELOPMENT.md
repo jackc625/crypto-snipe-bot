@@ -54,7 +54,7 @@ All commands are defined in `package.json` `scripts` and run via `npm run <name>
 | `npm run test:all` | Runs every Vitest project, fork included (not the same as `npm test`). |
 | `npm run test:coverage` | Runs the `unit` and `integration` projects with the v8 coverage provider; writes reports to `./coverage`. |
 
-`src/main.ts` takes the single-instance process lock and then starts the bot (see `README.md`). Starting `src/bot.ts` directly refuses before it loads anything. `npm start` runs the same `node src/main.ts`, but do not use it for real runs: under npm the prompt returns while the bot is still stopping, so closing the window then can end the bot in the middle of its shutdown. A script runs the same way, as `node scripts/<name>.ts`. There is no dedicated `lint` script — run ESLint directly (see below). Formatting uses Prettier: `npm run format` rewrites, `npm run format:check` checks.
+`src/main.ts` takes the single-instance process lock and then starts the bot (see `README.md`). Starting `src/bot.ts` directly refuses before it loads anything. `npm start` runs the same `node src/main.ts`, but do not use it for real runs: under npm the prompt returns while the bot is still stopping, so closing the window then can end the bot in the middle of its shutdown. A script runs the same way, as `node scripts/<name>.ts`. `npm run lint` runs the lint report (see below). Formatting uses Prettier: `npm run format` rewrites, `npm run format:check` checks.
 
 Other project directories referenced by build tooling:
 - `contracts/artifacts/`, `contracts/cache/`, `contracts/typechain-types/` — Hardhat/TypeChain generated output (git-ignored).
@@ -64,18 +64,23 @@ Other project directories referenced by build tooling:
 
 ESLint (flat config) is the single source of truth for lint rules. Prettier 3 owns formatting: `.prettierrc.json` holds the options and `.prettierignore` the excluded paths; run `npm run format` or `npm run format:check`. No Biome or `.editorconfig` file is configured.
 
-- **Linter**: ESLint 10 with `typescript-eslint`. Config: `eslint.config.mjs`.
-- **Config extends**: `tseslint.configs.recommendedTypeChecked` (type-aware rules; uses `projectService: true`).
-- **Custom rules enforced**:
-  - `@typescript-eslint/restrict-plus-operands` (error) with `allowNumberAndString: false` and `skipCompoundAssignments: false` — flags BigInt/Number mixing at lint time (internal rule ID `D-07`).
-  - `@typescript-eslint/no-unsafe-argument` (warn).
-- **Ignored paths**: `dist/`, `artifacts/`, `cache/`, `typechain-types/`, `node_modules/`, `contracts/` (its own package).
+- **Linter**: ESLint 10 with `typescript-eslint`, both at exact versions (the strict presets can change outside a major version). Config: `eslint.config.mjs`.
+- **Scope**: `src/`, `test/`, `scripts/` and `dashboard/src`.
+- **Config extends**: `tseslint.configs.strictTypeChecked` (type-aware rules; uses `projectService: true`, on the TypeScript 6 alias).
+- **Exceptions**, each with its reason beside it in the config. These are the only differences from the preset (NAC-05):
+  - OD-4: inline config is off in `src/`, so a disable comment there has no effect and is reported; a rule is turned off only in the config, with a written reason. In `test/`, `scripts/` and `dashboard/src` an inline disable needs a reason: `// eslint-disable-next-line <rule> -- <reason>` (`@eslint-community/eslint-comments/require-description`, D-09). Unused disable directives are reported as errors everywhere.
+  - OD-5: `@typescript-eslint/require-await` is off: an `async` function with no `await` marks a rejection channel.
+  - D-10: the plain-JS files (`.cjs`, `.mjs`, `.js`) get only the untyped rules (`disableTypeChecked`), because typed rules for JavaScript need `allowJs`.
+- **D-07**: `@typescript-eslint/restrict-plus-operands` writes out all of the preset's options (no `any`, boolean, nullish, RegExp or number-and-string operands), because a rule entry replaces the preset's options instead of merging with them. It is not an exception.
+- **Ignored paths**: `node_modules/`, `dist/`, `artifacts/`, `cache/`, `typechain-types/`, `contracts/` (its own package), `coverage/`, `data/`, `dashboard/dist/`, `.planning/`.
 
-Run ESLint manually with:
+Run the lint report with:
 
 ```bash
-npx eslint .
+npm run lint
 ```
+
+It runs ESLint over the four folders and prints the file count per folder and the totals by rule. It never fixes anything; do not run ESLint with `--fix` to satisfy it, since Phase 28 burns the count down rule by rule. Violations do not fail it: lint reports only until Phase 31. It fails (exit 1) when the lint run itself is unsound: an ESLint crash or config error, a fatal parse error, a file the TypeScript project service does not know, or a folder with no file linted. CI runs it as the `Lint report` step. `npm run lint -- --out <file>` also writes the counts by rule and by file; the Phase 26 baseline is `.planning/phases/26-toolchain-esm/26-LINT-BASELINE.json`.
 
 TypeScript is configured in strict mode (`"strict": true`) in the one root `tsconfig.json`, which covers `src/`, `test/` and `scripts/`. Type-check with:
 
@@ -103,9 +108,9 @@ No branch-naming convention is documented in the repository. No `CONTRIBUTING.md
 Because no PR template is committed, the following minimum expectations are derived from the CI configuration and repository state:
 
 - Open a pull request against `main` or `master` (both trigger CI).
-- CI must pass. The `Tests` workflow runs `npm ci`, then `npm run test:unit`, then `npm run test:integration` on the Node version in `.nvmrc` (Ubuntu).
+- CI must pass. The `Tests` workflow runs on the Node version in `.nvmrc` (Ubuntu): `npm ci`, the action pin check (`npm run check:pins`), the three test projects, the gates (`check:recordings-compared`, `check:vi-mock`, `check:realpath-mocks`, `check:census`, `check:commits`), `npm run typecheck`, the import smoke (`npm run check:smoke`), the lint report (`npm run lint`, which fails only on an unsound lint run) and the contracts type check; the contract jobs run when `contracts/` changes. Every `uses:` in the workflow is pinned to a commit SHA with its tag in a comment (`owner/repo@<40-hex SHA> # vX.Y.Z`); `npm run check:pins` fails on any other form. The workflow token is read-only (`contents: read`).
 - Fork tests (`npm run test:fork`) are **not** part of CI because they require an RPC fork URL; run them locally when changes touch on-chain execution paths (`src/exitEngine.ts`, chain-registry code, or anything that calls a provider).
-- Run `npx eslint .` and `npm run typecheck` locally before opening the PR; they surface type and BigInt-safety regressions early.
+- Run `npm run typecheck` and `npm run lint` locally before opening the PR; they surface type and BigInt-safety regressions early.
 - Never commit secrets. `.env`, `.env.*` (except `.env.example`), `cookies.txt`, `*.pem`, `*.key`, `data/`, and `.bot-state.json*` are all listed in `.gitignore`; verify any new credentials path is ignored before pushing.
 - Audit merges carefully when resolving conflicts involving `src/bot.ts`, `src/config.ts`, or the exit engine — these modules carry critical state and have caused regressions during past merge commits.
 
