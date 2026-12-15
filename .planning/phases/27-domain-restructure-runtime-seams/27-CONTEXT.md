@@ -1,0 +1,244 @@
+# Phase 27: Domain Restructure & Runtime Seams - Context
+
+**Gathered:** 2026-12-15
+**Status:** Ready for planning
+
+<domain>
+## Phase Boundary
+
+Every `src/` file moves into the 13 domains (`infra`, `config`, `chain`, `safety`, `risk`, `submission`, `exit`, `anti-rug`, `execution`, `detection`, `ops`, `api`, `app`), and `src/utils/`, `src/env/`, `src/guards/`, `src/bot.ts` and `src/main.ts` are gone. The bot starts with `node src/app/main.ts`. All 16 oversized files and all 29 functions over 120 code lines are broken up, money-path ones under OD-12 (decompose). The 400-line file check, the 120-line function check and the dependency-cruiser rules block CI. Imports have no side effects behind explicit `init()`. One config module built on one typed schema (OD-63, typed-schema) is the only reader of `process.env`. No poll loop overlaps itself, and a disposables registry owns every timer. Trading behavior is unchanged except for the named `behavior:` commits, and one operator fork run passes on the final layout.
+
+</domain>
+
+<spec_lock>
+## Requirements (locked via SPEC.md)
+
+**14 requirements are locked.** See `27-SPEC.md` for full requirements, boundaries, and acceptance criteria.
+
+Downstream agents MUST read `27-SPEC.md` before planning or implementing. Requirements are not duplicated here. This discussion amends the SPEC in two places (D-10, D-13); see "Traceability edits this phase makes" below.
+
+**In scope (from SPEC.md):**
+- Moving and splitting every `src/` file into the 13 domains. That includes `src/env/` (into `config/`), `src/guards/` and the top-level files, and updating every importer, `vi.mock` specifier and child-process path in `test/` and `scripts/`.
+- Building the pure-move and split checks the restructure commits are judged by.
+- Bringing all 16 oversized files under 400 code lines, not only the five STRUCT-02 names.
+- Breaking up all 29 functions over 120 code lines: the money-path ones under OD-12's proof, the others as ordinary behavior-neutral refactors.
+- The file-size, function-size and dependency-cruiser checks as blocking CI steps.
+- Explicit `init()` for the database, `.env`, statements, the exit config, the session-cleanup timer and the `package.json` read. AUD-API-011 is recorded fixed.
+- The typed config schema and module under OD-63, including scripts reading bot settings through it. AUD-DB-011 and AUD-DB-016 are recorded fixed.
+- In-flight guards on the three unguarded loops and the AUD-API-012 broadcast fix (recorded fixed).
+- The disposables registry and the zero-timers-after-shutdown test.
+- Recording OD-12 (decompose), OD-63 (typed-schema) and the poll-overlap ruling as decided in `.planning/audit/decisions/`, with the SPEC as the ruling reference, so `behavior:` commits can cite them.
+- Two operator checkpoints, one for the money-path list (with unreachable branches) and one for the dependency matrix, plus one operator fork run at the end.
+- Start-command updates (the `start` npm script, `scripts/deliberate-buy.ts`, the Ctrl+C proof entry, CI, `docs/` start and stop instructions, STATE.md) in the plan that moves the entry point.
+
+**Out of scope (from SPEC.md):**
+- `strictTypeChecked` lint burn-down, promise fixes and typed bindings: Phase 28. Phase 27 doesn't make ESLint as a whole blocking; only the two size checks block.
+- Rewriting mechanism-mock tests, the mock ban, property tests and coverage floors: Phase 28. Phase 27 measures branch coverage only once per money-path function, for OD-12.
+- Other S2–S4 findings, the relay client, the dashboard upgrade and the scripts audit: Phase 29. `dashboard/` is not touched, and its message contract is frozen.
+- `LOG_LEVEL` honored from `.env` (OD-10): Phase 29. The config module keeps today's `LOG_LEVEL` behavior.
+- Editing file:line references inside comments. Old-path citations in comments stay as history; Phase 31 moves rationale into docs and ADRs.
+- Re-running the operator Ctrl+C proof.
+- Re-fixing AUD-BUY-038 or AUD-ANTIRUG-007, both fixed in Phase 24. Phase 27 only keeps their tests unchanged.
+- Changing any env key's default or range, any trading threshold, or the database schema (stays at version 18).
+- Hardhat, contracts and the checker redeploy: Phase 30. CI gates beyond the three named in the SPEC, and the docs rewrite: Phase 31.
+
+</spec_lock>
+
+<decisions>
+## Implementation Decisions
+
+### Process (carried forward)
+- **D-01 (carried from Phase 25 D-01 / Phase 26 D-01):** The wave split and the plan count are the planner's call. They are bound only by the SPEC's "Order forced by the measurements" constraint (the 400-line check blocks only after the six functions over 400 lines are broken up; the function-size check blocks from the end of the decomposition wave; dependency-cruiser blocks once the matrix is approved), D-10's checkpoint position, and the full gate at the end of each wave. The ROADMAP's four waves are guidance, not a fixed split.
+- **D-02 (carried from Phase 24 D-120 / Phase 25 D-02 / Phase 26 D-02):** No extra machinery beyond the SPEC's test-run economy. Each change runs its own tests, and the full gate runs once per wave. Each gate step uses the workflow's one agent. There are no per-commit full runs, no test matrices, no revert or redo proofs and no deliberate-break or mutation checks. Cutting machinery never cuts scope.
+
+### Lock-safe helpers (operator, 2026-12-15)
+- **D-03 (NAC-5 mechanism):** A helper extracted from a money-path function proves it runs under its caller's lock in two ways: a lock token and an import fence. Operator's answer: "Token + fence (Recommended)".
+  - **Token:** `withNonceLock` (`src/utils/nonceAuthority.ts:913`) passes its `op` a "nonce lock held" value. Acquiring the sell lock yields a "sell lock held" value. Today `tryAcquireSellLock` (`src/utils/exitManager.ts:69`) returns a boolean, and its hand-off path (`SellLockRelease` `'handed-off'`) must pass the token to the new holder. Each extracted helper that runs under a lock takes the matching token as a parameter, so the blocking TypeScript 7 check refuses any call that doesn't hold the lock.
+  - At run time the token is one extra argument: no new check and no new throw. A run-time `sellLockHolder()` assertion was rejected. It would add a throw path in the middle of a sell, and the lock hand-off could make it misfire.
+  - The 20 existing `withNonceLock` callers stay unchanged, because a callback that ignores the argument still type-checks. The token change to `nonceAuthority` and `exitManager` lands in its own refactor commit before the first money-path break-up. It keeps `nonceAuthority`'s module identity (D-NONCE-AUTHORITY-ALL), and the census stays at ≥ 17 sites with the unlocked list unchanged.
+  - **Fence:** helpers live in a private module next to their caller. A dependency-cruiser rule at severity error lets only the caller's module import it. The rule is part of the matrix approved under D-10, as a pattern (for example "a `*.steps.ts`-style helper module is importable only by its sibling"), so helper modules created later in the decomposition fall under an already-approved rule. Like every AC-44 rule, it is shown failing on a fixture (AC-45).
+  - A money-path helper that doesn't run under a lock (for example a buy decision) gets the fence only. The AC-15 money-path list names, for each function, which lock its helpers need.
+  - Review still checks that no token is stored and reused after its lock is released; no tool checks that.
+  - **Reversibility:** costly. Undoing it re-touches the lock modules' signatures and every extracted helper's parameters and imports.
+- **D-04 (AC-18 await rule):** The await rule is checked by review plus a mechanical await count. Operator's answer: "Review + await count (Recommended)".
+  - For each money-path break-up commit, the split check (built in this phase) counts `await` expressions in the original function and in the caller plus its extracted helpers. The totals must differ by exactly the number of awaited helper calls added.
+  - It runs per commit with the split check, so there is no extra test run, and its output goes in the plan SUMMARY.
+  - Review still judges meaning. Lock scope is proven by D-03's token, so review need not count lock scopes by eye.
+
+### Config module (operator, 2026-12-15)
+- **D-05 (OD-63 schema base):** The one typed schema is built on zod 4. Operator's answer: "zod 4 library". Claude's recommendation was to extend `src/utils/envNumber.ts`'s in-house specs; the operator chose zod.
+  - zod becomes a direct runtime dependency of the bot (version: D-07).
+  - Every existing spec value carries into the zod schema unchanged: `ENV_NUMBER_SPECS`, `CHAIN_ENV_NUMBER_SPECS` with their per-chain defaults, `ENV_RULE_KEYS` with `requiredWhen`, `CROSS_KEY_RULES` and the global cross-key rules, `maxDecimals`, `integer`, `allowZero`, `unit`, `description` and `isSecretSettingName`. Defaults and ranges don't change (NAC-7).
+  - D-19's empty handling (unset, `''` and whitespace-only mean "use the default") is written explicitly per field type. zod's `z.coerce.number()` turns `''` into 0, so bare coercion is not used for it.
+  - Boot validation, the env list and the `.env.example` check come from the schema (AC-27). The existing sync tests (`test/unit/envExampleSpecs.test.ts`, `test/unit/envExampleReadSync.test.ts`) read it.
+  - zod's `reportInput` stays at its default (off). zod's docs say input data is omitted from issues by default "to prevent unintentional logging of potentially sensitive input data", which supports NAC-8.
+  - The 136 env recordings compare equal except in `behavior:` commits citing OD-63 (AC-32).
+  - **Reversibility:** costly. Every key's definition and boot validation run through the schema, so changing its base later re-touches every key and re-proves the env recordings.
+- **D-06 (refusal text):** A malformed value's refusal keeps today's exact text. Operator's answer: "Keep today's text (Recommended)".
+  - Each field's zod `error` function reproduces today's message: the key name, the unit and the range wording that `EnvNumberError`, `EnvRuleError` and the cross-key rules produce today. The messages come from shared builder helpers, not per-key literals.
+  - So malformed-value recordings stay equal, and OD-63 `behavior:` commits change only which inputs are refused and the RPC alias rule.
+- **D-07 (zod version):** zod 4.6.7, pinned exactly (no `^`), in `dependencies`. Operator's answer: "Approve 4.6.7 exact (Recommended)".
+  - Facts (2026-12-15): 4.6.7 is the latest release (published 2026-10-12), has zero runtime dependencies, and is already in `node_modules` through knip → `formatly` (`^4.2.0`).
+  - Exactly this version is installed, with no stop. A different version needs a new approval (same rule as Phase 26 D-18).
+
+### init() seam shape (operator, 2026-12-15)
+- **D-08 (module state + guard):** Each stateful module keeps its state unset until its `init()` runs. Operator's answer: "Module state + guard (Recommended)".
+  - For example `db.ts` holds `let db = null`, and its init opens the guarded database (today's `openGuardedDb` refusals first), runs the pragmas and prepares statements.
+  - Exports read state through a guard that throws a named error before `init()` (AC-23). A second `init()` throws a named error (AC-24).
+  - Call sites and money-path function signatures stay unchanged, and `registerSingleton` stays the only import-time action.
+  - This follows ARCHITECTURE.md Patterns 1, 2 and 5.
+  - A context object passed down from `app/main.ts` was rejected. It would rewrite every money-path signature, which is far more behavior risk than the phase allows, and it overlaps Phase 28's test rewrite.
+  - **Reversibility:** costly. The seam shape decides how 20+ importers of `db.ts` and every scripts entry reach state.
+- **D-09 (tests and init):** Tests get initialized modules from a shared Vitest setup. Operator's answer: "Shared Vitest setup (Recommended)".
+  - Each project's setup file registers a `beforeAll` that inits a fresh temp test database per test file, the way `resolveDbPath`'s Vitest branch (`src/utils/dbPath.ts:34`) does today. Today's Vitest exception in `db.ts` (a missing, empty or version-0 file is a fresh test database, created and migrated) moves into that init path.
+  - Test files that drive `init()` themselves opt out, for example a boot test going through `app/main`, or tests of AC-23 and AC-24.
+  - No test file is edited for this, so AC-47 (invariant tests change only in import and `vi.mock` specifiers, only in move commits) holds as written.
+  - The researcher confirms four things:
+    1. The `beforeAll` runs after the test file's hoisted `vi.mock` calls, so what each test sees is unchanged.
+    2. A test that mocks the DB module (a mock has no real `init`) is handled.
+    3. The opt-out mechanism.
+    4. The ordering against `test/realpath/harness/setup.ts` and `test/rails/setup.cjs`.
+  - A Vitest-only lazy auto-init was rejected. It is a fallback to implicit init (D-ROLLBACK), and AC-23 would go untested.
+  - 211 test files import `db`, `riskManager`, `exitEngine` or `bot` today (grep, 2026-12-15).
+
+### Placement and matrix timing (operator, 2026-12-15)
+- **D-10 (AC-43 checkpoint position):** The SPEC's single matrix checkpoint comes before the first move. Operator's answer: "Before first move (Recommended)".
+  - It covers every current `src/` file mapped to its domain, the planned split modules, the helper-fence pattern (D-03), and the matrix from ARCHITECTURE.md §4.1 with each difference and its reason.
+  - ARCHITECTURE.md §3 (2026-11-06) places most of the original files. About 30 files added since have no place yet, among them `txSettle`, `exitBudget`, `privateApproval`, `walletNonceScan`, `lockShare`, `exitAbort`, `emergencyJob`, `circuitBreaker`, `chainStop`, `twoStageShutdown`, `processLock`, `singleton`, `directEntry`, `nodeFloor`, `envNumber`, `loadEnv`, `dbPath`, `dbSchema`, `dbUpgrade` and `redact`. The planner re-measures with the live tree.
+  - Files move once, into approved places.
+  - If a later split or break-up needs an edge the approved matrix forbids, the executor stops and brings that edge to the operator. It does not reshape code silently and does not add a path exception (NAC-4). AC-43's "one checkpoint" is the normal case, and an unforeseen-edge stop rules on that edge only.
+  - **Reversibility:** costly. Re-placing files after the moves means a second round of pure-move commits and specifier updates.
+- **D-11 (test layout):** Test files stay where they are. Only import specifiers, `vi.mock` specifiers and child-process paths change. Operator's answer: "Leave tests in place (Recommended)".
+  - Test reorganization belongs to Phase 28's rewrite.
+  - Recording paths, `check:recordings-compared` and the AC-37 test allow-list keep their paths.
+
+### Ban enforcement (operator, 2026-12-15)
+- **D-12:** Three bans are enforced by unit-project tests that parse `src/` with the TypeScript compiler API (the TS 6 alias, as the signing census does), not by a regex. Operator's answer: "AST unit tests (Recommended)".
+  - The bans: AC-40 (no bare `setTimeout`/`setInterval` outside the registry module), AC-26 (`process.env` only under `src/config/`, and no `process.env.X!` anywhere outside it) and AC-36 (no `setInterval` with an async callback and no in-flight guard).
+  - CI already blocks on `test:unit`, so they block from the commit they land in. No new CI step is added, and the SPEC's three-step CI scope is unchanged.
+  - They catch `globalThis.setTimeout`, aliases, `timers/promises` and `setImmediate` forms. Each has a non-empty-scan guard, as the census and `test/unit/ethersV5PatternsAbsent.test.ts` do.
+  - Precedent: `test/unit/codeQuality.test.ts` (INFRA-01, whole-`src/` scan in the unit project). The researcher confirms that the AC-37 standing gate (no test reads a named `src/` file) accepts a whole-tree scan, as it does for that precedent.
+  - Note: ARCHITECTURE.md R-ENV also allowed `chain/registry.ts` to read `process.env`. The SPEC (AC-26) tightened that to `src/config/` only.
+
+### Mid-phase bugs (operator, 2026-12-15)
+- **D-13 (carried from Phase 26 D-11, with fixes before the fork run):** Operator's answer: "Carry D-11, before fork (Recommended)".
+  - **Capital bugs** stay D-STOP-THE-LINE (NAC-2): escalated at once, never fixed inside a move, split or break-up commit. One may spawn a decimal phase.
+  - **During the phase:** for a non-capital bug in `src/`, the executor records a finding with an ID and a committed test that proves the bug, following the project's RED-proof convention so the suite stays green. Then it continues, with no stop and no grading question.
+  - **After the final wave gate:** the findings go to the operator in one batch. For each card the operator rules either:
+    - fix it now, in its own `behavior(27-findings)` commit citing the card, test first; or
+    - assign it to a later phase.
+  - After any fix lands, the gate runs once more.
+  - All of this comes **before** the operator fork run, so one fork run covers the final code commit (AC-50).
+  - This amends AC-10 and the SPEC Constraints "Behavior" line. Allowed `behavior:` commits are those citing OD-63, the poll-overlap ruling or AUD-API-012, plus operator-ruled `behavior(27-findings)` commits each citing its card. None is ever inside a move, split or break-up commit.
+  - **Reversibility:** reversible.
+
+### Claude's Discretion
+- The config accessor style (for example one typed `get('KEY')` that reads and parses `process.env` on every call) and the shape for chain-prefixed keys. Bound: AC-30 (a per-call key stays per-call; boot-time reads move into `init()`; precedence shell → `.env` → default; `.env` loads once).
+- The init order, and whether the bot and the scripts share one init sequence. Bound: NAC-6 (single-instance lock before anything stateful, carried from `test/unit/mainEntry.test.ts`), AC-25 (preflight reads a probe copy and never migrates) and today's boot order (AUD-BUY-038 pins).
+- How the pure-move and split checks are built: an AST statement-hash multiset with counts, a comment-text multiset, D-04's await count, how a commit is classified as move or split alongside `check:commits`, and where they live (the `scripts/check-*.ts` pattern).
+- The size-check implementation. The SPEC's numbers were measured with ESLint `max-lines` / `max-lines-per-function` using `skipComments` and `skipBlankLines`. The gate must count the way AC-11 and AC-13 define, and the planner states how a blank line inside a multi-line template is counted, so the gate and the SPEC's measurement agree.
+- How a money-path function's closures that share mutable state are split (a per-call state object or parameters and return values), within AC-17, AC-18, D-03 and D-04.
+- The disposables registry API and location. ARCHITECTURE.md §6.2 suggests `infra/concurrency/timerRegistry` plus an `app` lifecycle. Bound: AC-40 to AC-42.
+- How the dashboard broadcast reads the exit monitor's latest price (AUD-API-012) within the approved matrix (`api/` is a leaf; §4.1 lets it import the `exit` barrel).
+- The order of moves inside the planner's waves.
+
+### Traceability edits this phase makes
+- `27-SPEC.md`:
+  - AC-10 and the Constraints "Behavior" line: D-13 adds operator-ruled `behavior(27-findings)` commits, each citing its card.
+  - AC-43: D-10 places the single matrix checkpoint before the first move, with an operator stop for an unforeseen forbidden edge.
+- ROADMAP Operator Decision Index: the OD-12 row is ruled "decompose" (SPEC). The OD-63 card is recorded decided (option `typed-schema`; implementation per D-05 to D-07).
+- `package.json`: `zod` 4.6.7, exact, in `dependencies` (D-07).
+
+</decisions>
+
+<canonical_refs>
+## Canonical References
+
+**Downstream agents MUST read these before planning or implementing.**
+
+### Phase scope and locked requirements
+- `.planning/phases/27-domain-restructure-runtime-seams/27-SPEC.md`: locked requirements, MUST read before planning. Its Background was measured on `main` at 7ef48257.
+- `.planning/ROADMAP.md` §Phase 27: goal, success criteria, wave guidance, conventions (D-NONCE-AUTHORITY-ALL, D-ROLLBACK, D-STOP-THE-LINE, D-ENV-EXAMPLE), operator decisions (OD-12, the poll-overlap card).
+- `.planning/ROADMAP.md` §Operator Decision Index: the OD-12 row to update (ruled: decompose).
+- `.planning/REQUIREMENTS.md`: STRUCT-01 to STRUCT-06, QUAL-04, QUAL-05.
+
+### Architecture research (the placement and matrix starting point)
+- `.planning/research/ARCHITECTURE.md` §2.3 (target structure and rationale), §3 (file-by-file move/split map, which predates the Phase 24 modules), §4.1 (allowed-dependency matrix and the R-SIGN, R-PRIVATE-SNIPE, R-API-LEAF, R-NO-CYCLES and R-ENV rules), §4.2 (tooling sketch for dependency-cruiser and the size rules), §5 Patterns 1–5, §6.2 (timer registry), §6.3 (shutdown ordering), §6.4 (nonce lock), §6.5 (exit mutex), §6.8 (boot and resume ordering), §9 (anti-patterns: no shims, no fixing while moving).
+
+### Decision cards
+- `.planning/audit/decisions/OD-63.json`: the env contract card (option `typed-schema`), to be recorded decided. D-05 to D-07 are the implementation.
+- OD-12 and the poll-overlap card (ROADMAP candidate #21) have no card file yet. The SPEC scope records both as decided in `.planning/audit/decisions/`.
+- D-13 finding cards go in `.planning/audit/decisions/`.
+
+### Prior decisions and precedent
+- `.planning/phases/26-toolchain-esm/26-CONTEXT.md`: D-01/D-02 (process), D-07 (the start command is Node 26's `node.exe` by full path; this phase changes the file to `src/app/main.ts`), D-11 (the mid-phase bug rule D-13 carries), D-18 (exact-version approval precedent for D-07).
+- `.planning/phases/25-behavior-neutral-cleanup-dependencies/25-CONTEXT.md`: D-03 (`LOG_LEVEL` keeps today's behavior), D-09 (one `.dependency-cruiser.cjs` behind `check:cycles`, `tsPreCompilationDeps: true`, dynamic imports count), D-11 (env-free scripts stay env-free).
+- `.planning/phases/24-capital-safety-fixes/24-CONTEXT.md`: D-33 (OD-38, the skip-while-in-flight rule the poll-overlap ruling extends), D-52 (AUD-BUY-038 boot ordering), D-120 (process cuts).
+
+### Code the decisions touch
+- `src/utils/nonceAuthority.ts:913` `withNonceLock`, `:156` `NonceLockTicket` (D-03 token).
+- `src/utils/exitManager.ts:69` `tryAcquireSellLock`, `:77` `sellLockHolder`, `:89` `releaseSellLock`, `SellLockRelease` hand-off (D-03 token).
+- `src/exitEngine.ts:3424` `fullSellLocked` (722 lines; closures such as `nonClosing` capture its locals), `:3298` and `:3377` its two callers.
+- `src/utils/db.ts:39` the module-level open, 38 exports (D-08). `src/utils/dbPath.ts:32` `resolveDbPath` with its Vitest branch (D-09).
+- `src/utils/envNumber.ts`: `EnvNumberSpec`, `ChainEnvNumberSpec`, `EnvRuleKey`, `ENV_NUMBER_SPECS`, `CHAIN_ENV_NUMBER_SPECS`, `ENV_RULE_KEYS`, `CROSS_KEY_RULES`, `EnvNumberError`, `EnvRuleError`, `isSecretSettingName` (D-05, D-06).
+- `src/env/loadEnv.ts`, `src/env/loadLegacyLogOrder.ts`, `src/config.ts:533-557` (presence-only list, `ETH_RPC_URL || ALCHEMY_URL!`).
+- `.dependency-cruiser.cjs` (one `no-circular` rule today).
+- `scripts/check-signing-census.ts` (type-aware scan pattern for D-12) and the other `scripts/check-*.ts` gates.
+- `test/unit/codeQuality.test.ts`, `test/unit/ethersV5PatternsAbsent.test.ts` (whole-`src/` scan precedent, D-12).
+- `test/unit/envExampleSpecs.test.ts`, `test/unit/envExampleReadSync.test.ts` (`.env.example` sync, D-05).
+- `vitest.config.ts` (per-project `setupFiles`), `test/rails/setup.cjs`, `test/realpath/harness/setup.ts` (D-09).
+- `test/unit/mainEntry.test.ts` (NAC-6), `test/realpath/ordering/boot.test.ts` (AUD-BUY-038 pins, AC-47).
+- `.github/workflows/test.yml` (CI steps; `test:unit` is blocking).
+
+### External sources behind decisions
+- zod 4.6.7 error customization, https://github.com/colinhacks/zod/blob/v4.6.7/packages/docs/content/error-customization.mdx: per-schema `error` functions and `reportInput` default off (D-05, D-06).
+- `npm view zod` (2026-12-15): 4.6.7 latest, published 2026-10-12, no runtime dependencies (D-07).
+
+</canonical_refs>
+
+<code_context>
+## Existing Code Insights
+
+### Reusable Assets
+- `src/utils/envNumber.ts`: the typed spec data and D-19 parsers. The data carries into the zod schema (D-05), and the error classes' wording is reproduced by zod `error` functions (D-06).
+- `NonceLockTicket` (`nonceAuthority.ts:156`): an existing typed object passed through lock options, a model for the D-03 token.
+- `scripts/check-signing-census.ts`: a type-aware whole-tree scan with a non-empty guard and a floor. It's the model for D-12's AST tests and for the pure-move and split checks.
+- `scripts/check-vi-mock-paths.ts` (`check:vi-mock`): resolves every `vi.mock` specifier, the per-commit gate for move commits.
+- `test/unit/codeQuality.test.ts`: whole-`src/` scan inside the unit project (D-12 precedent).
+- `registerSingleton` (`src/guards/singleton.ts`): the only allowed import-time action (AC-21).
+
+### Established Patterns
+- Behavior-neutral commits are proved by equal recordings plus `check:commits`. Only a `behavior:` commit citing a real ID may change a recording (D-13 extends the allowed IDs).
+- State modules own state and export accessors plus `_resetForTesting` (ARCHITECTURE.md Pattern 2). 14 `_…ForTesting` seams exist in 8 `src/` files today.
+- Safety-critical edges are static imports, never callbacks registered at startup (Pattern 3). Partial compositions such as `scripts/deliberate-buy.ts` must still get every guard.
+- Operator-run steps get one-line commands. Agents never read `data/` or the real `.env`. Node 26.15.0 is run by absolute path.
+
+### Integration Points
+- `src/main.ts` takes the single-instance lock, then loads `src/bot.ts`. `app/main.ts` replaces both (AC-19, NAC-6).
+- 556 `vi.mock`/`vi.doMock` calls name a `src/` path, and 149 test and script files import `src/` by path. Every move updates them in the same commit (AC-7).
+- 211 test files import `db`, `riskManager`, `exitEngine` or `bot` (D-09's shared setup serves them).
+- CI already runs `test:unit`, `test:integration`, `test:realpath`, `check:recordings-compared`, `check:vi-mock`, `check:realpath-mocks`, `check:census`, `check:commits`, `typecheck` and `check:smoke`. Phase 27 adds only the file-size, function-size and dependency-cruiser steps.
+
+</code_context>
+
+<specifics>
+## Specific Ideas
+
+- Lock safety must be structural, not a comment or a convention: a helper that can be called without its caller's lock should fail to compile and fail dependency-cruiser (D-03).
+- A refusal keeps today's words, so the recordings keep proving that only the intended OD-63 changes happened (D-06).
+- Nothing moves twice: the operator approves where every file goes before the first move (D-10).
+- Bugs keep getting fixed in this milestone without blurring the restructure's neutrality proof, and one fork run covers the final code (D-13).
+
+</specifics>
+
+<deferred>
+## Deferred Ideas
+
+None. The discussion stayed within phase scope.
+
+</deferred>
+
+---
+
+*Phase: 27-domain-restructure-runtime-seams*
+*Context gathered: 2026-12-15*
