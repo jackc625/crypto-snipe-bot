@@ -158,8 +158,8 @@ describe('Two-stage SIGINT — single force-exit path (Test 4)', () => {
         const rejectionBefore = process.listeners('unhandledRejection');
         // Plan 24-07 (D-63): and its uncaughtException handler.
         const uncaughtBefore = process.listeners('uncaughtException');
-        let addedSigint: NodeJS.SignalsListener[] = [];
-        let addedSigterm: NodeJS.SignalsListener[] = [];
+        let addedSigint: typeof sigintBefore = [];
+        let addedSigterm: typeof sigtermBefore = [];
         try {
             // The knob is read when the handler is installed, so it is set before the boot.
             process.env.SIGINT_GRACE_MS = '1234';
