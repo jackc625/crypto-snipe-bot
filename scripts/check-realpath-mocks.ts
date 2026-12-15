@@ -906,6 +906,8 @@ interface ConfigSelfTestCase {
     project?: string;
     /** The realpath project's keys beside its test key, as source text. */
     projectKeys: string;
+    /** Root config keys beside the root test key, as source text (none when absent). */
+    rootKeys?: string;
     /** Expected problem kinds, in order; [] means the config must pass. */
     expect: RealpathViolationKind[];
 }
@@ -934,12 +936,19 @@ export function configSelfTestCases(): ConfigSelfTestCase[] {
             projectKeys: "extends: true, resolve: { alias: [], conditions: ['require'] },",
             expect: ['config-alias', 'config-alias'],
         },
+        {
+            id: 'config-root-resolve-refused',
+            what: 'any root resolve key is refused, as on the project: extends: true hands it to the realpath project (26-REVIEW WR-02)',
+            rootKeys: "resolve: { conditions: ['require'] },",
+            projectKeys: 'extends: true,',
+            expect: ['config-alias'],
+        },
     ];
 }
 
 /** One case's config file, as vitest.config.ts is laid out. */
 export function configSelfTestSource(c: ConfigSelfTestCase): string {
-    return `import path from 'path';\nimport { defineConfig } from 'vitest/config';\nexport default defineConfig({\n    test: { projects: [{ ${c.projectKeys} test: { name: '${c.project ?? 'realpath'}', include: ['test/realpath/**/*.test.ts'] } }] },\n});\n`;
+    return `import path from 'path';\nimport { defineConfig } from 'vitest/config';\nexport default defineConfig({\n    ${c.rootKeys ?? ''}test: { projects: [{ ${c.projectKeys} test: { name: '${c.project ?? 'realpath'}', include: ['test/realpath/**/*.test.ts'] } }] },\n});\n`;
 }
 
 function runSelfTest(io: Io): number {

@@ -64,6 +64,7 @@ describe('AC-02 real-path mock-list gate', () => {
     it('every config self-test case gives exactly its expected problems: the ethers alias is refused (AC-40)', () => {
         const cases = configSelfTestCases();
         expect(cases.map((c) => c.id)).toContain('config-ethers-alias-refused');
+        expect(cases.map((c) => c.id)).toContain('config-root-resolve-refused');
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'realpath-mock-gate-config-'));
         try {
             for (const c of cases) {
