@@ -48,7 +48,114 @@ created: "2026-12-15"
 
 ## Per-Task Verification Map
 
-The planner fills this table task by task. Requirement-level map, from RESEARCH:
+Task-level map (filled at planning, 2026-12-15; gate plans 27-09, 27-22 and 27-33 update the Status column from each SUMMARY):
+
+| Task ID | Plan | Wave | Requirements | Type | Automated Command (after the Node PATH export) | Status |
+|---------|------|------|--------------|------|------------------------------------------------|--------|
+| 27-01-T1 | 27-01 | 1 | STRUCT-06, QUAL-04, QUAL-05 | tracer | `node .planning/audit/tools/check.ts --stage triage && node -e "const c=require('./.planning/audit/decisions/OD-12.json'); if(c.status!=='decided'\|\|…` | ⬜ pending |
+| 27-01-T2 | 27-01 | 1 | STRUCT-06, QUAL-04, QUAL-05 | auto | `node .planning/audit/tools/check.ts --stage triage && node -e "for (const [f,o] of [['OD-80','skip-in-flight'],['OD-63','typed-schema']]) { const c…` | ⬜ pending |
+| 27-01-T3 | 27-01 | 1 | STRUCT-06, QUAL-04, QUAL-05 | auto | `node .planning/audit/tools/check.ts --self-test && node .planning/audit/tools/check.ts --stage triage` | ⬜ pending |
+| 27-02-T1 | 27-02 | 1 | STRUCT-02, STRUCT-05, STRUCT-06 | tracer | `node node_modules/vitest/vitest.mjs run --project unit test/unit/checkSizesGate.test.ts && { node scripts/check-sizes.ts --files > "$TEMP/27-02-fil…` | ⬜ pending |
+| 27-02-T2 | 27-02 | 1 | STRUCT-02, STRUCT-05, STRUCT-06 | auto | `node node_modules/vitest/vitest.mjs run --project unit test/unit/checkDepsGate.test.ts && npm run check:deps` | ⬜ pending |
+| 27-02-T3 | 27-02 | 1 | STRUCT-02, STRUCT-05, STRUCT-06 | auto | `bash -n .planning/phases/27-domain-restructure-runtime-seams/gate/wave-gate.sh && node -e "const b=require('./.planning/phases/27-domain-restructur…` | ⬜ pending |
+| 27-03-T1 | 27-03 | 2 | STRUCT-03, STRUCT-06 | tracer | `node node_modules/vitest/vitest.mjs run --project unit test/unit/restructureCommitGate.test.ts` | ⬜ pending |
+| 27-03-T2 | 27-03 | 2 | STRUCT-03, STRUCT-06 | auto | `node node_modules/vitest/vitest.mjs run --project unit test/unit/restructureCommitGate.test.ts` | ⬜ pending |
+| 27-03-T3 | 27-03 | 2 | STRUCT-03, STRUCT-06 | auto | `node node_modules/vitest/vitest.mjs run --project unit test/unit/moveModuleCodemod.test.ts && out=$(node scripts/move-module.ts src/utils/logger.ts…` | ⬜ pending |
+| 27-04-T1 | 27-04 | 3 | STRUCT-01, STRUCT-05 | tracer | `P=.planning/phases/27-domain-restructure-runtime-seams/27-PLACEMENT.md; test -f "$P" && files=$(git ls-files 'src/*.ts') && missing=$(while read -r…` | ⬜ pending |
+| 27-04-T2 | 27-04 | 3 | STRUCT-01, STRUCT-05 | checkpoint:decision | `operator checkpoint (manual)` | ⬜ pending |
+| 27-04-T3 | 27-04 | 3 | STRUCT-01, STRUCT-05 | auto | `grep -q "Approved by the operator on" .planning/phases/27-domain-restructure-runtime-seams/27-PLACEMENT.md && grep -q "^- \*\*D-27 " .planning/phas…` | ⬜ pending |
+| 27-05-T1 | 27-05 | 4 | STRUCT-01, STRUCT-03 | tracer | `test ! -e src/utils/logger.ts && test -f src/infra/logger.ts && node scripts/check-restructure-commit.ts --plan 27-05 && npm run typecheck && npm r…` | ⬜ pending |
+| 27-05-T2 | 27-05 | 4 | STRUCT-01, STRUCT-03 | auto | `for f in src/utils/notifier.ts src/api/ws/broadcaster.ts src/utils/abis.ts src/utils/withTimeout.ts src/utils/boundedRequest.ts src/utils/amounts.t…` | ⬜ pending |
+| 27-05-T3 | 27-05 | 4 | STRUCT-01, STRUCT-03 | auto | `for f in src/utils/nonceAuthority.ts src/utils/exitManager.ts src/utils/db.ts src/utils/dbPath.ts src/utils/dbSchema.ts src/utils/dbUpgrade.ts src/…` | ⬜ pending |
+| 27-06-T1 | 27-06 | 5 | STRUCT-01, STRUCT-03 | tracer | `test ! -e src/env && test ! -e src/utils/envNumber.ts && test ! -e src/config.ts && node scripts/check-restructure-commit.ts --plan 27-06 && npm ru…` | ⬜ pending |
+| 27-06-T2 | 27-06 | 5 | STRUCT-01, STRUCT-03 | auto | `for f in src/chainRegistry.ts src/chainStop.ts src/riskManager.ts src/utils/honeypot src/utils/safetyProviders src/utils/tokenSafety.ts src/utils/n…` | ⬜ pending |
+| 27-06-T3 | 27-06 | 5 | STRUCT-01, STRUCT-03 | auto | `for f in src/utils/txManager.ts src/utils/txSettle.ts src/utils/privateApproval.ts src/utils/receiptDecoder.ts src/utils/walletNonceScan.ts src/uti…` | ⬜ pending |
+| 27-07-T1 | 27-07 | 6 | STRUCT-02, STRUCT-03 | tracer | `node scripts/check-restructure-commit.ts --plan 27-07 && npm run typecheck && npm run check:vi-mock && node node_modules/vitest/vitest.mjs run --pr…` | ⬜ pending |
+| 27-07-T2 | 27-07 | 6 | STRUCT-02, STRUCT-03 | auto | `node scripts/check-restructure-commit.ts --plan 27-07 && npm run typecheck && npm run check:vi-mock && node node_modules/vitest/vitest.mjs run --pr…` | ⬜ pending |
+| 27-07-T3 | 27-07 | 6 | STRUCT-02, STRUCT-03 | auto | `node scripts/check-restructure-commit.ts --plan 27-07 && npm run typecheck && npm run check:vi-mock && node node_modules/vitest/vitest.mjs run --pr…` | ⬜ pending |
+| 27-08-T1 | 27-08 | 7 | STRUCT-02, STRUCT-03 | tracer | `node scripts/check-restructure-commit.ts --plan 27-08 && npm run typecheck && npm run check:vi-mock && npm run check:census && node node_modules/vi…` | ⬜ pending |
+| 27-08-T2 | 27-08 | 7 | STRUCT-02, STRUCT-03 | auto | `node scripts/check-restructure-commit.ts --plan 27-08 && npm run typecheck && npm run check:vi-mock && npm run check:census && node node_modules/vi…` | ⬜ pending |
+| 27-08-T3 | 27-08 | 7 | STRUCT-02, STRUCT-03 | auto | `node scripts/check-restructure-commit.ts --plan 27-08 && npm run typecheck && npm run check:vi-mock && node node_modules/vitest/vitest.mjs run --pr…` | ⬜ pending |
+| 27-09-T1 | 27-09 | 8 | STRUCT-01, STRUCT-03 | tracer | `grep -x 'GATE_FAIL=0' "$TEMP/27-W1.log" && node -e "const r=require('./.planning/phases/27-domain-restructure-runtime-seams/W1-GATE-RESULT.json'); …` | ⬜ pending |
+| 27-09-T2 | 27-09 | 8 | STRUCT-01, STRUCT-03 | auto | `grep -q "wave_0_complete: true" .planning/phases/27-domain-restructure-runtime-seams/27-VALIDATION.md && grep -q "27-09" .planning/phases/27-domain…` | ⬜ pending |
+| 27-10-T1 | 27-10 | 9 | STRUCT-01, STRUCT-02, STRUCT-03 | tracer | `test ! -e src/exitEngine.ts && test -f src/exit/index.ts && node scripts/check-restructure-commit.ts --plan 27-10 && npm run typecheck && npm run c…` | ⬜ pending |
+| 27-10-T2 | 27-10 | 9 | STRUCT-01, STRUCT-02, STRUCT-03 | auto | `node scripts/check-restructure-commit.ts --plan 27-10 && npm run typecheck && npm run check:vi-mock && npm run check:census && node node_modules/vi…` | ⬜ pending |
+| 27-10-T3 | 27-10 | 9 | STRUCT-01, STRUCT-02, STRUCT-03 | auto | `node scripts/check-restructure-commit.ts --plan 27-10 && npm run typecheck && npm run check:vi-mock && npm run check:census && node node_modules/vi…` | ⬜ pending |
+| 27-11-T1 | 27-11 | 10 | STRUCT-01, STRUCT-02, STRUCT-03 | tracer | `test -f src/anti-rug/index.ts && node scripts/check-restructure-commit.ts --plan 27-11 && npm run typecheck && npm run check:vi-mock && node node_m…` | ⬜ pending |
+| 27-11-T2 | 27-11 | 10 | STRUCT-01, STRUCT-02, STRUCT-03 | auto | `node scripts/check-restructure-commit.ts --plan 27-11 && npm run typecheck && npm run check:vi-mock && node node_modules/vitest/vitest.mjs run --pr…` | ⬜ pending |
+| 27-11-T3 | 27-11 | 10 | STRUCT-01, STRUCT-02, STRUCT-03 | auto | `test ! -e src/preflight.ts && test ! -e src/telegramListener.ts && test ! -e src/alphaDrop.ts && test ! -e src/newTokenAlert.ts && node scripts/che…` | ⬜ pending |
+| 27-12-T1 | 27-12 | 11 | STRUCT-01, STRUCT-02, STRUCT-03 | tracer | `node scripts/check-restructure-commit.ts --plan 27-12 && npm run typecheck && npm run check:vi-mock && npm run check:census && node node_modules/vi…` | ⬜ pending |
+| 27-12-T2 | 27-12 | 11 | STRUCT-01, STRUCT-02, STRUCT-03 | auto | `node scripts/check-restructure-commit.ts --plan 27-12 && npm run typecheck && npm run check:vi-mock && npm run check:census && node node_modules/vi…` | ⬜ pending |
+| 27-12-T3 | 27-12 | 11 | STRUCT-01, STRUCT-02, STRUCT-03 | auto | `node scripts/check-restructure-commit.ts --plan 27-12 && npm run typecheck && npm run check:vi-mock && node node_modules/vitest/vitest.mjs run --pr…` | ⬜ pending |
+| 27-13-T1 | 27-13 | 12 | STRUCT-01, STRUCT-02, STRUCT-03, STRUCT-04 | tracer | `test ! -e src/main.ts && test -f src/app/main.ts && grep -q '"start": "node src/app/main.ts"' package.json && node scripts/check-restructure-commit…` | ⬜ pending |
+| 27-13-T2 | 27-13 | 12 | STRUCT-01, STRUCT-02, STRUCT-03, STRUCT-04 | auto | `test ! -e src/guards/directEntry.ts && test ! -e test/integration/directEntryGuard.test.ts && npm run typecheck && npm run check:vi-mock && node no…` | ⬜ pending |
+| 27-13-T3 | 27-13 | 12 | STRUCT-01, STRUCT-02, STRUCT-03, STRUCT-04 | auto | `test ! -e src/bot.ts && test -z "$(git ls-files src/utils src/guards src/env)" && node scripts/check-restructure-commit.ts --plan 27-13 && npm run …` | ⬜ pending |
+| 27-14-T1 | 27-14 | 13 | STRUCT-01, STRUCT-05 | tracer | `node node_modules/vitest/vitest.mjs run --project unit test/unit/domainLayout.test.ts` | ⬜ pending |
+| 27-14-T2 | 27-14 | 13 | STRUCT-01, STRUCT-05 | auto | `npm run check:deps && npm run check:census && node scripts/check-signing-census.ts --self-test && node node_modules/vitest/vitest.mjs run --project…` | ⬜ pending |
+| 27-14-T3 | 27-14 | 13 | STRUCT-01, STRUCT-05 | auto | `grep -x 'GATE_FAIL=0' "$TEMP/27-W2.log" && node -e "const r=require('./.planning/phases/27-domain-restructure-runtime-seams/W2-GATE-RESULT.json'); …` | ⬜ pending |
+| 27-15-T1 | 27-15 | 14 | QUAL-04, STRUCT-02 | tracer | `node -e "const p=require('./package.json'); if(p.dependencies.zod!=='4.6.7') process.exit(1)" && npm run typecheck && node node_modules/vitest/vite…` | ⬜ pending |
+| 27-15-T2 | 27-15 | 14 | QUAL-04, STRUCT-02 | auto | `npm run typecheck && node node_modules/vitest/vitest.mjs run --project unit test/unit/config/schemaParity.test.ts test/unit/envNumber.test.ts test/…` | ⬜ pending |
+| 27-15-T3 | 27-15 | 14 | QUAL-04, STRUCT-02 | auto | `npm run typecheck && node node_modules/vitest/vitest.mjs run --project unit test/unit/config test/unit/envExampleSpecs.test.ts test/unit/envExample…` | ⬜ pending |
+| 27-16-T1 | 27-16 | 15 | QUAL-04 | tracer | `npm run typecheck && node node_modules/vitest/vitest.mjs run --project unit --project integration test/unit/config/readTiming.test.ts test/unit/db.…` | ⬜ pending |
+| 27-16-T2 | 27-16 | 15 | QUAL-04 | auto | `npm run typecheck && node node_modules/vitest/vitest.mjs run --project unit test/unit/envBan.test.ts test/unit/config test/unit/telegramListener.te…` | ⬜ pending |
+| 27-16-T3 | 27-16 | 15 | QUAL-04 | auto | `npm run typecheck && node node_modules/vitest/vitest.mjs run --project unit --project integration test/unit/envBan.test.ts test/unit/env/entryEnvFi…` | ⬜ pending |
+| 27-17-T1 | 27-17 | 16 | QUAL-04 | tracer | `node node_modules/vitest/vitest.mjs run --project unit test/unit/config/od63Rules.test.ts && node node_modules/vitest/vitest.mjs run --project real…` | ⬜ pending |
+| 27-17-T2 | 27-17 | 16 | QUAL-04 | auto | `node node_modules/vitest/vitest.mjs run --project unit test/unit/config test/unit/envBan.test.ts && node node_modules/vitest/vitest.mjs run --proje…` | ⬜ pending |
+| 27-17-T3 | 27-17 | 16 | QUAL-04 | auto | `npm run typecheck && npm run check:vi-mock && node node_modules/vitest/vitest.mjs run --project unit --project integration test/unit/envExampleSpec…` | ⬜ pending |
+| 27-18-T1 | 27-18 | 17 | STRUCT-04 | tracer | `npm run typecheck && node node_modules/vitest/vitest.mjs run --project unit --project integration test/unit/initGuards.test.ts test/unit/mainEntry.…` | ⬜ pending |
+| 27-18-T2 | 27-18 | 17 | STRUCT-04 | auto | `npm run typecheck && npm run check:vi-mock && node node_modules/vitest/vitest.mjs run --project unit --project integration test/unit/initGuards.tes…` | ⬜ pending |
+| 27-19-T1 | 27-19 | 18 | STRUCT-04, QUAL-04 | tracer | `test ! -e src/config/load.ts && test ! -e src/config/loadLegacyLogOrder.ts && npm run typecheck && node node_modules/vitest/vitest.mjs run --projec…` | ⬜ pending |
+| 27-19-T2 | 27-19 | 18 | STRUCT-04, QUAL-04 | auto | `npm run typecheck && npm run check:vi-mock && node node_modules/vitest/vitest.mjs run --project unit --project integration test/unit/initGuards.tes…` | ⬜ pending |
+| 27-19-T3 | 27-19 | 18 | STRUCT-04, QUAL-04 | auto | `node node_modules/vitest/vitest.mjs run --project unit --project integration test/integration/importSideEffects.test.ts test/unit/initGuards.test.t…` | ⬜ pending |
+| 27-20-T1 | 27-20 | 19 | QUAL-05 | tracer | `npm run typecheck && node node_modules/vitest/vitest.mjs run --project unit test/unit/infra/timers.test.ts test/unit/bot/twoStageSigint.test.ts && …` | ⬜ pending |
+| 27-20-T2 | 27-20 | 19 | QUAL-05 | auto | `npm run typecheck && node node_modules/vitest/vitest.mjs run --project unit --project integration test/unit/exitEngine test/unit/anti-rug test/unit…` | ⬜ pending |
+| 27-20-T3 | 27-20 | 19 | QUAL-05 | auto | `node node_modules/vitest/vitest.mjs run --project unit test/unit/timerBan.test.ts` | ⬜ pending |
+| 27-21-T1 | 27-21 | 20 | QUAL-05 | tracer | `node node_modules/vitest/vitest.mjs run --project unit test/unit/app/periodicChecks.test.ts && node node_modules/vitest/vitest.mjs run --project re…` | ⬜ pending |
+| 27-21-T2 | 27-21 | 20 | QUAL-05 | auto | `node node_modules/vitest/vitest.mjs run --project unit --project integration test/unit/app/periodicChecks.test.ts test/unit/timerBan.test.ts test/u…` | ⬜ pending |
+| 27-21-T3 | 27-21 | 20 | QUAL-05 | auto | `node node_modules/vitest/vitest.mjs run --project unit --project integration test/unit/api/broadcastQuotes.test.ts test/unit/positionsHelper.test.t…` | ⬜ pending |
+| 27-22-T1 | 27-22 | 21 | STRUCT-04, QUAL-04, QUAL-05 | tracer | `grep -x 'GATE_FAIL=0' "$TEMP/27-W3.log" && node -e "const r=require('./.planning/phases/27-domain-restructure-runtime-seams/W3-GATE-RESULT.json'); …` | ⬜ pending |
+| 27-22-T2 | 27-22 | 21 | STRUCT-04, QUAL-04, QUAL-05 | auto | `grep -q "27-22" .planning/phases/27-domain-restructure-runtime-seams/27-VALIDATION.md && grep -q "shutdownTimers" .planning/phases/27-domain-restru…` | ⬜ pending |
+| 27-23-T1 | 27-23 | 22 | STRUCT-06 | tracer | `npm run typecheck && npm run check:census && node node_modules/vitest/vitest.mjs run --project unit test/unit/infra/lockTokens.test.ts test/unit/bo…` | ⬜ pending |
+| 27-23-T2 | 27-23 | 22 | STRUCT-06 | auto | `P=.planning/phases/27-domain-restructure-runtime-seams/27-MONEY-PATH.md; test -f "$P" && for f in fullSellLocked settleUnderLock submitWithReconcil…` | ⬜ pending |
+| 27-23-T3 | 27-23 | 22 | STRUCT-06 | checkpoint:decision | `operator checkpoint (manual)` | ⬜ pending |
+| 27-24-T1 | 27-24 | 23 | STRUCT-06 | tracer | `node node_modules/vitest/vitest.mjs run --project realpath test/realpath/characterization && npm run check:realpath-mocks && npm run check:commits` | ⬜ pending |
+| 27-24-T2 | 27-24 | 23 | STRUCT-06 | auto | `node node_modules/vitest/vitest.mjs run --project realpath test/realpath/characterization && npm run check:realpath-mocks && npm run check:commits` | ⬜ pending |
+| 27-24-T3 | 27-24 | 23 | STRUCT-06 | auto | `node node_modules/vitest/vitest.mjs run --project realpath test/realpath/characterization test/realpath/ordering && npm run check:realpath-mocks &&…` | ⬜ pending |
+| 27-25-T1 | 27-25 | 24 | STRUCT-06, STRUCT-02 | tracer | `node scripts/check-restructure-commit.ts --plan 27-25 && npm run typecheck && node node_modules/vitest/vitest.mjs run --project unit --project inte…` | ⬜ pending |
+| 27-25-T2 | 27-25 | 24 | STRUCT-06, STRUCT-02 | auto | `node scripts/check-restructure-commit.ts --plan 27-25 && npm run typecheck && node node_modules/vitest/vitest.mjs run --project unit --project inte…` | ⬜ pending |
+| 27-25-T3 | 27-25 | 24 | STRUCT-06, STRUCT-02 | auto | `node scripts/check-restructure-commit.ts --plan 27-25 && npm run typecheck && node node_modules/vitest/vitest.mjs run --project unit --project inte…` | ⬜ pending |
+| 27-26-T1 | 27-26 | 25 | STRUCT-02, STRUCT-06 | tracer | `node scripts/check-restructure-commit.ts --plan 27-26 && npm run typecheck && npm run check:deps && node node_modules/vitest/vitest.mjs run --proje…` | ⬜ pending |
+| 27-26-T2 | 27-26 | 25 | STRUCT-02, STRUCT-06 | auto | `node scripts/check-restructure-commit.ts --plan 27-26 && npm run typecheck && npm run check:deps && npm run check:census && node node_modules/vites…` | ⬜ pending |
+| 27-26-T3 | 27-26 | 25 | STRUCT-02, STRUCT-06 | auto | `node scripts/check-restructure-commit.ts --plan 27-26 && npm run typecheck && npm run check:deps && npm run check:census && node node_modules/vites…` | ⬜ pending |
+| 27-27-T1 | 27-27 | 26 | STRUCT-06, STRUCT-02 | tracer | `node scripts/check-restructure-commit.ts --plan 27-27 && npm run typecheck && npm run check:deps && npm run check:census && node node_modules/vites…` | ⬜ pending |
+| 27-27-T2 | 27-27 | 26 | STRUCT-06, STRUCT-02 | auto | `node scripts/check-restructure-commit.ts --plan 27-27 && npm run typecheck && npm run check:deps && npm run check:census && node node_modules/vites…` | ⬜ pending |
+| 27-27-T3 | 27-27 | 26 | STRUCT-06, STRUCT-02 | auto | `node scripts/check-restructure-commit.ts --plan 27-27 && npm run typecheck && npm run check:deps && { node scripts/check-sizes.ts --files > "$TEMP/…` | ⬜ pending |
+| 27-28-T1 | 27-28 | 27 | STRUCT-06, STRUCT-02 | tracer | `node scripts/check-restructure-commit.ts --plan 27-28 && npm run typecheck && npm run check:deps && npm run check:census && node node_modules/vites…` | ⬜ pending |
+| 27-28-T2 | 27-28 | 27 | STRUCT-06, STRUCT-02 | auto | `node scripts/check-restructure-commit.ts --plan 27-28 && npm run typecheck && npm run check:deps && npm run check:census && node node_modules/vites…` | ⬜ pending |
+| 27-28-T3 | 27-28 | 27 | STRUCT-06, STRUCT-02 | auto | `node scripts/check-restructure-commit.ts --plan 27-28 && npm run typecheck && npm run check:deps && npm run check:census && node node_modules/vites…` | ⬜ pending |
+| 27-29-T1 | 27-29 | 28 | STRUCT-06, STRUCT-02 | tracer | `node scripts/check-restructure-commit.ts --plan 27-29 && npm run typecheck && npm run check:deps && npm run check:census && node node_modules/vites…` | ⬜ pending |
+| 27-29-T2 | 27-29 | 28 | STRUCT-06, STRUCT-02 | auto | `node scripts/check-restructure-commit.ts --plan 27-29 && npm run typecheck && npm run check:deps && npm run check:census && node node_modules/vites…` | ⬜ pending |
+| 27-29-T3 | 27-29 | 28 | STRUCT-06, STRUCT-02 | auto | `node scripts/check-restructure-commit.ts --plan 27-29 && npm run check:deps && { node scripts/check-sizes.ts --files > "$TEMP/27-29-files.txt"; ! g…` | ⬜ pending |
+| 27-30-T1 | 27-30 | 29 | STRUCT-06, STRUCT-02 | tracer | `node scripts/check-restructure-commit.ts --plan 27-30 && npm run typecheck && npm run check:deps && npm run check:census && node node_modules/vites…` | ⬜ pending |
+| 27-30-T2 | 27-30 | 29 | STRUCT-06, STRUCT-02 | auto | `node scripts/check-restructure-commit.ts --plan 27-30 && npm run typecheck && npm run check:deps && npm run check:census && node node_modules/vites…` | ⬜ pending |
+| 27-30-T3 | 27-30 | 29 | STRUCT-06, STRUCT-02 | auto | `node scripts/check-restructure-commit.ts --plan 27-30 && npm run check:deps && { node scripts/check-sizes.ts --files > "$TEMP/27-30-files.txt"; ! g…` | ⬜ pending |
+| 27-31-T1 | 27-31 | 30 | STRUCT-06 | tracer | `node scripts/check-restructure-commit.ts --plan 27-31 && npm run typecheck && npm run check:deps && node node_modules/vitest/vitest.mjs run --proje…` | ⬜ pending |
+| 27-31-T2 | 27-31 | 30 | STRUCT-06 | auto | `node scripts/check-restructure-commit.ts --plan 27-31 && npm run typecheck && npm run check:deps && npm run check:census && node node_modules/vites…` | ⬜ pending |
+| 27-31-T3 | 27-31 | 30 | STRUCT-06 | auto | `node scripts/check-restructure-commit.ts --plan 27-31 && npm run typecheck && npm run check:deps && npm run check:census && node node_modules/vites…` | ⬜ pending |
+| 27-32-T1 | 27-32 | 31 | STRUCT-06, STRUCT-05, STRUCT-02 | tracer | `node scripts/check-restructure-commit.ts --plan 27-32 && npm run typecheck && npm run check:deps && npm run check:census && node node_modules/vites…` | ⬜ pending |
+| 27-32-T2 | 27-32 | 31 | STRUCT-06, STRUCT-05, STRUCT-02 | auto | `node scripts/check-restructure-commit.ts --plan 27-32 && npm run typecheck && npm run check:deps && npm run check:census && node node_modules/vites…` | ⬜ pending |
+| 27-32-T3 | 27-32 | 31 | STRUCT-06, STRUCT-05, STRUCT-02 | auto | `node scripts/check-restructure-commit.ts --plan 27-32 && npm run typecheck && npm run check:deps && npm run check:census && node node_modules/vites…` | ⬜ pending |
+| 27-33-T1 | 27-33 | 32 | STRUCT-02, STRUCT-06 | tracer | `npm run check:sizes -- --files && npm run check:sizes -- --functions && npm run format:check && grep -q "check:sizes -- --files" .github/workflows/…` | ⬜ pending |
+| 27-33-T2 | 27-33 | 32 | STRUCT-02, STRUCT-06 | auto | `grep -x 'GATE_FAIL=0' "$TEMP/27-W4.log" && node -e "const r=require('./.planning/phases/27-domain-restructure-runtime-seams/W4-GATE-RESULT.json'); …` | ⬜ pending |
+| 27-33-T3 | 27-33 | 32 | STRUCT-02, STRUCT-06 | auto | `grep -q "27-33" .planning/phases/27-domain-restructure-runtime-seams/27-VALIDATION.md` | ⬜ pending |
+| 27-34-T1 | 27-34 | 33 | STRUCT-03, STRUCT-06 | tracer | `test -f .planning/phases/27-domain-restructure-runtime-seams/27-FINDINGS.md && node .planning/audit/tools/check.ts --stage triage` | ⬜ pending |
+| 27-34-T2 | 27-34 | 33 | STRUCT-03, STRUCT-06 | checkpoint:decision | `operator checkpoint (manual)` | ⬜ pending |
+| 27-34-T3 | 27-34 | 33 | STRUCT-03, STRUCT-06 | auto | `node .planning/audit/tools/check.ts --stage triage && npm run check:commits && { test ! -f "$TEMP/27-W4R.log" \|\| grep -x 'GATE_FAIL=0' "$TEMP/27-W4…` | ⬜ pending |
+| 27-35-T1 | 27-35 | 34 | STRUCT-01, STRUCT-02, STRUCT-03, STRUCT-04, STRUCT-05, STRUCT-06, QUAL-04, QUAL-05 | tracer | `npm run typecheck && npm run check:vi-mock && grep -q "initSetup" vitest.config.ts && node -e "const r=require('./.planning/phases/27-domain-restru…` | ⬜ pending |
+| 27-35-T2 | 27-35 | 34 | STRUCT-01, STRUCT-02, STRUCT-03, STRUCT-04, STRUCT-05, STRUCT-06, QUAL-04, QUAL-05 | checkpoint:human-action | `operator checkpoint (manual)` | ⬜ pending |
+| 27-35-T3 | 27-35 | 34 | STRUCT-01, STRUCT-02, STRUCT-03, STRUCT-04, STRUCT-05, STRUCT-06, QUAL-04, QUAL-05 | auto | `node -e "const r=require('./.planning/phases/27-domain-restructure-runtime-seams/27-FORK-RESULTS.json'); if(r.failed!==0\|\|!(r.passed>0)\|\|r.data_unt…` | ⬜ pending |
+
+Requirement-level map, from RESEARCH:
 
 | Requirement | Behavior | Test Type | Automated Command | File Exists | Status |
 |-------------|----------|-----------|-------------------|-------------|--------|
@@ -66,7 +173,7 @@ The planner fills this table task by task. Requirement-level map, from RESEARCH:
 | QUAL-04 | env recordings equal (AC-32) | realpath | `… --project realpath test/realpath/env/envMatrix.test.ts` | ✅ (harness change first, Pitfall 9) | ⬜ pending |
 | QUAL-05 | timer ban + async-interval ban, incl. `() => void fn()` (AC-40/36; D-18) | unit (AST) | `… --project unit test/unit/timerBan.test.ts` | ❌ W0 | ⬜ pending |
 | QUAL-05 | skip / finally / drop for the four loops (AC-33–35; D-18), NAC-9 hung RPC | unit (fake timers) | `… --project unit test/unit/app/periodicChecks.test.ts` | ❌ W0 | ⬜ pending |
-| QUAL-05 | zero live timers after shutdown, registry live count, backstop excluded by name (AC-41/42; D-17) | integration (child) | `… --project integration test/integration/shutdownTimers.test.ts` | ❌ W0 | ⬜ pending |
+| QUAL-05 | zero live timers after shutdown, registry live count, backstop excluded by name (AC-41/42; D-17) | realpath (harness boot) | `… --project realpath test/realpath/shutdownTimers.test.ts` | ❌ W0 | ⬜ pending |
 | AC-47–49 | invariant tests unchanged; census ≥17 | existing | `npm run check:census` + the ordering and identity tests | ✅ | ⬜ pending |
 
 `…` = `export PATH="/c/Users/jackc/AppData/Local/nvm/v26.15.0:$PATH"; node node_modules/vitest/vitest.mjs run`
