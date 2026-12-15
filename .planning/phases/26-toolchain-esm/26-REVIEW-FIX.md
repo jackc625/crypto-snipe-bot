@@ -59,6 +59,15 @@ None of the three sites uses a form NAC-06's list bans.
 **Commit:** 97cc69dc
 `priceAtAction` is `'0'` again, which is type-correct and stores the same text as before the phase. `harnessCapture` and `AUD-TX-037` pass, 26/26. `npm run typecheck` exits 0.
 
+## Gate after the fixes
+
+`bash .planning/phases/26-toolchain-esm/gate/wave-gate.sh W2 <outdir outside the repo>` ran once at 8a213ee9 (Node v26.15.0, 03:59:42Z to 04:17:49Z): `GATE_FAIL=0`, all 17 steps exit 0. It serves as D-11's "gate runs once more" and as the phase regression gate.
+- Full railed suite: 479 files, 2,709 passed, 0 failed, 0 skipped. Verdict `untouched`, ledger ok, run `vpu-20261215T035956-27916-97fc6b`. Against W2 (07a3ba10: 477 files, 2,702 tests), the 2 new files and 7 new tests are `test/unit/ci/actionPins.test.ts` (26-15, 6) and `test/unit/startCommandText.test.ts` (WR-03, 1).
+- Recordings compared: `RESULT PASS (tracked 158, compared 158)`. Commit taxonomy: `RESULT PASS`, which includes `ac5bc48d` citing OD-79.
+- `check.ts --stage triage` and `--stage phase24 --through-wave D`: both `RESULT PASS`, fail=0 pending=0 warn=0.
+- `npm run check:smoke`: 39 of 39 entries. Signing census: 17 sites, floor 17, 0 problems.
+- typecheck, realpath-mocks, vi-mock paths, format:check, knip and check:cycles all exit 0, and the code folders are clean.
+
 ## Skipped Issues
 
 None.
