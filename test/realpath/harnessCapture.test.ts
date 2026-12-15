@@ -281,7 +281,7 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
             amountIn: '1',
             amountOut: '2',
             gasCost: '0',
-            priceAtAction: null,
+            priceAtAction: '0',
             status: 'pending',
             poolType: 'v2',
             feeTier: null,
