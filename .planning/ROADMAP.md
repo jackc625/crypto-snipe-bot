@@ -722,8 +722,8 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 | OD-1 | OpenZeppelin version | **Resolved (operator, 2026-11-06):** pin 5.4.0 until Phase 30, then bump to latest there with the redeploy (Wave 2). |
 | OD-2 | Flashbots library replacement | Decided at scoping (replace; DEPS-05). Interim `overrides` from Phase 25. Client design reconfirmed before Phase 29 Wave 2. |
 | OD-3 | axios → native `fetch` | Phase 25 (default: keep axios 1.21; DEPS-F1) |
-| OD-4 | Inline `eslint-disable` policy | Before Phase 26 Wave 2 |
-| OD-5 | `require-await` policy | Before Phase 26 Wave 2 |
+| OD-4 | Inline `eslint-disable` policy | **Ruled in Phase 26 (SPEC R2 and interview round 2, D-09, D-10; no card, D-19):** in `src/` inline config is off and unused directives are reported; a rule that clashes with a deliberate fail-closed guard is handled only by a config-level exception with a written reason, never by deleting the guard. In `test/`, `scripts/` and `dashboard/src` an inline disable is allowed only with a written reason (`// eslint-disable-next-line <rule> -- <reason>`), unused directives reported as in `src/` (D-09). D-10 exception: the plain-JS files in lint scope get only the untyped rules (typescript-eslint `disableTypeChecked` for `**/*.{cjs,mjs,js}`), because typed rules need `allowJs`, which the SPEC leaves to Phase 28. |
+| OD-5 | `require-await` policy | **Ruled in Phase 26 (SPEC R2 and interview round 2; no card, D-19):** `require-await` is off in the config with the written reason "async marks the rejection channel"; `async` is never stripped where callers use `.catch`. |
 | OD-6 | Floating-promise / `unhandledRejection` policy | Phase 24 discussion (before Wave A) |
 | OD-7 | ESM for the bot | Decided at scoping; the stay-CommonJS fallback is re-ruled only if Phase 26 hits a blocker |
 | OD-8 | Dashboard scope | Before Phase 29 Wave 3 |
@@ -741,7 +741,7 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 | OD-20 | Typed contract bindings approach | Before Phase 28 Wave 1 |
 | OD-21 | Track `ignition/deployments/` in git | Phase 22 Wave 1, after the backup verifies |
 | OD-22 | Deployer key out of `.env` (keystore) | Before Phase 30 Wave 1 |
-| OD-23 | Strictness target and coverage floors | Phase 26 (target); Phase 28 (`noUncheckedIndexedAccess`, type-coverage, floors) |
+| OD-23 | Strictness target and coverage floors | **Target ruled in Phase 26 (D-03; no card, D-19):** `strictTypeChecked`, with typescript-eslint pinned to an exact version. Phase 28 keeps the rest: `noUncheckedIndexedAccess`, type-coverage and the coverage floors. |
 | OD-24 | Stryker mutation-testing scope | Before Phase 28 Wave 3 |
 | OD-25 | Risk defaults and other inventory thresholds | Surfaced in Phase 22; ruled in the Phase 24 discussion if anything is to change |
 

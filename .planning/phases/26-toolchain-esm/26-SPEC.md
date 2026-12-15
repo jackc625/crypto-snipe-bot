@@ -80,6 +80,7 @@ Measured on `main` at 154e85a8 (2026-12-10), after Phase 25 merged:
      - A by-rule and by-file baseline is committed.
      - CI prints the counts and fails only on an ESLint crash or config error.
      - The rulings are recorded in the Decision Index and in cards.
+       - *Note, D-19 (26-CONTEXT):* no decision card files for OD-4, OD-5, OD-23 or the D-10 exception. The rulings are recorded as rows in the ROADMAP Operator Decision Index, and as short notes in this SPEC where a ruling changed it.
      - No lint-driven code change touches `src/` in this phase.
    - Acceptance: AC-08..AC-14, NAC-04, NAC-05.
 
@@ -101,6 +102,7 @@ Measured on `main` at 154e85a8 (2026-12-10), after Phase 25 merged:
      - The `typescript` package name resolves to the TS 6 alias, used only by compiler-API consumers: typescript-eslint, dependency-cruiser, knip, the `scripts/` AST gates, the AST source tests and `.planning/audit/tools/`.
      - The TS 6 compiler also reports zero errors on root.
      - A tracked note says to remove the alias when typescript-eslint supports TS 7 (TOOL-F1, issue #12518).
+       - *Note, D-15 (26-CONTEXT):* keep both compilers: TypeScript 7 for the type-check gate, the TypeScript 6 alias for lint and the compiler-API consumers. typescript-eslint 8.76.0 still declares `typescript >=4.8.4 <6.1.0`, and its TypeScript 7 support is an opt-in experimental mode that needs the unreleased 7.1. The tracked issue is #10940 (open); #12518 is closed and points there.
      - `check.ts --stage phase24` passes with no proof record or hash changed.
    - Acceptance: AC-20..AC-24, NAC-07.
 
@@ -149,6 +151,7 @@ Measured on `main` at 154e85a8 (2026-12-10), after Phase 25 merged:
    - Current: npx/ts-node swallowed Ctrl+C on Windows with Git Bash. The operator stops the bot by force-killing its PID.
    - Target:
      - A test entry point installs the real two-stage handler without loading `src/bot.ts` or any trading module. It is started the same way `npm start` starts the bot (an npm script running `node <file>.ts` with the same flags).
+       - *Note, D-07 (26-CONTEXT), conditional on the Ctrl+C proof:* if `npm start` fails the proof in Git Bash or PowerShell, the documented start command in both shells becomes Node 26's `node.exe` by full path running `src/main.ts`, this entry is then started the way that command starts the bot, and the proof is re-run in both shells under that command. `npm start` stays in `package.json` as `node src/main.ts`, so R5 and AC-26 are unchanged, but the docs say not to use it for real runs. If `npm start` passes in both shells, this requirement stands as written. Plan 26-13 records the outcome.
      - In each shell, one Ctrl+C produces exactly one stage-1 line and no force-exit. The process exits by itself, the prompt returns, and no node process is left.
      - The operator runs it and the results are recorded.
      - The two-stage logic is unchanged.
@@ -158,6 +161,7 @@ Measured on `main` at 154e85a8 (2026-12-10), after Phase 25 merged:
     - Current: README, `docs/DEVELOPMENT.md`, `docs/GETTING-STARTED.md`, `docs/operations/going-live.md`, `anti-rug-rollout.md`, `src/main.ts` and STATE operating notes name `npx ts-node` / `npm start` via ts-node.
     - Target:
       - The same plan updates the runbook, docs, `package.json` scripts, src comments and the STATE operating notes: start, stop, deliberate buy and the Node 26 path.
+        - *Note, D-07 (26-CONTEXT), conditional on the Ctrl+C proof:* the command these references name is the one the proof leaves: `npm start` if it passes in both shells, as written. If `npm start` fails the proof in Git Bash or PowerShell, the documented start command in both shells becomes Node 26's `node.exe` by full path running `src/main.ts` — Git Bash: `C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/main.ts`; PowerShell: `& "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/main.ts` — and the deliberate-buy command changes the same way (`… src/main.ts --deliberate-buy --chain <chain> --token <0x…> --amount <eth>`). `npm start` then stays in `package.json`, but the docs say not to use it for real runs. Plan 26-13 records the outcome.
       - The stop note names the proven Ctrl+C.
       - `git grep ts-node`, excluding `contracts/` and `.planning/`, returns only an explicit allow-list with reasons.
       - Each documented command is one line, given for Git Bash and PowerShell where they differ.
@@ -177,6 +181,7 @@ Measured on `main` at 154e85a8 (2026-12-10), after Phase 25 merged:
     - Current: Phase 23 tooling exists (`check:commits`, `check:recordings-compared`, `check:census`, the mock gates, knip, `check:cycles`).
     - Target:
       - No `behavior:` commit.
+        - *Note, D-11 (26-CONTEXT):* amended to: no `behavior:` commit except operator-ruled finding fixes, each on a card, never inside a toolchain commit, and all after the final toolchain gate. The recordings-equal proof of the toolchain change therefore covers only toolchain commits. Capital bugs stay D-STOP-THE-LINE: escalated at once and never fixed inside a toolchain commit.
       - Recordings compare byte-equal at every wave gate, and a difference is investigated, never re-recorded.
       - The census count and lock status are unchanged.
       - Each existing gate passes, scans a non-zero file count and still fails on its violating fixture.
@@ -207,6 +212,7 @@ Measured on `main` at 154e85a8 (2026-12-10), after Phase 25 merged:
 
 **Out of scope:**
 - `contracts/` ts-node, TypeScript, `@types/node` and Hardhat: Phase 30 (HH-02..HH-05). Phase 26 touches `contracts/` only through CI pins, and IN-33's contracts half is re-owned to Phase 30.
+  - *Note, D-14 (26-CONTEXT):* one more `contracts/` change: `contracts/scripts/deploy-honeypot-checker.ts` stops importing `../../src/utils/logger` and creates its own pino logger with the same settings (level from `LOG_LEVEL` or `info`, ISO time, no base fields, the same `module` child field), because with `"type": "module"` at the root its deploy command fails with `ERR_REQUIRE_ESM`. Nothing else under `contracts/` changes except CI pins in the workflow, and the deploy logic is untouched. The ban on contract deploys until Phase 30 stands; nobody runs a deploy to test this change.
 - Domain moves, `src/utils/` removal, the 400-line gate, dependency-cruiser architecture rules, side-effect-free imports with `init()`, the single config module: Phase 27.
 - Lint burn-down to zero, `noUncheckedIndexedAccess`, the type-coverage ratchet, lefthook (TOOL-08), the mechanism-mock rewrite, unused test locals, the IN-95 registry rename: Phase 28. Phase 26 configures lint; it changes no code for lint.
 - Type-checking `.cjs`/`.js` files (`allowJs`/`checkJs`): not required by TOOL-04; Phase 28 may add it.
@@ -251,6 +257,7 @@ Measured on `main` at 154e85a8 (2026-12-10), after Phase 25 merged:
 - [ ] AC-12: Lint error and warning counts by rule and by file are committed as the Phase 26 lint baseline.
 - [ ] AC-13: CI runs lint and prints the counts. Rule violations (ESLint exit 1) leave the build passing; an ESLint crash or config error (exit 2) fails it.
 - [ ] AC-14: OD-4, OD-5 and the OD-23 strictness target (`strictTypeChecked`) are recorded as ruled in the ROADMAP Operator Decision Index and in decision cards.
+  - *Note, D-19 (26-CONTEXT):* amended: no decision card files for OD-4, OD-5, OD-23 or the D-10 exception. The rulings are recorded as rows in the ROADMAP Operator Decision Index, and as short notes in this SPEC where a ruling changed it. Finding IDs under D-11 are unaffected.
 
 **R3: Root tsconfig**
 - [ ] AC-15: The root has one tsconfig with `module` and `moduleResolution` `nodenext`, `strict`, `erasableSyntaxOnly` and `verbatimModuleSyntax`, including `src/`, `test/` and `scripts/`. `tsconfig.bot.json` and `tsconfig.fork24.json` are deleted, and nothing (CI included) references them.
@@ -264,15 +271,19 @@ Measured on `main` at 154e85a8 (2026-12-10), after Phase 25 merged:
 - [ ] AC-21: The `typescript` package name resolves to the TS 6 alias. typescript-eslint, dependency-cruiser, knip, the `scripts/` AST gates, the AST source tests and `.planning/audit/tools/` run on it, and nothing else uses TS 6.
 - [ ] AC-22: The TS 6 compiler also reports zero errors on the root program.
 - [ ] AC-23: REQUIREMENTS TOOL-F1 and `docs/DEVELOPMENT.md` record removing the alias once typescript-eslint supports TypeScript 7 (issue #12518).
+  - *Note, D-15 (26-CONTEXT):* the removal note names issue #10940 (open); #12518 is closed and points there. Both compilers stay until then.
 - [ ] AC-24: `check.ts --stage phase24` passes after the switch. No existing proof record or hash changed; only new assertion-edit records were added, for type fixes that touch proof call text.
 
 **R5: ESM and type stripping**
 - [ ] AC-25: `package.json` has `"type": "module"`. ts-node is absent from the root `package.json` and lockfile, and root `npm ls ts-node` is empty.
 - [ ] AC-26: `npm start` runs `node src/main.ts`. Every `package.json` script and the CI mythril gate run their `.ts` target with plain `node`: no ts-node, tsx, `--import`, `--loader` or `-r`.
 - [ ] AC-27: `spawnRailedChild` accepts only plain `node <file>.ts` children and still refuses `-r`, `--import` and `--loader`. The SAFE rails' RED tests (process lock, singleton guards, DB guards, vi.mock gate) pass with children started that way.
+  - *Note, D-17 (3) (26-CONTEXT), reading:* test children that load no bot code stay as they are, including `childProbe.cjs` and `ledgerPidReuseProbe.cjs`, which test the CommonJS rail itself. Children that load `src/` or register ts-node become `.ts` files. Every `-r`, `--import` and `--loader` is still refused.
 - [ ] AC-28: Under real Node, `src/main.ts`'s env loader evaluates first, and no stateful module (config, db, logger, notifier, bot) evaluates before the process lock is taken. This is shown by a real-Node import-order probe, not Vitest.
+  - *Note, D-17 (4) (26-CONTEXT), reading:* the Node version check runs first, then the env loader. No stateful module loads before the lock.
 - [ ] AC-29: The four tracked `.planning` orchestrator `.js` helpers still run under `type: module` (renamed `.cjs` or shown ESM-safe).
 - [ ] AC-30: `contracts/` still installs, type-checks and compiles on its own ts-node and Hardhat 2. Its files are unchanged except CI pin edits in the workflow.
+  - *Note, D-14 (26-CONTEXT):* amended: `contracts/scripts/deploy-honeypot-checker.ts` also changes. It stops importing `../../src/utils/logger` and creates its own pino logger with the same settings (level from `LOG_LEVEL` or `info`, ISO time, no base fields, the same `module` child field). The deploy logic is untouched, and the command keeps its `npx ts-node` form, so the places that name it go on AC-49's allow-list with this reason. The ban on contract deploys until Phase 30 stands; nobody runs a deploy to test this change.
 
 **R6: Import smoke**
 - [ ] AC-31: A real-Node smoke script (not Vitest) imports `src/main.ts`, `src/bot.ts`, every `package.json` script target and every `scripts/*.ts` outside `scripts/lib/`. Each runs in its own fresh process, with its own temp dir and `DB_PATH` and the inert test env.
@@ -296,14 +307,20 @@ Measured on `main` at 154e85a8 (2026-12-10), after Phase 25 merged:
 
 **R9: Ctrl+C**
 - [ ] AC-45: A test entry point installs the real two-stage SIGINT handler without importing `src/bot.ts` or any trading module. It is started the way `npm start` starts the bot: an npm script running `node <file>.ts` with the same node flags.
+  - *Note, D-07 (26-CONTEXT), conditional on the Ctrl+C proof:* if `npm start` fails the proof in Git Bash or PowerShell, the documented start command in both shells becomes Node 26's `node.exe` by full path running `src/main.ts`, and this entry is then started the way that documented command starts the bot. If `npm start` passes in both shells, AC-45 stands as written. Plan 26-13 records the outcome.
 - [ ] AC-46: In Git Bash and in PowerShell, one Ctrl+C produces exactly one stage-1 line ("Graceful shutdown begun (two-stage SIGINT)") and no force-exit (no exit 130, no second-signal line). The process exits by itself, the prompt returns, and a process listing shows no leftover node process. The operator's results are recorded.
+  - *Note, D-06 (26-CONTEXT), pass rule:* the proof passes only if the prompt returns after the bot process has exited. A prompt that returns while the bot is still in stage 1 fails the proof, even if the bot exits on its own later.
+  - *Note, D-07 (26-CONTEXT), conditional on the Ctrl+C proof:* if `npm start` fails the proof in Git Bash or PowerShell, the proof is re-run in both shells under D-07's direct node command. If `npm start` passes in both shells, AC-46 stands as written. Plan 26-13 records the outcome.
 - [ ] AC-47: The two-stage state machine's logic (grace period, force-exit on a second signal) is unchanged: a verbatim move is allowed, its function body is identical, and its existing tests pass unedited.
+  - *Note, D-17 (2) (26-CONTEXT), reading:* "unedited" means no change to assertions, titles or setup in the two-stage shutdown tests. Their import paths and the two type errors at lines 169-170 may change.
 
 **R10: Docs**
 - [ ] AC-48: The plan that changes the start command also updates `docs/operations/*.md`, `README.md`, `docs/DEVELOPMENT.md`, `docs/GETTING-STARTED.md`, `package.json` scripts, src comments that name the old command, and the STATE.md operating notes (start, stop, deliberate buy, Node 26 path).
+  - *Note, D-07 (26-CONTEXT), conditional on the Ctrl+C proof:* the documented command these places carry is `npm start` if it passes the proof in both shells. If it fails in Git Bash or PowerShell, the documented start command in both shells becomes Node 26's `node.exe` by full path running `src/main.ts`, the deliberate-buy command changes the same way, and the docs say not to use `npm start` for real runs. Plan 26-13 records the outcome.
 - [ ] AC-49: `git grep -n ts-node`, excluding `contracts/` and `.planning/`, returns only an explicit allow-list, each entry with its reason.
 - [ ] AC-50: Each documented operator command is a single line, given for Git Bash and PowerShell where they differ.
 - [ ] AC-51: STATE's stop instruction names the proven single Ctrl+C.
+  - *Note, D-07 (26-CONTEXT), conditional on the Ctrl+C proof:* the proven Ctrl+C is the one under the command the proof leaves documented: `npm start` if it passes in both shells, otherwise D-07's direct node command. Plan 26-13 records the outcome.
 
 **R11: CI**
 - [ ] AC-52: Every `uses:` in `.github/workflows/` is pinned to a 40-character commit SHA with a trailing `# vX.Y.Z` comment, and the SHA is the commit that tag points to at pin time. A check fails on any `uses:` not pinned that way.
@@ -313,6 +330,7 @@ Measured on `main` at 154e85a8 (2026-12-10), after Phase 25 merged:
 
 **R12: Behavior-neutral proof**
 - [ ] AC-56: No commit in the phase has a `behavior:` subject, and `check:commits` passes.
+  - *Note, D-11 (26-CONTEXT):* amended to: no `behavior:` commit except operator-ruled finding fixes, each on a card, never inside a toolchain commit, and all after the final toolchain gate. After any such fix lands, the gate runs once more.
 - [ ] AC-57: A full realpath run at each wave gate compares every recording byte-equal, and `check:recordings-compared` passes. Any difference, including a path that became a `file://` URL in a logged stack, is investigated as a trace difference.
 - [ ] AC-58: The signing census count and per-site lock status are unchanged. `check:census` passes, including `--check-floor-history`.
 - [ ] AC-59: Each existing gate (`check:vi-mock`, `check:realpath-mocks`, `check:census`, `check:commits`, `check:recordings-compared`, knip, `check:cycles`) passes, reports a non-zero scanned-file count, and fails on its violating fixture.
@@ -320,6 +338,7 @@ Measured on `main` at 154e85a8 (2026-12-10), after Phase 25 merged:
 
 **R13: Node floor**
 - [ ] AC-61: `npm start` and `node src/main.ts` on Node below 26.15.0 refuse before the process lock or any stateful module loads, with a message naming 26.15.0 and a non-zero exit. On 26.15.0 and above they proceed. This is proven by a test of the check with versions below, at and above the floor, plus a real-Node probe showing it runs before the lock.
+  - *Note, D-17 (1) (26-CONTEXT), reading:* Node older than 22.18 can't open a `.ts` file, so it refuses to start with Node's own error and a non-zero exit, without naming 26.15.0. From 22.18 up to the floor, the bot's own message names 26.15.0.
 
 **Negative criteria (must-NOT, from the prohibition probe)**
 - [ ] NAC-01: No test is deleted, newly skipped (`.skip`, `.skipIf`, `.todo`) or moved out of a project's include to make the suite pass under Vitest 5 or ESM.
@@ -327,7 +346,9 @@ Measured on `main` at 154e85a8 (2026-12-10), after Phase 25 merged:
 - [ ] NAC-03: No SAFE rail or existing gate is weakened, bypassed or given a new exemption to make the toolchain work.
 - [ ] NAC-04: No lint autofix or lint-driven code change touches `src/` in this phase.
 - [ ] NAC-05: No `strictTypeChecked` rule is turned off or downgraded beyond the recorded OD-4/OD-5 exceptions. The effective config (`--print-config`) differs from the preset only by those.
+  - *Note, OD-4 with D-09, OD-5 and D-10 (26-CONTEXT):* the allowed differences are three. OD-4: inline config is off in `src/`, and unused directives are reported; in `test/`, `scripts/` and `dashboard/src` an inline `eslint-disable` comment is allowed only with a written reason (`// eslint-disable-next-line <rule> -- <reason>`), with unused directives reported there as in `src/` (D-09). OD-5: `require-await` is off with its written reason. D-10: the plain-JS files in lint scope get only the untyped rules, via typescript-eslint's `disableTypeChecked` for `**/*.{cjs,mjs,js}`, a written config exception because typed rules need `allowJs`, which this SPEC leaves to Phase 28.
 - [ ] NAC-06: No type error is resolved by adding `@ts-ignore`, `@ts-nocheck`, `@ts-expect-error`, `as any` or `as unknown as`, or by excluding files beyond the listed fixtures.
+  - *Note, D-16 (26-CONTEXT), reading:* one `paths` entry in the root tsconfig points the type checker at one set of `ethers` typings for both builds. It is not a cast or a suppression, and Node ignores it at run time. It carries a comment with the reason and the removal point: Phase 29 (DEPS-05), when the Flashbots library is replaced. No other `paths` entry is covered by this ruling.
 - [ ] NAC-07: No Phase 24 proof record or hash is edited or regenerated.
 - [ ] NAC-08: No ts-node, tsx, loader or register path (`--import`, `--loader`, `-r`) remains as a start command or fallback in the root package, scripts, test harness or CI.
 - [ ] NAC-09: No module load is wrapped in a catch that lets the process continue after a failed import.
@@ -446,12 +467,19 @@ Canon referrals (not minted here): action-SHA authenticity and least-privilege t
 | Must-NOT probe | Seed Closer | 17 prohibitions | Accepted as drafted |
 
 Defaults set by Claude, not operator answers (the planner may question them):
+*Note, D-03, D-04 and D-11 (26-CONTEXT):* D-03 and D-04 turn five of these defaults into operator rulings, and D-11 amends the sixth.
 - `dashboard/src` is in lint scope, because Phase 28 SC1 lints `dashboard/` to zero.
+  - *Note, D-04 (1):* operator ruling.
 - The dashboard keeps `bundler` resolution (Vite-bundled browser code).
+  - *Note, D-04 (2):* operator ruling.
 - The dashboard is type-checked by the root TS 7 compiler, while its own TypeScript dependency waits for Phase 29.
+  - *Note, D-04 (3):* operator ruling.
 - Zero `behavior:` commits, from the roadmap's "trading behavior is unchanged".
+  - *Note, D-11:* amended to: no `behavior:` commit except operator-ruled finding fixes, each on a card, never inside a toolchain commit, and all after the final toolchain gate.
 - The count baseline is Vitest 4 at the phase-start commit.
+  - *Note, D-04 (4):* operator ruling.
 - The OD-23 target is `strictTypeChecked`, per TOOL-02.
+  - *Note, D-03 (OD-23 target):* operator ruling. typescript-eslint is pinned to an exact version, because its docs say the strict configs are not stable under semver. `noUncheckedIndexedAccess`, type-coverage and the coverage floors stay with Phase 28.
 
 ---
 
