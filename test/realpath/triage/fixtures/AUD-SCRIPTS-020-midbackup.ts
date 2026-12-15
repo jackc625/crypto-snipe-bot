@@ -1,15 +1,15 @@
 // test/realpath/triage/fixtures/AUD-SCRIPTS-020-midbackup.ts
 // Phase 24 plan 24-31 Task 2 (AUD-SCRIPTS-020, 24-REVIEW.md CR-27, D-636, claim (d)): db:upgrade run
-// as test/integration/fixtures/dbUpgradeChild.ts runs it (the VITEST refusal, then a require of
-// scripts/db-upgrade.ts, which runs main() and ends the process with the script's own exit code),
+// as test/integration/fixtures/dbUpgradeChild.ts runs it (the VITEST refusal, then a load of
+// scripts/db-upgrade.ts and its runCli(), which ends the process with the script's own exit code),
 // paused right after its backup so a test can start another process while the upgrade is between the
 // backup and its upgrade transaction. Not a test file. Started only through the railed spawner as
-// `node <ts-node bin> --transpile-only <this file> <pauseFile> <resumeFile> <script arguments...>`; it
+// `node <this file> <pauseFile> <resumeFile> <script arguments...>`; it
 // loads no child_process and starts no process (test/unit/rails/spawnSites.test.ts): the test starts
 // every process.
 //
 // <pauseFile> and <resumeFile> are this fixture's own arguments and are removed from process.argv
-// before the require, so the script sees only its own arguments. fs.writeSync is wrapped with a
+// before the load, so the script sees only its own arguments. fs.writeSync is wrapped with a
 // pass-through: when the script writes its `backup: <folder> (verified)` line to fd 1 (written after
 // the backup's build and verify runs and before runUpgradeTransaction), the wrapper writes the line,
 // creates <pauseFile> and blocks (Atomics.wait polling, at most 120 s, else FIXTURE_SETUP_ERROR and exit
@@ -17,12 +17,11 @@
 // argument, output or result of the script (its backup, its locks and the database are real), so it
 // mocks nothing; it only chooses when the script continues.
 
-import * as fsNs from 'node:fs';
+// The default import is the fs module object itself. The script's own `import * as fs` sees the wrapper
+// set on it only after syncBuiltinESMExports().
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 
-// The fs module object itself (not a compiled namespace copy), so the script's own `import * as fs`
-// sees the wrapper.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const fs = require('fs') as typeof fsNs;
 const realWriteSync = fs.writeSync;
 const PAUSE_LIMIT_MS = 120_000;
 
@@ -62,6 +61,14 @@ function pauseUntilResumed(): void {
     }
     return written;
 };
+syncBuiltinESMExports();
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-require('../../../../scripts/db-upgrade');
+async function run(): Promise<void> {
+    const { runCli } = await import('../../../../scripts/db-upgrade.ts');
+    runCli();
+}
+
+void run().catch((e) => {
+    console.error(e);
+    process.exit(1);
+});

@@ -11,7 +11,7 @@
 // Used by plan 18-05's audit job:
 //   $ mythril analyze contracts/honeypot/HoneypotChecker.sol -o json \
 //       > reports/mythril-honeypot.json
-//   $ npx ts-node scripts/check-mythril-report.ts reports/mythril-honeypot.json
+//   $ node scripts/check-mythril-report.ts reports/mythril-honeypot.json
 //
 // Behavior:
 //   - No arg                                    -> usage to stderr, exit 1
@@ -46,7 +46,7 @@ function main(): void {
     const reportPath = process.argv[2];
 
     if (!reportPath) {
-        console.error('Usage: ts-node check-mythril-report.ts <report.json>');
+        console.error('Usage: node scripts/check-mythril-report.ts <report.json>');
         process.exit(1);
     }
 
@@ -86,4 +86,9 @@ function main(): void {
     process.exit(0);
 }
 
-main();
+/** Runs this command. Importing the file runs nothing. */
+export function runCli(): void {
+    main();
+}
+
+if (import.meta.main) runCli();

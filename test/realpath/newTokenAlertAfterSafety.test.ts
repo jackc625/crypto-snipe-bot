@@ -15,8 +15,8 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedAlerts, recordedLogs } from './harness/capture';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from './harness/world';
+import { recordedAlerts, recordedLogs } from './harness/capture.ts';
+import { createScenario, stepFor, stepUntilTrue, type Scenario } from './harness/world.ts';
 
 /** The scenario's plain ERC-20 dispatcher prefix and its implemented selectors (harness/world.ts), plus setTax. */
 const DISPATCHER_PREFIX = '0x608060405234801561001057600080fd5b50600436106100a95760003560e01c';

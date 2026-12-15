@@ -26,11 +26,11 @@ import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
 import { Interface, JsonRpcProvider, Network, Wallet, ethers, parseEther } from 'ethers';
-import { FakeNode, harnessState, installSeams, labelAddress } from './harness/chain';
-import { recordedAlerts, recordedLogs, type OpEntry } from './harness/capture';
-import { runRailedChildToEnd, serveLoopback, type ChildRun } from './harness/loopback';
-import { createScenario, createTempDbFile, loadGraph, restartGraph, stepFor, stepUntil, stepUntilTrue, useFixedClock, type Scenario } from './harness/world';
-import { sendTelegramAlert } from '../../src/utils/notifier';
+import { FakeNode, harnessState, installSeams, labelAddress } from './harness/chain.ts';
+import { recordedAlerts, recordedLogs, type OpEntry } from './harness/capture.ts';
+import { runRailedChildToEnd, serveLoopback, type ChildRun } from './harness/loopback.ts';
+import { createScenario, createTempDbFile, loadGraph, restartGraph, stepFor, stepUntil, stepUntilTrue, useFixedClock, type Scenario } from './harness/world.ts';
+import { sendTelegramAlert } from '../../src/utils/notifier.ts';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -213,9 +213,9 @@ describe('realpath harness: restart on a temp-file database (plan 23-27 Task 1)'
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
         const old = sc.graph;
         // The module instances the old graph's code calls.
-        const oldLogger = (await import('../../src/utils/logger')).logger;
-        const oldNotifier = await import('../../src/utils/notifier');
-        const oldBroadcaster = await import('../../src/api/ws/broadcaster');
+        const oldLogger = (await import('../../src/utils/logger.ts')).logger;
+        const oldNotifier = await import('../../src/utils/notifier.ts');
+        const oldBroadcaster = await import('../../src/api/ws/broadcaster.ts');
         const token = '0x00000000000000000000000000000000000a0e06';
         const held = sc.node.hold('eth_blockNumber');
         const fromOld = { ran: false, dbError: '', dbOpenWhenCaught: true, retryRan: false };
@@ -279,10 +279,10 @@ describe('realpath harness: restart on a temp-file database (plan 23-27 Task 1)'
         expect(fromOld.retryRan).toBe(false);
 
         // The control: once the stop is over, logging, alerting and writing record again.
-        const newLogger = (await import('../../src/utils/logger')).logger;
+        const newLogger = (await import('../../src/utils/logger.ts')).logger;
         newLogger.info({ op: 'harness.new-graph' }, 'the new graph logs');
         expect(sc.timeline.entries.some((e) => e.kind === 'op' && e.op === 'harness.new-graph')).toBe(true);
-        await (await import('../../src/utils/notifier')).sendTelegramAlert('realpath restart: an alert from the new graph');
+        await (await import('../../src/utils/notifier.ts')).sendTelegramAlert('realpath restart: an alert from the new graph');
         await sendTelegramAlert('realpath restart: an alert from the test itself');
         expect(recordedAlerts().map((a) => a.message)).toEqual([
             'realpath restart: an alert from the new graph',
@@ -314,7 +314,6 @@ describe('realpath harness: restart on a temp-file database (plan 23-27 Task 1)'
 
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 120_000;
-const TS_NODE = ['-r', 'ts-node/register/transpile-only'];
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 
 let caseCounter = 0;
@@ -394,7 +393,7 @@ describe('realpath harness: a real child shares the database and the chain (plan
             const lb = await serveLoopback(sc.node);
             expect(sc.graph.db.prepare('SELECT count(*) AS n FROM trades').get()).toEqual({ n: 0 });
             const ledgerRunId = newCaseId('shared-db');
-            const run = await runRailedChildToEnd('node', [...TS_NODE, 'test/realpath/fixtures/sharedDbChild.ts', sc.token], {
+            const run = await runRailedChildToEnd(process.execPath, ['test/realpath/fixtures/sharedDbChild.ts', sc.token], {
                 envOverrides: { DB_PATH: file, ETH_RPC_URL: lb.httpUrl, ETH_WS_URL: lb.wsUrl },
                 timeoutMs: CHILD_TIMEOUT_MS,
                 ledgerRunId,
@@ -424,7 +423,7 @@ describe('realpath harness: a real child shares the database and the chain (plan
             const lb = await serveLoopback(sc.node);
             const other = createTempDbFile();
             const ledgerRunId = newCaseId('other-db');
-            const run = await runRailedChildToEnd('node', [...TS_NODE, 'test/realpath/fixtures/sharedDbChild.ts', sc.token], {
+            const run = await runRailedChildToEnd(process.execPath, ['test/realpath/fixtures/sharedDbChild.ts', sc.token], {
                 envOverrides: { DB_PATH: other, ETH_RPC_URL: lb.httpUrl, ETH_WS_URL: lb.wsUrl },
                 timeoutMs: CHILD_TIMEOUT_MS,
                 ledgerRunId,
@@ -470,7 +469,7 @@ describe('realpath harness: a real child shares the database and the chain (plan
             const syncTopic = V2_PAIR.getEvent('Sync')!.topicHash;
             const transferTopic = V2_PAIR.getEvent('Transfer')!.topicHash;
             const ledgerRunId = newCaseId('ws-subscribe');
-            const running = runRailedChildToEnd('node', [...TS_NODE, 'test/realpath/fixtures/wsSubscribeChild.ts', watched, syncTopic, transferTopic], {
+            const running = runRailedChildToEnd(process.execPath, ['test/realpath/fixtures/wsSubscribeChild.ts', watched, syncTopic, transferTopic], {
                 envOverrides: { ETH_RPC_URL: lb.httpUrl, ETH_WS_URL: lb.wsUrl },
                 timeoutMs: CHILD_TIMEOUT_MS,
                 ledgerRunId,

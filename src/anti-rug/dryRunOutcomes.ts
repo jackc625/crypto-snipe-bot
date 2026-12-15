@@ -21,14 +21,14 @@
 // run; once the detection is more than 24 hours old it writes { position, status: 'price-unavailable', reason }.
 // src/bot.ts runs it once at boot, after the resume, and then every DRY_RUN_OUTCOME_INTERVAL_MS.
 
-import type { ChainContext, DexConfig } from '../chainRegistry';
-import type { RugEvaluation } from './types';
-import { liveExitState, probePricePerToken } from '../exitEngine';
-import { asTradeId, positionLogFields, type PositionRef } from '../utils/positionRef';
-import { getExitState, insertDryRunEvent, selectPendingDryRunEvents, writeDryRunOutcome, getDryRunPositionFacts, type DryRunEventRow } from '../utils/db';
-import { logger } from '../utils/logger';
-import { readEnvNumber } from '../utils/envNumber';
-import { withTimeout } from '../utils/withTimeout';
+import type { ChainContext, DexConfig } from '../chainRegistry.ts';
+import type { RugEvaluation } from './types.ts';
+import { liveExitState, probePricePerToken } from '../exitEngine.ts';
+import { asTradeId, positionLogFields, type PositionRef } from '../utils/positionRef.ts';
+import { getExitState, insertDryRunEvent, selectPendingDryRunEvents, writeDryRunOutcome, getDryRunPositionFacts, type DryRunEventRow } from '../utils/db.ts';
+import { logger } from '../utils/logger.ts';
+import { readEnvNumber } from '../utils/envNumber.ts';
+import { withTimeout } from '../utils/withTimeout.ts';
 
 const log = logger.child({ module: 'antiRug:dryRunOutcomes' });
 

@@ -58,7 +58,7 @@
 //
 // Usage (Node 26 or newer, .nvmrc):
 //   npm run check:recordings-compared -- --run-id <id> | --run-log <file> | --sole-run
-//   node node_modules/ts-node/dist/bin.js scripts/check-recordings-compared.ts --self-test
+//   node scripts/check-recordings-compared.ts --self-test
 //   --self-test   every rule on throwaway repos and record folders under the OS temp folder, and the
 //                 real serializer source loaded under a temp mirror of the repo layout; the real
 //                 repository, its recordings and the real record folder are never written
@@ -67,20 +67,19 @@
 // wrong Node, no record for the judged run, an empty or broken record, no tracked recording, or a
 // git failure (a broken scan is never a pass).
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('check-recordings-compared', { exitCode: 2 });
-
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as cp from 'child_process';
 import * as crypto from 'crypto';
+import { registerHooks } from 'module';
+import { pathToFileURL } from 'url';
 
 /** A bad argument, or a run or repository the check cannot judge. Exit 2. */
 class UsageError extends Error {}
 
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 /** The recordings folder, repo-relative with a trailing slash. */
 export const RECORDINGS_PREFIX = 'test/realpath/recordings/';
 /** Must equal COMPARED_RECORD_DIRNAME in test/realpath/harness/serializer.ts (the self-test drives the real serializer and requires its record file under this name). */
@@ -603,48 +602,38 @@ interface SerializerModule {
     compareRecording(relPath: string, text: string, opts?: { dir?: string }): 'match' | 'written';
 }
 
-interface NodeModuleCtor {
-    new (id: string, parent?: unknown): { filename: string; paths: string[]; exports: unknown; _compile(code: string, filename: string): void };
-    _nodeModulePaths(dir: string): string[];
-}
-
 const SERIALIZER_REL = path.join('test', 'realpath', 'harness', 'serializer.ts');
 
+let serializerLoads = 0;
+
 /**
- * Compile the real serializer source (read from this repo) as a fresh CommonJS module whose own
- * file name sits in `mirrorRoot`, so its RECORDINGS_DIR is <mirrorRoot>/test/realpath/recordings
- * and no call can reach the real recordings. Bare imports (ethers) resolve from this repo's
- * node_modules. `import.meta.url` (the only ESM-only construct; Vitest runs the file as ESM) is
- * replaced by the module's file URL, and the self-test fails if the source no longer has that shape.
+ * Load the real serializer source (read from this repo) as a fresh ES module whose own file sits in
+ * `mirrorRoot`, so import.meta.url puts its RECORDINGS_DIR at <mirrorRoot>/test/realpath/recordings
+ * and no call can reach the real recordings (checked after the load). Its bare imports (ethers)
+ * resolve from this repo's node_modules, through a resolve hook for this one file. The copy is
+ * named .mts so Node reads it as an ES module whatever package.json lies above the temp folder, and
+ * each load has its own query string because Node never evaluates one module URL twice.
  */
-function loadSerializer(mirrorRoot: string): SerializerModule {
+async function loadSerializer(mirrorRoot: string): Promise<SerializerModule> {
     const realFile = path.join(REPO_ROOT, SERIALIZER_REL);
-    const file = path.join(mirrorRoot, SERIALIZER_REL);
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const ts = require('typescript') as typeof import('typescript');
-    const src = fs.readFileSync(realFile, 'utf8');
-    const parts = src.split('import.meta.url');
-    if (parts.length < 2) throw new Error('self-test: serializer.ts no longer uses import.meta.url; update loadSerializer');
-    const shimmed = parts.join('__csbSelfTestModuleUrl');
-    if (shimmed.includes('import.meta')) throw new Error('self-test: serializer.ts uses import.meta beyond import.meta.url; update loadSerializer');
-    const out = ts.transpileModule(shimmed, {
-        fileName: file,
-        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
-        reportDiagnostics: true,
-    });
-    if (out.diagnostics && out.diagnostics.length)
-        throw new Error(
-            `self-test: serializer.ts does not transpile: ${out.diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, ' ')).join('; ')}`,
-        );
-    const code = `"use strict";\nconst __csbSelfTestModuleUrl = require('url').pathToFileURL(__filename).href;\n${out.outputText}`;
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const NodeModule = require('module') as NodeModuleCtor;
+    const file = path.join(mirrorRoot, SERIALIZER_REL.replace(/\.ts$/, '.mts'));
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    const m = new NodeModule(file, module);
-    m.filename = file;
-    m.paths = NodeModule._nodeModulePaths(path.dirname(realFile));
-    m._compile(code, file);
-    return m.exports as SerializerModule;
+    fs.copyFileSync(realFile, file);
+    const url = `${pathToFileURL(file).href}?selftest=${++serializerLoads}`;
+    const realUrl = pathToFileURL(realFile).href;
+    const hook = registerHooks({
+        resolve: (specifier, context, nextResolve) =>
+            nextResolve(specifier, context.parentURL === url && !specifier.startsWith('.') ? { ...context, parentURL: realUrl } : context),
+    });
+    try {
+        const ser = (await import(url)) as SerializerModule;
+        const want = path.join(mirrorRoot, 'test', 'realpath', 'recordings');
+        if (path.resolve(ser.RECORDINGS_DIR) !== path.resolve(want))
+            throw new Error(`self-test: the serializer's recordings folder is ${ser.RECORDINGS_DIR}, expected ${want}; update loadSerializer`);
+        return ser;
+    } finally {
+        hook.deregister();
+    }
 }
 
 /**
@@ -709,11 +698,11 @@ function throwsWith(fn: () => unknown, re: RegExp): boolean {
     }
 }
 
-function selfTestCases(): CaseOutcome[] {
+async function selfTestCases(): Promise<CaseOutcome[]> {
     const out: CaseOutcome[] = [];
-    const caseRun = (name: string, fn: () => CaseOutcome) => {
+    const caseRun = async (name: string, fn: () => CaseOutcome | Promise<CaseOutcome>): Promise<void> => {
         try {
-            out.push(fn());
+            out.push(await fn());
         } catch (e) {
             out.push({ name, ok: false, detail: `crashed: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}` });
         }
@@ -723,11 +712,11 @@ function selfTestCases(): CaseOutcome[] {
 
     // ---- the serializer half (the real source) ----
 
-    caseRun('serializer-records-each-real-folder-call-for-the-run-in-compare-and-update-runs', () => {
+    await caseRun('serializer-records-each-real-folder-call-for-the-run-in-compare-and-update-runs', async () => {
         const name = 'serializer-records-each-real-folder-call-for-the-run-in-compare-and-update-runs';
         const m = mirror('ser-record');
         try {
-            const ser = loadSerializer(m.repo);
+            const ser = await loadSerializer(m.repo);
             const runId = 'selftest-serializer-record';
             const a = fs.readFileSync(path.join(m.rec, 'a.jsonl'), 'utf8');
             const base = fs.readFileSync(path.join(m.rec, 'env', '_baseline.json'), 'utf8');
@@ -814,12 +803,12 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('serializer-does-not-record-a-dir-override-call-against-another-folder', () => {
+    await caseRun('serializer-does-not-record-a-dir-override-call-against-another-folder', async () => {
         const name = 'serializer-does-not-record-a-dir-override-call-against-another-folder';
         const m = mirror('ser-dir');
         const other = tempRoot('ser-other');
         try {
-            const ser = loadSerializer(m.repo);
+            const ser = await loadSerializer(m.repo);
             const runId = 'selftest-serializer-dir';
             const text = '{"scenario":"x","tag":"KEEP"}\n{"submitted":[]}\n';
             fs.writeFileSync(path.join(other, 'x.jsonl'), text);
@@ -851,7 +840,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('serializer-without-a-valid-run-id-records-nothing-and-says-so-once', () => {
+    await caseRun('serializer-without-a-valid-run-id-records-nothing-and-says-so-once', async () => {
         const name = 'serializer-without-a-valid-run-id-records-nothing-and-says-so-once';
         const m = mirror('ser-norun');
         try {
@@ -863,7 +852,7 @@ function selfTestCases(): CaseOutcome[] {
                 ['empty', '', /CSB_RAIL_RUN_ID is unset in process \d+/],
                 ['invalid', '../escape', /CSB_RAIL_RUN_ID is not a valid run id in process \d+/],
             ] as const) {
-                const ser = loadSerializer(m.repo);
+                const ser = await loadSerializer(m.repo);
                 const res = withProcess(m.tmp, { CSB_RAIL_RUN_ID: id, CI: undefined, [ser.UPDATE_SWITCH]: undefined }, (stderr) => {
                     const r = [ser.compareRecording('a.jsonl', a), ser.compareRecording('env/../a.jsonl', a)];
                     return { r, stderr: [...stderr] };
@@ -886,7 +875,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('WR-28-a-mismatch-the-caller-catches-is-recorded-and-fails-here-naming-it', () => {
+    await caseRun('WR-28-a-mismatch-the-caller-catches-is-recorded-and-fails-here-naming-it', async () => {
         const name = 'WR-28-a-mismatch-the-caller-catches-is-recorded-and-fails-here-naming-it';
         const fx = new Fixture('caught');
         const tmp = tempRoot('caught-tmp');
@@ -897,7 +886,7 @@ function selfTestCases(): CaseOutcome[] {
             fx.put(`${REC}b.jsonl`, b);
             fx.commit('test: two recordings');
             // The real serializer, its recordings folder inside this git fixture.
-            const ser = loadSerializer(fx.dir);
+            const ser = await loadSerializer(fx.dir);
             const runId = 'selftest-caught-mismatch';
             withProcess(tmp, { CSB_RAIL_RUN_ID: runId, CI: undefined, [ser.UPDATE_SWITCH]: undefined }, () => {
                 ser.compareRecording('a.jsonl', a);
@@ -924,7 +913,7 @@ function selfTestCases(): CaseOutcome[] {
 
     // ---- the check half (throwaway repos and record folders) ----
 
-    caseRun('all-tracked-recordings-compared-passes-and-prints-equal-counts', () => {
+    await caseRun('all-tracked-recordings-compared-passes-and-prints-equal-counts', () => {
         const fx = standardRepo('pass');
         const root = tempRoot('pass-root');
         try {
@@ -945,7 +934,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('a-tracked-scenario-never-compared-fails-naming-it', () => {
+    await caseRun('a-tracked-scenario-never-compared-fails-naming-it', () => {
         const fx = standardRepo('scen');
         const root = tempRoot('scen-root');
         try {
@@ -963,7 +952,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('an-env-snapshot-file-never-compared-fails-naming-it', () => {
+    await caseRun('an-env-snapshot-file-never-compared-fails-naming-it', () => {
         const fx = standardRepo('env');
         const root = tempRoot('env-root');
         try {
@@ -978,7 +967,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('a-compared-path-that-git-does-not-track-fails-naming-it', () => {
+    await caseRun('a-compared-path-that-git-does-not-track-fails-naming-it', () => {
         const fx = standardRepo('untracked');
         const root = tempRoot('untracked-root');
         try {
@@ -996,7 +985,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('23-25-gap-a-test-pointed-at-a-new-recording-name-passes-the-commit-check-and-fails-here-naming-the-old-file', () => {
+    await caseRun('23-25-gap-a-test-pointed-at-a-new-recording-name-passes-the-commit-check-and-fails-here-naming-the-old-file', async () => {
         const name = '23-25-gap-a-test-pointed-at-a-new-recording-name-passes-the-commit-check-and-fails-here-naming-the-old-file';
         const fx = new Fixture('gap');
         const root = tempRoot('gap-root');
@@ -1009,8 +998,7 @@ function selfTestCases(): CaseOutcome[] {
             fx.put('test/realpath/scenarios/flashbots-v2.test.ts', "runScenario({ name: 'flashbots-v2-trailing-b', tag: 'KEEP' });\n");
             fx.put(`${REC}flashbots-v2-trailing-b.jsonl`, '{"scenario":"flashbots-v2-trailing-b","tag":"KEEP"}\n{"buy":"changed"}\n');
             const swap = fx.commit('test: compare the trailing scenario against its new recording');
-            // eslint-disable-next-line @typescript-eslint/no-require-imports
-            const taxonomy = require('./check-commit-taxonomy') as typeof import('./check-commit-taxonomy');
+            const taxonomy = await import('./check-commit-taxonomy.ts');
             const history = taxonomy.judgeHistory(fx.dir, fx.env);
             if (history.violations.length !== 0 || history.judged.length !== 1 || history.judged[0] !== swap) {
                 return {
@@ -1032,7 +1020,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('WR-28-a-differs-or-absent-outcome-fails-even-beside-a-match', () => {
+    await caseRun('WR-28-a-differs-or-absent-outcome-fails-even-beside-a-match', () => {
         const name = 'WR-28-a-differs-or-absent-outcome-fails-even-beside-a-match';
         const fx = standardRepo('differs');
         const root = tempRoot('differs-root');
@@ -1058,7 +1046,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('WR-28-a-recording-only-written-or-errored-in-the-run-was-not-compared', () => {
+    await caseRun('WR-28-a-recording-only-written-or-errored-in-the-run-was-not-compared', () => {
         const name = 'WR-28-a-recording-only-written-or-errored-in-the-run-was-not-compared';
         const fx = standardRepo('written');
         const root = tempRoot('written-root');
@@ -1084,7 +1072,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('records-only-from-an-older-run-never-count', () => {
+    await caseRun('records-only-from-an-older-run-never-count', () => {
         const name = 'records-only-from-an-older-run-never-count';
         const fx = standardRepo('stale');
         const root = tempRoot('stale-root');
@@ -1120,7 +1108,7 @@ function selfTestCases(): CaseOutcome[] {
             '',
         ].join('\n');
 
-    caseRun('run-log-judges-the-run-its-log-names-and-nothing-else', () => {
+    await caseRun('run-log-judges-the-run-its-log-names-and-nothing-else', () => {
         const name = 'run-log-judges-the-run-its-log-names-and-nothing-else';
         const fx = standardRepo('log');
         const root = tempRoot('log-root');
@@ -1152,7 +1140,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('run-log-refuses-a-log-that-is-not-one-finished-realpath-run', () => {
+    await caseRun('run-log-refuses-a-log-that-is-not-one-finished-realpath-run', () => {
         const name = 'run-log-refuses-a-log-that-is-not-one-finished-realpath-run';
         const fx = standardRepo('badlog');
         const root = tempRoot('badlog-root');
@@ -1195,7 +1183,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('sole-run-only-in-CI-and-only-with-exactly-one-run', () => {
+    await caseRun('sole-run-only-in-CI-and-only-with-exactly-one-run', () => {
         const name = 'sole-run-only-in-CI-and-only-with-exactly-one-run';
         const fx = standardRepo('sole');
         const root = tempRoot('sole-root');
@@ -1226,7 +1214,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('an-empty-or-broken-record-exits-2', () => {
+    await caseRun('an-empty-or-broken-record-exits-2', () => {
         const name = 'an-empty-or-broken-record-exits-2';
         const fx = standardRepo('broken');
         const root = tempRoot('broken-root');
@@ -1293,7 +1281,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('no-tracked-recording-exits-2', () => {
+    await caseRun('no-tracked-recording-exits-2', () => {
         const fx = new Fixture('norec');
         const root = tempRoot('norec-root');
         try {
@@ -1313,7 +1301,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('no-run-selection-or-a-bad-run-id-exits-2', () => {
+    await caseRun('no-run-selection-or-a-bad-run-id-exits-2', () => {
         const name = 'no-run-selection-or-a-bad-run-id-exits-2';
         const fx = standardRepo('noselect');
         const root = tempRoot('noselect-root');
@@ -1334,7 +1322,7 @@ function selfTestCases(): CaseOutcome[] {
         }
     });
 
-    caseRun('a-tracked-path-under-a-letter-case-variant-of-the-folder-fails', () => {
+    await caseRun('a-tracked-path-under-a-letter-case-variant-of-the-folder-fails', () => {
         const fx = standardRepo('case');
         const root = tempRoot('case-root');
         try {
@@ -1357,15 +1345,15 @@ function selfTestCases(): CaseOutcome[] {
     return out;
 }
 
-function selfTest(): number {
-    const cases = selfTestCases();
+async function selfTest(): Promise<number> {
+    const cases = await selfTestCases();
     for (const c of cases) (c.ok ? console.log : console.error)(`${c.ok ? 'ok  ' : 'FAIL'} case:${c.name}: ${c.detail}`);
     const failed = cases.filter((c) => !c.ok).length;
     console.log(failed ? `SELF-TEST FAIL ${failed} of ${cases.length} cases` : `SELF-TEST PASS ${cases.length} of ${cases.length} cases`);
     return failed ? 1 : 0;
 }
 
-function main(argv: string[]): number {
+async function main(argv: string[]): Promise<number> {
     if (argv.length === 1 && argv[0] === '--self-test') return selfTest();
     if (argv.length === 1 && (argv[0] === '--help' || argv[0] === '-h')) {
         console.log(HELP);
@@ -1374,11 +1362,14 @@ function main(argv: string[]): number {
     return gateCode(argv, realIo());
 }
 
-if (require.main === module) {
-    try {
-        process.exitCode = main(process.argv.slice(2));
-    } catch (e) {
-        console.error(`check-recordings-compared: crash: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
-        process.exitCode = 2;
-    }
+if (import.meta.main) {
+    main(process.argv.slice(2)).then(
+        (code) => {
+            process.exitCode = code;
+        },
+        (e: unknown) => {
+            console.error(`check-recordings-compared: crash: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
+            process.exitCode = 2;
+        },
+    );
 }

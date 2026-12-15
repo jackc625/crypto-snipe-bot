@@ -164,12 +164,13 @@ export interface TakeoverInput {
  * not look it up). Nothing further was signed.
  */
 export class TakeoverLostRaceError extends Error {
+    readonly nonce: number;
+    readonly minedHash: string | null;
     readonly code = 'TAKEOVER_LOST_RACE';
-    constructor(
-        readonly nonce: number,
-        readonly minedHash: string | null,
-    ) {
+    constructor(nonce: number, minedHash: string | null) {
         super(`takeover at nonce ${nonce} lost the race: the settling transaction ${minedHash ?? '(hash not read)'} mined first`);
+        this.nonce = nonce;
+        this.minedHash = minedHash;
         this.name = 'TakeoverLostRaceError';
     }
 }
@@ -199,14 +200,18 @@ export interface SignedAttempt {
  * mev.replacement.below-bump, alerts and ends the escalation.
  */
 export class ReplacementBelowBumpError extends Error {
+    readonly nonce: number;
+    /** The fee field that could not reach the bump, and the key (or bound) that capped it. */
+    readonly blockedBy: { field: 'maxFeePerGas' | 'maxPriorityFeePerGas' | 'gasPrice'; neededWei: bigint; capWei: bigint; knob: string };
     readonly code = 'REPLACEMENT_BELOW_BUMP';
     constructor(
-        readonly nonce: number,
-        /** The fee field that could not reach the bump, and the key (or bound) that capped it. */
-        readonly blockedBy: { field: 'maxFeePerGas' | 'maxPriorityFeePerGas' | 'gasPrice'; neededWei: bigint; capWei: bigint; knob: string },
+        nonce: number,
+        blockedBy: { field: 'maxFeePerGas' | 'maxPriorityFeePerGas' | 'gasPrice'; neededWei: bigint; capWei: bigint; knob: string },
         message: string,
     ) {
         super(message);
+        this.nonce = nonce;
+        this.blockedBy = blockedBy;
         this.name = 'ReplacementBelowBumpError';
     }
 }
@@ -227,13 +232,13 @@ export class EscalationUpgradedError extends Error {
  * rethrows it, so a deliberate buy never falls through to its public leg.
  */
 export class BuyGasAboveMaxError extends Error {
+    readonly estimate: bigint;
+    readonly maxGasLimit: bigint;
     readonly code = 'BUY_GAS_ABOVE_MAX';
-    constructor(
-        readonly estimate: bigint,
-        readonly maxGasLimit: bigint,
-        message: string,
-    ) {
+    constructor(estimate: bigint, maxGasLimit: bigint, message: string) {
         super(message);
+        this.estimate = estimate;
+        this.maxGasLimit = maxGasLimit;
         this.name = 'BuyGasAboveMaxError';
     }
 }

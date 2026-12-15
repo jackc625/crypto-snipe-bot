@@ -10,8 +10,8 @@
 //     (pauseKey), so a new pause always shows an enabled button; a successful answer re-enables it (the server's
 //     pause_state_change push hides the banner); a failed one shows its reason on the banner.
 
-import type { HttpAnswer } from './emergencyJob';
-import type { PauseState } from '../types/api';
+import type { HttpAnswer } from './emergencyJob.ts';
+import type { PauseState } from '../types/api.ts';
 
 /** The banner heading for a pause state the bot could not read (GET /pause's fail-closed 503). */
 export const UNKNOWN_PAUSE_HEADING = 'Pause state unknown (DB read failed): treat as paused; see the logs.';

@@ -46,9 +46,9 @@
 
 import { describe, it, expect } from 'vitest';
 import { Transaction, parseEther } from 'ethers';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
 
 const GWEI = 1_000_000_000n;
 /** The block base fee set on the node for both tests: 20 gwei. */
@@ -94,7 +94,7 @@ describe('AUD-TX-007: the base fee is doubled in the affordability and reserve m
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const { node, wallet } = sc;
         const { maxFeePerGas } = await setBaseFee(sc);
-        const preflight = await import('../../../src/preflight');
+        const preflight = await import('../../../src/preflight.ts');
 
         // The gate's floor (src/preflight.ts checkEntryExitAffordability, snipe mode) with a given
         // base fee: snipe + maxGasLimit x maxFeePerGas + the public-exit reserve + cushion.
@@ -147,8 +147,8 @@ describe('AUD-TX-007: the base fee is doubled in the affordability and reserve m
         await stepFor(1_000);
         const ESTIMATE = 250_000n;
         node.setFees({ estimateGas: ESTIMATE });
-        const preflight = await import('../../../src/preflight');
-        const reconciliation = await import('../../../src/utils/mevStrategies/reconciliation');
+        const preflight = await import('../../../src/preflight.ts');
+        const reconciliation = await import('../../../src/utils/mevStrategies/reconciliation.ts');
 
         const chain = sc.ctx.chain;
         const snipeValue = parseEther(chain.snipeAmount);

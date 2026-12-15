@@ -12,8 +12,8 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as ts from 'typescript';
-import { buildHardhatChildEnv } from '../../fork/helpers/hardhatChildEnv';
-import { readSentinels, REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild';
+import { buildHardhatChildEnv } from '../../fork/helpers/hardhatChildEnv.ts';
+import { readSentinels, REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild.ts';
 
 const SETUP_FORK = path.join(REPO_ROOT, 'test', 'rails', 'setup-fork.cjs');
 // AC-27: the three secret-shaped keys no Hardhat child env may hold, sentinel or not.
@@ -113,7 +113,7 @@ describe('test/fork/setup.ts child launches (AST, setup() is never called)', () 
     });
 
     // Plan 25-10 (R11, HH-01): Hardhat lives in the contracts/ package, so the compile and the
-    // node both run with cwd path.resolve(__dirname, '..', '..', 'contracts') (setup.ts is in
+    // node both run with cwd path.resolve(import.meta.dirname, '..', '..', 'contracts') (setup.ts is in
     // test/fork/, so that is <repo>/contracts).
     it('(d) the compile and the node launch both run with cwd contracts/', () => {
         const { calls } = collect();
@@ -131,7 +131,7 @@ describe('test/fork/setup.ts child launches (AST, setup() is never called)', () 
             const opts = call.arguments[call.arguments.length - 1] as ts.ObjectLiteralExpression;
             const cwdProp = opts.properties.find((p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && p.name.getText(sf) === 'cwd');
             expect(cwdProp, call.getText(sf)).toBeDefined();
-            expect(cwdProp!.initializer.getText(sf).replace(/\s+/g, '')).toBe("path.resolve(__dirname,'..','..','contracts')");
+            expect(cwdProp!.initializer.getText(sf).replace(/\s+/g, '')).toBe("path.resolve(import.meta.dirname,'..','..','contracts')");
         }
         expect(path.resolve(path.dirname(file), '..', '..', 'contracts')).toBe(path.join(REPO_ROOT, 'contracts'));
     });

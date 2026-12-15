@@ -19,13 +19,13 @@
 
 import { describe, expect, it } from 'vitest';
 import { getAddress } from 'ethers';
-import { encodeResult, revertReason } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, v2AmountOut, type Scenario } from '../harness/world';
-import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
-import { approvalsSubmitted, installSellPath, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyAndMine, buyRow, listen, opEntries, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { recordedLogs } from '../harness/capture';
+import { encodeResult, revertReason } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, v2AmountOut, type Scenario } from '../harness/world.ts';
+import { driveChain } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { approvalsSubmitted, installSellPath, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { buyAndMine, buyRow, listen, opEntries, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { recordedLogs } from '../harness/capture.ts';
 
 /** The leftover allowance the position starts its exit with (raw token units, short of the balance). */
 const LEFTOVER = 1000n;

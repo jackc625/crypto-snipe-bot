@@ -41,11 +41,11 @@
 //   - src/anti-rug/circuitBreaker.ts — resetCircuitBreaker,
 //     isCircuitBreakerTripped, getRecentTriggers public surface
 
-import { Router, Request, Response } from 'express';
-import type { ChainContext } from '../../chainRegistry';
-import { resetCircuitBreaker, isCircuitBreakerTripped, getRecentTriggers, getCircuitBreakerTrip } from '../../anti-rug/circuitBreaker';
-import { logger } from '../../utils/logger';
-import { selectDryRunEvents, type DryRunEventRow } from '../../utils/db';
+import { Router, type Request, type Response } from 'express';
+import type { ChainContext } from '../../chainRegistry.ts';
+import { resetCircuitBreaker, isCircuitBreakerTripped, getRecentTriggers, getCircuitBreakerTrip } from '../../anti-rug/circuitBreaker.ts';
+import { logger } from '../../utils/logger.ts';
+import { selectDryRunEvents, type DryRunEventRow } from '../../utils/db.ts';
 
 const log = logger.child({ module: 'api:antirug' });
 

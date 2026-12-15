@@ -9,4 +9,4 @@ vi.mock('./valid-dir', () => ({}));
 vi.mock('ethers', () => ({}));
 // A package subpath.
 vi.mock('telegram/sessions', () => ({}));
-vi.mock(import('./valid-target'), () => ({}));
+vi.mock(import('./valid-target.ts'), () => ({}));

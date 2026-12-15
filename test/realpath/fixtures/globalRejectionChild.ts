@@ -3,8 +3,8 @@
 // Phase 24 plan 24-06 Task 6 (D-01, OD-6; AC-19 second half, AC-20): a railed child that boots the
 // REAL startMultiChainBot (src/bot.ts) on a temp-file database and the test's chain served on real
 // loopback ports (serveLoopback), then drives the process-level unhandledRejection backstop. Not a
-// test file. Started only by test/realpath/globalRejection.test.ts through runRailedChildToEnd with
-// `-r ts-node/register/transpile-only`, so the rails preload is in place before any import.
+// test file. Started only by test/realpath/globalRejection.test.ts through runRailedChildToEnd,
+// so the rails preload is in place before any import.
 //
 // Args: <mode>
 //   one                    after the boot: one unhandled rejection.
@@ -130,12 +130,12 @@ async function main(): Promise<void> {
     say(`UNHANDLED_LISTENERS_BEFORE ${process.listenerCount('unhandledRejection')}`);
     say(`UNCAUGHT_LISTENERS_BEFORE ${process.listenerCount('uncaughtException')}`);
     // The two modules the production entry loads (literal specifiers; spawnSites refuses a computed one).
-    await import('../../../src/main');
-    const bot = await import('../../../src/bot');
-    const broadcaster = await import('../../../src/api/ws/broadcaster');
-    const exitManager = await import('../../../src/utils/exitManager');
-    const dbm = await import('../../../src/utils/db');
-    const providers = await import('../../../src/utils/provider');
+    await import('../../../src/main.ts');
+    const bot = await import('../../../src/bot.ts');
+    const broadcaster = await import('../../../src/api/ws/broadcaster.ts');
+    const exitManager = await import('../../../src/utils/exitManager.ts');
+    const dbm = await import('../../../src/utils/db.ts');
+    const providers = await import('../../../src/utils/provider.ts');
     // src/config.ts validated the Telegram client keys at import (the test env's sentinels); the
     // listener reads them when the boot starts it, so blanking them now takes its not-configured
     // branch and no connection is attempted.
@@ -146,6 +146,7 @@ async function main(): Promise<void> {
     // The chain's WebSocket provider, built here first; the boot's createChainContext gets this same
     // cached object, so its state can be read at exit.
     const ws = providers.getWsProvider('eth', wsUrl, 1);
+    if (!ws) fail(2, 'getWsProvider returned no provider for the loopback ETH_WS_URL');
     broadcaster.addClient({ readyState: 1, send: (m: string) => say(`BROADCAST ${m}`), on: () => undefined } as never);
     process.on('exit', (code) => {
         say(

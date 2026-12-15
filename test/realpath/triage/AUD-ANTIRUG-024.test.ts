@@ -27,11 +27,11 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { harnessState } from '../harness/chain';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { knownBug } from '../harness/knownBug';
-import { createScenario, stepFor, stepUntil } from '../harness/world';
-import { opEntries } from './fixtures/AUD-EXIT-002-position';
+import { harnessState } from '../harness/chain.ts';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { knownBug } from '../harness/knownBug.ts';
+import { createScenario, stepFor, stepUntil } from '../harness/world.ts';
+import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Runtime code for an allowlisted locker: deployed contracts on mainnet, so getCode is non-empty. */

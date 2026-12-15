@@ -2,7 +2,8 @@
 //
 // Phase 25 plan 25-24 (R13, AC-41, T-25-57): `npm run db:upgrade` accepts Node 26 and refuses older
 // versions. Until 25-24 the script refused every Node whose native-module ABI was not 127; it now
-// calls the shared floor (scripts/lib/nodeFloor.ts) with its own refusal code DB_UPGRADE_BAD_RUNTIME.
+// gets the shared floor (scripts/lib/nodeFloor.ts, through its import of scripts/lib/requireNodeFloor.ts)
+// with its own refusal code DB_UPGRADE_BAD_RUNTIME.
 //
 //   accepts: the script runs as the operator would run it (fixtures/dbUpgradeChild.ts through
 //     spawnRailedChild, VITEST unset, a throwaway repo-like folder under the OS temp folder as its
@@ -11,22 +12,22 @@
 //     DB_UPGRADE_NO_BACKUP_ROOT, never DB_UPGRADE_BAD_RUNTIME, and it loaded the floor helper.
 //   refuses: the same run, with the child reporting Node 24.21.0 through process.versions.node (the
 //     value the floor helper reads; fixtures/dbUpgradeOldNodeChild.ts), prints db-upgrade's refusal
-//     line with DB_UPGRADE_BAD_RUNTIME and exits 1, and by then it has loaded only the script, the env
-//     loader and the floor helper: the floor call is the first work after the env loader, before any
-//     other import loads. (Plan 25-26: this replaced a read of the script's syntax tree, which the
+//     line with DB_UPGRADE_BAD_RUNTIME and exits 1, and by then only the env loader and the two floor
+//     modules have run: the floor call is the first work after the env loader, before any other import
+//     runs. (Plan 26-10: the script is an ES module, so Node reads its whole import graph first; the
+//     child's EVALUATED line says what ran.) (Plan 25-26: this replaced a read of the script's syntax tree, which the
 //     AC-37 source-text gate, test/unit/sourceTextGate.test.ts, refuses.)
 
 import { afterEach, describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { REPO_ROOT, spawnRailedChild } from '../rails/spawnRailedChild';
-import { isAtNodeFloor, nodeFloorRefusal } from '../../scripts/lib/nodeFloor';
-import { makeTempRepo } from './fixtures/tempRepo';
+import { REPO_ROOT, spawnRailedChild } from '../rails/spawnRailedChild.ts';
+import { isAtNodeFloor, nodeFloorRefusal } from '../../scripts/lib/nodeFloor.ts';
+import { makeTempRepo } from './fixtures/tempRepo.ts';
 
 const CASE_TIMEOUT_MS = 240_000;
 const CHILD_TIMEOUT_MS = 200_000;
-const TS_NODE = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
 const UPGRADE_CHILD = path.join(REPO_ROOT, 'test', 'integration', 'fixtures', 'dbUpgradeChild.ts');
 const OLD_NODE_CHILD = path.join(REPO_ROOT, 'test', 'integration', 'fixtures', 'dbUpgradeOldNodeChild.ts');
 
@@ -50,7 +51,7 @@ describe('db-upgrade Node floor (AC-41)', () => {
         makeTempRepo(repo);
         const home = tempDir('csb-dbfloor-home-');
 
-        const r = spawnRailedChild(process.execPath, [TS_NODE, '--transpile-only', UPGRADE_CHILD], {
+        const r = spawnRailedChild(process.execPath, [UPGRADE_CHILD], {
             cwd: repo,
             withVitestEnv: false,
             envOverrides: { DB_PATH: path.join(repo, 'data', 'bot.db') },
@@ -77,7 +78,7 @@ describe('db-upgrade Node floor (AC-41)', () => {
         makeTempRepo(repo);
         const home = tempDir('csb-dbfloor-old-home-');
 
-        const r = spawnRailedChild(process.execPath, [TS_NODE, '--transpile-only', OLD_NODE_CHILD, '24.21.0'], {
+        const r = spawnRailedChild(process.execPath, [OLD_NODE_CHILD, '24.21.0'], {
             cwd: repo,
             withVitestEnv: false,
             envOverrides: { DB_PATH: path.join(repo, 'data', 'bot.db') },
@@ -95,8 +96,14 @@ describe('db-upgrade Node floor (AC-41)', () => {
         expect(loaded).toContain('scripts/db-upgrade.ts');
         expect(loaded).toContain('scripts/lib/nodeFloor.ts');
         expect(loaded).toContain('src/env/loadLegacyLogOrder.ts');
-        // Nothing but the script, its env loader (src/env/) and the floor helper loaded before the refusal.
-        const others = loaded.filter((m) => m !== 'scripts/db-upgrade.ts' && m !== 'scripts/lib/nodeFloor.ts' && !m.startsWith('src/env/'));
-        expect(others, `modules loaded before the refusal:\n${out}`).toEqual([]);
+        // Nothing but its env loader (src/env/) and the two floor modules ran before the refusal, not even
+        // the script's own body.
+        const evaluatedLine = r.stdout.split(/\r?\n/).find((l) => l.startsWith('EVALUATED '));
+        expect(evaluatedLine, `the child printed the modules that ran:\n${out}`).toBeDefined();
+        const evaluated = JSON.parse(evaluatedLine!.slice('EVALUATED '.length)) as string[];
+        const floor = ['scripts/lib/nodeFloor.ts', 'scripts/lib/requireNodeFloor.ts'];
+        expect(evaluated).toEqual(expect.arrayContaining([...floor, 'src/env/loadLegacyLogOrder.ts']));
+        const others = evaluated.filter((m) => !floor.includes(m) && !m.startsWith('src/env/'));
+        expect(others, `modules that ran before the refusal:\n${out}`).toEqual([]);
     });
 });

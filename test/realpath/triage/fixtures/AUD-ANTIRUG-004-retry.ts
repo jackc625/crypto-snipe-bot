@@ -11,9 +11,9 @@
 //   network would (the same rule as AUD-TX-002.test.ts driveBlocks).
 
 import { Interface, Wallet, ZeroAddress, ethers } from 'ethers';
-import { encodeResult, type Submitted } from '../../harness/chain';
-import { stepFor, type Scenario } from '../../harness/world';
-import type { SecondV2Launch } from './AUD-TX-002-two-tokens';
+import { encodeResult, type Submitted } from '../../harness/chain.ts';
+import { stepFor, type Scenario } from '../../harness/world.ts';
+import type { SecondV2Launch } from './AUD-TX-002-two-tokens.ts';
 
 const ROUTER = new Interface([
     'function removeLiquidityETH(address token, uint256 liquidity, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline) returns (uint256 amountToken, uint256 amountETH)',

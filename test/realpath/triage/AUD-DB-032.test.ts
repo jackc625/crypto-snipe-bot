@@ -26,10 +26,10 @@
 
 import { describe, expect, it } from 'vitest';
 import { parseEther } from 'ethers';
-import { labelAddress } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, type Scenario } from '../harness/world';
-import { graphRisk } from './fixtures/AUD-DB-002-risk';
+import { labelAddress } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, type Scenario } from '../harness/world.ts';
+import { graphRisk } from './fixtures/AUD-DB-002-risk.ts';
 
 const COST = parseEther('0.01');
 

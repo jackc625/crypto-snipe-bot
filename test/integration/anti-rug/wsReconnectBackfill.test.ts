@@ -52,7 +52,7 @@
 // dynamic await import() inside the test body — same module-isolation pattern
 // as Phase 18 / Plan 19-04a/b tests.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 
@@ -68,7 +68,7 @@ let logDebug: ReturnType<typeof vi.fn>;
 
 let sendCtxAlertMock: ReturnType<typeof vi.fn>;
 let broadcastMock: ReturnType<typeof vi.fn>;
-let triggerAntiRugExitMock: ReturnType<typeof vi.fn>;
+let triggerAntiRugExitMock: Mock<(...args: unknown[]) => Promise<boolean>>;
 let loadLpBaselineMock: ReturnType<typeof vi.fn>;
 
 let upsertChainStateRun: ReturnType<typeof vi.fn>;
@@ -185,7 +185,7 @@ beforeEach(() => {
 
     sendCtxAlertMock = vi.fn().mockResolvedValue(undefined);
     broadcastMock = vi.fn();
-    triggerAntiRugExitMock = vi.fn().mockResolvedValue(true);
+    triggerAntiRugExitMock = vi.fn<(...args: unknown[]) => Promise<boolean>>().mockResolvedValue(true);
     loadLpBaselineMock = vi.fn();
 
     upsertChainStateRun = vi.fn();
@@ -196,7 +196,7 @@ beforeEach(() => {
     socketFailuresRemaining = 0;
     wsExports.WebSocket = MockSocket;
 
-    vi.doMock('../../../src/utils/logger', () => ({
+    vi.doMock('../../../src/utils/logger.ts', () => ({
         logger: {
             child: () => ({
                 info: logInfo,
@@ -213,26 +213,26 @@ beforeEach(() => {
         },
     }));
 
-    vi.doMock('../../../src/utils/notifier', () => ({
+    vi.doMock('../../../src/utils/notifier.ts', () => ({
         sendCtxAlert: sendCtxAlertMock,
     }));
 
-    vi.doMock('../../../src/api/ws/broadcaster', () => ({
+    vi.doMock('../../../src/api/ws/broadcaster.ts', () => ({
         broadcast: broadcastMock,
     }));
 
-    vi.doMock('../../../src/anti-rug/exitTrigger', () => ({
+    vi.doMock('../../../src/anti-rug/exitTrigger.ts', () => ({
         triggerAntiRugExit: triggerAntiRugExitMock,
         // Plan 24-19 Task 2: the detector dispatches through dispatchAntiRugExit (the outcome told apart).
         dispatchAntiRugExit: async (...args: unknown[]) => ((await triggerAntiRugExitMock(...args)) ? 'sold' : 'failed'),
     }));
 
-    vi.doMock('../../../src/anti-rug/lpBaseline', () => ({
+    vi.doMock('../../../src/anti-rug/lpBaseline.ts', () => ({
         loadLpBaseline: loadLpBaselineMock,
     }));
 
     // Capture upsertChainState.run + getChainState.get bindings.
-    vi.doMock('../../../src/utils/db', () => ({
+    vi.doMock('../../../src/utils/db.ts', () => ({
         listChainStops: { all: () => [] },
         insertChainStop: { run: () => ({ changes: 1 }) },
         deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
@@ -285,7 +285,7 @@ afterEach(async () => {
     // Best-effort registry reset between tests — this also clears any
     // anti-rug disconnect timers (they would otherwise bleed into the next test).
     try {
-        const mod = await import('../../../src/anti-rug/detector');
+        const mod = await import('../../../src/anti-rug/detector.ts');
         if (typeof mod._resetRegistryForTesting === 'function') {
             mod._resetRegistryForTesting();
         }
@@ -386,7 +386,7 @@ async function buildCtxWithWs(
     } = {},
 ): Promise<{ ctx: StubChainCtx; wsProvider: MockWsInstance }> {
     const ctx = buildCtx({ ...opts, withWs: true });
-    const provider = await import('../../../src/utils/provider');
+    const provider = await import('../../../src/utils/provider.ts');
     provider.getWsProvider(ctx.chain.name, ctx.chain.wsRpcUrl!, ctx.chain.chainId);
     const owner = provider.getWsOwner(ctx.chain.name, ctx.chain.wsRpcUrl!, ctx.chain.chainId);
     Object.defineProperty(ctx, 'wsProvider', { get: () => owner.current, enumerable: true, configurable: true });
@@ -434,7 +434,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: heartbeat', () => {
     it('Test 21: heartbeat-dead path — isAlive=false at next interval → ws.terminate() → close fires reconnect', async () => {
         vi.useFakeTimers();
 
-        const mod = await import('../../../src/anti-rug/detector');
+        const mod = await import('../../../src/anti-rug/detector.ts');
         const { ctx, wsProvider } = await buildCtxWithWs();
         const pair = '0xaaaa0000000000000000000000000000000000a1';
 
@@ -491,7 +491,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: reconnect', () => {
     it('Test 22: reconnect re-subscribes with the same filter (address-union + topic-union) on the new wsProvider', async () => {
         vi.useFakeTimers();
 
-        const mod = await import('../../../src/anti-rug/detector');
+        const mod = await import('../../../src/anti-rug/detector.ts');
         const { ctx, wsProvider } = await buildCtxWithWs();
         const pair = '0xbbbb0000000000000000000000000000000000a2';
 
@@ -543,7 +543,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: reconnect', () => {
     it('Test 27: 3 consecutive WebSocketProvider construction failures → WS RECONNECT FAILED Telegram alert (D-VIS-WS-HEALTH)', async () => {
         vi.useFakeTimers();
 
-        const mod = await import('../../../src/anti-rug/detector');
+        const mod = await import('../../../src/anti-rug/detector.ts');
         const { ctx, wsProvider } = await buildCtxWithWs();
         const pair = '0xcccc0000000000000000000000000000000000a3';
 
@@ -589,7 +589,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: reconnect', () => {
     it('Test 28: disconnect duration >60s → WS DISCONNECTED >60s alert (D-VIS-WS-HEALTH)', async () => {
         vi.useFakeTimers();
 
-        const mod = await import('../../../src/anti-rug/detector');
+        const mod = await import('../../../src/anti-rug/detector.ts');
         const { ctx, wsProvider } = await buildCtxWithWs();
         const pair = '0xdddd0000000000000000000000000000000000a4';
 
@@ -639,7 +639,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: backfillSinceLastSeen', () => {
     it('Test 23: post-reconnect backfill calls getLogsForBackfill with (lastSeen+1, current, addresses, topics) — chunked via cap=10', async () => {
         vi.useFakeTimers();
 
-        const mod = await import('../../../src/anti-rug/detector');
+        const mod = await import('../../../src/anti-rug/detector.ts');
         const { ctx, wsProvider } = await buildCtxWithWs({ backfillCapBlocks: 10 });
         const pair = '0xeeee0000000000000000000000000000000000a5';
 
@@ -692,7 +692,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: backfillSinceLastSeen', () => {
     it('Test 24: backfill gap > maxBackfillBlocks → FAIL CLOSED (no getLogs calls); GAP DETECTED alert + broadcast', async () => {
         vi.useFakeTimers();
 
-        const mod = await import('../../../src/anti-rug/detector');
+        const mod = await import('../../../src/anti-rug/detector.ts');
         const { ctx, wsProvider } = await buildCtxWithWs({
             backfillCapBlocks: 10,
             maxBackfillBlocks: 7200,
@@ -739,7 +739,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: backfillSinceLastSeen', () => {
     it('Test 25 (plan 24-19 Task 4, D-41): a backfilled event goes through its rug event like a live log; an unsafe verdict logs antirug.backfill.unsafe and is acted on by the evaluator (exit-if-held), never reported as too late', async () => {
         vi.useFakeTimers();
 
-        const mod = await import('../../../src/anti-rug/detector');
+        const mod = await import('../../../src/anti-rug/detector.ts');
         // Inject a verdict='unsafe' evaluator so backfilled events reach the unsafe branch
         // deterministically (the stub schedules nothing itself).
         const evaluator = vi.fn().mockResolvedValue({
@@ -807,7 +807,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: backfillSinceLastSeen', () => {
     it('Test 29: GAP DETECTED alert format matches CONTEXT.md D-VIS-WS-HEALTH wording', async () => {
         vi.useFakeTimers();
 
-        const mod = await import('../../../src/anti-rug/detector');
+        const mod = await import('../../../src/anti-rug/detector.ts');
         const { ctx, wsProvider } = await buildCtxWithWs({
             backfillCapBlocks: 10,
             maxBackfillBlocks: 7200,
@@ -856,7 +856,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: HTTP polling fallback', () => {
     it('Test 26: ctx.wsProvider===null → startChainAntiRugListener uses HTTP polling; updates chain_state.last_seen_block per poll', async () => {
         vi.useFakeTimers();
 
-        const mod = await import('../../../src/anti-rug/detector');
+        const mod = await import('../../../src/anti-rug/detector.ts');
         const ctx = buildCtx({ withWs: false });
         const pair = '0x3333000000000000000000000000000000000aa9';
 

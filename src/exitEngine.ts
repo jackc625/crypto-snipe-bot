@@ -4,14 +4,14 @@
 
 import { ethers, Contract } from 'ethers';
 import type { TransactionRequest } from 'ethers';
-import { CONFIG } from './config';
-import { readEnvNumber } from './utils/envNumber';
-import { withTimeout } from './utils/withTimeout';
-import { FloorRefused, floorFromQuote, pctToBps } from './utils/minOut';
-import { logger } from './utils/logger';
-import type { ChainContext, DexConfig, DexConfigV2, DexConfigV3 } from './chainRegistry';
-import { ROUTER_ABI, ERC20_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './utils/abis';
-import { ExitAbort, exitLadderBudgetMs, isExitAbort, type ExitBudget } from './utils/exitBudget';
+import { CONFIG } from './config.ts';
+import { readEnvNumber } from './utils/envNumber.ts';
+import { withTimeout } from './utils/withTimeout.ts';
+import { FloorRefused, floorFromQuote, pctToBps } from './utils/minOut.ts';
+import { logger } from './utils/logger.ts';
+import type { ChainContext, DexConfig, DexConfigV2, DexConfigV3 } from './chainRegistry.ts';
+import { ROUTER_ABI, ERC20_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './utils/abis.ts';
+import { ExitAbort, exitLadderBudgetMs, isExitAbort, type ExitBudget } from './utils/exitBudget.ts';
 import {
     tryAcquireSellLock,
     releaseSellLock,
@@ -28,10 +28,10 @@ import {
     whenAntiRugUpgradeRequested,
     type SellLockHandoff,
     type SellLockRelease,
-} from './utils/exitManager';
-import { withNonceLock, createNonceLockTicket, type NonceLockErrorCode, type NonceLockOptions, type NonceLockTicket } from './utils/nonceAuthority';
-import { MAX_SCAN_BLOCKS, currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from './utils/txSettle';
-import type { NonceTakeoverGrant } from './utils/nonceAuthority';
+} from './utils/exitManager.ts';
+import { withNonceLock, createNonceLockTicket, type NonceLockErrorCode, type NonceLockOptions, type NonceLockTicket } from './utils/nonceAuthority.ts';
+import { MAX_SCAN_BLOCKS, currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from './utils/txSettle.ts';
+import type { NonceTakeoverGrant } from './utils/nonceAuthority.ts';
 import {
     insertTrade,
     runInTransaction,
@@ -58,24 +58,24 @@ import {
     recordLandedExitSell,
     parseExitAttemptHashes,
     deleteClosedTradeExitStates,
-} from './utils/db';
-import type { ExitAttemptHash, ExitAttemptKind, ExitAttemptRow, ExitAttemptState, UnresolvedExitAttempt } from './utils/db';
-import type { BroadcastHandle, FinalityHandler, FinalityOutcome, InclusionInfo, TakeoverInput } from './utils/mevStrategies/types';
-import { TakeoverLostRaceError } from './utils/mevStrategies/types';
-import { sendCtxAlert } from './utils/notifier';
-import { escapeTelegramMarkdown } from './utils/telegramMarkdown';
-import { sendTxWithRetry, escalatePrivateSell, type PrivateSellResult } from './utils/txManager';
+} from './utils/db.ts';
+import type { ExitAttemptHash, ExitAttemptKind, ExitAttemptRow, ExitAttemptState, UnresolvedExitAttempt } from './utils/db.ts';
+import type { BroadcastHandle, FinalityHandler, FinalityOutcome, InclusionInfo, TakeoverInput } from './utils/mevStrategies/types.ts';
+import { TakeoverLostRaceError } from './utils/mevStrategies/types.ts';
+import { sendCtxAlert } from './utils/notifier.ts';
+import { escapeTelegramMarkdown } from './utils/telegramMarkdown.ts';
+import { sendTxWithRetry, escalatePrivateSell, type PrivateSellResult } from './utils/txManager.ts';
 import {
     reconcileInclusion,
     buildReconcileConfig,
     startInclusionRecheck,
     publicFeeOverrides,
     type ReconcileOutcome,
-} from './utils/mevStrategies/reconciliation';
-import { bundleTargetBlocks, waitPastTargetBlock } from './utils/mevStrategies/flashbots';
-import { decodeReceipt } from './utils/receiptDecoder';
-import { scanForWalletNonce } from './utils/walletNonceScan';
-import { approvePrivatelyLocked, directApprovalEstimate } from './utils/privateApproval';
+} from './utils/mevStrategies/reconciliation.ts';
+import { bundleTargetBlocks, waitPastTargetBlock } from './utils/mevStrategies/flashbots.ts';
+import { decodeReceipt } from './utils/receiptDecoder.ts';
+import { scanForWalletNonce } from './utils/walletNonceScan.ts';
+import { approvePrivatelyLocked, directApprovalEstimate } from './utils/privateApproval.ts';
 // Phase 19 / Plan 19-05 — terminate the anti-rug position subscription on
 // every full-close path per CONTEXT.md D-TERMINATION. Imported under the
 // shorter `unsubscribeAntiRug` alias to read cleanly at the call site
@@ -84,16 +84,16 @@ import { approvePrivatelyLocked, directApprovalEstimate } from './utils/privateA
 // detector imports this module through exitTrigger and dryRunOutcomes: import cycle 1). The reorg
 // restore's re-registration goes through armAntiRugPosition, the detector's registerAntiRugPosition as
 // the detector bound it at load; unbound, it rejects (ANTIRUG_ARM_UNBOUND) into the restore's catch.
-import { unregisterAntiRugPosition as unsubscribeAntiRug, armAntiRugPosition } from './anti-rug/registry';
-import { EPOCH } from './guards/epoch';
-import { registerSingleton } from './guards/singleton';
-import { asTradeId, positionKey, positionLabel, positionLogFields, tradeRef, type PositionRef } from './utils/positionRef';
-import { positionDexUnresolved, storedPositionDex } from './utils/positionDex';
-import type { InsertTradeParams } from './utils/db';
+import { unregisterAntiRugPosition as unsubscribeAntiRug, armAntiRugPosition } from './anti-rug/registry.ts';
+import { EPOCH } from './guards/epoch.ts';
+import { registerSingleton } from './guards/singleton.ts';
+import { asTradeId, positionKey, positionLabel, positionLogFields, tradeRef, type PositionRef } from './utils/positionRef.ts';
+import { positionDexUnresolved, storedPositionDex } from './utils/positionDex.ts';
+import type { InsertTradeParams } from './utils/db.ts';
 
 // Phase 24 plan 24-10 Task 4 (AUD-BUY-002, OD-27, OD-6, D-12): the position reference every exit link
 // carries (its trades row, or its buy intent while that row cannot be written).
-export { asTradeId, positionKey, type PositionRef } from './utils/positionRef';
+export { asTradeId, positionKey, type PositionRef } from './utils/positionRef.ts';
 
 const log = logger.child({ module: 'exitEngine' });
 
@@ -718,12 +718,13 @@ async function sendAsTakeover(
  * the one alert naming both transactions (tx.preempted.antirug).
  */
 export class ExitPreemptedByAntiRug extends Error {
+    readonly what: 'approval' | 'sell';
+    readonly outcome: { nonce: number; cancelledHashes: string[]; takeoverHash: string; takenBy: string };
     readonly code = 'EXIT_PREEMPTED_BY_ANTIRUG';
-    constructor(
-        readonly what: 'approval' | 'sell',
-        readonly outcome: { nonce: number; cancelledHashes: string[]; takeoverHash: string; takenBy: string },
-    ) {
+    constructor(what: 'approval' | 'sell', outcome: { nonce: number; cancelledHashes: string[]; takeoverHash: string; takenBy: string }) {
         super(`the exit ${what} at nonce ${outcome.nonce} was taken over by ${outcome.takenBy} (${outcome.takeoverHash}); nothing of it executed`);
+        this.what = what;
+        this.outcome = outcome;
         this.name = 'ExitPreemptedByAntiRug';
     }
 }
@@ -4550,6 +4551,14 @@ async function attemptCreatedBlock(ctx: ChainContext): Promise<number> {
 }
 
 export class ExitAttemptRecorder {
+    private readonly ctx: ChainContext;
+    private readonly tokenAddress: string;
+    private readonly ref: PositionRef;
+    readonly kind: ExitAttemptKind;
+    private readonly amountRaw: bigint;
+    private readonly createdBlock: number;
+    private readonly deadlineSec: number;
+    private readonly opts: { tierTarget?: string | null; failClosed?: boolean };
     id: number | null = null;
     private rowNonce: number | null = null;
     private rowContested = false;
@@ -4558,15 +4567,24 @@ export class ExitAttemptRecorder {
     private alerted = false;
 
     constructor(
-        private readonly ctx: ChainContext,
-        private readonly tokenAddress: string,
-        private readonly ref: PositionRef,
-        readonly kind: ExitAttemptKind,
-        private readonly amountRaw: bigint,
-        private readonly createdBlock: number,
-        private readonly deadlineSec: number,
-        private readonly opts: { tierTarget?: string | null; failClosed?: boolean } = {},
-    ) {}
+        ctx: ChainContext,
+        tokenAddress: string,
+        ref: PositionRef,
+        kind: ExitAttemptKind,
+        amountRaw: bigint,
+        createdBlock: number,
+        deadlineSec: number,
+        opts: { tierTarget?: string | null; failClosed?: boolean } = {},
+    ) {
+        this.ctx = ctx;
+        this.tokenAddress = tokenAddress;
+        this.ref = ref;
+        this.kind = kind;
+        this.amountRaw = amountRaw;
+        this.createdBlock = createdBlock;
+        this.deadlineSec = deadlineSec;
+        this.opts = opts;
+    }
 
     /** D-57: the stuck hashes this taker attempt races at the lent nonce (recorded with its first hash, tagged contested). */
     contest(hashes: readonly string[]): void {
@@ -5515,7 +5533,7 @@ class ExitWorker {
     }
 }
 
-registerSingleton('exitEngine', __filename, EPOCH);
+registerSingleton('exitEngine', import.meta.filename, EPOCH);
 const exitWorker = new ExitWorker();
 
 /**

@@ -24,11 +24,11 @@
 // ctx.chain.maxCapital, parsed once at boot, and canSnipe does not enforce it until AUD-DB-014.
 
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, type Scenario } from '../harness/world';
-import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
-import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
-import { graphRisk } from './fixtures/AUD-DB-002-risk';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, type Scenario } from '../harness/world.ts';
+import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
+import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { graphRisk } from './fixtures/AUD-DB-002-risk.ts';
 
 interface Limits {
     maxOpenPositions: number;

@@ -26,11 +26,11 @@
 
 import { describe, expect, it } from 'vitest';
 import { MaxUint256 } from 'ethers';
-import { encodeResult } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { stepFor } from '../harness/world';
-import { opEntries } from './fixtures/AUD-EXIT-002-position';
-import { BLOCK_MS, TAKEOVER_WINDOW_MS, dispatchExit, driveWallet, heldT, heldU, routineFallbackOfU, senderOf } from './fixtures/AUD-TX-036-takeover';
+import { encodeResult } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { stepFor } from '../harness/world.ts';
+import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { BLOCK_MS, TAKEOVER_WINDOW_MS, dispatchExit, driveWallet, heldT, heldU, routineFallbackOfU, senderOf } from './fixtures/AUD-TX-036-takeover.ts';
 
 describe('AUD-TX-050: the bloXroute anti-rug taker reads a lender that mines after its confirm window as landed-not-ours', () => {
     it(

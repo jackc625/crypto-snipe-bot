@@ -26,17 +26,17 @@
 
 import { describe, expect, it } from 'vitest';
 import { getAddress, parseEther } from 'ethers';
-import { encodeResult } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, type Scenario } from '../harness/world';
-import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
-import { LOOPBACK_DASHBOARD_ENV, startDashboard } from './fixtures/AUD-BUY-011-dashboard';
-import { opEntries } from './fixtures/AUD-EXIT-002-position';
-import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
+import { encodeResult } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, type Scenario } from '../harness/world.ts';
+import { driveChain } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { LOOPBACK_DASHBOARD_ENV, startDashboard } from './fixtures/AUD-BUY-011-dashboard.ts';
+import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock.ts';
 
 /** Stop the eth chain through the real dashboard route (logged in). */
 async function pressStop(sc: Scenario<'v2'>): Promise<void> {
-    const { startApiServer } = await import('../../../src/api/server');
+    const { startApiServer } = await import('../../../src/api/server.ts');
     const dash = await startDashboard(startApiServer as never, [sc.ctx]);
     const cookie = await dash.login();
     const stop = await dash.request('POST', '/api/chains/eth/stop', { cookie });

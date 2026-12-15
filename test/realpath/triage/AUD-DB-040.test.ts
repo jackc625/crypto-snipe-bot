@@ -25,10 +25,10 @@
 import { describe, expect, it } from 'vitest';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
-import { runUpgradeTransaction } from '../../../src/utils/dbUpgrade';
-import { applyV4Schema } from '../migrations/fixtures/v4Schema';
-import { fixedBug } from '../harness/fixedBug';
-import { tempFolder } from './fixtures/childCase';
+import { runUpgradeTransaction } from '../../../src/utils/dbUpgrade.ts';
+import { applyV4Schema } from '../migrations/fixtures/v4Schema.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { tempFolder } from './fixtures/childCase.ts';
 
 describe("AUD-DB-040: db:upgrade and a 'mainnet' buy with an 'eth' sell", () => {
     it("links the 'eth' sell to its 'mainnet' buy when the upgrade crosses version 11", (ctx) => {

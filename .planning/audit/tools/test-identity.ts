@@ -28,12 +28,10 @@
 // It reads tracked test files and JSON under .planning/ only. It never reads .env, never opens
 // data/, and loads no native module.
 
-import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
-
-assertNodeFloor('test-identity', { exitCode: 2 });
-
+import '../../../scripts/lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
+import { createHash } from 'crypto';
 import { execFileSync } from 'child_process';
 import * as ts from 'typescript';
 
@@ -326,7 +324,7 @@ function main(): void {
     }
     if (!base || !reportPath || !outPath) usage('--base, --report and --out are required');
 
-    const repo = findRepoRoot(__dirname);
+    const repo = findRepoRoot(import.meta.dirname);
     const report = JSON.parse(fs.readFileSync(reportPath, 'utf8')) as { testResults?: ReportFile[] };
     const byFile = new Map<string, ReportFile>();
     for (const t of report.testResults || []) {
@@ -416,7 +414,7 @@ function main(): void {
         base_sha: base,
         head_sha: git(repo, ['rev-parse', 'HEAD']).trim(),
         head_source: 'working tree',
-        report_sha256: require('crypto').createHash('sha256').update(fs.readFileSync(reportPath)).digest('hex') as string,
+        report_sha256: createHash('sha256').update(fs.readFileSync(reportPath)).digest('hex'),
         totals,
         frozen_reset_not_passed: frozenNotPassed,
         added_in_phase_22_status: frozen.added_in_phase_22.map((p) => ({ path: p, status: statusOf(p) })),

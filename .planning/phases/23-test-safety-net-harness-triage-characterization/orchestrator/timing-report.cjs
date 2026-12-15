@@ -1,4 +1,4 @@
-// Usage: node durations2.js <vitest.json> [minPct]
+// Usage: node timing-report.cjs <vitest.json> [minPct]   (from the repo root)
 // For each test in a Vitest JSON report, find its REAL time limit by parsing the test file
 // with the TypeScript compiler API: per-test options ({ timeout } object arg or numeric last
 // arg), enclosing describe options (same forms), file-level vi.setConfig({ testTimeout }),
@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const ts = require(path.resolve('node_modules/typescript'));
 const [, , file, minPctArg] = process.argv;
+if (!file) { console.error('usage: node timing-report.cjs <vitest.json> [minPct]'); process.exit(2); }
 const MIN = Number(minPctArg ?? 50);
 const DEF = { unit: 5000, integration: 15000, realpath: 15000 };
 const j = JSON.parse(fs.readFileSync(file, 'utf8'));

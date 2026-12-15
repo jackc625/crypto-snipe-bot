@@ -4,9 +4,9 @@
 // Phase 23 plan 23-29 (CHAR-06, SPEC Requirement 8): the in-memory file-read overlay that lets a
 // named mutant reach code Vite does not load itself: a source read through fs (a test's own
 // readFileSync, the TypeScript compiler API through ts.sys.readFile) inside a Vitest worker, and
-// a railed child that runs the code through ts-node or Node's own loader.
+// a railed child that runs the code through Node's own loader.
 //
-// Plain CommonJS so a child can --require it before ts-node. Loaded only through the one-line
+// Plain CommonJS so a child can --require it before its entry file. Loaded only through the one-line
 // hook files the proof runner (scripts/red-proof-conversions.ts) writes into a temp folder when it
 // sets CSB_MUTANT_SPEC; nothing in the normal suite loads it.
 //

@@ -43,17 +43,17 @@
 
 import { ethers } from 'ethers';
 import type { JsonRpcProvider, Wallet } from 'ethers';
-import { logger } from './utils/logger';
-import { sendTelegramAlert } from './utils/notifier';
-import { createMevStrategy } from './utils/txManager';
+import { logger } from './utils/logger.ts';
+import { sendTelegramAlert } from './utils/notifier.ts';
+import { createMevStrategy } from './utils/txManager.ts';
 // Plan 24-14 Task 4 (AUD-DB-026, OD-74, D-54): no static import of ./utils/db. Loading that module
 // opens the database read-write, sets the WAL pragmas and (before AUD-DB-006's fix) rewrote
 // user_version and migrated, so the operator's read-only `npm run preflight` wrote the live
 // database. The CLI's database step reads through a probe copy beside the database
 // (readPreflightDbFacts, D-51); the boot's own preflight() call, where the bot already holds its
 // connection, still reads the bot's prepared statements, loaded lazily inside the two checks.
-import { assertDbOpenable, readPreflightDbFacts, type PreflightDbFacts, type PreflightStaleTrade } from './utils/dbPath';
-import { CURRENT_SCHEMA_VERSION } from './utils/dbSchema';
+import { assertDbOpenable, readPreflightDbFacts, type PreflightDbFacts, type PreflightStaleTrade } from './utils/dbPath.ts';
+import { CURRENT_SCHEMA_VERSION } from './utils/dbSchema.ts';
 // Phase 21.2 / Plan 21.2-08 (Finding A, D-EXIT-AFFORDABILITY-GATE): the buy-time
 // entry affordability gate reuses the SAME no-float bigint fee scaling the MEV
 // strategies use (applyGasMultiplier), so the buy-time worst-case-public-exit gas
@@ -63,15 +63,15 @@ import { CURRENT_SCHEMA_VERSION } from './utils/dbSchema';
 // conservative than the live clamp (D-QUALITY-FIRST — refuse a marginal entry
 // rather than risk an unexitable one). applyGasMultiplier guarantees no float
 // drift and is the banned-v5-pattern-safe scaling helper.
-import { applyGasMultiplier } from './utils/mevStrategies/types';
-import { FeeMarketUnavailableError, latestFeeMarket } from './utils/mevStrategies/reconciliation';
-import { ENV_NUMBER_SPECS, EnvNumberError, readEnvNumber } from './utils/envNumber';
-import { redactText } from './utils/redact';
+import { applyGasMultiplier } from './utils/mevStrategies/types.ts';
+import { FeeMarketUnavailableError, latestFeeMarket } from './utils/mevStrategies/reconciliation.ts';
+import { ENV_NUMBER_SPECS, EnvNumberError, readEnvNumber } from './utils/envNumber.ts';
+import { redactText } from './utils/redact.ts';
 // Type-only import: preflight needs only the ChainConfig type, not
 // chainRegistry's runtime module body (which loads src/utils/provider.ts and
 // src/config.ts with it). `getEnabledChains` is inlined below to keep
 // preflight self-contained.
-import type { ChainConfig } from './chainRegistry';
+import type { ChainConfig } from './chainRegistry.ts';
 
 /**
  * Each preflight check needs both the per-chain config AND access to the
@@ -592,7 +592,7 @@ export async function checkHoneypotCheckerCode(chain: PreflightChain): Promise<P
             chain: chain.name,
             check: 'honeypot-checker-code',
             passed: false,
-            reason: `HoneypotChecker not deployed for ${chain.name} — see ${REMEDIATION_DOC} — run cd contracts && npx ts-node scripts/deploy-honeypot-checker.ts ${chain.name}`,
+            reason: `HoneypotChecker not deployed for ${chain.name} — see ${REMEDIATION_DOC} — run cd contracts && npx ts-node scripts/deploy-honeypot-checker.ts ${chain.name} (contract deploys wait for Phase 30: do not run it before then)`,
             details: { address: null },
         };
     }
@@ -605,7 +605,7 @@ export async function checkHoneypotCheckerCode(chain: PreflightChain): Promise<P
             passed,
             reason: passed
                 ? undefined
-                : `HoneypotChecker has no code at ${address} (EOA / undeployed) — see ${REMEDIATION_DOC} — run cd contracts && npx ts-node scripts/deploy-honeypot-checker.ts ${chain.name}`,
+                : `HoneypotChecker has no code at ${address} (EOA / undeployed) — see ${REMEDIATION_DOC} — run cd contracts && npx ts-node scripts/deploy-honeypot-checker.ts ${chain.name} (contract deploys wait for Phase 30: do not run it before then)`,
             details: { address, code },
         };
     } catch (err) {
@@ -643,7 +643,8 @@ export async function checkAntiRugLiveGate(
     let row: { antirug_dry_run_started?: number | null } | undefined;
     try {
         row =
-            dryRunStarted ?? ((await import('./utils/db')).getAntirugDryRunStarted.get(chain.name) as { antirug_dry_run_started?: number | null } | undefined);
+            dryRunStarted ??
+            ((await import('./utils/db.ts')).getAntirugDryRunStarted.get(chain.name) as { antirug_dry_run_started?: number | null } | undefined);
     } catch (err) {
         return {
             chain: chain.name,
@@ -845,7 +846,7 @@ export async function checkStaleData(
     // of re-preparing on every call. Any SQL syntax error now surfaces at
     // require-time rather than first invocation, matching the pattern used by
     // every other prepared statement in the codebase.
-    const rows = (staleRows ?? (await import('./utils/db')).getStaleTradesQuery.all(nowSec - warnSec)) as Array<{
+    const rows = (staleRows ?? (await import('./utils/db.ts')).getStaleTradesQuery.all(nowSec - warnSec)) as Array<{
         id: number;
         token: string;
         chain: string;

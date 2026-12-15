@@ -7,12 +7,12 @@
 // (NOT Flashbots), so it sidesteps the buggy path entirely and just mines normally.
 //
 // Run in YOUR terminal (it signs with the prod wallet key from .env and broadcasts):
-//   npx ts-node scripts/recover-sell-ladys.ts
+//   node scripts/recover-sell-ladys.ts
 //
 // It quotes first, prints the expected ETH, approves the router if needed, then
 // swaps the FULL LADYS balance with a 10% slippage floor. It never prints any key.
 
-import '../src/env/load';
+import '../src/env/load.ts';
 // Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
 // loader (src/env/loadEnv.ts), before any other module loads. It is the plain variant: this script loads no logger.
 // Under Vitest the file is now skipped (the loader's VITEST gate; the old call here was unguarded,
@@ -90,7 +90,12 @@ async function main(): Promise<void> {
     console.log('Etherscan: https://etherscan.io/tx/' + stx.hash);
 }
 
-main().catch((err) => {
-    console.error('SELL FAILED:', err && (err as Error).message ? (err as Error).message : err);
-    process.exit(1);
-});
+/** Runs the sell as a command. Importing this file runs nothing: it signs a real mainnet sell. */
+export function runCli(): void {
+    main().catch((err) => {
+        console.error('SELL FAILED:', err && (err as Error).message ? (err as Error).message : err);
+        process.exit(1);
+    });
+}
+
+if (import.meta.main) runCli();

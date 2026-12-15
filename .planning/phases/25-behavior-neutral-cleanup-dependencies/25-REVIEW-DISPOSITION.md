@@ -113,7 +113,7 @@ findings:
     title: "The Node floor is major 26 while engines and .nvmrc require 26.15.0; the comment says they are equal"
   - id: IN-33
     severity: info
-    disposition: deferred
+    disposition: fixed
     title: "`@types/node` is still on 22 while the runtime is Node 26"
   - id: IN-34
     severity: info
@@ -228,7 +228,7 @@ findings:
 | IN-30 | info | fixed | 25-REVIEW-FIX.md (9105e689 RED, 23a7fd26) |
 | IN-31 | info | fixed | 25-REVIEW-FIX.md (20d35817) |
 | IN-32 | info | fixed | 25-REVIEW-FIX.md (8ede4d33) |
-| IN-33 | info | deferred | deferred-items.md, owner Phase 26 (needs npm install; 575603a7) |
+| IN-33 | info | fixed | Root fixed by 26-09 (9137b77c, root `@types/node` 26.6.12); the `contracts/` half (still 22.19.15) is re-owned to Phase 30 (HH-02..HH-05). Was deferred: deferred-items.md, owner Phase 26 (needs npm install; 575603a7) |
 | IN-34 | info | fixed | 25-REVIEW-FIX.md (0b210ecb) |
 | IN-35 | info | fixed | 25-REVIEW-FIX.md (def41b3a) |
 | IN-50 | info | fixed | 25-REVIEW-FIX.md (269227af, 1af2e1cc) |

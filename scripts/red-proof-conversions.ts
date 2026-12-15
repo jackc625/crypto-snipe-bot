@@ -16,7 +16,7 @@
 // production file modified. The only files written are the runner's own temp folders under
 // os.tmpdir() (the hooks and the reach markers), removed after each run.
 //
-// Usage (node node_modules/ts-node/dist/bin.js scripts/red-proof-conversions.ts <mode>):
+// Usage (node scripts/red-proof-conversions.ts <mode>):
 //   --group <name>              runGroup over the MUTANTS rows of that group. A group whose tests
 //                               start real children takes minutes: start it as a background command.
 //   --check-manifest            runs nothing; checks the tables against each other, the test files
@@ -54,20 +54,18 @@
 //
 // Runs on Node 26 or newer (.nvmrc); the floor is scripts/lib/nodeFloor.ts (plan 25-24).
 // Zero new npm deps. Importing this module runs nothing: main() runs only when the file is
-// executed directly (require.main === module).
+// executed directly (import.meta.main).
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('red-proof-conversions', { exitCode: 2 });
-
+import './lib/requireNodeFloor.ts';
 import { spawnSync } from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
+import { createRequire } from 'module';
 import * as os from 'os';
 import * as path from 'path';
 import * as ts from 'typescript';
 
-export const REPO_ROOT = path.resolve(__dirname, '..');
+export const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const VITEST_BIN = path.join(REPO_ROOT, 'node_modules', 'vitest', 'vitest.mjs');
 const MUTANT_CONFIG = 'scripts/vitest.in-memory-mutant.config.ts';
 const OVERLAY_PATH = path.join(REPO_ROOT, 'scripts', 'in-memory-mutant-overlay.cjs');
@@ -78,7 +76,7 @@ const RUN_TIMEOUT_MS = 30 * 60_000;
 // scripts/red-proof-bot-wiring.ts (plan 23-18), which applies the same rule to its wiring rows.
 export const FORBIDDEN_IN_MESSAGE: readonly string[] = ['Test timed out', 'SyntaxError', 'TSError', 'Unable to compile'];
 
-const overlay = require(OVERLAY_PATH) as { applyEdits(text: string, edits: MutantEdit[]): string };
+const overlay = createRequire(import.meta.filename)(OVERLAY_PATH) as { applyEdits(text: string, edits: MutantEdit[]): string };
 
 // ---------------------------------------------------------------------------
 // Contracts
@@ -271,12 +269,12 @@ const CLI_PREFLIGHT_MUTANTS: MutantRow[] = [
         project: 'integration',
         testFile: PREFLIGHT_CLI_TEST,
         file: 'scripts/preflight.ts',
-        // Plan 24-14 Task 3: the logger is required inside main() (stage 2), so the row's find text moved
+        // Plan 24-14 Task 3: the logger is loaded inside main() (stage 2), so the row's find text moved
         // there; the mutation is the same (the CLI's run loads the bot module).
         edits: [
             {
-                find: "const { logger } = require('../src/utils/logger') as typeof import('../src/utils/logger');",
-                replace: "const { logger } = require('../src/utils/logger') as typeof import('../src/utils/logger');\n    require('../src/bot');",
+                find: "const { logger } = await import('../src/utils/logger.ts');",
+                replace: "const { logger } = await import('../src/utils/logger.ts');\n    await import('../src/bot.ts');",
             },
         ],
         reach: 'child',
@@ -397,11 +395,16 @@ function lockImportMutant(name: string, file: string, after: string, line: strin
     };
 }
 const CLI_LOCK_MUTANTS: MutantRow[] = [
-    lockImportMutant('lock-import-pause', 'scripts/pause.ts', "import axios from 'axios';", "import '../src/utils/processLock';"),
-    lockImportMutant('lock-import-resume', 'scripts/resume.ts', "import axios from 'axios';", "import '../src/utils/processLock';"),
-    lockImportMutant('lock-import-preflight-cli', 'scripts/preflight.ts', "import * as dotenv from 'dotenv';", "import '../src/utils/processLock';"),
-    lockImportMutant('lock-import-preflight-src', 'src/preflight.ts', "import { sendTelegramAlert } from './utils/notifier';", "import './utils/processLock';"),
-    lockImportMutant('lock-import-main', 'scripts/pause.ts', "import axios from 'axios';", "import '../src/main';"),
+    lockImportMutant('lock-import-pause', 'scripts/pause.ts', "import axios from 'axios';", "import '../src/utils/processLock.ts';"),
+    lockImportMutant('lock-import-resume', 'scripts/resume.ts', "import axios from 'axios';", "import '../src/utils/processLock.ts';"),
+    lockImportMutant('lock-import-preflight-cli', 'scripts/preflight.ts', "import * as dotenv from 'dotenv';", "import '../src/utils/processLock.ts';"),
+    lockImportMutant(
+        'lock-import-preflight-src',
+        'src/preflight.ts',
+        "import { sendTelegramAlert } from './utils/notifier.ts';",
+        "import './utils/processLock.ts';",
+    ),
+    lockImportMutant('lock-import-main', 'scripts/pause.ts', "import axios from 'axios';", "import '../src/main.ts';"),
 ];
 
 // cli-entry: the boot entry, the bot module's guard placement and the guard itself.
@@ -410,11 +413,11 @@ const MAIN_ENTRY_SUITE = 'SAFE-04 boot entry';
 const ENTRY_TEST_1 = `${MAIN_ENTRY_SUITE} > (1) starts the bot exactly once, only after the lock is held`;
 const ENTRY_TEST_4 = `${MAIN_ENTRY_SUITE} > (4) the boot entry imports nothing stateful and loads the bot only inside startBot`;
 const ENTRY_TEST_4_BASE = `${MAIN_ENTRY_SUITE} > (4) src/main.ts imports nothing stateful and loads the bot only inside startBot, after the lock`;
-const ENTRY_TEST_5 = `${MAIN_ENTRY_SUITE} > (5) src/bot.ts: the first statement is the direct-entry guard and require.main refuses`;
+const ENTRY_TEST_5 = `${MAIN_ENTRY_SUITE} > (5) src/bot.ts: the first statement is the direct-entry guard and import.meta.main refuses`;
 const ENTRY_TEST_6 = `${MAIN_ENTRY_SUITE} > (6) directEntry.ts imports only fs and path; neither boot file calls console`;
 // Plan 24-31 Task 2 (D-636): the boot entry also imports the older-build lock check and the database probe.
 const MAIN_LOCK_IMPORT =
-    "import { acquireProcessLock, defaultLockDir, legacyPerUserLockDirs, refuseIfDatabaseOpenElsewhere, refuseIfLegacyPerUserLockHeld } from './utils/processLock';";
+    "import {\n    acquireProcessLock,\n    defaultLockDir,\n    legacyPerUserLockDirs,\n    refuseIfDatabaseOpenElsewhere,\n    refuseIfLegacyPerUserLockHeld,\n} from './utils/processLock.ts';";
 const entryRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile'>): MutantRow => ({
     group: 'cli-entry',
     project: 'unit',
@@ -426,7 +429,7 @@ const CLI_ENTRY_MUTANTS: MutantRow[] = [
         entryRow({
             name: `main-imports-${spec.split('/').pop()}`,
             file: 'src/main.ts',
-            edits: [{ find: MAIN_LOCK_IMPORT, replace: `${MAIN_LOCK_IMPORT}\nimport '${spec}';` }],
+            edits: [{ find: MAIN_LOCK_IMPORT, replace: `${MAIN_LOCK_IMPORT}\nimport '${spec}.ts';` }],
             reach: 'child',
             expected: [ENTRY_TEST_4],
             messageIncludes: 'to deeply equal [',
@@ -462,8 +465,8 @@ const CLI_ENTRY_MUTANTS: MutantRow[] = [
         // Plan 24-20: the ethers import no longer names EventLog (a Wave C change); same mutation on the new text.
         edits: [
             {
-                find: 'import \'./guards/directEntry\';\nimport { ethers, Contract, WebSocketProvider } from "ethers";',
-                replace: 'import { ethers, Contract, WebSocketProvider } from "ethers";\nimport \'./guards/directEntry\';',
+                find: 'import \'./guards/directEntry.ts\';\nimport { ethers, Contract, WebSocketProvider } from "ethers";',
+                replace: 'import { ethers, Contract, WebSocketProvider } from "ethers";\nimport \'./guards/directEntry.ts\';',
             },
         ],
         reach: 'worker',
@@ -473,7 +476,7 @@ const CLI_ENTRY_MUTANTS: MutantRow[] = [
     entryRow({
         name: 'bot-direct-start-does-not-refuse',
         file: 'src/bot.ts',
-        edits: [{ find: 'if (require.main === module) {', replace: 'if (false as boolean) {' }],
+        edits: [{ find: 'if (import.meta.main) {', replace: 'if (false as boolean) {' }],
         reach: 'worker',
         expected: [ENTRY_TEST_5],
         messageIncludes: 'to have a length of 1 but got +0',
@@ -481,7 +484,7 @@ const CLI_ENTRY_MUTANTS: MutantRow[] = [
     entryRow({
         name: 'guard-imports-config',
         file: 'src/guards/directEntry.ts',
-        edits: [{ find: "import path from 'path';", replace: "import path from 'path';\nimport '../config';" }],
+        edits: [{ find: "import path from 'path';", replace: "import path from 'path';\nimport '../config.ts';" }],
         reach: 'child',
         expected: [ENTRY_TEST_6],
         messageIncludes: 'to deeply equal [',
@@ -668,7 +671,9 @@ const SIGINT_T2 =
 const SIGINT_T4 = 'Two-stage SIGINT — single force-exit path (Test 4)';
 const SIGINT_LISTENERS = `${SIGINT_T4} > startMultiChainBot registers exactly one SIGINT and one SIGTERM listener that run the two stages with SIGINT_GRACE_MS`;
 const SIGINT_BASE = `${SIGINT_T4} > bot.ts no longer contains the old single-stage gracefulShutdown / 5s force-exit timer`;
-const sigintRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile' | 'file' | 'reach'>): MutantRow => ({
+// Plan 26-03 (AC-47): the state machine moved to src/twoStageShutdown.ts, so the rows that mutate it name that file.
+const SIGINT_MACHINE = 'src/twoStageShutdown.ts';
+const sigintRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile' | 'file' | 'reach'> & { file?: string }): MutantRow => ({
     group: 'sigint',
     project: 'unit',
     testFile: SIGINT_TEST,
@@ -679,12 +684,14 @@ const sigintRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile' | 'file
 const SIGINT_MUTANTS: MutantRow[] = [
     sigintRow({
         name: 'sigint-not-registered',
+        file: SIGINT_MACHINE,
         edits: [{ find: "process.on('SIGINT', () => stage('SIGINT'));", replace: '' }],
         expected: [SIGINT_LISTENERS],
         messageIncludes: 'new SIGINT listeners: expected +0 to be 1',
     }),
     sigintRow({
         name: 'sigterm-not-registered',
+        file: SIGINT_MACHINE,
         edits: [{ find: "process.on('SIGTERM', () => stage('SIGTERM'));", replace: '' }],
         expected: [SIGINT_LISTENERS],
         messageIncludes: 'new SIGTERM listeners: expected +0 to be 1',
@@ -699,6 +706,7 @@ const SIGINT_MUTANTS: MutantRow[] = [
     }),
     sigintRow({
         name: 'second-signal-no-force',
+        file: SIGINT_MACHINE,
         edits: [{ find: 'process.exit(130);', replace: 'void 0;' }],
         expected: [SIGINT_T2, SIGINT_LISTENERS],
         messageIncludes: 'to be called 1 times, but got 0 times',
@@ -725,7 +733,7 @@ const V2_REAL_HASH_COMMENT =
 const V3_REAL_HASH_COMMENT =
     "            // `?? 'mev_bundle'` null-guard is belt-and-suspenders; with the\n            // Promise<string> return from 21.1-05 this is always the real hash.\n";
 const PLACEHOLDER_LINE = "            txHash: 'mev_bundle',";
-const GAS_IMPORT = 'import { getGasOptions } from "./utils/gasManager";';
+const GAS_IMPORT = 'import { getGasOptions } from "./utils/gasManager.ts";';
 const UNICRYPT_LINE = 'const UNICRYPT_API = "https://api.unicrypt.network/api/v2/locker/pair/";';
 const STATIC_SWAP_CALL =
     '        await router.swapExactETHForTokens.staticCall(\n            amountOutMin,\n            path,\n            ctx.wallet.address,';
@@ -1237,8 +1245,9 @@ const MECHANISM_MUTANTS: MutantRow[] = [
         only: 'isDirectEntry compares canonical files',
         file: GUARD_FILE,
         // The plan named `if (mainFile === undefined) return false;` -> `return true;`. Measured:
-        // in a Vitest worker require.main is undefined, so the guard's own import-time call refuses
-        // and the whole file dies (process.exit) instead of failing this test on an assertion.
+        // in a Vitest worker the entry file was undefined (require.main, before Phase 26), so the guard's
+        // own import-time call refused and the whole file died (process.exit) instead of failing this test
+        // on an assertion.
         edits: [{ find: 'return canonical(entryFile) === canonical(mainFile);', replace: 'return canonical(entryFile) !== canonical(mainFile);' }],
         reach: 'vite',
         expected: ['direct-entry guard > isDirectEntry compares canonical files'],
@@ -1266,8 +1275,8 @@ const MECHANISM_MUTANTS: MutantRow[] = [
         edits: [{ find: 'process.stderr.write(REFUSAL);', replace: 'void 0;' }],
         reach: 'child',
         expected: ['direct-entry guard > a direct start refuses before any later import runs'],
-        // From the first failing run: the child exits 1 with nothing on stderr. A child that failed
-        // to compile writes its TSError there, so it can never produce an empty stderr.
+        // From the first failing run: the child exits 1 with nothing on stderr. A child that Node could
+        // not load writes its SyntaxError there, so it can never produce an empty stderr.
         messageIncludes: "expected '' to contain 'Refusing to start'",
     },
 ];
@@ -1304,19 +1313,18 @@ const NEGATIVE_MECHANISM_MUTANTS: { row: MutantRow; refusal: Refusal; detailMatc
         detailMatches: /^failed \["direct-entry guard > isDirectEntry compares canonical files"\]/,
     },
     {
-        // mech-child's run and messageIncludes, with a statement the type-checking ts-node child
-        // cannot compile (TS2352). The plan said "broken syntax"; a syntax error would also break
-        // Vite's load of the same module in the worker, so the test file would fail to load and
-        // the child would never run. A type error is stripped by Vite and rejected only by the
-        // child, which is exactly the case to refuse: the child failed to compile while the same
-        // test still failed.
+        // mech-child's run and messageIncludes, with a statement Node's type stripping cannot load (an
+        // enum: ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX). The plan said "broken syntax"; a syntax error would
+        // also break Vite's load of the same module in the worker, so the test file would fail to load
+        // and the child would never run. Vite compiles an enum and only the child rejects it, which is
+        // exactly the case to refuse: the child failed to load while the same test still failed.
         row: {
             ...MECH_CHILD,
             name: 'mech-compile-error',
-            edits: [{ find: 'process.stderr.write(REFUSAL);', replace: 'process.stderr.write(REFUSAL as number);' }],
+            edits: [{ find: 'process.stderr.write(REFUSAL);', replace: 'enum Unstrippable { A }\n        process.stderr.write(REFUSAL);' }],
         },
         refusal: 'BAD-FAILURE',
-        detailMatches: /TSError|Unable to compile|message lacks/,
+        detailMatches: /SyntaxError|ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX|message lacks/,
     },
 ];
 
@@ -1951,4 +1959,4 @@ function main(): void {
     }
 }
 
-if (require.main === module) main();
+if (import.meta.main) main();

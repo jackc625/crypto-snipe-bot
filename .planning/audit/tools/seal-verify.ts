@@ -80,10 +80,7 @@
 //
 // Never reads .env, never opens data/ and loads no native module. Node built-ins only.
 
-import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
-
-assertNodeFloor('seal-verify', { exitCode: 2 });
-
+import '../../../scripts/lib/requireNodeFloor.ts';
 import * as cp from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
@@ -94,7 +91,7 @@ import * as path from 'path';
 // Constants
 // ---------------------------------------------------------------------------
 
-const HERE = __dirname;
+const HERE = import.meta.dirname;
 const BL = path.join(HERE, 'betterleaks');
 const EXTENDED_TOML = path.join(BL, 'extended.toml');
 const KNOWN_PUBLIC_TOML = path.join(BL, 'known-public.toml');

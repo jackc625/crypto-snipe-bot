@@ -45,15 +45,15 @@
 
 import { describe, expect, it } from 'vitest';
 import { Interface, Wallet, ethers, parseEther } from 'ethers';
-import { harnessState } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
-import { stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell';
-import { BOOT_OVERRIDES, chainRoute, deployBootContracts, withRealBoot } from './fixtures/AUD-API-002-restart';
-import { installSellPath } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyAndMine, buyRow, exitQuotes, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
+import { harnessState } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world.ts';
+import { stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { BOOT_OVERRIDES, chainRoute, deployBootContracts, withRealBoot } from './fixtures/AUD-API-002-restart.ts';
+import { installSellPath } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { buyAndMine, buyRow, exitQuotes, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
 
 // Each test pays a real boot and, first in the file, the cold import of the bot graph, so each has
 // an explicit limit like test/realpath/ordering/boot.test.ts (a realpath test that times out keeps

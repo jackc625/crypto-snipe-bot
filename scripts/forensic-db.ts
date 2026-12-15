@@ -6,8 +6,8 @@
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
 //   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/forensic-db.ts --self-test
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/forensic-db.ts \
+//   PATH="$N26:$PATH" node scripts/forensic-db.ts --self-test
+//   PATH="$N26:$PATH" node scripts/forensic-db.ts \
 //       --source <backup dated folder> --out <report folder outside the repo> \
 //       --test-literals-sha <40-hex commit>
 //
@@ -73,26 +73,23 @@
 // side effects there open the live DB). The self-test runs only on temp
 // fixtures under os.tmpdir().
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('forensic-db');
-
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
 import * as cp from 'child_process';
+import { createRequire } from 'module';
 
-// Loaded only after the ABI assert above (a wrong ABI would crash at load).
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const Database = require('better-sqlite3') as typeof import('better-sqlite3');
+// Loaded only after the Node floor above, through createRequire (the package is CommonJS).
+const Database = createRequire(import.meta.filename)('better-sqlite3') as typeof import('better-sqlite3');
 type DB = import('better-sqlite3').Database;
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const DB_FILES = ['data/bot.db', 'data/bot.db-shm', 'data/bot.db-wal'] as const;
 /** Sorted. Primary keys re-confirmed from the image schema (PRAGMA table_info). */
 const TABLES = ['chain_state', 'exit_state', 'lp_baseline', 'pause_state', 'trades'] as const;
@@ -323,8 +320,10 @@ interface RunResult {
 }
 
 class ForensicFailure extends Error {
-    constructor(readonly reasons: string[]) {
+    readonly reasons: string[];
+    constructor(reasons: string[]) {
         super(reasons.join('; '));
+        this.reasons = reasons;
     }
 }
 
@@ -1160,10 +1159,12 @@ function gitLiteralInput(sha: string): LiteralInput {
 // ---------------------------------------------------------------------------
 
 function scriptIdentity(): { sha: string; blob: string | null } {
-    const self = fs.readFileSync(__filename);
+    const self = fs.readFileSync(import.meta.filename);
     let blob: string | null = null;
     try {
-        blob = git(['hash-object', '--', __filename]).toString('utf8').trim();
+        blob = git(['hash-object', '--', import.meta.filename])
+            .toString('utf8')
+            .trim();
     } catch {
         blob = null;
     }
@@ -1437,7 +1438,7 @@ async function selfTest(): Promise<number> {
             `INSERT INTO trades (id, token, chain, action, tx_hash, amount_in, status) VALUES (9, '${L.T}', 'eth', 'buy', NULL, '9090', 'pending');`,
             `DELETE FROM trades WHERE id = 9;`,
         ].join('\n');
-        const payload = JSON.stringify({ mod: require.resolve('better-sqlite3'), db: dbPath, sql: walSql });
+        const payload = JSON.stringify({ mod: createRequire(import.meta.filename).resolve('better-sqlite3'), db: dbPath, sql: walSql });
         const env: NodeJS.ProcessEnv = {};
         for (const k of ['SystemRoot', 'TEMP', 'TMP']) if (process.env[k]) env[k] = process.env[k];
         const child = cp.spawn(process.execPath, ['-e', childCode, payload], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env });
@@ -1718,17 +1719,22 @@ async function main(): Promise<number> {
     return r.exitCode;
 }
 
-main().then(
-    (code) => {
-        process.exitCode = code;
-    },
-    (e: unknown) => {
-        if (e instanceof ForensicFailure) {
-            for (const r of e.reasons) console.error(`forensic-db: FAIL: ${r}`);
-            process.exitCode = 1;
-        } else {
-            console.error(`forensic-db: CRASH: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
-            process.exitCode = 2;
-        }
-    },
-);
+/** Runs this command. Importing the file runs nothing. */
+export function runCli(): void {
+    main().then(
+        (code) => {
+            process.exitCode = code;
+        },
+        (e: unknown) => {
+            if (e instanceof ForensicFailure) {
+                for (const r of e.reasons) console.error(`forensic-db: FAIL: ${r}`);
+                process.exitCode = 1;
+            } else {
+                console.error(`forensic-db: CRASH: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
+                process.exitCode = 2;
+            }
+        },
+    );
+}
+
+if (import.meta.main) runCli();

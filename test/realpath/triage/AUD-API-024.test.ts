@@ -21,10 +21,10 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepUntil, type Scenario } from '../harness/world';
-import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
-import { secondPendingRow } from './fixtures/AUD-API-019-job';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepUntil, type Scenario } from '../harness/world.ts';
+import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { secondPendingRow } from './fixtures/AUD-API-019-job.ts';
 
 describe('AUD-API-024: each position row resolves its trade id by token and chain', () => {
     it('positions-share-newest-trade-id: two open positions in one token on one chain both carry the newer buy id', { timeout: 120_000 }, async (ctx) => {
@@ -34,7 +34,7 @@ describe('AUD-API-024: each position row resolves its trade id by token and chai
         // The second position was bought a minute after the first (a copy carries the same timestamp).
         sc.graph.db.prepare('UPDATE trades SET timestamp = timestamp + 60 WHERE id = ?').run(second);
         // The older position's last exit failed while the wallet still holds it (the graph's own statement).
-        const db = await import('../../../src/utils/db');
+        const db = await import('../../../src/utils/db.ts');
         db.markExitFailedHeld.run(first.tradeId);
         expect(second).toBeGreaterThan(first.tradeId);
 

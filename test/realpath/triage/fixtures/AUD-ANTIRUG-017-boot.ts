@@ -14,9 +14,9 @@
 import * as dc from 'node:diagnostics_channel';
 import type * as net from 'node:net';
 import { vi } from 'vitest';
-import { recordedLogs } from '../../harness/capture';
-import { stepUntil, stepUntilTrue, type Scenario } from '../../harness/world';
-import { subscribedTo } from './AUD-EXIT-002-position';
+import { recordedLogs } from '../../harness/capture.ts';
+import { stepUntil, stepUntilTrue, type Scenario } from '../../harness/world.ts';
+import { subscribedTo } from './AUD-EXIT-002-position.ts';
 
 const LISTEN_END = 'tracing:net.server.listen:asyncEnd';
 

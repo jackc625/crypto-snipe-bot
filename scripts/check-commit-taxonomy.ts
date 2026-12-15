@@ -74,16 +74,13 @@
 //
 // Usage (Node 26 or newer, .nvmrc):
 //   npm run check:commits                                       judge the real history at HEAD
-//   node node_modules/ts-node/dist/bin.js scripts/check-commit-taxonomy.ts [--self-test]
+//   node scripts/check-commit-taxonomy.ts [--self-test]
 //   --self-test   every rule on throwaway repos under the OS temp folder (AC-43); the real
 //                 repository is never touched
 // Exit codes: 0 pass, 1 a violating commit, 2 usage error, wrong Node, shallow clone, no first
 // recording commit, nothing to judge, or a git failure (a broken scan is never a pass).
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('check-commit-taxonomy', { exitCode: 2 });
-
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
@@ -92,7 +89,7 @@ import * as cp from 'child_process';
 /** A bad argument, or a history the check cannot judge. Exit 2. */
 class UsageError extends Error {}
 
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 /** The protected folder, repo-relative with a trailing slash (lower case is the identity key). */
 export const PROTECTED_DIR = 'test/realpath/recordings/';
 const PROTECTED_SPEC = `:(icase)${PROTECTED_DIR}`;
@@ -1624,7 +1621,7 @@ function main(argv: string[]): number {
     throw new UsageError(`${usage} (got ${JSON.stringify(argv)})`);
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     try {
         process.exitCode = main(process.argv.slice(2));
     } catch (e) {

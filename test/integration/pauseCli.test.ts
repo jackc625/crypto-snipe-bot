@@ -5,9 +5,9 @@
 // {pause,resume}) using DASHBOARD_API_KEY from .env. Both scripts NEVER log the
 // apiKey value (T-20-05 mitigation — verified via static grep).
 //
-// Test strategy: hybrid (subprocess spawning ts-node is too slow on Windows
-// to run 5 of them within a single test file's 15s vitest budget — each cold
-// ts-node startup is ~2-4s)
+// Test strategy: hybrid (written before Phase 26, when each child took ~2-4s
+// to start on Windows, too slow to run 5 of them within a single test file's 15s
+// vitest budget)
 //
 //   * Tests 1, 2, 5: in-process simulation — stand up the production /api/auth/
 //     login + /api/controls/{pause,resume} surface against an ephemeral express
@@ -29,8 +29,8 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vites
 import * as http from 'node:http';
 import * as net from 'node:net';
 import axios from 'axios';
-import { spawnRailedChild } from '../rails/spawnRailedChild';
-import { CLI_TEST_TIMEOUT_MS, closedPort, dialed, runCliScript, runDefaultUrlCase, type CliScript } from './fixtures/cliDefaultUrl';
+import { spawnRailedChild } from '../rails/spawnRailedChild.ts';
+import { CLI_TEST_TIMEOUT_MS, closedPort, dialed, runCliScript, runDefaultUrlCase, type CliScript } from './fixtures/cliDefaultUrl.ts';
 
 // Hoisted module-scope spies. vitest.config.ts has mockReset:true which wipes
 // vi.fn() impls between tests — Plan 20-04 cascade-fix precedent.
@@ -39,7 +39,7 @@ const clearPauseStateRunSpy = vi.fn();
 const getPauseStateGetSpy = vi.fn();
 const broadcastSpy = vi.fn();
 
-vi.mock('../../src/utils/db', () => ({
+vi.mock('../../src/utils/db.ts', () => ({
     db: {
         prepare: vi.fn().mockReturnValue({ get: vi.fn(), all: vi.fn(), run: vi.fn() }),
     },
@@ -49,20 +49,20 @@ vi.mock('../../src/utils/db', () => ({
     forceWalCheckpoint: vi.fn(),
 }));
 
-vi.mock('../../src/api/ws/broadcaster', () => ({
+vi.mock('../../src/api/ws/broadcaster.ts', () => ({
     broadcast: broadcastSpy,
     addClient: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(0),
 }));
 
-vi.mock('../../src/utils/exitManager', () => ({
+vi.mock('../../src/utils/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
     clearAllTimersForToken: vi.fn(),
 }));
 
-vi.mock('../../src/exitEngine', () => ({
+vi.mock('../../src/exitEngine.ts', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     executeFullSell: vi.fn(),
     exitConfig: {
@@ -73,7 +73,7 @@ vi.mock('../../src/exitEngine', () => ({
     },
 }));
 
-vi.mock('../../src/utils/logger', () => ({
+vi.mock('../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -108,9 +108,9 @@ describe('npm run pause / resume CLI HTTP flow (OPS-LIVE-11)', () => {
 
         const express = (await import('express')).default;
         const cookieParser = (await import('cookie-parser')).default;
-        const { authRoutes } = await import('../../src/api/routes/auth');
-        const { controlRoutes } = await import('../../src/api/routes/controls');
-        const { authMiddleware } = await import('../../src/api/middleware/auth');
+        const { authRoutes } = await import('../../src/api/routes/auth.ts');
+        const { controlRoutes } = await import('../../src/api/routes/controls.ts');
+        const { authMiddleware } = await import('../../src/api/middleware/auth.ts');
 
         const app = express();
         app.use(express.json());
@@ -247,7 +247,7 @@ describe('npm run pause / resume CLI HTTP flow (OPS-LIVE-11)', () => {
 
 // ---------------------------------------------------------------------------
 // Test 4: subprocess spawn — only ONE subprocess, fast path (immediate exit
-// on missing env so ts-node startup is the only overhead).
+// on missing env so node startup is the only overhead).
 // ---------------------------------------------------------------------------
 
 describe('npm run pause CLI subprocess invariants (OPS-LIVE-11)', () => {
@@ -259,7 +259,7 @@ describe('npm run pause CLI subprocess invariants (OPS-LIVE-11)', () => {
             // rails block any read of the repo .env. The override blanks the key
             // so the script's `if (!apiKey)` check (which catches '' as falsy)
             // exits 1 before any network call.
-            const result = spawnRailedChild('npx', ['ts-node', 'scripts/pause.ts', '--reason', 'should-not-reach'], {
+            const result = spawnRailedChild(process.execPath, ['scripts/pause.ts', '--reason', 'should-not-reach'], {
                 envOverrides: { DASHBOARD_API_KEY: '' },
             });
 
@@ -267,7 +267,7 @@ describe('npm run pause CLI subprocess invariants (OPS-LIVE-11)', () => {
             const combined = result.stdout + result.stderr;
             expect(combined).toMatch(/DASHBOARD_API_KEY not set/i);
         },
-        90_000, // give vitest 90s for this single subprocess test (ts-node cold start on Windows ~3-5s)
+        90_000, // give vitest 90s for this single subprocess test (a cold TypeScript start on Windows takes ~3-5s)
     );
 });
 
@@ -275,9 +275,8 @@ describe('npm run pause CLI subprocess invariants (OPS-LIVE-11)', () => {
 // Plan 23-31 (CHAR-06): the T-20-05 and 20-09 tests below used to read scripts/pause.ts and
 // scripts/resume.ts as text. Each now runs the real script as a railed child (the async spawner,
 // so a loopback server in this process can answer it) and checks what the script does: what it
-// dials, what it prints and how it exits. No source file is read. The children are started with
-// ts-node's transpile-only register, as the lock fixtures are; the default npx ts-node type-check
-// still runs in Test 4 above and in processLock.test.ts (AC-23d).
+// dials, what it prints and how it exits. No source file is read. The children are started as
+// `node <script>.ts`, like every other TypeScript child.
 // ---------------------------------------------------------------------------
 
 // A unique key value: if any part of it reaches either output stream, the test sees it.

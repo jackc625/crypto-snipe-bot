@@ -9,7 +9,7 @@
 // re-checks the register facts it states before it is printed (a stale question fails the run).
 //
 // Usage (Node 26 or newer, .nvmrc):
-//   node node_modules/ts-node/dist/bin.js scripts/triage-report.ts \
+//   node scripts/triage-report.ts \
 //     --results r1.json --results r2.json --results r3.json \
 //     --rail-results rail.json --evidence .planning/audit/inputs/triage-evidence.json \
 //     --out .planning/phases/23-test-safety-net-harness-triage-characterization/23-TRIAGE-REPORT.md
@@ -47,14 +47,11 @@
 // Runs on Node 26 or newer (.nvmrc); the floor is scripts/lib/nodeFloor.ts (plan 25-24).
 // Zero new npm deps. Reads no secret: only the JSON reports, the register and test source files.
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('triage-report', { exitCode: 2 });
-
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { cmp, CLAIM_RE, ID_RE, listJson, parseArgs, readJson, UsageError, writeAtomic } from '../.planning/audit/tools/lib';
+import { cmp, CLAIM_RE, ID_RE, listJson, parseArgs, readJson, UsageError, writeAtomic } from '../.planning/audit/tools/lib.ts';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -62,7 +59,7 @@ import { cmp, CLAIM_RE, ID_RE, listJson, parseArgs, readJson, UsageError, writeA
 
 /** The evidence zone (same rule as check.ts inZone): test/realpath/triage/**\/<finding ID>.test.ts. */
 export const TRIAGE_DIR = 'test/realpath/triage/';
-const REPO = path.resolve(__dirname, '..');
+const REPO = path.resolve(import.meta.dirname, '..');
 const AUDIT_ROOT = path.join(REPO, '.planning', 'audit');
 /** First day of Phase 23 execution (the Phase 22 UAT closed on 2026-11-09): a finding found on or after it was registered in Phase 23. */
 const PHASE23_FIRST_DAY = '2026-11-10';
@@ -1040,7 +1037,7 @@ export function main(argv: string[]): number {
     return 0;
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     let code: number;
     try {
         code = main(process.argv.slice(2));

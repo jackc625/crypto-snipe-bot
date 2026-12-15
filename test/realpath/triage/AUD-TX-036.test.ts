@@ -21,11 +21,11 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { stepFor } from '../harness/world';
-import { sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
-import { opEntries } from './fixtures/AUD-EXIT-002-position';
-import { ETH_BLOCK_MS, TAKEOVER_WINDOW_MS, dispatchEthAntiRug, driveEth, heldTAndDeliberatePublic } from './fixtures/AUD-TX-036-takeover';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { stepFor } from '../harness/world.ts';
+import { sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { ETH_BLOCK_MS, TAKEOVER_WINDOW_MS, dispatchEthAntiRug, driveEth, heldTAndDeliberatePublic } from './fixtures/AUD-TX-036-takeover.ts';
 
 describe('AUD-TX-036: the Flashbots anti-rug taker reads a lost race as landed-not-ours', () => {
     it(

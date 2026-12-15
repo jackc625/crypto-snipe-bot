@@ -29,12 +29,12 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntil, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
-import { logQueriesFor } from './fixtures/AUD-ANTIRUG-018-range-limit';
-import { installSellPath } from './fixtures/AUD-EXIT-001-sell-path';
-import { opLogged } from './fixtures/AUD-EXIT-002-position';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntil, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world.ts';
+import { logQueriesFor } from './fixtures/AUD-ANTIRUG-018-range-limit.ts';
+import { installSellPath } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 
 /** startMultiChainBot for a chain without a WebSocket URL: the DEX poller, then the two resumes. */
 async function boot(sc: Scenario<'v2'>): Promise<void> {

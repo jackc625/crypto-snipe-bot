@@ -23,13 +23,13 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import type { HoldHandle } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue } from '../harness/world';
-import { dashboardOverrides, driveChain, heldPosition, openDashboard, postDriven } from './fixtures/AUD-API-001-dashboard-sell';
-import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyRow, opLogged } from './fixtures/AUD-EXIT-002-position';
+import type { HoldHandle } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue } from '../harness/world.ts';
+import { dashboardOverrides, driveChain, heldPosition, openDashboard, postDriven } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { buyRow, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 
 describe('AUD-EXIT-033: a force-sell refused by the sell lock leaves the exit monitor cleared', () => {
     it(

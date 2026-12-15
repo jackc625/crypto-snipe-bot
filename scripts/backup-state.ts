@@ -37,10 +37,10 @@
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
 //   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/backup-state.ts --self-check
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/backup-state.ts \
+//   PATH="$N26:$PATH" node scripts/backup-state.ts --self-check
+//   PATH="$N26:$PATH" node scripts/backup-state.ts \
 //       --source . --dest /c/Users/jackc/crypto-snipe-bot-backups
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/backup-state.ts --verify <folder|archive>
+//   PATH="$N26:$PATH" node scripts/backup-state.ts --verify <folder|archive>
 //   (npm script: `npm run backup:state -- <args>`, which must also run on Node 26)
 //
 // Exit codes:
@@ -90,10 +90,7 @@
 // Zero new npm deps — Node built-ins only (fs, path, crypto, os,
 // child_process for `git` and GNU `tar`).
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('backup-state');
-
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as crypto from 'crypto';
@@ -950,7 +947,7 @@ function buildBackup(opts: BuildOptions): BuildResult {
                 head_at_backup: head,
                 node: process.version,
                 node_abi: process.versions.modules,
-                script_sha256: hashFile(__filename),
+                script_sha256: hashFile(import.meta.filename),
                 inventory_check: inv.check,
                 torn_check: { files_compared: presentPaths.length, equal: true },
             },
@@ -1124,7 +1121,7 @@ function expectBuildFailure(opts: BuildOptions, want: (r: string) => boolean, wa
 
 function selfCheck(): number {
     const selfRoot = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'backup-state-selfcheck-')));
-    const repoOfScript = path.resolve(__dirname, '..');
+    const repoOfScript = path.resolve(import.meta.dirname, '..');
     if (isInside(selfRoot, repoOfScript) || oneDriveRoots().some((od) => isInside(selfRoot, od))) {
         console.error(`self-check temp root ${selfRoot} is inside the repo or OneDrive; refusing`);
         removeOwnTree(selfRoot);
@@ -1466,14 +1463,19 @@ function main(): number {
     return 0;
 }
 
-try {
-    process.exitCode = main();
-} catch (e) {
-    if (e instanceof BackupFailure) {
-        for (const r of e.reasons) console.error(`backup-state: FAIL: ${r}`);
-        process.exitCode = 1;
-    } else {
-        console.error(`backup-state: CRASH: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
-        process.exitCode = 2;
+/** Runs this command. Importing the file runs nothing. */
+export function runCli(): void {
+    try {
+        process.exitCode = main();
+    } catch (e) {
+        if (e instanceof BackupFailure) {
+            for (const r of e.reasons) console.error(`backup-state: FAIL: ${r}`);
+            process.exitCode = 1;
+        } else {
+            console.error(`backup-state: CRASH: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
+            process.exitCode = 2;
+        }
     }
 }
+
+if (import.meta.main) runCli();

@@ -25,14 +25,15 @@
 
 import { describe, it, vi } from 'vitest';
 import { MaxUint256, getAddress } from 'ethers';
-import { encodeResult, type Submitted } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, type Scenario } from '../harness/world';
-import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
-import { opEntries } from './fixtures/AUD-EXIT-002-position';
-import { RUG } from './fixtures/AUD-TX-036-takeover';
+import { encodeResult, type Submitted } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { v2Dex } from '../harness/v2Dex.ts';
+import { createScenario, type Scenario } from '../harness/world.ts';
+import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { RUG } from './fixtures/AUD-TX-036-takeover.ts';
 
 const WINDOW_MS = 20 * 60_000;
 
@@ -40,7 +41,7 @@ function isFallbackSell(sc: Scenario, s: Submitted): boolean {
     return (
         s.route === 'public' &&
         s.tx.to !== null &&
-        getAddress(s.tx.to) === getAddress(sc.dex.routerAddress) &&
+        getAddress(s.tx.to) === getAddress(v2Dex(sc.dex).routerAddress) &&
         decodeSellRaw(s.raw, sellRouterOf(sc), sc.token) !== null
     );
 }
@@ -96,7 +97,7 @@ describe('AUD-EXIT-032: with default settings the 60 s exit watchdog makes the p
             const { sc, tradeId } = await heldEthV2();
             const fromLog = recordedLogs().length;
             const fromSubmit = sc.node.submitted.length;
-            const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+            const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger.ts');
             let result: boolean | 'threw' | undefined;
             triggerAntiRugExit(sc.ctx, sc.dex, sc.token, null, { kind: 'trade', tradeId }, RUG).then(
                 (v) => (result = v),

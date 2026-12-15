@@ -27,12 +27,12 @@
 
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { totalPnLCardText } from '../../../dashboard/src/lib/currencyFigures';
-import { createScenario, stepUntil, type Scenario } from '../harness/world';
-import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
-import { secondPendingRow } from './fixtures/AUD-API-019-job';
-import { callsOf, dashboardSource, importsOf, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { totalPnLCardText } from '../../../dashboard/src/lib/currencyFigures.ts';
+import { createScenario, stepUntil, type Scenario } from '../harness/world.ts';
+import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { secondPendingRow } from './fixtures/AUD-API-019-job.ts';
+import { callsOf, dashboardSource, importsOf, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source.ts';
 
 type Point = { time: number; value: number };
 
@@ -77,8 +77,8 @@ async function twoCurrencies(): Promise<{ get: (p: string) => Promise<Record<str
     partialSell(sc, pos.tradeId, 1);
     partialSell(sc, bsc, 2);
     // The risk manager's own sell events, one running series per currency (the expected answer).
-    const risk = await import('../../../src/riskManager');
-    const amounts = await import('../../../src/utils/amounts');
+    const risk = await import('../../../src/riskManager.ts');
+    const amounts = await import('../../../src/utils/amounts.ts');
     const expectedSeries: Record<string, Point[]> = {};
     const running: Record<string, number> = {};
     for (const e of risk.pnlEvents()) {

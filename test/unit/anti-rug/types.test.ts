@@ -24,9 +24,9 @@
 import { describe, it, expect } from 'vitest';
 import { ethers } from 'ethers';
 
-import type { RugEvaluation, RugSignals, AntiRugMonitorState } from '../../../src/anti-rug/types';
+import type { RugEvaluation, RugSignals, AntiRugMonitorState } from '../../../src/anti-rug/types.ts';
 
-import { PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC, POOL_BURN_TOPIC, POOL_COLLECT_TOPIC, DEAD_ADDRESS } from '../../../src/anti-rug/events';
+import { PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC, POOL_BURN_TOPIC, POOL_COLLECT_TOPIC, DEAD_ADDRESS } from '../../../src/anti-rug/events.ts';
 
 // ---------------------------------------------------------------------------
 // Fixture signals — re-used across the four variant tests so the variant

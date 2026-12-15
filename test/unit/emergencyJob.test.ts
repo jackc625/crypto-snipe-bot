@@ -7,7 +7,7 @@
 // a network error keeps the last rows and retries.
 
 import { describe, expect, it } from 'vitest';
-import { nextPoll, rowLabel, startOrReuse, type EmergencyJob, type JobPosition, type JobView } from '../../dashboard/src/lib/emergencyJob';
+import { nextPoll, rowLabel, startOrReuse, type EmergencyJob, type JobPosition, type JobView } from '../../dashboard/src/lib/emergencyJob.ts';
 
 function pos(over: Partial<JobPosition>): JobPosition {
     return { tradeId: 1, chain: 'eth', token: '0xaaa', state: 'queued', reason: null, late: false, txHash: null, ...over };

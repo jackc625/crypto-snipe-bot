@@ -7,9 +7,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
 
-import { REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild';
+import { REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild.ts';
 
-const PROBE = 'test/rails/probes/duplicateLoadProbe.cjs';
+const PROBE = 'test/rails/probes/duplicateLoadProbe.ts';
 const IS_WIN = process.platform === 'win32';
 const RESULT_LINE = /^(THREW|OTHER_ERROR|LOADED_TWICE|LOADED_ONCE|NOALIAS)\b.*$/m;
 const TEST_TIMEOUT_MS = 180_000;
@@ -20,6 +20,7 @@ interface GuardedModule {
     relPath: string;
     aliasBase: string;
     load: () => Promise<unknown>;
+    /** Imports the module under its casing alias. `as string` keeps the compiler from reading one file under two casings (TS1149). */
     loadAlias: () => Promise<unknown>;
 }
 
@@ -28,29 +29,29 @@ const GUARDED_MODULES: GuardedModule[] = [
         name: 'nonceAuthority',
         relPath: 'src/utils/nonceAuthority.ts',
         aliasBase: 'NonceAuthority.ts',
-        load: () => import('../../../src/utils/nonceAuthority'),
-        loadAlias: () => import('../../../src/utils/NonceAuthority'),
+        load: () => import('../../../src/utils/nonceAuthority.ts'),
+        loadAlias: () => import('../../../src/utils/NonceAuthority.ts' as string),
     },
     {
         name: 'exitManager',
         relPath: 'src/utils/exitManager.ts',
         aliasBase: 'ExitManager.ts',
-        load: () => import('../../../src/utils/exitManager'),
-        loadAlias: () => import('../../../src/utils/ExitManager'),
+        load: () => import('../../../src/utils/exitManager.ts'),
+        loadAlias: () => import('../../../src/utils/ExitManager.ts' as string),
     },
     {
         name: 'exitEngine',
         relPath: 'src/exitEngine.ts',
         aliasBase: 'ExitEngine.ts',
-        load: () => import('../../../src/exitEngine'),
-        loadAlias: () => import('../../../src/ExitEngine'),
+        load: () => import('../../../src/exitEngine.ts'),
+        loadAlias: () => import('../../../src/ExitEngine.ts' as string),
     },
     {
         name: 'antiRugDetector',
         relPath: 'src/anti-rug/detector.ts',
         aliasBase: 'Detector.ts',
-        load: () => import('../../../src/anti-rug/detector'),
-        loadAlias: () => import('../../../src/anti-rug/Detector'),
+        load: () => import('../../../src/anti-rug/detector.ts'),
+        loadAlias: () => import('../../../src/anti-rug/Detector.ts' as string),
     },
     // 25-REVIEW IN-52: the position-registry leaf the exit engine and the detector share since 25-17
     // (a duplicate would split position state), and chainStop (guarded since 24-18).
@@ -58,15 +59,15 @@ const GUARDED_MODULES: GuardedModule[] = [
         name: 'antiRugRegistry',
         relPath: 'src/anti-rug/registry.ts',
         aliasBase: 'Registry.ts',
-        load: () => import('../../../src/anti-rug/registry'),
-        loadAlias: () => import('../../../src/anti-rug/Registry'),
+        load: () => import('../../../src/anti-rug/registry.ts'),
+        loadAlias: () => import('../../../src/anti-rug/Registry.ts' as string),
     },
     {
         name: 'chainStop',
         relPath: 'src/chainStop.ts',
         aliasBase: 'ChainStop.ts',
-        load: () => import('../../../src/chainStop'),
-        loadAlias: () => import('../../../src/ChainStop'),
+        load: () => import('../../../src/chainStop.ts'),
+        loadAlias: () => import('../../../src/ChainStop.ts' as string),
     },
 ];
 
@@ -77,19 +78,25 @@ interface DuplicateError {
     secondIdentity?: string;
 }
 
-function runProbe(mode: string, relPaths: string[], nodeOptions: string[] = []): { line: string; detail: string } {
+/** The probe's result line and, from mode single, the names the loaded modules registered (null when not printed). */
+function runProbe(mode: string, relPaths: string[], nodeOptions: string[] = []): { line: string; registered: string[] | null; detail: string } {
     const result = spawnRailedChild(process.execPath, [PROBE, mode, ...relPaths], { nodeOptions, timeoutMs: CHILD_TIMEOUT_MS });
     const line = result.stdout.match(RESULT_LINE)?.[0]?.trim() ?? '';
-    return { line, detail: `probe line: ${JSON.stringify(line)}; exit ${result.status}; stderr: ${result.stderr.slice(0, 2000)}` };
+    const names = result.stdout.match(/^REGISTERED (.*)$/m)?.[1];
+    const registered = names === undefined ? null : (JSON.parse(names) as string[]);
+    return { line, registered, detail: `probe line: ${JSON.stringify(line)}; exit ${result.status}; stderr: ${result.stderr.slice(0, 2000)}` };
 }
 
 describe('duplicate-load guard: normal boot shape', () => {
     it(
-        'plain Node: all four guarded modules load once each in one process, dependents first',
+        'plain Node: src/main.ts, then src/bot.ts, registers each of the six guarded modules exactly once',
         () => {
-            const paths = ['src/exitEngine.ts', 'src/anti-rug/detector.ts', 'src/utils/exitManager.ts', 'src/utils/nonceAuthority.ts'];
-            const { line, detail } = runProbe('single', paths);
+            // The boot order. The six modules follow by name, so a load of each after its dependents is
+            // shown to give back the copy the bot already has.
+            const paths = ['src/main.ts', 'src/bot.ts', ...GUARDED_MODULES.map((m) => m.relPath)];
+            const { line, registered, detail } = runProbe('single', paths);
             expect(line, detail).toBe('LOADED_ONCE');
+            expect(registered, detail).toEqual(['antiRugDetector', 'antiRugRegistry', 'chainStop', 'exitEngine', 'exitManager', 'nonceAuthority']);
         },
         TEST_TIMEOUT_MS,
     );
@@ -126,10 +133,10 @@ describe.each(GUARDED_MODULES)('duplicate-load guard: $name', (mod) => {
     it(
         'a vi.resetModules re-import is allowed, and really evaluates the module again in a new epoch',
         async () => {
-            const firstEpoch = (await import('../../../src/guards/epoch')).EPOCH;
+            const firstEpoch = (await import('../../../src/guards/epoch.ts')).EPOCH;
             const first = await mod.load();
             vi.resetModules();
-            const secondEpoch = (await import('../../../src/guards/epoch')).EPOCH;
+            const secondEpoch = (await import('../../../src/guards/epoch.ts')).EPOCH;
             const second = await mod.load();
             expect(second).not.toBe(first);
             expect(secondEpoch).not.toBe(firstEpoch);
@@ -143,11 +150,11 @@ describe.each(GUARDED_MODULES)('duplicate-load guard: $name', (mod) => {
             await mod.load();
             vi.resetModules();
             // src/utils/logger: a module every guarded module imports (src/utils/retry until plan 25-20 deleted it).
-            vi.doMock('../../../src/utils/logger', async (importOriginal) => await importOriginal());
+            vi.doMock('../../../src/utils/logger.ts', async (importOriginal) => await importOriginal());
             try {
                 await expect(mod.load()).resolves.toBeDefined();
             } finally {
-                vi.doUnmock('../../../src/utils/logger');
+                vi.doUnmock('../../../src/utils/logger.ts');
             }
         },
         TEST_TIMEOUT_MS,
@@ -156,8 +163,12 @@ describe.each(GUARDED_MODULES)('duplicate-load guard: $name', (mod) => {
     it(
         'plain Node: one normal load is not refused',
         () => {
-            const { line, detail } = runProbe('single', [mod.relPath]);
+            const { line, registered, detail } = runProbe('single', [mod.relPath]);
             expect(line, detail).toBe('LOADED_ONCE');
+            expect(
+                registered?.filter((name) => name === mod.name),
+                detail,
+            ).toEqual([mod.name]);
         },
         TEST_TIMEOUT_MS,
     );
@@ -189,9 +200,9 @@ describe.each(GUARDED_MODULES)('duplicate-load guard: $name', (mod) => {
 
     // closes-finding: AUD-TX-004 (rail test, RED proof row 22 of red-proofs/INDEX.md; re-run by 23-14 as 23-14-1-singleton-guard.txt)
     it(
-        'plain Node: delete require.cache and reload is refused',
+        'plain Node: a ?query re-import of the same file is refused',
         () => {
-            const { line, detail } = runProbe('cache', [mod.relPath]);
+            const { line, detail } = runProbe('query', [mod.relPath]);
             expect(line, detail).toBe(`THREW SINGLETON_DUPLICATE ${realAbs}`);
         },
         TEST_TIMEOUT_MS,

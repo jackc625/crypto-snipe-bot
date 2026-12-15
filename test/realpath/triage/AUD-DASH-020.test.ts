@@ -29,12 +29,12 @@
 import * as ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 import { WebSocket as WsClient } from 'ws';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, type Scenario } from '../harness/world';
-import { startSocketLoop, type LoopSocket } from '../../../dashboard/src/lib/socketLoop';
-import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
-import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
-import { callsOf, dashboardSource, importsOf, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, type Scenario } from '../harness/world.ts';
+import { startSocketLoop, type LoopSocket } from '../../../dashboard/src/lib/socketLoop.ts';
+import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
+import { callsOf, dashboardSource, importsOf, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source.ts';
 
 // The real setImmediate, captured when this module loads (before a scenario installs the fake clock).
 const REAL_SET_IMMEDIATE: (cb: () => void) => unknown = globalThis.setImmediate;

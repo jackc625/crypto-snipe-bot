@@ -34,13 +34,13 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedLogs } from '../harness/capture';
-import { revertReason } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { stepFor, type Scenario } from '../harness/world';
-import { sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
-import { opEntries } from './fixtures/AUD-EXIT-002-position';
-import { ETH_BLOCK_MS, GWEI, TAKEOVER_WINDOW_MS, dispatchEthAntiRug, driveEth, heldTAndDeliberatePublic, senderOf } from './fixtures/AUD-TX-036-takeover';
+import { recordedLogs } from '../harness/capture.ts';
+import { revertReason } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { stepFor, type Scenario } from '../harness/world.ts';
+import { sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { ETH_BLOCK_MS, GWEI, TAKEOVER_WINDOW_MS, dispatchEthAntiRug, driveEth, heldTAndDeliberatePublic, senderOf } from './fixtures/AUD-TX-036-takeover.ts';
 
 /** The router's fee-on-transfer sell, the V2 public fallback's call (src/exitEngine.ts). */
 const FOT_SELL_SIG = 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)';

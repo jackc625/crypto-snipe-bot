@@ -6,13 +6,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
 
 // Mock the shared positions helper (route delegates entirely to this)
-vi.mock('../../../src/api/helpers/positions', () => ({
+vi.mock('../../../src/api/helpers/positions.ts', () => ({
     buildPositionsWithLivePrices: vi.fn(),
 }));
 
-import { positionRoutes } from '../../../src/api/routes/positions';
-import { buildPositionsWithLivePrices } from '../../../src/api/helpers/positions';
-import { createMockBscMultiDexContext } from '../../fixtures/api.fixtures';
+import { positionRoutes } from '../../../src/api/routes/positions.ts';
+import { buildPositionsWithLivePrices } from '../../../src/api/helpers/positions.ts';
+import { createMockBscMultiDexContext } from '../../fixtures/api.fixtures.ts';
 
 // Helper to make requests against the route
 function createTestApp() {

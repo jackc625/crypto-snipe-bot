@@ -8,7 +8,7 @@
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc; wrap every run in scripts/verify-prod-untouched.ts,
 // because `vitest list` runs setupFiles and imports every test file):
-//   node node_modules/ts-node/dist/bin.js scripts/capture-baselines.ts --phase before|after [--out <dir>]
+//   node scripts/capture-baselines.ts --phase before|after [--out <dir>]
 //
 // Every measurement is labelled with the tree it measured:
 //   phase_start       the isolated export of phase_start_sha (backup-record.json)
@@ -36,17 +36,14 @@
 //
 // The Node floor is scripts/lib/nodeFloor.ts (Node 26, .nvmrc; plan 25-24).
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('capture-baselines');
-
+import './lib/requireNodeFloor.ts';
 import { spawnSync } from 'child_process';
 import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as ts from 'typescript';
-import { REPO_ROOT, spawnRailedChild } from '../test/rails/spawnRailedChild';
+import { REPO_ROOT, spawnRailedChild } from '../test/rails/spawnRailedChild.ts';
 
 // ---------------------------------------------------------------------------
 // Fixed facts
@@ -976,7 +973,7 @@ function main(): void {
     console.log(`capture-baselines: wrote nine files to ${outDir}`);
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     try {
         main();
     } catch (e) {

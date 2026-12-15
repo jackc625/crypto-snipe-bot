@@ -45,12 +45,30 @@
 
 import { describe, expect, it } from 'vitest';
 import { Interface, Transaction, getAddress, parseEther } from 'ethers';
-import { REVERT_EMPTY, encodeResult, revertReason, revertWith } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, v2AmountOut, v3AmountOut, type Scenario } from '../harness/world';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { buyAndMine, buyRow, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { decodeSellRaw, foreignTrade, installSellPath, landNextSell, sellRouterOf, sellsSubmitted, type DecodedSell } from './fixtures/AUD-EXIT-001-sell-path';
+import { REVERT_EMPTY, encodeResult, revertReason, revertWith } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import {
+    createScenario,
+    createTempDbFile,
+    restartGraph,
+    stepFor,
+    stepUntil,
+    stepUntilTrue,
+    v2AmountOut,
+    v3AmountOut,
+    type Scenario,
+} from '../harness/world.ts';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { buyAndMine, buyRow, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import {
+    decodeSellRaw,
+    foreignTrade,
+    installSellPath,
+    landNextSell,
+    sellRouterOf,
+    sellsSubmitted,
+    type DecodedSell,
+} from './fixtures/AUD-EXIT-001-sell-path.ts';
 
 const CHECKER_V2 = new Interface(['error RoundtripResult(uint256 buyTaxBps, uint256 sellTaxBps, uint8 status)']);
 

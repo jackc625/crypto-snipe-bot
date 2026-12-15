@@ -15,7 +15,9 @@
 //      counts 0; 80 percent burned passes with no lock.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { ChainContext } from '../../../src/chainRegistry';
+import type { ChainContext } from '../../../src/chainRegistry.ts';
+import { createMockChainConfig } from '../../fixtures/api.fixtures.ts';
+import { STRATEGY_CHAIN } from '../../helpers/strategyChain.ts';
 
 const MOCK_PAIR = '0xabcdef1234567890abcdef1234567890abcdef12';
 // Plan 24-11 (AUD-BUY-016): the dispatch takes the token with the pair (GoPlus answers lock data for a token).
@@ -28,7 +30,7 @@ vi.mock('axios', () => ({
 }));
 
 // ---- Mock the module-level logger used inside safetyProviders/unicrypt.ts ----
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -64,25 +66,15 @@ const loggerErrorMock = vi.fn();
 
 function makeMockCtx(): ChainContext {
     return {
-        chain: {
-            chainId: 1,
-            name: 'eth',
-            displayName: '[ETH]',
-            enabled: true,
-            nativeCurrency: 'ETH',
-            wethAddress: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
+        // The shared fixture fills in every ChainConfig field (its ETH defaults); these are this file's own values.
+        chain: createMockChainConfig({
             httpRpcUrl: '',
             wsRpcUrl: null,
             dexes: [],
-            mevStrategy: 'flashbots',
-            mevConfig: {},
-            safetyApis: { honeypot: 'honeypot.is', liquidityLock: 'unicrypt', tokenSecurity: 'goplus' },
-            gas: { type: 'eip1559', multiplier: 1.2, maxGasLimit: 500000n },
-            snipeAmount: '0.01',
+            gas: { ...STRATEGY_CHAIN.eth.gas, multiplier: 1.2, maxGasLimit: 500000n },
             maxCapital: '0.1',
-            explorerUrl: 'https://etherscan.io',
             minLiquidityThreshold: '1',
-        },
+        }),
         httpProvider: {} as unknown as ChainContext['httpProvider'],
         wsProvider: null,
         wallet: { address: '0xMockWallet' } as unknown as ChainContext['wallet'],
@@ -94,10 +86,10 @@ function makeMockCtx(): ChainContext {
             fatal: vi.fn(),
             child: () => ({ info: loggerInfoMock, warn: loggerWarnMock, debug: loggerDebugMock, error: loggerErrorMock }),
         } as unknown as ChainContext['log'],
-    } as ChainContext;
+    };
 }
 
-let tokenSafetyModule: typeof import('../../../src/utils/tokenSafety');
+let tokenSafetyModule: typeof import('../../../src/utils/tokenSafety.ts');
 
 // Plan 24-11 Task 10 (AUD-BUY-028, D-15): the gate asks Unicrypt (the chain's lock provider) and
 // GoPlus (its token-security provider), then reads the LP totalSupply and balanceOf on chain.
@@ -134,7 +126,7 @@ beforeEach(async () => {
     (ethersMod.Contract as unknown as ReturnType<typeof vi.fn>).mockImplementation(function () {
         return { balanceOf: balanceOfMock, totalSupply: totalSupplyMock };
     });
-    tokenSafetyModule = await import('../../../src/utils/tokenSafety');
+    tokenSafetyModule = await import('../../../src/utils/tokenSafety.ts');
 });
 
 describe('isLiquidityLockedForChain regression — never returns safe on edge cases', () => {

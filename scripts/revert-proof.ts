@@ -85,10 +85,10 @@
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
 //   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/revert-proof.ts AUD-TX-001 --out <file>
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/revert-proof.ts --pinned <sha> --out <file>
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/revert-proof.ts --validate <file> --id AUD-TX-001
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/revert-proof.ts --self-test
+//   PATH="$N26:$PATH" node scripts/revert-proof.ts AUD-TX-001 --out <file>
+//   PATH="$N26:$PATH" node scripts/revert-proof.ts --pinned <sha> --out <file>
+//   PATH="$N26:$PATH" node scripts/revert-proof.ts --validate <file> --id AUD-TX-001
+//   PATH="$N26:$PATH" node scripts/revert-proof.ts --self-test
 //
 // Exit codes:
 //   0  proof passed (or --validate: the record is valid; --self-test: every case behaved)
@@ -100,19 +100,16 @@
 //
 // It never reads .env and never opens data/ (the wrapper only hashes it as raw bytes).
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('revert-proof', { exitCode: 2 });
-
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as cp from 'child_process';
 import { createHash, randomBytes } from 'crypto';
-import { CITED_ID_RE } from './check-commit-taxonomy';
-import { scanFixedBugSource, FixedBugCall } from '../.planning/audit/tools/fixed-bug-scan';
+import { CITED_ID_RE } from './check-commit-taxonomy.ts';
+import { scanFixedBugSource, type FixedBugCall } from '../.planning/audit/tools/fixed-bug-scan.ts';
 
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 export const POPULATION_REL = '.planning/audit/inputs/phase24-population.json';
 /** The main checkout file whose bytes prove its node_modules survived a proof worktree's removal. */
 export const SENTINEL_REL = 'node_modules/vitest/package.json';
@@ -803,7 +800,6 @@ export function realRunner(mainRepo: string): Runner {
             `--outputFile=${reportPath}`,
         ];
         const args = [
-            path.join(mainRepo, 'node_modules', 'ts-node', 'dist', 'bin.js'),
             path.join(mainRepo, 'scripts', 'verify-prod-untouched.ts'),
             '--require-ledger',
             '--expect-projects',
@@ -2366,7 +2362,7 @@ function selfTest(): number {
     return pass ? 0 : 1;
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     try {
         process.exitCode = cli(process.argv.slice(2));
     } catch (e) {

@@ -3,8 +3,8 @@
 // so that scripts/update-recordings.ts runs the same rules over every recording after a re-record,
 // before anything is committed, and the guard test runs them in every realpath run. Nothing here
 // reads a path of its own: every function takes the folder or file it reads (guardPaths gives the
-// repo's), so the module loads the same under Vitest (ESM) and ts-node (CommonJS). It does not import
-// the serializer, whose import.meta.url ts-node cannot compile: EMPTY_SUBMITTED_LINE, TAG_RE and
+// repo's), so the module loads the same under Vitest and under plain node. It does not import the
+// serializer (before Phase 26 the runner could not compile its import.meta.url): EMPTY_SUBMITTED_LINE, TAG_RE and
 // tagIds are kept here equal to the serializer's, and the guard test checks that they are.
 //
 // The rules (originally the header of recordingsGuard.test.ts):

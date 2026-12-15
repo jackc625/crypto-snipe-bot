@@ -38,15 +38,15 @@ import { describe, expect, it, onTestFailed } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
-import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
-import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema';
-import { defaultLockDir } from '../../../src/utils/processLock';
-import { makeTempRepo } from '../../integration/fixtures/tempRepo';
-import { sentinelWalletAddress, withSentinelWalletMutex } from '../harness/sentinelWalletMutex';
-import { fixedBug } from '../harness/fixedBug';
-import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, tempFolder, TS_NODE_BIN } from './fixtures/childCase';
+import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild.ts';
+import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema.ts';
+import { defaultLockDir } from '../../../src/utils/processLock.ts';
+import { makeTempRepo } from '../../integration/fixtures/tempRepo.ts';
+import { sentinelWalletAddress, withSentinelWalletMutex } from '../harness/sentinelWalletMutex.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, tempFolder } from './fixtures/childCase.ts';
 
-// The script (one ts-node child) plus backup-state.ts twice (build and verify, each a ts-node child
+// The script (one node child) plus backup-state.ts twice (build and verify, each a node child
 // running git and tar): the times dbUpgrade.test.ts measured, with headroom.
 const CHILD_TIMEOUT_MS = 200_000;
 const TEST_TIMEOUT_MS = 240_000;
@@ -116,7 +116,7 @@ describe('AUD-SCRIPTS-016: db:upgrade and a legacy JSON rename that fails after 
             try {
                 await withSentinelWalletMutex(async () => {
                     try {
-                        run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', UPGRADE_CHILD, '--backup-root', backupRoot], {
+                        run = spawnRailedChild(process.execPath, [UPGRADE_CHILD, '--backup-root', backupRoot], {
                             cwd: repo,
                             withVitestEnv: false,
                             envOverrides: { DB_PATH: dbFile },

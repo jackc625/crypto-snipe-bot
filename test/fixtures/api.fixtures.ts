@@ -3,7 +3,8 @@
 // Creates typed mock ChainContext objects without importing production modules
 // that require live DB/network connections.
 
-import type { ChainContext, ChainConfig, DexConfigV2, DexConfigV3 } from '../../src/chainRegistry';
+import type { ChainContext, ChainConfig, DexConfigV2, DexConfigV3 } from '../../src/chainRegistry.ts';
+import { STRATEGY_CHAIN } from '../helpers/strategyChain.ts';
 
 export const MOCK_API_KEY = 'test-dashboard-api-key-12345';
 
@@ -29,7 +30,27 @@ export function createMockChainConfig(overrides: Partial<ChainConfig> = {}): Cha
         mevStrategy: 'flashbots',
         mevConfig: {},
         safetyApis: { honeypot: 'honeypot.is', liquidityLock: 'unicrypt', tokenSecurity: 'goplus' },
-        gas: { type: 'eip1559', multiplier: 1.2, maxGasLimit: 300_000n },
+        // The rest of a ChainConfig, as src/chainRegistry.ts builds it for ETH from the shipped defaults.
+        honeypotChecker: { deployedAddress: null, method: 'on-chain-contract', maxBuyTaxBps: 1000, maxSellTaxBps: 1000 },
+        antiRug: {
+            liveExecute: false,
+            lpRemovalPct: 50,
+            confirmBlocks: 1,
+            circuitBreakerTriggers: 3,
+            circuitBreakerWindowHours: 1,
+            gasMultiplier: 2.0,
+            backfillCapBlocks: 10,
+            maxBackfillBlocks: 7200,
+            retryBlocks: 25,
+            allowlistV2: [],
+            allowlistV3: [],
+        },
+        gas: { ...STRATEGY_CHAIN.eth.gas, multiplier: 1.2 },
+        gasBuffer: '0.005',
+        blockAgeToleranceSec: 300,
+        confirmDepth: 3,
+        factoryRescanBlocks: 3,
+        blockTimeMs: 12_000,
         snipeAmount: '0.01',
         maxCapital: '1.0',
         explorerUrl: 'https://etherscan.io',

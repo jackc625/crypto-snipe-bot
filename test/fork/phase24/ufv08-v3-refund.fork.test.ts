@@ -21,7 +21,7 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { ethers } from 'ethers';
-import { pinFork, recordForkResult } from './forkResults';
+import { pinFork, recordForkResult } from './forkResults.ts';
 import {
     WETH,
     V3_SWAP_ROUTER02,
@@ -37,7 +37,7 @@ import {
     stopImpersonating,
     evmSnapshot,
     evmRevert,
-} from './forkKit';
+} from './forkKit.ts';
 
 const AMOUNT_IN = ethers.parseEther('0.05');
 const FEE = 10000;

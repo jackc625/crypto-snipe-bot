@@ -36,11 +36,11 @@
 
 import { describe, expect, it } from 'vitest';
 import { MaxUint256 } from 'ethers';
-import { encodeResult } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { stepFor } from '../harness/world';
-import { sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
-import { opEntries } from './fixtures/AUD-EXIT-002-position';
+import { encodeResult } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { stepFor } from '../harness/world.ts';
+import { sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
 import {
     ETH_BLOCK_MS,
     dispatchEthAntiRug,
@@ -52,7 +52,7 @@ import {
     heldU,
     routineFallbackOfU,
     senderOf,
-} from './fixtures/AUD-TX-036-takeover';
+} from './fixtures/AUD-TX-036-takeover.ts';
 
 /** The fixed fake time each case drives after the lender mines (see the header). */
 const AFTER_LENDER_MS = 150_000;

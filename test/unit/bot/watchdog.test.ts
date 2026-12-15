@@ -32,8 +32,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const { sendCtxAlertMock } = vi.hoisted(() => ({
     sendCtxAlertMock: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock('../../../src/utils/notifier', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/notifier')>('../../../src/utils/notifier');
+vi.mock('../../../src/utils/notifier.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/utils/notifier.ts')>('../../../src/utils/notifier.ts');
     return { ...actual, sendCtxAlert: sendCtxAlertMock, sendTelegramAlert: vi.fn() };
 });
 
@@ -41,8 +41,8 @@ vi.mock('../../../src/utils/notifier', async () => {
 // heavy bot.ts import graph by design, D-QUALITY-FIRST). bot.ts re-exports it and
 // owns the WATCHDOG_BUDGET_MS knob + install call; this test validates the
 // primitive directly.
-import { makeExitWatchdog } from '../../../src/utils/exitWatchdog';
-import type { ExitWorkItem } from '../../../src/exitEngine';
+import { makeExitWatchdog } from '../../../src/utils/exitWatchdog.ts';
+import type { ExitWorkItem } from '../../../src/exitEngine.ts';
 
 function buildItem(overrides: Partial<ExitWorkItem> = {}): ExitWorkItem {
     const log = { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() };
@@ -152,7 +152,7 @@ describe('Watchdog — alert + dotted op on overrun (Test 4)', () => {
 // -----------------------------------------------------------------------------
 
 // db is loaded transitively by exitEngine.ts (Test 2 drives the real worker).
-vi.mock('../../../src/utils/db', () => ({
+vi.mock('../../../src/utils/db.ts', () => ({
     db: {},
     insertTrade: { run: vi.fn() },
     // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -188,10 +188,10 @@ vi.mock('../../../src/utils/db', () => ({
     resetExitFailures: { run: vi.fn() },
     deleteClosedTradeExitStates: vi.fn(() => []),
 }));
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: { child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }) },
 }));
-vi.mock('../../../src/config', () => ({
+vi.mock('../../../src/config.ts', () => ({
     CONFIG: {
         trailingStopPct: 15,
         trailingMinPct: 5,
@@ -205,27 +205,27 @@ vi.mock('../../../src/config', () => ({
         volatilityMinSamples: 12,
     },
 }));
-vi.mock('../../../src/utils/txManager', () => ({
+vi.mock('../../../src/utils/txManager.ts', () => ({
     sendTxWithRetry: vi.fn().mockResolvedValue('0xtxhash'),
     escalatePrivateSell: vi.fn(),
 }));
-vi.mock('../../../src/utils/receiptDecoder', () => ({
+vi.mock('../../../src/utils/receiptDecoder.ts', () => ({
     decodeReceipt: vi.fn().mockResolvedValue({ amountOut: '1', gasCost: '1', blockNumber: 1 }),
 }));
-vi.mock('../../../src/anti-rug/registry', () => ({ unregisterAntiRugPosition: vi.fn() }));
+vi.mock('../../../src/anti-rug/registry.ts', () => ({ unregisterAntiRugPosition: vi.fn() }));
 
 const WALLET2 = '0x2222222222222222222222222222222222222222';
 
 describe('Watchdog — bot stays alive after an abort (Test 2)', () => {
-    let exitMod: typeof import('../../../src/exitEngine');
-    let nonceMod: typeof import('../../../src/utils/nonceAuthority');
-    let exitMgr: typeof import('../../../src/utils/exitManager');
+    let exitMod: typeof import('../../../src/exitEngine.ts');
+    let nonceMod: typeof import('../../../src/utils/nonceAuthority.ts');
+    let exitMgr: typeof import('../../../src/utils/exitManager.ts');
 
     beforeEach(async () => {
         vi.resetModules();
-        exitMod = await import('../../../src/exitEngine');
-        nonceMod = await import('../../../src/utils/nonceAuthority');
-        exitMgr = await import('../../../src/utils/exitManager');
+        exitMod = await import('../../../src/exitEngine.ts');
+        nonceMod = await import('../../../src/utils/nonceAuthority.ts');
+        exitMgr = await import('../../../src/utils/exitManager.ts');
         nonceMod._resetNonceChainsForTesting();
         (exitMgr as unknown as { _resetSellLocksForTesting?: () => void })._resetSellLocksForTesting?.();
     });

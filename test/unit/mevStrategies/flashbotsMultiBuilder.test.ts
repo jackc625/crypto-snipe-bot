@@ -23,9 +23,9 @@
 // so the X-Flashbots-Signature is genuinely signed by the real Wallet.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { STRATEGY_CHAIN } from '../../helpers/strategyChain';
+import { STRATEGY_CHAIN } from '../../helpers/strategyChain.ts';
 import type { JsonRpcProvider, Wallet, TransactionRequest } from 'ethers';
-import type { BroadcastHandle } from '../../../src/utils/mevStrategies/types';
+import type { BroadcastHandle } from '../../../src/utils/mevStrategies/types.ts';
 
 // -----------------------------------------------------------------------------
 // Captured raw eth_sendBundle POST bodies (parsed JSON) + their headers.
@@ -119,7 +119,7 @@ vi.mock('@flashbots/ethers-provider-bundle', () => ({
 const logInfo = vi.fn();
 const logWarn = vi.fn();
 const logError = vi.fn();
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({ info: logInfo, warn: logWarn, error: logError, debug: vi.fn() }),
     },
@@ -215,7 +215,7 @@ async function runSend(env: Record<string, string | undefined>): Promise<void> {
         else process.env[k] = effectiveEnv[k];
     }
     try {
-        const { FlashbotsMevStrategy } = await import('../../../src/utils/mevStrategies/flashbots');
+        const { FlashbotsMevStrategy } = await import('../../../src/utils/mevStrategies/flashbots.ts');
         const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
         const txReq: TransactionRequest = { to: '0xRouter', data: '0x', gasLimit: 200_000n, value: 0n };
         // 0 retries: a single attempt that does not land → throws ceiling/not-landed.
@@ -246,7 +246,7 @@ async function runSendWithBroadcast(env: Record<string, string | undefined>): Pr
     const broadcast: BroadcastHandle = {};
     let threw = false;
     try {
-        const { FlashbotsMevStrategy } = await import('../../../src/utils/mevStrategies/flashbots');
+        const { FlashbotsMevStrategy } = await import('../../../src/utils/mevStrategies/flashbots.ts');
         const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
         const txReq: TransactionRequest = { to: '0xRouter', data: '0x', gasLimit: 200_000n, value: 0n };
         await strategy.sendTransaction(txReq, makeWallet(), makeProvider(), 0, undefined, broadcast).catch(() => {

@@ -20,9 +20,9 @@
 
 import { describe, expect, it } from 'vitest';
 import Database from 'better-sqlite3';
-import { migrateSchema } from '../../../src/utils/dbSchema';
-import { applyV4Schema } from '../migrations/fixtures/v4Schema';
-import { fixedBug } from '../harness/fixedBug';
+import { migrateSchema } from '../../../src/utils/dbSchema.ts';
+import { applyV4Schema } from '../migrations/fixtures/v4Schema.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
 
 describe('AUD-DB-035: an exit_state row with no trades row at schema step 13', () => {
     it('refuses the upgrade with a message that names the rows', (ctx) => {

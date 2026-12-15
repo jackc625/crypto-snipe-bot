@@ -3,7 +3,7 @@
 // through the bot's OWN buy handler and is KILLED by the parent at a chosen point. Not a test file.
 // Started only by test/realpath/buyIntentKillPoints.test.ts and test/realpath/buyShutdownDrain.test.ts
 // through spawnRailedChildAsync (the rails preload, the inert sentinel env, loopback-only network):
-//   node -r ts-node/register/transpile-only <this file> kind=<v2|v3> mode=<kill|end|drain> key=value...
+//   node <this file> kind=<v2|v3> mode=<kill|end|drain> key=value...
 //
 // It opens the real src/utils/db on DB_PATH (the parent's temp-file database, checked to be inside
 // the OS temp folder) and builds the eth chain context exactly as boot does (the real
@@ -18,9 +18,10 @@
 //
 // Third-party HTTP. The eth chain's Flashbots relay URL is hardcoded in the chain template
 // (src/chainRegistry.ts, https://relay.flashbots.net) and its V2 lock check calls Unicrypt over
-// axios. In process the harness serves both (harness/chain.ts installs one ethers FetchRequest getUrl
-// hook; harness/setup.ts mocks axios onto the scenario's routes). This child installs the same two
-// TEST seams, on the libraries, never in src/: one ethers FetchRequest getUrl function and one axios
+// axios. In process the harness serves both (harness/chain.ts installs one getUrl hook on the
+// FetchRequest of both ethers copies; harness/setup.ts mocks axios onto the scenario's routes). This
+// child installs the same two TEST seams, on the libraries, never in src/: one getUrl function on both
+// ethers copies (the ESM one src/ imports, the CommonJS one the Flashbots library requires) and one axios
 // adapter, both of which hand every non-loopback request to the parent's forwarding server
 // (its `third` argument, a loopback URL) and nothing else; the parent answers it with the same FakeNode
 // relay endpoint and the same scenario routes the in-process harness uses
@@ -49,8 +50,11 @@
 
 import * as fs from 'fs';
 import * as http from 'http';
+import { createRequire } from 'module';
 import * as os from 'os';
 import * as path from 'path';
+import { fileURLToPath } from 'url';
+import type { FetchGetUrlFunc } from 'ethers';
 
 const LIFETIME_MS = 150_000;
 const MODES = ['kill', 'end', 'drain'] as const;
@@ -106,12 +110,13 @@ function forward(base: string, route: '/fetch' | '/axios', payload: unknown): Pr
     });
 }
 
-/** The two library seams: ethers' FetchRequest getUrl and axios' adapter (see the header). */
+/** The two library seams: the getUrl of both ethers copies and axios' adapter (see the header). */
 async function installThirdPartySeams(base: string): Promise<void> {
     const ethers = await import('ethers');
-    const { FetchRequest } = ethers;
-    const own = FetchRequest.createGetUrlFunc();
-    FetchRequest.registerGetUrl(async (req, signal) => {
+    const ethersCjs = createRequire(import.meta.filename)('ethers') as typeof ethers;
+    if (ethersCjs.FetchRequest === ethers.FetchRequest) fail(3, 'one ethers copy is loaded, not the two the bot runs with');
+    const own = ethers.FetchRequest.createGetUrlFunc();
+    const getUrl: FetchGetUrlFunc = async (req, signal) => {
         if (isLoopbackUrl(req.url)) return own(req, signal);
         const answer = await forward(base, '/fetch', {
             url: req.url,
@@ -124,7 +129,8 @@ async function installThirdPartySeams(base: string): Promise<void> {
             headers: (answer.headers ?? {}) as Record<string, string>,
             body: new Uint8Array(Buffer.from(String(answer.body ?? ''), 'base64')),
         };
-    });
+    };
+    for (const { FetchRequest } of [ethers, ethersCjs]) FetchRequest.registerGetUrl(getUrl);
     const axiosModule = await import('axios');
     const axios = (axiosModule as unknown as { default?: typeof axiosModule.default }).default ?? (axiosModule as unknown as typeof axiosModule.default);
     const ownAdapter = axios.defaults.adapter;
@@ -210,18 +216,18 @@ async function main(): Promise<void> {
     await installThirdPartySeams(thirdParty);
 
     // Imported only after the checks above: db.ts opens the file at import.
-    const db = await import('../../../src/utils/db');
+    const db = await import('../../../src/utils/db.ts');
     if (path.resolve(db.getDbFilePath()) !== path.resolve(dbPath)) fail(3, `src/utils/db opened ${db.getDbFilePath()}, not ${dbPath}`);
-    if (mode === 'drain') await import('../../../src/main');
-    const bot = await import('../../../src/bot');
+    if (mode === 'drain') await import('../../../src/main.ts');
+    const bot = await import('../../../src/bot.ts');
     // The handler is the real src/bot.ts export, never a copy: the module this import resolved is
     // src/bot.ts in this repository, and the function is the one that file defines.
-    const botFile = require.resolve('../../../src/bot');
-    if (path.resolve(botFile) !== path.resolve(__dirname, '../../../src/bot.ts')) fail(3, `src/bot resolved to ${botFile}`);
+    const botFile = fileURLToPath(import.meta.resolve('../../../src/bot.ts'));
+    if (path.resolve(botFile) !== path.resolve(import.meta.dirname, '../../../src/bot.ts')) fail(3, `src/bot resolved to ${botFile}`);
     const handler = kind === 'v2' ? bot.handleNewPairForChain : bot.handleNewV3PoolForChain;
     if (typeof handler !== 'function' || handler.name !== (kind === 'v2' ? 'handleNewPairForChain' : 'handleNewV3PoolForChain'))
         fail(3, 'the buy handler is not the real src/bot.ts export');
-    const reg = await import('../../../src/chainRegistry');
+    const reg = await import('../../../src/chainRegistry.ts');
 
     let exitState: Record<string, unknown> = {};
     if (mode === 'drain') {
@@ -246,7 +252,7 @@ async function main(): Promise<void> {
     const pair = arg.pair ?? '';
     for (const [k, v] of Object.entries({ token0, token1, pair })) if (!/^0x[0-9a-fA-F]{40}$/.test(v)) fail(2, `${k} is not an address: ${JSON.stringify(v)}`);
 
-    const run = (): Promise<void> =>
+    const run = (): ReturnType<typeof bot.handleNewPairForChain> =>
         kind === 'v2'
             ? bot.handleNewPairForChain(ctx, dex as Parameters<typeof bot.handleNewPairForChain>[1], token0, token1, pair)
             : bot.handleNewV3PoolForChain(

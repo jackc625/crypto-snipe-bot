@@ -39,9 +39,7 @@ Verify the endpoint returns chainId 1. The curl uses `$ETH_RPC_URL` from your sh
 ```bash
 set -a; source .env; set +a
 
-curl -s -X POST -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","method":"eth_chainId","params":[],"id":1}' \
-  "$ETH_RPC_URL"
+curl -s -X POST -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","method":"eth_chainId","params":[],"id":1}' "$ETH_RPC_URL"
 ```
 
 Expected: `{"jsonrpc":"2.0","id":1,"result":"0x1"}` (`0x1` = mainnet).
@@ -78,7 +76,7 @@ TELEGRAM_CHAT_ID=<your_chat_id>
 2. Put `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` in `.env`, then generate a session string with the committed helper, in your own terminal (it is interactive):
 
 ```bash
-npx ts-node scripts/telegram-login.ts
+node scripts/telegram-login.ts
 ```
 
 It asks for the phone number of the Telegram account the bot uses, the login code Telegram sends, and the 2FA password (if set), then prints one `TELEGRAM_SESSION=...` line. Paste that whole line into `.env`. The session string grants full access to the account: never commit or share it. Run the same helper again whenever the session expires (messages to the bot do nothing; a `getMe()` returns 401 `AUTH_KEY_UNREGISTERED`).
@@ -100,8 +98,7 @@ Verify outbound works (same env-sourcing requirement as §2 — `$TELEGRAM_BOT_T
 ```bash
 set -a; source .env; set +a
 
-curl -s "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
-  -d "chat_id=${TELEGRAM_CHAT_ID}&text=preflight_ok"
+curl -s "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" -d "chat_id=${TELEGRAM_CHAT_ID}&text=preflight_ok"
 ```
 
 Expected: `{"ok":true,...}` and a `preflight_ok` message in your Telegram chat.
@@ -144,15 +141,30 @@ PARTIAL_SELL_TARGETS=2x:50,5x:25
 
 ## 7. Pre-flight checks
 
-Use the Node version in `.nvmrc` (26.15.0) for every command below, run by its absolute path (for example `/c/Users/<you>/AppData/Local/nvm/v26.15.0/node` on Windows with nvm-windows). Do not switch Node machine-wide with `nvm use`. The database and gate scripts refuse an older major.
+Use the Node version in `.nvmrc` (26.15.0) for every command below, by putting it first on the path of the terminal you work in. Do not switch Node machine-wide with `nvm use`. The bot refuses any Node below 26.15.0, and the database and gate scripts refuse an older major.
+
+In Git Bash:
+
+```bash
+export PATH="/c/Users/jackc/AppData/Local/nvm/v26.15.0:$PATH"
+```
+
+In PowerShell:
+
+```powershell
+$env:Path = "C:\Users\jackc\AppData\Local\nvm\v26.15.0;$env:Path"
+```
+
+The `npm` and `node` commands below are then the same in both shells (Windows PowerShell 5.1 does not know `&&`; use `;` there):
 
 ```bash
 npm ci
-npm run build
+npm ci --prefix dashboard
+npm run typecheck
 npm run test:unit
 ```
 
-**Build the dashboard SPA** — the bot serves the compiled dashboard from `dashboard/dist`, which is a **separate** build from the root `npm run build` (the root build is the bot's `tsc`; it does NOT build the React SPA). You MUST (re)build the dashboard before §8 or the bot serves a **stale** build — or returns a 404 `Dashboard not built. Run build in dashboard/ first.` (`src/api/server.ts`) if it was never built:
+**Build the dashboard SPA** — the bot itself has no build step (Node runs its TypeScript files directly), but it serves the compiled dashboard from `dashboard/dist`. You MUST (re)build the dashboard before §8 or the bot serves a **stale** build — or returns a 404 `Dashboard not built. Run build in dashboard/ first.` (`src/api/server.ts`) if it was never built:
 
 ```bash
 npm ci --prefix dashboard && cd dashboard && npm run build
@@ -163,14 +175,7 @@ This is **required after pulling Phase-20 dashboard changes**: a stale pre-Phase
 Wallet balance — derives the address from `PRIVATE_KEY` automatically (avoids the manual-substitution footgun, since ethers will try to ENS-resolve a literal placeholder string):
 
 ```bash
-node -e "
-require('dotenv').config();
-const { JsonRpcProvider, formatEther, Wallet } = require('ethers');
-const addr = new Wallet(process.env.PRIVATE_KEY).address;
-new JsonRpcProvider(process.env.ETH_RPC_URL)
-  .getBalance(addr)
-  .then(b => console.log(addr, '=', formatEther(b), 'ETH'));
-"
+node -e "require('dotenv').config(); const { JsonRpcProvider, formatEther, Wallet } = require('ethers'); const addr = new Wallet(process.env.PRIVATE_KEY).address; new JsonRpcProvider(process.env.ETH_RPC_URL).getBalance(addr).then((b) => console.log(addr, '=', formatEther(b), 'ETH'));"
 ```
 
 **Database.** Never delete `data/`: it holds your trade and exit-state history, and the bot does not create a database at start. Since Phase 22 a start refuses a missing, 0-byte or uninitialised database (`DB_REFUSED_MISSING`, `DB_REFUSED_EMPTY`, `DB_REFUSED_UNINITIALISED`, each naming the path and `npm run db:init`), and since Phase 24 it refuses an older schema or legacy data instead of migrating it (see *Database upgrade* below). Which step you need:
@@ -199,9 +204,19 @@ What it does, in order: refuses unless no bot is using the database (it takes th
 
 ## 8. Go live
 
+Start the bot with Node 26.15.0's `node.exe` by its full path. In Git Bash:
+
 ```bash
-npx ts-node src/main.ts
+cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/main.ts
 ```
+
+In PowerShell:
+
+```powershell
+cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/main.ts
+```
+
+Do not use `npm start` for real runs: under npm the prompt returns while the bot is still stopping, so closing the window then can end the bot in the middle of its shutdown (Phase 26 plan 26-13). `package.json` keeps `start`.
 
 Confirm in the first 60 seconds of logs:
 - `Chain registry built` with `enabledChains: ["eth"]`
@@ -225,15 +240,13 @@ curl http://127.0.0.1:8080/health
 Pause new entries without disturbing existing exit monitors:
 ```bash
 # log in to get session cookie
-curl -c cookies.txt -X POST http://127.0.0.1:8080/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d "{\"apiKey\":\"$DASHBOARD_API_KEY\"}"
+curl -c cookies.txt -X POST http://127.0.0.1:8080/api/auth/login -H "Content-Type: application/json" -d "{\"apiKey\":\"$DASHBOARD_API_KEY\"}"
 
 # pause
 curl -b cookies.txt -X POST http://127.0.0.1:8080/api/controls/pause-snipes
 ```
 
-Or `Ctrl+C` the process — graceful shutdown persists exit state and exits within 5s.
+Or stop the bot: press `Ctrl+C` once in its terminal and wait for the prompt; a returned prompt means the bot has exited. The first `Ctrl+C` starts a graceful shutdown, which persists exit state and has 8 seconds to finish (`SIGINT_GRACE_MS`). When they run out, or on a second `Ctrl+C`, the process exits at once, so do not press it again.
 
 ---
 
@@ -271,14 +284,18 @@ Once all pre-requisites are met:
 A deliberate buy runs **inside the main bot** (Phase 24 plan 24-13, AUD-BUY-001, ruling D-24). It is never a separate signing script: the bot that buys keeps running and monitors the new position (exit monitor and anti-rug) with every other open position.
 
 1. **Stop the bot first.** The machine-wide process lock refuses a second bot for the same wallet, so the deliberate-buy start is refused while the bot runs.
-2. **Start the bot with the one-shot instruction** (one line, in your own terminal; it broadcasts real transactions, there is no dry-run):
+2. **Start the bot with the one-shot instruction** (one line, in your own terminal; it broadcasts real transactions, there is no dry-run). In Git Bash:
    ```bash
-   npm start -- --deliberate-buy --chain eth --token <0x…> --amount <eth>
+   cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/main.ts --deliberate-buy --chain <chain> --token <0x…> --amount <eth>
    ```
-   `npx ts-node scripts/deliberate-buy.ts eth <0x…> <eth>` is the same command (a thin launcher that starts the bot with those flags and signs nothing itself).
+   In PowerShell:
+   ```powershell
+   cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/main.ts --deliberate-buy --chain <chain> --token <0x…> --amount <eth>
+   ```
+   Do not use `npm start` for it (§8). `scripts/deliberate-buy.ts` is a thin launcher of the same start that signs nothing itself; its single-Ctrl+C stop was not part of the Phase 26 proof, so use the line above.
 3. The bot takes its lock, boots, resumes and arms every open position, then runs the bot's own buy guards. A guard that refuses is named; the ones that may be overridden ask you to type `OVERRIDE <guard>` for this one buy (anything else refuses), the others refuse outright. It then prints the address/value banner (chain, wallet, token, DEX, spend) before anything is signed and asks you to type exactly `BUY <amount> <chain> <token>`; any other line, or end of input, refuses and nothing is sent. Only then does it buy (hardened private first, then the no-double-buy-guarded public fallback) and print `--- RESULT: BUY LANDED ---` (or why nothing was broadcast). It then **keeps running as the normal bot**; stop it as usual when you are done.
 
-The instruction is command-line only: it is never written to `.env`, config or the database, so a later plain `npm start` can never buy again. An unknown flag, a chain that is not enabled, an invalid token address or an amount that is not a positive decimal refuses the start. A refused, failed or cancelled deliberate buy is logged and alerted and never retried; the bot keeps running. The bot refuses a deliberate buy of a token this chain still holds (ruling D-70): an open position in it (a buy row still `pending`, a position held after a failed exit included) or a buy of it still in flight (an unresolved buy intent). It is checked before the confirmation prompt and again just before sending, is logged `deliberate.skip.held` and alerted, and cannot be overridden: close that position first. A token whose earlier buys are all closed (sold) or never landed can be bought again.
+The instruction is command-line only: it is never written to `.env`, config or the database, so a later plain start can never buy again. An unknown flag, a chain that is not enabled, an invalid token address or an amount that is not a positive decimal refuses the start. A refused, failed or cancelled deliberate buy is logged and alerted and never retried; the bot keeps running. The bot refuses a deliberate buy of a token this chain still holds (ruling D-70): an open position in it (a buy row still `pending`, a position held after a failed exit included) or a buy of it still in flight (an unresolved buy intent). It is checked before the confirmation prompt and again just before sending, is logged `deliberate.skip.held` and alerted, and cannot be overridden: close that position first. A token whose earlier buys are all closed (sold) or never landed can be bought again.
 
 ### Related docs
 
@@ -383,11 +400,11 @@ Exit code 0 = all-pass; 1 = at least one FATAL; 2 = uncaught throw.
 - **Remediation:**
   1. Verify `<CHAIN>_HONEYPOT_CHECKER_ADDRESS` is set in `.env`.
   2. Confirm the address exists on the target chain: `cast code <CHAIN>_HONEYPOT_CHECKER_ADDRESS --rpc-url $<CHAIN>_RPC_URL` should be non-empty.
-  3. If not deployed, run the Phase 18 deployer:
+  3. If not deployed, it has to be deployed with the Phase 18 deployer. **Contract deploys wait for Phase 30: do not run this command before then.**
      ```bash
      cd contracts && npx ts-node scripts/deploy-honeypot-checker.ts <chain>   # chain = eth | bsc | base | arb
      ```
-     Install both packages first (`npm ci` at the repo root and `cd contracts && npm ci`): the deployer imports the root `src/utils/logger`, whose `pino` comes from the root install.
+     Install both packages first (`npm ci` at the repo root and `cd contracts && npm ci`): the deployer logs with `pino`, which comes from the root install.
      Then paste the printed address into `<CHAIN>_HONEYPOT_CHECKER_ADDRESS` and restart preflight.
 - **As of 2026-05-24:** ETH ships with `0x8243dBeA5caD296B9e72a6ed557D7E0fEBee13eD` already deployed and committed in `src/chainRegistry.ts`. BSC/Base/Arb deploys are pending Plan 18-08 — preflight on those chains will FATAL until the deploy lands.
 - **Example pino log:**
@@ -536,7 +553,7 @@ Phase 19 anti-rug runtime monitoring ships with a **7-day dry-run floor** before
 ### Action
 Once both pre-requisites are met:
 1. Edit `.env`: set `<CHAIN>_ANTIRUG_LIVE_EXECUTE=true` (exact lowercase per `D-LIVE-PER-CHAIN`; `TRUE`, `1`, `yes` all stay dry-run).
-2. Restart the bot: `Ctrl+C` + `npx ts-node src/main.ts`.
+2. Restart the bot: press `Ctrl+C` once and wait for the prompt (the bot has then exited), then start it with the §8 command for your shell.
 3. `checkAntiRugLiveGate` runs as part of `preflight()` at boot. If the 7-day floor is not met or the timestamp is missing, **the bot FATALs and refuses to start** — no silent partial live-mode possible.
 4. Once started, the dashboard's Anti-Rug Monitor tile shows the chain status as **LIVE** (no longer DRY-RUN).
 
@@ -583,11 +600,11 @@ Base and Arb default to **passthrough** strategy (native private mempool — Fla
 
 **Symptom: `checkHoneypotCheckerCode` FATAL with `getCode='0x'`**
 The address in `<CHAIN>_HONEYPOT_CHECKER_ADDRESS` has no bytecode on the target chain. Two causes:
-1. **Contract not yet deployed** — run the Phase 18 deployer:
+1. **Contract not yet deployed** — it has to be deployed with the Phase 18 deployer. **Contract deploys wait for Phase 30: do not run this command before then.**
    ```bash
    cd contracts && npx ts-node scripts/deploy-honeypot-checker.ts <chain>   # eth | bsc | base | arb
    ```
-   Install both packages first (`npm ci` at the repo root and `cd contracts && npm ci`): the deployer imports the root `src/utils/logger`, whose `pino` comes from the root install.
+   Install both packages first (`npm ci` at the repo root and `cd contracts && npm ci`): the deployer logs with `pino`, which comes from the root install.
    Then paste the printed address into `<CHAIN>_HONEYPOT_CHECKER_ADDRESS`.
 2. **Wrong network** — the address is deployed on mainnet but your `<CHAIN>_RPC_URL` is testnet (or vice versa). Re-verify §2.
 

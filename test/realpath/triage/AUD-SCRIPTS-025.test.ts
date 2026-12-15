@@ -27,11 +27,11 @@ import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
-import { R9_OWNER_WALLET, runR9 } from '../../../scripts/check-real-db-migration';
-import { assertDbOpenable } from '../../../src/utils/dbPath';
-import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema';
-import { fixedBug } from '../harness/fixedBug';
-import { tempFolder } from './fixtures/childCase';
+import { R9_OWNER_WALLET, runR9 } from '../../../scripts/check-real-db-migration.ts';
+import { assertDbOpenable } from '../../../src/utils/dbPath.ts';
+import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { tempFolder } from './fixtures/childCase.ts';
 
 describe('AUD-SCRIPTS-025: R9 and the owner claim db:upgrade makes', () => {
     it("R9's upgrade leaves db_meta claimed by a wallet, as db:upgrade's does", (ctx) => {

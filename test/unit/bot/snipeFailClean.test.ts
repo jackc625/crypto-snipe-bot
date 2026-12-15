@@ -53,7 +53,7 @@ const loggerWarnMock = vi.fn();
 const loggerDebugMock = vi.fn();
 const checkEntryExitAffordabilityMock = vi.fn();
 
-vi.doMock('../../../src/utils/tokenSafety', () => ({
+vi.doMock('../../../src/utils/tokenSafety.ts', () => ({
     isLiquidityLockedForChain: isLiquidityLockedForChainMock,
     simulateSwapForChain: simulateSwapForChainMock,
     isLiquiditySufficientForChain: isLiquiditySufficientForChainMock,
@@ -62,12 +62,12 @@ vi.doMock('../../../src/utils/tokenSafety', () => ({
     hasMaxWalletOrTxLimitsForChain: hasMaxWalletOrTxLimitsForChainMock,
 }));
 
-vi.doMock('../../../src/utils/honeypot', () => ({ simulateHoneypotRoundtrip: simulateHoneypotRoundtripMock }));
-vi.doMock('../../../src/utils/honeypot/bytecodeScan', () => ({ isMutableTokenForChain: isMutableTokenForChainMock }));
-vi.doMock('../../../src/utils/honeypot/sanitize', () => ({ sanitizeReason: (r: string) => r }));
-vi.doMock('../../../src/utils/notifier', () => ({ sendTelegramAlert: vi.fn(), sendCtxAlert: sendCtxAlertMock }));
+vi.doMock('../../../src/utils/honeypot/index.ts', () => ({ simulateHoneypotRoundtrip: simulateHoneypotRoundtripMock }));
+vi.doMock('../../../src/utils/honeypot/bytecodeScan.ts', () => ({ isMutableTokenForChain: isMutableTokenForChainMock }));
+vi.doMock('../../../src/utils/honeypot/sanitize.ts', () => ({ sanitizeReason: (r: string) => r }));
+vi.doMock('../../../src/utils/notifier.ts', () => ({ sendTelegramAlert: vi.fn(), sendCtxAlert: sendCtxAlertMock }));
 
-vi.doMock('../../../src/utils/db', () => ({
+vi.doMock('../../../src/utils/db.ts', () => ({
     listChainStops: { all: () => [] },
     insertChainStop: { run: () => ({ changes: 1 }) },
     deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
@@ -120,13 +120,13 @@ vi.doMock('../../../src/utils/db', () => ({
     getResumeAntiRugTrades: { all: vi.fn().mockReturnValue([]) },
 }));
 
-vi.doMock('../../../src/utils/provider', () => ({
+vi.doMock('../../../src/utils/provider.ts', () => ({
     getProvider: vi.fn(),
     getWallet: vi.fn(),
     getWsProvider: vi.fn().mockReturnValue(null),
 }));
 
-vi.doMock('../../../src/utils/txManager', () => ({
+vi.doMock('../../../src/utils/txManager.ts', () => ({
     sendTxWithRetry: sendTxWithRetryMock,
     createMevStrategy: vi.fn().mockReturnValue({ healthCheck: vi.fn().mockResolvedValue(true) }),
     // escalatePrivateBuy is imported by bot.ts but only used by executeDeliberateBuy
@@ -134,31 +134,31 @@ vi.doMock('../../../src/utils/txManager', () => ({
     escalatePrivateBuy: vi.fn(),
 }));
 
-vi.doMock('../../../src/utils/mevStrategies/reconciliation', () => ({
+vi.doMock('../../../src/utils/mevStrategies/reconciliation.ts', () => ({
     reconcileInclusion: vi.fn(),
     buildReconcileConfig: vi.fn(),
 }));
 
-vi.doMock('../../../src/exitEngine', () => ({
+vi.doMock('../../../src/exitEngine.ts', () => ({
     startExitMonitor: startExitMonitorMock,
     resumeExitMonitor: vi.fn(),
     setExitWorkerWatchdog: vi.fn(),
 }));
 
 // Plan 24-10 Task 5 (AUD-BUY-020, D-12, D-66): the snipe reads the LP baseline before its trades row and stores it in the row's transaction.
-vi.doMock('../../../src/anti-rug/lpBaseline', () => ({
+vi.doMock('../../../src/anti-rug/lpBaseline.ts', () => ({
     snapshotLpBaseline: vi.fn(),
     readLpBaseline: async () => ({ poolType: 'v2', pairOrPoolAddress: 'pair', snapshotBlock: 1 }),
     persistLpBaseline: () => undefined,
 }));
-vi.doMock('../../../src/anti-rug/detector', () => ({ registerAntiRugPosition: vi.fn(), startChainAntiRugListener: vi.fn() }));
-vi.doMock('../../../src/anti-rug/allowlist', () => ({ verifyAllowlistAtStartup: vi.fn() }));
-vi.doMock('../../../src/api/ws/broadcaster', () => ({
+vi.doMock('../../../src/anti-rug/detector.ts', () => ({ registerAntiRugPosition: vi.fn(), startChainAntiRugListener: vi.fn() }));
+vi.doMock('../../../src/anti-rug/allowlist.ts', () => ({ verifyAllowlistAtStartup: vi.fn() }));
+vi.doMock('../../../src/api/ws/broadcaster.ts', () => ({
     broadcast: vi.fn(),
     addClient: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(0),
 }));
-vi.doMock('../../../src/riskManager', () => ({
+vi.doMock('../../../src/riskManager.ts', () => ({
     canSnipe: canSnipeMock,
     recordSnipe: recordSnipeMock,
     // Plan 24-10 Task 7 (AUD-BUY-010, D-13): the handlers reserve the risk budget before their first await;
@@ -171,7 +171,7 @@ vi.doMock('../../../src/riskManager', () => ({
 }));
 
 // The mode-aware affordability gate PASSES so the snipe reaches the buy submit.
-vi.doMock('../../../src/preflight', () => ({
+vi.doMock('../../../src/preflight.ts', () => ({
     preflight: vi.fn(),
     checkWalletBalance: vi.fn(),
     checkEntryExitAffordability: checkEntryExitAffordabilityMock,
@@ -304,7 +304,7 @@ describe('Phase 21.3 — snipe fail-clean (STOP-THE-LINE-05-D) [REAL-PATH]', () 
     // which runs against testTimeout, not hookTimeout. Measured on Node 22: 1.2 s alone, 2.6 s under the full parallel npm test (wave 6 gate),
     // when several workers compile the same module graph at once. The explicit limit is headroom.
     it('a snipe ceiling-hit throws -> ZERO ETH spent, NO trades row inserted (insertTrade.run never called)', { timeout: 20_000 }, async () => {
-        const bot = await import('../../../src/bot');
+        const bot = await import('../../../src/bot.ts');
         const ctx = makeCtx();
         const dex = makeV2Dex();
         const targetToken = '0xToken0000000000000000000000000000000000001';
@@ -320,7 +320,7 @@ describe('Phase 21.3 — snipe fail-clean (STOP-THE-LINE-05-D) [REAL-PATH]', () 
     });
 
     it('emits a structured op:buy.snipe.fail-clean alert (token, chain, attempts, statsRef, reason, remediation) on the throw — no secret leak', async () => {
-        const bot = await import('../../../src/bot');
+        const bot = await import('../../../src/bot.ts');
         const ctx = makeCtx();
         const dex = makeV2Dex();
         const targetToken = '0xToken0000000000000000000000000000000000001';

@@ -44,10 +44,10 @@ import { fileURLToPath } from 'url';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { parseEther } from 'ethers';
-import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema';
-import { R9_ASSERTIONS, R9_PRE_FACTS, exitStateProbeFacts, tableFacts, tiersLegacyFacts } from '../../../scripts/check-real-db-migration';
-import { applyV4Schema } from './fixtures/v4Schema';
-import { V11_EXIT_STATE, V11_EXPECTED_LINKS, V11_EXPECTED_TOTALS, V11_TRADES } from './fixtures/v11-backfill';
+import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema.ts';
+import { R9_ASSERTIONS, R9_PRE_FACTS, exitStateProbeFacts, tableFacts, tiersLegacyFacts } from '../../../scripts/check-real-db-migration.ts';
+import { applyV4Schema } from './fixtures/v4Schema.ts';
+import { V11_EXIT_STATE, V11_EXPECTED_LINKS, V11_EXPECTED_TOTALS, V11_TRADES } from './fixtures/v11-backfill.ts';
 
 const RECORDING = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'schema-v18.json');
 

@@ -52,13 +52,13 @@
 //   awaited or returned; the callback then runs inside that call to G.
 //
 // Usage (Node 26 or newer, .nvmrc):
-//   node node_modules/ts-node/dist/bin.js .planning/audit/tools/signing-census.ts \
+//   node .planning/audit/tools/signing-census.ts \
 //     --root <snapshot dir> --sha <audit_base_sha> --out <json> [--manual <manual-inventory.json>]
-//   node node_modules/ts-node/dist/bin.js .planning/audit/tools/signing-census.ts --self-test
+//   node .planning/audit/tools/signing-census.ts --self-test
 // Exit codes: 0 pass, 1 check failure (self-test case, reconciliation, missing
 // review note), 2 usage error or crash.
 
-import { parseArgs, writeAtomic, toJson, UsageError } from './lib';
+import { parseArgs, writeAtomic, toJson, UsageError } from './lib.ts';
 import * as ts from 'typescript';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -1060,7 +1060,8 @@ function assemble(c: Census, r: CensusResult, manual: any | null, manualPath: st
         audited_sha: c.sha,
         method: {
             summary:
-                'TypeScript 5.8.3 type-checker census over a git archive snapshot of src/ and scripts/ at audited_sha (tsconfig.json root files plus scripts/**/*.ts; node_modules = per-entry junctions, type information only, nothing executed). Every CallExpression is classified by the TYPE of its receiver; contract runners and ABIs are traced to their constructions; lock status follows reference chains through the TypeScript language service (findReferences), cycle-safe, and requires every hop to be awaited or returned.',
+                `TypeScript ${ts.version} ` +
+                'type-checker census over a git archive snapshot of src/ and scripts/ at audited_sha (tsconfig.json root files plus scripts/**/*.ts; node_modules = per-entry junctions, type information only, nothing executed). Every CallExpression is classified by the TYPE of its receiver; contract runners and ABIs are traced to their constructions; lock status follows reference chains through the TypeScript language service (findReferences), cycle-safe, and requires every hop to be awaited or returned.',
             tx_signing: 'sendTransaction/signTransaction on a Signer type; ContractFactory.deploy; state-changing contract method calls and .send on a Signer-runner Contract; Flashbots signBundle/sendBundle/sendRawBundle/sendPrivateTransaction; in-program rawSendBundle/sendRawBundle; unresolved receivers (type_unresolved, lock unknown)',
             message_signing: 'signMessage/signTypedData on a Signer (no nonce; never a D-NONCE-AUTHORITY-ALL violation)',
             excluded: 'view/pure ABI fragments, .staticCall/.estimateGas/.populateTransaction, getDeployTransaction (census), and auditor exclusions with evidence (manual inventory)',
@@ -1358,7 +1359,7 @@ const EXPECT: Record<string, Expect> = {
 };
 
 function selfTest(): number {
-    const repoNm = path.resolve(__dirname, '..', '..', '..', 'node_modules');
+    const repoNm = path.resolve(import.meta.dirname, '..', '..', '..', 'node_modules');
     if (!fs.existsSync(path.join(repoNm, 'ethers', 'package.json'))) {
         console.error(`self-test: ethers types not found under ${repoNm}`);
         return 2;
@@ -1440,7 +1441,7 @@ function main(argv: string[]): number {
     return problems.length ? 1 : 0;
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     try {
         process.exitCode = main(process.argv.slice(2));
     } catch (e) {

@@ -26,8 +26,8 @@ import {
     V2_FACTORY,
     WETH,
     type LogLike,
-} from '../../scripts/fork-capture';
-import { HARDCODED_V3_ALLOWLIST } from '../../src/chainRegistry';
+} from '../../scripts/fork-capture.ts';
+import { HARDCODED_V3_ALLOWLIST } from '../../src/chainRegistry.ts';
 
 const POOL = ethers.getAddress('0x1111111111111111111111111111111111111111');
 const PAIR = ethers.getAddress('0x2222222222222222222222222222222222222222');
@@ -126,7 +126,7 @@ describe('fork-capture classifier and resolvers', () => {
     });
 
     it('the committed candidates file parses and carries the three scan hits of the first operator run', () => {
-        const c = parseCandidates(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'fork', 'fixtures', 'capture-candidates.json'), 'utf8')));
+        const c = parseCandidates(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'fork', 'fixtures', 'capture-candidates.json'), 'utf8')));
         expect((c.v3ScanHits ?? []).map((h) => h.tx)).toEqual([
             '0x063146dc39169f94519653cc01abac64bd80e70aaeb978dbc6761058646181be',
             '0xdef7346d4de173ee2226c328a8a097355f7bf074710bfe8be211d9168a055d69',

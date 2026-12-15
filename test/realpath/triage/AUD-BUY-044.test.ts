@@ -29,12 +29,12 @@
 
 import { describe, it } from 'vitest';
 import { parseEther } from 'ethers';
-import { encodeResult } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepUntilTrue, type Scenario } from '../harness/world';
-import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
-import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
-import { opEntries } from './fixtures/AUD-EXIT-002-position';
+import { encodeResult } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { driveChain } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock.ts';
+import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
 
 const OVERRIDES = { DELIBERATE_BUY_PRIVATE_ATTEMPTS: '1', MEV_CONFIRM_WINDOW_MS: '5000' };
 
@@ -84,7 +84,7 @@ describe("AUD-BUY-044: the deliberate buy's public leg signs without re-checking
                 dexType: 'v2',
                 overrides: { ...OVERRIDES, ETH_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS: '1' },
             })) as Scenario<'v2'>;
-            const cb = await import('../../../src/anti-rug/circuitBreaker');
+            const cb = await import('../../../src/anti-rug/circuitBreaker.ts');
             const r = await deliberateWith(sc, () => {
                 cb.incrementCircuitBreaker(sc.ctx, {
                     token: '0x00000000000000000000000000000000000000bb',

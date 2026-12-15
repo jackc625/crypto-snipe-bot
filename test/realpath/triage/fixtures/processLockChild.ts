@@ -2,7 +2,7 @@
 // Phase 24 plan 24-06 Task 8 (AUD-TX-026, CAP-18, AC-25, AC-26): a real process that asks the real
 // src/utils/processLock where the default lock lives, or takes the real default lock. Not a test
 // file. Started only through the railed spawner (test/rails/spawnRailedChild.ts) as
-// `node <ts-node bin> --transpile-only <this file> <mode> [address]`, so the rails preload is in place
+// `node <this file> <mode> [address]`, so the rails preload is in place
 // before any import, and so it can run from any working directory. It never loads src/bot.ts or
 // src/main.ts.
 //
@@ -18,7 +18,7 @@
 // not flush before process.exit.
 
 import * as fs from 'fs';
-import { acquireProcessLock, defaultLockDir, ProcessLockError } from '../../../../src/utils/processLock';
+import { acquireProcessLock, defaultLockDir, ProcessLockError } from '../../../../src/utils/processLock.ts';
 
 function say(line: string): void {
     fs.writeSync(1, `${line}\n`);

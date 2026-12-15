@@ -30,10 +30,10 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
-import { loadRepoModules } from '../../helpers/sourceGraph';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { loadRepoModules } from '../../helpers/sourceGraph.ts';
 
 /** The New Token alert's lines (V2), or [] when none was sent. */
 function newTokenAlertLines(): string[] {
@@ -74,7 +74,7 @@ describe('AUD-BUY-013: the anti-bot selector scan and the blocklist can never fi
         const code = (await sc.node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_getCode', params: [sc.token, 'latest'] })) as { result: string };
         expect(code.result.toLowerCase()).toContain('63dd62ed3e');
         await launchAndBuy(sc);
-        const tokenSafety = (await import('../../../src/utils/tokenSafety')) as unknown as Record<string, unknown>;
+        const tokenSafety = (await import('../../../src/utils/tokenSafety.ts')) as unknown as Record<string, unknown>;
         const antibotLine = newTokenAlertLines().find((l) => /^(Blacklist Function|Antibot):/.test(l)) ?? null;
         // closes-finding: AUD-BUY-013
         fixedBug(ctx, 'AUD-BUY-013', {

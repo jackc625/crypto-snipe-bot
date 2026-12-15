@@ -3,7 +3,7 @@
 // on the database file the first bot uses. Not a test file. Started only by
 // test/realpath/triage/AUD-DB-015.test.ts through runRailedChildToEnd (spawnRailedChildAsync: the
 // rails preload, the inert sentinel env, loopback-only network):
-//   node -r ts-node/register/transpile-only <this file> <wallet B private key>
+//   node <this file> <wallet B private key>
 //
 // Why a new child (plan check round 1): test/realpath/fixtures/sharedDbChild.ts (23-27) only writes
 // one row; it never runs the resume. This one runs the real boot-time resume,
@@ -73,10 +73,10 @@ export async function resumeAsWallet(privateKey: string): Promise<void> {
     say(`KEY_WALLET ${new Wallet(privateKey).address}`);
 
     // Imported only after the checks above: db.ts opens the file at import.
-    const db = await import('../../../../src/utils/db');
+    const db = await import('../../../../src/utils/db.ts');
     if (path.resolve(db.getDbFilePath()) !== path.resolve(dbPath)) fail(3, `src/utils/db opened ${db.getDbFilePath()}, not ${dbPath}`);
-    const bot = await import('../../../../src/bot');
-    const reg = await import('../../../../src/chainRegistry');
+    const bot = await import('../../../../src/bot.ts');
+    const reg = await import('../../../../src/chainRegistry.ts');
     const cfg = reg.buildChainRegistry().get('eth');
     if (!cfg || !cfg.enabled) fail(3, 'the real registry has no enabled eth chain');
     const bootCtx = reg.createChainContext(cfg);
@@ -100,7 +100,7 @@ export async function resumeAsWallet(privateKey: string): Promise<void> {
     process.exit(0);
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     resumeAsWallet(process.argv[2] ?? '').catch((e: unknown) => {
         // A refusal at import or context build is still a refusal of the other wallet's database.
         say(`RESUME_REFUSED ${firstLine(e)}`);

@@ -56,9 +56,9 @@
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
 //   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --manifest <baseline manifest> -- \
-//       node node_modules/ts-node/dist/bin.js scripts/check-real-db-migration.ts --expect-version 7 --out <file>
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-real-db-migration.ts --self-test
+//   PATH="$N26:$PATH" node scripts/verify-prod-untouched.ts --manifest <baseline manifest> -- \
+//       node scripts/check-real-db-migration.ts --expect-version 7 --out <file>
+//   PATH="$N26:$PATH" node scripts/check-real-db-migration.ts --self-test
 // Flags: --backup <folder> (default: the folder of .planning/phases/24-capital-safety-fixes/24-BASELINE.json's
 // manifest), --expect-version <N> (must equal CURRENT_SCHEMA_VERSION), --out <file>, --self-test.
 //
@@ -71,10 +71,7 @@
 //
 // Exit codes: 0 pass, 1 fail (an assertion, an unverified backup, a missing refusal), 2 usage or wrong Node.
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('check-real-db-migration', { exitCode: 2 });
-
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -82,14 +79,14 @@ import * as cp from 'child_process';
 import { createHash, randomBytes } from 'crypto';
 import Database from 'better-sqlite3';
 import { ethers } from 'ethers';
-import { migrateSchema, CURRENT_SCHEMA_VERSION, normalizeLegacyMainnetRowsOn } from '../src/utils/dbSchema';
-import { runUpgradeTransaction } from '../src/utils/dbUpgrade';
-import { assertDbOpenable, type DbProbe, type OpenableCheckOptions } from '../src/utils/dbPath';
-import { isSecretSettingName } from '../src/utils/envNumber';
+import { migrateSchema, CURRENT_SCHEMA_VERSION, normalizeLegacyMainnetRowsOn } from '../src/utils/dbSchema.ts';
+import { runUpgradeTransaction } from '../src/utils/dbUpgrade.ts';
+import { assertDbOpenable, type DbProbe, type OpenableCheckOptions } from '../src/utils/dbPath.ts';
+import { isSecretSettingName } from '../src/utils/envNumber.ts';
 
 class UsageError extends Error {}
 
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const BASELINE_REL = '.planning/phases/24-capital-safety-fixes/24-BASELINE.json';
 const WORK_PREFIX = 'r9-work-';
 /**
@@ -1235,11 +1232,12 @@ export interface R9Report {
 }
 
 function realVerify(folder: string): { ok: boolean; detail: string } {
-    const r = cp.spawnSync(
-        process.execPath,
-        [path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js'), path.join(REPO_ROOT, 'scripts', 'backup-state.ts'), '--verify', folder],
-        { cwd: REPO_ROOT, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 },
-    );
+    const r = cp.spawnSync(process.execPath, [path.join(REPO_ROOT, 'scripts', 'backup-state.ts'), '--verify', folder], {
+        cwd: REPO_ROOT,
+        encoding: 'utf8',
+        windowsHide: true,
+        maxBuffer: 64 * 1024 * 1024,
+    });
     const last = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().split(/\r?\n/).pop() ?? '';
     return { ok: r.status === 0, detail: `backup-state.ts --verify exit ${r.status}: ${last}` };
 }
@@ -1519,7 +1517,11 @@ export interface RehearsalReport {
  * the copy holds 'mainnet' rows), nothing was applied (the hashes and data_version unchanged), and no
  * sentinel value of a secret-named key appears. The work folder is deleted in finally.
  */
-export function runPreflightRehearsal(backupFolder: string, hooks: RehearsalHooks = {}, log: (l: string) => void = console.log): RehearsalReport {
+export async function runPreflightRehearsal(
+    backupFolder: string,
+    hooks: RehearsalHooks = {},
+    log: (l: string) => void = console.log,
+): Promise<RehearsalReport> {
     const failures: string[] = [];
     const report: RehearsalReport = {
         tool: 'scripts/check-real-db-migration.ts',
@@ -1587,18 +1589,13 @@ export function runPreflightRehearsal(backupFolder: string, hooks: RehearsalHook
         const versionBefore = held.pragma('data_version', { simple: true });
         const hashBefore = mainPlusWal();
 
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const rails = require('../test/rails/spawnRailedChild') as typeof import('../test/rails/spawnRailedChild');
-        const run = rails.spawnRailedChild(
-            process.execPath,
-            [path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js'), '--transpile-only', path.join(REPO_ROOT, 'scripts', 'preflight.ts')],
-            {
-                cwd: work,
-                withVitestEnv: false,
-                envOverrides: { DB_PATH: copy },
-                timeoutMs: 180_000,
-            },
-        );
+        const rails = await import('../test/rails/spawnRailedChild.ts');
+        const run = rails.spawnRailedChild(process.execPath, [path.join(REPO_ROOT, 'scripts', 'preflight.ts')], {
+            cwd: work,
+            withVitestEnv: false,
+            envOverrides: { DB_PATH: copy },
+            timeoutMs: 180_000,
+        });
         report.preflightExit = run.status;
         const out = `${run.stdout}\n${run.stderr}`;
         if (run.status !== 0 && run.status !== 1)
@@ -1662,7 +1659,7 @@ function defaultBackup(): string {
     return path.dirname(m);
 }
 
-function cli(argv: string[]): number {
+async function cli(argv: string[]): Promise<number> {
     const usage =
         'usage: check-real-db-migration.ts [--backup <folder>] --expect-version <N> [--out <file>] | --preflight-rehearsal [--backup <folder>] [--out <file>] | --self-test';
     if (argv.length === 1 && argv[0] === '--self-test') return selfTest();
@@ -1676,7 +1673,7 @@ function cli(argv: string[]): number {
             if (val === undefined) throw new UsageError(`${a} needs a value`);
             g[a.slice(2)] = val;
         }
-        const r = runPreflightRehearsal(path.resolve(g.backup ?? defaultBackup()));
+        const r = await runPreflightRehearsal(path.resolve(g.backup ?? defaultBackup()));
         for (const x of r.failures) console.log(`REHEARSAL FAIL: ${x}`);
         console.log(
             `REHEARSAL ${r.result.toUpperCase()} copy at schema ${String(r.userVersion)} (this build ${CURRENT_SCHEMA_VERSION}); 'mainnet' rows ${String(r.legacy_mainnet_rows)}; preflight exit ${String(r.preflightExit)}; pending notes ${r.pendingNotes.length}; copy unchanged ${String(r.copyUnchanged)}; secret values seen ${r.secretValuesSeen}; work folder removed ${r.work_folder_removed}`,
@@ -1716,7 +1713,7 @@ function cli(argv: string[]): number {
 // Self-test: a synthetic database built with the real migrations in a fake backup folder
 // ---------------------------------------------------------------------------
 
-function selfTest(): number {
+async function selfTest(): Promise<number> {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-r9-selftest-'));
     const results: [string, boolean, string][] = [];
     const rec = (l: string, ok: boolean, d: string) => results.push([l, ok, d]);
@@ -2265,7 +2262,7 @@ function selfTest(): number {
             const before = createHash('sha256')
                 .update(fs.readFileSync(path.join(b.folder, 'data', 'bot.db')))
                 .digest('hex');
-            const r = runPreflightRehearsal(b.folder, { allowTempRoot: true, verifyBackup: ok }, quiet);
+            const r = await runPreflightRehearsal(b.folder, { allowTempRoot: true, verifyBackup: ok }, quiet);
             const after = createHash('sha256')
                 .update(fs.readFileSync(path.join(b.folder, 'data', 'bot.db')))
                 .digest('hex');
@@ -2285,7 +2282,7 @@ function selfTest(): number {
                     before === after,
                 JSON.stringify(r),
             );
-            const unverified = runPreflightRehearsal(
+            const unverified = await runPreflightRehearsal(
                 b.folder,
                 { allowTempRoot: true, verifyBackup: () => ({ ok: false, detail: 'fixture: not verified' }) },
                 quiet,
@@ -2307,13 +2304,16 @@ function selfTest(): number {
     return pass ? 0 : 1;
 }
 
-if (require.main === module) {
-    try {
-        process.exitCode = cli(process.argv.slice(2));
-    } catch (e) {
-        console.error(
-            `check-real-db-migration: ${e instanceof UsageError ? '' : 'crash: '}${e instanceof Error ? (e instanceof UsageError ? e.message : (e.stack ?? e.message)) : String(e)}`,
-        );
-        process.exitCode = 2;
-    }
+if (import.meta.main) {
+    cli(process.argv.slice(2)).then(
+        (code) => {
+            process.exitCode = code;
+        },
+        (e: unknown) => {
+            console.error(
+                `check-real-db-migration: ${e instanceof UsageError ? '' : 'crash: '}${e instanceof Error ? (e instanceof UsageError ? e.message : (e.stack ?? e.message)) : String(e)}`,
+            );
+            process.exitCode = 2;
+        },
+    );
 }

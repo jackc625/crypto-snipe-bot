@@ -4,14 +4,14 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
-import { tradeRoutes } from '../../../src/api/routes/trades';
+import { tradeRoutes } from '../../../src/api/routes/trades.ts';
 
 // Mock db module
-vi.mock('../../../src/utils/db', () => ({
+vi.mock('../../../src/utils/db.ts', () => ({
     getPnL: vi.fn(),
 }));
 
-import { getPnL } from '../../../src/utils/db';
+import { getPnL } from '../../../src/utils/db.ts';
 
 // Helper to make requests against the route
 function createTestApp() {

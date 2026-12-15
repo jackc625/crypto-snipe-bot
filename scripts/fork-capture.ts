@@ -16,7 +16,7 @@
 // refusing endpoint fails in seconds instead of ethers' endless network-detection retry.
 //
 // Usage (Node 26 or newer, .nvmrc; ETH_FORK_RPC_URL set in the shell, e.g. with read -rs):
-//   node node_modules/ts-node/dist/bin.js scripts/fork-capture.ts --help
+//   node scripts/fork-capture.ts --help
 //   ... scripts/fork-capture.ts v3-rug --tx <removal tx hash>
 //         verify one candidate removal: decode the V3 DecreaseLiquidity / Burn / Collect logs, the
 //         share of the pool's in-range liquidity removed, the collect destination, whether the
@@ -50,15 +50,12 @@
 // values, userinfo, their percent-encoded forms), at any length.
 // Exit codes: 0 done, 1 any failure (the redacted error is the only error text printed).
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('fork-capture');
-
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import { ethers } from 'ethers';
-import { resolveForkRpcUrl } from '../test/fork/helpers/forkRpcUrl';
-import { redactForkError } from '../test/fork/helpers/redactForkUrl';
-import { scanForSecrets } from './fork-results-extract';
+import { resolveForkRpcUrl } from '../test/fork/helpers/forkRpcUrl.ts';
+import { redactForkError } from '../test/fork/helpers/redactForkUrl.ts';
+import { scanForSecrets } from './fork-results-extract.ts';
 
 // ---------------------------------------------------------------------------
 // Constants (public Ethereum mainnet contract addresses)
@@ -781,6 +778,6 @@ export async function captureMain(
     }
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     void captureMain(process.argv.slice(2)).then((code) => process.exit(code));
 }

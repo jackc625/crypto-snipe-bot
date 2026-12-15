@@ -63,21 +63,21 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
-import { killProcessTree, REPO_ROOT, spawnRailedChild, spawnRailedChildAsync, type CliResult } from '../../rails/spawnRailedChild';
-import { migrateSchema } from '../../../src/utils/dbSchema';
-import { defaultLockDir } from '../../../src/utils/processLock';
-import { makeTempRepo } from '../../integration/fixtures/tempRepo';
-import { harnessState } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { sentinelWalletAddress, withSentinelWalletMutex } from '../harness/sentinelWalletMutex';
-import { describeRun, expectRailedLoopbackOnly, mainPlusWalHash, newCaseId, outputLines, TS_NODE_BIN } from './fixtures/childCase';
+import { killProcessTree, REPO_ROOT, spawnRailedChild, spawnRailedChildAsync, type CliResult } from '../../rails/spawnRailedChild.ts';
+import { migrateSchema } from '../../../src/utils/dbSchema.ts';
+import { defaultLockDir } from '../../../src/utils/processLock.ts';
+import { makeTempRepo } from '../../integration/fixtures/tempRepo.ts';
+import { harnessState } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { sentinelWalletAddress, withSentinelWalletMutex } from '../harness/sentinelWalletMutex.ts';
+import { describeRun, expectRailedLoopbackOnly, mainPlusWalHash, newCaseId, outputLines } from './fixtures/childCase.ts';
 
 // Real timers, captured when this module loads (no scenario runs here, so they are the real ones).
 const REAL_SET_TIMEOUT: (cb: () => void, ms: number) => unknown = globalThis.setTimeout;
 const REAL_DATE_NOW: () => number = Date.now;
 const realSleep = (ms: number): Promise<void> => new Promise<void>((resolve) => REAL_SET_TIMEOUT(resolve, ms));
 
-// The script (one ts-node child) plus backup-state.ts twice (build and verify, each a ts-node child
+// The script (one node child) plus backup-state.ts twice (build and verify, each a node child
 // running git and tar): the times dbUpgrade.test.ts measured, with headroom; a claim runs up to two.
 const CHILD_TIMEOUT_MS = 200_000;
 const HOLDER_START_MS = 90_000;
@@ -175,7 +175,7 @@ function upgradeResult(r: CliResult): UpgradeRun {
 async function upgrade(c: Case, home: string, label: string): Promise<UpgradeRun> {
     const ledgerRunId = newCaseId(`s020-${label}`);
     const r = await withSentinel(async () =>
-        spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', UPGRADE_CHILD, '--backup-root', c.backupRoot], {
+        spawnRailedChild(process.execPath, [UPGRADE_CHILD, '--backup-root', c.backupRoot], {
             cwd: c.repo,
             withVitestEnv: false,
             envOverrides: { DB_PATH: c.dbFile },
@@ -199,7 +199,7 @@ interface BootRun {
 /** The boot entry's runMain in a railed child with its own temp home and temp machine-wide lock folder. */
 function boot(home: string, legacyDirs: [string, string], dbPath: string, label: string): BootRun {
     const lockDir = tempDir(`lock-${label}`);
-    const r = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', BOOT_CHILD, 'boot', lockDir, legacyDirs[0], legacyDirs[1], dbPath], {
+    const r = spawnRailedChild(process.execPath, [BOOT_CHILD, 'boot', lockDir, legacyDirs[0], legacyDirs[1], dbPath], {
         withVitestEnv: false,
         homeOverride: home,
         timeoutMs: CHILD_TIMEOUT_MS,
@@ -255,16 +255,11 @@ async function startHolder(args: string[], home: string, label: string, until: R
 }
 
 async function startDbHolder(dbFile: string, home: string, label: string): Promise<Holder> {
-    return startHolder([TS_NODE_BIN, '--transpile-only', DB_HOLDER, dbFile], home, label, /^(READY|BUSY|ERROR) /);
+    return startHolder([DB_HOLDER, dbFile], home, label, /^(READY|BUSY|ERROR) /);
 }
 
 async function startLockHolder(lockDir: string, home: string, label: string): Promise<Holder> {
-    const h = await startHolder(
-        ['-r', 'ts-node/register/transpile-only', LOCK_HOLDER, lockDir, sentinelWalletAddress()],
-        home,
-        label,
-        /^(ACQUIRED|REFUSED|ERROR)/,
-    );
+    const h = await startHolder([LOCK_HOLDER, lockDir, sentinelWalletAddress()], home, label, /^(ACQUIRED|REFUSED|ERROR)/);
     expect(
         h.lines().some((l) => l.startsWith('ACQUIRED')),
         `the legacy holder ${label} acquired ${lockDir}: ${h.lines().join(' | ')}`,
@@ -364,7 +359,7 @@ describe('AUD-SCRIPTS-020: db:upgrade and the boot against a bot of an older bui
             const firstExpected = legacyDirUnder(dirsHome);
             const firstBefore = fs.existsSync(firstExpected);
             const secondBefore = fs.existsSync(OS_USER_LEGACY_DIR);
-            const r = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', BOOT_CHILD, 'dirs'], {
+            const r = spawnRailedChild(process.execPath, [BOOT_CHILD, 'dirs'], {
                 withVitestEnv: false,
                 homeOverride: dirsHome,
                 timeoutMs: CHILD_TIMEOUT_MS,
@@ -425,18 +420,14 @@ describe('AUD-SCRIPTS-020: db:upgrade and the boot against a bot of an older bui
         const ledgerRunId = newCaseId('s020-d');
         let holder: Holder | undefined;
         const run = await withSentinel(async () => {
-            const child = spawnRailedChildAsync(
-                process.execPath,
-                [TS_NODE_BIN, '--transpile-only', MIDBACKUP_CHILD, pauseFile, resumeFile, '--backup-root', c.backupRoot],
-                {
-                    cwd: c.repo,
-                    withVitestEnv: false,
-                    envOverrides: { DB_PATH: c.dbFile },
-                    homeOverride: tempDir('home-d-upgrade'),
-                    ledgerRunId,
-                    timeoutMs: CHILD_TIMEOUT_MS,
-                },
-            );
+            const child = spawnRailedChildAsync(process.execPath, [MIDBACKUP_CHILD, pauseFile, resumeFile, '--backup-root', c.backupRoot], {
+                cwd: c.repo,
+                withVitestEnv: false,
+                envOverrides: { DB_PATH: c.dbFile },
+                homeOverride: tempDir('home-d-upgrade'),
+                ledgerRunId,
+                timeoutMs: CHILD_TIMEOUT_MS,
+            });
             let stdout = '';
             let stderr = '';
             child.stdout?.on('data', (d: Buffer) => (stdout += d.toString('utf8')));

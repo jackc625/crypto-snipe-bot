@@ -6,10 +6,11 @@
 //     harness modules loaded through Vitest, so any module-level state would split between the
 //     copy a test imported and the copy a mock factory reloads. Everything shared lives here.
 //   - installSeams(): attaches the fake transport to REAL ethers and proves it attached (D-01 as
-//     corrected, SPEC Amendment A-4). The realpath Vitest project aliases `ethers` to its CJS
-//     build, so src/, this file and @flashbots/ethers-provider-bundle share one FetchRequest; the
-//     WebSocket swap targets the ws copy nested inside ethers, which is the only one ethers reads.
-//     A seam that does not attach throws an error containing "did not reach".
+//     corrected, SPEC Amendment A-4; plan 26-10). As in production, two ethers copies are loaded: the
+//     ESM build (src/ and this file) and the CommonJS build (@flashbots/ethers-provider-bundle). Each
+//     has its own FetchRequest, so the HTTP hook goes on both and is checked on both. The WebSocket
+//     swap targets the CommonJS ws module nested inside ethers, which src/utils/provider.ts builds its
+//     sockets from. A seam that does not attach throws an error containing "did not reach".
 //   - FakeWebSocket: replaces ws.WebSocket inside ethers. In-process, no socket is opened.
 //   - FakeNode: a small simulated node (D-03). It parses the real signed bytes with real
 //     Transaction.from, computes the real hash, mines only on command and returns real-shaped
@@ -49,8 +50,20 @@
 import { createRequire } from 'node:module';
 import { EventEmitter } from 'node:events';
 import { STATUS_CODES } from 'node:http';
-import { ethers, AbiCoder, FetchRequest, FunctionFragment, Transaction, getAddress, keccak256, toQuantity, concat, toUtf8Bytes } from 'ethers';
-import type { Timeline } from './capture';
+import {
+    ethers,
+    AbiCoder,
+    FetchRequest,
+    FunctionFragment,
+    Transaction,
+    getAddress,
+    keccak256,
+    toQuantity,
+    concat,
+    toUtf8Bytes,
+    type WebSocketLike,
+} from 'ethers';
+import type { Timeline } from './capture.ts';
 
 // ---------------------------------------------------------------------------------------------
 // Shared state
@@ -72,7 +85,7 @@ export interface AlertEntry {
     via: 'telegram' | 'chain' | 'ctx';
     /** The chain display name (sendChainAlert), ctx.chain.name (sendCtxAlert), or null. */
     chain: string | null;
-    message: unknown;
+    message: string;
 }
 
 /** A capture problem, kept out of band so production catches cannot hide it (capture.ts). */
@@ -246,7 +259,7 @@ const req = createRequire(import.meta.url);
 export interface InstallSeamsOptions {
     /**
      * Self-test hook (plan 23-01 Task 2): the ws module object to swap. Defaults to the ws copy
-     * nested inside ethers. Passing a module object ethers does not read proves the self-check
+     * nested inside ethers. Passing a module object the bot does not read proves the self-check
      * throws instead of passing silently. This injects an object, never a specifier.
      */
     wsExports?: { WebSocket: unknown };
@@ -260,37 +273,48 @@ export function installSeams(opts: InstallSeamsOptions = {}): void {
     const st = harnessState();
     if (st.seamsInstalled && opts.wsExports === undefined) return;
 
-    // 1. The alias: the ethers this file imports (through the realpath project alias, the same
-    //    resolution src/ gets) must be the CJS build that require() and the Flashbots library load.
-    const ethersCjs = req('ethers') as { FetchRequest: unknown };
-    if (FetchRequest !== ethersCjs.FetchRequest) {
-        throw new Error('realpath harness: the ethers alias did not reach this module: two ethers copies are loaded (is the realpath project alias missing?)');
+    // 1. The two copies: this file's ethers (an import, resolved as src/'s is) must be the ESM build, not
+    //    the CommonJS one require() gives, and the Flashbots library must load that CommonJS one.
+    const ethersCjs = req('ethers') as typeof import('ethers');
+    if (FetchRequest === ethersCjs.FetchRequest) {
+        throw new Error(
+            'realpath harness: the ESM ethers build did not reach this module: it got the CommonJS copy, so src/ would not run on the build production loads (is an ethers alias back in the Vitest config?)',
+        );
     }
-    const flashbotsEthers = createRequire(req.resolve('@flashbots/ethers-provider-bundle'))('ethers') as { FetchRequest: unknown };
-    if (flashbotsEthers.FetchRequest !== FetchRequest) {
-        throw new Error('realpath harness: the ethers alias did not reach @flashbots/ethers-provider-bundle: it loads a second ethers copy');
+    const flashbotsEthers = createRequire(req.resolve('@flashbots/ethers-provider-bundle'))('ethers') as typeof import('ethers');
+    if (flashbotsEthers.FetchRequest !== ethersCjs.FetchRequest) {
+        throw new Error('realpath harness: the CommonJS ethers build did not reach @flashbots/ethers-provider-bundle: it loads another ethers copy');
     }
 
-    // 2. HTTP: one getUrl hook for every FetchRequest in the shared copy (RPC and relay).
+    // 2. HTTP: one getUrl hook on the FetchRequest of each copy (RPC and relay), then each is checked. The
+    //    bot's relay calls go through the ESM copy; the CommonJS hook catches a request the library builds.
+    const copies = [
+        ['ESM', FetchRequest],
+        ['CommonJS', ethersCjs.FetchRequest],
+    ] as const;
     if (!st.getUrlInstalled) {
-        FetchRequest.registerGetUrl(fetchHook as never);
+        for (const [, Copy] of copies) Copy.registerGetUrl(fetchHook as never);
         st.getUrlInstalled = true;
     }
-    const probeRequest = new FetchRequest('http://127.0.0.1:1/');
-    if (probeRequest.getUrlFunc !== (fetchHook as unknown)) {
-        throw new Error('realpath harness: the HTTP getUrl hook did not reach ethers FetchRequest');
+    for (const [build, Copy] of copies) {
+        if (new Copy('http://127.0.0.1:1/').getUrlFunc !== (fetchHook as unknown)) {
+            throw new Error(`realpath harness: the HTTP getUrl hook did not reach the ${build} ethers FetchRequest`);
+        }
     }
 
-    // 3. WebSocket: swap on the target module, then prove ethers constructed the class this call
-    //    installed (a fresh subclass, so an earlier successful swap cannot mask a miss).
-    const target = opts.wsExports ?? (createRequire(req.resolve('ethers'))('ws') as { WebSocket: unknown });
+    // 3. WebSocket: swap on the target module, then prove a provider built the way src/utils/provider.ts
+    //    builds it (the function form, on ethers' own CommonJS ws module) got the class this call
+    //    installed (a fresh subclass, so an earlier successful swap cannot mask a miss). The string form
+    //    cannot be faked: ethers' ESM build binds the WebSocket class of ws/wrapper.mjs when it loads.
+    const live = createRequire(req.resolve('ethers'))('ws') as { WebSocket: unknown };
+    const target = opts.wsExports ?? live;
     const previous = target.WebSocket;
     class SeamProbe extends FakeWebSocket {}
     target.WebSocket = SeamProbe;
     let reached = false;
     let probeSocket: unknown;
     try {
-        const probe = new ethers.WebSocketProvider('ws://127.0.0.1:1', 1);
+        const probe = new ethers.WebSocketProvider(() => new (live.WebSocket as new (url: string) => WebSocketLike)('ws://127.0.0.1:1'), 1);
         probeSocket = probe.websocket;
         reached = probeSocket instanceof SeamProbe;
         // The probe is destroyed while its socket is still CONNECTING, which emits 'error' as ws
@@ -302,7 +326,7 @@ export function installSeams(opts: InstallSeamsOptions = {}): void {
     }
     if (!reached) {
         target.WebSocket = previous;
-        throw new Error('realpath harness: the WebSocket swap did not reach ethers (ethers constructed a socket class this swap did not install)');
+        throw new Error('realpath harness: the WebSocket swap did not reach ethers (the provider got a socket class this swap did not install)');
     }
     target.WebSocket = FakeWebSocket;
     if (opts.wsExports === undefined) st.seamsInstalled = true;

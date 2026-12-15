@@ -28,7 +28,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 function readDashboardSrc(relPath: string): string {
-    const p = resolve(__dirname, '../../../dashboard/src', relPath);
+    const p = resolve(import.meta.dirname, '../../../dashboard/src', relPath);
     if (!existsSync(p)) return '';
     return readFileSync(p, 'utf-8').replace(/\r\n/g, '\n');
 }

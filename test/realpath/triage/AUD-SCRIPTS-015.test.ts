@@ -26,12 +26,12 @@
 
 import { describe, expect, it, onTestFailed } from 'vitest';
 import * as path from 'node:path';
-import { REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild';
-import { fixedBug } from '../harness/fixedBug';
-import { describeRun, expectRailedLoopbackOnly, newCaseId, TS_NODE_BIN } from './fixtures/childCase';
+import { REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { describeRun, expectRailedLoopbackOnly, newCaseId } from './fixtures/childCase.ts';
 
 const FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'ratifiesFormsChild.ts');
-// About 40 git calls plus ts-node start-up: a few seconds alone, more under the full parallel run.
+// About 40 git calls plus node start-up: a few seconds alone, more under the full parallel run.
 const CHILD_TIMEOUT_MS = 120_000;
 const TEST_TIMEOUT_MS = 130_000;
 
@@ -47,7 +47,7 @@ interface Judged {
 describe('AUD-SCRIPTS-015: malformed or misplaced Ratifies lines and the commit check', () => {
     it('every Ratifies-shaped line that does not validly ratify is reported as ratification-invalid', { timeout: TEST_TIMEOUT_MS }, (ctx) => {
         const ledgerRunId = newCaseId('scripts015');
-        const run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE], { ledgerRunId, timeoutMs: CHILD_TIMEOUT_MS });
+        const run = spawnRailedChild(process.execPath, [FIXTURE], { ledgerRunId, timeoutMs: CHILD_TIMEOUT_MS });
         onTestFailed(() => {
             console.error(`[AUD-SCRIPTS-015] ${describeRun(run)}`);
         });

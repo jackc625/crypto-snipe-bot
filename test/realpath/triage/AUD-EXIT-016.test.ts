@@ -23,9 +23,9 @@
 // byte for byte, and each later pin of the buggy shape has its counterpart.
 
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, createTempDbFile } from '../harness/world';
-import { reloadAndCheck } from './fixtures/AUD-DB-001-limits';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, createTempDbFile } from '../harness/world.ts';
+import { reloadAndCheck } from './fixtures/AUD-DB-001-limits.ts';
 
 describe('AUD-EXIT-016: exit settings are not range-checked at boot', () => {
     it('trailing-disabled-by-typo: TRAILING_STOP_PCT=abc refuses the load instead of turning the trailing stop off', { timeout: 60_000 }, async (ctx) => {

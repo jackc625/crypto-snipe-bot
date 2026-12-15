@@ -34,16 +34,15 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
-import { REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild';
-import { applyV4Schema } from '../migrations/fixtures/v4Schema';
-import { harnessState } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { newCaseId } from './fixtures/crashRun';
+import { REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild.ts';
+import { applyV4Schema } from '../migrations/fixtures/v4Schema.ts';
+import { harnessState } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { newCaseId } from './fixtures/crashRun.ts';
 
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 120_000;
 const FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'dbImportWrites.ts');
-const TS_NODE_BIN = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 
 function tempFolder(label: string): string {
@@ -108,7 +107,7 @@ describe('AUD-DB-030: the older-schema refusal checkpoints the database it refus
         const hashBefore = mainPlusWalHash(file);
 
         const runId = newCaseId('db-030', 'import');
-        const run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE, 'import'], {
+        const run = spawnRailedChild(process.execPath, [FIXTURE, 'import'], {
             cwd,
             withVitestEnv: false,
             envOverrides: { DB_PATH: file },

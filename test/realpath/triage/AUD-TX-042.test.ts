@@ -20,10 +20,10 @@
 
 import { describe, it } from 'vitest';
 import { parseEther, type TransactionResponse } from 'ethers';
-import { labelAddress } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
-import { opEntries } from './fixtures/AUD-EXIT-002-position';
+import { labelAddress } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
 
 const GWEI = 1_000_000_000n;
 const TARGET = labelAddress('aud-tx-042.target');
@@ -31,8 +31,8 @@ const FAILED_BLOCK_READS = 40;
 
 /** One public ETH transaction sent inside the graph's real wallet lock and settled there. */
 async function sendAndSettle(sc: Scenario): Promise<{ sent: TransactionResponse; done(): boolean; value(): unknown }> {
-    const settle = await import('../../../src/utils/txSettle');
-    const lock = await import('../../../src/utils/nonceAuthority');
+    const settle = await import('../../../src/utils/txSettle.ts');
+    const lock = await import('../../../src/utils/nonceAuthority.ts');
     let sentResolve!: (tx: TransactionResponse) => void;
     const sentP = new Promise<TransactionResponse>((r) => (sentResolve = r));
     let done = false;

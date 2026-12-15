@@ -67,10 +67,10 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import * as ts from 'typescript';
 import { getAddress, parseEther } from 'ethers';
 import { parse as parseDotenv } from 'dotenv';
-import { recordedLogs } from '../harness/capture';
-import { RECORDINGS_DIR, compareRecording, normalizeForRecording } from '../harness/serializer';
-import { REPO_ROOT, loadRepoModules, moduleExporting } from '../../helpers/sourceGraph';
-import { spawnRailedChild } from '../../rails/spawnRailedChild';
+import { recordedLogs } from '../harness/capture.ts';
+import { RECORDINGS_DIR, compareRecording, normalizeForRecording } from '../harness/serializer.ts';
+import { REPO_ROOT, loadRepoModules, moduleExporting } from '../../helpers/sourceGraph.ts';
+import { spawnRailedChild } from '../../rails/spawnRailedChild.ts';
 
 const ENV_TEST_FILE = path.join(REPO_ROOT, 'test', '.env.test');
 const BASELINE_REL = 'env/_baseline.json';
@@ -285,8 +285,10 @@ function installRecorder(byPath: Map<string, ModuleLabel>, parserPath: string): 
 // ---------------------------------------------------------------------------------------------
 
 class ExitCalled extends Error {
-    constructor(readonly code: unknown) {
+    readonly code: unknown;
+    constructor(code: unknown) {
         super(`process.exit(${String(code)})`);
+        this.code = code;
     }
 }
 
@@ -341,8 +343,8 @@ async function evaluateModule<T>(
     }
 }
 
-type RiskModule = typeof import('../../../src/riskManager');
-type DbModule = typeof import('../../../src/utils/db');
+type RiskModule = typeof import('../../../src/riskManager.ts');
+type DbModule = typeof import('../../../src/utils/db.ts');
 
 interface Probe {
     allowed: boolean;
@@ -453,19 +455,19 @@ async function evaluateCase(list: readonly string[], change: EnvCase, found: Dis
         recorder = installRecorder(found.byPath, found.parserPath);
         const raised = new Map<unknown, ModuleLabel>();
         const config = await evaluateModule('config', raised, async () => {
-            const m = await import('../../../src/config');
+            const m = await import('../../../src/config.ts');
             return { CONFIG: m.CONFIG };
         });
         const registry = await evaluateModule('registry', raised, async () => {
-            const m = await import('../../../src/chainRegistry');
+            const m = await import('../../../src/chainRegistry.ts');
             return Object.fromEntries(m.buildChainRegistry());
         });
         const risk = await evaluateModule(
             'risk',
             raised,
             async () => {
-                const m = await import('../../../src/riskManager');
-                const d = await import('../../../src/utils/db');
+                const m = await import('../../../src/riskManager.ts');
+                const d = await import('../../../src/utils/db.ts');
                 dbm = d;
                 return { m, d };
             },
@@ -556,7 +558,6 @@ const VARIED: readonly string[] = COMMITTED.filter((k) => k !== 'VITEST');
 // VITEST through railed children
 // ---------------------------------------------------------------------------------------------
 
-const TS_NODE_BIN = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
 const FLAG_CHILD = path.join(REPO_ROOT, 'test', 'realpath', 'env', 'fixtures', 'vitestFlagChild.ts');
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 /** The fake .env line the child's temp cwd holds (fixtures/vitestFlagChild.ts compares the same value). */
@@ -712,8 +713,8 @@ describe('env matrix (CHAR-03: AC-27, AC-28, AC-29, Amendment A-1)', () => {
         );
     });
 
-    // Five children in sequence, each ts-node on the env loader and the config module (about 2 s each). Measured
-    // 2026-11-12: 6.9 to 9.0 s alone, 26.7 s under the full parallel run, of the 120 s the plan sets
+    // Five children in sequence, each a node child on the env loader and the config module. Measured on
+    // 2026-11-12, before Phase 26, about 2 s each: 6.9 to 9.0 s alone, 26.7 s under the full parallel run, of the 120 s the plan sets
     // (each child may take up to 110 s before spawnRailedChild stops it).
     it('VITEST: its five values, each in a railed child whose only reachable .env is a fake one in a temp cwd', { timeout: 120_000 }, () => {
         const cases: Record<string, unknown> = {};
@@ -722,7 +723,7 @@ describe('env matrix (CHAR-03: AC-27, AC-28, AC-29, Amendment A-1)', () => {
             const runId = `case-env-vitest-${c.key}-${process.pid}-${Math.random().toString(36).slice(2, 10)}`;
             try {
                 fs.writeFileSync(path.join(tmp, '.env'), FAKE_ENV_LINE);
-                const r = spawnRailedChild(process.execPath, [TS_NODE_BIN, FLAG_CHILD, c.key], {
+                const r = spawnRailedChild(process.execPath, [FLAG_CHILD, c.key], {
                     cwd: tmp,
                     withVitestEnv: false,
                     timeoutMs: CHILD_TIMEOUT_MS,

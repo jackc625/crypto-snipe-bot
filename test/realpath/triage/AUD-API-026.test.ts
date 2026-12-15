@@ -21,11 +21,11 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepUntil, type Scenario } from '../harness/world';
-import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
-import { STUCK_NONCE, markBlocked } from './fixtures/AUD-API-019-job';
-import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepUntil, type Scenario } from '../harness/world.ts';
+import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { STUCK_NONCE, markBlocked } from './fixtures/AUD-API-019-job.ts';
+import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
 
 type Body = { stuckWallets?: Array<{ nonce?: number }>; chains?: Array<Record<string, unknown>> } | null;
 

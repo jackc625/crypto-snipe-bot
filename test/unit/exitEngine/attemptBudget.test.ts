@@ -27,9 +27,9 @@
 // observable submission COUNT, which is exactly the bug.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { NON_BINDING_GAS_CEILINGS, ETH_TIP_SCHEDULE, STRATEGY_CHAIN } from '../../helpers/strategyChain';
-import { createMockProvider } from '../../helpers/mockProvider';
-import { signThenBroadcast } from '../../helpers/passthroughWallet';
+import { NON_BINDING_GAS_CEILINGS, ETH_TIP_SCHEDULE, STRATEGY_CHAIN } from '../../helpers/strategyChain.ts';
+import { createMockProvider } from '../../helpers/mockProvider.ts';
+import { signThenBroadcast } from '../../helpers/passthroughWallet.ts';
 
 // Plan 24-12 (AUD-TX-002, OD-54, D-04, D-05): the passthrough strategy no longer reads tx.wait(3); it settles
 // the send through the bounded settle helper (src/utils/txSettle.ts), which returns only once the nonce is
@@ -41,16 +41,16 @@ import { signThenBroadcast } from '../../helpers/passthroughWallet';
 // nativeConfirmed false, exactly what the rejected wait() reported before. What this file tests (the decision
 // after the reconcile, and the hash and nonce it reconciles) is unchanged; the helper itself is proven on the
 // real path in test/realpath/txSettle.test.ts and test/realpath/triage/AUD-TX-002.test.ts.
-vi.mock('../../../src/utils/txSettle', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle')>('../../../src/utils/txSettle');
+vi.mock('../../../src/utils/txSettle.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle.ts')>('../../../src/utils/txSettle.ts');
     return {
         ...actual,
         settleUnderLock: async (sent: { nonce: number }) => ({ kind: 'nonce-consumed' as const, nonce: sent.nonce, hash: null, receipt: null }),
     };
 });
-import type { AttemptContext, ReconcileConfig, SubmitResult } from '../../../src/utils/mevStrategies/reconciliation';
+import type { AttemptContext, ReconcileConfig, SubmitResult } from '../../../src/utils/mevStrategies/reconciliation.ts';
 
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: { child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }) },
 }));
 
@@ -114,7 +114,7 @@ afterEach(() => {
 // -----------------------------------------------------------------------------
 describe('WR-05 — submitWithReconciliation runs exactly maxRetries+1 submissions', () => {
     async function countSubmissions(maxRetries: number): Promise<number> {
-        const { submitWithReconciliation, buildReconcileConfig } = await import('../../../src/utils/mevStrategies/reconciliation');
+        const { submitWithReconciliation, buildReconcileConfig } = await import('../../../src/utils/mevStrategies/reconciliation.ts');
         const provider = createMockProvider({
             getTransactionReceipt: vi.fn().mockResolvedValue(null), // never landed
             getTransactionCount: vi.fn().mockResolvedValue(42), // nonce never advances
@@ -154,7 +154,7 @@ describe('WR-05 — submitWithReconciliation runs exactly maxRetries+1 submissio
 // -----------------------------------------------------------------------------
 describe('WR-04 + WR-05 — escalatePrivateSell submission count equals the documented budget', () => {
     async function countPrivateSubmissions(attempts: number): Promise<number> {
-        const { escalatePrivateSell } = await import('../../../src/utils/txManager');
+        const { escalatePrivateSell } = await import('../../../src/utils/txManager.ts');
         const ctx = buildCtx();
         // Every sent tx "lands not" (wait throws → nativeConfirmed false; receipt
         // null → not-landed) so the ladder escalates to the budget then returns
@@ -189,7 +189,7 @@ describe('WR-04 + WR-05 — escalatePrivateSell submission count equals the docu
 // -----------------------------------------------------------------------------
 describe('WR-04 — explicit 0 retries is honored; the buy default is unchanged', () => {
     async function countStrategySubmissions(retriesArg: number | undefined): Promise<number> {
-        const { sendTxWithRetry } = await import('../../../src/utils/txManager');
+        const { sendTxWithRetry } = await import('../../../src/utils/txManager.ts');
         const ctx = buildCtx();
         (ctx.wallet.sendTransaction as ReturnType<typeof vi.fn>).mockImplementation(async () => ({
             hash: '0xsenthash',

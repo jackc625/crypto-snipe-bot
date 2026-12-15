@@ -4,7 +4,7 @@
 //
 // The DB path must not depend on the directory the process happens to start from. This
 // finds the repository root by walking up from the calling module's own file to the nearest
-// package.json named crypto-snipe-bot. It uses no __dirname-relative depth and no runtime git,
+// package.json named crypto-snipe-bot. It uses no depth relative to its own folder and no runtime git,
 // so it keeps working when src/ is restructured.
 
 import fs from 'fs';
@@ -12,7 +12,7 @@ import path from 'path';
 
 const REPO_PACKAGE_NAME = 'crypto-snipe-bot';
 
-export function findRepoRoot(fromFile: string = __filename): string {
+export function findRepoRoot(fromFile: string = import.meta.filename): string {
     let dir = path.dirname(path.resolve(fromFile));
     for (;;) {
         const pkg = path.join(dir, 'package.json');

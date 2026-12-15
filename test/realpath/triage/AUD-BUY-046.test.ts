@@ -28,11 +28,11 @@
 
 import { describe, expect, it } from 'vitest';
 import { ethers } from 'ethers';
-import { labelAddress } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, type Scenario } from '../harness/world';
-import { listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { labelAddress } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, type Scenario } from '../harness/world.ts';
+import { listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 
 /** EIP-1967: bytes32(uint256(keccak256('eip1967.proxy.implementation')) - 1). */
 const IMPLEMENTATION_SLOT = '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc';
@@ -87,7 +87,7 @@ describe('AUD-BUY-046: the bytecode gate reads only EIP-1967 implementations and
         sc.node.setCode(impl, implCode);
         // The setup's facts, under the scan's own table: the clone's code holds no listed selector, the
         // implementation's holds setTax.
-        const { MUTABLE_SELECTORS } = await import('../../../src/utils/honeypot/bytecodeScan');
+        const { MUTABLE_SELECTORS } = await import('../../../src/utils/honeypot/bytecodeScan.ts');
         expect(MUTABLE_SELECTORS.filter((s) => clone.includes(s))).toEqual([]);
         expect(MUTABLE_SELECTORS.filter((s) => implCode.includes(s))).toEqual([SET_TAX]);
         const r = await launchAndWatch(sc);
@@ -112,7 +112,7 @@ describe('AUD-BUY-046: the bytecode gate reads only EIP-1967 implementations and
         sc.node.setStorage(sc.token, ADMIN_SLOT, ethers.zeroPadValue(admin, 32));
         sc.node.setCode(impl, implCode);
         // The setup's facts: neither the proxy nor its implementation holds a listed selector.
-        const { MUTABLE_SELECTORS } = await import('../../../src/utils/honeypot/bytecodeScan');
+        const { MUTABLE_SELECTORS } = await import('../../../src/utils/honeypot/bytecodeScan.ts');
         expect(MUTABLE_SELECTORS.filter((s) => PROXY_RUNTIME.toLowerCase().includes(s) || implCode.includes(s))).toEqual([]);
         const r = await launchAndWatch(sc);
 
@@ -151,7 +151,7 @@ describe('AUD-BUY-046: the bytecode gate reads only EIP-1967 implementations and
         sc.node.setStorage(sc.token, IMPLEMENTATION_SLOT, ethers.zeroPadValue(impl, 32));
         sc.node.setCode(impl, dispatcher([...ERC20_SELECTORS, selector]));
         // Setup fact: the admin slot is empty (nothing else marks the proxy) and no listed setter is present.
-        const { MUTABLE_SELECTORS } = await import('../../../src/utils/honeypot/bytecodeScan');
+        const { MUTABLE_SELECTORS } = await import('../../../src/utils/honeypot/bytecodeScan.ts');
         expect(MUTABLE_SELECTORS.includes(selector)).toBe(false);
         const r = await launchAndWatch(sc);
 

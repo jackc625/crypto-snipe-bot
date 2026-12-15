@@ -27,12 +27,12 @@
 
 import { describe, expect, it } from 'vitest';
 import { MaxUint256 } from 'ethers';
-import { encodeResult } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario } from '../harness/world';
-import { driveChain, exitStatusOf, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { opEntries, opLogged } from './fixtures/AUD-EXIT-002-position';
+import { encodeResult } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario } from '../harness/world.ts';
+import { driveChain, exitStatusOf, heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { opEntries, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 
 const GWEI = 1_000_000_000n;
 

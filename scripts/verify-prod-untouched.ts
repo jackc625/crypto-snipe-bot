@@ -7,10 +7,10 @@
 // is judged on belongs to THIS invocation (review concern L195@e2e59f6).
 //
 // Usage:
-//   node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts \
+//   node scripts/verify-prod-untouched.ts \
 //       [--manifest <MANIFEST.json>] [--require-ledger --expect-projects <p1,p2>] [--net-watch] \
 //       [--report <vitest json>] [--evidence-out <file>] [--redact-fork-url] -- <command> [args...]
-//   node node_modules/ts-node/dist/bin.js scripts/verify-prod-untouched.ts --self-test
+//   node scripts/verify-prod-untouched.ts --self-test
 //
 // What it does:
 //   1. Generates a run id  vpu-<YYYYMMDDTHHMMSS>-<pid>-<6 hex>  (UTC).
@@ -66,10 +66,7 @@
 //
 // Zero new npm deps — Node built-ins only.
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('verify-prod-untouched');
-
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -77,8 +74,8 @@ import { createHash, randomBytes } from 'crypto';
 import { spawn, spawnSync, type ChildProcess } from 'child_process';
 // Plan 24-04 (--redact-fork-url): the one fork-URL reader and the one fork redactor. Both have no
 // runtime imports of their own, so the wrapper still loads nothing from src/.
-import { resolveForkRpcUrl } from '../test/fork/helpers/forkRpcUrl';
-import { createForkRedactor, redactForkSecret } from '../test/fork/helpers/redactForkUrl';
+import { resolveForkRpcUrl } from '../test/fork/helpers/forkRpcUrl.ts';
+import { createForkRedactor, redactForkSecret } from '../test/fork/helpers/redactForkUrl.ts';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -1412,7 +1409,7 @@ function main(): void | Promise<number> {
     if (requireLedger && expectProjects.length === 0) usage('--require-ledger requires --expect-projects');
     if (evidenceOut && (!reportPath || !manifest || !requireLedger || !netWatch))
         usage('--evidence-out requires --report, --manifest, --require-ledger and --net-watch');
-    const repoRoot = findRepoRoot(__dirname);
+    const repoRoot = findRepoRoot(import.meta.dirname);
     if (redactForkUrl) {
         // The flag can never run unredacted: no URL in the shell is a usage error, not a plain run.
         let redactUrl: string;
@@ -1449,7 +1446,7 @@ function main(): void | Promise<number> {
 }
 
 // Plan 24-04: guarded so the module can be imported (tests, the redaction fixture) without running.
-if (require.main === module) {
+if (import.meta.main) {
     try {
         const pending = main();
         if (pending) {

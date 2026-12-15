@@ -68,7 +68,7 @@ import * as path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Transaction, hexlify } from 'ethers';
-import type { TimelineEntry } from './capture';
+import type { TimelineEntry } from './capture.ts';
 
 export const RECORDINGS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'recordings');
 export const UPDATE_SWITCH = 'VITEST_CSB_UPDATE_RECORDINGS';

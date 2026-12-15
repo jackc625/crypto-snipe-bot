@@ -4,9 +4,9 @@
 // phase: ask the public Flashbots relay whether it still answers flashbots_getBundleStatsV2.
 //
 // Usage (Node 26 or newer, .nvmrc), run by the executor, never by a test:
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/relay-probe-tx006.ts --dry-run --block 1 --out <file>
+//   PATH="$N26:$PATH" node .planning/audit/tools/relay-probe-tx006.ts --dry-run --block 1 --out <file>
 //       prints the exact request and sends nothing; writes no file.
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/relay-probe-tx006.ts --confirm-approved --block <n> --out .planning/audit/inputs/aud-tx-006-relay-response.json
+//   PATH="$N26:$PATH" node .planning/audit/tools/relay-probe-tx006.ts --confirm-approved --block <n> --out .planning/audit/inputs/aud-tx-006-relay-response.json
 //       ONLY after the operator approved it at the plan 23-15 Task 2 checkpoint: sends ONE POST to
 //       https://relay.flashbots.net and records the raw answer.
 //   ... relay-probe-tx006.ts --self-test   prints the classifier self-check and exits.
@@ -37,10 +37,7 @@
 // itself prove the endpoint is gone). Every run, the dry run included, runs its self-check first
 // and refuses to go on if any case fails.
 
-import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
-
-assertNodeFloor('relay-probe-tx006', { exitCode: 2 });
-
+import '../../../scripts/lib/requireNodeFloor.ts';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -316,7 +313,7 @@ export async function main(argv: string[], out: (line: string) => void = (l) => 
         err('relay-probe-tx006: --block and --out are required; nothing was sent');
         return 2;
     }
-    const repoRoot = path.resolve(__dirname, '..', '..', '..');
+    const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..');
     let outAbs: string;
     try {
         outAbs = checkOutPath(args.out, repoRoot);
@@ -342,7 +339,7 @@ export async function main(argv: string[], out: (line: string) => void = (l) => 
         err(`relay-probe-tx006: ${args.out} already exists; a request was already made or attempted for it, and this tool never sends a second one. Nothing was sent.`);
         return 2;
     }
-    const probeFile = path.resolve(__filename);
+    const probeFile = path.resolve(import.meta.filename);
     const r = await buildRequest(args.block);
     const base = {
         finding: 'AUD-TX-006',
@@ -430,7 +427,7 @@ export async function main(argv: string[], out: (line: string) => void = (l) => 
     return exitCode;
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     main(process.argv.slice(2)).then(
         (code) => process.exit(code),
         (e: unknown) => {

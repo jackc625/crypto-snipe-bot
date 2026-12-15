@@ -18,11 +18,11 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, type Scenario } from '../harness/world';
-import { openEmergencyDash } from './fixtures/AUD-API-004-emergency';
-import { driveFor, pressed } from './fixtures/AUD-API-019-job';
-import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, type Scenario } from '../harness/world.ts';
+import { openEmergencyDash } from './fixtures/AUD-API-004-emergency.ts';
+import { driveFor, pressed } from './fixtures/AUD-API-019-job.ts';
+import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
 
 interface PauseRow {
     paused: number;

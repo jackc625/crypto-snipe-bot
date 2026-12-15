@@ -21,8 +21,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, it } from 'vitest';
-import { REPO_ROOT } from '../../rails/spawnRailedChild';
-import { fixedBug } from '../harness/fixedBug';
+import { REPO_ROOT } from '../../rails/spawnRailedChild.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
 
 /** The MAX_TOTAL_EXPOSURE line and the comment-only lines right after it. */
 function maxTotalExposureNote(): string {

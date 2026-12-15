@@ -21,10 +21,10 @@
 
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { dashboardSource, importsOf, variableInit } from './fixtures/AUD-DASH-012-dashboard-source';
-import { evalNode } from './fixtures/AUD-DASH-016-dashboard-eval';
-import { haltedBadgeTooltip } from '../../../dashboard/src/lib/antiRugSurfaces';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { dashboardSource, importsOf, variableInit } from './fixtures/AUD-DASH-012-dashboard-source.ts';
+import { evalNode } from './fixtures/AUD-DASH-016-dashboard-eval.ts';
+import { haltedBadgeTooltip } from '../../../dashboard/src/lib/antiRugSurfaces.ts';
 
 /** The position table's halted badge tooltip for this chain, run from the component's own tooltip table. */
 function haltedTooltip(chain: string): string {

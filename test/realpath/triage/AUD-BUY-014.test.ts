@@ -38,11 +38,11 @@
 
 import { describe, expect, it } from 'vitest';
 import { ethers } from 'ethers';
-import { labelAddress } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, type Scenario } from '../harness/world';
-import { listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { labelAddress } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, type Scenario } from '../harness/world.ts';
+import { listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 
 /** EIP-1967: bytes32(uint256(keccak256('eip1967.proxy.implementation')) - 1). */
 const IMPLEMENTATION_SLOT = '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc';
@@ -90,7 +90,7 @@ describe('AUD-BUY-014: the mutable-token bytecode scan', () => {
         sc.node.setCode(impl, implCode);
         // The setup's facts, under the scan's own table: the proxy's code holds no listed selector,
         // the implementation's holds setTax.
-        const { MUTABLE_SELECTORS } = await import('../../../src/utils/honeypot/bytecodeScan');
+        const { MUTABLE_SELECTORS } = await import('../../../src/utils/honeypot/bytecodeScan.ts');
         expect(MUTABLE_SELECTORS.filter((s) => PROXY_RUNTIME.toLowerCase().includes(s))).toEqual([]);
         expect(MUTABLE_SELECTORS.filter((s) => implCode.includes(s))).toEqual([SET_TAX]);
         const r = await launchAndWatch(sc);
@@ -116,7 +116,7 @@ describe('AUD-BUY-014: the mutable-token bytecode scan', () => {
         expect(constant).toHaveLength(64);
         const code = dispatcher(ERC20_SELECTORS) + `7f${constant}50`;
         sc.node.setCode(sc.token, code);
-        const { MUTABLE_SELECTORS } = await import('../../../src/utils/honeypot/bytecodeScan');
+        const { MUTABLE_SELECTORS } = await import('../../../src/utils/honeypot/bytecodeScan.ts');
         // The setup's facts: no dispatcher entry (PUSH4 <selector> EQ) has a listed selector.
         expect(MUTABLE_SELECTORS.filter((s) => code.includes(`63${s}14`))).toEqual([]);
         expect(MUTABLE_SELECTORS.filter((s) => code.includes(s))).toEqual([BLACKLIST]);

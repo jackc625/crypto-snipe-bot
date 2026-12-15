@@ -6,9 +6,9 @@
 // PROTOCOL.md.
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts \
+//   PATH="$N26:$PATH" node .planning/audit/tools/check.ts \
 //       --stage partial|triage|consolidation|final|phase24 [--through-wave 0|A|B|C|D] [--slice <SLICE>]... [--root <dir>] [--repo <dir>]
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/check.ts --self-test
+//   PATH="$N26:$PATH" node .planning/audit/tools/check.ts --self-test
 //
 // Stages:
 //   partial        schema and fields of every file in scope, ID format and
@@ -74,17 +74,14 @@
 // stage and that render.ts is byte-deterministic, prints one line per case,
 // and exits 0 only if every case behaves as expected.
 
-import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
-
-assertNodeFloor('check', { exitCode: 2 });
-
+import '../../../scripts/lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as cp from 'child_process';
 import * as ts from 'typescript';
 import {
-    Io,
+    type Io,
     consoleIo,
     captureIo,
     UsageError,
@@ -145,17 +142,17 @@ import {
     AC37_FIELDS,
     NAC09_PATTERN,
     ID_RE,
-    RegFile,
-    Slice,
-    Config,
-} from './lib';
-import { run as runSliceFiles } from './slice-files';
-import { run as runRender, mergedSweep } from './render';
-import { run as runSetTriage } from './set-triage';
-import { run as runSetRuling } from './set-ruling';
-import { scanFixedBugSource, sharedClaimTests, FIXED_BUG_DECL_PATH, FixedBugCall } from './fixed-bug-scan';
-import { validateProofRecord, judgeProofRecordFile, ProofFacts } from '../../../scripts/revert-proof';
-import { D120_ANCHOR, D120Switch, D120Facts, d120Switch, d120GitFacts, judgeD120Fix, judgePhase25Fix } from './d120';
+    type RegFile,
+    type Slice,
+    type Config,
+} from './lib.ts';
+import { run as runSliceFiles } from './slice-files.ts';
+import { run as runRender, mergedSweep } from './render.ts';
+import { run as runSetTriage } from './set-triage.ts';
+import { run as runSetRuling } from './set-ruling.ts';
+import { scanFixedBugSource, sharedClaimTests, FIXED_BUG_DECL_PATH, type FixedBugCall } from './fixed-bug-scan.ts';
+import { validateProofRecord, judgeProofRecordFile, type ProofFacts } from '../../../scripts/revert-proof.ts';
+import { D120_ANCHOR, type D120Switch, type D120Facts, d120Switch, d120GitFacts, judgeD120Fix, judgePhase25Fix } from './d120.ts';
 
 type Level = 'FAIL' | 'PENDING' | 'WARN';
 type Stage = 'partial' | 'triage' | 'consolidation' | 'final' | 'phase24';
@@ -4957,6 +4954,6 @@ function selfTest(io: Io): number {
     return ok ? 0 : 1;
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     process.exitCode = run(process.argv.slice(2));
 }

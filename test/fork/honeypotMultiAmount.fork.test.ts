@@ -41,10 +41,10 @@
 // fails. A missing compiled artifact also throws (AC-28).
 
 import { describe, it, expect, beforeAll } from 'vitest';
-import { ethers } from 'ethers';
+import { ethers, type JsonFragment } from 'ethers';
 import * as fs from 'fs';
 import * as path from 'path';
-import { requireRealMainnetGate } from './helpers/realMainnetGate';
+import { requireRealMainnetGate } from './helpers/realMainnetGate.ts';
 
 const UNISWAP_V2_FACTORY = '0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f';
 const UNISWAP_V2_ROUTER = '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D';
@@ -69,8 +69,8 @@ const HONEYPOT_ABI_EXTRA = ['function mint(address to, uint256 amount) external'
 describe('Phase 18 plan 18-09 Task 3 — multi-amount fork tests (mode-4 amountTierThreshold)', () => {
     let provider: ethers.JsonRpcProvider;
     let deployer: ethers.Wallet;
-    let checkerArtifact: { abi: unknown[]; bytecode: string };
-    let honeypotArtifact: { abi: unknown[]; bytecode: string };
+    let checkerArtifact: { abi: JsonFragment[]; bytecode: string };
+    let honeypotArtifact: { abi: JsonFragment[]; bytecode: string };
     let checkerAddress: string;
 
     beforeAll(async () => {
@@ -82,8 +82,8 @@ describe('Phase 18 plan 18-09 Task 3 — multi-amount fork tests (mode-4 amountT
         // Shared chainId tripwire (plan 25-06, AC-29): throws on a chainId-1 node, before any deploy.
         await requireRealMainnetGate(provider);
 
-        const checkerArtifactPath = path.resolve(__dirname, '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json');
-        const honeypotArtifactPath = path.resolve(__dirname, '../../contracts/artifacts/test/fixtures/contracts/Honeypot.sol/Honeypot.json');
+        const checkerArtifactPath = path.resolve(import.meta.dirname, '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json');
+        const honeypotArtifactPath = path.resolve(import.meta.dirname, '../../contracts/artifacts/test/fixtures/contracts/Honeypot.sol/Honeypot.json');
         // A missing compiled artifact fails the run (plan 25-06, AC-28).
         for (const p of [checkerArtifactPath, honeypotArtifactPath]) {
             if (!fs.existsSync(p)) throw new Error(`compiled artifact missing: ${p} (test/fork/setup.ts compiles before the run)`);
@@ -182,7 +182,7 @@ describe('Phase 18 plan 18-09 Task 3 — multi-amount fork tests (mode-4 amountT
         const amountTierThreshold = ethers.parseEther('30'); // 30 tokens
         const honeypotAddr = await deployMode4Honeypot(amountTierThreshold);
 
-        const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract');
+        const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract.ts');
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const result = await simulateViaContractV2(makeCtx() as any, v2Dex, honeypotAddr, checkerAddress);
@@ -205,7 +205,7 @@ describe('Phase 18 plan 18-09 Task 3 — multi-amount fork tests (mode-4 amountT
         const amountTierThreshold = ethers.parseEther('1000000'); // 1M tokens — well above any probe
         const honeypotAddr = await deployMode4Honeypot(amountTierThreshold);
 
-        const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract');
+        const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract.ts');
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const result = await simulateViaContractV2(makeCtx() as any, v2Dex, honeypotAddr, checkerAddress);

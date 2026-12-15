@@ -27,12 +27,12 @@
 // artifact or fixture file also throws (AC-28).
 
 import { describe, it, expect, beforeAll, type TestContext } from 'vitest';
-import { ethers, Interface } from 'ethers';
+import { ethers, Interface, type JsonFragment } from 'ethers';
 import * as fs from 'fs';
 import * as path from 'path';
-import { HONEYPOT_CHECKER_ABI } from '../../src/utils/honeypot/abi';
-import { resolveForkRpcUrl } from './helpers/forkRpcUrl';
-import { requireRealMainnetGate } from './helpers/realMainnetGate';
+import { HONEYPOT_CHECKER_ABI } from '../../src/utils/honeypot/abi.ts';
+import { resolveForkRpcUrl } from './helpers/forkRpcUrl.ts';
+import { requireRealMainnetGate } from './helpers/realMainnetGate.ts';
 
 // Real Uniswap V2 + V3 mainnet addresses (available on the fork)
 const UNISWAP_V2_FACTORY = '0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f';
@@ -58,7 +58,7 @@ const HONEYPOT_ABI_EXTRA = [
 ];
 
 /** A compiled artifact, or a thrown Error naming the missing file (plan 25-06, AC-28). */
-function readArtifact(p: string): { abi: unknown[]; bytecode: string } {
+function readArtifact(p: string): { abi: JsonFragment[]; bytecode: string } {
     if (!fs.existsSync(p)) throw new Error(`compiled artifact missing: ${p} (test/fork/setup.ts compiles before the run)`);
     return JSON.parse(fs.readFileSync(p, 'utf-8'));
 }
@@ -66,8 +66,8 @@ function readArtifact(p: string): { abi: unknown[]; bytecode: string } {
 describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', () => {
     let provider: ethers.JsonRpcProvider;
     let deployer: ethers.Wallet;
-    let checkerArtifact: { abi: unknown[]; bytecode: string };
-    let honeypotArtifact: { abi: unknown[]; bytecode: string };
+    let checkerArtifact: { abi: JsonFragment[]; bytecode: string };
+    let honeypotArtifact: { abi: JsonFragment[]; bytecode: string };
     let checkerAddress: string;
 
     beforeAll(async () => {
@@ -80,8 +80,8 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
         await requireRealMainnetGate(provider);
 
         // Load compiled artifacts.
-        const checkerArtifactPath = path.resolve(__dirname, '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json');
-        const honeypotArtifactPath = path.resolve(__dirname, '../../contracts/artifacts/test/fixtures/contracts/Honeypot.sol/Honeypot.json');
+        const checkerArtifactPath = path.resolve(import.meta.dirname, '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json');
+        const honeypotArtifactPath = path.resolve(import.meta.dirname, '../../contracts/artifacts/test/fixtures/contracts/Honeypot.sol/Honeypot.json');
         checkerArtifact = readArtifact(checkerArtifactPath);
         honeypotArtifact = readArtifact(honeypotArtifactPath);
 
@@ -161,7 +161,7 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
             // Now invoke the wrapper. Build a ctx shape that satisfies what
             // simulateViaContractV2 reads (httpProvider, wallet, chain.snipeAmount,
             // chain.honeypotChecker.{maxBuyTaxBps,maxSellTaxBps}, log).
-            const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract');
+            const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract.ts');
 
             const ctx = {
                 chain: {
@@ -206,7 +206,7 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
     // V3 real-mainnet fixture (iter-2 Blocker #1)
     // -----------------------------------------------------------------
     describe('V3 real-mainnet fixture (iter-2 Blocker #1)', () => {
-        const fixtureDir = path.resolve(__dirname, 'fixtures/honeypots');
+        const fixtureDir = path.resolve(import.meta.dirname, 'fixtures/honeypots');
         const fixtureFile = 'eth-v3-honeypot.json';
         const fixturePath = path.join(fixtureDir, fixtureFile);
 
@@ -238,7 +238,7 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
             await checkerDeployed.waitForDeployment();
             const pinnedCheckerAddr = await checkerDeployed.getAddress();
 
-            const { simulateViaContractV3 } = await import('../../src/utils/honeypot/checkerContract');
+            const { simulateViaContractV3 } = await import('../../src/utils/honeypot/checkerContract.ts');
 
             const ctx = {
                 chain: {
@@ -291,7 +291,7 @@ describe('Phase 18 plan 18-09 Task 3 — HoneypotChecker fork tests (V2 + V3)', 
             // revert with a quoter-side failure. The wrapper's V3 decode path turns
             // that into a 'quote-failed' reason — proving the V3 dispatch path was
             // exercised (vs the V2 path). verdict !== 'safe' is the fail-closed semantic.
-            const { simulateViaContractV3 } = await import('../../src/utils/honeypot/checkerContract');
+            const { simulateViaContractV3 } = await import('../../src/utils/honeypot/checkerContract.ts');
 
             const ctx = {
                 chain: {

@@ -112,15 +112,15 @@ vi.doMock('ethers', async () => {
     return { ...actual, Contract: MockContract };
 });
 
-vi.doMock('../../src/utils/honeypot', () => ({
+vi.doMock('../../src/utils/honeypot/index.ts', () => ({
     simulateHoneypotRoundtrip: simulateHoneypotRoundtripMock,
 }));
 
-vi.doMock('../../src/utils/honeypot/bytecodeScan', () => ({
+vi.doMock('../../src/utils/honeypot/bytecodeScan.ts', () => ({
     isMutableTokenForChain: isMutableTokenForChainMock,
 }));
 
-vi.doMock('../../src/utils/tokenSafety', () => ({
+vi.doMock('../../src/utils/tokenSafety.ts', () => ({
     // Chain-aware
     isLiquidityLockedForChain: vi.fn().mockResolvedValue(true),
     simulateSwapForChain: vi.fn().mockResolvedValue(true),
@@ -130,18 +130,18 @@ vi.doMock('../../src/utils/tokenSafety', () => ({
     hasMaxWalletOrTxLimitsForChain: hasMaxWalletOrTxLimitsForChainMock,
 }));
 
-vi.doMock('../../src/utils/notifier', () => ({
+vi.doMock('../../src/utils/notifier.ts', () => ({
     sendCtxAlert: sendCtxAlertMock,
     sendTelegramAlert: vi.fn().mockResolvedValue(undefined),
     sendChainAlert: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.doMock('../../src/utils/txManager', () => ({
+vi.doMock('../../src/utils/txManager.ts', () => ({
     sendTxWithRetry: sendTxWithRetryMock,
     createMevStrategy: vi.fn().mockReturnValue({ healthCheck: vi.fn().mockResolvedValue(true) }),
 }));
 
-vi.doMock('../../src/riskManager', () => ({
+vi.doMock('../../src/riskManager.ts', () => ({
     canSnipe: canSnipeMock,
     recordSnipe: recordSnipeMock,
     // Plan 24-10 Task 7 (AUD-BUY-010, D-13): the handlers reserve the risk budget before their first await;
@@ -153,12 +153,12 @@ vi.doMock('../../src/riskManager', () => ({
     releaseRiskBudget: () => undefined,
 }));
 
-vi.doMock('../../src/exitEngine', () => ({
+vi.doMock('../../src/exitEngine.ts', () => ({
     startExitMonitor: startExitMonitorMock,
     resumeExitMonitor: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.doMock('../../src/utils/db', () => {
+vi.doMock('../../src/utils/db.ts', () => {
     const stmt = { run: vi.fn(), get: vi.fn(), all: vi.fn().mockReturnValue([]) };
     return {
         listChainStops: { all: () => [] },
@@ -230,7 +230,7 @@ vi.doMock('../../src/utils/db', () => {
     };
 });
 
-vi.doMock('../../src/utils/logger', () => ({
+vi.doMock('../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({
             info: loggerInfoMock,
@@ -378,7 +378,7 @@ describe('Phase 18 plan 18-10 — bot.ts V3 honeypot gate wiring (HONEY-08 + HON
             },
         });
 
-        const bot = await import('../../src/bot');
+        const bot = await import('../../src/bot.ts');
         const ctx = makeMockCtx() as unknown as Parameters<typeof bot.handleNewV3PoolForChain>[0];
 
         await bot.handleNewV3PoolForChain(ctx, v3Dex, WETH_ADDR, TARGET_TOKEN, FEE_TIER, POOL_ADDR, BLOCK_NUMBER);
@@ -408,7 +408,7 @@ describe('Phase 18 plan 18-10 — bot.ts V3 honeypot gate wiring (HONEY-08 + HON
             },
         });
 
-        const bot = await import('../../src/bot');
+        const bot = await import('../../src/bot.ts');
         const ctx = makeMockCtx() as unknown as Parameters<typeof bot.handleNewV3PoolForChain>[0];
 
         await bot.handleNewV3PoolForChain(ctx, v3Dex, WETH_ADDR, TARGET_TOKEN, FEE_TIER, POOL_ADDR, BLOCK_NUMBER);
@@ -440,7 +440,7 @@ describe('Phase 18 plan 18-10 — bot.ts V3 honeypot gate wiring (HONEY-08 + HON
             hits: ['2e5bb6ff'],
         });
 
-        const bot = await import('../../src/bot');
+        const bot = await import('../../src/bot.ts');
         const ctx = makeMockCtx() as unknown as Parameters<typeof bot.handleNewV3PoolForChain>[0];
 
         await bot.handleNewV3PoolForChain(ctx, v3Dex, WETH_ADDR, TARGET_TOKEN, FEE_TIER, POOL_ADDR, BLOCK_NUMBER);

@@ -60,6 +60,7 @@
 // distinction is documented in the SUMMARY.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { RegisteredPosition } from '../../../src/anti-rug/registry.ts';
 
 // ---------------------------------------------------------------------------
 // Mocks: logger, lpBaseline (loadLpBaseline), db (chain_state — unused here)
@@ -70,7 +71,7 @@ const logWarn = vi.fn();
 const logError = vi.fn();
 const logFatal = vi.fn();
 const logDebug = vi.fn();
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({
             info: logInfo,
@@ -89,7 +90,7 @@ vi.mock('../../../src/utils/logger', () => ({
 
 // loadLpBaseline mock — the detector reads this at registerAntiRugPosition.
 const loadLpBaselineMock = vi.fn();
-vi.mock('../../../src/anti-rug/lpBaseline', () => ({
+vi.mock('../../../src/anti-rug/lpBaseline.ts', () => ({
     loadLpBaseline: loadLpBaselineMock,
 }));
 
@@ -100,7 +101,7 @@ vi.mock('../../../src/anti-rug/lpBaseline', () => ({
 // once the singleton is created). The chain_state prepared statements are
 // stubbed as no-ops since this test verifies registry/dispatch/topic-filter
 // shape, not db persistence.
-vi.mock('../../../src/utils/db', () => ({
+vi.mock('../../../src/utils/db.ts', () => ({
     upsertChainState: { run: vi.fn() },
     getChainState: { get: vi.fn().mockReturnValue(undefined) },
     setAntirugDryRunStarted: { run: vi.fn() },
@@ -198,7 +199,7 @@ beforeEach(() => {
 
 afterEach(async () => {
     // Clear the registry between tests so per-chain state doesn't bleed.
-    const mod = await import('../../../src/anti-rug/detector');
+    const mod = await import('../../../src/anti-rug/detector.ts');
     if (typeof mod._resetRegistryForTesting === 'function') {
         mod._resetRegistryForTesting();
     }
@@ -219,8 +220,8 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
         // import of src/anti-rug/detector in its body. Measured 2.5 s in the full parallel run (51%
         // of the 5 s unit testTimeout) and 0.8 s alone. Root fix is Phase 28 (deferred-items.md).
         it('Test 18: registerAntiRugPosition stores entry with loaded baseline; null baseline logs error and skips', { timeout: 20_000 }, async () => {
-            const { registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
-            const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
+            const { registerAntiRugPosition } = await import('../../../src/anti-rug/detector.ts');
+            const { getRegisteredPositions } = await import('../../../src/anti-rug/registry.ts');
 
             // Case A: baseline present → registered
             const pairA = '0xAAAaaa00000000000000000000000000000000aa';
@@ -264,8 +265,8 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
         });
 
         it('Test 19: unregisterAntiRugPosition removes the matching tradeId; empty inner bucket is deleted', async () => {
-            const { registerAntiRugPosition } = await import('../../../src/anti-rug/detector');
-            const { unregisterAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/registry');
+            const { registerAntiRugPosition } = await import('../../../src/anti-rug/detector.ts');
+            const { unregisterAntiRugPosition, getRegisteredPositions } = await import('../../../src/anti-rug/registry.ts');
 
             const pair = '0xCCCccc00000000000000000000000000000000cc';
             loadLpBaselineMock.mockReturnValueOnce(makeBaseline('v2', pair, 10));
@@ -289,8 +290,8 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
         });
 
         it('Test 20: multiple positions on the same pair address are stored in the array; both dispatch when an event fires', async () => {
-            const { registerAntiRugPosition, startChainAntiRugListener, _setEvaluateRugSignalsForTesting } = await import('../../../src/anti-rug/detector');
-            const { getRegisteredPositions } = await import('../../../src/anti-rug/registry');
+            const { registerAntiRugPosition, startChainAntiRugListener, _setEvaluateRugSignalsForTesting } = await import('../../../src/anti-rug/detector.ts');
+            const { getRegisteredPositions } = await import('../../../src/anti-rug/registry.ts');
 
             const pair = '0xDDDddd00000000000000000000000000000000dd';
             loadLpBaselineMock.mockReturnValueOnce(makeBaseline('v2', pair, 100)).mockReturnValueOnce(makeBaseline('v2', pair, 101));
@@ -351,8 +352,8 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
 
     describe('startChainAntiRugListener — topic filter union', () => {
         it('Test A1: V2 position only → topics include PAIR_BURN_TOPIC AND PAIR_TRANSFER_TOPIC', async () => {
-            const { registerAntiRugPosition, startChainAntiRugListener } = await import('../../../src/anti-rug/detector');
-            const { PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC } = await import('../../../src/anti-rug/events');
+            const { registerAntiRugPosition, startChainAntiRugListener } = await import('../../../src/anti-rug/detector.ts');
+            const { PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC } = await import('../../../src/anti-rug/events.ts');
 
             const pair = '0xE000000000000000000000000000000000000ee1';
             loadLpBaselineMock.mockReturnValueOnce(makeBaseline('v2', pair, 1));
@@ -381,8 +382,8 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
         });
 
         it('Test A2: V3 position only → topics include POOL_BURN_TOPIC AND POOL_COLLECT_TOPIC', async () => {
-            const { registerAntiRugPosition, startChainAntiRugListener } = await import('../../../src/anti-rug/detector');
-            const { POOL_BURN_TOPIC, POOL_COLLECT_TOPIC } = await import('../../../src/anti-rug/events');
+            const { registerAntiRugPosition, startChainAntiRugListener } = await import('../../../src/anti-rug/detector.ts');
+            const { POOL_BURN_TOPIC, POOL_COLLECT_TOPIC } = await import('../../../src/anti-rug/events.ts');
 
             const pool = '0xF000000000000000000000000000000000000ff2';
             loadLpBaselineMock.mockReturnValueOnce(makeBaseline('v3', pool, 2));
@@ -409,8 +410,8 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
         });
 
         it('Test A3: V2 + V3 positions on the same chain → topic filter is the UNION of all four topics', async () => {
-            const { registerAntiRugPosition, startChainAntiRugListener } = await import('../../../src/anti-rug/detector');
-            const { PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC, POOL_BURN_TOPIC, POOL_COLLECT_TOPIC } = await import('../../../src/anti-rug/events');
+            const { registerAntiRugPosition, startChainAntiRugListener } = await import('../../../src/anti-rug/detector.ts');
+            const { PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC, POOL_BURN_TOPIC, POOL_COLLECT_TOPIC } = await import('../../../src/anti-rug/events.ts');
 
             const v2Pair = '0xAA00000000000000000000000000000000000aa3';
             const v3Pool = '0xBB00000000000000000000000000000000000bb3';
@@ -449,7 +450,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
         });
 
         it('Test A4: address filter is the union of all registered pair/pool addresses (lowercased)', async () => {
-            const { registerAntiRugPosition, startChainAntiRugListener } = await import('../../../src/anti-rug/detector');
+            const { registerAntiRugPosition, startChainAntiRugListener } = await import('../../../src/anti-rug/detector.ts');
 
             const pairUpper = '0xCAFE00000000000000000000000000000000Beef';
             const poolUpper = '0xDEAD00000000000000000000000000000000FACE';
@@ -490,7 +491,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
 
     describe('dispatchEvent routing', () => {
         it('Test A5: log routes to position(s) at the same address; unknown addresses silently drop', async () => {
-            const { registerAntiRugPosition, startChainAntiRugListener, _setEvaluateRugSignalsForTesting } = await import('../../../src/anti-rug/detector');
+            const { registerAntiRugPosition, startChainAntiRugListener, _setEvaluateRugSignalsForTesting } = await import('../../../src/anti-rug/detector.ts');
 
             const ourPair = '0xAAAaaa11111111111111111111111111111111aa';
             const otherPair = '0xBBBbbb22222222222222222222222222222222bb';
@@ -535,9 +536,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 blockNumber: 18_000_200,
             });
             expect(evalSpy).toHaveBeenCalledTimes(1);
-            const dispatchedPosition = evalSpy.mock.calls[0][1] as {
-                tradeId: number;
-            };
+            const dispatchedPosition = evalSpy.mock.calls[0][1] as Pick<RegisteredPosition, 'ref'>;
             expect(dispatchedPosition.ref).toEqual({ kind: 'trade', tradeId: 50 });
 
             // 2. Event from otherPair → only the otherPair position dispatched.
@@ -567,7 +566,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
 
     describe('getLogsForBackfill — chunked iteration', () => {
         it('Test A6: fromBlock=100 toBlock=150 cap=10 → 6 sequential getLogs calls covering [100,109], [110,119], [120,129], [130,139], [140,149], [150,150]', async () => {
-            const { getLogsForBackfill } = await import('../../../src/anti-rug/detector');
+            const { getLogsForBackfill } = await import('../../../src/anti-rug/detector.ts');
 
             const ctx = buildCtx({ backfillCapBlocks: 10 });
             // Each chunk returns a synthetic single-entry array tagged with
@@ -577,7 +576,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
                 return [{ chunk: chunkIdx++ }];
             });
 
-            const result = await getLogsForBackfill(ctx as unknown as Parameters<typeof getLogsForBackfill>[0], 100, 150, ['0xaaa'], [['0xtopicA']]);
+            const result: unknown[] = await getLogsForBackfill(ctx as unknown as Parameters<typeof getLogsForBackfill>[0], 100, 150, ['0xaaa'], [['0xtopicA']]);
 
             // Six calls per the iteration math (chunkStart += cap, cap=10,
             // from 100 inclusive to 150 inclusive → starts at 100,110,120,130,140,150).
@@ -598,7 +597,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
         });
 
         it('Test A7: toBlock - fromBlock < cap → exactly one getLogs call (no chunking)', async () => {
-            const { getLogsForBackfill } = await import('../../../src/anti-rug/detector');
+            const { getLogsForBackfill } = await import('../../../src/anti-rug/detector.ts');
 
             const ctx = buildCtx({ backfillCapBlocks: 50 });
             ctx.httpProvider.getLogs.mockResolvedValue([{ single: true } as unknown]);
@@ -625,7 +624,7 @@ describe('Phase 19 — Detector registry + WS skeleton', () => {
         });
 
         it('Test A8: chunk getLogs rejection propagates to caller', async () => {
-            const { getLogsForBackfill } = await import('../../../src/anti-rug/detector');
+            const { getLogsForBackfill } = await import('../../../src/anti-rug/detector.ts');
 
             const ctx = buildCtx({ backfillCapBlocks: 10 });
             let callCount = 0;

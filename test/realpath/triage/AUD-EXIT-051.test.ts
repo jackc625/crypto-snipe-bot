@@ -26,15 +26,15 @@
 
 import { describe, expect, it } from 'vitest';
 import { MaxUint256 } from 'ethers';
-import { encodeResult, type Submitted } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
-import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { decodeSellRaw, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
-import { opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position';
-import { liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live';
-import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
+import { encodeResult, type Submitted } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { decodeSellRaw, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position.ts';
+import { liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live.ts';
+import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
 
 /** An unsafe three-signal anti-rug evaluation (the shape src/anti-rug/detector.ts hands triggerAntiRugExit). */
 const RUG = {
@@ -135,7 +135,7 @@ describe('AUD-EXIT-051: an exit attempt decided from its first nonce only closes
             });
 
             // B's anti-rug exit, queued behind A's escalation.
-            const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger');
+            const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger.ts');
             let bResult: boolean | 'threw' | undefined;
             triggerAntiRugExit(sc.ctx, sc.dex, sc.token, null, { kind: 'trade', tradeId: b.tradeId }, RUG).then(
                 (v) => (bResult = v),

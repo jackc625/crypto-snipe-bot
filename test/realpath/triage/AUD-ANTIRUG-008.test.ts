@@ -51,12 +51,12 @@
 
 import { describe, expect, it } from 'vitest';
 import { id } from 'ethers';
-import { FakeWebSocket, harnessState } from '../harness/chain';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, createTempDbFile, disposeScenarios, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
-import { LOOPBACK_DASHBOARD_ENV, startDashboard } from './fixtures/AUD-BUY-011-dashboard';
-import { buyAndMine, buyRow, listen, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { FakeWebSocket, harnessState } from '../harness/chain.ts';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, createTempDbFile, disposeScenarios, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { LOOPBACK_DASHBOARD_ENV, startDashboard } from './fixtures/AUD-BUY-011-dashboard.ts';
+import { buyAndMine, buyRow, listen, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Runtime code for an allowlisted locker: deployed contracts on mainnet, so getCode is non-empty. */
@@ -90,7 +90,7 @@ function healthStates(chain: string, from = 0): string[] {
  * `antiRug` state is served behind the session, at GET /api/health/detail (it was on the unauthenticated /health).
  */
 async function healthRow(sc: Scenario): Promise<Record<string, unknown>> {
-    const { startApiServer } = await import('../../../src/api/server');
+    const { startApiServer } = await import('../../../src/api/server.ts');
     const dash = await startDashboard(startApiServer as never, [sc.ctx]);
     const cookie = await dash.login();
     const reply = await dash.request('GET', '/api/health/detail', { cookie });

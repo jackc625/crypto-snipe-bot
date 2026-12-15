@@ -30,9 +30,9 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { ethers } from 'ethers';
-import { PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC, POOL_BURN_TOPIC, POOL_COLLECT_TOPIC } from '../../../src/anti-rug/events';
-import { pinFork, recordForkResult, validateForkFixture } from './forkResults';
-import { localForkProvider, forkWallet, prepareFork, fixtureFile, readRemoteTx, replayTx } from './forkKit';
+import { PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC, POOL_BURN_TOPIC, POOL_COLLECT_TOPIC } from '../../../src/anti-rug/events.ts';
+import { pinFork, recordForkResult, validateForkFixture } from './forkResults.ts';
+import { localForkProvider, forkWallet, prepareFork, fixtureFile, readRemoteTx, replayTx } from './forkKit.ts';
 
 const UNION = [PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC, POOL_BURN_TOPIC, POOL_COLLECT_TOPIC];
 const NAMES: Record<string, string> = {

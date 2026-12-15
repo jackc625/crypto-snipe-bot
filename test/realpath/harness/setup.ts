@@ -20,13 +20,13 @@
 // only the old graph runs then, and a killed process logs, alerts and broadcasts nothing.
 
 import { afterEach, beforeEach, vi } from 'vitest';
-import { harnessState } from './chain';
-import { assertNoViolations } from './capture';
-import { assertAllFaultsFired, assertNoStrays, disposeScenarios, resetTestState } from './world';
+import { harnessState } from './chain.ts';
+import { assertNoViolations } from './capture.ts';
+import { assertAllFaultsFired, assertNoStrays, disposeScenarios, resetTestState } from './world.ts';
 
 harnessState();
 
-vi.mock('../../../src/utils/logger', () => {
+vi.mock('../../../src/utils/logger.ts', () => {
     const KEY = Symbol.for('csb.realpath.harness');
     type Sink = {
         seq: number;
@@ -85,9 +85,9 @@ vi.mock('../../../src/utils/logger', () => {
 
 // The real module's three functions, as plain functions with the real signatures
 // (src/utils/notifier.ts:59, :89, :98). Each records one { via, chain, message } in call order.
-vi.mock('../../../src/utils/notifier', () => {
+vi.mock('../../../src/utils/notifier.ts', () => {
     const KEY = Symbol.for('csb.realpath.harness');
-    type Alert = { via: 'telegram' | 'chain' | 'ctx'; chain: string | null; message: unknown };
+    type Alert = { via: 'telegram' | 'chain' | 'ctx'; chain: string | null; message: string };
     type Hold = { parked: Array<() => void>; released: boolean } | null;
     type Fail = { error: Error; calls: number; observed: number } | null;
     // Plan 24-27 slice 6 (AUD-EXIT-046): a promise that rejects with `error` when a caller first attaches a
@@ -111,7 +111,7 @@ vi.mock('../../../src/utils/notifier', () => {
             return super.then(onFulfilled, onRejected);
         }
     }
-    const record = (via: Alert['via'], chain: string | null, message: unknown): Promise<void> => {
+    const record = (via: Alert['via'], chain: string | null, message: string): Promise<void> => {
         const s = (globalThis as unknown as Record<symbol, { alerts: Alert[]; stoppingGraph: boolean; alertHold: Hold; alertFail: Fail } | undefined>)[KEY];
         if (!s) throw new Error('realpath harness: state missing when the notifier was called');
         if (s.stoppingGraph) return Promise.resolve();
@@ -138,7 +138,7 @@ vi.mock('../../../src/utils/notifier', () => {
     };
 });
 
-vi.mock('../../../src/api/ws/broadcaster', () => {
+vi.mock('../../../src/api/ws/broadcaster.ts', () => {
     const KEY = Symbol.for('csb.realpath.harness');
     type BroadcastState = { seq: number; broadcasts: Array<{ seq: number; type: string; data: unknown }>; stoppingGraph: boolean };
     const state = (): BroadcastState => {
@@ -234,7 +234,7 @@ vi.mock('telegram', () => {
     return { TelegramClient };
 });
 
-vi.mock('telegram/sessions', () => {
+vi.mock('telegram/sessions/index.js', () => {
     class StringSession {
         readonly value: unknown;
         constructor(value: unknown) {
@@ -247,7 +247,7 @@ vi.mock('telegram/sessions', () => {
     return { StringSession };
 });
 
-vi.mock('telegram/events', () => {
+vi.mock('telegram/events/index.js', () => {
     class NewMessage {
         readonly params: unknown;
         constructor(params: unknown) {
@@ -266,9 +266,11 @@ vi.mock('telegram/events', () => {
 // uncaughtException handler with it, so the same snapshot, removal and check cover that list too (a
 // handler left behind would turn a later test's stray throw into a bot shutdown inside the worker).
 const PROCESS_BACKSTOP_EVENTS = ['unhandledRejection', 'uncaughtException'] as const;
+// The same process object, read as a plain emitter: its own listener types take one event name at a time.
+const processEvents: NodeJS.EventEmitter = process;
 const backstopListenersBefore = new Map<string, Array<(...args: unknown[]) => void>>();
 beforeEach(() => {
-    for (const ev of PROCESS_BACKSTOP_EVENTS) backstopListenersBefore.set(ev, process.listeners(ev) as Array<(...args: unknown[]) => void>);
+    for (const ev of PROCESS_BACKSTOP_EVENTS) backstopListenersBefore.set(ev, processEvents.listeners(ev) as Array<(...args: unknown[]) => void>);
 });
 
 // One awaited hook, in this order: remove the unhandledRejection and uncaughtException listeners the test added, tear
@@ -288,10 +290,10 @@ afterEach(async () => {
     }
     for (const ev of PROCESS_BACKSTOP_EVENTS) {
         const before = backstopListenersBefore.get(ev) ?? [];
-        for (const l of process.listeners(ev)) {
-            if (!before.includes(l as (...args: unknown[]) => void)) process.removeListener(ev, l as (...args: unknown[]) => void);
+        for (const l of processEvents.listeners(ev)) {
+            if (!before.includes(l as (...args: unknown[]) => void)) processEvents.removeListener(ev, l as (...args: unknown[]) => void);
         }
-        const left = process.listeners(ev);
+        const left = processEvents.listeners(ev);
         if (left.length !== before.length || left.some((l, i) => l !== before[i])) {
             errors.push(
                 new Error(

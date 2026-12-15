@@ -8,7 +8,7 @@
 // counter (never a hollow `expect(true)`) so a no-op passthrough implementation
 // fails Test 1.
 import { describe, it, expect, afterEach } from 'vitest';
-import { withNonceLock, _resetNonceChainsForTesting } from '../../../src/utils/nonceAuthority';
+import { withNonceLock, _resetNonceChainsForTesting } from '../../../src/utils/nonceAuthority.ts';
 
 // A manually-resolvable promise so a test can hold op1 "in flight" while it
 // enqueues op2, then release op1 on demand.

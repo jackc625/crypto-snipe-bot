@@ -18,11 +18,11 @@
 
 import { describe, expect, it } from 'vitest';
 import { parseEther } from 'ethers';
-import { encodeResult, type Submitted } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepUntilTrue, type Scenario } from '../harness/world';
-import { opEntries, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { missBundlesUntil } from './fixtures/AUD-TX-002-lock';
+import { encodeResult, type Submitted } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { opEntries, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { missBundlesUntil } from './fixtures/AUD-TX-002-lock.ts';
 
 const GWEI = 10n ** 9n;
 

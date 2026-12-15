@@ -74,10 +74,10 @@ import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { REPO_ROOT } from '../../rails/spawnRailedChild';
-import { harnessState } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
-import { SigningAnalysis, buildScriptsProgram, type ScriptRow } from './fixtures/scriptsStatic';
+import { REPO_ROOT } from '../../rails/spawnRailedChild.ts';
+import { harnessState } from '../harness/chain.ts';
+import { knownBug } from '../harness/knownBug.ts';
+import { SigningAnalysis, buildScriptsProgram, type ScriptRow } from './fixtures/scriptsStatic.ts';
 
 // Building the program type-loads src/ through the scripts' imports. Measured on Node 22: about 4 s
 // alone for the real tree (times under the full run are in the plan summary); the realpath default

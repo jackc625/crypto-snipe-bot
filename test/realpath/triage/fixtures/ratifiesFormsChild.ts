@@ -23,7 +23,7 @@
 //   FORMS_JUDGED {"r":"<sha>","forms":{"<form>":"<sha>",...},"violations":[{sha,code,message}],"ratified":[...]}
 // and exits 0. Any setup failure prints FIXTURE_SETUP_ERROR <why> and exits 3.
 
-import { Fixture, PROTECTED_DIR, judgeHistory } from '../../../../scripts/check-commit-taxonomy';
+import { Fixture, PROTECTED_DIR, judgeHistory } from '../../../../scripts/check-commit-taxonomy.ts';
 
 const AUD = 'AUD-BUY-016';
 const REC = PROTECTED_DIR;

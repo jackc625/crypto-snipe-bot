@@ -35,13 +35,13 @@
 // contract.method.staticCall(...), native bigint, and top-level ethers exports.
 import type { JsonRpcProvider, Wallet, TransactionReceipt } from 'ethers';
 import { Interface, Transaction, isError, parseUnits, formatUnits } from 'ethers';
-import { EscalationUpgradedError, ReplacementBelowBumpError, applyGasMultiplier } from './types';
-import type { BroadcastHandle as SharedBroadcastHandle, FinalityConfig, FinalityHandler, InclusionInfo, StrategyChainConfig, FeeLeg } from './types';
-import { logger } from '../logger';
-import { NonceLockError, currentNonceLockScope } from '../nonceAuthority';
-import { rpcTimeoutMs } from '../boundedRequest';
-import { withTimeout } from '../withTimeout';
-import { ENV_NUMBER_SPECS, readEnvNumber } from '../envNumber';
+import { EscalationUpgradedError, ReplacementBelowBumpError, applyGasMultiplier } from './types.ts';
+import type { BroadcastHandle as SharedBroadcastHandle, FinalityConfig, FinalityHandler, InclusionInfo, StrategyChainConfig, FeeLeg } from './types.ts';
+import { logger } from '../logger.ts';
+import { NonceLockError, currentNonceLockScope } from '../nonceAuthority.ts';
+import { rpcTimeoutMs } from '../boundedRequest.ts';
+import { withTimeout } from '../withTimeout.ts';
+import { ENV_NUMBER_SPECS, readEnvNumber } from '../envNumber.ts';
 
 // -----------------------------------------------------------------------------
 // The chain's fee market (Phase 24 plan 24-12, AUD-TX-007, OD-55, D-17; review L288@0b6e6a0).
@@ -57,12 +57,11 @@ export type FeeMarket = { kind: 'eip1559'; baseFeeWei: bigint } | { kind: 'legac
 
 /** The fee read failed, so nothing may be priced or sent this attempt (fail closed, the D-09 rule). */
 export class FeeMarketUnavailableError extends Error {
+    readonly op: 'mev.fee.basefee-unavailable' | 'mev.fee.gasprice-unavailable' | 'mev.fee.l1fee-unavailable';
     readonly code = 'FEE_MARKET_UNAVAILABLE';
-    constructor(
-        readonly op: 'mev.fee.basefee-unavailable' | 'mev.fee.gasprice-unavailable' | 'mev.fee.l1fee-unavailable',
-        message: string,
-    ) {
+    constructor(op: 'mev.fee.basefee-unavailable' | 'mev.fee.gasprice-unavailable' | 'mev.fee.l1fee-unavailable', message: string) {
         super(message);
+        this.op = op;
         this.name = 'FeeMarketUnavailableError';
     }
 }
@@ -72,15 +71,17 @@ export class FeeMarketUnavailableError extends Error {
  * is above its leg's total gas-price ceiling. Nothing was priced, signed or sent.
  */
 export class GasPriceCeilingError extends Error {
+    readonly leg: FeeLeg;
+    readonly knob: string;
+    readonly ceilingWei: bigint;
+    readonly priceWei: bigint;
     readonly code = 'GAS_PRICE_ABOVE_CEILING';
-    constructor(
-        readonly leg: FeeLeg,
-        readonly knob: string,
-        readonly ceilingWei: bigint,
-        readonly priceWei: bigint,
-        message: string,
-    ) {
+    constructor(leg: FeeLeg, knob: string, ceilingWei: bigint, priceWei: bigint, message: string) {
         super(message);
+        this.leg = leg;
+        this.knob = knob;
+        this.ceilingWei = ceilingWei;
+        this.priceWei = priceWei;
         this.name = 'GasPriceCeilingError';
     }
 }

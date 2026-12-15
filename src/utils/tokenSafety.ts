@@ -1,11 +1,11 @@
 import { Contract, ethers } from 'ethers';
-import { ERC20_ABI, ROUTER_ABI, PAIR_ABI, TOKEN_LIMITS_ABI } from './abis';
-import type { ChainContext } from '../chainRegistry';
-import { goplusLocks } from './safetyProviders/goplus';
-import { unicryptLocks } from './safetyProviders/unicrypt';
-import { mudraLocks } from './safetyProviders/mudra';
-import { computeLockedShare, LP_BURN_ADDRESSES, type LockRecord } from './safetyProviders/lockShare';
-import { readEnvNumber } from './envNumber';
+import { ERC20_ABI, ROUTER_ABI, PAIR_ABI, TOKEN_LIMITS_ABI } from './abis.ts';
+import type { ChainContext } from '../chainRegistry.ts';
+import { goplusLocks } from './safetyProviders/goplus.ts';
+import { unicryptLocks } from './safetyProviders/unicrypt.ts';
+import { mudraLocks } from './safetyProviders/mudra.ts';
+import { computeLockedShare, LP_BURN_ADDRESSES, type LockRecord } from './safetyProviders/lockShare.ts';
+import { readEnvNumber } from './envNumber.ts';
 
 // DELETED: checkHoneypot (Phase 24 plan 24-11, AUD-BUY-032, OD-30, D-14). The legacy single-chain
 // honeypot.is reader returned data.isHoneypot as is, so an answer with no verdict read as safe; no

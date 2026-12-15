@@ -1,7 +1,7 @@
 // test/realpath/triage/fixtures/wsReconnectRefused.ts
 // Phase 23 plan 23-12 Task 1 (AUDIT-02, D-02, D-08): AUD-ANTIRUG-002 as a real process death.
 // Started only by test/realpath/triage/AUD-ANTIRUG-002.test.ts through spawnRailedChild:
-//   node -r ts-node/register/transpile-only <this file> <site> <mode>
+//   node <this file> <site> <mode>
 //
 // The finding: no WebSocket the bot builds has an 'error' listener, so a connect that is refused
 // makes the ws library emit 'error' with no listener, which Node throws as an uncaught exception,
@@ -60,7 +60,7 @@ import {
     startTicker,
     until,
     type Mode,
-} from './loopbackChain';
+} from './loopbackChain.ts';
 
 const SITES = ['detector', 'dex-v3', 'dex-v2', 'boot'] as const;
 type Site = (typeof SITES)[number];
@@ -91,9 +91,9 @@ async function main(): Promise<void> {
 
     // The two modules the production entry loads (literal specifiers; spawnSites refuses a
     // computed one). Neither runMain nor startMultiChainBot is called: the bot stays off.
-    await import('../../../../src/main');
-    const bot = await import('../../../../src/bot');
-    const reg = await import('../../../../src/chainRegistry');
+    await import('../../../../src/main.ts');
+    const bot = await import('../../../../src/bot.ts');
+    const reg = await import('../../../../src/chainRegistry.ts');
     const registry = reg.buildChainRegistry();
     const cfg = registry.get('eth');
     if (!cfg) return setupError('the real registry has no eth chain');
@@ -103,7 +103,7 @@ async function main(): Promise<void> {
     let ctx: ReturnType<typeof reg.createChainContext>;
 
     if (site === 'boot') {
-        const { getWsProvider } = await import('../../../../src/utils/provider');
+        const { getWsProvider } = await import('../../../../src/utils/provider.ts');
         markAt = chain.wsMark();
         ticker.current = startTicker();
         mark('BOOT_CONNECT_ATTEMPTED');
@@ -115,7 +115,7 @@ async function main(): Promise<void> {
         ctx = reg.createChainContext(cfg);
         await until(() => chain.wsConnectedAfter(0), 10_000, 'the boot WebSocket to connect');
         if (site === 'detector') {
-            const detector = await import('../../../../src/anti-rug/detector');
+            const detector = await import('../../../../src/anti-rug/detector.ts');
             await detector.startChainAntiRugListener(ctx);
         } else {
             const dex = site === 'dex-v3' ? cfg.dexes.find(reg.isDexV3) : cfg.dexes.find(reg.isDexV2);
@@ -156,7 +156,7 @@ async function main(): Promise<void> {
     // kept retrying after the refusal holds one once the port reopened (review WR-07).
     const settled = chain.wsConnectedAfter(markAt, { subscribed: site === 'dex-v3' || site === 'dex-v2' });
     // The independent heartbeat call goes through the bot's own HTTP provider for this chain.
-    const { getProvider } = await import('../../../../src/utils/provider');
+    const { getProvider } = await import('../../../../src/utils/provider.ts');
     await finishAlive(ticker.current!, () => getProvider(cfg.name, cfg.httpRpcUrl).getBlockNumber(), settled);
 }
 

@@ -7,17 +7,17 @@
 //
 // The AC-02 list, compared by RESOLVED FILE PATH (so '../../src/utils/logger', an absolute path and
 // an alias that reach the same file are the same module, and a different file is not):
-//   - the logger                src/utils/logger
-//   - the notifier              src/utils/notifier
-//   - the dashboard broadcaster src/api/ws/broadcaster
+//   - the logger                src/utils/logger.ts
+//   - the notifier              src/utils/notifier.ts
+//   - the dashboard broadcaster src/api/ws/broadcaster.ts
 //   - relay HTTP                axios (bloXroute and the safety APIs, routed by URL)
-//   - the Telegram client       telegram, telegram/sessions, telegram/events
+//   - the Telegram client       telegram, telegram/sessions/index.js, telegram/events/index.js
 //   - the clock                 vi.useFakeTimers, which needs no module mock
 // The fake chain is a transport seam (test/realpath/harness/chain.ts installSeams), not a mock.
 //
 // Usage:
-//   node node_modules/ts-node/dist/bin.js scripts/check-realpath-mocks.ts [--root <dir>] [--config <vitest config>]
-//   node node_modules/ts-node/dist/bin.js scripts/check-realpath-mocks.ts --self-test
+//   node scripts/check-realpath-mocks.ts [--root <dir>] [--config <vitest config>]
+//   node scripts/check-realpath-mocks.ts --self-test
 //   npm run check:realpath-mocks
 //
 // How it decides (TypeScript AST, never a regex; text in strings and comments is ignored):
@@ -59,17 +59,19 @@
 //
 // The realpath project config (default vitest.config.ts; --config <file>) is read as an AST too,
 // because a resolve.alias entry swaps a bot module with no vi call at all:
-//   - config-alias      the realpath project's resolve.alias must be exactly the one entry that
-//                       selects ethers' CommonJS build ({ find: /^ethers$/, replacement:
-//                       path.resolve(__dirname, 'node_modules/ethers/lib.commonjs/index.js') });
-//                       any other entry, any other resolve key, a test.alias, or a resolve.alias /
-//                       test.alias at the root (inherited through extends: true) is a violation;
+//   - config-alias      any resolve key on the realpath project (an alias included), a test.alias, or
+//                       a resolve.alias / test.alias at the root (inherited through extends: true).
+//                       Until plan 26-10 one alias was allowed, the one that gave src/ ethers' CommonJS
+//                       build; production loads the ESM build, so that one is refused too (AC-40);
 //   - config-plugin     a plugins key at the root or on the realpath project (a plugin's resolveId
 //                       can swap any module);
 //   - config-unreadable the config cannot be read as literals (no default-exported object, a spread,
 //                       a non-literal setupFiles entry, a project defined in another file, a missing
 //                       setup file, no realpath project): fail closed.
 // With --root and no --config the config is not read (the self-test's temp folders).
+// When the config is this repository's vitest.config.ts, its companion configs are read the same way
+// (plan 26-11): test/realpath/operator/vitest.seeded-dashboard.config.ts runs a realpath-harness file in
+// its own project, realpath-seeded-dashboard, so an alias there would swap a bot module for that run.
 //
 // Behavior:
 //   - No violations                                 -> summary line, exit 0
@@ -82,10 +84,7 @@
 // Runs on Node 26 or newer (.nvmrc); the floor is scripts/lib/nodeFloor.ts (plan 25-24).
 // Zero new npm deps: Node built-ins plus the installed typescript package.
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('check-realpath-mocks', { exitCode: 2 });
-
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -98,7 +97,7 @@ import {
     resolveSpecifier,
     type ResolverOptions,
     type ViBindings,
-} from './check-vi-mock-paths';
+} from './check-vi-mock-paths.ts';
 
 export type RealpathViolationKind =
     | 'forbidden-mock'
@@ -134,25 +133,41 @@ export interface RealpathScan {
     files: number;
 }
 
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const DEFAULT_ROOT = path.join(REPO_ROOT, 'test', 'realpath');
 const DEFAULT_CONFIG = path.join(REPO_ROOT, 'vitest.config.ts');
-/** The one alias the realpath project may carry (it selects which build of the real ethers loads). */
-const ETHERS_ALIAS_FIND = '/^ethers$/';
-const ETHERS_ALIAS_REPLACEMENT = "path.resolve(__dirname,'node_modules/ethers/lib.commonjs/index.js')";
+
+/** A Vitest config, the name of the project in it that runs real-path code, and the folder its setupFiles are relative to. */
+export interface ConfigRef {
+    file: string;
+    project: string;
+    /** Vitest resolves setupFiles from the project root; a config that sets root to another folder names that folder here. */
+    setupBase: string;
+}
+
+/** Configs checked with DEFAULT_CONFIG (plan 26-11): each runs a file under the real-path harness in its own project. */
+const COMPANION_CONFIGS: readonly ConfigRef[] = Object.freeze([
+    // It sets root to the repository root, so its setupFiles are relative to that. A different root would leave
+    // them "not a file" here (config-unreadable), never silently unread.
+    {
+        file: path.join(REPO_ROOT, 'test', 'realpath', 'operator', 'vitest.seeded-dashboard.config.ts'),
+        project: 'realpath-seeded-dashboard',
+        setupBase: REPO_ROOT,
+    },
+]);
 const SOURCE_EXTENSIONS = new Set(['.ts', '.mts', '.cts', '.tsx', '.js', '.mjs', '.cjs']);
 const FREE_VI_NAMES = ['vi', 'vitest'];
 const VI_EXPORTS = new Set(['vi', 'vitest']);
 
 /** The AC-02 list: label and the specifier that names it from the repo root. */
 const ALLOWED_MODULES: ReadonlyArray<readonly [label: string, specifier: string]> = [
-    ['logger', './src/utils/logger'],
-    ['notifier', './src/utils/notifier'],
-    ['broadcaster', './src/api/ws/broadcaster'],
+    ['logger', './src/utils/logger.ts'],
+    ['notifier', './src/utils/notifier.ts'],
+    ['broadcaster', './src/api/ws/broadcaster.ts'],
     ['relay HTTP (axios)', 'axios'],
     ['Telegram client (telegram)', 'telegram'],
-    ['Telegram client (telegram/sessions)', 'telegram/sessions'],
-    ['Telegram client (telegram/events)', 'telegram/events'],
+    ['Telegram client (telegram/sessions/index.js)', 'telegram/sessions/index.js'],
+    ['Telegram client (telegram/events/index.js)', 'telegram/events/index.js'],
 ];
 
 /**
@@ -380,7 +395,7 @@ export function checkRealpathMocks(files: string[], allow: AllowList = loadAllow
                     add(
                         call,
                         'forbidden-mock',
-                        `vi.${member}('${specifier}') resolves to ${path.relative(REPO_ROOT, target).split(path.sep).join('/')}, which is not on the AC-02 list (logger, notifier, broadcaster, axios, telegram, telegram/sessions, telegram/events)`,
+                        `vi.${member}('${specifier}') resolves to ${path.relative(REPO_ROOT, target).split(path.sep).join('/')}, which is not on the AC-02 list (logger, notifier, broadcaster, axios, telegram, telegram/sessions/index.js, telegram/events/index.js)`,
                     );
                 }
                 return;
@@ -539,11 +554,11 @@ export interface ConfigCheck {
     problems: RealpathViolation[];
 }
 
-/** WR-26: read the realpath project out of a Vitest config as an AST (never by loading it). */
-export function checkVitestConfig(configFile: string): ConfigCheck {
+/** WR-26: read the realpath project (or the project named `projectName`) out of a Vitest config as an AST (never by loading it). */
+export function checkVitestConfig(configFile: string, projectName: string = 'realpath', setupBase?: string): ConfigCheck {
     const file = path.resolve(configFile);
     const sf = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, scriptKindOf(file));
-    const dir = path.dirname(file);
+    const dir = setupBase ?? path.dirname(file);
     const problems: RealpathViolation[] = [];
     const setupFiles: string[] = [];
     const add = (n: ts.Node, kind: RealpathViolationKind, detail: string): void => {
@@ -605,8 +620,13 @@ export function checkVitestConfig(configFile: string): ConfigCheck {
     const rootResolve = root.get('resolve');
     if (rootResolve) {
         const r = propsOf(rootResolve, 'the root resolve');
-        if (r?.has('alias'))
-            add(r.get('alias')!, 'config-alias', 'a root resolve.alias is inherited by the realpath project (extends: true) and can swap a bot module');
+        // Every root resolve key, as on the project: extends: true hands it to the realpath project (26-REVIEW WR-02).
+        for (const [k, v] of r ?? [])
+            add(
+                v,
+                'config-alias',
+                `a root resolve.${k} is inherited by the realpath project (extends: true) and changes which file a specifier loads; the project must load every module as production does`,
+            );
     }
     const rootTest = root.get('test');
     const rt = rootTest ? propsOf(rootTest, 'the root test') : null;
@@ -629,7 +649,7 @@ export function checkVitestConfig(configFile: string): ConfigCheck {
             add(el, 'config-unreadable', 'a project has no literal test.name');
             continue;
         }
-        if (name.text !== 'realpath') continue;
+        if (name.text !== projectName) continue;
         found += 1;
         const ext = p.get('extends');
         if (ext && ext.kind !== ts.SyntaxKind.TrueKeyword && ext.kind !== ts.SyntaxKind.FalseKeyword)
@@ -637,32 +657,16 @@ export function checkVitestConfig(configFile: string): ConfigCheck {
         if (p.has('plugins')) add(p.get('plugins')!, 'config-plugin', 'a plugin on the realpath project can swap any module');
         const res = p.get('resolve');
         const rp = res ? propsOf(res, 'the realpath resolve') : null;
-        if (rp) {
-            for (const [k, v] of rp) if (k !== 'alias') add(v, 'config-alias', `resolve.${k} on the realpath project changes which file a specifier loads`);
-            const alias = rp.get('alias');
-            const only = alias && ts.isArrayLiteralExpression(alias) && alias.elements.length === 1 ? alias.elements[0] : undefined;
-            const entry = only ? propsOf(only, 'the realpath alias entry') : null;
-            const find = entry?.get('find');
-            const repl = entry?.get('replacement');
-            const ok =
-                !!entry &&
-                entry.size === 2 &&
-                !!find &&
-                ts.isRegularExpressionLiteral(find) &&
-                find.text === ETHERS_ALIAS_FIND &&
-                !!repl &&
-                repl.getText(sf).replace(/\s+/g, '').replace(/"/g, "'") === ETHERS_ALIAS_REPLACEMENT;
-            if (alias && !ok)
-                add(
-                    alias,
-                    'config-alias',
-                    `the realpath project's resolve.alias must be exactly [{ find: ${ETHERS_ALIAS_FIND}, replacement: ${ETHERS_ALIAS_REPLACEMENT} }] (it selects ethers' CommonJS build); any other entry can swap a bot module`,
-                );
-        }
+        for (const [k, v] of rp ?? [])
+            add(
+                v,
+                'config-alias',
+                `resolve.${k} on the realpath project changes which file a specifier loads; the project must load every module as production does`,
+            );
         if (tp?.has('alias')) add(tp.get('alias')!, 'config-alias', 'test.alias on the realpath project can swap a bot module');
         if (tp?.has('setupFiles')) readSetup(tp.get('setupFiles')!, 'the realpath test.setupFiles');
     }
-    if (found !== 1) add(projects, 'config-unreadable', `expected exactly one project named realpath, found ${found}`);
+    if (found !== 1) add(projects, 'config-unreadable', `expected exactly one project named ${projectName}, found ${found}`);
     return { setupFiles, problems };
 }
 
@@ -699,11 +703,19 @@ export interface TreeScan {
     /** The tree's own source files. */
     rootFiles: string[];
     cfg: ConfigCheck;
+    /** The companion configs checked with it (COMPANION_CONFIGS when configFile is this repository's vitest.config.ts). */
+    companions: Array<ConfigRef & { cfg: ConfigCheck }>;
     /** Every file scanned: the root files, the setup files and the modules they reach (collectReachedFiles). */
     files: string[];
     result: RealpathScan;
-    /** The config's problems, then the files' violations. */
+    /** The config's problems, the companion configs' problems, then the files' violations. */
     violations: RealpathViolation[];
+}
+
+function sameFile(a: string, b: string): boolean {
+    const x = path.resolve(a);
+    const y = path.resolve(b);
+    return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
 }
 
 /**
@@ -717,12 +729,17 @@ export function scanRealpathTree(root: string, configFile?: string): TreeScan {
     if (rootFiles.length === 0) throw new Error(`no source files under ${root}; the scan checked nothing`);
     if (configFile !== undefined && !fs.existsSync(configFile)) throw new Error(`config ${configFile} is not a file`);
     const cfg: ConfigCheck = configFile !== undefined ? checkVitestConfig(configFile) : { setupFiles: [], problems: [] };
+    const companionRefs = configFile !== undefined && sameFile(configFile, DEFAULT_CONFIG) ? COMPANION_CONFIGS : [];
+    for (const c of companionRefs) if (!fs.existsSync(c.file)) throw new Error(`companion config ${c.file} is not a file`);
+    const companions = companionRefs.map((c) => ({ ...c, cfg: checkVitestConfig(c.file, c.project, c.setupBase) }));
+    const setupFiles = [...new Set([...cfg.setupFiles, ...companions.flatMap((c) => c.cfg.setupFiles)])];
     const allow = loadAllowList();
     const parsed: ParsedSources = new Map();
-    const files = collectReachedFiles([...rootFiles, ...cfg.setupFiles], allow.options, parsed);
+    const files = collectReachedFiles([...rootFiles, ...setupFiles], allow.options, parsed);
     const result = checkRealpathMocks(files, allow, parsed);
     if (result.viUses === 0) throw new Error(`no use of vi found under ${root}; the scan checked nothing`);
-    return { root, configFile, rootFiles, cfg, files, result, violations: [...cfg.problems, ...result.violations] };
+    const violations = [...cfg.problems, ...companions.flatMap((c) => c.cfg.problems), ...result.violations];
+    return { root, configFile, rootFiles, cfg, companions, files, result, violations };
 }
 
 /** Print a scan's violations and its summary line; the exit code (0 clean, 1 with violations). */
@@ -732,9 +749,15 @@ export function reportTreeScan(scan: TreeScan, io: Io): number {
         io.out(`${rel}:${v.line} ${v.kind} ${v.code} -- ${v.detail}`);
     }
     const reached = scan.files.length - scan.rootFiles.length;
+    const companionNote = scan.companions
+        .map(
+            (c) =>
+                `, config ${path.relative(REPO_ROOT, c.file).split(path.sep).join('/')} (project ${c.project}) checked (${c.cfg.setupFiles.length} setup files)`,
+        )
+        .join('');
     const cfgNote =
         scan.configFile !== undefined
-            ? `, realpath config ${path.relative(REPO_ROOT, scan.configFile).split(path.sep).join('/')} checked (${scan.cfg.setupFiles.length} setup files)`
+            ? `${companionNote}, realpath config ${path.relative(REPO_ROOT, scan.configFile).split(path.sep).join('/')} checked (${scan.cfg.setupFiles.length} setup files)`
             : ', no config read';
     io.out(
         `check-realpath-mocks: ${scan.result.viUses} vi uses (${scan.result.mockCalls} mock calls) checked in ${scan.result.files} files (${reached} reached from outside the root)${cfgNote}, ${scan.violations.length} violations`,
@@ -782,9 +805,9 @@ export function selfTestCases(): SelfTestCase[] {
         { id: 'mock-ethers-refused', what: 'a vi.mock of ethers is refused', source: `${head}vi.mock('${pkg('ethers')}');\n`, expect: ['forbidden-mock'] },
         {
             id: 'bare-ethers-refused',
-            what: "a bare vi.mock('ethers') is refused too (from outside the repo it resolves to nothing)",
+            what: "a bare vi.mock('ethers') is refused too (the tsconfig paths entry resolves it from anywhere)",
             source: `${head}vi.mock('ethers');\n`,
-            expect: ['unresolved'],
+            expect: ['forbidden-mock'],
         },
         { id: 'non-literal-refused', what: 'a non-literal specifier is refused', source: `${head}const p = 'axios';\nvi.mock(p);\n`, expect: ['non-literal'] },
         {
@@ -881,22 +904,88 @@ export function selfTestCases(): SelfTestCase[] {
     ];
 }
 
+interface ConfigSelfTestCase {
+    id: string;
+    what: string;
+    /** The project the case's config holds and the check reads; 'realpath' when absent. */
+    project?: string;
+    /** The realpath project's keys beside its test key, as source text. */
+    projectKeys: string;
+    /** Root config keys beside the root test key, as source text (none when absent). */
+    rootKeys?: string;
+    /** Expected problem kinds, in order; [] means the config must pass. */
+    expect: RealpathViolationKind[];
+}
+
+export function configSelfTestCases(): ConfigSelfTestCase[] {
+    return [
+        { id: 'config-no-alias-passes', what: 'a realpath project with no resolve key passes', projectKeys: 'extends: true,', expect: [] },
+        {
+            id: 'config-ethers-alias-refused',
+            what: "the alias that gave src/ ethers' CommonJS build until plan 26-10 is refused (AC-40)",
+            projectKeys:
+                "extends: true, resolve: { alias: [{ find: /^ethers$/, replacement: path.resolve(import.meta.dirname, 'node_modules/ethers/lib.commonjs/index.js') }] },",
+            expect: ['config-alias'],
+        },
+        {
+            id: 'config-seeded-dashboard-alias-refused',
+            what: "the same alias on the seeded-dashboard config's project is refused as on the realpath project (plan 26-11)",
+            project: 'realpath-seeded-dashboard',
+            projectKeys:
+                "extends: true, resolve: { alias: [{ find: /^ethers$/, replacement: path.resolve(import.meta.dirname, 'node_modules/ethers/lib.commonjs/index.js') }] },",
+            expect: ['config-alias'],
+        },
+        {
+            id: 'config-empty-alias-refused',
+            what: 'an alias key is refused whatever it holds, and so is any other resolve key',
+            projectKeys: "extends: true, resolve: { alias: [], conditions: ['require'] },",
+            expect: ['config-alias', 'config-alias'],
+        },
+        {
+            id: 'config-root-resolve-refused',
+            what: 'any root resolve key is refused, as on the project: extends: true hands it to the realpath project (26-REVIEW WR-02)',
+            rootKeys: "resolve: { conditions: ['require'] },",
+            projectKeys: 'extends: true,',
+            expect: ['config-alias'],
+        },
+    ];
+}
+
+/** One case's config file, as vitest.config.ts is laid out. */
+export function configSelfTestSource(c: ConfigSelfTestCase): string {
+    return `import path from 'path';\nimport { defineConfig } from 'vitest/config';\nexport default defineConfig({\n    ${c.rootKeys ?? ''}test: { projects: [{ ${c.projectKeys} test: { name: '${c.project ?? 'realpath'}', include: ['test/realpath/**/*.test.ts'] } }] },\n});\n`;
+}
+
 function runSelfTest(io: Io): number {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'realpath-mock-gate-'));
     const rel = path.relative(REPO_ROOT, dir);
     if (!rel.startsWith('..') && !path.isAbsolute(rel)) throw new Error(`self-test temp folder ${dir} is inside the repo`);
     let passed = 0;
     const cases = selfTestCases();
-    const total = cases.length + 1;
+    const configCases = configSelfTestCases();
+    const total = cases.length + configCases.length + 1;
     try {
         const allow = loadAllowList();
-        for (const c of cases) {
-            const file = path.join(dir, `${c.id}.ts`);
-            fs.writeFileSync(file, c.source);
-            const got = checkRealpathMocks([file], allow).violations.map((v) => v.kind);
+        const judge = (c: { id: string; what: string; expect: RealpathViolationKind[] }, got: RealpathViolationKind[]): void => {
             const ok = got.length === c.expect.length && got.every((k, i) => k === c.expect[i]);
             if (ok) passed += 1;
             io.out(`${ok ? 'PASS' : 'FAIL'} (${c.id}) ${c.what}: expected [${c.expect.join(', ')}], got [${got.join(', ')}]`);
+        };
+        for (const c of cases) {
+            const file = path.join(dir, `${c.id}.ts`);
+            fs.writeFileSync(file, c.source);
+            judge(
+                c,
+                checkRealpathMocks([file], allow).violations.map((v) => v.kind),
+            );
+        }
+        for (const c of configCases) {
+            const file = path.join(dir, `${c.id}.config.ts`);
+            fs.writeFileSync(file, configSelfTestSource(c));
+            judge(
+                c,
+                checkVitestConfig(file, c.project).problems.map((p) => p.kind),
+            );
         }
         // An empty folder checks nothing, so it exits 2, never 0.
         const empty = path.join(dir, 'empty');
@@ -934,7 +1023,7 @@ export function run(argv: string[], io: Io = defaultIo): number {
     }
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     process.exitCode = run(process.argv.slice(2));
 }
 

@@ -32,11 +32,11 @@
 
 import { describe, expect, it } from 'vitest';
 import { getAddress } from 'ethers';
-import { encodeResult, revertReason } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
-import { buyRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { encodeResult, revertReason } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world.ts';
+import { buyRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 
 /**
  * The scenario router's swap read, answered as the scenario answers it, except that once `moved()`

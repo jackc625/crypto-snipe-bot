@@ -5,7 +5,7 @@
 // session returns 401 AUTH_KEY_UNREGISTERED.
 //
 // Usage (run in YOUR terminal — it is interactive):
-//   npx ts-node scripts/telegram-login.ts
+//   node scripts/telegram-login.ts
 //
 // It uses TELEGRAM_API_ID / TELEGRAM_API_HASH from .env, asks for your phone
 // number, the login code Telegram sends you, and your 2FA password (if set),
@@ -13,13 +13,13 @@
 // TELEGRAM_SESSION=... (replacing the old value). The session string is a
 // secret — it grants full access to the account; never commit or share it.
 
-import '../src/env/load';
+import '../src/env/load.ts';
 // Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
 // loader (src/env/loadEnv.ts), before any other module loads. It is the plain variant: this script loads no logger.
 // Under Vitest the file is now skipped (the loader's VITEST gate; the old call here was unguarded,
 // and only test processes see the difference).
 import { TelegramClient } from 'telegram';
-import { StringSession } from 'telegram/sessions';
+import { StringSession } from 'telegram/sessions/index.js';
 import * as readline from 'readline';
 
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
@@ -62,7 +62,12 @@ async function main(): Promise<void> {
     process.exit(0);
 }
 
-main().catch((err) => {
-    console.error('Fatal:', err && (err as Error).message ? (err as Error).message : err);
-    process.exit(1);
-});
+/** Runs this command. Importing the file runs nothing. */
+export function runCli(): void {
+    main().catch((err) => {
+        console.error('Fatal:', err && (err as Error).message ? (err as Error).message : err);
+        process.exit(1);
+    });
+}
+
+if (import.meta.main) runCli();

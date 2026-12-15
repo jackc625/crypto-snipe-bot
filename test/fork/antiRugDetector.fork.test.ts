@@ -42,9 +42,9 @@ import { describe, it, expect, beforeAll, afterEach, beforeEach, vi } from 'vite
 import { ethers } from 'ethers';
 import * as fs from 'fs';
 import * as path from 'path';
-import { resolveForkRpcUrl, hasForkRpcUrl } from './helpers/forkRpcUrl';
-import { redactForkError } from './helpers/redactForkUrl';
-import { requireRealMainnetGate } from './helpers/realMainnetGate';
+import { resolveForkRpcUrl, hasForkRpcUrl } from './helpers/forkRpcUrl.ts';
+import { redactForkError } from './helpers/redactForkUrl.ts';
+import { requireRealMainnetGate } from './helpers/realMainnetGate.ts';
 
 // ---------------------------------------------------------------------------
 // Module-level state + mocks
@@ -56,7 +56,7 @@ const logError = vi.fn();
 const logFatal = vi.fn();
 const logDebug = vi.fn();
 
-vi.mock('../../src/utils/logger', () => ({
+vi.mock('../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({
             info: logInfo,
@@ -74,22 +74,22 @@ vi.mock('../../src/utils/logger', () => ({
 }));
 
 const loadLpBaselineMock = vi.fn();
-vi.mock('../../src/anti-rug/lpBaseline', () => ({
+vi.mock('../../src/anti-rug/lpBaseline.ts', () => ({
     loadLpBaseline: loadLpBaselineMock,
 }));
 
 const sendCtxAlertMock = vi.fn().mockResolvedValue(undefined);
-vi.mock('../../src/utils/notifier', () => ({
+vi.mock('../../src/utils/notifier.ts', () => ({
     sendCtxAlert: sendCtxAlertMock,
 }));
 
 const broadcastMock = vi.fn();
-vi.mock('../../src/api/ws/broadcaster', () => ({
+vi.mock('../../src/api/ws/broadcaster.ts', () => ({
     broadcast: broadcastMock,
 }));
 
 const clearAllTimersForTokenMock = vi.fn();
-vi.mock('../../src/utils/exitManager', () => ({
+vi.mock('../../src/utils/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
@@ -97,11 +97,11 @@ vi.mock('../../src/utils/exitManager', () => ({
 }));
 
 const executeFullSellMock = vi.fn().mockResolvedValue(true);
-vi.mock('../../src/exitEngine', () => ({
+vi.mock('../../src/exitEngine.ts', () => ({
     executeFullSell: executeFullSellMock,
 }));
 
-vi.mock('../../src/utils/db', () => ({
+vi.mock('../../src/utils/db.ts', () => ({
     upsertChainState: { run: vi.fn() },
     getChainState: { get: vi.fn().mockReturnValue(undefined) },
     upsertLpBaseline: { run: vi.fn() },
@@ -125,7 +125,7 @@ vi.mock('../../src/utils/db', () => ({
     getBreakerRow: vi.fn(() => undefined),
 }));
 
-vi.mock('../../src/utils/provider', () => ({}));
+vi.mock('../../src/utils/provider.ts', () => ({}));
 
 // Per-Contract mock dispatcher (same pattern as detectorEvaluator.test.ts).
 let pairGetReservesMock: ReturnType<typeof vi.fn>;
@@ -407,7 +407,7 @@ beforeAll(async () => {
     }
 
     // A missing compiled artifact fails the run (AC-28).
-    const rugArtifactPath = path.resolve(__dirname, '../../contracts/artifacts/test/fixtures/contracts/RugPull.sol/RugPull.json');
+    const rugArtifactPath = path.resolve(import.meta.dirname, '../../contracts/artifacts/test/fixtures/contracts/RugPull.sol/RugPull.json');
     if (!fs.existsSync(rugArtifactPath)) {
         throw new Error(`compiled artifact missing: ${rugArtifactPath} (test/fork/setup.ts compiles before the run)`);
     }
@@ -446,14 +446,14 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-    const detector = await import('../../src/anti-rug/detector');
+    const detector = await import('../../src/anti-rug/detector.ts');
     if (typeof detector._resetRegistryForTesting === 'function') {
         detector._resetRegistryForTesting();
     }
     if (typeof detector._clearPendingV3BurnForTesting === 'function') {
         detector._clearPendingV3BurnForTesting();
     }
-    const cb = await import('../../src/anti-rug/circuitBreaker');
+    const cb = await import('../../src/anti-rug/circuitBreaker.ts');
     if (typeof cb.resetCircuitBreaker === 'function') {
         const ctx = buildCtx();
         cb.resetCircuitBreaker(ctx as unknown as Parameters<typeof cb.resetCircuitBreaker>[0]);
@@ -503,8 +503,8 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
 
     describe.each([0, 1, 2, 3, 4])('RugPull mode %i', (mode) => {
         it(`detector responds correctly to mode-${mode} event payload`, async () => {
-            const { evaluateRugSignals, registerAntiRugPosition } = await import('../../src/anti-rug/detector');
-            const { getRegisteredPositions } = await import('../../src/anti-rug/registry');
+            const { evaluateRugSignals, registerAntiRugPosition } = await import('../../src/anti-rug/detector.ts');
+            const { getRegisteredPositions } = await import('../../src/anti-rug/registry.ts');
 
             // Synthetic "RugPull" address — for tests where we cannot or do not
             // actually deploy, this represents the pair/pool the detector
@@ -620,7 +620,7 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
                     // signal' (the held burn dispatches via the block watcher
                     // at grace timeout — not in scope for this synchronous
                     // assertion). We verify the held-pending state instead.
-                    const detector = await import('../../src/anti-rug/detector');
+                    const detector = await import('../../src/anti-rug/detector.ts');
                     const burnLog = makeV3BurnLog(rugPullAddress, eoaDestination);
                     const verdict = await evaluateRugSignals(
                         ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
@@ -648,7 +648,7 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
     // ---------------------------------------------------------------------
 
     describe('eth-v2-horse mainnet fork replay', () => {
-        const fixturePath = path.resolve(__dirname, 'fixtures/rugs/eth-v2-horse.json');
+        const fixturePath = path.resolve(import.meta.dirname, 'fixtures/rugs/eth-v2-horse.json');
 
         it('HORSE V2 rug fixture: forkBlockNumber resolved → multi-signal unsafe; missing addresses → skipped per Wave-1 follow-up', async () => {
             // Phase 24 plan 24-04 (AC-52): every condition that used to skip this replay and report
@@ -706,8 +706,8 @@ describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
 
             // Synthesize a baseline + position and assert the evaluator
             // verdict against the captured Burn log.
-            const { evaluateRugSignals, registerAntiRugPosition } = await import('../../src/anti-rug/detector');
-            const { getRegisteredPositions } = await import('../../src/anti-rug/registry');
+            const { evaluateRugSignals, registerAntiRugPosition } = await import('../../src/anti-rug/detector.ts');
+            const { getRegisteredPositions } = await import('../../src/anti-rug/registry.ts');
 
             const ctx = buildCtx({
                 liveExecute: false,

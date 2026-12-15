@@ -10,10 +10,10 @@
 // security release), but these scripts accept any Node 26.x, including 26.0-26.14, and any later
 // major without a warning (25-REVIEW IN-32).
 //
-// Node built-ins only and no side effect at import. A tool imports this module first and calls
-// assertNodeFloor before its other imports (TypeScript's CommonJS output keeps statement order), so
-// a Node below the floor is refused before any other module loads. Below the floor it writes one
-// line to fd 2 and exits with the tool's own exit code:
+// Node built-ins only and no side effect at import. A tool does not call assertNodeFloor itself: its
+// first import is scripts/lib/requireNodeFloor.ts (plan 26-02), which calls it, so a Node below the
+// floor is refused before any other module loads. Below the floor it writes one line to fd 2 and
+// exits with the tool's own exit code:
 //   <tool>: refused: [<CODE>: ]requires Node 26 or newer (.nvmrc); this is Node v<version>
 
 import * as fs from 'fs';
@@ -21,7 +21,7 @@ import * as fs from 'fs';
 /** The lowest Node major any script or audit tool runs on (the major of .nvmrc and of engines.node; minor and patch are not checked). */
 export const NODE_FLOOR_MAJOR = 26;
 
-interface NodeFloorOptions {
+export interface NodeFloorOptions {
     /** The tool's refusal code, printed after "refused:" (for example DB_UPGRADE_BAD_RUNTIME). */
     code?: string;
     /** The tool's own exit code for a refusal; default 1. */

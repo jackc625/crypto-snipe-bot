@@ -30,9 +30,10 @@
 
 import { describe, expect, it } from 'vitest';
 import { Interface, Transaction, Wallet, getAddress, id, parseEther } from 'ethers';
-import type { HoldHandle, Submitted } from './harness/chain';
-import { encodeResult } from './harness/chain';
-import { recordedLogs } from './harness/capture';
+import type { HoldHandle, Submitted } from './harness/chain.ts';
+import { encodeResult } from './harness/chain.ts';
+import { recordedLogs } from './harness/capture.ts';
+import { v2Dex } from './harness/v2Dex.ts';
 import {
     BASE_L1_FEE_ORACLE,
     BASE_SCENARIO_L1_FEE,
@@ -44,13 +45,13 @@ import {
     stepUntilTrue,
     v2AmountOut,
     type Scenario,
-} from './harness/world';
-import { botAlphaDropHandlers } from './harness/telegram';
-import { driveChain, heldPosition, stepUntilOrFor } from './triage/fixtures/AUD-API-001-dashboard-sell';
-import { exitQuotes, listen, subscribedTo } from './triage/fixtures/AUD-EXIT-002-position';
-import { pullLiquidity } from './triage/fixtures/AUD-EXIT-014-rug';
-import { secondLaunch } from './triage/fixtures/AUD-TX-003-second-launch';
-import { missBundlesUntil, settleAntiRugArming } from './triage/fixtures/AUD-TX-002-lock';
+} from './harness/world.ts';
+import { botAlphaDropHandlers } from './harness/telegram.ts';
+import { driveChain, heldPosition, stepUntilOrFor } from './triage/fixtures/AUD-API-001-dashboard-sell.ts';
+import { exitQuotes, listen, subscribedTo } from './triage/fixtures/AUD-EXIT-002-position.ts';
+import { pullLiquidity } from './triage/fixtures/AUD-EXIT-014-rug.ts';
+import { secondLaunch } from './triage/fixtures/AUD-TX-003-second-launch.ts';
+import { missBundlesUntil, settleAntiRugArming } from './triage/fixtures/AUD-TX-002-lock.ts';
 
 const V2_ROUTER = new Interface([
     'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
@@ -73,7 +74,7 @@ function landedBuys(sc: Scenario, wallets: string[] = [sc.wallet.address]): Subm
     const senders = new Set(wallets.map((w) => w.toLowerCase()));
     for (const s of sc.node.submitted) {
         const tx = Transaction.from(s.raw);
-        if (!senders.has((tx.from ?? '').toLowerCase()) || !tx.to || getAddress(tx.to) !== getAddress(sc.dex.routerAddress)) continue;
+        if (!senders.has((tx.from ?? '').toLowerCase()) || !tx.to || getAddress(tx.to) !== getAddress(v2Dex(sc.dex).routerAddress)) continue;
         const call = V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value });
         if (!call || call.name !== 'swapExactETHForTokens') continue;
         const path = (call.args[1] as string[]).map((a) => getAddress(a));
@@ -176,7 +177,7 @@ describe('AC-29: one submission per chain:token whatever detects it (AUD-BUY-004
         sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
         const from = recordedLogs().length;
         // The graph's own module instance (the graph loaded src/telegramListener, which imports it).
-        const { handleAlphaDropForChain } = await import('../../src/alphaDrop');
+        const { handleAlphaDropForChain } = await import('../../src/alphaDrop.ts');
         // The real bot's handlers on the graph, as src/bot.ts passes them to the listener (plan 25-18).
         const drop = handleAlphaDropForChain(sc.ctx, sc.token, botAlphaDropHandlers(sc.graph));
         const settled = settledFlag(drop);
@@ -426,10 +427,10 @@ async function raceTwoTokens(overrides: Record<string, string>): Promise<{ lande
     return { landed: minedWalletBuys(sc).length, bRefusedBy: refusal === undefined ? null : String(refusal.obj?.reason) };
 }
 
-type RiskModule = typeof import('../../src/riskManager');
+type RiskModule = typeof import('../../src/riskManager.ts');
 async function riskModule(): Promise<RiskModule> {
     // The graph's own module instance (the graph's src/bot imports it).
-    return import('../../src/riskManager');
+    return import('../../src/riskManager.ts');
 }
 
 describe('AC-30: concurrent events for different tokens never exceed a risk cap (AUD-BUY-010, D-13)', () => {

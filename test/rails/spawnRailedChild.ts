@@ -12,11 +12,9 @@
 // place before the child's first module-scope import.
 //
 // Fail-closed limits, all checked BEFORE anything is spawned (each error names its limit):
-//   [limit: command]      cmd must be process.execPath, 'node' or 'npx'. Any other program
-//                         would not be a Node process and would get no preload at all.
-//                         'node' runs as process.execPath (Node 22.16.0, D-21); 'npx' runs as
-//                         npx.cmd with shell: true on win32 and always with `--no`, so npx can
-//                         never contact the registry (RESEARCH Pattern 4).
+//   [limit: command]      cmd must be process.execPath or 'node', which runs as process.execPath.
+//                         Any other program would not be a Node process and would get no preload
+//                         at all. npx is refused too (plan 26-04): no test needs it.
 //   [limit: envOverrides] keys must be test/.env.test app keys and values strings. The child
 //                         re-validates them in core.applyChildOverrides (a generated temp
 //                         module loaded by a second --require AFTER the rails entry).
@@ -27,10 +25,10 @@
 //   [limit: env-file]     no argument may be or start with --env-file (covers
 //                         --env-file-if-exists): Node reads an env file BEFORE any JS
 //                         preload runs, so it would load values the rails never scrub.
-//   [limit: require]      -r / --require only for ts-node/register or
-//                         ts-node/register/transpile-only; --import / --loader /
-//                         --experimental-loader are refused (another module loaded ahead of
-//                         or beside the rails could undo them).
+//   [limit: require]      -r / --require / --import / --loader / --experimental-loader are refused
+//                         from every caller, whatever module they name (another module loaded
+//                         ahead of or beside the rails could undo them), and so are the
+//                         --config-file flags, whose file can name a module to import.
 //   [limit: path]         no path-like argument (contains / or \ or starts with .), and no
 //                         cwd, may canonicalise inside <repo>/data/ or to <repo>/.env /
 //                         <repo>/.env.* other than .env.example.
@@ -40,9 +38,11 @@
 //                         filled from process.env); the child's own rails then scrub or
 //                         preserve them exactly as a worker's rails would.
 //   [limit: ledgerRunId]  must match ^case-[a-z0-9-]+$. It replaces the parent's CSB_RAIL_RUN_ID
-//                         so one case's ledger can be read in isolation even through npx, whose
-//                         wrapper process has a different pid. It only chooses a ledger folder
-//                         and decides no enforcement.
+//                         so one case's ledger can be read in isolation, its own child processes
+//                         included. It only chooses a ledger folder and decides no enforcement.
+//
+// A TypeScript child is started as `node <file>.ts ...` (plans 26-04 and 26-10): Node strips the types
+// itself, so the arguments go to Node exactly as the caller gave them.
 //
 // Child env, in order: every key of test/.env.test; then inheritedEnv; then only these OS
 // essentials copied from process.env: SystemRoot, ComSpec, PATHEXT, APPDATA, LOCALAPPDATA,
@@ -91,7 +91,8 @@ const IS_WIN = process.platform === 'win32';
 const OS_ESSENTIAL_KEYS = Object.freeze(['SystemRoot', 'ComSpec', 'PATHEXT', 'APPDATA', 'LOCALAPPDATA', 'USERPROFILE', 'HOME', 'TEMP', 'TMP', 'TMPDIR']);
 const ALLOWED_NODE_OPTIONS = Object.freeze(['--expose-gc', '--preserve-symlinks', '--preserve-symlinks-main', '--no-warnings']);
 const ALLOWED_NODE_OPTION_RES = Object.freeze([/^--max-old-space-size=\d+$/, /^--stack-size=\d+$/]);
-const ALLOWED_REQUIRES = Object.freeze(['ts-node/register', 'ts-node/register/transpile-only']);
+// Node reads an underscore in a long option as a dash, so both spellings are refused.
+const CODE_LOADING_FLAG_RE = /^(?:-r|--(?:require|import|(?:experimental[-_])?loader|(?:experimental[-_](?:default[-_])?)?config[-_]file))(?:=|$)/;
 const LEDGER_RUN_ID_RE = /^case-[a-z0-9-]+$/;
 
 function findRepoRoot(start: string): string {
@@ -111,7 +112,7 @@ function findRepoRoot(start: string): string {
     }
 }
 
-export const REPO_ROOT = findRepoRoot(__dirname);
+export const REPO_ROOT = findRepoRoot(import.meta.dirname);
 const RAILS_DIR = path.join(REPO_ROOT, 'test', 'rails');
 const RAILS_ENTRIES = Object.freeze({
     preload: path.join(RAILS_DIR, 'preload.cjs'),
@@ -227,7 +228,6 @@ function checkPathLike(raw: string, base: string, what: string): void {
 interface Plan {
     file: string;
     args: string[];
-    shell: boolean;
     cwd: string;
     env: Record<string, string>;
     timeoutMs: number;
@@ -242,8 +242,8 @@ interface Plan {
 export function checkSpawnLimits(cmd: string, args: string[], opts: SpawnRailedOptions = {}): void {
     const o = opts || {};
     // [limit: command]
-    if (cmd !== process.execPath && cmd !== 'node' && cmd !== 'npx') {
-        refuse('command', `${JSON.stringify(cmd)} is not process.execPath, 'node' or 'npx' (a non-Node program would get no rails preload)`);
+    if (cmd !== process.execPath && cmd !== 'node') {
+        refuse('command', `${JSON.stringify(cmd)} is not process.execPath or 'node' (a non-Node program would get no rails preload)`);
     }
     if (!Array.isArray(args) || args.some((a) => typeof a !== 'string')) refuse('args', 'args must be an array of strings');
     const cwd = o.cwd === undefined ? REPO_ROOT : o.cwd;
@@ -252,23 +252,9 @@ export function checkSpawnLimits(cmd: string, args: string[], opts: SpawnRailedO
     if (canCwd === CANON_DATA || isInside(canCwd, CANON_DATA)) refuse('path', `cwd ${JSON.stringify(cwd)} is inside the live data folder`);
 
     // [limit: env-file] / [limit: require] / [limit: path]
-    for (let i = 0; i < args.length; i++) {
-        const a = args[i];
+    for (const a of args) {
         if (a.startsWith('--env-file')) refuse('env-file', `${JSON.stringify(a)} — Node reads an env file before any JS preload runs`);
-        if (a === '-r' || a === '--require') {
-            const v = args[i + 1];
-            if (v === undefined || !ALLOWED_REQUIRES.includes(v))
-                refuse('require', `${a} ${JSON.stringify(v)} — only ${ALLOWED_REQUIRES.join(' / ')} may be required`);
-            i += 1;
-            continue;
-        }
-        const reqEq = a.match(/^(?:-r|--require)=(.*)$/);
-        if (reqEq) {
-            if (!ALLOWED_REQUIRES.includes(reqEq[1])) refuse('require', `${JSON.stringify(a)} — only ${ALLOWED_REQUIRES.join(' / ')} may be required`);
-            continue;
-        }
-        if (/^(?:--import|--loader|--experimental-loader)(?:=|$)/.test(a))
-            refuse('require', `${JSON.stringify(a)} — no module may be loaded beside the rails entry`);
+        if (CODE_LOADING_FLAG_RE.test(a)) refuse('require', `${JSON.stringify(a)} — no module may be loaded ahead of or beside the rails entry`);
         checkPathLike(a, cwd, 'argument');
     }
 
@@ -376,17 +362,9 @@ function buildPlan(cmd: string, args: string[], opts: SpawnRailedOptions): Plan 
     // Applied last: nothing above can remove or reorder the rails preload.
     env.NODE_OPTIONS = parts.join(' ');
 
-    const isNpx = cmd === 'npx';
-    const file = isNpx ? (IS_WIN ? 'npx.cmd' : 'npx') : process.execPath;
-    const finalArgs = isNpx ? ['--no', ...args] : args.slice();
     const timeoutMs = o.timeoutMs === undefined ? 60_000 : o.timeoutMs;
     if (!Number.isInteger(timeoutMs) || timeoutMs <= 0) refuse('timeoutMs', 'timeoutMs must be a positive integer');
-    return { file, args: finalArgs, shell: isNpx && IS_WIN, cwd, env, timeoutMs, overridesDir };
-}
-
-function quoteForCmd(arg: string): string {
-    if (/^[A-Za-z0-9_\-+=.,:/\\@]+$/.test(arg)) return arg;
-    return '"' + arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1') + '"';
+    return { file: process.execPath, args: args.slice(), cwd, env, timeoutMs, overridesDir };
 }
 
 function cleanup(dir: string | null): void {
@@ -402,17 +380,14 @@ function cleanup(dir: string | null): void {
 export function spawnRailedChild(cmd: string, args: string[], opts: SpawnRailedOptions = {}): CliResult {
     const p = buildPlan(cmd, args, opts);
     try {
-        const r = p.shell
-            ? spawnSync([p.file, ...p.args].map(quoteForCmd).join(' '), {
-                  cwd: p.cwd,
-                  env: p.env,
-                  shell: true,
-                  encoding: 'utf8',
-                  timeout: p.timeoutMs,
-                  input: opts.input,
-                  windowsHide: true,
-              })
-            : spawnSync(p.file, p.args, { cwd: p.cwd, env: p.env, encoding: 'utf8', timeout: p.timeoutMs, input: opts.input, windowsHide: true });
+        const r = spawnSync(p.file, p.args, {
+            cwd: p.cwd,
+            env: p.env,
+            encoding: 'utf8',
+            timeout: p.timeoutMs,
+            input: opts.input,
+            windowsHide: true,
+        });
         const err = r.error ? `\n[spawnRailedChild] spawn error: ${r.error.message}` : '';
         return { status: r.status, stdout: r.stdout ?? '', stderr: (r.stderr ?? '') + err };
     } finally {
@@ -425,16 +400,7 @@ export function spawnRailedChildAsync(cmd: string, args: string[], opts: SpawnRa
     const p = buildPlan(cmd, args, opts);
     let child: ChildProcess;
     try {
-        child = p.shell
-            ? spawn([p.file, ...p.args].map(quoteForCmd).join(' '), {
-                  cwd: p.cwd,
-                  env: p.env,
-                  shell: true,
-                  stdio: 'pipe',
-                  windowsHide: true,
-                  timeout: p.timeoutMs,
-              })
-            : spawn(p.file, p.args, { cwd: p.cwd, env: p.env, stdio: 'pipe', windowsHide: true, timeout: p.timeoutMs });
+        child = spawn(p.file, p.args, { cwd: p.cwd, env: p.env, stdio: 'pipe', windowsHide: true, timeout: p.timeoutMs });
     } catch (e) {
         cleanup(p.overridesDir);
         throw e;

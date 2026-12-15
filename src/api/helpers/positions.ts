@@ -2,13 +2,13 @@
 // Shared helper to build position data with live on-chain prices via queryPrice().
 // Used by the positions API route and any other consumer needing enriched position data.
 
-import type { ChainContext } from '../../chainRegistry';
-import { getPnL, getExitState } from '../../utils/db';
-import { queryPrice, exitConfig } from '../../exitEngine';
-import type { ExitStateRow } from '../../exitEngine';
-import { weiToEth } from '../../utils/amounts';
-import { storedPositionDex } from '../../utils/positionDex';
-import { nativeCurrencyOf } from '../../utils/nativeCurrency';
+import type { ChainContext } from '../../chainRegistry.ts';
+import { getPnL, getExitState } from '../../utils/db.ts';
+import { queryPrice, exitConfig } from '../../exitEngine.ts';
+import type { ExitStateRow } from '../../exitEngine.ts';
+import { weiToEth } from '../../utils/amounts.ts';
+import { storedPositionDex } from '../../utils/positionDex.ts';
+import { nativeCurrencyOf } from '../../utils/nativeCurrency.ts';
 
 // ---------------------------------------------------------------------------
 // Types

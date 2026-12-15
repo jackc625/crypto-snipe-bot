@@ -47,10 +47,10 @@
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
 //   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --head
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --head --since <task base sha>
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --report <file> [--since <sha>]
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/check-knownbug-flips.ts --self-test
+//   PATH="$N26:$PATH" node scripts/check-knownbug-flips.ts --head
+//   PATH="$N26:$PATH" node scripts/check-knownbug-flips.ts --head --since <task base sha>
+//   PATH="$N26:$PATH" node scripts/check-knownbug-flips.ts --report <file> [--since <sha>]
+//   PATH="$N26:$PATH" node scripts/check-knownbug-flips.ts --self-test
 //
 // Output: one line per unnamed flip ("UNNAMED FLIP <ID> in <file> > <test>") and per plain failure
 // ("FAILED <file> > <test>: <first message line>"), then "FLIPS OK named=<ids> flipped=<ids>" or
@@ -66,20 +66,17 @@
 //
 // It never reads .env and never opens data/ (the wrapper only hashes it as raw bytes).
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('check-knownbug-flips', { exitCode: 2 });
-
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as cp from 'child_process';
 import { randomBytes } from 'crypto';
-import { CITED_ID_RE } from './check-commit-taxonomy';
+import { CITED_ID_RE } from './check-commit-taxonomy.ts';
 
 class UsageError extends Error {}
 
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 /** `Fixes: <ID>` trailer lines, exactly (24-FIX-PROTOCOL.md section 2). */
 const FIXES_LINE_RE = /^Fixes: (\S+)\s*$/;
 /** A non-global copy of the shared strict ID regex (the shared one carries the g flag; its lastIndex is stateful). */
@@ -265,7 +262,6 @@ export function runExitFailure(status: number | null, output: string, c: Classif
 function runRealpath(repoRoot: string): { report: string; status: number | null; output: string; wrapperOk: boolean; wrapperLines: string[] } {
     const report = path.join(os.tmpdir(), `csb-flips-${process.pid}-${randomBytes(6).toString('hex')}.json`);
     const args = [
-        path.join(repoRoot, 'node_modules', 'ts-node', 'dist', 'bin.js'),
         path.join(repoRoot, 'scripts', 'verify-prod-untouched.ts'),
         '--require-ledger',
         '--expect-projects',
@@ -614,7 +610,7 @@ function selfTest(): number {
     return pass ? 0 : 1;
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     try {
         process.exitCode = gate(process.argv.slice(2));
     } catch (e) {

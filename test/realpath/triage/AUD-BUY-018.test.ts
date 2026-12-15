@@ -30,11 +30,11 @@
 
 import { describe, expect, it } from 'vitest';
 import { Interface, Transaction } from 'ethers';
-import type { TimelineEntry } from '../harness/capture';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, type Scenario } from '../harness/world';
-import { listen, opEntries } from './fixtures/AUD-EXIT-002-position';
+import type { TimelineEntry } from '../harness/capture.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, type Scenario } from '../harness/world.ts';
+import { listen, opEntries } from './fixtures/AUD-EXIT-002-position.ts';
 
 /** The snipe's swap deadline window (src/bot.ts, now + 60 s). */
 const WINDOW_SEC = 60n;

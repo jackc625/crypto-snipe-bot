@@ -9,7 +9,7 @@
 // inherits; the rails do not hook child_process.
 
 import { describe, it, expect } from 'vitest';
-import { spawnRailedChild } from '../rails/spawnRailedChild';
+import { spawnRailedChild } from '../rails/spawnRailedChild.ts';
 
 // One case per rule, each with its passing or failing counterpart.
 const CASES = [
@@ -76,7 +76,7 @@ describe('check-commit-taxonomy.ts --self-test (AUDIT-06)', () => {
     it(
         'exits 0 and every rule case passes on throwaway repos',
         () => {
-            const result = spawnRailedChild('npx', ['ts-node', 'scripts/check-commit-taxonomy.ts', '--self-test'], { timeoutMs: CHILD_TIMEOUT_MS });
+            const result = spawnRailedChild(process.execPath, ['scripts/check-commit-taxonomy.ts', '--self-test'], { timeoutMs: CHILD_TIMEOUT_MS });
             const output = `${result.stdout}\n${result.stderr}`;
 
             expect(result.status, output).toBe(0);

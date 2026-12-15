@@ -37,10 +37,10 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { id } from 'ethers';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
-import { buyAndMine, buyRow, listen, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { buyAndMine, buyRow, listen, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 const CONTRACT_CODE = '0x608060405234801561001057600080fd5b50600436106100365760003560e01c8063';
@@ -156,7 +156,7 @@ describe('AUD-DB-042: escalation and BOT STOPPED alerts carry the raw ethers mes
                 });
                 // The alert still names the stop, the unmonitored chain and the restart command.
                 expect(sent).toContain('Positions on eth are now UNMONITORED');
-                expect(sent).toContain('npm start');
+                expect(sent).toContain("until you restart the bot with Node 26's node.exe on src/main.ts");
             } finally {
                 for (const l of process.listeners('SIGINT').filter((x) => !sigintBefore.includes(x))) process.removeListener('SIGINT', l);
                 for (const l of process.listeners('SIGTERM').filter((x) => !sigtermBefore.includes(x))) process.removeListener('SIGTERM', l);

@@ -26,11 +26,11 @@
 // alert channel was still held, its alert recorded and still unanswered.
 
 import { describe, expect, it } from 'vitest';
-import { holdAlerts, recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, v2AmountOut } from '../harness/world';
-import { buyAndMine, listen, opEntries, settleApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { foreignTrade, installSellPath, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
+import { holdAlerts, recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, v2AmountOut } from '../harness/world.ts';
+import { buyAndMine, listen, opEntries, settleApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { foreignTrade, installSellPath, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path.ts';
 
 describe('AUD-EXIT-021: exit sells wait on Telegram alerts that never answer (RC-21)', () => {
     // Measured on Node 22 (plan 24-17): about 2 s alone.

@@ -5,11 +5,11 @@
 // No API key needed for basic use.
 
 import axios from 'axios';
-import { logger } from '../logger';
-import { rpcTimeoutMs } from '../boundedRequest';
-import { withTimeout } from '../withTimeout';
-import type { ChainContext } from '../../chainRegistry';
-import type { LockRecord } from './lockShare';
+import { logger } from '../logger.ts';
+import { rpcTimeoutMs } from '../boundedRequest.ts';
+import { withTimeout } from '../withTimeout.ts';
+import type { ChainContext } from '../../chainRegistry.ts';
+import type { LockRecord } from './lockShare.ts';
 
 const log = logger.child({ module: 'safety-goplus' });
 

@@ -48,8 +48,8 @@
 // equal before and after).
 
 import { describe, expect, it, onTestFailed } from 'vitest';
-import { spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
-import { fixedBug } from '../harness/fixedBug';
+import { spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
 import {
     CHILD_TIMEOUT_MS,
     CORRECT,
@@ -62,14 +62,14 @@ import {
     markerLine,
     newCaseId,
     stdoutLines,
-} from './fixtures/crashRun';
+} from './fixtures/crashRun.ts';
 
 const FIXTURE = 'test/realpath/triage/fixtures/hostHeaderCrash.ts';
 const SIGNAL = 'TypeError: Invalid URL';
 
 function runMode(mode: 'fault' | 'healthy' | 'contained'): CliResult {
     const ledgerRunId = newCaseId('api-008', mode);
-    const r = spawnRailedChild('node', ['-r', 'ts-node/register/transpile-only', FIXTURE, mode], { timeoutMs: CHILD_TIMEOUT_MS, ledgerRunId });
+    const r = spawnRailedChild(process.execPath, [FIXTURE, mode], { timeoutMs: CHILD_TIMEOUT_MS, ledgerRunId });
     onTestFailed(() => {
         console.error(`[AUD-API-008 ${mode}] ${describeRun(r)}`);
     });

@@ -5,11 +5,11 @@
 // no-op, so the test around it keeps passing against the real module (or against nothing).
 //
 // Usage:
-//   node node_modules/ts-node/dist/bin.js scripts/check-vi-mock-paths.ts [--root <dir>]
+//   node scripts/check-vi-mock-paths.ts [--root <dir>]
 //   npm run check:vi-mock
 //
 // How it decides:
-//   - The check reads the TypeScript AST (installed TypeScript 5.8.3), never a regex, so text
+//   - The check reads the TypeScript AST (the installed TypeScript), never a regex, so text
 //     inside strings and comments is ignored.
 //   - A mock call is found by binding, not by spelling: the callee's receiver must be a local
 //     name bound to vitest's `vi` export (import { vi }, import { vi as v }, or
@@ -40,12 +40,9 @@
 // literalSpecifier, loadResolverOptions and resolveSpecifier are exported so the real-path
 // mock-list gate (scripts/check-realpath-mocks.ts) finds and resolves mocks exactly as this gate
 // does, and the two cannot drift apart. Importing this module runs no check: main() runs only
-// when the file is executed directly (require.main === module).
+// when the file is executed directly (import.meta.main).
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('check-vi-mock-paths', { exitCode: 2 });
-
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import { createRequire, isBuiltin } from 'module';
@@ -66,7 +63,7 @@ interface ScanResult {
     callsChecked: number;
 }
 
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const FIXTURE_DIR = path.join(REPO_ROOT, 'test', 'fixtures', 'viMockGate');
 const SOURCE_EXTENSIONS = new Set(['.ts', '.mts', '.cts']);
 const MOCK_METHODS = new Set(['mock', 'doMock', 'unmock', 'doUnmock']);
@@ -296,4 +293,4 @@ function main(): void {
     }
 }
 
-if (require.main === module) main();
+if (import.meta.main) main();

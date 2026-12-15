@@ -54,14 +54,14 @@
 
 import { describe, expect, it } from 'vitest';
 import { Interface, Wallet, ethers, parseEther } from 'ethers';
-import { harnessState } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
-import { FREE_TIER_LOG_RANGE, limitLogRange, logQueriesFor } from './fixtures/AUD-ANTIRUG-018-range-limit';
-import { installSellPath } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position';
-import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
+import { harnessState } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world.ts';
+import { FREE_TIER_LOG_RANGE, limitLogRange, logQueriesFor } from './fixtures/AUD-ANTIRUG-018-range-limit.ts';
+import { installSellPath } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
+import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 const V2_PAIR = new Interface([

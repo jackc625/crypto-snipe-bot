@@ -109,7 +109,7 @@ Config granularity `fine` applies to plan sizing, not phase count.
 - [x] **Phase 23: Test Safety Net (Harness, Triage, Characterization)** - Real-path harness, all 28 candidates proven RED or NOT-A-BUG, golden-master trace and commit-taxonomy check (completed 2026-11-12)
 - [x] **Phase 24: Capital-Safety Fixes** - Every confirmed S0/S1 fixed on the current layout with RED→GREEN real-path proof: nonce/containment, buy path, exit/anti-rug (completed 2026-12-08)
 - [x] **Phase 25: Behavior-Neutral Cleanup & Dependencies** - Line endings and Prettier, dead code and cycles out, contracts package on Hardhat 2, all runtime deps at latest with 0 prod vulns (completed 2026-12-10)
-- [ ] **Phase 26: Toolchain & ESM** - Vitest 5, ESLint 10 config, nodenext tsconfigs, SHA-pinned Node 26 CI, ESM under Node type stripping, TS 7 gate
+- [x] **Phase 26: Toolchain & ESM** - Vitest 5, ESLint 10 config, nodenext tsconfigs, SHA-pinned Node 26 CI, ESM under Node type stripping, TS 7 gate (completed 2026-12-14)
 - [ ] **Phase 27: Domain Restructure & Runtime Seams** - Domain layout with `bot.ts` dissolved last, 400-line gate, dependency-cruiser rules, side-effect-free imports, single config module
 - [ ] **Phase 28: Lint-Zero & Real-Path Test Quality** - `strictTypeChecked` at zero, typed bindings, mechanism mocks rewritten and banned, property tests, money-path coverage floors
 - [ ] **Phase 29: Remaining Findings, Relay Client & Dashboard** - S2–S4 findings closed, in-repo Flashbots relay client, dashboard upgrade and hardening, operator scripts audit
@@ -504,9 +504,52 @@ Plans:
   - Wave 4: ESM + type stripping + import smoke + Flashbots ESM rehearsal + Ctrl+C test, with the runbook, scripts, and STATE start-command updates in the same plan (TOOL-07).
   - Wave 5: TS 7 `tsc` gate, plus a final sweep confirming nothing names `npx ts-node`.
 **Conventions**: D-NONCE-AUTHORITY-ALL (a dual-loaded `withNonceLock` would split the nonce authority, so the SAFE-03 guards must hold under ESM); D-STOP-THE-LINE (a money-path test that drops or changes outcome under Vitest 5 is investigated, never deleted to get green); D-FORK-REHEARSAL; D-EVIDENCE-BAR (the ESM runtime on the submission path is live-proven only at Phase 32); D-ROLLBACK (ts-node removed outright; no dual start command).
-**Operator decisions**: OD-4, OD-5, and OD-23 (strictness target) before Wave 2. OD-7 was decided at scoping (fallback if blocked: stay CommonJS with contracts still isolated). OD-13 is ruled in Phase 25 (D-10, card OD-13): Node 26 only (26.15.0 in `.nvmrc`); CI tests that one version, with no Node 24 leg.
+**Operator decisions**: OD-4, OD-5 and the OD-23 strictness target are ruled (D-03, D-09, D-10; Decision Index rows, plan 26-14). OD-7 was decided at scoping (fallback if blocked: stay CommonJS with contracts still isolated). OD-13 is ruled in Phase 25 (D-10, card OD-13): Node 26 only (26.15.0 in `.nvmrc`); CI tests that one version, with no Node 24 leg.
 **Research flag**: Yes (ESM boot spike: dual ethers with the Flashbots bundle, gramjs subpaths, `import.meta.main`, `package.json#imports` with Vitest/knip/dependency-cruiser, Vitest 5 mocking under type stripping).
-**Plans**: TBD
+**Plans**: 16/16 plans complete
+
+Plans:
+**Wave 1**
+- [x] 26-01-PLAN.md — Vitest 4 counts, Vitest 5
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 26-02-PLAN.md — Scripts inert on import (`recover-sell-ladys.ts` first); script Node floor as a first import
+- [x] 26-03-PLAN.md — Two-stage shutdown in its own module, bot Node floor, contracts logger (D-14)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 26-04-PLAN.md — Test children start as `node <file>.ts`; ts-node added in one place
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 26-05-PLAN.md — Type fixes outside `test/realpath` (D-12 corrections apart)
+- [x] 26-06-PLAN.md — Type fixes in `test/realpath`, no proof text touched
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 26-07-PLAN.md — `.ts` specifiers, type-only imports, strippable syntax, gramjs subpaths
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [x] 26-08-PLAN.md — W1 gate (first full Vitest 5 run) and the committed count diff
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [x] 26-09-PLAN.md — The switch: ES modules on plain node, TS 6 alias and TS 7, ts-node out, start-command docs
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [x] 26-10-PLAN.md — Harness under ESM: rails, singleton proofs, two ethers copies
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [x] 26-11-PLAN.md — Type check at zero, remaining tests, real-Node import smoke
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [x] 26-12-PLAN.md — W2 gate with the Phase 24 register check; one-time SPEC checks
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [x] 26-13-PLAN.md — Ctrl+C proof in both shells (operator); stop and start notes final
+- [x] 26-14-PLAN.md — Rulings in the Decision Index; SPEC and tracking notes
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [x] 26-15-PLAN.md — SHA-pinned read-only CI with the new steps; ESLint 10 with its baseline
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [x] 26-16-PLAN.md — End-of-phase checks, operator fork run, findings batch (D-11)
 
 ### Phase 27: Domain Restructure & Runtime Seams
 **Goal**: `src/` is organized by domain and `src/utils/` is gone. The oversized files are split, with `bot.ts` dissolved last and no file over 400 lines, and dependency-cruiser enforces the architecture and the money-path rules. Imports are side-effect-free behind explicit `init()`, one config module is the only reader of `process.env`, poll loops cannot overlap, and a registry owns every timer. Oversized functions are decomposed; money-path ones only under OD-12.
@@ -679,8 +722,8 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 | OD-1 | OpenZeppelin version | **Resolved (operator, 2026-11-06):** pin 5.4.0 until Phase 30, then bump to latest there with the redeploy (Wave 2). |
 | OD-2 | Flashbots library replacement | Decided at scoping (replace; DEPS-05). Interim `overrides` from Phase 25. Client design reconfirmed before Phase 29 Wave 2. |
 | OD-3 | axios → native `fetch` | Phase 25 (default: keep axios 1.21; DEPS-F1) |
-| OD-4 | Inline `eslint-disable` policy | Before Phase 26 Wave 2 |
-| OD-5 | `require-await` policy | Before Phase 26 Wave 2 |
+| OD-4 | Inline `eslint-disable` policy | **Ruled in Phase 26 (SPEC R2 and interview round 2, D-09, D-10; no card, D-19):** in `src/` inline config is off and unused directives are reported; a rule that clashes with a deliberate fail-closed guard is handled only by a config-level exception with a written reason, never by deleting the guard. In `test/`, `scripts/` and `dashboard/src` an inline disable is allowed only with a written reason (`// eslint-disable-next-line <rule> -- <reason>`), unused directives reported as in `src/` (D-09). D-10 exception: the plain-JS files in lint scope get only the untyped rules (typescript-eslint `disableTypeChecked` for `**/*.{cjs,mjs,js}`), because typed rules need `allowJs`, which the SPEC leaves to Phase 28. |
+| OD-5 | `require-await` policy | **Ruled in Phase 26 (SPEC R2 and interview round 2; no card, D-19):** `require-await` is off in the config with the written reason "async marks the rejection channel"; `async` is never stripped where callers use `.catch`. |
 | OD-6 | Floating-promise / `unhandledRejection` policy | Phase 24 discussion (before Wave A) |
 | OD-7 | ESM for the bot | Decided at scoping; the stay-CommonJS fallback is re-ruled only if Phase 26 hits a blocker |
 | OD-8 | Dashboard scope | Before Phase 29 Wave 3 |
@@ -698,7 +741,7 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 | OD-20 | Typed contract bindings approach | Before Phase 28 Wave 1 |
 | OD-21 | Track `ignition/deployments/` in git | Phase 22 Wave 1, after the backup verifies |
 | OD-22 | Deployer key out of `.env` (keystore) | Before Phase 30 Wave 1 |
-| OD-23 | Strictness target and coverage floors | Phase 26 (target); Phase 28 (`noUncheckedIndexedAccess`, type-coverage, floors) |
+| OD-23 | Strictness target and coverage floors | **Target ruled in Phase 26 (D-03; no card, D-19):** `strictTypeChecked`, with typescript-eslint pinned to an exact version. Phase 28 keeps the rest: `noUncheckedIndexedAccess`, type-coverage and the coverage floors. |
 | OD-24 | Stryker mutation-testing scope | Before Phase 28 Wave 3 |
 | OD-25 | Risk defaults and other inventory thresholds | Surfaced in Phase 22; ruled in the Phase 24 discussion if anything is to change |
 
@@ -718,7 +761,7 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 | 23. Test Safety Net (Harness, Triage, Characterization) | 33/33 | Complete    | 2026-11-12 |
 | 24. Capital-Safety Fixes | 31/31 | Complete    | 2026-12-08 |
 | 25. Behavior-Neutral Cleanup & Dependencies | 26/26 | Complete    | 2026-12-10 |
-| 26. Toolchain & ESM | 0/TBD | Not started | - |
+| 26. Toolchain & ESM | 16/16 | Complete    | 2026-12-14 |
 | 27. Domain Restructure & Runtime Seams | 0/TBD | Not started | - |
 | 28. Lint-Zero & Real-Path Test Quality | 0/TBD | Not started | - |
 | 29. Remaining Findings, Relay Client & Dashboard | 0/TBD | Not started | - |

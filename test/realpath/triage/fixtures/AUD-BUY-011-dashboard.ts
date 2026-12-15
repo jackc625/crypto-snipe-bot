@@ -23,7 +23,7 @@ import * as dc from 'node:diagnostics_channel';
 import * as http from 'node:http';
 import * as net from 'node:net';
 import { vi } from 'vitest';
-import { harnessState } from '../../harness/chain';
+import { harnessState } from '../../harness/chain.ts';
 
 // The real setImmediate, captured when this module loads (before any scenario installs the fake
 // clock, which also patches the timers module). A request to the real server can need the fake

@@ -5,7 +5,7 @@
 // through envOverrides and the working directory in a throwaway temp folder.
 //
 // argv: <mode>
-//   import        require the real src/utils/db and nothing else, then process.exit(0) without
+//   import        load the real src/utils/db and nothing else, then process.exit(0) without
 //                 closeDb. What the import does at load is exactly what the parent measures.
 //   pragmas-only  the control: open the same file with better-sqlite3 and issue only the three
 //                 pragmas src/utils/db.ts issues (journal_mode = WAL, synchronous = FULL,
@@ -31,29 +31,35 @@ const dbPath = process.env.DB_PATH;
 if (!dbPath) setupError('DB_PATH is not set');
 if (process.env.VITEST) setupError('VITEST is set: this child must run the production branch of src/utils/db.ts');
 
-if (mode === 'import') {
-    let opened: string;
-    try {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const m = require('../../../../src/utils/db') as typeof import('../../../../src/utils/db');
-        // getDbFilePath is a string the module computed at load: no SQL runs here.
-        opened = m.getDbFilePath();
-    } catch (err) {
-        setupError(`import of src/utils/db failed: ${String((err as Error)?.message ?? err)}`);
+async function run(): Promise<void> {
+    if (mode === 'import') {
+        let opened: string;
+        try {
+            const m = await import('../../../../src/utils/db.ts');
+            // getDbFilePath is a string the module computed at load: no SQL runs here.
+            opened = m.getDbFilePath();
+        } catch (err) {
+            setupError(`import of src/utils/db failed: ${String((err as Error)?.message ?? err)}`);
+        }
+        process.stdout.write(`IMPORTED ${opened}\n`);
+        process.exit(0);
+    } else if (mode === 'pragmas-only') {
+        try {
+            const db = new Database(dbPath, { fileMustExist: true });
+            db.pragma('journal_mode = WAL');
+            db.pragma('synchronous = FULL');
+            db.pragma('busy_timeout = 5000');
+        } catch (err) {
+            setupError(`pragmas-only open failed: ${String((err as Error)?.message ?? err)}`);
+        }
+        process.stdout.write(`PRAGMAS_ONLY ${dbPath}\n`);
+        process.exit(0);
+    } else {
+        setupError(`unknown mode ${String(mode)} (import or pragmas-only)`);
     }
-    process.stdout.write(`IMPORTED ${opened}\n`);
-    process.exit(0);
-} else if (mode === 'pragmas-only') {
-    try {
-        const db = new Database(dbPath, { fileMustExist: true });
-        db.pragma('journal_mode = WAL');
-        db.pragma('synchronous = FULL');
-        db.pragma('busy_timeout = 5000');
-    } catch (err) {
-        setupError(`pragmas-only open failed: ${String((err as Error)?.message ?? err)}`);
-    }
-    process.stdout.write(`PRAGMAS_ONLY ${dbPath}\n`);
-    process.exit(0);
-} else {
-    setupError(`unknown mode ${String(mode)} (import or pragmas-only)`);
 }
+
+void run().catch((e) => {
+    console.error(e);
+    process.exit(1);
+});

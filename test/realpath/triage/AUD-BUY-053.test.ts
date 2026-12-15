@@ -19,9 +19,9 @@
 
 import { describe, it } from 'vitest';
 import { parseEther } from 'ethers';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario } from '../harness/world';
-import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario } from '../harness/world.ts';
+import { driveChain } from './fixtures/AUD-API-001-dashboard-sell.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 

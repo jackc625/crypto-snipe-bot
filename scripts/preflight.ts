@@ -24,7 +24,7 @@
 //     provider and config, the Telegram listener and client) would otherwise throw on the first
 //     bad key before the rest are named.
 //   Stage 2, checks: the chain registry, the preflight checks, the logger and the provider are
-//     loaded with require() inside main(), and today's checks run (plan 24-14 Task 4, AUD-DB-026,
+//     loaded with await import() inside main(), and today's checks run (plan 24-14 Task 4, AUD-DB-026,
 //     D-54: the database only through a probe copy, a pending upgrade printed as a NOTE, never
 //     applied; src/utils/db.ts is never loaded); the summary also prints every
 //     registered key's effective value (a secret-named key only as set or unset; the gas
@@ -34,7 +34,7 @@
 //   npm run preflight              # human-readable per-chain summary
 //   npm run preflight -- --json    # machine-readable JSON output
 
-import '../src/env/load';
+import '../src/env/load.ts';
 // Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
 // loader (src/env/loadEnv.ts), before any other module loads; under Vitest the file is skipped (the
 // loader's VITEST gate). It is the plain variant: a LOG_LEVEL set only in .env is honored here, as it
@@ -42,12 +42,11 @@ import '../src/env/load';
 // "[dotenv@17.2.0] injecting env (N) from .env" stdout line is gone (the loader passes quiet: true),
 // so --json output now starts with JSON. The loader writes its own one line to stderr instead: the
 // count of keys .env supplied, or why .env could not be read (25-REVIEW WR-01/WR-30, OD-77, D-13).
-import { collectEnvProblems, type EnvProblems } from '../src/utils/envNumber';
+import { collectEnvProblems, type EnvProblems } from '../src/utils/envNumber.ts';
 
-type PreflightModule = typeof import('../src/preflight');
-type PreflightResult = import('../src/preflight').PreflightResult;
-type PreflightRegistry = import('../src/preflight').PreflightRegistry;
-type CliLogger = ReturnType<typeof import('../src/utils/logger').logger.child>;
+type PreflightResult = import('../src/preflight.ts').PreflightResult;
+type PreflightRegistry = import('../src/preflight.ts').PreflightRegistry;
+type CliLogger = ReturnType<typeof import('../src/utils/logger.ts').logger.child>;
 
 /** Set once stage 2 has loaded the logger; the crash handler falls back to stderr before that. */
 let log: CliLogger | null = null;
@@ -70,11 +69,9 @@ function writeSettingsStage(settings: EnvProblems): void {
  * helpers; singleton-cached so calling them here is idempotent with the bot's
  * own future calls).
  */
-function buildPreflightRegistry(): PreflightRegistry {
-    /* eslint-disable @typescript-eslint/no-require-imports */
-    const { buildChainRegistry } = require('../src/chainRegistry') as typeof import('../src/chainRegistry');
-    const { getProvider, getWallet } = require('../src/utils/provider') as typeof import('../src/utils/provider');
-    /* eslint-enable @typescript-eslint/no-require-imports */
+async function buildPreflightRegistry(): Promise<PreflightRegistry> {
+    const { buildChainRegistry } = await import('../src/chainRegistry.ts');
+    const { getProvider, getWallet } = await import('../src/utils/provider.ts');
     const registry = buildChainRegistry();
     const preflightRegistry: PreflightRegistry = new Map();
     for (const [name, chain] of registry) {
@@ -88,12 +85,10 @@ function buildPreflightRegistry(): PreflightRegistry {
 }
 
 /** The database path the bot would open (src/utils/db.ts's rule), refused under Vitest inside data/. */
-function preflightDbPath(): string {
-    /* eslint-disable @typescript-eslint/no-require-imports */
-    const { assertNotProdDbUnderVitest, resolveDbPath } = require('../src/utils/dbPath') as typeof import('../src/utils/dbPath');
-    const { findRepoRoot } = require('../src/utils/repoRoot') as typeof import('../src/utils/repoRoot');
-    /* eslint-enable @typescript-eslint/no-require-imports */
-    const repoRoot = findRepoRoot(__filename);
+async function preflightDbPath(): Promise<string> {
+    const { assertNotProdDbUnderVitest, resolveDbPath } = await import('../src/utils/dbPath.ts');
+    const { findRepoRoot } = await import('../src/utils/repoRoot.ts');
+    const repoRoot = findRepoRoot(import.meta.filename);
     const underTestRunner = !!process.env.VITEST;
     const dbPath = resolveDbPath(process.env.DB_PATH, repoRoot, { vitest: underTestRunner });
     if (underTestRunner) assertNotProdDbUnderVitest(dbPath, repoRoot);
@@ -159,17 +154,15 @@ async function main(): Promise<void> {
     }
 
     // ---- Stage 2: checks ----
-    /* eslint-disable @typescript-eslint/no-require-imports */
-    const { logger } = require('../src/utils/logger') as typeof import('../src/utils/logger');
+    const { logger } = await import('../src/utils/logger.ts');
     log = logger.child({ module: 'preflight-cli' });
-    const { preflightDryRun } = require('../src/preflight') as PreflightModule;
-    /* eslint-enable @typescript-eslint/no-require-imports */
+    const { preflightDryRun } = await import('../src/preflight.ts');
 
-    const preflightRegistry = buildPreflightRegistry();
+    const preflightRegistry = await buildPreflightRegistry();
     // Plan 24-14 Task 4 (AUD-DB-026, OD-74, D-54, D-51): the database is read only through a probe
     // copy beside it (src/preflight.ts preflightDbStep); this process never loads src/utils/db.ts, so
     // no pragma, version write or migration can reach the live file. Same path rule as db.ts.
-    const results = await preflightDryRun(preflightRegistry, { dbPath: preflightDbPath() });
+    const results = await preflightDryRun(preflightRegistry, { dbPath: await preflightDbPath() });
     const failed = results.filter((r) => !r.passed);
 
     if (useJson) {
@@ -191,15 +184,19 @@ async function main(): Promise<void> {
     process.exit(failed.length > 0 ? 1 : 0);
 }
 
-main().catch((err) => {
-    // AUD-DB-010 (D-50): a crash message can quote an RPC URL with its key.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { redactText } = require('../src/utils/redact') as typeof import('../src/utils/redact');
-    const text = redactText(err instanceof Error ? err.message : String(err));
-    if (log) {
-        log.fatal({ err: text }, 'Preflight CLI crashed');
-    } else {
-        process.stderr.write(`Preflight CLI crashed: ${text}\n`);
-    }
-    process.exit(2);
-});
+/** Runs this command. Importing the file runs nothing. */
+export function runCli(): void {
+    main().catch(async (err) => {
+        // AUD-DB-010 (D-50): a crash message can quote an RPC URL with its key.
+        const { redactText } = await import('../src/utils/redact.ts');
+        const text = redactText(err instanceof Error ? err.message : String(err));
+        if (log) {
+            log.fatal({ err: text }, 'Preflight CLI crashed');
+        } else {
+            process.stderr.write(`Preflight CLI crashed: ${text}\n`);
+        }
+        process.exit(2);
+    });
+}
+
+if (import.meta.main) runCli();

@@ -30,9 +30,9 @@ import type { AddressInfo } from 'net';
 import * as path from 'path';
 import * as ts from 'typescript';
 import { ethers } from 'ethers';
-import { requireRealMainnetGate } from '../fork/helpers/realMainnetGate';
+import { requireRealMainnetGate } from '../fork/helpers/realMainnetGate.ts';
 
-const REPO = path.resolve(__dirname, '..', '..');
+const REPO = path.resolve(import.meta.dirname, '..', '..');
 const FORK_DIR = path.join(REPO, 'test', 'fork');
 const GATE_HELPER = 'test/fork/helpers/realMainnetGate.ts';
 const FORK_KIT = 'test/fork/phase24/forkKit.ts';
@@ -97,7 +97,7 @@ function importsOf(sf: ts.SourceFile): Map<string, { from: string; name: string 
         if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier)) continue;
         const spec = st.moduleSpecifier.text;
         if (!spec.startsWith('.')) continue;
-        const from = rel(path.resolve(path.dirname(sf.fileName), spec)) + '.ts';
+        const from = rel(path.resolve(path.dirname(sf.fileName), spec)).replace(/\.ts$/, '') + '.ts';
         const named = st.importClause?.namedBindings;
         if (named && ts.isNamedImports(named)) {
             for (const el of named.elements) out.set(el.name.text, { from, name: (el.propertyName ?? el.name).text });
@@ -348,7 +348,7 @@ describe('R10 fork harness guards (AUD-TESTI-021, AUD-TESTI-024)', () => {
         ];
 
         it('AC-28 zero-executed: a report with zero passed and zero failed tests is not ok (FORK RUN EXECUTED ZERO TESTS)', async () => {
-            const { judgeForkReport } = await import('../../scripts/run-fork-suite');
+            const { judgeForkReport } = await import('../../scripts/run-fork-suite.ts');
             const empty = judgeForkReport(report([]));
             expect(empty.ok).toBe(false);
             expect(empty.executed).toBe(0);
@@ -360,7 +360,7 @@ describe('R10 fork harness guards (AUD-TESTI-021, AUD-TESTI-024)', () => {
         });
 
         it('AC-28 zero-executed: a report where only the node-free files passed and every node-talking test skipped is not ok', async () => {
-            const { judgeForkReport } = await import('../../scripts/run-fork-suite');
+            const { judgeForkReport } = await import('../../scripts/run-fork-suite.ts');
             const j = judgeForkReport(
                 report([
                     ...nodeFreePassed(),
@@ -377,7 +377,7 @@ describe('R10 fork harness guards (AUD-TESTI-021, AUD-TESTI-024)', () => {
         });
 
         it('AC-28 zero-executed: a report with one passed test in a node-talking file is ok with executed 1', async () => {
-            const { judgeForkReport } = await import('../../scripts/run-fork-suite');
+            const { judgeForkReport } = await import('../../scripts/run-fork-suite.ts');
             const j = judgeForkReport(
                 report([
                     ...nodeFreePassed(),
@@ -393,14 +393,14 @@ describe('R10 fork harness guards (AUD-TESTI-021, AUD-TESTI-024)', () => {
         });
 
         it('AC-28 zero-executed: a failed test in a node-talking file counts as executed (Vitest exit fails that run)', async () => {
-            const { judgeForkReport } = await import('../../scripts/run-fork-suite');
+            const { judgeForkReport } = await import('../../scripts/run-fork-suite.ts');
             const j = judgeForkReport(report([file('test/fork/snipeLifecycle.test.ts', [t('deploy', 'failed')])]));
             expect(j.ok).toBe(true);
             expect(j.executed).toBe(1);
         });
 
         it('AC-28 zero-executed: NODE_FREE_FORK_FILES equals the static NODE_FREE list, each with a reason', async () => {
-            const { NODE_FREE_FORK_FILES } = await import('../../scripts/run-fork-suite');
+            const { NODE_FREE_FORK_FILES } = await import('../../scripts/run-fork-suite.ts');
             expect(Object.keys(NODE_FREE_FORK_FILES).sort()).toEqual([...NODE_FREE.keys()].sort());
             for (const reason of Object.values(NODE_FREE_FORK_FILES)) expect(String(reason).trim()).not.toBe('');
         });

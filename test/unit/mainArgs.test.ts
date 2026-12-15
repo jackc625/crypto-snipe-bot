@@ -10,9 +10,9 @@ import { describe, expect, it } from 'vitest';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { getAddress, parseEther } from 'ethers';
-import { bootDbPath, parseMainArgs } from '../../src/main';
-import { resolveDbPath } from '../../src/utils/dbPath';
-import { findRepoRoot } from '../../src/utils/repoRoot';
+import { bootDbPath, parseMainArgs } from '../../src/main.ts';
+import { resolveDbPath } from '../../src/utils/dbPath.ts';
+import { findRepoRoot } from '../../src/utils/repoRoot.ts';
 
 const TOKEN = '0x12970e6868f88f6557b76120662c1b3e50a646bf';
 const ENV = { ENABLED_CHAINS: 'eth,base' } as NodeJS.ProcessEnv;
@@ -64,7 +64,7 @@ describe('src/main.ts parseMainArgs (D-24 deliberate-buy instruction)', () => {
         const r = refusal(argv as string[]);
         expect(r.code).toBe('MAIN_BAD_ARGS');
         expect(r.message).toMatch(re as RegExp);
-        expect(r.message).toMatch(/Usage: npm start -- --deliberate-buy/);
+        expect(r.message).toMatch(/Usage: node\.exe src\/main\.ts --deliberate-buy/);
     });
 });
 

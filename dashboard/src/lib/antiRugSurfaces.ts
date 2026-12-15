@@ -14,7 +14,7 @@
 //     panel for: every enabled chain (GET /api/chains), then any other chain the page has heard of.
 // Type imports only.
 
-import type { CbTrippedPayload, ChainWsHealthChange } from '../types/api';
+import type { CbTrippedPayload, ChainWsHealthChange } from '../types/api.ts';
 
 export type AntiRugIndicatorState = 'connected' | 'reconnecting' | 'disconnected';
 export type AntiRugView = { kind: 'armed' } | { kind: 'indicator'; state: AntiRugIndicatorState };

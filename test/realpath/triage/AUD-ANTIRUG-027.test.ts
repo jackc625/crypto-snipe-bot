@@ -23,10 +23,10 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedAlerts } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
-import { buyRow, listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { recordedAlerts } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { buyRow, listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Contract code for the anti-rug allowlist entries, so the resume's allowlist check passes as on mainnet. */

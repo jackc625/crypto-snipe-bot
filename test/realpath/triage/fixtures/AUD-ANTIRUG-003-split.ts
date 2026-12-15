@@ -13,9 +13,10 @@
 //            same block: Transfer(pair -> 0x0), Sync and Burn.
 
 import { Interface, Wallet, ZeroAddress, ethers } from 'ethers';
-import { encodeResult } from '../../harness/chain';
-import type { Scenario } from '../../harness/world';
-import { lpTotalSupply } from './AUD-EXIT-014-rug';
+import { encodeResult } from '../../harness/chain.ts';
+import { v2Dex } from '../../harness/v2Dex.ts';
+import type { Scenario } from '../../harness/world.ts';
+import { lpTotalSupply } from './AUD-EXIT-014-rug.ts';
 
 const ROUTER = new Interface([
     'function removeLiquidityETH(address token, uint256 liquidity, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline) returns (uint256 amountToken, uint256 amountETH)',
@@ -69,7 +70,7 @@ export async function splitPull(sc: Scenario, opts: { removeBps: bigint }): Prom
             const [a0, a1] = wethIs0 ? [outWeth, outToken] : [outToken, outWeth];
             const burnLp = PAIR.encodeEventLog('Transfer', [pair, ZeroAddress, liquidity]);
             const sync = PAIR.encodeEventLog('Sync', [r0, r1]);
-            const burn = PAIR.encodeEventLog('Burn', [sc.dex.routerAddress, a0, a1, sc.dex.routerAddress]);
+            const burn = PAIR.encodeEventLog('Burn', [v2Dex(sc.dex).routerAddress, a0, a1, v2Dex(sc.dex).routerAddress]);
             node.emitLogs([burnLp, sync, burn].map((e) => ({ address: pair, topics: e.topics, data: e.data, transactionHash: hash })));
         },
     };

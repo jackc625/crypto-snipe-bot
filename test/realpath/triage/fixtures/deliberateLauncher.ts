@@ -55,17 +55,16 @@ import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { vi } from 'vitest';
-import { REVERT_EMPTY, encodeResult, harnessState } from '../../harness/chain';
-import { serveLoopback, type Loopback } from '../../harness/loopback';
-import { serveThirdParty, type ThirdParty } from '../../fixtures/buyKillParent';
-import { withSentinelWalletMutex } from '../../harness/sentinelWalletMutex';
-import { createScenario, createTempDbFile, restartGraph, type Scenario } from '../../harness/world';
-import { killProcessTree, spawnRailedChildAsync, watchProcessTree, type ProcessTreeExit } from '../../../rails/spawnRailedChild';
-import { openDatabaseExclusively } from '../../../../src/utils/processLock';
+import { REVERT_EMPTY, encodeResult, harnessState } from '../../harness/chain.ts';
+import { serveLoopback, type Loopback } from '../../harness/loopback.ts';
+import { serveThirdParty, type ThirdParty } from '../../fixtures/buyKillParent.ts';
+import { withSentinelWalletMutex } from '../../harness/sentinelWalletMutex.ts';
+import { createScenario, createTempDbFile, restartGraph, type Scenario } from '../../harness/world.ts';
+import { killProcessTree, spawnRailedChildAsync, watchProcessTree, type ProcessTreeExit } from '../../../rails/spawnRailedChild.ts';
+import { openDatabaseExclusively } from '../../../../src/utils/processLock.ts';
 
-const TS_NODE = ['-r', 'ts-node/register/transpile-only'];
 const ENTRY = 'test/realpath/triage/fixtures/deliberateLauncherEntry.ts';
-const FORWARD_SEAM = path.resolve(__dirname, 'launcherForwardSeam.cjs');
+const FORWARD_SEAM = path.resolve(import.meta.dirname, 'launcherForwardSeam.cjs');
 /** The chain every launcher world runs on (AUD-EXIT-044: the boot refuses base and arb). */
 const LAUNCHER_CHAIN = 'eth';
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
@@ -242,7 +241,12 @@ export async function withLauncher(
     // D-636: the boot refuses while this process holds the database open (see the file header).
     sc.graph.dbModule.closeDb();
     await withSentinelWalletMutex(async () => {
-        const child = spawnRailedChildAsync('node', [...TS_NODE, ENTRY, forwardPreload, LAUNCHER_CHAIN, sc.token, opts.amount], {
+        // The bot's preflight refuses a chain whose tip is over 300 s old, and the scenario's own blocks carry
+        // its fixed clock. One block at the real time is there before the bot can ask: since plan 26-10 the
+        // bot boots in under the 2 s after which the session mines its first block.
+        vi.setSystemTime(REAL_DATE_NOW());
+        node.mine({ include: [] });
+        const child = spawnRailedChildAsync(process.execPath, [ENTRY, forwardPreload, LAUNCHER_CHAIN, sc.token, opts.amount], {
             envOverrides: {
                 DB_PATH: file,
                 ENABLED_CHAINS: LAUNCHER_CHAIN,

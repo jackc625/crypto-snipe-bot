@@ -21,7 +21,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { spawnRailedChild, type CliResult } from '../rails/spawnRailedChild';
+import { spawnRailedChild, type CliResult } from '../rails/spawnRailedChild.ts';
 
 const FIXTURE = 'test/integration/fixtures/startupFailureChild.ts';
 const CHILD_TIMEOUT_MS = 110_000;
@@ -40,7 +40,7 @@ function run(mode: 'async-reject' | 'sync-throw' | 'default-async'): CliResult {
     // Plan 24-31 (D-636): runMain's older-build lock folder and the database it probes (a file name that does not exist).
     const checksDir = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-main-startup-checks-'));
     lockDirs.push(checksDir);
-    return spawnRailedChild(process.execPath, ['-r', 'ts-node/register/transpile-only', FIXTURE, lockDir, mode, checksDir, path.join(checksDir, 'absent.db')], {
+    return spawnRailedChild(process.execPath, [FIXTURE, lockDir, mode, checksDir, path.join(checksDir, 'absent.db')], {
         timeoutMs: CHILD_TIMEOUT_MS,
         withVitestEnv: false,
     });

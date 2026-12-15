@@ -37,16 +37,15 @@ import { describe, expect, it, onTestFailed } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
-import { harnessState } from '../harness/chain';
-import { knownBug } from '../harness/knownBug';
+import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild.ts';
+import { harnessState } from '../harness/chain.ts';
+import { knownBug } from '../harness/knownBug.ts';
 
-// One railed child that loads ts-node, the env loader, the logger and src/config. The explicit limit is headroom for a child
+// One railed node child that loads the env loader, the logger and src/config. The explicit limit is headroom for a child
 // process on a loaded machine (measured times are in the plan summary).
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 120_000;
 const FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'logLevelOrder.ts');
-const TS_NODE_BIN = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 
 let caseCounter = 0;
@@ -85,7 +84,7 @@ describe('AUD-DB-005: LOG_LEVEL in .env is never applied, because the logger is 
         fs.writeFileSync(path.join(cwd, '.env'), 'LOG_LEVEL=debug\nFAKE_ENV_PROBE_KEY=from-fake-env-file\n');
 
         const ledgerRunId = newCaseId('order');
-        const r = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE], {
+        const r = spawnRailedChild(process.execPath, [FIXTURE], {
             cwd,
             withVitestEnv: false,
             ledgerRunId,

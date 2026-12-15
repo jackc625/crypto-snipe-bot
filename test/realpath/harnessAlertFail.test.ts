@@ -7,9 +7,9 @@
 // teardown clears a failing channel left behind.
 
 import { describe, expect, it } from 'vitest';
-import { failAlerts, recordedAlerts } from './harness/capture';
-import { harnessState } from './harness/chain';
-import { sendChainAlert, sendCtxAlert, sendTelegramAlert } from '../../src/utils/notifier';
+import { failAlerts, recordedAlerts } from './harness/capture.ts';
+import { harnessState } from './harness/chain.ts';
+import { sendChainAlert, sendCtxAlert, sendTelegramAlert } from '../../src/utils/notifier.ts';
 
 const ctx = { chain: { name: 'eth', displayName: '[ETH]' } } as never;
 

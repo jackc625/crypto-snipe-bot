@@ -5,13 +5,13 @@
 //                      continue, D-14, D-39).
 // POST /:name/start -- re-adds chain to active set and resumes them (onRestart).
 
-import { Router, Request, Response } from 'express';
-import type { ChainContext } from '../../chainRegistry';
-import { exitConfig } from '../../exitEngine';
-import { getRiskLimits } from '../../riskManager';
-import { broadcast } from '../ws/broadcaster';
-import { logger } from '../../utils/logger';
-import { isChainStopped, markChainStarted, markChainStopped } from '../../chainStop';
+import { Router, type Request, type Response } from 'express';
+import type { ChainContext } from '../../chainRegistry.ts';
+import { exitConfig } from '../../exitEngine.ts';
+import { getRiskLimits } from '../../riskManager.ts';
+import { broadcast } from '../ws/broadcaster.ts';
+import { logger } from '../../utils/logger.ts';
+import { isChainStopped, markChainStarted, markChainStopped } from '../../chainStop.ts';
 
 const log = logger.child({ module: 'api:chains' });
 

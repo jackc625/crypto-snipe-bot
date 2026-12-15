@@ -1,16 +1,23 @@
 {
-  "compilerOptions": {
-    "target": "ES2022",
-    "module": "commonjs",
-    "esModuleInterop": true,
-    "moduleResolution": "node",
-    "outDir": "dist",
-    "isolatedModules": true,
-    "forceConsistentCasingInFileNames": true,
-    "strict": true,
-    "skipLibCheck": true,
-    "resolveJsonModule": true,
-    "types": ["node"]
-  },
-  "include": ["src/**/*"]
+    "compilerOptions": {
+        "target": "ES2022",
+        "lib": ["ES2022"],
+        "module": "nodenext",
+        "moduleResolution": "nodenext",
+        "strict": true,
+        "verbatimModuleSyntax": true,
+        "erasableSyntaxOnly": true,
+        "allowImportingTsExtensions": true,
+        "noEmit": true,
+        "resolveJsonModule": true,
+        "skipLibCheck": true,
+        "forceConsistentCasingInFileNames": true,
+        "types": ["node"],
+        // D-16: two copies of ethers load at run time, the ES module build (the bot) and the CommonJS build
+        // (the Flashbots library), and their classes' #private members make the two sets of typings
+        // incompatible. This gives the type checker one set for both. Node ignores it: run time is unchanged.
+        // Remove it in Phase 29 (DEPS-05), when the Flashbots library and the second copy go.
+        "paths": { "ethers": ["./node_modules/ethers/lib.esm/index.d.ts"] }
+    },
+    "include": ["src", "test", "scripts", "vitest.config.ts"]
 }

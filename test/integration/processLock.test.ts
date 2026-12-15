@@ -11,9 +11,9 @@ import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { killProcessTree, readSentinels, REPO_ROOT, spawnRailedChild, spawnRailedChildAsync, type SpawnRailedOptions } from '../rails/spawnRailedChild';
-import { defaultLockDir, tryAcquireThenRelease } from '../../src/utils/processLock';
-import { loadRepoModules, modulesExporting, reachable } from '../helpers/sourceGraph';
+import { killProcessTree, readSentinels, REPO_ROOT, spawnRailedChild, spawnRailedChildAsync, type SpawnRailedOptions } from '../rails/spawnRailedChild.ts';
+import { defaultLockDir, tryAcquireThenRelease } from '../../src/utils/processLock.ts';
+import { loadRepoModules, modulesExporting, reachable } from '../helpers/sourceGraph.ts';
 
 const TEST_TIMEOUT_MS = 120_000;
 const LONG_TEST_TIMEOUT_MS = 300_000;
@@ -40,7 +40,7 @@ class Proc {
     private buffered = '';
 
     constructor(args: string[], opts: SpawnRailedOptions = {}) {
-        const child = spawnRailedChildAsync(process.execPath, ['-r', 'ts-node/register/transpile-only', FIXTURE, ...args], { timeoutMs: 110_000, ...opts });
+        const child = spawnRailedChildAsync(process.execPath, [FIXTURE, ...args], { timeoutMs: 110_000, ...opts });
         this.pid = child.pid as number;
         child.stdout?.on('data', (chunk: Buffer) => {
             this.buffered += chunk.toString('utf8');
@@ -230,11 +230,13 @@ describe('SAFE-04 single-instance process lock (real holder processes)', () => {
 
             const scripts: string[][] = [['scripts/preflight.ts'], ['scripts/pause.ts', '--reason', 'lock-test'], ['scripts/resume.ts']];
             for (const script of scripts) {
-                const r = spawnRailedChild('npx', ['ts-node', ...script], { homeOverride: home, timeoutMs: 110_000 });
+                const r = spawnRailedChild(process.execPath, script, { homeOverride: home, timeoutMs: 110_000 });
                 const output = `${r.stdout}${r.stderr}`;
                 expect(r.status, `${script[0]}: ${output}`).not.toBeNull();
                 if (script[0] === 'scripts/preflight.ts') {
                     expect(r.status, script[0]).toBeLessThan(2);
+                    // It reached its report: the exit code alone would also fit a child that ran nothing.
+                    expect(output).toMatch(/\b(PASS|FAIL)\s+\w/);
                 } else {
                     // The holder runs no dashboard, so pause and resume take their defined
                     // "could not reach the dashboard" path (exit 2).

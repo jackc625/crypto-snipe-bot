@@ -46,13 +46,13 @@
 import { describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
 import { Interface, getAddress } from 'ethers';
-import { loadRepoModules } from '../../helpers/sourceGraph';
-import { revertReason, type Submitted } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepUntil, stepUntilTrue } from '../harness/world';
-import { incomingHolder, stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell';
-import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock';
+import { loadRepoModules } from '../../helpers/sourceGraph.ts';
+import { revertReason, type Submitted } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepUntil, stepUntilTrue } from '../harness/world.ts';
+import { incomingHolder, stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock.ts';
 
 const ERC20 = new Interface(['function approve(address spender, uint256 amount) returns (bool)']);
 const ROUTER = new Interface([
@@ -92,7 +92,7 @@ describe('AUD-BUY-007: the dead simulateSell signs a real approve of the whole b
         { timeout: 60_000 },
         async (ctx) => {
             const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-            const { CONFIG } = await import('../../../src/config');
+            const { CONFIG } = await import('../../../src/config.ts');
             // The ETH scenario's V2 router is the legacy CONFIG.routerAddress simulateSell uses.
             expect(getAddress(sc.dex.routerAddress)).toBe(getAddress(CONFIG.routerAddress));
             expect(getAddress(sc.weth)).toBe(getAddress(CONFIG.wethAddress));
@@ -145,7 +145,7 @@ describe('AUD-BUY-007: the dead simulateSell signs a real approve of the whole b
             const fromLog = recordedLogs().length;
             const fromCall = sc.node.callLog.length;
             // The graph's own module instance (loadGraph reset the registry, then imported the graph).
-            const tokenSafety = (await import('../../../src/utils/tokenSafety')) as unknown as Record<string, unknown>;
+            const tokenSafety = (await import('../../../src/utils/tokenSafety.ts')) as unknown as Record<string, unknown>;
             const simulateSell = tokenSafety.simulateSell as SimulateSell | undefined;
             let settled = false;
             let returned: boolean | undefined;
@@ -212,7 +212,7 @@ describe('AUD-BUY-007: the dead simulateSell signs a real approve of the whole b
             for (const e of mod.exports) if (NAMES.has(e)) declarations.push(`${mod.file}:export ${e}`);
         }
         // The graph's own module instance agrees (what the realpath graph would call).
-        const tokenSafety = (await import('../../../src/utils/tokenSafety')) as unknown as Record<string, unknown>;
+        const tokenSafety = (await import('../../../src/utils/tokenSafety.ts')) as unknown as Record<string, unknown>;
         const exported = Object.keys(tokenSafety).filter((k) => NAMES.has(k));
         // closes-finding: AUD-BUY-007
         fixedBug(ctx, 'AUD-BUY-007', {

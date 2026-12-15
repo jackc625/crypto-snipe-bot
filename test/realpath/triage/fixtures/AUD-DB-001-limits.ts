@@ -21,12 +21,12 @@
 //   passed that rule and every rule after it.
 // - openPosition / nearTotalLoss: database states built only by the real buy and sell paths.
 
-import { restartGraph, stepUntilTrue, type Scenario } from '../../harness/world';
-import { heldPosition, type HeldPosition } from './AUD-API-001-dashboard-sell';
-import { canSnipeNow, tradeRows, type RiskCheckResult } from './AUD-DB-002-risk';
-import { foreignTrade, landNextSell } from './AUD-EXIT-001-sell-path';
-import { buyRow } from './AUD-EXIT-002-position';
-import { settleAntiRugArming } from './AUD-TX-002-lock';
+import { restartGraph, stepUntilTrue, type Scenario } from '../../harness/world.ts';
+import { heldPosition, type HeldPosition } from './AUD-API-001-dashboard-sell.ts';
+import { canSnipeNow, tradeRows, type RiskCheckResult } from './AUD-DB-002-risk.ts';
+import { foreignTrade, landNextSell } from './AUD-EXIT-001-sell-path.ts';
+import { buyRow } from './AUD-EXIT-002-position.ts';
+import { settleAntiRugArming } from './AUD-TX-002-lock.ts';
 
 export type LoadOutcome = { loaded: true; result: RiskCheckResult } | { loaded: false; error: string };
 
@@ -36,7 +36,7 @@ export type RiskRuleReason = (typeof RISK_RULE_REASONS)[number];
 
 async function closeLeakedConnection(): Promise<void> {
     try {
-        const m = await import('../../../../src/utils/db');
+        const m = await import('../../../../src/utils/db.ts');
         if (m.db.open) m.closeDb();
     } catch {
         // The database module itself did not load, so it opened nothing.

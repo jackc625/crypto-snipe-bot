@@ -18,7 +18,7 @@
 // Usage (Node 26 or newer, .nvmrc):
 //   npm run recordings:update -- <vitest filters...>     e.g. test/realpath/scenarios/flashbots-v2.test.ts -t flashbots-v2-partial
 //   npm run recordings:update -- --all                   every realpath recording
-//   node node_modules/ts-node/dist/bin.js scripts/update-recordings.ts --self-test
+//   node scripts/update-recordings.ts --self-test
 //       every rule below with a fake Vitest run on temp folders; never starts Vitest, never touches
 //       test/realpath/recordings/
 // It refuses when CI is set (compareRecording also refuses to write under CI), and refuses an empty
@@ -32,21 +32,18 @@
 // committed recording is a behavior change: commit it as a behavior: commit citing a register ID
 // (D-18), which the plan 23-25 commit check enforces.
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('update-recordings', { exitCode: 2 });
-
+import './lib/requireNodeFloor.ts';
 import { spawnSync } from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { scanRepoRecordings } from '../test/realpath/recordingsScan';
+import { scanRepoRecordings } from '../test/realpath/recordingsScan.ts';
 
 const SWITCH = 'VITEST_CSB_UPDATE_RECORDINGS';
 /** Must equal UPDATE_TOKEN_PREFIX in test/realpath/harness/serializer.ts (recordingsGuard.test.ts checks). */
 const UPDATE_TOKEN_PREFIX = 'csb-recordings-update-';
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const VITEST_BIN = path.join(REPO_ROOT, 'node_modules', 'vitest', 'vitest.mjs');
 
 export interface VitestRun {
@@ -435,4 +432,4 @@ function main(argv: string[]): number {
     return runUpdate(argv, realDeps());
 }
 
-if (require.main === module) process.exit(main(process.argv.slice(2)));
+if (import.meta.main) process.exit(main(process.argv.slice(2)));

@@ -12,15 +12,14 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { isBuiltin } from 'node:module';
 import * as ts from 'typescript';
-import { killProcessTree, readSentinels, spawnRailedChild, spawnRailedChildAsync } from '../rails/spawnRailedChild';
-import { consoleCallCount, loadRepoModules, moduleExporting, resolveSpecifier, type RepoModule } from '../helpers/sourceGraph';
-import { runMain } from '../../src/main';
-import { acquireProcessLock, tryAcquireThenRelease } from '../../src/utils/processLock';
+import { killProcessTree, readSentinels, spawnRailedChild, spawnRailedChildAsync } from '../rails/spawnRailedChild.ts';
+import { consoleCallCount, loadRepoModules, moduleExporting, resolveSpecifier, type RepoModule } from '../helpers/sourceGraph.ts';
+import { runMain } from '../../src/main.ts';
+import { acquireProcessLock, tryAcquireThenRelease } from '../../src/utils/processLock.ts';
 
 const CHILD_TEST_TIMEOUT_MS = 120_000;
 const FIXTURE = 'test/integration/fixtures/lockHolder.ts';
-const TS_NODE = ['-r', 'ts-node/register/transpile-only'];
-const CHILD_ARGS = [...TS_NODE, FIXTURE];
+const CHILD_ARGS = [FIXTURE];
 const PIN = Symbol.for('crypto-snipe-bot.processLock');
 
 const KEY = readSentinels().PRIVATE_KEY;
@@ -75,7 +74,7 @@ interface LoadRecord {
 /** The repo modules a railed child loads with `file`, besides the probe and the rails themselves. */
 function loadedWith(file: string): { status: number | null; output: string; loaded: LoadRecord['loaded'] } {
     const out = path.join(tempDir(), 'loaded.json');
-    const r = spawnRailedChild(process.execPath, [...TS_NODE, PROBE, out, file], { timeoutMs: 110_000 });
+    const r = spawnRailedChild(process.execPath, [PROBE, out, file], { timeoutMs: 110_000 });
     const output = r.stdout + r.stderr;
     const loaded = fs.existsSync(out) ? (JSON.parse(fs.readFileSync(out, 'utf8')) as LoadRecord).loaded : [];
     return { status: r.status, output, loaded: loaded.filter((m) => m.file !== PROBE && !m.file.startsWith('test/rails/')) };
@@ -241,29 +240,38 @@ describe('SAFE-04 boot entry', () => {
             // loader it calls (the module exporting loadEnvOnce).
             const envEntry = legacyLogOrderLoader(mods);
             const envLoader = moduleExporting(mods, 'loadEnvOnce');
+            // Plan 26-03 (R13, AC-28 with D-17 item 4): the bot's Node floor, checked when it loads.
+            const nodeFloor = moduleExporting(mods, 'BOT_NODE_FLOOR');
 
-            // The first statement is a side-effect-only import of the legacy-log-order env entry module.
-            const first = entry.sf.statements[0];
-            expect(ts.isImportDeclaration(first), first.getText(entry.sf)).toBe(true);
-            const decl = first as ts.ImportDeclaration;
-            expect(decl.importClause, first.getText(entry.sf)).toBeUndefined();
-            expect(resolveSpecifier(entry.file, (decl.moduleSpecifier as ts.StringLiteral).text), first.getText(entry.sf)).toBe(envEntry.file);
+            // The first two statements are side-effect-only imports: the Node floor, then the
+            // legacy-log-order env entry module.
+            const firstTwo = entry.sf.statements.slice(0, 2).map((s) => {
+                expect(ts.isImportDeclaration(s), s.getText(entry.sf)).toBe(true);
+                const decl = s as ts.ImportDeclaration;
+                expect(decl.importClause, s.getText(entry.sf)).toBeUndefined();
+                return resolveSpecifier(entry.file, (decl.moduleSpecifier as ts.StringLiteral).text);
+            });
+            expect(firstTwo).toEqual([nodeFloor.file, envEntry.file]);
 
-            // A real load of the boot entry brings in exactly the lock and the env loader (its entry
-            // module and the loader itself): no config, database, notifier or logger, and not the bot.
+            // A real load of the boot entry brings in exactly the Node floor, the lock and the env loader
+            // (its entry module and the loader itself): no config, database, notifier or logger, and not
+            // the bot. The record is in load order: the floor first, then the env loader, then the lock.
             const run = loadedWith(entry.file);
             expect(run.status, run.output).toBe(0);
-            expect(run.loaded.map((m) => m.file).sort()).toEqual([entry.file, lock.file, envEntry.file, envLoader.file].sort());
+            expect(run.loaded.map((m) => m.file)).toEqual([entry.file, nodeFloor.file, envEntry.file, envLoader.file, lock.file]);
 
             // Only a start of the program reaches startBot, so where the bot is loaded is checked
-            // on the parsed entry: its one require() is inside the function given as startBot, and
-            // it names the module that exports startMultiChainBot.
-            const requires: ts.CallExpression[] = [];
+            // on the parsed entry: its one import() is inside the function given as startBot, and
+            // it names the module that exports startMultiChainBot. It has no require() to load with.
+            const dynamicImports: ts.CallExpression[] = [];
+            const requires: string[] = [];
             walk(entry.sf, (n) => {
-                if (isIdentifierCall(n, 'require')) requires.push(n);
+                if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword) dynamicImports.push(n);
+                if (ts.isIdentifier(n) && (n.text === 'require' || n.text === 'createRequire')) requires.push(n.getText(entry.sf));
             });
-            expect(requires.map((c) => resolveSpecifier(entry.file, (c.arguments[0] as ts.StringLiteral).text))).toEqual([bot.file]);
-            let scope: ts.Node = requires[0];
+            expect(requires).toEqual([]);
+            expect(dynamicImports.map((c) => resolveSpecifier(entry.file, (c.arguments[0] as ts.StringLiteral).text))).toEqual([bot.file]);
+            let scope: ts.Node = dynamicImports[0];
             while (!ts.isArrowFunction(scope) && !ts.isFunctionExpression(scope)) scope = scope.parent;
             const property = scope.parent;
             expect(ts.isPropertyAssignment(property) && property.name.getText(entry.sf)).toBe('startBot');
@@ -274,7 +282,7 @@ describe('SAFE-04 boot entry', () => {
     // A direct start is the one thing this cannot run (it would start the program), so the bot
     // module, found by the symbol it exports, is checked as parsed.
     it(
-        '(5) src/bot.ts: the first statement is the direct-entry guard and require.main refuses',
+        '(5) src/bot.ts: the first statement is the direct-entry guard and import.meta.main refuses',
         () => {
             const mods = src();
             const bot = moduleExporting(mods, 'startMultiChainBot');
@@ -289,9 +297,9 @@ describe('SAFE-04 boot entry', () => {
             expect(decl.importClause, first.getText(sf)).toBeUndefined();
             expect(resolveSpecifier(bot.file, (decl.moduleSpecifier as ts.StringLiteral).text), first.getText(sf)).toBe(guard.file);
 
-            // One require.main block: it ends the process with 1, names the boot entry to use, and
+            // One import.meta.main block: it ends the process with 1, names the boot entry to use, and
             // never starts the bot.
-            const blocks = sf.statements.filter((s): s is ts.IfStatement => ts.isIfStatement(s) && s.expression.getText(sf) === 'require.main === module');
+            const blocks = sf.statements.filter((s): s is ts.IfStatement => ts.isIfStatement(s) && s.expression.getText(sf) === 'import.meta.main');
             expect(blocks).toHaveLength(1);
             const calls: string[] = [];
             const strings: string[] = [];

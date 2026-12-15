@@ -25,10 +25,10 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue } from '../harness/world';
-import { listen, opLogged } from './fixtures/AUD-EXIT-002-position';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue } from '../harness/world.ts';
+import { listen, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 
 describe('AUD-TX-034: a reconnect socket that closes before #finishAttempt leaves the owner up on a dead socket', () => {
     it(

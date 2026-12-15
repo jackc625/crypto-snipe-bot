@@ -21,9 +21,9 @@ import * as os from 'os';
 import * as path from 'path';
 import { builtinModules, createRequire } from 'module';
 import * as ts from 'typescript';
-import vitestConfig from '../../../vitest.config';
-import forkRehearsalConfig from '../../rails/vitest.fork-rehearsal.config';
-import { REPO_ROOT } from '../../rails/spawnRailedChild';
+import vitestConfig from '../../../vitest.config.ts';
+import forkRehearsalConfig from '../../rails/vitest.fork-rehearsal.config.ts';
+import { REPO_ROOT } from '../../rails/spawnRailedChild.ts';
 
 const req = createRequire(import.meta.url);
 const FORK_SHELL_KEYS = (req('../../rails/core.cjs') as { FORK_SHELL_KEYS: readonly string[] }).FORK_SHELL_KEYS;

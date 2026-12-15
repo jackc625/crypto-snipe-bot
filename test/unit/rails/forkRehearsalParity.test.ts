@@ -7,8 +7,8 @@
 // only Hardhat.
 
 import { describe, it, expect } from 'vitest';
-import mainConfig from '../../../vitest.config';
-import rehearsalConfig from '../../rails/vitest.fork-rehearsal.config';
+import mainConfig from '../../../vitest.config.ts';
+import rehearsalConfig from '../../rails/vitest.fork-rehearsal.config.ts';
 
 interface ProjectTest {
     name?: string;

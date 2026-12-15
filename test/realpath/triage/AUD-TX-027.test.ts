@@ -31,10 +31,10 @@
 
 import { describe, it, expect } from 'vitest';
 import { Interface, Transaction, parseEther } from 'ethers';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
-import { encodeResult } from '../harness/chain';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { encodeResult } from '../harness/chain.ts';
 
 const GWEI = 1_000_000_000n;
 const BASE_FEE = 20n * GWEI;
@@ -72,9 +72,9 @@ describe('AUD-TX-027: one gas basis, the chain maxGasLimit (OD-72, D-18)', () =>
         const { node, wallet } = sc;
         sc.node.mine({ include: [], baseFeePerGas: BASE_FEE });
         await stepFor(1_000);
-        const reconciliation = await import('../../../src/utils/mevStrategies/reconciliation');
-        const txManager = await import('../../../src/utils/txManager');
-        const nonceAuthority = await import('../../../src/utils/nonceAuthority');
+        const reconciliation = await import('../../../src/utils/mevStrategies/reconciliation.ts');
+        const txManager = await import('../../../src/utils/txManager.ts');
+        const nonceAuthority = await import('../../../src/utils/nonceAuthority.ts');
         const maxGasLimit = sc.ctx.chain.gas.maxGasLimit;
         expect(maxGasLimit).toBe(300_000n);
         // A live pair, so the swap simulates as it would on a real launch (no listener: no snipe).

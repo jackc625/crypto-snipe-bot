@@ -5,35 +5,37 @@
 // folder (fixtures/tempRepo.ts) and DB_PATH its data/bot.db.
 //
 // argv: the script's own arguments (for example --backup-root <folder>). It runs scripts/db-upgrade.ts
-// exactly as `npm run db:upgrade -- <args>` does (requiring it runs main(), which ends the process
-// with its own exit code) and, from the 'exit' event, prints the repo modules the run loaded:
+// exactly as `npm run db:upgrade -- <args>` does (it loads the script and calls its runCli(), which ends
+// the process with its own exit code) and, from the 'exit' event, prints the repo modules the run loaded:
 //   LOADED ["scripts/db-upgrade.ts", "src/utils/dbSchema.ts", ...]
-// (require.cache, repo-relative, node_modules left out), so the test can show it never loads
-// src/utils/db.ts.
+//   EVALUATED ["src/env/loadEnv.ts", ...]
+// LOADED is every repo module Node loaded (node_modules left out), so the test can show it never
+// loads src/utils/db.ts. Node loads the script's whole import graph before it runs any of it, so
+// EVALUATED lists the ones that had started to run by the exit: what a refusal let run. Both come from
+// test/helpers/recordLoads.ts.
 
 import * as fs from 'node:fs';
-import * as path from 'node:path';
+import { recordEvaluations, recordLoads, repoLoads } from '../../helpers/recordLoads.ts';
 
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
-const preloaded = new Set(Object.keys(require.cache));
+const loads = recordLoads();
+const evaluated = recordEvaluations(loads);
 
 process.on('exit', () => {
-    const loaded: string[] = [];
-    for (const file of Object.keys(require.cache)) {
-        if (preloaded.has(file)) continue;
-        const rel = path.relative(REPO_ROOT, file);
-        if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) continue;
-        const parts = rel.split(path.sep);
-        if (parts.includes('node_modules')) continue;
-        loaded.push(parts.join('/'));
-    }
-    loaded.sort();
-    fs.writeSync(1, `\nLOADED ${JSON.stringify(loaded)}\n`);
+    fs.writeSync(1, `\nLOADED ${JSON.stringify(repoLoads(loads).sort())}\n`);
+    fs.writeSync(1, `EVALUATED ${JSON.stringify(evaluated().sort())}\n`);
 });
 
 if (process.env.VITEST) {
     fs.writeSync(1, 'FIXTURE_SETUP_ERROR VITEST is set: this child runs the script as the operator would\n');
     process.exit(3);
 }
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-require('../../../scripts/db-upgrade');
+
+async function run(): Promise<void> {
+    const { runCli } = await import('../../../scripts/db-upgrade.ts');
+    runCli();
+}
+
+void run().catch((e) => {
+    console.error(e);
+    process.exit(1);
+});

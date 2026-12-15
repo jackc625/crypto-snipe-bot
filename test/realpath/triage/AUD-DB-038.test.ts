@@ -27,13 +27,12 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
-import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
-import { harnessState } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { newCaseId } from './fixtures/crashRun';
+import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild.ts';
+import { harnessState } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { newCaseId } from './fixtures/crashRun.ts';
 
 const FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'dbProbeChild.ts');
-const TS_NODE_BIN = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
 const CHILD_TIMEOUT_MS = 60_000;
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 
@@ -63,7 +62,7 @@ function expectRailed(runId: string): void {
 
 function runChild(args: string[], label: string): CliResult {
     const runId = newCaseId('db-038', label);
-    const r = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE, ...args], { ledgerRunId: runId, timeoutMs: CHILD_TIMEOUT_MS });
+    const r = spawnRailedChild(process.execPath, [FIXTURE, ...args], { ledgerRunId: runId, timeoutMs: CHILD_TIMEOUT_MS });
     onTestFailed(() => console.error(`[AUD-DB-038 ${label}] status ${String(r.status)}\n${r.stdout}\n--- stderr ---\n${r.stderr.slice(-4000)}`));
     expect(r.status, `${label}: the child finished cleanly`).toBe(0);
     expectRailed(runId);

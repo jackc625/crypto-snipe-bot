@@ -21,7 +21,7 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { ethers } from 'ethers';
-import { pinFork, recordForkResult, validateForkFixture } from './forkResults';
+import { pinFork, recordForkResult, validateForkFixture } from './forkResults.ts';
 import {
     WETH,
     V2_FACTORY,
@@ -50,7 +50,7 @@ import {
     sendAndWait,
     evmSnapshot,
     evmRevert,
-} from './forkKit';
+} from './forkKit.ts';
 
 const PROBE = ETH_SNIPE_AMOUNT_WEI; // today's probe: the snipe amount's wei used as raw token units
 const DROPS = [0.75, 0.5];

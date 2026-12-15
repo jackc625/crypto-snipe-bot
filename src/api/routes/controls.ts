@@ -3,23 +3,23 @@
 // Force sell triggers market sell for a specific position.
 // Emergency sell triggers market sell for ALL open positions.
 
-import { Router, Request, Response } from 'express';
-import type { ChainContext, DexConfig } from '../../chainRegistry';
-import { db, getPauseState, setPauseState, clearPauseState, forceWalCheckpoint } from '../../utils/db';
-import { clearAllTimersForToken } from '../../utils/exitManager';
-import { executeFullSell, type FullSellReport } from '../../exitEngine';
-import { getEmergencyJob, getRunningEmergencyJob, startEmergencyJob } from '../emergencyJob';
-import { positionDexUnresolved, storedPositionDex } from '../../utils/positionDex';
-import { tradeRef } from '../../utils/positionRef';
-import { logger } from '../../utils/logger';
+import { Router, type Request, type Response } from 'express';
+import type { ChainContext, DexConfig } from '../../chainRegistry.ts';
+import { db, getPauseState, setPauseState, clearPauseState, forceWalCheckpoint } from '../../utils/db.ts';
+import { clearAllTimersForToken } from '../../utils/exitManager.ts';
+import { executeFullSell, type FullSellReport } from '../../exitEngine.ts';
+import { getEmergencyJob, getRunningEmergencyJob, startEmergencyJob } from '../emergencyJob.ts';
+import { positionDexUnresolved, storedPositionDex } from '../../utils/positionDex.ts';
+import { tradeRef } from '../../utils/positionRef.ts';
+import { logger } from '../../utils/logger.ts';
 // Phase 20 / Plan 20-05 / OPS-LIVE-09 — re-uses the shared sanitizer (already
 // strips control chars + markdown specials + clamps to 120 chars, satisfying
 // the plan's "max 200 chars + strip control chars" T-20 mitigation contract).
-import { sanitizeReason } from '../../utils/honeypot/sanitize';
+import { sanitizeReason } from '../../utils/honeypot/sanitize.ts';
 // Phase 20 / Plan 20-05 / OPS-LIVE-09 — fire-and-forget WS event so dashboard
 // banner (Plan 20-06) flips within one round-trip; banner reconciles via
 // GET /pause on reconnect.
-import { broadcast } from '../ws/broadcaster';
+import { broadcast } from '../ws/broadcaster.ts';
 
 const log = logger.child({ module: 'api:controls' });
 

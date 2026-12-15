@@ -23,13 +23,13 @@
 
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { harnessState } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, type Scenario } from '../harness/world';
-import { startOrReuse } from '../../../dashboard/src/lib/emergencyJob';
-import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
-import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
-import { callsOf, dashboardSource, functionNamed, nodesUnder, stringTextsUnder, variableInit } from './fixtures/AUD-DASH-012-dashboard-source';
+import { harnessState } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, type Scenario } from '../harness/world.ts';
+import { startOrReuse } from '../../../dashboard/src/lib/emergencyJob.ts';
+import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
+import { callsOf, dashboardSource, functionNamed, nodesUnder, stringTextsUnder, variableInit } from './fixtures/AUD-DASH-012-dashboard-source.ts';
 
 /** The message the database gives for the refused pause write. */
 const PAUSE_FAULT = 'test: the pause write is refused';

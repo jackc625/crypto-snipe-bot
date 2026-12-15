@@ -23,11 +23,11 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { harnessState } from './harness/chain';
-import { serveLoopback } from './harness/loopback';
-import { createScenario, createTempDbFile, type Scenario } from './harness/world';
-import { expectRailedLoopbackOnly, newCaseId } from './triage/fixtures/crashRun';
-import { childMarker, realNowMs, serveThirdParty, startBuyChild, untilReal } from './fixtures/buyKillParent';
+import { harnessState } from './harness/chain.ts';
+import { serveLoopback } from './harness/loopback.ts';
+import { createScenario, createTempDbFile, type Scenario } from './harness/world.ts';
+import { expectRailedLoopbackOnly, newCaseId } from './triage/fixtures/crashRun.ts';
+import { childMarker, realNowMs, serveThirdParty, startBuyChild, untilReal } from './fixtures/buyKillParent.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 const CONTRACT_CODE = '0x608060405234801561001057600080fd5b50600436106100365760003560e01c8063';

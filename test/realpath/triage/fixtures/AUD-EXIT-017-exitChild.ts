@@ -2,7 +2,7 @@
 // Phase 24 plan 24-03 Task 11 (R3, AC-16): the bot process that runs an exit and is KILLED in the
 // middle of it. Not a test file. Started only by test/realpath/triage/AUD-EXIT-017.test.ts through
 // spawnRailedChildAsync (the rails preload, the inert sentinel env, loopback-only network):
-//   node -r ts-node/register/transpile-only <this file>
+//   node <this file>
 //
 // It is the bot after a restart: it opens the real src/utils/db on DB_PATH (the parent's temp-file
 // database, checked to be inside the OS temp folder), builds the base chain context exactly as boot
@@ -46,10 +46,10 @@ async function main(): Promise<void> {
     if (!fs.existsSync(dbPath)) fail(2, `DB_PATH does not exist: ${JSON.stringify(dbPath)}`);
 
     // Imported only after the checks above: db.ts opens the file at import.
-    const db = await import('../../../../src/utils/db');
+    const db = await import('../../../../src/utils/db.ts');
     if (path.resolve(db.getDbFilePath()) !== path.resolve(dbPath)) fail(3, `src/utils/db opened ${db.getDbFilePath()}, not ${dbPath}`);
-    const bot = await import('../../../../src/bot');
-    const reg = await import('../../../../src/chainRegistry');
+    const bot = await import('../../../../src/bot.ts');
+    const reg = await import('../../../../src/chainRegistry.ts');
     const cfg = reg.buildChainRegistry().get('base');
     if (!cfg || !cfg.enabled) fail(3, 'the real registry has no enabled base chain');
     const ctx = reg.createChainContext(cfg);

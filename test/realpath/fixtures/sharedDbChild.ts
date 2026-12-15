@@ -1,8 +1,8 @@
 // test/realpath/fixtures/sharedDbChild.ts
 //
 // Phase 23 plan 23-27 (CHAR-01): a real second process on the test's database and chain. Not a
-// test file. Started only through runRailedChildToEnd (test/realpath/harness/loopback.ts) with
-// `-r ts-node/register/transpile-only`, so the rails preload is in place before any import.
+// test file. Started only through runRailedChildToEnd (test/realpath/harness/loopback.ts),
+// so the rails preload is in place before any import.
 //
 // It loads real ethers and the real src/utils/db, asks the provider at ETH_RPC_URL (the
 // harness loopback HTTP port) for the block number, writes one row through the real
@@ -45,7 +45,7 @@ async function main(): Promise<void> {
     provider.destroy();
 
     // Imported only after the checks above: db.ts opens and migrates the file at import.
-    const db = await import('../../../src/utils/db');
+    const db = await import('../../../src/utils/db.ts');
     if (path.resolve(db.getDbFilePath()) !== path.resolve(dbPath)) fail(3, `src/utils/db opened ${db.getDbFilePath()}, not ${dbPath}`);
     db.insertTrade.run({
         token: token.toLowerCase(),

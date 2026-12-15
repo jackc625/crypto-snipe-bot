@@ -7,7 +7,7 @@
 // same JSON are byte-identical (check with cmp).
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/render.ts \
+//   PATH="$N26:$PATH" node .planning/audit/tools/render.ts \
 //       [--root <register dir>] [--repo <git dir>] [--out <dir>]
 //   --root  register root (default .planning/audit)
 //   --out   output folder (default: the register root). Parallel audit plans
@@ -15,14 +15,11 @@
 //           22-29 render and commit the canonical files.
 // Exit 0 written, 1 a register file is unreadable (run check.ts), 2 crash/usage.
 
-import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
-
-assertNodeFloor('render', { exitCode: 2 });
-
+import '../../../scripts/lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
-    Io,
+    type Io,
     consoleIo,
     UsageError,
     parseArgs,
@@ -40,9 +37,9 @@ import {
     RUBRIC,
     CAPITAL_TEXT,
     LIFECYCLE_TEXT,
-    RegFile,
-    Slice,
-} from './lib';
+    type RegFile,
+    type Slice,
+} from './lib.ts';
 
 const SPEC = { root: 'string', repo: 'string', out: 'string', help: 'bool' } as const;
 
@@ -507,6 +504,6 @@ export function run(argv: string[], io: Io = consoleIo): number {
     }
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     process.exitCode = run(process.argv.slice(2));
 }

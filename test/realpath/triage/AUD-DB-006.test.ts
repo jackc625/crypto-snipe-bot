@@ -62,17 +62,16 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
-import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
-import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema';
-import { harnessState } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
+import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild.ts';
+import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema.ts';
+import { harnessState } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
 
-// Each test starts one railed child that loads ts-node. The explicit limit is headroom for a child
+// Each test starts one railed node child. The explicit limit is headroom for a child
 // process on a loaded machine (measured times are in the plan summary).
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 120_000;
 const FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'dbImportWrites.ts');
-const TS_NODE_BIN = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 
 interface WriteSeen {
@@ -170,7 +169,7 @@ function measureChild(mode: 'import' | 'pragmas-only'): { seen: WriteSeen; run: 
         const hashBefore = mainPlusWalHash(file);
 
         const ledgerRunId = newCaseId(mode);
-        const run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE, mode], {
+        const run = spawnRailedChild(process.execPath, [FIXTURE, mode], {
             cwd,
             withVitestEnv: false,
             envOverrides: { DB_PATH: file },

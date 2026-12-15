@@ -23,8 +23,8 @@
 // pool's Burn and Collect logs are the ones the anti-rug subscription watches for a V3 position.
 
 import { Interface, Wallet, ZeroAddress, ethers } from 'ethers';
-import { encodeResult } from '../../harness/chain';
-import type { Scenario } from '../../harness/world';
+import { encodeResult } from '../../harness/chain.ts';
+import type { Scenario } from '../../harness/world.ts';
 
 /** The scenario's NonfungiblePositionManager on ETH Uniswap V3 (the launch minted through it). */
 const ETH_V3_NPM = '0xC36442b4a4522E871399CD717aBDD847Ab11FE88';

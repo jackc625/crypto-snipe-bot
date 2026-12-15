@@ -79,26 +79,26 @@
 
 import { Contract, WebSocketProvider } from 'ethers';
 import type { Log } from 'ethers';
-import type { ChainContext, DexConfig } from '../chainRegistry';
-import { PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC, POOL_BURN_TOPIC, POOL_COLLECT_TOPIC, rugEventIdOf } from './events';
-import { loadLpBaseline, type LpBaselineReading } from './lpBaseline';
-import { asTradeId, positionKey, positionLabel, positionLogFields, type PositionRef } from '../utils/positionRef';
-import { isAddressAllowlisted } from './allowlist';
-import type { LpBaselineRow, RugEvaluation, RugSignals } from './types';
-import { PAIR_ABI, V3_POOL_ABI, V3_QUOTER_V2_ABI, ERC20_ABI } from '../utils/abis';
-import { logger } from '../utils/logger';
-import { dispatchAntiRugExit, type AntiRugDispatchOutcome } from './exitTrigger';
+import type { ChainContext, DexConfig } from '../chainRegistry.ts';
+import { PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC, POOL_BURN_TOPIC, POOL_COLLECT_TOPIC, rugEventIdOf } from './events.ts';
+import { loadLpBaseline, type LpBaselineReading } from './lpBaseline.ts';
+import { asTradeId, positionKey, positionLabel, positionLogFields, type PositionRef } from '../utils/positionRef.ts';
+import { isAddressAllowlisted } from './allowlist.ts';
+import type { LpBaselineRow, RugEvaluation, RugSignals } from './types.ts';
+import { PAIR_ABI, V3_POOL_ABI, V3_QUOTER_V2_ABI, ERC20_ABI } from '../utils/abis.ts';
+import { logger } from '../utils/logger.ts';
+import { dispatchAntiRugExit, type AntiRugDispatchOutcome } from './exitTrigger.ts';
 // Plan 19-04c — WS lifecycle dependencies (heartbeat + reconnect + backfill
 // + HTTP polling fallback + tiered D-VIS-WS-HEALTH alerts).
-import { sendCtxAlert } from '../utils/notifier';
-import { broadcast } from '../api/ws/broadcaster';
-import type { ChainWsOwner, WsLifecycleEvent, WsSubscriber } from '../utils/provider';
-import { setAntiRugHealthSource, type AntiRugHealthState } from './health';
-import { upsertChainState, getChainState, setAntirugDryRunStarted } from '../utils/db';
-import { chunkRanges, getLogsChunked } from '../utils/logRange';
-import { withinRpcTimeout } from '../utils/boundedRequest';
-import { EPOCH } from '../guards/epoch';
-import { registerSingleton } from '../guards/singleton';
+import { sendCtxAlert } from '../utils/notifier.ts';
+import { broadcast } from '../api/ws/broadcaster.ts';
+import type { ChainWsOwner, WsLifecycleEvent, WsSubscriber } from '../utils/provider.ts';
+import { setAntiRugHealthSource, type AntiRugHealthState } from './health.ts';
+import { upsertChainState, getChainState, setAntirugDryRunStarted } from '../utils/db.ts';
+import { chunkRanges, getLogsChunked } from '../utils/logRange.ts';
+import { withinRpcTimeout } from '../utils/boundedRequest.ts';
+import { EPOCH } from '../guards/epoch.ts';
+import { registerSingleton } from '../guards/singleton.ts';
 // Plan 25-17 (CLEAN-03, R4): the position registry and the per-position state its teardown clears
 // live in the registry state leaf, which the exit engine imports instead of this module (cycle 1).
 import {
@@ -114,7 +114,7 @@ import {
     type PendingEscape,
     type RegisteredPosition,
     type RugEventState,
-} from './registry';
+} from './registry.ts';
 
 const log = logger.child({ module: 'antiRug:detector' });
 
@@ -225,7 +225,7 @@ interface ChainAntiRugState {
 // Module-level state
 // ---------------------------------------------------------------------------
 
-registerSingleton('antiRugDetector', __filename, EPOCH);
+registerSingleton('antiRugDetector', import.meta.filename, EPOCH);
 const chainState = new Map<string, ChainAntiRugState>();
 
 // ---------------------------------------------------------------------------

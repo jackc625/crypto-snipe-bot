@@ -3,24 +3,24 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import express from 'express';
 import cookieParser from 'cookie-parser';
-import { MOCK_API_KEY } from '../../fixtures/api.fixtures';
+import { MOCK_API_KEY } from '../../fixtures/api.fixtures.ts';
 import http from 'http';
 
 // Mock db module to avoid SQLite initialization in tests
-vi.mock('../../../src/utils/db', () => ({
+vi.mock('../../../src/utils/db.ts', () => ({
     getOpenPositionCount: { get: () => ({ count: 0 }) },
     getTotalExposure: { get: () => ({ total: 0 }) },
     getPnL: () => [],
 }));
 
 // Mock riskManager
-vi.mock('../../../src/riskManager', () => ({
+vi.mock('../../../src/riskManager.ts', () => ({
     getPortfolioExposure: () => ({ total: 0, byChain: {} }),
 }));
 
 // Dynamic imports after mocks
-const { loginHandler, authMiddleware, sessions } = await import('../../../src/api/middleware/auth');
-const { authRoutes } = await import('../../../src/api/routes/auth');
+const { loginHandler, authMiddleware, sessions } = await import('../../../src/api/middleware/auth.ts');
+const { authRoutes } = await import('../../../src/api/routes/auth.ts');
 
 /**
  * Helper: make an HTTP request to a test server.

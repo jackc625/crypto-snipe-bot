@@ -1,7 +1,7 @@
-import { logger } from './logger';
-import { EPOCH } from '../guards/epoch';
-import { registerSingleton } from '../guards/singleton';
-import type { NonceLockTicket } from './nonceAuthority';
+import { logger } from './logger.ts';
+import { EPOCH } from '../guards/epoch.ts';
+import { registerSingleton } from '../guards/singleton.ts';
+import type { NonceLockTicket } from './nonceAuthority.ts';
 
 const log = logger.child({ module: 'exitManager' });
 
@@ -15,7 +15,7 @@ const log = logger.child({ module: 'exitManager' });
 // cross-chain collisions. The legacy single-argument (token-only) overloads were
 // deleted (Phase 25 plan 25-14, AUD-EXIT-012), so there is one key space.
 
-registerSingleton('exitManager', __filename, EPOCH);
+registerSingleton('exitManager', import.meta.filename, EPOCH);
 
 // ── Same-token anti-rug upgrade (Phase 24 plan 24-05, AUD-EXIT-014; OD-45, D-03; AC-40) ──────
 // The entry of a held sell lock carries the in-flight exit's nonce-lock ticket. An anti-rug exit

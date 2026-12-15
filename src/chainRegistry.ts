@@ -3,12 +3,12 @@
 // Maps chain names to typed ChainConfig with RPC, DEX, MEV, safety, gas settings.
 import { ethers, JsonRpcProvider, WebSocketProvider, Wallet } from 'ethers';
 import type pino from 'pino';
-import { logger } from './utils/logger';
-import { getProvider, getWsOwner, getWsProvider, type ChainWsOwner } from './utils/provider';
-import { CROSS_KEY_RULES, readChainEnvNumber, readChainEnvSetting, readChainGweiWei, type ChainPrefix } from './utils/envNumber';
-import { NATIVE_CURRENCY_BY_CHAIN } from './utils/nativeCurrency';
-import type { HoneypotCheckerConfig } from './utils/honeypot/types';
-import type { AllowlistEntry, AntiRugConfig } from './anti-rug/types';
+import { logger } from './utils/logger.ts';
+import { getProvider, getWsOwner, getWsProvider, type ChainWsOwner } from './utils/provider.ts';
+import { CROSS_KEY_RULES, readChainEnvNumber, readChainEnvSetting, readChainGweiWei, type ChainPrefix } from './utils/envNumber.ts';
+import { NATIVE_CURRENCY_BY_CHAIN } from './utils/nativeCurrency.ts';
+import type { HoneypotCheckerConfig } from './utils/honeypot/types.ts';
+import type { AllowlistEntry, AntiRugConfig } from './anti-rug/types.ts';
 
 // Plan 18-06 Task 1: re-export so other modules can import HoneypotCheckerConfig
 // from the chain-registry source of truth (matching the SafetyApiConfig /

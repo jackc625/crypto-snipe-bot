@@ -21,10 +21,10 @@
 
 import { describe, expect, it } from 'vitest';
 import { Interface, MaxUint256, keccak256, type TransactionResponse } from 'ethers';
-import { recordedAlerts } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue } from '../harness/world';
-import { opEntries } from './fixtures/AUD-EXIT-002-position';
+import { recordedAlerts } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue } from '../harness/world.ts';
+import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
 
 const GWEI = 1_000_000_000n;
 const ERC20 = new Interface(['function approve(address spender, uint256 amount) returns (bool)']);
@@ -35,8 +35,8 @@ describe('AUD-TX-047: a same-token approval re-sent by a taker is reported as "n
         { timeout: 120_000 },
         async (ctx) => {
             const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-            const settle = await import('../../../src/utils/txSettle');
-            const lock = await import('../../../src/utils/nonceAuthority');
+            const settle = await import('../../../src/utils/txSettle.ts');
+            const lock = await import('../../../src/utils/nonceAuthority.ts');
             const chain = sc.ctx.chain.name;
             const wallet = sc.ctx.wallet.address;
             const spender = sc.dex.routerAddress;

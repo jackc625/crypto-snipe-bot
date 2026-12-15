@@ -15,7 +15,7 @@ const insertTradeRun = vi.fn();
 const updateTradeStatusRun = vi.fn();
 const deleteExitStateRun = vi.fn();
 
-vi.mock('../../src/utils/db', () => ({
+vi.mock('../../src/utils/db.ts', () => ({
     db: {},
     insertTrade: { run: insertTradeRun },
     // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -54,7 +54,7 @@ vi.mock('../../src/utils/db', () => ({
     getTradeIdForPendingToken: { get: vi.fn() },
 }));
 
-vi.mock('../../src/utils/logger', () => ({
+vi.mock('../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -65,7 +65,7 @@ vi.mock('../../src/utils/logger', () => ({
     },
 }));
 
-vi.mock('../../src/config', () => ({
+vi.mock('../../src/config.ts', () => ({
     CONFIG: {
         trailingStopPct: 15,
         trailingMinPct: 5,
@@ -81,7 +81,7 @@ vi.mock('../../src/config', () => ({
 }));
 
 const tryAcquireSellLockMock = vi.fn().mockReturnValue(true);
-vi.mock('../../src/utils/exitManager', () => ({
+vi.mock('../../src/utils/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
@@ -98,7 +98,7 @@ vi.mock('../../src/utils/exitManager', () => ({
     releasePositionQueue: vi.fn(),
 }));
 
-vi.mock('../../src/utils/notifier', () => ({
+vi.mock('../../src/utils/notifier.ts', () => ({
     sendCtxAlert: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -107,20 +107,20 @@ const sendTxWithRetryMock = vi.fn();
 // escalatePrivateSell (the Finding A inclusion ladder). The full-sell tests set
 // this per-case; executePartialSell still uses sendTxWithRetry directly.
 const escalatePrivateSellMock = vi.fn();
-vi.mock('../../src/utils/txManager', () => ({
+vi.mock('../../src/utils/txManager.ts', () => ({
     sendTxWithRetry: sendTxWithRetryMock,
     escalatePrivateSell: escalatePrivateSellMock,
 }));
 
 // The no-double-sell guard probe (reconcileInclusion). Default not-landed.
 const reconcileInclusionMock = vi.fn();
-vi.mock('../../src/utils/mevStrategies/reconciliation', async () => {
-    const actual = await vi.importActual<typeof import('../../src/utils/mevStrategies/reconciliation')>('../../src/utils/mevStrategies/reconciliation');
+vi.mock('../../src/utils/mevStrategies/reconciliation.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../src/utils/mevStrategies/reconciliation.ts')>('../../src/utils/mevStrategies/reconciliation.ts');
     return { ...actual, reconcileInclusion: reconcileInclusionMock };
 });
 
 // withNonceLock: passthrough wrapper (runs the op) for the nonce-locked submits.
-vi.mock('../../src/utils/nonceAuthority', () => ({
+vi.mock('../../src/utils/nonceAuthority.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): every exit run creates a nonce-lock ticket.
     createNonceLockTicket: () => ({ promoted: false, promote: () => {}, finish: () => {} }),
     // Plan 24-12 Task 10 (D-57): every exit acquisition body reads its takeover grant through the lock
@@ -130,7 +130,7 @@ vi.mock('../../src/utils/nonceAuthority', () => ({
 }));
 
 const decodeReceiptMock = vi.fn();
-vi.mock('../../src/utils/receiptDecoder', () => ({
+vi.mock('../../src/utils/receiptDecoder.ts', () => ({
     decodeReceipt: decodeReceiptMock,
 }));
 
@@ -173,8 +173,8 @@ vi.mock('ethers', async () => {
 });
 
 // Import after mocks
-let executeFullSell: (typeof import('../../src/exitEngine'))['executeFullSell'];
-let executePartialSell: (typeof import('../../src/exitEngine'))['executePartialSell'];
+let executeFullSell: (typeof import('../../src/exitEngine.ts'))['executeFullSell'];
+let executePartialSell: (typeof import('../../src/exitEngine.ts'))['executePartialSell'];
 
 const mockDex = {
     name: 'uni-v2',
@@ -218,7 +218,7 @@ beforeEach(async () => {
     tryAcquireSellLockMock.mockReset().mockReturnValue(true);
     setBalanceSequence([1000000000000000000n]);
 
-    const mod = await import('../../src/exitEngine');
+    const mod = await import('../../src/exitEngine.ts');
     executeFullSell = mod.executeFullSell;
     executePartialSell = mod.executePartialSell;
 });
@@ -242,7 +242,15 @@ describe('executeFullSell — receipt decoding integration', () => {
         // position closed and the success path returns true.
         setBalanceSequence([1000000000000000000n, 0n]);
 
-        const ok = await executeFullSell(mockCtx, mockDex, '0xtokenaddress0000000000000000000000000000', null, 'trailing-stop', 1, 'test reason');
+        const ok = await executeFullSell(
+            mockCtx,
+            mockDex,
+            '0xtokenaddress0000000000000000000000000000',
+            null,
+            'trailing-stop',
+            { kind: 'trade', tradeId: 1 },
+            'test reason',
+        );
 
         expect(ok).toBe(true);
         expect(decodeReceiptMock).toHaveBeenCalledTimes(1);
@@ -283,7 +291,15 @@ describe('executeFullSell — receipt decoding integration', () => {
             blockNumber: 99999,
         });
 
-        const ok = await executeFullSell(mockCtx, mockDex, '0xtokenaddress0000000000000000000000000000', null, 'trailing-stop', 1, 'test reason');
+        const ok = await executeFullSell(
+            mockCtx,
+            mockDex,
+            '0xtokenaddress0000000000000000000000000000',
+            null,
+            'trailing-stop',
+            { kind: 'trade', tradeId: 1 },
+            'test reason',
+        );
 
         expect(ok).toBe(true);
         expect(decodeReceiptMock).not.toHaveBeenCalled();
@@ -384,7 +400,7 @@ describe('Phase 7 EXIT-01: executeFullSell accepts reason="stop-loss" discrimina
             '0xharmprevtoken000000000000000000000000000',
             null, // feeTier
             'stop-loss', // EXIT-01 reason discriminant
-            42, // tradeId
+            { kind: 'trade', tradeId: 42 }, // tradeId
             'Stop-loss harm-prevention test reason',
         );
 

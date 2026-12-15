@@ -23,8 +23,8 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
 
 function opLogged(op: string): boolean {
     return recordedLogs().some((l) => l.obj?.op === op);

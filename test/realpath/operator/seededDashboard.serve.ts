@@ -52,13 +52,13 @@ import * as path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { it, vi } from 'vitest';
 import { Interface, Wallet, getAddress, id, parseEther, parseUnits, type Transaction } from 'ethers';
-import { REVERT_EMPTY, encodeResult, harnessState, labelAddress, type Submitted } from '../harness/chain';
-import { createScenario, createTempDbFile, disposeScenarios, v2AmountOut, type Scenario } from '../harness/world';
-import { LOOPBACK_DASHBOARD_ENV, startDashboard, type Dashboard } from '../triage/fixtures/AUD-BUY-011-dashboard';
-import { decodeSellRaw } from '../triage/fixtures/AUD-EXIT-001-sell-path';
-import { ERC20, V2_ROUTER } from '../triage/fixtures/AUD-EXIT-002-position';
+import { REVERT_EMPTY, encodeResult, harnessState, labelAddress, type Submitted } from '../harness/chain.ts';
+import { createScenario, createTempDbFile, disposeScenarios, v2AmountOut, type Scenario } from '../harness/world.ts';
+import { LOOPBACK_DASHBOARD_ENV, startDashboard, type Dashboard } from '../triage/fixtures/AUD-BUY-011-dashboard.ts';
+import { decodeSellRaw } from '../triage/fixtures/AUD-EXIT-001-sell-path.ts';
+import { ERC20, V2_ROUTER } from '../triage/fixtures/AUD-EXIT-002-position.ts';
 
-vi.unmock('../../../src/api/ws/broadcaster');
+vi.unmock('../../../src/api/ws/broadcaster.ts');
 
 // Real timers, captured when this module loads, before the scenario installs the fake clock.
 const REAL_SET_TIMEOUT: (cb: () => void, ms: number) => unknown = globalThis.setTimeout;
@@ -241,7 +241,7 @@ function html(text: string): string {
 
 it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database until Ctrl+C (operator-only)', { timeout: 24 * 60 * 60 * 1000 }, async () => {
     for (const dir of removeStaleFolders()) say(`removed a temp database folder an earlier run left behind: ${dir}`);
-    const distIndex = path.resolve(__dirname, '../../../dashboard/dist/index.html');
+    const distIndex = path.resolve(import.meta.dirname, '../../../dashboard/dist/index.html');
     if (!fs.existsSync(distIndex)) throw new Error(`seeded dashboard: ${distIndex} is missing: build the dashboard first (npm --prefix dashboard run build)`);
     const bundle = /assets\/(index-[A-Za-z0-9_-]+\.js)/.exec(fs.readFileSync(distIndex, 'utf8'))?.[1] ?? '(no bundle named in index.html)';
 
@@ -263,12 +263,12 @@ it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database unt
     const { graph, node } = sc;
     const db = graph.db;
     const schema = db.pragma('user_version', { simple: true }) as number;
-    const { CURRENT_SCHEMA_VERSION } = await import('../../../src/utils/dbSchema');
+    const { CURRENT_SCHEMA_VERSION } = await import('../../../src/utils/dbSchema.ts');
     if (schema !== CURRENT_SCHEMA_VERSION)
         throw new Error(`seeded dashboard: the temp database is at schema ${schema}, not the current ${CURRENT_SCHEMA_VERSION}`);
 
     // The broadcaster must be the real one (the pushes reach the browser), not the harness's recorder.
-    const broadcaster = await import('../../../src/api/ws/broadcaster');
+    const broadcaster = await import('../../../src/api/ws/broadcaster.ts');
     const recordedBefore = harnessState().broadcasts.length;
     broadcaster.broadcast('seeded_dashboard_selfcheck', {});
     if (harnessState().broadcasts.length !== recordedBefore)
@@ -393,7 +393,7 @@ it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database unt
     }
 
     // --- The tripped anti-rug breaker (bsc) and the dry-run review rows -----------------------------------------
-    const breaker = await import('../../../src/anti-rug/circuitBreaker');
+    const breaker = await import('../../../src/anti-rug/circuitBreaker.ts');
     let tripSerial = 0;
     const tripBsc = (): void => {
         const threshold = bscCtx.chain.antiRug.circuitBreakerTriggers;
@@ -479,7 +479,7 @@ it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database unt
     });
 
     // --- Anti-rug state per chain: none reported until the control page sets one ---------------------------------
-    const health = await import('../../../src/anti-rug/health');
+    const health = await import('../../../src/anti-rug/health.ts');
     const antiRug = new Map<string, AntiRugState>();
     const pushState = (chain: string): void => {
         const state = antiRug.get(chain);
@@ -499,7 +499,7 @@ it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database unt
     };
 
     // --- The real API server ------------------------------------------------------------------------------------
-    const { startApiServer } = await import('../../../src/api/server');
+    const { startApiServer } = await import('../../../src/api/server.ts');
     // The bot's own Start callback is a closure inside startMultiChainBot, which is never started here; this one does
     // what it does to a chain's WebSocket owner (resume the DEX subscribers Stop paused; there are none here).
     const onRestart = async (ctx: typeof ethCtx): Promise<{ warnings: string[] }> => {

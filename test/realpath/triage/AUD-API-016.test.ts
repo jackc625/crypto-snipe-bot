@@ -24,12 +24,12 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepUntil, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
-import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
-import { foreignTrade, landNextSell } from './fixtures/AUD-EXIT-001-sell-path';
-import { exitStateRow, opLogged } from './fixtures/AUD-EXIT-002-position';
-import { sellSideRows } from './fixtures/AUD-DB-013-shares';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepUntil, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world.ts';
+import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { foreignTrade, landNextSell } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { exitStateRow, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
+import { sellSideRows } from './fixtures/AUD-DB-013-shares.ts';
 
 const GET_AMOUNTS_OUT = 'getAmountsOut(uint256,address[])';
 

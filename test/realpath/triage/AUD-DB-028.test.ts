@@ -30,11 +30,11 @@
 // in use (harness/setup.ts); the boot fixture's process.exit recorder is the AC-02 permitted spy.
 
 import { describe, expect, it } from 'vitest';
-import { assertEnvNumbers, collectEnvProblems } from '../../../src/utils/envNumber';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario } from '../harness/world';
-import { BOOT_OVERRIDES, deployBootContracts } from './fixtures/AUD-API-002-restart';
-import { bootOnce } from './fixtures/AUD-ANTIRUG-017-boot';
+import { assertEnvNumbers, collectEnvProblems } from '../../../src/utils/envNumber.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario } from '../harness/world.ts';
+import { BOOT_OVERRIDES, deployBootContracts } from './fixtures/AUD-API-002-restart.ts';
+import { bootOnce } from './fixtures/AUD-ANTIRUG-017-boot.ts';
 
 function refusal(check: () => void): string | null {
     try {

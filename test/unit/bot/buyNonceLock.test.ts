@@ -34,13 +34,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // so we can prove serialization. It reads the test-controlled `buySubmitImpl`.
 let buySubmitImpl: () => Promise<string> = async () => '0xbuyhash';
 const sendTxWithRetryMock = vi.fn(() => buySubmitImpl());
-vi.mock('../../../src/utils/txManager', () => ({
+vi.mock('../../../src/utils/txManager.ts', () => ({
     sendTxWithRetry: sendTxWithRetryMock,
     createMevStrategy: vi.fn(),
 }));
 
 // Logger is module-level in bot.ts.
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() }),
         info: vi.fn(),
@@ -52,11 +52,11 @@ vi.mock('../../../src/utils/logger', () => ({
 }));
 
 // Silence the side-effecty leaves of the bot import graph that are irrelevant here.
-vi.mock('../../../src/utils/notifier', () => ({ sendCtxAlert: vi.fn(), sendTelegramAlert: vi.fn() }));
-vi.mock('../../../src/api/ws/broadcaster', () => ({ broadcast: vi.fn() }));
+vi.mock('../../../src/utils/notifier.ts', () => ({ sendCtxAlert: vi.fn(), sendTelegramAlert: vi.fn() }));
+vi.mock('../../../src/api/ws/broadcaster.ts', () => ({ broadcast: vi.fn() }));
 
-let mod: typeof import('../../../src/bot');
-let nonceMod: typeof import('../../../src/utils/nonceAuthority');
+let mod: typeof import('../../../src/bot.ts');
+let nonceMod: typeof import('../../../src/utils/nonceAuthority.ts');
 
 const WALLET = '0x1111111111111111111111111111111111111111';
 
@@ -92,8 +92,8 @@ function intentFor(token: string): Parameters<typeof mod.submitBuyTx>[3] {
 
 beforeEach(async () => {
     vi.resetModules();
-    mod = await import('../../../src/bot');
-    nonceMod = await import('../../../src/utils/nonceAuthority');
+    mod = await import('../../../src/bot.ts');
+    nonceMod = await import('../../../src/utils/nonceAuthority.ts');
     nonceMod._resetNonceChainsForTesting();
     sendTxWithRetryMock.mockClear();
     buySubmitImpl = async () => '0xbuyhash';

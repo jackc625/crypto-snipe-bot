@@ -55,7 +55,7 @@
 //
 // Usage (Node 26 or newer, .nvmrc):
 //   npm run check:census                                              gate on the working tree
-//   node node_modules/ts-node/dist/bin.js scripts/check-signing-census.ts [--self-test | --print | --check-floor-history]
+//   node scripts/check-signing-census.ts [--self-test | --print | --check-floor-history]
 //   --self-test             the Phase 22 analysis fixtures plus the gate's own cases
 //   --print                 the census JSON on stdout, for review (exit 0 unless it crashes)
 //   --check-floor-history   walks every commit touching the exceptions file (needs full git
@@ -155,19 +155,18 @@
 //
 // (The Phase 22 usage lines for --root / --sha / --out are replaced by the gate usage above.)
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('check-signing-census', { exitCode: 2 });
-
+import './lib/requireNodeFloor.ts';
 import * as ts from 'typescript';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as cp from 'child_process';
-// The real fs module object (the namespace import above is an esModuleInterop copy with
-// getter-only bindings). The flag-7 self-test wraps its read functions to record every path
-// the census opens; TypeScript's ts.sys reads through this same object.
-import fsModule = require('fs');
+// The default import is the real fs module object. The flag-7 self-test wraps its read functions to
+// record every path the census opens: TypeScript's ts.sys reads through this same object, and
+// syncBuiltinESMExports() carries each wrap (and its removal) to the ES module namespace above, which
+// this file's own reads go through.
+import fsModule from 'fs';
+import { syncBuiltinESMExports } from 'module';
 
 /** A bad argument or an environment the gate cannot run in. Exit 2. */
 class UsageError extends Error {}
@@ -324,7 +323,7 @@ function posix(p: string): string {
 }
 
 /**
- * Every JavaScript or TypeScript source extension Node or ts-node can run (Phase 23 review WR-25):
+ * Every JavaScript or TypeScript source extension Node can run (Phase 23 review WR-25):
  * a signing script written as .cjs, .mjs, .js, .mts or .cts must be audited like a .ts one.
  */
 const SOURCE_EXT_RE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
@@ -364,7 +363,8 @@ class Census {
         const parsed = ts.parseJsonConfigFileContent(raw.config, ts.sys, this.root, { allowJs: true });
         const scripts: string[] = [];
         walkSources(path.join(this.root, 'scripts'), scripts);
-        const names = new Set<string>(parsed.fileNames.map(posix));
+        // The tsconfig also lists test/ and vitest.config.ts (Phase 26); the census reads src/ and scripts/ only.
+        const names = new Set<string>(parsed.fileNames.map(posix).filter((f) => f.startsWith(`${this.root}/src/`) || f.startsWith(`${this.root}/scripts/`)));
         for (const s of scripts) names.add(s);
         this.rootNames = [...names].sort();
         const options: ts.CompilerOptions = { ...parsed.options, allowJs: true, checkJs: false, noEmit: true };
@@ -2169,7 +2169,8 @@ function assemble(c: Census, r: CensusResult, manual: any | null, manualPath: st
         audited_sha: c.sha,
         method: {
             summary:
-                'TypeScript 5.8.3 type-checker census over a git archive snapshot of src/ and scripts/ at audited_sha (tsconfig.json root files plus scripts/**/*.ts; node_modules = per-entry junctions, type information only, nothing executed). Every CallExpression is classified by the TYPE of its receiver; contract runners and ABIs are traced to their constructions; lock status follows reference chains through the TypeScript language service (findReferences), cycle-safe, and requires every hop to be awaited or returned.',
+                `TypeScript ${ts.version} ` +
+                'type-checker census over a git archive snapshot of src/ and scripts/ at audited_sha (tsconfig.json root files plus scripts/**/*.ts; node_modules = per-entry junctions, type information only, nothing executed). Every CallExpression is classified by the TYPE of its receiver; contract runners and ABIs are traced to their constructions; lock status follows reference chains through the TypeScript language service (findReferences), cycle-safe, and requires every hop to be awaited or returned.',
             tx_signing:
                 'sendTransaction/signTransaction on a Signer type, and on any other receiver type (delegated.*, CR-08); ContractFactory.deploy; state-changing contract method calls and .send on a Signer-runner Contract; Flashbots signBundle/sendBundle/sendRawBundle/sendPrivateTransaction; in-program rawSendBundle/sendRawBundle; unresolved receivers (type_unresolved, lock unknown)',
             message_signing: 'signMessage/signTypedData on a Signer (no nonce; never a D-NONCE-AUTHORITY-ALL violation)',
@@ -2918,6 +2919,7 @@ function caseFlag7(): CaseOutcome {
             return (orig as (...x: unknown[]) => unknown).apply(this, args);
         };
     }
+    syncBuiltinESMExports();
     let outcome: CaseOutcome;
     try {
         let res: ReturnType<typeof gateOnRoot>;
@@ -2925,6 +2927,7 @@ function caseFlag7(): CaseOutcome {
             res = gateOnRoot(dir);
         } finally {
             for (const [n, f] of saved) mod[n] = f;
+            syncBuiltinESMExports();
         }
         const protectedHits = [...new Set(touched.filter((p) => isProtectedPath(dir, p)).map((p) => posix(path.relative(dir, path.resolve(dir, p)))))];
         const sawSources = ['src/locked.ts', 'scripts/tool.ts', EXCEPTIONS_REL].every((rel) =>
@@ -4167,7 +4170,7 @@ const EXPECT: Record<string, Expect> = {
 };
 
 /** The repo's node_modules (scripts/ is one level below the repo root; trap 2). */
-const REPO_NODE_MODULES = path.resolve(__dirname, '..', 'node_modules');
+const REPO_NODE_MODULES = path.resolve(import.meta.dirname, '..', 'node_modules');
 
 /** The Phase 22 analysis fixtures (31 cases), unchanged apart from the node_modules depth. */
 function analysisSelfTest(): { failed: number; total: number } {
@@ -4256,7 +4259,7 @@ function analysisSelfTest(): { failed: number; total: number } {
 // ---------------------------------------------------------------------------
 
 /** The repo root: scripts/ is one level below it. */
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 
 function gateMain(root: string): number {
     const res = gateOnRoot(root);
@@ -4292,7 +4295,7 @@ function main(argv: string[]): number {
     return gateMain(REPO_ROOT);
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     try {
         process.exitCode = main(process.argv.slice(2));
     } catch (e) {

@@ -22,12 +22,12 @@
 
 import { describe, expect, it } from 'vitest';
 import { parseEther } from 'ethers';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepUntil, stepUntilTrue } from '../harness/world';
-import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
-import { dailyLoss24hWei, sellSideRows } from './fixtures/AUD-DB-013-shares';
-import { foreignTrade, landNextSell } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyRow } from './fixtures/AUD-EXIT-002-position';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepUntil, stepUntilTrue } from '../harness/world.ts';
+import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { dailyLoss24hWei, sellSideRows } from './fixtures/AUD-DB-013-shares.ts';
+import { foreignTrade, landNextSell } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { buyRow } from './fixtures/AUD-EXIT-002-position.ts';
 
 describe('AUD-API-017: the daily-loss gauge mixes an absolute sum with a percentage', () => {
     // Plan 24-28 slice 4 (AUD-TESTI-042): the file's only case (it carries the scenario's module load). Measured on Node 22

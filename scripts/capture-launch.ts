@@ -12,7 +12,7 @@
 // key (T-21-03-01 / T-21-03-02). The bot wallet's `PRIVATE_KEY` is never read.
 //
 // Usage:
-//   npx ts-node scripts/capture-launch.ts <tokenAddress> [--dex v2|v3] \
+//   node scripts/capture-launch.ts <tokenAddress> [--dex v2|v3] \
 //       [--block <launchBlock>] [--fee 500|3000|10000] [--slug <name>] \
 //       [--window <blocks>] [--symbol <SYM>] [--exit-path <path>]
 //
@@ -51,7 +51,7 @@
 // Exit conventions (preflight.ts): 0 success, 1 usage/expected failure,
 // 2 uncaught throw. Pino-only — no console API.
 
-import '../src/env/loadLegacyLogOrder';
+import '../src/env/loadLegacyLogOrder.ts';
 // Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
 // loader (src/env/loadEnv.ts), before any other module loads. It holds LOG_LEVEL back: before the loader
 // this script's logger read LOG_LEVEL before .env was loaded, so a LOG_LEVEL set only in .env stays ignored
@@ -61,8 +61,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { ethers } from 'ethers';
 
-import { logger } from '../src/utils/logger';
-import { FACTORY_ABI, V3_FACTORY_ABI, V3_POOL_ABI, PAIR_ABI, ERC20_ABI } from '../src/utils/abis';
+import { logger } from '../src/utils/logger.ts';
+import { FACTORY_ABI, V3_FACTORY_ABI, V3_POOL_ABI, PAIR_ABI, ERC20_ABI } from '../src/utils/abis.ts';
 
 const log = logger.child({ module: 'capture-launch' });
 
@@ -105,7 +105,7 @@ function parseArgs(argv: string[]): CliArgs {
     if (!rawToken || rawToken.startsWith('--')) {
         log.fatal(
             { argv: argv.slice(2) },
-            'Usage: ts-node scripts/capture-launch.ts <tokenAddress> [--dex v2|v3] [--block <n>] [--fee 500|3000|10000] [--slug <name>] [--window <n>] [--symbol <SYM>] [--exit-path <p>]',
+            'Usage: node scripts/capture-launch.ts <tokenAddress> [--dex v2|v3] [--block <n>] [--fee 500|3000|10000] [--slug <name>] [--window <n>] [--symbol <SYM>] [--exit-path <p>]',
         );
         process.exit(1);
     }
@@ -395,7 +395,7 @@ async function main(): Promise<void> {
             `Read-only archive capture; no transaction was sent.`,
     };
 
-    const outDir = path.resolve(__dirname, '../test/fork/fixtures/realLaunches');
+    const outDir = path.resolve(import.meta.dirname, '../test/fork/fixtures/realLaunches');
     fs.mkdirSync(outDir, { recursive: true });
     const outPath = path.join(outDir, `${slug}.json`);
     fs.writeFileSync(outPath, JSON.stringify(fixture, null, 2) + '\n', 'utf-8');
@@ -419,7 +419,12 @@ async function main(): Promise<void> {
     process.exit(0);
 }
 
-main().catch((err) => {
-    log.fatal({ err: err instanceof Error ? err.message : String(err) }, 'capture-launch crashed');
-    process.exit(2);
-});
+/** Runs this command. Importing the file runs nothing. */
+export function runCli(): void {
+    main().catch((err) => {
+        log.fatal({ err: err instanceof Error ? err.message : String(err) }, 'capture-launch crashed');
+        process.exit(2);
+    });
+}
+
+if (import.meta.main) runCli();

@@ -22,19 +22,18 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
-import { REPO_ROOT, killProcessTree, spawnRailedChild, spawnRailedChildAsync, type CliResult } from '../rails/spawnRailedChild';
-import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../src/utils/dbSchema';
-import { probeExistingDb } from '../../src/utils/dbPath';
-import { defaultLockDir } from '../../src/utils/processLock';
-import { sentinelWalletAddress, withSentinelWalletMutex } from '../realpath/harness/sentinelWalletMutex';
-import { applyV4Schema } from '../realpath/migrations/fixtures/v4Schema';
-import { CHAIN1_JOURNAL_REL, makeTempRepo } from './fixtures/tempRepo';
+import { REPO_ROOT, killProcessTree, spawnRailedChild, spawnRailedChildAsync, type CliResult } from '../rails/spawnRailedChild.ts';
+import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../src/utils/dbSchema.ts';
+import { probeExistingDb } from '../../src/utils/dbPath.ts';
+import { defaultLockDir } from '../../src/utils/processLock.ts';
+import { sentinelWalletAddress, withSentinelWalletMutex } from '../realpath/harness/sentinelWalletMutex.ts';
+import { applyV4Schema } from '../realpath/migrations/fixtures/v4Schema.ts';
+import { CHAIN1_JOURNAL_REL, makeTempRepo } from './fixtures/tempRepo.ts';
 
-// Each case runs the script (one ts-node child) and, when it backs up, backup-state.ts twice more
-// (build and verify, each a ts-node child running git and tar); measured times are in the SUMMARY.
+// Each case runs the script (one node child) and, when it backs up, backup-state.ts twice more
+// (build and verify, each a node child running git and tar); measured times are in the SUMMARY.
 const CASE_TIMEOUT_MS = 240_000;
 const CHILD_TIMEOUT_MS = 200_000;
-const TS_NODE = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
 const UPGRADE_CHILD = path.join(REPO_ROOT, 'test', 'integration', 'fixtures', 'dbUpgradeChild.ts');
 const BOOT_CHILD = path.join(REPO_ROOT, 'test', 'integration', 'fixtures', 'dbGuardChild.ts');
 const LOCK_HOLDER = path.join(REPO_ROOT, 'test', 'integration', 'fixtures', 'lockHolder.ts');
@@ -105,7 +104,7 @@ function upgrade(c: Case, args: string[]): UpgradeRun {
     // the child gets a temp home (removed after the case), never the operator's real profile.
     const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'csb-dbupgrade-home-')));
     tempDirs.push(home);
-    const r = spawnRailedChild(process.execPath, [TS_NODE, '--transpile-only', UPGRADE_CHILD, ...args], {
+    const r = spawnRailedChild(process.execPath, [UPGRADE_CHILD, ...args], {
         cwd: c.repo,
         withVitestEnv: false,
         envOverrides: { DB_PATH: c.dbFile },
@@ -121,7 +120,7 @@ function upgrade(c: Case, args: string[]): UpgradeRun {
 
 /** The bot's own database load (the boot child of dbGuards.test.ts) on the case's file, from its folder. */
 function bootOpen(c: Case): string {
-    const r = spawnRailedChild(process.execPath, [TS_NODE, '--transpile-only', BOOT_CHILD, 'boot', c.dbFile], {
+    const r = spawnRailedChild(process.execPath, [BOOT_CHILD, 'boot', c.dbFile], {
         cwd: c.repo,
         withVitestEnv: false,
         timeoutMs: CHILD_TIMEOUT_MS,
@@ -156,7 +155,7 @@ describe('npm run db:upgrade (D-54): backup first, never while a bot runs, prove
         await withLock(async () => {
             const c = newCase((db) => applyV4Schema(db));
             const before = mainPlusWal(c.dbFile);
-            const child = spawnRailedChildAsync(process.execPath, ['-r', 'ts-node/register/transpile-only', LOCK_HOLDER, 'default', sentinelWalletAddress()], {
+            const child = spawnRailedChildAsync(process.execPath, [LOCK_HOLDER, 'default', sentinelWalletAddress()], {
                 timeoutMs: CHILD_TIMEOUT_MS,
             });
             let lines = '';
@@ -189,7 +188,7 @@ describe('npm run db:upgrade (D-54): backup first, never while a bot runs, prove
                 const c = newCase((db) => applyV4Schema(db));
                 // The writer is a process of its own (fixtures/dbWriteHolder.ts; its header says why): this
                 // process holds no SQLite connection, so the hash reads below cannot drop the writer's locks.
-                const child = spawnRailedChildAsync(process.execPath, ['-r', 'ts-node/register/transpile-only', WRITE_HOLDER, c.dbFile], {
+                const child = spawnRailedChildAsync(process.execPath, [WRITE_HOLDER, c.dbFile], {
                     timeoutMs: CHILD_TIMEOUT_MS,
                 });
                 let lines = '';

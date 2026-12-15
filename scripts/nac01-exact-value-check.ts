@@ -19,7 +19,7 @@
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
 //   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/nac01-exact-value-check.ts \
+//   PATH="$N26:$PATH" node scripts/nac01-exact-value-check.ts \
 //       --target C:/Users/jackc/crypto-snipe-bot-backups/2026-11-06 \
 //       --target C:/Users/jackc/crypto-snipe-bot-backups/crypto-snipe-bot-state-2026-11-06.tar.gz
 //   ... --env-file <path>   (default: <repo>/.env)
@@ -65,14 +65,12 @@
 // Node built-ins plus dotenv's `parse`; better-sqlite3 is loaded only by the
 // self-test, to build its binary-SQLite fixture.
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('nac01-exact-value-check');
-
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
+import { createRequire } from 'module';
 import * as zlib from 'zlib';
 import { parse as parseEnvFile } from 'dotenv';
 
@@ -261,7 +259,7 @@ function run(envFile: string, targetPaths: string[]): RunOutcome {
         if (new Set(kinds).size !== kinds.length) throw new Refusal('at most one folder and one archive target per run');
 
         const lines: string[] = [];
-        lines.push(`CHECKER sha256=${sha256(fs.readFileSync(__filename))}`);
+        lines.push(`CHECKER sha256=${sha256(fs.readFileSync(import.meta.filename))}`);
         for (const t of targets) lines.push(t.hashLine);
         const all: Result[] = [];
         const emit = (key: string): void => {
@@ -323,7 +321,7 @@ function rnd(n: number): string {
 
 function selfTest(): number {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-nac01-selftest-'));
-    const repo = findRepoRoot(__dirname);
+    const repo = findRepoRoot(import.meta.dirname);
     const realEnv = path.join(repo, '.env');
     const results: { name: string; ok: boolean; why: string }[] = [];
     const outputs: string[] = [];
@@ -421,8 +419,7 @@ function selfTest(): number {
         //    the private key stored as a 32-byte BLOB is found through its raw-bytes form
         {
             const f = mkFolder('sqlite-folder', cleanFiles);
-            // eslint-disable-next-line @typescript-eslint/no-require-imports
-            const Database = require('better-sqlite3') as typeof import('better-sqlite3');
+            const Database = createRequire(import.meta.filename)('better-sqlite3') as typeof import('better-sqlite3');
             const dbFile = path.join(f, 'data', 'fixture.db');
             const db = new Database(dbFile);
             try {
@@ -478,7 +475,7 @@ function selfTest(): number {
         // 7. header lines: CHECKER and TARGET hashes are 64-hex and correct
         {
             const r = runOut(envFull, [cleanFolder, cleanArchive]);
-            const scriptSha = sha256(fs.readFileSync(__filename));
+            const scriptSha = sha256(fs.readFileSync(import.meta.filename));
             const ok =
                 r.lines[0] === `CHECKER sha256=${scriptSha}` &&
                 /^CHECKER sha256=[0-9a-f]{64}$/.test(r.lines[0]) &&
@@ -554,7 +551,7 @@ function main(): number {
         console.error('nac01-exact-value-check: REFUSED: --env-file given more than once');
         return 2;
     }
-    const envFile = envFiles[0] ?? path.join(findRepoRoot(__dirname), '.env');
+    const envFile = envFiles[0] ?? path.join(findRepoRoot(import.meta.dirname), '.env');
     const r = run(envFile, argValues('target'));
     if (r.refusal) {
         console.error(`nac01-exact-value-check: REFUSED: ${r.refusal}`);
@@ -564,9 +561,14 @@ function main(): number {
     return r.code;
 }
 
-try {
-    process.exitCode = main();
-} catch (e) {
-    console.error(`nac01-exact-value-check: CRASH: ${e instanceof Error ? e.name : 'error'}`);
-    process.exitCode = 2;
+/** Runs this command. Importing the file runs nothing. */
+export function runCli(): void {
+    try {
+        process.exitCode = main();
+    } catch (e) {
+        console.error(`nac01-exact-value-check: CRASH: ${e instanceof Error ? e.name : 'error'}`);
+        process.exitCode = 2;
+    }
 }
+
+if (import.meta.main) runCli();

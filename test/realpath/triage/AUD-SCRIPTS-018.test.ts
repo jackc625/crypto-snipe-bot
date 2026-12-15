@@ -20,8 +20,8 @@
 
 import { describe, it } from 'vitest';
 import { ethers } from 'ethers';
-import { captureV3RugTx, V3_POOL_EVENTS, WETH } from '../../../scripts/fork-capture';
-import { fixedBug } from '../harness/fixedBug';
+import { captureV3RugTx, V3_POOL_EVENTS, WETH } from '../../../scripts/fork-capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
 
 const POOL_A = ethers.getAddress('0x00000000000000000000000000000000000a0a0a');
 const POOL_B = ethers.getAddress('0x00000000000000000000000000000000000b0b0b');

@@ -17,8 +17,8 @@ import * as path from 'node:path';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import Database from 'better-sqlite3';
-import { spawnRailedChild } from '../../rails/spawnRailedChild';
-import { createTestDb } from '../../helpers/testDb';
+import { spawnRailedChild } from '../../rails/spawnRailedChild.ts';
+import { createTestDb } from '../../helpers/testDb.ts';
 
 const req = createRequire(import.meta.url);
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -202,7 +202,7 @@ describe('real root (runs only after the fake-root liveness passed)', () => {
     it('a railed child that sets DB_PATH=./data/bot.db and imports src/utils/db at module scope is blocked (AC-14)', () => {
         requireLive();
         const before = realDataFacts();
-        const r = spawnRailedChild(process.execPath, ['test/rails/probes/moduleScopeDb.cjs'], { timeoutMs: 60_000 });
+        const r = spawnRailedChild(process.execPath, ['test/rails/probes/moduleScopeDb.ts'], { timeoutMs: 60_000 });
         expect(r.status).not.toBe(0);
         expect(r.status).not.toBe(3); // 3 = the probe refused because its own rails were not live
         expect(r.stderr).toContain('RAIL_DB_TRIPWIRE');

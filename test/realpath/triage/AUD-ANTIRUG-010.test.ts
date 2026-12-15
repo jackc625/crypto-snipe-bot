@@ -21,20 +21,20 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedAlerts } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, type Scenario } from '../harness/world';
-import { LOOPBACK_DASHBOARD_ENV, startDashboard } from './fixtures/AUD-BUY-011-dashboard';
+import { recordedAlerts } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, type Scenario } from '../harness/world.ts';
+import { LOOPBACK_DASHBOARD_ENV, startDashboard } from './fixtures/AUD-BUY-011-dashboard.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Contract code for the anti-rug allowlist entries, so the resume's allowlist check passes as on mainnet. */
 const LOCKER_CODE = '0x608060405234801561001057600080fd5b50600436106100365760003560e01c8063';
 
-type CircuitBreakerModule = typeof import('../../../src/anti-rug/circuitBreaker');
+type CircuitBreakerModule = typeof import('../../../src/anti-rug/circuitBreaker.ts');
 
 /** The graph's own circuit breaker module (loadGraph reset the module registry, so this is the instance the graph uses). */
 async function breaker(): Promise<CircuitBreakerModule> {
-    return import('../../../src/anti-rug/circuitBreaker');
+    return import('../../../src/anti-rug/circuitBreaker.ts');
 }
 
 function deployLockers(sc: Scenario): void {
@@ -119,7 +119,7 @@ describe('AUD-ANTIRUG-010: a restart clears the anti-rug circuit breaker', () =>
         await restartGraph(sc);
         deployLockers(sc);
         await bootSteps(sc);
-        const { startApiServer } = await import('../../../src/api/server');
+        const { startApiServer } = await import('../../../src/api/server.ts');
         const dash = await startDashboard(startApiServer as never, [sc.ctx]);
         const cookie = await stepUntil(dash.login());
 

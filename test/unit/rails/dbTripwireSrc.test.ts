@@ -59,7 +59,7 @@ beforeAll(async () => {
     fs.mkdirSync(fakeData);
 
     // Src-layer liveness on the fake root (needs no protected-root registration).
-    const { assertNotProdDbUnderVitest } = await import('../../../src/utils/dbPath');
+    const { assertNotProdDbUnderVitest } = await import('../../../src/utils/dbPath.ts');
     expect(codeOf(() => assertNotProdDbUnderVitest(path.join(fakeData, 'bot.db'), fake))).toBe('RAIL_DB_TRIPWIRE_SRC');
     expect(codeOf(() => assertNotProdDbUnderVitest(path.join(fake, 'elsewhere', 'bot.db'), fake))).toBe('NO-THROW');
 
@@ -87,7 +87,7 @@ async function importDbExpectRefused(dbPath: string): Promise<void> {
     requireLive();
     process.env.DB_PATH = dbPath;
     vi.resetModules();
-    await expect(import('../../../src/utils/db')).rejects.toMatchObject({ code: 'RAIL_DB_TRIPWIRE_SRC' });
+    await expect(import('../../../src/utils/db.ts')).rejects.toMatchObject({ code: 'RAIL_DB_TRIPWIRE_SRC' });
 }
 
 describe('src tripwire on the live data folder (fires before the setup layer)', () => {
@@ -115,7 +115,7 @@ describe('unset or empty DB_PATH under Vitest', () => {
     async function importAndCheckTemp(): Promise<void> {
         requireLive();
         vi.resetModules();
-        const mod = await import('../../../src/utils/db');
+        const mod = await import('../../../src/utils/db.ts');
         try {
             const p = mod.getDbFilePath();
             const tmp = fs.realpathSync.native(os.tmpdir()).toLowerCase();
@@ -141,7 +141,7 @@ describe('unset or empty DB_PATH under Vitest', () => {
 
 describe('a data folder that is a link', () => {
     it('refuses a target reached through a junction or symlink at <repo>/data (review WR-05)', async () => {
-        const { assertNotProdDbUnderVitest } = await import('../../../src/utils/dbPath');
+        const { assertNotProdDbUnderVitest } = await import('../../../src/utils/dbPath.ts');
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-dbtrip-link-'));
         const repo = path.join(root, 'repo');
         const linked = path.join(root, 'elsewhere');
@@ -162,7 +162,7 @@ describe('a data folder that is a link', () => {
 
 describe('path anchoring', () => {
     it('a relative DB_PATH resolves against the repo root, not the working directory', async () => {
-        const { resolveDbPath } = await import('../../../src/utils/dbPath');
+        const { resolveDbPath } = await import('../../../src/utils/dbPath.ts');
         expect(resolveDbPath('./data/bot.db', REPO, { vitest: false })).toBe(path.join(REPO, 'data', 'bot.db'));
     });
 });

@@ -1,4 +1,3 @@
-import path from 'path';
 import { defineConfig } from 'vitest/config';
 
 // SAFE-02 (Phase 22 plan 22-05): the Vitest main process loads NO .env file. No env-file
@@ -39,15 +38,11 @@ export default defineConfig({
             },
             {
                 // Phase 23 plan 23-01 (CHAR-01, D-09, SPEC Amendment A-4): the real-path harness.
-                // The alias makes the bare `ethers` specifier load ethers' CommonJS build, which is
-                // what production loads under ts-node and what @flashbots/ethers-provider-bundle
-                // requires; without it src/ gets the ESM build and the fake transport cannot attach.
-                // It selects which build of the real library loads; it is not a mock.
-                // test/realpath/harness/chain.ts installSeams() proves the seams attached.
+                // No resolve.alias (plan 26-10, AC-40): ethers loads as in production, its ESM build for
+                // src/ and its CommonJS build inside @flashbots/ethers-provider-bundle. The gate
+                // scripts/check-realpath-mocks.ts refuses an alias here, and
+                // test/realpath/harness/chain.ts installSeams() proves the fake transport is on both.
                 extends: true,
-                resolve: {
-                    alias: [{ find: /^ethers$/, replacement: path.resolve(__dirname, 'node_modules/ethers/lib.commonjs/index.js') }],
-                },
                 test: {
                     name: 'realpath',
                     include: ['test/realpath/**/*.test.ts'],

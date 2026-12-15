@@ -13,10 +13,10 @@
 // token-security provider) on every check, which replaces the old Mudra-error fallback to GoPlus.
 
 import axios from 'axios';
-import { rpcTimeoutMs } from '../boundedRequest';
-import { withTimeout } from '../withTimeout';
-import type { ChainContext } from '../../chainRegistry';
-import type { LockRecord } from './lockShare';
+import { rpcTimeoutMs } from '../boundedRequest.ts';
+import { withTimeout } from '../withTimeout.ts';
+import type { ChainContext } from '../../chainRegistry.ts';
+import type { LockRecord } from './lockShare.ts';
 
 /** A non-negative integer amount as the API wrote it (a decimal string or a safe integer), else null. */
 function baseUnits(v: unknown): bigint | null {

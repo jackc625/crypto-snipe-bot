@@ -30,8 +30,8 @@
 
 import * as http from 'node:http';
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { CLI_TEST_TIMEOUT_MS, runDefaultUrlCase } from '../../integration/fixtures/cliDefaultUrl';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { CLI_TEST_TIMEOUT_MS, runDefaultUrlCase } from '../../integration/fixtures/cliDefaultUrl.ts';
 
 interface Holder {
     /** True when this test's stand-in holds the port; false when another program already did. */

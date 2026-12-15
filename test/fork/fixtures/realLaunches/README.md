@@ -238,9 +238,7 @@ The PEPE V3 1% pool is the V3 DEX exemplar (D-FIXTURE-DEX V2+V3 spread).
    `balanceOf(0x…dEaD)` at offsets). Record it as `settledForkBlock`.
 4. **Capture.**
    ```
-   npx ts-node scripts/capture-launch.ts <tokenAddress> --dex v2|v3 \
-       --block <launchBlock> [--fee 500|3000|10000] --slug <name> \
-       --exit-path partial-sell|trailing-stop|stop-loss
+   node scripts/capture-launch.ts <tokenAddress> --dex v2|v3 --block <launchBlock> [--fee 500|3000|10000] --slug <name> --exit-path partial-sell|trailing-stop|stop-loss
    ```
    Then add `settledForkBlock` (and `lpBurnedPctAtSettled`) to the JSON.
 5. **JSON parse check.**

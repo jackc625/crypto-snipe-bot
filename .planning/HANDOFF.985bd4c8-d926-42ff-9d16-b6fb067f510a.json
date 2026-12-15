@@ -1,0 +1,38 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-12-15T03:09:01.631Z",
+  "session_id": "985bd4c8-d926-42ff-9d16-b6fb067f510a",
+  "role": null,
+  "role_id": null,
+  "phase": "26",
+  "phase_name": "Toolchain & ESM",
+  "phase_dir": ".planning/phases/26-toolchain-esm",
+  "plan": 16,
+  "task": 4,
+  "total_tasks": 6,
+  "status": "paused",
+  "completed_tasks": [
+    {"id": 1, "name": "All 16 plans executed (W1 GATE_FAIL=0 at 743b8a15, W2 GATE_FAIL=0 at 07a3ba10, Ctrl+C proof D-07, fork run 65+1=66)", "status": "done", "commit": "b8961570"},
+    {"id": 2, "name": "verify:post validate-phase: no gaps, VALIDATION.md validated, nyquist_compliant true", "status": "done", "commit": "ab2064e6"},
+    {"id": 3, "name": "verify:post secure-phase: 19 threats closed, threats_open 0 (ASVS L1 short-circuit)", "status": "done", "commit": "1afd309b"},
+    {"id": 4, "name": "verify:post ui-review: 18/24 code-only, no dashboard behavior change", "status": "done", "commit": "4e796cab"},
+    {"id": 5, "name": "code-review scope recorded (270 files; 469 mechanical-only excluded)", "status": "done", "commit": "b13ca5ee"}
+  ],
+  "remaining_tasks": [
+    {"id": 6, "name": "code_review_gate: gsd-code-review 26 with --files from .planning/phases/26-toolchain-esm/review/review-files.txt, then code-review-disposition", "status": "not_started"},
+    {"id": 7, "name": "regression_gate (verify-phase-goal regression_gate_dispatch)", "status": "not_started"},
+    {"id": 8, "name": "gsd-verifier -> 26-VERIFICATION.md; then update_roadmap (phase.complete), close todos, transition", "status": "not_started"}
+  ],
+  "blockers": [],
+  "async_jobs": [],
+  "human_actions_pending": [],
+  "decisions": [
+    {"decision": "D-07 applies: the documented start is node.exe by full path in both shells; npm start not for real runs", "rationale": "Ctrl+C proof 2026-12-15: npm fails D-06 in Git Bash; direct node passes in both shells", "phase": "26"},
+    {"decision": "exitTrigger Test 10 corrected under D-12 by the orchestrator (23c32c21)", "rationale": "intent clear; toBe on the same position object is as strict as before (NAC-02)", "phase": "26"},
+    {"decision": "D-11 batch closed with no findings", "rationale": "no finding ID raised in any plan; red-proof-conversions stale rows already owned by Phase 29 HYG-03", "phase": "26"},
+    {"decision": "Code review scoped to 270 substantive files", "rationale": "739 changed; 469 equal their phase-start text after removing .ts specifier endings, import.meta forms, telegram index.js subpaths and whitespace", "phase": "26"}
+  ],
+  "uncommitted_files": [],
+  "next_action": "Run /gsd-execute-phase 26 in a fresh session; it routes resume-at-gates. At code_review_gate pass --files from .planning/phases/26-toolchain-esm/review/review-files.txt (README there), not the bare phase number.",
+  "context_notes": "Orchestrator paused at 66% context per the operator's 60% rule. Every plan, gate and verify:post artifact is committed; the tree is clean at b13ca5ee. Nothing pushed."
+}

@@ -46,15 +46,14 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Interface, Wallet, ethers, getAddress } from 'ethers';
-import { harnessState } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { runRailedChildToEnd, serveLoopback, type ChildRun } from '../harness/loopback';
-import { createScenario, createTempDbFile } from '../harness/world';
-import { buyAndMine, buyRow, listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { harnessState } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { runRailedChildToEnd, serveLoopback, type ChildRun } from '../harness/loopback.ts';
+import { createScenario, createTempDbFile } from '../harness/world.ts';
+import { buyAndMine, buyRow, listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 120_000;
-const TS_NODE = ['-r', 'ts-node/register/transpile-only'];
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 const ERC20 = new Interface(['function balanceOf(address) view returns (uint256)']);
 const BALANCE_OF = ERC20.getFunction('balanceOf')!.selector;
@@ -127,7 +126,7 @@ describe('AUD-DB-015: two wallets share one database', () => {
             const lb = await serveLoopback(sc.node);
             const fromCall = sc.node.callLog.length;
             const ledgerRunId = newCaseId('resume');
-            const run = await runRailedChildToEnd('node', [...TS_NODE, 'test/realpath/triage/fixtures/AUD-DB-015-resumeChild.ts', WALLET_B.privateKey], {
+            const run = await runRailedChildToEnd(process.execPath, ['test/realpath/triage/fixtures/AUD-DB-015-resumeChild.ts', WALLET_B.privateKey], {
                 envOverrides: { DB_PATH: file, ETH_RPC_URL: lb.httpUrl, ETH_WS_URL: '' },
                 timeoutMs: CHILD_TIMEOUT_MS,
                 ledgerRunId,
@@ -182,7 +181,7 @@ describe('AUD-DB-015: two wallets share one database', () => {
             const lb = await serveLoopback(sc.node);
             const file = createTempDbFile();
             const ledgerRunId = newCaseId('boot');
-            const run = await runRailedChildToEnd('node', [...TS_NODE, 'test/realpath/triage/fixtures/AUD-DB-015-bootChild.ts', WALLET_B.address], {
+            const run = await runRailedChildToEnd(process.execPath, ['test/realpath/triage/fixtures/AUD-DB-015-bootChild.ts', WALLET_B.address], {
                 envOverrides: { DB_PATH: file, ETH_RPC_URL: lb.httpUrl, ETH_WS_URL: lb.wsUrl },
                 timeoutMs: CHILD_TIMEOUT_MS,
                 ledgerRunId,

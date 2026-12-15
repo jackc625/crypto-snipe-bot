@@ -1,8 +1,7 @@
 // test/integration/fixtures/lockHolder.ts
 //
 // Phase 22 plan 22-13 (SAFE-04): a real process that takes the real single-instance lock. It
-// never loads src/bot.ts or src/main.ts. Started through spawnRailedChild(Async) with
-// `-r ts-node/register/transpile-only`.
+// never loads src/bot.ts or src/main.ts. Started through spawnRailedChild(Async).
 //
 // Args: <lockDir> <address> [--hold-ms N] [--gc] [--ready] [--barrier <file>] [--hold-until <file>]
 //       <lockDir> may be the literal "default", meaning defaultLockDir(), the machine-wide folder
@@ -15,7 +14,7 @@
 // would not flush past the barrier spin or process.exit.
 
 import * as fs from 'fs';
-import { acquireProcessLock, defaultLockDir, ProcessLockError } from '../../../src/utils/processLock';
+import { acquireProcessLock, defaultLockDir, ProcessLockError } from '../../../src/utils/processLock.ts';
 
 const BARRIER_DEADLINE_MS = 60_000;
 

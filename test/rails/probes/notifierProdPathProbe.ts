@@ -10,18 +10,24 @@
 // then the notifier. The fake .env loads with the first; the config module and the notifier load it
 // no more (configLoadedEnv and notifierLoadedEnv are false), and the notifier posts as before.
 //
-// Prints one JSON line last. Exit 3 if VITEST is set or the rails are missing; exit 4 if a
-// target module fails to import.
+// Prints one result line: RESULT_MARKER followed by JSON. The test finds it by the marker, not by
+// position: the notifier's pino logger writes to stdout asynchronously (SonicBoom, sync: false), so
+// its "Telegram alert error" line from the failing send can land after the result (seen on the Linux
+// CI runner, PR #6). Exit 3 if VITEST is set or the rails are missing; exit 4 if a target module
+// fails to import.
 
 import axios from 'axios';
 import * as http from 'http';
+import { createRequire } from 'module';
 import type { AddressInfo } from 'net';
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const core = require('../core.cjs') as {
+const core = createRequire(import.meta.filename)('../core.cjs') as {
     railsStatus(): { envBlockInstalled: boolean; netDenyInstalled: boolean };
     readLedger(): Array<{ kind: string }>;
 };
+
+// The same text is PROD_PATH_RESULT_MARKER in test/unit/rails/dotenvSrcSkip.test.ts.
+const RESULT_MARKER = 'NOTIFIER_PROD_PATH_RESULT ';
 
 const FAKE_KEY = 'FAKE_ENV_PROBE_KEY';
 const FAKE_VALUE = 'from-fake-env-file';
@@ -32,16 +38,16 @@ function loaded(): boolean {
     return hit;
 }
 
-function load(id: string, importer: () => unknown): unknown {
+async function load(id: string, importer: () => Promise<unknown>): Promise<unknown> {
     try {
-        return importer();
+        return await importer();
     } catch (err) {
         process.stderr.write(`notifierProdPathProbe: import of ${id} failed: ${String((err as Error).message)}\n`);
         process.exit(4);
     }
 }
 
-async function main(): Promise<void> {
+async function run(): Promise<void> {
     const st = core.railsStatus();
     if (process.env.VITEST || !st.envBlockInstalled || !st.netDenyInstalled) {
         process.stderr.write('notifierProdPathProbe: must run railed with VITEST unset\n');
@@ -49,11 +55,11 @@ async function main(): Promise<void> {
     }
 
     // test/rails/probes/ is three levels below the repo root.
-    load('../../../src/env/load', () => require('../../../src/env/load'));
+    await load('../../../src/env/load.ts', () => import('../../../src/env/load.ts'));
     const loaderLoadedEnv = loaded();
-    load('../../../src/config', () => require('../../../src/config'));
+    await load('../../../src/config.ts', () => import('../../../src/config.ts'));
     const configLoadedEnv = loaded();
-    const notifier = load('../../../src/utils/notifier', () => require('../../../src/utils/notifier')) as {
+    const notifier = (await load('../../../src/utils/notifier.ts', () => import('../../../src/utils/notifier.ts'))) as {
         sendTelegramAlert(m: string): Promise<void>;
         sendCtxAlert(c: unknown, m: string): Promise<void>;
     };
@@ -96,7 +102,7 @@ async function main(): Promise<void> {
 
     const ledger = core.readLedger();
     process.stdout.write(
-        `\n${JSON.stringify({
+        `\n${RESULT_MARKER}${JSON.stringify({
             vitest: Boolean(process.env.VITEST),
             loaderLoadedEnv,
             configLoadedEnv,
@@ -110,4 +116,7 @@ async function main(): Promise<void> {
     );
 }
 
-void main();
+void run().catch((e) => {
+    console.error(e);
+    process.exit(1);
+});

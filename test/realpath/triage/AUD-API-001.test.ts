@@ -42,11 +42,11 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { encodeResult, labelAddress, revertReason } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, createTempDbFile, restartGraph, stepUntil, type Scenario } from '../harness/world';
-import type { Dashboard } from './fixtures/AUD-BUY-011-dashboard';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { encodeResult, labelAddress, revertReason } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, createTempDbFile, restartGraph, stepUntil, type Scenario } from '../harness/world.ts';
+import type { Dashboard } from './fixtures/AUD-BUY-011-dashboard.ts';
 import {
     dashboardOverrides,
     exitStatusOf,
@@ -55,9 +55,9 @@ import {
     postDriven,
     sellsSince,
     type HeldPosition,
-} from './fixtures/AUD-API-001-dashboard-sell';
-import { ERC20, buyRow, opEntries } from './fixtures/AUD-EXIT-002-position';
-import { emergencyJobDriven } from './fixtures/AUD-API-004-emergency';
+} from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { ERC20, buyRow, opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { emergencyJobDriven } from './fixtures/AUD-API-004-emergency.ts';
 
 /** The public fallback's swap (src/exitEngine.ts executePublicFallbackSell). */
 const PUBLIC_FALLBACK_SWAP = 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)';

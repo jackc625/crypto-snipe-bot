@@ -27,13 +27,13 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepUntilTrue, v2AmountOut } from '../harness/world';
-import { driveSlots } from '../scenarios/driver';
-import { afterExitPoll, liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live';
-import { decodeSellRaw, installSellPath, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
-import { buyAndMine, buyRow, listen, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepUntilTrue, v2AmountOut } from '../harness/world.ts';
+import { driveSlots } from '../scenarios/driver.ts';
+import { afterExitPoll, liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live.ts';
+import { decodeSellRaw, installSellPath, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { buyAndMine, buyRow, listen, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
 
 /** A breaker threshold the one rug's dispatches cannot reach (AUD-ANTIRUG-003 counts each one). */
 const ANTIRUG_BREAKER_TRIGGERS = 10;

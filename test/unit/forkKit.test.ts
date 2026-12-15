@@ -19,7 +19,7 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as http from 'http';
-import { AddressInfo } from 'net';
+import type { AddressInfo } from 'net';
 import { ethers } from 'ethers';
 import {
     impersonate,
@@ -36,8 +36,8 @@ import {
     forkSendFees,
     v2Buy,
     V2_ROUTER,
-} from '../fork/phase24/forkKit';
-import { refusalReason } from '../../scripts/fork-results-extract';
+} from '../fork/phase24/forkKit.ts';
+import { refusalReason } from '../../scripts/fork-results-extract.ts';
 
 const HARDHAT_ACCOUNT_0 = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 const IMPERSONATED = ethers.getAddress('0x00000000000000000000000000000000000b0b08');
@@ -62,7 +62,10 @@ const BALANCE_SLOT = 3;
 const ZERO_WORD = '0x' + '0'.repeat(64);
 
 class RpcErrorAnswer {
-    constructor(readonly error: { code: number; message: string; data?: unknown }) {}
+    readonly error: { code: number; message: string; data?: unknown };
+    constructor(error: { code: number; message: string; data?: unknown }) {
+        this.error = error;
+    }
 }
 
 function answer(c: RpcCall): unknown {

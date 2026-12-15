@@ -2,7 +2,7 @@
 //
 // Phase 23 plan 23-27 (CHAR-01): a real child whose real ethers WebSocketProvider subscribes
 // over the harness loopback socket. Not a test file. Started only through runRailedChildToEnd
-// (test/realpath/harness/loopback.ts) with `-r ts-node/register/transpile-only`.
+// (test/realpath/harness/loopback.ts).
 //
 // It builds a real WebSocketProvider from ETH_WS_URL, awaits provider.getNetwork() first (a log
 // pushed before the provider has its network ends ethers' subscriber with "network is not

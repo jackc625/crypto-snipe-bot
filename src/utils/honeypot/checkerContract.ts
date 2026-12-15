@@ -41,10 +41,10 @@
 // `src/utils/honeypot/types.ts` enforces this at the type level (HONEY-06).
 
 import { ethers, Interface } from 'ethers';
-import type { ChainContext, DexConfig, DexConfigV3 } from '../../chainRegistry';
-import type { HoneypotProbeResult, HoneypotResult } from './types';
-import { HONEYPOT_CHECKER_ABI } from './abi';
-import { sanitizeReason } from './sanitize';
+import type { ChainContext, DexConfig, DexConfigV3 } from '../../chainRegistry.ts';
+import type { HoneypotProbeResult, HoneypotResult } from './types.ts';
+import { HONEYPOT_CHECKER_ABI } from './abi.ts';
+import { sanitizeReason } from './sanitize.ts';
 
 const iface = new Interface(HONEYPOT_CHECKER_ABI);
 

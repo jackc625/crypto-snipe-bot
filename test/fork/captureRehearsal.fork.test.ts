@@ -97,9 +97,9 @@ process.env.SNIPE_COOLDOWN_MS = '0';
 process.env.DAILY_LOSS_PCT = '99';
 process.env.MAX_TOTAL_EXPOSURE = '1000';
 
-import { requireRealMainnetGate, FORK_ONLY_TEST_KEY } from './helpers/realMainnetGate';
-import { fenceThirdPartyHttp, type ThirdPartyHttpFence } from './helpers/thirdPartyHttpFence';
-import { resolveForkRpcUrl } from './helpers/forkRpcUrl';
+import { requireRealMainnetGate, FORK_ONLY_TEST_KEY } from './helpers/realMainnetGate.ts';
+import { fenceThirdPartyHttp, type ThirdPartyHttpFence } from './helpers/thirdPartyHttpFence.ts';
+import { resolveForkRpcUrl } from './helpers/forkRpcUrl.ts';
 
 const PROVIDER_URL = 'http://127.0.0.1:8545';
 const FORK_RPC = resolveForkRpcUrl();
@@ -120,13 +120,13 @@ async function pinForkBaseFee(p: ethers.JsonRpcProvider): Promise<void> {
 const WETH = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
 const UNISWAP_V2_ROUTER = '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D';
 
-const HONEYPOT_CHECKER_ARTIFACT = path.resolve(__dirname, '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json');
+const HONEYPOT_CHECKER_ARTIFACT = path.resolve(import.meta.dirname, '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json');
 
 // Reuse the proven LADYS V2 fixture from Plan 21-03's realLaunches replay: an
 // established, liquid ETH V2 token (~18 ETH liquidity, LP 100% burned at the
 // settled block) that the REAL handler can buy. Hand-picked safe + tradeable +
 // V2 (D-CAPTURE-METHOD / not blocked by the 21.1 V3-buy bug).
-const LADYS_FIXTURE = path.resolve(__dirname, 'fixtures/realLaunches/eth-v2-tp.json');
+const LADYS_FIXTURE = path.resolve(import.meta.dirname, 'fixtures/realLaunches/eth-v2-tp.json');
 
 interface LaunchFixture {
     slug: string;
@@ -194,11 +194,11 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
         // every non-loopback axios request before any connection; the bot reads the refusal as the API
         // failing, as every live attempt did in that run, and takes its on-chain burn-check fallback.
         thirdPartyFence = fenceThirdPartyHttp((await import('axios')).default);
-        bot = await import('../../src/bot');
-        exitManager = await import('../../src/utils/exitManager');
-        chainRegistry = await import('../../src/chainRegistry');
-        detector = await import('../../src/anti-rug/detector');
-        registry = await import('../../src/anti-rug/registry');
+        bot = await import('../../src/bot.ts');
+        exitManager = await import('../../src/utils/exitManager.ts');
+        chainRegistry = await import('../../src/chainRegistry.ts');
+        detector = await import('../../src/anti-rug/detector.ts');
+        registry = await import('../../src/anti-rug/registry.ts');
 
         // Independent read-only handle to assert the DB row (the ground-truth
         // observable). A SEPARATE connection from the engine's singleton proves

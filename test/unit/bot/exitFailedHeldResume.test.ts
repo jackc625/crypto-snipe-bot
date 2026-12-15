@@ -63,7 +63,7 @@ const {
     balanceOfMock: vi.fn().mockResolvedValue(1_000n),
 }));
 
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), fatal: vi.fn(), debug: vi.fn() }),
         info: vi.fn(),
@@ -74,7 +74,7 @@ vi.mock('../../../src/utils/logger', () => ({
     },
 }));
 
-vi.mock('../../../src/exitEngine', () => ({
+vi.mock('../../../src/exitEngine.ts', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     startExitMonitor: vi.fn().mockResolvedValue(undefined),
     resumeExitMonitor: resumeExitMonitorMock,
@@ -82,32 +82,32 @@ vi.mock('../../../src/exitEngine', () => ({
     setExitWorkerWatchdog: vi.fn(),
 }));
 
-vi.mock('../../../src/anti-rug/detector', () => ({
+vi.mock('../../../src/anti-rug/detector.ts', () => ({
     registerAntiRugPosition: registerAntiRugPositionMock,
     startChainAntiRugListener: startChainAntiRugListenerMock,
     stopAntiRugHttpPollers: vi.fn(),
 }));
-vi.mock('../../../src/anti-rug/registry', () => ({
+vi.mock('../../../src/anti-rug/registry.ts', () => ({
     // 25-REVIEW PRE-C1: every name src/bot.ts imports, as an empty registry answers (register is mocked).
     unregisterAntiRugPosition: vi.fn(),
     getRegisteredPositions: () => [],
     rebindAntiRugPosition: () => false,
 }));
 
-vi.mock('../../../src/anti-rug/allowlist', () => ({
+vi.mock('../../../src/anti-rug/allowlist.ts', () => ({
     verifyAllowlistAtStartup: verifyAllowlistAtStartupMock,
     mergeAllowlist: vi.fn().mockReturnValue([]),
     isAddressAllowlisted: vi.fn().mockReturnValue({ verdict: 'unknown' }),
 }));
 
-vi.mock('../../../src/anti-rug/lpBaseline', () => ({
+vi.mock('../../../src/anti-rug/lpBaseline.ts', () => ({
     snapshotLpBaseline: vi.fn().mockResolvedValue(undefined),
     loadLpBaseline: vi.fn(),
     clearLpBaseline: vi.fn(),
 }));
 
 // db mock: back the two NEW restart-resume statements + the bits bot.ts uses.
-vi.mock('../../../src/utils/db', () => ({
+vi.mock('../../../src/utils/db.ts', () => ({
     // Plan 24-28 Task 4 (AUD-API-028, D-259): the saved chain stops src/chainStop.ts reads (none saved; plain
     // functions, which mockReset leaves alone). Without them every chain reads as stopped (fail closed).
     listChainStops: { all: () => [] },
@@ -170,7 +170,7 @@ vi.mock('../../../src/utils/db', () => ({
 }));
 
 // Heavyweight transitive imports — silence them (mirrors botWiring.test.ts).
-vi.mock('../../../src/utils/tokenSafety', () => ({
+vi.mock('../../../src/utils/tokenSafety.ts', () => ({
     isLiquidityLockedForChain: vi.fn(),
     simulateSwapForChain: vi.fn(),
     isLiquiditySufficientForChain: vi.fn(),
@@ -178,13 +178,13 @@ vi.mock('../../../src/utils/tokenSafety', () => ({
     checkTokenMetadataForChain: vi.fn(),
     hasMaxWalletOrTxLimitsForChain: vi.fn(),
 }));
-vi.mock('../../../src/utils/honeypot', () => ({ simulateHoneypotRoundtrip: vi.fn() }));
-vi.mock('../../../src/utils/honeypot/bytecodeScan', () => ({ isMutableTokenForChain: vi.fn() }));
-vi.mock('../../../src/utils/honeypot/sanitize', () => ({ sanitizeReason: vi.fn().mockReturnValue('sanitized') }));
-vi.mock('../../../src/utils/notifier', () => ({ sendTelegramAlert: vi.fn(), sendCtxAlert: vi.fn().mockResolvedValue(undefined) }));
-vi.mock('../../../src/utils/provider', () => ({ getProvider: vi.fn(), getWallet: vi.fn(), getWsProvider: vi.fn() }));
-vi.mock('../../../src/utils/txManager', () => ({ sendTxWithRetry: vi.fn(), createMevStrategy: vi.fn(), escalatePrivateSell: vi.fn() }));
-vi.mock('../../../src/utils/exitManager', () => ({
+vi.mock('../../../src/utils/honeypot/index.ts', () => ({ simulateHoneypotRoundtrip: vi.fn() }));
+vi.mock('../../../src/utils/honeypot/bytecodeScan.ts', () => ({ isMutableTokenForChain: vi.fn() }));
+vi.mock('../../../src/utils/honeypot/sanitize.ts', () => ({ sanitizeReason: vi.fn().mockReturnValue('sanitized') }));
+vi.mock('../../../src/utils/notifier.ts', () => ({ sendTelegramAlert: vi.fn(), sendCtxAlert: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('../../../src/utils/provider.ts', () => ({ getProvider: vi.fn(), getWallet: vi.fn(), getWsProvider: vi.fn() }));
+vi.mock('../../../src/utils/txManager.ts', () => ({ sendTxWithRetry: vi.fn(), createMevStrategy: vi.fn(), escalatePrivateSell: vi.fn() }));
+vi.mock('../../../src/utils/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
@@ -194,17 +194,17 @@ vi.mock('../../../src/utils/exitManager', () => ({
     releaseSellLock: vi.fn(),
     registerExitMonitor: vi.fn(),
 }));
-vi.mock('../../../src/utils/exitWatchdog', () => ({ makeExitWatchdog: vi.fn() }));
-vi.mock('../../../src/chainRegistry', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/chainRegistry')>('../../../src/chainRegistry');
+vi.mock('../../../src/utils/exitWatchdog.ts', () => ({ makeExitWatchdog: vi.fn() }));
+vi.mock('../../../src/chainRegistry.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/chainRegistry.ts')>('../../../src/chainRegistry.ts');
     return { ...actual, buildChainRegistry: vi.fn(), createChainContext: vi.fn(), getEnabledChains: vi.fn().mockReturnValue([]) };
 });
-vi.mock('../../../src/riskManager', () => ({ canSnipe: vi.fn(), recordSnipe: vi.fn() }));
-vi.mock('../../../src/api/server', () => ({ startApiServer: vi.fn().mockReturnValue({ close: vi.fn() }) }));
-vi.mock('../../../src/api/ws/broadcaster', () => ({ broadcast: vi.fn() }));
-vi.mock('../../../src/telegramListener', () => ({ startTelegramListener: vi.fn().mockResolvedValue({ client: null, connected: false }) }));
-vi.mock('../../../src/preflight', () => ({ preflight: vi.fn(), checkWalletBalance: vi.fn(), checkEntryExitAffordability: vi.fn() }));
-vi.mock('../../../src/config', () => ({
+vi.mock('../../../src/riskManager.ts', () => ({ canSnipe: vi.fn(), recordSnipe: vi.fn() }));
+vi.mock('../../../src/api/server.ts', () => ({ startApiServer: vi.fn().mockReturnValue({ close: vi.fn() }) }));
+vi.mock('../../../src/api/ws/broadcaster.ts', () => ({ broadcast: vi.fn() }));
+vi.mock('../../../src/telegramListener.ts', () => ({ startTelegramListener: vi.fn().mockResolvedValue({ client: null, connected: false }) }));
+vi.mock('../../../src/preflight.ts', () => ({ preflight: vi.fn(), checkWalletBalance: vi.fn(), checkEntryExitAffordability: vi.fn() }));
+vi.mock('../../../src/config.ts', () => ({
     CONFIG: {
         trailingStopPct: 15,
         trailingMinPct: 5,
@@ -294,7 +294,7 @@ beforeEach(() => {
 
 describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-THE-LINE-04-D / S-1)', () => {
     it('Test A (re-monitor): an exit_failed_held row (trades.status=failed) with balanceOf>0 is RE-ENTERED into exit monitoring on restart', async () => {
-        const { resumeMultiChainMonitoring } = await import('../../../src/bot');
+        const { resumeMultiChainMonitoring } = await import('../../../src/bot.ts');
         const ctx = buildChainCtx('eth');
 
         // The unified restart-resume scan returns the failed-held row with the
@@ -320,7 +320,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
     });
 
     it('Test B (re-register anti-rug): the same exit_failed_held position has its anti-rug RE-REGISTERED on restart', async () => {
-        const { resumeAntiRugMonitoring } = await import('../../../src/bot');
+        const { resumeAntiRugMonitoring } = await import('../../../src/bot.ts');
         const ctx = buildChainCtx('eth');
 
         // getResumeAntiRugTrades (trades INNER JOIN lp_baseline, unioned with the
@@ -354,7 +354,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
     });
 
     it('Test C (no resurrection): an exit_failed_held row whose balanceOf is ~0 (genuinely closed) is NOT re-monitored', async () => {
-        const { resumeMultiChainMonitoring } = await import('../../../src/bot');
+        const { resumeMultiChainMonitoring } = await import('../../../src/bot.ts');
         const ctx = buildChainCtx('eth');
 
         getResumeExitMonitorAllMock.mockReturnValue([
@@ -368,7 +368,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
         // step rejected and its escalation's alert promise was undefined: an unhandled rejection the
         // full runs since 4355e1b reported as "Errors 1").
         closeZeroBalancePositionMock.mockReturnValue({ sellRowId: 1, unsoldTokenUnits: null, hadExitState: true });
-        const notifier = await import('../../../src/utils/notifier');
+        const notifier = await import('../../../src/utils/notifier.ts');
         (notifier.sendCtxAlert as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
 
         resumeMultiChainMonitoring([ctx as unknown as Parameters<typeof resumeMultiChainMonitoring>[0][number]]);
@@ -387,7 +387,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
     });
 
     it('Test D (no regression — exit monitor): a normal status=pending buy with NO exit_state resumes exactly as before', async () => {
-        const { resumeMultiChainMonitoring } = await import('../../../src/bot');
+        const { resumeMultiChainMonitoring } = await import('../../../src/bot.ts');
         const ctx = buildChainCtx('eth');
 
         // A healthy open buy: is_failed_held=0 (no exit_state / not failed-held).
@@ -406,7 +406,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
     });
 
     it('Test D (no regression — anti-rug): a normal status=pending buy is re-registered exactly as before, and a closed/sold one is not in the scan', async () => {
-        const { resumeAntiRugMonitoring } = await import('../../../src/bot');
+        const { resumeAntiRugMonitoring } = await import('../../../src/bot.ts');
         const ctx = buildChainCtx('eth');
 
         // Only the open pending position is returned by the scan (a sold/closed
@@ -435,7 +435,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
     });
 
     it('logs op:exit.failed-held.resumed for each resumed failed-held position (D-ALERTS)', async () => {
-        const { resumeMultiChainMonitoring } = await import('../../../src/bot');
+        const { resumeMultiChainMonitoring } = await import('../../../src/bot.ts');
         const ctx = buildChainCtx('eth');
 
         getResumeExitMonitorAllMock.mockReturnValue([

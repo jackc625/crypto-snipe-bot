@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const logFatal = vi.fn();
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -20,18 +20,18 @@ vi.mock('../../../src/utils/logger', () => ({
     },
 }));
 
-vi.mock('../../../src/utils/txManager', () => ({
+vi.mock('../../../src/utils/txManager.ts', () => ({
     createMevStrategy: vi.fn(() => ({ healthCheck: vi.fn().mockResolvedValue(true), name: 'mock' })),
     sendTxWithRetry: vi.fn(),
 }));
 
-vi.mock('../../../src/utils/notifier', () => ({
+vi.mock('../../../src/utils/notifier.ts', () => ({
     sendCtxAlert: vi.fn(),
     sendTelegramAlert: vi.fn(),
     sendChainAlert: vi.fn(),
 }));
 
-vi.mock('../../../src/utils/db', () => ({
+vi.mock('../../../src/utils/db.ts', () => ({
     getAntirugDryRunStarted: { get: vi.fn(() => undefined) },
     db: {},
 }));
@@ -80,7 +80,7 @@ describe('checkRpcChainId', () => {
             getBlock: vi.fn(),
         };
         const chain = makeChain({ chainId: 1, provider });
-        const { checkRpcChainId } = await import('../../../src/preflight');
+        const { checkRpcChainId } = await import('../../../src/preflight.ts');
         const result = await checkRpcChainId(chain as never);
         expect(result.passed).toBe(false);
         expect(result.check).toBe('rpc-chainid');
@@ -97,7 +97,7 @@ describe('checkRpcChainId', () => {
             getBlock: vi.fn(),
         };
         const chain = makeChain({ chainId: 1, provider });
-        const { checkRpcChainId } = await import('../../../src/preflight');
+        const { checkRpcChainId } = await import('../../../src/preflight.ts');
         const result = await checkRpcChainId(chain as never);
         expect(result.passed).toBe(true);
         expect(result.check).toBe('rpc-chainid');
@@ -110,7 +110,7 @@ describe('checkRpcChainId', () => {
             getBlock: vi.fn(),
         };
         const chain = makeChain({ chainId: 1, provider });
-        const { checkRpcChainId } = await import('../../../src/preflight');
+        const { checkRpcChainId } = await import('../../../src/preflight.ts');
         const result = await checkRpcChainId(chain as never);
         expect(result).toMatchObject({
             chain: 'eth',
@@ -129,7 +129,7 @@ describe('checkRpcChainId', () => {
             getBlock: vi.fn(),
         };
         const chain = makeChain({ chainId: 1, provider });
-        const { checkRpcChainId } = await import('../../../src/preflight');
+        const { checkRpcChainId } = await import('../../../src/preflight.ts');
         const result = await checkRpcChainId(chain as never);
         expect(result).toMatchObject({ check: 'rpc-chainid', passed: false, reason: 'RPC unreachable: connect ECONNREFUSED' });
     });
@@ -153,7 +153,7 @@ describe('checkRpcBlockAge', () => {
             getBlock: vi.fn().mockResolvedValue({ timestamp: now - 60 }),
         };
         const chain = makeChain({ blockAgeToleranceSec: 300, provider });
-        const { checkRpcBlockAge } = await import('../../../src/preflight');
+        const { checkRpcBlockAge } = await import('../../../src/preflight.ts');
         const result = await checkRpcBlockAge(chain as never);
         expect(result.passed).toBe(true);
         expect(result.check).toBe('rpc-block-age');
@@ -167,7 +167,7 @@ describe('checkRpcBlockAge', () => {
             getBlock: vi.fn().mockResolvedValue({ timestamp: now - 750 }),
         };
         const chain = makeChain({ blockAgeToleranceSec: 300, provider });
-        const { checkRpcBlockAge } = await import('../../../src/preflight');
+        const { checkRpcBlockAge } = await import('../../../src/preflight.ts');
         const result = await checkRpcBlockAge(chain as never);
         expect(result.passed).toBe(false);
         expect(result.check).toBe('rpc-block-age');

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { ethers } from 'ethers';
 import * as fs from 'fs';
 import * as path from 'path';
-import { requireRealMainnetGate } from './helpers/realMainnetGate';
+import { requireRealMainnetGate } from './helpers/realMainnetGate.ts';
 
 // Real Uniswap V2 addresses on mainnet (available on fork)
 const UNISWAP_V2_FACTORY = '0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f';
@@ -66,7 +66,7 @@ describe('Snipe Lifecycle on Forked Mainnet (TEST-05)', () => {
 
     it('should deploy FakeToken and mint supply', async () => {
         // Load compiled artifact
-        const artifactPath = path.resolve(__dirname, '../../contracts/artifacts/contracts/FakeToken.sol/FakeToken.json');
+        const artifactPath = path.resolve(import.meta.dirname, '../../contracts/artifacts/contracts/FakeToken.sol/FakeToken.json');
         // A missing compiled artifact fails the run (plan 25-06, AC-28).
         if (!fs.existsSync(artifactPath)) throw new Error(`compiled artifact missing: ${artifactPath} (test/fork/setup.ts compiles before the run)`);
         const artifact = JSON.parse(fs.readFileSync(artifactPath, 'utf-8'));

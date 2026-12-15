@@ -42,10 +42,10 @@
 import { createRequire } from 'node:module';
 import { ethers, FetchRequest, JsonRpcProvider, Network, WebSocketProvider, Wallet, type WebSocketLike } from 'ethers';
 import type WsWebSocket from 'ws';
-import { CONFIG } from '../config';
-import { boundedGetUrl } from './boundedRequest';
-import { readEnvNumber } from './envNumber';
-import { logger } from './logger';
+import { CONFIG } from '../config.ts';
+import { boundedGetUrl } from './boundedRequest.ts';
+import { readEnvNumber } from './envNumber.ts';
+import { logger } from './logger.ts';
 
 const httpProviders = new Map<string, JsonRpcProvider>();
 /** The chain ID each cached HTTP provider was built with, by the same key. */
@@ -64,7 +64,7 @@ let wsModuleCache: WsModule | null = null;
  */
 function wsModule(): WsModule {
     if (wsModuleCache === null) {
-        const fromHere = createRequire(__filename);
+        const fromHere = createRequire(import.meta.filename);
         wsModuleCache = createRequire(fromHere.resolve('ethers'))('ws') as WsModule;
     }
     return wsModuleCache;

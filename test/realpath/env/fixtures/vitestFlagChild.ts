@@ -12,7 +12,7 @@
 // it imports the plain loader module (src/env/load.ts, the same VITEST gate the config module had),
 // then the config module. The recorded {dotenvLoaded} is unchanged.
 //
-// Usage: ts-node vitestFlagChild.ts <unset | empty | 0 | abc | valid>
+// Usage: node vitestFlagChild.ts <unset | empty | 0 | abc | valid>
 // Prints two last lines:
 //   loaded-keys: <the keys the loader import added to process.env, sorted, comma-separated>
 //   {"dotenvLoaded":<boolean>}, whether FAKE_ENV_PROBE_KEY holds the value the fake file sets once
@@ -48,11 +48,11 @@ if (process.env[FAKE_ENV_KEY] !== undefined) {
 }
 void (async (): Promise<void> => {
     const before = new Set(Object.keys(process.env));
-    await import('../../../../src/env/load');
+    await import('../../../../src/env/load.ts');
     const added = Object.keys(process.env)
         .filter((k) => !before.has(k))
         .sort();
-    await import('../../../../src/config');
+    await import('../../../../src/config.ts');
     process.stdout.write(`loaded-keys: ${added.join(',')}\n`);
     process.stdout.write(`${JSON.stringify({ dotenvLoaded: process.env[FAKE_ENV_KEY] === FAKE_ENV_VALUE })}\n`);
 })().catch((e: unknown) => {

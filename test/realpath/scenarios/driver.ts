@@ -21,10 +21,10 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assertNoViolations } from '../harness/capture';
-import { compareRecording, serializeTimeline, tagIds, type CompareResult } from '../harness/serializer';
-import type { Submitted } from '../harness/chain';
-import { assertNoStrays, createScenario, stepFor, type Scenario, type ScenarioChain, type ScenarioDexType } from '../harness/world';
+import { assertNoViolations } from '../harness/capture.ts';
+import { compareRecording, serializeTimeline, tagIds, type CompareResult } from '../harness/serializer.ts';
+import type { Submitted } from '../harness/chain.ts';
+import { assertNoStrays, createScenario, stepFor, type Scenario, type ScenarioChain, type ScenarioDexType } from '../harness/world.ts';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const FINDINGS_DIR = path.join(REPO_ROOT, '.planning', 'audit', 'findings');

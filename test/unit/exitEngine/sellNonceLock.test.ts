@@ -36,7 +36,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // config, notifier, receiptDecoder, anti-rug detector). nonceAuthority is NOT
 // mocked: the REAL per-wallet promise-chain mutex is the mechanism under test.
 // -----------------------------------------------------------------------------
-vi.mock('../../../src/utils/db', () => ({
+vi.mock('../../../src/utils/db.ts', () => ({
     db: {},
     insertTrade: { run: vi.fn() },
     // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -71,13 +71,13 @@ vi.mock('../../../src/utils/db', () => ({
     resetExitFailures: { run: vi.fn() },
     deleteClosedTradeExitStates: vi.fn(() => []),
 }));
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: { child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }) },
 }));
-vi.mock('../../../src/config', () => ({ CONFIG: { slippagePercent: 5 } }));
-vi.mock('../../../src/utils/notifier', () => ({ sendCtxAlert: vi.fn() }));
-vi.mock('../../../src/utils/receiptDecoder', () => ({ decodeReceipt: vi.fn() }));
-vi.mock('../../../src/anti-rug/registry', () => ({ unregisterAntiRugPosition: vi.fn() }));
+vi.mock('../../../src/config.ts', () => ({ CONFIG: { slippagePercent: 5 } }));
+vi.mock('../../../src/utils/notifier.ts', () => ({ sendCtxAlert: vi.fn() }));
+vi.mock('../../../src/utils/receiptDecoder.ts', () => ({ decodeReceipt: vi.fn() }));
+vi.mock('../../../src/anti-rug/registry.ts', () => ({ unregisterAntiRugPosition: vi.fn() }));
 
 // txManager: mock the WRAPPED PAYLOAD (escalatePrivateSell) so its body can be
 // observed entering/holding the lock. sendTxWithRetry is mocked too (imported by
@@ -85,13 +85,13 @@ vi.mock('../../../src/anti-rug/registry', () => ({ unregisterAntiRugPosition: vi
 let sellSubmitImpl: () => Promise<{ landed: boolean; txHash?: string }> = async () => ({ landed: true, txHash: '0xsellhash' });
 const escalatePrivateSellMock = vi.fn(() => sellSubmitImpl());
 const sendTxWithRetryMock = vi.fn();
-vi.mock('../../../src/utils/txManager', () => ({
+vi.mock('../../../src/utils/txManager.ts', () => ({
     sendTxWithRetry: sendTxWithRetryMock,
     escalatePrivateSell: escalatePrivateSellMock,
 }));
 
-let mod: typeof import('../../../src/exitEngine');
-let nonceMod: typeof import('../../../src/utils/nonceAuthority');
+let mod: typeof import('../../../src/exitEngine.ts');
+let nonceMod: typeof import('../../../src/utils/nonceAuthority.ts');
 
 const WALLET = '0x1111111111111111111111111111111111111111';
 
@@ -106,8 +106,8 @@ function buildCtx() {
 
 beforeEach(async () => {
     vi.resetModules();
-    mod = await import('../../../src/exitEngine');
-    nonceMod = await import('../../../src/utils/nonceAuthority');
+    mod = await import('../../../src/exitEngine.ts');
+    nonceMod = await import('../../../src/utils/nonceAuthority.ts');
     nonceMod._resetNonceChainsForTesting();
     escalatePrivateSellMock.mockClear();
     sellSubmitImpl = async () => ({ landed: true, txHash: '0xsellhash' });

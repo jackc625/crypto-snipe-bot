@@ -53,10 +53,10 @@
 // (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, createTempDbFile } from '../harness/world';
-import { enforced, limitPair, nearTotalLoss, openPosition, otherRuleRefusal } from './fixtures/AUD-DB-001-limits';
-import { graphRisk, openPositionCount, realizedLoss24h, totalExposure } from './fixtures/AUD-DB-002-risk';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, createTempDbFile } from '../harness/world.ts';
+import { enforced, limitPair, nearTotalLoss, openPosition, otherRuleRefusal } from './fixtures/AUD-DB-001-limits.ts';
+import { graphRisk, openPositionCount, realizedLoss24h, totalExposure } from './fixtures/AUD-DB-002-risk.ts';
 
 describe('AUD-DB-001: a non-numeric risk setting switches its limit off (RC-06)', () => {
     it('max-open-positions-unparsed: with one open position, MAX_OPEN_POSITIONS 1 refuses the next snipe and MAX_OPEN_POSITIONS=abc allows it', async (ctx) => {
@@ -79,7 +79,7 @@ describe('AUD-DB-001: a non-numeric risk setting switches its limit off (RC-06)'
         expect(pair.abc).toEqual({ loaded: false, error: expect.stringContaining('MAX_OPEN_POSITIONS (set to abc) is not valid: expected ') });
         // The boot preflight reads the same key through the same parser and refuses it with the same
         // message (counterpart of the old pin, which asserted preflight's own separate re-parse).
-        const preflight = await import('../../../src/preflight');
+        const preflight = await import('../../../src/preflight.ts');
         const check = await preflight.checkWalletBalance({ ...sc.ctx.chain, httpProvider: sc.ctx.httpProvider, wallet: sc.ctx.wallet } as never);
         expect(check).toMatchObject({
             passed: false,

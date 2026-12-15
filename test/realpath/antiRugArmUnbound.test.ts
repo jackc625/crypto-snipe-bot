@@ -21,12 +21,12 @@
 // is compared.
 
 import { describe, expect, it } from 'vitest';
-import { harnessState } from './harness/chain';
-import { recordedLogs } from './harness/capture';
-import { createScenario, stepFor, type Scenario } from './harness/world';
-import { driveChain, heldPosition } from './triage/fixtures/AUD-API-001-dashboard-sell';
-import { foreignTrade, sellsSubmitted } from './triage/fixtures/AUD-EXIT-001-sell-path';
-import { buyRow, exitStateRow, opLogged } from './triage/fixtures/AUD-EXIT-002-position';
+import { harnessState } from './harness/chain.ts';
+import { recordedLogs } from './harness/capture.ts';
+import { createScenario, stepFor, type Scenario } from './harness/world.ts';
+import { driveChain, heldPosition } from './triage/fixtures/AUD-API-001-dashboard-sell.ts';
+import { foreignTrade, sellsSubmitted } from './triage/fixtures/AUD-EXIT-001-sell-path.ts';
+import { buyRow, exitStateRow, opLogged } from './triage/fixtures/AUD-EXIT-002-position.ts';
 
 function registeredWithAntiRug(sc: Scenario, tradeId: number): boolean {
     return sc.graph.registry.getRegisteredPositions(sc.chain).some((p) => p.tradeId === tradeId);

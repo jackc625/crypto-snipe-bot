@@ -5,11 +5,11 @@
 // modules beside this file (load.ts, or loadLegacyLogOrder.ts), so every module the entry point
 // loads afterwards sees the same process.env.
 //
-// Why first: TypeScript compiles imports to require calls in source order, and modules read
+// Why first: an ES module's imports are evaluated in source order, and modules read
 // process.env when they load (config validates its required keys, the logger reads LOG_LEVEL, the
 // notifier builds its Telegram URL). A load placed anywhere later runs after them. A side-effect
-// import (`import './env/load';`) stays first under Phase 26's ESM conversion, where imports are
-// hoisted; a call statement written after an import line would not.
+// import (`import './env/load.ts';`) stays first because imports are hoisted; a call statement
+// written after an import line would run after every import of the file.
 //
 // What it reads: VITEST from process.env, then <cwd>/.env. Today's rules are kept exactly:
 // - Under Vitest (VITEST truthy, the same truthiness as the old `if (!process.env.VITEST)` gate in

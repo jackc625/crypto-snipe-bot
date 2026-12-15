@@ -2,7 +2,7 @@
 // Phase 24 plan 24-06 Task 9 (AUD-DB-025, D-51, AC-65): a real process that runs the real startup
 // database probe (src/utils/dbPath.ts probeExistingDb, which reaches readSchemaFactsNoTouch for a
 // WAL-mode file) with its own OS temp folder. Not a test file. Started only through the railed
-// spawner (test/rails/spawnRailedChild.ts) as `node <ts-node bin> --transpile-only <this file> ...`,
+// spawner (test/rails/spawnRailedChild.ts) as `node <this file> ...`,
 // so the rails preload is in place before any import. It never loads src/bot.ts or src/main.ts.
 //
 // Modes:
@@ -38,7 +38,7 @@ import * as fs from 'fs';
 import fsModule from 'fs';
 import * as path from 'path';
 import Database from 'better-sqlite3';
-import { probeExistingDb } from '../../../../src/utils/dbPath';
+import { probeExistingDb } from '../../../../src/utils/dbPath.ts';
 
 function say(line: string): void {
     fs.writeSync(1, `${line}\n`);

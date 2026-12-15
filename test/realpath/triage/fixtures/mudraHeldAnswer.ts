@@ -53,13 +53,11 @@ async function main(): Promise<void> {
         return config;
     });
 
-    let mudra: typeof import('../../../../src/utils/safetyProviders/mudra');
-    let logger: typeof import('../../../../src/utils/logger').logger;
+    let mudra: typeof import('../../../../src/utils/safetyProviders/mudra.ts');
+    let logger: typeof import('../../../../src/utils/logger.ts').logger;
     try {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        mudra = require('../../../../src/utils/safetyProviders/mudra') as typeof import('../../../../src/utils/safetyProviders/mudra');
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        logger = (require('../../../../src/utils/logger') as typeof import('../../../../src/utils/logger')).logger;
+        mudra = await import('../../../../src/utils/safetyProviders/mudra.ts');
+        ({ logger } = await import('../../../../src/utils/logger.ts'));
     } catch (err) {
         setupError(`import failed: ${String((err as Error)?.message ?? err)}`);
     }

@@ -55,10 +55,20 @@
 
 import { describe, expect, it } from 'vitest';
 import { getAddress } from 'ethers';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor } from '../harness/world';
-import { GET_AMOUNTS_OUT, buyAndMine, buyRow, exitQuotes, exitStateRow, listen, msgLogged, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor } from '../harness/world.ts';
+import {
+    GET_AMOUNTS_OUT,
+    buyAndMine,
+    buyRow,
+    exitQuotes,
+    exitStateRow,
+    listen,
+    msgLogged,
+    opLogged,
+    waitAntiRugArmed,
+} from './fixtures/AUD-EXIT-002-position.ts';
 
 /** An alert telling the operator a position has no exit monitoring (any wording a fix might use). */
 const UNPROTECTED = /unprotected|unmonitored|not monitored|no exit monitor|monitor (not started|failed)|exit monitor.*(fail|not)/i;

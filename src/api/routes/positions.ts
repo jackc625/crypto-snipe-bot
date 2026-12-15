@@ -4,8 +4,8 @@
 
 import { Router } from 'express';
 import type { Request, Response } from 'express';
-import type { ChainContext } from '../../chainRegistry';
-import { buildPositionsWithLivePrices } from '../helpers/positions';
+import type { ChainContext } from '../../chainRegistry.ts';
+import { buildPositionsWithLivePrices } from '../helpers/positions.ts';
 
 // Inline async handler to avoid dependency on errorHandler middleware timing (parallel plan execution)
 function asyncHandler(fn: (req: Request, res: Response) => Promise<void>) {

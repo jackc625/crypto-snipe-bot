@@ -40,9 +40,9 @@ import * as path from 'node:path';
 import { createRequire } from 'node:module';
 import * as ts from 'typescript';
 import * as dotenv from 'dotenv';
-import { REPO_ROOT, loadRepoModules, resolveSpecifier } from '../helpers/sourceGraph';
-import { TEST_ONLY_KEYS } from '../helpers/testOnlyEnvKeys';
-import { lockStepProblems } from '../helpers/envLockStep';
+import { REPO_ROOT, loadRepoModules, resolveSpecifier } from '../helpers/sourceGraph.ts';
+import { TEST_ONLY_KEYS } from '../helpers/testOnlyEnvKeys.ts';
+import { lockStepProblems } from '../helpers/envLockStep.ts';
 
 const req = createRequire(import.meta.url);
 const ESSENTIAL_ENV_KEYS = (req('../rails/core.cjs') as { ESSENTIAL_ENV_KEYS: readonly string[] }).ESSENTIAL_ENV_KEYS;

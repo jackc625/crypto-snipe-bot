@@ -10,8 +10,8 @@
 
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { holdDbWriteLock, isSqliteBusy } from './harness/dbWriteLock';
-import { createScenario, createTempDbFile } from './harness/world';
+import { holdDbWriteLock, isSqliteBusy } from './harness/dbWriteLock.ts';
+import { createScenario, createTempDbFile } from './harness/world.ts';
 
 describe('harness dbWriteLock: a real write lock on a scenario temp database', () => {
     it('write-refused-while-held: the bot connection reads, its writes throw SQLITE_BUSY until release, then succeed', { timeout: 60_000 }, async () => {

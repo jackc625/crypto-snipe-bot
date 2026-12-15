@@ -81,6 +81,7 @@ verification items closed with real-mainnet artifacts. Multi-chain deploy
 - ✓ CHAR-01..06 — behavior locked before the restructure: real-path harness, golden-master decision-trace recordings (21 scenarios, known bugs tagged `SUSPECT(<id>)`), env-matrix snapshots, boot/resume/arm ordering and signing census (23 sites, floor 23), migration goldens on the real migrations, source-text tests converted; test-only, `src/` unchanged — Phase 23
 - ✓ CAP-01..18 — capital-safety fixes: every confirmed S0/S1 finding fixed with a RED-then-GREEN real-path test or escalated to the operator, none deferred automatically (landed buys never recorded failed, no `minOut = 0` buys, atomic dedup, bounded/priority nonce lock, single WS owner with re-arm, write-ahead pending-buy row, single-instance lock) — Phase 24 (entry added at the Phase 25 transition; PROJECT.md was not evolved at the Phase 24 close)
 - ✓ CLEAN-01..05, HYG-01..02, HH-01, DEPS-01..04, DEPS-06 — LF line endings and one Prettier `fmt:` commit; audited dead code and both import cycles removed; env loaded once as the first import; contracts in their own `contracts/` package on Hardhat 2 (byte-identical bytecode and Ignition record); runtime dependencies at latest with 0 prod vulns, one ethers, no `--legacy-peer-deps`; better-sqlite3 13 proven on a DB copy; Node 26.15.0. Behavior changes: the planned honeypot-alert fix plus 7 operator-approved review fixes (OD-77, OD-78), no decision-trace recording changed — Phase 25 (Linux `npm ci` is confirmed at the ship-time CI run)
+- ✓ TOOL-01..07, CI-04 — the bot, scripts, tests and audit tools are ES modules Node 26 runs directly through its built-in type stripping (ts-node removed, no wrapper process); Vitest 5 with every test file kept (2,709 tests, 158 recordings equal); one `nodenext` root tsconfig type-checks `src/`, `test/` and `scripts/` with TypeScript 7 as the blocking gate and a TypeScript 6 alias for lint and compiler-API tools; ESLint 10 `strictTypeChecked` configured and report-only; CI on Node 26 only, every action pinned to a commit SHA, a read-only token, and blocking `check:pins`, `typecheck` and `check:smoke` steps; one Ctrl+C proven to stop the bot cleanly under direct Node in Git Bash and PowerShell. Behavior change: one operator-ruled review fix (OD-79: the bot's alerts and refusals name the node.exe start command), no trading decision or recording changed — Phase 26 (the first GitHub Linux CI run is confirmed at ship)
 
 ### Validated (v6.17)
 
@@ -115,7 +116,7 @@ _Scoped requirements with REQ-IDs live in [REQUIREMENTS.md](REQUIREMENTS.md)._
 - [ ] Deep restructure: oversized files split, `src/` organized by domain, `utils/` dissolved
 - [ ] Zero ESLint errors under type-checked rules; no floating/misused promises
 - [ ] All confirmed bugs fixed; capital-safety findings RED-proven on the real path
-- [ ] All dependencies + tooling at latest majors; zero prod `npm audit` vulns; no `--legacy-peer-deps` (runtime deps, 0 prod vulns and no `--legacy-peer-deps` done in Phase 25; tooling majors and the Flashbots replacement still ahead)
+- [ ] All dependencies + tooling at latest majors; zero prod `npm audit` vulns; no `--legacy-peer-deps` (runtime deps, 0 prod vulns and no `--legacy-peer-deps` done in Phase 25; Vitest 5, TypeScript 7, ESLint 10 and native ESM done in Phase 26; Hardhat 3 and the Flashbots replacement still ahead)
 - [ ] Mock-the-mechanism tests rewritten as real-path tests; dead tests pruned
 - [ ] Strict CI gates (lint, format, audit, types, money-path coverage floor)
 - [ ] Dashboard, scripts, contracts tooling, and repo hygiene cleaned
@@ -161,7 +162,8 @@ wallet flat, no stranded state). DB schema is at `PRAGMA user_version = 7`.
 Shipped config is `ENABLED_CHAINS=eth`; BSC/Base/Arbitrum are wired but
 fail-closed (refuse to boot without a deployed `HoneypotChecker` address) pending
 HONEY-04. Entry points: blockchain event listeners (`src/bot.ts` via
-`startMultiChainBot`; start with `npx ts-node src/bot.ts`) and the Telegram alpha
+`startMultiChainBot`, loaded by `src/main.ts` after its single-instance lock; since Phase 26 start it with
+Node 26's `node.exe` by full path on `src/main.ts`, never `npm start` for real runs) and the Telegram alpha
 listener (`src/telegramListener.ts`). `npm run preflight` is the read-only
 cold-start readiness check (there is no dry-run boot mode). Storage is SQLite
 (WAL); dashboard is served from the bot process via Express.
@@ -235,6 +237,9 @@ _v6.16 reference: shipped 2026-04-14 after 26 days; 379 files, +87,015 / −71 a
 | Node 26 is the only runtime (26.15.0), run by absolute path; nvm never switches Node machine-wide | One runtime for bot, scripts and CI; a machine-wide `nvm use` broke another project | ✓ Good (Phase 25, OD-13, D-10) |
 | Move contracts to their own package on Hardhat 2 first, as a pure relocation; Hardhat 3 later | Separates the move from the toolchain change, so byte-identical bytecode and Ignition record prove the move | ✓ Good (Phase 25, HH-01; 18/18 bytecode equal, 10/10 Ignition files equal) |
 | Accept 7 review-found behavior fixes in the "one behavior fix" phase | Each was approved on a card after a failing test, with no recording or money-path change; the goal wording was amended instead of deferring real fixes | ✓ Accepted (operator, Phase 25 UAT; OD-77, OD-78) |
+| Run the bot as native ES modules under Node 26's type stripping, started with Node 26's `node.exe` on `src/main.ts`; `npm start` is not used for real runs | Under npm in Git Bash the prompt came back before the bot had exited (26-13 Ctrl+C proof), so closing the window could end the bot mid-shutdown; nothing sits between the console and the bot | ✓ Good (Phase 26, D-06, D-07; the bot's own alerts and refusals aligned by OD-79) |
+| TypeScript 7 is the blocking type check; a TypeScript 6 alias stays for ESLint and the compiler-API tools | TS 7's native compiler has no compiler API that typescript-eslint and the audit tools can load yet | ✓ Good (Phase 26, D-15, TOOL-F1) |
+| Every CI action is pinned to a commit SHA with its tag in a comment, and the token is read-only; the pin gate refuses any other `uses` form | A moved tag cannot run new code in CI; the gate was hardened after review to refuse flow-mapping and quoted-key forms too | ✓ Good (Phase 26, CI-04, AC-52, 26-REVIEW WR-01) |
 
 ## Evolution
 
@@ -254,4 +259,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-10 after Phase 25*
+*Last updated: 2026-12-15 after Phase 26*

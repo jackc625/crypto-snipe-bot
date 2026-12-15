@@ -31,13 +31,14 @@
 
 import { describe, expect, it } from 'vitest';
 import { getAddress } from 'ethers';
-import { recordedLogs } from '../harness/capture';
-import { encodeResult } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { botAlphaDropHandlers, deliverTelegramMessage } from '../harness/telegram';
-import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
-import { LOOPBACK_DASHBOARD_ENV, startDashboard, type Dashboard } from './fixtures/AUD-BUY-011-dashboard';
-import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock';
+import { recordedLogs } from '../harness/capture.ts';
+import { encodeResult } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { botAlphaDropHandlers, deliverTelegramMessage } from '../harness/telegram.ts';
+import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import type { BuyHandlerOutcome } from '../../../src/bot.ts';
+import { LOOPBACK_DASHBOARD_ENV, startDashboard, type Dashboard } from './fixtures/AUD-BUY-011-dashboard.ts';
+import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock.ts';
 
 function logged(msg: string): Array<Record<string, unknown> | undefined> {
     return recordedLogs()
@@ -60,7 +61,7 @@ async function stepUntilOrFor(pred: () => boolean, windowMs: number): Promise<vo
 
 /** The real dashboard for this scenario's graph, logged in. */
 async function dashboardFor(sc: Scenario<'v2'>): Promise<{ dash: Dashboard; cookie: string }> {
-    const { startApiServer } = await import('../../../src/api/server');
+    const { startApiServer } = await import('../../../src/api/server.ts');
     const dash = await startDashboard(startApiServer as never, [sc.ctx]);
     const cookie = await dash.login();
     return { dash, cookie };
@@ -92,9 +93,14 @@ function factoryQueries(sc: Scenario<'v2'>, from: number): Array<{ fromBlock: nu
 }
 
 /** A buy for eth past every gate, waiting behind a test op holding the graph's own nonce lock. */
-async function queuedBuy(
-    sc: Scenario<'v2'>,
-): Promise<{ release: () => void; lockHeld: Promise<void>; handlerSettled: () => boolean; handler: Promise<void>; token0: string; token1: string }> {
+async function queuedBuy(sc: Scenario<'v2'>): Promise<{
+    release: () => void;
+    lockHeld: Promise<void>;
+    handlerSettled: () => boolean;
+    handler: Promise<BuyHandlerOutcome>;
+    token0: string;
+    token1: string;
+}> {
     const withNonceLock = await graphWithNonceLock();
     let entered = false;
     let release!: () => void;
@@ -191,7 +197,7 @@ describe('AUD-BUY-011: dashboard Stop stops buying on the chain', () => {
     it('queued-buy-signs-after-stop: a buy waiting for the nonce lock when Stop is pressed is dropped before it signs, and its claim and reservation are released', async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
         const { node, graph } = sc;
-        const risk = (await import('../../../src/riskManager')) as typeof import('../../../src/riskManager');
+        const risk = (await import('../../../src/riskManager.ts')) as typeof import('../../../src/riskManager.ts');
         const { dash, cookie } = await dashboardFor(sc);
         const q = await queuedBuy(sc);
 
@@ -285,7 +291,7 @@ describe('AUD-BUY-011: dashboard Stop stops buying on the chain', () => {
     it('a buy waiting for the nonce lock when the bot is paused is dropped before it signs (buy.skip.paused-at-sign)', async () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
         const { node, graph } = sc;
-        const risk = (await import('../../../src/riskManager')) as typeof import('../../../src/riskManager');
+        const risk = (await import('../../../src/riskManager.ts')) as typeof import('../../../src/riskManager.ts');
         const { dash, cookie } = await dashboardFor(sc);
         const q = await queuedBuy(sc);
 

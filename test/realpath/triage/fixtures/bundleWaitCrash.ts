@@ -1,7 +1,7 @@
 // test/realpath/triage/fixtures/bundleWaitCrash.ts
 // Phase 23 plan 23-12 Task 2 (AUDIT-02, D-08, AC-48): AUD-TX-009 as a real process death.
 // Started only by test/realpath/triage/AUD-TX-009.test.ts through spawnRailedChild:
-//   node -r ts-node/register/transpile-only <this file> <mode>
+//   node <this file> <mode>
 //
 // The finding: every ETH private attempt awaits the Flashbots library's bundle.wait(). The library
 // registers an async handler on the provider's "block" event and throws "Unable to get block: <n>"
@@ -57,7 +57,7 @@ import {
     startTicker,
     until,
     START_HEAD,
-} from './loopbackChain';
+} from './loopbackChain.ts';
 
 const TARGET = START_HEAD + 1;
 const MINE_AFTER_MS = 2_000;
@@ -117,13 +117,13 @@ async function main(): Promise<void> {
     process.env.ETH_WS_URL = '';
     process.env.DB_PATH = ':memory:';
 
-    await import('../../../../src/main');
-    await import('../../../../src/bot');
-    const reg = await import('../../../../src/chainRegistry');
+    await import('../../../../src/main.ts');
+    await import('../../../../src/bot.ts');
+    const reg = await import('../../../../src/chainRegistry.ts');
     const cfg = reg.buildChainRegistry().get('eth');
     if (!cfg) return setupError('the real registry has no eth chain');
     const ctx = reg.createChainContext(cfg);
-    const { FlashbotsMevStrategy } = await import('../../../../src/utils/mevStrategies/flashbots');
+    const { FlashbotsMevStrategy } = await import('../../../../src/utils/mevStrategies/flashbots.ts');
     const authKey = process.env.FLASHBOTS_AUTH_KEY;
     if (!authKey) return setupError('the FLASHBOTS_AUTH_KEY sentinel is missing');
     // Plan 24-12 (AUD-TX-007): the strategy prices with the real registry chain's fee settings.

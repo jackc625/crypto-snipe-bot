@@ -28,10 +28,11 @@
 
 import { describe, it, expect } from 'vitest';
 import { Interface, parseEther } from 'ethers';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { encodeResult } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { encodeResult } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { v2Dex } from '../harness/v2Dex.ts';
+import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
 
 const GWEI = 1_000_000_000n;
 const ESTIMATE = 200_000n;
@@ -50,8 +51,8 @@ function opEntry(op: string): Record<string, unknown> | undefined {
 
 /** Send a snipe-shaped buy through the real strategy, inside the wallet lock, and wait for its decision. */
 async function sendBuy(sc: Scenario, value: bigint): Promise<void> {
-    const txManager = await import('../../../src/utils/txManager');
-    const nonceAuthority = await import('../../../src/utils/nonceAuthority');
+    const txManager = await import('../../../src/utils/txManager.ts');
+    const nonceAuthority = await import('../../../src/utils/nonceAuthority.ts');
     const deadline = BigInt(Math.floor(Date.now() / 1000) + 60);
     const data = V2_ROUTER.encodeFunctionData('swapExactETHForTokens', [1n, [sc.weth, sc.token], sc.wallet.address, deadline]);
     let settled = false;
@@ -59,7 +60,7 @@ async function sendBuy(sc: Scenario, value: bigint): Promise<void> {
         .withNonceLock(
             sc.ctx.chain.name,
             sc.wallet.address,
-            () => txManager.sendTxWithRetry(async () => ({ to: sc.dex.routerAddress, data, value, gasLimit: ESTIMATE }), sc.ctx),
+            () => txManager.sendTxWithRetry(async () => ({ to: v2Dex(sc.dex).routerAddress, data, value, gasLimit: ESTIMATE }), sc.ctx),
             { op: 'buy.snipe' },
         )
         .then(
@@ -80,7 +81,7 @@ describe('AUD-TX-021: the exit reserve counts only the buffered base fee (OD-55,
         node.mine({ include: [], baseFeePerGas: 20n * GWEI });
         await stepFor(1_000);
         await sc.fireNewPair();
-        const reconciliation = await import('../../../src/utils/mevStrategies/reconciliation');
+        const reconciliation = await import('../../../src/utils/mevStrategies/reconciliation.ts');
         const block = await stepUntil(sc.ctx.httpProvider.getBlock('latest'));
         const baseFee = block?.baseFeePerGas ?? 0n;
         const value = parseEther(sc.ctx.chain.snipeAmount);
@@ -117,7 +118,7 @@ describe('AUD-TX-021: the exit reserve counts only the buffered base fee (OD-55,
         await sc.fireNewPair();
         // The Base GasPriceOracle answers every getL1Fee(bytes) with the claim's L1 data fee.
         node.setRead(L1_ORACLE, 'getL1Fee(bytes)', encodeResult(['uint256'], [L1_FEE]));
-        const reconciliation = await import('../../../src/utils/mevStrategies/reconciliation');
+        const reconciliation = await import('../../../src/utils/mevStrategies/reconciliation.ts');
         const block = await stepUntil(sc.ctx.httpProvider.getBlock('latest'));
         const baseFee = block?.baseFeePerGas ?? 0n;
         const value = parseEther(sc.ctx.chain.snipeAmount);

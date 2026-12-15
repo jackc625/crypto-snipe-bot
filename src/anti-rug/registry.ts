@@ -18,12 +18,12 @@
 // "anti-rug NOT re-armed", like any failed re-registration; it is never silent.
 
 import type { Log } from 'ethers';
-import type { ChainContext, DexConfig } from '../chainRegistry';
-import type { LpBaselineRow, RugEvaluation } from './types';
-import { asTradeId, positionKey, positionLogFields, type PositionRef } from '../utils/positionRef';
-import { logger } from '../utils/logger';
-import { EPOCH } from '../guards/epoch';
-import { registerSingleton } from '../guards/singleton';
+import type { ChainContext, DexConfig } from '../chainRegistry.ts';
+import type { LpBaselineRow, RugEvaluation } from './types.ts';
+import { asTradeId, positionKey, positionLogFields, type PositionRef } from '../utils/positionRef.ts';
+import { logger } from '../utils/logger.ts';
+import { EPOCH } from '../guards/epoch.ts';
+import { registerSingleton } from '../guards/singleton.ts';
 
 const log = logger.child({ module: 'antiRug:detector' });
 
@@ -150,7 +150,7 @@ export interface PendingEscape {
 // Module-level state
 // ---------------------------------------------------------------------------
 
-registerSingleton('antiRugRegistry', __filename, EPOCH);
+registerSingleton('antiRugRegistry', import.meta.filename, EPOCH);
 
 /**
  * positionRegistry shape: Map<chain, Map<addr, RegisteredPosition[]>>

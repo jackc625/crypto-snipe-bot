@@ -7,7 +7,7 @@
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
 //   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/slice-files.ts <mode>
+//   PATH="$N26:$PATH" node .planning/audit/tools/slice-files.ts <mode>
 //
 // Modes:
 //   --slice <SLICE> [--sha <rev>]
@@ -31,13 +31,10 @@
 //   Common: --root <register dir> (default .planning/audit), --repo <git dir>
 //   (default this repository). Exit 0 ok, 1 check failure, 2 crash/usage.
 
-import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
-
-assertNodeFloor('slice-files', { exitCode: 2 });
-
+import '../../../scripts/lib/requireNodeFloor.ts';
 import * as path from 'path';
 import {
-    Io,
+    type Io,
     consoleIo,
     UsageError,
     parseArgs,
@@ -49,8 +46,8 @@ import {
     snapshot,
     writeAtomic,
     toJson,
-    Slice,
-} from './lib';
+    type Slice,
+} from './lib.ts';
 
 const SPEC = {
     slice: 'string',
@@ -168,6 +165,6 @@ export function run(argv: string[], io: Io = consoleIo): number {
     }
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     process.exitCode = run(process.argv.slice(2));
 }

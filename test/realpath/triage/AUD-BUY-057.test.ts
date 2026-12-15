@@ -18,10 +18,10 @@
 
 import { describe, expect, it } from 'vitest';
 import { getAddress } from 'ethers';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepUntilTrue, type Scenario } from '../harness/world';
-import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
-import { opEntries } from './fixtures/AUD-EXIT-002-position';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { driveChain } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
 
 function walletBundles(sc: Scenario<'v2'>): number {
     const wallet = sc.wallet.address.toLowerCase();

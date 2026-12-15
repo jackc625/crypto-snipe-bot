@@ -16,10 +16,10 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { opEntries } from './fixtures/AUD-EXIT-002-position';
-import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock';
-import { driveEth, heldTAndDeliberatePublic } from './fixtures/AUD-TX-036-takeover';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock.ts';
+import { driveEth, heldTAndDeliberatePublic } from './fixtures/AUD-TX-036-takeover.ts';
 
 describe("AUD-TX-037: the takeover lends one chain's settling nonce to another chain's anti-rug op", () => {
     it(
@@ -30,24 +30,25 @@ describe("AUD-TX-037: the takeover lends one chain's settling nonce to another c
             const { sc } = w;
             const wallet = sc.wallet.address;
             const withNonceLock = await graphWithNonceLock();
-            const lockMod = await import('../../../src/utils/nonceAuthority');
-            const settleMod = await import('../../../src/utils/txSettle');
+            const lockMod = await import('../../../src/utils/nonceAuthority.ts');
+            const settleMod = await import('../../../src/utils/txSettle.ts');
             const lentFrom = opEntries('nonce.lock.lent').length;
 
             // The BSC chain's anti-rug op of the same wallet: it records what its body was handed and returns.
             let ran = false;
             let grantSeen = false;
-            let grantChain: string | null = null;
-            let ethBuyStillSettling: boolean | null = null;
+            // Held on an object: the compiler does not narrow a property from its initializer, so the
+            // assignments in the callback below keep the declared types (no cast, 26-REVIEW IN-01).
+            const seen: { grantChain: string | null; ethBuyStillSettling: boolean | null } = { grantChain: null, ethBuyStillSettling: null };
             const bscOp = withNonceLock(
                 'bsc',
                 wallet,
                 async () => {
                     ran = true;
-                    ethBuyStillSettling = w.buyResult() === undefined;
+                    seen.ethBuyStillSettling = w.buyResult() === undefined;
                     const grant = lockMod.currentNonceLockScope('bsc', wallet)?.takeoverGrant() ?? null;
                     grantSeen = grant !== null;
-                    grantChain = settleMod.takeoverPayloadOf(grant)?.chain ?? null;
+                    seen.grantChain = settleMod.takeoverPayloadOf(grant)?.chain ?? null;
                 },
                 { lane: 'priority', op: 'antirug.sell' },
             );
@@ -60,7 +61,7 @@ describe("AUD-TX-037: the takeover lends one chain's settling nonce to another c
             const lentTo = opEntries('nonce.lock.lent')
                 .slice(lentFrom)
                 .map((e) => e.taker);
-            const snapshot = { ran, ethBuyStillSettling, lentTo, grantSeen, grantChain };
+            const snapshot = { ran, ethBuyStillSettling: seen.ethBuyStillSettling, lentTo, grantSeen, grantChain: seen.grantChain };
             // Tidy: the ETH buy lands, so its settle ends and the wallet lock is released.
             w.held.clear();
             await driveEth(sc, { forMs: 120_000, held: w.held, mode: 'land', until: () => w.buyResult() !== undefined });

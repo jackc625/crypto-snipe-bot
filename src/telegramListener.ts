@@ -3,13 +3,13 @@
 // Exports startTelegramListener for bot.ts orchestration instead of standalone main().
 
 import { TelegramClient } from 'telegram';
-import { StringSession } from 'telegram/sessions';
-import { NewMessage, NewMessageEvent } from 'telegram/events';
-import type { ChainContext } from './chainRegistry';
-import { handleAlphaDropForChain, type AlphaDropHandlers, type AlphaRoutingOutcome } from './alphaDrop';
-import { isChainStopped } from './chainStop';
-import { logger } from './utils/logger';
-import { readTelegramAllowMode, telegramListenerConfigured, type TelegramAllowMode } from './utils/envNumber';
+import { StringSession } from 'telegram/sessions/index.js';
+import { NewMessage, NewMessageEvent } from 'telegram/events/index.js';
+import type { ChainContext } from './chainRegistry.ts';
+import { handleAlphaDropForChain, type AlphaDropHandlers, type AlphaRoutingOutcome } from './alphaDrop.ts';
+import { isChainStopped } from './chainStop.ts';
+import { logger } from './utils/logger.ts';
+import { readTelegramAllowMode, telegramListenerConfigured, type TelegramAllowMode } from './utils/envNumber.ts';
 
 const log = logger.child({ module: 'telegramListener' });
 

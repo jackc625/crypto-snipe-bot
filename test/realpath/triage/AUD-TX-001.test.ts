@@ -43,10 +43,10 @@
 import { AsyncResource } from 'node:async_hooks';
 import { describe, expect, it } from 'vitest';
 import { Wallet, ethers } from 'ethers';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, expectStillPending, stepUntil, stepUntilTrue } from '../harness/world';
-import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, expectStillPending, stepUntil, stepUntilTrue } from '../harness/world.ts';
+import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock.ts';
 
 const WINDOW_MS = 30 * 60_000;
 

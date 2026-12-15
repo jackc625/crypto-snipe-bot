@@ -26,10 +26,10 @@
 // in a block its bundle targets, by landNextSell and driveExits alike (landPrivateApprovals).
 
 import { Interface, Transaction, Wallet, ethers, getAddress, parseEther, type Result } from 'ethers';
-import type { Submitted } from '../../harness/chain';
-import { encodeResult } from '../../harness/chain';
-import { stepFor, stepUntilTrue, v2AmountOut, v3AmountOut, type Scenario } from '../../harness/world';
-import { ERC20, V2_ROUTER, V3_ROUTER } from './AUD-EXIT-002-position';
+import type { Submitted } from '../../harness/chain.ts';
+import { encodeResult } from '../../harness/chain.ts';
+import { stepFor, stepUntilTrue, v2AmountOut, v3AmountOut, type Scenario } from '../../harness/world.ts';
+import { ERC20, V2_ROUTER, V3_ROUTER } from './AUD-EXIT-002-position.ts';
 
 const WETH9 = new Interface(['event Withdrawal(address indexed src, uint256 wad)', 'event Transfer(address indexed from, address indexed to, uint256 value)']);
 const V2_SELLS = ['swapExactTokensForETH', 'swapExactTokensForETHSupportingFeeOnTransferTokens'] as const;

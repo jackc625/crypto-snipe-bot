@@ -6,7 +6,7 @@
 // 127.0.0.1:8080, for one) can answer it.
 //
 // Usage (always through test/rails/spawnRailedChild.ts):
-//   node -r ts-node/register/transpile-only test/integration/fixtures/cliDialProbe.ts <closedPort> <script>
+//   node test/integration/fixtures/cliDialProbe.ts <closedPort> <script>
 //     <closedPort>  a loopback port the test bound, read and closed (nothing listens on it);
 //     <script>      pause.ts or resume.ts (exit 3 otherwise).
 //
@@ -35,6 +35,13 @@ agentProto.createConnection = function (this: unknown, options: Record<string, u
 };
 
 // The script reads process.argv only for --reason; the probe's own two arguments carry none. Literal specifiers only
-// (the spawn-site gate, test/unit/rails/spawnSites.test.ts, reads every require under test/).
-if (script === 'pause.ts') require('../../../scripts/pause');
-else require('../../../scripts/resume');
+// (the spawn-site gate, test/unit/rails/spawnSites.test.ts, reads every load under test/).
+async function run(): Promise<void> {
+    const cli = script === 'pause.ts' ? await import('../../../scripts/pause.ts') : await import('../../../scripts/resume.ts');
+    cli.runCli();
+}
+
+void run().catch((e) => {
+    console.error(e);
+    process.exit(1);
+});

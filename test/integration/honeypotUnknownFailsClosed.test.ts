@@ -13,7 +13,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Interface } from 'ethers';
-import { HONEYPOT_CHECKER_ABI } from '../../src/utils/honeypot/abi';
+import { HONEYPOT_CHECKER_ABI } from '../../src/utils/honeypot/abi.ts';
 
 const iface = new Interface(HONEYPOT_CHECKER_ABI);
 
@@ -57,7 +57,7 @@ describe('Phase 18 plan 18-09 Task 1 — unknown semantics fail closed (V2 + V3)
     });
 
     it('Test 4: V2 provider.call throws message-only network error with no revert data → unsafe', async () => {
-        const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract');
+        const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract.ts');
         const provider = { call: vi.fn().mockRejectedValue({ message: 'network timeout' }) };
         const ctx = makeCtx(provider) as unknown;
 
@@ -72,7 +72,7 @@ describe('Phase 18 plan 18-09 Task 1 — unknown semantics fail closed (V2 + V3)
     });
 
     it('Test 5: V2 provider.call RESOLVES (no revert — contract bug) → unsafe with reason no-terminal-revert', async () => {
-        const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract');
+        const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract.ts');
         const provider = { call: vi.fn().mockResolvedValue('0x') };
         const ctx = makeCtx(provider) as unknown;
 
@@ -92,7 +92,7 @@ describe('Phase 18 plan 18-09 Task 1 — unknown semantics fail closed (V2 + V3)
     });
 
     it('Test 6: V2 provider.call rejects with malformed revert data 0x1234 → unsafe', async () => {
-        const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract');
+        const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract.ts');
         const provider = { call: vi.fn().mockRejectedValue({ data: '0x1234', message: 'malformed' }) };
         const ctx = makeCtx(provider) as unknown;
 
@@ -106,7 +106,7 @@ describe('Phase 18 plan 18-09 Task 1 — unknown semantics fail closed (V2 + V3)
     });
 
     it('Test 7: V3 path QuoteFailed revert → unsafe with reason starting quote-failed (iter-2 Blocker #1)', async () => {
-        const { simulateViaContractV3 } = await import('../../src/utils/honeypot/checkerContract');
+        const { simulateViaContractV3 } = await import('../../src/utils/honeypot/checkerContract.ts');
         const data = iface.encodeErrorResult('QuoteFailed', ['buy-quote-failed']);
         const provider = { call: vi.fn().mockRejectedValue({ data, message: 'QuoteFailed' }) };
         const ctx = makeCtx(provider) as unknown;

@@ -51,7 +51,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as ts from 'typescript';
 
-const REPO_ROOT = path.resolve(__dirname, '..', '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
 const SCANNED_FILE = /\.(ts|tsx|mts|cts|js|jsx|cjs|mjs)$/;
 const READ_FUNCTIONS = new Set(['readFileSync', 'readFile', 'createReadStream']);
 /** Every function whose path argument the rule reads, for alias tracking (WR-29). */

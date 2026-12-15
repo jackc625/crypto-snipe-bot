@@ -4,11 +4,11 @@
 // before submission. The pre-Gap-1 code discarded the multiplier via `void
 // gasMultiplier;` in src/exitEngine.ts; this test guards against regression.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { STRATEGY_CHAIN, withL1FeeOracle, nonBinding } from '../../helpers/strategyChain';
+import { STRATEGY_CHAIN, withL1FeeOracle, nonBinding } from '../../helpers/strategyChain.ts';
 import type { JsonRpcProvider, Wallet, TransactionRequest } from 'ethers';
-import { applyGasMultiplier } from '../../../src/utils/mevStrategies/types';
-import { PassthroughMevStrategy } from '../../../src/utils/mevStrategies/passthrough';
-import { BloxrouteMevStrategy } from '../../../src/utils/mevStrategies/bloxroute';
+import { applyGasMultiplier } from '../../../src/utils/mevStrategies/types.ts';
+import { PassthroughMevStrategy } from '../../../src/utils/mevStrategies/passthrough.ts';
+import { BloxrouteMevStrategy } from '../../../src/utils/mevStrategies/bloxroute.ts';
 
 // Pin the MEV fee ceiling/step to a hermetic 5-gwei ceiling so the CR-01 clamp
 // assertions below are independent of any MEV_* value in the environment (under

@@ -25,9 +25,9 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
+import { fixedBug } from '../harness/fixedBug.ts';
 
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
 /** The largest time recorded for the three API cases when they timed out (24-28 slice 3, the pinned set's first run). */
 const RECORDED_API_MS = 15_170;
 /** The recordings guard case's recorded time in the whole realpath run that timed out (24-28 slice 3). */

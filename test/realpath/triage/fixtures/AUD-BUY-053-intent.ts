@@ -4,7 +4,7 @@
 // this one: the scenario's token and V2 pair on its DEX, the buy's amount and a 60 s swap deadline. Not a
 // test file.
 
-import type { Scenario } from '../../harness/world';
+import type { Scenario } from '../../harness/world.ts';
 
 /** The BuyIntentHandle a V2 snipe of the scenario's token would pass submitBuyTx. */
 export function seamBuyIntent(

@@ -20,12 +20,12 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, type Scenario } from '../harness/world';
-import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { openEmergencyDash, positionOf } from './fixtures/AUD-API-004-emergency';
-import { driveFor, jobOf, markBlocked, pressed, secondPendingRow } from './fixtures/AUD-API-019-job';
-import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, type Scenario } from '../harness/world.ts';
+import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { openEmergencyDash, positionOf } from './fixtures/AUD-API-004-emergency.ts';
+import { driveFor, jobOf, markBlocked, pressed, secondPendingRow } from './fixtures/AUD-API-019-job.ts';
+import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
 
 describe('AUD-API-020: a press while a blocked job runs never selects positions opened since', () => {
     it(

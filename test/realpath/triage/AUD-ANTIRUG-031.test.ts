@@ -28,13 +28,13 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue } from '../harness/world';
-import { afterExitPoll, driveFor } from './fixtures/AUD-ANTIRUG-003-live';
-import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
-import { opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position';
-import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue } from '../harness/world.ts';
+import { afterExitPoll, driveFor } from './fixtures/AUD-ANTIRUG-003-live.ts';
+import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position.ts';
+import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
 
 describe('AUD-ANTIRUG-031: a refused rug-log subscription leaves the checkpoint advancing with nothing subscribed', () => {
     it(

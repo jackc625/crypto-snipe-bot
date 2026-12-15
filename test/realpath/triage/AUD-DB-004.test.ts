@@ -42,14 +42,14 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import type { DbEntry, SubmitEntry, TimelineEntry } from '../harness/capture';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { knownBug } from '../harness/knownBug';
-import { createScenario, createTempDbFile, stepUntilTrue, type Scenario } from '../harness/world';
-import { driveChain } from './fixtures/AUD-API-001-dashboard-sell';
-import { buyAndMine, buyRow, listen, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { missBundlesUntil, settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
+import type { DbEntry, SubmitEntry, TimelineEntry } from '../harness/capture.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { knownBug } from '../harness/knownBug.ts';
+import { createScenario, createTempDbFile, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { driveChain } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { buyAndMine, buyRow, listen, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { missBundlesUntil, settleAntiRugArming } from './fixtures/AUD-TX-002-lock.ts';
 
 /** JSON with BigInt as whole-number text, lower-cased, for searching a row. */
 function rowText(v: unknown): string {

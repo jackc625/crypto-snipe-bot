@@ -17,9 +17,9 @@
 //   position's closing row takes what is left), plus its own gas, minus its proceeds; a row that lost
 //   adds its loss (the result is zero or negative, as the bot's reader returns it).
 
-import type { Scenario } from '../../harness/world';
-import { stepUntil } from '../../harness/world';
-import { graphRisk } from './AUD-DB-002-risk';
+import type { Scenario } from '../../harness/world.ts';
+import { stepUntil } from '../../harness/world.ts';
+import { graphRisk } from './AUD-DB-002-risk.ts';
 
 export interface RiskWeiReaders {
     dailyRealizedLossWei(chainName: string, sinceSec: number): bigint;

@@ -1,0 +1,39 @@
+{
+  "id": "OD-79",
+  "title": "What the bot tells the operator to start it with (26-REVIEW WR-03)",
+  "area": "root",
+  "capital": false,
+  "status": "decided",
+  "options": [
+    {
+      "id": "keep-current",
+      "name": "Keep current behaviour: the three \"BOT STOPPED ... UNMONITORED\" Telegram alerts say \"until you restart the bot with npm start\", the two direct-start refusals say \"start the bot via src/main.ts (npm start)\", the deliberate-buy usage line and scripts/deliberate-buy.ts help name \"npm start -- --deliberate-buy ...\"",
+      "behavior_impact": "none",
+      "risk": "Plan 26-13 proved npm start can return the prompt while the bot is still stopping (D-06 fail), so D-07 made Node 26's node.exe on src/main.ts the start command. An operator who follows the UNMONITORED alert in an emergency starts the bot the one way the phase proved unsafe to stop (26-REVIEW WR-03)."
+    },
+    {
+      "id": "apply-node-exe-text",
+      "name": "Name the D-07 command: the alerts say \"until you restart the bot with Node 26's node.exe on src/main.ts (going-live.md section 8; not npm start)\", the refusals and usage lines name node.exe on src/main.ts and docs/operations/going-live.md, and the src comments that name the start command follow",
+      "behavior_impact": "Telegram alert text on the three BOT STOPPED paths, the stderr text of the two direct-start refusals, the deliberate-buy usage line and the deliberate-buy script help. No buy, sell, skip or exit decision changes.",
+      "risk": "A tool that matches the old alert or refusal text sees different text. No tracked recording holds the changed text."
+    }
+  ],
+  "keep_current_option_id": "keep-current",
+  "recommendation": "apply-node-exe-text: the text the operator acts on in an emergency names the start command Phase 26 proved (26-REVIEW WR-03, D-07).",
+  "default": "Keep current behaviour until the operator rules (D-11: no behavior change inside a toolchain commit)",
+  "behavior_impact": "Decides the start command the bot names in its BOT STOPPED alerts, direct-start refusals and deliberate-buy usage text. Text only; no trading decision changes.",
+  "findings": [],
+  "needed_by": "Phase 26 (code review fixes, 26-REVIEW-FIX.md)",
+  "decided": {
+    "date": "2026-12-15",
+    "ruling": "- **D-20 (OD-79; operator, 2026-12-15):** 26-REVIEW WR-03 is fixed now. The bot's operator-facing text stops naming `npm start` as the start command and names the D-07 command instead (Node 26's `node.exe` on `src/main.ts`, docs/operations/going-live.md section 8): the three \"BOT STOPPED ... UNMONITORED ... until you restart the bot\" Telegram alerts in `src/bot.ts`, the \"Refusing to start\" messages in `src/guards/directEntry.ts` and `src/bot.ts`, the deliberate-buy usage line in `src/main.ts`, the help text of `scripts/deliberate-buy.ts`, and the src comments that name the start command. Operator's answer: \"Fix now (Recommended)\". The option they chose said: \"Record the finding with a test that fails on today's text, then one behavior(26-findings) commit that changes the alerts, refusals and usage lines (and the matching src comments) to the node.exe start command. Then the full wave gate runs once (about 22 min, few tokens). That run also serves as the phase regression gate, so there's no extra run.\"\n  - Recordings under `test/realpath/recordings/` may change only in a `behavior(26-findings)` commit that cites OD-79, and only where a pinned realpath run shows a difference this change caused. No tracked recording holds the changed text (checked 2026-12-15).",
+    "ruling_ids": [
+      "D-20"
+    ],
+    "ruling_sha256": "c5b144eb7f8f4b6e19bcef72db270f949f9db5e1f1322a9e1be6f648247c4dca",
+    "option_ids": [
+      "apply-node-exe-text"
+    ],
+    "ruling_ref": ".planning/phases/26-toolchain-esm/26-CONTEXT.md"
+  }
+}

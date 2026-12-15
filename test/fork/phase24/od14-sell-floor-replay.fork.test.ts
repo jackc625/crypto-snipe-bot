@@ -40,7 +40,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as fs from 'fs';
 import { ethers } from 'ethers';
-import { pinFork, recordForkResult, validateForkFixture } from './forkResults';
+import { pinFork, recordForkResult, validateForkFixture } from './forkResults.ts';
 import {
     WETH,
     WETH_RW_ABI,
@@ -68,7 +68,7 @@ import {
     evmRevert,
     sendAndWait,
     FIXTURES,
-} from './forkKit';
+} from './forkKit.ts';
 
 /** First real run is the operator's (archive reads through Hardhat): no measured time yet. */
 const CASE_TIMEOUT_MS = 600_000;

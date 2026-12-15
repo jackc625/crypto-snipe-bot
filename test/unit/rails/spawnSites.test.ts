@@ -8,7 +8,7 @@
 //       renamed or destructured binding, export-from, import-equals, dynamic import(), require,
 //       createRequire(...)(...), vi.importActual / vi.importMock;
 //   (b) any require / import() whose specifier is not a string literal (it cannot be checked),
-//       except a plain require of a computed path in the files named in COMPUTED_REQUIRE_FILES;
+//       except an import() of a computed path in the files named in COMPUTED_IMPORT_FILES;
 //   (c) any call named spawn, spawnSync, exec, execSync, execFile, execFileSync or fork, bare
 //       or as a member access.
 //
@@ -21,7 +21,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as ts from 'typescript';
-import { REPO_ROOT } from '../../rails/spawnRailedChild';
+import { REPO_ROOT } from '../../rails/spawnRailedChild.ts';
 
 const BANNED_MODULES = new Set([
     'child_process',
@@ -50,12 +50,17 @@ const ALLOWED_FILES = new Map<string, string>([
     ],
 ]);
 
-// Repo-relative POSIX paths allowed a plain `require(<computed path>)`, each with the reason.
+// Repo-relative POSIX paths allowed an `import(<computed path>)`, each with the reason. Until plan 26-10
+// they were allowed a plain require of one instead, which is refused again.
 // Only that one check is relaxed: a literal banned module, any other computed load form and
 // every spawn call in these files are still flagged.
-const COMPUTED_REQUIRE_FILES = new Map<string, string>([
+const COMPUTED_IMPORT_FILES = new Map<string, string>([
     [
-        'test/rails/probes/duplicateLoadProbe.cjs',
+        'test/rails/probes/importProbe.ts',
+        'plan 26-11 (R6, AC-31): the import smoke probe has to import the one entry point its parent names, a path computed at run time; it refuses any path not on the computed smoke list and runs only as a railed child',
+    ],
+    [
+        'test/rails/probes/duplicateLoadProbe.ts',
         'the SAFE-03 probe has to load a guarded module through a casing or junction alias path computed at run time; it runs only as a railed child',
     ],
     [
@@ -74,7 +79,9 @@ interface Offence {
     why: string;
 }
 
+/** The text of a string literal; `'x' as string` is still that literal, because the cast is erased. */
 function literalOf(node: ts.Node | undefined): string | undefined {
+    if (node !== undefined && ts.isAsExpression(node)) return literalOf(node.expression);
     return node !== undefined && ts.isStringLiteralLike(node) ? node.text : undefined;
 }
 
@@ -106,7 +113,7 @@ function collectRequireBindings(sf: ts.SourceFile): { requires: Set<string>; cre
 }
 
 /** The scanner: every offence in one source text. Used on real files and on the fixtures. */
-function scanSource(file: string, source: string, allowComputedRequire = false): Offence[] {
+function scanSource(file: string, source: string, allowComputedImport = false): Offence[] {
     const ext = path.extname(file);
     const kind = ext === '.ts' || ext === '.cts' || ext === '.mts' ? ts.ScriptKind.TS : ts.ScriptKind.JS;
     const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, kind);
@@ -132,14 +139,14 @@ function scanSource(file: string, source: string, allowComputedRequire = false):
             const callee = node.expression;
             const name = calleeName(callee);
             if (callee.kind === ts.SyntaxKind.ImportKeyword) {
-                checkSpecifier(node, node.arguments[0], 'dynamic import()');
+                const computed = literalOf(node.arguments[0]) === undefined;
+                if (!(allowComputedImport && computed)) checkSpecifier(node, node.arguments[0], 'dynamic import()');
             } else if (
                 (ts.isIdentifier(callee) && requires.has(callee.text)) ||
                 (ts.isPropertyAccessExpression(callee) && callee.name.text === 'require') ||
                 (ts.isCallExpression(callee) && createRequires.has(calleeName(callee.expression) ?? ''))
             ) {
-                const computedPlainRequire = ts.isIdentifier(callee) && callee.text === 'require' && literalOf(node.arguments[0]) === undefined;
-                if (!(allowComputedRequire && computedPlainRequire)) checkSpecifier(node, node.arguments[0], 'require');
+                checkSpecifier(node, node.arguments[0], 'require');
             } else if (ts.isPropertyAccessExpression(callee) && (name === 'importActual' || name === 'importMock')) {
                 const value = literalOf(node.arguments[0]);
                 if (value !== undefined && BANNED_MODULES.has(value)) add(node, `vi.${name} of ${value}`);
@@ -185,11 +192,11 @@ describe('spawn-site gate (SAFE-02 D-03)', () => {
         expect(scanned.length).toBeGreaterThan(100);
         expect(scanned).toContain('test/integration/pauseCli.test.ts');
         for (const allowed of ALLOWED_FILES.keys()) expect(scanned).toContain(allowed);
-        for (const allowed of COMPUTED_REQUIRE_FILES.keys()) expect(scanned).toContain(allowed);
+        for (const allowed of COMPUTED_IMPORT_FILES.keys()) expect(scanned).toContain(allowed);
 
         const offences = files
             .filter((f) => !ALLOWED_FILES.has(relPosix(f)))
-            .flatMap((f) => scanSource(relPosix(f), fs.readFileSync(f, 'utf8'), COMPUTED_REQUIRE_FILES.has(relPosix(f))))
+            .flatMap((f) => scanSource(relPosix(f), fs.readFileSync(f, 'utf8'), COMPUTED_IMPORT_FILES.has(relPosix(f))))
             .map((o) => `${o.file}:${o.line} ${o.why}`);
         expect(offences).toEqual([]);
     }, 60_000);
@@ -229,16 +236,20 @@ describe('spawn-site gate (SAFE-02 D-03)', () => {
         expect(flagged("module.require('cross-spawn');\n")).toBe(true);
         expect(flagged("vi.importActual('child_process');\n")).toBe(true);
         expect(flagged('await import(dynamicName);\n')).toBe(true);
+        expect(flagged('await import(dynamicName as string);\n')).toBe(true);
+        expect(flagged("await import('child_process' as string);\n")).toBe(true);
         expect(flagged("proc.fork('x');\n")).toBe(true);
         expect(flagged("unknownThing.exec('ls');\n")).toBe(true);
     });
 
-    it('the computed-require allowance relaxes only a plain require of a computed path', () => {
-        const flagged = (source: string): boolean => scanSource('fixture.cjs', source, true).length > 0;
-        expect(flagged('require(aliasPath);\n')).toBe(false);
+    it('the computed-import allowance relaxes only an import() of a computed path', () => {
+        const flagged = (source: string): boolean => scanSource('fixture.ts', source, true).length > 0;
+        expect(flagged('await import(aliasPath);\n')).toBe(false);
+        expect(flagged("await import('child_process');\n")).toBe(true);
+        expect(flagged("await import('child_process' as string);\n")).toBe(true);
         expect(flagged("require('child_process');\n")).toBe(true);
         expect(flagged("spawnSync('x', []);\n")).toBe(true);
-        expect(flagged('await import(aliasPath);\n')).toBe(true);
+        expect(flagged('require(aliasPath);\n')).toBe(true);
         expect(flagged('const r = require;\nr(aliasPath);\n')).toBe(true);
         expect(flagged('module.require(aliasPath);\n')).toBe(true);
         expect(flagged("require('module').createRequire(__filename)(aliasPath);\n")).toBe(true);
@@ -249,6 +260,7 @@ describe('spawn-site gate (SAFE-02 D-03)', () => {
         expect(flagged("import * as fs from 'fs';\n")).toBe(false);
         expect(flagged("const x = require('path');\n")).toBe(false);
         expect(flagged("await import('../../src/config');\n")).toBe(false);
+        expect(flagged("await import('../../src/config.ts' as string);\n")).toBe(false);
         expect(flagged("db.exec('CREATE TABLE t (a)');\n")).toBe(false);
         expect(flagged('/a/.exec(input);\n')).toBe(false);
         expect(flagged("const s = \"spawnSync('x'); require('child_process')\";\n")).toBe(false);

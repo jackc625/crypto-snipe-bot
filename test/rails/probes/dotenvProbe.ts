@@ -3,7 +3,7 @@
 // process and prints how many .env read attempts the setup layer recorded. Run ONLY as a
 // railed child through test/rails/spawnRailedChild.ts.
 //
-//   npx ts-node test/rails/probes/dotenvProbe.ts loader|config|notifier
+//   node test/rails/probes/dotenvProbe.ts loader|config|notifier
 //
 // Phase 25 plan 25-15 (CLEAN-04, SPEC R5): the src/ dotenv site is the shared env loader.
 //   loader    the plain env entry module (src/env/load.ts), what an entry point imports first:
@@ -19,23 +19,21 @@
 //   exit 4  the target module failed to import (including a wrong path)
 //   exit 5  this process's ledger holds no worker-start entry (the count would be meaningless)
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const core = require('../core.cjs') as {
+import { createRequire } from 'node:module';
+
+const core = createRequire(import.meta.filename)('../core.cjs') as {
     railsStatus(): { envBlockInstalled: boolean };
     readLedger(): Array<{ kind: string }>;
 };
 
 // test/rails/probes/ is three levels below the repo root.
-const TARGETS: Record<string, () => unknown> = {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    loader: () => require('../../../src/env/load'),
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    config: () => require('../../../src/config'),
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    notifier: () => require('../../../src/utils/notifier'),
+const TARGETS: Record<string, () => Promise<unknown>> = {
+    loader: () => import('../../../src/env/load.ts'),
+    config: () => import('../../../src/config.ts'),
+    notifier: () => import('../../../src/utils/notifier.ts'),
 };
 
-function main(): void {
+async function run(): Promise<void> {
     const target = process.argv[2];
     const load = Object.prototype.hasOwnProperty.call(TARGETS, target) ? TARGETS[target] : undefined;
     if (!load) {
@@ -47,7 +45,7 @@ function main(): void {
         process.exit(3);
     }
     try {
-        load();
+        await load();
     } catch (err) {
         process.stderr.write(`dotenvProbe: import of ${target} failed: ${String((err as Error).message)}\n`);
         process.exit(4);
@@ -60,4 +58,7 @@ function main(): void {
     process.stdout.write(`\n${ledger.filter((e) => e.kind === 'env-read-blocked').length}\n`);
 }
 
-main();
+void run().catch((e) => {
+    console.error(e);
+    process.exit(1);
+});

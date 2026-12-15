@@ -8,11 +8,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { spawnRailedChild, type CliResult } from '../rails/spawnRailedChild';
-import { isDirectEntry } from '../../src/guards/directEntry';
+import { spawnRailedChild, type CliResult } from '../rails/spawnRailedChild.ts';
+import { isDirectEntry } from '../../src/guards/directEntry.ts';
 
 const TEST_TIMEOUT_MS = 120_000;
-const FIXTURES = path.resolve(__dirname, 'fixtures');
+const FIXTURES = path.resolve(import.meta.dirname, 'fixtures');
 const tempDirs: string[] = [];
 
 function markerPath(): string {
@@ -22,7 +22,7 @@ function markerPath(): string {
 }
 
 function runFixture(name: string, marker: string): CliResult {
-    return spawnRailedChild('npx', ['ts-node', `test/integration/fixtures/${name}`, marker], { timeoutMs: 110_000 });
+    return spawnRailedChild(process.execPath, [`test/integration/fixtures/${name}`, marker], { timeoutMs: 110_000 });
 }
 
 afterEach(() => {
@@ -38,6 +38,7 @@ describe('direct-entry guard', () => {
             expect(r.status).toBe(1);
             expect(r.stderr).toContain('Refusing to start');
             expect(r.stderr).toContain('src/main.ts');
+            expect(r.stderr).toContain("Node 26's node.exe on src/main.ts");
             expect(fs.existsSync(marker)).toBe(false);
         },
         TEST_TIMEOUT_MS,

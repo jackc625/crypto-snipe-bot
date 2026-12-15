@@ -20,9 +20,9 @@
 
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { harnessState, isRelayHttpReply, nextSeq } from '../harness/chain';
-import type { Scenario } from '../harness/world';
-import { killProcessTree, spawnRailedChildAsync } from '../../rails/spawnRailedChild';
+import { harnessState, isRelayHttpReply, nextSeq } from '../harness/chain.ts';
+import type { Scenario } from '../harness/world.ts';
+import { killProcessTree, spawnRailedChildAsync } from '../../rails/spawnRailedChild.ts';
 
 // Real timers, captured when this module loads (before any scenario installs the fake clock).
 const REAL_SET_TIMEOUT: (cb: () => void, ms: number) => unknown = globalThis.setTimeout;
@@ -164,7 +164,7 @@ export interface BuyChild {
 
 /** Start the railed buy child; a child still running at teardown is killed there. */
 export function startBuyChild(args: string[], envOverrides: Record<string, string>, ledgerRunId: string, timeoutMs: number): BuyChild {
-    const child = spawnRailedChildAsync('node', ['-r', 'ts-node/register/transpile-only', BUY_CHILD_FIXTURE, ...args], {
+    const child = spawnRailedChildAsync(process.execPath, [BUY_CHILD_FIXTURE, ...args], {
         envOverrides,
         timeoutMs,
         ledgerRunId,

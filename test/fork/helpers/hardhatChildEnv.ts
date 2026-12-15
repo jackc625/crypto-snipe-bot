@@ -32,7 +32,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { parse } from 'dotenv';
 
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
 const OS_ESSENTIAL_KEYS = Object.freeze([
     'SystemRoot',
     'ComSpec',

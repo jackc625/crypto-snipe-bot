@@ -9,8 +9,8 @@
 // exclusion holds only between processes that resolve the same home folder.
 //
 // How: fixtures/processLockChild.ts runs as a railed child (the rails preload, the inert sentinel
-// env) through the ts-node bin, so it can start from any working directory. Every child's identity
-// is set from the outside: HOME and USERPROFILE through the spawner's homeOverride (both together, a
+// env) and can start from any working directory. Every child's identity is set from the
+// outside: HOME and USERPROFILE through the spawner's homeOverride (both together, a
 // fresh folder under the OS temp folder), USERNAME, USER and LOGNAME through inheritedEnv, and the
 // working directory through cwd (another fresh temp folder). The children print where the default
 // lock lives, or take the real default lock for one per-run random test wallet (`0x` + 40 random
@@ -60,14 +60,13 @@ import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { killProcessTree, REPO_ROOT, spawnRailedChild, spawnRailedChildAsync, type CliResult, type SpawnRailedOptions } from '../../rails/spawnRailedChild';
-import { loadRepoModules, moduleExporting } from '../../helpers/sourceGraph';
-import { harnessState } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { newCaseId } from './fixtures/crashRun';
+import { killProcessTree, REPO_ROOT, spawnRailedChild, spawnRailedChildAsync, type CliResult, type SpawnRailedOptions } from '../../rails/spawnRailedChild.ts';
+import { loadRepoModules, moduleExporting } from '../../helpers/sourceGraph.ts';
+import { harnessState } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { newCaseId } from './fixtures/crashRun.ts';
 
 const FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'processLockChild.ts');
-const TS_NODE_BIN = path.join(REPO_ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
 const CHILD_TIMEOUT_MS = 60_000;
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 /** The machine-wide lock folder D-07 rules (24-FIX-PROTOCOL.md section 11), per platform. */
@@ -149,7 +148,7 @@ function expectRailed(runId: string): void {
 
 function runChild(id: Identity, args: string[], label: string): CliResult {
     const runId = newCaseId('tx-026', label);
-    const r = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE, ...args], childOpts(id, runId));
+    const r = spawnRailedChild(process.execPath, [FIXTURE, ...args], childOpts(id, runId));
     onTestFailed(() => console.error(`[AUD-TX-026 ${label}] status ${String(r.status)}\n${r.stdout}\n--- stderr ---\n${r.stderr.slice(-4000)}`));
     expectRailed(runId);
     return r;
@@ -164,7 +163,7 @@ interface Holder {
 /** Start a child that takes the default lock and stays alive; resolves once it printed ACQUIRED. */
 async function startHolder(id: Identity, address: string, label: string): Promise<Holder> {
     const runId = newCaseId('tx-026', label);
-    const child = spawnRailedChildAsync(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE, 'hold', address], childOpts(id, runId));
+    const child = spawnRailedChildAsync(process.execPath, [FIXTURE, 'hold', address], childOpts(id, runId));
     let stdout = '';
     let stderr = '';
     let running = true;

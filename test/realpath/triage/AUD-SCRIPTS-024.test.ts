@@ -26,10 +26,10 @@ import { describe, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
-import { runR9 } from '../../../scripts/check-real-db-migration';
-import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema';
-import { fixedBug } from '../harness/fixedBug';
-import { tempFolder } from './fixtures/childCase';
+import { runR9 } from '../../../scripts/check-real-db-migration.ts';
+import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { tempFolder } from './fixtures/childCase.ts';
 
 describe("AUD-SCRIPTS-024: R9 on a one-version-behind copy holding 'mainnet' rows", () => {
     it("R9 passes a single-step upgrade of a copy holding 'mainnet' rows", (ctx) => {

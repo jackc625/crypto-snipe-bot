@@ -2352,32 +2352,6 @@
     ]
   },
   {
-    "path": "test/rails/probes/duplicateLoadProbe.cjs",
-    "audited_sha": "ac4cd888c2b2f587e98226925fb2275c858c45d7",
-    "findings": "none",
-    "re_audit": [
-      {
-        "from_sha": "23a64617dca167976adc4645fed0e2c69e384820",
-        "to_sha": "ac4cd888c2b2f587e98226925fb2275c858c45d7",
-        "findings": "none",
-        "note": "Reviewed. Computes an alias path and requires it to prove the singleton guard; runs only as a railed child, and its one allowance in spawnSites is limited to a plain require."
-      }
-    ]
-  },
-  {
-    "path": "test/rails/probes/moduleScopeDb.cjs",
-    "audited_sha": "03f7f1277eaf8b9a8b642256be8d16f2f77108a3",
-    "findings": "none",
-    "re_audit": [
-      {
-        "from_sha": "23a64617dca167976adc4645fed0e2c69e384820",
-        "to_sha": "03f7f1277eaf8b9a8b642256be8d16f2f77108a3",
-        "findings": "none",
-        "note": "Reviewed. Railed child that sets DB_PATH to the data path and proves the module-scope import is blocked."
-      }
-    ]
-  },
-  {
     "path": "test/rails/probes/notifierProdPathProbe.ts",
     "audited_sha": "069a30cfd29df9beedf5c2be86891c227cc6054b",
     "findings": "none",

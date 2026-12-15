@@ -14,10 +14,10 @@
 // (simulate-before-submit + sendBundle) and supplies it. The
 // `MevStrategy.sendTransaction` signature is UNCHANGED — the helper is an
 // implementation detail behind it.
-import { JsonRpcProvider, Wallet, TransactionRequest, id, isError, keccak256 } from 'ethers';
+import { JsonRpcProvider, Wallet, type TransactionRequest, id, isError, keccak256 } from 'ethers';
 import { FlashbotsBundleProvider } from '@flashbots/ethers-provider-bundle';
-import type { MevStrategy, BroadcastHandle, StrategyChainConfig, TakeoverInput } from './types';
-import { applyGasMultiplier } from './types';
+import type { MevStrategy, BroadcastHandle, StrategyChainConfig, TakeoverInput } from './types.ts';
+import { applyGasMultiplier } from './types.ts';
 import {
     submitWithReconciliation,
     buildReconcileConfig,
@@ -35,10 +35,10 @@ import {
     type SubmitResult,
     freshNonce,
     strategyHelperAlert,
-} from './reconciliation';
-import { logger } from '../logger';
-import { boundedFetchRequest } from '../boundedRequest';
-import { readEnvNumber } from '../envNumber';
+} from './reconciliation.ts';
+import { logger } from '../logger.ts';
+import { boundedFetchRequest } from '../boundedRequest.ts';
+import { readEnvNumber } from '../envNumber.ts';
 
 const log = logger.child({ module: 'mev-flashbots' });
 

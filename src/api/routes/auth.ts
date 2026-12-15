@@ -2,7 +2,7 @@
 // POST /api/auth/login route.
 
 import { Router } from 'express';
-import { loginHandler } from '../middleware/auth';
+import { loginHandler } from '../middleware/auth.ts';
 
 /**
  * Create auth routes.

@@ -30,15 +30,15 @@
 // object on a copy of the scenario's context, given to the real route).
 
 import { describe, expect, it } from 'vitest';
-import { harnessState } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, type Scenario } from '../harness/world';
-import { LOOPBACK_DASHBOARD_ENV, startDashboard, type Dashboard } from './fixtures/AUD-BUY-011-dashboard';
-import { buyRow, listen, opEntries } from './fixtures/AUD-EXIT-002-position';
+import { harnessState } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, type Scenario } from '../harness/world.ts';
+import { LOOPBACK_DASHBOARD_ENV, startDashboard, type Dashboard } from './fixtures/AUD-BUY-011-dashboard.ts';
+import { buyRow, listen, opEntries } from './fixtures/AUD-EXIT-002-position.ts';
 
 /** The real dashboard over `contexts` on this scenario's graph, logged in. */
 async function dashboardOver(contexts: unknown[]): Promise<{ dash: Dashboard; cookie: string }> {
-    const { startApiServer } = await import('../../../src/api/server');
+    const { startApiServer } = await import('../../../src/api/server.ts');
     const dash = await startDashboard(startApiServer as never, contexts);
     const cookie = await stepUntil(dash.login());
     return { dash, cookie };

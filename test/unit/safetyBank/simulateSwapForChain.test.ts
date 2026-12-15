@@ -10,13 +10,15 @@
 // proves the gate executes the underlying router behavior, not a method-name probe.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { ChainContext } from '../../../src/chainRegistry';
+import type { ChainContext } from '../../../src/chainRegistry.ts';
+import { createMockChainConfig } from '../../fixtures/api.fixtures.ts';
+import { STRATEGY_CHAIN } from '../../helpers/strategyChain.ts';
 
 const MOCK_TOKEN = '0x1234567890abcdef1234567890abcdef12345678';
 const MOCK_ROUTER = '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D';
 
 // ---- Module-level logger mock ----
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -31,18 +33,14 @@ vi.mock('../../../src/utils/logger', () => ({
 // ---- Mock Contract.swapExactETHForTokens.staticCall ----
 const mockStaticCallSwap = vi.fn();
 const mockSwapExactETHForTokens = vi.fn();
+const ContractMock = vi.fn();
 
 vi.mock('ethers', async () => {
     const actual = (await vi.importActual('ethers')) as Record<string, unknown>;
     return {
         ...actual,
-        Contract: vi.fn().mockImplementation(function () {
-            return {
-                swapExactETHForTokens: Object.assign(mockSwapExactETHForTokens, {
-                    staticCall: mockStaticCallSwap,
-                }),
-            };
-        }),
+        // beforeEach gives it its implementation.
+        Contract: ContractMock,
     };
 });
 
@@ -53,25 +51,15 @@ const loggerErrorMock = vi.fn();
 
 function makeMockCtx(): ChainContext {
     return {
-        chain: {
-            chainId: 1,
-            name: 'eth',
-            displayName: '[ETH]',
-            enabled: true,
-            nativeCurrency: 'ETH',
-            wethAddress: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
+        // The shared fixture fills in every ChainConfig field (its ETH defaults); these are this file's own values.
+        chain: createMockChainConfig({
             httpRpcUrl: '',
             wsRpcUrl: null,
             dexes: [],
-            mevStrategy: 'flashbots',
-            mevConfig: {},
-            safetyApis: { honeypot: 'honeypot.is', liquidityLock: 'unicrypt', tokenSecurity: 'goplus' },
-            gas: { type: 'eip1559', multiplier: 1.2, maxGasLimit: 500000n },
-            snipeAmount: '0.01',
+            gas: { ...STRATEGY_CHAIN.eth.gas, multiplier: 1.2, maxGasLimit: 500000n },
             maxCapital: '0.1',
-            explorerUrl: 'https://etherscan.io',
             minLiquidityThreshold: '1',
-        },
+        }),
         httpProvider: {} as unknown as ChainContext['httpProvider'],
         wsProvider: null,
         wallet: { address: '0xMockWallet' } as unknown as ChainContext['wallet'],
@@ -83,15 +71,15 @@ function makeMockCtx(): ChainContext {
             fatal: vi.fn(),
             child: () => ({ info: loggerInfoMock, warn: loggerWarnMock, debug: loggerDebugMock, error: loggerErrorMock }),
         } as unknown as ChainContext['log'],
-    } as ChainContext;
+    };
 }
 
-let tokenSafetyModule: typeof import('../../../src/utils/tokenSafety');
+let tokenSafetyModule: typeof import('../../../src/utils/tokenSafety.ts');
 
 beforeEach(async () => {
     mockStaticCallSwap.mockReset();
     mockSwapExactETHForTokens.mockReset();
-    (mockSwapExactETHForTokens as Record<string, unknown>).staticCall = mockStaticCallSwap;
+    Object.assign(mockSwapExactETHForTokens, { staticCall: mockStaticCallSwap });
     loggerWarnMock.mockReset();
     loggerInfoMock.mockReset();
     loggerDebugMock.mockReset();
@@ -102,8 +90,7 @@ beforeEach(async () => {
     // between tests. Without this re-registration, Contract() returns undefined
     // and the underlying method mocks never get hit. (Matches the pattern in
     // test/unit/tokenSafety.test.ts:144-173.)
-    const { Contract } = (await import('ethers')) as Record<string, ReturnType<typeof vi.fn>>;
-    Contract.mockImplementation(function () {
+    ContractMock.mockImplementation(function () {
         return {
             swapExactETHForTokens: Object.assign(mockSwapExactETHForTokens, {
                 staticCall: mockStaticCallSwap,
@@ -111,7 +98,7 @@ beforeEach(async () => {
         };
     });
 
-    tokenSafetyModule = await import('../../../src/utils/tokenSafety');
+    tokenSafetyModule = await import('../../../src/utils/tokenSafety.ts');
 });
 
 describe('simulateSwapForChain regression — never returns safe on edge cases', () => {

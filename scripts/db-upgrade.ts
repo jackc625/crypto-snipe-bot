@@ -75,25 +75,22 @@
 // Usage (one line, from the repo root, with the bot stopped):
 //   npm run db:upgrade -- --backup-root C:/Users/jackc/crypto-snipe-bot-backups
 
-import '../src/env/loadLegacyLogOrder';
+import '../src/env/loadLegacyLogOrder.ts';
 // Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
 // loader (src/env/loadEnv.ts), before any other module loads. It holds LOG_LEVEL back: before the loader
 // this script's logger read LOG_LEVEL before .env was loaded, so a LOG_LEVEL set only in .env stays ignored
 // (Phase 29, OD-10). Under Vitest the file is skipped (the loader's VITEST gate). .env loads before the
 // Node-floor refusal right below (plan 25-24, scripts/lib/nodeFloor.ts), which reads no env, so nothing it does changes.
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('db-upgrade', { code: 'DB_UPGRADE_BAD_RUNTIME' });
-
+import './lib/requireNodeFloor.ts';
 import * as cp from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { computeAddress } from 'ethers';
-import { findRepoRoot } from '../src/utils/repoRoot';
-import { assertDbOpenable, canonicalDbPath, probeExistingDb, resolveDbPath } from '../src/utils/dbPath';
-import { CURRENT_SCHEMA_VERSION, finishLegacyJsonRename, pendingLegacyItems, type LegacyUpgradeResult } from '../src/utils/dbSchema';
-import { runUpgradeTransaction, UpgradeBeginError, UpgradeOwnerError } from '../src/utils/dbUpgrade';
+import { findRepoRoot } from '../src/utils/repoRoot.ts';
+import { assertDbOpenable, canonicalDbPath, probeExistingDb, resolveDbPath } from '../src/utils/dbPath.ts';
+import { CURRENT_SCHEMA_VERSION, finishLegacyJsonRename, pendingLegacyItems, type LegacyUpgradeResult } from '../src/utils/dbSchema.ts';
+import { runUpgradeTransaction, UpgradeBeginError, UpgradeOwnerError } from '../src/utils/dbUpgrade.ts';
 import {
     acquireProcessLock,
     defaultLockDir,
@@ -101,12 +98,14 @@ import {
     openDatabaseExclusively,
     ProcessLockError,
     refuseIfLegacyPerUserLockHeld,
-} from '../src/utils/processLock';
+} from '../src/utils/processLock.ts';
 
 /** The database no longer equals the backup just taken (thrown inside the upgrade's hold, so it rolls back). */
 class ChangedSinceBackupError extends Error {
-    constructor(readonly changed: string[]) {
+    readonly changed: string[];
+    constructor(changed: string[]) {
         super(changed.join('; '));
+        this.changed = changed;
         this.name = 'ChangedSinceBackupError';
     }
 }
@@ -146,11 +145,10 @@ function isBusy(err: unknown): boolean {
     return code === 'SQLITE_BUSY' || code === 'SQLITE_LOCKED' || /database is locked|SQLITE_BUSY/i.test(err instanceof Error ? err.message : String(err));
 }
 
-/** Run backup-state.ts with the same Node and ts-node; returns its stdout (throws on a non-zero exit). */
+/** Run backup-state.ts with the same Node; returns its stdout (throws on a non-zero exit). */
 function runBackupState(repoRoot: string, args: string[]): string {
-    const tsNodeBin = require.resolve('ts-node/dist/bin.js', { paths: [repoRoot] });
     const script = path.join(repoRoot, 'scripts', 'backup-state.ts');
-    const r = cp.spawnSync(process.execPath, [tsNodeBin, '--transpile-only', script, ...args], {
+    const r = cp.spawnSync(process.execPath, [script, ...args], {
         cwd: repoRoot,
         encoding: 'utf8',
         env: process.env,
@@ -229,7 +227,7 @@ function main(): void {
     if (!fs.existsSync(backupRoot) || !fs.statSync(backupRoot).isDirectory())
         refuse('DB_UPGRADE_NO_BACKUP_ROOT', `the backup root ${backupRoot} does not exist; create it first`);
 
-    const repoRoot = findRepoRoot(__filename);
+    const repoRoot = findRepoRoot(import.meta.filename);
     const dbPath = resolveDbPath(process.env.DB_PATH, repoRoot, { vitest: false });
     say(`Database: ${dbPath}`);
     if (dbPath === ':memory:') refuse('DB_UPGRADE_BAD_SOURCE', 'DB_PATH is the in-memory database, which cannot be upgraded');
@@ -396,10 +394,15 @@ function main(): void {
     if (renameFailure !== null) say(`WARNING: .bot-state.json was imported but could not be renamed (${renameFailure}); rename it by hand`);
 }
 
-try {
-    main();
-    process.exit(0);
-} catch (err) {
-    fs.writeSync(2, `db-upgrade: uncaught error: ${(err as Error)?.message ?? String(err)}\n`);
-    process.exit(2);
+/** Runs this command. Importing the file runs nothing. */
+export function runCli(): void {
+    try {
+        main();
+        process.exit(0);
+    } catch (err) {
+        fs.writeSync(2, `db-upgrade: uncaught error: ${(err as Error)?.message ?? String(err)}\n`);
+        process.exit(2);
+    }
 }
+
+if (import.meta.main) runCli();

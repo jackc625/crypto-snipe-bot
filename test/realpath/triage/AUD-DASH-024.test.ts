@@ -26,10 +26,10 @@
 
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { ancestorsOf, callsOf, dashboardSource, nodesUnder, variableInit } from './fixtures/AUD-DASH-012-dashboard-source';
-import { jsxText } from './fixtures/AUD-DASH-016-dashboard-eval';
-import { antiRugTileChains, breakerBody } from '../../../dashboard/src/lib/antiRugSurfaces';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { ancestorsOf, callsOf, dashboardSource, nodesUnder, variableInit } from './fixtures/AUD-DASH-012-dashboard-source.ts';
+import { jsxText } from './fixtures/AUD-DASH-016-dashboard-eval.ts';
+import { antiRugTileChains, breakerBody } from '../../../dashboard/src/lib/antiRugSurfaces.ts';
 
 const TRIP = (chain: string) => ({ chain, triggers: [], windowHours: 1, triggerCount: 3, trippedAt: Date.now() });
 

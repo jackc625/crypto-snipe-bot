@@ -38,7 +38,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // deps because the controllable executor seam replaces the executor wholesale.
 // -----------------------------------------------------------------------------
 
-vi.mock('../../../src/utils/db', () => ({
+vi.mock('../../../src/utils/db.ts', () => ({
     db: {},
     insertTrade: { run: vi.fn() },
     // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -71,13 +71,13 @@ vi.mock('../../../src/utils/db', () => ({
     getTradeIdForPendingToken: { get: vi.fn() },
 }));
 
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: {
         child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }),
     },
 }));
 
-vi.mock('../../../src/config', () => ({
+vi.mock('../../../src/config.ts', () => ({
     CONFIG: {
         trailingStopPct: 15,
         trailingMinPct: 5,
@@ -92,12 +92,12 @@ vi.mock('../../../src/config', () => ({
     },
 }));
 
-vi.mock('../../../src/utils/notifier', () => ({ sendCtxAlert: vi.fn() }));
-vi.mock('../../../src/utils/txManager', () => ({ sendTxWithRetry: vi.fn().mockResolvedValue('0xtxhash') }));
-vi.mock('../../../src/utils/receiptDecoder', () => ({
+vi.mock('../../../src/utils/notifier.ts', () => ({ sendCtxAlert: vi.fn() }));
+vi.mock('../../../src/utils/txManager.ts', () => ({ sendTxWithRetry: vi.fn().mockResolvedValue('0xtxhash') }));
+vi.mock('../../../src/utils/receiptDecoder.ts', () => ({
     decodeReceipt: vi.fn().mockResolvedValue({ amountOut: '1', gasCost: '1', blockNumber: 1 }),
 }));
-vi.mock('../../../src/anti-rug/registry', () => ({ unregisterAntiRugPosition: vi.fn() }));
+vi.mock('../../../src/anti-rug/registry.ts', () => ({ unregisterAntiRugPosition: vi.fn() }));
 vi.mock('ethers', async () => {
     const actual = await vi.importActual<typeof import('ethers')>('ethers');
     function MockContract(this: Record<string, unknown>) {
@@ -114,8 +114,8 @@ vi.mock('ethers', async () => {
 // can assert (Test 4) that the worker routed the submit through it keyed by the
 // wallet address, AND keep the real per-wallet serial-by-construction behavior.
 const withNonceLockCalls: string[] = [];
-vi.mock('../../../src/utils/nonceAuthority', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/nonceAuthority')>('../../../src/utils/nonceAuthority');
+vi.mock('../../../src/utils/nonceAuthority.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/utils/nonceAuthority.ts')>('../../../src/utils/nonceAuthority.ts');
     return {
         ...actual,
         withNonceLock: vi.fn(async <T>(chain: string, walletAddress: string, op: () => Promise<T>): Promise<T> => {
@@ -148,7 +148,7 @@ const V2_DEX = {
     routerAddress: '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D',
 };
 
-type EnqueueArg = Parameters<(typeof import('../../../src/exitEngine'))['enqueueExit']>[0];
+type EnqueueArg = Parameters<(typeof import('../../../src/exitEngine.ts'))['enqueueExit']>[0];
 
 function item(overrides: Partial<EnqueueArg> & { tokenAddress: string; reason: EnqueueArg['reason']; tradeId: number }): EnqueueArg {
     return {
@@ -194,16 +194,16 @@ function makeControllableExecutor() {
 
 const flush = () => new Promise<void>((r) => setImmediate(r));
 
-let mod: typeof import('../../../src/exitEngine');
-let nonceMod: typeof import('../../../src/utils/nonceAuthority');
-let exitMgr: typeof import('../../../src/utils/exitManager');
+let mod: typeof import('../../../src/exitEngine.ts');
+let nonceMod: typeof import('../../../src/utils/nonceAuthority.ts');
+let exitMgr: typeof import('../../../src/utils/exitManager.ts');
 
 beforeEach(async () => {
     withNonceLockCalls.length = 0;
     vi.resetModules();
-    mod = await import('../../../src/exitEngine');
-    nonceMod = await import('../../../src/utils/nonceAuthority');
-    exitMgr = await import('../../../src/utils/exitManager');
+    mod = await import('../../../src/exitEngine.ts');
+    nonceMod = await import('../../../src/utils/nonceAuthority.ts');
+    exitMgr = await import('../../../src/utils/exitManager.ts');
     nonceMod._resetNonceChainsForTesting();
     // Clear any per-position lock state from a prior test.
     if (typeof (exitMgr as { _resetSellLocksForTesting?: () => void })._resetSellLocksForTesting === 'function') {

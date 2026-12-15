@@ -1,7 +1,7 @@
 // test/realpath/triage/fixtures/hostHeaderCrash.ts
 // Phase 23 plan 23-12 Task 3 (AUDIT-02, D-08): AUD-API-008 as a real process death.
 // Started only by test/realpath/triage/AUD-API-008.test.ts through spawnRailedChild:
-//   node -r ts-node/register/transpile-only <this file> <mode>
+//   node <this file> <mode>
 //
 // The finding: the dashboard's WebSocket upgrade handler (src/api/ws/handler.ts) parses the Host
 // header with new URL() before any check and outside any try; src/api/server.ts registers it as
@@ -34,7 +34,7 @@
 // and after them (equal: no socket leaked).
 
 import * as net from 'node:net';
-import { finishAlive, freePort, installContainment, mark, parseMode, runFixture, setupError, sleep, startLoopbackChain, startTicker } from './loopbackChain';
+import { finishAlive, freePort, installContainment, mark, parseMode, runFixture, setupError, sleep, startLoopbackChain, startTicker } from './loopbackChain.ts';
 
 const WINDOW_MS = 3_000;
 const LEAK_REQUESTS = 5;
@@ -83,13 +83,13 @@ async function main(): Promise<void> {
     process.env.DASHBOARD_PORT = String(port);
     process.env.DASHBOARD_HOST = '127.0.0.1';
 
-    await import('../../../../src/main');
-    await import('../../../../src/bot');
-    const reg = await import('../../../../src/chainRegistry');
+    await import('../../../../src/main.ts');
+    await import('../../../../src/bot.ts');
+    const reg = await import('../../../../src/chainRegistry.ts');
     const cfg = reg.buildChainRegistry().get('eth');
     if (!cfg) return setupError('the real registry has no eth chain');
     const ctx = reg.createChainContext(cfg);
-    const { startApiServer } = await import('../../../../src/api/server');
+    const { startApiServer } = await import('../../../../src/api/server.ts');
     startApiServer([]);
 
     // Wait until the real server accepts connections (its listen is asynchronous).

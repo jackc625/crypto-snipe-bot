@@ -50,11 +50,11 @@
 //       (upsertLpBaseline / getLpBaseline / deleteLpBaseline shapes)
 
 import { Contract } from 'ethers';
-import type { ChainContext, DexConfig } from '../chainRegistry';
-import { PAIR_ABI, V3_POOL_ABI } from '../utils/abis';
-import { upsertLpBaseline, getLpBaseline, deleteLpBaseline } from '../utils/db';
-import type { LpBaselineRow } from './types';
-import { logger } from '../utils/logger';
+import type { ChainContext, DexConfig } from '../chainRegistry.ts';
+import { PAIR_ABI, V3_POOL_ABI } from '../utils/abis.ts';
+import { upsertLpBaseline, getLpBaseline, deleteLpBaseline } from '../utils/db.ts';
+import type { LpBaselineRow } from './types.ts';
+import { logger } from '../utils/logger.ts';
 
 const log = logger.child({ module: 'antiRug:lpBaseline' });
 

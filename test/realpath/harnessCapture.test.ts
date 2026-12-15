@@ -21,7 +21,7 @@
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { Interface, Transaction, getAddress } from 'ethers';
-import { harnessState } from './harness/chain';
+import { harnessState } from './harness/chain.ts';
 import {
     assertNoViolations,
     createTimeline,
@@ -31,13 +31,14 @@ import {
     takeViolations,
     type DbEntry,
     type TimelineEntry,
-} from './harness/capture';
-import { knownBug } from './harness/knownBug';
-import { fixedBug } from './harness/fixedBug';
-import { FIXED_EPOCH_MS, createScenario, loadGraph, stepFor, stepUntilTrue, type Scenario } from './harness/world';
-import { settleApproveAtBuy } from './triage/fixtures/AUD-EXIT-002-position';
-import { logger } from '../../src/utils/logger';
-import { sendTelegramAlert } from '../../src/utils/notifier';
+} from './harness/capture.ts';
+import { knownBug } from './harness/knownBug.ts';
+import { fixedBug } from './harness/fixedBug.ts';
+import { FIXED_EPOCH_MS, createScenario, loadGraph, stepFor, stepUntilTrue, type Scenario } from './harness/world.ts';
+import { settleApproveAtBuy } from './triage/fixtures/AUD-EXIT-002-position.ts';
+import type { ExitStateParams } from '../../src/utils/db.ts';
+import { logger } from '../../src/utils/logger.ts';
+import { sendTelegramAlert } from '../../src/utils/notifier.ts';
 
 const ROUTER = new Interface([
     'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
@@ -237,8 +238,11 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
             urgencyStartTs: urgency,
             volatilitySamples: '[]',
         };
-        dbModule.upsertExitState.run(params);
-        dbModule.upsertExitState.run({ ...params, highWaterMark: 2 / 3 });
+        // The real upsert, typed to also take the bigint its declared params leave out (better-sqlite3 binds one exactly).
+        type BigUrgencyParams = Omit<ExitStateParams, 'urgencyStartTs'> & { urgencyStartTs: number | bigint };
+        const upsertExitState: { run(p: BigUrgencyParams): Database.RunResult } = dbModule.upsertExitState;
+        upsertExitState.run(params);
+        upsertExitState.run({ ...params, highWaterMark: 2 / 3 });
         const writes = dbEntries(sc.timeline.entries, 'exit_state');
         // ON CONFLICT DO UPDATE reads as an update (RESEARCH Flag 4).
         expect(writes.map((w) => w.op)).toEqual(['insert', 'update']);
@@ -277,7 +281,7 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
             amountIn: '1',
             amountOut: '2',
             gasCost: '0',
-            priceAtAction: 0,
+            priceAtAction: '0',
             status: 'pending',
             poolType: 'v2',
             feeTier: null,

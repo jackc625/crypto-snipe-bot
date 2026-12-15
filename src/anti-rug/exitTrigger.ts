@@ -54,17 +54,17 @@
 //   - src/api/routes/controls.ts:51-111 — the force-sell handler precedent
 //     for the clearAllTimersForToken-then-executeFullSell sequence.
 
-import type { ChainContext, DexConfig } from '../chainRegistry';
-import type { RugEvaluation, TriggerEvent } from './types';
-import { executeFullSell, exitGiveUpMs } from '../exitEngine';
-import { positionKey, positionLogFields, type PositionRef } from '../utils/positionRef';
-import { clearAllTimersForToken } from '../utils/exitManager';
-import { sendCtxAlert } from '../utils/notifier';
-import { broadcast } from '../api/ws/broadcaster';
-import { logger } from '../utils/logger';
-import { isCircuitBreakerTripped, incrementCircuitBreaker } from './circuitBreaker';
-import { withTimeout } from '../utils/withTimeout';
-import { recordDryRunDetection } from './dryRunOutcomes';
+import type { ChainContext, DexConfig } from '../chainRegistry.ts';
+import type { RugEvaluation, TriggerEvent } from './types.ts';
+import { executeFullSell, exitGiveUpMs } from '../exitEngine.ts';
+import { positionKey, positionLogFields, type PositionRef } from '../utils/positionRef.ts';
+import { clearAllTimersForToken } from '../utils/exitManager.ts';
+import { sendCtxAlert } from '../utils/notifier.ts';
+import { broadcast } from '../api/ws/broadcaster.ts';
+import { logger } from '../utils/logger.ts';
+import { isCircuitBreakerTripped, incrementCircuitBreaker } from './circuitBreaker.ts';
+import { withTimeout } from '../utils/withTimeout.ts';
+import { recordDryRunDetection } from './dryRunOutcomes.ts';
 
 const log = logger.child({ module: 'antiRug:exitTrigger' });
 

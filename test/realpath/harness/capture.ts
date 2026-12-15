@@ -41,7 +41,7 @@
 // `.exec()` only on named receivers (RESEARCH Refinement 3).
 
 import type Database from 'better-sqlite3';
-import { harnessState, type AlertEntry, type LogSinkEntry, type Violation } from './chain';
+import { harnessState, type AlertEntry, type LogSinkEntry, type Violation } from './chain.ts';
 
 // ---------------------------------------------------------------------------------------------
 // Timeline

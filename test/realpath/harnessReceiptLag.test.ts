@@ -17,8 +17,8 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { Wallet, ethers, parseEther } from 'ethers';
-import { FakeNode, harnessState, labelAddress } from './harness/chain';
-import { useFixedClock } from './harness/world';
+import { FakeNode, harnessState, labelAddress } from './harness/chain.ts';
+import { useFixedClock } from './harness/world.ts';
 
 const CHAIN_ID = 1;
 const ALICE = new Wallet(ethers.id('realpath.harness-receipt-lag.alice'));

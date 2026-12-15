@@ -3,12 +3,12 @@
 // If any helper has a syntax error, missing export, or broken dependency, this test fails.
 
 import { describe, it, expect } from 'vitest';
-import { createMockProvider, createMockContract } from '../helpers/mockProvider';
-import { createTestDb } from '../helpers/testDb';
-import { CURRENT_SCHEMA_VERSION } from '../../src/utils/dbSchema';
-import { mockHoneypotResponse, mockGoPlusResponse, MOCK_TOKEN_ADDRESS } from '../fixtures/tokenSafety.fixtures';
-import { createMockTxRequest, createMockBundleResponse, createMockFlashbotsProvider } from '../fixtures/txManager.fixtures';
-import { createMockExitStateRow } from '../fixtures/exitEngine.fixtures';
+import { createMockProvider, createMockContract } from '../helpers/mockProvider.ts';
+import { createTestDb } from '../helpers/testDb.ts';
+import { CURRENT_SCHEMA_VERSION } from '../../src/utils/dbSchema.ts';
+import { mockHoneypotResponse, mockGoPlusResponse, MOCK_TOKEN_ADDRESS } from '../fixtures/tokenSafety.fixtures.ts';
+import { createMockTxRequest, createMockBundleResponse, createMockFlashbotsProvider } from '../fixtures/txManager.fixtures.ts';
+import { createMockExitStateRow } from '../fixtures/exitEngine.fixtures.ts';
 
 describe('helpers smoke test', () => {
     it('createMockProvider is a function', () => {

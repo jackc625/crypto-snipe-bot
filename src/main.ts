@@ -6,11 +6,12 @@
 // (no config, DB, notifier, logger or bot); a source test enforces that. Early refusals write
 // to stderr directly because the logger must not load before the lock.
 //
-// Run with `npx ts-node src/main.ts` or `npm start`. preflight, pause and resume do not take the
+// Run with Node 26's node.exe on src/main.ts (docs/operations/going-live.md section 8; not npm start,
+// whose prompt can return while the bot is still stopping). preflight, pause and resume do not take the
 // lock and work while it is held.
 //
 // Phase 24 plan 24-13 (AUD-BUY-001, OD-26, D-24): a deliberate buy is a one-shot instruction on the
-// command line, `npm start -- --deliberate-buy --chain eth --token <0x…> --amount <eth>`, parsed here
+// command line, `node.exe src/main.ts --deliberate-buy --chain eth --token <0x…> --amount <eth>`, parsed here
 // with node:util parseArgs (strict: an unknown flag or a stray argument refuses), checked (the chain
 // enabled, the token a valid address, the amount a positive decimal), and handed to startMultiChainBot
 // after the lock. It is never written to .env, config or the database, so a later plain start can never
@@ -27,19 +28,29 @@
 // Accepted side effect (D-636): the bot refuses to start while any other program, a database viewer
 // included, has the database open.
 
-import './env/loadLegacyLogOrder';
+// Phase 26 plan 26-03 (R13, AC-28): the Node floor runs first, so a Node below 26.15.0 is refused before
+// anything else loads; the env loader runs second.
+import './guards/nodeFloor.ts';
+import './env/loadLegacyLogOrder.ts';
 // Phase 25 plan 25-15 (CLEAN-04, SPEC R5; D-03): the import above loads .env into process.env once,
 // through the shared loader (src/env/loadEnv.ts), before anything else here runs; the start decision
 // below reads process.env. It is the variant that holds LOG_LEVEL back: before this loader the bot's
 // logger read LOG_LEVEL before .env was loaded, so a LOG_LEVEL set only in .env was ignored, and it
 // stays ignored until Phase 29 (OD-10). Every other key reaches the bot's modules with the same value
-// as before (a shell value always wins over the file). Besides the process lock, the loader is the
-// only repo module this file loads before the lock; it opens no database, logger or network.
+// as before (a shell value always wins over the file). Besides the Node floor and the process
+// lock, the loader is the only repo module this file loads before the lock; it opens no database,
+// logger or network.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { parseArgs } from 'node:util';
 import { computeAddress, getAddress, parseEther } from 'ethers';
-import { acquireProcessLock, defaultLockDir, legacyPerUserLockDirs, refuseIfDatabaseOpenElsewhere, refuseIfLegacyPerUserLockHeld } from './utils/processLock';
+import {
+    acquireProcessLock,
+    defaultLockDir,
+    legacyPerUserLockDirs,
+    refuseIfDatabaseOpenElsewhere,
+    refuseIfLegacyPerUserLockHeld,
+} from './utils/processLock.ts';
 
 /** The deliberate-buy instruction parsed from the command line (the shape src/bot.ts DeliberateBuyInstruction takes). */
 export interface DeliberateBuyArgs {
@@ -51,7 +62,7 @@ export interface DeliberateBuyArgs {
 
 function badArgs(message: string): Error & { code: string } {
     const err = new Error(
-        `${message}. Usage: npm start -- --deliberate-buy --chain <enabled chain> --token <0x token address> --amount <native amount, e.g. 0.01>`,
+        `${message}. Usage: node.exe src/main.ts --deliberate-buy --chain <enabled chain> --token <0x token address> --amount <native amount, e.g. 0.01> (Node 26's node.exe by its full path, docs/operations/going-live.md section 10; not npm start)`,
     ) as Error & { code: string };
     err.code = 'MAIN_BAD_ARGS';
     return err;
@@ -119,7 +130,7 @@ function parseDeliberateFlags(argv: readonly string[]) {
 
 /** The repository root as src/utils/repoRoot.ts findRepoRoot finds it: the nearest package.json named crypto-snipe-bot above this file, real path. */
 function bootRepoRoot(): string {
-    let dir = path.dirname(path.resolve(__filename));
+    let dir = path.dirname(path.resolve(import.meta.filename));
     for (;;) {
         const pkg = path.join(dir, 'package.json');
         if (fs.existsSync(pkg)) {
@@ -132,7 +143,7 @@ function bootRepoRoot(): string {
             if (name === 'crypto-snipe-bot') return fs.realpathSync.native(dir);
         }
         const parent = path.dirname(dir);
-        if (parent === dir) throw new Error(`no package.json named crypto-snipe-bot above ${__filename}`);
+        if (parent === dir) throw new Error(`no package.json named crypto-snipe-bot above ${import.meta.filename}`);
         dir = parent;
     }
 }
@@ -290,9 +301,9 @@ function refusalText(err: unknown): string {
     return `The bot could not start: ${detail}\n`;
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     try {
-        // The .env values are already in process.env (the first import), under whatever the shell set.
+        // The .env values are already in process.env (the env loader import), under whatever the shell set.
         const env = process.env;
         // Plan 24-13 (D-24): the command line is checked before the lock is taken (a refused command
         // starts nothing); the deliberate-buy instruction goes to the bot after the lock.
@@ -302,10 +313,10 @@ if (require.main === module) {
             lockDir: defaultLockDir(),
             legacyLockDirs: legacyPerUserLockDirs(),
             dbPath: bootDbPath(env),
-            startBot: () => {
+            startBot: async () => {
                 // Loaded here, after the lock, so nothing stateful runs before it. Its promise is
-                // returned to runMain, which escalates a failed start (Phase 24 plan 24-06, D-01).
-                const bot = require('./bot') as { startMultiChainBot: (opts?: { deliberateBuy?: DeliberateBuyArgs }) => unknown };
+                // returned to runMain, which escalates a failed load or start (Phase 24 plan 24-06, D-01).
+                const bot = await import('./bot.ts');
                 return bot.startMultiChainBot(deliberateBuy ? { deliberateBuy } : {});
             },
         });

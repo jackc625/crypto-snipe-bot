@@ -30,11 +30,11 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, createTempDbFile, restartGraph, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
-import { buyAndMine, buyRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { driveExits, foreignTrade, installSellPath, landNextSell } from './fixtures/AUD-EXIT-001-sell-path';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, createTempDbFile, restartGraph, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world.ts';
+import { buyAndMine, buyRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { driveExits, foreignTrade, installSellPath, landNextSell } from './fixtures/AUD-EXIT-001-sell-path.ts';
 
 const OLD_TARGETS = '2x:20,5x:20';
 const NEW_TARGETS = '1.5x:10,2x:20,5x:20';

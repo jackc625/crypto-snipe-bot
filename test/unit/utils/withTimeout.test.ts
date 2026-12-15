@@ -10,7 +10,7 @@
 // Fake timers make the time-out deterministic: a never-resolving op is held open
 // while we advance the clock, proving the timeout fires on wall-clock alone.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { withTimeout } from '../../../src/utils/withTimeout';
+import { withTimeout } from '../../../src/utils/withTimeout.ts';
 
 describe('Phase 21.2 — withTimeout per-RPC-call timeout wrapper', () => {
     beforeEach(() => {

@@ -29,29 +29,27 @@
 //   and one SIGTERM listener added, one server on 127.0.0.1, no warning, no exit call, and as the
 //   only error line at most one antirug.backfill.gap-detected (SUSPECT(AUD-ANTIRUG-024): the fresh
 //   database's false gap; its fix removes the line, which still passes).
-//   How it ends (operator decision 1A at plan 23-24, "Pin how far it gets"): after the subscription
-//   traffic settles, through the real SIGINT listener the boot added, with the permitted
-//   process.exit spy. Today the real cleanup logs shutdown.cleanup and shutdown.api, stops the API
-//   server, clears the bot's timer registry and destroys the WebSocket provider of the boot's
-//   context, then stops at its require('./utils/db'), which a Vitest worker cannot resolve; the
-//   two-stage handler catches that, so shutdown.complete and exit(0) never happen here (a
-//   test-environment limit, deferred-items.md, owner Phase 28). The end fails loudly, naming this
-//   file, if the limit is lifted. What the real cleanup never reaches is closed by the harness
-//   teardown (setup.ts afterEach, world.ts stopGraphParts): the database (step 4), the HTTP
+//   How it ends: after the subscription traffic settles, through the real SIGINT listener the boot
+//   added, with the permitted process.exit spy. The real cleanup logs shutdown.cleanup and
+//   shutdown.api, stops the API server, clears the bot's timer registry, destroys the WebSocket
+//   provider of the boot's context, closes the database, logs shutdown.complete and calls exit(0)
+//   (until Phase 26 plan 26-03 it stopped at a require('./utils/db') a Vitest worker could not
+//   resolve, and this file pinned that limit; AC-06). What the real cleanup leaves to the process
+//   exit is closed by the harness teardown (setup.ts afterEach, world.ts stopGraphParts): the HTTP
 //   provider and the scenario context's WebSocket provider (step 3, the same cached objects), the
-//   two untracked 5-minute intervals, the armed 8 s force-exit timer and the parked reconnect
-//   loops' delay timers (step 2, fake timers), and every old socket's listeners (step 3). The
-//   SIGINT/SIGTERM listeners the boot added are removed, also when the body failed.
+//   two untracked 5-minute intervals and the armed 8 s force-exit timer (step 2, fake timers), and
+//   every old socket's listeners (step 3). The SIGINT/SIGTERM listeners the boot added are removed,
+//   also when the body failed.
 // - chainRoute (plan 23-10, unchanged): one dashboard chain route with the session cookie.
 
 import * as dc from 'node:diagnostics_channel';
 import * as http from 'node:http';
 import * as net from 'node:net';
 import { expect, vi } from 'vitest';
-import { recordedLogs } from '../../harness/capture';
-import { stepUntil, stepUntilTrue, type Scenario } from '../../harness/world';
-import type { Dashboard, DashboardReply } from './AUD-BUY-011-dashboard';
-import { subscribedTo } from './AUD-EXIT-002-position';
+import { recordedLogs } from '../../harness/capture.ts';
+import { stepUntil, stepUntilTrue, type Scenario } from '../../harness/world.ts';
+import type { Dashboard, DashboardReply } from './AUD-BUY-011-dashboard.ts';
+import { subscribedTo } from './AUD-EXIT-002-position.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Runtime code for a deployed contract (the checker and the allowlist lockers are contracts). */
@@ -212,18 +210,20 @@ interface BootRun {
     sigint: () => void;
 }
 
-/** The first SIGINT's cleanup lines today, in order, synchronously inside the listener call. */
-const CLEANUP_TODAY = [
+/** The first SIGINT's cleanup lines, in order, synchronously inside the listener call. */
+const CLEANUP_LINES = [
     'Graceful shutdown begun (two-stage SIGINT) — send the signal again to force-exit now',
     'op:shutdown.cleanup',
     'op:shutdown.api',
     'Dashboard API server stopped',
-    'Error during graceful shutdown cleanup — grace timer will force exit',
+    'op:shutdown.db',
+    'Database connection closed',
+    'op:shutdown.complete',
 ];
 
 /**
- * End the boot through its real SIGINT listener and pin how far the real cleanup gets today
- * (operator decision 1A, plan 23-24). `armedToken` is a position whose exit timer the cleanup must
+ * End the boot through its real SIGINT listener and pin the real cleanup to its end
+ * (shutdown.complete and exit 0). `armedToken` is a position whose exit timer the cleanup must
  * clear. Everything checked here holds under every triage finding's fix.
  */
 async function endThroughSigint(sc: Scenario, run: BootRun, armedToken: string | undefined, wsDestroyedInBody = false): Promise<void> {
@@ -236,18 +236,12 @@ async function endThroughSigint(sc: Scenario, run: BootRun, armedToken: string |
     run.sigint();
 
     const lines = recordedLogs().slice(from);
-    if (lines.some((l) => l.obj?.op === 'shutdown.complete') || run.exitCalls.length > 0) {
-        throw new Error(
-            'TEST-ENVIRONMENT LIMIT LIFTED in test/realpath/triage/fixtures/AUD-API-002-restart.ts: the first SIGINT now reaches ' +
-                `shutdown.complete or process.exit (exit calls ${JSON.stringify(run.exitCalls)}). The cleanup's require('./utils/db') ` +
-                'resolves under Vitest now. Update endThroughSigint (and test/realpath/ordering/boot.test.ts): assert shutdown.complete ' +
-                'and exit(0), and drop the steps that say the harness teardown closes the database (deferred-items.md, plan 23-24 entry).',
-        );
-    }
-    expect(lines.map(label), 'how far the real cleanup gets today').toEqual(CLEANUP_TODAY);
+    expect(lines.map(label), 'the whole real cleanup').toEqual(CLEANUP_LINES);
     expect(lines[0].obj).toEqual({ signal: 'SIGINT', graceMs: 8000 });
-    expect(lines[4].level).toBe('error');
-    expect(String(lines[4].obj?.err)).toMatch(/^Cannot find module '\.\/utils\/db'/);
+    // The cleanup completed: it closed the boot's database and called exit(0), once.
+    expect(lines[6].obj).toEqual({ op: 'shutdown.complete', exitCode: 0 });
+    expect(run.exitCalls, 'process.exit calls on the signal').toEqual([0]);
+    expect(sc.graph.db.open, 'the database after the cleanup').toBe(false);
     // The API server stopped: not listening, and a new connection to its port is refused.
     expect(run.server.listening).toBe(false);
     expect(await connectOutcome(run.port)).toBe('ECONNREFUSED');
@@ -271,9 +265,8 @@ async function endThroughSigint(sc: Scenario, run: BootRun, armedToken: string |
         .map(label);
     expect(after, 'warnings after the cleanup (no reconnect starts from the destroyed owner)').toEqual([]);
     expect(sc.node.socketsOpened).toBe(socketsBefore);
-    // Not reached by the cleanup: the database (closed by teardown step 4).
-    expect(sc.graph.db.open).toBe(true);
-    expect(run.exitCalls).toEqual([]);
+    // Still the one exit(0): nothing after the cleanup exits again.
+    expect(run.exitCalls).toEqual([0]);
 }
 
 /**

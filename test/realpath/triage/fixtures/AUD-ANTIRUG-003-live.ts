@@ -32,16 +32,16 @@
 //   Never throws for the window ending: the caller states what did not happen within it.
 
 import { expect, vi } from 'vitest';
-import { harnessState, type Submitted } from '../../harness/chain';
-import { stepUntilTrue, type Scenario } from '../../harness/world';
-import { exitQuotes } from './AUD-EXIT-002-position';
+import { harnessState, type Submitted } from '../../harness/chain.ts';
+import { stepUntilTrue, type Scenario } from '../../harness/world.ts';
+import { exitQuotes } from './AUD-EXIT-002-position.ts';
 
 // The real setImmediate, captured when this module loads (before any scenario installs the fake
 // clock, which also patches the timers module): an HTTP answer is real I/O.
 const REAL_SET_IMMEDIATE: (cb: () => void) => unknown = globalThis.setImmediate;
 const realTurn = (): Promise<void> => new Promise<void>((resolve) => REAL_SET_IMMEDIATE(resolve));
 
-type CircuitBreakerModule = typeof import('../../../../src/anti-rug/circuitBreaker');
+type CircuitBreakerModule = typeof import('../../../../src/anti-rug/circuitBreaker.ts');
 
 export function liveOverrides(breakerTriggers: number): Record<string, string> {
     return { ETH_ANTIRUG_LIVE_EXECUTE: 'true', ETH_ANTIRUG_CONFIRM_BLOCKS: '1', ETH_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS: String(breakerTriggers) };
@@ -56,7 +56,7 @@ export function liveGates(sc: Scenario, breakerTriggers: number): void {
 
 /** The graph's own circuit breaker module (see the file header). */
 export async function breaker(): Promise<CircuitBreakerModule> {
-    return import('../../../../src/anti-rug/circuitBreaker');
+    return import('../../../../src/anti-rug/circuitBreaker.ts');
 }
 
 /** Step until the exit monitor sends its next exit quote. */

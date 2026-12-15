@@ -7,7 +7,7 @@
 // What the bot must do (src/bot.ts createBootShutdown, onUnhandledRejection, beginControlledShutdown):
 //   - one escaped rejection: one error line op process.unhandled-rejection, one alert saying the
 //     positions on the enabled chains (eth) are now UNMONITORED with the restart command
-//     (npm start), and one controlled shutdown that runs every cleanup stage once and exits with
+//     (Node 26's node.exe on src/main.ts), and one controlled shutdown that runs every cleanup stage once and exits with
 //     the controlled-shutdown status 1, never 130 (the second-signal force exit);
 //   - a second rejection during that shutdown's cleanup: logged only
 //     (op process.unhandled-rejection.during-shutdown); no second alert, no second shutdown, no
@@ -27,7 +27,7 @@
 // Phase 24 plan 24-07 (D-63, amends D-01): the same for an uncaught exception, a throw out of a real
 // timer callback (the shape of AUD-ANTIRUG-026), on the same one-time shutdown state:
 //   - one throw after the boot: one error line op process.uncaught-exception (origin
-//     uncaughtException), one UNMONITORED alert naming eth and npm start, one controlled shutdown,
+//     uncaughtException), one UNMONITORED alert naming eth and the node.exe restart command, one controlled shutdown,
 //     every stage once, exit 1;
 //   - a second throw, or a throw after a rejection, during that shutdown's cleanup: logged only
 //     (op process.uncaught-exception.during-shutdown); one alert, one shutdown, no stage skipped;
@@ -48,17 +48,18 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { id } from 'ethers';
-import type { HoldHandle } from './harness/chain';
-import { harnessState } from './harness/chain';
-import { runRailedChildToEnd, serveLoopback, type ChildRun } from './harness/loopback';
-import { createScenario, createTempDbFile, restartGraph, type Scenario } from './harness/world';
-import { buyAndMine, listen, waitAntiRugArmed } from './triage/fixtures/AUD-EXIT-002-position';
+import type { HoldHandle } from './harness/chain.ts';
+import { harnessState } from './harness/chain.ts';
+import { runRailedChildToEnd, serveLoopback, type ChildRun } from './harness/loopback.ts';
+import { createScenario, createTempDbFile, restartGraph, type Scenario } from './harness/world.ts';
+import { buyAndMine, listen, waitAntiRugArmed } from './triage/fixtures/AUD-EXIT-002-position.ts';
 
 const FIXTURE = 'test/realpath/fixtures/globalRejectionChild.ts';
-const TS_NODE = ['-r', 'ts-node/register/transpile-only'];
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 150_000;
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
+/** The restart command the UNMONITORED alert names: D-07's node.exe start, not npm start (26-REVIEW WR-03, card OD-79). */
+const RESTART_TEXT = "until you restart the bot with Node 26's node.exe on src/main.ts";
 const DEAD = '0x000000000000000000000000000000000000dead';
 const CONTRACT_CODE = '0x608060405234801561001057600080fd5b50600436106100365760003560e01c8063';
 const BALANCE_OF = id('balanceOf(address)').slice(0, 10);
@@ -167,7 +168,7 @@ function deployContracts(sc: Scenario): void {
 }
 
 function startChild(mode: string, url: { httpUrl: string; wsUrl: string }, dbFile: string, token: string | undefined, runId: string): Promise<ChildRun> {
-    return runRailedChildToEnd('node', [...TS_NODE, FIXTURE, mode, ...(token ? [token] : [])], {
+    return runRailedChildToEnd(process.execPath, [FIXTURE, mode, ...(token ? [token] : [])], {
         envOverrides: { DB_PATH: dbFile, ETH_RPC_URL: url.httpUrl, ETH_WS_URL: url.wsUrl, ETH_BLOCK_AGE_TOLERANCE_SEC: '1000000000' },
         timeoutMs: CHILD_TIMEOUT_MS,
         ledgerRunId: runId,
@@ -251,7 +252,7 @@ function expectEveryStageOnce(run: ChildRun, exitCode: number): void {
 
 describe('the process-level unhandledRejection backstop (D-01, AC-19, AC-20)', () => {
     it(
-        'one rejection after the boot: one process.unhandled-rejection line, one UNMONITORED alert naming eth and npm start, every shutdown stage once, exit 1 (never 130)',
+        'one rejection after the boot: one process.unhandled-rejection line, one UNMONITORED alert naming eth and the node.exe restart command, every shutdown stage once, exit 1 (never 130)',
         async () => {
             const run = await bootedChild('one');
             const rejected = byOp(run, 'process.unhandled-rejection');
@@ -262,7 +263,7 @@ describe('the process-level unhandledRejection backstop (D-01, AC-19, AC-20)', (
             const alerts = unmonitoredAlerts(run);
             expect(alerts, describeRun(run)).toHaveLength(1);
             expect(alerts[0]).toContain('Positions on eth are now UNMONITORED');
-            expect(alerts[0]).toContain('npm start');
+            expect(alerts[0]).toContain(RESTART_TEXT);
             expect(byOp(run, 'shutdown.controlled.begun')).toHaveLength(1);
             expect(byMsg(run, 'Graceful shutdown begun (two-stage SIGINT) — send the signal again to force-exit now')).toEqual([]);
             expectEveryStageOnce(run, 1);
@@ -327,7 +328,7 @@ describe('the process-level unhandledRejection backstop (D-01, AC-19, AC-20)', (
             const alerts = unmonitoredAlerts(run);
             expect(alerts).toHaveLength(1);
             expect(alerts[0]).toContain('Positions on eth are now UNMONITORED');
-            expect(alerts[0]).toContain('npm start');
+            expect(alerts[0]).toContain(RESTART_TEXT);
             expect(byOp(run, 'shutdown.controlled.begun')).toHaveLength(1);
             for (const op of STAGE_OPS) expect(byOp(run, op), `${op}\n${describeRun(run)}`).toHaveLength(1);
             // Stages whose resource did not exist yet: skipped once each, not run.
@@ -356,7 +357,7 @@ describe('the process-level uncaughtException backstop (D-63, amends D-01; AC-19
     const seqOf = (run: ChildRun, op: string): number => logs(run).findIndex((l) => l.op === op);
 
     it(
-        'one timer throw after the boot: one process.uncaught-exception line, one UNMONITORED alert naming eth and npm start, every shutdown stage once, exit 1',
+        'one timer throw after the boot: one process.uncaught-exception line, one UNMONITORED alert naming eth and the node.exe restart command, every shutdown stage once, exit 1',
         async () => {
             const run = await bootedChild('uncaught-one');
             expectUncaughtListenerInstalled(run);
@@ -372,7 +373,7 @@ describe('the process-level uncaughtException backstop (D-63, amends D-01; AC-19
             expect(alerts, describeRun(run)).toHaveLength(1);
             expect(alerts[0]).toContain('uncaught exception');
             expect(alerts[0]).toContain('Positions on eth are now UNMONITORED');
-            expect(alerts[0]).toContain('npm start');
+            expect(alerts[0]).toContain(RESTART_TEXT);
             expect(byOp(run, 'shutdown.controlled.begun')).toHaveLength(1);
             expect(byMsg(run, 'Graceful shutdown begun (two-stage SIGINT) — send the signal again to force-exit now')).toEqual([]);
             expectEveryStageOnce(run, 1);
@@ -438,7 +439,7 @@ describe('the process-level uncaughtException backstop (D-63, amends D-01; AC-19
             const alerts = unmonitoredAlerts(run);
             expect(alerts).toHaveLength(1);
             expect(alerts[0]).toContain('Positions on eth are now UNMONITORED');
-            expect(alerts[0]).toContain('npm start');
+            expect(alerts[0]).toContain(RESTART_TEXT);
             expect(byOp(run, 'shutdown.controlled.begun')).toHaveLength(1);
             for (const op of STAGE_OPS) expect(byOp(run, op), `${op}\n${describeRun(run)}`).toHaveLength(1);
             expect(byOp(run, 'shutdown.stage.skipped-not-started').map((l) => l.stage)).toEqual(['API server', 'Telegram listener']);

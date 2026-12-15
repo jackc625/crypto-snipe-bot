@@ -89,7 +89,7 @@
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
 //   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js \
+//   PATH="$N26:$PATH" node \
 //       .planning/audit/tools/betterleaks/fixture-check.ts \
 //       --bin C:/Users/jackc/tools/betterleaks-1.10.0/betterleaks.exe \
 //       --out .planning/audit/tools/betterleaks/FIXTURES.json
@@ -99,22 +99,20 @@
 // Node built-ins only, plus better-sqlite3 (loaded lazily, only to build the
 // case (g) fixture file).
 
-import { assertNodeFloor } from '../../../../scripts/lib/nodeFloor';
-
-assertNodeFloor('fixture-check');
-
+import '../../../../scripts/lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
 import * as zlib from 'zlib';
 import * as cp from 'child_process';
+import { createRequire } from 'module';
 
 // ---------------------------------------------------------------------------
 // Constants and paths
 // ---------------------------------------------------------------------------
 
-const HERE = __dirname;
+const HERE = import.meta.dirname;
 const EXTENDED_TOML = path.join(HERE, 'extended.toml');
 const KNOWN_PUBLIC_TOML = path.join(HERE, 'known-public.toml');
 const PUBLIC_ADDRESS_TOML = path.join(HERE, 'public-address.toml');
@@ -307,8 +305,7 @@ function buildTarGz(entries: { name: string; data: Buffer }[]): Buffer {
 
 function buildSqlite(file: string, rowText: string): void {
     // Lazy: the native addon is only needed for this one fixture file.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const Database = require('better-sqlite3') as typeof import('better-sqlite3');
+    const Database = createRequire(import.meta.filename)('better-sqlite3') as typeof import('better-sqlite3');
     const db = new Database(file);
     try {
         db.pragma('journal_mode = DELETE');

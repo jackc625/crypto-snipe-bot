@@ -42,12 +42,22 @@
 
 import { describe, expect, it } from 'vitest';
 import { getAddress } from 'ethers';
-import type { HoldHandle, LogSinkEntry } from '../harness/chain';
-import { recordedLogs, type DbEntry } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world';
-import { GET_AMOUNTS_OUT, buyAndMine, buyRow, exitQuotes, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path';
+import type { HoldHandle, LogSinkEntry } from '../harness/chain.ts';
+import { recordedLogs, type DbEntry } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world.ts';
+import {
+    GET_AMOUNTS_OUT,
+    buyAndMine,
+    buyRow,
+    exitQuotes,
+    exitStateRow,
+    listen,
+    opEntries,
+    opLogged,
+    waitAntiRugArmed,
+} from './fixtures/AUD-EXIT-002-position.ts';
+import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path.ts';
 
 /** The position's exit_state writes recorded on the timeline from entry `from`. */
 function exitStateWrites(sc: Scenario, tradeId: number, from: number): DbEntry[] {

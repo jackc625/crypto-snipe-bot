@@ -8,7 +8,7 @@
 // "Phase 23 triage record".
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js .planning/audit/tools/set-triage.ts \
+//   PATH="$N26:$PATH" node .planning/audit/tools/set-triage.ts \
 //       --id AUD-BUY-002 --outcome confirmed --test-id AUD-BUY-002 --note "<one line>"
 //
 // What it does:
@@ -54,14 +54,11 @@
 // [, test_id]} only when d120.ts judgePhase25Fix accepts the commit: a non-merge commit in
 // HEAD's history after the Phase 24 freeze whose message has the line "Fixes: <ID>".
 
-import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
-
-assertNodeFloor('set-triage', { exitCode: 2 });
-
+import '../../../scripts/lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
-    Io,
+    type Io,
     consoleIo,
     UsageError,
     parseArgs,
@@ -83,9 +80,9 @@ import {
     ASSERTION_EDIT_VERDICTS,
     ASSERTION_EDIT_REVIEWER_RE,
     repoToplevel,
-} from './lib';
-import { validateProofRecord, judgeProofRecordFile, ProofFacts } from '../../../scripts/revert-proof';
-import { D120_ANCHOR, D120Facts, d120Switch, d120GitFacts, judgeD120Fix, judgePhase25Fix } from './d120';
+} from './lib.ts';
+import { validateProofRecord, judgeProofRecordFile, type ProofFacts } from '../../../scripts/revert-proof.ts';
+import { D120_ANCHOR, type D120Facts, d120Switch, d120GitFacts, judgeD120Fix, judgePhase25Fix } from './d120.ts';
 
 /** Plan 25-01: the record flags a Phase 25 closure record does not carry (it is {outcome fixed, phase "25", note, fix_commit[, test_id]}). */
 const PHASE25_REFUSED_FLAGS = ['proof', 'rail-test', 'ruling', 'needs-fork', 'fork-question', 'fork-ref', 'manual-evidence', 'proven-claim', 'open-claim', 'evidence', 'duplicate-of', 'assertion-edit'];
@@ -211,7 +208,7 @@ export function run(argv: string[], io: Io = consoleIo, hooks: SetTriageHooks = 
         for (const k of ['duplicate-of', 'assertion-edit'])
             if (flags[k] !== undefined && phase !== '24') throw new UsageError(`--${k} is valid only with --phase 24`);
 
-        const root = path.resolve(typeof flags.root === 'string' ? flags.root : path.join(__dirname, '..'));
+        const root = path.resolve(typeof flags.root === 'string' ? flags.root : path.join(import.meta.dirname, '..'));
         const rel = `findings/${id}.json`;
         const abs = path.join(root, 'findings', `${id}.json`);
         if (!fs.existsSync(abs)) throw new UsageError(`unknown finding ${id}: ${rel} does not exist under ${root}`);
@@ -397,6 +394,6 @@ export function run(argv: string[], io: Io = consoleIo, hooks: SetTriageHooks = 
     }
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     process.exitCode = run(process.argv.slice(2));
 }

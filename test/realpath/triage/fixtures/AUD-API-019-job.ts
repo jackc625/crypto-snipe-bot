@@ -7,13 +7,13 @@
 // and the graph's own database for a second open position.
 
 import { expect } from 'vitest';
-import type { Scenario } from '../../harness/world';
-import { driveChain } from './AUD-API-001-dashboard-sell';
-import { jobIdOf, readJob, type Dash, type JobRecord, type Reply } from './AUD-API-004-emergency';
+import type { Scenario } from '../../harness/world.ts';
+import { driveChain } from './AUD-API-001-dashboard-sell.ts';
+import { jobIdOf, readJob, type Dash, type JobRecord, type Reply } from './AUD-API-004-emergency.ts';
 
 /** The graph's own nonce authority (the graph loaded its own module instances). */
 async function nonceAuthority() {
-    return import('../../../../src/utils/nonceAuthority');
+    return import('../../../../src/utils/nonceAuthority.ts');
 }
 
 /** The stuck nonce the marks below name (any nonce: nothing settles it, the mark is the whole state). */

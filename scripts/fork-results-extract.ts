@@ -30,25 +30,22 @@
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc; never `nvm use`):
 //   N26=/c/Users/jackc/AppData/Local/nvm/v$(cat .nvmrc)
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --report <vitest json> [--report <json> ...] --out <file>
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --check-secrets <file> [<file> ...]
-//   PATH="$N26:$PATH" node node_modules/ts-node/dist/bin.js scripts/fork-results-extract.ts --self-test
+//   PATH="$N26:$PATH" node scripts/fork-results-extract.ts --report <vitest json> [--report <json> ...] --out <file>
+//   PATH="$N26:$PATH" node scripts/fork-results-extract.ts --check-secrets <file> [<file> ...]
+//   PATH="$N26:$PATH" node scripts/fork-results-extract.ts --self-test
 //
 // Node built-ins plus the two fork helpers (test/fork/helpers/forkRpcUrl.ts, redactForkUrl.ts, both
 // free of runtime imports); nothing from src/ is imported.
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('fork-results-extract');
-
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
-import { hasForkRpcUrl, resolveForkRpcUrl } from '../test/fork/helpers/forkRpcUrl';
-import { containsForkSecret, forkUrlSecrets } from '../test/fork/helpers/redactForkUrl';
+import { hasForkRpcUrl, resolveForkRpcUrl } from '../test/fork/helpers/forkRpcUrl.ts';
+import { containsForkSecret, forkUrlSecrets } from '../test/fork/helpers/redactForkUrl.ts';
 
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 
 class UsageError extends Error {}
 
@@ -373,7 +370,7 @@ function main(): number {
     return runExtract(args.reports, args.out as string, console.log, console.error, hasForkRpcUrl() ? resolveForkRpcUrl() : undefined);
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     try {
         process.exit(main());
     } catch (e) {

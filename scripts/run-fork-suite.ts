@@ -25,16 +25,14 @@
 // Exit codes: Vitest's own non-zero status, else 1 for zero executed node-talking tests or an
 // unreadable report, else 0.
 
-import { assertNodeFloor } from './lib/nodeFloor';
-// 25-REVIEW IN-31: the same floor every other gate script checks first.
-assertNodeFloor('run-fork-suite');
+import './lib/requireNodeFloor.ts';
 import * as cp from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 
 /** Fork test files that talk to no fork node (repo-relative POSIX paths), each with its reason. */
 export const NODE_FREE_FORK_FILES: Readonly<Record<string, string>> = Object.freeze({
@@ -121,6 +119,6 @@ function main(): number {
     }
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     process.exit(main());
 }

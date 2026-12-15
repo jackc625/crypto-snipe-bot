@@ -11,16 +11,16 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { Router } from 'express';
-import type { ChainContext } from '../../chainRegistry';
-import { getOpenPositionCount } from '../../utils/db';
-import { getPortfolioExposure, nativeCurrencyOf, pnlEvents } from '../../riskManager';
-import { weiToEth } from '../../utils/amounts';
-import { readAntiRugHealth } from '../../anti-rug/health';
-import { asyncHandler } from '../middleware/errorHandler';
-import { getStuckWallets } from '../../utils/nonceAuthority';
+import type { ChainContext } from '../../chainRegistry.ts';
+import { getOpenPositionCount } from '../../utils/db.ts';
+import { getPortfolioExposure, nativeCurrencyOf, pnlEvents } from '../../riskManager.ts';
+import { weiToEth } from '../../utils/amounts.ts';
+import { readAntiRugHealth } from '../../anti-rug/health.ts';
+import { asyncHandler } from '../middleware/errorHandler.ts';
+import { getStuckWallets } from '../../utils/nonceAuthority.ts';
 
 const startTime = Date.now();
-const pkg = JSON.parse(readFileSync(join(__dirname, '../../../package.json'), 'utf-8'));
+const pkg = JSON.parse(readFileSync(join(import.meta.dirname, '../../../package.json'), 'utf-8'));
 
 /**
  * Create health route handler bound to the given chain contexts.

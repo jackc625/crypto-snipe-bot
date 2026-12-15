@@ -36,9 +36,9 @@
 
 import { describe, expect, it } from 'vitest';
 import { Interface, Transaction, Wallet, ethers, getAddress } from 'ethers';
-import { encodeResult } from '../harness/chain';
-import type { Scenario } from '../harness/world';
-import { stepFor, stepUntilTrue, v3AmountOut } from '../harness/world';
+import { encodeResult } from '../harness/chain.ts';
+import type { Scenario } from '../harness/world.ts';
+import { stepFor, stepUntilTrue, v3AmountOut } from '../harness/world.ts';
 import {
     V3_QUOTER,
     V3_ROUTER,
@@ -49,11 +49,11 @@ import {
     opEntries,
     opLogged,
     waitAntiRugArmed,
-} from '../triage/fixtures/AUD-EXIT-002-position';
-import { foreignTrade, installSellPath, sellsSubmitted, type DecodedSell } from '../triage/fixtures/AUD-EXIT-001-sell-path';
-import { settleAntiRugArming } from '../triage/fixtures/AUD-TX-002-lock';
-import { afterExitPoll, liveGates, liveOverrides } from '../triage/fixtures/AUD-ANTIRUG-003-live';
-import { SLOT_MS, driveSlots, runScenario } from './driver';
+} from '../triage/fixtures/AUD-EXIT-002-position.ts';
+import { foreignTrade, installSellPath, sellsSubmitted, type DecodedSell } from '../triage/fixtures/AUD-EXIT-001-sell-path.ts';
+import { settleAntiRugArming } from '../triage/fixtures/AUD-TX-002-lock.ts';
+import { afterExitPoll, liveGates, liveOverrides } from '../triage/fixtures/AUD-ANTIRUG-003-live.ts';
+import { SLOT_MS, driveSlots, runScenario } from './driver.ts';
 
 /** A breaker threshold the one rug's dispatches cannot reach (AUD-ANTIRUG-003 counts each one). */
 const ANTIRUG_BREAKER_TRIGGERS = 10;

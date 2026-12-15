@@ -28,12 +28,12 @@
 
 import { describe, expect, it } from 'vitest';
 import { getAddress } from 'ethers';
-import { encodeResult, revertReason } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { buyRow, ERC20, opEntries } from './fixtures/AUD-EXIT-002-position';
-import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path';
-import { TAKEOVER_WINDOW_MS, dispatchAntiRug, driveBlocks, heldTAndSettlingU, senderOf, walletAccepted } from './fixtures/AUD-TX-036-takeover';
+import { encodeResult, revertReason } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { buyRow, ERC20, opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { TAKEOVER_WINDOW_MS, dispatchAntiRug, driveBlocks, heldTAndSettlingU, senderOf, walletAccepted } from './fixtures/AUD-TX-036-takeover.ts';
 
 const APPROVE = ERC20.getFunction('approve')!.selector;
 

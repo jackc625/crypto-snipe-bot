@@ -27,15 +27,15 @@
 //   harness destroys the providers (a queued one is cancelled into an unhandled rejection).
 
 import { vi } from 'vitest';
-import type { Submitted } from '../../harness/chain';
-import { recordedLogs } from '../../harness/capture';
-import { expectStillPending, stepUntilTrue, type Scenario } from '../../harness/world';
+import type { Submitted } from '../../harness/chain.ts';
+import { recordedLogs } from '../../harness/capture.ts';
+import { expectStillPending, stepUntilTrue, type Scenario } from '../../harness/world.ts';
 
-type NonceAuthorityModule = typeof import('../../../../src/utils/nonceAuthority');
+type NonceAuthorityModule = typeof import('../../../../src/utils/nonceAuthority.ts');
 
 /** The graph's own withNonceLock (see the file header). */
 export async function graphWithNonceLock(): Promise<NonceAuthorityModule['withNonceLock']> {
-    const m = await import('../../../../src/utils/nonceAuthority');
+    const m = await import('../../../../src/utils/nonceAuthority.ts');
     return m.withNonceLock;
 }
 

@@ -32,12 +32,12 @@
 
 import { describe, expect, it } from 'vitest';
 import { Interface, Wallet, ZeroAddress, ethers, getAddress } from 'ethers';
-import { encodeResult } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, type Scenario } from '../harness/world';
-import { buyAndMine, listen, opEntries, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { lpTotalSupply } from './fixtures/AUD-EXIT-014-rug';
+import { encodeResult } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, type Scenario } from '../harness/world.ts';
+import { buyAndMine, listen, opEntries, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { lpTotalSupply } from './fixtures/AUD-EXIT-014-rug.ts';
 
 const PAIR = new Interface([
     'event Transfer(address indexed from, address indexed to, uint256 value)',

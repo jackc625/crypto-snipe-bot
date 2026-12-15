@@ -9,7 +9,7 @@
 // (test/unit/rails/spawnSites.test.ts). git is found on the PATH the railed child inherits.
 
 import { describe, it, expect } from 'vitest';
-import { spawnRailedChild } from '../rails/spawnRailedChild';
+import { spawnRailedChild } from '../rails/spawnRailedChild.ts';
 
 // One case per rule, each with its passing or failing counterpart.
 const CASES = [
@@ -36,11 +36,11 @@ const CASES = [
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// Limits (measured on Node 22.16.0, 2026-11-12): most of the time is ts-node type-checking the
-// script in the child, plus git: 13 throwaway repos (about 9 git calls each to set up) and about
+// Limits (measured on Node 22.16.0, 2026-11-12, when the child also type-checked the script; it
+// no longer does since plan 26-04): git is the rest, 13 throwaway repos (about 9 git calls each to set up) and about
 // 25 judged runs (3 git calls each). Run directly: 17.1 s.
 // Alone through Vitest: 19.4 s. Under the full parallel npm test (211 files, 1560 tests): 67.1 s,
-// 3.5 times slower, as a type-checking ts-node child is under that load (backupState,
+// 3.5 times slower, as a type-checking child was under that load (backupState,
 // commitTaxonomyGate). The child gets 240 s and the test 250 s, as for the commit taxonomy and
 // signing census self-tests; the full-run time is 28 percent of the child limit.
 const CHILD_TIMEOUT_MS = 240_000;
@@ -50,7 +50,7 @@ describe('check-recordings-compared.ts --self-test (AUDIT-06)', () => {
     it(
         'exits 0 and every rule case passes on throwaway repos and record folders',
         () => {
-            const result = spawnRailedChild('npx', ['ts-node', 'scripts/check-recordings-compared.ts', '--self-test'], { timeoutMs: CHILD_TIMEOUT_MS });
+            const result = spawnRailedChild(process.execPath, ['scripts/check-recordings-compared.ts', '--self-test'], { timeoutMs: CHILD_TIMEOUT_MS });
             const output = `${result.stdout}\n${result.stderr}`;
 
             expect(result.status, output).toBe(0);

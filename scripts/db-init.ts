@@ -25,23 +25,20 @@
 //   npm run db:init
 //   npm run db:init -- --replace-empty
 
-import '../src/env/loadLegacyLogOrder';
+import '../src/env/loadLegacyLogOrder.ts';
 // Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
 // loader (src/env/loadEnv.ts), before any other module loads. It holds LOG_LEVEL back: before the loader
 // this script's logger read LOG_LEVEL before .env was loaded, so a LOG_LEVEL set only in .env stays ignored
 // (Phase 29, OD-10). Under Vitest the file is skipped (the loader's VITEST gate). .env loads before the
 // Node-floor refusal right below (plan 25-24, scripts/lib/nodeFloor.ts), which reads no env, so nothing it does changes.
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('db-init');
-
+import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as readline from 'readline';
 import Database from 'better-sqlite3';
-import { findRepoRoot } from '../src/utils/repoRoot';
-import { probeExistingDb, resolveDbPath, type DbProbe } from '../src/utils/dbPath';
-import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../src/utils/dbSchema';
+import { findRepoRoot } from '../src/utils/repoRoot.ts';
+import { probeExistingDb, resolveDbPath, type DbProbe } from '../src/utils/dbPath.ts';
+import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../src/utils/dbSchema.ts';
 
 function fail(message: string): never {
     process.stderr.write(`db-init: refused: ${message}\n`);
@@ -125,7 +122,7 @@ function buildAtomically(target: string, confirmed: DbProbe): number {
 
 async function main(): Promise<void> {
     const replaceEmpty = process.argv.includes('--replace-empty');
-    const target = resolveDbPath(process.env.DB_PATH, findRepoRoot(__filename), { vitest: !!process.env.VITEST });
+    const target = resolveDbPath(process.env.DB_PATH, findRepoRoot(import.meta.filename), { vitest: !!process.env.VITEST });
     process.stdout.write(`Target database: ${target}\n`);
     if (target === ':memory:') fail('DB_PATH is the in-memory database, which cannot be initialised');
 
@@ -157,7 +154,12 @@ async function main(): Promise<void> {
     process.stdout.write(`CREATED ${target} v${version}\n`);
 }
 
-main().catch((err) => {
-    process.stderr.write(`db-init: uncaught error: ${(err as Error).message}\n`);
-    process.exit(2);
-});
+/** Runs this command. Importing the file runs nothing. */
+export function runCli(): void {
+    main().catch((err) => {
+        process.stderr.write(`db-init: uncaught error: ${(err as Error).message}\n`);
+        process.exit(2);
+    });
+}
+
+if (import.meta.main) runCli();

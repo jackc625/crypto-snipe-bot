@@ -21,17 +21,14 @@
 // `tracing:net.server.listen:asyncEnd`, which hands subscribers the bound net.Server; it observes
 // the listen and mocks nothing. All boot tests stay in this one file.
 //
-// How each boot test ends (operator decision 1A, 2026-11-12, "Pin how far it gets"): through the
-// real SIGINT listener the boot added, with the permitted process.exit spy installed. Today the
-// real cleanup logs shutdown.cleanup and shutdown.api, stops the API server (it no longer accepts
-// a connection), clears the bot's timer registry and destroys the WebSocket providers, then stops
-// at its `require('./utils/db')`: inside a Vitest worker Node's own require cannot resolve a .ts
-// file (ts-node does in production; plan 23-19 met the same limit in twoStageSigint.test.ts). The
-// two-stage handler catches and logs that error, so shutdown.complete and exit(0) never happen
-// here. That is a test-environment limit, not a bot bug (deferred-items.md, owner Phase 28). The
-// test fails loudly, naming this file, if the limit is ever lifted (shutdown.complete logged, or
-// exit called on the first signal). What the real cleanup never reaches is closed by the harness
-// teardown (setup.ts afterEach, world.ts stopGraphParts); each is named where it happens.
+// How each boot test ends: through the real SIGINT listener the boot added, with the permitted
+// process.exit spy installed. The real cleanup logs shutdown.cleanup and shutdown.api, stops the API
+// server (it no longer accepts a connection), clears the bot's timer registry, destroys the WebSocket
+// providers, closes the database, logs shutdown.complete and calls exit(0). Until Phase 26 plan 26-03
+// it stopped at a `require('./utils/db')` a Vitest worker could not resolve, and these tests pinned
+// that limit (operator decision 1A, 2026-11-12); src/bot.ts now imports closeDb statically, so they
+// assert the whole cleanup (AC-06). What the real cleanup leaves to the process exit is closed by the
+// harness teardown (setup.ts afterEach, world.ts stopGraphParts); each is named where it happens.
 //
 // Resume order (operator decision 2A at 23-24 pinned the old order; Phase 24 plan 24-06 fixed it):
 // startMultiChainBot awaits resumeMultiChainMonitoring, which settles only when every position's
@@ -58,11 +55,11 @@ import * as http from 'node:http';
 import * as net from 'node:net';
 import { describe, expect, it, vi } from 'vitest';
 import { id, parseEther } from 'ethers';
-import { encodeResult, FakeWebSocket } from '../harness/chain';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { createScenario, createTempDbFile, restartGraph, stepUntil, stepUntilTrue, useFixedClock, stepFor, type Scenario } from '../harness/world';
-import { fixedBug } from '../harness/fixedBug';
-import { buyAndMine, listen, subscribedTo, waitAntiRugArmed } from '../triage/fixtures/AUD-EXIT-002-position';
+import { encodeResult, FakeWebSocket } from '../harness/chain.ts';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { createScenario, createTempDbFile, restartGraph, stepUntil, stepUntilTrue, useFixedClock, stepFor, type Scenario } from '../harness/world.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { buyAndMine, listen, subscribedTo, waitAntiRugArmed } from '../triage/fixtures/AUD-EXIT-002-position.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Runtime code for a deployed contract (the checker and the allowlist lockers are contracts). */
@@ -267,8 +264,8 @@ async function withInProcessBoot(sc: Scenario, body: (run: BootRun) => Promise<v
 }
 
 /**
- * The shutdown the operator chose (1A): send the boot's real SIGINT listener the first signal and
- * pin how far the real cleanup gets today; then name what it never reaches. `armedToken` is a
+ * Send the boot's real SIGINT listener the first signal and pin the real cleanup to its end
+ * (shutdown.complete and exit 0); then name what it leaves to the process exit. `armedToken` is a
  * position whose exit timer the cleanup must clear.
  */
 async function pinShutdown(sc: Scenario, run: BootRun, armedToken?: string): Promise<void> {
@@ -282,28 +279,22 @@ async function pinShutdown(sc: Scenario, run: BootRun, armedToken?: string): Pro
     run.sigint();
 
     const lines = recordedLogs().slice(from);
-    // The limit is lifted: the cleanup now runs to its end under the test runner. Fail loudly.
-    if (lines.some(byOp('shutdown.complete')) || run.exitCalls.length > 0) {
-        throw new Error(
-            'TEST-ENVIRONMENT LIMIT LIFTED in test/realpath/ordering/boot.test.ts: the first SIGINT now reaches ' +
-                `shutdown.complete or process.exit (exit calls ${JSON.stringify(run.exitCalls)}). The cleanup's require('./utils/db') ` +
-                'resolves under Vitest now. Update this test: assert shutdown.complete and exit(0), and drop the steps that say the harness ' +
-                'teardown closes the database (deferred-items.md, plan 23-24 entry).',
-        );
-    }
-    // How far the real cleanup gets, in order, synchronously inside the listener call.
+    // The whole real cleanup, in order, synchronously inside the listener call.
     expect(lines.map(label)).toEqual([
         'Graceful shutdown begun (two-stage SIGINT) — send the signal again to force-exit now',
         'op:shutdown.cleanup',
         'op:shutdown.api',
         'Dashboard API server stopped',
-        'Error during graceful shutdown cleanup — grace timer will force exit',
+        'op:shutdown.db',
+        'Database connection closed',
+        'op:shutdown.complete',
     ]);
     // The one armed force-exit timer: 8 s, the SIGINT_GRACE_MS default. It is a fake timer here.
     expect(lines[0].obj).toEqual({ signal: 'SIGINT', graceMs: 8000 });
-    // The caught error: the require of the database module, which a Vitest worker cannot resolve.
-    expect(lines[4].level).toBe('error');
-    expect(String(lines[4].obj?.err)).toMatch(/^Cannot find module '\.\/utils\/db'/);
+    // The cleanup completed: it closed the boot's database and called exit(0), once.
+    expect(lines[6].obj).toEqual({ op: 'shutdown.complete', exitCode: 0 });
+    expect(run.exitCalls).toEqual([0]);
+    expect(sc.graph.db.open).toBe(false);
     // The API server stopped: not listening, and a new connection to its port is refused.
     expect(run.server.listening).toBe(false);
     expect(await connectOutcome(run.port)).toBe('ECONNREFUSED');
@@ -311,11 +302,8 @@ async function pinShutdown(sc: Scenario, run: BootRun, armedToken?: string): Pro
     if (armedToken) expect(sc.graph.exitManager.hasExitMonitorTimer('eth', armedToken)).toBe(false);
     expect(ws.destroyed).toBe(true);
 
-    // Not reached by the real cleanup (it stops at the require), each closed by the harness
+    // Left by the real cleanup to the process exit (only a spy here), each closed by the harness
     // teardown that runs after this test (setup.ts afterEach -> world.ts stopGraphParts):
-    //   - the database: still open here; closed by teardown step 4 (closeDb on the scenario graph,
-    //     which is the graph the boot ran in).
-    expect(sc.graph.db.open).toBe(true);
     //   - the HTTP provider: never destroyed by the cleanup (it destroys only WebSocket providers);
     //     destroyed by teardown step 3, because the scenario context holds the same cached
     //     getProvider('eth') object the boot's context holds.
@@ -333,7 +321,8 @@ async function pinShutdown(sc: Scenario, run: BootRun, armedToken?: string): Pro
     // Not reconnecting: no new socket was opened and none is open.
     expect(sc.node.socketsOpened).toBe(socketsBefore);
     expect(sc.node.openSocketCount).toBe(0);
-    expect(run.exitCalls).toEqual([]);
+    // Still the one exit(0): nothing after the cleanup exits again.
+    expect(run.exitCalls).toEqual([0]);
 }
 
 /** The boot steps every in-process start logs up to its resume, in order (D-06 boot order). */

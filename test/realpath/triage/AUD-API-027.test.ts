@@ -25,13 +25,13 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { exposureCardText } from '../../../dashboard/src/lib/currencyFigures';
-import { createScenario, stepUntil, type Scenario } from '../harness/world';
-import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
-import { secondPendingRow } from './fixtures/AUD-API-019-job';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { exposureCardText } from '../../../dashboard/src/lib/currencyFigures.ts';
+import { createScenario, stepUntil, type Scenario } from '../harness/world.ts';
+import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { secondPendingRow } from './fixtures/AUD-API-019-job.ts';
 
-const OVERVIEW = path.resolve(__dirname, '..', '..', '..', 'dashboard', 'src', 'pages', 'Overview.tsx');
+const OVERVIEW = path.resolve(import.meta.dirname, '..', '..', '..', 'dashboard', 'src', 'pages', 'Overview.tsx');
 
 /** A scenario with deployed capital in ETH (the real snipe) and in BNB (an open bsc row), and the logged-in dashboard. */
 async function twoCurrencies(): Promise<{ sc: Scenario<'v2'>; get: (p: string) => Promise<Record<string, unknown>>; byCurrency: Record<string, number> }> {
@@ -39,7 +39,7 @@ async function twoCurrencies(): Promise<{ sc: Scenario<'v2'>; get: (p: string) =
     const pos = await heldPosition(sc);
     const bsc = secondPendingRow(sc, pos.tradeId);
     sc.graph.db.prepare("UPDATE trades SET chain = 'bsc' WHERE id = ?").run(bsc);
-    const risk = await import('../../../src/riskManager');
+    const risk = await import('../../../src/riskManager.ts');
     const byCurrency = risk.getPortfolioExposure().byCurrency;
     // Setup facts: capital is deployed in both currencies.
     expect(Object.keys(byCurrency).sort()).toEqual(['BNB', 'ETH']);

@@ -7,7 +7,8 @@
 // run on ETH, whose Flashbots relay URL is hardcoded in the chain template (src/chainRegistry.ts,
 // https://relay.flashbots.net) and which the rails refuse in a railed child (loopback only). This module is
 // the same two TEST seams test/realpath/fixtures/buyKillChild.ts installs in its own process, on the
-// libraries, never in src/: one ethers FetchRequest getUrl function and one axios adapter, both of which hand
+// libraries, never in src/: one getUrl function on the FetchRequest of both ethers copies (the ESM build the
+// bot imports, the CommonJS build the Flashbots library requires) and one axios adapter, both of which hand
 // every non-loopback request to the parent's forwarding server (test/realpath/fixtures/buyKillParent.ts
 // serveThirdParty: the scenario node's relay endpoint and the scenario's axios routes, as in process) and
 // nothing else. A loopback request (the RPC) goes through ethers' own getUrl unchanged. Telegram is not
@@ -18,8 +19,9 @@
 // test/realpath/triage/fixtures/deliberateLauncherEntry.ts appends one require of a temp module (written
 // by the parent, `require(<this file>).install(<forwarding URL>)`) AFTER the rails entry already on
 // NODE_OPTIONS, so the rails load first in that process, and the seams are in place before the bot's
-// first import. Plain CommonJS because NODE_OPTIONS runs it before ts-node is registered; ethers and
-// axios resolve to the same CommonJS builds the bot's compiled imports load.
+// first import. Plain CommonJS because `--require` loads it; Node 26 lets it load an ES module with
+// require(), and gives the bot's later import the same copy. Each ESM build is named by its file, because
+// require() of the bare package name gives the CommonJS one.
 
 const http = require('http');
 
@@ -72,9 +74,13 @@ function install(base) {
         throw new Error(`launcherForwardSeam: the forwarding URL is not a loopback URL: ${JSON.stringify(base)}`);
     if (installed) throw new Error('launcherForwardSeam: installed twice');
     installed = true;
-    const { FetchRequest } = require('ethers');
-    const own = FetchRequest.createGetUrlFunc();
-    FetchRequest.registerGetUrl(async (req, signal) => {
+    const ethersCjs = require('ethers');
+    // The ES module builds the bot's import gets (same files, so the same module instances), by literal relative
+    // paths: neither package exports these subpaths, and the spawn-site gate refuses a computed require.
+    const ethersEsm = require('../../../../node_modules/ethers/lib.esm/index.js');
+    if (ethersCjs.FetchRequest === ethersEsm.FetchRequest) throw new Error('launcherForwardSeam: one ethers copy is loaded, not the two the bot runs with');
+    const own = ethersEsm.FetchRequest.createGetUrlFunc();
+    const getUrl = async (req, signal) => {
         if (isLoopbackUrl(req.url)) return own(req, signal);
         const answer = await forward(base, '/fetch', {
             url: req.url,
@@ -87,9 +93,9 @@ function install(base) {
             headers: answer.headers ?? {},
             body: new Uint8Array(Buffer.from(String(answer.body ?? ''), 'base64')),
         };
-    });
-    const axiosModule = require('axios');
-    const axios = axiosModule.default ?? axiosModule;
+    };
+    for (const { FetchRequest } of [ethersEsm, ethersCjs]) FetchRequest.registerGetUrl(getUrl);
+    const axios = require('../../../../node_modules/axios/index.js').default;
     const ownAdapter = axios.defaults.adapter;
     axios.defaults.adapter = async (config) => {
         const url = config.url ?? '';

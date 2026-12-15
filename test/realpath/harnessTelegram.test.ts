@@ -14,10 +14,10 @@
 // (harness/setup.ts); the chain is a transport seam (harness/chain.ts).
 
 import { describe, expect, it } from 'vitest';
-import { harnessState, labelAddress, type CallLogEntry } from './harness/chain';
-import { recordedLogs } from './harness/capture';
-import { botAlphaDropHandlers, deliverTelegramMessage, telegramHandlerCount } from './harness/telegram';
-import { createScenario, stepUntil } from './harness/world';
+import { harnessState, labelAddress, type CallLogEntry } from './harness/chain.ts';
+import { recordedLogs } from './harness/capture.ts';
+import { botAlphaDropHandlers, deliverTelegramMessage, telegramHandlerCount } from './harness/telegram.ts';
+import { createScenario, stepUntil } from './harness/world.ts';
 
 function getCodeCalls(calls: readonly CallLogEntry[], address: string): CallLogEntry[] {
     return calls.filter((c) => c.method === 'eth_getCode' && String((c.params as unknown[])[0]).toLowerCase() === address.toLowerCase());

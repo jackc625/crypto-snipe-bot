@@ -1,8 +1,8 @@
 // test/realpath/triage/fixtures/AUD-DB-015-bootChild.ts
 // Phase 24 plan 24-06 Task 10 (D-08, OD-59, AUD-DB-015's fix): a railed child that starts the REAL
 // startMultiChainBot (src/bot.ts) on a temp-file database another wallet already owns. Not a test
-// file. Started only by test/realpath/triage/AUD-DB-015.test.ts through runRailedChildToEnd with
-// `-r ts-node/register/transpile-only`, so the rails preload is in place before any import.
+// file. Started only by test/realpath/triage/AUD-DB-015.test.ts through runRailedChildToEnd,
+// so the rails preload is in place before any import.
 //
 // Args: <other wallet address>
 // Env (envOverrides from the test): DB_PATH (a temp file), ETH_RPC_URL and ETH_WS_URL (loopback).
@@ -47,7 +47,7 @@ async function main(): Promise<void> {
     const bound = setTimeout(() => fail(9, `no boot outcome within ${OUTCOME_BOUND_MS} ms`), OUTCOME_BOUND_MS);
     void bound;
 
-    const dbm = await import('../../../../src/utils/db');
+    const dbm = await import('../../../../src/utils/db.ts');
     if (path.resolve(dbm.getDbFilePath()) !== path.resolve(dbPath)) fail(2, `src/utils/db opened ${dbm.getDbFilePath()}, not ${dbPath}`);
     dbm.insertTrade.run({
         token: '0x00000000000000000000000000000000000d0015',
@@ -69,7 +69,7 @@ async function main(): Promise<void> {
     say(`OWNER_SET ${set.owner} ${String(set.claimed)}`);
     say(`BOOT_WALLET ${computeAddress(process.env.PRIVATE_KEY ?? '').toLowerCase()}`);
 
-    const bot = await import('../../../../src/bot');
+    const bot = await import('../../../../src/bot.ts');
     try {
         await bot.startMultiChainBot();
         say('BOOT_RESOLVED');

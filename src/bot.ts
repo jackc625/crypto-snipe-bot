@@ -1,7 +1,7 @@
 // SAFE-04 / D-07: must stay the FIRST statement; a direct start refuses here, before any stateful import runs (start via src/main.ts).
-import './guards/directEntry';
+import './guards/directEntry.ts';
 import { ethers, Contract, WebSocketProvider } from 'ethers';
-import { CONFIG } from './config';
+import { CONFIG } from './config.ts';
 import {
     // Plan 18-CR-01b fix-along: `checkHoneypotForChain` was dropped from the
     // V2 + V3 parallel banks because the on-chain `simulateHoneypotRoundtrip`
@@ -19,27 +19,27 @@ import {
     hasMaxWalletOrTxLimitsForChain,
     // isBlacklistedTokenForChain REMOVED (Phase 24 plan 24-11, AUD-BUY-013, OD-30, D-14): the anti-bot
     // selector scan could never match; the alerts and logs say "Antibot: not checked".
-} from './utils/tokenSafety';
+} from './utils/tokenSafety.ts';
 // HONEY-07 / HONEY-08 (plan 18-10): the in-place V2 + V3 gate replacements
 // dispatch through simulateHoneypotRoundtrip in src/utils/honeypot/index.ts.
 // V2 path: 3-arg call (ctx, dex, token); V3 path: 4-arg call passing the
 // runtime feeTier through to simulateViaContractV3 (iter-2 Blocker #1).
-import { simulateHoneypotRoundtrip } from './utils/honeypot';
+import { simulateHoneypotRoundtrip } from './utils/honeypot/index.ts';
 // HONEY-12 (plan 18-10): 9th gate on V2 parallel bank (6th on V3 parallel bank).
 // Detects mutable-tax / blacklist / pause / max-wallet setter selectors in the
 // token bytecode — closes the owner-flips-tax-mid-position attack vector that
 // the buy->sell roundtrip cannot catch.
-import { isMutableTokenForChain } from './utils/honeypot/bytecodeScan';
+import { isMutableTokenForChain } from './utils/honeypot/bytecodeScan.ts';
 // Plan 18-CR-03 fix-along: defense-in-depth sanitizer applied at alert sites
 // for any reason/revert string that flows into Telegram markdown + dashboard WS.
-import { sanitizeReason } from './utils/honeypot/sanitize';
-import { buildV2NewTokenAlert, buildV3NewTokenAlert } from './newTokenAlert';
-import { escapeTelegramMarkdown } from './utils/telegramMarkdown';
-import { redactText } from './utils/redact';
+import { sanitizeReason } from './utils/honeypot/sanitize.ts';
+import { buildV2NewTokenAlert, buildV3NewTokenAlert } from './newTokenAlert.ts';
+import { escapeTelegramMarkdown } from './utils/telegramMarkdown.ts';
+import { redactText } from './utils/redact.ts';
 // BLOCKLIST REMOVED (Phase 24 plan 24-11, AUD-BUY-013, OD-30, D-14): two empty sets nothing filled;
 // src/utils/blocklist.ts is deleted and the alerts and logs say "Blocklist: not checked".
-import { sendTelegramAlert } from './utils/notifier';
-import { sendCtxAlert } from './utils/notifier';
+import { sendTelegramAlert } from './utils/notifier.ts';
+import { sendCtxAlert } from './utils/notifier.ts';
 import {
     db,
     insertTradeInTransaction,
@@ -72,41 +72,42 @@ import {
     resolveHeldIntentLanded,
     getIntentPoolForTrade,
     UNRESOLVED_INTENT_STATES,
-} from './utils/db';
-import type { BuyIntentRow, ClosedSellRecord, InsertTradeParams, IntentSignedHash } from './utils/db';
-import type { BroadcastHandle, FinalityHandler, SignedAttempt } from './utils/mevStrategies/types';
-import { BuyGasAboveMaxError } from './utils/mevStrategies/types';
+    closeDb,
+} from './utils/db.ts';
+import type { BuyIntentRow, ClosedSellRecord, InsertTradeParams, IntentSignedHash } from './utils/db.ts';
+import type { BroadcastHandle, FinalityHandler, SignedAttempt } from './utils/mevStrategies/types.ts';
+import { BuyGasAboveMaxError } from './utils/mevStrategies/types.ts';
 // Phase 20 / OPS-LIVE-01 + OPS-LIVE-02 — preflight is called before chain-context
 // creation; checkWalletBalance is reused inside the mid-run setInterval so the
 // floor formula lives in one place (D-BALANCE-FLOOR / W4 fix per Plan 20-02).
-import { preflight, checkWalletBalance, checkEntryExitAffordability } from './preflight';
+import { preflight, checkWalletBalance, checkEntryExitAffordability } from './preflight.ts';
 // Phase 20 / OPS-LIVE-02 — mid-run undercut broadcasts pause_state_change so the
 // dashboard banner (Plan 20-05/06) reacts within one WS round-trip.
-import { broadcast } from './api/ws/broadcaster';
-import { logger } from './utils/logger';
-import { getProvider, getWallet, type WsSubscriber } from './utils/provider';
-import { chunkRanges, getLogsChunked } from './utils/logRange';
-import { withinRpcTimeout } from './utils/boundedRequest';
-import { scanForWalletNonce } from './utils/walletNonceScan';
-import { FACTORY_ABI, ROUTER_ABI, ERC20_ABI, PAIR_ABI, V3_FACTORY_ABI, V3_POOL_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './utils/abis';
-import { sendTxWithRetry, createMevStrategy, escalatePrivateBuy } from './utils/txManager';
+import { broadcast } from './api/ws/broadcaster.ts';
+import { logger } from './utils/logger.ts';
+import { getProvider, getWallet, type WsSubscriber } from './utils/provider.ts';
+import { chunkRanges, getLogsChunked } from './utils/logRange.ts';
+import { withinRpcTimeout } from './utils/boundedRequest.ts';
+import { scanForWalletNonce } from './utils/walletNonceScan.ts';
+import { FACTORY_ABI, ROUTER_ABI, ERC20_ABI, PAIR_ABI, V3_FACTORY_ABI, V3_POOL_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './utils/abis.ts';
+import { sendTxWithRetry, createMevStrategy, escalatePrivateBuy } from './utils/txManager.ts';
 import type { TransactionReceipt, TransactionRequest } from 'ethers';
 // Phase 21.3 / Plan 21.3-03 (STOP-THE-LINE-05-B/C): the deliberate buy's
 // no-double-buy guard reconciles the REAL broadcast hash via reconcileInclusion +
 // buildReconcileConfig('buy') (the independent higher buy ceiling + confirm window
 // from plan 01). Plan 24-11 Task 4 (AUD-BUY-003, D-09): both deliberate legs take their floor from
 // the one helper floorFromQuote (src/utils/minOut.ts), not from the exit ladder's computePublicMinOut.
-import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, publicFeeOverrides } from './utils/mevStrategies/reconciliation';
+import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, publicFeeOverrides } from './utils/mevStrategies/reconciliation.ts';
 // Phase 21.2 Plan 21.2-13 / WR-01 (D-NONCE-AUTHORITY-ALL): the buy entry path
 // joins the bot-wide per-wallet nonce authority. Every signing submit — buys,
 // sells, anti-rug, public fallback, approvals, partial sells — routes through
 // withNonceLock so a buy and a concurrent same-wallet sell/anti-rug can never
 // fetch getTransactionCount('latest') and sign against the SAME nonce.
-import { NonceLockError, assertNonceLockBounds, withNonceLock } from './utils/nonceAuthority';
+import { NonceLockError, assertNonceLockBounds, withNonceLock } from './utils/nonceAuthority.ts';
 // Phase 24 plan 24-18 Task 2 (AUD-BUY-011, OD-29, D-46): the dashboard per-chain Stop, read by every buy entry point.
-import { chainPoller, isChainStopped, registerChainPoller, stopAllChainPollers, type ChainPollerHandle } from './chainStop';
-import { settleUnderLock } from './utils/txSettle';
-import { clearAllTimers, hasExitMonitorTimer } from './utils/exitManager';
+import { chainPoller, isChainStopped, registerChainPoller, stopAllChainPollers, type ChainPollerHandle } from './chainStop.ts';
+import { settleUnderLock } from './utils/txSettle.ts';
+import { clearAllTimers, hasExitMonitorTimer } from './utils/exitManager.ts';
 import {
     startExitMonitor,
     resumeExitMonitor,
@@ -119,40 +120,45 @@ import {
     serializeExitState,
     reconcileExitAttempts,
     type IntentSellRecord,
-} from './exitEngine';
-import { positionDexUnresolved, storedPositionDex } from './utils/positionDex';
-import { approvePrivately } from './utils/privateApproval';
-import { intentRef, positionKey, tradeRef } from './utils/positionRef';
-import { decodeReceipt } from './utils/receiptDecoder';
+} from './exitEngine.ts';
+import { positionDexUnresolved, storedPositionDex } from './utils/positionDex.ts';
+import { approvePrivately } from './utils/privateApproval.ts';
+import { intentRef, positionKey, tradeRef } from './utils/positionRef.ts';
+import { decodeReceipt } from './utils/receiptDecoder.ts';
 // Finding B layer 1 (D-WATCHDOG-ABORT): the watchdog is a self-contained liveness
 // primitive in its own helper module (kept out of the heavy bot.ts import graph so
 // it is independently unit-testable). bot.ts owns the budget knob + install call
 // and re-exports the factory for callers/tests.
-import { makeExitWatchdog } from './utils/exitWatchdog';
-export { makeExitWatchdog } from './utils/exitWatchdog';
-export type { ExitWatchdogOptions } from './utils/exitWatchdog';
+import { makeExitWatchdog } from './utils/exitWatchdog.ts';
+export { makeExitWatchdog } from './utils/exitWatchdog.ts';
+export type { ExitWatchdogOptions } from './utils/exitWatchdog.ts';
+// Phase 26 plan 26-03 (AC-47): the two-stage SIGINT/SIGTERM state machine is its own module, so the Ctrl+C
+// proof can load the handler without the bot; re-exported for callers/tests.
+import { createTwoStageShutdown, type ShutdownBegin, type TwoStageShutdown } from './twoStageShutdown.ts';
+export { createTwoStageShutdown } from './twoStageShutdown.ts';
+export type { ShutdownBegin, TwoStageShutdown, TwoStageShutdownOptions } from './twoStageShutdown.ts';
 import {
-    ChainConfig,
-    DexConfig,
-    DexConfigV2,
-    DexConfigV3,
-    ChainContext,
+    type ChainConfig,
+    type DexConfig,
+    type DexConfigV2,
+    type DexConfigV3,
+    type ChainContext,
     buildChainRegistry,
     createChainContext,
     getEnabledChains,
     isDexV2,
     isDexV3,
-} from './chainRegistry';
+} from './chainRegistry.ts';
 // Phase 19 / Plan 19-05 — anti-rug wiring imports. snapshotLpBaseline writes
 // the V2/V3 LP baseline at buy success; registerAntiRugPosition hooks the
 // position into the per-chain WS dispatch; verifyAllowlistAtStartup is the
 // D-LIST-VERIFY startup-time getCode() audit per chain;
 // startChainAntiRugListener arms the WS lifecycle.
-import { snapshotLpBaseline, readLpBaseline, persistLpBaseline, type LpBaselineReading } from './anti-rug/lpBaseline';
-import { registerAntiRugPosition, startChainAntiRugListener, stopAntiRugHttpPollers } from './anti-rug/detector';
+import { snapshotLpBaseline, readLpBaseline, persistLpBaseline, type LpBaselineReading } from './anti-rug/lpBaseline.ts';
+import { registerAntiRugPosition, startChainAntiRugListener, stopAntiRugHttpPollers } from './anti-rug/detector.ts';
 // Plan 25-17 (CLEAN-03): the registry reads and the rebind live in the anti-rug registry state leaf.
-import { rebindAntiRugPosition, getRegisteredPositions } from './anti-rug/registry';
-import { findAllowlistEntriesWithoutCode, verifyAllowlistAtStartup } from './anti-rug/allowlist';
+import { rebindAntiRugPosition, getRegisteredPositions } from './anti-rug/registry.ts';
+import { findAllowlistEntriesWithoutCode, verifyAllowlistAtStartup } from './anti-rug/allowlist.ts';
 import {
     canSnipe,
     recordSnipe,
@@ -161,14 +167,14 @@ import {
     evaluateDeliberateBuyGuards,
     DELIBERATE_BUY_GUARDS,
     type RiskReservation,
-} from './riskManager';
-import { isCircuitBreakerTripped, restoreCircuitBreakers } from './anti-rug/circuitBreaker';
-import { recordDryRunOutcomes, DRY_RUN_OUTCOME_INTERVAL_MS } from './anti-rug/dryRunOutcomes';
+} from './riskManager.ts';
+import { isCircuitBreakerTripped, restoreCircuitBreakers } from './anti-rug/circuitBreaker.ts';
+import { recordDryRunOutcomes, DRY_RUN_OUTCOME_INTERVAL_MS } from './anti-rug/dryRunOutcomes.ts';
 import * as readline from 'readline';
-import { assertEnvNumbers, assertEnvRules, EnvRuleError, readEnvNumber } from './utils/envNumber';
-import { FloorRefused, floorFromQuote, pctToBps } from './utils/minOut';
-import { startApiServer } from './api/server';
-import { startTelegramListener, TelegramListenerHandle } from './telegramListener';
+import { assertEnvNumbers, assertEnvRules, EnvRuleError, readEnvNumber } from './utils/envNumber.ts';
+import { FloorRefused, floorFromQuote, pctToBps } from './utils/minOut.ts';
+import { startApiServer } from './api/server.ts';
+import { startTelegramListener, type TelegramListenerHandle } from './telegramListener.ts';
 
 const log = logger.child({ module: 'bot' });
 
@@ -940,8 +946,16 @@ function refuseDeliberateIfHeld(ctx: ChainContext, token: string): void {
 }
 
 class BuySkipError extends Error {
+    readonly op:
+        | 'buy.skip.sniped'
+        | 'buy.skip.intent-unresolved'
+        | 'buy.skip.risk'
+        | 'buy.skip.chain-stopped-at-sign'
+        | 'buy.skip.paused-at-sign'
+        | 'buy.skip.shutting-down';
+    readonly intentId: number | null;
     constructor(
-        readonly op:
+        op:
             | 'buy.skip.sniped'
             | 'buy.skip.intent-unresolved'
             | 'buy.skip.risk'
@@ -949,9 +963,11 @@ class BuySkipError extends Error {
             | 'buy.skip.paused-at-sign'
             | 'buy.skip.shutting-down',
         message: string,
-        readonly intentId: number | null = null,
+        intentId: number | null = null,
     ) {
         super(message);
+        this.op = op;
+        this.intentId = intentId;
         this.name = 'BuySkipError';
     }
 }
@@ -3940,7 +3956,7 @@ function createHttpPoller(ctx: ChainContext, dex: DexConfig): ChainPollerHandle 
 // The deliberate buy inside the main bot (Phase 24 plan 24-13, AUD-BUY-001, OD-26, D-24)
 //
 // The operator stops the bot, then starts it with a one-shot instruction on the command line
-// (`npm start -- --deliberate-buy --chain eth --token <0x…> --amount <eth>`, parsed by src/main.ts,
+// (`node.exe src/main.ts --deliberate-buy --chain eth --token <0x…> --amount <eth>` with Node 26, parsed by src/main.ts,
 // or scripts/deliberate-buy.ts, a thin launcher of that command). It is never written to .env, config or
 // the database, so a later plain start can never buy. startMultiChainBot takes its locks, boots,
 // reconciles the buy intents, resumes and arms every open position and starts everything else, and
@@ -4540,7 +4556,7 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
  * Plan 24-25 Task 3 (AUD-BUY-043, CR-01, D-01): a boot step from the reconciliation on threw. During a
  * shutdown it is logged only (the boot stops at its next step anyway). Otherwise it is logged (op
  * boot.failed-after-resume-began), alerted once (the positions on the enabled chains are now
- * UNMONITORED; restart with npm start) and starts the controlled shutdown, which waits for that alert
+ * UNMONITORED; restart with Node 26's node.exe on src/main.ts) and starts the controlled shutdown, which waits for that alert
  * before it closes the database and exits 1, as the process backstops do.
  */
 function failBootAfterResumeBegan(contexts: ChainContext[], err: unknown): void {
@@ -4555,7 +4571,7 @@ function failBootAfterResumeBegan(contexts: ChainContext[], err: unknown): void 
         'The boot failed after it began resuming positions: alerting and starting the controlled shutdown',
     );
     const alert = sendTelegramAlert(
-        `*BOT STOPPED* during its start (${alertErrorText(err)}). Positions on ${chainList} are now UNMONITORED: no exit monitor and no anti-rug until you restart the bot with npm start.`,
+        `*BOT STOPPED* during its start (${alertErrorText(err)}). Positions on ${chainList} are now UNMONITORED: no exit monitor and no anti-rug until you restart the bot with Node 26's node.exe on src/main.ts (going-live.md section 8; not npm start).`,
     ).catch((e: unknown) => log.warn({ err: e, op: 'boot.failed-after-resume-began.alert-failed' }, 'The shutdown alert could not be sent'));
     beginControlledShutdown('boot-failed', [alert]);
 }
@@ -6671,155 +6687,6 @@ export function installExitWatchdog(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Two-stage SIGINT / SIGTERM shutdown (Phase 21.2-09, Finding B layer 2)
-// D-SIGINT-TWO-STAGE + RESEARCH Candidate Escalation #3.
-// ---------------------------------------------------------------------------
-//
-// WHY (the Finding B symptom): the OLD single-stage `gracefulShutdown` armed a
-// single 5s `.unref()` force-exit timer and ran cleanup + `process.exit(0)`
-// inline. On a PARKED event loop (a synchronous `bundle.wait()` await chain that
-// blocked the loop for ~222s) the listener is QUEUED but never executes, and the
-// 5s timer competes with the SAME parked loop — so Ctrl+C does nothing until
-// `taskkill`. That single competing timer IS the symptom (T-21.2-DOUBLE-TIMER).
-//
-// THE FIX (REPLACE, not augment — never two competing force-exit timers):
-//   * FIRST signal  → begin graceful shutdown (set `shuttingDown`, run the
-//     injected cleanup body — exit_state is already persisted each cycle so the
-//     flush is a no-op; in-flight submits are abandoned best-effort, which is
-//     SAFE because D-PERSIST-FAILED-HELD restart-resumes them and
-//     D-NONCE-AUTHORITY-ALL makes the nonce recoverable) AND arm a SINGLE
-//     force-exit `setTimeout(...).unref()` over SIGINT_GRACE_MS. The `.unref()`
-//     means the grace timer can never itself keep the process alive.
-//   * SECOND signal OR the grace timeout → `process.exit()` immediately.
-//
-// The state machine below is a PURE factory (no module-level side effects, no
-// provider/DB access) so it is unit-testable with a mocked `process.exit` and
-// fake timers (test/unit/bot/twoStageSigint.test.ts). The real cleanup body is
-// injected by `initMultiChainShutdownHandler`.
-
-/** Minimal logger surface the two-stage handler needs (matches pino child). */
-interface ShutdownLog {
-    info: (obj: Record<string, unknown>, msg?: string) => void;
-    warn: (obj: Record<string, unknown>, msg?: string) => void;
-    error: (obj: Record<string, unknown> | string, msg?: string) => void;
-}
-
-/**
- * How one shutdown began, passed to the cleanup body (Phase 24 plan 24-06, D-01, AC-20).
- *   kind      'signal' (the first SIGINT/SIGTERM) or 'controlled' (beginControlledShutdown, for
- *             example after an unhandled rejection).
- *   reason    the signal name, or the controlled shutdown's reason.
- *   exitCode  what the cleanup exits with when it completes: 0 after a signal (today's exit), 1
- *             after a controlled shutdown, so a supervisor sees the bot stopped on a failure.
- *   pending   work the cleanup waits for (bounded, inside the grace window) before the database
- *             closes, besides the registered drains: the controlled shutdown's own alert.
- */
-export interface ShutdownBegin {
-    kind: 'signal' | 'controlled';
-    reason: string;
-    exitCode: number;
-    pending: Promise<unknown>[];
-}
-
-export interface TwoStageShutdownOptions {
-    log: ShutdownLog;
-    /** Force-exit grace budget (ms) before the armed `.unref()`'d timer fires. */
-    graceMs: number;
-    /**
-     * Graceful cleanup body — invoked exactly once, by whichever starts the shutdown first (the
-     * first signal or beginControlledShutdown). It owns stopping timers, tearing down providers,
-     * closing the DB, and (on a clean completion) calling `process.exit` itself. It may return a
-     * promise (it waits for drains); a throw or a rejection is logged. If it parks/hangs, the armed
-     * grace timer forces the exit instead.
-     */
-    cleanup: (begin: ShutdownBegin) => void | Promise<void>;
-}
-
-export interface TwoStageShutdown {
-    /** Process one delivered signal through the two-stage state machine. */
-    stage: (signal: string) => void;
-    /** Register the handler on SIGINT + SIGTERM (one path, both signals). */
-    install: () => void;
-    /** The ONE shutdown state: set by the first signal and by beginControlledShutdown alike. */
-    isShuttingDown: () => boolean;
-    /**
-     * Start the controlled shutdown (the same cleanup body as a signal) unless a shutdown already
-     * began, in which case it returns false at once and runs nothing (AC-20: a second rejection
-     * starts no second shutdown and skips no stage of the first). A signal after it still forces
-     * exit 130 (two-stage), as a second Ctrl+C does today.
-     */
-    beginControlledShutdown: (reason: string, pending?: Promise<unknown>[]) => boolean;
-}
-
-/**
- * Build the two-stage SIGINT/SIGTERM state machine. The FIRST signal arms ONE
- * `.unref()`'d grace force-exit timer and runs the injected cleanup; a SECOND
- * signal OR the grace timeout forces an immediate `process.exit()`. There is
- * exactly ONE force-exit path — the old competing 5s timer is gone.
- *
- * Phase 24 plan 24-06 (D-01, AC-20): beginControlledShutdown shares the same `shuttingDown` flag
- * (read through isShuttingDown), arms the same single grace timer and runs the same cleanup, so a
- * signal and a controlled shutdown can never both run it.
- */
-export function createTwoStageShutdown(opts: TwoStageShutdownOptions): TwoStageShutdown {
-    const { log: shutdownLog, graceMs, cleanup } = opts;
-    let shuttingDown = false;
-
-    function begin(b: ShutdownBegin): void {
-        shuttingDown = true;
-        // Arm the SINGLE force-exit timer FIRST, BEFORE running cleanup, so even
-        // if the cleanup body itself parks the loop the grace timer is already
-        // scheduled. `.unref()` so it never keeps the process alive on its own
-        // (mirrors withTimeout.ts and the prior force-exit posture).
-        const graceTimer = setTimeout(() => {
-            shutdownLog.error({ graceMs }, 'Grace timeout elapsed — forcing exit');
-            process.exit(1);
-        }, graceMs);
-        if (graceTimer.unref) graceTimer.unref();
-
-        // Run the graceful cleanup body. It may call process.exit itself on a clean
-        // completion; if it throws, rejects or parks, the armed grace timer above is the
-        // safety net (and a second signal forces exit immediately).
-        const failed = (e: unknown): void => {
-            shutdownLog.error({ err: e instanceof Error ? e.message : String(e) }, 'Error during graceful shutdown cleanup — grace timer will force exit');
-        };
-        try {
-            const done = cleanup(b);
-            if (done && typeof (done as Promise<void>).then === 'function') (done as Promise<void>).then(undefined, failed);
-        } catch (e) {
-            failed(e);
-        }
-    }
-
-    function stage(signal: string): void {
-        // SECOND signal (or any signal after the first): hard stop, no waiting.
-        // 130 = 128 + SIGINT(2), the conventional exit code for Ctrl+C.
-        if (shuttingDown) {
-            shutdownLog.error({ signal }, 'Second signal — forcing immediate exit');
-            process.exit(130);
-            return;
-        }
-
-        shutdownLog.info({ signal, graceMs }, 'Graceful shutdown begun (two-stage SIGINT) — send the signal again to force-exit now');
-        begin({ kind: 'signal', reason: signal, exitCode: 0, pending: [] });
-    }
-
-    function beginControlledShutdown(reason: string, pending: Promise<unknown>[] = []): boolean {
-        if (shuttingDown) return false;
-        shutdownLog.info({ reason, graceMs, op: 'shutdown.controlled.begun' }, 'Controlled shutdown begun — send SIGINT to force-exit now');
-        begin({ kind: 'controlled', reason, exitCode: 1, pending });
-        return true;
-    }
-
-    function install(): void {
-        process.on('SIGINT', () => stage('SIGINT'));
-        process.on('SIGTERM', () => stage('SIGTERM'));
-    }
-
-    return { stage, install, isShuttingDown: () => shuttingDown, beginControlledShutdown };
-}
-
-// ---------------------------------------------------------------------------
 // Phase 24 plan 24-06 (D-01, OD-6; AC-19 second half, AC-20): the process-level backstop and the
 // boot's ONE shutdown object.
 // ---------------------------------------------------------------------------
@@ -6976,7 +6843,6 @@ function runShutdownCleanup(resources: ShutdownResources, graceMs: number, b: Sh
 
     const closeAndExit = (): void => {
         // Close database
-        const { closeDb } = require('./utils/db');
         log.info({ op: 'shutdown.db' }, 'Closing database');
         closeDb();
 
@@ -7035,7 +6901,7 @@ function runShutdownCleanup(resources: ShutdownResources, graceMs: number, b: Sh
  * The process-level backstop (D-01): one module-level function, so an install is an identity check
  * (installed again only when it is not in the listener list, for example after a test teardown
  * removed it). An escaped rejection is logged (op process.unhandled-rejection), alerted once (the
- * positions on the enabled chains are now UNMONITORED; restart with npm start) and starts the
+ * positions on the enabled chains are now UNMONITORED; restart with Node 26's node.exe on src/main.ts) and starts the
  * controlled shutdown, which waits for that alert before it closes the database. During a shutdown
  * (a signal's or a controlled one) a rejection is only logged
  * (op process.unhandled-rejection.during-shutdown). An uncaughtException has its own listener,
@@ -7056,7 +6922,7 @@ function onUnhandledRejection(reason: unknown): void {
     const what = alertErrorText(reason);
     log.error({ op: 'process.unhandled-rejection', err: reason, chains }, 'Unhandled rejection: alerting and starting the controlled shutdown');
     const alert = sendTelegramAlert(
-        `*BOT STOPPED* after an unhandled error (${what}). Positions on ${chainList} are now UNMONITORED: no exit monitor and no anti-rug until you restart the bot with npm start.`,
+        `*BOT STOPPED* after an unhandled error (${what}). Positions on ${chainList} are now UNMONITORED: no exit monitor and no anti-rug until you restart the bot with Node 26's node.exe on src/main.ts (going-live.md section 8; not npm start).`,
     ).catch((e: unknown) => log.warn({ err: e, op: 'process.unhandled-rejection.alert-failed' }, 'The shutdown alert could not be sent'));
     beginControlledShutdown('unhandled-rejection', [alert]);
 }
@@ -7066,7 +6932,7 @@ function onUnhandledRejection(reason: unknown): void {
  * throw out of a timer or event-handler callback (AUD-ANTIRUG-026 was one). Node says it is not safe
  * to resume normal operation after one, so the bot never does: it logs (op process.uncaught-exception,
  * with the origin Node reports), sends the same alert once (the positions on the enabled chains are
- * now UNMONITORED; restart with npm start) and starts the same one-time controlled shutdown, which
+ * now UNMONITORED; restart with Node 26's node.exe on src/main.ts) and starts the same one-time controlled shutdown, which
  * waits for that alert (bounded inside the grace window) before it closes the database and exits 1;
  * the shutdown's own grace timer still force-exits if the cleanup cannot finish. It shares the one
  * shutdown state with the signals and the rejection handler: during any shutdown an uncaught
@@ -7092,7 +6958,7 @@ function onUncaughtException(err: unknown, origin: string): void {
     const what = alertErrorText(err);
     log.error({ op: 'process.uncaught-exception', err, origin, chains }, 'Uncaught exception: alerting and starting the controlled shutdown');
     const alert = sendTelegramAlert(
-        `*BOT STOPPED* after an uncaught exception (${what}). Positions on ${chainList} are now UNMONITORED: no exit monitor and no anti-rug until you restart the bot with npm start.`,
+        `*BOT STOPPED* after an uncaught exception (${what}). Positions on ${chainList} are now UNMONITORED: no exit monitor and no anti-rug until you restart the bot with Node 26's node.exe on src/main.ts (going-live.md section 8; not npm start).`,
     ).catch((e: unknown) => log.warn({ err: e, op: 'process.uncaught-exception.alert-failed' }, 'The shutdown alert could not be sent'));
     if (!beginControlledShutdown('uncaught-exception', [alert])) {
         log.fatal({ op: 'process.uncaught-exception.no-shutdown' }, 'Uncaught exception with no shutdown object: exiting now');
@@ -7139,9 +7005,9 @@ function initMultiChainShutdownHandler(shutdown: BootShutdown, apiServer?: { clo
 // Entry point -- use multi-chain bot
 // ---------------------------------------------------------------------------
 
-if (require.main === module) {
+if (import.meta.main) {
     process.stderr.write(
-        'Refusing to start: start the bot via src/main.ts (npx ts-node src/main.ts or npm start), which takes the single-instance process lock first (SAFE-04).\n',
+        "Refusing to start: start the bot with Node 26's node.exe on src/main.ts (docs/operations/going-live.md section 8; not npm start), which takes the single-instance process lock first (SAFE-04).\n",
     );
     process.exit(1);
 }

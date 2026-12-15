@@ -45,14 +45,15 @@
 import * as dc from 'node:diagnostics_channel';
 import type * as net from 'node:net';
 import { describe, expect, it, vi } from 'vitest';
-import { recordedAlerts, recordedLogs } from './harness/capture';
-import { encodeResult, harnessState } from './harness/chain';
-import { fixedBug } from './harness/fixedBug';
-import { serveLoopback } from './harness/loopback';
-import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from './harness/world';
-import { expectRailedLoopbackOnly, newCaseId } from './triage/fixtures/crashRun';
-import { childMarker, childOp, realNowMs, realSleep, serveThirdParty, startBuyChild, untilReal, type BuyChild } from './fixtures/buyKillParent';
-import { decodeSellRaw, foreignTrade, installSellPath, sellRouterOf } from './triage/fixtures/AUD-EXIT-001-sell-path';
+import { recordedAlerts, recordedLogs } from './harness/capture.ts';
+import { encodeResult, harnessState } from './harness/chain.ts';
+import { fixedBug } from './harness/fixedBug.ts';
+import { serveLoopback } from './harness/loopback.ts';
+import { v2Dex } from './harness/v2Dex.ts';
+import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from './harness/world.ts';
+import { expectRailedLoopbackOnly, newCaseId } from './triage/fixtures/crashRun.ts';
+import { childMarker, childOp, realNowMs, realSleep, serveThirdParty, startBuyChild, untilReal, type BuyChild } from './fixtures/buyKillParent.ts';
+import { decodeSellRaw, foreignTrade, installSellPath, sellRouterOf } from './triage/fixtures/AUD-EXIT-001-sell-path.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Runtime code for a deployed contract (the checker and the allowlist lockers are contracts). */
@@ -310,7 +311,7 @@ describe('AC-33: a buy killed at each point restarts with exactly one tracked po
         'KP1 (before the intent row): killed at the first quote read, the restart holds no position and no intent',
         async () => {
             const l = await launched('v2');
-            const hold = l.sc.node.hold('eth_call', { to: l.sc.dex.routerAddress, selector: 'getAmountsOut(uint256,address[])' });
+            const hold = l.sc.node.hold('eth_call', { to: v2Dex(l.sc.dex).routerAddress, selector: 'getAmountsOut(uint256,address[])' });
             const { child, runId } = await startChild(l, 'kp1');
             await untilReal(() => hold.parkedNow === 1, 90_000, 'the handler reading its first quote', child);
             await killAt(l, child, runId);
@@ -761,7 +762,7 @@ describe('T-24-11016: a hard-killed buy whose position closed before its trades 
             ).toBe(false);
             expect(alertsWith('[CLOSED POSITION RECORDED]', r.fromAlert)).toHaveLength(1);
             // The loss of the stop-loss sale counts in the daily loss (the threat: it went missing there).
-            const risk = await import('../../src/riskManager');
+            const risk = await import('../../src/riskManager.ts');
             expect(risk.dailyRealizedLossWei('eth', 0)).toBeLessThan(0n);
             // No second buy, and nothing else sent by the restarted bot.
             const wallet = l.sc.wallet.address.toLowerCase();
@@ -790,10 +791,10 @@ describe('KP-takeover (D-57): a buy whose settling nonce an anti-rug sell took o
         'KP-takeover: after the restart reconcileBuyIntents resolves the intent not-landed (preempted-by-antirug), writes no trades row for it, sends no landed-not-ours alert, and a later event for the token buys',
         { timeout: 60_000 },
         async () => {
-            const { secondV2Launch } = await import('./triage/fixtures/AUD-TX-002-two-tokens');
-            const { buyAndMine, buyRow, listen, waitAntiRugArmed } = await import('./triage/fixtures/AUD-EXIT-002-position');
-            const { installSellPath } = await import('./triage/fixtures/AUD-EXIT-001-sell-path');
-            const { v3AmountOut } = await import('./harness/world');
+            const { secondV2Launch } = await import('./triage/fixtures/AUD-TX-002-two-tokens.ts');
+            const { buyAndMine, buyRow, listen, waitAntiRugArmed } = await import('./triage/fixtures/AUD-EXIT-002-position.ts');
+            const { installSellPath } = await import('./triage/fixtures/AUD-EXIT-001-sell-path.ts');
+            const { v3AmountOut } = await import('./harness/world.ts');
             const sc = await createScenario({
                 chain: 'base',
                 dexType: 'v3',
@@ -837,7 +838,7 @@ describe('KP-takeover (D-57): a buy whose settling nonce an anti-rug sell took o
                 sc.node.submitted.find((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.nonce === buy.tx.nonce && s.hash !== buy.hash);
             // The kill point: the first receipt read once the takeover transaction reached the node.
             const hold = sc.node.hold('eth_getTransactionReceipt', { after: () => takeoverOf() !== undefined });
-            const { triggerAntiRugExit } = await import('../../src/anti-rug/exitTrigger');
+            const { triggerAntiRugExit } = await import('../../src/anti-rug/exitTrigger.ts');
             void triggerAntiRugExit(
                 sc.ctx,
                 sc.dex,

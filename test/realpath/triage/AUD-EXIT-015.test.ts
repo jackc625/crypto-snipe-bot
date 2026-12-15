@@ -50,12 +50,12 @@
 
 import { describe, expect, it } from 'vitest';
 import { Interface, parseEther } from 'ethers';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { revertWith } from '../harness/chain';
-import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntilTrue, v2AmountOut } from '../harness/world';
-import { buyAndMine, buyRow, exitQuotes, exitStateRow, listen, msgLogged, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { foreignTrade, installSellPath, landNextSell, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { revertWith } from '../harness/chain.ts';
+import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntilTrue, v2AmountOut } from '../harness/world.ts';
+import { buyAndMine, buyRow, exitQuotes, exitStateRow, listen, msgLogged, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { foreignTrade, installSellPath, landNextSell, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path.ts';
 
 const CHECKER_V2 = new Interface(['error RoundtripResult(uint256 buyTaxBps, uint256 sellTaxBps, uint8 status)']);
 

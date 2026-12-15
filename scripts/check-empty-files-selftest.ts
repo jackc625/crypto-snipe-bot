@@ -13,7 +13,7 @@
 // (test/unit/rails/spawnSites.test.ts); test/unit/checkEmptyFiles.test.ts runs it as a railed
 // child. Node built-ins only: no dotenv, no src/ import.
 //
-// Usage: node node_modules/ts-node/dist/bin.js scripts/check-empty-files-selftest.ts
+// Usage: node scripts/check-empty-files-selftest.ts
 // Prints one `PASS (<letter>) ...` or `FAIL (<letter>) ...` line per case, then `SELFTEST PASS`
 // (exit 0) when every case behaves, else `SELFTEST FAIL <n> of <m> cases` (exit 1). A failure
 // outside the cases (no git, no bash) exits 2.
@@ -23,7 +23,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-const REPO_ROOT = path.resolve(__dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const posix = (p: string) => p.split(path.sep).join('/');
 const SCRIPT = posix(path.join(REPO_ROOT, 'scripts', 'check-empty-files.sh'));
 const RUN_TIMEOUT_MS = 60_000;
@@ -73,10 +73,11 @@ function findBash(env: NodeJS.ProcessEnv): string {
 }
 
 class Repo {
-    constructor(
-        readonly dir: string,
-        private readonly env: NodeJS.ProcessEnv,
-    ) {
+    readonly dir: string;
+    private readonly env: NodeJS.ProcessEnv;
+    constructor(dir: string, env: NodeJS.ProcessEnv) {
+        this.dir = dir;
+        this.env = env;
         fs.mkdirSync(dir, { recursive: true });
         this.git('-c', 'init.defaultBranch=main', 'init', '-q');
         this.git('config', '--local', 'user.name', 'check-empty-files-selftest');
@@ -250,9 +251,14 @@ function main(): number {
     }
 }
 
-try {
-    process.exitCode = main();
-} catch (err) {
-    console.error(`check-empty-files self-test: ${(err as Error).message}`);
-    process.exitCode = 2;
+/** Runs this command. Importing the file runs nothing. */
+export function runCli(): void {
+    try {
+        process.exitCode = main();
+    } catch (err) {
+        console.error(`check-empty-files self-test: ${(err as Error).message}`);
+        process.exitCode = 2;
+    }
 }
+
+if (import.meta.main) runCli();

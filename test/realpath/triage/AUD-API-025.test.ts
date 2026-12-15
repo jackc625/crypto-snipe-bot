@@ -20,9 +20,9 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepUntil, type Scenario } from '../harness/world';
-import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepUntil, type Scenario } from '../harness/world.ts';
+import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
 
 type HealthPositions = { dailyPnL?: number; dailyPnLByCurrency?: Record<string, number> };
 
@@ -33,7 +33,7 @@ describe('AUD-API-025: the 24h P&L card counts the open positions bought today a
         async (ctx) => {
             const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } })) as Scenario<'v2'>;
             const pos = await heldPosition(sc);
-            const db = await import('../../../src/utils/db');
+            const db = await import('../../../src/utils/db.ts');
             const own = db.getPnL().find((t) => t.buy_id === pos.tradeId);
             // Setup facts: the position is open, unsold, bought now; its realized P&L is minus its cost and buy gas.
             expect(own?.buy_status).toBe('pending');

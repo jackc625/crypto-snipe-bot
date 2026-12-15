@@ -84,9 +84,9 @@ process.env.SNIPE_COOLDOWN_MS = '0';
 process.env.DAILY_LOSS_PCT = '99';
 process.env.MAX_TOTAL_EXPOSURE = '1000';
 
-import { requireRealMainnetGate, FORK_ONLY_TEST_KEY } from './helpers/realMainnetGate';
-import { fenceThirdPartyHttp, type ThirdPartyHttpFence } from './helpers/thirdPartyHttpFence';
-import { resolveForkRpcUrl } from './helpers/forkRpcUrl';
+import { requireRealMainnetGate, FORK_ONLY_TEST_KEY } from './helpers/realMainnetGate.ts';
+import { fenceThirdPartyHttp, type ThirdPartyHttpFence } from './helpers/thirdPartyHttpFence.ts';
+import { resolveForkRpcUrl } from './helpers/forkRpcUrl.ts';
 
 const PROVIDER_URL = 'http://127.0.0.1:8545';
 const FORK_RPC = resolveForkRpcUrl();
@@ -137,13 +137,13 @@ interface LaunchFixture {
 // Static fixture table. REMOVAL-PAIRING RULE (see README): deleting a fixture
 // JSON MUST be paired with removing its entry here, or this test fails to load.
 const FIXTURE_FILES = ['eth-v2-tp.json', 'eth-v2-partial.json', 'eth-v3-trailing.json'];
-const FIXTURE_DIR = path.resolve(__dirname, 'fixtures/realLaunches');
+const FIXTURE_DIR = path.resolve(import.meta.dirname, 'fixtures/realLaunches');
 
 function loadFixture(file: string): LaunchFixture {
     return JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, file), 'utf-8'));
 }
 
-const HONEYPOT_CHECKER_ARTIFACT = path.resolve(__dirname, '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json');
+const HONEYPOT_CHECKER_ARTIFACT = path.resolve(import.meta.dirname, '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json');
 
 describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (EXIT-LIVE-09)', () => {
     let provider: ethers.JsonRpcProvider;
@@ -184,9 +184,9 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
         // every non-loopback axios request before any connection; the bot reads the refusal as the API
         // failing, as every live attempt did in that run, and takes its on-chain burn-check fallback.
         thirdPartyFence = fenceThirdPartyHttp((await import('axios')).default);
-        bot = await import('../../src/bot');
-        chainRegistry = await import('../../src/chainRegistry');
-        exitManager = await import('../../src/utils/exitManager');
+        bot = await import('../../src/bot.ts');
+        chainRegistry = await import('../../src/chainRegistry.ts');
+        exitManager = await import('../../src/utils/exitManager.ts');
 
         const Database = (await import('better-sqlite3')).default;
         readDb = new Database(process.env.DB_PATH as string, { readonly: true });

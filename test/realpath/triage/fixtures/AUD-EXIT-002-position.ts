@@ -6,9 +6,9 @@
 // from a read a test sets itself through the public FakeNode API). Nothing here mocks anything.
 
 import { Interface, getAddress } from 'ethers';
-import type { Submitted } from '../../harness/chain';
-import { recordedLogs } from '../../harness/capture';
-import { stepFor, stepUntilTrue, type Scenario } from '../../harness/world';
+import type { Submitted } from '../../harness/chain.ts';
+import { recordedLogs } from '../../harness/capture.ts';
+import { stepFor, stepUntilTrue, type Scenario } from '../../harness/world.ts';
 
 export const V2_ROUTER = new Interface([
     'function getAmountsOut(uint256 amountIn, address[] path) view returns (uint256[] amounts)',

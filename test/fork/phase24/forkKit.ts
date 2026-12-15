@@ -12,7 +12,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { ethers } from 'ethers';
-import { FORK_ONLY_TEST_KEY, requireRealMainnetGate } from '../helpers/realMainnetGate';
+import { FORK_ONLY_TEST_KEY, requireRealMainnetGate } from '../helpers/realMainnetGate.ts';
 
 const LOCAL_FORK_URL = 'http://127.0.0.1:8545';
 
@@ -29,7 +29,7 @@ export const ROUTINE_SLIPPAGE_BPS = 500n;
 /** Today's per-chain ETH snipe amount (src/chainRegistry.ts eth defaultSnipeAmount '0.01'). */
 export const ETH_SNIPE_AMOUNT_WEI = ethers.parseEther('0.01');
 
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
 export const FIXTURES = path.join(REPO_ROOT, 'test', 'fork', 'fixtures');
 
 export const ERC20_RW_ABI = [

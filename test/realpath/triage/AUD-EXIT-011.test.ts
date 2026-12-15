@@ -43,13 +43,13 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { Interface, getAddress } from 'ethers';
-import { encodeResult, revertReason, type HoldHandle, type Submitted } from '../harness/chain';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, v2AmountOut, type Scenario } from '../harness/world';
-import { heldPosition, incomingHolder } from './fixtures/AUD-API-001-dashboard-sell';
-import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path';
-import { exitStateRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position';
+import { encodeResult, revertReason, type HoldHandle, type Submitted } from '../harness/chain.ts';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, v2AmountOut, type Scenario } from '../harness/world.ts';
+import { heldPosition, incomingHolder } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { exitStateRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 
 const SELLS = new Interface([
     'function swapExactTokensForETH(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)',

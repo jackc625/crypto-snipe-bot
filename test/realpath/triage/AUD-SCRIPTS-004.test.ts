@@ -33,9 +33,9 @@
 
 import { describe, expect, it } from 'vitest';
 import { getAddress, parseEther } from 'ethers';
-import { encodeResult } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world';
+import { encodeResult } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import {
     LANDED_MARKER,
     buyPhrase,
@@ -44,14 +44,14 @@ import {
     walletBuySends,
     withLauncher,
     type LauncherSession,
-} from './fixtures/deliberateLauncher';
-import { breaker, driveFor, liveGates, liveOverrides, noExitInFlight } from './fixtures/AUD-ANTIRUG-003-live';
-import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug';
-import { listen, msgLogged, opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position';
-import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { secondLaunch } from './fixtures/AUD-TX-003-second-launch';
-import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell';
+} from './fixtures/deliberateLauncher.ts';
+import { breaker, driveFor, liveGates, liveOverrides, noExitInFlight } from './fixtures/AUD-ANTIRUG-003-live.ts';
+import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
+import { listen, msgLogged, opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position.ts';
+import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock.ts';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
+import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
 
 /** Boot, the buy and its settling window, in real time (the bot boots in about 10 s). */
 const BOOT_MS = 150_000;
@@ -398,7 +398,7 @@ describe('AUD-SCRIPTS-004: the deliberate buy runs no buy guard and asks for no 
             expect(b.dex.name).toBe('uniswap-v2');
             sc.node.setRead(b.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [b.pair]));
             const instruction = { chain: 'eth', token: getAddress(b.token), amountWei: parseEther('0.01'), amountText: '0.01' };
-            const { riskCountedInputs, canSnipe } = await import('../../../src/riskManager');
+            const { riskCountedInputs, canSnipe } = await import('../../../src/riskManager.ts');
             const openBefore = riskCountedInputs('eth').openPositions;
             expect(openBefore).toBe(1);
             // (1) Not overridden: refused naming the cap; the forced reservation is released.

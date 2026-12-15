@@ -29,12 +29,12 @@
 
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { harnessState } from '../harness/chain';
-import { fixedBug } from '../harness/fixedBug';
-import { stopNote } from '../../../dashboard/src/lib/stopNote';
-import { createScenario, stepUntil, type Scenario } from '../harness/world';
-import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell';
-import { callsOf, dashboardSource, variableInit } from './fixtures/AUD-DASH-012-dashboard-source';
+import { harnessState } from '../harness/chain.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { stopNote } from '../../../dashboard/src/lib/stopNote.ts';
+import { createScenario, stepUntil, type Scenario } from '../harness/world.ts';
+import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { callsOf, dashboardSource, variableInit } from './fixtures/AUD-DASH-012-dashboard-source.ts';
 
 /** True when ChainControls' stoppedNote is stopNote(chainName, positions, positionsLoaded, chainWsHealth), all from useWs(). */
 function pageUsesModule(): boolean {

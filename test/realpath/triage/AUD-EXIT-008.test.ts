@@ -53,15 +53,15 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { revertReason } from '../harness/chain';
-import { createScenario, type Scenario } from '../harness/world';
-import { driveChain, exitStatusOf, heldPosition, openDashboard, postDriven, sellsSince } from './fixtures/AUD-API-001-dashboard-sell';
-import { emergencyJobDriven } from './fixtures/AUD-API-004-emergency';
-import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard';
-import { buyRow, opEntries } from './fixtures/AUD-EXIT-002-position';
-import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { revertReason } from '../harness/chain.ts';
+import { createScenario, type Scenario } from '../harness/world.ts';
+import { driveChain, exitStatusOf, heldPosition, openDashboard, postDriven, sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { emergencyJobDriven } from './fixtures/AUD-API-004-emergency.ts';
+import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
+import { buyRow, opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path.ts';
 
 const PUBLIC_FALLBACK_SWAP = 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)';
 

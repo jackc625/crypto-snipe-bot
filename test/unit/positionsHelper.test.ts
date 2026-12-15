@@ -1,13 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock db module
-vi.mock('../../src/utils/db', () => ({
+vi.mock('../../src/utils/db.ts', () => ({
     getPnL: vi.fn(),
     getExitState: { get: vi.fn() },
 }));
 
 // Mock exitEngine (queryPrice + exitConfig)
-vi.mock('../../src/exitEngine', () => ({
+vi.mock('../../src/exitEngine.ts', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     queryPrice: vi.fn(),
     exitConfig: {
@@ -19,34 +19,25 @@ vi.mock('../../src/exitEngine', () => ({
     },
 }));
 
-import { buildPositionsWithLivePrices } from '../../src/api/helpers/positions';
-import { getPnL, getExitState } from '../../src/utils/db';
-import { queryPrice } from '../../src/exitEngine';
-import type { ChainContext } from '../../src/chainRegistry';
-import { createMockBscMultiDexContext } from '../fixtures/api.fixtures';
+import { buildPositionsWithLivePrices } from '../../src/api/helpers/positions.ts';
+import { getPnL, getExitState } from '../../src/utils/db.ts';
+import { queryPrice } from '../../src/exitEngine.ts';
+import type { ChainContext } from '../../src/chainRegistry.ts';
+import { createMockBscMultiDexContext, createMockChainConfig } from '../fixtures/api.fixtures.ts';
 
 // Helper to create a mock ChainContext
 function mockCtx(chainName: string): ChainContext {
     return {
-        chain: {
+        chain: createMockChainConfig({
             name: chainName,
             displayName: `[${chainName.toUpperCase()}]`,
-            chainId: 1,
-            enabled: true,
-            nativeCurrency: 'ETH',
             wethAddress: '0xweth',
             httpRpcUrl: 'http://rpc',
             wsRpcUrl: 'ws://rpc',
             dexes: [{ name: 'uniswap-v2', dexType: 'v2' as const, factoryAddress: '0xfac', routerAddress: '0xrtr' }],
             mevStrategy: 'passthrough' as const,
-            mevConfig: {},
-            safetyApis: { honeypot: 'honeypot.is', liquidityLock: 'unicrypt', tokenSecurity: 'goplus' },
-            gas: { type: 'eip1559' as const, multiplier: 1.2, maxGasLimit: 300000n },
-            snipeAmount: '0.01',
-            maxCapital: '1.0',
-            explorerUrl: 'https://etherscan.io',
             minLiquidityThreshold: '1.0',
-        },
+        }),
         httpProvider: {} as any,
         wsProvider: null,
         wallet: { address: '0xwallet' } as any,

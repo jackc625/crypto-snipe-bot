@@ -33,14 +33,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // -----------------------------------------------------------------------------
 
 const executeFullSellMock = vi.fn();
-vi.mock('../../../src/exitEngine', () => ({
+vi.mock('../../../src/exitEngine.ts', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     executeFullSell: executeFullSellMock,
     // Plan 24-27 Task 1 (AUD-EXIT-032): the dispatch's give-up bound; here the WATCHDOG_BUDGET_MS floor.
     exitGiveUpMs: () => Number(process.env.WATCHDOG_BUDGET_MS || 60000),
 }));
 
-vi.mock('../../../src/utils/exitManager', () => ({
+vi.mock('../../../src/utils/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
@@ -49,23 +49,23 @@ vi.mock('../../../src/utils/exitManager', () => ({
 
 // sendCtxAlert MUST return a promise (production calls `.catch(...)` on it).
 const sendCtxAlertMock = vi.fn(() => Promise.resolve(undefined));
-vi.mock('../../../src/utils/notifier', () => ({ sendCtxAlert: sendCtxAlertMock }));
-vi.mock('../../../src/api/ws/broadcaster', () => ({ broadcast: vi.fn() }));
-vi.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/notifier.ts', () => ({ sendCtxAlert: sendCtxAlertMock }));
+vi.mock('../../../src/api/ws/broadcaster.ts', () => ({ broadcast: vi.fn() }));
+vi.mock('../../../src/utils/logger.ts', () => ({
     logger: { child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() }) },
 }));
 
 const isCircuitBreakerTrippedMock = vi.fn().mockReturnValue(false);
 const incrementCircuitBreakerMock = vi.fn();
-vi.mock('../../../src/anti-rug/circuitBreaker', () => ({
+vi.mock('../../../src/anti-rug/circuitBreaker.ts', () => ({
     isCircuitBreakerTripped: isCircuitBreakerTrippedMock,
     incrementCircuitBreaker: incrementCircuitBreakerMock,
 }));
 // Plan 24-19 Task 10 (AUD-DASH-003): exitTrigger's dry-run evidence writer, a leaf of its import graph
 // (the dry-run path is not under test here; its module would open the database at import).
-vi.mock('../../../src/anti-rug/dryRunOutcomes', () => ({ recordDryRunDetection: vi.fn(async () => undefined) }));
+vi.mock('../../../src/anti-rug/dryRunOutcomes.ts', () => ({ recordDryRunDetection: vi.fn(async () => undefined) }));
 
-let mod: typeof import('../../../src/anti-rug/exitTrigger');
+let mod: typeof import('../../../src/anti-rug/exitTrigger.ts');
 
 const TOKEN = '0x12970E6868f88f6557B76120662c1B3E50A646bf';
 
@@ -86,10 +86,11 @@ const V2_DEX = { dexType: 'v2' as const, name: 'uniswap-v2', routerAddress: '0xr
 
 const EVAL = {
     verdict: 'unsafe' as const,
+    reason: 'three-signal-trigger' as const,
     signals: {
         lpRemovedPct: 80,
         destination: '0xdead000000000000000000000000000000000000',
-        allowlistHit: 'miss' as const,
+        allowlistHit: 'unsafe' as const,
         sellSimSlippagePct: 50,
         v2ReservePctBelow: null,
     },
@@ -98,7 +99,7 @@ const EVAL = {
 beforeEach(async () => {
     vi.resetModules();
     process.env.WATCHDOG_BUDGET_MS = '60000'; // the smallest budget the parser accepts is 50000
-    mod = await import('../../../src/anti-rug/exitTrigger');
+    mod = await import('../../../src/anti-rug/exitTrigger.ts');
     executeFullSellMock.mockReset();
     isCircuitBreakerTrippedMock.mockReset().mockReturnValue(false);
     incrementCircuitBreakerMock.mockReset();
@@ -121,7 +122,14 @@ describe('Phase 21.2 / WR-02 — the anti-rug exit is wall-clock-bounded (REAL b
         );
 
         const ctx = buildCtx() as unknown as Parameters<typeof mod.triggerAntiRugExit>[0];
-        const p = mod.triggerAntiRugExit(ctx, V2_DEX as unknown as Parameters<typeof mod.triggerAntiRugExit>[1], TOKEN, null, 42, EVAL);
+        const p = mod.triggerAntiRugExit(
+            ctx,
+            V2_DEX as unknown as Parameters<typeof mod.triggerAntiRugExit>[1],
+            TOKEN,
+            null,
+            { kind: 'trade', tradeId: 42 },
+            EVAL,
+        );
 
         // Settled flag — observable proof the awaiting path was freed.
         let settled = false;
@@ -156,7 +164,14 @@ describe('Phase 21.2 / WR-02 — the anti-rug exit is wall-clock-bounded (REAL b
         );
 
         const ctx = buildCtx() as unknown as Parameters<typeof mod.triggerAntiRugExit>[0];
-        const p = mod.triggerAntiRugExit(ctx, V2_DEX as unknown as Parameters<typeof mod.triggerAntiRugExit>[1], TOKEN, null, 42, EVAL);
+        const p = mod.triggerAntiRugExit(
+            ctx,
+            V2_DEX as unknown as Parameters<typeof mod.triggerAntiRugExit>[1],
+            TOKEN,
+            null,
+            { kind: 'trade', tradeId: 42 },
+            EVAL,
+        );
         await vi.advanceTimersByTimeAsync(60_200);
         await p;
 
@@ -169,7 +184,14 @@ describe('Phase 21.2 / WR-02 — the anti-rug exit is wall-clock-bounded (REAL b
     it('a FAST anti-rug submit (resolves under budget) passes its value straight through (no false-abort)', async () => {
         executeFullSellMock.mockResolvedValue(true);
         const ctx = buildCtx() as unknown as Parameters<typeof mod.triggerAntiRugExit>[0];
-        const result = await mod.triggerAntiRugExit(ctx, V2_DEX as unknown as Parameters<typeof mod.triggerAntiRugExit>[1], TOKEN, null, 42, EVAL);
+        const result = await mod.triggerAntiRugExit(
+            ctx,
+            V2_DEX as unknown as Parameters<typeof mod.triggerAntiRugExit>[1],
+            TOKEN,
+            null,
+            { kind: 'trade', tradeId: 42 },
+            EVAL,
+        );
         expect(result).toBe(true);
         const evt = incrementCircuitBreakerMock.mock.calls[0][1] as { outcome: string };
         expect(evt.outcome).toBe('exit-fired-success');

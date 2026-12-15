@@ -24,7 +24,7 @@
 // then `RED-PROOF-BOT-WIRING-OK mutants <n> control <m> passed`. On a refusal: one line
 // `REFUSED <reason> <subject>: <detail>` on stderr.
 //
-// Usage: node node_modules/ts-node/dist/bin.js scripts/red-proof-bot-wiring.ts [--self-test]
+// Usage: node scripts/red-proof-bot-wiring.ts [--self-test]
 //   (no flag)    the proof above; runs Vitest 8 times, about 10 to 30 s each.
 //   --self-test  drives the run judge on built runs, one per refusal; runs no Vitest.
 // Exit codes: 0 pass, 1 a refusal (or a self-test case failed), 2 bad arguments or an internal error.
@@ -32,15 +32,13 @@
 // Runs on Node 26 or newer (.nvmrc); the floor is scripts/lib/nodeFloor.ts (plan 25-24).
 // Zero new npm deps. Writes nothing under the repo: its only files are temp folders under
 // os.tmpdir() (the reach markers), removed after each run. Importing this module runs nothing:
-// main() runs only when the file is executed directly (require.main === module).
+// main() runs only when the file is executed directly (import.meta.main).
 
-import { assertNodeFloor } from './lib/nodeFloor';
-
-assertNodeFloor('red-proof-bot-wiring', { exitCode: 2 });
-
+import './lib/requireNodeFloor.ts';
 import { spawnSync } from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
+import { createRequire } from 'module';
 import * as os from 'os';
 import * as path from 'path';
 import {
@@ -52,13 +50,13 @@ import {
     type MutantEdit,
     type MutantRun,
     type WiringMutantRow,
-} from './red-proof-conversions';
+} from './red-proof-conversions.ts';
 
 export const WIRING_TEST = 'test/integration/anti-rug/botWiring.test.ts';
 const PROJECT = 'integration';
 const ALWAYS_HASHED = ['src/bot.ts', 'src/utils/db.ts'];
 
-const overlay = require(path.join(REPO_ROOT, 'scripts', 'in-memory-mutant-overlay.cjs')) as {
+const overlay = createRequire(import.meta.filename)(path.join(REPO_ROOT, 'scripts', 'in-memory-mutant-overlay.cjs')) as {
     applyEdits(text: string, edits: MutantEdit[]): string;
 };
 
@@ -341,4 +339,4 @@ function main(): void {
     }
 }
 
-if (require.main === module) main();
+if (import.meta.main) main();

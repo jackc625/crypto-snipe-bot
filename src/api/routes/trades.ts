@@ -4,8 +4,8 @@
 
 import { Router } from 'express';
 import type { Request, Response } from 'express';
-import { getPnL } from '../../utils/db';
-import { asyncHandler } from '../middleware/errorHandler';
+import { getPnL } from '../../utils/db.ts';
+import { asyncHandler } from '../middleware/errorHandler.ts';
 
 /**
  * Parse a date string query parameter to a Unix timestamp (seconds).

@@ -24,10 +24,10 @@
 
 import { describe, expect, it } from 'vitest';
 import { Interface, Transaction, getAddress } from 'ethers';
-import { knownBug } from '../harness/knownBug';
-import { createScenario, stepFor, stepUntilTrue, v3AmountOut } from '../harness/world';
-import { buyAndMine, buyRow, listen, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position';
-import { foreignTrade, installSellPath, landNextSell } from './fixtures/AUD-EXIT-001-sell-path';
+import { knownBug } from '../harness/knownBug.ts';
+import { createScenario, stepFor, stepUntilTrue, v3AmountOut } from '../harness/world.ts';
+import { buyAndMine, buyRow, listen, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { foreignTrade, installSellPath, landNextSell } from './fixtures/AUD-EXIT-001-sell-path.ts';
 
 const SWAP_ROUTER_02 = new Interface([
     'function multicall(uint256 deadline, bytes[] data) payable returns (bytes[] results)',

@@ -28,10 +28,10 @@ import type { IncomingMessage } from 'node:http';
 import { Duplex } from 'node:stream';
 import { describe, it } from 'vitest';
 import { WebSocketServer } from 'ws';
-import { recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
+import { recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
 // The harness's op-log timeline lives in world.ts: an op log (the handler's socket-error log) needs it loaded.
-import '../harness/world';
+import '../harness/world.ts';
 
 /**
  * A socket whose peer already reset the connection: a write fails at once and the socket destroys itself with that
@@ -62,7 +62,7 @@ async function ticks(n = 3): Promise<void> {
 }
 
 async function rejectOnResetSocket(url: string): Promise<{ errorListenersAtWrite: number | null; handlerLogged: boolean; errorEmitted: string | null }> {
-    const { handleUpgrade } = await import('../../../src/api/ws/handler');
+    const { handleUpgrade } = await import('../../../src/api/ws/handler.ts');
     const wss = new WebSocketServer({ noServer: true });
     const socket = new ResetSocket();
     const from = recordedLogs().length;

@@ -6,7 +6,7 @@
 // that fake file. The test finds the three modules by what they export and call (test/helpers/
 // sourceGraph.ts) and passes their absolute paths, so this probe names no source file.
 //
-//   ts-node loadEnvProbe.ts <loader> <first entry module> <second entry module> <VITEST case> [--drop-log-level] [--dotenv-shell]
+//   node loadEnvProbe.ts <loader> <first entry module> <second entry module> <VITEST case> [--drop-log-level] [--dotenv-shell]
 //
 // VITEST case: unset | empty | 0 | abc | true, applied first. --drop-log-level deletes LOG_LEVEL (the
 // rails set it from test/.env.test) so that only the fake .env sets it. --dotenv-shell (25-REVIEW
@@ -25,17 +25,18 @@
 // added, and with --dotenv-shell the `fast` option of every dotenv parse call (null when absent).
 // Each module path is resolved against the repo root and must name a .ts file under src/, or the
 // probe refuses it before loading anything (the path confinement test/unit/rails/spawnSites.test.ts
-// requires for its computed require, as test/integration/fixtures/loadedModulesProbe.ts has).
+// requires for its computed import(), as test/integration/fixtures/loadedModulesProbe.ts has).
 //   exit 2  bad arguments, including a module path that is not a .ts file under src/
 //   exit 3  the setup-layer .env block is not installed in this process
 //   exit 4  a module failed to import
 
-import * as path from 'path';
+import { createRequire } from 'node:module';
+import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const core = require('../../../rails/core.cjs') as { railsStatus(): { envBlockInstalled: boolean } };
+const core = createRequire(import.meta.filename)('../../../rails/core.cjs') as { railsStatus(): { envBlockInstalled: boolean } };
 
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..', '..');
 
 const VITEST_CASES: Readonly<Record<string, string | undefined>> = { unset: undefined, empty: '', '0': '0', abc: 'abc', true: 'true' };
 const WATCHED = ['FAKE_ENV_PROBE_KEY', 'LOG_LEVEL'] as const;
@@ -45,10 +46,11 @@ function fail(code: number, message: string): never {
     process.exit(code);
 }
 
-function load(id: string): unknown {
+/** Import one module by its path; `query` gives a fresh copy of it (Node keeps ES modules by URL). */
+async function load(id: string, query = ''): Promise<unknown> {
+    const url = pathToFileURL(id).href + query;
     try {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        return require(id);
+        return await import(url);
     } catch (err) {
         return fail(4, `import of ${id} failed: ${String((err as Error).message)}`);
     }
@@ -86,8 +88,8 @@ if (dotenvShell) {
     process.env.DOTENV_ENCODING = 'utf16le';
     process.env.DOTENV_DEBUG = 'true';
     process.env.DOTENV_FAST = 'true';
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const dotenv = require('dotenv') as { parse: (src: string | Buffer, opts?: { fast?: unknown }) => Record<string, string> };
+    // The package's own exports object, the one its config() reads parse from.
+    const dotenv = createRequire(import.meta.filename)('dotenv') as { parse: (src: string | Buffer, opts?: { fast?: unknown }) => Record<string, string> };
     const realParse = dotenv.parse;
     dotenv.parse = (src, opts) => {
         parseFast.push(typeof opts?.fast === 'boolean' ? opts.fast : null);
@@ -101,19 +103,27 @@ const addedSince = (before: Set<string>): string[] =>
         .filter((k) => !before.has(k))
         .sort();
 
-const beforeFirst = keysNow();
-load(firstPath);
-const firstAdded = addedSince(beforeFirst);
-const values = Object.fromEntries(WATCHED.map((k) => [k, process.env[k] ?? null]));
-for (const k of firstAdded) delete process.env[k];
+async function run(): Promise<void> {
+    const beforeFirst = keysNow();
+    await load(firstPath);
+    const firstAdded = addedSince(beforeFirst);
+    const values = Object.fromEntries(WATCHED.map((k) => [k, process.env[k] ?? null]));
+    for (const k of firstAdded) delete process.env[k];
 
-const beforeSecond = keysNow();
-load(secondPath);
-const loader = load(loaderPath) as { loadEnvOnce(opts?: { holdBack?: readonly string[] }): void };
-loader.loadEnvOnce();
-loader.loadEnvOnce({ holdBack: [] });
-delete require.cache[require.resolve(loaderPath)];
-(load(loaderPath) as typeof loader).loadEnvOnce();
-const secondAdded = addedSince(beforeSecond);
+    const beforeSecond = keysNow();
+    await load(secondPath);
+    const loader = (await load(loaderPath)) as { loadEnvOnce(opts?: { holdBack?: readonly string[] }): void };
+    loader.loadEnvOnce();
+    loader.loadEnvOnce({ holdBack: [] });
+    const copy = (await load(loaderPath, '?copy=1')) as typeof loader;
+    if (copy.loadEnvOnce === loader.loadEnvOnce) fail(4, 'the second copy of the loader is the first one');
+    copy.loadEnvOnce();
+    const secondAdded = addedSince(beforeSecond);
 
-process.stdout.write(`\n${JSON.stringify(dotenvShell ? { firstAdded, values, secondAdded, parseFast } : { firstAdded, values, secondAdded })}\n`);
+    process.stdout.write(`\n${JSON.stringify(dotenvShell ? { firstAdded, values, secondAdded, parseFast } : { firstAdded, values, secondAdded })}\n`);
+}
+
+void run().catch((e) => {
+    console.error(e);
+    process.exit(1);
+});

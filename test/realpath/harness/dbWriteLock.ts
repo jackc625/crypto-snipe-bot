@@ -22,8 +22,8 @@
 // named receivers.
 
 import Database from 'better-sqlite3';
-import { harnessState } from './chain';
-import { assertTempDbFile } from './world';
+import { harnessState } from './chain.ts';
+import { assertTempDbFile } from './world.ts';
 
 export interface DbWriteLock {
     /** True from holdDbWriteLock until release(). */

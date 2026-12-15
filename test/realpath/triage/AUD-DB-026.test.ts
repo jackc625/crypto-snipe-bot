@@ -34,13 +34,13 @@ import { describe, expect, it, onTestFailed } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
-import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild';
-import { CURRENT_SCHEMA_VERSION } from '../../../src/utils/dbSchema';
-import { fixedBug } from '../harness/fixedBug';
-import { applyV4Schema } from '../migrations/fixtures/v4Schema';
-import { describeRun, expectRailedLoopbackOnly, mainPlusWalHash, newCaseId, seedDatabase, tempFolder, TS_NODE_BIN } from './fixtures/childCase';
+import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild.ts';
+import { CURRENT_SCHEMA_VERSION } from '../../../src/utils/dbSchema.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { applyV4Schema } from '../migrations/fixtures/v4Schema.ts';
+import { describeRun, expectRailedLoopbackOnly, mainPlusWalHash, newCaseId, seedDatabase, tempFolder } from './fixtures/childCase.ts';
 
-// One railed child per case that loads ts-node and the preflight graph (headroom for a loaded
+// One railed node child per case that loads the preflight graph (headroom for a loaded
 // machine; measured times in the SUMMARY).
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 120_000;
@@ -86,7 +86,7 @@ function measureChild(kind: 'current' | 'v4'): { seen: WriteSeen; run: CliResult
         const hashBefore = mainPlusWalHash(file);
 
         const ledgerRunId = newCaseId(`db026-${kind}`);
-        const run = spawnRailedChild(process.execPath, [TS_NODE_BIN, '--transpile-only', FIXTURE], {
+        const run = spawnRailedChild(process.execPath, [FIXTURE], {
             cwd,
             withVitestEnv: false,
             envOverrides: { DB_PATH: file },

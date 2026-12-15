@@ -23,14 +23,11 @@
 // Reads and writes only JSON under the register root. It never reads .env, never
 // opens data/ and loads no native module.
 
-import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
-
-assertNodeFloor('assign-cards', { exitCode: 2 });
-
+import '../../../scripts/lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { cmp, consoleIo, ID_RE, Io, listJson, parseArgs, readJson, RegFile, toJson, UsageError, writeAtomic } from './lib';
+import { cmp, consoleIo, ID_RE, type Io, listJson, parseArgs, readJson, type RegFile, toJson, UsageError, writeAtomic } from './lib.ts';
 
 const SPEC = { root: 'string', 'self-test': 'bool', help: 'bool' } as const;
 
@@ -359,7 +356,7 @@ export function run(argv: string[], io: Io = consoleIo): number {
         }
         if (positional.length) throw new UsageError(`unexpected argument '${positional[0]}'`);
         if (flags['self-test']) return selfTest(io);
-        const root = path.resolve(typeof flags.root === 'string' ? flags.root : path.join(__dirname, '..'));
+        const root = path.resolve(typeof flags.root === 'string' ? flags.root : path.join(import.meta.dirname, '..'));
         const r = assign(root);
         for (const p of r.problems) io.err(`assign-cards: ${p}`);
         if (r.problems.length) return 1;
@@ -376,6 +373,6 @@ export function run(argv: string[], io: Io = consoleIo): number {
     }
 }
 
-if (require.main === module) {
+if (import.meta.main) {
     process.exitCode = run(process.argv.slice(2));
 }

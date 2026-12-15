@@ -22,13 +22,13 @@
 // a non-default host/port or a remote dashboard; the CLI works out of the box
 // on a fresh clone with the server on its default bind.
 
-import '../src/env/loadLegacyLogOrder';
+import '../src/env/loadLegacyLogOrder.ts';
 // Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
 // loader (src/env/loadEnv.ts), before any other module loads. It holds LOG_LEVEL back: before the loader
 // this script's logger read LOG_LEVEL before .env was loaded, so a LOG_LEVEL set only in .env stays ignored
 // (Phase 29, OD-10). Under Vitest the file is skipped (the loader's VITEST gate).
 import axios from 'axios';
-import { logger } from '../src/utils/logger';
+import { logger } from '../src/utils/logger.ts';
 
 const log = logger.child({ module: 'resume-cli' });
 
@@ -96,16 +96,21 @@ function unwrapConnectionCause(err: unknown): { code: string; detail: string } |
     return { code, detail };
 }
 
-main().catch((err) => {
-    const conn = unwrapConnectionCause(err);
-    if (conn) {
-        const url = resolveDashboardUrl();
-        log.fatal(
-            { url, code: conn.code, cause: conn.detail },
-            `Could not reach the dashboard API at ${url} (${conn.code}). Is the bot running? Check DASHBOARD_URL / DASHBOARD_HOST / DASHBOARD_PORT.`,
-        );
+/** Runs this command. Importing the file runs nothing. */
+export function runCli(): void {
+    main().catch((err) => {
+        const conn = unwrapConnectionCause(err);
+        if (conn) {
+            const url = resolveDashboardUrl();
+            log.fatal(
+                { url, code: conn.code, cause: conn.detail },
+                `Could not reach the dashboard API at ${url} (${conn.code}). Is the bot running? Check DASHBOARD_URL / DASHBOARD_HOST / DASHBOARD_PORT.`,
+            );
+            process.exit(2);
+        }
+        log.fatal({ err: err instanceof Error ? err.message : String(err) }, 'Resume CLI crashed');
         process.exit(2);
-    }
-    log.fatal({ err: err instanceof Error ? err.message : String(err) }, 'Resume CLI crashed');
-    process.exit(2);
-});
+    });
+}
+
+if (import.meta.main) runCli();

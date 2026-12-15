@@ -25,8 +25,8 @@
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer, WebSocket } from 'ws';
-import { killProcessTree, spawnRailedChildAsync, type SpawnRailedOptions } from '../../rails/spawnRailedChild';
-import { harnessState, nextSeq, type Connection, type FakeNode } from './chain';
+import { killProcessTree, spawnRailedChildAsync, type SpawnRailedOptions } from '../../rails/spawnRailedChild.ts';
+import { harnessState, nextSeq, type Connection, type FakeNode } from './chain.ts';
 
 export interface Loopback {
     /** http://127.0.0.1:<port>/ : JSON-RPC over HTTP (POST to / only). */

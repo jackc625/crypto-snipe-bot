@@ -78,13 +78,13 @@ Each requirement is satisfied by one of: (a) confirmed with a failing real-path 
 
 ### Toolchain (TOOL)
 
-- [ ] **TOOL-01**: Tests run on Vitest 5 with per-project test counts matching the baseline (no silently dropped files).
-- [ ] **TOOL-02**: ESLint 10 + typescript-eslint (`strictTypeChecked` target) is configured with an `npm run lint` script; rule policies decided up front (OD-4 inline disables, OD-5 `require-await`).
-- [ ] **TOOL-03**: TypeScript 7 `tsc` type-checks the root and dashboard projects; the TypeScript 6 alias (`@typescript/typescript6`) is used only by compiler-API consumers (typescript-eslint, type-coverage, dependency-cruiser), with a tracked note to remove it once typescript-eslint supports TS 7 (issue #12518).
-- [ ] **TOOL-04**: tsconfigs are consolidated with `moduleResolution: nodenext`, and `test/` and `scripts/` are type-checked.
-- [ ] **TOOL-05**: The bot is ES modules (`"type": "module"`), ts-node is removed, and the bot and scripts run with Node built-in type stripping (`node src/….ts`); a real-Node import smoke passes for every entry point.
-- [ ] **TOOL-06**: A single Ctrl+C triggers only stage-1 graceful shutdown under the new start command in both Git Bash and PowerShell.
-- [ ] **TOOL-07**: The runbook, `package.json` scripts, and STATE.md operating notes are updated for the new start command in the same plan that changes it.
+- [x] **TOOL-01**: Tests run on Vitest 5 with per-project test counts matching the baseline (no silently dropped files).
+- [x] **TOOL-02**: ESLint 10 + typescript-eslint (`strictTypeChecked` target) is configured with an `npm run lint` script; rule policies decided up front (OD-4 inline disables, OD-5 `require-await`).
+- [x] **TOOL-03**: TypeScript 7 `tsc` type-checks the root and dashboard projects; the TypeScript 6 alias (`@typescript/typescript6`) is used only by compiler-API consumers (typescript-eslint, type-coverage, dependency-cruiser), with a tracked note to remove it once typescript-eslint supports TS 7 (issue #10940; #12518 is closed and points there, Phase 26 D-15).
+- [x] **TOOL-04**: tsconfigs are consolidated with `moduleResolution: nodenext`, and `test/` and `scripts/` are type-checked.
+- [x] **TOOL-05**: The bot is ES modules (`"type": "module"`), ts-node is removed, and the bot and scripts run with Node built-in type stripping (`node src/….ts`); a real-Node import smoke passes for every entry point.
+- [x] **TOOL-06**: A single Ctrl+C triggers only stage-1 graceful shutdown under the new start command in both Git Bash and PowerShell.
+- [x] **TOOL-07**: The runbook, `package.json` scripts, and STATE.md operating notes are updated for the new start command in the same plan that changes it.
 - [ ] **TOOL-08**: A lefthook pre-commit hook runs format check and lint on staged files.
 
 ### Restructure (STRUCT)
@@ -146,7 +146,7 @@ Each requirement is satisfied by one of: (a) confirmed with a failing real-path 
 - [ ] **CI-01**: CI blocks on static gates — format check, lint (`--max-warnings 0`), TS 7 typecheck, knip, dependency-cruiser, type-coverage — each turned blocking only once its baseline is zero, with no allowlists.
 - [ ] **CI-02**: CI blocks on test gates — unit, integration, money-path coverage floors, mock-path and mechanism-mock guards, and the real-Node import smoke.
 - [ ] **CI-03**: CI covers supply chain — `npm audit --omit=dev` plus `npm audit signatures`, a weekly scheduled prod audit, a one-time full-history gitleaks scan plus a CI secret scan, and Dependabot (grouped, with cooldown).
-- [ ] **CI-04**: GitHub Actions are at current versions pinned by commit SHA, workflows use `permissions: contents: read`, and tests run on Node 26 (OD-13, ruled in Phase 25).
+- [x] **CI-04**: GitHub Actions are at current versions pinned by commit SHA, workflows use `permissions: contents: read`, and tests run on Node 26 (OD-13, ruled in Phase 25).
 
 ### Docs (DOCS)
 
@@ -167,7 +167,7 @@ Deferred past v7.0. Tracked but not in this roadmap.
 
 - **HONEY-04**: Deploy `HoneypotChecker.sol` on BSC / Base / Arbitrum (plan 18-08; contractual re-audit). The ETH redeploy portion moved into v7.0 as HONEY-13/14.
 - **ANTIRUG-15**: Resolve BSC / Base / Arbitrum V3 anti-rug allowlists (ETH resolved).
-- **TOOL-F1**: Collapse to a single TypeScript 7 install once typescript-eslint supports the TS 7 API (TS 7.1+, issue #12518).
+- **TOOL-F1**: Collapse to a single TypeScript 7 install, removing the TypeScript 6 alias (`@typescript/typescript6`), once typescript-eslint supports the TS 7 API (TS 7.1+). Tracked in typescript-eslint issue #10940; #12518 is closed and points there (Phase 26 D-15: keep both compilers until then).
 - **TEST-F1**: Stryker mutation-score break thresholds in CI.
 - **DEPS-F1**: Migrate axios to native `fetch` (OD-3).
 - **CHAIN-05**: Fully-dynamic opportunity-quality-weighted capital allocation.
@@ -244,13 +244,13 @@ Which phases cover which requirements. Populated during roadmap creation (2026-1
 | DEPS-04 | Phase 25 | Complete |
 | DEPS-05 | Phase 29 | Pending |
 | DEPS-06 | Phase 25 | Complete |
-| TOOL-01 | Phase 26 | Pending |
-| TOOL-02 | Phase 26 | Pending |
-| TOOL-03 | Phase 26 | Pending |
-| TOOL-04 | Phase 26 | Pending |
-| TOOL-05 | Phase 26 | Pending |
-| TOOL-06 | Phase 26 | Pending |
-| TOOL-07 | Phase 26 | Pending |
+| TOOL-01 | Phase 26 | Complete |
+| TOOL-02 | Phase 26 | Complete |
+| TOOL-03 | Phase 26 | Complete |
+| TOOL-04 | Phase 26 | Complete |
+| TOOL-05 | Phase 26 | Complete |
+| TOOL-06 | Phase 26 | Complete |
+| TOOL-07 | Phase 26 | Complete |
 | TOOL-08 | Phase 28 | Pending |
 | STRUCT-01 | Phase 27 | Pending |
 | STRUCT-02 | Phase 27 | Pending |
@@ -288,7 +288,7 @@ Which phases cover which requirements. Populated during roadmap creation (2026-1
 | CI-01 | Phase 31 | Pending |
 | CI-02 | Phase 31 | Pending |
 | CI-03 | Phase 31 | Pending |
-| CI-04 | Phase 26 | Pending |
+| CI-04 | Phase 26 | Complete |
 | DOCS-01 | Phase 31 | Pending |
 | DOCS-02 | Phase 31 | Pending |
 | DOCS-03 | Phase 31 | Pending |

@@ -12,8 +12,8 @@
 
 import { createHash } from 'crypto';
 import * as fs from 'fs';
-import { openGuardedDb } from '../../../src/utils/dbPath';
-import { CURRENT_SCHEMA_VERSION } from '../../../src/utils/dbSchema';
+import { openGuardedDb } from '../../../src/utils/dbPath.ts';
+import { CURRENT_SCHEMA_VERSION } from '../../../src/utils/dbSchema.ts';
 
 const [, , mode, dbPath] = process.argv;
 
@@ -32,20 +32,6 @@ function refused(err: unknown): never {
     process.exit(1);
 }
 
-if (mode === 'boot') {
-    process.env.DB_PATH = dbPath;
-    try {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const m = require('../../../src/utils/db') as typeof import('../../../src/utils/db');
-        const version = m.db.pragma('user_version', { simple: true });
-        process.stdout.write(`OPENED ${m.getDbFilePath()} v${version}\n`);
-        m.closeDb();
-        process.exit(0);
-    } catch (err) {
-        refused(err);
-    }
-}
-
 const hooks: Record<string, () => void> = {
     'race-delete': () => fs.unlinkSync(dbPath),
     'race-replace-v8': () => fs.renameSync(`${dbPath}.v8`, dbPath),
@@ -53,19 +39,39 @@ const hooks: Record<string, () => void> = {
     'race-replace-other-v7': () => fs.renameSync(`${dbPath}.other7`, dbPath),
 };
 
-const hook = hooks[mode];
-if (!hook) {
-    process.stdout.write(`REFUSED BAD_MODE unknown mode ${mode}\n`);
-    process.exit(2);
+async function run(): Promise<void> {
+    if (mode === 'boot') {
+        process.env.DB_PATH = dbPath;
+        try {
+            const m = await import('../../../src/utils/db.ts');
+            const version = m.db.pragma('user_version', { simple: true });
+            process.stdout.write(`OPENED ${m.getDbFilePath()} v${version}\n`);
+            m.closeDb();
+            process.exit(0);
+        } catch (err) {
+            refused(err);
+        }
+    }
+
+    const hook = hooks[mode];
+    if (!hook) {
+        process.stdout.write(`REFUSED BAD_MODE unknown mode ${mode}\n`);
+        process.exit(2);
+    }
+
+    try {
+        const db = openGuardedDb(dbPath, { vitest: false, current: CURRENT_SCHEMA_VERSION, raceHookForTests: hook });
+        const version = db.pragma('user_version', { simple: true });
+        process.stdout.write(`OPENED ${dbPath} v${version}\n`);
+        db.close();
+        printAfter();
+        process.exit(0);
+    } catch (err) {
+        refused(err);
+    }
 }
 
-try {
-    const db = openGuardedDb(dbPath, { vitest: false, current: CURRENT_SCHEMA_VERSION, raceHookForTests: hook });
-    const version = db.pragma('user_version', { simple: true });
-    process.stdout.write(`OPENED ${dbPath} v${version}\n`);
-    db.close();
-    printAfter();
-    process.exit(0);
-} catch (err) {
-    refused(err);
-}
+void run().catch((e) => {
+    console.error(e);
+    process.exit(1);
+});

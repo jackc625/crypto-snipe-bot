@@ -5,9 +5,10 @@
 //
 // The files come from a directory walk (walkTs of <root>/scripts) passed to ts.createProgram as its
 // root names; no test names a file it reads. A file's name appears only in the data the walk returns
-// (the AC-37 form plan 23-19 accepts). The program's options mirror tsconfig.json (CommonJS, node
-// module resolution, esModuleInterop, resolveJsonModule, strict), so imports resolve as they do for
-// the scripts' own ts-node runs.
+// (the AC-37 form plan 23-19 accepts). The program's options are tsconfig.json's from before Phase 26
+// (CommonJS, node module resolution, esModuleInterop, resolveJsonModule, strict). TypeScript still
+// resolves the scripts' .ts specifiers with them (each import also gets a TS5097 diagnostic, which
+// nothing here reads), so every import the scripts make resolves to its file.
 //
 // AUD-SCRIPTS-001's helpers (relativeImportSpecifiers / unresolvedRelativeImports: each script's
 // relative specifiers resolved with ts.resolveModuleName) were removed in plan 25-20 (knip): their only
@@ -88,7 +89,7 @@ function scriptName(file: string): string {
     return path.basename(file).replace(/\.ts$/, '');
 }
 
-/** tsconfig.json's compiler options, as a fresh program needs them (noEmit; Node types only). */
+/** The pre-Phase-26 tsconfig.json compiler options, as a fresh program needs them (noEmit; Node types only). */
 const PROGRAM_OPTIONS: ts.CompilerOptions = Object.freeze({
     target: ts.ScriptTarget.ES2022,
     module: ts.ModuleKind.CommonJS,

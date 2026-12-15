@@ -66,10 +66,10 @@
 
 import { describe, expect, it } from 'vitest';
 import { Interface, Wallet, ethers, getAddress, parseEther } from 'ethers';
-import { encodeResult } from '../harness/chain';
-import { recordedAlerts, recordedLogs } from '../harness/capture';
-import { fixedBug } from '../harness/fixedBug';
-import { createScenario, stepFor, v2AmountOut, type Scenario } from '../harness/world';
+import { encodeResult } from '../harness/chain.ts';
+import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
+import { fixedBug } from '../harness/fixedBug.ts';
+import { createScenario, stepFor, v2AmountOut, type Scenario } from '../harness/world.ts';
 import {
     V2_ROUTER,
     buyAndMine,
@@ -81,9 +81,9 @@ import {
     opLogged,
     settleApproveAtBuy,
     waitAntiRugArmed,
-} from './fixtures/AUD-EXIT-002-position';
-import { driveExits, installSellPath, sellRouterOf, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path';
-import { REVERT_EMPTY } from '../harness/chain';
+} from './fixtures/AUD-EXIT-002-position.ts';
+import { driveExits, installSellPath, sellRouterOf, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { REVERT_EMPTY } from '../harness/chain.ts';
 
 const PAIR_EVENTS = new Interface([
     'event Sync(uint112 reserve0, uint112 reserve1)',

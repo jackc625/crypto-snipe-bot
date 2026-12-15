@@ -25,10 +25,7 @@
 // and the JSON register under .planning/audit/. They never read `.env`, never
 // open `data/`, and load no native module.
 
-import { assertNodeFloor } from '../../../scripts/lib/nodeFloor';
-
-assertNodeFloor('audit lib', { exitCode: 2 });
-
+import '../../../scripts/lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
@@ -810,8 +807,8 @@ export interface Locations {
 }
 
 export function locations(flags: Record<string, unknown>): Locations {
-    const root = path.resolve(typeof flags.root === 'string' ? flags.root : path.join(__dirname, '..'));
-    const repo = typeof flags.repo === 'string' ? path.resolve(flags.repo) : repoToplevel(__dirname);
+    const root = path.resolve(typeof flags.root === 'string' ? flags.root : path.join(import.meta.dirname, '..'));
+    const repo = typeof flags.repo === 'string' ? path.resolve(flags.repo) : repoToplevel(import.meta.dirname);
     return { root, repo };
 }
 

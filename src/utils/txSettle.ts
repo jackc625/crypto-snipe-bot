@@ -39,8 +39,8 @@
 
 import type { JsonRpcProvider, TransactionReceipt, Wallet } from 'ethers';
 import { formatUnits, keccak256 } from 'ethers';
-import type { ChainContext } from '../chainRegistry';
-import type { FeeLeg, StrategyChainConfig } from './mevStrategies/types';
+import type { ChainContext } from '../chainRegistry.ts';
+import type { FeeLeg, StrategyChainConfig } from './mevStrategies/types.ts';
 import {
     buildReconcileConfig,
     capFeeToCeiling,
@@ -52,7 +52,7 @@ import {
     type FeeBid,
     type FeeMarket,
     type ReconcileLogger,
-} from './mevStrategies/reconciliation';
+} from './mevStrategies/reconciliation.ts';
 import {
     clearWalletStuck,
     currentNonceLockScope,
@@ -60,12 +60,12 @@ import {
     type NonceLockScope,
     type NonceTakeoverGrant,
     type NonceTakeoverResult,
-} from './nonceAuthority';
-import { readEnvNumber } from './envNumber';
-import { rpcTimeoutMs } from './boundedRequest';
-import { withTimeout } from './withTimeout';
-import { sendChainAlert, sendCtxAlert } from './notifier';
-import { logger } from './logger';
+} from './nonceAuthority.ts';
+import { readEnvNumber } from './envNumber.ts';
+import { rpcTimeoutMs } from './boundedRequest.ts';
+import { withTimeout } from './withTimeout.ts';
+import { sendChainAlert, sendCtxAlert } from './notifier.ts';
+import { logger } from './logger.ts';
 
 const log = logger.child({ module: 'tx-settle' });
 
