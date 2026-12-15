@@ -130,7 +130,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - **Behavior preservation** — v7.0 refactors must not change trading behavior; any behavior change is an explicit, logged operator decision.
 - **Phase 25 closing notes (plan 25-26, 2026-12-10):**
   - pino-pretty is no longer a dependency (25-20, A7): nothing in the code enables it; to read logs pretty, pipe them through `npx pino-pretty`.
-  - `scripts/red-proof-conversions.ts` holds stale exact `find:` strings after the fmt: commit 20a90da8 (14 of 67 rows no longer match; no test runs it); for Phase 29 HYG-03.
+  - `scripts/red-proof-conversions.ts` holds stale exact `find:` strings after the fmt: commit 20a90da8 (20 of 67 rows no longer match, measured at 7d9fb10c in Phase 26; 14 at Phase 25 close; no test runs it); for Phase 29 HYG-03.
   - `contracts/scripts/deploy-honeypot-checker.ts` no longer imports the root logger (26-03, D-14): it builds its own, because the root package is ES modules now.
   - The `telegram` package (2.26.22) is archived upstream and continues as teleproto; note only, no action in v7.0 so far.
   - The Linux halves of AC-40 (full suite on Node 26 in CI) and AC-47 (`npm ci` in Linux CI) are observed on the ship pull request's CI run (see the Phase 25 ship gate under Blockers / Concerns); locally both passed on Node 26.15.0 (W4 gate, 25-26).
