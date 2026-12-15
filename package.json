@@ -10,6 +10,7 @@
   "scripts": {
     "typecheck": "node node_modules/typescript7/bin/tsc -p tsconfig.json --noEmit && node node_modules/typescript7/bin/tsc -p dashboard/tsconfig.json --noEmit && node node_modules/typescript/bin/tsc6 -p tsconfig.json --noEmit",
     "start": "node src/main.ts",
+    "ctrlc:proof": "node test/realpath/operator/ctrlCEntry.ts",
     "test": "vitest run --project unit --project integration --project realpath --reporter=verbose",
     "test:unit": "vitest run --project unit --reporter=verbose",
     "test:integration": "vitest run --project integration --reporter=verbose",
