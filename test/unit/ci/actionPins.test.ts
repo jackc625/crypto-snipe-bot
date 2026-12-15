@@ -39,7 +39,7 @@ function jobBlock(text: string, name: string): string[] {
 }
 
 describe('AC-52: the action pin check', () => {
-    it('accepts only owner/repo@<40-hex SHA> # vX.Y.Z and ignores comment lines', () => {
+    it('accepts only owner/repo@<40-hex SHA> # vX.Y.Z in block form and ignores comment lines', () => {
         const sample = [
             `      - uses: actions/checkout@${SHA} # v7.0.1`,
             `      - uses: actions/checkout@v4`,
@@ -51,6 +51,12 @@ describe('AC-52: the action pin check', () => {
             `      - uses: ./local-action`,
             `    uses: octo/repo/.github/workflows/w.yml@${SHA} # v1.2.3`,
             `      # uses: actions/checkout@v4 (a comment, not a step)`,
+            // 26-REVIEW WR-01: a uses key in YAML flow-mapping or quoted-key form is seen and refused.
+            `      - { uses: actions/checkout@v4 }`,
+            `      - {name: x, uses: owner/repo@main}`,
+            `      - "uses": owner/repo@main`,
+            `      - 'uses': actions/checkout@${SHA} # v7.0.1`,
+            `      - run: echo done # uses: in a comment after a value is not a step`,
         ].join('\n');
         expect(scanWorkflowText('w.yml', sample).map((l) => [l.line, l.pinned])).toEqual([
             [1, true],
@@ -62,6 +68,10 @@ describe('AC-52: the action pin check', () => {
             [7, false],
             [8, false],
             [9, true],
+            [11, false],
+            [12, false],
+            [13, false],
+            [14, false],
         ]);
     });
 
