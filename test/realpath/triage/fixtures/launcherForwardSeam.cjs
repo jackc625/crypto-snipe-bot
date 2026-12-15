@@ -24,7 +24,6 @@
 // require() of the bare package name gives the CommonJS one.
 
 const http = require('http');
-const path = require('path');
 
 function isLoopbackUrl(url) {
     try {
@@ -76,7 +75,9 @@ function install(base) {
     if (installed) throw new Error('launcherForwardSeam: installed twice');
     installed = true;
     const ethersCjs = require('ethers');
-    const ethersEsm = require(path.join(path.dirname(require.resolve('ethers')), '..', 'lib.esm', 'index.js'));
+    // The ES module builds the bot's import gets (same files, so the same module instances), by literal relative
+    // paths: neither package exports these subpaths, and the spawn-site gate refuses a computed require.
+    const ethersEsm = require('../../../../node_modules/ethers/lib.esm/index.js');
     if (ethersCjs.FetchRequest === ethersEsm.FetchRequest) throw new Error('launcherForwardSeam: one ethers copy is loaded, not the two the bot runs with');
     const own = ethersEsm.FetchRequest.createGetUrlFunc();
     const getUrl = async (req, signal) => {
@@ -94,7 +95,7 @@ function install(base) {
         };
     };
     for (const { FetchRequest } of [ethersEsm, ethersCjs]) FetchRequest.registerGetUrl(getUrl);
-    const axios = require(path.join(path.dirname(require.resolve('axios')), '..', '..', 'index.js')).default;
+    const axios = require('../../../../node_modules/axios/index.js').default;
     const ownAdapter = axios.defaults.adapter;
     axios.defaults.adapter = async (config) => {
         const url = config.url ?? '';
