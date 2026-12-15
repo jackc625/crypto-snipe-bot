@@ -6,11 +6,12 @@
 // (no config, DB, notifier, logger or bot); a source test enforces that. Early refusals write
 // to stderr directly because the logger must not load before the lock.
 //
-// Run with `npm start` (`node src/main.ts`). preflight, pause and resume do not take the
+// Run with Node 26's node.exe on src/main.ts (docs/operations/going-live.md section 8; not npm start,
+// whose prompt can return while the bot is still stopping). preflight, pause and resume do not take the
 // lock and work while it is held.
 //
 // Phase 24 plan 24-13 (AUD-BUY-001, OD-26, D-24): a deliberate buy is a one-shot instruction on the
-// command line, `npm start -- --deliberate-buy --chain eth --token <0x…> --amount <eth>`, parsed here
+// command line, `node.exe src/main.ts --deliberate-buy --chain eth --token <0x…> --amount <eth>`, parsed here
 // with node:util parseArgs (strict: an unknown flag or a stray argument refuses), checked (the chain
 // enabled, the token a valid address, the amount a positive decimal), and handed to startMultiChainBot
 // after the lock. It is never written to .env, config or the database, so a later plain start can never
@@ -61,7 +62,7 @@ export interface DeliberateBuyArgs {
 
 function badArgs(message: string): Error & { code: string } {
     const err = new Error(
-        `${message}. Usage: npm start -- --deliberate-buy --chain <enabled chain> --token <0x token address> --amount <native amount, e.g. 0.01>`,
+        `${message}. Usage: node.exe src/main.ts --deliberate-buy --chain <enabled chain> --token <0x token address> --amount <native amount, e.g. 0.01> (Node 26's node.exe by its full path, docs/operations/going-live.md section 10; not npm start)`,
     ) as Error & { code: string };
     err.code = 'MAIN_BAD_ARGS';
     return err;

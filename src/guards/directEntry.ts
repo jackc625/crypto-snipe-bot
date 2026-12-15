@@ -16,7 +16,8 @@
 import fs from 'fs';
 import path from 'path';
 
-const REFUSAL = 'Refusing to start: start the bot via src/main.ts (npm start), ' + 'which takes the single-instance process lock first (SAFE-04).\n';
+const REFUSAL =
+    "Refusing to start: start the bot with Node 26's node.exe on src/main.ts (docs/operations/going-live.md section 8; not npm start), which takes the single-instance process lock first (SAFE-04).\n";
 
 function canonical(file: string): string {
     let resolved = path.resolve(file);

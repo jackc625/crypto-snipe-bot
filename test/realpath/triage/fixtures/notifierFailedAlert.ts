@@ -39,7 +39,7 @@ function setupError(why: string): never {
 
 /** The probe texts of the markdown-400 mode: a bot alert holding a raw ethers v6 error message. */
 const MARKDOWN_PROBE_ALERT =
-    '*BOT STOPPED* after an unhandled error (missing revert data (action="call", data=null, reason=null, transaction={ "to": "0x0000000000000000000000000000000000000001" }, invocation=null, revert=null, code=CALL_EXCEPTION, version=6.16.0)). Positions on eth are now UNMONITORED: no exit monitor and no anti-rug until you restart the bot with npm start.';
+    '*BOT STOPPED* after an unhandled error (missing revert data (action="call", data=null, reason=null, transaction={ "to": "0x0000000000000000000000000000000000000001" }, invocation=null, revert=null, code=CALL_EXCEPTION, version=6.16.0)). Positions on eth are now UNMONITORED: no exit monitor and no anti-rug until you restart the bot with Node 26\'s node.exe on src/main.ts (going-live.md section 8; not npm start).';
 const MARKDOWN_PROBE_CTX_ALERT =
     '*[ANTI-RUG NOT ARMED]* eth — token 0x00000000000000000000000000000000000000aa (trade 1) has NO anti-rug protection: its LP baseline snapshot or registration failed (could not coalesce error (error={ "code": -32000, "message": "header not found" }, code=UNKNOWN_ERROR, version=6.16.0)). The exit monitor still runs; check the position.';
 
