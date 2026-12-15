@@ -11,13 +11,20 @@
 # printed is GATE_FAIL=<0|1> and the exit code is that value. Every step's name, command and exit code go
 # to <outdir>/steps.tsv and its output to <outdir>/<step>.log; no step is non-blocking.
 #
-# Steps, in order: node --version; tsc --noEmit -p tsconfig.json and dashboard/tsconfig.json; the full
-# railed suite (unit, integration, realpath) wrapped by scripts/verify-prod-untouched.ts --require-ledger
-# --expect-projects unit,integration,realpath --report <outdir>/vitest.json (the wrapper hashes data/ raw
-# bytes before and after the run and never opens it); check-recordings-compared --run-log on that run's log;
-# check-realpath-mocks; check-vi-mock-paths; check-signing-census and check-signing-census
-# --check-floor-history; check-commit-taxonomy; check.ts --stage triage; check.ts --stage phase24
-# --through-wave D, at W2 only, where the compiler changes (at W1 it is recorded with exit null); npm run
+# W1 (26-08) ran the CommonJS form of this script at 743b8a15: every tool under ts-node and a tsc loop over
+# tsconfig.json and dashboard/tsconfig.json. 26-12 moved it to the ES module toolchain: tools run as
+# `node <file>.ts` (Node's type stripping), npm run typecheck replaces the tsc loop, and npm run check:smoke
+# is a step. Running it with W1 now runs that new form; the W1 record is 26-08's.
+#
+# Steps, in order: node --version; npm run typecheck (TypeScript 7 on tsconfig.json and
+# dashboard/tsconfig.json, the TypeScript 6 alias on tsconfig.json); the full railed suite (unit,
+# integration, realpath) wrapped by scripts/verify-prod-untouched.ts --require-ledger --expect-projects
+# unit,integration,realpath --report <outdir>/vitest.json (the wrapper hashes data/ raw bytes before and after
+# the run and never opens it); check-recordings-compared --run-log on that run's log; check-realpath-mocks;
+# check-vi-mock-paths; check-signing-census and check-signing-census --check-floor-history;
+# check-commit-taxonomy; npm run check:smoke (real Node imports every entry point in a railed child);
+# check.ts --stage triage; at W2 the compiler check.ts loads (package `typescript`, the TypeScript 6 alias),
+# then check.ts --stage phase24 --through-wave D (at W1 both are recorded with exit null); npm run
 # format:check, npm run knip and npm run check:cycles, each only when package.json defines it (otherwise
 # recorded with exit null); finally git status --porcelain src scripts test dashboard contracts must be empty.
 #
@@ -77,7 +84,6 @@ if inside_repo "$OUT_REAL"; then usage_fail "<outdir> $OUT_REAL resolves inside 
 
 export PATH="$NODE_DIR:$PATH"
 cd "$REPO" || { echo "cannot cd to $REPO"; echo "GATE_FAIL=1"; exit 1; }
-TSN=node_modules/ts-node/dist/bin.js
 STARTED=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 HEAD_SHA=$(git rev-parse HEAD)
 : > "$OUT/steps.tsv"
@@ -101,43 +107,50 @@ step "node --version" "$OUT/node-version.log" node --version
 NODE_VERSION=$(tr -d '\r\n' < "$OUT/node-version.log")
 echo "  node $NODE_VERSION ($(command -v node))"
 
-echo "== build gate: tsc --noEmit x2"
-for c in tsconfig.json dashboard/tsconfig.json; do
-  step "tsc $c" "$OUT/tsc-$(echo "$c" | tr '/.' '__').log" node node_modules/typescript/bin/tsc --noEmit -p "$c"
-done
+echo "== build gate: npm run typecheck (TypeScript 7 root and dashboard, TypeScript 6 root)"
+step "npm run typecheck" "$OUT/typecheck.log" npm run typecheck
 
 echo "== test gate: full railed suite (unit, integration, realpath) under verify-prod-untouched"
 START=$(date +%s)
-step "full railed suite" "$OUT/vitest.log" node "$TSN" scripts/verify-prod-untouched.ts --require-ledger --expect-projects unit,integration,realpath --report "$OUT/vitest.json" -- node node_modules/vitest/vitest.mjs run --project unit --project integration --project realpath --reporter=verbose --reporter=json --outputFile.json="$OUT/vitest.json"
+step "full railed suite" "$OUT/vitest.log" node scripts/verify-prod-untouched.ts --require-ledger --expect-projects unit,integration,realpath --report "$OUT/vitest.json" -- node node_modules/vitest/vitest.mjs run --project unit --project integration --project realpath --reporter=verbose --reporter=json --outputFile.json="$OUT/vitest.json"
 echo "  wall $(( $(date +%s) - START ))s"
 grep -E "Test Files|Tests |Errors|Unhandled|verdict:" "$OUT/vitest.log" | tail -8
 
 echo "== recordings compared (AC-51): the run above, named by its own log"
-step "check-recordings-compared --run-log" "$OUT/recordings-compared.log" node "$TSN" scripts/check-recordings-compared.ts --run-log "$OUT/vitest.log"
+step "check-recordings-compared --run-log" "$OUT/recordings-compared.log" node scripts/check-recordings-compared.ts --run-log "$OUT/vitest.log"
 
 echo "== mock gates"
-step "check-realpath-mocks" "$OUT/realpath-mocks.log" node "$TSN" scripts/check-realpath-mocks.ts
-step "check-vi-mock-paths" "$OUT/vi-mock.log" node "$TSN" scripts/check-vi-mock-paths.ts
+step "check-realpath-mocks" "$OUT/realpath-mocks.log" node scripts/check-realpath-mocks.ts
+step "check-vi-mock-paths" "$OUT/vi-mock.log" node scripts/check-vi-mock-paths.ts
 
 echo "== signing census and its floor history"
-step "check-signing-census" "$OUT/census.log" node "$TSN" scripts/check-signing-census.ts
-step "check-signing-census --check-floor-history" "$OUT/census-floor-history.log" node "$TSN" scripts/check-signing-census.ts --check-floor-history
+step "check-signing-census" "$OUT/census.log" node scripts/check-signing-census.ts
+step "check-signing-census --check-floor-history" "$OUT/census-floor-history.log" node scripts/check-signing-census.ts --check-floor-history
 CENSUS=$(grep -E '^check-signing-census: [0-9]+ transaction-signing sites' "$OUT/census.log" | tail -1 | tr -d '\r')
 if [ -n "$CENSUS" ]; then echo "  $CENSUS"; else echo "  FAIL no census summary line in $OUT/census.log"; fail=1; fi
 grep -E '^check-signing-census --check-floor-history:' "$OUT/census-floor-history.log" | tail -1
 
 echo "== commit taxonomy"
-step "check-commit-taxonomy" "$OUT/commits.log" node "$TSN" scripts/check-commit-taxonomy.ts
+step "check-commit-taxonomy" "$OUT/commits.log" node scripts/check-commit-taxonomy.ts
+
+echo "== import smoke: real Node imports every entry point in its own railed child"
+step "npm run check:smoke" "$OUT/smoke.log" npm run check:smoke
+grep -E "^(import-smoke|PASS|FAIL)" "$OUT/smoke.log" | tail -3
 
 echo "== register"
-step "check.ts --stage triage" "$OUT/check-triage.log" node "$TSN" .planning/audit/tools/check.ts --stage triage
+step "check.ts --stage triage" "$OUT/check-triage.log" node .planning/audit/tools/check.ts --stage triage
 grep -E "^RESULT" "$OUT/check-triage.log"
+# The compiler check.ts loads: `typescript` resolved from check.ts's own folder (the TypeScript 6 alias).
+P24_TS_CMD="node -e <resolve typescript from .planning/audit/tools/check.ts; print package name, version, compiler version, path>"
 if [ "$WAVE" = W2 ]; then
-  step "check.ts --stage phase24 --through-wave D" "$OUT/check-phase24.log" node "$TSN" .planning/audit/tools/check.ts --stage phase24 --through-wave D
+  step "phase24 compiler" "$OUT/check-phase24-compiler.log" node -e "const {createRequire}=require('module');const r=createRequire(require('path').resolve('.planning/audit/tools/check.ts'));const p=r.resolve('typescript');const j=r('typescript/package.json');console.log('check.ts loads typescript: '+j.name+' '+j.version+', compiler '+r(p).version+', '+p)"
+  cat "$OUT/check-phase24-compiler.log"
+  step "check.ts --stage phase24 --through-wave D" "$OUT/check-phase24.log" node .planning/audit/tools/check.ts --stage phase24 --through-wave D
   grep -E "^RESULT" "$OUT/check-phase24.log"
 else
-  record "check.ts --stage phase24 --through-wave D (W2 only)" "node $TSN .planning/audit/tools/check.ts --stage phase24 --through-wave D" "-"
-  echo "  --   check.ts --stage phase24: runs at W2 only"
+  record "phase24 compiler (W2 only)" "$P24_TS_CMD" "-"
+  record "check.ts --stage phase24 --through-wave D (W2 only)" "node .planning/audit/tools/check.ts --stage phase24 --through-wave D" "-"
+  echo "  --   check.ts --stage phase24 and its compiler: run at W2 only"
 fi
 
 echo "== format, knip and cycles (each once its package.json script exists)"
