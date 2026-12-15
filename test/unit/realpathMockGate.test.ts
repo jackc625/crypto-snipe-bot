@@ -70,7 +70,7 @@ describe('AC-02 real-path mock-list gate', () => {
                 const file = path.join(dir, `${c.id}.config.ts`);
                 fs.writeFileSync(file, configSelfTestSource(c));
                 expect(
-                    checkVitestConfig(file).problems.map((p) => p.kind),
+                    checkVitestConfig(file, c.project).problems.map((p) => p.kind),
                     c.id,
                 ).toEqual(c.expect);
             }
@@ -208,6 +208,22 @@ describe('AC-02 real-path mock-list gate', () => {
             const scan = scanRealpathTree(REALPATH_ROOT, REALPATH_CONFIG);
             expect(scan.cfg.problems).toEqual([]);
             expect(scan.cfg.setupFiles.map((f) => posix(path.relative(REPO_ROOT, f)))).toEqual(['test/rails/setup.cjs', 'test/realpath/harness/setup.ts']);
+            // Plan 26-11: the seeded-dashboard config is checked with it, and is clean too.
+            expect(
+                scan.companions.map((c) => [
+                    posix(path.relative(REPO_ROOT, c.file)),
+                    c.project,
+                    c.cfg.problems,
+                    c.cfg.setupFiles.map((f) => posix(path.relative(REPO_ROOT, f))),
+                ]),
+            ).toEqual([
+                [
+                    'test/realpath/operator/vitest.seeded-dashboard.config.ts',
+                    'realpath-seeded-dashboard',
+                    [],
+                    ['test/rails/setup.cjs', 'test/realpath/harness/setup.ts'],
+                ],
+            ]);
             const reached = scan.files.map((f) => posix(path.relative(REPO_ROOT, f)));
             for (const f of ['test/rails/setup.cjs', 'test/rails/spawnRailedChild.ts', 'test/helpers/sourceGraph.ts']) expect(reached, f).toContain(f);
             expect(

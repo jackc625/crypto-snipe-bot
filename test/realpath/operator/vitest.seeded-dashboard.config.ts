@@ -16,13 +16,14 @@ import { defineConfig } from 'vitest/config';
 const root = path.resolve(import.meta.dirname, '../../..');
 
 export default defineConfig({
-    root,
+    // Written out (not the shorthand): scripts/check-realpath-mocks.ts reads this config as plain key: value pairs (plan 26-11).
+    root: root,
     envDir: false,
     test: {
         projects: [
             {
                 extends: true,
-                root,
+                root: root,
                 test: {
                     name: 'realpath-seeded-dashboard',
                     include: ['test/realpath/operator/seededDashboard.serve.ts'],

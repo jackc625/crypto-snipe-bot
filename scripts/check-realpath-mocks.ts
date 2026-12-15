@@ -69,6 +69,9 @@
 //                       a non-literal setupFiles entry, a project defined in another file, a missing
 //                       setup file, no realpath project): fail closed.
 // With --root and no --config the config is not read (the self-test's temp folders).
+// When the config is this repository's vitest.config.ts, its companion configs are read the same way
+// (plan 26-11): test/realpath/operator/vitest.seeded-dashboard.config.ts runs a realpath-harness file in
+// its own project, realpath-seeded-dashboard, so an alias there would swap a bot module for that run.
 //
 // Behavior:
 //   - No violations                                 -> summary line, exit 0
@@ -133,6 +136,25 @@ export interface RealpathScan {
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const DEFAULT_ROOT = path.join(REPO_ROOT, 'test', 'realpath');
 const DEFAULT_CONFIG = path.join(REPO_ROOT, 'vitest.config.ts');
+
+/** A Vitest config, the name of the project in it that runs real-path code, and the folder its setupFiles are relative to. */
+export interface ConfigRef {
+    file: string;
+    project: string;
+    /** Vitest resolves setupFiles from the project root; a config that sets root to another folder names that folder here. */
+    setupBase: string;
+}
+
+/** Configs checked with DEFAULT_CONFIG (plan 26-11): each runs a file under the real-path harness in its own project. */
+const COMPANION_CONFIGS: readonly ConfigRef[] = Object.freeze([
+    // It sets root to the repository root, so its setupFiles are relative to that. A different root would leave
+    // them "not a file" here (config-unreadable), never silently unread.
+    {
+        file: path.join(REPO_ROOT, 'test', 'realpath', 'operator', 'vitest.seeded-dashboard.config.ts'),
+        project: 'realpath-seeded-dashboard',
+        setupBase: REPO_ROOT,
+    },
+]);
 const SOURCE_EXTENSIONS = new Set(['.ts', '.mts', '.cts', '.tsx', '.js', '.mjs', '.cjs']);
 const FREE_VI_NAMES = ['vi', 'vitest'];
 const VI_EXPORTS = new Set(['vi', 'vitest']);
@@ -532,11 +554,11 @@ export interface ConfigCheck {
     problems: RealpathViolation[];
 }
 
-/** WR-26: read the realpath project out of a Vitest config as an AST (never by loading it). */
-export function checkVitestConfig(configFile: string): ConfigCheck {
+/** WR-26: read the realpath project (or the project named `projectName`) out of a Vitest config as an AST (never by loading it). */
+export function checkVitestConfig(configFile: string, projectName: string = 'realpath', setupBase?: string): ConfigCheck {
     const file = path.resolve(configFile);
     const sf = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, scriptKindOf(file));
-    const dir = path.dirname(file);
+    const dir = setupBase ?? path.dirname(file);
     const problems: RealpathViolation[] = [];
     const setupFiles: string[] = [];
     const add = (n: ts.Node, kind: RealpathViolationKind, detail: string): void => {
@@ -622,7 +644,7 @@ export function checkVitestConfig(configFile: string): ConfigCheck {
             add(el, 'config-unreadable', 'a project has no literal test.name');
             continue;
         }
-        if (name.text !== 'realpath') continue;
+        if (name.text !== projectName) continue;
         found += 1;
         const ext = p.get('extends');
         if (ext && ext.kind !== ts.SyntaxKind.TrueKeyword && ext.kind !== ts.SyntaxKind.FalseKeyword)
@@ -639,7 +661,7 @@ export function checkVitestConfig(configFile: string): ConfigCheck {
         if (tp?.has('alias')) add(tp.get('alias')!, 'config-alias', 'test.alias on the realpath project can swap a bot module');
         if (tp?.has('setupFiles')) readSetup(tp.get('setupFiles')!, 'the realpath test.setupFiles');
     }
-    if (found !== 1) add(projects, 'config-unreadable', `expected exactly one project named realpath, found ${found}`);
+    if (found !== 1) add(projects, 'config-unreadable', `expected exactly one project named ${projectName}, found ${found}`);
     return { setupFiles, problems };
 }
 
@@ -676,11 +698,19 @@ export interface TreeScan {
     /** The tree's own source files. */
     rootFiles: string[];
     cfg: ConfigCheck;
+    /** The companion configs checked with it (COMPANION_CONFIGS when configFile is this repository's vitest.config.ts). */
+    companions: Array<ConfigRef & { cfg: ConfigCheck }>;
     /** Every file scanned: the root files, the setup files and the modules they reach (collectReachedFiles). */
     files: string[];
     result: RealpathScan;
-    /** The config's problems, then the files' violations. */
+    /** The config's problems, the companion configs' problems, then the files' violations. */
     violations: RealpathViolation[];
+}
+
+function sameFile(a: string, b: string): boolean {
+    const x = path.resolve(a);
+    const y = path.resolve(b);
+    return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
 }
 
 /**
@@ -694,12 +724,17 @@ export function scanRealpathTree(root: string, configFile?: string): TreeScan {
     if (rootFiles.length === 0) throw new Error(`no source files under ${root}; the scan checked nothing`);
     if (configFile !== undefined && !fs.existsSync(configFile)) throw new Error(`config ${configFile} is not a file`);
     const cfg: ConfigCheck = configFile !== undefined ? checkVitestConfig(configFile) : { setupFiles: [], problems: [] };
+    const companionRefs = configFile !== undefined && sameFile(configFile, DEFAULT_CONFIG) ? COMPANION_CONFIGS : [];
+    for (const c of companionRefs) if (!fs.existsSync(c.file)) throw new Error(`companion config ${c.file} is not a file`);
+    const companions = companionRefs.map((c) => ({ ...c, cfg: checkVitestConfig(c.file, c.project, c.setupBase) }));
+    const setupFiles = [...new Set([...cfg.setupFiles, ...companions.flatMap((c) => c.cfg.setupFiles)])];
     const allow = loadAllowList();
     const parsed: ParsedSources = new Map();
-    const files = collectReachedFiles([...rootFiles, ...cfg.setupFiles], allow.options, parsed);
+    const files = collectReachedFiles([...rootFiles, ...setupFiles], allow.options, parsed);
     const result = checkRealpathMocks(files, allow, parsed);
     if (result.viUses === 0) throw new Error(`no use of vi found under ${root}; the scan checked nothing`);
-    return { root, configFile, rootFiles, cfg, files, result, violations: [...cfg.problems, ...result.violations] };
+    const violations = [...cfg.problems, ...companions.flatMap((c) => c.cfg.problems), ...result.violations];
+    return { root, configFile, rootFiles, cfg, companions, files, result, violations };
 }
 
 /** Print a scan's violations and its summary line; the exit code (0 clean, 1 with violations). */
@@ -709,9 +744,15 @@ export function reportTreeScan(scan: TreeScan, io: Io): number {
         io.out(`${rel}:${v.line} ${v.kind} ${v.code} -- ${v.detail}`);
     }
     const reached = scan.files.length - scan.rootFiles.length;
+    const companionNote = scan.companions
+        .map(
+            (c) =>
+                `, config ${path.relative(REPO_ROOT, c.file).split(path.sep).join('/')} (project ${c.project}) checked (${c.cfg.setupFiles.length} setup files)`,
+        )
+        .join('');
     const cfgNote =
         scan.configFile !== undefined
-            ? `, realpath config ${path.relative(REPO_ROOT, scan.configFile).split(path.sep).join('/')} checked (${scan.cfg.setupFiles.length} setup files)`
+            ? `${companionNote}, realpath config ${path.relative(REPO_ROOT, scan.configFile).split(path.sep).join('/')} checked (${scan.cfg.setupFiles.length} setup files)`
             : ', no config read';
     io.out(
         `check-realpath-mocks: ${scan.result.viUses} vi uses (${scan.result.mockCalls} mock calls) checked in ${scan.result.files} files (${reached} reached from outside the root)${cfgNote}, ${scan.violations.length} violations`,
@@ -861,6 +902,8 @@ export function selfTestCases(): SelfTestCase[] {
 interface ConfigSelfTestCase {
     id: string;
     what: string;
+    /** The project the case's config holds and the check reads; 'realpath' when absent. */
+    project?: string;
     /** The realpath project's keys beside its test key, as source text. */
     projectKeys: string;
     /** Expected problem kinds, in order; [] means the config must pass. */
@@ -878,6 +921,14 @@ export function configSelfTestCases(): ConfigSelfTestCase[] {
             expect: ['config-alias'],
         },
         {
+            id: 'config-seeded-dashboard-alias-refused',
+            what: "the same alias on the seeded-dashboard config's project is refused as on the realpath project (plan 26-11)",
+            project: 'realpath-seeded-dashboard',
+            projectKeys:
+                "extends: true, resolve: { alias: [{ find: /^ethers$/, replacement: path.resolve(import.meta.dirname, 'node_modules/ethers/lib.commonjs/index.js') }] },",
+            expect: ['config-alias'],
+        },
+        {
             id: 'config-empty-alias-refused',
             what: 'an alias key is refused whatever it holds, and so is any other resolve key',
             projectKeys: "extends: true, resolve: { alias: [], conditions: ['require'] },",
@@ -888,7 +939,7 @@ export function configSelfTestCases(): ConfigSelfTestCase[] {
 
 /** One case's config file, as vitest.config.ts is laid out. */
 export function configSelfTestSource(c: ConfigSelfTestCase): string {
-    return `import path from 'path';\nimport { defineConfig } from 'vitest/config';\nexport default defineConfig({\n    test: { projects: [{ ${c.projectKeys} test: { name: 'realpath', include: ['test/realpath/**/*.test.ts'] } }] },\n});\n`;
+    return `import path from 'path';\nimport { defineConfig } from 'vitest/config';\nexport default defineConfig({\n    test: { projects: [{ ${c.projectKeys} test: { name: '${c.project ?? 'realpath'}', include: ['test/realpath/**/*.test.ts'] } }] },\n});\n`;
 }
 
 function runSelfTest(io: Io): number {
@@ -919,7 +970,7 @@ function runSelfTest(io: Io): number {
             fs.writeFileSync(file, configSelfTestSource(c));
             judge(
                 c,
-                checkVitestConfig(file).problems.map((p) => p.kind),
+                checkVitestConfig(file, c.project).problems.map((p) => p.kind),
             );
         }
         // An empty folder checks nothing, so it exits 2, never 0.
