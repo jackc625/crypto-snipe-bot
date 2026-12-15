@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 26
 current_phase_name: Toolchain & ESM
 status: executing
-stopped_at: Completed 26-12-PLAN.md
-last_updated: "2026-12-15T00:59:02.388Z"
+stopped_at: Completed 26-14-PLAN.md
+last_updated: "2026-12-15T01:09:51.649Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 26 execution started
-state_head: 642a2b648276b664214f797f1cbd281c2a9d170b
+state_head: c8e35b778fe3462065118dc19a468c1e807d140d
 progress:
   total_phases: 11
   completed_phases: 4
   total_plans: 135
-  completed_plans: 131
+  completed_plans: 132
   percent: 36
 ---
 
@@ -257,11 +257,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 26 P10 | 16min | 2 tasks | 29 files |
 | Phase 26 P11 | 26min | 3 tasks | 37 files |
 | Phase 26 P12 | 22min | 2 tasks | 1 files |
+| Phase 26 P14 | 4min | 1 tasks | 4 files |
 
 ## Session
 
-**Last session:** 2026-12-15T00:59:01.281Z
-**Stopped at:** Completed 26-12-PLAN.md
+**Last session:** 2026-12-15T01:09:50.594Z
+**Stopped at:** Completed 26-14-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -430,6 +431,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 26]: 26-11: check:realpath-mocks reads the seeded-dashboard config as a companion of vitest.config.ts (project realpath-seeded-dashboard, setupFiles from the repo root); the config writes root: root
 - [Phase 26]: 26-12: the wave gate resolves typescript from check.ts's folder and records it as a step before the phase24 check (check.ts prints no compiler version); W2 used @typescript/typescript6 6.0.2, compiler 6.0.3
 - [Phase 26]: 26-12: hardhat compile was also run with --force through the rails because the plain run said Nothing to compile; the rebuilt artifacts and typings were byte-identical
+- [Phase 26]: 26-14: OD-4, OD-5 and the OD-23 target are recorded as ruled in the ROADMAP Operator Decision Index, each naming its decision, with no card files (D-19); 26-SPEC carries a note beside each text D-03..D-19 amend, the D-06/D-07 notes conditional on the Ctrl+C proof
+- [Phase 26]: 26-14: REQUIREMENTS TOOL-03 and TOOL-F1 name typescript-eslint issue #10940 (D-15); 25-REVIEW IN-33 is fixed for the root by 26-09 (9137b77c) and re-owned to Phase 30 for contracts/
 
 ### Blockers
 None
