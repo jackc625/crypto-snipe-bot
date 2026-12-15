@@ -41,7 +41,7 @@ import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRa
 import { harnessState } from '../harness/chain.ts';
 import { knownBug } from '../harness/knownBug.ts';
 
-// One railed child that loads ts-node, the env loader, the logger and src/config. The explicit limit is headroom for a child
+// One railed node child that loads the env loader, the logger and src/config. The explicit limit is headroom for a child
 // process on a loaded machine (measured times are in the plan summary).
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 120_000;

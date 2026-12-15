@@ -67,7 +67,7 @@ import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSche
 import { harnessState } from '../harness/chain.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 
-// Each test starts one railed child that loads ts-node. The explicit limit is headroom for a child
+// Each test starts one railed node child. The explicit limit is headroom for a child
 // process on a loaded machine (measured times are in the plan summary).
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 120_000;

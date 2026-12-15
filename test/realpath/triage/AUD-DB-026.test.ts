@@ -40,7 +40,7 @@ import { fixedBug } from '../harness/fixedBug.ts';
 import { applyV4Schema } from '../migrations/fixtures/v4Schema.ts';
 import { describeRun, expectRailedLoopbackOnly, mainPlusWalHash, newCaseId, seedDatabase, tempFolder } from './fixtures/childCase.ts';
 
-// One railed child per case that loads ts-node and the preflight graph (headroom for a loaded
+// One railed node child per case that loads the preflight graph (headroom for a loaded
 // machine; measured times in the SUMMARY).
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 120_000;

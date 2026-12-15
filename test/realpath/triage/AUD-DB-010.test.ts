@@ -26,7 +26,7 @@ import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRa
 import { fixedBug } from '../harness/fixedBug.ts';
 import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, seedDatabase, tempFolder } from './fixtures/childCase.ts';
 
-// Two railed children that load ts-node and the preflight graph (headroom for a loaded machine;
+// Two railed node children that load the preflight graph (headroom for a loaded machine;
 // measured times in the SUMMARY).
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 240_000;

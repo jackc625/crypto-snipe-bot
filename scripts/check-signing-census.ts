@@ -161,10 +161,12 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as cp from 'child_process';
-// The default import is the real fs module object (the namespace import above is an esModuleInterop copy with
-// getter-only bindings). The flag-7 self-test wraps its read functions to record every path
-// the census opens; TypeScript's ts.sys reads through this same object.
+// The default import is the real fs module object. The flag-7 self-test wraps its read functions to
+// record every path the census opens: TypeScript's ts.sys reads through this same object, and
+// syncBuiltinESMExports() carries each wrap (and its removal) to the ES module namespace above, which
+// this file's own reads go through.
 import fsModule from 'fs';
+import { syncBuiltinESMExports } from 'module';
 
 /** A bad argument or an environment the gate cannot run in. Exit 2. */
 class UsageError extends Error {}
@@ -2917,6 +2919,7 @@ function caseFlag7(): CaseOutcome {
             return (orig as (...x: unknown[]) => unknown).apply(this, args);
         };
     }
+    syncBuiltinESMExports();
     let outcome: CaseOutcome;
     try {
         let res: ReturnType<typeof gateOnRoot>;
@@ -2924,6 +2927,7 @@ function caseFlag7(): CaseOutcome {
             res = gateOnRoot(dir);
         } finally {
             for (const [n, f] of saved) mod[n] = f;
+            syncBuiltinESMExports();
         }
         const protectedHits = [...new Set(touched.filter((p) => isProtectedPath(dir, p)).map((p) => posix(path.relative(dir, path.resolve(dir, p)))))];
         const sawSources = ['src/locked.ts', 'scripts/tool.ts', EXCEPTIONS_REL].every((rel) =>

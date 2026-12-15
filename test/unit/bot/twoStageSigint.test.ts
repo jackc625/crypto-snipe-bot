@@ -177,12 +177,9 @@ describe('Two-stage SIGINT — single force-exit path (Test 4)', () => {
 
             // First SIGINT: the graceful cleanup runs (it closes the API server the
             // boot started first) and exactly one grace force-exit timer is armed.
-            // The first signal forces no exit. In a Vitest worker the cleanup then
-            // stops at its `require('./utils/db')`, which Node's own require cannot
-            // resolve to a .ts file (ts-node does in production), and the error is
-            // caught and logged by the handler: the parked or failed cleanup the
-            // grace timer exists for. A cleanup that did complete would exit 0,
-            // which the filter below allows.
+            // The first signal forces no exit. A cleanup that parks or fails is what
+            // the grace timer exists for; a cleanup that completes exits 0, which the
+            // filter below allows.
             // Plan 24-19 Task 10 (AUD-DASH-003): the cleanup also clears the boot's dry-run outcome
             // interval, one timer, so the count after the first signal is the count before it minus that
             // interval plus the one grace timer.

@@ -31,7 +31,7 @@ import { fixedBug } from '../harness/fixedBug.ts';
 import { describeRun, expectRailedLoopbackOnly, newCaseId } from './fixtures/childCase.ts';
 
 const FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'ratifiesFormsChild.ts');
-// About 40 git calls plus ts-node start-up: a few seconds alone, more under the full parallel run.
+// About 40 git calls plus node start-up: a few seconds alone, more under the full parallel run.
 const CHILD_TIMEOUT_MS = 120_000;
 const TEST_TIMEOUT_MS = 130_000;
 

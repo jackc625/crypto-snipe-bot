@@ -32,7 +32,7 @@ import { REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, tempFolder } from './fixtures/childCase.ts';
 
-// ts-node start-up of the gate and its taxonomy import, plus one git call: a few seconds alone,
+// Node start-up of the gate and its taxonomy import, plus one git call: a few seconds alone,
 // more under the full parallel run.
 const CHILD_TIMEOUT_MS = 90_000;
 const TEST_TIMEOUT_MS = 100_000;

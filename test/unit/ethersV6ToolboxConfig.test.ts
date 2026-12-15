@@ -14,6 +14,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import ts from 'typescript';
 
 const ROOT = join(import.meta.dirname, '..', '..');
 
@@ -81,7 +82,9 @@ describe('ETH6-04: Hardhat v6 toolbox configuration is valid', () => {
             expect(depNames(manifest), manifest).not.toContain('ethereum-waffle');
         });
 
-        it('eslint 9 and typescript-eslint are installed', () => {
+        // Phase 26 (D-18, D-03): ESLint 10, and both pinned to an exact version, since typescript-eslint's
+        // strict presets are not stable under semver.
+        it('eslint 10 and typescript-eslint 8 are installed at exact versions', () => {
             const pkg = readJson('package.json') as {
                 devDependencies?: Record<string, string>;
             };
@@ -89,10 +92,10 @@ describe('ETH6-04: Hardhat v6 toolbox configuration is valid', () => {
             const tsEslintVersion = pkg.devDependencies?.['typescript-eslint'];
 
             expect(eslintVersion).toBeDefined();
-            expect(eslintVersion).toMatch(/^[\^~]?9\./);
+            expect(eslintVersion).toMatch(/^10\.\d+\.\d+$/);
 
             expect(tsEslintVersion).toBeDefined();
-            expect(tsEslintVersion).toMatch(/^[\^~]?8\./);
+            expect(tsEslintVersion).toMatch(/^8\.\d+\.\d+$/);
         });
     });
 
@@ -128,7 +131,10 @@ describe('ETH6-04: Hardhat v6 toolbox configuration is valid', () => {
 
     describe('tsconfig.json — ES2022 target for BigInt support', () => {
         it('targets ES2022', () => {
-            const tsconfig = readJson('tsconfig.json') as {
+            // tsconfig.json carries comments (Phase 26, D-16), so it is read as TypeScript reads it.
+            const parsed = ts.readConfigFile(join(ROOT, 'tsconfig.json'), (p) => ts.sys.readFile(p));
+            expect(parsed.error).toBeUndefined();
+            const tsconfig = parsed.config as {
                 compilerOptions?: { target?: string };
             };
             expect(tsconfig.compilerOptions?.target).toBe('ES2022');

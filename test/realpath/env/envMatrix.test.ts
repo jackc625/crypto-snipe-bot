@@ -713,8 +713,8 @@ describe('env matrix (CHAR-03: AC-27, AC-28, AC-29, Amendment A-1)', () => {
         );
     });
 
-    // Five children in sequence, each ts-node on the env loader and the config module (about 2 s each). Measured
-    // 2026-11-12: 6.9 to 9.0 s alone, 26.7 s under the full parallel run, of the 120 s the plan sets
+    // Five children in sequence, each a node child on the env loader and the config module. Measured on
+    // 2026-11-12, before Phase 26, about 2 s each: 6.9 to 9.0 s alone, 26.7 s under the full parallel run, of the 120 s the plan sets
     // (each child may take up to 110 s before spawnRailedChild stops it).
     it('VITEST: its five values, each in a railed child whose only reachable .env is a fake one in a temp cwd', { timeout: 120_000 }, () => {
         const cases: Record<string, unknown> = {};

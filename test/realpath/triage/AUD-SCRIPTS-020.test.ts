@@ -77,7 +77,7 @@ const REAL_SET_TIMEOUT: (cb: () => void, ms: number) => unknown = globalThis.set
 const REAL_DATE_NOW: () => number = Date.now;
 const realSleep = (ms: number): Promise<void> => new Promise<void>((resolve) => REAL_SET_TIMEOUT(resolve, ms));
 
-// The script (one ts-node child) plus backup-state.ts twice (build and verify, each a ts-node child
+// The script (one node child) plus backup-state.ts twice (build and verify, each a node child
 // running git and tar): the times dbUpgrade.test.ts measured, with headroom; a claim runs up to two.
 const CHILD_TIMEOUT_MS = 200_000;
 const HOLDER_START_MS = 90_000;

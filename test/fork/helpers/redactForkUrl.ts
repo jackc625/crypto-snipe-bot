@@ -22,7 +22,7 @@
 // unexpected source) is removed too, so a call with no URL still redacts.
 //
 // Like its sibling forkRpcUrl.ts this file has NO runtime imports, so it loads anywhere (the Vitest
-// main process, a fork worker, a plain ts-node script) without pulling in Hardhat or ethers.
+// main process, a fork worker, a script run with plain node) without pulling in Hardhat or ethers.
 
 const MARK = '<redacted-fork-url>';
 

@@ -5,9 +5,9 @@
 // {pause,resume}) using DASHBOARD_API_KEY from .env. Both scripts NEVER log the
 // apiKey value (T-20-05 mitigation — verified via static grep).
 //
-// Test strategy: hybrid (subprocess spawning ts-node is too slow on Windows
-// to run 5 of them within a single test file's 15s vitest budget — each cold
-// ts-node startup is ~2-4s)
+// Test strategy: hybrid (written before Phase 26, when each child took ~2-4s
+// to start on Windows, too slow to run 5 of them within a single test file's 15s
+// vitest budget)
 //
 //   * Tests 1, 2, 5: in-process simulation — stand up the production /api/auth/
 //     login + /api/controls/{pause,resume} surface against an ephemeral express
@@ -247,7 +247,7 @@ describe('npm run pause / resume CLI HTTP flow (OPS-LIVE-11)', () => {
 
 // ---------------------------------------------------------------------------
 // Test 4: subprocess spawn — only ONE subprocess, fast path (immediate exit
-// on missing env so ts-node startup is the only overhead).
+// on missing env so node startup is the only overhead).
 // ---------------------------------------------------------------------------
 
 describe('npm run pause CLI subprocess invariants (OPS-LIVE-11)', () => {

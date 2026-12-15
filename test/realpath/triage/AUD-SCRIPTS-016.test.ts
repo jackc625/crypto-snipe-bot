@@ -46,7 +46,7 @@ import { sentinelWalletAddress, withSentinelWalletMutex } from '../harness/senti
 import { fixedBug } from '../harness/fixedBug.ts';
 import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, tempFolder } from './fixtures/childCase.ts';
 
-// The script (one ts-node child) plus backup-state.ts twice (build and verify, each a ts-node child
+// The script (one node child) plus backup-state.ts twice (build and verify, each a node child
 // running git and tar): the times dbUpgrade.test.ts measured, with headroom.
 const CHILD_TIMEOUT_MS = 200_000;
 const TEST_TIMEOUT_MS = 240_000;

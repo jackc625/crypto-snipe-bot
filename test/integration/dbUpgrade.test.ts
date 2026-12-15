@@ -30,8 +30,8 @@ import { sentinelWalletAddress, withSentinelWalletMutex } from '../realpath/harn
 import { applyV4Schema } from '../realpath/migrations/fixtures/v4Schema.ts';
 import { CHAIN1_JOURNAL_REL, makeTempRepo } from './fixtures/tempRepo.ts';
 
-// Each case runs the script (one ts-node child) and, when it backs up, backup-state.ts twice more
-// (build and verify, each a ts-node child running git and tar); measured times are in the SUMMARY.
+// Each case runs the script (one node child) and, when it backs up, backup-state.ts twice more
+// (build and verify, each a node child running git and tar); measured times are in the SUMMARY.
 const CASE_TIMEOUT_MS = 240_000;
 const CHILD_TIMEOUT_MS = 200_000;
 const UPGRADE_CHILD = path.join(REPO_ROOT, 'test', 'integration', 'fixtures', 'dbUpgradeChild.ts');

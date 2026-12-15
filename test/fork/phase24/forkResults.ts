@@ -23,7 +23,7 @@
 // builds a provider from it; every read and transaction goes to the local Hardhat node, whose own
 // archive fetches happen in the Hardhat child (the no-run ledger, UFV-04), not in a test worker.
 //
-// No runtime import from vitest (type imports only), so scripts and a ts-node pre-flight can load
+// No runtime import from vitest (type imports only), so scripts and a plain-node pre-flight can load
 // this module outside a test run (Task 9).
 
 import * as fs from 'fs';

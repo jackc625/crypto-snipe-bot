@@ -8,10 +8,8 @@
 // fork globalSetup test/fork/setup.ts, which starts Hardhat. Phase 22 runs no Hardhat command
 // (AC-08). The only globalSetup is the rail-ledger run record.
 //
-// Run (wrapped, with a dead loopback marker as the fork URL; nothing connects to it):
-//   ETH_FORK_RPC_URL=http://127.0.0.1:9/rehearsal-marker node node_modules/ts-node/dist/bin.js \
-//     scripts/verify-prod-untouched.ts --manifest <M> --require-ledger --expect-projects fork-rehearsal -- \
-//     node node_modules/vitest/vitest.mjs run --config test/rails/vitest.fork-rehearsal.config.ts
+// Run (wrapped, with a dead loopback marker as the fork URL; nothing connects to it), one line:
+//   ETH_FORK_RPC_URL=http://127.0.0.1:9/rehearsal-marker node scripts/verify-prod-untouched.ts --manifest <M> --require-ledger --expect-projects fork-rehearsal -- node node_modules/vitest/vitest.mjs run --config test/rails/vitest.fork-rehearsal.config.ts
 
 import { defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';

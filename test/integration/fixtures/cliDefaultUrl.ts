@@ -21,7 +21,7 @@ import { spawnRailedChildAsync } from '../../rails/spawnRailedChild.ts';
 
 export type CliScript = 'pause.ts' | 'resume.ts';
 
-// Each child is one cold transpile-only ts-node start (0.4 to 1.0 s alone); the limits leave room
+// Each child is one cold node start of a TypeScript script (under 1 s alone); the limits leave room
 // for the full parallel run.
 const CLI_CHILD_LIMIT_MS = 110_000;
 export const CLI_TEST_TIMEOUT_MS = 120_000;
@@ -31,7 +31,7 @@ export interface CliRun {
     output: string;
 }
 
-/** Run one CLI script as a railed child (ts-node transpile-only), both output streams joined. */
+/** Run one CLI script as a railed child (node <script>.ts), both output streams joined. */
 export function runCliScript(script: CliScript, envOverrides: Record<string, string>, extraArgs: string[] = []): Promise<CliRun> {
     const child = spawnRailedChildAsync(process.execPath, [`scripts/${script}`, ...extraArgs], {
         envOverrides,
