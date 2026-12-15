@@ -22,10 +22,10 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-10 at the Phase 25 transition; Phase 24's requirements backfilled there, since PROJECT.md was not evolved at the Phase 24 close)
+See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 
 **Core value:** Reliably detect, validate, and profitably snipe new token listings across multiple EVM chains with proper risk management — never lose money to preventable bugs, race conditions, or security flaws.
-**Current focus:** Phase 26 — Toolchain & ESM
+**Current focus:** Phase 27 — Domain Restructure & Runtime Seams
 
 ## Current Position
 
@@ -270,7 +270,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 
 ## Session
 
-**Last session:** 2026-12-15T03:09:35.173Z
+**Last session:** 2026-12-15T04:35:42.000Z
 **Stopped at:** Phase 26 complete, ready to plan Phase 27
 **Resume file:** None
 
@@ -371,5 +371,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 26]: 26-16: AC-04/AC-44 pass on the ESM bot: operator fork run 2026-12-15 had 65 passed + 1 labelled skip = 66, the static count, verdict untouched; the skip is honeypotChecker's unpinned V3 fixture (AUD-TESTI-021, Phase 28); the 7 production-sell-replay cases drive the real Flashbots strategy against the capture relay
 - [Phase 26]: 26-16: D-11 closed with no findings (no finding ID, no knownBug( added, 0 behavior: commits in Phase 26), so no operator batch and no W3 gate; AC-49 keeps test/unit/ci/actionPins.test.ts:104 (asserts CI has no ts-node, NAC-02)
 
+- [Phase 26]: phase gates 2026-12-15: 26-REVIEW (270 substantive files; 469 mechanical-only excluded) found 0 critical, 3 warning, 2 info, all fixed inline (26-REVIEW-FIX.md, 26-REVIEW-DISPOSITION.md 0 of 5 open). WR-03 went to the operator under D-11: ruling D-20 on card OD-79 "Fix now", RED 2ae9af56 then behavior(26-findings) ac5bc48d (alert, refusal and usage text name Node 26's node.exe on src/main.ts; no trading decision or recording changed). This supersedes the 26-16 line "0 behavior: commits". The W2 wave gate re-ran once at 8a213ee9 (GATE_FAIL=0, 2,709 passed, 158 recordings equal) as D-11's re-run and the regression gate; 26-VERIFICATION.md passed 11/11
+- [Phase 26]: 26-REVIEW IN-01 rest (singleton.test.ts's six 'as string' alias imports, harnessCapture's widened upsertExitState binding) is recorded for Phase 28 in 26 deferred-items.md under D-12; the action-pin and realpath-config gates were hardened (WR-01 any YAML uses form, WR-02 any root resolve key)
 ### Blockers
 None
