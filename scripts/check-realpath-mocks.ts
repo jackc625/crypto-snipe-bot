@@ -620,8 +620,13 @@ export function checkVitestConfig(configFile: string, projectName: string = 'rea
     const rootResolve = root.get('resolve');
     if (rootResolve) {
         const r = propsOf(rootResolve, 'the root resolve');
-        if (r?.has('alias'))
-            add(r.get('alias')!, 'config-alias', 'a root resolve.alias is inherited by the realpath project (extends: true) and can swap a bot module');
+        // Every root resolve key, as on the project: extends: true hands it to the realpath project (26-REVIEW WR-02).
+        for (const [k, v] of r ?? [])
+            add(
+                v,
+                'config-alias',
+                `a root resolve.${k} is inherited by the realpath project (extends: true) and changes which file a specifier loads; the project must load every module as production does`,
+            );
     }
     const rootTest = root.get('test');
     const rt = rootTest ? propsOf(rootTest, 'the root test') : null;
