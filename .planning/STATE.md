@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 26
 current_phase_name: Toolchain & ESM
 status: executing
-stopped_at: Completed 26-13-PLAN.md
-last_updated: "2026-12-15T01:25:09.319Z"
+stopped_at: Completed 26-15-PLAN.md
+last_updated: "2026-12-15T01:40:45.678Z"
 last_activity: 2026-12-14
 last_activity_desc: Phase 26 execution started
-state_head: ca34b31c610fb4ce585ee98c0760aaa5e2d63bca
+state_head: 757ba796459de5dbb809488dd6d67f323440721f
 progress:
   total_phases: 11
   completed_phases: 4
   total_plans: 135
-  completed_plans: 133
+  completed_plans: 134
   percent: 36
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-10 at the Phase 25 transition; Phase 
 ## Current Position
 
 Phase: 26 (Toolchain & ESM) — EXECUTING
-Plan: 15 of 16
+Plan: 16 of 16
 Status: Ready to execute
 Last activity: 2026-12-14 — Phase 26 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -259,11 +259,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 26 P12 | 22min | 2 tasks | 1 files |
 | Phase 26 P14 | 4min | 1 tasks | 4 files |
 | Phase 26 P13 | 22min | 3 tasks | 9 files |
+| Phase 26 P15 | 12 min | 2 tasks | 12 files |
 
 ## Session
 
-**Last session:** 2026-12-15T01:25:08.262Z
-**Stopped at:** Completed 26-13-PLAN.md
+**Last session:** 2026-12-15T01:40:44.616Z
+**Stopped at:** Completed 26-15-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -436,6 +437,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 26]: 26-14: REQUIREMENTS TOOL-03 and TOOL-F1 name typescript-eslint issue #10940 (D-15); 25-REVIEW IN-33 is fixed for the root by 26-09 (9137b77c) and re-owned to Phase 30 for contracts/
 - [Phase 26]: 26-13: Ctrl+C proof 2026-12-15: npm fails D-06 in Git Bash (prompt before EXITING); direct node passes in Git Bash and PowerShell; D-07 applies, D-08 not needed. Start and deliberate buy are Node 26 node.exe by full path on src/main.ts, one line per shell; stop is one Ctrl+C then wait for the prompt; npm start kept in package.json but not for real runs
 - [Phase 26]: 26-13: scripts/deliberate-buy.ts is no longer documented as an equivalent command; its own single-Ctrl+C stop was not part of the proof, so the docs name the direct-node line
+- [Phase 26]: 26-15: CI pins every action to a 40-hex commit SHA with its tag comment (checkout v7.0.1, setup-node v7.2.0, setup-python v7.1.0, paths-filter v4.0.3, all as the plan listed), npm run check:pins blocks any other form; the token is contents: read, with pull-requests: read only on detect-contract-changes
+- [Phase 26]: 26-15: ESLint 10 strictTypeChecked over src/, test/, scripts/ and dashboard/src with the OD-4 (D-09, unused directives reported as errors), OD-5 and D-10 exceptions only; npm run lint fails only on an unsound run; Phase 26 baseline 826 files, 8196 errors, 4 warnings, 0 fatal (26-LINT-BASELINE.json)
 
 ### Blockers
 None
