@@ -62,284 +62,50 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { EPOCH } from '../epoch.ts';
 import { registerSingleton } from '../singleton.ts';
 import { readEnvNumber } from '../../config/envNumber.ts';
-import { logger } from '../logger.ts';
-import { sendTelegramAlert } from '../notifier.ts';
+import {
+    type NonceLockLane,
+    NonceLockError,
+    type NonceLockOptions,
+    type NonceLockTicket,
+    type NonceTakeoverResult,
+    type NonceLockScope,
+    type Holder,
+    type RunHold,
+    type GrantState,
+    type TicketState,
+    RUN_HOLD_BOUND_KEY,
+    type WalletLock,
+} from './nonceLockTypes.ts';
+import {
+    log,
+    runTickets,
+    runOf,
+    promotedOp,
+    stuckWallets,
+    lockKey,
+    idsOf,
+    alertSafely,
+    abortedError,
+    notifyYieldListeners,
+    dropYieldListeners,
+    unqueue,
+    enqueue,
+    grantTo,
+} from './nonceLockQueue.ts';
+export { assertNonceLockBounds, NonceLockError } from './nonceLockTypes.ts';
+export type {
+    NonceLockLane,
+    NonceLockErrorCode,
+    NonceLockOptions,
+    NonceLockTicket,
+    NonceTakeoverGrant,
+    NonceTakeoverResult,
+    NonceLockScope,
+    StuckWalletMark,
+} from './nonceLockTypes.ts';
+export { markWalletStuck, clearWalletStuck, getStuckWallets } from './nonceLockQueue.ts';
 
 registerSingleton('nonceAuthority', import.meta.filename, EPOCH);
-
-const log = logger.child({ module: 'nonce-authority' });
-
-/** Which queue a waiter joins. The priority queue is served first; each queue in arrival order. */
-export type NonceLockLane = 'priority' | 'routine';
-
-export type NonceLockErrorCode = 'NONCE_LOCK_REENTRANT' | 'NONCE_LOCK_WAIT_TIMEOUT' | 'NONCE_LOCK_ABORTED' | 'NONCE_LOCK_PREEMPTED';
-
-/** The setting that bounds a wait in each lane (D-06; 24-FIX-PROTOCOL.md section 11). */
-const WAIT_BOUND_KEY: Readonly<Record<NonceLockLane, string>> = {
-    routine: 'NONCE_LOCK_WAIT_MS',
-    priority: 'NONCE_LOCK_PRIORITY_WAIT_MS',
-};
-
-/**
- * Reads both lock-wait bounds once, so a malformed value refuses boot (startMultiChainBot) instead of
- * failing the first contended signing op. Throws EnvNumberError naming the key, the value and the range.
- */
-export function assertNonceLockBounds(): void {
-    readEnvNumber(WAIT_BOUND_KEY.routine);
-    readEnvNumber(WAIT_BOUND_KEY.priority);
-}
-
-/** A typed nonce-lock failure (same shape as ProcessLockError in processLock.ts). */
-export class NonceLockError extends Error {
-    readonly code: NonceLockErrorCode;
-    /** AUD-TX-037 (D-257): the chain whose wallet lock this is (lowercased), or null when the raiser did not name it. */
-    readonly chain: string | null;
-    /** The wallet whose lock this is (lowercased). */
-    readonly wallet: string;
-    /** The op holding the lock when this error was raised, or null. */
-    readonly heldBy: string | null;
-    /** The op that asked for the lock. */
-    readonly requestedBy: string;
-
-    constructor(
-        code: NonceLockErrorCode,
-        message: string,
-        fields: { chain?: string; wallet: string; heldBy: string | null; requestedBy: string },
-        cause?: unknown,
-    ) {
-        super(message, cause === undefined ? undefined : { cause });
-        this.name = 'NonceLockError';
-        this.code = code;
-        this.chain = fields.chain ?? null;
-        this.wallet = fields.wallet;
-        this.heldBy = fields.heldBy;
-        this.requestedBy = fields.requestedBy;
-    }
-}
-
-/** Options of {@link withNonceLock}. */
-export interface NonceLockOptions {
-    /** Queue to wait in. Default 'routine'. */
-    lane?: NonceLockLane;
-    /** Dotted name of the operation, used in logs and errors. Default 'unnamed'. */
-    op?: string;
-    /**
-     * The caller's own give-up (D-06): already aborted, the call rejects at once with
-     * NONCE_LOCK_ABORTED; aborted while queued, the waiter is removed at once and rejects the same
-     * way; aborted after the lock was granted but before the op's first statement, the op never runs
-     * and the lock passes straight to the next waiter. Once the op has started, an abort does not
-     * release the lock early (the op's calls are bounded by D-04's per-call timeouts).
-     */
-    signal?: AbortSignal;
-    /**
-     * The exit run this acquisition belongs to (AUD-EXIT-014, OD-45, D-03): while the waiter is
-     * queued, {@link NonceLockTicket.promote} moves it to the priority queue in one synchronous step.
-     */
-    ticket?: NonceLockTicket;
-    /**
-     * Plan 24-18 Task 6 (AUD-API-004, D-48): called once the lock is granted, inside the hold and before `op`'s
-     * first statement, with this acquisition's op name. A throw ends the hold without running `op` (a takeover
-     * taker's grant is left unsettled and passes on, as when `op` throws): a dashboard sell's budget checks there.
-     */
-    atBody?: (op: string) => void;
-}
-
-/**
- * One exit run's handle on its wallet nonce-lock acquisitions (AUD-EXIT-014, OD-45, D-03). An
- * anti-rug exit of the same token upgrades the run by calling promote(): a waiter of the run still
- * queued in the routine lane moves to the tail of the priority queue at once (its op renamed to the
- * anti-rug op of its step, its wait timer re-armed at NONCE_LOCK_PRIORITY_WAIT_MS from the
- * promotion, one `nonce.lock.promoted` log record), and every later acquisition of the run takes the
- * priority lane (`nonceLockOptsForExit` reads `promoted`). A run holding the lock reads `promoted`
- * at its next attempt boundary.
- */
-export interface NonceLockTicket {
-    /** True once promote() was called. */
-    readonly promoted: boolean;
-    /** Upgrade the run to the priority lane. A repeat call changes nothing. */
-    promote(): void;
-    /**
-     * AUD-TX-032 (OD-45, D-03, D-93): the exit run has ended (it will make no further acquisition).
-     * Ends the hold the run keeps on its wallet between its priority acquisitions (see
-     * {@link withNonceLock}), so the routine waiters it kept out are served again. A repeat call
-     * changes nothing.
-     */
-    finish(): void;
-}
-
-/**
- * A settling nonce a lock holder lends to a queued priority waiter (D-57, D-58; 24-12 builds the
- * takeover on it). The payload is opaque here: 24-12 defines it. The taker settles the grant once
- * it has signed on the nonce ('taken', with its hash) or found it consumed ('lost-race'); the first
- * settle wins.
- */
-export interface NonceTakeoverGrant {
-    /** AUD-TX-037 (D-257): the chain of the lent nonce (lowercased), always the taker's own chain. */
-    readonly chain: string;
-    /** The wallet (lowercased). */
-    readonly wallet: string;
-    readonly nonce: number;
-    readonly payload: unknown;
-    settle(result: NonceTakeoverResult): void;
-}
-
-/** How a lent nonce ended, as the lender learns it when it holds the lock again. */
-export type NonceTakeoverResult = { status: 'taken'; hash: string } | { status: 'lost-race' } | { status: 'unused' };
-
-/** What a lock holder can ask about its own hold (see {@link currentNonceLockScope}). */
-export interface NonceLockScope {
-    /** The lane this holder was granted from. */
-    readonly lane: NonceLockLane;
-    /**
-     * Plan 24-12 Task 10 (D-57): this holder's op name (a promoted waiter's is its anti-rug name). The
-     * settle helper names it as the owner of a settling nonce in its takeover grant and stuck mark.
-     */
-    readonly op: string;
-    /** True while another op waits for this wallet and wants this holder to make room. */
-    yieldRequested(): boolean;
-    /**
-     * D-57 / D-58: resolves as soon as a priority waiter whose op `eligible` accepts (any priority
-     * waiter when it is omitted) is queued behind this holder, at once if one already is; a waiter
-     * moved into the priority queue by a ticket promotion counts from the promotion. Never rejects;
-     * its listener is dropped when the holder releases (the promise then stays pending).
-     */
-    whenYieldRequested(eligible?: (op: string) => boolean): Promise<void>;
-    /** D-57: the op of each queued priority waiter, in queue order. */
-    priorityWaiterOps(): readonly string[];
-    /** D-57: false while this holder has lent its lock (lendToPriority), true otherwise while it holds it. */
-    isActive(): boolean;
-    /**
-     * D-57: lend the lock, with a takeover grant for `grant.nonce`, to the FIRST queued priority
-     * waiter whose op `eligible` accepts, in one synchronous step: the holder is marked lent
-     * (inactive), that waiter is taken out of the priority queue (ineligible priority waiters keep
-     * their places) and granted the lock with the grant attached. Throws a programming error, and
-     * changes nothing, when the caller is not the active holder or no eligible priority waiter is
-     * queued. Every way the taker's turn ends (its op returns, throws, or its signal aborts after the
-     * grant before the op starts) follows one rule: a grant settled 'taken' or 'lost-race' releases
-     * the lock as usual (priority queue first, in arrival order) with the lender waiting at the head
-     * of the routine queue; an unsettled grant passes straight to the next eligible priority waiter,
-     * or, when there is none, the lock returns straight to the lender ahead of every other waiter, so
-     * no routine or ineligible waiter runs while the lent nonce is unsettled. Resolves when the lender
-     * holds the lock again, with the taker's result or { status: 'unused' }. The lender waits with no
-     * wait timer and its caller's signal does not cancel it.
-     */
-    lendToPriority(grant: { nonce: number; payload: unknown }, eligible: (op: string) => boolean): Promise<NonceTakeoverResult>;
-    /** D-57: inside a priority op that was handed a takeover grant, that grant; else null. */
-    takeoverGrant(): NonceTakeoverGrant | null;
-    /**
-     * A routine holder between attempts (D-03): when a priority waiter is queued, hand it the lock,
-     * wait at the head of the routine queue (bounded by NONCE_LOCK_WAIT_MS), and resume holding the
-     * lock. Resolves at once with nothing done when no priority waiter is queued or the holder is not
-     * routine. Rejects NONCE_LOCK_WAIT_TIMEOUT when the wait back reached its bound; the holder then
-     * no longer holds the lock and must not sign.
-     */
-    stepAside(): Promise<void>;
-}
-
-interface Holder {
-    readonly key: string;
-    lane: NonceLockLane;
-    op: string;
-    /** True from the grant until the op settles (false while it has stepped aside or lent the lock). */
-    active: boolean;
-    /** D-57: the takeover grant this holder was handed (a taker), else null. */
-    grant: GrantState | null;
-    /** AUD-TX-032 (D-93): the exit run this acquisition belongs to (its ticket), else null. */
-    run: TicketState | null;
-    /** AUD-TX-032 (D-93): the acquisition's give-up signal (the exit's watchdog), if any. */
-    signal: AbortSignal | undefined;
-}
-
-/**
- * AUD-TX-032 (OD-45, D-03, D-93): a priority exit run's hold on its wallet between two of its own
- * acquisitions (an anti-rug exit takes the lock for its approval check, then again for its sell, and
- * again for a public fallback). While any hold is in place a free lock is not handed to a routine
- * waiter (a routine holder that stepped aside for the exit included); priority waiters are served as
- * always. A hold ends when its run finishes (ticket.finish()), when the acquisition's signal aborts
- * (the exit's watchdog), or at WATCHDOG_BUDGET_MS from the moment the run first asked for the lock in
- * the priority lane, whichever comes first, so no run keeps routine waiters out past that bound.
- */
-interface RunHold {
-    readonly run: TicketState;
-    timer: ReturnType<typeof setTimeout> | null;
-    detachAbort: (() => void) | null;
-}
-
-/** A lent nonce (D-57): the grant, its first settle, the taker test and the lender's wake-up. */
-interface GrantState {
-    readonly view: NonceTakeoverGrant;
-    result: NonceTakeoverResult | null;
-    readonly eligible: (op: string) => boolean;
-    readonly lender: Holder;
-    readonly resolveLender: (r: NonceTakeoverResult) => void;
-}
-
-/** A whenYieldRequested listener of a holder. */
-interface YieldListener {
-    holder: Holder;
-    eligible: ((op: string) => boolean) | undefined;
-    resolve: () => void;
-}
-
-/**
- * A queued acquire. Exactly one of three things ends its wait, each in one synchronous step that
- * first checks `state` is still 'queued' (grant boundary, review L130@0b6e6a0): a release grants it
- * (the lock is handed over, its timer cleared and its abort listener detached together), its wait
- * timer rejects it with NONCE_LOCK_WAIT_TIMEOUT, or its caller's signal rejects it with
- * NONCE_LOCK_ABORTED (each of those two takes it out of the queue first). So a waiter is either
- * granted and runs, or rejected and never runs; never both and never neither.
- */
-interface Waiter {
-    /** The queue it waits in; a ticket promotion moves it from 'routine' to 'priority'. */
-    lane: NonceLockLane;
-    op: string;
-    state: 'queued' | 'granted' | 'rejected';
-    timer: ReturnType<typeof setTimeout> | null;
-    detachAbort: (() => void) | null;
-    /** Arms (or re-arms) the wait timer at the bound of the waiter's current lane, from now. */
-    armTimer: () => void;
-    /** A holder stepping aside waits as this waiter and is granted back as the same holder. */
-    resume: Holder | null;
-    /** AUD-TX-032 (D-93): the exit run of the acquisition (its ticket), else null. */
-    run: TicketState | null;
-    /** AUD-TX-032 (D-93): the acquisition's give-up signal, if any. */
-    signal: AbortSignal | undefined;
-    resolve(holder: Holder): void;
-    reject(err: NonceLockError): void;
-}
-
-interface TicketState extends NonceLockTicket {
-    promoted: boolean;
-    /** The run's waiter while it is queued, else null. */
-    waiter: { key: string; w: Waiter } | null;
-    /** AUD-TX-032 (D-93): true once finish() was called. */
-    finished: boolean;
-    /**
-     * AUD-TX-032 (D-93): epoch ms the run first asked for a lock in the priority lane (or was
-     * promoted), else null; its holds end at this time + WATCHDOG_BUDGET_MS at the latest.
-     */
-    priorityAt: number | null;
-    /** AUD-TX-032 (D-93): the wallets on which this run holds the lock between acquisitions. */
-    holdKeys: Set<string>;
-}
-
-/** AUD-TX-032 (D-93): the bound of a run's hold: the exit watchdog's budget (default 60000 ms). */
-const RUN_HOLD_BOUND_KEY = 'WATCHDOG_BUDGET_MS';
-
-/** Tickets made by createNonceLockTicket (only those carry a run hold). */
-const runTickets = new WeakSet<TicketState>();
-
-/** The exit run of an acquisition: its ticket when createNonceLockTicket made it, else null. */
-function runOf(ticket: NonceLockTicket | TicketState | null | undefined): TicketState | null {
-    return ticket && runTickets.has(ticket as TicketState) ? (ticket as TicketState) : null;
-}
-
-/** The anti-rug op of a routine exit step (the values nonceLockOptsForExit('anti-rug', step) returns). */
-function promotedOp(op: string): string {
-    if (op === 'exit.sell') return 'antirug.sell';
-    if (op === 'exit.approve') return 'antirug.approve';
-    return op.startsWith('antirug.') ? op : `antirug.${op}`;
-}
 
 /** A new exit-run ticket (see {@link NonceLockTicket}). */
 export function createNonceLockTicket(): NonceLockTicket {
@@ -381,93 +147,6 @@ export function createNonceLockTicket(): NonceLockTicket {
     return t;
 }
 
-interface WalletLock {
-    holder: Holder | null;
-    /** Priority-lane waiters (anti-rug exits) in arrival order; served before any routine waiter. */
-    priority: Waiter[];
-    /** Routine-lane waiters in arrival order. */
-    routine: Waiter[];
-    /** whenYieldRequested listeners of the current holder. */
-    yieldListeners: YieldListener[];
-    /** AUD-TX-032 (D-93): priority exit runs holding the wallet between their acquisitions. */
-    runHolds: RunHold[];
-}
-
-/**
- * Plan 24-12 Task 10 (D-04, D-05; review L289@0b6e6a0): a wallet whose lock holder is settling a public
- * transaction that the fee ceiling keeps from being replaced. The lock stays held until that nonce
- * settles (D-05), so the wallet is quarantined; the mark makes the quarantine visible: GET /api/health
- * lists it (stuckWallets) and a lock-wait timeout on the wallet names the stuck nonce. Set and cleared
- * only by the settle helper (src/utils/txSettle.ts settleUnderLock).
- */
-export interface StuckWalletMark {
-    chain: string;
-    /** The wallet address (lowercased). */
-    wallet: string;
-    nonce: number;
-    /** The newest hash signed at that nonce. */
-    hash: string;
-    /** Epoch ms the settle first found no valid replacement under the ceiling. */
-    since: number;
-    reason: string;
-    /** Plan 24-12 Task 10 (D-57): the op holding the lock on that nonce (its settle's owner). */
-    ownerOp: string;
-    /**
-     * Plan 24-12 Task 10 (D-57, D-58; plan check round 3): true only while the settling transaction is
-     * actually stuck with no takeover possible: its wait bound elapsed with no receipt, the nonce
-     * unconsumed and no valid replacement under the anti-rug ceiling (an anti-rug or Emergency Sell All
-     * transaction stuck at that ceiling, or a takeover bid that does not fit it). False for a stuck buy,
-     * approval or fallback sell that a queued anti-rug op can still take over, and again once a valid
-     * replacement is signed.
-     */
-    takeoverBlocked: boolean;
-}
-
-// Stuck marks per chain and wallet (AUD-TX-037, D-257: keyed `<chain>:<wallet>` like the locks).
-const stuckWallets = new Map<string, StuckWalletMark>();
-
-/** Mark (or update) `walletAddress` on `chain` as stuck behind an unsettled nonce (see {@link StuckWalletMark}). */
-export function markWalletStuck(chain: string, walletAddress: string, mark: Omit<StuckWalletMark, 'wallet' | 'chain'>): void {
-    const key = lockKey(chain, walletAddress);
-    stuckWallets.set(key, { ...mark, ...idsOf(key) });
-}
-
-/** Clear the wallet's stuck mark on `chain` (its nonce settled). A wallet with no mark there is left as it is. */
-export function clearWalletStuck(chain: string, walletAddress: string): void {
-    stuckWallets.delete(lockKey(chain, walletAddress));
-}
-
-/** Every stuck wallet now, oldest mark first (a copy). */
-export function getStuckWallets(): StuckWalletMark[] {
-    return [...stuckWallets.values()].sort((a, b) => a.since - b.since).map((m) => ({ ...m }));
-}
-
-/** The lock-timeout alert's note on a stuck wallet ('' when the wallet carries no mark). */
-function stuckNote(key: string): string {
-    const m = stuckWallets.get(key);
-    if (!m) return '';
-    return ` The wallet is STUCK behind nonce ${m.nonce} (transaction ${m.hash}, unsettled since ${new Date(m.since).toISOString()}: ${m.reason}); the holder keeps the lock until that nonce settles.`;
-}
-
-/**
- * AUD-TX-037 (CR-15, D-257): the lock (and stuck-mark) key of `walletAddress` on `chain`: `<chain>:<wallet>`,
- * both lowercased. A chain that is not a non-empty name of letters, digits, '-' or '_' (an unset chain
- * included) is a programming error and throws: an unscoped lock would share one nonce space across chains.
- */
-function lockKey(chain: string, walletAddress: string): string {
-    if (typeof chain !== 'string' || !/^[A-Za-z0-9_-]+$/.test(chain))
-        throw new Error(`nonce lock: the chain must be a chain name such as 'eth', got ${JSON.stringify(chain)}`);
-    if (typeof walletAddress !== 'string' || walletAddress === '')
-        throw new Error(`nonce lock: the wallet address must be a non-empty string, got ${JSON.stringify(walletAddress)}`);
-    return `${chain.toLowerCase()}:${walletAddress.toLowerCase()}`;
-}
-
-/** The chain and wallet of a lock key (log fields and marks). */
-function idsOf(key: string): { chain: string; wallet: string } {
-    const i = key.indexOf(':');
-    return { chain: key.slice(0, i), wallet: key.slice(i + 1) };
-}
-
 // One lock per chain and wallet (key `<chain>:<wallet>`, see lockKey).
 const locks = new Map<string, WalletLock>();
 // The wallet keys the current async call chain holds.
@@ -480,61 +159,6 @@ function lockFor(key: string): WalletLock {
         locks.set(key, lock);
     }
     return lock;
-}
-
-/** Send an alert without ever letting its failure (or a synchronous throw) touch the lock. */
-function alertSafely(message: string): void {
-    try {
-        void sendTelegramAlert(message).catch((err: unknown) => {
-            log.warn({ op: 'nonce.lock.alert-failed', err }, 'Nonce-lock alert failed');
-        });
-    } catch (err) {
-        log.warn({ op: 'nonce.lock.alert-failed', err }, 'Nonce-lock alert failed');
-    }
-}
-
-function abortReason(signal: AbortSignal): string {
-    const r: unknown = signal.reason;
-    if (r instanceof Error) return r.message;
-    return r === undefined ? 'aborted' : String(r);
-}
-
-/** The NONCE_LOCK_ABORTED error, logged once with the stage the abort reached. */
-function abortedError(
-    key: string,
-    heldBy: string | null,
-    requestedBy: string,
-    stage: 'before-queue' | 'queued' | 'granted',
-    signal: AbortSignal,
-): NonceLockError {
-    const reason = abortReason(signal);
-    const message = `withNonceLock aborted: ${requestedBy} gave up on wallet ${key} (${stage === 'granted' ? 'after the lock was granted, before its op started' : stage === 'queued' ? 'while queued' : 'before queueing'}; held by ${heldBy ?? 'nobody'}): ${reason}; it did not run and will not run later`;
-    log.warn({ op: 'nonce.lock.wait-aborted', ...idsOf(key), heldBy, requestedBy, stage, reason }, message);
-    return new NonceLockError('NONCE_LOCK_ABORTED', message, { ...idsOf(key), heldBy, requestedBy });
-}
-
-/** Resolve every listener of the current holder whose test a queued priority waiter now passes. */
-function notifyYieldListeners(lock: WalletLock): void {
-    if (lock.yieldListeners.length === 0) return;
-    const keep: YieldListener[] = [];
-    for (const l of lock.yieldListeners) {
-        if (lock.holder === l.holder && lock.priority.some((w) => l.eligible === undefined || l.eligible(w.op))) l.resolve();
-        else keep.push(l);
-    }
-    lock.yieldListeners = keep;
-}
-
-/** Drop the listeners of a holder that no longer holds the lock (their promises stay pending). */
-function dropYieldListeners(lock: WalletLock, holder: Holder): void {
-    if (lock.yieldListeners.length > 0) lock.yieldListeners = lock.yieldListeners.filter((l) => l.holder !== holder);
-}
-
-/** Take the waiter out of whichever queue holds it (one synchronous step). */
-function unqueue(lock: WalletLock, w: Waiter): void {
-    for (const q of [lock.priority, lock.routine]) {
-        const i = q.indexOf(w);
-        if (i >= 0) q.splice(i, 1);
-    }
 }
 
 /**
@@ -557,96 +181,6 @@ function acquire(key: string, lane: NonceLockLane, op: string, signal: AbortSign
     return new Promise<Holder>((resolve, reject) => {
         enqueue(lock, key, lane, op, signal, (ticket as TicketState | undefined) ?? null, null, resolve, reject, 'tail');
     });
-}
-
-/**
- * Queue a waiter (one synchronous step). Its wait timer and its abort listener remove it from
- * whichever queue holds it at the moment they fire (after a promotion, the priority queue) and
- * reject it, each only while it is still queued.
- */
-function enqueue(
-    lock: WalletLock,
-    key: string,
-    lane: NonceLockLane,
-    op: string,
-    signal: AbortSignal | undefined,
-    ticket: TicketState | null,
-    resume: Holder | null,
-    resolve: (h: Holder) => void,
-    reject: (e: NonceLockError) => void,
-    at: 'tail' | 'head',
-    timed = true,
-): void {
-    const w: Waiter = { lane, op, state: 'queued', timer: null, detachAbort: null, armTimer: () => {}, resume, run: runOf(ticket), signal, resolve, reject };
-    // The rejection paths: each acts only on a still-queued waiter, takes it out of whichever queue
-    // holds it (unqueue) and finishes in one step.
-    const end = (err: NonceLockError): void => {
-        w.state = 'rejected';
-        if (w.timer !== null) clearTimeout(w.timer);
-        w.timer = null;
-        w.detachAbort?.();
-        w.detachAbort = null;
-        if (ticket && ticket.waiter?.w === w) ticket.waiter = null;
-        w.reject(err);
-    };
-    w.armTimer = () => {
-        if (w.timer !== null) clearTimeout(w.timer);
-        const boundKey = WAIT_BOUND_KEY[w.lane];
-        const boundMs = readEnvNumber(boundKey);
-        const timer = setTimeout(() => {
-            if (w.state !== 'queued') return;
-            const heldBy = lock.holder?.op ?? null;
-            const message = `withNonceLock wait timeout: ${w.op} waited ${boundMs} ms for wallet ${key}, held by ${heldBy ?? 'nobody'}; it did not run and will not run later`;
-            const stuck = stuckWallets.get(key);
-            log.error(
-                {
-                    op: 'nonce.lock.wait-timeout',
-                    ...idsOf(key),
-                    heldBy,
-                    requestedBy: w.op,
-                    lane: w.lane,
-                    boundMs,
-                    boundKey,
-                    ...(stuck ? { stuckNonce: stuck.nonce, stuckHash: stuck.hash } : {}),
-                },
-                message,
-            );
-            alertSafely(
-                `*[NONCE LOCK] Wait timeout:* ${w.op} waited ${boundMs} ms for wallet \`${key}\`, held by ${heldBy ?? 'nobody'}; ` +
-                    `it was dropped and will not run. Remediation: a hold this long means the holder is stuck; check RPC/relay ` +
-                    `health and the holder's logs (op ${heldBy ?? 'unknown'}). The bound is ${boundKey}.${stuckNote(key)}`,
-            );
-            unqueue(lock, w);
-            end(new NonceLockError('NONCE_LOCK_WAIT_TIMEOUT', message, { ...idsOf(key), heldBy, requestedBy: w.op }));
-        }, boundMs);
-        if (typeof timer.unref === 'function') timer.unref();
-        w.timer = timer;
-    };
-    // A lender waiting to hold its lock again has no wait timer (D-57: it is a started holder, not a
-    // new waiter; its bound is its nonce settling).
-    if (!timed) w.armTimer = () => {};
-    w.armTimer();
-    if (signal) {
-        const onAbort = (): void => {
-            if (w.state !== 'queued') return;
-            unqueue(lock, w);
-            end(abortedError(key, lock.holder?.op ?? null, w.op, 'queued', signal));
-        };
-        signal.addEventListener('abort', onAbort, { once: true });
-        w.detachAbort = () => signal.removeEventListener('abort', onAbort);
-    }
-    const q = lane === 'priority' ? lock.priority : lock.routine;
-    if (at === 'head') q.unshift(w);
-    else q.push(w);
-    if (ticket) ticket.waiter = { key, w };
-    if (lane === 'priority') notifyYieldListeners(lock);
-    // A ticket promoted before this acquisition queued (case (b)) already chose the priority lane
-    // through nonceLockOptsForExit; promoting a queued routine waiter of a promoted ticket here keeps
-    // the rule that a promoted run never waits in the routine lane.
-    if (ticket?.promoted && lane === 'routine') {
-        ticket.promoted = false;
-        ticket.promote();
-    }
 }
 
 /**
@@ -753,29 +287,6 @@ function endRunHold(key: string, run: TicketState, cause: 'finished' | 'aborted'
         );
     else log.info(fields, `Nonce-lock: an exit run's hold on wallet ${key} ended (${cause})`);
     dispatchFree(lock, key);
-}
-
-/**
- * Hand the lock to `next` (already out of its queue) in one synchronous step: marked granted, its
- * timer cleared and its abort listener detached before it is resolved, with `grant` attached for a
- * takeover taker (D-57).
- */
-function grantTo(lock: WalletLock, key: string, next: Waiter, grant: GrantState | null): void {
-    next.state = 'granted';
-    if (next.timer !== null) clearTimeout(next.timer);
-    next.timer = null;
-    next.detachAbort?.();
-    next.detachAbort = null;
-    let nextHolder: Holder;
-    if (next.resume !== null) {
-        // A holder that stepped aside is granted back as itself (its async chain's store holds it).
-        nextHolder = next.resume;
-        nextHolder.active = true;
-    } else {
-        nextHolder = { key, lane: next.lane, op: next.op, active: true, grant, run: next.run, signal: next.signal };
-    }
-    lock.holder = nextHolder;
-    next.resolve(nextHolder);
 }
 
 /**
