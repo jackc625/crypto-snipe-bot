@@ -85,8 +85,8 @@ import { approvePrivatelyLocked, directApprovalEstimate } from './utils/privateA
 // restore's re-registration goes through armAntiRugPosition, the detector's registerAntiRugPosition as
 // the detector bound it at load; unbound, it rejects (ANTIRUG_ARM_UNBOUND) into the restore's catch.
 import { unregisterAntiRugPosition as unsubscribeAntiRug, armAntiRugPosition } from './anti-rug/registry.ts';
-import { EPOCH } from './guards/epoch.ts';
-import { registerSingleton } from './guards/singleton.ts';
+import { EPOCH } from './infra/epoch.ts';
+import { registerSingleton } from './infra/singleton.ts';
 import { asTradeId, positionKey, positionLabel, positionLogFields, tradeRef, type PositionRef } from './utils/positionRef.ts';
 import { positionDexUnresolved, storedPositionDex } from './utils/positionDex.ts';
 import type { InsertTradeParams } from './utils/db.ts';

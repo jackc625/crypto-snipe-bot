@@ -153,31 +153,5 @@
         "note": "Reviewed in full. Imports only fs and path, reads no env var, and exits 1 only when the process entry file is the bot file (canonical comparison, case-folded on win32, realpath so a link or a different casing cannot defeat it). Depends on require.main, which ESM removes (AUD-REAUDIT-002). Exact path comparison with an extension taken from __filename covers ts-node and the compiled dist build."
       }
     ]
-  },
-  {
-    "path": "src/guards/epoch.ts",
-    "audited_sha": "ac4cd888c2b2f587e98226925fb2275c858c45d7",
-    "findings": "none",
-    "re_audit": [
-      {
-        "from_sha": "23a64617dca167976adc4645fed0e2c69e384820",
-        "to_sha": "ac4cd888c2b2f587e98226925fb2275c858c45d7",
-        "findings": "none",
-        "note": "Reviewed in full. A frozen object whose identity is the signal. Holds no state beyond one Date.now(); no env, no I/O."
-      }
-    ]
-  },
-  {
-    "path": "src/guards/singleton.ts",
-    "audited_sha": "ac4cd888c2b2f587e98226925fb2275c858c45d7",
-    "findings": "none",
-    "re_audit": [
-      {
-        "from_sha": "23a64617dca167976adc4645fed0e2c69e384820",
-        "to_sha": "ac4cd888c2b2f587e98226925fb2275c858c45d7",
-        "findings": "none",
-        "note": "Reviewed in full. Registry on globalThis under Symbol.for, so a second copy of this file sees the same registry. Keyed by realpathSync.native, so casing, junction and symlink aliases converge on one entry. Rules correct: different raw identity or same epoch throws; same raw identity with a new epoch is the allowed whole-graph reset. No env var, no reset export (P5). Fail-closed if realpath throws (a guarded module file that does not exist cannot be loaded anyway)."
-      }
-    ]
   }
 ]

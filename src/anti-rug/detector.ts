@@ -97,8 +97,8 @@ import { setAntiRugHealthSource, type AntiRugHealthState } from './health.ts';
 import { upsertChainState, getChainState, setAntirugDryRunStarted } from '../utils/db.ts';
 import { chunkRanges, getLogsChunked } from '../utils/logRange.ts';
 import { withinRpcTimeout } from '../utils/boundedRequest.ts';
-import { EPOCH } from '../guards/epoch.ts';
-import { registerSingleton } from '../guards/singleton.ts';
+import { EPOCH } from '../infra/epoch.ts';
+import { registerSingleton } from '../infra/singleton.ts';
 // Plan 25-17 (CLEAN-03, R4): the position registry and the per-position state its teardown clears
 // live in the registry state leaf, which the exit engine imports instead of this module (cycle 1).
 import {

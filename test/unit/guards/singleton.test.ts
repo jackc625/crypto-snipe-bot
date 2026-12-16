@@ -133,10 +133,10 @@ describe.each(GUARDED_MODULES)('duplicate-load guard: $name', (mod) => {
     it(
         'a vi.resetModules re-import is allowed, and really evaluates the module again in a new epoch',
         async () => {
-            const firstEpoch = (await import('../../../src/guards/epoch.ts')).EPOCH;
+            const firstEpoch = (await import('../../../src/infra/epoch.ts')).EPOCH;
             const first = await mod.load();
             vi.resetModules();
-            const secondEpoch = (await import('../../../src/guards/epoch.ts')).EPOCH;
+            const secondEpoch = (await import('../../../src/infra/epoch.ts')).EPOCH;
             const second = await mod.load();
             expect(second).not.toBe(first);
             expect(secondEpoch).not.toBe(firstEpoch);

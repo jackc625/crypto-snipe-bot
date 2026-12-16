@@ -107,7 +107,7 @@ async function loadSecondCopy(mod: GuardedModule): Promise<DuplicateError | null
 
 /** The graph's epoch object (src/guards/epoch.ts), as the guarded modules of this graph imported it. */
 async function graphEpoch(): Promise<object> {
-    return (await import('../../../src/guards/epoch.ts')).EPOCH;
+    return (await import('../../../src/infra/epoch.ts')).EPOCH;
 }
 
 function expectDuplicate(err: DuplicateError | null, mod: GuardedModule): void {
